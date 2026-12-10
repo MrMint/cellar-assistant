@@ -6,6 +6,7 @@ import {
   enqueueActions,
   type PromiseActorLogic,
 } from "xstate";
+import { readYear } from "@/components/capture/which-one/is-this";
 import {
   type ApiItemType,
   itemTypeLabel,
@@ -29,6 +30,7 @@ import type {
   RereadLabelsResult,
   SearchByImageInput,
   SearchCatalogInput,
+  TopCandidate,
   UploadItemImageInput,
   UploadItemImageResult,
 } from "./actors/types";
@@ -122,6 +124,44 @@ const shotHere = (context: {
 /** ADD-44: the photo itself could not be read ("Too blurry to read"). */
 export const unreadable = (outcome: AiOutcome | undefined): boolean =>
   outcome?.kind === "nothing-read" || outcome?.kind === "rejected";
+
+/** Decisions G (P8: 100% right at p ≥ 0.9): the floor for `Is this it?`. */
+export const NEAR_MATCH_FLOOR = 0.9;
+
+/**
+ * Decisions G, N14: one look-alike, likely the same item, that the catalogue
+ * lookup did not file as an exact match (an exact sure match lands, RA-2).
+ * Only when the server says the duplicate check answered for this read
+ * (FR-2, `ItemOnboarding.duplicateChecked`): otherwise `confidence` is how
+ * close the name was, not how likely it is the same item.
+ *
+ * F-8 (FR-1, N46 3): the same name at another vintage always asks — never a
+ * silent +1 (the catalogue lookup drops other vintages) and never a plain
+ * New. Its sheet's primary is `Add the <year>`. That is the name read and the
+ * year read, not a score, so it asks with or without the check.
+ */
+export const isNearMatch = ({
+  duplicateChecked,
+  candidateCount,
+  topCandidate,
+  defaults,
+}: {
+  duplicateChecked: boolean;
+  candidateCount: number;
+  topCandidate?: TopCandidate;
+  defaults?: { values: { name: string; attributes?: Record<string, unknown> } };
+}): boolean => {
+  if (candidateCount !== 1 || topCandidate === undefined) return false;
+  if (sameName(topCandidate.name, defaults?.values.name ?? "")) {
+    // H-8: the same name and year is the exact match (RA-2's lane).
+    const year = readYear(defaults?.values.attributes?.vintage);
+    return year !== undefined && year !== topCandidate.year;
+  }
+  return duplicateChecked && topCandidate.confidence >= NEAR_MATCH_FLOOR;
+};
+
+const sameName = (a: string, b: string): boolean =>
+  a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
 export const OnboardingMachine = createMachine(
   {
@@ -222,6 +262,10 @@ export const OnboardingMachine = createMachine(
         candidateCount: number;
         /** The read named no kind of drink (ADD-43). */
         unknownKind: boolean;
+        /** Decisions G: the first look-alike and how likely it is the same. */
+        topCandidate?: TopCandidate;
+        /** FR-2: the server says the duplicate check answered for this read. */
+        duplicateChecked: boolean;
       };
       events:
         | {
@@ -234,6 +278,11 @@ export const OnboardingMachine = createMachine(
             existingItemName?: string;
             displayImageDataUrl?: string;
             declinedItemIds?: readonly string[];
+            /**
+             * Decisions I: the router already uploaded this label photo, so
+             * the read takes that file and nothing is sent twice.
+             */
+            frontLabelFileId?: string;
           }
         | { type: "SET_TYPE"; itemType: ApiItemType }
         | { type: "SET_CELLAR"; cellarId: string | null }
@@ -324,6 +373,7 @@ export const OnboardingMachine = createMachine(
       onRestart: input.onRestart,
       candidateCount: 0,
       unknownKind: false,
+      duplicateChecked: false,
     }),
     on: {
       // The photo search runs beside the read and lands whenever it lands
@@ -367,6 +417,26 @@ export const OnboardingMachine = createMachine(
             actions: assign({ itemType: ({ event }) => event.itemType }),
           },
           COMPLETE: [
+            {
+              guard: ({ event }) =>
+                isNil(event.existingItemId) &&
+                isNotNil(event.frontLabel) &&
+                isNotNil(event.frontLabelFileId),
+              actions: [
+                assign({
+                  frontLabel: ({ event }) => event.frontLabel,
+                  displayImageDataUrl: ({ event }) => event.frontLabel,
+                  frontLabelFileId: ({ event }) => event.frontLabelFileId,
+                  // N21: the display photo is the front label, so its file is.
+                  displayImageFileId: ({ event }) => event.frontLabelFileId,
+                  declinedItemIds: ({ event }) => event.declinedItemIds ?? [],
+                  defaults: undefined,
+                  catalogMatch: undefined,
+                }),
+                "startImageSearch",
+              ],
+              target: "analyze",
+            },
             {
               guard: ({ event }) => isNil(event.existingItemId),
               actions: [
@@ -501,6 +571,9 @@ export const OnboardingMachine = createMachine(
               assign({
                 candidateCount: ({ event }) => event.output.candidateCount ?? 0,
                 unknownKind: ({ event }) => event.output.unknownKind === true,
+                topCandidate: ({ event }) => event.output.topCandidate,
+                duplicateChecked: ({ event }) =>
+                  event.output.duplicateChecked === true,
                 itemOnboardingId: ({ event }) => event.output.itemOnboardingId,
                 // F-227: the label's own kind, when the read moved to it.
                 itemType: ({ event, context }) =>
@@ -580,13 +653,21 @@ export const OnboardingMachine = createMachine(
       },
       askedKind: {},
       unreadable: {},
+      /** Decisions G: `Is this it?` waits on the strip and in To finish. */
+      nearMatch: {},
       matching: {
         // The lookup is a convenience, so it never holds the form hostage: a
         // search that has not answered in time is the old path to the form.
         // (Leaving the state stops the invoked actor; its late answer is
         // dropped.)
         after: {
-          catalogMatchTimeout: { target: "form" },
+          catalogMatchTimeout: [
+            {
+              guard: ({ context }) => shotHere(context) && isNearMatch(context),
+              target: "nearMatch",
+            },
+            { target: "form" },
+          ],
         },
         invoke: {
           src: "searchCatalog",
@@ -614,6 +695,12 @@ export const OnboardingMachine = createMachine(
               actions: assign({
                 catalogMatch: ({ event }) => event.output ?? undefined,
               }),
+            },
+            // Decisions G: not an exact sure match, one likely look-alike:
+            // `Is this it?` on the strip (the camera goes on).
+            {
+              guard: ({ context }) => shotHere(context) && isNearMatch(context),
+              target: "nearMatch",
             },
             // Default → form, led by the match when there is one
             {

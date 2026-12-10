@@ -1229,7 +1229,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
-      "setup": ["scroll ~Your log"]
+      "setup": ["scroll Edit details"]
     },
     {
       "board": "Cellars-Pour",
@@ -1307,7 +1307,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll Your log", "tap ~All 4 check-ins"],
+      "setup": ["scroll Your log", "tap ~All 4 check-ins", "scroll Seen at"],
       "owner": "E1"
     },
     {
@@ -1426,7 +1426,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": ["scroll Your log", "tap Friends’ check-ins"]
+      "setup": ["scroll Your log", "tap Friends’ check-ins", "scroll Seen at"]
     },
     {
       "board": "Shell-Home",
@@ -3863,7 +3863,7 @@
       "viewport": "desktop",
       "fixture": "ridge-open",
       "owner": "cellars-desktop",
-      "setup": ["tap ~Pour from", "wait 600"]
+      "setup": ["tap Pour…", "wait 600"]
     },
     {
       "board": "Cellars-desktop",
@@ -3907,6 +3907,410 @@
       "fixture": "full",
       "owner": "E1",
       "setup": ["tap More actions", "tap Edit details"]
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "beer-full",
+      "route": "/beers/{item:Pliny the Elder}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll Flavor"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "beer-partial",
+      "route": "/beers/{item:Bell's Two Hearted IPA}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll Flavor"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "beer-none",
+      "route": "/beers/{item:Founders Breakfast Stout}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll Seen at"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "beer-loading",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "beer-long",
+      "route": "/beers/{item:Boon Oude Geuze Mariage Parfait}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll Flavor"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "wine-full",
+      "route": "/wines/{item:Ridge Lytton Springs}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll Flavor"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "wine-partial",
+      "route": "/wines/{item:Barefoot White Zinfandel}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll Flavor"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Cellars-Flavour",
+      "step": "wine-none",
+      "route": "/wines/{item:Hallowell Cellars Hillside}",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll Seen at"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "today",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["ai off"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "more",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~Agree with friends"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "more-pressed",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["scroll ~Agree with friends", "down ~Compare with Test Two"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "flavour",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "flavour-wine",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["tap tab:Wine"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "flavour-few",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": ["tap tab:Sake"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "flavour-rate",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "full",
+      "user": "test2",
+      "setup": ["tap tab:Spirit"],
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "empty",
+      "route": "/taste-profile",
+      "viewport": "phone",
+      "fixture": "first-run",
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "loading",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "tasteui"
+    },
+    {
+      "board": "Taste",
+      "step": "error",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "tasteui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "scan",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "routing",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": ["ai scenario route-label", "tap Take photo", "wait 150"],
+      "writes": true
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "to-label",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": ["ai scenario route-label", "tap Take photo", "wait 1500"],
+      "writes": true
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "to-menu",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": ["ai scenario route-menu", "tap Take photo", "wait 3000"],
+      "writes": true
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "to-recipe",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": ["ai scenario route-recipe", "tap Take photo", "wait 3000"],
+      "writes": true
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "cant-tell",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": ["ai scenario route-other", "tap Take photo", "wait 3000"],
+      "writes": true
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "cant-tell-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": [
+        "ai scenario route-other",
+        "tap Take photo",
+        "wait 3000",
+        "tap Finish",
+        "wait 1000"
+      ],
+      "writes": true,
+      "frame": "full"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "scan-burst",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": [
+        "ai scenario queue",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "scan-burst-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": [
+        "ai scenario queue",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 4000",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~to finish",
+        "wait 1500"
+      ],
+      "writes": true,
+      "frame": "full"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "routing-off",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": ["ai off"]
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-sorting",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-mixed",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-what",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-bottle-duplicate",
+      "step": "is-this",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": ["ai scenario is-this", "tap Take photo", "wait 6000"],
+      "writes": true
+    },
+    {
+      "board": "Add-bottle-duplicate",
+      "step": "is-this-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": [
+        "ai scenario is-this",
+        "tap Take photo",
+        "wait 6000",
+        "tap Finish",
+        "wait 1500"
+      ],
+      "writes": true,
+      "frame": "full"
+    },
+    {
+      "board": "Add-bottle-duplicate",
+      "step": "which-one",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": [
+        "ai scenario which-one",
+        "tap Take photo",
+        "wait 6000",
+        "tap Finish",
+        "wait 1500"
+      ],
+      "writes": true,
+      "frame": "full"
+    },
+    {
+      "board": "Capture-Scan",
+      "step": "not-menu",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "captureui",
+      "setup": [
+        "ai scenario route-menu",
+        "tap Take photo",
+        "wait 3000",
+        "press Escape",
+        "wait 600",
+        "tap Not a menu?",
+        "wait 1000"
+      ],
+      "writes": true,
+      "frame": "full"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-which",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
+    },
+    {
+      "board": "Add-desktop-scan",
+      "step": "scan-is-this",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "captureui"
     }
   ]
 }

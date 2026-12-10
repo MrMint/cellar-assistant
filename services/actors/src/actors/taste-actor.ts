@@ -38,7 +38,9 @@ import { createHash } from "node:crypto";
 import type {
   ActorCategory,
   Ctx,
+  FlavourLevel,
   ItemType,
+  PersonFlavourProfileDto,
   TasteActorInterface,
   TasteAgreementDto,
   TasteArchetypeDto,
@@ -50,7 +52,9 @@ import type {
 import {
   AGREEMENT_MIN_SHARED,
   ConflictError,
+  FLAVOUR_LEXICON_VERSION,
   ForbiddenError,
+  ITEM_TYPES,
   isItemType,
   NotFoundError,
   PROFILE_NOT_SHARED,
@@ -76,6 +80,7 @@ import {
   type TasteRating,
   typeCounts,
 } from "../lib/taste-agreement.ts";
+import { type FlavourAxesLevels, flavourLeanOf } from "../lib/taste-flavour.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { friendIdsOf, friendshipsOf } from "../lib/visibility.ts";
 import {
@@ -210,6 +215,52 @@ export const providerTastePhraser =
 
 const REVIEWS = ARCS.itemReviews;
 const CHECK_INS = ARCS.checkIns;
+const FLAVOUR_PROFILES = ARCS.itemFlavourProfiles;
+
+/**
+ * Part F.5: the current-lexicon flavour profiles of the items in `ratings`,
+ * keyed `TYPE:itemId`, in ONE read — each type's ids against its own indexed
+ * column, never a query per item or per axis.
+ */
+const flavourProfilesOf = async (
+  db: DbOrTx,
+  ratings: readonly TasteRating[],
+): Promise<Map<string, FlavourAxesLevels>> => {
+  const out = new Map<string, FlavourAxesLevels>();
+  const clauses: SQL[] = [];
+  for (const type of ITEM_TYPES) {
+    const ids = ratings.filter((r) => r.type === type).map((r) => r.itemId);
+    if (ids.length === 0) continue;
+    clauses.push(
+      sql`${FLAVOUR_PROFILES.column(type, "p")} = any(${uuidArray(ids, "itemId")})`,
+    );
+  }
+  if (clauses.length === 0) return out;
+  const { rows } = await db.execute<{
+    type: string | null;
+    item_id: string | null;
+    axes: Record<string, { level: FlavourLevel | null } | undefined>;
+  }>(sql`
+    select ${FLAVOUR_PROFILES.typeExpr("p")} as type,
+           ${FLAVOUR_PROFILES.idExpr("p")}::text as item_id,
+           p.axes
+    from public.item_flavour_profiles p
+    where p.lexicon_version = ${FLAVOUR_LEXICON_VERSION}
+      and (${sql.join(clauses, sql` or `)})`);
+  for (const row of rows) {
+    if (row.type === null || row.item_id === null) continue;
+    out.set(
+      `${row.type}:${row.item_id}`,
+      Object.fromEntries(
+        Object.entries(row.axes).map(([axis, value]) => [
+          axis,
+          value?.level ?? null,
+        ]),
+      ),
+    );
+  }
+  return out;
+};
 
 /** The style value each type's archetype groups by. */
 const STYLE_OF: Readonly<Record<ItemType, (id: SQL) => SQL>> = {
@@ -500,6 +551,10 @@ export class TasteActor extends ActorBase implements TasteActorInterface {
     const types = typeCounts(ratings);
     const archetype = archetypeOf(ratings);
     const plain = fallbackLine(ratings.length, archetype, types.length);
+    const flavour: PersonFlavourProfileDto | null = flavourLeanOf(
+      ratings,
+      await flavourProfilesOf(this.db, ratings),
+    );
     if (archetype === null) {
       return {
         ratingCount: ratings.length,
@@ -507,6 +562,7 @@ export class TasteActor extends ActorBase implements TasteActorInterface {
         archetype,
         line: plain,
         linePhrasedByAi: false,
+        flavour,
       };
     }
     const phrased = await this.#phraseLine(ctx, {
@@ -520,6 +576,7 @@ export class TasteActor extends ActorBase implements TasteActorInterface {
       archetype,
       line: phrased ?? plain,
       linePhrasedByAi: phrased !== null,
+      flavour,
     };
   }
 

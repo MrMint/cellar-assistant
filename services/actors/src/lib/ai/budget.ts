@@ -64,6 +64,7 @@ import {
   ConflictError,
 } from "@cellar-assistant/contracts";
 import type {
+  DecisionSeam,
   ModelReleaseInput,
   ModelReserveInput,
   ModelSeam,
@@ -71,6 +72,13 @@ import type {
 } from "../../actors/budget-actor.ts";
 import { AI_MODEL_SERVICE } from "../../actors/budget-actor.ts";
 import { internal } from "../internal-client.ts";
+import type {
+  Decider,
+  DecisionImage,
+  DecisionRequest,
+  DecisionResponse,
+  MeteredDecider,
+} from "./decider-types.ts";
 import {
   isNoModelResponse,
   mayHaveBeenBilled,
@@ -152,6 +160,56 @@ export const OUTPUT_TOKEN_ESTIMATES: Readonly<Record<ModelSeam, number>> = {
   // L03: `{ factsSupportALine, line }`, one sentence of at most 30 words.
   taste_phrase: 64,
   tier_list_insights: 1024,
+  // The decision seams write nothing: an answer is probabilities, and the
+  // Decisions API bills no output tokens at all.
+  photo_decision: 0,
+  label_decision: 0,
+  suggestion_decision: 0,
+  menu_match_decision: 0,
+  place_review_decision: 0,
+  flavour_tag_decision: 0,
+  flavour_profile_decision: 0,
+  duplicate_decision: 0,
+  recipe_decision: 0,
+};
+
+/**
+ * One decision image, in tokens, at the resolution the block asks for —
+ * the Decisions API's fixed per-image budgets. Correct these if the eval's
+ * `usage.total_input_tokens` shows otherwise; the settlement books the
+ * reported number either way.
+ */
+export const DECISION_IMAGE_TOKENS: Readonly<
+  Record<DecisionImage["resolution"], number>
+> = { low: 280, medium: 560, high: 1120 };
+
+/**
+ * The input side of one decision call: every text block and every question's
+ * words (instructions, criteria, option ids) at {@link CHARS_PER_TOKEN}, plus
+ * each image at its resolution.
+ */
+export const estimateDecisionTokens = (
+  request: Pick<DecisionRequest, "input" | "questions">,
+): number => {
+  let chars = 0;
+  let images = 0;
+  for (const block of request.input) {
+    if (block.kind === "text") chars += block.text.length;
+    else images += DECISION_IMAGE_TOKENS[block.resolution];
+  }
+  for (const [key, question] of Object.entries(request.questions)) {
+    chars += key.length + question.instructions.length;
+    if (question.type === "noul") {
+      chars += question.whenTrue.length + question.whenFalse.length;
+    } else if (question.type === "choice") {
+      for (const [id, text] of Object.entries(question.options)) {
+        chars += id.length + text.length;
+      }
+    } else {
+      for (const level of question.levels) chars += level.length;
+    }
+  }
+  return Math.ceil(chars / CHARS_PER_TOKEN) + images;
 };
 
 /**
@@ -473,6 +531,89 @@ export const meteredProviderFor = (
     },
   });
 };
+
+/**
+ * Bind the decider to one decision seam and one budget — the decision seams'
+ * {@link meteredProviderFor}, and the only way a seam reaches a `Decider`
+ * (`installAI` builds one per row of `DECISION_SEAMS`).
+ *
+ * Same order, for the same reasons: an aborted caller books nothing; one
+ * reservation per call, however many questions it carries (the API bills the
+ * call's input once); a call that got no answer gives its reservation back;
+ * an answered one is settled to `usage.total_input_tokens`. Output is 0 both
+ * before and after — the API never bills it.
+ */
+export const meteredDeciderFor = (
+  decider: Decider,
+  seam: DecisionSeam,
+  options: MeterOptions = {},
+): MeteredDecider => {
+  const budget = options.budget ?? daprModelBudget;
+
+  return (ctx: Ctx): Decider => ({
+    name: decider.name,
+    async decide(request: DecisionRequest): Promise<DecisionResponse> {
+      if (request.signal?.aborted === true) {
+        throw noModelResponse(
+          new ConflictError(
+            `${AI_MODEL_SERVICE}/${seam}: the caller stopped waiting before ` +
+              "the decider was called; nothing was reserved or sent",
+          ),
+        );
+      }
+      const inputTokens = estimateDecisionTokens(request);
+      const reservation = await budget.reserve(ctx, {
+        seam,
+        provider: decider.name,
+        model: DECISION_MODEL,
+        inputTokens,
+        outputTokens: 0,
+        reservationId: newReservationId(seam),
+        ...(options.entityType === undefined
+          ? {}
+          : { entityType: options.entityType }),
+        metadata: {
+          requestId: ctx.requestId,
+          questions: Object.keys(request.questions).length,
+          images: request.input.filter((block) => block.kind === "image")
+            .length,
+        },
+      });
+      if (!reservation.allowed) refuse(seam, reservation);
+
+      let response: DecisionResponse;
+      try {
+        response = await decider.decide(request);
+      } catch (error) {
+        await releaseIfUnanswered(
+          budget,
+          ctx,
+          seam,
+          reservation.usageId,
+          error,
+        );
+        throw error;
+      }
+
+      // 0 is "the API reported nothing": the estimate stands, which is the
+      // direction a ledger may err in.
+      if (reservation.usageId !== null && response.inputTokens > 0) {
+        await settleQuietly(budget, ctx, {
+          usageId: reservation.usageId,
+          seam,
+          provider: decider.name,
+          model: response.model,
+          inputTokens: response.inputTokens,
+          outputTokens: 0,
+        });
+      }
+      return response;
+    },
+  });
+};
+
+/** The model every decision reservation is priced against. */
+const DECISION_MODEL = "gemini-decision-1";
 
 /**
  * What the provider says it was billed, split into the two sides that are

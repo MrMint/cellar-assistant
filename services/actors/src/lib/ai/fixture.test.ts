@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import type { Ctx } from "@cellar-assistant/contracts";
 import { ConflictError, ValidationError } from "@cellar-assistant/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DECISION_SEAM_NAMES } from "../../actors/budget-actor.ts";
 import {
   type Env,
   type FixtureConfig,
@@ -353,6 +354,14 @@ describe("fixture provider · seams", () => {
     for (const [name, scenario] of Object.entries(FIXTURE_ANSWERS.scenarios)) {
       for (const key of Object.keys(scenario)) {
         if (key === "note") continue;
+        if (key === "decisions") {
+          for (const seam of Object.keys(scenario.decisions ?? {})) {
+            expect(DECISION_SEAM_NAMES as readonly string[], name).toContain(
+              seam,
+            );
+          }
+          continue;
+        }
         expect(FIXTURE_SEAMS as readonly string[], name).toContain(key);
       }
     }

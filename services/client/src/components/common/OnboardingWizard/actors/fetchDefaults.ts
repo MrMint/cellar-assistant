@@ -1,5 +1,7 @@
 import { fromPromise } from "xstate";
 import { captureDrafts } from "@/components/capture/drafts";
+import { readYear } from "@/components/capture/which-one/is-this";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { aiOutcome } from "@/lib/ai/outcome";
 import { readFragment } from "@/lib/api/graphql";
 import { ItemOnboardingFragment } from "@/lib/api/items";
@@ -107,8 +109,10 @@ export const readDefaults = async (
       ...(result.error.reason === "AI_UNCONFIGURED"
         ? {}
         : {
+            // FR-4: AI_BILLING is the one quiet "Reading labels is paused".
             extractionError: aiOutcome(result.error, {
               fallback: "fill in the details yourself below",
+              paused: "reading labels",
             }),
           }),
     };
@@ -120,13 +124,20 @@ export const readDefaults = async (
   // kind, once, in a session of its own (this one keeps its kind, and a
   // completed session answers as it stands). A saved draft keeps its kind.
   const detected = result.data.detectedItemType ?? null;
-  if (
-    resumed !== true &&
-    sent &&
-    detected !== null &&
-    detected !== itemType &&
-    follow
-  ) {
+  const moves =
+    resumed !== true && sent && detected !== null && detected !== itemType;
+  // Decisions I: a read that already came back in the detected kind (its
+  // defaults filled) is taken as it is, with no second read. Only an empty
+  // read is asked again as that kind.
+  if (moves && hasRead(onboarding.defaults)) {
+    return {
+      ...readOf(detected, onboarding, sent),
+      // F-12 (CC-7): the look-alikes travel with this read too.
+      ...candidatesOf(result.data),
+      itemType: detected,
+    };
+  }
+  if (moves && follow) {
     const moved = await readDefaults(
       {
         urqlClient,
@@ -140,32 +151,95 @@ export const readDefaults = async (
     );
     return { ...moved, itemType: detected };
   }
-  const read = formDefaultsFromOnboarding(itemType, onboarding.defaults);
+  const read = readOf(itemType, onboarding, sent);
   // F-59: a saved draft reopens on what the person typed, in its own cellar.
   const draftCellarId = resumed === true ? result.data.cellarId : null;
   return {
+    ...read,
     defaults:
       resumed === true
-        ? formDefaultsFromDraft(itemType, read, result.data.draftFields)
-        : read,
+        ? formDefaultsFromDraft(
+            itemType,
+            read.defaults,
+            result.data.draftFields,
+          )
+        : read.defaults,
     ...(draftCellarId === null ? {} : { draftCellarId }),
-    itemOnboardingId: onboarding.id,
-    confidence: onboarding.confidence ?? 0,
-    candidateCount: result.data.candidates?.edges.length ?? 0,
+    ...candidatesOf(result.data),
     // A read happened (it named something) and gave no kind (ADD-43).
     ...(sent && detected === null && hasRead(onboarding.defaults)
       ? { unknownKind: true }
       : {}),
-    // A resumed draft sends no ids; the session remembers what it read.
-    labelSent:
-      sent ||
-      onboarding.frontLabelImageId !== null ||
-      onboarding.backLabelImageId !== null,
-    ...(onboarding.frontLabelImageId === null
-      ? {}
-      : { frontLabelFileId: onboarding.frontLabelImageId }),
   };
 };
+
+type Candidates = {
+  readonly duplicateChecked?: boolean;
+  readonly candidates?: {
+    readonly edges: readonly {
+      readonly node: {
+        readonly confidence: number;
+        readonly item: { readonly name: string; readonly vintage?: unknown };
+      };
+    }[];
+  } | null;
+};
+
+const yearOf = (vintage: unknown): { year?: string } => {
+  const year = readYear(vintage);
+  return year === undefined ? {} : { year };
+};
+
+/** The read's look-alikes: how many, and the first (`Which one?`, N14). */
+const candidatesOf = (
+  data: Candidates,
+): Pick<
+  DefaultValuesResult,
+  "candidateCount" | "topCandidate" | "duplicateChecked"
+> => {
+  const top = data.candidates?.edges[0]?.node;
+  return {
+    candidateCount: data.candidates?.edges.length ?? 0,
+    duplicateChecked: data.duplicateChecked === true,
+    ...(top === undefined
+      ? {}
+      : {
+          topCandidate: {
+            name: top.item.name,
+            confidence: top.confidence,
+            // F-8 (FR-1): its year, so a read of another vintage asks.
+            ...yearOf(top.item.vintage),
+          },
+        }),
+  };
+};
+
+type Onboarding = {
+  id: string;
+  defaults: unknown;
+  confidence: number | null;
+  frontLabelImageId: string | null;
+  backLabelImageId: string | null;
+};
+
+/** A session's read, as the form's defaults in `itemType`'s words. */
+const readOf = (
+  itemType: ApiItemType,
+  onboarding: Onboarding,
+  sent: boolean,
+): DefaultValuesResult => ({
+  defaults: formDefaultsFromOnboarding(itemType, onboarding.defaults),
+  itemOnboardingId: onboarding.id,
+  confidence: onboarding.confidence ?? 0,
+  // A resumed draft sends no ids; the session remembers what it read.
+  labelSent:
+    sent ||
+    onboarding.frontLabelImageId !== null ||
+    onboarding.backLabelImageId !== null,
+  ...(onboarding.frontLabelImageId === null
+    ? {}
+    : { frontLabelFileId: onboarding.frontLabelImageId }),
+});
 
 /**
  * {@link readDefaults} as the machine's actor. With `draft`, the read is

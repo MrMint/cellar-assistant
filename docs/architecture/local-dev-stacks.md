@@ -291,6 +291,30 @@ set it" does not mean "unset" here. That default is deliberate — a local model
 that needs no credentials — and `doctor` says so rather than letting you
 conclude the seam is broken.
 
+### The decider is a separate switch: `GOOGLE_AI_API_KEY`
+
+The decider, Gemini's decision model, has no local version: no Ollama model and no logprob
+emulation stands in for it. It runs only on an AI Studio key, `GOOGLE_AI_API_KEY`, and that key is
+read **whatever `AI_PROVIDER` says**. You can run generative AI on a local model and the decider on
+the key at the same time.
+
+To turn it on locally, put a paid-tier key in the gitignored `infra/.env`
+(`GOOGLE_AI_API_KEY=…`, from <https://aistudio.google.com/apikey>). Both lanes pass it through, so
+restarting the apps (`bun run dev:up`, or on the shared lane a restart of the actor host) picks it
+up. Every decision call is a paid call.
+
+Without it, the decider is **off**, and that is a supported state, not a fault. Seams the decider
+took over (label reads, Suggest details, flavour tags, recipe photos) run their generative
+version, and the type early-return is not attempted. The duplicate check keeps name matching and
+says nothing. Only the **decision-only features error**: photo routing and flavour profiles throw
+`AI_UNCONFIGURED`. Menu match and place review are not on the decider in any state (their gates
+failed, decisions plan L47), so the key changes nothing for them.
+
+With `AI_PROVIDER=fixture` and no key, `installAI` installs the **scripted fixture decider**
+instead: it makes no call and answers from `services/actors/src/lib/ai/fixture-answers.json`, so
+photo routing, flavour profiles and the duplicate check work on a board or walk stack.
+`doctor` prints a "Decider" line for each of the three states and never prints the key.
+
 ### Image embeddings: text-only is the default, and that is fine
 
 Image search, the onboarding photo match and item vectors fused with their

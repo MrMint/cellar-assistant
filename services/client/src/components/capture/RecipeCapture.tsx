@@ -1,16 +1,17 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ErrorIcon, Info, Paste, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { useNavigate } from "@/components/app/useNavigate";
 import {
+  type RecipePhotoPhase,
   recipePhotoStep,
   useRecipePhotoJob,
 } from "@/components/recipe/useRecipePhotoJob";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { describeUploadBlockers } from "@/lib/api/files";
 import { dataUrlToFile } from "@/lib/items/data-url";
@@ -29,7 +30,43 @@ export type RecipeCaptureProps = {
   modeRow?: ReactNode;
   /** A photo carried in from another surface: no new shot. */
   initialPhoto?: string;
+  /** Decisions I: the router sent `initialPhoto` here: read it at once. */
+  readNow?: boolean;
+  /** The router's claim (`✦ Looks like a recipe` · `Not a recipe?`). */
+  notice?: ReactNode;
 };
+
+/**
+ * FR-8: a read refused by an allowance. The job's `lastError` (and a refused
+ * start's reason) is one sentence from a closed set; every budget sentence
+ * keeps "allowance for AI processing is used up" (`failure-summary.ts`, the
+ * e2e menu spec reads it the same way), and a refused start is worded by
+ * `aiOutcome` ("You can try again …" for this account, "AI features are
+ * paused" for the service).
+ */
+export const isCapRefusal = (text: string | null | undefined): boolean =>
+  text !== null &&
+  text !== undefined &&
+  (/allowance for AI processing is used up/i.test(text) ||
+    /^AI features are paused/.test(text) ||
+    /^You can try again/.test(text));
+
+/** FR-8: whether this phase is a read the cap refused, said once. */
+export const recipeReadCapped = (phase: RecipePhotoPhase): boolean =>
+  (phase.kind === "running" && isCapRefusal(phase.lastError)) ||
+  (phase.kind === "failed" && isCapRefusal(phase.reason));
+
+/**
+ * F-17 (CC-6): a photo the router sent here is read at once, but only when
+ * recipe reading is offered: with it off, the screen is `recipe-no-reading`
+ * and nothing is uploaded or started.
+ */
+export const readsRoutedPhoto = (input: {
+  readNow: boolean;
+  initialPhoto: string | undefined;
+  canRead: boolean;
+}): boolean =>
+  input.readNow && input.initialPhoto !== undefined && input.canRead;
 
 /**
  * Recipe mode of the capture surface (X06): snap a recipe card or a page and
@@ -43,6 +80,8 @@ export function RecipeCapture({
   leading,
   modeRow,
   initialPhoto,
+  readNow = false,
+  notice,
 }: RecipeCaptureProps) {
   const navigate = useNavigate();
   const capabilities = useAiCapabilities();
@@ -53,6 +92,11 @@ export function RecipeCapture({
     onDone: (recipeId) => navigate.push(`/recipes/${recipeId}/edit`),
   });
   const blockers = describeUploadBlockers();
+  const canRead =
+    isOffered(capabilities, "recipePhoto") && blockers.length === 0;
+  // FR-8: a cap refusal is final for the month. Held once seen, so the
+  // stop it triggers does not then read as "Stopped".
+  const [capped, setCapped] = useState(false);
   // A capture that does not decode to a file has nothing to send: say so
   // rather than leave "Read this recipe" doing nothing.
   const [unreadable, setUnreadable] = useState(false);
@@ -73,7 +117,30 @@ export function RecipeCapture({
     if (file !== null) void start(file);
   };
 
-  if (!isOffered(capabilities, "recipePhoto") || blockers.length > 0) {
+  // Decisions I: a photo the router sent here is read as it arrives, once.
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once for the routed photo; `read` is recreated every render.
+  useEffect(() => {
+    if (
+      started.current ||
+      initialPhoto === undefined ||
+      !readsRoutedPhoto({ readNow, initialPhoto, canRead })
+    ) {
+      return;
+    }
+    started.current = true;
+    read(initialPhoto);
+  }, []);
+
+  // FR-8: a refusal by the cap stops the job's retries and is said once.
+  const refusedByCap = recipeReadCapped(phase);
+  useEffect(() => {
+    if (!refusedByCap) return;
+    setCapped(true);
+    if (phase.kind === "running") void stop();
+  }, [refusedByCap, phase.kind, stop]);
+
+  if (!canRead) {
     // `recipe-no-reading` (ADD-36): the kit's frame in the viewfinder's
     // place; `Write a recipe` opens the editor, and `Paste it` stays.
     return (
@@ -104,8 +171,9 @@ export function RecipeCapture({
     );
   }
 
-  const inFlight = phase.kind === "uploading" || phase.kind === "running";
-  const { label, progress } = recipePhotoStep(phase);
+  const inFlight =
+    !capped && (phase.kind === "uploading" || phase.kind === "running");
+  const { label } = recipePhotoStep(phase);
 
   return (
     <div data-slot="recipe-capture" className="flex flex-col gap-3">
@@ -119,11 +187,13 @@ export function RecipeCapture({
             modeRow={modeRow}
             subject="page"
             leftAction={pasteIt}
+            overlay={notice}
           />
         </CaptureScope>
       ) : (
         <>
           <CaptureHeader leading={leading} title="Snap a recipe" />
+          {notice}
           <CapturePhotoPreview
             photo={photo}
             alt="Your recipe, as snapped"
@@ -133,27 +203,18 @@ export function RecipeCapture({
                 : () => {
                     setPhoto(null);
                     setUnreadable(false);
+                    setCapped(false);
                     reset();
                   }
             }
           >
             {inFlight ? (
-              <div className="flex w-full flex-col gap-2">
-                <p
-                  role="status"
-                  className="flex items-center justify-between t-cap"
-                >
-                  <span>{label}</span>
-                  <span className="tabular">{Math.round(progress)}%</span>
-                </p>
-                {/* An AI progress state, so it is drawn in teal. */}
-                <Progress
-                  aria-label={label}
-                  value={phase.kind === "running" ? progress : null}
-                  className="bg-ai/20 [&>[data-slot=progress-indicator]]:bg-ai"
-                />
-              </div>
-            ) : unreadable ? null : phase.kind === "idle" ? (
+              // FR-8: words and a spinner, never a percentage.
+              <p role="status" className="flex items-center gap-2 t-cap">
+                <Spinner aria-hidden role="presentation" />
+                <span>{label}</span>
+              </p>
+            ) : unreadable || capped ? null : phase.kind === "idle" ? (
               <Button onClick={() => read(photo)}>Read this recipe</Button>
             ) : phase.kind === "failed" || phase.kind === "cancelled" ? (
               <Button onClick={() => read(photo)}>Try again</Button>
@@ -173,7 +234,23 @@ export function RecipeCapture({
         </Alert>
       )}
 
-      {phase.kind === "running" && (
+      {capped && (
+        <Alert data-slot="recipe-capped">
+          <Info aria-hidden />
+          <AlertTitle>This month&rsquo;s recipe reads are used up</AlertTitle>
+          <AlertDescription>
+            <p>You can still type it in.</p>
+            <Button
+              variant="outline"
+              onClick={() => navigate.push("/recipes/new?source=type")}
+            >
+              Type it
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {!capped && phase.kind === "running" && (
         <div className="flex flex-col items-center gap-1 text-center">
           {phase.lastError !== null && (
             // A stage that throws is retried with backoff — a note, not a
@@ -192,7 +269,7 @@ export function RecipeCapture({
         </div>
       )}
 
-      {phase.kind === "failed" && (
+      {!capped && phase.kind === "failed" && (
         <Alert variant="destructive" className="border-danger/60">
           <ErrorIcon aria-hidden />
           <AlertTitle>The recipe wasn&rsquo;t read</AlertTitle>
@@ -201,7 +278,7 @@ export function RecipeCapture({
           </AlertDescription>
         </Alert>
       )}
-      {phase.kind === "cancelled" && (
+      {!capped && phase.kind === "cancelled" && (
         <Alert>
           <Info aria-hidden />
           <AlertDescription>Stopped. Nothing was saved.</AlertDescription>

@@ -40,6 +40,16 @@ export type AiCapabilities = {
    * applied without a tap.
    */
   readonly detailSuggestions: boolean;
+  /**
+   * Decisions build (L38): routing a captured photo to label, menu or recipe
+   * before reading it. Needs the decider (`GOOGLE_AI_API_KEY`), whatever
+   * `AI_PROVIDER` says, and the feature to have shipped.
+   */
+  readonly photoRouting: boolean;
+  /** An item's flavour profile and a person's leanings. Needs the decider. */
+  readonly flavourProfiles: boolean;
+  /** "Is this already in your cellar?" on add. Needs the decider. */
+  readonly duplicateCheck: boolean;
 };
 
 /** A process with no AI provider installed: nothing model-backed works. */
@@ -51,4 +61,7 @@ export const NO_AI_CAPABILITIES: AiCapabilities = Object.freeze({
   recipePhoto: false,
   tierListInsights: false,
   detailSuggestions: false,
+  photoRouting: false,
+  flavourProfiles: false,
+  duplicateCheck: false,
 });

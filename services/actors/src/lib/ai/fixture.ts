@@ -38,6 +38,7 @@ import {
   ITEM_ATTRIBUTE_KEY,
   ITEM_TYPES,
 } from "@cellar-assistant/contracts";
+import type { DecisionSeam } from "../../actors/budget-actor.ts";
 import type { FixtureConfig } from "./config.ts";
 import answersFile from "./fixture-answers.json" with { type: "json" };
 import type {
@@ -62,7 +63,34 @@ export const FIXTURE_SEAMS = [
 export type FixtureSeam = (typeof FIXTURE_SEAMS)[number];
 
 type Answer = Readonly<Record<string, unknown>>;
-export type FixtureScenario = { readonly note?: string } & {
+
+/*
+ * The decision seams' scripted answers, read by `./fixture-decider.ts`; they
+ * live here, with the rest of the answers file's shape.
+ */
+/** One question's scripted answer, as written in `fixture-answers.json`. */
+export type ScriptedAnswer =
+  | { readonly type: "noul"; readonly p: number; readonly value?: boolean }
+  | { readonly type: "choice"; readonly value: string; readonly p: number }
+  | {
+      readonly type: "choice";
+      /** Option reference → probability; the most probable is the value. */
+      readonly probabilities: Readonly<Record<string, number>>;
+    }
+  | { readonly type: "score"; readonly value: number; readonly p: number };
+
+/** One call's answers: question key (or `"*"`) → scripted answer. */
+export type ScriptedDecision = Readonly<Record<string, ScriptedAnswer>>;
+
+export type ScriptedDecisions = {
+  readonly [S in DecisionSeam]?: ScriptedDecision | readonly ScriptedDecision[];
+};
+
+export type FixtureScenario = {
+  readonly note?: string;
+  /** The decision seams' scripted answers (`./fixture-decider.ts`). */
+  readonly decisions?: ScriptedDecisions;
+} & {
   readonly [S in FixtureSeam]?: Answer | readonly Answer[];
 };
 export type FixtureAnswers = {
@@ -73,7 +101,8 @@ export type FixtureAnswers = {
   readonly embeddings: Readonly<Record<string, string>>;
 };
 
-export const FIXTURE_ANSWERS: FixtureAnswers = answersFile as FixtureAnswers;
+export const FIXTURE_ANSWERS: FixtureAnswers =
+  answersFile as unknown as FixtureAnswers;
 
 /** Where `ai scenario <name>` writes; `packages/board-harness` names the same path. */
 export const SCENARIO_FILE = new URL(
@@ -153,7 +182,7 @@ const ABSTAIN: Readonly<Record<FixtureSeam, Answer | null>> = {
   },
 };
 
-const sha256 = (bytes: Uint8Array | string): string =>
+export const sha256 = (bytes: Uint8Array | string): string =>
   createHash("sha256").update(bytes).digest("hex");
 
 export type ScenarioSource = () => string | null;
@@ -166,7 +195,8 @@ export type ScenarioSource = () => string | null;
 export const scenarioFileSource: ScenarioSource = () =>
   existsSync(SCENARIO_FILE) ? readFileSync(SCENARIO_FILE, "utf8") : null;
 
-const scenarioName = (raw: string | null): string | null => {
+/** The scenario the harness named in the scenario file's text, if any. */
+export const scenarioName = (raw: string | null): string | null => {
   if (raw === null) return null;
   const parsed: unknown = JSON.parse(raw);
   const name = (parsed as { scenario?: unknown } | null)?.scenario;

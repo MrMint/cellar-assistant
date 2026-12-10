@@ -4,6 +4,8 @@
  * result union.
  */
 import {
+  FLAVOUR_AXES,
+  NO_AI_CAPABILITIES,
   NotFoundError,
   PROFILE_NOT_SHARED,
   type TasteAgreementDto,
@@ -269,5 +271,101 @@ describe("tasteCompare (MC-compare)", () => {
       "itemType",
       "userId",
     ]);
+  });
+});
+
+describe("TasteProfile.flavour (decisions part F)", () => {
+  const ON = { ...NO_AI_CAPABILITIES, flavourProfiles: true };
+  const [bitterness, sweetness] = FLAVOUR_AXES.BEER;
+  const withLean: TasteProfileDto = {
+    ...profile,
+    flavour: {
+      byType: [
+        {
+          type: "BEER",
+          items: 9,
+          rated: 12,
+          axes: [
+            { axis: bitterness?.id ?? "", lean: 0.6 },
+            { axis: sweetness?.id ?? "", lean: -0.25 },
+          ],
+        },
+      ],
+    },
+  };
+  const QUERY = `{ tasteProfile { ... on TasteProfile { flavour {
+    byType(first: 6) { edges { node { type items rated
+      axes(first: 20) { edges { node { axis label low high lean } } } } } }
+  } } } }`;
+  const flavourOf = (result: Awaited<ReturnType<typeof run>>) =>
+    (result.data?.tasteProfile as { flavour: unknown } | undefined)?.flavour;
+
+  it("serves the viewer's own lean with the lexicon's words", async () => {
+    const { invoke, calls } = stubSidecar({
+      "TasteActor.profile": () => withLean,
+      "UserActor.aiCapabilities": () => ON,
+    });
+    const result = await run(QUERY, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(flavourOf(result)).toEqual({
+      byType: {
+        edges: [
+          {
+            node: {
+              type: "BEER",
+              items: 9,
+              rated: 12,
+              axes: {
+                edges: [
+                  {
+                    node: {
+                      axis: bitterness?.id,
+                      label: bitterness?.label,
+                      low: bitterness?.low,
+                      high: bitterness?.high,
+                      lean: 0.6,
+                    },
+                  },
+                  {
+                    node: {
+                      axis: sweetness?.id,
+                      label: sweetness?.label,
+                      low: sweetness?.low,
+                      high: sweetness?.high,
+                      lean: -0.25,
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    });
+    // Both reads are the session's own actors: no id comes from `args`.
+    expect(calls.map((call) => [call.actorType, call.actorId]).sort()).toEqual([
+      ["TasteActor", viewer.id],
+      ["UserActor", viewer.id],
+    ]);
+  });
+
+  it("is null when flavour profiles are off, though the actor computed one", async () => {
+    const { invoke } = stubSidecar({
+      "TasteActor.profile": () => withLean,
+      "UserActor.aiCapabilities": () => NO_AI_CAPABILITIES,
+    });
+    const result = await run(QUERY, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(flavourOf(result)).toBeNull();
+  });
+
+  it("is null when the actor has no lean to give", async () => {
+    const { invoke } = stubSidecar({
+      "TasteActor.profile": () => ({ ...profile, flavour: null }),
+      "UserActor.aiCapabilities": () => ON,
+    });
+    const result = await run(QUERY, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(flavourOf(result)).toBeNull();
   });
 });

@@ -34,7 +34,7 @@ import {
 } from "@cellar-assistant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModelReserveInput } from "../../actors/budget-actor.ts";
-import { MODEL_SEAMS } from "../../actors/budget-actor.ts";
+import { GENERATIVE_SEAMS } from "../../actors/budget-actor.ts";
 import { placeReviewer } from "../../actors/place-creation-actor.ts";
 import { tastePhraser } from "../../actors/taste-actor.ts";
 import { insightsGenerator } from "../../actors/tier-list-actor.ts";
@@ -51,7 +51,8 @@ import { recipePhotoExtractor } from "../recipe-photo-ai.ts";
 import { embeddingModel, setEmbeddingModel } from "../vectors.ts";
 import type { ModelBudget } from "./budget.ts";
 import { aiCapabilities, setAiCapabilities } from "./capabilities.ts";
-import { readAIProviderConfig } from "./config.ts";
+import { readAIProviderConfig, readDeciderConfig } from "./config.ts";
+import type { Decider } from "./decider-types.ts";
 import type { ImageLoader } from "./images.ts";
 import { embeddingModelIdentity, installAI } from "./install.ts";
 import { LABEL_READS } from "./seams.ts";
@@ -378,6 +379,10 @@ describe("installSeams records what a client may offer (N07, D25)", () => {
       recipePhoto: true,
       tierListInsights: true,
       detailSuggestions: true,
+      // Decision-only (L38): no decider here, so none is offered.
+      photoRouting: false,
+      flavourProfiles: false,
+      duplicateCheck: false,
     });
   });
 
@@ -408,7 +413,7 @@ describe("installSeams records what a client may offer (N07, D25)", () => {
  * The model calls one invocation of each seam makes: one, except the label
  * read, which reads every label `LABEL_READS` times and is charged per read.
  */
-const EXPECTED_CHARGES = MODEL_SEAMS.flatMap((seam) =>
+const EXPECTED_CHARGES = GENERATIVE_SEAMS.flatMap((seam) =>
   Array.from(
     { length: seam === "item_defaults" ? LABEL_READS : 1 },
     () => seam,
@@ -416,15 +421,15 @@ const EXPECTED_CHARGES = MODEL_SEAMS.flatMap((seam) =>
 );
 
 describe("installSeams meters every model call (X1c)", () => {
-  it("drives one seam per entry in MODEL_SEAMS — the list is the test", () => {
-    expect(Object.keys(drive).sort()).toEqual([...MODEL_SEAMS].sort());
+  it("drives one seam per entry in GENERATIVE_SEAMS — the list is the test", () => {
+    expect(Object.keys(drive).sort()).toEqual([...GENERATIVE_SEAMS].sort());
   });
 
   it("charges exactly once per seam invocation, naming that seam", async () => {
     const { budget, reserved } = budgetThat(true);
     installAI({ env: ENV, provider, loadImages, budget });
 
-    for (const seam of MODEL_SEAMS) {
+    for (const seam of GENERATIVE_SEAMS) {
       await drive[seam]?.(ctx);
     }
 
@@ -462,7 +467,7 @@ describe("installSeams meters every model call (X1c)", () => {
     const { budget, reserved, ctxs } = budgetThat(true);
     installAI({ env: ENV, provider, loadImages, budget });
 
-    for (const seam of MODEL_SEAMS) await drive[seam]?.(ctx);
+    for (const seam of GENERATIVE_SEAMS) await drive[seam]?.(ctx);
 
     expect(reserved.map((r) => r.seam)).toEqual(EXPECTED_CHARGES);
     for (const [i, seen] of ctxs.entries()) {
@@ -482,7 +487,7 @@ describe("installSeams meters every model call (X1c)", () => {
     installAI({ env: ENV, provider, loadImages, budget });
     const config = readAIProviderConfig(ENV);
 
-    for (const seam of MODEL_SEAMS) await drive[seam]?.(ctx);
+    for (const seam of GENERATIVE_SEAMS) await drive[seam]?.(ctx);
 
     const configured: string[] = Object.values(config.models);
     for (const reservation of reserved) {
@@ -551,7 +556,7 @@ describe("a refusal is a refusal, on every seam", () => {
     const { budget } = budgetThat(false);
     installAI({ env: ENV, provider, loadImages, budget });
 
-    for (const seam of MODEL_SEAMS) {
+    for (const seam of GENERATIVE_SEAMS) {
       const run = drive[seam];
       if (run === undefined) throw new Error(`no driver for ${seam}`);
       await expect(run(ctx), seam).rejects.toThrow(BudgetExceededError);
@@ -639,5 +644,229 @@ describe("installAI refuses to boot on a malformed budget override", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The decider (decisions build A.5; L4, L5, L18)                             */
+/* -------------------------------------------------------------------------- */
+
+const KEY_ENV = { ...ENV, GOOGLE_AI_API_KEY: "test-key" } as const;
+
+const fakeDecider = (): Decider => ({
+  name: "gemini-decisions",
+  decide: async () => ({
+    answers: {},
+    inputTokens: 5,
+    model: "gemini-decision-1",
+  }),
+});
+
+/**
+ * A fresh module graph, so the seam slots start at their defaults rather than
+ * at whatever an earlier test installed — and so one builder stub can be
+ * replaced for a single case.
+ */
+const fresh = async (mocks: () => void = () => {}) => {
+  vi.resetModules();
+  mocks();
+  const [install, defaults, menu, decisions, capabilities] = await Promise.all([
+    import("./install.ts"),
+    import("../item-defaults.ts"),
+    import("../menu-ai.ts"),
+    import("../decisions.ts"),
+    import("./capabilities.ts"),
+  ]);
+  return { install, defaults, menu, decisions, capabilities };
+};
+
+const reasonOf = async (run: () => Promise<unknown>): Promise<unknown> =>
+  run().then(
+    () => "answered",
+    (error: unknown) => (error as { reason?: unknown }).reason,
+  );
+
+const MENU_MATCH_INPUT = {
+  placeMenuItemId: "pmi-1",
+  menuItemName: "Ch. Margaux '15",
+  menuItemDescription: null,
+  itemType: "wine",
+  candidates: [
+    { key: "wine:a", name: "Château Margaux 2015", similarity: 0.71 },
+  ],
+} as const;
+
+describe("installAI installs the decider from GOOGLE_AI_API_KEY", () => {
+  afterEach(() => {
+    vi.doUnmock("./decision/menu-match.ts");
+    vi.resetModules();
+  });
+
+  it("key unset: the decider is unconfigured and the generative seams are as today", async () => {
+    const m = await fresh();
+    const { budget, reserved } = budgetThat(true);
+    const result = m.install.installAI({
+      env: ENV,
+      provider,
+      loadImages,
+      budget,
+    });
+    expect(result.decider).toBe(false);
+    expect(
+      await reasonOf(() =>
+        m.decisions.getLabelDecider()(ctx).decide({ input: [], questions: {} }),
+      ),
+    ).toBe("AI_UNCONFIGURED");
+    await m.menu.menuMatchVerifier()(ctx, MENU_MATCH_INPUT);
+    expect(reserved.map((r) => r.seam)).toEqual(["menu_match"]);
+  });
+
+  it("key set, stub builders: the decider is metered and the generative seams are as today", async () => {
+    const m = await fresh();
+    const { budget, reserved } = budgetThat(true);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const result = m.install.installAI({
+        env: KEY_ENV,
+        provider,
+        loadImages,
+        budget,
+        decider: fakeDecider(),
+      });
+      expect(result.decider).toBe(true);
+      // The key is never logged.
+      expect(JSON.stringify(log.mock.calls)).not.toContain("test-key");
+    } finally {
+      log.mockRestore();
+    }
+    await m.menu.menuMatchVerifier()(ctx, MENU_MATCH_INPUT);
+    await m.decisions
+      .getLabelDecider()(ctx)
+      .decide({ input: [], questions: {} });
+    expect(reserved.map((r) => r.seam)).toEqual([
+      "menu_match",
+      "label_decision",
+    ]);
+    // L38: installed; labelread, flavourbe and dupbe have all shipped.
+    expect(m.capabilities.aiCapabilities()).toMatchObject({
+      menuScan: true,
+      photoRouting: true, // labelread ships it (L38, L47)
+      flavourProfiles: true,
+      duplicateCheck: true, // dupbe ships it (L38, L47)
+    });
+  });
+
+  it("key set, a builder returning an implementation: that implementation is installed", async () => {
+    const verdict = {
+      acceptedKey: "wine:a",
+      reasoning: "decided",
+    };
+    const m = await fresh(() => {
+      vi.doMock("./decision/menu-match.ts", () => ({
+        menuMatchDecision: () => async () => verdict,
+      }));
+    });
+    const { budget, reserved } = budgetThat(true);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    m.install.installAI({
+      env: KEY_ENV,
+      provider,
+      loadImages,
+      budget,
+      decider: fakeDecider(),
+    });
+    vi.mocked(console.log).mockRestore();
+    expect(await m.menu.menuMatchVerifier()(ctx, MENU_MATCH_INPUT)).toBe(
+      verdict,
+    );
+    // Not the generative seam: nothing was charged to menu_match.
+    expect(reserved.map((r) => r.seam)).toEqual([]);
+  });
+
+  it("AI_PROVIDER unset with the key set: the decider is installed and the generative seams are not", async () => {
+    const m = await fresh();
+    const { budget, reserved } = budgetThat(true);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    let result: Awaited<ReturnType<typeof m.install.installAI>>;
+    try {
+      result = m.install.installAI({
+        env: { GOOGLE_AI_API_KEY: "test-key" },
+        loadImages,
+        budget,
+        decider: fakeDecider(),
+      });
+    } finally {
+      warn.mockRestore();
+      log.mockRestore();
+    }
+    expect(result).toMatchObject({ installed: false, decider: true });
+    await m.decisions
+      .getPhotoDecider()(ctx)
+      .decide({ input: [], questions: {} });
+    expect(reserved.map((r) => r.seam)).toEqual(["photo_decision"]);
+    expect(
+      await reasonOf(() =>
+        m.defaults.itemDefaultsProvider()(ctx, {
+          itemType: "WINE",
+          frontLabelImageId: "front-id",
+          backLabelImageId: null,
+          barcode: null,
+          barcodeType: null,
+        }),
+      ),
+    ).toBe("AI_UNCONFIGURED");
+    expect(
+      await reasonOf(() => m.menu.menuMatchVerifier()(ctx, MENU_MATCH_INPUT)),
+    ).toBe("AI_UNCONFIGURED");
+    expect(m.capabilities.aiCapabilities()).toEqual({
+      ...NO_AI_CAPABILITIES,
+      photoRouting: true, // labelread ships it (L38, L47)
+      // flavourbe ships it (L38): the decider alone is enough.
+      flavourProfiles: true,
+      duplicateCheck: true, // dupbe ships it (L38, L47)
+      // FR-7 (CB-10): Suggest details answers from the decider alone, so it
+      // is offered; it would not throw AI_UNCONFIGURED.
+      detailSuggestions: true,
+    });
+  });
+
+  it("FR-6: the decider has its own timeout, AI_DECISION_TIMEOUT_MS, 15 s by default", () => {
+    expect(readDeciderConfig({ GOOGLE_AI_API_KEY: "k" })).toEqual({
+      apiKey: "k",
+      timeoutMs: 15_000,
+    });
+    expect(
+      readDeciderConfig({
+        GOOGLE_AI_API_KEY: "k",
+        AI_REQUEST_TIMEOUT_MS: "120000",
+        AI_DECISION_TIMEOUT_MS: "9000",
+      })?.timeoutMs,
+    ).toBe(9_000);
+  });
+
+  it("AI_PROVIDER unset with the key set: a builder that needs no generative provider installs", async () => {
+    const verdict = { acceptedKey: "none", reasoning: "decided" };
+    const m = await fresh(() => {
+      vi.doMock("./decision/menu-match.ts", () => ({
+        menuMatchDecision: (deps: { generative: unknown }) =>
+          deps.generative === null ? async () => verdict : null,
+      }));
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      m.install.installAI({
+        env: { GOOGLE_AI_API_KEY: "test-key" },
+        loadImages,
+        budget: budgetThat(true).budget,
+        decider: fakeDecider(),
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(await m.menu.menuMatchVerifier()(ctx, MENU_MATCH_INPUT)).toBe(
+      verdict,
+    );
   });
 });

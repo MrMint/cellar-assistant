@@ -491,6 +491,46 @@ instruction prefix on the other. That is a re-embed of `item_vectors`, `recipe_v
 `ollama` is the same problem: both are 768 wide, so nothing errors — retrieval just quietly gets
 worse.
 
+### The exception: the decider runs on an AI Studio key
+
+**Decided 2026-12-07** (decisions build, L1). Generative AI stays on Vertex, as above. The
+**decider**, Gemini's decision model (`gemini-decision-1`), does not: Vertex does not serve it
+(404 on 2026-12-07), so production calls it through the Gemini API with an AI Studio key, and
+**with no fallback to Vertex**. A failed decision call fails the operation.
+
+```bash
+# infra/.env.prod
+GOOGLE_AI_API_KEY=<an AI Studio key, paid tier>
+```
+
+The variable is the one the `google-ai` provider already used, and it is read **whatever
+`AI_PROVIDER` says**, so `AI_PROVIDER=vertex-ai` stays. Set, it turns on photo routing, flavour
+profiles, the duplicate check, decision-backed suggestions, label fields and flavour tags. It does
+**not** turn on menu match or place review: their gates failed (decisions plan L47), so both stay
+on Vertex and cannot fail for want of AI Studio credit. Empty, photo routing and flavour profiles
+throw `AI_UNCONFIGURED`, the duplicate check keeps name matching, and the other moved seams run on
+Vertex. Production always sets it.
+
+- **Paid tier only.** The free tier does not give the paid tiers' promise that prompts and
+  responses are not used to improve Google's products, and these prompts carry the owner's
+  photos and notes. The key must belong to a project with billing on.
+- **AI Studio Prepay stops at $0.** Prepaid credit is spent before usage. When the balance hits
+  $0, every key on that billing account stops at once and answers **HTTP 402**, **even while GCP
+  credits remain** (they do not pay for Prepay). The actor host maps a 402 to `AI_BILLING` and
+  never retries it inside the call. Outbox deliveries retry it on their usual backoff, so queued
+  work resumes after a top-up.
+- **The alert.** `infra/grafana/provisioning/alerting/ai-billing-alerts.yaml` (`ai-billing-402`)
+  fires on any outbox retry or dead letter whose error is that 402 (`AI_BILLING`), using the same
+  log-based Grafana alerting as every other rule here. Like those rules it is delivered nowhere
+  (§9.7): it shows on Grafana's Alerting page, so an empty balance is visible there and nowhere
+  else until a contact point is added.
+- **Auto-reload is the owner's choice.** It tops the balance up when it runs low, within a monthly
+  limit. Turn it on, top up, and see the balance at AI Studio's billing page,
+  <https://aistudio.google.com/billing>. Without auto-reload, the alert above is the only warning.
+
+When `gemini-decision-1` is served on Vertex, moving the decider there is a follow-up, and this
+exception goes with it.
+
 ### Local dev, for contrast — not this host
 
 Nothing below runs on Loki; it is here so the two halves of the decision are in one place.

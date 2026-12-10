@@ -727,6 +727,32 @@ export const relations = defineRelations(schema, (r) => ({
 			to: r.wines.id
 		}),
 	},
+	itemFlavourProfiles: {
+		beer: r.one.beers({
+			from: r.itemFlavourProfiles.beerId,
+			to: r.beers.id
+		}),
+		coffee: r.one.coffees({
+			from: r.itemFlavourProfiles.coffeeId,
+			to: r.coffees.id
+		}),
+		sake: r.one.sakes({
+			from: r.itemFlavourProfiles.sakeId,
+			to: r.sakes.id
+		}),
+		spirit: r.one.spirits({
+			from: r.itemFlavourProfiles.spiritId,
+			to: r.spirits.id
+		}),
+		tea: r.one.teas({
+			from: r.itemFlavourProfiles.teaId,
+			to: r.teas.id
+		}),
+		wine: r.one.wines({
+			from: r.itemFlavourProfiles.wineId,
+			to: r.wines.id
+		}),
+	},
 	itemVectors: {
 		beer: r.one.beers({
 			from: r.itemVectors.beerId,

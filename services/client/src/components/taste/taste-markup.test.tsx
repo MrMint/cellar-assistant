@@ -93,7 +93,8 @@ describe("TasteProfileView", () => {
     assert.ok(text.includes("Rated highest"));
     assert.ok(text.includes("Riesling"));
     assert.ok(text.includes("4.5"));
-    assert.ok(text.includes("12 ratings · 1 kind"));
+    assert.ok(text.includes("12 ratings"));
+    assert.ok(!text.includes("1 kind"));
     assert.match(html, /href="\/rankings\?types=%5B%22WINE%22%5D"/);
     assert.match(html, /href="\/tier-lists"/);
   });
@@ -155,12 +156,66 @@ describe("TasteProfileView", () => {
       <TasteProfileView />,
     );
     const text = textOf(html);
-    assert.ok(text.includes("within ½ star"));
+    assert.ok(text.includes("Within ½ star"));
     assert.ok(text.includes("9 of 10"));
     assert.ok(text.includes("Not enough in common yet"));
     assert.match(html, /href="\/users\/u2#compare"/);
     assert.match(html, /href="\/users\/u3#compare"/);
     assert.doesNotMatch(text, /%/);
+  });
+
+  test("Your flavor sits under the archetype once it unlocks, and never before", () => {
+    const flavour = {
+      byType: {
+        edges: [
+          {
+            node: {
+              type: "WINE",
+              items: 9,
+              rated: 12,
+              axes: {
+                edges: [{ node: { axis: "body", label: "Body", lean: 0.4 } }],
+              },
+            },
+          },
+        ],
+      },
+    };
+    const unlocked = textOf(
+      render(
+        answering({ tasteProfile: { ...PROFILE.tasteProfile, flavour } }),
+        <TasteProfileView />,
+      ),
+    );
+    assert.ok(unlocked.includes("Your flavor"));
+    assert.ok(unlocked.includes("Your 9 rated wines with a flavor read lean"));
+    assert.ok(
+      unlocked.indexOf("The Bright White") < unlocked.indexOf("Your flavor"),
+    );
+    assert.ok(
+      unlocked.indexOf("Your flavor") < unlocked.indexOf("Rated highest"),
+    );
+    const locked = textOf(
+      render(
+        answering({
+          tasteProfile: {
+            ...PROFILE.tasteProfile,
+            ratingCount: 3,
+            archetype: null,
+            flavour,
+          },
+        }),
+        <TasteProfileView />,
+      ),
+    );
+    assert.ok(!locked.includes("Your flavor"));
+    const none = textOf(
+      render(
+        answering({ tasteProfile: { ...PROFILE.tasteProfile, flavour: null } }),
+        <TasteProfileView />,
+      ),
+    );
+    assert.ok(!none.includes("Your flavor"));
   });
 
   test("a failed friends read says so, with Try again", () => {

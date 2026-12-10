@@ -1,0 +1,756 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9bdd82ba-4c84-418c-a86b-3fed4a963c16",
+  "prevIds": [
+    "0394eecc-64ca-4e3c-a440-73a4b6c18693"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_flavour_profiles"
+      ],
+      "writes": [
+        "s|tbl|public.item_flavour_profiles",
+        "n|tbl|public.item_flavour_profiles",
+        "e|tbl|public.item_flavour_profiles",
+        "n|rel|public.item_flavour_profiles",
+        "n|type|public.item_flavour_profiles",
+        "n|rel|public.item_flavour_profiles_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_flavour_profiles",
+        "idx_item_flavour_profiles_beer_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_flavour_profiles_beer_id",
+        "n|idx|public.idx_item_flavour_profiles_beer_id",
+        "e|idx|public.idx_item_flavour_profiles_beer_id",
+        "n|rel|public.idx_item_flavour_profiles_beer_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.beer_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_flavour_profiles",
+        "idx_item_flavour_profiles_coffee_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_flavour_profiles_coffee_id",
+        "n|idx|public.idx_item_flavour_profiles_coffee_id",
+        "e|idx|public.idx_item_flavour_profiles_coffee_id",
+        "n|rel|public.idx_item_flavour_profiles_coffee_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.coffee_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_flavour_profiles",
+        "idx_item_flavour_profiles_sake_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_flavour_profiles_sake_id",
+        "n|idx|public.idx_item_flavour_profiles_sake_id",
+        "e|idx|public.idx_item_flavour_profiles_sake_id",
+        "n|rel|public.idx_item_flavour_profiles_sake_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.sake_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_flavour_profiles",
+        "idx_item_flavour_profiles_spirit_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_flavour_profiles_spirit_id",
+        "n|idx|public.idx_item_flavour_profiles_spirit_id",
+        "e|idx|public.idx_item_flavour_profiles_spirit_id",
+        "n|rel|public.idx_item_flavour_profiles_spirit_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.spirit_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_flavour_profiles",
+        "idx_item_flavour_profiles_tea_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_flavour_profiles_tea_id",
+        "n|idx|public.idx_item_flavour_profiles_tea_id",
+        "e|idx|public.idx_item_flavour_profiles_tea_id",
+        "n|rel|public.idx_item_flavour_profiles_tea_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.tea_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "item_flavour_profiles",
+        "idx_item_flavour_profiles_wine_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_item_flavour_profiles_wine_id",
+        "n|idx|public.idx_item_flavour_profiles_wine_id",
+        "e|idx|public.idx_item_flavour_profiles_wine_id",
+        "n|rel|public.idx_item_flavour_profiles_wine_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.wine_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_flavour_profiles"
+      ],
+      "writes": [
+        "s|fk|public.item_flavour_profiles.item_flavour_profiles_beer_id_beers_id_fkey",
+        "n|fk|public.item_flavour_profiles.item_flavour_profiles_beer_id_beers_id_fkey",
+        "e|fk|public.item_flavour_profiles.item_flavour_profiles_beer_id_beers_id_fkey",
+        "n|con|public.item_flavour_profiles.item_flavour_profiles_beer_id_beers_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|tbl|public.beers",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.beer_id",
+        "n|col|public.beers.id",
+        "e|uniqueness|public.beers.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_flavour_profiles"
+      ],
+      "writes": [
+        "s|fk|public.item_flavour_profiles.item_flavour_profiles_wine_id_wines_id_fkey",
+        "n|fk|public.item_flavour_profiles.item_flavour_profiles_wine_id_wines_id_fkey",
+        "e|fk|public.item_flavour_profiles.item_flavour_profiles_wine_id_wines_id_fkey",
+        "n|con|public.item_flavour_profiles.item_flavour_profiles_wine_id_wines_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|tbl|public.wines",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.wine_id",
+        "n|col|public.wines.id",
+        "e|uniqueness|public.wines.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_flavour_profiles"
+      ],
+      "writes": [
+        "s|fk|public.item_flavour_profiles.item_flavour_profiles_spirit_id_spirits_id_fkey",
+        "n|fk|public.item_flavour_profiles.item_flavour_profiles_spirit_id_spirits_id_fkey",
+        "e|fk|public.item_flavour_profiles.item_flavour_profiles_spirit_id_spirits_id_fkey",
+        "n|con|public.item_flavour_profiles.item_flavour_profiles_spirit_id_spirits_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|tbl|public.spirits",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.spirit_id",
+        "n|col|public.spirits.id",
+        "e|uniqueness|public.spirits.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_flavour_profiles"
+      ],
+      "writes": [
+        "s|fk|public.item_flavour_profiles.item_flavour_profiles_coffee_id_coffees_id_fkey",
+        "n|fk|public.item_flavour_profiles.item_flavour_profiles_coffee_id_coffees_id_fkey",
+        "e|fk|public.item_flavour_profiles.item_flavour_profiles_coffee_id_coffees_id_fkey",
+        "n|con|public.item_flavour_profiles.item_flavour_profiles_coffee_id_coffees_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|tbl|public.coffees",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.coffee_id",
+        "n|col|public.coffees.id",
+        "e|uniqueness|public.coffees.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_flavour_profiles"
+      ],
+      "writes": [
+        "s|fk|public.item_flavour_profiles.item_flavour_profiles_sake_id_sakes_id_fkey",
+        "n|fk|public.item_flavour_profiles.item_flavour_profiles_sake_id_sakes_id_fkey",
+        "e|fk|public.item_flavour_profiles.item_flavour_profiles_sake_id_sakes_id_fkey",
+        "n|con|public.item_flavour_profiles.item_flavour_profiles_sake_id_sakes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|tbl|public.sakes",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.sake_id",
+        "n|col|public.sakes.id",
+        "e|uniqueness|public.sakes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_flavour_profiles"
+      ],
+      "writes": [
+        "s|fk|public.item_flavour_profiles.item_flavour_profiles_tea_id_teas_id_fkey",
+        "n|fk|public.item_flavour_profiles.item_flavour_profiles_tea_id_teas_id_fkey",
+        "e|fk|public.item_flavour_profiles.item_flavour_profiles_tea_id_teas_id_fkey",
+        "n|con|public.item_flavour_profiles.item_flavour_profiles_tea_id_teas_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.item_flavour_profiles",
+        "n|sch|public",
+        "n|tbl|public.teas",
+        "n|sch|public",
+        "n|col|public.item_flavour_profiles.tea_id",
+        "n|col|public.teas.id",
+        "e|uniqueness|public.teas.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "item_flavour_profiles",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "id",
+        "type": "serial",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "beer_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "wine_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "spirit_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "coffee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "sake_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "tea_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "axes",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "lexicon_version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "model",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "computed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "idx_item_flavour_profiles_beer_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "beer_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "idx_item_flavour_profiles_coffee_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "coffee_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "idx_item_flavour_profiles_sake_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "sake_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "idx_item_flavour_profiles_spirit_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "spirit_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "idx_item_flavour_profiles_tea_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tea_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "idx_item_flavour_profiles_wine_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "wine_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "item_flavour_profiles_beer_id_beers_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "beer_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "beers",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "item_flavour_profiles_wine_id_wines_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "wine_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "wines",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "item_flavour_profiles_spirit_id_spirits_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "spirit_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "spirits",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "item_flavour_profiles_coffee_id_coffees_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "coffee_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "coffees",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "item_flavour_profiles_sake_id_sakes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "sake_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "sakes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "item_flavour_profiles_tea_id_teas_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tea_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "teas",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "item_flavour_profiles_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_flavour_profiles",
+        "name": "item_flavour_profiles_exactly_one_item",
+        "value": "(num_nonnulls(beer_id, wine_id, spirit_id, coffee_id, sake_id, tea_id) = 1)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

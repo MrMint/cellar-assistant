@@ -378,7 +378,7 @@ export const AI_MODEL_SERVICE = "ai_model";
  * seam that forgets to meter itself cannot reach a provider at all, because
  * `providerFor` is the only way `seams.ts` gets one.
  */
-export const MODEL_SEAMS = [
+export const GENERATIVE_SEAMS = [
   "embedding",
   "flavour_tags",
   "image_embedding",
@@ -393,6 +393,41 @@ export const MODEL_SEAMS = [
   // L03/L47 (H-10): one sentence phrasing the deterministic taste archetype.
   "taste_phrase",
   "tier_list_insights",
+] as const;
+
+/** A seam that calls an `AIProvider` (`install.ts`'s `SEAMS`). */
+export type GenerativeSeam = (typeof GENERATIVE_SEAMS)[number];
+
+/**
+ * The decision seams: closed questions to `gemini-decision-1` through the
+ * `Decider` (`lib/ai/decider-types.ts`), installed from `DECISION_SEAMS` in
+ * `lib/ai/decision-install.ts` rather than from `SEAMS`. Each is its own meter
+ * so a decision call never spends a generative seam's allowance, and the
+ * other way round. A tenth name here fails typecheck until `MODEL_SPENDERS`,
+ * `OUTPUT_TOKEN_ESTIMATES` and `DECISION_SEAMS` have it, and a test until
+ * `USER_CAPS` and `infra/.env.example` do.
+ */
+export const DECISION_SEAM_NAMES = [
+  "photo_decision",
+  "label_decision",
+  "suggestion_decision",
+  "menu_match_decision",
+  "place_review_decision",
+  "flavour_tag_decision",
+  "flavour_profile_decision",
+  "duplicate_decision",
+  "recipe_decision",
+] as const;
+
+export type DecisionSeam = (typeof DECISION_SEAM_NAMES)[number];
+
+export const isDecisionSeam = (value: string): value is DecisionSeam =>
+  (DECISION_SEAM_NAMES as readonly string[]).includes(value);
+
+/** Every meter a model call may be charged to: generative and decision. */
+export const MODEL_SEAMS = [
+  ...GENERATIVE_SEAMS,
+  ...DECISION_SEAM_NAMES,
 ] as const;
 
 export type ModelSeam = (typeof MODEL_SEAMS)[number];
@@ -527,6 +562,47 @@ export const MODEL_SPENDERS: Readonly<Record<ModelSeam, ModelSpender>> = {
     maxMonthlyRequests: 20_000,
     defaultMonthlyBudgetCents: 200,
   },
+  // L28: the decision seams. `gemini-decision-1` bills input only, at $0.10
+  // per million — a label photo at `medium` is ~2,900 tokens, about $0.0003 —
+  // so $5 is ~17,000 calls and the money binds before the request cap does.
+  // `flavour_profile_decision` gets $2: its one big caller is the backfill,
+  // which runs as `system`, so this global row is its only bound.
+  photo_decision: {
+    maxMonthlyRequests: 50_000,
+    defaultMonthlyBudgetCents: 500,
+  },
+  label_decision: {
+    maxMonthlyRequests: 50_000,
+    defaultMonthlyBudgetCents: 500,
+  },
+  suggestion_decision: {
+    maxMonthlyRequests: 50_000,
+    defaultMonthlyBudgetCents: 500,
+  },
+  menu_match_decision: {
+    maxMonthlyRequests: 50_000,
+    defaultMonthlyBudgetCents: 500,
+  },
+  place_review_decision: {
+    maxMonthlyRequests: 50_000,
+    defaultMonthlyBudgetCents: 500,
+  },
+  flavour_tag_decision: {
+    maxMonthlyRequests: 50_000,
+    defaultMonthlyBudgetCents: 500,
+  },
+  flavour_profile_decision: {
+    maxMonthlyRequests: 50_000,
+    defaultMonthlyBudgetCents: 200,
+  },
+  duplicate_decision: {
+    maxMonthlyRequests: 50_000,
+    defaultMonthlyBudgetCents: 500,
+  },
+  recipe_decision: {
+    maxMonthlyRequests: 50_000,
+    defaultMonthlyBudgetCents: 500,
+  },
 };
 
 /** Nanocents per 1000 tokens. `output` is unused by an embedding model. */
@@ -615,6 +691,10 @@ export const perMillionDollars = (dollars: number): number =>
  * dated suffixes (`gemini-2.5-flash-001`) that price the same as the family.
  */
 export const MODEL_RATES: Readonly<Record<string, ModelRate>> = {
+  // The Decisions API: $0.10 per million input tokens, and output is never
+  // billed — an answer is probabilities, not text (aistudio.google.com/docs/
+  // decisions-api, read 2026-12-07).
+  "gemini-decision-1": { input: perMillionDollars(0.1), output: 0 },
   // Introductory pricing through 2026-12-31 is half of this; see §1 above.
   "gemini-3.8-flash": {
     input: perMillionDollars(1.5),
@@ -908,6 +988,19 @@ export const USER_CAPS: Readonly<Record<string, UserCap>> = {
   // L03: one per taste-profile read; a person reloading the page all hour.
   "ai_model/taste_phrase": { hourly: 60, daily: 300 },
   "ai_model/tier_list_insights": { hourly: 30, daily: 150 },
+  // L28: each decision seam mirrors the seam it backs. `photo_`, `label_`
+  // and `duplicate_decision` run once per item added, like a label read;
+  // `flavour_profile_decision` too (one profile per item a person adds — the
+  // backfill runs as `system`, so only the global cap applies to it).
+  "ai_model/photo_decision": { hourly: 30, daily: 150 },
+  "ai_model/label_decision": { hourly: 30, daily: 150 },
+  "ai_model/suggestion_decision": { hourly: 30, daily: 150 },
+  "ai_model/menu_match_decision": { hourly: 400, daily: 1_500 },
+  "ai_model/place_review_decision": { hourly: 100, daily: 500 },
+  "ai_model/flavour_tag_decision": { hourly: 60, daily: 300 },
+  "ai_model/flavour_profile_decision": { hourly: 30, daily: 150 },
+  "ai_model/duplicate_decision": { hourly: 30, daily: 150 },
+  "ai_model/recipe_decision": { hourly: 20, daily: 60 },
   "google_places/autocomplete": { hourly: 300, daily: 1_500 },
   "google_places/nearby_search": { hourly: 60, daily: 300 },
   "google_places/place_details": { hourly: 100, daily: 500 },
@@ -2287,7 +2380,11 @@ export class BudgetActor
     );
     const resetsAt = reset.rows[0]?.resets_at ?? nextMonthStart().toISOString();
     const used = new Map(rows.map((row) => [row.endpoint, int(row.used)]));
-    const quotas: AiQuotaDto[] = MODEL_SEAMS.map((seam) => {
+    // L29: generative seams only. A decision call costs about 1% of the
+    // generative call it sits beside, so listing its allowance would show a
+    // person a number that never binds before the one next to it does. The
+    // per-user caps on decision seams still apply in `#reserve`.
+    const quotas: AiQuotaDto[] = GENERATIVE_SEAMS.map((seam) => {
       const kind = `${AI_MODEL_SERVICE}/${seam}`;
       return {
         kind,

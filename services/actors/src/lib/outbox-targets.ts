@@ -192,6 +192,7 @@ import type {
 import {
   CellarActorDescriptor,
   FileActorDescriptor,
+  FlavourProfileActorDescriptor,
   ItemActorDescriptor,
   MenuMatchJobActorDescriptor,
   MenuScanActorDescriptor,
@@ -551,6 +552,34 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
       note:
         "The durable half of a revoke: it only drops a cached positive fact, " +
         "so a redundant delivery costs one re-read and nothing else.",
+    },
+  ),
+
+  /* ------------------------------------------------------- Flavour profile */
+
+  "FlavourProfileActor.compute": target(
+    FlavourProfileActorDescriptor,
+    "compute",
+    {
+      enqueuedBy: [
+        // L22: `ItemActor.create`, beside `regenerateVector`, at its own key.
+        // `FlavourProfileActor` is keyed exactly as `ItemActor` is, so the row
+        // can only reach the profile of the item being created.
+        { module: "actors/item-actor.ts", targetId: "self" },
+        {
+          module: "actors/flavour-profile-actor.ts",
+          targetId: "derived",
+          note:
+            "`enqueueFlavourBackfill` (L44): `itemActorId` of an `id` read " +
+            "from one of the six item tables, for a row with no " +
+            "`item_flavour_profiles` row at the current lexicon version.",
+        },
+      ],
+      note:
+        "Decisions build part F: one item's flavour profile on the " +
+        "`flavour_profile_decision` meter. The payload names only a reason; " +
+        "the item is the key. Idempotent: a row already at the current " +
+        "lexicon version is skipped before any model call.",
     },
   ),
 

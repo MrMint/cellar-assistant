@@ -39,6 +39,7 @@ import {
   itemBrands,
   itemBrewPrefs,
   itemFavorites,
+  itemFlavourProfiles,
   itemImage,
   itemMatchSuggestions,
   itemReviews,
@@ -246,6 +247,7 @@ export const ARCS = {
   itemBrands: itemArc(itemBrands),
   itemBrewPrefs: itemArc(itemBrewPrefs),
   itemFavorites: itemArc(itemFavorites),
+  itemFlavourProfiles: itemArc(itemFlavourProfiles),
   itemImage: itemArc(itemImage),
   itemMatchSuggestions: itemArc(itemMatchSuggestions, {
     property: suggestedProperty,

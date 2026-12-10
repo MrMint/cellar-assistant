@@ -146,6 +146,17 @@ export interface DefaultValuesResult {
    * (`detectedItemType` null): `What is it?` (ADD-43).
    */
   unknownKind?: boolean;
+  /**
+   * Decisions G: the first look-alike, in the duplicate check's order, with
+   * how likely it is the same item. With one at p ≥ 0.9 that is not an exact
+   * match, the camera asks `Is this it?`.
+   */
+  topCandidate?: TopCandidate;
+  /**
+   * FR-2 (CC-4): the duplicate check answered for this read, so
+   * `topCandidate.confidence` is its probability of being the same item.
+   */
+  duplicateChecked?: boolean;
 }
 
 export type UploadItemImageInput = {
@@ -166,3 +177,9 @@ export type CloseOnboardingInput = {
   urqlClient: Client;
   itemOnboardingId: string;
 };
+
+/**
+ * The first look-alike: its name, how likely it is the same item, and its
+ * year when it has one (F-8: a read of another year asks `Is this it?`).
+ */
+export type TopCandidate = { name: string; confidence: number; year?: string };

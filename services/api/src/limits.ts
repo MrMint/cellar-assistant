@@ -242,6 +242,8 @@ export const MODEL_BACKED_FIELDS: ReadonlyMap<string, ModelBackedField> =
       { via: ["CheckInActor.suggestFlavourTags"] },
     ],
     ["Mutation.createPlace", { via: ["PlaceCreationActor.createPlace"] }],
+    // Decisions D.3: the photo router (`photo_decision`).
+    ["Mutation.classifyCapturePhoto", { via: ["CapturePhotoActor.classify"] }],
     // X27: a resubmission queues a fresh review, which is a model call.
     ["Mutation.resubmitPlace", { via: ["PlaceActor.editUnshared"] }],
     // A vision or LLM call it enqueues.

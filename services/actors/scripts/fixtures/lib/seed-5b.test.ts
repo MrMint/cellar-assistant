@@ -124,6 +124,7 @@ describe("Ridge's bottle", () => {
         "demo",
         "scale",
         "recast",
+        "flavour",
         "recast",
       ]);
       expect(recastMode(runs.at(-1)?.args ?? [])).toBe(mode);
@@ -185,6 +186,7 @@ describe("a recipe's share states (F-168)", () => {
         "demo",
         "scale",
         "recast",
+        "flavour",
         "recast",
       ]);
       expect(recastMode(runs.at(-1)?.args ?? [])).toBe(mode);

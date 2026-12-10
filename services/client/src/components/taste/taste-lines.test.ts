@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  agreementCells,
+  agreementBar,
   agreementCounts,
   agreementLine,
   agreementShown,
@@ -73,9 +73,9 @@ describe("agreementCounts", () => {
 
 describe("taste profile lines (Social-Recap)", () => {
   test("ratings and kinds under the archetype", () => {
-    expect(ratingsLine(190, 4)).toBe("190 ratings · 4 kinds");
-    expect(ratingsLine(1, 1)).toBe("1 rating · 1 kind");
-    expect(ratingsLine(0, 0)).toBe("0 ratings");
+    expect(ratingsLine(190)).toBe("190 ratings");
+    expect(ratingsLine(1)).toBe("1 rating");
+    expect(ratingsLine(0)).toBe("0 ratings");
   });
 
   test("the locked meter fills to what you have, never past it", () => {
@@ -98,13 +98,13 @@ describe("taste profile lines (Social-Recap)", () => {
   });
 
   test("agreement cells: one per shared item, the agreed lit; none below the gate", () => {
-    expect(agreementCells({ shared: 3, agreed: 2 })).toEqual({
-      cells: [true, true, false],
-      line: "2 of 3",
+    expect(agreementBar({ shared: 4, agreed: 3 })).toEqual({
+      fraction: 0.75,
+      line: "3 of 4",
     });
-    expect(agreementCells({ shared: 3, agreed: null })).toBeNull();
-    const wide = agreementCells({ shared: 40, agreed: 20 }, 16);
-    expect(wide?.cells.length).toBe(16);
-    expect(wide?.line).toBe("20 of 40");
+    expect(agreementBar({ shared: 3, agreed: null })).toBeNull();
+    const wide = agreementBar({ shared: 50, agreed: 38 });
+    expect(wide?.fraction).toBe(0.76);
+    expect(wide?.line).toBe("38 of 50");
   });
 });
