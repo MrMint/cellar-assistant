@@ -56,6 +56,11 @@ export function CountStrip({
   );
 }
 
+const segmentClass =
+  "flex h-11 min-w-0 flex-1 flex-col items-center justify-center rounded-segment outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2";
+/** A selected segment: `sel` and an inset 1 px ink ring (3:1, distinct). */
+const segmentOn = "bg-sel text-ink ring-1 ring-ink ring-inset";
+
 export type CountCell<K extends string> = {
   value: K;
   /** The word under the number ("Beer", "Open"). */
@@ -67,12 +72,18 @@ export type CountCell<K extends string> = {
 
 /**
  * The kit board's count filters: an optional lead chip ("20 Open") and a
- * strip of kind counts in one 46 frame (44 cells). Each cell filters; a tap
- * on the one that is on clears it. Cells with a zero count are hidden
- * (amendments: "kinds with none hidden"). Ticks on every change.
+ * strip of kind counts in one 46 frame (44 cells). Each cell is the count
+ * over its label (N-04: no glyph unless a caller passes one). With `all`,
+ * the strip opens with an "All" cell that is on while nothing filters
+ * (CEL-21). Each cell filters; a tap on the one that is on clears it. Cells
+ * with a zero count are hidden (amendments: "kinds with none hidden"). The
+ * chip and the strip are outlined controls at 3:1 (`edge-2`); a selected
+ * chip is `sel` with an ink outline, a selected segment `sel` with an inset
+ * ink ring. Ticks on every change.
  */
 export function CountFilters<K extends string>({
   lead,
+  all,
   cells,
   value,
   onValueChange,
@@ -80,6 +91,8 @@ export function CountFilters<K extends string>({
   className,
 }: {
   lead?: CountCell<K>;
+  /** The strip's first cell ("27 All"), on while nothing filters. */
+  all?: { label: string; count: number };
   cells: readonly CountCell<K>[];
   value: K | null;
   onValueChange: (next: K | null) => void;
@@ -91,13 +104,13 @@ export function CountFilters<K extends string>({
     feedback("tick");
     onValueChange(value === cell.value ? null : cell.value);
   };
-  const cellBody = (cell: CountCell<K>) => (
+  const cellBody = (cell: Omit<CountCell<K>, "value">) => (
     <>
       <span className="flex items-center gap-1">
         {cell.glyph !== undefined && (
           <cell.glyph aria-hidden className="size-3.5 shrink-0 text-glyph" />
         )}
-        <span className="t-head tabular">{cell.count}</span>
+        <span className="t-head tabular text-ink">{cell.count}</span>
       </span>
       <span className="t-micro">{cell.label}</span>
     </>
@@ -118,15 +131,33 @@ export function CountFilters<K extends string>({
           className={cn(
             "flex h-[46px] w-15 shrink-0 flex-col items-center justify-center rounded-md border outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 motion-reduce:active:scale-100",
             value === lead.value
-              ? "border-edge-2 bg-sel text-ink"
-              : "border-edge bg-card text-ink-3",
+              ? "border-ink bg-sel text-ink"
+              : "border-edge-2 text-ink-2",
           )}
         >
           {cellBody(lead)}
         </button>
       )}
       {shown.length > 0 && (
-        <div className="flex h-[46px] min-w-0 flex-1 rounded-md border border-edge bg-card">
+        <div className="flex h-[46px] min-w-0 flex-1 rounded-md border border-edge-2">
+          {all !== undefined && (
+            <button
+              type="button"
+              aria-pressed={value === null}
+              data-slot="count-filters-all"
+              onClick={() => {
+                if (value === null) return;
+                feedback("tick");
+                onValueChange(null);
+              }}
+              className={cn(
+                segmentClass,
+                value === null ? segmentOn : "text-ink-2",
+              )}
+            >
+              {cellBody(all)}
+            </button>
+          )}
           {shown.map((cell) => (
             <button
               key={cell.value}
@@ -134,8 +165,8 @@ export function CountFilters<K extends string>({
               aria-pressed={value === cell.value}
               onClick={press(cell)}
               className={cn(
-                "flex h-11 min-w-0 flex-1 flex-col items-center justify-center rounded-segment outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2",
-                value === cell.value ? "bg-sel text-ink" : "text-ink-3",
+                segmentClass,
+                value === cell.value ? segmentOn : "text-ink-2",
               )}
             >
               {cellBody(cell)}

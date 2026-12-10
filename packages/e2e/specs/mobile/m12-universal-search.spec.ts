@@ -6,20 +6,28 @@ import { Gql } from "../../fixtures/test.ts";
 
 /**
  * X12 (D9, D10) — universal search at 390x844: one results page of sections,
- * Your bottles · Drinks · Places · Recipes · People · Brands, three rows each
- * with "See all". Drinks leaves out what is already in your bottles.
+ * Items · Places · Lists · Recipes · People · Makers · Cellars, three rows
+ * each with "See all" (J-33). Items leads with your bottles, then the drinks
+ * you don't own: a drink you hold is listed once.
  *
  * Fixtures: one PRIVATE cellar holding one bottle of a tea with a unique name
  * (a tea needs no onboarding), and nothing else — no places are created. The
- * tea's name is unique, so "Your bottles" and "Drinks" can be asserted by name
+ * tea's name is unique, so Items can be asserted by name
  * without depending on what else this stack's catalog holds.
  */
 
 const searchBox = (page: Page) =>
   page.getByRole("searchbox").or(page.getByRole("textbox")).first();
 
+/**
+ * One kind's section: the `<section>` around its header and its row card
+ * (J-33 moved `data-search-section` onto the card, below the header).
+ */
 const section = (page: Page, name: string) =>
-  page.locator(`[data-search-section="${name}"]`).filter({ visible: true });
+  page
+    .locator("section")
+    .filter({ has: page.locator(`[data-search-section="${name}"]`) })
+    .filter({ visible: true });
 
 type Fixture = {
   cellarId: string;
@@ -100,7 +108,7 @@ test("typing shows your bottle and the item, each in its own section, and the bo
   page,
   noise,
 }) => {
-  const { teaName, cellarName, cellarId, bottleId } = need();
+  const { teaName, cellarId, bottleId } = need();
   await page.goto("/search");
   const box = searchBox(page);
   await box.tap();
@@ -110,32 +118,30 @@ test("typing shows your bottle and the item, each in its own section, and the bo
       url.searchParams.get("q") === teaName && url.pathname === "/search",
   );
 
-  const bottles = section(page, "bottles");
-  await expect(bottles, "Your bottles did not appear").toBeVisible({
+  const bottles = section(page, "items");
+  await expect(bottles, "Items did not appear").toBeVisible({
     timeout: 30_000,
   });
-  await expect(
-    bottles.getByRole("heading", { name: /^Your bottles/ }),
-  ).toBeVisible();
+  await expect(bottles.getByRole("heading", { name: /^Items/ })).toBeVisible();
   const bottle = bottles.getByRole("link", { name: teaName });
   await expect(bottle).toBeVisible();
-  await expect(bottles).toContainText(cellarName);
+  // The cellar is named only when you keep more than one (J-33), so its
+  // name is not asserted here.
   await expect(bottle).toHaveAttribute(
     "href",
     `/cellars/${cellarId}/teas/${bottleId}`,
   );
 
-  // Ruling 1: a drink already in your bottles is not listed again in Drinks.
-  const items = section(page, "items");
-  await expect(items.getByRole("link", { name: teaName })).toHaveCount(0);
+  // Ruling 1: a drink already in your bottles is listed once, as the bottle.
+  await expect(bottles.getByRole("link", { name: teaName })).toHaveCount(1);
 
-  // Sections come in D10's order: bottles first.
+  // Sections come in J-33's order: Items first.
   const order = await page.evaluate(() =>
     [...document.querySelectorAll("[data-search-section]")].map((el) =>
       el.getAttribute("data-search-section"),
     ),
   );
-  expect(order[0]).toBe("bottles");
+  expect(order[0]).toBe("items");
 
   // N01: the results replaced themselves under the box; the box is the same.
   await expect(box).toBeFocused();
@@ -179,15 +185,15 @@ test("See all opens one section in place, and All comes back", async ({
     await page.goto(`/search?q=${encodeURIComponent(term)}&in=items`);
   }
   await page.waitForURL((url) => url.searchParams.get("in") === "items");
-  // The Drinks chip is lit; earlier runs' teas (no longer in a cellar) are
+  // The Items chip is lit; earlier runs' teas (no longer in a cellar) are
   // the drinks, or the section says it found none.
   const scopes = page.locator("[data-search-scopes]");
-  await expect(scopes.getByRole("link", { name: /^Drinks/ })).toHaveAttribute(
+  await expect(scopes.getByRole("link", { name: /^Items/ })).toHaveAttribute(
     "aria-current",
     "page",
   );
   await expect(
-    section(page, "items").or(page.getByText(`No drinks match “${term}”`)),
+    section(page, "items").or(page.getByText(`No items called “${term}”`)),
   ).toBeVisible();
   // Only the opened section is drawn.
   await expect(section(page, "bottles")).toHaveCount(0);
@@ -209,12 +215,12 @@ test("a search that matches nothing is one empty state with one action", async (
   const nothing = unique("zqxj nothing");
   await page.goto(`/search?q=${encodeURIComponent(nothing)}`);
   await expect(
-    page.getByText(`Nothing matches “${nothing}”`).filter({ visible: true }),
+    page.getByText(`Nothing called “${nothing}”`).filter({ visible: true }),
   ).toBeVisible({
     timeout: 30_000,
   });
   await expect(
-    page.getByRole("link", { name: `Add “${nothing}”` }),
+    page.getByRole("link", { name: `Add it “${nothing}”` }),
   ).toHaveAttribute("href", /^\/add\?name=/);
   await expect(page.locator("[data-search-section]")).toHaveCount(0);
   expect(noise.pageErrors).toEqual([]);

@@ -101,13 +101,15 @@ describe("BrandDetails: About and Places under the shelf (C1)", () => {
     ],
   };
 
-  test("About: plate, type chip, parent link, child chips; no Since (X23)", () => {
+  test("About: no monogram plate, no type chip, parent link, child chips; no Since (X23, CEL-48, FI2-22)", () => {
     const html = render(<BrandDetails brand={brand} />);
-    assert.match(html, /data-slot="brand-plate"[^>]*>(?:<[^>]+>)*V</);
+    assert.doesNotMatch(html, /data-slot="brand-plate"/);
+    // FI2-22: no board draws the maker's type; the page's count names it.
+    assert.doesNotMatch(html, /data-slot="brand-type-chip"/);
+    assert.doesNotMatch(html, />Winery</);
     assert.doesNotMatch(html, /data-next-image/);
     assert.match(html, /<h2[^>]*>About<\/h2>/);
     assert.doesNotMatch(html, /Since/);
-    assert.match(html, />Winery</);
     assert.match(html, /Part of/);
     assert.match(html, /href="\/makers\/b0"/);
     assert.match(html, /Makers it owns/);
@@ -119,6 +121,21 @@ describe("BrandDetails: About and Places under the shelf (C1)", () => {
     assert.match(html, /Places<span[^>]*>3<\/span><\/h2>/);
     assert.match(html, /href="\/places\/p1"/);
     assert.match(html, />Owned by</);
+  });
+
+  test("a type alone is nothing to say: no About card (FI2-22)", () => {
+    const html = render(
+      <BrandDetails
+        brand={{
+          ...brand,
+          description: null,
+          parent_brand: null,
+          child_brands: [],
+          place_brands: [],
+        }}
+      />,
+    );
+    assert.doesNotMatch(html, /About/);
   });
 
   test("nothing to say: neither section is drawn", () => {
@@ -176,6 +193,7 @@ describe("BrandDetailsClient: the shelf and no silent caps (gaps #6, #7)", async
       name: `Ale ${index}`,
       maker: "Demo Brewing",
       style: "Pale ale",
+      year: index === 0 ? "2019" : null,
       photoUrl: null,
       photoPlaceholder: null,
       plate: null,
@@ -205,12 +223,16 @@ describe("BrandDetailsClient: the shelf and no silent caps (gaps #6, #7)", async
     });
     const text = textOf(html);
     assert.match(html, /<h1[^>]*>Demo Brewing<\/h1>/);
+    // FI2-22: the board's large, light title, and the tile meta keeps its year.
+    assert.match(html, /<h1 class="t-large[^"]*">Demo Brewing/);
+    assert.match(text, /2019 · Pale ale/);
     assert.match(text, /14 beers/);
     assert.doesNotMatch(text, /drinks?\b/);
-    assert.match(html, /aria-label="Show"/);
+    assert.match(html, /aria-label="Which items"/);
     assert.match(text, /In your cellars/);
     assert.equal([...html.matchAll(/data-slot="brand-tile"/g)].length, 14);
-    assert.equal([...html.matchAll(/>In Home</g)].length, 3); // the 3 badges
+    // The 3 badges, in the board's words; the segment says it a fourth time.
+    assert.equal([...html.matchAll(/>In your cellars</g)].length, 4);
     assert.doesNotMatch(html, />Show more</);
   });
 
@@ -228,6 +250,20 @@ describe("BrandDetailsClient: the shelf and no silent caps (gaps #6, #7)", async
     const second = html.indexOf(">Show more<", first + 1);
     assert.ok(owns < first && first < placesHeading);
     assert.ok(placesHeading < second);
+  });
+
+  test("a maker with nothing: no count line, the board's empty state and Add an item (brand-empty)", () => {
+    const html = renderClient({
+      brand,
+      initialItems: page([], false, 0),
+      initialChildren: page([], false, 0),
+      initialPlaces: page([], false, 0),
+    });
+    const text = textOf(html);
+    assert.doesNotMatch(text, /No bottles yet/);
+    assert.match(text, /Nothing from Demo Brewing yet/);
+    assert.match(html, /href="\/add"[^>]*>Add an item</);
+    assert.doesNotMatch(html, /aria-label="Which items"/);
   });
 
   test("an item read the server could not finish still offers Show more", () => {

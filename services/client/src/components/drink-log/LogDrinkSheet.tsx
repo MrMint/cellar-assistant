@@ -21,11 +21,18 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { aiOutcome } from "@/lib/ai/outcome";
+import { useSession } from "@/lib/api/auth-client";
 import { uploadFile } from "@/lib/api/files";
 import { type ApiFailure, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { CompanionPicker, type DrinkLogFriend } from "./CompanionPicker";
+import {
+  forgetDraft,
+  isEmptyDraft,
+  keepDraft,
+  readKeptDraft,
+} from "./kept-draft";
 import {
   addTag,
   companionsChanged,
@@ -106,13 +113,20 @@ export type LogDrinkSheetProps = {
 const mintId = (): string => crypto.randomUUID();
 
 /**
- * "Log a drink" (X02) — a bottle-optional log entry in one thumb-reachable
+ * "Check in" (X02, RA-14) — a bottle-optional log entry in one thumb-reachable
  * sheet: this glass's score (half stars, **not** the review — D5), a note,
- * flavour tags, where, who with, and a photo. Every field is optional; "Log
- * it" with nothing filled in records that you had it, today.
+ * flavour tags, where, who with, and a photo. Every field is optional, so the
+ * sheet opens ready to send (O-1): a second tap on "Check in" records that
+ * you had it, now, from the bottle it was opened for.
  *
- * Reached from the item page's "Your log" and from the existing check-in
- * buttons (cellar overview, bottle page), which pass the bottle along.
+ * Reached from the item page's Check in and "Your log", and from the cellar's
+ * check-in buttons, which pass the bottle along.
+ *
+ * ## The draft (RSH-18, A12)
+ *
+ * Closing a new check-in keeps what was written (`kept-draft.ts`), per item:
+ * opening the sheet again picks it up, with **Clear** to start over. It goes
+ * once it is sent or cleared.
  *
  * ## Suggested flavours
  *
@@ -134,13 +148,31 @@ export function LogDrinkSheet({
   onSaved,
 }: LogDrinkSheetProps) {
   const isNew = mode.kind === "new";
-  const initial: LogDraft =
-    mode.kind === "edit"
-      ? mode.initial
-      : defaultPlace === null
-        ? EMPTY_DRAFT
-        : { ...EMPTY_DRAFT, place: defaultPlace };
+  const fresh: LogDraft =
+    defaultPlace === null
+      ? EMPTY_DRAFT
+      : { ...EMPTY_DRAFT, place: defaultPlace };
+  const initial: LogDraft = mode.kind === "edit" ? mode.initial : fresh;
   const [draft, setDraft] = useState<LogDraft>(initial);
+  // Whose draft to keep: nobody's until the session says (F-57).
+  const viewerId = useSession().session?.user?.id ?? null;
+  // This page's drafts by item, photo included; the tab's store has the rest.
+  const kept = useRef(new Map<string, LogDraft>());
+  const keptFor = (itemId: string): LogDraft | null =>
+    kept.current.get(itemId) ?? readKeptDraft(viewerId, itemId);
+  const change = (next: LogDraft) => {
+    setDraft(next);
+    if (!isNew) return;
+    if (isEmptyDraft(next)) kept.current.delete(subject.itemId);
+    else kept.current.set(subject.itemId, next);
+    keepDraft(viewerId, subject.itemId, next);
+  };
+  const clear = () => {
+    feedback("press");
+    kept.current.delete(subject.itemId);
+    forgetDraft(viewerId, subject.itemId);
+    setDraft(fresh);
+  };
   // The id `logDrink` is addressed by: minted once per opening, so a retry
   // after a dropped response is the same log, and Undo knows what to delete.
   const [logId, setLogId] = useState<string>(() =>
@@ -148,17 +180,19 @@ export function LogDrinkSheet({
   );
   const [error, setError] = useState<ApiFailure | null>(null);
 
-  // Reset each time the sheet opens, so a cancelled draft never leaks into
-  // the next one.
+  // Each opening starts from the entry (an edit), or from this item's kept
+  // draft, else a fresh one.
   const wasOpen = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per opening; the kept draft is not a reason to reset.
   useEffect(() => {
     if (open && !wasOpen.current) {
       setDraft(
         mode.kind === "edit"
           ? mode.initial
-          : defaultPlace === null
-            ? EMPTY_DRAFT
-            : { ...EMPTY_DRAFT, place: defaultPlace },
+          : (keptFor(subject.itemId) ??
+              (defaultPlace === null
+                ? EMPTY_DRAFT
+                : { ...EMPTY_DRAFT, place: defaultPlace })),
       );
       setLogId(mode.kind === "edit" ? mode.entryId : mintId());
       setError(null);
@@ -227,6 +261,9 @@ export function LogDrinkSheet({
       setError(result.error);
       return;
     }
+    // Sent: the draft goes (RSH-18).
+    kept.current.delete(subject.itemId);
+    forgetDraft(viewerId, subject.itemId);
     onOpenChange(false);
     announceDrinkLogChanged(subject.itemId);
     onSaved?.({
@@ -243,7 +280,7 @@ export function LogDrinkSheet({
         if (!saving) onOpenChange(next);
       }}
       dismissible={!saving}
-      title={isNew ? "Log a drink" : "Edit log"}
+      title={isNew ? "Check in" : "Edit check-in"}
       description={subject.itemName}
       footer={
         // CROSS-LOT form-sheet footer: the quiet way out left, primary right.
@@ -262,15 +299,30 @@ export function LogDrinkSheet({
             onClick={() => void save()}
           >
             {saving && <Spinner aria-hidden />}
-            {isNew ? "Log it" : "Save"}
+            {/* D20: a busy primary keeps its fill and reads the -ing verb. */}
+            {isNew
+              ? saving
+                ? "Checking in"
+                : "Check in"
+              : saving
+                ? "Saving"
+                : "Save"}
           </Button>
         </div>
       }
     >
+      {open && isNew && !isEmptyDraft(draft) && (
+        // A kept draft can be thrown away (board log-draft's Clear).
+        <div className="-mt-1 flex justify-end pb-2">
+          <Button variant="outline" disabled={saving} onClick={clear}>
+            Clear
+          </Button>
+        </div>
+      )}
       {open && (
         <LogDrinkForm
           draft={draft}
-          onChange={setDraft}
+          onChange={change}
           subject={subject}
           logId={logId}
           allowCompanions={isNew || canEditCompanions === true}
@@ -329,10 +381,11 @@ export function LogDrinkForm({
   return (
     <div className="flex flex-col gap-5 pb-2">
       <RatingInput
-        label="Score this glass"
+        label="This glass"
         value={draft.score}
         onChange={(score) => patch({ score })}
-        onClear={() => patch({ score: null })}
+        // A new check-in clears the whole draft at once (Clear).
+        onClear={isNew ? undefined : () => patch({ score: null })}
       />
 
       <NoteAndTags
@@ -429,6 +482,14 @@ export function LogDrinkForm({
 type Picker = "who" | "when" | "where" | "photo";
 
 /** One of the four: glyph and what it holds now; on (sel) once it is set. */
+/**
+ * A Check in chip's accessible name (H5-146): "Where: Lark" once set, but an
+ * unset chip whose text is its own label is named once ("Where"), not
+ * "Where: Where".
+ */
+export const pickerName = (label: string, value: string): string =>
+  value === label ? label : `${label}: ${value}`;
+
 function PickerButton({
   picker,
   shown,
@@ -450,7 +511,7 @@ function PickerButton({
     <Button
       variant="outline"
       aria-expanded={shown === picker}
-      aria-label={`${label}: ${children}`}
+      aria-label={pickerName(label, children)}
       onClick={() => onToggle(picker)}
       className={cn(
         "min-w-0 justify-start",
@@ -473,7 +534,7 @@ function NoteAndTags({
   subject,
   logId,
 }: Pick<FormProps, "draft" | "onChange" | "subject" | "logId">) {
-  const ids = useId();
+  const [adding, setAdding] = useState(false);
   const [tagText, setTagText] = useState("");
   const [tagError, setTagError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<FlavourSuggestion[]>([]);
@@ -538,21 +599,16 @@ function NoteAndTags({
     return result.ok;
   };
 
+  // ITM-71: no labels and no hint: the note's placeholder asks, and the
+  // flavours are chips with "Add flavour" as the last one.
   return (
-    <section className="flex flex-col gap-3" aria-labelledby={`${ids}-note`}>
-      <label
-        id={`${ids}-note`}
-        htmlFor={`${ids}-note-input`}
-        className="t-cap font-semibold"
-      >
-        Tasting note
-      </label>
+    <section className="flex flex-col gap-3">
       <Textarea
-        id={`${ids}-note-input`}
+        aria-label="Tasting note"
         value={draft.note}
         maxLength={MAX_CHECK_IN_NOTE_LENGTH}
         rows={3}
-        placeholder="What did you notice? Dark cherry, a little smoke…"
+        placeholder="What did you notice?"
         onChange={(event) => onChange({ ...draft, note: event.target.value })}
         onBlur={() => void ask(draft.note)}
       />
@@ -567,11 +623,11 @@ function NoteAndTags({
       {shown.length > 0 && (
         <AIDraftField source="suggested" drafted>
           <div className="flex flex-col gap-2 pt-6">
-            <p className="t-cap text-ink-3" id={`${ids}-suggested`}>
+            <p className="t-cap text-ink-3" id={`${logId}-suggested`}>
               From your note — tap to add
             </p>
             <ul
-              aria-labelledby={`${ids}-suggested`}
+              aria-labelledby={`${logId}-suggested`}
               className="flex flex-wrap gap-2"
             >
               {shown.map((suggestion) => (
@@ -612,62 +668,79 @@ function NoteAndTags({
       )}
       {aiNote !== null && <p className="t-cap text-ink-3">{aiNote}</p>}
 
-      <div className="flex flex-col gap-2">
-        <label htmlFor={`${ids}-tag`} className="t-cap text-ink-3">
-          Flavour tags
-        </label>
-        {draft.tags.length > 0 && (
-          <ul aria-label="Your tags" className="flex flex-wrap gap-2">
-            {draft.tags.map((tag) => (
-              <li key={tag}>
-                <span className="inline-flex h-9 items-center gap-1 rounded-full bg-ink pr-1 pl-3 t-cap font-medium text-background">
-                  {tag}
-                  <button
-                    type="button"
-                    aria-label={`Remove ${tag}`}
-                    onClick={() => {
-                      feedback("press");
-                      onChange({ ...draft, tags: removeTag(draft.tags, tag) });
-                    }}
-                    className="relative inline-flex size-7 items-center justify-center rounded-full after:absolute after:-inset-2 after:content-['']"
-                  >
-                    <Close aria-hidden className="size-3.5" />
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (add(tagText)) setTagText("");
-          }}
-        >
-          <Input
-            id={`${ids}-tag`}
-            value={tagText}
-            onChange={(event) => setTagText(event.target.value)}
-            placeholder="Add a flavour"
-            autoComplete="off"
-            enterKeyHint="done"
-            className="h-11"
-          />
-          <Button
-            type="submit"
-            variant="secondary"
-            disabled={tagText.trim() === ""}
+      <fieldset
+        aria-label="Your flavours"
+        className="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0"
+      >
+        {draft.tags.map((tag) => (
+          <span
+            key={tag}
+            data-slot="flavour-tag"
+            className="t-cap inline-flex h-11 items-center gap-1 rounded-md border border-edge-2 bg-sel pr-1 pl-3 text-ink"
           >
-            Add
+            {tag}
+            <button
+              type="button"
+              aria-label={`Remove ${tag}`}
+              onClick={() => {
+                feedback("press");
+                onChange({ ...draft, tags: removeTag(draft.tags, tag) });
+              }}
+              className="relative inline-flex size-8 items-center justify-center rounded-sm text-ink-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <Close aria-hidden className="size-3.5" />
+            </button>
+          </span>
+        ))}
+        {adding ? (
+          <form
+            className="contents"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (add(tagText)) setTagText("");
+            }}
+          >
+            <Input
+              aria-label="Add flavour"
+              autoFocus
+              value={tagText}
+              onChange={(event) => setTagText(event.target.value)}
+              onBlur={() => {
+                if (tagText.trim() !== "" && add(tagText)) setTagText("");
+                setAdding(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setTagText("");
+                  setAdding(false);
+                }
+              }}
+              placeholder="A flavour"
+              autoComplete="off"
+              enterKeyHint="done"
+              className="h-11 w-40"
+            />
+          </form>
+        ) : (
+          <Button
+            variant="outline"
+            onClick={() => {
+              feedback("press");
+              setTagError(null);
+              setAdding(true);
+            }}
+          >
+            <Add aria-hidden />
+            Add flavour
           </Button>
-        </form>
-        {tagError !== null && (
-          <p role="alert" className="t-cap text-danger">
-            {tagError}
-          </p>
         )}
-      </div>
+      </fieldset>
+      {tagError !== null && (
+        <p role="alert" className="t-cap text-danger">
+          {tagError}
+        </p>
+      )}
     </section>
   );
 }

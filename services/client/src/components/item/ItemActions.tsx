@@ -48,15 +48,16 @@ export const useItemActions = (): ItemActions | null =>
 /**
  * X09: one "Log a drink" sheet for the whole item page.
  *
- * Three places open it — the ActionBar's primary, a "Your bottles" row's
- * Log, and "Your log"'s own button — and each must land in the same list
+ * It is the Check in sheet (RA-14: one logging verb). The bottle block's
+ * Check in opens it for the block's lead bottle (O-1), and "Your log" has
+ * its own button — and each must land in the same list
  * afterwards. So the sheet lives here, once, and `logVersion` tells "Your
  * log" (which reads `Item.checkIns(scope: MINE)` itself) to re-read; the
  * page is refreshed too, for the bottles and anything else that counts
  * drinks. A new log toasts with Undo (`useDrinkLogFeedback`).
  *
- * X03's Pour sheet is here once too, for the ActionBar's Pour (a bottle URL
- * of yours) and each "Your bottles" row's. Held above the rows rather than
+ * X03's Pour sheet is here once too, for each open bottle row's Pour… (Steep…,
+ * Brew…). Held above the rows rather than
  * in one: the last pour finishes the bottle, which takes it out of "Your
  * bottles" on the refresh that follows, and the sheet — its rating and
  * tier-list steps and its Undo toasts — must not go with the row.

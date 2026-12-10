@@ -391,11 +391,17 @@ export const RemoveItemFromTierListMutation = graphql(
  */
 export const ReorderBandMutation = graphql(
   `
-    mutation ReorderBand($tierListId: ID!, $band: Int!, $orderedIds: [ID!]!) {
+    mutation ReorderBand(
+      $tierListId: ID!
+      $band: Int!
+      $orderedIds: [ID!]!
+      $movedId: ID
+    ) {
       reorderTierListBand(
         tierListId: $tierListId
         band: $band
         orderedIds: $orderedIds
+        movedId: $movedId
       ) {
         __typename
         ... on ReorderBandPayload {
@@ -543,6 +549,19 @@ export const TierListItemPickerQuery = graphql(
                   id
                   score
                 }
+                images(first: 1) {
+                  edges {
+                    node {
+                      __typename
+                      id
+                      file {
+                        __typename
+                        id
+                        url
+                      }
+                    }
+                  }
+                }
                 ... on Wine {
                   wineVariety: variety
                   wineVintage: vintage
@@ -607,6 +626,19 @@ export const TierListPlacePickerQuery = graphql(
                   id
                   rating
                 }
+                photos(first: 1) {
+                  edges {
+                    node {
+                      __typename
+                      id
+                      file {
+                        __typename
+                        id
+                        url
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -662,6 +694,19 @@ export const TierListAddSuggestionsQuery = graphql(
                   primaryCategory
                   locality
                   countryCode
+                  photos(first: 1) {
+                    edges {
+                      node {
+                        __typename
+                        id
+                        file {
+                          __typename
+                          id
+                          url
+                        }
+                      }
+                    }
+                  }
                 }
                 item {
                   __typename
@@ -669,6 +714,19 @@ export const TierListAddSuggestionsQuery = graphql(
                   type
                   name
                   country
+                  images(first: 1) {
+                    edges {
+                      node {
+                        __typename
+                        id
+                        file {
+                          __typename
+                          id
+                          url
+                        }
+                      }
+                    }
+                  }
                   ... on Wine {
                     wineVariety: variety
                     wineVintage: vintage

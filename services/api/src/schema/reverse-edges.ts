@@ -598,6 +598,26 @@ builder.objectFields(CellarType, (t) => ({
         .actor(CellarActorDescriptor, cellar.id)
         .bottleFor({ type: args.type, id: String(args.itemId) }),
   }),
+  firstLiveBottleFor: t.field({
+    type: CellarItemType,
+    nullable: true,
+    description:
+      "F-208 (Cellars-Pour `visitor`): this cellar's first live bottle of " +
+      "one item — open first, then sealed — so a link carrying a catalog " +
+      "item id into someone else's cellar can open one of its bottles when " +
+      "`bottleFor` has no single answer. Null when none is live. Gated on " +
+      "the cellar's visibility.",
+    args: {
+      type: t.arg({ type: ItemTypeEnum, required: true }),
+      itemId: t.arg.id({ required: true }),
+    },
+    resolve: async (cellar, args, context) => {
+      const [bottles] = await context
+        .actor(CellarActorDescriptor, cellar.id)
+        .bottlesOf([{ type: args.type, id: String(args.itemId) }], "ACTIVE");
+      return bottles?.[0] ?? null;
+    },
+  }),
 }));
 
 /* -------------------------------------------------------------------------- */
@@ -675,6 +695,62 @@ builder.objectFields(CellarItemType, (t) => ({
             } catch (cause) {
               for (const bottleId of chunk) {
                 answers.set(`${cellarId}/${bottleId}`, asError(cause));
+              }
+            }
+          }
+        }),
+      );
+      return keys.map(
+        (key) => answers.get(key) ?? new Error(`unparseable key ${key}`),
+      );
+    },
+  }),
+
+  sealedHere: t.loadable({
+    type: "Int",
+    description:
+      "F-208 (Cellars-Pour `visitor`): how many live, sealed bottles of this " +
+      "bottle's item its cellar holds — the card's \"N sealed\". Gated on the " +
+      "cellar as `Cellar.item` is, so a visitor who may see the cellar sees " +
+      "the count. One `CellarActor.bottlesOf` per cellar on the page.",
+    resolve: (bottle) =>
+      `${bottle.cellarId}/${itemActorId({ type: bottle.item.type, id: bottle.item.id })}`,
+    load: async (
+      keys: string[],
+      context: ApiContext,
+    ): Promise<(number | Error)[]> => {
+      const byCellar = new Map<string, ItemRef[]>();
+      for (const key of keys) {
+        const [cellarId, itemKey] = key.split("/");
+        const ref = itemKey === undefined ? null : parseItemActorId(itemKey);
+        if (cellarId === undefined || ref === null) continue;
+        const refs = byCellar.get(cellarId) ?? [];
+        if (!refs.some((had) => itemActorId(had) === itemKey)) refs.push(ref);
+        byCellar.set(cellarId, refs);
+      }
+      const answers = new Map<string, number | Error>();
+      await Promise.all(
+        [...byCellar].map(async ([cellarId, refs]) => {
+          for (
+            let start = 0;
+            start < refs.length;
+            start += REVERSE_EDGE_MAX_PARENTS
+          ) {
+            const chunk = refs.slice(start, start + REVERSE_EDGE_MAX_PARENTS);
+            try {
+              const lists = await context
+                .actor(CellarActorDescriptor, cellarId)
+                .bottlesOf(chunk, "ACTIVE");
+              for (const [index, ref] of chunk.entries()) {
+                const live = lists[index] ?? [];
+                answers.set(
+                  `${cellarId}/${itemActorId(ref)}`,
+                  live.filter((row) => row.openAt === null).length,
+                );
+              }
+            } catch (cause) {
+              for (const ref of chunk) {
+                answers.set(`${cellarId}/${itemActorId(ref)}`, asError(cause));
               }
             }
           }

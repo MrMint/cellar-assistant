@@ -1,13 +1,13 @@
 /**
- * K2 · "Needs details" (Capture-Place 25 to 28; CROSS-LOT "Drafts needing
- * details"): what each saved draft still misses, in the owner's words, and
- * the write that finishes it.
+ * J-8 · To finish (RA-1, RA-11, Add-bottle "What a To finish row can be"):
+ * what kind of row each saved draft is, the one thing it waits on, and the
+ * write that lands it.
  *
- * A draft's needs are the fields a finished bottle of its kind carries: a
- * name, its maker, its style, then strength (beer, wine, spirit, sake) or
- * origin (coffee, tea), and a wine's vintage answer. They include the
- * server's floor (`draftMeetsFloor`: a name, a wine's style and vintage
- * answer, a spirit's type), so a draft with no needs left always confirms.
+ * A draft's needs are only what blocks landing: the server's floor at
+ * confirm (`requireItemAttributes`): a name, a wine's style and vintage
+ * answer, a spirit's type. A guessed or missing optional field (maker,
+ * strength, origin) never queues a row (RA-2, RA-11); the bottle's page asks
+ * it once on its check card. So a draft with no needs left always confirms.
  *
  * Pure — `needs.test.ts`.
  */
@@ -21,13 +21,18 @@ import {
   formatWineStyle,
 } from "@/utilities/formatters";
 
-export type Need =
-  | "name"
-  | "maker"
-  | "style"
-  | "strength"
-  | "origin"
-  | "vintage";
+/**
+ * What blocks a draft from landing (the server's floor: a wine's or spirit's
+ * style is NOT NULL, and a wine's vintage must be answered, X19).
+ */
+export type Need = "name" | "style" | "vintage";
+
+/** MC-tofinish: why a row blocks landing (`ItemOnboarding.toFinishReason`). */
+export type ToFinishReason =
+  | "FAILED_PHOTO"
+  | "UNKNOWN_KIND"
+  | "WHICH_ONE"
+  | "UNFINISHED";
 
 export type VintageAnswer = "VINTAGE" | "NON_VINTAGE" | "UNANSWERED";
 
@@ -51,12 +56,10 @@ export type Draft = {
   readonly confirmedFields: readonly string[];
   readonly vintageAnswer: VintageAnswer;
   readonly imageId: string | null;
-  /**
-   * MC-tofinish: why the row blocks landing (`FAILED_PHOTO`, `UNKNOWN_KIND`,
-   * `WHICH_ONE`, `UNFINISHED`). Read, not yet shown: the row kinds and their
-   * verbs are 5B's J-8.
-   */
-  readonly reason?: string | null;
+  /** MC-tofinish: why the row blocks landing (H-14). */
+  readonly reason?: ToFinishReason | null;
+  /** When the draft last changed (ISO): the status line's "when". */
+  readonly updatedAt?: string | null;
 };
 
 type KindSpec = {
@@ -68,8 +71,9 @@ type KindSpec = {
     readonly label: string;
     readonly words: (value: string) => string;
   };
-  /** Strength (alcohol) or origin (country) as the fourth need. */
-  readonly fourth: "strength" | "origin";
+  /** The server refuses this kind without its style (wine, spirit). */
+  readonly styleRequired: boolean;
+  /** A wine: the vintage answer is part of the floor. */
   readonly vintage: boolean;
 };
 
@@ -82,45 +86,42 @@ const KINDS: Readonly<Record<ItemType, KindSpec>> = {
   BEER: {
     maker: "Brewery",
     style: { key: "style", label: "Style", words: words(formatBeerStyle) },
-    fourth: "strength",
+    styleRequired: false,
     vintage: false,
   },
   WINE: {
     maker: "Winery",
     style: { key: "style", label: "Style", words: words(formatWineStyle) },
-    fourth: "strength",
+    styleRequired: true,
     vintage: true,
   },
   SPIRIT: {
     maker: "Distillery",
     style: { key: "spiritType", label: "Type", words: words(formatSpiritType) },
-    fourth: "strength",
+    styleRequired: true,
     vintage: false,
   },
   COFFEE: {
     maker: "Roaster",
     style: { key: "roastLevel", label: "Roast", words: words(formatEnum) },
-    fourth: "origin",
+    styleRequired: false,
     vintage: false,
   },
   SAKE: {
     maker: "Brewery",
     style: { key: "sakeType", label: "Type", words: words(formatSakeType) },
-    fourth: "strength",
+    styleRequired: false,
     vintage: false,
   },
   TEA: {
     maker: "Maker",
     style: { key: "category", label: "Kind", words: words(formatTeaCategory) },
-    fourth: "origin",
+    styleRequired: false,
     vintage: false,
   },
 };
 
 export const kindSpec = (type: ItemType): KindSpec => KINDS[type];
-
-/** The strength attribute every alcoholic kind shares. */
-export const STRENGTH_KEY = "alcoholContentPercentage";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -147,7 +148,7 @@ export const fieldsOf = (value: unknown): DraftFields => {
 const present = (value: unknown): boolean =>
   value !== undefined && value !== null && value !== "";
 
-/** What this draft still misses, in the order the row says them. */
+/** What blocks this draft from landing, in the order the sheet asks it. */
 export const needsOf = (
   type: ItemType,
   fields: DraftFields,
@@ -157,12 +158,7 @@ export const needsOf = (
   const bag = fields.attributes ?? {};
   const out: Need[] = [];
   if (!present(fields.name)) out.push("name");
-  if (!present(fields.brandName)) out.push("maker");
-  if (!present(bag[spec.style.key])) out.push("style");
-  if (spec.fourth === "strength" && !present(bag[STRENGTH_KEY])) {
-    out.push("strength");
-  }
-  if (spec.fourth === "origin" && !present(fields.country)) out.push("origin");
+  if (spec.styleRequired && !present(bag[spec.style.key])) out.push("style");
   if (
     spec.vintage &&
     (vintageAnswer === "UNANSWERED" ||
@@ -173,141 +169,264 @@ export const needsOf = (
   return out;
 };
 
-/** One need in a sentence's words: "brewery", "strength". */
-export const needWord = (type: ItemType, need: Need): string => {
-  const spec = KINDS[type];
-  switch (need) {
-    case "maker":
-      return spec.maker.toLowerCase();
-    case "style":
-      return spec.style.label.toLowerCase();
-    default:
-      return need;
-  }
+/**
+ * A row's kind, from its reason and what it still needs. `which` (a read
+ * that matched several), `what` (unsure of the name or the kind, or a typed
+ * draft with no name), `new` (a named thing the catalog does not hold, not
+ * yet answered), `failed` (a photo the read could not use).
+ */
+export type RowKind = "which" | "what" | "new" | "failed";
+
+export const kindOf = (
+  reason: ToFinishReason | null | undefined,
+  needs: readonly Need[],
+): RowKind => {
+  if (reason === "WHICH_ONE") return "which";
+  if (reason === "FAILED_PHOTO") return "failed";
+  if (reason === "UNKNOWN_KIND" || needs.includes("name")) return "what";
+  return "new";
 };
 
-const andList = (items: readonly string[]): string =>
-  items.length <= 1
-    ? (items[0] ?? "")
-    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-
-/** The row's third line: "Needs brewery and strength". */
-export const needLine = (type: ItemType, needs: readonly Need[]): string =>
-  needs.length === 0
-    ? "Ready to add"
-    : `Needs ${andList(needs.map((need) => needWord(type, need)))}`;
-
-/** The filter chips' words (CROSS-LOT: "Maker" across every kind). */
-export const NEED_CHIP: Readonly<Record<Need, string>> = {
-  name: "Name",
-  maker: "Maker",
-  style: "Style",
-  strength: "Strength",
-  origin: "Origin",
-  vintage: "Vintage",
+/** The status word, one vocabulary with the camera. */
+export const STATUS: Readonly<Record<RowKind, string>> = {
+  which: "Which one?",
+  what: "What is it?",
+  new: "New",
+  failed: "Failed",
 };
 
 /**
- * A chip's word for the rows on screen: when every row is one kind, the
- * kind's own maker word ("Winery"), as the rows' need lines say it; across
- * kinds, the shared "Maker".
+ * The row's one verb (Add-bottle `finVm`, FR-11). A `New` row read from a
+ * label whose floor is met adds as it is ("Add new"); a typed draft, or one
+ * that still needs something, opens the draft ("Finish"). `read` is false
+ * for a typed draft (no photo): the board's `sureRead` is never a typed one.
  */
-export const chipWord = (
-  need: Need,
-  rows: readonly { readonly draft: { readonly itemType: ItemType } }[],
+export const verbOf = (
+  kind: RowKind,
+  needs: readonly Need[],
+  read = true,
 ): string => {
-  const first = rows[0]?.draft.itemType;
-  if (
-    need === "maker" &&
-    first !== undefined &&
-    rows.every((row) => row.draft.itemType === first)
-  ) {
-    return KINDS[first].maker;
+  switch (kind) {
+    case "failed":
+      return "Retake";
+    case "new":
+      return needs.length === 0 && read ? "Add new" : "Finish";
+    default:
+      return "Finish";
   }
-  return NEED_CHIP[need];
 };
+
+/**
+ * W1-9 (FR-11): the row's accessible name, in the board's words (Add-bottle
+ * `finVm`'s `aria`).
+ */
+export const rowAria = (row: {
+  readonly kind: RowKind;
+  readonly title: string;
+  readonly status: string;
+}): string => {
+  switch (row.kind) {
+    case "failed":
+      return `${row.title}. Retake`;
+    case "which":
+      return `${row.title}, which one is it`;
+    default:
+      return `${row.title}, ${row.status}`;
+  }
+};
+
+/** The verb's accessible name (`finVm`'s `actAria`). */
+export const verbAria = (row: {
+  readonly kind: RowKind;
+  readonly title: string;
+  readonly verb: string;
+}): string => {
+  switch (row.kind) {
+    case "failed":
+      return "Retake this photo";
+    case "which":
+      return "Finish: say which one it is";
+    default:
+      return row.verb === "Add new"
+        ? `Add new · ${row.title}`
+        : `Finish ${row.title}`;
+  }
+};
+
+/** Row order: `Which one?`, then drafts newest first, then failed. */
+const KIND_ORDER: Readonly<Record<RowKind, number>> = {
+  which: 0,
+  what: 1,
+  new: 1,
+  failed: 2,
+};
+
+/** The rows in the board's order; the server's newest-first order within. */
+export const orderRows = <R extends { readonly kind: RowKind }>(
+  rows: readonly R[],
+): R[] =>
+  rows
+    .map((row, index) => ({ row, index }))
+    .sort(
+      (a, b) =>
+        KIND_ORDER[a.row.kind] - KIND_ORDER[b.row.kind] || a.index - b.index,
+    )
+    .map(({ row }) => row);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/**
+ * A status line's "when": `Today`, `Yesterday`, `n days ago` up to six, then
+ * a date (`Nov 24`, with the year when it is not this one). C-2 (FR-17): the
+ * viewer's own calendar days, so the screen calls it only in the browser,
+ * after mount, with `lib/clock`'s now (the fixture day under board-shot);
+ * before that `now` is null and there is no day to print (""). No
+ * `toLocale*`.
+ */
+export const whenLabel = (
+  iso: string | null | undefined,
+  now: number | null,
+): string => {
+  if (now === null) return "";
+  if (iso === null || iso === undefined) return "Today";
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return "Today";
+  const today = new Date(now);
+  // Local midnight to local midnight; `Date.UTC` of the local fields keeps a
+  // DST day from reading 23 or 25 hours long.
+  const dayOf = (d: Date) =>
+    Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((dayOf(today) - dayOf(then)) / DAY_MS);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  const date = `${MONTHS[then.getMonth()]} ${then.getDate()}`;
+  return then.getFullYear() === today.getFullYear()
+    ? date
+    : `${date}, ${then.getFullYear()}`;
+};
+
+/** "New · Today", or the status alone before the browser knows the day. */
+export const statusLine = (status: string, when: string): string =>
+  when === "" ? status : `${status} · ${when}`;
+
+/**
+ * L73 (FR-7): one of the viewer's scans with matches still to confirm, as
+ * To finish draws it (IA § 5): "2 menu matches to confirm · <place>", verb
+ * Confirm, opening that scan's matches page.
+ */
+export type MenuMatch = {
+  readonly menuScanId: string;
+  readonly placeName: string | null;
+  readonly count: number;
+  /** ISO: when the newest suggestion came, the row's day. */
+  readonly latestAt: string;
+};
+
+export const menuMatchTitle = (match: MenuMatch): string => {
+  const what = `${match.count} menu ${match.count === 1 ? "match" : "matches"} to confirm`;
+  const place = match.placeName?.trim() ?? "";
+  return place === "" ? what : `${what} · ${place}`;
+};
+
+/** The scan's own page, where its matches are confirmed. */
+export const menuMatchHref = (match: MenuMatch): string =>
+  `/map/scans/${encodeURIComponent(match.menuScanId)}`;
+
+/** `5 to finish`, and `· 1 reading` while a label is still being read. */
+export const countLine = (count: number, reading: number): string =>
+  reading > 0
+    ? `${count} to finish · ${reading} reading`
+    : `${count} to finish`;
 
 export type DraftRow = {
   readonly draft: Draft;
   readonly fields: DraftFields;
+  /** What blocks landing (the floor). */
   readonly needs: readonly Need[];
-  /** The name, or "Unnamed beer". */
+  readonly kind: RowKind;
+  /** The name line: the name, else the maker, else "New wine". */
   readonly title: string;
-  /** "Brewery · Witbier": what the draft does know. */
+  /** The meta line: "Geuze · Boon", what the draft does know. */
   readonly detail: string;
-  readonly needLine: string;
+  /** "Which one?", "What is it?", "New", "Failed". */
+  readonly status: string;
+  /** The trailing verb: "Finish", "Add new", "Retake". */
+  readonly verb: string;
+  /**
+   * The name is in question: missing, or read but never confirmed. The
+   * draft sheet is titled "New wine" and asks it with `Check this`.
+   */
+  readonly nameInQuestion: boolean;
 };
+
+/** "New wine": the draft sheet's title while the name is in question. */
+export const newTitle = (type: ItemType): string => `New ${type.toLowerCase()}`;
 
 export const rowOf = (draft: Draft): DraftRow => {
   const fields = fieldsOf(draft.draftFields);
   const spec = KINDS[draft.itemType];
   const needs = needsOf(draft.itemType, fields, draft.vintageAnswer);
+  const kind = kindOf(draft.reason, needs);
   const name = fields.name ?? text(draft.displayName);
   const maker = fields.brandName ?? text(draft.displayMaker);
   const style = fields.attributes?.[spec.style.key];
+  const title =
+    kind === "failed"
+      ? "Too blurry to read"
+      : (name ?? maker ?? newTitle(draft.itemType));
   return {
     draft,
     fields,
     needs,
-    title: name ?? `Unnamed ${draft.itemType.toLowerCase()}`,
-    detail: [maker, typeof style === "string" ? spec.style.words(style) : null]
-      .filter((part): part is string => part !== null && part !== undefined)
-      .join(" · "),
-    needLine: needLine(draft.itemType, needs),
+    kind,
+    title,
+    detail:
+      kind === "failed"
+        ? ""
+        : [
+            typeof style === "string" ? spec.style.words(style) : null,
+            maker !== title ? maker : null,
+          ]
+            .filter(
+              (part): part is string => part !== null && part !== undefined,
+            )
+            .join(" · "),
+    status: STATUS[kind],
+    verb: verbOf(kind, needs, draft.imageId !== null),
+    nameInQuestion:
+      name === undefined || !draft.confirmedFields.includes("name"),
   };
 };
 
-/**
- * Each need's count over the rows, zeros left out, in the chips' own fixed
- * order (Name, Maker, Style, Strength, Origin, Vintage). F-22 (W-8): never by
- * count — a save changes the counts, and the chips must not move under the
- * thumb.
- */
-export const needCounts = (
-  rows: readonly DraftRow[],
-): { need: Need; count: number }[] => {
-  const counts = new Map<Need, number>();
-  for (const row of rows) {
-    for (const need of row.needs) counts.set(need, (counts.get(need) ?? 0) + 1);
-  }
-  const order = Object.keys(NEED_CHIP) as Need[];
-  return order
-    .map((need) => ({ need, count: counts.get(need) ?? 0 }))
-    .filter((entry) => entry.count > 0);
-};
-
-/** "50 bottles", "1 bottle". */
-export const bottlesLine = (count: number): string =>
-  `${count} ${count === 1 ? "bottle" : "bottles"}`;
-
-/** What the person typed in the finish-one sheet, per need. */
+/** What the person typed in the draft sheet, per need. */
 export type Edits = {
   name?: string;
-  maker?: string;
   style?: string;
-  strength?: number | null;
-  origin?: string;
   /** A year, or "NV" for no vintage. */
   vintage?: number | "NV" | null;
 };
 
-/** The confirmed-field name each need writes (`fieldConfidence` keys). */
-const fieldNameOf = (type: ItemType, need: Need): string => {
-  switch (need) {
-    case "name":
-      return "name";
-    case "maker":
-      return "brandName";
-    case "style":
-      return KINDS[type].style.key;
-    case "strength":
-      return STRENGTH_KEY;
-    case "origin":
-      return "country";
-    case "vintage":
-      return "vintage";
-  }
-};
+/** True when the person typed or picked anything. */
+export const hasEdits = (edits: Edits): boolean =>
+  (edits.name?.trim() ?? "") !== "" ||
+  (edits.style?.trim() ?? "") !== "" ||
+  (edits.vintage !== undefined && edits.vintage !== null);
 
 export type FinishPlan = {
   /** `SaveDraftInput`, less the id. */
@@ -317,16 +436,16 @@ export type FinishPlan = {
     readonly confirmedFields: string[];
     readonly vintageAnswer: VintageAnswer;
   };
-  /** Nothing left to fill: the draft can be filed as a bottle. */
+  /** Nothing blocks it: the draft can land as a bottle. */
   readonly complete: boolean;
-  /** What is still missing after the edits. */
+  /** What still blocks it after the edits. */
   readonly needs: readonly Need[];
 };
 
 /**
- * The write for one finish-one Save: the draft's fields with the person's
- * edits over them, the edited fields marked confirmed, and whether nothing is
- * left so the draft can be filed. Blank edits change nothing.
+ * The write for the draft sheet: the draft's fields with the person's edits
+ * over them, the edited fields marked confirmed, and whether nothing blocks
+ * it so it can land. Blank edits change nothing.
  */
 export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
   const type = draft.itemType;
@@ -335,35 +454,16 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
   const attributes: Record<string, unknown> = { ...(fields.attributes ?? {}) };
   const confirmed = new Set(draft.confirmedFields);
   let vintageAnswer = draft.vintageAnswer;
-  const touched = (need: Need) => confirmed.add(fieldNameOf(type, need));
 
   const name = edits.name?.trim();
   if (name) {
     fields.name = name;
-    touched("name");
-  }
-  const maker = edits.maker?.trim();
-  if (maker) {
-    fields.brandName = maker;
-    touched("maker");
+    confirmed.add("name");
   }
   const style = edits.style?.trim();
   if (style) {
     attributes[spec.style.key] = style;
-    touched("style");
-  }
-  if (
-    spec.fourth === "strength" &&
-    typeof edits.strength === "number" &&
-    Number.isFinite(edits.strength)
-  ) {
-    attributes[STRENGTH_KEY] = edits.strength;
-    touched("strength");
-  }
-  const origin = edits.origin?.trim();
-  if (spec.fourth === "origin" && origin) {
-    fields.country = origin;
-    touched("origin");
+    confirmed.add(spec.style.key);
   }
   if (spec.vintage && edits.vintage !== undefined && edits.vintage !== null) {
     if (edits.vintage === "NV") {
@@ -373,7 +473,7 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
       vintageAnswer = "VINTAGE";
       attributes.vintage = `${edits.vintage}-01-01`;
     }
-    touched("vintage");
+    confirmed.add("vintage");
   }
   if (Object.keys(attributes).length > 0) fields.attributes = attributes;
   const needs = needsOf(type, fields, vintageAnswer);

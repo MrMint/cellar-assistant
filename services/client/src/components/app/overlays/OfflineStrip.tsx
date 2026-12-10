@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { reduced, toastMs, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Check, Offline } from "../icons";
@@ -65,9 +66,24 @@ export function OfflineStripView({
  * comes back it says "Back online" for a toast's time, then goes. A polite
  * live region, so the change is heard once. Sits at the top of the content,
  * under the page's own bar.
+ *
+ * Offline is the shell's one signal (`useConnectionLost`, STATES-1): the
+ * browser's flag, or a router request that failed for want of a network, so
+ * the strip and every "Couldn't load … / You're offline" frame agree.
  */
-export function OfflineStrip({ className }: { className?: string }) {
-  const online = useOnline();
+export function OfflineStrip({
+  className,
+  placed = false,
+}: {
+  className?: string;
+  /**
+   * The page draws the strip itself, where its board puts it (Home: under
+   * the search field, FI1-8 / H5-96). The shell's own strip, at the top of
+   * the content, hides while a placed one is on the page.
+   */
+  placed?: boolean;
+}) {
+  const online = !useConnectionLost();
   const reducedMotion = useReducedMotion() ?? false;
   const [state, setState] = useState<OfflineState>("online");
 
@@ -89,6 +105,7 @@ export function OfflineStrip({ className }: { className?: string }) {
     <div
       role="status"
       aria-live="polite"
+      data-offline-slot={placed ? "" : undefined}
       className={cn("empty:hidden", className)}
     >
       <AnimatePresence initial={false}>

@@ -5,14 +5,20 @@ import {
   cloneElement,
   type ReactElement,
   type ReactNode,
+  startTransition,
+  useEffect,
   useId,
   useLayoutEffect,
+  useState,
   useSyncExternalStore,
   ViewTransition,
 } from "react";
 import { useCurrentPath } from "./Link";
 import { morphName, TRANSITION_TYPE } from "./transition-kind";
-import { setTraverseReducedMotion } from "./traverse-transition";
+import {
+  setPopstateYield,
+  setTraverseReducedMotion,
+} from "./traverse-transition";
 
 // Moved to `traverse-transition.ts`; kept here for their importers.
 export { expectPop, takePopKind } from "./traverse-transition";
@@ -46,6 +52,38 @@ function useTraverseReducedMotion(): void {
 }
 
 /**
+ * Spend React's eager popstate flush on a no-op, so Back and Forward can
+ * animate (F-40).
+ *
+ * React renders the first transition scheduled during a `popstate` event
+ * synchronously, at the microtask checkpoint after the listener that
+ * scheduled it, so the browser can restore scroll against the new page. That
+ * render carries the sync lane, and React starts no View Transition for a
+ * commit with the sync lane in it. Next's traversal is that first transition,
+ * so its commit, typed `nav-back` by `traverse-transition.ts`, played no
+ * slide: the types went unclaimed, and a later Suspense retry swallowed them.
+ *
+ * React takes the eager path once per event. A `popstate` listener that
+ * runs before Next's (`traverse-transition.ts` adds it as the app loads)
+ * schedules a one-state transition here; the microtask checkpoint after it
+ * flushes that alone, untyped and with nothing to animate. Next's traversal
+ * is then the event's second transition, renders concurrently on its
+ * transition lane, and its commit starts the typed View Transition. A
+ * traversal that suspends was never on the eager path, so nothing changes
+ * for it.
+ *
+ * Exported for tests: it renders nothing.
+ */
+export function PopstateYield() {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    setPopstateYield(() => startTransition(() => setTick((tick) => tick + 1)));
+    return () => setPopstateYield(null);
+  }, []);
+  return null;
+}
+
+/**
  * The page-level View Transition (B05). Wraps the shell's one `<main>` —
  * which stays mounted across routes, so the move is an `update` of it, not
  * an enter/exit — and maps each navigation's type to its class. Untyped
@@ -57,14 +95,17 @@ export function RouteTransition({ children }: { children: ReactNode }) {
   useTraverseReducedMotion();
   useArmOnPress();
   return (
-    <ViewTransition
-      enter={BY_TYPE}
-      exit={BY_TYPE}
-      update={BY_TYPE}
-      default="none"
-    >
-      {children}
-    </ViewTransition>
+    <>
+      <PopstateYield />
+      <ViewTransition
+        enter={BY_TYPE}
+        exit={BY_TYPE}
+        update={BY_TYPE}
+        default="none"
+      >
+        {children}
+      </ViewTransition>
+    </>
   );
 }
 

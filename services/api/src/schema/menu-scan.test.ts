@@ -379,6 +379,53 @@ describe("Mutation.createMenuScan", () => {
   });
 });
 
+describe("Mutation.stopMenuScan (H5-86)", () => {
+  it("routes to MenuScanActor.stop on the scan's id; a stopped scan reads `stopped`, no failure", async () => {
+    const { invoke, calls } = stubSidecar({
+      "MenuScanActor.stop": () => ({
+        ...scanDto,
+        processingStatus: "failed" as const,
+        processingError: "stopped",
+      }),
+    });
+    const result = await run(
+      `mutation { stopMenuScan(menuScanId: "${SCAN_ID}") {
+         __typename ... on MenuScan { id processingStatus processingError stopped }
+       } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.stopMenuScan).toEqual({
+      __typename: "MenuScan",
+      id: SCAN_ID,
+      processingStatus: "failed",
+      processingError: null,
+      stopped: true,
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.actorId).toBe(SCAN_ID);
+    expect(calls[0]?.method).toBe("stop");
+  });
+
+  it("the actor's refusal (a stranger's stop) is passed on, not swallowed", async () => {
+    const { invoke } = stubSidecar({
+      "MenuScanActor.stop": () => {
+        throw Object.assign(new Error("MenuScanActor(x) has no row"), {
+          name: "NotFoundError",
+          code: "NOT_FOUND",
+        });
+      },
+    });
+    const result = await run(
+      `mutation { stopMenuScan(menuScanId: "${SCAN_ID}") { __typename } }`,
+      testContext(invoke, viewer),
+    );
+    // As `menuScan`'s refusal above: the stub's plain Error surfaces as a
+    // GraphQL error; the owner check itself is the actor test's.
+    expect(result.errors ?? []).not.toEqual([]);
+  });
+});
+
 describe("Mutation.actOnMenuScanSuggestion", () => {
   it("routes by `menuScanId` and returns whether the acceptance propagated", async () => {
     const { invoke, calls } = stubSidecar({

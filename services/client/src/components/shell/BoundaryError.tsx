@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useTransition } from "react";
+import { useEffect } from "react";
 import { CloudOff, ErrorIcon, ICON_STROKE } from "@/components/app/icons";
-import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { Spinner } from "@/components/ui/spinner";
-import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import { ShellMessage } from "./ShellMessage";
+import { onceBackOnline } from "@/lib/pwa/connectivity";
+import { RetryButton, ShellMessage, useConnectionLost } from "./ShellMessage";
 import { describeBoundaryError, errorReference } from "./shell-copy";
 
 /**
@@ -36,15 +34,16 @@ export function BoundaryError({
   error: Error & { digest?: string };
   retry: () => void;
 }) {
-  const online = useOnlineStatus();
-  // `retry` refreshes in a transition; holding it in ours shows that the tap
-  // did something while the server renders again (UX lane: a retry that
-  // failed again left the page looking untouched).
-  const [retrying, startRetry] = useTransition();
+  const online = !useConnectionLost();
 
   useEffect(() => {
     console.error(error);
   }, [error]);
+
+  // The offline copy promises "It opens by itself when you're back": keep it.
+  // Listening whatever `online` says now: the `online` event re-renders this
+  // before a listener tied to `online` would hear it.
+  useEffect(() => onceBackOnline(window, () => retry()), [retry]);
 
   return (
     <ShellMessage
@@ -59,23 +58,10 @@ export function BoundaryError({
       footnote={errorReference(error.digest)}
       actions={
         <>
-          <Button
-            variant="outline"
-            // The spinner lies over the label, so the button keeps its width.
-            className="relative"
-            disabled={retrying}
-            aria-busy={retrying || undefined}
-            onClick={() => startRetry(() => retry())}
-          >
-            <span className={retrying ? "opacity-0" : undefined}>
-              Try again
-            </span>
-            {retrying && (
-              <span className="absolute inset-0 flex items-center justify-center">
-                <Spinner aria-hidden />
-              </span>
-            )}
-          </Button>
+          {/* `retry` refreshes in a transition; RetryButton holds it in its
+              own, so the tap shows while the server renders again (UX lane:
+              a retry that failed again left the page looking untouched). */}
+          <RetryButton onRetry={retry} />
           <GoHomeLink />
         </>
       }

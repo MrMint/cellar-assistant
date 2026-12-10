@@ -27,6 +27,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { requiredSummary } from "@/components/item/form-errors";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { ItemFormField } from "@/components/item/ItemFormField";
+import { PRODUCER_TITLE } from "@/components/item/item-page-model";
 import {
   entryPath,
   formLayout,
@@ -59,6 +60,7 @@ import {
   openFloorPaths,
   saveOnboardingDraft,
 } from "./draft-save";
+import { guessedLineOf } from "./guessed-line";
 import { SaveDraftMutation } from "./queries";
 import { TypeAheadRow } from "./TypeAheadRow";
 
@@ -339,17 +341,9 @@ export const OnboardingItemForm = ({
     });
   };
 
-  const guessedLine = layout
-    .flatMap((entry) =>
-      entry.kind === "description"
-        ? [entryPath(entry), "brandName"]
-        : [entryPath(entry)],
-    )
-    .filter((path) => guessed.has(path))
-    .map((path) => baseline[path] ?? "")
-    .filter((value) => value.trim() !== "")
-    .join(" · ");
-  const verb = cellarId === null ? "Add to catalog" : "Add bottle";
+  const guessedLine = guessedLineOf(layout, guessed, baseline);
+  // W1-10: one noun with the draft sheet and To finish ("Add a bottle").
+  const verb = cellarId === null ? "Add to catalog" : "Add a bottle";
   // F-60: typed in (nothing read), the primary counts the open floor fields
   // as the board's "3 left to check"; after a read it keeps its verb.
   const typedLeft = drafted.size === 0 ? openFloor.length : 0;
@@ -462,6 +456,8 @@ export const OnboardingItemForm = ({
                   field(
                     "brandName",
                     <BrandPicker
+                      // H-55: the maker by its kind's word (Winery, Brewery…).
+                      label={PRODUCER_TITLE[type].one}
                       value={brandName}
                       onChange={(next) => {
                         touch("brandName");
@@ -472,9 +468,11 @@ export const OnboardingItemForm = ({
                   )}
               </Fragment>
             ))}
+            {/* F-186: flush with the other fields (no left inset). */}
             <Field
+              data-field="barcode"
               data-disabled={busy || undefined}
-              className="gap-2 border-transparent border-l-2 pl-3 text-ink"
+              className="gap-2 text-ink"
             >
               <FieldLabel htmlFor={barcodeId}>Barcode</FieldLabel>
               <Input
@@ -494,10 +492,13 @@ export const OnboardingItemForm = ({
           )}
         </div>
         {/* CROSS-LOT form-sheet footer: quiet "Finish later" left, the
-            primary right with its verb and an "n to check" chip. */}
+            primary right with its verb and an "n to check" chip. W1-10:
+            stuck, it sits on the scroller's foot, not the main's 16 px
+            padding above it (a sticky box keeps clear of its scroller's
+            padding), so no field shows under it. */}
         <div
           data-slot="draft-footer"
-          className="sticky bottom-0 z-10 -mx-4 flex items-center gap-2 border-hair border-t bg-background px-4 py-3"
+          className="sticky -bottom-4 z-10 -mx-4 flex items-center gap-2 border-hair border-t bg-background px-4 py-3"
         >
           {duplicate && differing === null ? (
             <>

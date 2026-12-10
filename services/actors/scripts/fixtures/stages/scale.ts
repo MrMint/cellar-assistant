@@ -49,12 +49,14 @@ import {
   type UserKey,
 } from "../corpus/scale.ts";
 import {
+  boardDaysAgo,
   daysAgo,
   env,
   eventually,
   fixtureId,
   gql,
   isoDate,
+  MIDDAY_UTC,
   pool,
   run,
   signUp,
@@ -407,10 +409,20 @@ async function stepBottles(c: ScaleCorpus): Promise<void> {
           acquiredOn: isoDate(acquired),
           ...(b.opened === undefined
             ? {}
-            : { openAt: daysAgo(b.opened, 2).toISOString() }),
+            : {
+                openAt: daysAgo(
+                  boardDaysAgo(b.opened, "scaleOpened"),
+                  MIDDAY_UTC - 1,
+                ).toISOString(),
+              }),
           ...(b.emptied === undefined
             ? {}
-            : { emptyAt: daysAgo(b.emptied, 3).toISOString() }),
+            : {
+                emptyAt: daysAgo(
+                  boardDaysAgo(b.emptied, "scaleEmptied"),
+                  MIDDAY_UTC + 1,
+                ).toISOString(),
+              }),
           ...(b.left === undefined ? {} : { percentageRemaining: b.left }),
           ...(b.drinkUntilIn === undefined
             ? {}
@@ -457,13 +469,14 @@ async function stepReviews(c: ScaleCorpus): Promise<void> {
         input: {
           reviewId,
           score: r.score,
-          ...(r.text === undefined ? {} : { text: { text: r.text } }),
+          // A plain string: the client reads a string, a Lexical state or `{ body }`, not `{ text }`.
+          ...(r.text === undefined ? {} : { text: r.text }),
         },
       },
       "ItemReview",
       { conflictOk: true },
     );
-    const when = daysAgo(r.daysAgo, 3).toISOString();
+    const when = daysAgo(r.daysAgo, MIDDAY_UTC + 1).toISOString();
     await db().execute(sql`
       update item_reviews set created_at = ${when}::timestamptz, updated_at = ${when}::timestamptz
        where id = ${reviewId}::uuid

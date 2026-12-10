@@ -16,9 +16,11 @@ import type {
   ItemRef,
   ItemType,
   NeedsDetailsArgs,
+  ToFinishMenuMatchDto,
   ToFinishRowDto,
 } from "@cellar-assistant/contracts";
 import {
+  CATALOG_CANDIDATES_KEY,
   DraftsCollectionActorDescriptor,
   FIELD_CONFIDENCE_KEY,
   FIELD_CONFIDENCES,
@@ -45,6 +47,7 @@ import { ViewerCollectionActorBase } from "../lib/collection-actor-base.ts";
 import { requireUuidValue } from "../lib/collection-sql.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
+import { placeRefVisibleToSql } from "../lib/unshared-places.ts";
 import { onboardingRowToDto } from "./item-onboarding-actor.ts";
 
 /**
@@ -92,11 +95,48 @@ export class DraftsCollectionActor
 
   async toFinishCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number> {
     return await this.batch(ctx, null, 0, async () => {
-      const rows = await this.db
-        .select({ n: sql<number>`count(*)::int` })
-        .from(itemOnboardings)
-        .where(this.#toFinishWhere(ctx, args));
-      return rows[0]?.n ?? 0;
+      const drafts = await this.#draftCount(ctx, args);
+      // L73: a scan is aimed at no cellar, so one cellar's count is drafts.
+      if (args.cellarId !== undefined && args.cellarId !== null) return drafts;
+      const { rows: scans } = await this.db.execute<{ n: number }>(sql`
+        select count(distinct sc.id)::int as n
+        from ${this.#menuMatchesFrom()}
+        where ${this.#menuMatchesWhere(ctx)}
+      `);
+      return drafts + (scans[0]?.n ?? 0);
+    });
+  }
+
+  async toFinishMenuMatches(
+    ctx: Ctx,
+  ): Promise<readonly ToFinishMenuMatchDto[]> {
+    return await this.batch(ctx, null, [], async () => {
+      const viewer = ctx.viewerId ?? this.key;
+      const placeId = sql`coalesce(sc.manual_place_override, sc.place_id, sc.estimated_place_id)`;
+      const { rows } = await this.db.execute<{
+        readonly menu_scan_id: string;
+        readonly place_id: string | null;
+        readonly place_name: string | null;
+        readonly n: number;
+        readonly latest_at: string | Date;
+      }>(sql`
+        select sc.id as menu_scan_id, p.id as place_id, p.name as place_name,
+               count(*)::int as n, max(s.created_at) as latest_at
+        from ${this.#menuMatchesFrom()}
+        left join public.places p
+          on p.id = ${placeId}
+         and ${placeRefVisibleToSql(viewer, sql`p.id`)}
+        where ${this.#menuMatchesWhere(ctx)}
+        group by sc.id, p.id, p.name
+        order by max(s.created_at) desc, sc.id desc
+      `);
+      return rows.map((row) => ({
+        menuScanId: row.menu_scan_id,
+        placeId: row.place_id,
+        placeName: row.place_name,
+        count: row.n,
+        latestAt: new Date(row.latest_at).toISOString(),
+      }));
     });
   }
 
@@ -109,8 +149,21 @@ export class DraftsCollectionActor
   }
 
   /** L27: the old name answers To finish semantics — same count. */
+  /**
+   * Deprecated (L27): how many rows `needsDetails` lists — drafts only, so
+   * it keeps agreeing with its own list now `toFinishCount` counts menu
+   * matches too (L73).
+   */
   async needsDetailsCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number> {
-    return await this.toFinishCount(ctx, args);
+    return await this.batch(ctx, null, 0, () => this.#draftCount(ctx, args));
+  }
+
+  async #draftCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number> {
+    const rows = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(itemOnboardings)
+      .where(this.#toFinishWhere(ctx, args));
+    return rows[0]?.n ?? 0;
   }
 
   async unconfirmedFields(
@@ -238,7 +291,26 @@ export class DraftsCollectionActor
   }
 
   /**
-   * MC-tofinish: every `NEEDS_DETAILS` row of the viewer's (L25), and each
+   * L73: pending suggestions (§2.2: neither accepted nor rejected) on the
+   * viewer's own scans — `MatchSuggestionsCollectionActor`'s scope, whose
+   * `sc.user_id` clause is the whole authorization.
+   */
+  #menuMatchesFrom(): SQL {
+    return sql`public.item_match_suggestions s
+      join public.place_menu_items i on i.id = s.place_menu_item_id
+      join public.menu_scans sc on sc.id = i.menu_scan_id`;
+  }
+
+  #menuMatchesWhere(ctx: Ctx): SQL {
+    const viewer = ctx.viewerId ?? this.key;
+    return sql`sc.user_id = ${viewer}::uuid
+      and s.accepted is null
+      and s.rejected is null`;
+  }
+
+  /**
+   * MC-tofinish: every `NEEDS_DETAILS` row of the viewer's (L25), each
+   * `COMPLETED` one whose read matched several items (MC-whichone), and each
    * `FAILED` one with a front-label photo that no later row of theirs
    * re-used (L26) — a retry of the same shot supersedes the failure.
    */
@@ -252,6 +324,13 @@ export class DraftsCollectionActor
       eq(itemOnboardings.userId, viewer),
       or(
         eq(itemOnboardings.status, "NEEDS_DETAILS"),
+        // MC-whichone (H-44): a read left at "Which one?" blocks landing
+        // without a Finish later; `isWhichOne` is the same test in TS.
+        and(
+          eq(itemOnboardings.status, "COMPLETED"),
+          sql`jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 'array'`,
+          sql`jsonb_array_length(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) >= 2`,
+        ),
         and(
           eq(itemOnboardings.status, "FAILED"),
           isNotNull(itemOnboardings.frontLabelImageId),

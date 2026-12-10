@@ -2,7 +2,7 @@
 
 import { type ReactNode, useMemo, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
-import { ChevronLeft } from "@/components/app/icons";
+import { Business, ChevronLeft, ICON_STROKE } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { CellarTile } from "@/components/app/parts/CellarTile";
@@ -10,6 +10,7 @@ import { Heart } from "@/components/app/parts/Heart";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { useFavorite } from "@/components/cellar/list/useFavorite";
+import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
 import { type BrandTile, brandSubtitle } from "./shelf";
 
@@ -38,7 +39,8 @@ function BrandTileView({
           </Link>
         }
         maker={tile.maker}
-        style={tile.style}
+        // FI2-22: "2019 · Zinfandel", the year first as on every shelf tile.
+        style={[tile.year, tile.style].filter(Boolean).join(" · ") || null}
         glyph={itemTypeTokens[tile.type].glyph}
         photoUrl={tile.photoUrl}
         photoPlaceholder={tile.photoPlaceholder}
@@ -96,8 +98,8 @@ export function BrandShelf({
     where === ALL ? tiles : tiles.filter((tile) => tile.cellars.length > 0);
   const badgeOf = (tile: BrandTile) => {
     if (where !== ALL) return null;
-    const first = tile.cellars[0];
-    return first === undefined ? null : `In ${first.name}`;
+    // The board's badge (Cellars-Shelves `brand`): the segment's own words.
+    return tile.cellars.length === 0 ? null : "In your cellars";
   };
 
   return (
@@ -112,15 +114,19 @@ export function BrandShelf({
           <ChevronLeft aria-hidden className="size-6" />
         </Link>
         <div className="flex min-w-0 flex-col">
-          <h1 className="t-title m-0 text-ink">{name}</h1>
-          <p className="t-body m-0 tabular text-ink-2">
-            {brandSubtitle(tiles, count)}
-          </p>
+          {/* FI2-22: the board's large, light title, wrapping. */}
+          <h1 className="t-large m-0 text-ink">{name}</h1>
+          {/* brand-empty: the empty state says it; no "No bottles yet" here. */}
+          {count > 0 && (
+            <p className="t-body m-0 tabular text-ink-2">
+              {brandSubtitle(tiles, count)}
+            </p>
+          )}
         </div>
       </header>
       {mine > 0 && (
         <SegmentedControl
-          aria-label="Show"
+          aria-label="Which items"
           value={where}
           onValueChange={setWhere}
           options={[
@@ -131,9 +137,15 @@ export function BrandShelf({
       )}
       {shown.length === 0 ? (
         <EmptyState
-          title="Nothing here yet"
-          description={`Nothing from ${name} has been added yet.`}
-          className="rounded-lg bg-card"
+          illustration={<Business aria-hidden strokeWidth={ICON_STROKE} />}
+          title={`Nothing from ${name} yet`}
+          action={
+            <Button asChild>
+              <Link href="/add" underline="none">
+                Add an item
+              </Link>
+            </Button>
+          }
         />
       ) : (
         <ul className="m-0 grid list-none grid-cols-2 gap-4 p-0 md:grid-cols-[repeat(auto-fill,minmax(184px,1fr))]">

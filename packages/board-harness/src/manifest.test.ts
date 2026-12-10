@@ -1,10 +1,11 @@
 // Suite for manifest.ts (ported from node-red-config tools/board-manifest.test.ts's cases that still
 // apply): the manifest's grammar, the checks against boards and fixtures, and board discovery.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   boardProps,
   checkManifest,
@@ -50,6 +51,20 @@ describe("phase 5A verbs, signedOut and fixtureClock", () => {
       assert.equal(setupProblem(a), null, a);
   });
 
+  it("reads a storage setup and refuses one with no value or a bad placeholder", () => {
+    assert.equal(
+      setupProblem("storage ca-where-last-cellar = {cellar:me/Home Cellar}"),
+      null,
+    );
+    assert.match(setupProblem("storage ca-x") ?? "", /storage <key> = <value>/);
+    assert.notEqual(setupProblem("storage k = {nope:x}"), null);
+    assert.equal(setupProblem("cookie user_location = 43.07,-89.38"), null);
+    assert.match(
+      setupProblem("cookie user_location") ?? "",
+      /cookie <name> = <value>/,
+    );
+  });
+
   it("refuses a camera, geolocation or ai setup it cannot run", () => {
     assert.match(setupProblem("camera") ?? "", /camera takes denied, notfound/);
     assert.match(setupProblem("camera broken") ?? "", /camera takes/);
@@ -58,6 +73,23 @@ describe("phase 5A verbs, signedOut and fixtureClock", () => {
       /geolocation takes deny/,
     );
     assert.match(setupProblem("ai on") ?? "", /ai takes off/);
+  });
+
+  it("reads ai scenario <name> for a scenario the fixture provider has, and refuses others (L74)", () => {
+    for (const name of ["sure", "needs-you", "ask-kind", "bad-photo", "queue"])
+      assert.equal(setupProblem(`ai scenario ${name}`), null, name);
+    assert.match(
+      setupProblem("ai scenario nope") ?? "",
+      /no ai scenario nope \(.*sure/,
+    );
+    assert.match(setupProblem("ai scenario") ?? "", /scenario <name>/);
+  });
+
+  it("reads api hold, api fail and network offline, and refuses other modes (H5-19)", () => {
+    for (const a of ["api hold", "api fail", "network offline"])
+      assert.equal(setupProblem(a), null, a);
+    assert.match(setupProblem("api slow") ?? "", /api takes hold, fail/);
+    assert.match(setupProblem("network online") ?? "", /network takes offline/);
   });
 
   it("reads signedOut, and refuses it with a user or as anything but true", () => {
@@ -378,5 +410,36 @@ describe("boards", () => {
     assert.equal(stepSlug("Me loading"), "me-loading");
     assert.equal(stepSlug("Sam’s pick"), "sam-s-pick");
     assert.equal(stepSlug("…"), "state");
+  });
+});
+
+describe("the repo's manifest", () => {
+  // F-194 (RV2-4): Tier-list insights-2..4 scrolled to "Palate profile", "Hot take" and "A style
+  // to explore", sections no board draws any more, so the steps could never be shot. A scroll
+  // target is the text the board's pre-scrolled frame starts at, so the board's file says it.
+  it("scrolls only to text its board draws", () => {
+    const dir = fileURLToPath(
+      new URL("../../../docs/design/boards/", import.meta.url),
+    );
+    const boards = discoverBoards(dir);
+    const { steps } = JSON.parse(
+      readFileSync(join(dir, "manifest.json"), "utf8"),
+    ) as { steps: { board: string; step: string; setup?: string[] }[] };
+    const stale: string[] = [];
+    let checked = 0;
+    for (const s of steps) {
+      const board = boards.get(s.board);
+      if (board === undefined) continue;
+      const src = readFileSync(join(dir, board.rel), "utf8");
+      for (const action of s.setup ?? []) {
+        const m = /^scroll ~?(.+)$/.exec(action);
+        const text = m?.[1]?.trim();
+        if (text === undefined || text.startsWith("/")) continue;
+        checked++;
+        if (!src.includes(text)) stale.push(`${s.board} ${s.step}: ${text}`);
+      }
+    }
+    assert.ok(checked > 0, "no scroll setups found");
+    assert.deepEqual(stale, []);
   });
 });

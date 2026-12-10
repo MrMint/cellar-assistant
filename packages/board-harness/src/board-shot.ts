@@ -82,6 +82,7 @@ import {
 import type { BoardProps } from "./board-rules.ts";
 import { type Cast, fillPlaceholders, parseCast } from "./cast.ts";
 import { type Board, loadBoard, renderFor } from "./dc-board.ts";
+import { CONTEXT_PERMISSIONS, launchOptions } from "./fake-camera.ts";
 import {
   closePage,
   firstLine,
@@ -372,9 +373,39 @@ function writeReport(L: Layout, report: Report): void {
   writeFileSync(L.report, `${JSON.stringify(report, null, 1)}\n`);
 }
 
+/**
+ * `fresh` with what `old` holds for other steps kept (FI2-24): a `--board` run used to replace
+ * report.json with its own board's steps, so a second board's run dropped the first's frames and
+ * `pairs` found "no board frame". A step in `fresh` wins; `old`'s other steps, and its
+ * unreachable, board-only and late rows for them, follow in their old order. A report for
+ * another manifest is not merged.
+ */
+export function mergeReport(old: Report | null, fresh: Report): Report {
+  if (old === null || old.manifest !== fresh.manifest) return fresh;
+  const here = new Set(fresh.steps.map((s) => s.label));
+  for (const s of fresh.boardOnly) here.add(s);
+  const other = (label: string) => !here.has(label);
+  return {
+    ...fresh,
+    board: old.board === fresh.board ? fresh.board : null,
+    steps: [...fresh.steps, ...old.steps.filter((s) => other(s.label))],
+    unreachable: [
+      ...fresh.unreachable,
+      ...old.unreachable.filter((u) => other(u.label)),
+    ],
+    boardOnly: [...fresh.boardOnly, ...old.boardOnly.filter(other)],
+    late: [...fresh.late, ...old.late.filter((l) => other(l.label))],
+  };
+}
+
 /** The report for this plan: the one on disk for the same manifest with each step carried over, else fresh. */
 function reportFor(L: Layout, run: Loaded, flags: Flags): Report {
   const old = readReport(L);
+  return mergeReport(old, planReport(old, run, flags));
+}
+
+/** This plan's steps, each carrying what `old` held for it. */
+function planReport(old: Report | null, run: Loaded, flags: Flags): Report {
   const same = old !== null && old.manifest === run.manifest;
   const prior = new Map((same ? old.steps : []).map((s) => [s.label, s]));
   const steps = run.plan.map((s): ReportStep => {
@@ -613,7 +644,7 @@ async function boardsCommand(
           continue;
         }
         try {
-          browser ??= await chromium.launch();
+          browser ??= await chromium.launch(launchOptions());
           const { outline, text, note } = await renderState(
             browser,
             server,
@@ -655,10 +686,10 @@ async function boardsCommand(
   }
   report.seconds = Math.round((Date.now() - started) / 1000);
   writeReport(L, report);
-  const frames = report.steps.reduce(
-    (n, s) => n + Object.keys(s.frames).length,
-    0,
-  );
+  const planned = new Set(run.plan.map((s) => s.label));
+  const frames = report.steps
+    .filter((s) => planned.has(s.label))
+    .reduce((n, s) => n + Object.keys(s.frames).length, 0);
   console.log(
     `\nboard-shot: ${frames} board frames for ${run.plan.length} steps${failures > 0 ? `, ${failures} failed` : ""}`,
   );
@@ -807,7 +838,7 @@ async function routesCommand(
   // MC-clock: every route shot runs on the manifest's fixtureClock (the boards' day by default).
   const clock = manifestFixtureClock(readFileSync(run.manifest, "utf8"));
   console.log(`board-shot: fixture clock ${clock}`);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(launchOptions());
   let failures = 0;
   let fixtureNow: string | null = null;
   let dirty = false;
@@ -936,14 +967,21 @@ async function routesCommand(
   }
   report.seconds = Math.round((Date.now() - started) / 1000);
   writeReport(L, report);
+  const shooting = new Set(steps.map((s) => s.label));
   const shot = report.steps.filter(
-    (s) => s.shots.length > 0 && s.shots.every((x) => x.status === "shot"),
+    (s) =>
+      shooting.has(s.label) &&
+      s.shots.length > 0 &&
+      s.shots.every((x) => x.status === "shot"),
   ).length;
+  // The report keeps other boards' steps (mergeReport); this run answers for its own.
+  const wrote = report.setupWrote.filter((label) => shooting.has(label));
+  const boardOnly = run.plan.filter((s) => s.route === null).length;
   console.log(
-    `\nboard-shot: ${shot} of ${steps.length} steps shot${failures > 0 ? ` · ${failures} failed` : ""}${report.setupWrote.length > 0 ? ` · setup wrote on ${report.setupWrote.length}` : ""}${report.boardOnly.length > 0 ? ` · ${report.boardOnly.length} board only` : ""}`,
+    `\nboard-shot: ${shot} of ${steps.length} steps shot${failures > 0 ? ` · ${failures} failed` : ""}${wrote.length > 0 ? ` · setup wrote on ${wrote.length}` : ""}${boardOnly > 0 ? ` · ${boardOnly} board only` : ""}`,
   );
   console.log(`report: ${L.report}`);
-  return failures === 0 && report.setupWrote.length === 0 ? 0 : 1;
+  return failures === 0 && wrote.length === 0 ? 0 : 1;
 }
 
 /**
@@ -989,6 +1027,7 @@ async function shootStep(
       isMobile: phone,
       hasTouch: phone,
       colorScheme: theme,
+      permissions: CONTEXT_PERMISSIONS,
       ...(state !== undefined ? { storageState: state } : {}),
     });
     await setFixtureClock(context, base, clock);
@@ -1139,7 +1178,7 @@ async function pairsCommand(L: Layout): Promise<number> {
   mkdirSync(L.pairs, { recursive: true });
   let made = 0;
   let missing = 0;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(launchOptions());
   try {
     const page = await browser.newPage({
       viewport: { width: 800, height: 600 },

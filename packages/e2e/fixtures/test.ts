@@ -429,3 +429,15 @@ export function inMain(page: Page, selector: string): Locator {
 export function searchBox(page: Page): Locator {
   return page.getByRole("searchbox").first();
 }
+
+/**
+ * A list's Edit order (listpage #846, J-26/J-27): it lives in the Arrange
+ * sheet, opened from the list's `Arrange: …` chip, not on the page.
+ */
+export async function openEditOrder(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Arrange: / }).click();
+  const sheet = page.getByRole("dialog", { name: "Arrange" });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: /^Edit order$/ }).click();
+  await expect(sheet).toBeHidden();
+}

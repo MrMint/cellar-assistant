@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.6.1](https://github.com/MrMint/cellar-assistant/compare/v1.6.0...v1.6.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **build:** let the Vercel build pass on its Node 26 minor ([#935](https://github.com/MrMint/cellar-assistant/issues/935)) ([70004b5](https://github.com/MrMint/cellar-assistant/commit/70004b5f3861df996421814d3afd3af9ee692795))
+
+## [1.6.0](https://github.com/MrMint/cellar-assistant/compare/v1.5.0...v1.6.0) (2026-12-09)
+
+
+### Features
+
+* **ai:** read labels on 3.5 Flash-Lite with a rewritten prompt; cap Gemini output ([#823](https://github.com/MrMint/cellar-assistant/issues/823)) ([82d91e6](https://github.com/MrMint/cellar-assistant/commit/82d91e6bb7c4f7a708c1d63eb002243d280afb3b))
+* **boards:** commit the round A boards and their manifest steps ([#804](https://github.com/MrMint/cellar-assistant/issues/804)) ([a63bd4c](https://github.com/MrMint/cellar-assistant/commit/a63bd4c4e72cc1db9a694bcd261c510ab6e5520e))
+* **boards:** desktop layouts for Home, Cellars, Lists, Map and Add ([#808](https://github.com/MrMint/cellar-assistant/issues/808)) ([4521bf4](https://github.com/MrMint/cellar-assistant/commit/4521bf48a3c0b02a1ab27b805bf3d79bb2894a3a))
+* **boards:** manifest steps for the 14 mobile boards (phase 3 recast) ([#803](https://github.com/MrMint/cellar-assistant/issues/803)) ([5aeea1a](https://github.com/MrMint/cellar-assistant/commit/5aeea1a8912ae37aa8baa9af2522dd317a26ad4e))
+* **boards:** round 8: every review finding fixed, the new IA, and a 5-slot tab bar ([#807](https://github.com/MrMint/cellar-assistant/issues/807)) ([3242c3f](https://github.com/MrMint/cellar-assistant/commit/3242c3ff04f9b54e524a86e551d402fdaa12b39b))
+* **boards:** today, refined — the owner's four refinements on every board ([#806](https://github.com/MrMint/cellar-assistant/issues/806)) ([1dd27a6](https://github.com/MrMint/cellar-assistant/commit/1dd27a63248aefd272ec709f995482ff249e3e10))
+* **phase5a:** foundations — tokens, shell, toasts, seed, map and feed back ends, and the design track ([#832](https://github.com/MrMint/cellar-assistant/issues/832)) ([9f98901](https://github.com/MrMint/cellar-assistant/commit/9f9890180e6f11c4509db89d391c4d1850164284))
+* **phase5b:** phone screens rebuilt toward their boards ([#932](https://github.com/MrMint/cellar-assistant/issues/932)) ([ade7191](https://github.com/MrMint/cellar-assistant/commit/ade71912b53fadd6c3624751bc09b217bfabe43f))
+
+
+### Bug Fixes
+
+* **ci:** release-please opens its PR with the app token ([#933](https://github.com/MrMint/cellar-assistant/issues/933)) ([f0f459d](https://github.com/MrMint/cellar-assistant/commit/f0f459d5d94fa2977ece369e20a4f670026cdc19))
+* **deps:** dependency sweep 2026-12-07 — Next 16.5, motion 15, Node 26.14, Dapr 1.19.3, otel-lgtm 0.42 ([#844](https://github.com/MrMint/cellar-assistant/issues/844)) ([4d1b45f](https://github.com/MrMint/cellar-assistant/commit/4d1b45fb93bb2742baaf4b9ac7ae0030326feb1f))
+* **seed:** starter cellars for the seeded test accounts ([#802](https://github.com/MrMint/cellar-assistant/issues/802)) ([d8f5b40](https://github.com/MrMint/cellar-assistant/commit/d8f5b4053625eb195b9ef1ef4da3d88c16f8f7b7))
+
 ## [1.5.0](https://github.com/MrMint/cellar-assistant/compare/v1.4.0...v1.5.0) (2026-12-03)
 
 

@@ -9,6 +9,7 @@ import {
   type FreshnessBottle,
   type FreshnessItem,
   formatPrice,
+  freshnessDayText,
   freshnessModel,
   freshnessPatch,
   localDay,
@@ -259,6 +260,31 @@ describe("freshnessPatch", () => {
     });
   });
 
+  test("Opened (ITM-74): its own day sends nothing; a new day is that day; empty seals", () => {
+    const open = bottle({ openAt: "2026-12-02T18:30:00Z" });
+    const day = draftOf(open).openedOn;
+    expect(day).toMatch(/^2026-12-0[23]$/);
+    expect(freshnessPatch(open, draftOf(open))).toEqual({
+      ok: true,
+      patch: {},
+    });
+    const moved = freshnessPatch(open, {
+      ...draftOf(open),
+      openedOn: "2026-11-20",
+    });
+    expect(moved.ok).toBe(true);
+    const sent = moved.ok ? moved.patch.openAt : undefined;
+    expect(typeof sent).toBe("string");
+    expect(draftOf(bottle({ openAt: sent ?? null })).openedOn).toBe(
+      "2026-11-20",
+    );
+    expect(freshnessPatch(open, { ...draftOf(open), openedOn: "" })).toEqual({
+      ok: true,
+      patch: { openAt: null },
+    });
+    expect(draftOf(bottle()).openedOn).toBe("");
+  });
+
   test("refuses what the server would", () => {
     const d = draftOf(bottle());
     expect(freshnessPatch(bottle(), { ...d, price: "12" }).ok).toBe(false);
@@ -308,5 +334,18 @@ describe("W-20 · a tin of tea is not a bottle", () => {
     const m = freshnessModel(bottle(), red2020, TODAY);
     expect(row(m, "packagedOn")?.label).toBe("Bottled");
     expect(row(m, "drinkUntil")?.label).toBe("Drink until");
+  });
+});
+
+describe("freshnessDayText (FI2-26)", () => {
+  const now = new Date(2026, 11, 8);
+  test("the board's words, never mm/dd/yyyy", () => {
+    expect(freshnessDayText("2025-10-09", now)).toBe("Oct 9, 2025");
+    expect(freshnessDayText("2026-12-02", now)).toBe("Dec 2");
+  });
+  test("unset or unreadable is empty, for Choose", () => {
+    expect(freshnessDayText("", now)).toBe("");
+    expect(freshnessDayText("2025-02-30", now)).toBe("");
+    expect(freshnessDayText("10/09/2025", now)).toBe("");
   });
 });

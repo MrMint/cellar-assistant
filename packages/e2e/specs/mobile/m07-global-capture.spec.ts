@@ -13,7 +13,7 @@ import { Gql } from "../../fixtures/test.ts";
  * X06 · the global capture surface behind ＋, at 390x844 on touch.
  *
  * 1. ＋ opens the camera itself — no chooser sheet — with the tab bar out of
- *    the way, the mode row Bottle · Menu · Recipe, the last mode remembered,
+ *    the way, the mode row Label · Menu · Recipe, the last mode remembered,
  *    and Close back to where ＋ was tapped.
  * 2. A menu is scanned from anywhere: the position finds the nearest place
  *    the app knows and asks "At …?"; one tap settles it, and the photo is
@@ -93,12 +93,12 @@ test("＋ opens the camera, not a chooser; the mode row remembers; Close goes ba
     name: "What are you capturing?",
   });
   await expect(modes.getByRole("radio")).toHaveText([
-    "Bottle",
+    "Label",
     "Menu",
     "Recipe",
   ]);
   await expect(
-    page.getByRole("button", { name: /choose a photo|library/i }).first(),
+    page.getByRole("button", { name: /choose from your photos/i }).first(),
   ).toBeVisible({ timeout: 10_000 });
 
   await modes.getByRole("radio", { name: "Recipe" }).tap();
@@ -165,7 +165,11 @@ test("a menu from anywhere: 'At …?' and one tap files the scan there", async (
   ).toBeVisible();
   const card = page.locator('[data-slot="menu-place"]');
   await expect(card).toContainText(`At ${placeName}?`, { timeout: 30_000 });
-  await card.getByRole("button", { name: /^Yes, I.m here$/ }).tap();
+  // MC-where (fix-where #905): "I'm here" / "Somewhere else".
+  await expect(
+    card.getByRole("button", { name: "Somewhere else" }),
+  ).toBeVisible();
+  await card.getByRole("button", { name: /^I.m here$/ }).tap();
   await expect(card).toContainText(`At ${placeName}`);
   await expect(card.getByRole("button", { name: "Change" })).toBeVisible();
 
@@ -225,7 +229,7 @@ test("a per-type cellar add names the cellar; Open it now shows the bottle, unop
   await page.getByRole("option").first().tap();
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Add bottle", exact: true })
+    .getByRole("button", { name: "Add a bottle", exact: true })
     .tap();
 
   const sheet = page.getByRole("dialog", { name: "+1 bottle" });

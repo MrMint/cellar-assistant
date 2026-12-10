@@ -1,9 +1,7 @@
 /**
- * Home's writes, in a DOM (fix-b12): Accept answers a friend request once
- * however fast it is tapped (F-124); Drink soon's Open takes the row and its
- * count away and refreshes however the toast closes (F-125, F-128); its Undo
- * is heard once and says so when the write back is refused (F-126). urql,
- * the router, the toasts and the cues are stood in for.
+ * Home's writes, in a DOM (fix-b12): the To finish row stands alone where
+ * the friend request's Accept was (L50). Drink soon and its one-tap Open left
+ * Home (F-34). urql, the router, the toasts and the cues are stood in for.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -38,7 +36,6 @@ type Toast = {
 const calls: { name: string; variables: unknown }[] = [];
 const toasts: Toast[] = [];
 const cues: string[] = [];
-let refreshes = 0;
 /** Each operation's answer; a pending promise holds the request open. */
 const answers: Record<string, () => Promise<unknown>> = {};
 
@@ -63,9 +60,7 @@ mock.module("next/navigation", () => ({
   useRouter: () => ({
     push: () => {},
     replace: () => {},
-    refresh: () => {
-      refreshes += 1;
-    },
+    refresh: () => {},
     back: () => {},
     prefetch: () => {},
   }),
@@ -95,7 +90,6 @@ mock.module("@/lib/feedback", () => ({
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeInbox } = await import("./HomeInbox");
-const { ContinueSection } = await import("./ContinueShelf");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
@@ -104,7 +98,6 @@ beforeEach(() => {
   calls.length = 0;
   toasts.length = 0;
   cues.length = 0;
-  refreshes = 0;
   for (const key of Object.keys(answers)) delete answers[key];
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -127,151 +120,94 @@ const render = async (node: React.ReactNode) => {
   await settle(10);
 };
 
-const buttonNamed = (name: string): HTMLElement => {
-  const found = [...container.querySelectorAll("button")].find(
-    (button) =>
-      button.getAttribute("aria-label") === name ||
-      button.textContent?.trim() === name,
-  );
-  if (!(found instanceof HTMLElement)) throw new Error(`no "${name}" button`);
-  return found;
-};
+describe("HomeInbox: one To finish row, no friend request (HOM-5, HOM-6, L50)", () => {
+  test("the row links to /to-finish with the server's count, and nothing else", async () => {
+    await render(<HomeInbox initialJobs={[]} toFinish={4} />);
+    const links = [...container.querySelectorAll("a")];
+    assert.deepEqual(
+      links.map((link) => [link.textContent, link.getAttribute("href")]),
+      [["4 to finish", "/to-finish"]],
+    );
+    // The AI tray and the friend request's Accept are gone from Home.
+    assert.equal(container.querySelectorAll("button").length, 0);
+    assert.doesNotMatch(container.textContent ?? "", /Waiting on you|friends/);
+  });
 
-const sectionCount = (headingId: string): string =>
-  container.querySelector(`#${headingId}`)?.parentElement?.textContent ?? "";
+  test("nothing waits: no row at all", async () => {
+    await render(<HomeInbox initialJobs={[]} toFinish={0} />);
+    assert.equal(container.querySelectorAll("a").length, 0);
+  });
+});
 
-describe("HomeInbox Accept (F-124)", () => {
-  test("a double tap sends one acceptFriendRequest and one toast", async () => {
-    let release: (value: unknown) => void = () => {};
-    answers.AcceptFriendRequestAction = () =>
-      new Promise((resolve) => {
-        release = resolve;
-      });
+describe("HomeInbox passes the row its breakdown (H5-100, H5-95, FR-7)", () => {
+  type Job = Parameters<typeof HomeInbox>[0]["initialJobs"][number];
+  const labelRead = (id: string, status: Job["status"] = "RUNNING"): Job => ({
+    __typename: "AiJob",
+    id: `LABEL_READ:${id}`,
+    kind: "LABEL_READ",
+    status,
+    subjectId: id,
+    itemType: "WINE",
+    placeId: null,
+    placeName: null,
+    count: null,
+    tierListName: null,
+    recipeId: null,
+    recipeName: null,
+    startedAt: "2026-10-09T12:00:00.000Z",
+    finishedAt: null,
+    failureCode: null,
+    failureReason: null,
+    retryAt: null,
+  });
+  const row = () => container.querySelector('a[data-slot="to-finish-row"]');
+  const sub = () =>
+    container.querySelector('[data-slot="to-finish-sub"]')?.textContent;
+  const setOnline = (online: boolean) =>
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => online,
+    });
+  afterEach(() => setOnline(true));
+
+  test("Landing `home`: one label reading and the menu matches", async () => {
     await render(
       <HomeInbox
-        initialJobs={[]}
-        suggestions={[]}
-        requests={[
-          {
-            id: "r1",
-            status: "PENDING",
-            user: { id: "u2", displayName: "Demo Two", avatarUrl: null },
-          },
-        ]}
-        initialSeen={[]}
+        initialJobs={[labelRead("d1"), labelRead("d0", "READY")]}
+        toFinish={4}
+        menuMatches={2}
       />,
     );
-    const accept = buttonNamed("Accept");
-    await act(async () => {
-      accept.click();
-      accept.click();
-    });
-    release({
-      data: {
-        acceptFriendRequest: { __typename: "AcceptFriendRequestPayload" },
-      },
-    });
-    await settle();
+    assert.equal(row()?.getAttribute("data-state"), "idle");
+    assert.equal(sub(), "Reading 1 label · 2 menu matches");
     assert.equal(
-      calls.filter((call) => call.name === "AcceptFriendRequestAction").length,
-      1,
-    );
-    assert.deepEqual(
-      toasts.map((toast) => toast.message),
-      ["Demo Two is your friend"],
-    );
-  });
-});
-
-const sealedRow = (id: string) => ({
-  id,
-  cellarId: "c1",
-  href: `/cellars/c1/beers/${id}`,
-  type: "BEER" as const,
-  title: `Hazy ${id}`,
-  name: `Hazy ${id}`,
-  photoUrl: null,
-  placeholder: null,
-  past: true,
-  line: "Sealed · ended Jan 2026",
-  typical: "Typical for IPA",
-});
-const opened = {
-  data: { openCellarItem: { __typename: "CellarItem", id: "s1" } },
-};
-
-describe("Drink soon", () => {
-  test("the head counts the rows the list can reach, not the server's mixed total (F-128)", async () => {
-    await render(
-      <ContinueSection
-        bottles={[]}
-        sealed={["s1", "s2", "s3", "s4", "s5", "s6"].map(sealedRow)}
-        serverNow={Date.parse("2026-10-09T12:00:00.000Z")}
-      />,
-    );
-    assert.match(sectionCount("soon-heading"), /Drink soon\s*6/);
-    await act(async () => buttonNamed("Show more · 2").click());
-    assert.equal(
-      container.querySelectorAll('[data-kind="drink-soon-sealed"]').length,
-      6,
+      row()?.getAttribute("aria-label"),
+      "4 to finish, reading 1 label, 2 menu matches",
     );
   });
 
-  test("Open drops the count at once and refreshes when the toast is swiped away (F-125)", async () => {
-    answers.OpenCellarItem = async () => opened;
+  test("HOM-12 `ai-busy`: a burst of reads spins and says who needs you", async () => {
     await render(
-      <ContinueSection
-        bottles={[]}
-        sealed={["s1", "s2", "s3"].map(sealedRow)}
-        serverNow={Date.parse("2026-10-09T12:00:00.000Z")}
+      <HomeInbox
+        initialJobs={[labelRead("d1"), labelRead("d2")]}
+        toFinish={4}
+        menuMatches={1}
       />,
     );
-    await act(async () => buttonNamed("Open Hazy s1").click());
-    await settle();
-    assert.match(sectionCount("soon-heading"), /Drink soon\s*2/);
-    const toast = toasts.at(-1);
-    assert.equal(toast?.message, "Hazy s1 opened");
-    toast?.options.onClose?.();
-    // The refresh runs in the background, a macrotask later (polish § 4).
-    await settle();
-    assert.equal(refreshes, 1, "a dismissed toast still refreshes Home");
+    assert.equal(row()?.getAttribute("data-state"), "reading");
+    assert.equal(sub(), "Reading 2 now · 2 need you");
   });
 
-  test("Undo is heard once, and a refused write back says so (F-126)", async () => {
-    answers.OpenCellarItem = async () => opened;
-    answers.UpdateCellarItem = async () => ({
-      data: {
-        updateCellarItem: {
-          __typename: "ForbiddenError",
-          code: "FORBIDDEN",
-          message: "no",
-        },
-      },
-    });
+  test("FI1-8 `offline-top`: the row waits for a connection", async () => {
+    setOnline(false);
     await render(
-      <ContinueSection
-        bottles={[]}
-        sealed={["s1", "s2"].map(sealedRow)}
-        serverNow={Date.parse("2026-10-09T12:00:00.000Z")}
+      <HomeInbox
+        initialJobs={[labelRead("d1")]}
+        toFinish={3}
+        menuMatches={1}
       />,
     );
-    await act(async () => buttonNamed("Open Hazy s1").click());
-    await settle();
-    cues.length = 0;
-    // notify plays the undo cue for an "Undo" action itself (notify.ts).
-    cues.push("undo");
-    await act(async () => {
-      await toasts.at(-1)?.options.undo?.();
-    });
-    await settle();
-    assert.equal(cues.filter((cue) => cue === "undo").length, 1);
-    assert.ok(cues.includes("refuse"), "a refused Undo is felt");
-    assert.equal(toasts.at(-1)?.message, "Hazy s1 is still open");
-    assert.equal(toasts.at(-1)?.options.tone, "error");
-    assert.equal(
-      container.querySelectorAll('[data-kind="drink-soon-sealed"]').length,
-      1,
-      "the bottle stays opened, so its row stays away",
-    );
+    assert.equal(row()?.getAttribute("data-state"), "offline");
+    assert.equal(sub(), "Waits for a connection");
   });
 });

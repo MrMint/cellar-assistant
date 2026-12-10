@@ -33,9 +33,14 @@ export const backgroundJobs = (
   jobs: readonly AiJob[] | null,
   dismissed: ReadonlySet<string>,
   now: number,
+  /** Only jobs started at or after this (ms): the camera's own visit. */
+  since?: number,
 ): AiJob[] =>
   (jobs ?? [])
     .filter((job) => CAPTURE_KINDS.has(job.kind) && !dismissed.has(job.id))
+    .filter(
+      (job) => since === undefined || !(Date.parse(job.startedAt) < since),
+    )
     .filter((job) => {
       if (job.status === "RUNNING") return true;
       const finished = Date.parse(job.finishedAt ?? job.startedAt);

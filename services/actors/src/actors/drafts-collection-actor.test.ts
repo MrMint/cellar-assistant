@@ -6,11 +6,13 @@ import { randomUUID } from "node:crypto";
 import {
   ForbiddenError,
   NotFoundError,
+  readDefaultsOf,
   userCtx,
 } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
 import { afterAll, describe, expect, it } from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
+import { seedPlace } from "../lib/search-testing.ts";
 import {
   activate,
   closeTestDb,
@@ -218,6 +220,49 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
       });
       // ... nor an abandoned capture with no photo.
       await seedOnboarding(db, { userId: viewer, status: "FAILED" });
+      // MC-whichone (H-44): a read that matched several items is WHICH_ONE —
+      // ahead of UNKNOWN_KIND (this read named no kind), since picking one
+      // answers the kind too.
+      const several = {
+        ...read,
+        catalogCandidates: [
+          { type: "WINE", id: randomUUID(), confidence: 0.9 },
+          { type: "WINE", id: randomUUID(), confidence: 0.8 },
+        ],
+      };
+      const whichDraft = await seedOnboarding(db, {
+        userId: viewer,
+        status: "NEEDS_DETAILS",
+        defaults: several,
+        secondsAgo: 8,
+      });
+      // ... and a capture read left at "Which one?" lists with no Finish later.
+      const whichRead = await seedOnboarding(db, {
+        userId: viewer,
+        status: "COMPLETED",
+        defaults: several,
+        rawDefaults: JSON.stringify({ labelItemType: "WINE" }),
+        secondsAgo: 6,
+      });
+      // One match is the sure path, not a question; an open read never lists.
+      await seedOnboarding(db, {
+        userId: viewer,
+        status: "COMPLETED",
+        defaults: {
+          ...read,
+          catalogCandidates: [
+            { type: "WINE", id: randomUUID(), confidence: 1 },
+          ],
+        },
+      });
+      // "None of these" (`[]`) leaves the draft to the other reasons.
+      const answeredNone = await seedOnboarding(db, {
+        userId: viewer,
+        status: "NEEDS_DETAILS",
+        defaults: { ...read, catalogCandidates: [] },
+        rawDefaults: JSON.stringify({ labelItemType: "WINE" }),
+        secondsAgo: 4,
+      });
       // Not To finish: open, closed or deleted sessions.
       for (const status of ["START", "COMPLETED", "CONFIRMED", "DISCARDED"]) {
         await seedOnboarding(db, { userId: viewer, status, cellarId: cellar });
@@ -240,14 +285,15 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
       const ctx = userCtx(viewer, "r");
       const rows = await actor.toFinish(ctx, {});
       expect(rows.map((row) => [row.id, row.reason])).toEqual([
+        [answeredNone, "UNFINISHED"],
+        [whichRead, "WHICH_ONE"],
+        [whichDraft, "WHICH_ONE"],
         [failedPhoto, "FAILED_PHOTO"],
         [emptyRead, "UNFINISHED"],
         [kindUnknown, "UNKNOWN_KIND"],
         [kindKnown, "UNFINISHED"],
         [plain, "UNFINISHED"],
       ]);
-      // WHICH_ONE has no candidate store to come from yet (J-24).
-      expect(rows.some((row) => row.reason === "WHICH_ONE")).toBe(false);
       expect(await actor.toFinishCount(ctx, {})).toBe(rows.length);
       // L27: the old names answer the same rows and the same count.
       expect((await actor.needsDetails(ctx, {})).map((row) => row.id)).toEqual(
@@ -473,6 +519,142 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
       await expect(
         actor.unconfirmedBottleCount(userCtx(other, "r")),
       ).rejects.toBeInstanceOf(ForbiddenError);
+    });
+  });
+
+  it("toFinishMenuMatches: the viewer's own scans with pending matches, and toFinishCount counts them (L73, F-1)", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const other = await seedUser(db);
+      const cellar = await seedCellar(db, viewer);
+      const placeId = await seedPlace(db, { name: "Demo Bar", lng: 0, lat: 0 });
+      const wine = await seedWine(
+        db,
+        viewer,
+        await seedOnboarding(db, { userId: viewer, status: "CONFIRMED" }),
+      );
+      const scan = async (userId: string, place: string | null) => {
+        const file = await seedFile(db, userId);
+        const { rows } = await db.execute<{ id: string }>(sql`
+          insert into public.menu_scans
+            (user_id, original_image_id, place_id, processing_status)
+          values (${userId}::uuid, ${file}::uuid, ${place}::uuid, 'completed')
+          returning id
+        `);
+        return rows[0]?.id ?? "";
+      };
+      const suggest = async (
+        scanId: string,
+        acted: { accepted?: boolean; rejected?: boolean } = {},
+        secondsAgo = 0,
+      ) => {
+        const item = await db.execute<{ id: string }>(sql`
+          insert into public.place_menu_items
+            (place_id, menu_scan_id, menu_item_name, detected_item_type)
+          values (${placeId}::uuid, ${scanId}::uuid, 'Demo line', 'wine')
+          returning id
+        `);
+        await db.execute(sql`
+          insert into public.item_match_suggestions
+            (place_menu_item_id, suggested_wine_id, confidence_score,
+             accepted, rejected, created_at)
+          values (${item.rows[0]?.id}::uuid, ${wine}::uuid, 0.7,
+                  ${acted.accepted ?? null}::boolean,
+                  ${acted.rejected ?? null}::boolean,
+                  now() - make_interval(secs => ${secondsAgo}))
+        `);
+      };
+      // Two pending at a place, one acted on; an older scan with one pending.
+      const atBar = await scan(viewer, placeId);
+      await suggest(atBar, {}, 30);
+      await suggest(atBar, {}, 20);
+      await suggest(atBar, { accepted: true }, 10);
+      const older = await scan(viewer, null);
+      await suggest(older, {}, 100);
+      // Every suggestion answered: nothing to finish.
+      const done = await scan(viewer, placeId);
+      await suggest(done, { accepted: true });
+      await suggest(done, { rejected: true });
+      // Another person's scan never lists, at the same place.
+      await suggest(await scan(other, placeId));
+      // One draft beside them.
+      await seedOnboarding(db, {
+        userId: viewer,
+        status: "NEEDS_DETAILS",
+        cellarId: cellar,
+      });
+
+      const actor = await activate(
+        createActor(DraftsCollectionActor, viewer, db),
+      );
+      const ctx = userCtx(viewer, "r");
+      const rows = await actor.toFinishMenuMatches(ctx);
+      expect(
+        rows.map((row) => [
+          row.menuScanId,
+          row.placeId,
+          row.placeName,
+          row.count,
+        ]),
+      ).toEqual([
+        [atBar, placeId, "Demo Bar", 2],
+        [older, null, null, 1],
+      ]);
+      expect(Number.isNaN(Date.parse(rows[0]?.latestAt ?? ""))).toBe(false);
+      // One draft and two scans; one cellar's count is its drafts alone.
+      expect(await actor.toFinishCount(ctx, {})).toBe(3);
+      expect(await actor.toFinishCount(ctx, { cellarId: cellar })).toBe(1);
+      // The deprecated count agrees with its own list (drafts only).
+      expect(await actor.needsDetailsCount(ctx, {})).toBe(1);
+      // The other person sees their own scan alone, and can't read mine.
+      const theirs = await activate(
+        createActor(DraftsCollectionActor, other, db),
+      );
+      expect(
+        (await theirs.toFinishMenuMatches(userCtx(other, "r"))).length,
+      ).toBe(1);
+      await expect(
+        actor.toFinishMenuMatches(userCtx(other, "r")),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    });
+  });
+
+  it("a chosen kind ends UNKNOWN_KIND: saveDraft records it and the reason reads it (C-1, F-2)", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const read = { name: "Demo Wine", fieldConfidence: { name: "sure" } };
+      const id = await seedOnboarding(db, {
+        userId: viewer,
+        status: "NEEDS_DETAILS",
+        defaults: read,
+      });
+      const drafts = await activate(
+        createActor(DraftsCollectionActor, viewer, db),
+      );
+      const ctx = userCtx(viewer, "r");
+      const reasonOf = async () =>
+        (await drafts.toFinish(ctx, {})).find((row) => row.id === id)?.reason;
+      expect(await reasonOf()).toBe("UNKNOWN_KIND");
+      const onboarding = await activate(
+        createActor(ItemOnboardingActor, id, db),
+      );
+      // Saving without a kind leaves the question open.
+      await onboarding.saveDraft(userCtx(viewer, "w"), {
+        fields: { name: "Demo Wine" },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+      });
+      expect(await reasonOf()).toBe("UNKNOWN_KIND");
+      const saved = await onboarding.saveDraft(userCtx(viewer, "w"), {
+        fields: { name: "Demo Wine" },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+        itemType: "BEER",
+      });
+      expect(saved.itemType).toBe("BEER");
+      expect(await reasonOf()).toBe("UNFINISHED");
+      // The read the form sees is still the model's own, without the choice.
+      expect(JSON.parse(readDefaultsOf(saved.defaults) ?? "{}")).toEqual(read);
     });
   });
 });

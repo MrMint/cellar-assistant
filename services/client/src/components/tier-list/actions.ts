@@ -32,6 +32,8 @@
 
 import { useCallback, useMemo } from "react";
 import { useMutation } from "urql";
+import { ActorErrorFieldsFragment } from "@/lib/api/errors";
+import { graphql } from "@/lib/api/graphql";
 import {
   type ApiFailure,
   failureFromTransport,
@@ -55,10 +57,39 @@ import {
   EditTierListMutation,
   RedoTierListEditMutation,
   RemoveItemFromTierListMutation,
-  ReorderBandMutation,
   RequestTierListInsightsMutation,
   UndoTierListEditMutation,
 } from "./queries";
+
+/**
+ * `reorderTierListBand` with the row the caller moved (H5-49/H5-131): the
+ * edit history names `movedId` in its Undo label, where a swap of
+ * neighbours would otherwise name the row that rose.
+ */
+export const ReorderBandMovedMutation = graphql(
+  `
+    mutation ReorderBandMoved(
+      $tierListId: ID!
+      $band: Int!
+      $orderedIds: [ID!]!
+      $movedId: ID
+    ) {
+      reorderTierListBand(
+        tierListId: $tierListId
+        band: $band
+        orderedIds: $orderedIds
+        movedId: $movedId
+      ) {
+        __typename
+        ... on ReorderBandPayload {
+          band
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
+  [ActorErrorFieldsFragment],
+);
 
 /** SDL `PermissionType` — the old `Permission_Type_Enum`. */
 export type Permission_Type_Enum = "FRIENDS" | "PRIVATE" | "PUBLIC";
@@ -180,7 +211,7 @@ export function useTierListActions() {
   const [, addItem] = useMutation(AddItemToTierListMutation);
   const [, addItems] = useMutation(AddItemsToTierListMutation);
   const [, removeItem] = useMutation(RemoveItemFromTierListMutation);
-  const [, reorderBand] = useMutation(ReorderBandMutation);
+  const [, reorderBand] = useMutation(ReorderBandMovedMutation);
   const [, undoEdit] = useMutation(UndoTierListEditMutation);
   const [, redoEdit] = useMutation(RedoTierListEditMutation);
   const [, requestInsights] = useMutation(RequestTierListInsightsMutation);
@@ -400,10 +431,15 @@ export function useTierListActions() {
 
   const reorderBandAction = useCallback(
     async (
-      call: { band: number; orderedIds: string[] },
+      call: { band: number; orderedIds: string[]; movedId?: string },
       tierListId: string,
     ): Promise<TierListItemResult> => {
-      const response = await reorderBand({ tierListId, ...call });
+      const response = await reorderBand({
+        tierListId,
+        band: call.band,
+        orderedIds: call.orderedIds,
+        movedId: call.movedId ?? null,
+      });
       const failed = transportError(response.error);
       if (failed !== null) return { success: false, error: failed };
       const result = unwrapResult(

@@ -25,6 +25,10 @@ export type ListBottle = {
   type: ApiItemType;
   name: string;
   maker: string | null;
+  /** The maker's id, for the by-maker group's door to its page (CEL-28). */
+  makerId: string | null;
+  /** "2016", "NV" for a non-vintage wine; null when it has none. */
+  year: string | null;
   style: string | null;
   photoUrl: string | null;
   /** The photo's stored placeholder, blurred while it loads. */
@@ -32,6 +36,11 @@ export type ListBottle = {
   plate: LabelPlateData | null;
   /** The owner's own rating, or null when not rated. */
   rating: number | null;
+  /**
+   * F-126: the cellar owner's rating, which a friend's shelf shows in place
+   * of `rating` (the viewer's own). Absent where the read does not carry it.
+   */
+  ownerRating?: number | null;
   publicScore: number | null;
   publicCount: number | null;
   favorite: boolean;
@@ -50,6 +59,26 @@ export type ListBottle = {
   href: string;
 };
 
+/**
+ * The API order a shelf reads in: by name, except Activity, which only the
+ * server can order (the latest check-in is not on the tile).
+ */
+export const listSortOf = (
+  sort: string | null | undefined,
+): "NAME_ASC" | "ACTIVITY_DESC" =>
+  parseArrangement(sort) === "activity" ? "ACTIVITY_DESC" : "NAME_ASC";
+
+/**
+ * MC-pager: a tile's link with the shelf it came from and its order, so the
+ * item page's Previous/Next walks the shelf (`?from=<cellarId>&sort=<sort>`).
+ */
+export const shelfItemHref = (
+  href: string,
+  cellarId: string,
+  arrangement: Arrangement,
+): string =>
+  `${href}${href.includes("?") ? "&" : "?"}from=${encodeURIComponent(cellarId)}&sort=${arrangement}`;
+
 /* ------------------------------------------------------------------ */
 /* Arrangements                                                        */
 /* ------------------------------------------------------------------ */
@@ -60,6 +89,12 @@ export const ARRANGEMENTS = [
   { value: "style", label: "By style", short: "Style", group: "order" },
   { value: "shelves", label: "Shelves", short: "Shelves", group: "order" },
   { value: "newest", label: "Newest first", short: "Newest", group: "sort" },
+  {
+    value: "activity",
+    label: "Latest activity first",
+    short: "Activity",
+    group: "sort",
+  },
   {
     value: "rating",
     label: "My rating, best first",
@@ -124,6 +159,8 @@ export type ListSection = {
   count: number;
   /** The owner's average rating over the rated bottles in it. */
   average: number | null;
+  /** A maker group's door: the maker's page (CEL-28). */
+  href?: string;
   bottles: readonly ListBottle[];
 };
 
@@ -159,6 +196,10 @@ export const sortBottles = (
       );
     case "least-left":
       return list.sort((a, b) => a.percent - b.percent || byName(a, b));
+    case "activity":
+      // CEL-26: the server read the shelf by its latest check-in
+      // (ACTIVITY_DESC, never-logged last); keep that order.
+      return list;
     default:
       return list.sort(byName);
   }
@@ -175,6 +216,7 @@ export const OTHERS = "Others";
 const groupBy = (
   bottles: readonly ListBottle[],
   keyOf: (bottle: ListBottle) => string | null,
+  doorOf?: (members: readonly ListBottle[]) => string | undefined,
 ): ListSection[] => {
   const groups = new Map<string, ListBottle[]>();
   const others: ListBottle[] = [];
@@ -204,6 +246,7 @@ const groupBy = (
       title,
       count: sorted.length,
       average: averageRating(sorted),
+      href: doorOf?.(sorted),
       bottles: sorted,
     });
   }
@@ -213,11 +256,28 @@ const groupBy = (
       key: "g:\0others",
       title: OTHERS,
       count: sorted.length,
-      average: averageRating(sorted),
+      // CEL-30: the board draws no average on Others.
+      average: null,
       bottles: sorted,
     });
   }
   return sections;
+};
+
+/**
+ * A name under its maker's head, without the maker (CEL-29): "Weingut
+ * Lindenhof Alte Reben" under "Weingut Lindenhof" reads "Alte Reben". A
+ * name that is the maker alone, or does not start with it, stays whole.
+ */
+export const withoutMaker = (name: string, maker: string): string => {
+  const head = maker.trim();
+  if (head === "" || name.length <= head.length) return name;
+  const start = name.slice(0, head.length);
+  const rest = name.slice(head.length);
+  if (collator.compare(start, head) !== 0 || !/^[\s,:–—-]/.test(rest))
+    return name;
+  const trimmed = rest.replace(/^[\s,:–—-]+/, "");
+  return trimmed === "" ? name : trimmed;
 };
 
 /**
@@ -229,7 +289,28 @@ export const arrange = (
   bottles: readonly ListBottle[],
   arrangement: Arrangement,
 ): ListSection[] => {
-  if (arrangement === "maker") return groupBy(bottles, (b) => b.maker);
+  if (arrangement === "maker") {
+    return groupBy(
+      bottles,
+      (b) => b.maker,
+      (members) => {
+        const id = members.find((b) => b.makerId !== null)?.makerId;
+        return id ? `/makers/${encodeURIComponent(id)}` : undefined;
+      },
+    ).map((section) =>
+      section.title === OTHERS
+        ? section
+        : {
+            ...section,
+            bottles: section.bottles
+              .map((b) => ({
+                ...b,
+                name: withoutMaker(b.name, section.title ?? ""),
+              }))
+              .sort(byName),
+          },
+    );
+  }
   if (arrangement === "style") return groupBy(bottles, (b) => b.style);
   if (bottles.length === 0) return [];
   const sorted = sortBottles(bottles, arrangement);
@@ -241,6 +322,32 @@ export const arrange = (
       bottles: sorted,
     },
   ];
+};
+
+/**
+ * The "Added today" rail (ADD-67, RSH-3): bottles added on `now`'s local
+ * day, newest first. Read after mount, so the server and the browser never
+ * disagree about the day.
+ */
+export const addedTodayOf = (
+  bottles: readonly ListBottle[],
+  now: number,
+): ListBottle[] => {
+  const today = new Date(now);
+  const sameDay = (iso: string | null): boolean => {
+    if (iso === null) return false;
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) return false;
+    const d = new Date(t);
+    return (
+      d.getFullYear() === today.getFullYear() &&
+      d.getMonth() === today.getMonth() &&
+      d.getDate() === today.getDate()
+    );
+  };
+  return bottles
+    .filter((b) => sameDay(b.addedAt))
+    .sort((a, b) => time(b.addedAt) - time(a.addedAt) || byName(a, b));
 };
 
 /* ------------------------------------------------------------------ */
@@ -426,14 +533,95 @@ const COUNT = new Intl.NumberFormat("en-US");
 /** "2,000": a count with its thousands grouped, the same on server and client. */
 export const formatCount = (count: number): string => COUNT.format(count);
 
+/** A count's noun, one and many: "bottle"/"bottles", "bag"/"bags". */
+export type CountNoun = readonly [one: string, many: string];
+
+const BOTTLES: CountNoun = ["bottle", "bottles"];
+const BAGS: CountNoun = ["bag", "bags"];
+const BAGGED: readonly ApiItemType[] = ["COFFEE", "TEA"];
+
+/**
+ * F-161 (W2-7, D18, L7): the one noun a cellar is counted in, on every
+ * screen that counts it, as the index card counts it (`cardCountNoun`):
+ * "bags" when everything in it comes in bags (coffee, tea), else "bottles".
+ * Never "items".
+ */
+export const cellarNoun = (types: readonly ApiItemType[]): CountNoun =>
+  types.length > 0 && types.every((type) => BAGGED.includes(type))
+    ? BAGS
+    : BOTTLES;
+
+/** A cellar's `itemCounts`: bottles per kind, keyed lower-case. */
+export type KindCounts = Partial<
+  Record<Lowercase<ApiItemType>, number | null | undefined>
+>;
+
+/** The kinds a cellar holds, from its per-kind counts, in the kit's order. */
+export const kindsHeld = (counts: KindCounts | null): ApiItemType[] =>
+  counts === null
+    ? []
+    : KIND_ORDER.filter(
+        (type) =>
+          (counts[type.toLowerCase() as Lowercase<ApiItemType>] ?? 0) > 0,
+      );
+
 /**
  * "240 bottles", "1 bottle", "Empty" (lot-cellars-shelves shelf-empty), or
- * "2,000+ bottles" when the read was capped.
+ * "2,000+ bottles" when the read was capped; "24 bags" in a bag noun.
  */
-export const bottlesLabel = (count: number, capped = false): string => {
+export const bottlesLabel = (
+  count: number,
+  capped = false,
+  noun: CountNoun = BOTTLES,
+): string => {
   if (count === 0 && !capped) return "Empty";
-  const noun = count === 1 && !capped ? "bottle" : "bottles";
-  return `${COUNT.format(count)}${capped ? "+" : ""} ${noun}`;
+  const word = count === 1 && !capped ? noun[0] : noun[1];
+  return `${COUNT.format(count)}${capped ? "+" : ""} ${word}`;
+};
+
+/**
+ * The shelf header's count line (D18, CEL-31, CEL-42): "27 bottles · 5 open"
+ * on your own shelf, "Test Two · 10 bottles" on a friend's (the owner named,
+ * as the board draws it), "2 finished" under Finished. Null on an empty
+ * cellar, which draws no count (CEL-38).
+ */
+export const shelfCountLine = ({
+  count,
+  open,
+  status,
+  owner,
+  capped = false,
+  noun = BOTTLES,
+  match = null,
+}: {
+  count: number;
+  /**
+   * The whole cellar's open bottles; null when unknown. A search does not
+   * change it (W2-11): the line is the cellar's own summary.
+   */
+  open: number | null;
+  status: "in-cellar" | "finished" | "all";
+  /** A friend's shelf: the owner's name. */
+  owner?: string | null;
+  capped?: boolean;
+  /** The cellar's noun (`cellarNoun`). */
+  noun?: CountNoun;
+  /**
+   * F-158 (FI2-8): how many tiles a search or a filter shows, drawn as
+   * "· 1 match" after the summary; null when nothing narrows the shelf.
+   */
+  match?: number | null;
+}): string | null => {
+  const narrowed =
+    match !== null && match > 0 ? ` · ${COUNT.format(match)} match` : "";
+  if (status === "finished")
+    return `${COUNT.format(count)} finished${narrowed}`;
+  if (count === 0 && !capped) return null;
+  const bottles = bottlesLabel(count, capped, noun);
+  if (owner) return `${owner} · ${bottles}${narrowed}`;
+  return open !== null && open > 0
+    ? `${bottles} · ${COUNT.format(open)} open${narrowed}`
+    : `${bottles}${narrowed}`;
 };
 
 /** The badge on an open bottle's photo: "Open · 16%". */
@@ -444,9 +632,107 @@ export const openBadge = (bottle: ListBottle): string | null =>
 export const needsDetailsLabel = (count: number): string =>
   `${COUNT.format(count)} to finish`;
 
-/** The empty search's title, in the kit's words. */
-export const noMatchTitle = (search: string): string =>
-  `No bottle matches “${search.trim()}”`;
+/** What one of a kind comes in, as the board's kit counts it (`UNIT`). */
+const UNIT_ONE: Readonly<Record<ApiItemType, string>> = {
+  WINE: "bottle",
+  SPIRIT: "bottle",
+  SAKE: "bottle",
+  BEER: "beer",
+  COFFEE: "bag",
+  TEA: "bag",
+};
+
+/**
+ * The empty search's title, in the board's words (CEL-36, Cellars-Shelves
+ * `no-match`): "No bottle matches “zzqx”" when the cellar's kinds share a
+ * unit, "No item matches …" when they don't (the kit's `unitIn`).
+ */
+export const noMatchTitle = (
+  search: string,
+  types: readonly ApiItemType[] = [],
+): string => {
+  const units = Array.from(new Set(types.map((type) => UNIT_ONE[type])));
+  const unit = units.length === 1 ? units[0] : "item";
+  return `No ${unit} matches “${search.trim()}”`;
+};
+
+/** The kind's own noun, one and many: "1 wine", "3 beers". */
+const KIND_NOUN: Readonly<Record<ApiItemType, CountNoun>> = {
+  BEER: ["beer", "beers"],
+  WINE: ["wine", "wines"],
+  SPIRIT: ["spirit", "spirits"],
+  COFFEE: ["coffee", "coffees"],
+  TEA: ["tea", "teas"],
+  SAKE: ["sake", "sakes"],
+};
+
+/** "1 wine", "3 beers · 1 sake": items per kind, in the kit's order. */
+export const kindsLine = (
+  counts: Partial<Record<ApiItemType, number>>,
+): string =>
+  KIND_ORDER.flatMap((type) => {
+    const n = counts[type] ?? 0;
+    return n > 0
+      ? [`${COUNT.format(n)} ${KIND_NOUN[type][n === 1 ? 0 : 1]}`]
+      : [];
+  }).join(" · ");
+
+const fold = (text: string): string =>
+  text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+/** The maker row over a search's tiles (F-158, Cellars-Shelves `similar`). */
+export type MakerHit = { name: string; line: string; href: string };
+
+/**
+ * F-158 (FI2-8): a search of three letters or more that names exactly one
+ * maker of the tiles found leads with that maker's row ("1 wine"), a door
+ * to the maker's page. Not under By maker, which already heads each maker,
+ * and not on a friend's shelf. Null otherwise.
+ */
+export const makerHitOf = (
+  bottles: readonly ListBottle[],
+  search: string,
+): MakerHit | null => {
+  const q = fold(search);
+  if (q.length < 3) return null;
+  const makers = new Map<string, { name: string; bottles: ListBottle[] }>();
+  for (const bottle of bottles) {
+    if (bottle.maker === null || bottle.makerId === null) continue;
+    if (!fold(bottle.maker).includes(q)) continue;
+    const entry = makers.get(bottle.makerId);
+    if (entry === undefined) {
+      makers.set(bottle.makerId, { name: bottle.maker, bottles: [bottle] });
+    } else {
+      entry.bottles.push(bottle);
+    }
+  }
+  const found = Array.from(makers.entries());
+  if (found.length !== 1 || found[0] === undefined) return null;
+  const [id, maker] = found[0];
+  const counts: Partial<Record<ApiItemType, number>> = {};
+  for (const bottle of maker.bottles) {
+    counts[bottle.type] = (counts[bottle.type] ?? 0) + 1;
+  }
+  return {
+    name: maker.name,
+    line: kindsLine(counts),
+    href: `/makers/${encodeURIComponent(id)}`,
+  };
+};
+
+/**
+ * H5-111: a shelf the viewer can't edit is a friend's. The note the read
+ * carries is the viewer's own review (`myReview`), so the friend's wide
+ * tile would show the viewer's words as if they were the owner's: it shows
+ * none. (The owner's note needs `CellarItem.ownerReview`, a back-end
+ * hand-off.) The owner's rating is `ownerRating` (F-126).
+ */
+export const withoutViewerNotes = (
+  bottles: readonly ListBottle[],
+): readonly ListBottle[] =>
+  bottles.some((b) => b.note !== null || b.noteDate !== null)
+    ? bottles.map((b) => ({ ...b, note: null, noteDate: null }))
+    : bottles;
 
 const DAY = new Intl.DateTimeFormat("en-US", {
   month: "short",

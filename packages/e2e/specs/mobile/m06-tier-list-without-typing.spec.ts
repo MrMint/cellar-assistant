@@ -1,11 +1,11 @@
 import { eventually, unique } from "../../fixtures/data.ts";
 import { bottomNav, edgesOf, expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, openEditOrder } from "../../fixtures/test.ts";
 
 /**
  * X16 at 390x844 — tier lists without typing:
  *
- *  1. An empty list's "Add from what you've tasted" opens Add entry on its
+ *  1. An empty list's "Add from what you’ve tasted" opens Add entry on its
  *     sections (In your cellars first, for an account whose cellars hold
  *     wines); two rows ticked are **one** "Add 2 wines", and the toast's
  *     single Undo takes both back.
@@ -115,7 +115,7 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
 
     await page.goto(`/tier-lists/${id}`);
     await page
-      .getByRole("button", { name: "Add from what you've tasted", exact: true })
+      .getByRole("button", { name: "Add from what you’ve tasted", exact: true })
       .tap();
     const sheet = page.getByRole("dialog", { name: "Add a wine" });
     await expect(sheet).toBeVisible();
@@ -200,9 +200,12 @@ test("a list started from your ratings lands pre-banded", async ({ page }) => {
     );
     await page.getByLabel("Name").fill(unique("E2 From Ratings"));
     const start = page.getByRole("switch", { name: /From my ratings/ });
-    await expect(start, "no Start with your ratings").toBeChecked({
+    // Off by default (Q-87): the owner turns it on.
+    await expect(start, "no From my ratings").not.toBeChecked({
       timeout: 15_000,
     });
+    await start.tap();
+    await expect(start).toBeChecked();
     // The switch's own line says what it will add: "Best 100 of 165 beers",
     // or "12 beers" (`fromRatingsLine`); each lands in the band you gave it.
     await expect(
@@ -229,9 +232,10 @@ test("a list started from your ratings lands pre-banded", async ({ page }) => {
     expect(landed.length).toBe(Math.min(template.ratedCount, 100));
     // A rating always has a band: nothing a template adds is Unrated.
     expect(landed.every((row) => row.band >= 1)).toBe(true);
-    await expect(
-      page.getByRole("button", { name: "Edit order", exact: true }),
-    ).toBeVisible({ timeout: 20_000 });
+    // The list page's Arrange chip (Edit order lives in its sheet).
+    await expect(page.getByRole("button", { name: /^Arrange: / })).toBeVisible({
+      timeout: 20_000,
+    });
   } finally {
     await api.dispose();
   }
@@ -245,12 +249,20 @@ test("Try this next explains every card in words", async ({ page }) => {
   test.skip(count === 0, "no list with entries to read insights on");
 
   await page.goto(`/tier-lists/${id}?tab=insights`);
+  // H5-168 (fix-fu-lists #909): the section is left out when there is
+  // nothing to suggest, so wait for the tab to settle and only read it
+  // when it is drawn.
+  await expect(page.getByRole("heading").first()).toBeVisible({
+    timeout: 20_000,
+  });
   const section = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Try this next" }) });
-  await expect(section, "no Try this next section").toBeVisible({
-    timeout: 20_000,
-  });
+  const drawn = await section
+    .waitFor({ state: "visible", timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!drawn) return;
   const cards = section.getByRole("list", { name: "Try this next" });
   const hint = section.getByText(/^Nothing to suggest yet/);
   await expect(cards.or(hint)).toBeVisible({ timeout: 20_000 });
@@ -302,15 +314,21 @@ test.describe("at 320 pt", () => {
     }
 
     await page.goto(`/tier-lists/${id}`);
-    await page.getByRole("button", { name: "Edit order", exact: true }).tap();
-    const bar = page.getByRole("toolbar", { name: "Arrange" });
+    await openEditOrder(page);
+    const bar = page.getByRole("region", { name: "Rearranging" });
     await expect(bar).toBeVisible();
+    // The dock (F-91): "Add a <kind>" and Done until a row is picked, then
+    // the moves; no Undo or Redo in the bar (FR-8).
+    for (const name of [/^Add an? \w+$/, /^Done$/]) {
+      await expect(bar.getByRole("button", { name })).toBeVisible();
+    }
+    await page
+      .getByRole("button", { name: /, tap to pick up$/ })
+      .first()
+      .tap();
     for (const name of [
-      /^Undo/,
-      /^Redo/,
-      /^Add entry$/,
-      /^Move up$/,
-      /^Move down$/,
+      /^Move up one$/,
+      /^Move down one$/,
       /^Move to band…$/,
       /^Done$/,
     ]) {

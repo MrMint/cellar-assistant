@@ -7,8 +7,12 @@
  *  - a place whose review was rejected, visible to `me` alone (`/places/<id>`);
  *  - an approved place with no street address (`/places/<id>`'s details without an address);
  *  - an empty place tier list named “Empty list” (`/tier-lists/<id>`), made with `createTierList`;
- *  - a menu scan still waiting to be read, and one that failed (`/map/scans/<id>`), beside the
- *    completed scan `demo` already makes.
+ *  - a menu scan still waiting to be read, and one that failed (`/map/scans/<id>`), each at its
+ *    own place, so `demo`'s completed scan stays the newest at Lakeside Tap House (H5-86: the
+ *    place page's sample reads it);
+ *  - the AI review's suggested categories on `me`'s pending place and on the rejected one;
+ *  - the two catalogue tequilas the WHICH_ONE read matches (`drafts`' `WHICH_ONE`), so the
+ *    capture strip's sure, needs-you and queue steps share `full` (H5-87 HF-2).
  *
  * Already in `full` and so not made here: finished bottles and tea items (`scale`'s corpus),
  * a pending friend request to `me` (lena's, `scale`), friends' FRIENDS cellars (`demo`).
@@ -34,29 +38,61 @@
  *     completed scan, this inserts the `menu_scans` rows: one `pending` with no job (the app's
  *     "still reading" state, held), one `failed` with a stored failure in the format
  *     `MenuScanActor` writes (`@cellar-assistant/contracts`'s `formatStoredFailure`).
+ *  4. **Suggestions.** `suggested_categories` is the AI review's advisory output, written only by
+ *     `PlaceActor`'s review; this writes it on `me`'s pending place and the rejected one, each
+ *     from `PLACE_CATEGORIES` and not already on the place.
  *
  * Ids are hashed from stable keys, so a second run on the same database finds and skips them.
  */
-import { deflateSync } from "node:zlib";
-import { daysAgo, fixtureId, gql, run } from "../lib/api.ts";
+import { daysAgo, fixtureId, gql, MIDDAY_UTC, run } from "../lib/api.ts";
+import { blankPng } from "../lib/blank-png.ts";
 import {
   befriend,
-  seedAiGuess,
-  seedOpenedBottle,
   seedPlaceBrands,
   seedToFinish,
+  seedUnvisitedPlace,
   seedVisitedUnranked,
   unfriendAll,
 } from "../lib/boards-seed.ts";
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
+import {
+  NO_CELLAR_VIEWER,
+  normalizeReviewNotes,
+  RECIPE_FIXTURES,
+  RIDGE_FIXTURES,
+  type RidgeMode,
+  seedCheckDetailsGuess,
+  seedDiscoverLists,
+  seedFriendPicks,
+  seedListPhotos,
+  seedNoCellarViewer,
+  seedReadyInsights,
+  setRecipeState,
+  setRidgeBottle,
+} from "../lib/seed-5b.ts";
 import type { StageInfo } from "../types.ts";
+import { seedWhichOneCatalog } from "./drafts.ts";
+
+export { blankPng };
 
 const ME = "test@test.com";
 
 export const stage = {
   name: "recast",
   line: "on top of scale: an empty brand and list, closed, rejected and addressless places, a waiting and a failed menu scan",
-  users: [{ key: "me", email: ME }],
+  users: [
+    { key: "me", email: ME },
+    { key: NO_CELLAR_VIEWER.key, email: NO_CELLAR_VIEWER.email },
+  ],
+  // An `--only` run makes no one: `friends-quiet` (first-run + befriend) has no newcomer to sign
+  // in as, and its cast export got a 401 for one (FI1-28).
+  usersFor: (args: readonly string[]) =>
+    recastMode(args) === "all"
+      ? [
+          { key: "me", email: ME },
+          { key: NO_CELLAR_VIEWER.key, email: NO_CELLAR_VIEWER.email },
+        ]
+      : [{ key: "me", email: ME }],
 } as const satisfies StageInfo;
 
 /** What this stage makes, by stable key; tests read it. */
@@ -98,12 +134,28 @@ export const RECAST = {
     },
   ],
   tierList: { name: "Empty list", listType: "place" },
+  /** Direct write (4): the AI review's suggestions, by place name (H5-86, mine and rejected). */
+  suggestions: [
+    { place: "Night Heron Mezcaleria", categories: ["bar", "restaurant"] },
+    {
+      place: "Quarry Lane Bottle Shop",
+      categories: ["beer_wine_and_spirits", "wine_shop"],
+    },
+  ],
   scans: [
-    { key: "scan:waiting", status: "pending", daysAgo: 0 },
+    {
+      key: "scan:waiting",
+      status: "pending",
+      daysAgo: 0,
+      // H5-86: its own place, so Lakeside's newest scan is `demo`'s read one (the sample).
+      place: "Sakura Izakaya",
+    },
     {
       key: "scan:failed",
       status: "failed",
       daysAgo: 1,
+      // H-46: its own place, so the place page draws the failed scan and not the waiting one.
+      place: "Hollow Oak Brewing",
       error:
         "VALIDATION: the menu photo could not be read: the text is too blurred to make out",
     },
@@ -268,52 +320,17 @@ async function stepTierList(me: string): Promise<void> {
   console.log(`[recast] list “${t.name}”`);
 }
 
-/** A plain grey 120×160 PNG: a menu photo nothing can read. */
-export function blankPng(): Buffer {
-  const w = 120;
-  const h = 160;
-  const raw = Buffer.alloc((w + 1) * h, 0xb4);
-  for (let y = 0; y < h; y++) raw[y * (w + 1)] = 0;
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc = (b: Buffer): number => {
-    let c = 0xffffffff;
-    for (const x of b) c = (crcTable[(c ^ x) & 0xff] ?? 0) ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const chunk = (type: string, data: Buffer): Buffer => {
-    const len = Buffer.alloc(4);
-    len.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
-    const sum = Buffer.alloc(4);
-    sum.writeUInt32BE(crc(body));
-    return Buffer.concat([len, body, sum]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 0; // greyscale
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", ihdr),
-    chunk("IDAT", deflateSync(raw)),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
 /** Direct write (3); each scan's image is uploaded through the API first. */
 async function stepScans(me: string): Promise<void> {
-  // The place `demo`'s completed scan is of, so all three scans sit at one place.
-  const at = await one<{ placeId: string }>(
+  // The place `demo`'s completed scan is of; a scan that names its own place sits there instead.
+  const demoAt = await one<{ placeId: string }>(
     sql`select place_id as "placeId" from menu_scans where user_id = ${me}::uuid and place_id is not null order by created_at limit 1`,
   );
-  if (at === undefined)
+  if (demoAt === undefined)
     throw new Error(`${ME} has no menu scan: run the demo stage first`);
   for (const s of RECAST.scans) {
+    const at =
+      "place" in s ? await placeNamed(s.place) : { placeId: demoAt.placeId };
     const id = fixtureId(s.key);
     if (await exists(sql`select 1 from menu_scans where id = ${id}::uuid`)) {
       console.log(`[recast] scan ${s.key} already there`);
@@ -340,7 +357,7 @@ async function stepScans(me: string): Promise<void> {
         throw new Error(`scan image PUT: ${put.status} ${await put.text()}`);
       await run(ME, VERIFY_UPLOAD, { fileId }, "File");
     }
-    const when = daysAgo(s.daysAgo, 3).toISOString();
+    const when = daysAgo(s.daysAgo, MIDDAY_UTC + 1).toISOString();
     const failed = s.status === "failed";
     await db().execute(sql`
       insert into menu_scans (id, user_id, place_id, original_image_id, processing_status,
@@ -353,20 +370,57 @@ async function stepScans(me: string): Promise<void> {
   }
 }
 
+/** Direct write (4), on `me`'s own places only: the review never suggests on another's. */
+async function stepSuggestions(me: string): Promise<void> {
+  for (const g of RECAST.suggestions) {
+    const { placeId } = await placeNamed(g.place);
+    const done = await db().execute<{ id: string }>(sql`
+      update places
+         set suggested_categories = string_to_array(${g.categories.join(",")}, ',')
+       where id = ${placeId}::uuid and created_by = ${me}::uuid
+      returning id
+    `);
+    if (done.rows.length !== 1)
+      throw new Error(`“${g.place}” is not ${ME}'s place`);
+    console.log(`[recast] suggestions on “${g.place}”`);
+  }
+}
+
+/** The place named `name` (the demo seed's places are unique by name). */
+async function placeNamed(name: string): Promise<{ placeId: string }> {
+  const row = await one<{ placeId: string }>(
+    sql`select id as "placeId" from places where name = ${name} order by created_at limit 1`,
+  );
+  if (row === undefined) throw new Error(`no place “${name}”: run demo first`);
+  return row;
+}
+
 /**
  * `--only unfriend`: "items, no friends" (A37) on top of full. `--only befriend`: "friends, no
  * friend activity" (A39) on top of first-run. With no flag, the recast states and the phase 5A
- * additions (To finish rows, makers with places) and the fix round's (visited-unranked places, an
- * opened Ridge bottle, an AI guess on Ridge's variety).
+ * additions (To finish rows, makers with places) and the fix round's (visited-unranked places)
+ * and 5B's (review notes the client reads, four photos on the place list's top four). Ridge stays
+ * as the boards draw it, two sealed bottles and no AI guess (FR-2); `--only ridge-open`,
+ * `ridge-empty`, `ridge-sealed` and `ridge-guess` give a step that needs more its own fixture;
+ * `recipe-draft` and `recipe-private` turn the Espresso Martini into that state (F-168).
  */
-export function recastMode(
-  argv: readonly string[],
-): "all" | "unfriend" | "befriend" {
+export const ONLY_MODES = [
+  "unfriend",
+  "befriend",
+  ...RIDGE_FIXTURES,
+  ...RECIPE_FIXTURES,
+] as const;
+export type RecastMode = "all" | (typeof ONLY_MODES)[number];
+
+export function recastMode(argv: readonly string[]): RecastMode {
   const i = argv.indexOf("--only");
   if (i === -1) return "all";
   const v = argv[i + 1];
-  if (v === "unfriend" || v === "befriend") return v;
-  throw new Error(`recast --only takes unfriend or befriend, not ${String(v)}`);
+  const mode = ONLY_MODES.find((m) => m === v);
+  if (mode !== undefined) return mode;
+  throw new Error(
+    `recast --only takes ${ONLY_MODES.join(", ")}, not ${String(v)}`,
+  );
 }
 
 async function main(): Promise<void> {
@@ -380,19 +434,44 @@ async function main(): Promise<void> {
     console.log("[recast] test and test2 are friends");
     return;
   }
+  if (mode === "recipe-draft" || mode === "recipe-private") {
+    console.log(`[recast] ${await setRecipeState(ME, mode)}`);
+    return;
+  }
+  if (mode !== "all") {
+    console.log(
+      `[recast] ${await setRidgeBottle(ME, mode satisfies RidgeMode)}`,
+    );
+    return;
+  }
   const me = await userIdFor(ME, "run `bun run dev:seed` first");
   await stepBrand();
   await stepPlaces(me);
   await stepTierList(me);
   await stepScans(me);
+  await stepSuggestions(me);
   await seedToFinish(ME);
   console.log(`[recast] makers linked to places: ${await seedPlaceBrands(ME)}`);
   console.log(
     `[recast] visited, unranked: ${(await seedVisitedUnranked(ME)).join(", ")}`,
   );
-  console.log(`[recast] Ridge bottle: ${await seedOpenedBottle(ME)}`);
-  await seedAiGuess(ME);
-  console.log("[recast] Ridge variety: an AI guess to check");
+  console.log(`[recast] untouched place: ${await seedUnvisitedPlace(ME)}`);
+  console.log(`[recast] notes made readable: ${await normalizeReviewNotes()}`);
+  console.log(`[recast] list photos: ${(await seedListPhotos(ME)).join(", ")}`);
+  console.log(`[recast] Discover lists: ${await seedDiscoverLists(ME)}`);
+  console.log(
+    `[recast] friend's picks: ${(await seedFriendPicks(ME)).join(", ")}`,
+  );
+  console.log(`[recast] ready insights: ${await seedReadyInsights(ME)}`);
+  console.log(
+    `[recast] check-details guess: ${await seedCheckDetailsGuess(ME)} style`,
+  );
+  console.log(
+    `[recast] no-cellar viewer: deleted ${await seedNoCellarViewer()} starter cellar(s)`,
+  );
+  console.log(
+    `[recast] which-one tequilas: ${(await seedWhichOneCatalog()).length}`,
+  );
 }
 
 if (import.meta.main) await runStage("recast", main);

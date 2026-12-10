@@ -115,10 +115,13 @@ describe("Try this next (X16)", () => {
     assert.doesNotMatch(container.textContent ?? "", /Try this next/);
   });
 
-  test("the owner is told what would fill it", async () => {
+  test("F-96 (W3-9, H5-168): nothing to suggest hides the section from the owner too", async () => {
+    // The board's `tn.has` wraps the whole section: no cards, no section.
+    // A hint here contradicted the data (a list full of top-band entries
+    // with nothing unranked beside them).
     await render(client({ nodes: [] }), true);
-    assert.ok(container.querySelector('[data-testid="frame"]'));
-    assert.match(container.textContent ?? "", /Nothing to suggest yet/);
+    assert.equal(container.querySelector('[data-testid="frame"]'), null);
+    assert.doesNotMatch(container.textContent ?? "", /Nothing to suggest/);
   });
 
   test("a failed read is said as one to the owner, and hidden from a visitor", async () => {

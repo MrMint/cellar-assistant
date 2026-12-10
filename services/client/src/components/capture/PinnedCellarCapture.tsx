@@ -1,15 +1,28 @@
 import { notFound } from "next/navigation";
-import { AddItemClient } from "@/components/cellar/AddItemClient";
+import { NotYoursOverCellar } from "@/app/(authenticated)/cellars/[cellarId]/items/add/not-yours-view";
 import { canAddToCellar } from "@/components/cellar/adapter";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
 import { CellarCardFragment, CellarHeaderQuery } from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { draftIdFrom } from "@/lib/capture/draft-store";
 import { getViewerId } from "@/utilities/auth-server";
-import { CaptureClose } from "./CaptureChrome";
+import { loadAddableCellars } from "./addable-cellars";
+import { CaptureSurface } from "./CaptureSurface";
+import { CaptureCellarOwnerQuery } from "./queries";
+import { notYours } from "./which-one/not-yours";
+
+/** The cellar's keeper's name; null when it cannot be read. */
+async function ownerName(cellarId: string): Promise<string | null> {
+  try {
+    const data = await apiServerQuery(CaptureCellarOwnerQuery, { cellarId });
+    const result = unwrapResult(data.cellar, "Cellar");
+    return result.ok ? (result.data.createdBy?.displayName ?? null) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * A cellar's own add pages — `/cellars/[id]/items/add` (the type picked on
@@ -56,26 +69,35 @@ export async function PinnedCellarCapture({
   const cellar = readFragment(CellarCardFragment, result.data);
 
   if (!canAddToCellar(cellar, viewerId)) {
-    // The old page's note, with inert cards: nothing here can be filed.
+    // ADD-30 (Capture-Camera `not-yours`): a sheet offering the viewer's own
+    // cellar, over the cellar's page.
+    const [owner, own] = await Promise.all([
+      ownerName(cellarId),
+      loadAddableCellars(),
+    ]);
+    // F-28: the friend's cellar page itself, inert, behind the sheet.
     return (
-      <AddItemClient
+      <NotYoursOverCellar
         cellarId={cellarId}
-        cellarName={cellar.name}
-        canAdd={false}
+        sheet={notYours({
+          cellarName: cellar.name,
+          ownerName: owner,
+          // FR-27: the board offers the viewer's home cellar.
+          own: own.find((mine) => mine.home === true) ?? own[0] ?? null,
+          ...(chooseType && !typeExplicit ? {} : { type }),
+        })}
       />
     );
   }
+  // FI1-17/H5-69: the same camera as ＋'s, mode row and all, filed into
+  // this cellar; `CaptureSurface` is the dark, full-height scope.
   return (
-    <div className="mx-auto w-full max-w-[600px]">
-      <ItemOnboarding
-        type={type}
-        typeExplicit={typeExplicit}
-        chooseType={chooseType}
-        cellarId={cellarId}
-        cellarName={cellar.name}
-        resumeId={draftIdFrom(typeof draft === "string" ? draft : undefined)}
-        leading={<CaptureClose fallbackHref={`/cellars/${cellarId}`} />}
-      />
-    </div>
+    <CaptureSurface
+      type={type}
+      typeExplicit={typeExplicit}
+      pinned={{ cellarId, cellarName: cellar.name, chooseType }}
+      closeHref={`/cellars/${cellarId}`}
+      resumeId={draftIdFrom(typeof draft === "string" ? draft : undefined)}
+    />
   );
 }

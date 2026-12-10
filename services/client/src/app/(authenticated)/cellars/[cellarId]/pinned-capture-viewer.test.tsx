@@ -45,12 +45,13 @@ mock.module("@/components/cellar/adapter", () => ({
 mock.module("@/components/cellar/AddItemClient", () => ({
   AddItemClient: () => null,
 }));
-mock.module("@/components/common/OnboardingWizard/ItemOnboarding", () => ({
-  ItemOnboarding: () => null,
+mock.module("@/components/capture/CaptureSurface", () => ({
+  CaptureSurface: () => null,
 }));
-mock.module("@/components/capture/CaptureChrome", () => ({
-  CaptureClose: () => null,
-}));
+mock.module(
+  "@/app/(authenticated)/cellars/[cellarId]/items/add/not-yours-view",
+  () => ({ NotYoursOverCellar: () => null }),
+);
 
 const { PinnedCellarCapture } = await import(
   "@/components/capture/PinnedCellarCapture"

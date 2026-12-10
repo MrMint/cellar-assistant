@@ -72,3 +72,12 @@ export function useMapMachineFromContext() {
 
   return [state, send] as const;
 }
+
+/**
+ * Fetch the places again (the error pill's Try again, PLC-10). Outside a
+ * provider (a part rendered alone) it does nothing rather than throw.
+ */
+export function useRefreshPlaces(): () => void {
+  const actorRef = useContext(MapMachineContext);
+  return () => actorRef?.send({ type: "REFRESH_PLACES" });
+}

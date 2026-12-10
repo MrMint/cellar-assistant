@@ -95,9 +95,8 @@ test("sign out ends the session", async ({ browser }) => {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(HOME_URL, { timeout: 30_000 });
 
-  // Sign out lives in Settings, under Me (Shell-Me), a plain button rather
-  // than a menu item.
-  await page.goto("/me/settings");
+  // Sign out is the outlined button at the foot of Me (HOM-38).
+  await page.goto("/me");
   await page.getByRole("button", { name: "Sign out" }).click();
 
   // Wait for the cookie to actually go, which is the first of this test's two

@@ -153,16 +153,10 @@ export function TryNextCards({
       : null;
   }
 
-  if (cards === null || cards.length === 0) {
-    return isOwner
-      ? frame(
-          <p className="t-body text-ink-3">
-            Nothing to suggest yet. Rank a few in your top two bands, love a
-            bottle, or see what friends rank highest.
-          </p>,
-        )
-      : null;
-  }
+  // F-96 (W3-9, H5-168): nothing to suggest draws no section, for the owner
+  // too, as the board's `tn.has` does. A "Nothing to suggest yet" hint
+  // contradicted lists already full of top-band entries.
+  if (cards === null || cards.length === 0) return null;
 
   return frame(
     <ul

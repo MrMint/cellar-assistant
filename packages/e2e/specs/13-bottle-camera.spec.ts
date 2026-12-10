@@ -83,13 +83,23 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
   test.setTimeout(120_000);
   const noise = watch(primary);
   await primary.goto(`/cellars/${cellarId}/teas/${bottleId}`);
-  await primary.getByText("Add a photo").click();
+  // The no-photo plate's own button (itempage #882): "Add photo", named
+  // "Add a photo".
+  await primary
+    .getByRole("main")
+    .getByRole("button", { name: "Add a photo" })
+    .first()
+    .click();
 
-  const dialog = primary.getByRole("dialog");
-  await expect(dialog.getByText("Set a new display image")).toBeVisible();
-  // The file input stays as the fallback beside the viewfinder.
+  // F-99/F-100 (fix-itemphoto #894): a full-screen camera dialog named for
+  // the photo, with the library in its title bar beside Close.
+  const dialog = primary.getByRole("dialog", { name: "Display photo" });
+  await expect(dialog).toBeVisible();
   await expect(
-    dialog.getByRole("button", { name: "Choose a photo" }),
+    dialog.getByRole("button", { name: "Choose from your photos" }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Close the camera" }),
   ).toBeVisible();
 
   // Wait for the stream so `getScreenshot` has a frame (as 04b does).
@@ -105,7 +115,7 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
       ),
     { timeout: 60_000 },
   );
-  await dialog.getByRole("button", { name: "Take photo" }).click();
+  await dialog.getByRole("button", { name: "Take the photo" }).click();
   const body = await (await saved).json();
   expect(body.data?.updateCellarItem?.__typename, JSON.stringify(body)).toBe(
     "CellarItem",

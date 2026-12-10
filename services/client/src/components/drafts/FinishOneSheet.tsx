@@ -1,42 +1,37 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { Link } from "@/components/app/Link";
+import { useState } from "react";
+import { BottomSheet } from "@/components/app/BottomSheet";
+import { FilterChip } from "@/components/app/FilterChip";
 import {
-  FormField,
-  NumberField,
-  parseDecimal,
-} from "@/components/app/parts/Field";
+  AI,
+  Cellar,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Keyboard,
+} from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { TypeGlyph } from "@/components/app/TypeChip";
-import { BrandPicker } from "@/components/brand/BrandPicker";
+import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
-  humanizeReferenceValue,
-  ITEM_FORM_RULES,
-} from "@/components/item-api/itemFormRules";
-import { useReferenceOptions } from "@/components/item-api/useReferenceOptions";
+  type ApiItemType,
+  itemTypeLabel,
+} from "@/components/cellar-api/itemTypes";
+import { typeWords } from "@/components/drink-log/type-words";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
-import { type DraftRow, type Edits, kindSpec, type Need } from "./needs";
+import { type DraftRow, type Edits, type Need, newTitle } from "./needs";
 
-const SELECT =
-  "t-body h-11 w-full appearance-none rounded-md border border-edge-2 bg-card px-3 text-ink outline-none focus-visible:border-act-ink";
-
-/** The coffee roast levels (`CoffeeRoastLevel`, a Postgres enum). */
-const ROASTS = [
-  "LIGHT",
-  "LIGHT_MEDIUM",
-  "MEDIUM",
-  "MEDIUM_DARK",
-  "DARK",
-  "EXTRA_DARK",
-] as const;
-
-/** Where the full form resumes this draft (K1's add flow, `?draft=`). */
+/**
+ * Where the capture sheet resumes this draft (`/add?draft=`): `Edit details`
+ * (the full form, which holds `Back label`, A-28), and the rows the draft
+ * sheet cannot answer yet (`Which one?`, until capresult's `WhichOneSheet`).
+ */
 export const resumeHref = (row: DraftRow): string => {
   const query = new URLSearchParams({
     draft: row.draft.id,
@@ -45,273 +40,247 @@ export const resumeHref = (row: DraftRow): string => {
   return `/add?${query.toString()}`;
 };
 
+/** A cellar the draft can go into: the `Adding to` choice. */
+export type DraftCellar = { readonly id: string; readonly name: string };
+
 /**
- * Capture-Place 27 and 28, the finish-one sheet: the bottle (photo, name,
- * what is known) with "n left", one field per thing it still needs, and
- * "Not now" beside Save. Save keeps the draft's own cellar; the list decides
- * what happens next (the next bottle, Undo).
+ * What `Add a bottle` says when something still blocks landing: the sheet
+ * has no form (RA-2), so it names where to answer it.
+ */
+export const blockedWords = (needs: readonly Need[]): string =>
+  needs.includes("name")
+    ? "Give it a name in Edit details."
+    : needs.includes("style")
+      ? "Pick a style in Edit details."
+      : "Add the vintage, or No vintage, in Edit details.";
+
+const INTO =
+  "t-cap -mx-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-md px-1 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised";
+const PICK_ROW =
+  "flex min-h-14 w-full items-center gap-4 rounded-lg px-2 text-left outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100";
+
+/**
+ * Capture-Place `resume` (F-177, RA-2): the draft sheet, reopened from To
+ * finish. The read and one tap: photo, name (`New wine` while it is in
+ * question), `Adding to <cellar> ▾`, `Read from the label`, the Kind chips,
+ * `Edit details ›` (the full form, with Back label, A-28), then `Finish
+ * later` and `Add a bottle`. No form. `Delete draft` stays (FR-12, A150).
+ * Closing the sheet any other way (drag, scrim, Escape) is `Finish later`.
  */
 export function FinishOneSheet({
   row,
-  left,
+  cellars = [],
   saving,
   error,
-  onSave,
+  onAdd,
+  onLater,
   onDelete,
-  onOpenChange,
+  onKind,
+  onCellar,
 }: {
   row: (DraftRow & { imageUrl?: string | null }) | null;
-  /** How many bottles the current filter still shows, this one included. */
-  left: number;
+  /** The cellars it can go into; the draft's own is named in the head. */
+  cellars?: readonly DraftCellar[];
   saving: boolean;
   error: string | null;
-  onSave: (row: DraftRow, edits: Edits) => void;
+  /** Land it: the list files it, with Undo. */
+  onAdd: (row: DraftRow, edits: Edits) => void;
+  /** Keep it in To finish. */
+  onLater: (row: DraftRow) => void;
   /** Delete this draft (F-65); the list offers Undo. */
   onDelete: (row: DraftRow) => void;
-  onOpenChange: (open: boolean) => void;
+  /** A Kind chip: the draft becomes that kind. */
+  onKind: (row: DraftRow, kind: ApiItemType) => void;
+  /** `Adding to`: the draft moves to that cellar. */
+  onCellar: (row: DraftRow, cellarId: string) => void;
 }) {
-  const [edits, setEdits] = useState<Edits>({});
-  const [strengthText, setStrengthText] = useState("");
-  const [yearText, setYearText] = useState("");
-  const draftId = row?.draft.id ?? null;
-  // A fresh form for each bottle.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset per draft
-  useEffect(() => {
-    setEdits({});
-    setStrengthText("");
-    setYearText("");
-  }, [draftId]);
-
+  // W1-11 (F-9): the last draft shown stays drawn while the sheet slides
+  // away, so closing never swaps its content for a stand-in title.
+  const [shown, setShown] = useState(row);
+  if (row !== null && row !== shown) setShown(row);
+  const [choosing, setChoosing] = useState(false);
   const open = row !== null;
-  const ids = useId();
-  const { optionsFor, countries } = useReferenceOptions();
+  if (shown === null) return null;
 
-  if (row === null) {
-    return (
-      <ResponsiveDialog
-        open={false}
-        onOpenChange={onOpenChange}
-        title="To finish"
-      />
-    );
-  }
-
-  const type = row.draft.itemType;
-  const spec = kindSpec(type);
-  const styleField = ITEM_FORM_RULES[type].attributes.find(
-    (field) => field.key === spec.style.key,
-  );
-  const styleOptions =
-    type === "COFFEE"
-      ? ROASTS.map((value) => ({ value, comment: null }))
-      : styleField === undefined
-        ? []
-        : optionsFor(styleField);
-
-  const idOf = (need: Need) => `${ids}-${need}`;
-  const set = (patch: Edits) =>
-    setEdits((current) => ({ ...current, ...patch }));
-
-  const field = (need: Need) => {
-    switch (need) {
-      case "name":
-        return (
-          <FormField key={need} label="Name" htmlFor={idOf(need)}>
-            <Input
-              id={idOf(need)}
-              value={edits.name ?? ""}
-              onChange={(event) => set({ name: event.target.value })}
-              autoComplete="off"
-              maxLength={200}
-            />
-          </FormField>
-        );
-      case "maker":
-        // Capture-Place ruling 6: the brand picker (F-72), labelled with the
-        // kind's maker word the row's need line uses (F-23, L19): "Winery"
-        // for a wine, never "Brand".
-        return (
-          <BrandPicker
-            key={need}
-            label={spec.maker}
-            value={edits.maker ?? ""}
-            onChange={(maker) => set({ maker })}
-            disabled={saving}
-          />
-        );
-      case "style":
-        return (
-          <FormField key={need} label={spec.style.label} htmlFor={idOf(need)}>
-            <select
-              id={idOf(need)}
-              className={cn(SELECT, edits.style ? "" : "text-ink-3")}
-              value={edits.style ?? ""}
-              onChange={(event) => {
-                feedback("tick");
-                set({ style: event.target.value });
-              }}
-            >
-              <option value="">Choose</option>
-              {styleOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {spec.style.words(option.value)}
-                </option>
-              ))}
-            </select>
-          </FormField>
-        );
-      case "strength":
-        return (
-          <FormField key={need} label="Strength" htmlFor={idOf(need)}>
-            <NumberField
-              id={idOf(need)}
-              unit="%"
-              value={strengthText}
-              onChange={(event) => {
-                setStrengthText(event.target.value);
-                set({ strength: parseDecimal(event.target.value) });
-              }}
-            />
-          </FormField>
-        );
-      case "origin":
-        return (
-          <FormField key={need} label="Origin" htmlFor={idOf(need)}>
-            <select
-              id={idOf(need)}
-              className={cn(SELECT, edits.origin ? "" : "text-ink-3")}
-              value={edits.origin ?? ""}
-              onChange={(event) => {
-                feedback("tick");
-                set({ origin: event.target.value });
-              }}
-            >
-              <option value="">Choose</option>
-              {countries.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {humanizeReferenceValue(option.value)}
-                </option>
-              ))}
-            </select>
-          </FormField>
-        );
-      case "vintage": {
-        const nv = edits.vintage === "NV";
-        return (
-          <FormField key={need} label="Vintage" htmlFor={idOf(need)}>
-            <div className="flex gap-2">
-              <Input
-                id={idOf(need)}
-                inputMode="numeric"
-                placeholder="Year"
-                value={nv ? "" : yearText}
-                disabled={nv}
-                onChange={(event) => {
-                  setYearText(event.target.value);
-                  const year = Number.parseInt(event.target.value, 10);
-                  set({
-                    vintage:
-                      Number.isFinite(year) && year > 1800 && year < 2200
-                        ? year
-                        : null,
-                  });
-                }}
-                className="tabular flex-1"
-              />
-              <button
-                type="button"
-                aria-pressed={nv}
-                onClick={() => {
-                  feedback("toggle");
-                  set({ vintage: nv ? null : "NV" });
-                }}
-                className={cn(
-                  "t-head h-11 shrink-0 rounded-md border px-3.5 transition-transform active:scale-97 motion-reduce:active:scale-100",
-                  nv
-                    ? "border-edge-2 bg-sel text-ink"
-                    : "border-edge bg-transparent text-ink",
-                )}
-              >
-                No vintage
-              </button>
-            </div>
-          </FormField>
-        );
-      }
-    }
-  };
+  const type = shown.draft.itemType;
+  const name = shown.fields.name?.trim() ?? "";
+  const named = name !== "";
+  const read = shown.draft.imageId !== null;
+  // FI1-7: "New <kind>" while the name is in question, then the name.
+  const title = shown.nameInQuestion ? newTitle(type) : shown.title;
+  const into = cellars.find((cellar) => cellar.id === shown.draft.cellarId);
+  /** A name read but not confirmed is accepted by Add, as read. */
+  const addEdits = (): Edits => (shown.nameInQuestion && named ? { name } : {});
 
   return (
-    <ResponsiveDialog
-      open={open}
-      onOpenChange={saving ? () => {} : onOpenChange}
-      title={row.title}
-      hideTitle
-      footer={
-        <div className="flex w-full items-center gap-3">
-          <Button
-            variant="quiet-muted"
-            onClick={() => onOpenChange(false)}
-            disabled={saving}
-          >
-            Not now
-          </Button>
-          <Button
-            className="flex-1"
-            onClick={() => onSave(row, edits)}
-            disabled={saving}
-          >
-            {saving ? <Spinner aria-hidden className="size-4" /> : null}
-            Save
-          </Button>
-        </div>
-      }
-    >
-      <div data-slot="finish-one" className="flex flex-col gap-5 pb-2">
-        <div className="flex items-start gap-3">
-          <DraftThumb
-            imageUrl={row.imageUrl}
-            glyph={<TypeGlyph type={type} className="size-8 text-glyph" />}
-            className="size-[72px] rounded-md"
-          />
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            {/* F-7 (W-7): the light sheet title, as BottomSheet draws one (L34). */}
-            <p className="t-large m-0 line-clamp-2 wrap-break-word text-ink">
-              {row.title}
-            </p>
-            {row.detail !== "" && (
-              <p className="t-cap m-0 truncate text-ink-2">{row.detail}</p>
-            )}
+    <>
+      <ResponsiveDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && open && !saving && !choosing) onLater(shown);
+        }}
+        title={title}
+        hideTitle
+        footer={
+          <div className="flex w-full items-center gap-3">
+            {/* W1-7 (F-7): the kind sheet's Finish later, outlined (FR-1). */}
+            <Button
+              variant="outline"
+              onClick={() => onLater(shown)}
+              disabled={saving}
+            >
+              Finish later
+            </Button>
+            <Button
+              className={cn(
+                "flex-1",
+                !named &&
+                  "bg-raised text-ink-3 hover:bg-raised active:scale-100 aria-disabled:opacity-100",
+              )}
+              aria-disabled={!named || undefined}
+              aria-busy={saving || undefined}
+              onClick={() => {
+                if (saving) return;
+                onAdd(shown, addEdits());
+              }}
+            >
+              {saving ? <Spinner aria-hidden className="size-4" /> : null}
+              {saving ? "Adding" : `Add a ${typeWords(type).container}`}
+            </Button>
           </div>
-          <span className="t-cap tabular shrink-0 text-ink-2">{left} left</span>
+        }
+      >
+        <div data-slot="finish-one" className="flex flex-col gap-4 pb-2">
+          <div className="flex items-start gap-3">
+            <DraftThumb
+              imageUrl={shown.imageUrl}
+              glyph={
+                read ? (
+                  <TypeGlyph type={type} className="size-8 text-glyph" />
+                ) : (
+                  <Keyboard aria-hidden className="size-7 text-glyph" />
+                )
+              }
+              className="size-[72px] rounded-sm"
+            />
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+              <p className="t-title m-0 line-clamp-2 wrap-break-word font-light text-ink">
+                {title}
+              </p>
+              {into !== undefined && (
+                <button
+                  type="button"
+                  data-slot="draft-into"
+                  aria-haspopup="dialog"
+                  aria-label={`Adding to ${into.name}, change`}
+                  disabled={saving}
+                  onClick={() => {
+                    feedback("press");
+                    setChoosing(true);
+                  }}
+                  className={INTO}
+                >
+                  <span className="min-w-0 truncate">
+                    Adding to {into.name}
+                  </span>
+                  <ChevronDown aria-hidden className="size-4 shrink-0" />
+                </button>
+              )}
+            </div>
+          </div>
+          {read && (
+            <p className="t-cap m-0 flex items-center gap-1 text-ink-2">
+              <AI aria-hidden className="size-4" />
+              Read from the label
+            </p>
+          )}
+          <div className="flex flex-col gap-2">
+            <span className="t-micro text-ink-2">Kind</span>
+            {/* biome-ignore lint/a11y/useSemanticElements: the board's chip rail is a role="group" */}
+            <div
+              role="group"
+              aria-label="Kind"
+              data-slot="draft-kinds"
+              className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+            >
+              {KIND_SHEET_ORDER.map((kind) => (
+                <FilterChip
+                  key={kind}
+                  selected={kind === type}
+                  disabled={saving}
+                  onClick={() => {
+                    if (kind === type) return;
+                    onKind(shown, kind);
+                  }}
+                  className="shrink-0"
+                >
+                  {itemTypeLabel(kind)}
+                </FilterChip>
+              ))}
+            </div>
+          </div>
+          {error !== null && (
+            <p role="alert" className="t-cap m-0 text-danger">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {/* O-4: ink text with a chevron, outlined (FR-1). */}
+            <Button variant="outline" asChild>
+              <Link
+                href={resumeHref(shown)}
+                underline="none"
+                onClick={() => feedback("press")}
+              >
+                Edit details
+                <ChevronRight aria-hidden />
+              </Link>
+            </Button>
+            {/* ADD-77: danger is text and outline. Button fires its own cue. */}
+            <Button
+              variant="outline"
+              onClick={() => onDelete(shown)}
+              disabled={saving}
+              className="ml-auto border-danger text-danger"
+            >
+              Delete draft
+            </Button>
+          </div>
         </div>
-        {row.needs.map(field)}
-        {error !== null && (
-          <p role="alert" className="t-cap m-0 text-danger">
-            {error}
-          </p>
-        )}
-        <div className="flex items-center justify-between gap-3">
-          <Link
-            href={resumeHref(row)}
-            underline="none"
-            className="t-cap py-3 text-act-ink"
-            onClick={() => feedback("press")}
-          >
-            All fields
-          </Link>
-          {/* Button fires its own press cue. */}
-          {/* F-24 (W-7): the default size, a 44 px target. */}
-          <Button
-            variant="quiet"
-            onClick={() => onDelete(row)}
-            disabled={saving}
-            className="text-danger"
-          >
-            Delete draft
-          </Button>
+      </ResponsiveDialog>
+      <BottomSheet
+        open={open && choosing}
+        onOpenChange={setChoosing}
+        title="Add to"
+      >
+        <div role="listbox" aria-label="Add to" className="flex flex-col pb-2">
+          {cellars.map((cellar) => {
+            const on = cellar.id === shown.draft.cellarId;
+            return (
+              <button
+                key={cellar.id}
+                type="button"
+                role="option"
+                aria-selected={on}
+                className={PICK_ROW}
+                onClick={() => {
+                  feedback("detent");
+                  setChoosing(false);
+                  if (!on) onCellar(shown, cellar.id);
+                }}
+              >
+                <Cellar aria-hidden className="size-5 shrink-0 text-glyph" />
+                <span className="t-body min-w-0 flex-1 truncate text-ink">
+                  {cellar.name}
+                </span>
+                {on && (
+                  <Check aria-hidden className="size-4 shrink-0 text-act-ink" />
+                )}
+              </button>
+            );
+          })}
         </div>
-      </div>
-    </ResponsiveDialog>
+      </BottomSheet>
+    </>
   );
 }

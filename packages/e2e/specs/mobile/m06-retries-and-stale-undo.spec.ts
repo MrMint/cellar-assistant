@@ -1,6 +1,6 @@
-import { eventually, unique } from "../../fixtures/data.ts";
+import { unique } from "../../fixtures/data.ts";
 import { expect, test } from "../../fixtures/mobile.ts";
-import { Gql } from "../../fixtures/test.ts";
+import { Gql, openEditOrder } from "../../fixtures/test.ts";
 
 /**
  * Wave B hardening at 390x844 — what a retry and a stale tab may no longer do.
@@ -10,10 +10,9 @@ import { Gql } from "../../fixtures/test.ts";
  *    recipe page agrees; the same for `setFavorite` on a wine. It used to be
  *    `toggleRecipeLove` / `toggleFavorite`, and the retry took the Love back.
  * 2. **A stale tab cannot undo someone else's newer edit.** A page whose
- *    Arrange bar reads "Undo: added …" is left open while another device
- *    removes an entry; tapping that stale Undo is refused (nothing undone,
- *    the toast says the list changed elsewhere), and once the page has the
- *    new history, Undo names the removal and puts the entry back.
+ *    move toast offers Undo is left open while another device removes an
+ *    entry; tapping that stale Undo is refused (nothing undone, the toast
+ *    says the list changed elsewhere).
  *
  * Everything is read back through the API, so a board that only changed in
  * React state cannot pass. The list and the recipe are created through the
@@ -213,12 +212,22 @@ test("a stale tab's Undo cannot take back an edit made on another device", async
   const before = await entries(tierListId);
   test.skip(before.length < 2, "the account has fewer than two wines to rank");
 
-  // This tab reads the history: its Undo names the last add.
+  // FR-8 / F-91 (fix-tlist #898): Undo covers only this Edit order
+  // session's moves and lives on the move toast, not the bar. So this tab
+  // makes a move of its own, and keeps the toast's Undo.
   await page.goto(`/tier-lists/${tierListId}`);
-  await page.getByRole("button", { name: "Edit order", exact: true }).tap();
-  const bar = page.getByRole("toolbar", { name: "Arrange" });
-  const staleUndo = bar.getByRole("button", { name: /^Undo: added / });
-  await expect(staleUndo, "Undo does not name the last add").toBeEnabled({
+  await openEditOrder(page);
+  const bar = page.getByRole("region", { name: "Rearranging" });
+  await page
+    .getByRole("button", { name: /, tap to pick up$/ })
+    .first()
+    .tap();
+  await bar.getByRole("button", { name: "Move down one" }).tap();
+  const staleUndo = page
+    .locator("[data-sonner-toast]")
+    .getByRole("button", { name: "Undo" })
+    .first();
+  await expect(staleUndo, "the move offers no Undo").toBeVisible({
     timeout: 20_000,
   });
 
@@ -240,18 +249,9 @@ test("a stale tab's Undo cannot take back an edit made on another device", async
     }),
     "the stale Undo was not refused",
   ).toBeVisible({ timeout: 15_000 });
-  // Nothing undone: the other device's removal stands, and the stale add
-  // was not taken back either.
+  // Nothing undone: the other device's removal stands. (Another device's
+  // edit is not this session's to undo, FR-8, so the bar offers no Undo of
+  // the removal either.)
   expect(await entries(tierListId)).toHaveLength(1);
-
-  // The page now has the list's real history: Undo names the removal.
-  const undo = bar.getByRole("button", { name: /^Undo: removed / });
-  await expect(undo, "the page did not catch up with the history").toBeEnabled({
-    timeout: 20_000,
-  });
-  await undo.tap();
-  await eventually(
-    async () => ((await entries(tierListId)).length === 2 ? true : null),
-    { timeoutMs: 20_000, what: "Undo of the removal to put the entry back" },
-  );
+  await expect(bar.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
 });

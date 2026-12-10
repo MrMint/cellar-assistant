@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  emptyCopy,
   filterFromParam,
   placeIdsFromEntries,
   TRY_NEXT_SHOWN,
@@ -67,30 +66,21 @@ describe("wantToTryMessage", () => {
   });
 });
 
-describe("the ?kind= filter", () => {
-  test("only the three kinds are read; anything else is everything", () => {
-    assert.equal(filterFromParam("places"), "places");
-    assert.equal(filterFromParam(["recipes", "items"]), "recipes");
-    assert.equal(filterFromParam("bottles"), "all");
-    assert.equal(filterFromParam(undefined), "all");
+describe("the ?kind= link and the strip (pin-want)", () => {
+  test("an old ?kind= link opens on Place or Recipe; anything else is All", () => {
+    assert.equal(filterFromParam("places"), "PLACE");
+    assert.equal(filterFromParam(["recipes", "items"]), "RECIPE");
+    assert.equal(filterFromParam("items"), null);
+    assert.equal(filterFromParam("bottles"), null);
+    assert.equal(filterFromParam(undefined), null);
   });
-  test("reaches the server as kinds, with the cursor", () => {
-    assert.deepEqual(wantToTryVariables("all", null), {
+  test("the page reads every kind, a page at a time, with the cursor", () => {
+    assert.deepEqual(wantToTryVariables(null), {
       first: WANT_TO_TRY_PAGE_SIZE,
       after: null,
       kinds: null,
     });
-    assert.deepEqual(wantToTryVariables("items", "c2").kinds, ["ITEM"]);
-    assert.deepEqual(wantToTryVariables("places", null).kinds, ["PLACE"]);
-    assert.deepEqual(wantToTryVariables("recipes", null).kinds, ["RECIPE"]);
-  });
-  test("every filter has its own empty line", () => {
-    const titles = new Set(
-      (["all", "items", "places", "recipes"] as const).map(
-        (filter) => emptyCopy(filter).title,
-      ),
-    );
-    assert.equal(titles.size, 4);
+    assert.equal(wantToTryVariables("c2").after, "c2");
   });
 });
 
@@ -141,6 +131,7 @@ const recipeEntry = {
     type: "cocktail" as const,
     imageUrl: null,
     isWantToTry: true,
+    prepTimeMinutes: 4,
   },
   place: null,
 };
@@ -163,7 +154,7 @@ const placeEntry = {
 };
 
 describe("wantToTryRowFromEntry", () => {
-  test("an item: vintage first, type and country, its own page, its photo", () => {
+  test("an item: vintage first, type and (with no maker) country, its own page, its photo", () => {
     const row = wantToTryRowFromEntry(wineEntry as never);
     assert.ok(row);
     assert.equal(row.title.startsWith("2016 "), true);
@@ -177,11 +168,25 @@ describe("wantToTryRowFromEntry", () => {
       itemId: WINE,
     });
   });
+  test("an item with a maker: Kind · Maker (pin-want)", () => {
+    const row = wantToTryRowFromEntry({
+      ...wineEntry,
+      item: {
+        ...wineEntry.item,
+        brands: {
+          edges: [{ node: { isPrimary: true, brand: { name: "Vietti" } } }],
+        },
+      },
+    } as never);
+    assert.ok(row);
+    assert.equal(row.description, "Wine · Vietti");
+  });
   test("a recipe links to its page", () => {
     const row = wantToTryRowFromEntry(recipeEntry as never);
     assert.ok(row);
     assert.equal(row.title, "Paper Plane");
-    assert.equal(row.description, "Cocktail recipe");
+    // pin-want: "Recipe · 4 min", a cocktail too.
+    assert.equal(row.description, "Recipe · 4 min");
     assert.equal(row.href, `/recipes/${RECIPE}`);
     assert.equal(row.itemType, null);
   });

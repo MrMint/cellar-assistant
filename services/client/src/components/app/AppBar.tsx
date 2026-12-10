@@ -27,7 +27,7 @@ import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "./BottomSheet";
 import { IconButton, type IconButtonProps } from "./IconButton";
-import { type AppIcon, Back, More } from "./icons";
+import { type AppIcon, ChevronLeft, More } from "./icons";
 import { Link } from "./Link";
 import { canGoBack } from "./nav-history";
 import { GlassDisc } from "./overlays/GlassDisc";
@@ -59,16 +59,32 @@ export type AppBarProps = {
    */
   parent?: string;
   /**
+   * Back's accessible name, naming where it goes ("Back to Lists", H5-32):
+   * the boards name the parent. Defaults to "Back".
+   */
+  backLabel?: string;
+  /**
    * A tab root (`/`, `/cellars`, `/tier-lists`, `/map`): never draws Back,
    * even with in-app history behind it (iOS convention — the tab bar is the
    * way out). Its title is the light large title (`t-large`, ADD-73, L34),
    * and the Me avatar closes the bar (RA-18 (1)).
    */
   root?: boolean;
+  /**
+   * A pushed page drawn with its title large (Shell-Home "Feed", F-137):
+   * Back (and any actions) on their own row, the title under it in the
+   * large light style. A string title only; ignored over a photo.
+   */
+  largeTitle?: boolean;
   /** Up to two trailing icon actions; anything more goes in `overflow`. */
   actions?: readonly [AppBarAction?, AppBarAction?];
   /** The `⋯` menu: an action sheet on phones, a dropdown from `md` up. */
   overflow?: readonly AppBarOverflowItem[];
+  /**
+   * The `⋯` trigger's accessible name, naming whose menu it is ("More for
+   * this place", H5-86). Defaults to "More actions".
+   */
+  overflowLabel?: string;
   /** Desktop only (N26): hidden below `md`, where Back does the job. */
   breadcrumbs?: readonly { label: string; href?: string }[];
   /**
@@ -130,15 +146,19 @@ const CLOSE_FALLBACK_MS = 600;
 export function AppBar({
   title,
   parent,
+  backLabel = "Back",
   root = false,
+  largeTitle = false,
   actions = [],
   overflow = [],
+  overflowLabel = "More actions",
   breadcrumbs,
   tone = "page",
   sticky = false,
   className,
 }: AppBarProps) {
   const photo = tone === "photo";
+  const below = largeTitle && !photo && typeof title === "string";
   const headerRef = useRef<HTMLElement | null>(null);
   const stuck = useStuck(headerRef, sticky && !photo);
   const router = useRouter();
@@ -230,12 +250,13 @@ export function AppBar({
         {showBack && (
           <BarButton
             photo={photo}
-            aria-label="Back"
+            aria-label={backLabel}
             onClick={goBack}
             onPointerDown={warmBack}
             className={photo ? undefined : "-ml-3"}
           >
-            <Back />
+            {/* The boards' Back is a chevron, not an arrow (H5-32). */}
+            <ChevronLeft />
           </BarButton>
         )}
         {reserveBack && (
@@ -249,11 +270,12 @@ export function AppBar({
             stays in flow so the ⋯ sits at the right (F-47). */}
         <div className="min-w-0 flex-1">
           <div className={cn(photo && "sr-only")}>
-            {typeof title === "string" ? (
+            {below ? null : typeof title === "string" ? (
               <h1
                 className={cn(
                   "truncate text-ink",
-                  root && !photo ? "t-large" : "t-title",
+                  // The boards' screen title is 28/32 at 300 (H5-8).
+                  root && !photo ? "t-large" : "t-screen",
                 )}
               >
                 {title}
@@ -287,7 +309,7 @@ export function AppBar({
             // own modal teardown (the same stuck pointer-events as above).
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <BarButton photo={photo} aria-label="More actions">
+                <BarButton photo={photo} aria-label={overflowLabel}>
                   <More />
                 </BarButton>
               </DropdownMenuTrigger>
@@ -317,7 +339,7 @@ export function AppBar({
             <>
               <BarButton
                 photo={photo}
-                aria-label="More actions"
+                aria-label={overflowLabel}
                 aria-haspopup="dialog"
                 onClick={() => setSheetOpen(true)}
               >
@@ -356,6 +378,11 @@ export function AppBar({
           ))}
         {root && <MeAvatar className="-mr-1.5" />}
       </div>
+      {below && (
+        <h1 data-slot="app-bar-large-title" className="t-large m-0 text-ink">
+          {title}
+        </h1>
+      )}
     </header>
   );
 }

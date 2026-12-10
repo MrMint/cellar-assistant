@@ -1,8 +1,8 @@
 /**
  * The round breadth stamp from the Social-Recap board: the tier, then its
- * noun, inside a double gold ring (gold is the owner's own verdict, and a
- * stamp is only ever the owner's), tilted -8 degrees. On a stamp card (large)
- * and on Me (small).
+ * noun, inside a double ring, tilted -8 degrees. On a stamp card (large) and
+ * on Me's Stamps page (small). The ring is ink, not gold: gold is kept for
+ * the owner's verdict alone (KIT colour rule; HOM-35, WALK-30).
  */
 import type { BreadthStampKind } from "@cellar-assistant/contracts/recap";
 import { stampDescription } from "@/lib/stamps/stamps";
@@ -22,13 +22,13 @@ export function RecapStamp({
     <span
       data-slot="recap-stamp"
       className={cn(
-        "relative flex -rotate-[8deg] flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-gold text-ink-1",
+        "relative flex -rotate-[8deg] flex-col items-center justify-center gap-0.5 rounded-full border-[3px] border-ink-3 text-ink-1",
         small ? "size-[60px] shrink-0" : "size-[148px]",
       )}
     >
       <span
         aria-hidden
-        className="absolute inset-[6px] rounded-full border border-gold/50"
+        className="absolute inset-[6px] rounded-full border border-edge"
       />
       <span
         className={cn("tabular leading-none", small ? "t-head" : "t-title")}
@@ -46,7 +46,8 @@ export function RecapStamp({
         {ring}
       </span>
     );
-  // On Me the noun sits under the ring (the board), so four fit in a row.
+  // Small, the noun sits under the ring, so four fit in a row; it wraps to
+  // two lines in its own column rather than running into the next (W-19).
   return (
     <span
       role="img"
@@ -54,7 +55,7 @@ export function RecapStamp({
       className="flex flex-1 flex-col items-center gap-2"
     >
       {ring}
-      <span className="t-cap max-w-full truncate text-center text-ink-2">
+      <span className="t-cap line-clamp-2 w-full break-words text-center text-ink-2">
         {face.noun}
       </span>
     </span>

@@ -51,6 +51,22 @@ describe("startLoopDelayReport", () => {
     );
   });
 
+  it("never reports a percentile above the max (bucket edges round up)", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    stop = startLoopDelayReport(60);
+    for (let i = 0; i < 4; i += 1) {
+      await sleep(5);
+      block(23 + i * 7);
+    }
+    await sleep(120);
+    const all = reports(log);
+    expect(all.length).toBeGreaterThan(0);
+    for (const r of all) {
+      expect(r["host.loop_p50_ms"]).toBeLessThanOrEqual(r["host.loop_p99_ms"]);
+      expect(r["host.loop_p99_ms"]).toBeLessThanOrEqual(r["host.loop_max_ms"]);
+    }
+  });
+
   it("stops reporting once stopped", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     startLoopDelayReport(30)();

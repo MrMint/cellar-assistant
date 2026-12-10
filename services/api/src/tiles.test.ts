@@ -151,6 +151,35 @@ describe("the places tile route", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("forwards fromListId, the list the pins rank on (H5-24)", async () => {
+    const { deps, calls } = withTile({ bytes: "", empty: true });
+    await servePlacesTile(
+      request("3/1/2.mvt?fromListId=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+      deps,
+    );
+    expect(calls[0]?.args[1]).toMatchObject({
+      fromListId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    });
+    await servePlacesTile(request("3/1/2.mvt?fromListId="), deps);
+    expect(calls[1]?.args[1]).not.toHaveProperty("fromListId");
+  });
+
+  it("refuses a fromListId that is not a uuid before the actor (H5-24)", async () => {
+    const { deps, calls } = withTile({ bytes: "", empty: true });
+    for (const value of [
+      "abc",
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa,x",
+      "'; drop",
+    ]) {
+      const response = await servePlacesTile(
+        request(`3/1/2.mvt?fromListId=${encodeURIComponent(value)}`),
+        deps,
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
   it("refuses anything but GET and HEAD", async () => {
     const { deps } = withTile({ bytes: "", empty: true });
     const response = await servePlacesTile(

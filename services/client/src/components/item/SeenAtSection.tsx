@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useQuery } from "urql";
-import { Place, Scan } from "@/components/app/icons";
+import { ICON_STROKE, Place, Scan } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { onDrinkLogChanged } from "@/components/drink-log/log-events";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { cn } from "@/lib/utils";
 import type { ItemView } from "./adapter";
-import { ItemSection } from "./ItemSection";
 import {
   ItemSeenAtQuery,
   SCAN_A_MENU_HREF,
@@ -70,48 +70,67 @@ function SeenAtList({ item, now }: { item: ItemView; now: number }) {
   const rows = seenAtRows(data);
 
   return (
-    <div data-slot="seen-at" className="flex min-w-0 flex-col gap-3">
+    <section
+      data-slot="seen-at"
+      aria-labelledby="seen-at-title"
+      className="flex min-w-0 flex-col gap-2"
+    >
+      <h2 id="seen-at-title" className={SECTION_TITLE}>
+        Seen at
+      </h2>
       {view === "list" ? (
-        <ItemSection title="Seen at">
-          <ul className="-my-1 flex flex-col">
-            {rows.map((row) => (
-              <SeenAtItem key={row.place.id} row={row} now={now} />
-            ))}
-          </ul>
-          <p className="t-cap text-ink-3">
-            From menus scanned on shared places, your own logs, and friends'
-            logs they share with you.{near === null ? "" : " Nearest first."}
-          </p>
-        </ItemSection>
+        <>
+          <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-edge bg-card p-4">
+            <ul className="-my-1 flex flex-col">
+              {rows.map((row) => (
+                <SeenAtItem key={row.place.id} row={row} now={now} />
+              ))}
+            </ul>
+            <p className="t-cap text-ink-3">
+              From menus scanned on shared places, your own logs, and friends'
+              logs they share with you.{near === null ? "" : " Nearest first."}
+            </p>
+          </div>
+          <ScanPrompt question="Seen it somewhere else?" />
+        </>
       ) : (
         // W-15: seen nowhere yet, the section is the prompt — the way into
-        // scan-anywhere — and "else" would point at a list that isn't there.
-        <ItemSection title="Seen at">
-          <ScanPrompt question="Saw it somewhere?" />
-        </ItemSection>
+        // scan-anywhere (Cellars-Bottles page-more: "Seen it on a menu?").
+        <ScanPrompt question="Seen it on a menu?" />
       )}
-      {view === "list" && <ScanPrompt question="Saw it somewhere else?" />}
-    </div>
+    </section>
   );
 }
 
+/** The board's section title over a panel (`.psec .rhead`): 20 px light. */
+const SECTION_TITLE = "t-quote font-light text-ink";
+
+/**
+ * A11Y-5 / ITM-93: the scan prompt is one panel row — the menu glyph, the
+ * question, and "Scan a menu" as an outlined button (the kit's secondary),
+ * not brand-coloured text, which read at 1.63:1 on the dark card.
+ */
 function ScanPrompt({ question }: { question: string }) {
   return (
-    <section
-      aria-label={question}
-      className="flex flex-col gap-1 rounded-lg bg-surface-1 p-4"
+    <div
+      data-slot="scan-prompt"
+      className="flex min-h-[72px] items-center gap-3 rounded-lg border border-edge bg-card p-4"
     >
-      <span className="t-cap text-ink-1">{question}</span>
-      <span className="t-cap text-ink-3">
-        Scan the menu and it shows up here for you and your friends.
+      <span
+        aria-hidden
+        className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised text-ink-2"
+      >
+        <Scan strokeWidth={ICON_STROKE} className="size-5" />
       </span>
+      <p className="t-body min-w-0 flex-1 text-ink">{question}</p>
       <Link
         href={SCAN_A_MENU_HREF}
-        className="t-cap mt-1 inline-flex min-h-11 items-center self-start font-medium text-brand"
+        underline="none"
+        className={cn(buttonVariants({ variant: "outline" }), "px-3.5")}
       >
         Scan a menu
       </Link>
-    </section>
+    </div>
   );
 }
 

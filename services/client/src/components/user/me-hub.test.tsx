@@ -1,6 +1,7 @@
 /**
- * The `/me` hub (D1, Shell-Me): the header into Edit profile and the gear
- * into Settings, the numbers, then Lists and People, then one Settings row.
+ * The `/me` hub (Shell-Home Me, RA-18): the header, one stat strip, Friends,
+ * Your taste, Account, then Sign out at the foot (HOM-33, HOM-38). Lists
+ * are the Lists tab's (J-31); the stamps grid is its own page (HOM-35).
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -19,7 +20,8 @@ mock.module("next/image", () => ({
   ),
 }));
 
-const { MeHub, ME_SECTIONS, SETTINGS_LABEL } = await import("./MeHub");
+const { MeHub, MeHubShell, SETTINGS_LABEL } = await import("./MeHub");
+const { MeTasteRows } = await import("./MeTaste");
 const { EMPTY_ME_EXTRAS } = await import("./me-hub-data");
 const { textOf } = await import("@/test-support/markup");
 
@@ -48,249 +50,290 @@ const noData = {
   pendingFriendRequests: 0,
 };
 
-describe("MeHub", () => {
-  test("the viewer's name is the page heading and opens Edit profile; the email under it", () => {
-    assert.match(
-      html,
-      /<h1\b[^>]*><a\b[^>]*href="\/users\/edit"[^>]*>Pat<\/a><\/h1>/,
-    );
+const headsOf = (markup: string) =>
+  [...markup.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map(([, inner]) =>
+    textOf(inner ?? ""),
+  );
+
+describe("MeHub (Shell-Home Me)", () => {
+  test("the viewer's name is the page heading, plain; the email under it", () => {
+    assert.match(html, /<h1\b[^>]*>Pat<\/h1>/);
     assert.ok(html.includes("pat@example.test"));
   });
 
-  test("Shell-Me order: header, gear, Lists, People, Settings", () => {
+  test("the board's order: Friends, Your taste, Account, then Sign out", () => {
+    assert.deepEqual(headsOf(html), ["Friends", "Your taste", "Account"]);
     assert.deepEqual(links, [
-      "Pat -> /users/edit",
-      "Settings -> /me/settings",
-      "Favorites -> /favorites",
-      "Want to try -> /want-to-try",
-      "Lists -> /tier-lists",
-      "Top rated -> /rankings",
-      "Taste profile -> /taste-profile",
       "Friends -> /friends",
-      "Add a friend -> /friends#invite-friends",
-      "Settings -> /me/settings",
+      "Taste profile -> /taste-profile",
+      "Your recap -> /recap",
+      "Stamps -> /me/stamps",
+      `${SETTINGS_LABEL} -> /me/settings`,
+      "Edit profile -> /users/edit",
     ]);
+    assert.ok(html.lastIndexOf("Sign out") > html.indexOf("Edit profile"));
   });
 
-  test("Sign out and Edit profile rows live in Settings, not on the hub", () => {
-    assert.ok(!textOf(html).includes("Sign out"));
-    assert.ok(!links.some((link) => link.startsWith("Edit profile")));
-  });
-
-  test("D1: Recipes and Brands are not Me rows (Cellar › Bar, item pages, search)", () => {
-    assert.ok(!links.some((link) => link.endsWith("-> /recipes")));
-    assert.ok(!links.some((link) => link.endsWith("-> /brands")));
-  });
-
-  test("X10: Scans moved to Home's inbox — no Me row for the retired list", () => {
-    assert.ok(!links.some((link) => link.endsWith("-> /map/scans")));
-  });
-
-  test("your tier lists sit after Want to try, each with its count and band strip", () => {
-    const pinned = render(
-      <MeHub
-        user={user}
-        data={{
-          pinnedTierLists: [
-            { id: "t1", name: "Reds, ranked", itemCount: 9 },
-            { id: "t2", name: "Whisky wishlist", itemCount: 0 },
-          ],
-          tierListCount: 4,
-          pendingFriendRequests: 0,
-        }}
-        extras={{
-          ...EMPTY_ME_EXTRAS,
-          bands: {
-            t1: [
-              { band: 5, count: 6 },
-              { band: 3, count: 3 },
-            ],
-          },
-        }}
-      />,
+  test("HOM-38: Sign out is an outlined button at the foot, no confirm", () => {
+    assert.match(
+      html,
+      /<button\b[^>]*class="[^"]*border-edge-2[^"]*"[^>]*>Sign out/,
     );
-    const rows = linksOf(pinned);
-    assert.deepEqual(rows.slice(4, 8), [
-      "Reds, ranked -> /tier-lists/t1",
-      "Whisky wishlist -> /tier-lists/t2",
-      "All lists -> /tier-lists",
-      "Top rated -> /rankings",
-    ]);
-    const strips = [...pinned.matchAll(/data-slot="band-strip"/g)];
-    assert.equal(strips.length, 1, "an empty list draws no strip");
-    assert.match(pinned, /class="bg-band-5" style="flex-grow:6"/);
-    assert.match(pinned, /data-slot="row-count"[^>]*>9</);
-    assert.match(pinned, /data-slot="row-count"[^>]*>4</);
+    assert.doesNotMatch(html, /aria-haspopup="[^"]*"[^>]*>Sign out/);
   });
 
-  test("H-131: a list past 100 entries still draws its strip (bandCounts counts every entry)", () => {
-    const big = render(
-      <MeHub
-        user={user}
-        data={{
-          pinnedTierLists: [{ id: "t1", name: "Everything", itemCount: 140 }],
-          tierListCount: 1,
-          pendingFriendRequests: 0,
-        }}
-        extras={{
-          ...EMPTY_ME_EXTRAS,
-          bands: {
-            t1: [
-              { band: 5, count: 100 },
-              { band: 2, count: 40 },
-            ],
-          },
-        }}
-      />,
+  test("J-31: no list rows on Me (Favorites, Want to try, Top rated, pinned lists)", () => {
+    for (const href of [
+      "/favorites",
+      "/want-to-try",
+      "/rankings",
+      "/tier-lists",
+    ])
+      assert.ok(!links.some((link) => link.endsWith(`-> ${href}`)), href);
+    assert.ok(!html.includes("band-strip"));
+  });
+
+  test("no gear: Settings is one row under Account", () => {
+    assert.equal(
+      links.filter((link) => link.endsWith("-> /me/settings")).length,
+      1,
     );
-    assert.ok(big.includes('data-slot="band-strip"'));
   });
 
-  test("X18: number tiles name each noun and leave out zeros; Logs has no list to open", () => {
+  test("HOM-33: one stat strip in the board's nouns; zeros left out; every tile opens its list (W3-13)", () => {
     const counted = render(
       <MeHub
         user={user}
         data={{
           ...noData,
-          counts: { bottles: 53, logs: 1, places: 0, tierLists: 4 },
-          tierListCount: 4,
+          counts: { bottles: 225, logs: 300, places: 0, tierLists: 1 },
         }}
       />,
     );
-    const tiles = [
-      ...counted.matchAll(
-        /data-slot="stat-tile"[^>]*><span[^>]*>([^<]*)<\/span><span[^>]*>([^<]*)<\/span>/g,
-      ),
-    ].map(([, value, label]) => `${value} ${label}`);
-    assert.deepEqual(tiles, ["53 Bottles", "1 Log", "4 Lists"]);
+    assert.equal(counted.match(/data-slot="stat-strip"/g)?.length, 1);
+    assert.ok(!counted.includes('data-slot="stat-tile"'));
+    const cells = [
+      ...counted.matchAll(/data-slot="stat-cell"[^>]*>([\s\S]*?)<\/div>/g),
+    ].map(([, inner]) => textOf(inner ?? "").replace(/\s+/g, " "));
+    assert.deepEqual(cells, ["225 items", "300 check-ins", "1 list"]);
     const counts = linksOf(counted).filter((link) => /^\d/.test(link));
     assert.deepEqual(counts, [
-      "53 Bottles -> /cellars",
-      "4 Lists -> /tier-lists",
+      "225 items -> /cellars",
+      // Your own check-ins (H5-118): You · Had on /activity.
+      "300 check-ins -> /activity?who=you&amp;kind=had",
+      "1 list -> /tier-lists",
     ]);
-    assert.ok(counted.indexOf("me-counts") < counted.indexOf(">Lists<"));
   });
 
-  test("X18: no counts (unread, or all zero) is no tiles at all", () => {
+  test("W3-13: Account rows say what Settings and Edit profile hold, in Settings' words", () => {
+    assert.ok(html.includes("Theme, sound and haptics"));
+    assert.ok(html.includes("Name and picture"));
+    assert.ok(!html.includes("units"));
+    assert.ok(!html.includes("Name, photo, email"));
+  });
+
+  test("FI1-14: section titles, name and avatar in the board's style; its glyphs", () => {
+    // Section heads: the board's light 22/26 title, not the bold t-head.
+    const heads = [...html.matchAll(/<h2\b[^>]*class="([^"]*)"/g)].map(
+      ([, cls]) => cls ?? "",
+    );
+    assert.ok(heads.length >= 3);
+    for (const cls of heads) {
+      assert.ok(cls.includes("font-light"), cls);
+      assert.ok(!cls.includes("t-head"), cls);
+    }
+    // The name is regular weight (t-screen), not bold t-title.
+    assert.match(html, /<h1\b[^>]*class="t-screen[^"]*"[^>]*>Pat<\/h1>/);
+    // A filled disc (bg-sel), not the outlined raised one.
+    assert.match(html, /data-slot="user-avatar"[^>]*class="[^"]*bg-sel/);
+    // Settings is the sliders, Taste profile the pie (no gear, no compass).
+    assert.ok(html.includes("lucide-sliders-vertical"));
+    assert.ok(html.includes("lucide-chart-pie"));
+    assert.ok(!html.includes("lucide-settings"));
+    assert.ok(!html.includes("lucide-compass"));
+  });
+
+  test("no counts (unread, or all zero) is no strip", () => {
     assert.ok(!html.includes('data-slot="me-counts"'));
-    const zeros = render(
+  });
+
+  test("Friends: the count by the head, the board's line, and Invite a friend", () => {
+    const markup = render(
       <MeHub
         user={user}
-        data={{
-          ...noData,
-          counts: { bottles: 0, logs: 0, places: 0, tierLists: 0 },
-        }}
+        data={{ ...noData, pendingFriendRequests: 0 }}
+        extras={{ ...EMPTY_ME_EXTRAS, friends: 3, sent: 1 }}
       />,
     );
-    assert.ok(!zeros.includes('data-slot="me-counts"'));
-  });
-
-  test("Loved, Want to try and Friends show their counts; none at zero or unread", () => {
-    const counted = render(
-      <MeHub
-        user={user}
-        extras={{ ...EMPTY_ME_EXTRAS, loved: 12, wantToTry: 0, friends: 3 }}
-      />,
+    assert.match(markup, /data-slot="me-section-count"[^>]*>3</);
+    assert.ok(textOf(markup).includes("3 friends · 1 sent"));
+    assert.ok(!markup.includes("Add a friend"));
+    // RA-17: it opens the invite sheet, so a button with no chevron.
+    assert.match(
+      markup,
+      /<button[^>]*aria-haspopup="dialog"[^>]*>Invite a friend</,
     );
-    const shown = [
-      ...counted.matchAll(/data-slot="row-count"[^>]*>(\d+)</g),
-    ].map((m) => m[1]);
-    assert.deepEqual(shown, ["12", "3"]);
-    assert.ok(!html.includes('data-slot="row-count"'));
   });
 
-  test("Loved says it holds drinks and recipes", () => {
-    assert.ok(textOf(html).includes("Drinks and recipes"));
-  });
-
-  test("Friends carries a badge for pending requests, said in words to AT", () => {
-    const badged = render(
+  test("HOM-38: no teal count badge on Friends; requests are rows", () => {
+    const markup = render(
       <MeHub user={user} data={{ ...noData, pendingFriendRequests: 2 }} />,
     );
-    assert.match(badged, /data-slot="count-badge"[^>]*>2<\/span>/);
-    assert.match(textOf(badged), /Friends\s*,\s*2 friend requests/);
-    assert.ok(!html.includes('data-slot="count-badge"'));
+    assert.ok(!markup.includes('data-slot="count-badge"'));
   });
 
-  test("a request waiting on you is a row in People with an outlined Accept", () => {
-    const asked = render(
+  test("L50: a request waiting on you is a row above Friends, with an outlined Accept", () => {
+    const markup = render(
       <MeHub
         user={user}
+        data={{ ...noData, pendingFriendRequests: 5 }}
         extras={{
           ...EMPTY_ME_EXTRAS,
+          friends: 2,
           requests: [
-            { id: "r1", userId: "u9", displayName: "Rory", avatarUrl: null },
+            { id: "r1", userId: "u2", displayName: "Rory", avatarUrl: null },
           ],
         }}
       />,
     );
-    const people = asked.slice(asked.indexOf(">People<"));
-    assert.ok(people.indexOf("Rory") < people.indexOf(">Friends"));
-    assert.ok(people.includes("Wants to be friends"));
-    assert.match(
-      people,
-      /<button\b[^>]*data-variant="outline"[^>]*aria-label="Accept Rory"|<button\b[^>]*aria-label="Accept Rory"[^>]*data-variant="outline"/,
-    );
+    assert.ok(markup.indexOf("Rory") < markup.indexOf(">Friends</a>"));
+    assert.ok(markup.includes("Wants to be friends"));
+    assert.match(markup, /aria-label="Accept Rory"[^>]*>Accept</);
+    // Four more than the row shows wait on Friends.
+    assert.ok(textOf(markup).includes("2 friends · 4 more requests"));
     assert.ok(!html.includes("Wants to be friends"));
   });
 
-  test("section labels: Lists, then People; Settings is the last row", () => {
-    const labels = [...html.matchAll(/<h2\b[^>]*>([^<]*)<\/h2>/g)].map(
-      (m) => m[1],
-    );
-    assert.deepEqual(
-      labels,
-      ME_SECTIONS.map((s) => s.label),
-    );
-    assert.equal(SETTINGS_LABEL, "Settings");
-    assert.ok(links.at(-1)?.startsWith(`${SETTINGS_LABEL} ->`));
-  });
-
   test("the avatar beside the name is hidden from assistive tech (no second reading)", () => {
-    const withPhoto = render(
-      <MeHub user={{ ...user, avatarUrl: "https://example.test/a.jpg" }} />,
-    );
-    assert.match(
-      withPhoto,
-      /<span\b[^>]*aria-hidden="true"[^>]*data-slot="user-avatar"|<span\b[^>]*data-slot="user-avatar"[^>]*aria-hidden="true"/,
-    );
+    assert.match(html, /aria-hidden="true"><span>P<\/span>/);
   });
 
   test("no display name: the email stands in, once", () => {
     const bare = render(
-      <MeHub user={{ id: "u2", email: "sam@example.test" }} />,
+      <MeHub user={{ id: "u2", email: "sam@example.test", displayName: "" }} />,
     );
-    assert.match(bare, /<h1\b[^>]*><a\b[^>]*>sam@example\.test<\/a><\/h1>/);
+    assert.match(bare, /<h1\b[^>]*>sam@example\.test<\/h1>/);
     assert.equal(bare.split("sam@example.test").length - 1, 1);
+  });
+
+  test("the loading shell draws the same heads and rows", () => {
+    const shell = render(<MeHubShell />);
+    assert.deepEqual(headsOf(shell), ["Friends", "Your taste", "Account"]);
+    assert.ok(linksOf(shell).includes("Stamps -> /me/stamps"));
   });
 });
 
-describe("MeStamps (H-122, F-133)", async () => {
+describe("Your taste (Shell-Home Me)", () => {
+  test("HOM-36: the recap row names and opens the last complete month", () => {
+    const markup = render(
+      <MeTasteRows
+        ratings={149}
+        kinds={6}
+        month={{ kind: "month", year: 2026, month: 11 }}
+      />,
+    );
+    const text = textOf(markup);
+    assert.ok(text.includes("November"));
+    assert.ok(!text.includes("December"));
+    assert.ok(linksOf(markup).includes("Your recap -> /recap?period=2026-11"));
+    assert.ok(text.includes("149 ratings"));
+    assert.ok(text.includes("6 kinds tried"));
+  });
+
+  test("before the reads land: plain rows, no numbers", () => {
+    const markup = render(
+      <MeTasteRows ratings={null} kinds={null} month={null} />,
+    );
+    assert.ok(!/\d/.test(textOf(markup)));
+  });
+});
+
+describe("Me's Stamps page (HOM-35, LST-22)", async () => {
   const { MeStampsView } = await import("./MeStamps");
   const stamp = (kind: string, count: number) =>
     ({ kind, tier: 1, count }) as never;
-  const now = new Date("2026-11-27T12:00:00Z");
 
-  test('a bold "Stamps" head with the "3 of 4" count beside it', () => {
+  test('a "3 of 4" count, the stamps, no gold ring', () => {
     const markup = render(
       <MeStampsView
         stamps={[stamp("STYLES", 12), stamp("REGIONS", 5), stamp("RECIPES", 3)]}
-        now={now}
+        passport={null}
       />,
-    );
-    // BOLD_LABEL: the head is t-head in ink, not the muted overline.
-    assert.match(
-      markup,
-      /data-slot="inset-section"[^>]*class="[^"]*h2\]:t-head [^"]*h2\]:text-ink"[^>]*>.*?>Stamps<\/h2>/,
     );
     assert.match(textOf(markup), /3 of 4/);
     assert.equal(markup.match(/data-slot="recap-stamp"/g)?.length, 3);
+    assert.doesNotMatch(markup, /gold/);
+    assert.ok(!markup.includes('data-slot="me-passport"'));
   });
 
-  test("no stamps yet: no count, the recap row says what stamps are", () => {
-    const markup = render(<MeStampsView stamps={[]} now={now} />);
-    assert.doesNotMatch(textOf(markup), /of 4/);
+  test("no stamps yet: says what stamps are", () => {
+    const markup = render(<MeStampsView stamps={[]} passport={null} />);
     assert.match(textOf(markup), /Stamps count new styles/);
+  });
+
+  test("the Palate Passport and its badges, from the viewer's ranked places", async () => {
+    const { TooltipProvider } = await import("@/components/ui/tooltip");
+    const markup = render(
+      <TooltipProvider>
+        <MeStampsView
+          stamps={null}
+          passport={[
+            {
+              id: "p1",
+              band: 5,
+              name: "A",
+              countryCode: "US",
+              region: "CA",
+              primaryCategory: "bar",
+            },
+            {
+              id: "p2",
+              band: 4,
+              name: "B",
+              countryCode: "FR",
+              region: "IDF",
+              primaryCategory: "restaurant",
+            },
+          ]}
+        />
+      </TooltipProvider>,
+    );
+    assert.ok(markup.includes('data-slot="me-passport"'));
+    assert.ok(textOf(markup).includes("Palate Passport"));
+    assert.ok(textOf(markup).includes("Badges"));
+  });
+
+  test("W3-4: the passport's numbers are real at first paint, plural-right, and say they count places", async () => {
+    const { TooltipProvider } = await import("@/components/ui/tooltip");
+    const place = (id: string, region: string) => ({
+      id,
+      band: 4,
+      name: id,
+      countryCode: "US",
+      region,
+      primaryCategory: "bar",
+    });
+    const markup = render(
+      <TooltipProvider>
+        <MeStampsView
+          stamps={null}
+          passport={[place("p1", "CA"), place("p2", "CA")]}
+        />
+      </TooltipProvider>,
+    );
+    const tile = (key: string) =>
+      textOf(
+        markup.match(
+          new RegExp(`data-passport="${key}"[^>]*>([\\s\\S]*?)</div></div>`),
+        )?.[1] ?? "",
+      ).replace(/\s+/g, " ");
+    // Not a count-up from 0: the static render already says 1.
+    assert.match(tile("countries"), /1\s*country/);
+    assert.match(tile("countries"), /Most visited: United States/);
+    assert.match(tile("regions"), /1\s*region\b/);
+    assert.ok(!/Regions|Countries/.test(textOf(markup)));
+    assert.match(tile("kinds"), /1\s*kind of place/);
+    assert.ok(textOf(markup).includes("The places on your lists"));
   });
 });
 
@@ -347,7 +390,7 @@ describe("MeStampsView labels (FS-3)", async () => {
             { kind: "RECIPES", tier: 1, count: 3 },
           ] as never
         }
-        now={new Date("2026-11-27T12:00:00Z")}
+        passport={null}
       />,
     );
     assert.match(markup, /<li class="flex w-full min-w-0 justify-center"/);

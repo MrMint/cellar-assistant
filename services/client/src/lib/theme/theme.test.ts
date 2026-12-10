@@ -154,4 +154,14 @@ describe("the root layout wires it", () => {
   test("Inter only", () => {
     assert.doesNotMatch(layout, /Fraunces/);
   });
+  // H5-122: a route answering Next's `__next_error__` document never runs
+  // the inline script; the fallback in the root body themes every such
+  // route, not only the share segment's.
+  test("the body mounts ThemeFallback, for pages the script never reached", () => {
+    assert.match(
+      layout,
+      /import \{ ThemeFallback \} from "@\/components\/share\/ThemeFallback"/,
+    );
+    assert.match(layout, /<body[^>]*>[\s\S]*?<ThemeFallback \/>/);
+  });
 });

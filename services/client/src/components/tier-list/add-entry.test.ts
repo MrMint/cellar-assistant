@@ -100,6 +100,39 @@ describe("sections", () => {
   test("a node of another type is not drawn on this list", () => {
     assert.deepEqual(suggestionSections([wine("a")], "beer"), []);
   });
+
+  test("H5-166: a row carries the entry's first photo, null when it has none", () => {
+    const photo = (url: string) => ({
+      edges: [{ node: { file: { url } } }],
+    });
+    const base = wine("a");
+    const withImage = {
+      ...base,
+      item: base.item && { ...base.item, images: photo("/wine.jpg") },
+    };
+    const [items] = suggestionSections([withImage, wine("b")], "wine");
+    assert.deepEqual(
+      items?.rows.map((row) => row.photoUrl),
+      ["/wine.jpg", null],
+    );
+
+    const place: SuggestionNode = {
+      ...wine("p"),
+      entryType: "PLACE",
+      item: null,
+      place: {
+        id: "p",
+        name: "Bar",
+        displayName: null,
+        primaryCategory: null,
+        locality: null,
+        countryCode: null,
+        photos: photo("/bar.jpg"),
+      },
+    };
+    const [places] = suggestionSections([place], "place");
+    assert.equal(places?.rows[0]?.photoUrl, "/bar.jpg");
+  });
 });
 
 describe("suggestionReason", () => {
@@ -124,6 +157,11 @@ describe("suggestionReason", () => {
     assert.equal(
       suggestionReason({ section: "TASTED", logCount: 0 }, "wine"),
       "Rated",
+    );
+    // LST-86: the board's "Rated 5.0" — the score moved off the row's end.
+    assert.equal(
+      suggestionReason({ section: "TASTED", logCount: 0, myScore: 5 }, "wine"),
+      "Rated 5.0",
     );
     assert.equal(
       suggestionReason({ section: "TASTED", logCount: 1 }, "wine"),

@@ -18,10 +18,38 @@ import {
 } from "@cellar-assistant/contracts";
 import { builder } from "./builder.ts";
 
+/**
+ * The actors' one "no such row" wording, `CellarActor(<key>) has no row`
+ * (`absentRow` in `services/actors/src/lib/actor-base.ts`). It is right for
+ * logs and tests and wrong for a person: it names a class and a raw key
+ * (W1-15).
+ */
+const ABSENT_ROW = /^([A-Z][A-Za-z]*?)Actor\(.*\) has no row$/s;
+
+/** `TierList` → "tier list": the actor's subject, in words. */
+const subjectOf = (type: string): string =>
+  type.replace(/(?<=[a-z])(?=[A-Z])/g, " ").toLowerCase();
+
+/**
+ * What a client is told. A `NotFoundError` in the actors' absent-row wording
+ * becomes one plain sentence that names the kind of thing and nothing else.
+ * Absent and hidden rows share the actors' bytes, so they share these too:
+ * still no existence oracle (D24). Every other message passes through.
+ */
+export const publicMessage = (error: Error): string => {
+  // By code, not `instanceof`: the union already chose the type, and a test
+  // or a second copy of contracts may hand over another class's instance.
+  if ((error as Partial<ActorError>).code !== "NOT_FOUND") return error.message;
+  const match = ABSENT_ROW.exec(error.message);
+  if (match === null) return error.message;
+  const subject = subjectOf(match[1] ?? "");
+  return `That ${subject === "" ? "thing" : subject} doesn't exist, or it isn't shared with you.`;
+};
+
 export const ErrorInterface = builder.interfaceRef<Error>("Error").implement({
   description: "Anything a client can be told about and act on.",
   fields: (t) => ({
-    message: t.exposeString("message"),
+    message: t.string({ resolve: publicMessage }),
   }),
 });
 
@@ -114,7 +142,12 @@ const errorType = (
      * why `print.ts` runs it before writing the file.
      */
     interfaces: [ActorErrorInterface, ErrorInterface],
-    fields: () => ({}),
+    // Restated here: Pothos copies an interface's fields onto an object only
+    // from the interfaces that list them directly, so `Error.message`'s
+    // resolver never reached these types and the raw message went out.
+    fields: (t) => ({
+      message: t.string({ resolve: publicMessage }),
+    }),
   });
 };
 

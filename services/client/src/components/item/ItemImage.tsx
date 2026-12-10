@@ -20,6 +20,11 @@ export type ItemImageProps = {
   onCaptureImage?: (image: File) => Promise<void>;
   /** The tile's shape (X09's hero is 4:3 on a phone); square by default. */
   className?: string;
+  /**
+   * Open the camera sheet on mount (`?photo=1`, H5-164): a list's "Add a
+   * photo" link lands here asking for it. Only when editable.
+   */
+  startOpen?: boolean;
 };
 
 /**
@@ -30,8 +35,9 @@ export type ItemImageProps = {
  * addition: a URL that fails to load (aged out in a long-open tab) falls back
  * to the item's LabelPlate, which replaced the type's clip art (N28).
  *
- * Editable, the whole tile is one button ("Add a photo" / "Update photo"),
- * where the Joy card was a clickable `div` a keyboard could not reach.
+ * Editable with a photo, the "Update photo" chip on it is the button; with
+ * none, the whole tile is one "Add a photo" button (the Joy card was a
+ * clickable `div` a keyboard could not reach).
  */
 export const ItemImage = ({
   url,
@@ -39,8 +45,11 @@ export const ItemImage = ({
   placeholder,
   onCaptureImage,
   className,
+  startOpen = false,
 }: ItemImageProps) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(
+    () => startOpen && onCaptureImage !== undefined,
+  );
   const [failed, setFailed] = useState(false);
 
   const handleEdit = useCallback(
@@ -82,31 +91,47 @@ export const ItemImage = ({
     return <div className={tile}>{picture}</div>;
   }
 
+  // With a photo the tile is a picture and the chip is the control (CEL-78:
+  // the board's "Update photo" on the hero), so a tap on the photo itself
+  // does nothing unexpected. With none, or one that failed to load (W2-4),
+  // the whole tile is the "Add photo" plate (CEL-67), drawn by `fallback`:
+  // it must say "Add photo", or a tap on it is a surprise.
   return (
     <>
-      <button
-        type="button"
-        // Named by what it does: read from its content, the name would start
-        // with the picture's alt ("A picture of a glass Add a photo").
-        aria-label={hasImage ? "Update photo" : "Add a photo"}
-        onClick={() => setOpen(true)}
-        className={cn(
-          tile,
-          "cursor-pointer text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        )}
-      >
-        {picture}
-        {/* A corner pill either way: over a LabelPlate a full-tile scrim
-            would hide the very label it stands in for. */}
-        <span className="surface-glass absolute right-2 bottom-2 inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 t-cap font-medium text-ink-1">
-          <Camera aria-hidden className="size-3.5" />
-          {hasImage ? "Update photo" : "Add a photo"}
-        </span>
-      </button>
+      {hasImage ? (
+        <div className={tile}>
+          {picture}
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            data-slot="update-photo"
+            className="t-cap absolute right-3 bottom-9 z-10 inline-flex h-8 items-center gap-1.5 rounded-md bg-glass px-2.5 text-on-glass outline-none backdrop-blur-md before:absolute before:-inset-1.5 before:content-[''] focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 md:bottom-3"
+          >
+            <Camera aria-hidden className="size-4" />
+            Update photo
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-label="Add a photo"
+          onClick={() => setOpen(true)}
+          className={cn(
+            tile,
+            "cursor-pointer text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.98]",
+          )}
+        >
+          {picture}
+        </button>
+      )}
       <AddPhotoModal
         open={open}
         onClose={() => setOpen(false)}
         onCapture={handleEdit}
+        // The display photo is the item's public picture (Cellars-Bottles
+        // camera, display mode): `attachItemImage(isPublic: true)`.
+        title="Display photo"
+        audience="everyone"
       />
     </>
   );

@@ -20,21 +20,30 @@ import type {
   ConfirmOnboardingResult,
   ItemOnboardingDto,
   ItemRef,
+  ResolveOnboardingResultDto,
+  SaveDraftFields,
   SaveDraftInput as SaveDraftInputType,
+  ToFinishMenuMatchDto,
   ToFinishReason,
 } from "@cellar-assistant/contracts";
 import {
+  ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
   DraftsCollectionActorDescriptor,
   draftImageBatchActorId,
   ItemOnboardingActorDescriptor,
   itemActorId,
+  ONBOARDING_CANDIDATES_MAX,
   ONBOARDING_STATUSES,
   offsetPage,
+  onboardingCandidatesOf,
   parseItemActorId,
   REVERSE_EDGE_MAX_PARENTS,
+  readDefaultsOf,
+  storedCandidatesOf,
   TO_FINISH_REASONS,
   toFinishReasonOf,
+  ValidationError,
   VINTAGE_ANSWERS,
   viewerCollectionActorId,
 } from "@cellar-assistant/contracts";
@@ -63,8 +72,10 @@ const ToFinishReasonEnum = builder.enumType("ToFinishReason", {
   description:
     "MC-tofinish: why a To finish row blocks landing — one reason, first " +
     "match wins. `FAILED_PHOTO`: the label read failed on a photo you never " +
-    "retried. `UNKNOWN_KIND`: the read named no kind of drink. `WHICH_ONE`: " +
-    "more than one catalogue match to choose from (not produced yet). " +
+    "retried. `WHICH_ONE`: the read matched two to four catalogue items " +
+    "(`ItemOnboarding.candidates`) and you have not picked one " +
+    "(`resolveItemOnboardingCandidate`). `UNKNOWN_KIND`: the read named no " +
+    "kind of drink. " +
     "`UNFINISHED`: a draft you set aside with Finish later.",
   values: TO_FINISH_REASONS,
 });
@@ -136,6 +147,59 @@ const VintageAnswerEnum = builder.enumType("VintageAnswer", {
   values: VINTAGE_ANSWERS,
 });
 
+/** An `OnboardingCandidate`: the `Item` loader's key, and how close it was. */
+type CandidateParent = { readonly key: string; readonly confidence: number };
+
+const OnboardingCandidateType = builder
+  .objectRef<CandidateParent>("OnboardingCandidate")
+  .implement({
+    description:
+      "MC-whichone: a catalogue item a label read may be (`ItemOnboarding." +
+      "candidates`).",
+    fields: (t) => ({
+      item: t.field({
+        type: ItemInterface,
+        resolve: (candidate) => candidate.key,
+      }),
+      confidence: t.exposeFloat("confidence", {
+        description:
+          "0–1: how closely the item's name matched the name read off the " +
+          "label (word and whole-name trigram similarity).",
+      }),
+    }),
+  });
+
+const OnboardingCandidateConnection = builder.connectionObject(
+  { type: OnboardingCandidateType, name: "OnboardingCandidateConnection" },
+  { name: "OnboardingCandidateEdge" },
+);
+
+/**
+ * The stored candidates the viewer can load, in order: one `Item` loader
+ * batch, so the `item` field after it reads the same cards. A candidate whose
+ * item is gone, or that the loader refuses, is left out rather than failing
+ * the list.
+ */
+const visibleCandidates = async (
+  onboarding: ItemOnboardingDto,
+  context: ApiContext,
+): Promise<CandidateParent[]> => {
+  const candidates = onboardingCandidatesOf(onboarding.defaults).slice(
+    0,
+    ONBOARDING_CANDIDATES_MAX,
+  );
+  if (candidates.length === 0) return [];
+  const keys = candidates.map((candidate) => itemActorId(candidate.item));
+  const loaded = await ItemInterface.getDataloader(context).loadMany(keys);
+  return candidates.flatMap((candidate, index) => {
+    const item = loaded[index];
+    const key = keys[index];
+    return item === undefined || item instanceof Error || key === undefined
+      ? []
+      : [{ key, confidence: candidate.confidence }];
+  });
+};
+
 export const ItemOnboardingType = builder
   .objectRef<ItemOnboardingDto>("ItemOnboarding")
   .implement({
@@ -162,9 +226,32 @@ export const ItemOnboardingType = builder
         nullable: true,
         description:
           "The model's proposal. Its per-type shape belongs to the prompt, " +
-          "not to this schema — the actor stores it verbatim.",
-        resolve: (onboarding) =>
-          onboarding.defaults === null ? null : JSON.parse(onboarding.defaults),
+          "not to this schema — the actor stores it verbatim. The catalogue " +
+          "look-alikes stored beside it are `candidates`, not part of this.",
+        resolve: (onboarding) => {
+          const read = readDefaultsOf(onboarding.defaults);
+          return read === null ? null : JSON.parse(read);
+        },
+      }),
+      candidates: t.field({
+        type: OnboardingCandidateConnection,
+        args: { ...t.arg.connectionArgs() },
+        description:
+          "MC-whichone (H-44): the catalogue items the label read looked " +
+          "like, best first, at most four, each one you can see. Computed by " +
+          "the onboarding when it read the label: the name, and the vintage " +
+          "by the quick-add's rule (NV is never a dated bottle). Two or more " +
+          "make the session `WHICH_ONE`; pick one, or none, with " +
+          "`resolveItemOnboardingCandidate`. Empty once you answered None of " +
+          "these, and for a read with no name. A connection like every " +
+          "list (§1.5); never more than four, so one page of `first: 4`.",
+        resolve: async (onboarding, args, context) =>
+          connectionFromPage(
+            offsetPage(
+              await visibleCandidates(onboarding, context),
+              toPageArgs(args),
+            ),
+          ),
       }),
       detectedItemType: t.field({
         type: ItemTypeEnum,
@@ -348,6 +435,14 @@ const SaveDraftInput = builder.inputType("SaveDraftInput", {
       required: false,
       description: "The cellar it is aimed at; yours to write.",
     }),
+    itemType: t.field({
+      type: ItemTypeEnum,
+      required: false,
+      description:
+        "H5-4: the kind chosen in the draft sheet. An `UNKNOWN_KIND` draft " +
+        "(the read named none) is finished as this kind. Omitted keeps the " +
+        "draft's kind.",
+    }),
     fields: t.field({
       type: "JSON",
       required: true,
@@ -513,6 +608,131 @@ builder.mutationField("closeItemOnboarding", (t) =>
 );
 
 /* -------------------------------------------------------------------------- */
+/* MC-whichone (H-44) — "Which one?"                                           */
+/* -------------------------------------------------------------------------- */
+
+const ItemOnboardingCandidateResolutionType = builder
+  .objectRef<ResolveOnboardingResultDto>("ItemOnboardingCandidateResolution")
+  .implement({
+    description:
+      "What `resolveItemOnboardingCandidate` did: the session as it now " +
+      "stands, and the item picked (null for None of these).",
+    fields: (t) => ({
+      onboarding: t.field({
+        type: ItemOnboardingType,
+        resolve: (result) => result.onboarding,
+      }),
+      item: t.field({
+        type: ItemInterface,
+        nullable: true,
+        resolve: (result) =>
+          result.item === null ? null : itemActorId(result.item),
+      }),
+    }),
+  });
+
+/** The fields "None of these" keeps the draft with: its own, else the read's name. */
+const draftFieldsFor = (onboarding: ItemOnboardingDto): SaveDraftFields => {
+  if (onboarding.draftFields !== null) {
+    return JSON.parse(onboarding.draftFields) as SaveDraftFields;
+  }
+  const read: unknown =
+    onboarding.defaults === null ? null : JSON.parse(onboarding.defaults);
+  const name =
+    typeof read === "object" && read !== null
+      ? (read as Record<string, unknown>).name
+      : undefined;
+  return typeof name === "string" && name.trim().length > 0 ? { name } : {};
+};
+
+/**
+ * MC-whichone: the owner answers "Which one?". Composed from the onboarding
+ * actor's own owner-only methods, so every write is that actor's and every
+ * refusal its gate: `get` answers someone else's session as absent; an item
+ * is checked against the stored candidates and then `closeAsMatched`; "None
+ * of these" is `saveDraft` with the draft's own fields, which stores the
+ * answer (`[]`) and leaves a `NEEDS_DETAILS` draft for the form. No bottle is
+ * filed here: file it with `addItemToCellar` first, then resolve — the
+ * quick-add's order (file, then close), so a failure never loses the draft.
+ */
+const resolveCandidate = async (
+  context: ApiContext,
+  onboardingId: string,
+  itemId: string | null,
+): Promise<ResolveOnboardingResultDto> => {
+  // Each call names its method on `context.actor(...)` itself: the
+  // model-backed-fields pass reads the method off the call site.
+  const onboarding = await context
+    .actor(ItemOnboardingActorDescriptor, onboardingId)
+    .get();
+  if (onboarding.status === "DISCARDED") {
+    throw new ConflictError(`draft ${onboardingId} was deleted`);
+  }
+  const stored = storedCandidatesOf(onboarding.defaults);
+  if (stored === null) {
+    throw new ConflictError(
+      `onboarding ${onboardingId} has no catalogue candidates to choose from`,
+    );
+  }
+  if (itemId === null) {
+    const saved = await context
+      .actor(ItemOnboardingActorDescriptor, onboardingId)
+      .saveDraft({
+        cellarId: onboarding.cellarId,
+        fields: draftFieldsFor(onboarding),
+        confirmedFields: onboarding.confirmedFields,
+        vintageAnswer: onboarding.vintageAnswer,
+      });
+    return { onboarding: saved, item: null };
+  }
+  const wanted = itemId.trim().toLowerCase();
+  const picked = stored.find((candidate) => candidate.item.id === wanted);
+  if (picked === undefined) {
+    throw new ValidationError(
+      `item ${itemId} is not one of this onboarding's candidates`,
+    );
+  }
+  const closed = await context
+    .actor(ItemOnboardingActorDescriptor, onboardingId)
+    .closeAsMatched();
+  if (closed.status !== "MATCHED") {
+    throw new ConflictError(
+      `onboarding ${onboardingId} is closed (${closed.status})`,
+    );
+  }
+  return { onboarding: closed, item: picked.item };
+};
+
+builder.mutationField("resolveItemOnboardingCandidate", (t) =>
+  t.field({
+    type: ItemOnboardingCandidateResolutionType,
+    description:
+      "MC-whichone (H-44): answer a `WHICH_ONE` session. `itemId` must be " +
+      "one of its `candidates` (anything else is a `ValidationError`); the " +
+      "session becomes `MATCHED` and leaves To finish. File the bottle with " +
+      "`addItemToCellar` first. `itemId: null` is None of these: the " +
+      "candidates are cleared and the session becomes a `NEEDS_DETAILS` " +
+      "draft to finish in the form (`UNKNOWN_KIND` when the read named no " +
+      "kind). Yours alone: someone else's session is a `NotFoundError`. A " +
+      "session with no candidates, or one already filed as its own item, is " +
+      "a `ConflictError`. Idempotent for the same answer.",
+    errors: {},
+    args: {
+      onboardingId: t.arg.id({ required: true }),
+      itemId: t.arg.id({ required: false }),
+    },
+    resolve: (_root, args, context) =>
+      resolveCandidate(
+        context,
+        String(args.onboardingId),
+        args.itemId === undefined || args.itemId === null
+          ? null
+          : String(args.itemId),
+      ),
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
 /* SV-B · MC-drafts — saved "Needs details" drafts                             */
 /* -------------------------------------------------------------------------- */
 
@@ -534,6 +754,7 @@ builder.mutationField("saveDraft", (t) =>
             args.input.cellarId === undefined || args.input.cellarId === null
               ? null
               : String(args.input.cellarId),
+          itemType: args.input.itemType ?? null,
           fields: args.input.fields as SaveDraftInputType["fields"],
           confirmedFields: args.input.confirmedFields,
           vintageAnswer: args.input.vintageAnswer,
@@ -557,6 +778,26 @@ builder.mutationField("discardDraft", (t) =>
       context
         .actor(ItemOnboardingActorDescriptor, String(args.onboardingId))
         .discardDraft(),
+  }),
+);
+
+builder.mutationField("reopenDraft", (t) =>
+  t.field({
+    type: ItemOnboardingType,
+    description:
+      "F-209: Undo on a finished To finish row. Take the bottle out first " +
+      "(`removeItemFromCellar`); this puts a `CONFIRMED` or `MATCHED` session " +
+      "back to `NEEDS_DETAILS` with its read and draft fields as they were, " +
+      "so it lists on `toFinish` again. Finishing it again creates a new item " +
+      "from the fields as they then stand. Yours alone: someone else's is a " +
+      "`NotFoundError`. Idempotent on `NEEDS_DETAILS`; any other status is a " +
+      "`ConflictError`.",
+    errors: {},
+    args: { onboardingId: t.arg.id({ required: true }) },
+    resolve: (_root, args, context) =>
+      context
+        .actor(ItemOnboardingActorDescriptor, String(args.onboardingId))
+        .reopenDraft(),
   }),
 );
 
@@ -598,7 +839,8 @@ builder.queryField("toFinish", (t) =>
       "MC-tofinish: what blocks landing — your saved drafts and your " +
       "un-retried failed label reads, newest first, each with its " +
       "`toFinishReason`. One cellar's, or all of yours without `cellarId`. " +
-      "Empty when signed out. `totalCount` is `toFinishCount`.",
+      "Empty when signed out. Pending menu matches are " +
+      "`toFinishMenuMatches` (L73).",
     errors: {},
     args: {
       ...t.arg.connectionArgs(),
@@ -611,6 +853,64 @@ builder.queryField("toFinish", (t) =>
           toPageArgs(args),
         ),
       ),
+  }),
+);
+
+const ToFinishMenuMatchType = builder
+  .objectRef<ToFinishMenuMatchDto>("ToFinishMenuMatch")
+  .implement({
+    description:
+      "L73: one of your menu scans with match suggestions still to confirm " +
+      "(neither accepted nor rejected). To finish lists it beside your drafts.",
+    fields: (t) => ({
+      menuScanId: t.exposeID("menuScanId", {
+        description: "The scan whose matches wait; its page confirms them.",
+      }),
+      placeId: t.exposeID("placeId", {
+        nullable: true,
+        description: "The scan's place, when it has one you can see.",
+      }),
+      placeName: t.exposeString("placeName", {
+        nullable: true,
+        description: "That place's name.",
+      }),
+      count: t.exposeInt("count", {
+        description: "Pending suggestions on the scan, at least 1.",
+      }),
+      latestAt: t.expose("latestAt", {
+        type: "DateTime",
+        description: "When the newest of them was suggested: the row's day.",
+      }),
+    }),
+  });
+
+const ToFinishMenuMatchConnection = builder.connectionObject(
+  { type: ToFinishMenuMatchType, name: "ToFinishMenuMatchConnection" },
+  { name: "ToFinishMenuMatchEdge" },
+);
+
+builder.queryField("toFinishMenuMatches", (t) =>
+  t.field({
+    type: ToFinishMenuMatchConnection,
+    description:
+      "L73: your own menu scans with pending match suggestions, newest " +
+      "first, one per scan. `toFinishCount` (without `cellarId`) counts " +
+      "them beside `toFinish`'s rows. Empty when signed out.",
+    errors: {},
+    args: { ...t.arg.connectionArgs() },
+    resolve: async (_root, args, context) => {
+      const viewerId = context.ctx.viewerId;
+      const rows =
+        viewerId === null
+          ? []
+          : await context
+              .actor(
+                DraftsCollectionActorDescriptor,
+                viewerCollectionActorId(viewerId),
+              )
+              .toFinishMenuMatches();
+      return connectionFromPage(offsetPage(rows, toPageArgs(args)));
+    },
   }),
 );
 
@@ -666,8 +966,9 @@ const toFinishCount = async (
 builder.queryField("toFinishCount", (t) =>
   t.int({
     description:
-      "MC-tofinish: how many rows `toFinish` lists — on one cellar, or in " +
-      "all of yours without `cellarId`. To finish rows only: bottles to " +
+      "MC-tofinish: how many rows To finish lists — `toFinish`'s on one " +
+      "cellar, or all of yours plus one per `toFinishMenuMatches` scan " +
+      "without `cellarId` (L73). To finish rows only: bottles to " +
       "check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when " +
       "signed out, and for a `cellarId` that is not a UUID (`toFinish` " +
       "reports that one).",

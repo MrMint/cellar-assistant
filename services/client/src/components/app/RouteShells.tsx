@@ -1,5 +1,15 @@
 import type { ReactNode } from "react";
-import { Back, More } from "@/components/app/icons";
+import {
+  Back,
+  ChevronRight,
+  Info,
+  Love,
+  MapIcon,
+  More,
+  Share,
+  Star,
+  WantToTry,
+} from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -203,25 +213,65 @@ function ShellCardSection({ title }: { title?: ReactNode }) {
 }
 
 /**
- * `/tier-lists` (`TierListsPage`): the "Lists" heading, then the Yours,
- * friends and Discover sections of list cards. "New list" shows only when
- * the viewer has lists, so the shell leaves it out.
+ * The Lists index's three pinned pages (RA-18, Social-Lists round 8): Top
+ * rated, Favorites and Want to try, as compact 48 px rows in one card with
+ * their glyph and chevron. Their names are known, so they are real text from
+ * the first frame (STATES-6); the counts come with the data, so they are
+ * blank until then.
+ */
+const LIST_PINS = [
+  { name: "Top rated", glyph: Star },
+  { name: "Favorites", glyph: Love },
+  { name: "Want to try", glyph: WantToTry },
+] as const;
+
+function ShellPins() {
+  return (
+    <div
+      data-slot="shell-pins"
+      className="flex flex-col divide-y divide-edge overflow-hidden rounded-md bg-card [&>*+*]:ml-[52px]"
+    >
+      {LIST_PINS.map(({ name, glyph: Glyph }) => (
+        <div key={name} className="flex min-h-12 items-center gap-3 px-4">
+          <Glyph aria-hidden className="size-5 shrink-0 text-glyph" />
+          <p className="t-body m-0 min-w-0 flex-1 truncate text-ink">{name}</p>
+          <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * `/tier-lists` (`TierListsPage`): the "Lists" heading, the three pinned
+ * pages, then the Yours, friends and Discover sections of list cards. "New
+ * list" shows only when the viewer has lists, so the shell leaves it out.
  */
 export function TierListsShell() {
   return (
-    <LoadingShell label="lists" className="flex flex-col gap-6">
+    <LoadingShell label="your lists" className="flex flex-col gap-6">
       <div className="flex min-h-11 items-center">
         <p className="t-title m-0 text-ink">Lists</p>
       </div>
+      <ShellPins />
       <ShellCardSection title={<p className="t-head m-0 text-ink">Yours</p>} />
       <ShellCardSection />
     </LoadingShell>
   );
 }
 
+/** A tool slot on the list page's tab row, dimmed while it loads. */
+const LIST_TOOLS = [
+  { name: "Map", glyph: MapIcon },
+  { name: "Share", glyph: Share },
+  { name: "Details", glyph: Info },
+] as const;
+
 /**
- * One tier list (`TierListViewPage`): Back and its trailing actions, the
- * list's name and count line, the tabs, the sort row and ranked rows.
+ * One tier list (`TierListViewPage`; Tier-list `loading`): Back, the list's
+ * name and meta line as blocks, the Ranked / Insights tabs and the Map,
+ * Share and Details tools dimmed (they answer once the list is here), then
+ * skeleton rows beside a skeleton rail. No dock: it waits for the list.
  */
 export function TierListShell() {
   return (
@@ -235,14 +285,34 @@ export function TierListShell() {
         </span>
         <div className="flex-1" />
       </div>
-      <ShellBlocks className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-8 w-2/3" />
-          <Skeleton className="h-4 w-32" />
+      <ShellBlocks className="flex flex-col gap-2">
+        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-4 w-32" />
+      </ShellBlocks>
+      <div
+        data-slot="shell-list-tabs"
+        className="flex min-h-11 items-center gap-1 text-ink-3"
+      >
+        <p className="t-body m-0 px-3">Ranked</p>
+        <p className="t-body m-0 px-3">Insights</p>
+        <div className="flex-1" />
+        {LIST_TOOLS.map(({ name, glyph: Glyph }) => (
+          <span
+            key={name}
+            className="flex size-11 shrink-0 items-center justify-center"
+          >
+            <Glyph aria-hidden className="size-5" />
+          </span>
+        ))}
+      </div>
+      <ShellBlocks className="flex gap-3">
+        <Skeleton
+          data-slot="shell-rail"
+          className="w-1.5 shrink-0 self-stretch rounded-full"
+        />
+        <div className="min-w-0 flex-1">
+          <ShellRows count={5} />
         </div>
-        <Skeleton className="h-11 w-full rounded-md" />
-        <Skeleton className="h-11 w-full rounded-md" />
-        <ShellRows count={5} />
       </ShellBlocks>
     </LoadingShell>
   );

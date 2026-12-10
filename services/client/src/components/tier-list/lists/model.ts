@@ -130,10 +130,13 @@ const MONTHS = [
   "Dec",
 ];
 
-/** "Sep 13" this year, "Jun 15, 2025" before it (UTC, so server = client). */
+/**
+ * "Sep 13" this year, "Jun 15, 2025" before it (UTC, so server = client).
+ * H-43: `now` is the caller's (`lib/clock` or the client), never read here.
+ */
 export const shortDate = (
   iso: string | null | undefined,
-  now: Date = new Date(),
+  now: Date,
 ): string | null => {
   if (iso == null) return null;
   const date = new Date(iso);
@@ -154,6 +157,42 @@ export const PRIVACY_OPTIONS: readonly { value: Privacy; label: string }[] = [
 
 export const asPrivacy = (value: string | null | undefined): Privacy =>
   value === "FRIENDS" || value === "PUBLIC" ? value : "PRIVATE";
+
+/** The privacy word on a list card (LST-50): "Only me", "Friends", "Everyone". */
+export const privacyWord = (privacy: string): string =>
+  PRIVACY_OPTIONS.find((option) => option.value === asPrivacy(privacy))
+    ?.label ?? "Only me";
+
+/**
+ * Your list card's meta line (LST-50, LST-51): "Friends · 113 places", and an
+ * empty list "Only me · Empty" (no dotted bar under it).
+ */
+export const cardMeta = (
+  privacy: string,
+  listType: string,
+  count: number,
+): string =>
+  `${privacyWord(privacy)} · ${count === 0 ? "Empty" : kindNoun(listType, count)}`;
+
+/** The top three entries' names, best first (LST-50): "A · B · C". */
+export const topNames = (
+  names: readonly (string | null | undefined)[],
+): string | null => {
+  const three = names
+    .map((name) => name?.trim() ?? "")
+    .filter((name) => name !== "")
+    .slice(0, 3);
+  return three.length === 0 ? null : three.join(" · ");
+};
+
+/**
+ * LST-49: the photo strip is drawn only when the top four all have a photo;
+ * otherwise no strip (and no placeholder cells).
+ */
+export const STRIP_PHOTOS = 4;
+export const hasFullStrip = (photos: readonly (string | null)[]): boolean =>
+  photos.length >= STRIP_PHOTOS &&
+  photos.slice(0, STRIP_PHOTOS).every((url) => url !== null && url !== "");
 
 /** The share sheet's subtitle: who can open the link. */
 export const privacyLine = (privacy: string): string => {

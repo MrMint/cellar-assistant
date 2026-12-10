@@ -35,7 +35,7 @@ interface BrandPickerProps {
   value: string;
   onChange: (brandName: string) => void;
   disabled?: boolean;
-  /** H-134: the field's label; "Brand" unless it names something else. */
+  /** H-134 / H-55: the field's label; "Maker" unless the type names it (L19). */
   label?: string;
 }
 
@@ -85,7 +85,7 @@ export function BrandPicker({
   value,
   onChange,
   disabled,
-  label = "Brand",
+  label = "Maker",
 }: BrandPickerProps) {
   const id = useId();
   const inputId = `${id}-input`;
@@ -319,7 +319,7 @@ export function BrandPicker({
             feedback("tick");
             clear();
           }}
-          className="t-body min-h-11 self-start rounded-md text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2"
+          className="t-body min-h-11 self-start rounded-md border border-edge-2 px-3 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2"
         >
           Clear search
         </button>

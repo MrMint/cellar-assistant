@@ -26,6 +26,16 @@ export type PlaceCardListRow = {
 export type PlaceCardViewerFacts = {
   readonly lists: readonly PlaceCardListRow[];
   readonly isFavorite: boolean;
+  readonly isVisited: boolean;
+  readonly wantToTry: boolean;
+};
+
+/** A viewer with no row, or no viewer at all: nothing of theirs. */
+export const NO_PLACE_CARD_VIEWER_FACTS: PlaceCardViewerFacts = {
+  lists: [],
+  isFavorite: false,
+  isVisited: false,
+  wantToTry: false,
 };
 
 /**
@@ -71,8 +81,12 @@ export const loadPlaceCardViewerFacts = async (
         and tl.list_type = 'place'
       order by size.n desc, tl.updated_at desc nulls last, tl.id asc
     `),
-    db.execute<{ is_favorite: boolean | null }>(sql`
-      select upi.is_favorite
+    db.execute<{
+      is_favorite: boolean | null;
+      is_visited: boolean | null;
+      want_to_visit: boolean | null;
+    }>(sql`
+      select upi.is_favorite, upi.is_visited, upi.want_to_visit
       from public.user_place_interactions upi
       where upi.user_id = ${viewerId}::uuid
         and upi.place_id = ${placeId}::uuid
@@ -88,6 +102,8 @@ export const loadPlaceCardViewerFacts = async (
       band: Number(row.band),
     })),
     isFavorite: favorite.rows[0]?.is_favorite === true,
+    isVisited: favorite.rows[0]?.is_visited === true,
+    wantToTry: favorite.rows[0]?.want_to_visit === true,
   };
 };
 

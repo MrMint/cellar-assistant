@@ -1,9 +1,10 @@
 "use client";
 
+import { buttonVariants } from "@/components/ui/button-variants";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "../BottomSheet";
-import { Check, Delete, ICON_STROKE, Ranked } from "../icons";
+import { Check, ChevronRight, Delete, ICON_STROKE, Ranked } from "../icons";
 import { BANDS, type Band, BandMarker, bandName } from "./Rank";
 
 export type BandSheetProps = {
@@ -16,6 +17,8 @@ export type BandSheetProps = {
   listName: string;
   /** How many sit in each band now. */
   counts: Readonly<Partial<Record<Band, number>>>;
+  /** The counts' noun, singular and plural (A5); "item"/"items" by default. */
+  countNoun?: readonly [string, string];
   /** A band was chosen (not the current one). The caller moves and toasts. */
   onChoose: (band: Band) => void;
   /** "Exact position…": the caller opens the pairwise placement. */
@@ -31,21 +34,8 @@ export type BandSheetProps = {
  * Choosing ticks and closes; the caller raises "Moved to Very Good · #27 ·
  * <subject>" with Undo.
  */
-export function BandSheet({
-  open,
-  onOpenChange,
-  subject,
-  rank,
-  band,
-  listName,
-  counts,
-  onChoose,
-  onExactPosition,
-  onRemove,
-}: BandSheetProps) {
-  const close = () => onOpenChange(false);
-  const row =
-    "-mx-4 flex h-[52px] w-[calc(100%+2rem)] items-center gap-3 px-4 text-left outline-none active:bg-raised focus-visible:bg-raised";
+export function BandSheet(props: BandSheetProps) {
+  const { open, onOpenChange, subject, rank, band, listName } = props;
   return (
     <BottomSheet
       open={open}
@@ -57,6 +47,41 @@ export function BandSheet({
         </span>
       }
     >
+      <BandSheetContent {...props} />
+    </BottomSheet>
+  );
+}
+
+const ITEM_NOUN = ["item", "items"] as const;
+// A fixed locale, so the server and the client print the same digits.
+const COUNT = new Intl.NumberFormat("en-US");
+
+/** "1 item" · "1,240 items": a band's count, with its noun (A5). */
+export const bandCount = (
+  n: number,
+  noun: readonly [string, string] = ITEM_NOUN,
+): string => `${COUNT.format(n)} ${noun[n === 1 ? 0 : 1]}`;
+
+/**
+ * The sheet's body, apart from the sheet so its markup renders on its own.
+ * Each band row is named "Very Good, 4 items" (and ", <subject> is here" on
+ * the current one), as the board names it (A5).
+ */
+export function BandSheetContent({
+  onOpenChange,
+  subject,
+  band,
+  counts,
+  countNoun = ITEM_NOUN,
+  onChoose,
+  onExactPosition,
+  onRemove,
+}: BandSheetProps) {
+  const close = () => onOpenChange(false);
+  const row =
+    "-mx-4 flex h-[52px] w-[calc(100%+2rem)] items-center gap-3 px-4 text-left outline-none active:bg-raised focus-visible:bg-raised";
+  return (
+    <>
       <div
         role="radiogroup"
         aria-label="Band"
@@ -65,6 +90,7 @@ export function BandSheet({
       >
         {BANDS.map(({ band: b, name }) => {
           const current = b === band;
+          const n = bandCount(counts[b] ?? 0, countNoun);
           return (
             // biome-ignore lint/a11y/useSemanticElements: a sheet row, not a native radio: it closes the sheet on tap.
             <button
@@ -72,6 +98,7 @@ export function BandSheet({
               type="button"
               role="radio"
               aria-checked={current}
+              aria-label={`${name}, ${n}${current ? `, ${subject} is here` : ""}`}
               onClick={() => {
                 feedback("tick");
                 close();
@@ -83,15 +110,24 @@ export function BandSheet({
               <span className="t-head min-w-0 flex-1 truncate text-ink">
                 {name}
               </span>
-              <span className="t-cap tabular text-ink-3">{counts[b] ?? 0}</span>
-              <Check
+              <span className="t-cap tabular text-ink-3">{n}</span>
+              {/* FI2-19: every band draws its radio — a 1.5 px ink-3 ring,
+                  filled with a check on the current one (Cellars-Pour .rad). */}
+              <span
                 aria-hidden
-                strokeWidth={ICON_STROKE}
+                data-slot="band-radio"
                 className={cn(
-                  "size-5 shrink-0 text-act-ink",
-                  !current && "invisible",
+                  "ml-3 flex size-[22px] shrink-0 items-center justify-center rounded-full",
+                  current
+                    ? "bg-act text-on-act"
+                    : "shadow-[inset_0_0_0_1.5px_var(--color-ink-3)]",
                 )}
-              />
+              >
+                <Check
+                  strokeWidth={2.5}
+                  className={cn("size-3", !current && "invisible")}
+                />
+              </span>
             </button>
           );
         })}
@@ -113,13 +149,23 @@ export function BandSheet({
                 strokeWidth={ICON_STROKE}
                 className="size-5 text-act-ink"
               />
-              <span className="t-body">Exact position…</span>
+              <span className="t-body min-w-0 flex-1">Exact position…</span>
+              <ChevronRight
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-5 shrink-0 text-ink-3"
+              />
             </button>
           )}
           {onRemove !== undefined && (
+            // A4: the board's Remove is an outlined danger button, not a row.
             <button
               type="button"
-              className={cn(row, "text-danger")}
+              data-slot="band-sheet-remove"
+              className={cn(
+                buttonVariants({ variant: "destructive" }),
+                "mt-2 mb-1 w-full",
+              )}
               onClick={() => {
                 feedback("press");
                 close();
@@ -131,11 +177,11 @@ export function BandSheet({
                 strokeWidth={ICON_STROKE}
                 className="size-5"
               />
-              <span className="t-body">Remove from list</span>
+              Remove from list
             </button>
           )}
         </div>
       )}
-    </BottomSheet>
+    </>
   );
 }

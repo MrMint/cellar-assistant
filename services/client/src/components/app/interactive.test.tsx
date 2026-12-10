@@ -795,11 +795,77 @@ describe("TabBar", () => {
   });
 
   test("＋ goes straight to the capture surface — no chooser (X06)", async () => {
+    localStorage.clear();
+    pathname = "/search";
     await render(<TabBar />);
     const add = container.querySelector('a[aria-label="Add"]');
     assert.equal(add?.getAttribute("href"), "/add");
     assert.equal(add?.getAttribute("aria-haspopup"), null);
     assert.equal(document.querySelector('[role="dialog"]'), null);
+  });
+
+  test("＋ opens Add into the cellar you are in, then the last one visited (WALK-8, ADD-17)", async () => {
+    localStorage.clear();
+    const { Provider } = await import("urql");
+    const { LAST_CELLAR_KEY } = await import("@/components/capture/where");
+    const cellarNode = (id: string, createdById: string) => ({
+      __typename: "Cellar",
+      id,
+      name: id,
+      createdAt: "2026-01-01T00:00:00Z",
+      createdById,
+      coOwnerIds: [],
+      itemCount: 1,
+      itemCounts: { wine: 1, beer: 0, spirit: 0, coffee: 0, tea: 0, sake: 0 },
+      createdBy: { id: createdById, displayName: createdById },
+      coOwners: { edges: [] },
+    });
+    // WhereCellars answers: c-home is yours, c-friend is a friend's.
+    const client = {
+      query: () => ({
+        toPromise: async () => ({
+          data: {
+            me: { id: "u-me" },
+            myCellars: {
+              __typename: "CellarConnection",
+              edges: [
+                { node: cellarNode("c-home", "u-me") },
+                { node: cellarNode("c-friend", "u-friend") },
+              ],
+            },
+          },
+        }),
+      }),
+    } as unknown as import("urql").Client;
+    const show = async () => {
+      await render(
+        <Provider value={client}>
+          <TabBar />
+        </Provider>,
+      );
+      await flush();
+    };
+    const addHref = () =>
+      container.querySelector('a[aria-label="Add"]')?.getAttribute("href");
+    pathname = "/cellars/c-home/wines";
+    await show();
+    assert.equal(addHref(), "/add?cellar=c-home");
+    // Back on Home, ＋ still means the cellar last visited, not the first.
+    pathname = "/";
+    await show();
+    assert.equal(addHref(), "/add?cellar=c-home");
+    // `/cellars/add` is the new-cellar route, not a cellar.
+    pathname = "/cellars/add";
+    await show();
+    assert.equal(addHref(), "/add?cellar=c-home");
+    // A friend's cellar is never remembered: Home still means c-home.
+    pathname = "/cellars/c-friend/wines";
+    await show();
+    assert.equal(localStorage.getItem(LAST_CELLAR_KEY), "c-home");
+    pathname = "/";
+    await show();
+    assert.equal(addHref(), "/add?cellar=c-home");
+    localStorage.clear();
   });
 
   test("the capture surface hides the tab bar, and the shell keeps the inset", async () => {
@@ -1357,5 +1423,205 @@ describe("F-28: the header's search popover (Home-desktop search-pop)", () => {
     assert.match(recent?.textContent ?? "", /Clear/);
     assert.match(pop.textContent ?? "", /Photo.*Scan/);
     window.localStorage.clear();
+  });
+});
+
+// Folded in from AppBar-back-slot.test.tsx (H5-65 / F-64): that file mocked
+// `next/navigation` too, and in one bun process without --isolate the first
+// mock won, so this file's AppBar tests saw a router that recorded nothing.
+const { renderToStaticMarkup } = await import("react-dom/server");
+
+describe("AppBar first paint", () => {
+  const SLOT = /data-slot="app-bar-back-slot"/;
+  const BACK = /aria-label="Back"/;
+  test("no parent: the slot is held, no Back yet", () => {
+    pathname = "/brands/1";
+    const html = renderToStaticMarkup(<AppBar title="Brand" />);
+    assert.match(html, SLOT);
+    assert.doesNotMatch(html, BACK);
+  });
+  test("a parent: Back at once, no slot", () => {
+    const html = renderToStaticMarkup(
+      <AppBar title="Barolo" parent="/cellars" />,
+    );
+    assert.match(html, BACK);
+    assert.doesNotMatch(html, SLOT);
+  });
+  test("a root page: neither", () => {
+    const html = renderToStaticMarkup(<AppBar title="Cellars" root />);
+    assert.doesNotMatch(html, BACK);
+    assert.doesNotMatch(html, SLOT);
+  });
+});
+
+describe("AppBar per the boards", () => {
+  test("a pushed page's title is the light screen title (H5-8)", () => {
+    const html = renderToStaticMarkup(<AppBar title="To finish" parent="/" />);
+    assert.match(html, /<h1 class="[^"]*\bt-screen\b[^"]*">To finish<\/h1>/);
+    assert.doesNotMatch(html, /\bt-title\b/);
+  });
+  test("Back is a chevron, named for where it goes (H5-32)", () => {
+    const html = renderToStaticMarkup(
+      <AppBar title="Bars" parent="/tier-lists" backLabel="Back to Lists" />,
+    );
+    const back =
+      /<button[^>]*aria-label="Back to Lists"[^>]*>(.*?)<\/button>/.exec(html);
+    assert.ok(back, "no Back named Back to Lists");
+    assert.match(back[1] ?? "", /lucide-chevron-left/);
+    assert.doesNotMatch(back[1] ?? "", /lucide-arrow-left/);
+  });
+});
+
+describe("Kit fix round (F-58..F-63)", () => {
+  test("F-58: quiet-outline is the act-ink text action with a 3:1 edge-2 outline", async () => {
+    const { buttonVariants } = await import("@/components/ui/button-variants");
+    const cls = buttonVariants({ variant: "quiet-outline" }).split(/\s+/);
+    for (const want of ["border", "border-edge-2", "text-act-ink"]) {
+      assert.ok(cls.includes(want), `missing ${want}`);
+    }
+    // Still 44 tall, like every control (KIT § 2).
+    assert.ok(cls.includes("h-11"));
+  });
+
+  test("F-163..F-166 (FR-1, FR-21): every text-button variant keeps a 3:1 edge-2 outline", async () => {
+    const { buttonVariants } = await import("@/components/ui/button-variants");
+    const variants = [
+      "default",
+      "destructive",
+      "outline",
+      "secondary",
+      "ghost",
+      "quiet",
+      "quiet-muted",
+      "quiet-outline",
+      // `link` is an inline prose link (underline on hover), not a button.
+    ] as const;
+    for (const variant of variants)
+      for (const size of ["default", "sm", "xs", "lg"] as const) {
+        const cls = buttonVariants({ variant, size }).split(/\s+/);
+        const filled = cls.includes("bg-primary");
+        const outlined =
+          cls.includes("border") &&
+          (cls.includes("border-edge-2") || cls.includes("border-destructive"));
+        assert.ok(filled || outlined, `${variant}/${size} has no boundary`);
+      }
+    // A glyph-only button stays a bare glyph (the boards' icon buttons).
+    for (const variant of ["ghost", "quiet", "quiet-muted"] as const)
+      assert.ok(
+        !buttonVariants({ variant, size: "icon" })
+          .split(/\s+/)
+          .includes("border-edge-2"),
+        `${variant}/icon grew an outline`,
+      );
+  });
+
+  test("F-59: a sheet header carries one end action beside the title", async () => {
+    let cleared = 0;
+    await render(
+      <BottomSheet
+        open
+        onOpenChange={() => {}}
+        title="Filter"
+        headerAction={
+          <button type="button" onClick={() => (cleared += 1)}>
+            Clear
+          </button>
+        }
+      >
+        <p>body</p>
+      </BottomSheet>,
+    );
+    await flush(10);
+    const header = document.querySelector('[data-slot="drawer-header"]');
+    assert.ok(header, "a header");
+    const slot = header.querySelector(
+      '[data-slot="bottom-sheet-header-action"]',
+    );
+    assert.equal(slot?.textContent, "Clear");
+    // On the title's line: title and action share the row.
+    assert.equal(
+      slot?.parentElement,
+      header.querySelector("h2")?.parentElement,
+      "the action sits on the title's row",
+    );
+    await click(slot?.querySelector("button"));
+    assert.equal(cleared, 1);
+  });
+
+  test("F-59: hideTitle keeps the header action visible, the title for readers only", async () => {
+    await render(
+      <BottomSheet
+        open
+        onOpenChange={() => {}}
+        title="Arrange"
+        hideTitle
+        headerAction={<button type="button">Jump to a letter</button>}
+      />,
+    );
+    await flush(10);
+    const header = document.querySelector('[data-slot="drawer-header"]');
+    assert.doesNotMatch(header?.className ?? "", /\bsr-only\b/);
+    assert.match(header?.querySelector("h2")?.className ?? "", /\bsr-only\b/);
+  });
+
+  test("F-63: a sheet with no description has no empty description in the tree", async () => {
+    await render(
+      <BottomSheet open onOpenChange={() => {}} title="New cellar">
+        <p>body</p>
+      </BottomSheet>,
+    );
+    await flush(10);
+    const dialog = document.querySelector('[role="dialog"]');
+    assert.ok(dialog);
+    assert.equal(dialog.getAttribute("aria-describedby"), null);
+    for (const p of dialog.querySelectorAll("p")) {
+      assert.notEqual(p.textContent?.trim(), "", "an empty paragraph");
+    }
+  });
+
+  test("F-61: a counted segment draws the number over the label, the name label first", async () => {
+    await render(
+      <SegmentedControl
+        aria-label="Show"
+        value="all"
+        onValueChange={() => {}}
+        options={[
+          { value: "all", label: "All", count: 27 },
+          { value: "beer", label: "Beer", count: 3 },
+        ]}
+      />,
+    );
+    const seg = container.querySelector('[role="radio"]');
+    assert.ok(seg);
+    assert.match(seg.className, /\bflex-col-reverse\b/);
+    assert.equal(seg.textContent, "All 27");
+    const count = seg.querySelector('[data-slot="segment-count"]');
+    assert.match(count?.className ?? "", /text-\[17px\]/);
+    assert.match(count?.className ?? "", /\bfont-normal\b/);
+    assert.match(seg.querySelector("span")?.className ?? "", /\bt-micro\b/);
+  });
+
+  test("F-61: a segment with no count stays one line", async () => {
+    await render(
+      <SegmentedControl
+        aria-label="View"
+        value="grid"
+        onValueChange={() => {}}
+        options={[
+          { value: "grid", label: "Grid" },
+          { value: "list", label: "List" },
+        ]}
+      />,
+    );
+    const seg = container.querySelector('[role="radio"]');
+    assert.doesNotMatch(seg?.className ?? "", /flex-col/);
+  });
+
+  test("F-62: the kit gallery shows ActivityRow, not the retired card", async () => {
+    const { PartsGallery } = await import("./kit-gallery/parts");
+    const html = renderToStaticMarkup(<PartsGallery />);
+    assert.match(html, /data-slot="activity-row"/);
+    assert.match(html, /data-slot="activity-list"/);
+    assert.doesNotMatch(html, /data-slot="activity-item"/);
   });
 });

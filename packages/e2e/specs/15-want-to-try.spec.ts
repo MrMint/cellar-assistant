@@ -125,40 +125,48 @@ test("the API: set is idempotent, the list follows, kinds filter", async ({
   expect(off.setWantToTry).toMatchObject({ wantToTry: false, changed: true });
 });
 
-test("Save on the item page, find it on Me › Lists, take it off with Undo", async ({
+test("a saved drink is on Lists › Want to try; neither the item page nor the row toggles it", async ({
   primary,
   api,
 }) => {
   const noise = watch(primary);
+  // F-106 (fix-fu-item #910): no item board draws Want to try, so the item
+  // page has no button for it (the job stays on places and menu lines).
+  const tea = { itemType: "TEA", itemId: teaId };
+  const on = await api.query(SET, { target: tea, on: true });
+  expect(on.setWantToTry).toMatchObject({ wantToTry: true });
   await primary.goto(`/teas/${teaId}`);
   await expect(primary.getByRole("heading", { name: teaName })).toBeVisible();
-
-  const save = primary.getByRole("button", { name: `Want to try ${teaName}` });
-  await expect(save).toHaveAttribute("aria-pressed", "false");
-  await save.click();
-  await expect(save).toHaveAttribute("aria-pressed", "true");
-  await expect(primary.getByText(`${teaName} is on Want to try`)).toBeVisible();
+  await expect(
+    primary
+      .getByRole("main")
+      .getByRole("button", { name: "Want to try", exact: true }),
+  ).toHaveCount(0);
 
   // Me › Lists › Want to try.
-  await primary.goto("/me");
-  await primary.getByRole("link", { name: "Want to try" }).click();
+  // Lists › Want to try: pinned on the Lists index (lists #870).
+  await primary.goto("/tier-lists");
+  await primary
+    .getByRole("navigation", { name: "Pinned" })
+    .getByRole("link", { name: /^Want to try/ })
+    .click();
   await expect(primary).toHaveURL(/\/want-to-try$/);
   await expect(
     primary.getByRole("heading", { name: "Want to try" }),
   ).toBeVisible();
-  await expect(primary.getByRole("link", { name: teaName })).toBeVisible();
+  const row = primary.getByRole("link", { name: new RegExp(teaName) });
+  await expect(row.first()).toBeVisible();
 
-  // Off, then Undo: the row stays put, and the wish is back.
-  const rowButton = primary.getByRole("button", {
-    name: `Want to try ${teaName}`,
-  });
-  await rowButton.click();
-  await expect(rowButton).toHaveAttribute("aria-pressed", "false");
-  await primary.getByRole("button", { name: "Undo" }).click();
-  await expect(rowButton).toHaveAttribute("aria-pressed", "true");
+  // pin-want (fix-pinned #888): a row is a link only, with no bookmark
+  // toggle and no Undo.
+  await expect(
+    primary.getByRole("button", { name: `Want to try ${teaName}` }),
+  ).toHaveCount(0);
   await expect
     .poll(async () => keys((await api.query(LIST, {})) as ListAnswer))
     .toContain(`tea:${teaId}`);
+  const off = await api.query(SET, { target: tea, on: false });
+  expect(off.setWantToTry).toMatchObject({ wantToTry: false });
   expect(noise.pageErrors).toEqual([]);
 });
 
@@ -185,7 +193,9 @@ test("a place: Want to try on its page, a visit takes it off the list", async ({
 
   await primary.getByRole("button", { name: "Visited", exact: true }).click();
   await expect(primary.getByText("Taken off Want to try.")).toBeVisible();
-  await expect(want).toHaveAttribute("aria-pressed", "false");
+  // PLC-30 (fix-place #899): once visited, slot one is Add photo, not Want
+  // to try (actionSlotOne).
+  await expect(want).toHaveCount(0);
   await expect
     .poll(async () =>
       keys((await api.query(LIST, { kinds: ["PLACE"] })) as ListAnswer),

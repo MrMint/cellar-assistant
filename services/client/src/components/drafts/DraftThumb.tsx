@@ -13,6 +13,7 @@ export function DraftThumb({
   glyph,
   className,
   sizes = "72px",
+  blurred = false,
 }: {
   /** The presigned URL, or null for none. */
   imageUrl?: string | null;
@@ -20,6 +21,8 @@ export function DraftThumb({
   className?: string;
   /** The rendered width for `next/image`: the largest thumb is 72 px. */
   sizes?: string;
+  /** A photo the read could not use: blurred, so it reads as failed (RA-15). */
+  blurred?: boolean;
 }) {
   const url = imageUrl ?? null;
   return (
@@ -33,7 +36,13 @@ export function DraftThumb({
       {url !== null ? (
         // One stable presigned URL per object per window, so it can go
         // through the optimiser (`imagesConfig` in next.config.mjs).
-        <Image src={url} alt="" fill sizes={sizes} className="object-cover" />
+        <Image
+          src={url}
+          alt=""
+          fill
+          sizes={sizes}
+          className={cn("object-cover", blurred && "scale-110 blur-xs")}
+        />
       ) : (
         glyph
       )}

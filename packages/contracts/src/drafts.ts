@@ -14,7 +14,8 @@
  */
 import type { ActorDescriptor } from "./actors.ts";
 import type { Ctx } from "./ctx.ts";
-import type { ItemRef } from "./items.ts";
+import type { ItemRef, ItemType } from "./items.ts";
+import { isItemType } from "./items.ts";
 import type { ItemOnboardingDto } from "./onboarding.ts";
 
 export type NeedsDetailsArgs = {
@@ -23,15 +24,175 @@ export type NeedsDetailsArgs = {
 };
 
 /**
+ * MC-whichone (H-44): the catalogue items a label read looked like, kept on
+ * the onboarding so a read that matched several can ask "Which one?" later.
+ *
+ * Stored in `item_onboardings.defaults` under this reserved key, beside the
+ * read's other meta key (`fieldConfidence`), rather than in a column of its
+ * own: the candidates are part of what the read proposes, and a column would
+ * need the generated `tables.ts` (handed off; see the capbe PR). The key is
+ * written only by `ItemOnboardingActor` and never reaches a client inside
+ * `defaults`: `readDefaultsOf` takes it out, and `onboardingCandidatesOf`
+ * reads it.
+ *
+ * - absent: no catalogue lookup ran (an older row, or a read with no name);
+ * - `[]`: the lookup found nothing, or the owner answered "None of these";
+ * - one entry: the read matched one item (the sure path, RA-2);
+ * - two to four: `WHICH_ONE`.
+ */
+export const CATALOG_CANDIDATES_KEY = "catalogCandidates";
+
+/**
+ * C-1 (FR-18): the kind the owner chose for a read that named none, kept in
+ * `item_onboardings.defaults` under this reserved key by `saveDraft`. The
+ * read's own record (`raw_defaults`, `detectedItemType`) stays what the model
+ * said; this says the person has answered "What is it?", so the row stops
+ * being `UNKNOWN_KIND`. Like {@link CATALOG_CANDIDATES_KEY} it is not part
+ * of the read: `hasRead` skips it and `readDefaultsOf` takes it out.
+ */
+export const CHOSEN_ITEM_TYPE_KEY = "chosenItemType";
+
+/** The kind the owner chose for this row (C-1), or `null` when none was. */
+export const chosenItemTypeOf = (defaults: unknown): ItemType | null => {
+  const value = parsedObject(defaults)?.[CHOSEN_ITEM_TYPE_KEY];
+  return typeof value === "string" && isItemType(value) ? value : null;
+};
+
+/**
+ * F-209: how many times this session's finish was undone (`reopenDraft`), kept
+ * in `item_onboardings.defaults` under this reserved key. `confirm` mints the
+ * item id from it, so a draft finished, undone and finished again creates its
+ * own item from the fields as they now stand, instead of a no-op `create` of
+ * the first one. Not part of the read, like the keys above.
+ */
+export const FINISHES_UNDONE_KEY = "finishesUndone";
+
+/** How many finishes of this session were undone (F-209); 0 when none. */
+export const finishesUndoneOf = (defaults: unknown): number => {
+  const value = parsedObject(defaults)?.[FINISHES_UNDONE_KEY];
+  return typeof value === "number" && Number.isInteger(value) && value > 0
+    ? value
+    : 0;
+};
+
+/** The keys in `defaults` that are not the read's own proposal. */
+const RESERVED_DEFAULTS_KEYS: readonly string[] = [
+  CATALOG_CANDIDATES_KEY,
+  CHOSEN_ITEM_TYPE_KEY,
+  FINISHES_UNDONE_KEY,
+];
+
+/** The most candidates one onboarding keeps and `ItemOnboarding.candidates` shows. */
+export const ONBOARDING_CANDIDATES_MAX = 4;
+
+/** One look-alike: an item the read may be, and how close the name was (0–1). */
+export type OnboardingCandidateDto = {
+  readonly item: ItemRef;
+  readonly confidence: number;
+};
+
+/** What `resolveOnboardingCandidate` did: the session now, and the item picked. */
+export type ResolveOnboardingResultDto = {
+  readonly onboarding: ItemOnboardingDto;
+  /** The candidate the owner picked; `null` for "None of these". */
+  readonly item: ItemRef | null;
+};
+
+const UUID_SHAPE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const parsedObject = (defaults: unknown): Record<string, unknown> | null => {
+  let value: unknown = defaults;
+  if (typeof defaults === "string") {
+    try {
+      value = JSON.parse(defaults);
+    } catch {
+      return null;
+    }
+  }
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+};
+
+/**
+ * The stored candidates, sanitised: each a known kind, a uuid and a finite
+ * confidence clamped to 0–1, no item twice, at most
+ * {@link ONBOARDING_CANDIDATES_MAX}. `null` when no lookup was stored.
+ * Takes `defaults` as the DTO's JSON string or as the column's object.
+ */
+export const storedCandidatesOf = (
+  defaults: unknown,
+): OnboardingCandidateDto[] | null => {
+  const object = parsedObject(defaults);
+  const raw = object?.[CATALOG_CANDIDATES_KEY];
+  if (!Array.isArray(raw)) return null;
+  const seen = new Set<string>();
+  const out: OnboardingCandidateDto[] = [];
+  for (const entry of raw) {
+    if (out.length === ONBOARDING_CANDIDATES_MAX) break;
+    if (typeof entry !== "object" || entry === null) continue;
+    const { type, id, confidence } = entry as Record<string, unknown>;
+    if (typeof type !== "string" || !isItemType(type)) continue;
+    if (typeof id !== "string" || !UUID_SHAPE.test(id)) continue;
+    const key = `${type}:${id.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const level =
+      typeof confidence === "number" && Number.isFinite(confidence)
+        ? Math.min(1, Math.max(0, confidence))
+        : 0;
+    out.push({ item: { type, id: id.toLowerCase() }, confidence: level });
+  }
+  return out;
+};
+
+/** {@link storedCandidatesOf}, with "no lookup" read as none. */
+export const onboardingCandidatesOf = (
+  defaults: unknown,
+): OnboardingCandidateDto[] => storedCandidatesOf(defaults) ?? [];
+
+/**
+ * The read's own proposal: `defaults` without {@link CATALOG_CANDIDATES_KEY}
+ * or {@link CHOSEN_ITEM_TYPE_KEY}, as JSON. What `ItemOnboarding.defaults` answers, so the form never sees the
+ * candidates as a field it cannot hold.
+ */
+export const readDefaultsOf = (defaults: string | null): string | null => {
+  if (defaults === null) return null;
+  const object = parsedObject(defaults);
+  if (object === null) return defaults;
+  if (!RESERVED_DEFAULTS_KEYS.some((key) => key in object)) return defaults;
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(object).filter(
+        ([key]) => !RESERVED_DEFAULTS_KEYS.includes(key),
+      ),
+    ),
+  );
+};
+
+/** The read matched several items and the owner has not picked one yet. */
+export const isWhichOne = (
+  row: Pick<ItemOnboardingDto, "status" | "defaults">,
+): boolean =>
+  (row.status === "NEEDS_DETAILS" || row.status === "COMPLETED") &&
+  onboardingCandidatesOf(row.defaults).length >= 2;
+
+/**
  * MC-tofinish (L17, L25, L26): why a row blocks landing, one reason each,
  * first match wins:
  * - `FAILED_PHOTO`: a `FAILED` onboarding with a front-label photo and no
  *   later row of the viewer's for the same image (L26). A failed row with no
  *   photo is an abandoned capture and never lists.
- * - `UNKNOWN_KIND`: a read happened (`defaults` is a non-empty object) and it
- *   named no kind (`detectedItemType` is null).
- * - `WHICH_ONE`: more than one stored candidate match. No candidate store
- *   exists yet, so this is in the enum and never produced (5B's J-24).
+ * - `WHICH_ONE` (MC-whichone): the read matched two to four catalogue items
+ *   ({@link CATALOG_CANDIDATES_KEY}) and the owner has not picked one. A
+ *   `NEEDS_DETAILS` row, or a `COMPLETED` one: a capture read left at "Which
+ *   one?" is blocking without the person having pressed Finish later. Ahead
+ *   of `UNKNOWN_KIND` because picking a candidate answers the kind too; "None
+ *   of these" clears the candidates and leaves the row to the reasons below.
+ * - `UNKNOWN_KIND`: a read happened (`defaults` is a non-empty object), it
+ *   named no kind (`detectedItemType` is null), and the owner has not chosen
+ *   one since ({@link CHOSEN_ITEM_TYPE_KEY}, C-1).
  * - `UNFINISHED`: any other saved draft (`NEEDS_DETAILS`): "Finish later" is
  *   the person's own choice not to land it yet (L25).
  *
@@ -40,8 +201,8 @@ export type NeedsDetailsArgs = {
  */
 export const TO_FINISH_REASONS = [
   "FAILED_PHOTO",
-  "UNKNOWN_KIND",
   "WHICH_ONE",
+  "UNKNOWN_KIND",
   "UNFINISHED",
 ] as const;
 export type ToFinishReason = (typeof TO_FINISH_REASONS)[number];
@@ -51,20 +212,16 @@ export type ToFinishRowDto = ItemOnboardingDto & {
   readonly reason: ToFinishReason;
 };
 
-/** True when a read left something in `defaults` (a non-empty object). */
+/**
+ * True when a read left something in `defaults` (a non-empty object), the
+ * stored candidates aside: they are the catalogue's answer, not the read's.
+ */
 const hasRead = (defaults: string | null): boolean => {
-  if (defaults === null) return false;
-  try {
-    const value: unknown = JSON.parse(defaults);
-    return (
-      typeof value === "object" &&
-      value !== null &&
-      !Array.isArray(value) &&
-      Object.keys(value).length > 0
-    );
-  } catch {
-    return false;
-  }
+  const object = parsedObject(defaults);
+  return (
+    object !== null &&
+    Object.keys(object).some((key) => !RESERVED_DEFAULTS_KEYS.includes(key))
+  );
 };
 
 /**
@@ -77,25 +234,57 @@ export const toFinishReasonOf = (
   failedListed: boolean,
 ): ToFinishReason | null => {
   if (row.status === "FAILED") return failedListed ? "FAILED_PHOTO" : null;
+  if (isWhichOne(row)) return "WHICH_ONE";
   if (row.status !== "NEEDS_DETAILS") return null;
-  if (hasRead(row.defaults) && row.detectedItemType === null) {
+  if (
+    hasRead(row.defaults) &&
+    row.detectedItemType === null &&
+    chosenItemTypeOf(row.defaults) === null
+  ) {
     return "UNKNOWN_KIND";
   }
   return "UNFINISHED";
 };
 
+/**
+ * L73 / FR-7: one of the viewer's own menu scans with match suggestions still
+ * to confirm (§2.2's pending: neither accepted nor rejected). To finish draws
+ * it as "N menu matches to confirm · <place>", verb Confirm, opening the
+ * scan's matches page (IA § 5).
+ */
+export type ToFinishMenuMatchDto = {
+  readonly menuScanId: string;
+  /** The scan's place, when it has one. */
+  readonly placeId: string | null;
+  readonly placeName: string | null;
+  /** Pending suggestions on the scan, at least 1. */
+  readonly count: number;
+  /** When the newest of them was suggested (ISO 8601): the row's day. */
+  readonly latestAt: string;
+};
+
 export type DraftsCollectionActorInterface = {
   /**
    * MC-tofinish: the viewer's To finish rows, newest first — every
-   * `NEEDS_DETAILS` row, and each `FAILED` row L26 lists — each with its
-   * reason. One cellar's (rows aimed at it), or all of them.
+   * `NEEDS_DETAILS` row, each `FAILED` row L26 lists, and each `COMPLETED`
+   * row still at "Which one?" (MC-whichone) — each with its reason. One cellar's (rows aimed at it), or all of them.
    */
   toFinish(
     ctx: Ctx,
     args: NeedsDetailsArgs,
   ): Promise<readonly ToFinishRowDto[]>;
-  /** How many rows `toFinish` lists. Never `unconfirmedBottleCount` (L2). */
+  /**
+   * How many rows To finish lists: `toFinish`'s, plus one per
+   * `toFinishMenuMatches` scan when no cellar is named (a scan is aimed at no
+   * cellar, so one cellar's count is its drafts alone; L73). Never
+   * `unconfirmedBottleCount` (L2).
+   */
   toFinishCount(ctx: Ctx, args: NeedsDetailsArgs): Promise<number>;
+  /**
+   * L73: the viewer's own menu scans with pending match suggestions, one
+   * entry per scan, newest suggestion first. Never another person's scan.
+   */
+  toFinishMenuMatches(ctx: Ctx): Promise<readonly ToFinishMenuMatchDto[]>;
   /** Deprecated alias of `toFinish` (L27): the same rows. */
   needsDetails(
     ctx: Ctx,
@@ -128,6 +317,7 @@ export const DraftsCollectionActorDescriptor: ActorDescriptor<DraftsCollectionAc
     methods: {
       toFinish: {},
       toFinishCount: {},
+      toFinishMenuMatches: {},
       needsDetails: {},
       needsDetailsCount: {},
       unconfirmedFields: {},

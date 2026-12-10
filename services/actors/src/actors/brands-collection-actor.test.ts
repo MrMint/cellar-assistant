@@ -99,9 +99,10 @@ describe.skipIf(skip)("BrandsCollectionActor", () => {
     await withTestDb(async (db) => {
       const viewer = await seedUser(db);
       const prefix = `zzz-c3-${crypto.randomUUID().slice(0, 8)}`;
-      await seedBrand(db, `${prefix}-charlie`, "winery");
-      await seedBrand(db, `${prefix}-alpha`, "brewery");
-      await seedBrand(db, `${prefix}-bravo`, "winery");
+      // One item each: the index lists only makers with items (H5-53).
+      for (const name of ["charlie", "alpha", "bravo"]) {
+        await linkWine(db, viewer, await seedBrand(db, `${prefix}-${name}`));
+      }
 
       const actor = await activate(
         createActor(
@@ -146,12 +147,65 @@ describe.skipIf(skip)("BrandsCollectionActor", () => {
         `${prefix}-bravo-two`,
         `${prefix}-delta-two`,
         `${prefix}-alpha-one`,
-        `${prefix}-alpha-none`,
       ];
       // Pages of 100 and of 2: the composite cursor keeps the order across
       // page boundaries, ties included.
       expect(await walkIndex(actor, viewer, prefix, 100)).toEqual(expected);
       expect(await walkIndex(actor, viewer, prefix, 2)).toEqual(expected);
+    });
+  });
+
+  it("leaves makers with no items out of the index and its count (H5-53)", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const prefix = `zzz-c3-${crypto.randomUUID().slice(0, 8)}`;
+      const filter = { brandType: "restaurant_chain" } as const;
+      const kept = await seedBrand(db, `${prefix}-kept`, "restaurant_chain");
+      const empty = await seedBrand(db, `${prefix}-empty`, "restaurant_chain");
+      await linkWine(db, viewer, kept);
+      await db.execute(sql`
+        update public.brands set parent_brand_id = ${kept}::uuid
+        where id = ${empty}::uuid
+      `);
+
+      const index = await activate(
+        createActor(BrandsCollectionActor, brandsCollectionActorId(filter), db),
+      );
+      const page = await index.list(
+        userCtx(viewer, "r"),
+        filter,
+        pageArgs({ first: 100 }),
+      );
+      const ids = page.entries.map((entry) => entry.node.id);
+      expect(ids).toContain(kept);
+      expect(ids).not.toContain(empty);
+      // The count is the rows: "N makers" never names one the list skips.
+      const { rows } = await db.execute<{ all: number; stocked: number }>(sql`
+        select count(*)::int as all,
+               count(*) filter (where exists (
+                 select 1 from public.item_brands ib where ib.brand_id = b.id
+               ))::int as stocked
+        from public.brands b where b.brand_type = 'restaurant_chain'
+      `);
+      expect(page.totalCount).toBe(rows[0]?.stocked);
+      expect(page.totalCount).toBeLessThan(rows[0]?.all ?? 0);
+
+      // Its parent's "Makers it owns" still names it.
+      const children = { brandType: null, parentBrandId: kept } as const;
+      const owned = await activate(
+        createActor(
+          BrandsCollectionActor,
+          brandsCollectionActorId(children),
+          db,
+        ),
+      );
+      const childPage = await owned.list(
+        userCtx(viewer, "r"),
+        children,
+        pageArgs({ first: 100 }),
+      );
+      expect(childPage.entries.map((entry) => entry.node.id)).toEqual([empty]);
+      expect(childPage.totalCount).toBe(1);
     });
   });
 
@@ -185,6 +239,7 @@ describe.skipIf(skip)("BrandsCollectionActor", () => {
       const viewer = await seedUser(db);
       const name = `zzz-c3-solo-${crypto.randomUUID().slice(0, 8)}`;
       const id = await seedBrand(db, name, "distillery");
+      await linkWine(db, viewer, id);
       const filter = { brandType: "distillery" } as const;
       const actor = await activate(
         createActor(BrandsCollectionActor, brandsCollectionActorId(filter), db),
@@ -208,7 +263,11 @@ describe.skipIf(skip)("BrandsCollectionActor", () => {
   it("refuses anonymous on every turn, warm or cold (§1.5, C1)", async () => {
     await withTestDb(async (db) => {
       const viewer = await seedUser(db);
-      await seedBrand(db, `zzz-c3-anon-${crypto.randomUUID().slice(0, 8)}`);
+      await linkWine(
+        db,
+        viewer,
+        await seedBrand(db, `zzz-c3-anon-${crypto.randomUUID().slice(0, 8)}`),
+      );
       const actor = await activate(
         createActor(
           BrandsCollectionActor,

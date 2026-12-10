@@ -1,3 +1,4 @@
+import { type Band, bandName } from "@/components/app/parts/Rank";
 import type {
   MapBounds,
   MapDataItem,
@@ -14,9 +15,45 @@ import type {
 /** The map's filter kinds (Map board: Coffee / Food / Bar; desktop "Drinks"). */
 export type PlaceKind = "coffee" | "food" | "bar" | "other";
 
-/** The chips' kinds, in the board's order. */
-export const FILTER_KINDS = ["coffee", "food", "bar"] as const;
+/** The chips' kinds, in the board's order (Map board `FILTERS`, H5-90). */
+export const FILTER_KINDS = ["coffee", "food", "bar", "beer", "wine"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
+
+/** The bars the Beer chip holds rather than Bar (Map board `PKIND.beer`). */
+const BEER = new Set([
+  "beer_bar",
+  "beer_garden",
+  "brewery",
+  "brewpub",
+  "taproom",
+]);
+
+/** The bars the Wine chip holds rather than Bar (Map board `PKIND.wine`). */
+const WINE = new Set(["wine_bar", "winery", "wine_tasting_room", "vineyard"]);
+
+/**
+ * A category's chip: Beer and Wine take their own bars out of Bar (the
+ * board's five filters); the rest are {@link placeKind}'s.
+ */
+export function filterKindOfCategory(
+  category: string | null | undefined,
+): FilterKind | "other" {
+  if (!category) return "other";
+  if (BEER.has(category)) return "beer";
+  if (WINE.has(category)) return "wine";
+  return kindOfCategory(category);
+}
+
+/** A place's chip: its primary category first, then the rest in order. */
+export function filterKindOf(
+  place: Pick<PlaceResult, "primary_category" | "categories">,
+): FilterKind | "other" {
+  for (const category of [place.primary_category, ...place.categories]) {
+    const kind = filterKindOfCategory(category);
+    if (kind !== "other") return kind;
+  }
+  return "other";
+}
 
 const COFFEE = new Set([
   "coffee_shop",
@@ -87,7 +124,7 @@ export function matchesKinds(
   kinds: readonly FilterKind[],
 ): boolean {
   if (kinds.length === 0) return true;
-  const kind = placeKind(place);
+  const kind = filterKindOf(place);
   return kinds.some((k) => k === kind);
 }
 
@@ -255,4 +292,109 @@ export function directionsOf(place: PlaceResult): {
     href: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`,
     label: "Directions to the pin",
   };
+}
+
+/**
+ * Where the map's list stands (H-18, STATES-2): `failed` while the last
+ * places fetch failed, and loading only while an answer is still coming. A
+ * search that failed, or that resolved to an address (the map flies there and
+ * the search ends), is not loading: before H-18 its skeleton never cleared.
+ */
+export function listStatus({
+  fetching,
+  query,
+  answeredQuery,
+  error,
+}: {
+  fetching: boolean;
+  /** The search as typed, trimmed; "" when not searching. */
+  query: string;
+  /** The query the last search results answer, if any. */
+  answeredQuery: string | null;
+  error: string | null;
+}): { loading: boolean; failed: boolean } {
+  const failed = error !== null && !fetching;
+  const waiting =
+    query !== "" && (answeredQuery ?? "").trim() !== query && error === null;
+  return { loading: fetching || waiting, failed };
+}
+
+/** What a row needs of the viewer's rank (`core/place-ranks.ts`). */
+type RowRank = { readonly rank: number; readonly band: Band | null };
+
+/**
+ * The row's meta line (R8 L4-04, kit-rules § 4): the band word first when
+ * the place is ranked, then its kind, then how far: "Outstanding · Cocktail
+ * bar · 35 m".
+ */
+export function placeMeta(
+  place: PlaceResult,
+  origin: UserLocation | null | undefined,
+  rank?: RowRank | null,
+): string {
+  const band = rank?.band ? bandName(rank.band) : null;
+  return [band, placeWhere(place, origin)]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+}
+
+/**
+ * A row's accessible name (Map board accessibility table): "{name}, {band},
+ * #{rank}, {kind}, {distance}", leaving out what the place lacks.
+ */
+export function placeRowLabel(
+  place: PlaceResult,
+  origin: UserLocation | null | undefined,
+  rank?: RowRank | null,
+): string {
+  const meters = distanceTo(place, origin);
+  return [
+    place.name,
+    rank?.band ? bandName(rank.band) : null,
+    rank ? `#${rank.rank}` : null,
+    categoryWords(place.primary_category),
+    meters === null ? null : distanceWords(meters),
+  ]
+    .filter((part): part is string => part !== null)
+    .join(", ");
+}
+
+/** How near "Within 2 km" reaches (Map board `search`). */
+export const NEAR_METERS = 2000;
+
+export type PlaceGroup = {
+  /** "Within 2 km", "Farther away"; null for the one ungrouped run. */
+  readonly title: string | null;
+  readonly places: readonly PlaceResult[];
+};
+
+/**
+ * Search results grouped by distance (PLC-16): "Within 2 km", then "Farther
+ * away", each nearest first. Without a position, one run in the search's own
+ * order. An empty group is left out.
+ */
+export function searchGroups(
+  places: readonly PlaceResult[],
+  origin: UserLocation | null | undefined,
+): PlaceGroup[] {
+  if (!origin) return places.length > 0 ? [{ title: null, places }] : [];
+  const measured = places
+    .map((place) => ({ place, meters: metersBetween(origin, pointOf(place)) }))
+    .sort((a, b) => a.meters - b.meters);
+  const near = measured.filter((m) => m.meters <= NEAR_METERS);
+  const far = measured.filter((m) => m.meters > NEAR_METERS);
+  return [
+    { title: "Within 2 km", places: near },
+    { title: "Farther away", places: far },
+  ]
+    .filter((group) => group.places.length > 0)
+    .map((group) => ({
+      title: group.title,
+      places: group.places.map((m) => m.place),
+    }));
+}
+
+/** Search Google Maps for what found nothing here (PLC-19). */
+export function googleMapsSearchHref(query: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }

@@ -34,30 +34,31 @@ test.beforeAll(async () => {
   }
 });
 
-test("Wrong brand? Change it opens a sheet with the picker and Save in reach", async ({
+test("Edit details' Maker row opens the Maker sheet, its search in reach", async ({
   page,
 }) => {
-  await page.goto(`/wines/${wineId}`);
-  const change = page.getByRole("button", { name: "Wrong brand? Change it" });
+  // FR-12 / FI2-17 (fix-itemedit #907): the maker is changed from Edit
+  // details' Maker row, not a "Wrong maker?" row on the item page.
+  await page.goto(`/wines/${wineId}/edit`);
+  const change = visibleOnly(page.locator('[data-slot="maker-field"]')).first();
   await change.scrollIntoViewIfNeeded();
   const trigger = await edgesOf(change);
   expect(trigger.bottom - trigger.top).toBeGreaterThanOrEqual(44);
 
   await change.click();
-  const sheet = page.getByRole("dialog", { name: "Change the brand" });
+  const sheet = page.getByRole("dialog", { name: "Maker" });
   await expect(sheet).toBeVisible();
-  const picker = sheet.getByRole("combobox", { name: "Brand" });
-  const save = sheet.getByRole("button", { name: "Save brand" });
-  await expect(picker).toBeVisible();
-  await expect(save).toBeVisible();
-  // Measured once the sheet has finished sliding up: mid-animation Save sits
-  // ~970px down, which says nothing about where it lands.
+  const search = sheet.getByRole("searchbox", {
+    name: "Search or add a maker",
+  });
+  await expect(search).toBeVisible();
+  // Measured once the sheet has finished sliding up.
   await expect
-    .poll(async () => (await edgesOf(save)).bottom, { timeout: 5_000 })
+    .poll(async () => (await edgesOf(search)).bottom, { timeout: 5_000 })
     .toBeLessThanOrEqual(844);
-  const saveEdges = await edgesOf(save);
-  expect(saveEdges.left).toBeGreaterThanOrEqual(16);
-  expect(saveEdges.right).toBeLessThanOrEqual(390 - 16);
+  const edges = await edgesOf(search);
+  expect(edges.left).toBeGreaterThanOrEqual(16);
+  expect(edges.right).toBeLessThanOrEqual(390 - 16);
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );

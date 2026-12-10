@@ -113,6 +113,16 @@ type DraftInput = {
  *   remembers the label's file (`frontLabelFileId` from the read), which is
  *   what its photo and display image come back from.
  */
+/** A photo taken in this run, not a draft reopened from To finish. */
+const shotHere = (context: {
+  frontLabel?: string;
+  resumed: boolean;
+}): boolean => context.frontLabel !== undefined && !context.resumed;
+
+/** ADD-44: the photo itself could not be read ("Too blurry to read"). */
+export const unreadable = (outcome: AiOutcome | undefined): boolean =>
+  outcome?.kind === "nothing-read" || outcome?.kind === "rejected";
+
 export const OnboardingMachine = createMachine(
   {
     id: "onboarding-wizard",
@@ -129,6 +139,11 @@ export const OnboardingMachine = createMachine(
         resumeId?: string;
         /** The resumed draft's photo, when the page still has it. */
         resumePhoto?: string;
+        /**
+         * Capture-Place `resume-failed`'s `Try again`: read this stored label
+         * file again, in a new session (the failed one counts as retried).
+         */
+        retryFileId?: string;
         /** "Snap another": start over in place. Default: `addAnotherHref`. */
         onRestart?: () => void;
       };
@@ -203,6 +218,10 @@ export const OnboardingMachine = createMachine(
         error?: string;
         /** The display photo could not be saved; the item was. */
         imageError?: string;
+        /** MC-whichone: the session's catalogue look-alikes, counted. */
+        candidateCount: number;
+        /** The read named no kind of drink (ADD-43). */
+        unknownKind: boolean;
       };
       events:
         | {
@@ -231,6 +250,8 @@ export const OnboardingMachine = createMachine(
         | { type: "CONFIRM" }
         | { type: "EDIT" }
         | { type: "RETRY" }
+        /** `Which one?` answered None of these: the draft, in the form. */
+        | { type: "NONE_OF_THESE" }
         | {
             type: "xstate.done.actor.imageSearch";
             output: ExistingItem[];
@@ -294,7 +315,15 @@ export const OnboardingMachine = createMachine(
       cellarPinned: input.cellarId !== undefined && input.cellarId !== null,
       frontLabel: input.resumePhoto,
       displayImageDataUrl: input.resumePhoto,
+      ...(input.resumeId === undefined && input.retryFileId !== undefined
+        ? {
+            frontLabelFileId: input.retryFileId,
+            displayImageFileId: input.retryFileId,
+          }
+        : {}),
       onRestart: input.onRestart,
+      candidateCount: 0,
+      unknownKind: false,
     }),
     on: {
       // The photo search runs beside the read and lands whenever it lands
@@ -323,6 +352,12 @@ export const OnboardingMachine = createMachine(
       init: {
         always: [
           { guard: ({ context }) => context.resumed, target: "analyze" },
+          // `Try again` on a failed read: the stored photo, read afresh.
+          {
+            guard: ({ context }) => isNotNil(context.frontLabelFileId),
+            actions: "startImageSearch",
+            target: "analyze",
+          },
           { target: "wizard" },
         ],
       },
@@ -461,9 +496,11 @@ export const OnboardingMachine = createMachine(
             target: "retryAnalyze",
           },
           onDone: {
-            target: "matching",
+            target: "sorting",
             actions: [
               assign({
+                candidateCount: ({ event }) => event.output.candidateCount ?? 0,
+                unknownKind: ({ event }) => event.output.unknownKind === true,
                 itemOnboardingId: ({ event }) => event.output.itemOnboardingId,
                 // F-227: the label's own kind, when the read moved to it.
                 itemType: ({ event, context }) =>
@@ -504,6 +541,45 @@ export const OnboardingMachine = createMachine(
           },
         },
       },
+      // Capture-Camera § The rule for a read (RA-2): what the read asks
+      // before anything is looked up or filled in.
+      sorting: {
+        always: [
+          // MC-whichone: two or more look-alikes ask `Which one?`, by the
+          // server's list (no confidence threshold here, so a reranker's
+          // "same item" answer drives it unchanged).
+          {
+            guard: ({ context }) => context.candidateCount >= 2,
+            target: "asked",
+          },
+          // A photo shot here that named no kind asks `What is it?`.
+          {
+            guard: ({ context }) => shotHere(context) && context.unknownKind,
+            target: "askedKind",
+          },
+          // A photo shot here that could not be read: the strip says so and
+          // the next photo replaces it.
+          {
+            guard: ({ context }) =>
+              shotHere(context) && unreadable(context.extractionError),
+            target: "unreadable",
+          },
+          { target: "matching" },
+        ],
+      },
+      // `Which one?`: a camera shot goes back to the camera with the ask on
+      // the strip (the session lists on To finish by itself); a draft
+      // reopened here shows the sheet over the page.
+      asked: {
+        on: {
+          NONE_OF_THESE: {
+            target: "form",
+            actions: assign({ candidateCount: 0 }),
+          },
+        },
+      },
+      askedKind: {},
+      unreadable: {},
       matching: {
         // The lookup is a convenience, so it never holds the form hostage: a
         // search that has not answered in time is the old path to the form.
@@ -552,7 +628,7 @@ export const OnboardingMachine = createMachine(
         },
       },
       quickReview: {
-        // The QuickAddCard counts down and sends CONFIRM. Only ever a bottle
+        // The quick-add sheet sends CONFIRM. Only ever a bottle
         // of the matched catalogue item (N02): nothing here creates an item.
         on: {
           CONFIRM: [
@@ -949,10 +1025,15 @@ export const OnboardingMachine = createMachine(
  * - `framing`: a `BARCODE` is looked up (`searching`); the shutter
  *   (`CAPTURED`) is the front label and ends the step at once — the read
  *   starts there. `MANUAL` ends it with no photo (fill it in by hand).
- * - A barcode that names catalogue items opens the chooser
- *   (`chooseExisting`); picking one asks for an optional photo of it
- *   (`photo`), since it needs no read. "None of these" goes back to framing
- *   with those items declined.
+ * - A barcode that names exactly one catalogue item puts it on a card on
+ *   the viewfinder (Capture-Camera `barcode`, ADD-45): nothing is added
+ *   until the card's `ADD` or the shutter (`CAPTURED`, whose photo is the
+ *   bottle's). A later code that names another item replaces it, and the
+ *   card says what it replaced (`barcode-replaced`, ADD-47).
+ * - A barcode that names several opens the chooser (`chooseExisting`);
+ *   picking one asks for an optional photo of it (`photo`), since it needs
+ *   no read. "None of these" goes back to framing with those items
+ *   declined.
  * - The shutter still works while a barcode lookup is in flight: the photo
  *   wins, and the lookup's late answer is dropped with the state.
  * - A different code read while framing or looking up replaces the one in
@@ -970,6 +1051,10 @@ export const pictureOnboardingMachine = createMachine(
         displayImageDataUrl?: string;
         existingItems?: ExistingItem[];
         chosen?: ExistingItem;
+        /** ADD-45: the one item a code named, on the viewfinder's card. */
+        card?: ExistingItem;
+        /** ADD-47: the card this one replaced, by name. */
+        replaced?: string;
         /** Matches the person passed over with "None of these". */
         declinedItemIds: string[];
         urqlClient: Client;
@@ -981,7 +1066,8 @@ export const pictureOnboardingMachine = createMachine(
         | { type: "MANUAL" }
         | { type: "SKIP" }
         | { type: "BACK" }
-        | { type: "CHOOSE_ITEM"; item: ExistingItem };
+        | { type: "CHOOSE_ITEM"; item: ExistingItem }
+        | { type: "ADD" };
       actions: { type: "handleDone" };
       guards: { type: "isNewBarcode" };
       actors: { src: "searchByBarcode"; logic: typeof searchByBarcode };
@@ -999,10 +1085,27 @@ export const pictureOnboardingMachine = createMachine(
             actions: assign({ barcode: ({ event }) => event.barcode }),
             target: "searching",
           },
-          CAPTURED: {
-            actions: assign({
-              frontLabelDataUrl: ({ event }) => event.image,
-            }),
+          CAPTURED: [
+            // The card's item, with this photo as its bottle's (N21).
+            {
+              guard: ({ context }) => isNotNil(context.card),
+              actions: assign({
+                chosen: ({ context }) => context.card,
+                displayImageDataUrl: ({ event }) => event.image,
+              }),
+              target: "done",
+            },
+            {
+              actions: assign({
+                frontLabelDataUrl: ({ event }) => event.image,
+              }),
+              target: "done",
+            },
+          ],
+          // The card's `Add`: its item, no photo.
+          ADD: {
+            guard: ({ context }) => isNotNil(context.card),
+            actions: assign({ chosen: ({ context }) => context.card }),
             target: "done",
           },
           MANUAL: "done",
@@ -1032,6 +1135,23 @@ export const pictureOnboardingMachine = createMachine(
             urqlClient,
           }),
           onDone: [
+            {
+              guard: ({ event }) => event.output.length === 1,
+              target: "framing",
+              actions: assign(({ context, event }) => {
+                const next = event.output[0];
+                const before = context.card;
+                return {
+                  card: next,
+                  replaced:
+                    before !== undefined &&
+                    next !== undefined &&
+                    before.item.itemId !== next.item.itemId
+                      ? before.item.name
+                      : undefined,
+                };
+              }),
+            },
             {
               guard: ({ event }) => not(isEmpty(event.output)),
               target: "chooseExisting",

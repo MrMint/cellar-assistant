@@ -1,6 +1,6 @@
 /**
- * The app's one view of the viewer's AI work while it runs (X10): the job
- * tray on Home reads it, `AiJobWatcher` (mounted once, in the shell) writes
+ * The app's one view of the viewer's AI work while it runs (X10): the shell's
+ * background pill reads it, `AiJobWatcher` (mounted once, in the shell) writes
  * it, and anything that starts AI work **kicks** it so the watcher starts
  * polling — a menu scan, a recipe photo.
  *
@@ -8,7 +8,7 @@
  * work, which is the point — the toast lands wherever the person has gone.
  *
  * A kick can arrive before the watcher has subscribed (a child's effect runs
- * before its parent's, so Home's tray kicks before the shell's watcher is
+ * before its parent's, so Home's kick lands before the shell's watcher is
  * listening); it is held until the watcher takes it.
  *
  * Plain module, no React — `ai-jobs.test.ts` ("aiJobStore").

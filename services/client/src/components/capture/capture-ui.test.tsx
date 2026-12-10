@@ -47,9 +47,8 @@ const sent: Sent[] = [];
 let refuseAdd = false;
 /** L10: what the Google nearby read answers — a listing, or the budget's no. */
 let nearbyBudgetExhausted = false;
-/** L02: bottles of the item after the add (status ALL), and how late it lands. */
-let historyBottles = 0;
-let historyDelayMs = 0;
+/** ITM-18: the item's vintage, as `ItemSummary` reads it (null: none). */
+let summaryVintage: string | null = null;
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as {
     query?: string;
@@ -64,11 +63,8 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   sent.push({ operationName, variables });
   const input = variables.input as { cellarItemId?: string } | undefined;
   const placeInput = variables.input as { placeId?: string } | undefined;
-  if (operationName === "ItemBottleHistory" && historyDelayMs > 0) {
-    await new Promise((r) => setTimeout(r, historyDelayMs));
-  }
   const data =
-    operationName === "ItemBottleHistory"
+    operationName === "ItemSummary"
       ? {
           item: {
             __typename: "QueryItemSuccess",
@@ -76,7 +72,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
               __typename: "Wine",
               id: "w1",
               name: "Ridge",
-              myBottles: { totalCount: historyBottles },
+              vintage: summaryVintage,
             },
           },
         }
@@ -188,6 +184,8 @@ const button = (name: string) =>
     (b) =>
       b.textContent?.trim() === name || b.getAttribute("aria-label") === name,
   );
+const cellarRow = () =>
+  document.querySelector<HTMLElement>('[data-slot="add-cellar-row"]');
 const click = async (el: Element | null | undefined) => {
   assert.ok(el, "element to click exists");
   await act(async () => {
@@ -203,8 +201,7 @@ beforeEach(() => {
   refreshes = 0;
   refuseAdd = false;
   nearbyBudgetExhausted = false;
-  historyBottles = 0;
-  historyDelayMs = 0;
+  summaryVintage = null;
   window.localStorage.clear();
 });
 
@@ -307,6 +304,74 @@ describe("CellarPicker New cellar (F-61, CC-5)", () => {
   });
 });
 
+describe("CellarPicker rows (ADD-58: kit row-pick)", () => {
+  test("a radio mark and a count line per cellar; the catalog row's copy", async () => {
+    await render(
+      <CellarPicker
+        cellars={[
+          { id: "c1", name: "Home Cellar", itemCount: 27 },
+          { id: "c2", name: "Bar Cart", itemCount: 1 },
+          { id: "c3", name: "My Cellar", itemCount: 0 },
+        ]}
+        value="c1"
+        onValueChange={() => {}}
+      />,
+    );
+    await click(button("Add to Home Cellar"));
+    const options = [...document.querySelectorAll('[role="option"]')];
+    assert.equal(options.length, 4);
+    const marks = options.map((o) =>
+      o.querySelector('[data-slot="pick-mark"]')?.getAttribute("data-state"),
+    );
+    assert.deepEqual(marks, ["on", "off", "off", "off"]);
+    assert.match(options[0]?.textContent ?? "", /27 items/);
+    assert.match(options[1]?.textContent ?? "", /1 item$/);
+    assert.match(options[2]?.textContent ?? "", /Empty$/);
+    assert.match(options[3]?.textContent ?? "", /Not kept in a cellar/);
+    assert.doesNotMatch(document.body.textContent ?? "", /No bottle kept/);
+  });
+
+  test("H5-135, H5-69: the count's noun and '· N open', in cellarLine's words", async () => {
+    const { cellarMeta } = await import("./CellarPicker");
+    const { countsOf, withCounts } = await import("./addable-cellars");
+    const zero = { wine: 0, beer: 0, spirit: 0, coffee: 0, tea: 0, sake: 0 };
+    const wine = countsOf({
+      itemCount: 27,
+      itemCounts: { ...zero, wine: 27 },
+      dashboard: { openCount: 5 },
+    });
+    const mixed = countsOf({
+      itemCount: 1,
+      itemCounts: { ...zero, beer: 1, wine: 0 },
+      dashboard: { openCount: 0 },
+    });
+    const bags = countsOf({
+      itemCount: 3,
+      itemCounts: { ...zero, coffee: 2, tea: 1 },
+      dashboard: { openCount: 1 },
+    });
+    const rows = withCounts(
+      [
+        { id: "c1", name: "Home Cellar" },
+        { id: "c2", name: "Bar Cart" },
+        { id: "c3", name: "Pantry" },
+        { id: "c4", name: "Unread" },
+      ],
+      new Map([
+        ["c1", wine],
+        ["c2", mixed],
+        ["c3", bags],
+      ]),
+    );
+    assert.deepEqual(rows.map(cellarMeta), [
+      "27 bottles · 5 open",
+      "1 bottle",
+      "3 bags · 1 open",
+      null,
+    ]);
+  });
+});
+
 describe("TypePicker (X05: the person says the type)", () => {
   test("six labelled radios in the canonical order; a tap picks one", async () => {
     const picked: string[] = [];
@@ -329,13 +394,14 @@ describe("TypePicker (X05: the person says the type)", () => {
 describe("Add to Cellar sheet (N21)", () => {
   const cellars = [
     { id: "recent", name: "Bar Cart" },
-    { id: "home", name: "Home Cellar" },
+    { id: "home", name: "Home Cellar", home: true },
   ];
 
-  test("opens on the remembered cellar; files N bottles, the first open; Undo removes them", async () => {
+  test("opens on the home cellar; files N bottles, the first open; Undo removes them", async () => {
+    // The cellar used last never wins over home (FR-27, F-205).
     window.localStorage.setItem(
       CAPTURE_PREFS_KEY,
-      JSON.stringify({ cellarId: "home" }),
+      JSON.stringify({ cellarId: "recent" }),
     );
     await render(
       <>
@@ -345,16 +411,10 @@ describe("Add to Cellar sheet (N21)", () => {
     );
     await click(button("Add to Cellar"));
     await flush(20);
-    const radios = [
-      ...document.querySelectorAll<HTMLElement>('[role="radio"]'),
-    ];
-    assert.equal(radios.length, 2);
     assert.equal(
-      radios
-        .find((r) => r.getAttribute("aria-checked") === "true")
-        ?.id.endsWith("-home"),
-      true,
-      "the remembered cellar is chosen",
+      cellarRow()?.textContent?.trim(),
+      "Home Cellar",
+      "no page cellar: the home cellar is chosen, as one row",
     );
     await click(button("One more"));
     await click(button("One more"));
@@ -399,32 +459,96 @@ describe("Add to Cellar sheet (N21)", () => {
     assert.deepEqual(removed, filed, "Undo removes exactly the bottles filed");
   });
 
-  test("re-buy: the offer promises only the photo it keeps (CR-8, L02)", async () => {
-    historyBottles = 2;
+  test("on a bottle's page it opens on that cellar, not the remembered one (ITM-14, ITM-19)", async () => {
+    window.localStorage.setItem(
+      CAPTURE_PREFS_KEY,
+      JSON.stringify({ cellarId: "home" }),
+    );
     await render(
       <>
-        <AddToCellarActions itemId="w1" itemType="WINE" cellars={cellars} />
+        <AddToCellarActions
+          itemId="w1"
+          itemType="WINE"
+          cellars={cellars}
+          cellarId="recent"
+        />
         <Toaster />
       </>,
     );
     await click(button("Add to Cellar"));
     await flush(20);
-    await click(button("Add bottle"));
-    await flush(80);
-    const offer = document.querySelector('[data-slot="rebuy-photo"]');
-    assert.ok(offer, "another bottle of something you had: the offer opens");
-    assert.match(offer.textContent ?? "", /Another Ridge added/);
-    assert.match(offer.textContent ?? "", /label or receipt/);
-    assert.doesNotMatch(
-      offer.textContent ?? "",
-      /price|date/,
-      "nothing reads price or date from the photo",
+    assert.equal(cellarRow()?.textContent?.trim(), "Bar Cart");
+    await click(button("Add a bottle"));
+    await flush(50);
+    const adds = sent.filter(
+      (s) => s.operationName === "AddItemToCellarFromItem",
+    );
+    assert.equal(adds.length, 1);
+    assert.equal(adds[0]?.variables.cellarId, "recent", "the page's cellar");
+  });
+
+  test("the cellar changes only through its list (ITM-14)", async () => {
+    await render(
+      <AddToCellarActions
+        itemId="w1"
+        itemType="WINE"
+        cellars={cellars}
+        cellarId="recent"
+      />,
+    );
+    await click(button("Add to Cellar"));
+    await flush(20);
+    await click(cellarRow());
+    await flush(20);
+    const list = document.querySelector('[data-slot="add-cellar-list"]');
+    assert.ok(list, "the row opens the cellar list");
+    await click(button("Home Cellar"));
+    await flush(20);
+    assert.equal(cellarRow()?.textContent?.trim(), "Home Cellar");
+    await click(button("Add a bottle"));
+    await flush(50);
+    assert.equal(
+      sent.find((s) => s.operationName === "AddItemToCellarFromItem")?.variables
+        .cellarId,
+      "home",
     );
   });
 
-  test("re-buy: Undo before the history read lands offers nothing (CR-8)", async () => {
-    historyBottles = 2;
-    historyDelayMs = 60;
+  test("a dated item names its vintage and offers Other vintage (ITM-18); a beer its noun (ITM-15)", async () => {
+    summaryVintage = "2019-01-01";
+    await render(
+      <AddToCellarActions itemId="w1" itemType="WINE" cellars={cellars} />,
+    );
+    await click(button("Add to Cellar"));
+    await flush(30);
+    assert.ok(button("Add the 2019"));
+    assert.ok(button("Other vintage"));
+    await click(button("One more"));
+    assert.ok(button("Add 2 of 2019"));
+    assert.match(document.body.textContent ?? "", /Already open/);
+    // The switch carries its own name, not just a wrapping label.
+    assert.equal(
+      document.querySelector('[role="switch"]')?.getAttribute("aria-label"),
+      "Already open",
+    );
+    assert.doesNotMatch(
+      document.body.textContent ?? "",
+      /Already open\?|set the level/,
+    );
+  });
+
+  test("a beer: Beers on the stepper, Add a beer (ITM-15)", async () => {
+    await render(
+      <AddToCellarActions itemId="b1" itemType="BEER" cellars={cellars} />,
+    );
+    await click(button("Add to Cellar"));
+    await flush(30);
+    assert.match(document.body.textContent ?? "", /Beers/);
+    assert.ok(button("Add a beer"));
+    assert.equal(button("Other vintage"), undefined);
+  });
+
+  test("the add ends at its toast: no follow-up photo sheet (ITM-96)", async () => {
     await render(
       <>
         <AddToCellarActions itemId="w1" itemType="WINE" cellars={cellars} />
@@ -433,15 +557,11 @@ describe("Add to Cellar sheet (N21)", () => {
     );
     await click(button("Add to Cellar"));
     await flush(20);
-    await click(button("Add bottle"));
-    await flush(5);
-    await click(button("Undo"));
-    await flush(150);
-    assert.equal(
-      document.querySelector('[data-slot="rebuy-photo"]'),
-      null,
-      "the bottle is gone; no photo offer for it",
-    );
+    await click(button("Add a bottle"));
+    await flush(80);
+    assert.equal(document.querySelector('[data-slot="rebuy-photo"]'), null);
+    assert.ok(!sent.some((s) => s.operationName === "ItemBottleHistory"));
+    assert.match(document.body.textContent ?? "", /Added to /);
   });
 
   test("a refusal keeps the sheet open and says why", async () => {
@@ -451,8 +571,8 @@ describe("Add to Cellar sheet (N21)", () => {
     );
     await click(button("Add to Cellar"));
     await flush(20);
-    assert.match(document.body.textContent ?? "", /Into\s*Bar Cart/);
-    await click(button("Add bottle"));
+    assert.equal(cellarRow()?.textContent?.trim(), "Bar Cart");
+    await click(button("Add a bottle"));
     await flush(50);
     assert.ok(document.querySelector('[role="dialog"]'));
     assert.match(
@@ -462,7 +582,7 @@ describe("Add to Cellar sheet (N21)", () => {
 
     // Try again: the same ask re-sends the same bottle id, so a refusal
     // that was really a dropped response can never file a second bottle.
-    await click(button("Add bottle"));
+    await click(button("Add a bottle"));
     await flush(50);
     const ids = sent
       .filter((s) => s.operationName === "AddItemToCellarFromItem")

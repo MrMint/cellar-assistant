@@ -1,0 +1,93 @@
+/**
+ * F-195 (FR-8): a toast's action can carry an accessible name that says
+ * more than its visible word ("Undo moving Rioja" behind "Undo"), and a toast
+ * kept up on its action (`keepOnAction`) takes the step's outcome in place —
+ * the tier list's Undo → "Put Rioja back · Redo" — instead of that update
+ * landing on a toast already leaving the screen.
+ */
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+mock.module("@/lib/feedback", () => ({ feedback: () => {} }));
+
+const { act, createElement } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { Toaster, toast } = await import("sonner");
+const { actionLabelNode, notify } = await import("./notify");
+
+const wait = (ms: number) =>
+  act(async () => new Promise((r) => setTimeout(r, ms)));
+
+let root: ReturnType<typeof createRoot>;
+beforeEach(async () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root.render(createElement(Toaster)));
+});
+afterEach(async () => {
+  toast.dismiss();
+  await act(async () => root.unmount());
+  document.body.innerHTML = "";
+});
+
+const actionButton = () =>
+  document.querySelector<HTMLButtonElement>("button[data-action]");
+
+describe("notify: an action's accessible name (F-195)", () => {
+  test("without one, the action is the bare word", () => {
+    assert.equal(actionLabelNode("Undo"), "Undo");
+    assert.equal(actionLabelNode("Undo", "Undo"), "Undo");
+  });
+
+  test("with one, the word shows and the name is what is read", async () => {
+    notify("Moved to #2 · Good", {
+      id: "edit",
+      undo: () => {},
+      actionAriaLabel: "Undo moving Rioja",
+    });
+    await wait(20);
+    const button = actionButton();
+    assert.ok(button, "no action button");
+    const shown = button.querySelector('[aria-hidden="true"]');
+    const read = button.querySelector(".sr-only");
+    assert.equal(shown?.textContent, "Undo");
+    assert.equal(read?.textContent, "Undo moving Rioja");
+  });
+
+  test("kept up on its action, the toast takes the step's outcome in place", async () => {
+    let step: Promise<void> | undefined;
+    notify("Moved to #2 · Good", {
+      id: "edit",
+      keepOnAction: true,
+      actionAriaLabel: "Undo moving Rioja",
+      undo: () => {
+        // The step answers a moment later, as a server round trip does.
+        step = new Promise<void>((resolve) =>
+          setTimeout(() => {
+            notify("Put Rioja back in its place", {
+              id: "edit",
+              actionLabel: "Redo",
+              keepOnAction: true,
+              undo: () => {},
+            });
+            resolve();
+          }, 50),
+        );
+      },
+    });
+    await wait(20);
+    await act(async () => actionButton()?.click());
+    await act(async () => step);
+    await wait(500);
+    assert.match(document.body.textContent ?? "", /Put Rioja back/);
+    assert.equal(actionButton()?.textContent, "Redo");
+  });
+});

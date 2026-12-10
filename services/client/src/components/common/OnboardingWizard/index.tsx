@@ -4,8 +4,10 @@ import { useMachine } from "@xstate/react";
 import { type ReactNode, useCallback } from "react";
 import { useClient } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
-import { Write } from "@/components/app/icons";
+import { Keyboard } from "@/components/app/icons";
+import { DockSlot } from "@/components/capture/add/DockSlot";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
+import { BarcodeCard } from "@/components/capture/which-one/BarcodeCard";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -23,6 +25,8 @@ export type OnboardingResult = {
   existingItemName?: string;
   /** Matches the person passed over in the chooser ("None of these"). */
   declinedItemIds?: readonly string[];
+  /** Filed from the viewfinder's barcode card (ADD-45): the strip says so. */
+  fromCard?: boolean;
 };
 
 export type OnboardingWizardProps = {
@@ -35,6 +39,13 @@ export type OnboardingWizardProps = {
   belowCamera?: ReactNode;
   /** Right of the shutter: the tray of bottles added this visit ("Done"). */
   tray?: ReactNode;
+  /**
+   * On the picture's bottom edge: the capture strip (Capture-Camera `.qbar`),
+   * from the first photo on.
+   */
+  strip?: ReactNode;
+  /** ADD-60: the read behind the shutter is not set up; the shutter works. */
+  readingOff?: string;
 };
 
 /**
@@ -54,6 +65,8 @@ export const OnboardingWizard = ({
   inCellar = false,
   belowCamera,
   tray,
+  strip,
+  readingOff,
 }: OnboardingWizardProps) => {
   const urqlClient = useClient();
 
@@ -67,6 +80,7 @@ export const OnboardingWizard = ({
             displayImageDataUrl,
             chosen,
             declinedItemIds,
+            card,
           },
         }) =>
           onComplete({
@@ -77,13 +91,16 @@ export const OnboardingWizard = ({
             existingItemType: chosen?.type,
             existingItemName: chosen?.item.name,
             declinedItemIds,
+            ...(card !== undefined && chosen === card
+              ? { fromCard: true }
+              : {}),
           }),
       },
     }),
     { input: { urqlClient, itemType } },
   );
 
-  const { barcode, chosen, existingItems } = state.context;
+  const { barcode, chosen, existingItems, card, replaced } = state.context;
   const framing = state.matches("framing") || state.matches("searching");
   const onBarcode = useCallback(
     (code: Barcode) => send({ type: "BARCODE", barcode: code }),
@@ -113,18 +130,31 @@ export const OnboardingWizard = ({
         }
         modeRow={belowCamera}
         rightAction={tray}
+        footer={
+          card === undefined || !framing ? (
+            strip
+          ) : (
+            <div className="flex flex-col gap-2">
+              <BarcodeCard
+                card={card}
+                replaced={replaced}
+                onAdd={() => send({ type: "ADD" })}
+              />
+              {strip}
+            </div>
+          )
+        }
+        readingOff={readingOff}
+        // `first-ask`'s Not now: the typed draft, without the camera.
+        onNotNow={() => send({ type: "MANUAL" })}
         dimShutter={state.matches("chooseExisting")}
-        showBackground
         leftAction={
           state.matches("photo") ? undefined : (
-            <Button
-              variant="ghost"
-              className="h-auto min-h-11 flex-col gap-0.5 px-2 text-ink"
+            <DockSlot
+              glyph={<Keyboard />}
+              word="Type it"
               onClick={() => send({ type: "MANUAL" })}
-            >
-              <Write aria-hidden className="size-5" />
-              <span className="t-cap">Type it</span>
-            </Button>
+            />
           )
         }
       />

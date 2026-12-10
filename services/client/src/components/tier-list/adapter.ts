@@ -12,22 +12,24 @@ import {
   type ApiItemType,
   ITEM_TYPES,
 } from "@/components/cellar-api/itemTypes";
+import { categoryWords, metersBetween } from "@/components/map/core/map-places";
+import type { UserLocation } from "@/components/map/types";
 import type { ActorErrorReason } from "@/lib/api/errors";
 import { formatItemVintage } from "@/utilities";
 import {
   formatBeerStyle,
   formatCountry,
-  formatPlaceCategory,
   formatSakeCategory,
   formatSpiritType,
   formatTeaCategory,
   formatWineVariety,
 } from "@/utilities/formatters";
 import { displayItemName } from "@/utilities/smart-title-case";
-import { BANDS, type TierListEntityType } from "./constants";
+import { BAND_LABELS, BANDS, type TierListEntityType } from "./constants";
 import type { TierListHistoryView } from "./history";
 import type { InsightsStatus } from "./insights/insights-view";
 import type {
+  EntryFacets,
   TierListAIInsights,
   TierListData,
   TierListInsightsData,
@@ -38,6 +40,10 @@ import type {
 /** The unmasked `TierListItem` fragment, as the page reads it. */
 export type TierListItemNode = {
   id: string;
+  /** The list it is on: its href carries it (`?list=`, H5-152). */
+  tierListId?: string | null;
+  /** When it joined the list (H5-104, Added by month). */
+  createdAt?: string | null;
   band: number;
   position: number;
   entryType: string;
@@ -51,6 +57,8 @@ export type TierListItemNode = {
     locality: string | null;
     region: string | null;
     countryCode: string | null;
+    /** The filter's Near me (J-27); optional for the pickers' nodes. */
+    location?: { lat: number; lng: number } | null;
     myInteraction: { rating: number | null } | null;
     enrichment: {
       googleRating: number | null;
@@ -69,6 +77,10 @@ export type TierListItemNode = {
     /** F-15: the crowd's rating, "4.2 (37)" at the row's right. */
     score?: { average: number | null; count: number } | null;
     images?: FirstPhoto;
+    /** The filter's Maker group (LST-87): the primary brand first. */
+    brands?: {
+      edges: { node: { isPrimary: boolean; brand: { name: string } } }[];
+    } | null;
     wineVariety?: string | null;
     wineVintage?: string | null;
     wineRegion?: string | null;
@@ -135,13 +147,18 @@ export type EntryItemFields = Pick<
   | "teaRegion"
 >;
 
-/** `Wine Bar · Austin · US`. */
+/** The kind in sentence case, "Coffee shop" (LST-2); null when unknown. */
+const placeKindWords = (category: string | null): string | null =>
+  category === null || category === "" || category === "unknown"
+    ? null
+    : categoryWords(category);
+
+/**
+ * `Wine bar · Austin` (LST-2): the kind in sentence case and the city. The
+ * country is not drawn; the quick look and the place page carry it.
+ */
 export function placeEntrySubtitle(place: EntryPlaceFields): string {
-  return joinParts([
-    formatPlaceCategory(place.primaryCategory),
-    place.locality,
-    place.countryCode,
-  ]);
+  return joinParts([placeKindWords(place.primaryCategory), place.locality]);
 }
 
 /**
@@ -176,12 +193,65 @@ export function itemEntrySubtitle(item: EntryItemFields): string {
   }
 }
 
-/** `/wines/<id>`, `/places/<id>`, … — the old `getItemHref`. */
+/**
+ * `/wines/<id>?list=<tierListId>`, `/places/<id>?list=…` — the old
+ * `getItemHref`. The `?list=` tells the page which list it was opened from
+ * (H5-152); {@link hrefPath} drops it where only the entry matters.
+ */
 export function entryHref(node: TierListItemNode): string {
-  if (node.place !== null) return `/places/${node.place.id}`;
+  const list =
+    node.tierListId === undefined ||
+    node.tierListId === null ||
+    node.tierListId === ""
+      ? ""
+      : `?list=${encodeURIComponent(node.tierListId)}`;
+  if (node.place !== null) return `/places/${node.place.id}${list}`;
   if (node.item !== null)
-    return `/${node.item.type.toLowerCase()}s/${node.item.id}`;
+    return `/${node.item.type.toLowerCase()}s/${node.item.id}${list}`;
   return "#";
+}
+
+/** An href without its query or hash: the entry's page alone. */
+export const hrefPath = (href: string): string => href.replace(/[?#].*$/, "");
+
+const NO_FACETS: EntryFacets = {
+  kind: null,
+  city: null,
+  state: null,
+  style: null,
+  country: null,
+  maker: null,
+};
+
+/** An item's Style, Country and Maker, as the filter sheet groups them. */
+function itemFacets(
+  item: NonNullable<TierListItemNode["item"]>,
+): Pick<EntryFacets, "style" | "country" | "maker"> {
+  const style = (() => {
+    switch (item.type) {
+      case "WINE":
+        return formatWineVariety(item.wineVariety);
+      case "BEER":
+        return formatBeerStyle(item.beerStyle);
+      case "SPIRIT":
+        return formatSpiritType(item.spiritKind);
+      case "SAKE":
+        return formatSakeCategory(item.sakeCategory);
+      case "TEA":
+        return formatTeaCategory(item.teaCategory);
+      default:
+        return null;
+    }
+  })();
+  const edges = item.brands?.edges ?? [];
+  const maker =
+    (edges.find((edge) => edge.node.isPrimary) ?? edges[0])?.node.brand.name ??
+    null;
+  return {
+    style: style || null,
+    country: formatCountry(item.country) || null,
+    maker,
+  };
 }
 
 /**
@@ -195,7 +265,7 @@ export function entryHref(node: TierListItemNode): string {
 export function itemDisplayFromNode(
   node: TierListItemNode,
   viewerIsOwner = true,
-): TierListItemDisplay {
+): TierListItemDisplay & { addedAt: string | null } {
   let name = "Unknown item";
   let subtitle = "";
   let ownerScore: number | null = null;
@@ -203,6 +273,8 @@ export function itemDisplayFromNode(
   let publicRating: number | null = null;
   let publicRatingCount: number | null = null;
   let photoUrl: string | null = null;
+  let facets: EntryFacets = NO_FACETS;
+  let location: UserLocation | null = null;
 
   const { place, item } = node;
   if (place !== null) {
@@ -213,6 +285,16 @@ export function itemDisplayFromNode(
     publicRating = place.enrichment?.googleRating ?? null;
     publicRatingCount = place.enrichment?.googleUserRatingsTotal ?? null;
     photoUrl = firstPhotoUrl(place.photos);
+    facets = {
+      ...NO_FACETS,
+      kind: placeKindWords(place.primaryCategory),
+      city: place.locality,
+      state: place.region,
+    };
+    location =
+      place.location === null || place.location === undefined
+        ? null
+        : { latitude: place.location.lat, longitude: place.location.lng };
   } else if (item !== null) {
     name = displayItemName(item.name);
     viewerScore = item.myReview?.score ?? null;
@@ -225,6 +307,7 @@ export function itemDisplayFromNode(
       publicRatingCount = item.score.count;
     }
     photoUrl = firstPhotoUrl(item.images);
+    facets = { ...NO_FACETS, ...itemFacets(item) };
   }
 
   return {
@@ -239,6 +322,11 @@ export function itemDisplayFromNode(
     publicRating,
     publicRatingCount,
     photoUrl,
+    facets,
+    location,
+    // H5-104: when the entry joined the list, for Insights' Added by month
+    // (`insights-facts.ts` reads it off the row).
+    addedAt: node.createdAt ?? null,
   };
 }
 
@@ -402,7 +490,8 @@ export function moveEntry(
   move: EntryMove,
 ): {
   after: BandMap;
-  call: { band: number; orderedIds: string[] };
+  /** `movedId` names the moved row for the history's Undo (H5-131/165). */
+  call: { band: number; orderedIds: string[]; movedId: string };
   band: number;
   rank: number;
 } | null {
@@ -439,7 +528,9 @@ export function moveEntry(
   const call = reorderCallFor(before, after, from, to);
   const rank = rankOf(after, id);
   if (call === null || rank === null) return null;
-  return { after, call, band: to, rank };
+  // Every caller (the board, the item and place planners) sends the row it
+  // moved, so the list's Undo names it, not a neighbour a swap moved too.
+  return { after, call: { ...call, movedId: id }, band: to, rank };
 }
 
 export function bandMapOf(
@@ -513,7 +604,7 @@ export const entryTypeOf = (
 
 /**
  * The board href a picker candidate would get once added — `entryHref`'s
- * rule, from the candidate's side — so the picker can tell what is already
+ * rule, from the candidate's side, without the `?list=` — so the picker can tell what is already
  * on the list without a second query.
  */
 export const candidateHref = (candidate: {
@@ -527,7 +618,7 @@ export const candidateHref = (candidate: {
 /** The hrefs of everything on the board, for {@link candidateHref}. */
 export const onListHrefs = (
   items: readonly Pick<TierListItemDisplay, "href">[],
-): ReadonlySet<string> => new Set(items.map((item) => item.href));
+): ReadonlySet<string> => new Set(items.map((item) => hrefPath(item.href)));
 
 /**
  * What the in-page add says when `addTierListItem` refuses. Never the actor's
@@ -565,3 +656,189 @@ export const itemTypeOfList = (listType: string): ApiItemType | null => {
     ? (upper as ApiItemType)
     : null;
 };
+
+// =============================================================================
+// The list's Filter sheet (J-27: LST-16, LST-87, RSH-20..23)
+// =============================================================================
+
+/** A Filter sheet group; `band` is the entry's own band. */
+export type FacetKey =
+  | "kind"
+  | "city"
+  | "state"
+  | "style"
+  | "country"
+  | "maker"
+  | "band";
+
+export const FACET_TITLES: Readonly<Record<FacetKey, string>> = {
+  kind: "Place type",
+  city: "City",
+  state: "State",
+  style: "Style",
+  country: "Country",
+  maker: "Maker",
+  band: "Band",
+};
+
+/** A place list filters by kind, city and state; an item list by style, country and maker. */
+export const facetKeysFor = (listType: string): readonly FacetKey[] =>
+  listType === "place"
+    ? ["kind", "city", "state", "band"]
+    : ["style", "country", "maker", "band"];
+
+/** Near me's two radii, in metres (the board's "Within 2 km", "Within 10 km"). */
+export const NEAR_RADII = [2000, 10000] as const;
+export type NearRadius = (typeof NEAR_RADII)[number];
+
+export type ListFilter = {
+  near: NearRadius | null;
+  picked: Partial<Record<FacetKey, readonly string[]>>;
+};
+
+export const NO_FILTER: ListFilter = { near: null, picked: {} };
+
+export const nearLabel = (radius: NearRadius): string =>
+  `Within ${radius / 1000} km`;
+
+/** The entry's value in a group, or null when it has none there. */
+export function facetValueOf(
+  item: TierListItemDisplay,
+  key: FacetKey,
+): string | null {
+  if (key === "band") return String(item.band);
+  const value = item.facets?.[key] ?? null;
+  return value === "" ? null : value;
+}
+
+/** How a chip names a value: a band by its label, anything else as it is. */
+export const facetLabel = (key: FacetKey, value: string): string =>
+  key === "band" ? (BAND_LABELS[Number(value)] ?? value) : value;
+
+export type FacetOption = { value: string; label: string; count: number };
+
+/**
+ * One group's chips with their counts: by count, most first, then A to Z
+ * (A134); Band in band order, best first, an empty band included.
+ */
+export function facetOptions(
+  items: readonly TierListItemDisplay[],
+  key: FacetKey,
+): FacetOption[] {
+  const counts = new Map<string, number>();
+  if (key === "band") {
+    for (const band of BANDS) if (band > 0) counts.set(String(band), 0);
+  }
+  for (const item of items) {
+    const value = facetValueOf(item, key);
+    if (value === null) continue;
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  const options = Array.from(counts, ([value, count]) => ({
+    value,
+    label: facetLabel(key, value),
+    count,
+  }));
+  if (key === "band") {
+    return options
+      .filter((o) => o.value !== "0" || o.count > 0)
+      .sort((a, b) => Number(b.value) - Number(a.value));
+  }
+  return options.sort(
+    (a, b) => b.count - a.count || a.label.localeCompare(b.label),
+  );
+}
+
+/** Metres from `origin` to the entry, or null for an entry with no point. */
+export function distanceFrom(
+  item: TierListItemDisplay,
+  origin: UserLocation | null,
+): number | null {
+  if (origin === null || item.location === null || item.location === undefined)
+    return null;
+  return metersBetween(origin, item.location);
+}
+
+/**
+ * Within a group any picked value matches; across groups every group must.
+ * Near me needs a place's point and yours: without yours it does not narrow.
+ */
+export function matchesFilter(
+  item: TierListItemDisplay,
+  filter: ListFilter,
+  origin: UserLocation | null,
+): boolean {
+  if (filter.near !== null && origin !== null) {
+    const meters = distanceFrom(item, origin);
+    if (meters === null || meters > filter.near) return false;
+  }
+  for (const [key, values] of Object.entries(filter.picked) as [
+    FacetKey,
+    readonly string[] | undefined,
+  ][]) {
+    if (values === undefined || values.length === 0) continue;
+    const value = facetValueOf(item, key);
+    if (value === null || !values.includes(value)) return false;
+  }
+  return true;
+}
+
+/** How many choices are set: the dock's "Filter 3". */
+export function filterCount(filter: ListFilter): number {
+  return (
+    (filter.near === null ? 0 : 1) +
+    Object.values(filter.picked).reduce((n, v) => n + (v?.length ?? 0), 0)
+  );
+}
+
+export function toggleFacet(
+  filter: ListFilter,
+  key: FacetKey,
+  value: string,
+): ListFilter {
+  const current = filter.picked[key] ?? [];
+  const next = current.includes(value)
+    ? current.filter((v) => v !== value)
+    : [...current, value];
+  return { ...filter, picked: { ...filter.picked, [key]: next } };
+}
+
+/** The strip's chips, in the sheet's order: Near me first, then each group. */
+export function filterChips(
+  filter: ListFilter,
+): { key: FacetKey | "near"; value: string; label: string }[] {
+  const chips: { key: FacetKey | "near"; value: string; label: string }[] =
+    filter.near === null
+      ? []
+      : [
+          {
+            key: "near",
+            value: String(filter.near),
+            label: nearLabel(filter.near),
+          },
+        ];
+  for (const [key, values] of Object.entries(filter.picked) as [
+    FacetKey,
+    readonly string[] | undefined,
+  ][]) {
+    for (const value of values ?? [])
+      chips.push({ key, value, label: facetLabel(key, value) });
+  }
+  return chips;
+}
+
+/** Removes one strip chip. */
+export function withoutChip(
+  filter: ListFilter,
+  key: FacetKey | "near",
+  value: string,
+): ListFilter {
+  if (key === "near") return { ...filter, near: null };
+  return {
+    ...filter,
+    picked: {
+      ...filter.picked,
+      [key]: (filter.picked[key] ?? []).filter((v) => v !== value),
+    },
+  };
+}

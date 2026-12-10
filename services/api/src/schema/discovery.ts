@@ -18,8 +18,10 @@
  *   sorted the six by distance in the browser, then fetched summaries.
  *   `Viewer.nearbyPlaces` is that, server-side: one `MapActor.browse` (the
  *   viewer's own map actor, as `mapBrowse` addresses it), clusters dropped,
- *   sorted by great-circle distance, each hit a `Place` for the summary
- *   fields.
+ *   sorted by great-circle distance, then capped, each hit a `Place` for the
+ *   summary fields. H5-180: the browse holds `NEARBY_CANDIDATES`, not
+ *   `limit`, because its SQL picks by confidence and rating; capping before
+ *   the sort (as the old strip did) could leave the nearest place out.
  *
  * Both hang off `Viewer` because both are the viewer's own view and there is
  * no argument for whose.
@@ -37,9 +39,11 @@ import {
   FriendsCollectionActorDescriptor,
   isMapCluster,
   itemActorId,
+  MAX_PAGE_SIZE,
   MapActorDescriptor,
   mapActorId,
   offsetPage,
+  PlaceActorDescriptor,
   pageArgs,
   ValidationError,
   viewerCollectionActorId,
@@ -216,9 +220,38 @@ builder.objectField(Viewer, "friendsFeed", (t) =>
         defaultValue: "FRIENDS",
         description: "Whose rows: FRIENDS (the default), VIEWER or ALL.",
       }),
+      authorId: t.arg.id({
+        required: false,
+        description:
+          "H5-29's day view: only this person's rows, among `authors`. An " +
+          "id outside `authors` reads nothing.",
+      }),
+      from: t.arg({
+        type: "DateTime",
+        required: false,
+        description:
+          "With `until`: only rows at or after this instant (the start of " +
+          "the viewer's local day).",
+      }),
+      until: t.arg({
+        type: "DateTime",
+        required: false,
+        description:
+          "With `from`: only rows before this instant. The two are at most " +
+          "25 hours apart; one without the other is a `VALIDATION` error.",
+      }),
     },
-    resolve: async (viewer, args, context) =>
-      connectionFromPage(
+    resolve: async (viewer, args, context) => {
+      const from = args.from ?? null;
+      const until = args.until ?? null;
+      if ((from === null) !== (until === null)) {
+        throw new ValidationError("friendsFeed takes from and until together");
+      }
+      const authorId =
+        args.authorId === null || args.authorId === undefined
+          ? undefined
+          : String(args.authorId);
+      return connectionFromPage(
         await context
           .actor(
             FriendsCollectionActorDescriptor,
@@ -227,12 +260,18 @@ builder.objectField(Viewer, "friendsFeed", (t) =>
           .friendsFeed(
             // FRIENDS is the actor's own default: the filter (and the
             // actor's batch key) stays `{ kinds }` for it, as before L28.
-            args.authors === "FRIENDS"
-              ? { kinds: args.kinds ?? [] }
-              : { kinds: args.kinds ?? [], authors: args.authors },
+            {
+              kinds: args.kinds ?? [],
+              ...(args.authors === "FRIENDS" ? {} : { authors: args.authors }),
+              ...(authorId === undefined ? {} : { authorId }),
+              ...(from === null || until === null
+                ? {}
+                : { during: { from, until } }),
+            },
             toPageArgs(args),
           ),
-      ),
+      );
+    },
   }),
 );
 
@@ -249,6 +288,13 @@ export const NEARBY_RADIUS_DEG = 0.018;
 export const NEARBY_DEFAULT_LIMIT = 6;
 /** How many the actor may hold for this field. A strip, not a map. */
 export const NEARBY_MAX_LIMIT = 20;
+/**
+ * H5-180: how many places the browse holds before the distance sort, one
+ * full page. The SQL picks by confidence and rating, so a browse of `limit`
+ * could miss the nearest. In this ~4 km box the SQL clusters only past 100
+ * places, so a page of 100 is every place it would draw as a pin.
+ */
+export const NEARBY_CANDIDATES = MAX_PAGE_SIZE;
 
 const EARTH_RADIUS_M = 6371e3;
 
@@ -270,6 +316,8 @@ type NearbyPlace = {
   readonly distanceMeters: number;
   /** A stub: `Place`'s fields resolve through `loadPlace`. */
   readonly place: Pick<PlaceDto, "id">;
+  /** `MapPlace.myBand`: the viewer's own best band, 1–5, else null. */
+  readonly band: number | null;
 };
 
 const NearbyPlaceType = builder
@@ -287,6 +335,29 @@ const NearbyPlaceType = builder
           "page. The strip's summary fields (`priceLevel`, `enrichment`, " +
           "`photos`) are each one more `PlaceActor` call per place.",
         resolve: (row) => row.place,
+      }),
+      band: t.int({
+        nullable: true,
+        description:
+          "Your own best band for the place (1–5) across the place lists " +
+          "you made; null when it is on none of them (H5-29). Another " +
+          "person's band never reaches it.",
+        resolve: (row) => row.band,
+      }),
+      rank: t.int({
+        nullable: true,
+        description:
+          "Your rank for the place (1-based), on your biggest place list " +
+          "holding it, as the map's quick card names it (O-2); null when " +
+          "it is on none of yours. One `PlaceActor.card` per place asked.",
+        resolve: async (row, _args, context) =>
+          row.band === null
+            ? null
+            : ((
+                await context
+                  .actor(PlaceActorDescriptor, row.place.id)
+                  .card({ fromListId: null })
+              ).yourRank?.rank ?? null),
       }),
     }),
   });
@@ -314,10 +385,11 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
       limit: t.arg.int({
         required: false,
         description:
-          `How many features the browse holds, 1 to ${NEARBY_MAX_LIMIT}; ` +
+          `How many places the strip holds, 1 to ${NEARBY_MAX_LIMIT}; ` +
           `defaults to ${NEARBY_DEFAULT_LIMIT}, the old strip's. Taken ` +
-          "before clusters are dropped and before the distance sort, as the " +
-          "old strip's was. Over the cap is a `VALIDATION` error.",
+          "after clusters are dropped and after the distance sort, so the " +
+          "nearest places in the box are the ones kept. Over the cap is a " +
+          "`VALIDATION` error.",
       }),
     },
     resolve: async (viewer, args, context) => {
@@ -354,9 +426,11 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
             minRating: null,
             visitStatus: null,
             tierListIds: null,
-            limit,
+            // H5-180: a full page of candidates, so the cap below keeps the
+            // nearest places rather than the best-rated.
+            limit: NEARBY_CANDIDATES,
           },
-          pageArgs({ first: limit }),
+          pageArgs({ first: NEARBY_CANDIDATES }),
         );
       const nearby = page.entries
         .map((entry) => entry.node)
@@ -370,9 +444,16 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
           (node): NearbyPlace => ({
             distanceMeters: distanceMeters({ lng, lat }, node.location),
             place: { id: node.placeId },
+            band:
+              node.myBand === undefined ||
+              node.myBand === null ||
+              node.myBand <= 0
+                ? null
+                : node.myBand,
           }),
         )
-        .sort((a, b) => a.distanceMeters - b.distanceMeters);
+        .sort((a, b) => a.distanceMeters - b.distanceMeters)
+        .slice(0, limit);
       return connectionFromPage(offsetPage(nearby, toPageArgs(args)));
     },
   }),

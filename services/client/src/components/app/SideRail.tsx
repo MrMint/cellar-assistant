@@ -144,6 +144,9 @@ export function SideRail({ className }: { className?: string }) {
       >
         {LEADING_TABS.map(item)}
         <span className="flex h-16 w-18 flex-col items-center justify-center gap-0.5">
+          {/* H5-192: Add renders in the rail's own tree. Since F-206 the
+              server read of where you are touches no clock, so the
+              prerender leaves no hole here and needs no boundary. */}
           <KeyTooltip label="Add" keys={ADD_KEYS}>
             <CaptureButton variant="rail" />
           </KeyTooltip>

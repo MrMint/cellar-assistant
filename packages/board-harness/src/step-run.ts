@@ -11,7 +11,9 @@
 // Fettle counted revalidating server actions. Dropped with the health verbs (L13): record, clock,
 // device, fault and share, the receipt deadline (a health Undo's 8 s), and the virtual clock.
 // Fixtures and sign-in are board-shot's (session.ts); this file starts and stops nothing.
+
 import type { BrowserContext, Page } from "playwright";
+import { clearAiScenario, writeAiScenario } from "./ai-scenario.ts";
 import { closestName, describeFailure, parseTap } from "./board-plan.ts";
 import {
   failNextWrite,
@@ -23,9 +25,12 @@ import {
 } from "./lib.ts";
 import { parseAction } from "./manifest.ts";
 import {
+  API_MODES,
+  type ApiMode,
   CAMERA_MODES,
   type CameraMode,
   stubAiOff,
+  stubApi,
   stubCamera,
   stubGeolocationDeny,
 } from "./stubs.ts";
@@ -53,6 +58,8 @@ export interface ActContext {
   readonly step: { readonly label: string };
   /** Load another path (placeholders already filled by the caller's `visit`). */
   readonly visit: (path: string) => Promise<void>;
+  /** Fills placeholders in a setup's value (`storage`); the identity when absent. */
+  readonly fill?: (text: string) => string;
   readonly offline?: (handle: { dropped: () => boolean }) => void;
   readonly untilMs?: number;
   readonly press?: { effectMs?: number; hydrateMs?: number };
@@ -233,13 +240,53 @@ export async function act(
       return ctx.visit(pathOf(page));
     }
     case "ai": {
-      if (rest.trim() !== "off") return failWith("names no ai setting (off)");
+      const words = rest.trim().split(/\s+/);
+      if (words[0] === "scenario" && words.length === 2) {
+        // L74: the fixture provider's next answers; the page is untouched.
+        writeAiScenario(words[1] ?? "");
+        return;
+      }
+      if (rest.trim() !== "off")
+        return failWith("names no ai setting (off, scenario <name>)");
       await stubAiOff(page);
+      return ctx.visit(pathOf(page));
+    }
+    case "api": {
+      const mode = rest.trim();
+      if (!(API_MODES as readonly string[]).includes(mode))
+        return failWith(`names no api mode (${API_MODES.join(", ")})`);
+      await stubApi(page, mode as ApiMode);
+      return ctx.visit(pathOf(page));
+    }
+    case "network": {
+      if (rest.trim() !== "offline")
+        return failWith("names no network setting (offline)");
+      return page.context().setOffline(true);
+    }
+    case "storage":
+    case "cookie": {
+      if (value === undefined || label === "")
+        return failWith("names no key = value");
+      let filled: string;
+      try {
+        filled = ctx.fill ? ctx.fill(value) : value;
+      } catch (error) {
+        return failWith(firstLine(error));
+      }
+      if (verb === "cookie")
+        await page
+          .context()
+          .addCookies([{ name: label, value: filled, url: page.url() }]);
+      else
+        await page.evaluate(([k, v]) => window.localStorage.setItem(k, v), [
+          label,
+          filled,
+        ] as const);
       return ctx.visit(pathOf(page));
     }
     default:
       return failWith(
-        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai, down)",
+        "is not a setup action (tap, hold, fill, select, press, scroll, wait, until, goto, motion, offline, camera, geolocation, ai, api, network, storage, cookie, down)",
       );
   }
 }
@@ -313,6 +360,8 @@ export async function reachStep(
   s: { label: string; setup: readonly string[] },
   { base, route, fill = (p) => p, untilMs, press }: ReachOptions,
 ): Promise<Reached> {
+  // L74: no step inherits the last one's AI scenario.
+  clearAiScenario();
   const writes = writeWatch();
   const page = await context.newPage();
   const at: Reached = {
@@ -355,6 +404,7 @@ export async function reachStep(
       await act(page, action, {
         step: s,
         visit,
+        fill,
         offline: (h) => offlines.push(h),
         ...(untilMs !== undefined ? { untilMs } : {}),
         ...(press !== undefined ? { press } : {}),

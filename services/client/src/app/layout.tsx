@@ -8,6 +8,7 @@ import AppClientProviders from "@/components/providers/AppClientProviders";
 import { FeedbackProvider } from "@/components/providers/FeedbackProvider";
 import SerwistClientProvider from "@/components/providers/SerwistClientProvider";
 import { AppleSplashScreens } from "@/components/pwa/AppleSplashScreens";
+import { ThemeFallback } from "@/components/share/ThemeFallback";
 import { THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 // B05 route motion; after globals.css, and its own file (L26).
@@ -88,6 +89,11 @@ export default function RootLayout({
         <AppleSplashScreens />
       </head>
       <body className="bg-background font-sans text-foreground">
+        {/* H5-122 (FI3-19): a route that answers Next's `__next_error__`
+            document (a notFound() or redirect() before the shell) builds
+            <html> on the client, and the inline script above never runs;
+            this applies the theme there, and leaves a themed page alone. */}
+        <ThemeFallback />
         {/* X21: the first Tab stop on every page; each frame's <main> is its target. */}
         <SkipLink />
         <SerwistClientProvider>

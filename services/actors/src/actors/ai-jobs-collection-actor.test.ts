@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import {
   AI_JOB_KINDS,
   ForbiddenError,
+  MENU_SCAN_STOPPED,
   NO_AI_CAPABILITIES,
   RECIPE_PHOTO_JOB_KIND,
   userCtx,
@@ -196,6 +197,12 @@ describe.skipIf(skip)("AiJobsCollectionActor", () => {
         status: "pending",
         minutesAgo: 2 * 24 * 60,
       }); // stuck, not running
+      // H5-139: a scan its owner stopped is no failure, so no "Couldn't read".
+      await seedScan(db, viewer, {
+        status: "failed",
+        minutesAgo: 5,
+        error: MENU_SCAN_STOPPED,
+      });
 
       const jobs = await listFor(db, viewer);
       const byId = new Map(jobs.map((j) => [j.subjectId, j]));

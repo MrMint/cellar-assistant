@@ -421,6 +421,20 @@ describe("pairwise placement (L09)", () => {
     }
   });
 
+  test("each choice's resting outline is the kit's 3:1 edge-2 (H-17)", async () => {
+    await render();
+    const choices = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="pairwise-choice"]',
+      ),
+    ];
+    assert.equal(choices.length, 2);
+    for (const el of choices) {
+      assert.doesNotMatch(el.className, /\bborder-(edge|line|input)(?![\w-])/);
+      assert.match(el.className, /\bborder-(edge-2|act-ink)\b/);
+    }
+  });
+
   test("reads every page of a list longer than one page (CR-1)", async () => {
     longBoard = true;
     await render();

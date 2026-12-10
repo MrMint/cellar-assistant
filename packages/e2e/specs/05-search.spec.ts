@@ -99,7 +99,7 @@ test("semantic item search returns ranked results", async ({ api }) => {
  * button, an animated placeholder.
  */
 
-test("the search page on a desktop: Look in, Photo, no Scan — and no quick-link chips (X01, X10)", async ({
+test("the search page on a desktop: the field, Photo, no Scan — and no quick-link chips (X01, X10)", async ({
   api,
   primary,
 }) => {
@@ -122,8 +122,10 @@ test("the search page on a desktop: Look in, Photo, no Scan — and no quick-lin
   await expect(
     primary.getByRole("button", { name: "Close search" }),
   ).toBeHidden();
-  // No query: the Look in tiles, one per section.
-  await expect(primary.getByRole("heading", { name: "Look in" })).toBeVisible();
+  // No query: the field and Recent (HOM-27) — no Look in tiles any more.
+  await expect(primary.getByRole("heading", { name: "Look in" })).toHaveCount(
+    0,
+  );
   await expect(
     primary.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ }),
   ).toHaveCount(0);
@@ -177,13 +179,13 @@ test("Home's collection line counts only cellars you own or co-own (G36)", async
     const total = Object.values(
       after.itemCounts as Record<string, number>,
     ).reduce((a, b) => a + b, 0);
-    // Home's line is the bottle count alone now (`home/landing.ts`); the
-    // cellar count it once carried is asserted through the API above, and a
-    // new person's Home draws no count at all.
+    // Home's line is the item count alone now (`home/landing.ts`, HOM-7);
+    // the cellar count it once carried is asserted through the API above,
+    // and a new person's Home reads "No items yet", never 0.
     if (total === 0) {
-      await expect(primary.getByText(/^[\d,]+ bottles?$/)).toHaveCount(0);
+      await expect(primary.getByText(/^[\d,]+ items?$/)).toHaveCount(0);
     } else {
-      const line = `${total.toLocaleString("en-US")} ${total === 1 ? "bottle" : "bottles"}`;
+      const line = `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`;
       await expect(
         primary.getByText(line, { exact: true }).first(),
       ).toBeVisible();
@@ -206,7 +208,7 @@ test("typing searches on the debounce and renders sections or one empty state (X
   // empty state. Never a blank results area: with no embedding provider
   // every section still matches by name (D25), so "nothing" is honest.
   const sections = primary.locator("[data-search-sections]");
-  const empty = primary.getByText("Nothing matches “a bold red wine”");
+  const empty = primary.getByText("Nothing called “a bold red wine”");
   await expect(sections.or(empty)).toBeVisible({ timeout: 30_000 });
   await settleNetwork(primary);
   if ((await sections.count()) > 0) {
@@ -216,7 +218,15 @@ test("typing searches on the debounce and renders sections or one empty state (X
         el.getAttribute("data-search-section"),
       ),
     );
-    const d10 = ["bottles", "items", "places", "recipes", "people", "brands"];
+    const d10 = [
+      "items",
+      "places",
+      "lists",
+      "recipes",
+      "people",
+      "brands",
+      "cellars",
+    ];
     expect(order).toEqual(d10.filter((name) => order.includes(name)));
     // Six rows a section at most from md (three on a phone), before See all.
     for (const name of order) {
@@ -363,7 +373,8 @@ async function createTierList(
          __typename ... on TierList { id } ... on Error { message }
        }
      }`,
-    { input: { name, privacy } },
+    // A list holds one kind (F-93): this one ranks teas.
+    { input: { name, privacy, listType: "tea" } },
   );
   expect(data.createTierList.__typename, JSON.stringify(data)).toBe("TierList");
   return data.createTierList.id;
@@ -466,26 +477,33 @@ test("Home's Friends feed shows a friend's review and their FRIENDS list — nev
       exact: true,
     });
     await expect(friends).toBeVisible({ timeout: 20_000 });
+    // homefeed (#842): one row per person per day, a list item that says
+    // who did what ("Test Two rated"), its stars as an image.
     const rated = friends
-      .getByRole("article")
+      .getByRole("listitem")
       .filter({ hasText: teaName })
-      .filter({ hasText: "★4.5" });
-    await expect(rated.first()).toContainText(/ rated /);
-    // Ratings by one friend within three hours fold into "rated N things"
-    // (X10), and the shared account rates in other specs too (m07 runs
-    // beside this one), so the review may be one name in a fold rather than
-    // its own sentence. Only the sentence links the item.
-    const folded = /rated \d+ things/.test(
+      .filter({
+        has: primary.getByRole("img", { name: "Rated 4.5 out of 5" }),
+      });
+    await expect(rated.first()).toContainText(/\brated/);
+    // A friend's ratings on one day fold into one row ("rated 3"), and the
+    // shared account rates in other specs too (m07 runs beside this one), so
+    // the review may be one name in a fold. A row of one links the item.
+    const folded = /\brated\s?\d/.test(
       (await rated.first().textContent()) ?? "",
     );
     if (!folded) {
-      await expect(
-        rated.first().getByRole("link", { name: teaName }),
-      ).toHaveAttribute("href", `/teas/${teaId}`);
+      await expect(rated.first().getByRole("link")).toHaveAttribute(
+        "href",
+        `/teas/${teaId}`,
+      );
     }
-    await expect(
-      friends.getByText(new RegExp(`#1 in ${sharedName}`)).first(),
-    ).toBeVisible();
+    // The ranked row names the rank and the FRIENDS list it is in.
+    const ranked = friends
+      .getByRole("listitem")
+      .filter({ hasText: teaName })
+      .filter({ hasText: sharedName });
+    await expect(ranked.first()).toContainText("#1");
     expect(await bodyText(primary)).not.toContain(secretName);
     expect(noise.pageErrors, "Home threw").toEqual([]);
   } finally {
@@ -518,23 +536,25 @@ test("Home's Nearby Places renders from the geolocation cookie, nearest first (X
       ]);
     const noise = watch(primary);
     await primary.goto("/");
-    // The board's head: "Nearby", or "Near <place>" when you're at one.
-    const nearby = primary.getByRole("region", { name: /^Near(?:by)?\b/ });
+    // Landing's head: "Near you" with its count, kind chips, a Map link.
+    const nearby = primary.getByRole("region", { name: /^Near\b/ });
     await expect(nearby).toBeVisible();
-    const cards = nearby.locator('[data-slot="place-row"]');
+    const cards = nearby.getByRole("listitem");
     await expect(cards).toHaveCount(2);
     await expect(cards.nth(0)).toContainText(near.name);
-    await expect(cards.nth(0)).toContainText("Wine Bar");
-    // Short form, narrow no-break space, the origin named (CROSS-LOT).
-    await expect(cards.nth(0)).toContainText(/\d+\u202fm from you/);
+    await expect(cards.nth(0)).toContainText("Wine bar");
+    // Short form, narrow no-break space or a plain space before the unit.
+    await expect(cards.nth(0)).toContainText(/\d+[\u202f ]m\b/);
+    // A row opens the place page (FR-14's door, Landing).
     await expect(cards.nth(0).getByRole("link")).toHaveAttribute(
       "href",
-      `/map?placeId=${near.id}`,
+      `/places/${near.id}`,
     );
     await expect(cards.nth(1)).toContainText(far.name);
-    await expect(
-      visibleOnly(primary.getByText("View all on map")).first(),
-    ).toBeVisible();
+    await expect(nearby.getByRole("link", { name: "Map" })).toHaveAttribute(
+      "href",
+      "/map",
+    );
     expect(noise.pageErrors, "Home threw").toEqual([]);
   } finally {
     await deletePlace(near.id);
@@ -575,7 +595,7 @@ test("the search sheet and Home draw their box and field once the app runs (L1)"
   await expect(primary).toHaveURL(/\/search\?q=gin/);
   await primary.goto("/");
   await expect(
-    primary.getByRole("link", { name: "Search bottles, places and recipes" }),
+    primary.getByRole("link", { name: "Search items, places, lists" }),
   ).toBeVisible();
   expect(noise.pageErrors, "the search page or Home threw").toEqual([]);
 });
@@ -589,7 +609,7 @@ test("Back from the search sheet returns to the page you came from (leftovers 9,
   await primary.setViewportSize({ width: 390, height: 844 });
   await primary.goto("/");
   await primary
-    .getByRole("link", { name: "Search bottles, places and recipes" })
+    .getByRole("link", { name: "Search items, places, lists" })
     .click();
   await expect(primary).toHaveURL(/\/search/);
   await expect(
@@ -623,9 +643,8 @@ test("a text search has a Makers section, its rows into /makers (D1, D10, L19)",
   await primary.goto(`/search?q=${encodeURIComponent(brand.name)}`);
   // Brands are makers now (L19, CEL-51, F-20): the section is titled
   // "Makers" and a row opens `/makers/<id>`.
-  const brands = primary.locator(
-    '[data-search-section="brands"], [data-search-section="makers"]',
-  );
+  // J-33: each kind is a region named by its header ("Makers 1").
+  const brands = primary.getByRole("region", { name: /^Makers\b/ });
   await expect(brands.getByRole("heading", { name: /^Makers\b/ })).toBeVisible({
     timeout: 30_000,
   });

@@ -6,6 +6,7 @@ import {
   BarEntryCard,
   BarEntryCardFallback,
 } from "@/components/bar/BarEntryCard";
+import { CellarSegments } from "@/components/cellar/CellarSegments";
 import {
   MY_RECIPES_PAGE_SIZE,
   MyRecipesQuery,
@@ -94,6 +95,9 @@ export default async function RecipesPage({
         <h1 className="t-title m-0 truncate text-ink">Recipes</h1>
         <NewRecipeButton className="shrink-0" />
       </div>
+      {/* Recipes is a Cellars segment (RA-18 (3), IA §7; W2-12): the same
+          Cellars · Recipes pair as on Cellars, so the way back is there. */}
+      <CellarSegments current="bar" />
 
       <RecipesIndexLayout>
         {result.ok ? (

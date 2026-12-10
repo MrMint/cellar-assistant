@@ -43,7 +43,9 @@ const ENSURE_INVITE = `mutation {
   }
 }`;
 
-const NOT_SHARED = "Can't open this page";
+// LST-68 (fix-lists #897): a list's link names the list, typographic
+// apostrophe and all, the same for a private list and a missing one.
+const NOT_SHARED = "Can’t open this list";
 
 let publicId = "";
 let privateId = "";

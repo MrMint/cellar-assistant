@@ -14,6 +14,7 @@ import {
   type RecapCardKind,
   type RecapPeriod,
 } from "@cellar-assistant/contracts/recap";
+import { now as clockNow } from "@/lib/clock";
 import { stampLabel, stampNoun, stampTierText } from "@/lib/stamps/stamps";
 
 export type RecapCardView = {
@@ -138,6 +139,9 @@ export const stampFace = (stamp: {
   noun: stampNoun(stamp.kind, stamp.tier),
 });
 
+/** The app's clock (H-43): the fixture day in a board shoot, else the wall. */
+const appNow = (): Date => new Date(clockNow());
+
 const MONTHS = [
   "January",
   "February",
@@ -156,7 +160,7 @@ const MONTHS = [
 /** "Your October", "Your October 2025" (another year), "Your 2026". */
 export const recapPeriodLabel = (
   period: RecapPeriod,
-  now: Date = new Date(),
+  now: Date = appNow(),
 ): string => {
   if (period.kind === "year") return `Your ${period.year}`;
   const month = MONTHS[period.month - 1] ?? "";
@@ -166,8 +170,22 @@ export const recapPeriodLabel = (
 };
 
 /** This month, in the viewer's own clock: `2026-11`. */
-export const currentRecapPeriod = (now: Date = new Date()): string =>
+export const currentRecapPeriod = (now: Date = appNow()): string =>
   `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+/**
+ * The last month that has ended (HOM-36): on 6 December it is November, on
+ * 3 January the December before. Me's recap row names and opens it, so it
+ * never offers a month only days old.
+ */
+export const lastCompleteRecapMonth = (
+  now: Date = appNow(),
+): RecapPeriod & { kind: "month" } => {
+  const month = now.getMonth(); // 0-based: this month - 1, as 1-based
+  return month === 0
+    ? { kind: "month", year: now.getFullYear() - 1, month: 12 }
+    : { kind: "month", year: now.getFullYear(), month };
+};
 
 /** The viewer's IANA zone, or UTC if the runtime will not say. */
 export const viewerTimeZone = (): string => {
@@ -220,7 +238,7 @@ export const recapPeriodList = (
     readonly months: readonly string[];
     readonly years: readonly string[];
   },
-  now: Date = new Date(),
+  now: Date = appNow(),
 ): RecapPeriodOption[] => {
   const thisMonth = currentRecapPeriod(now);
   const thisYear = String(now.getFullYear());

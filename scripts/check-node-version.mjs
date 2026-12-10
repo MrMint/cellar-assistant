@@ -54,9 +54,22 @@ if (process.versions.bun !== undefined) {
 const current = process.versions.node;
 const [currentMajor, currentMinor] = current.split(".").map(Number);
 
-const ok =
-  currentMajor === requiredMajor &&
-  (requiredMinor === undefined || currentMinor >= requiredMinor);
+// Vercel's build image lags the pinned minor: the v1.6.0 production deploy
+// ran Node 26.13.1, the newest 26.x Vercel offered, against a 26.14.0 pin,
+// and this guard failed the install. Only a wrong MAJOR breaks the type
+// stripping this guard protects, and the Vercel build is `next build`, not
+// the Node-run tests, so on Vercel the major alone must match.
+const onVercel = Boolean(process.env.VERCEL);
+const minorOk = requiredMinor === undefined || currentMinor >= requiredMinor;
+
+if (onVercel && currentMajor === requiredMajor && !minorOk) {
+  console.log(
+    `Running on Vercel with Node ${current}; .nvmrc pins ${required}. ` +
+      "The minor floor is not enforced on Vercel, only the major.",
+  );
+}
+
+const ok = currentMajor === requiredMajor && (onVercel || minorOk);
 
 if (!ok) {
   console.error(

@@ -196,6 +196,8 @@ union AddItemReviewResult = BudgetExceededError | ConflictError | ForbiddenError
 
 union AddItemToCellarResult = BudgetExceededError | CellarItem | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
+union AddPlacePhotoResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | PlaceUserPhoto | ValidationError
+
 input AddRecipeReviewInput {
   """Mint it yourself to make the call idempotent (§8.4)."""
   reviewId: ID
@@ -1262,6 +1264,11 @@ type Cellar {
   Emptied bottles — the status segment's Finished (X04). Not part of `itemCounts`, which counts what is still in the cellar (D13).
   """
   finishedCount: Int!
+
+  """
+  F-208 (Cellars-Pour `visitor`): this cellar's first live bottle of one item — open first, then sealed — so a link carrying a catalog item id into someone else's cellar can open one of its bottles when `bottleFor` has no single answer. Null when none is live. Gated on the cellar's visibility.
+  """
+  firstLiveBottleFor(itemId: ID!, type: ItemType!): CellarItem
   id: ID!
 
   """
@@ -1269,7 +1276,9 @@ type Cellar {
   """
   item(id: ID!): CellarItem
 
-  """Every bottle, emptied ones included."""
+  """
+  Bottles still in the cellar: `itemCounts.total`, the shelf header's number (CEL-18). Emptied ones are `finishedCount`.
+  """
   itemCount: Int!
 
   """
@@ -1483,6 +1492,11 @@ type CellarItem {
   openAt: DateTime
 
   """
+  F-126 (Q-23): the cellar creator's own score for this item (0.5–5), for a friend's shelf, where the tile shows the owner's rating, read-only. Null when the owner has not rated it, or for an anonymous viewer. Never the viewer's own score unless the viewer is the owner.
+  """
+  ownerScore: Float
+
+  """
   Bottled, canned, roasted or packed on. Owners only; null to anyone else.
   """
   packagedOn: Date
@@ -1493,6 +1507,11 @@ type CellarItem {
 
   """ISO 4217, upper case. Set exactly when `priceAmount` is."""
   priceCurrency: String
+
+  """
+  F-208 (Cellars-Pour `visitor`): how many live, sealed bottles of this bottle's item its cellar holds — the card's "N sealed". Gated on the cellar as `Cellar.item` is, so a visitor who may see the cellar sees the count. One `CellarActor.bottlesOf` per cellar on the page.
+  """
+  sealedHere: Int!
   sourceMenuItemId: ID
   sourcePlaceId: ID
   sourceType: CellarItemSource
@@ -1576,6 +1595,7 @@ type CellarItemSearchResult {
 In-cellar ordering. The actor holds every row (§2.1), so these sort a cached list rather than issuing a query.
 """
 enum CellarItemSort {
+  ACTIVITY_DESC
   ADDED_ASC
   ADDED_DESC
   FINISHED_DESC
@@ -3704,6 +3724,29 @@ type ItemOnboarding {
   barcode: String
   barcodeType: String
 
+  """
+  MC-whichone (H-44): the catalogue items the label read looked like, best first, at most four, each one you can see. Computed by the onboarding when it read the label: the name, and the vintage by the quick-add's rule (NV is never a dated bottle). Two or more make the session `WHICH_ONE`; pick one, or none, with `resolveItemOnboardingCandidate`. Empty once you answered None of these, and for a read with no name. A connection like every list (§1.5); never more than four, so one page of `first: 4`.
+  """
+  candidates(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): OnboardingCandidateConnection!
+
   """SV-B: the cellar a saved draft is aimed at."""
   cellarId: ID
 
@@ -3717,7 +3760,7 @@ type ItemOnboarding {
   createdAt: DateTime!
 
   """
-  The model's proposal. Its per-type shape belongs to the prompt, not to this schema — the actor stores it verbatim.
+  The model's proposal. Its per-type shape belongs to the prompt, not to this schema — the actor stores it verbatim. The catalogue look-alikes stored beside it are `candidates`, not part of this.
   """
   defaults: JSON
 
@@ -3756,6 +3799,14 @@ type ItemOnboarding {
   updatedAt: DateTime!
   userId: ID!
   vintageAnswer: VintageAnswer!
+}
+
+"""
+What `resolveItemOnboardingCandidate` did: the session as it now stands, and the item picked (null for None of these).
+"""
+type ItemOnboardingCandidateResolution {
+  item: Item
+  onboarding: ItemOnboarding!
 }
 
 type ItemOnboardingConnection {
@@ -4123,6 +4174,55 @@ type MapPlace {
 }
 
 """
+The viewer's rank for one place, on the pins' rule: the list the map came from when it is one of the viewer's own place lists holding it, else their biggest. Describes the viewer only.
+"""
+type MapPlaceRank {
+  """
+  The band on `fromListId` when honoured, else the best band across the viewer's place lists.
+  """
+  band: Int!
+  listId: ID!
+  listName: String!
+
+  """How many entries `listId` holds."""
+  of: Int!
+  placeId: ID!
+
+  """1-based, band desc then position, on `listId`."""
+  rank: Int!
+}
+
+"""`myPlaceRanks`' answer: one edge per ranked place asked, one page."""
+type MapPlaceRankConnection {
+  edges: [MapPlaceRankEdge!]!
+}
+
+type MapPlaceRankEdge {
+  node: MapPlaceRank!
+}
+
+"""
+One place on the viewer's chosen lists, wherever it is, with its town (`places.locality`), for the map's town chips.
+"""
+type MapTownPoint {
+  categories: [String!]!
+  lat: Float!
+  lng: Float!
+  placeId: ID!
+  primaryCategory: String
+  town: String
+}
+
+"""`mapTownPoints`' answer: at most 2000 edges, one page."""
+type MapTownPointConnection {
+  edges: [MapTownPointEdge!]!
+}
+
+type MapTownPointEdge {
+  node: MapTownPoint!
+}
+
+"""
 One AI-proposed match between a scanned menu line and something in the catalog. Pending until its scan's owner accepts or rejects it.
 """
 type MatchSuggestion {
@@ -4340,12 +4440,17 @@ type MenuScan {
   processingDurationMs: Int
 
   """
-  Why extraction failed, as one sentence with a next action in it — **not** the provider's own message. `menu_scans.processing_error` holds the raw text (an endpoint, a status, a body) for operators; `failure-summary.ts` says why that must not be what a client gets, and `MenuScanActor.process` also emits it as `menu_scan.extraction_failed`. Null while the scan is fine.
+  Why extraction failed, as one sentence with a next action in it — **not** the provider's own message. `menu_scans.processing_error` holds the raw text (an endpoint, a status, a body) for operators; `failure-summary.ts` says why that must not be what a client gets, and `MenuScanActor.process` also emits it as `menu_scan.extraction_failed`. Null while the scan is fine, and for a scan its owner stopped (`stopped`), which is not a failure.
   """
   processingError: String
   processingModel: String
   processingStatus: MenuScanStatus!
   scannedAt: DateTime
+
+  """
+  H5-86: its owner stopped this scan while it read (`stopMenuScan`). Its `processingStatus` is `failed`; a client shows no failure.
+  """
+  stopped: Boolean!
 
   """
   Paged (§1.5) — a scanned menu can be hundreds of lines. Pending suggestions first, then by confidence.
@@ -4465,6 +4570,11 @@ type Mutation {
   ): ActOnMenuScanSuggestionResult!
   addItemReview(input: AddItemReviewInput!, itemId: ID!, type: ItemType!): AddItemReviewResult!
   addItemToCellar(cellarId: ID!, input: AddCellarItemInput!): AddItemToCellarResult!
+
+  """
+  F-75 (H5-86): attach your own verified upload (kind `place-photo`) to a place you can see. Someone else's upload is NotFound, an unverified one a Conflict. Idempotent on the file.
+  """
+  addPlacePhoto(fileId: ID!, placeId: ID!): AddPlacePhotoResult!
 
   """
   Any signed-in user, at most one review per recipe. Reviewing again is a `ConflictError` — use `updateRecipeReview`.
@@ -4723,6 +4833,11 @@ type Mutation {
   removeItemFromCellar(cellarId: ID!, cellarItemId: ID!): RemoveItemFromCellarResult!
 
   """
+  F-75: remove a photo you added to this place. Anyone else's photo is NotFound and stays.
+  """
+  removePlacePhoto(photoId: ID!, placeId: ID!): RemovePlacePhotoResult!
+
+  """
   Withdraws **your own** vote. There is no argument by which another user's vote could be named.
   """
   removeRecipeVote(recipeGroupId: ID!, recipeId: ID!): RemoveRecipeVoteResult!
@@ -4731,9 +4846,14 @@ type Mutation {
   removeTierListItem(tierListId: ID!, tierListItemId: ID!): RemoveTierListItemResult!
 
   """
-  orderedIds is the complete post-reorder membership of `band`, in order. An id not currently in `band` is moved into it — a cross-band drag is one call, and the band it moved out of is renumbered too, in the same transaction.
+  F-209: Undo on a finished To finish row. Take the bottle out first (`removeItemFromCellar`); this puts a `CONFIRMED` or `MATCHED` session back to `NEEDS_DETAILS` with its read and draft fields as they were, so it lists on `toFinish` again. Finishing it again creates a new item from the fields as they then stand. Yours alone: someone else's is a `NotFoundError`. Idempotent on `NEEDS_DETAILS`; any other status is a `ConflictError`.
   """
-  reorderTierListBand(band: Int!, orderedIds: [ID!]!, tierListId: ID!): ReorderTierListBandResult!
+  reopenDraft(onboardingId: ID!): ReopenDraftResult!
+
+  """
+  orderedIds is the complete post-reorder membership of `band`, in order. An id not currently in `band` is moved into it — a cross-band drag is one call, and the band it moved out of is renumbered too, in the same transaction. movedId, when given, names the row the caller moved, so the edit history's Undo names it (a swap of neighbours is otherwise ambiguous); it must be one of orderedIds.
+  """
+  reorderTierListBand(band: Int!, movedId: ID, orderedIds: [ID!]!, tierListId: ID!): ReorderTierListBandResult!
 
   """
   D8 “Wrong brand? Change it”: `brandId` (from `resolveBrand`) becomes the item's primary brand and `replacesBrandId` — the brand the page showed — is unlinked, in one turn. The creator only. Repeating it is a no-op, so an Undo is the same call with the two swapped. A `brandId` that names no brand is a `NotFoundError`.
@@ -4757,6 +4877,11 @@ type Mutation {
   Finds the brand named `name` (case-insensitive, trimmed) or creates it (BrandRegistryActor.resolve) — the only brand-creation path a client has; there is no direct createBrand mutation (see module doc).
   """
   resolveBrand(name: String!): ResolveBrandResult!
+
+  """
+  MC-whichone (H-44): answer a `WHICH_ONE` session. `itemId` must be one of its `candidates` (anything else is a `ValidationError`); the session becomes `MATCHED` and leaves To finish. File the bottle with `addItemToCellar` first. `itemId: null` is None of these: the candidates are cleared and the session becomes a `NEEDS_DETAILS` draft to finish in the form (`UNKNOWN_KIND` when the read named no kind). Yours alone: someone else's session is a `NotFoundError`. A session with no candidates, or one already filed as its own item, is a `ConflictError`. Idempotent for the same answer.
+  """
+  resolveItemOnboardingCandidate(itemId: ID, onboardingId: ID!): ResolveItemOnboardingCandidateResult!
 
   """
   F-79: Undo for `removeItemFromCellar` — the bottle back under its own id and `createdAt`, so it returns to its place in the list. Creator or co-owner; again is a no-op. The check-ins the removal detached stay detached.
@@ -4886,6 +5011,11 @@ type Mutation {
   startRecipeTextJob(input: StartRecipeTextJobInput!, jobId: ID): StartRecipeTextJobResult!
 
   """
+  Stop (H5-86): the scan's owner gives up on a scan still reading. It ends `processingStatus: failed` with `stopped: true`, and a read that finishes afterwards files nothing. Scan owner only; a scan already read is a conflict.
+  """
+  stopMenuScan(menuScanId: ID!): StopMenuScanResult!
+
+  """
   Flavour words from a typed note, for the drinker to confirm. Returns only words the note contains; abstains when it names no flavour. Writes nothing. A model call (`ai_model/flavour_tags`).
   """
   suggestFlavourTags(
@@ -5000,6 +5130,11 @@ type MutualFriends {
 
 """A place near the point you asked about, and how far it is."""
 type NearbyPlace {
+  """
+  Your own best band for the place (1–5) across the place lists you made; null when it is on none of them (H5-29). Another person's band never reaches it.
+  """
+  band: Int
+
   """Great-circle distance from the point, in metres."""
   distanceMeters: Float!
 
@@ -5007,6 +5142,11 @@ type NearbyPlace {
   The place, through `PlaceActor.get` — one call per place on the page. The strip's summary fields (`priceLevel`, `enrichment`, `photos`) are each one more `PlaceActor` call per place.
   """
   place: Place!
+
+  """
+  Your rank for the place (1-based), on your biggest place list holding it, as the map's quick card names it (O-2); null when it is on none of yours. One `PlaceActor.card` per place asked.
+  """
+  rank: Int
 }
 
 type NearbyPlaceConnection {
@@ -5051,6 +5191,30 @@ type NotFoundError implements ActorError & Error {
   When asking again can first succeed (a per-user window freeing a slot, or the month turning), or null when no time clears it.
   """
   retryAt: DateTime
+}
+
+"""
+MC-whichone: a catalogue item a label read may be (`ItemOnboarding.candidates`).
+"""
+type OnboardingCandidate {
+  """
+  0–1: how closely the item's name matched the name read off the label (word and whole-name trigram similarity).
+  """
+  confidence: Float!
+  item: Item!
+}
+
+type OnboardingCandidateConnection {
+  edges: [OnboardingCandidateEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type OnboardingCandidateEdge {
+  cursor: String!
+  node: OnboardingCandidate!
 }
 
 """
@@ -5307,6 +5471,27 @@ type Place {
     last: Int
   ): TierListItemConnection!
   updatedAt: DateTime
+
+  """F-75: photos people added to this place (Add a photo), newest first."""
+  userPhotos(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): PlaceUserPhotoConnection!
   website: String
 }
 
@@ -5350,6 +5535,9 @@ type PlaceCard {
   categories: [String!]!
   id: ID!
   isFavorite: Boolean!
+
+  """The viewer has been here. Describes the viewer only."""
+  isVisited: Boolean!
   location: LngLat!
 
   """
@@ -5366,6 +5554,9 @@ type PlaceCard {
   primaryCategory: String
   rating: Float
   ratingCount: Int!
+
+  """The place is on the viewer's Want to try. Describes the viewer only."""
+  wantToTry: Boolean!
 
   """
   The list the viewer came from (`fromListId`), else their biggest place list holding this place (most entries, then most recently updated). Null when no list of theirs holds it.
@@ -5644,6 +5835,35 @@ type PlaceSearchResult {
   trigramSimilarity: Float!
 }
 
+"""
+A photo someone added to this place (Add a photo). Readable wherever the place is; only its uploader may remove it.
+"""
+type PlaceUserPhoto {
+  createdAt: DateTime!
+  fileId: ID!
+  id: ID!
+
+  """The viewer added it, so may remove it."""
+  mine: Boolean!
+  placeId: ID!
+
+  """A signed URL to draw it; null when the file can't be read now."""
+  url: String
+}
+
+type PlaceUserPhotoConnection {
+  edges: [PlaceUserPhotoEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type PlaceUserPhotoEdge {
+  cursor: String!
+  node: PlaceUserPhoto!
+}
+
 """A round trip through the Dapr sidecar into an actor turn."""
 type Pong {
   actorId: ID!
@@ -5701,7 +5921,7 @@ type Query {
   ): QueryBrandSearchResult!
 
   """
-  `/makers` — the brand index, the most items first and ties A to Z (L39; C3's `BrandsCollectionActor`, §2.2). A **projection**, not ids: §1.5 names the brand index as the catalog case, and a `BrandDto` is the whole row the card renders. Free text is `brandSearch`, not this.
+  `/makers` — the brand index, the most items first and ties A to Z (L39; C3's `BrandsCollectionActor`, §2.2). A **projection**, not ids: §1.5 names the brand index as the catalog case, and a `BrandDto` is the whole row the card renders. Free text is `brandSearch`, not this. Without `parentBrandId` it lists only makers with at least one item, and `totalCount` counts the same rows (H5-53); with it, every child.
   """
   brands(
     """
@@ -6016,6 +6236,11 @@ type Query {
     visitStatus: VisitStatusFilter
   ): QueryMapInViewResult!
 
+  """
+  The places on the chosen lists (MapActor.towns), wherever they are, each with its town. `tierListIds` goes through the same privacy gate as the pins, so a list the viewer may not see reads nothing. No lists reads nothing. Signed-in only.
+  """
+  mapTownPoints(tierListIds: [ID!]!): QueryMapTownPointsResult!
+
   """The signed-in viewer, or null for an anonymous request."""
   me: Viewer
 
@@ -6194,6 +6419,11 @@ type Query {
     """
     last: Int
   ): QueryMyPlaceInteractionsResult!
+
+  """
+  The viewer's rank for each place asked (MapActor.ranks), read through the same rule the `/tiles/places` pins carry, so a row's rank tile and its pin agree. Only the viewer's own place lists rank a place; a `fromListId` that is not theirs changes nothing. A place on none of their lists has no row. At most 200 ids. Signed-in only.
+  """
+  myPlaceRanks(fromListId: ID, placeIds: [ID!]!): QueryMyPlaceRanksResult!
 
   """
   X15: the recipes the viewer wrote, newest change first. `drafts: true` for AI drafts waiting on review, `false` for published ones, omitted for both. At most 200.
@@ -6543,7 +6773,7 @@ type Query {
   tierList(id: ID!): QueryTierListResult!
 
   """
-  MC-tofinish: what blocks landing — your saved drafts and your un-retried failed label reads, newest first, each with its `toFinishReason`. One cellar's, or all of yours without `cellarId`. Empty when signed out. `totalCount` is `toFinishCount`.
+  MC-tofinish: what blocks landing — your saved drafts and your un-retried failed label reads, newest first, each with its `toFinishReason`. One cellar's, or all of yours without `cellarId`. Empty when signed out. Pending menu matches are `toFinishMenuMatches` (L73).
   """
   toFinish(
     """
@@ -6567,9 +6797,32 @@ type Query {
   ): QueryToFinishResult!
 
   """
-  MC-tofinish: how many rows `toFinish` lists — on one cellar, or in all of yours without `cellarId`. To finish rows only: bottles to check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when signed out, and for a `cellarId` that is not a UUID (`toFinish` reports that one).
+  MC-tofinish: how many rows To finish lists — `toFinish`'s on one cellar, or all of yours plus one per `toFinishMenuMatches` scan without `cellarId` (L73). To finish rows only: bottles to check (`Viewer.unconfirmedBottleCount`) are not in it (L2). 0 when signed out, and for a `cellarId` that is not a UUID (`toFinish` reports that one).
   """
   toFinishCount(cellarId: ID): Int!
+
+  """
+  L73: your own menu scans with pending match suggestions, newest first, one per scan. `toFinishCount` (without `cellarId`) counts them beside `toFinish`'s rows. Empty when signed out.
+  """
+  toFinishMenuMatches(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): QueryToFinishMenuMatchesResult!
 
   """
   One user's public profile. Any signed-in viewer may read it; `email` comes back null unless the viewer is the owner. An id that names nobody, a malformed id and a profile the viewer may not see all get the same `NotFoundError`, so the answer never says whether an account exists.
@@ -6663,6 +6916,8 @@ union QueryMapBrowseResult = BudgetExceededError | ConflictError | ForbiddenErro
 
 union QueryMapInViewResult = BudgetExceededError | ConflictError | ForbiddenError | MapInViewConnection | NotFoundError | ValidationError
 
+union QueryMapTownPointsResult = BudgetExceededError | ConflictError | ForbiddenError | MapTownPointConnection | NotFoundError | ValidationError
+
 union QueryMenuScanResult = BudgetExceededError | ConflictError | ForbiddenError | MenuScan | NotFoundError | ValidationError
 
 union QueryMyAiQuotaResult = AiQuotaConnection | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
@@ -6680,6 +6935,8 @@ union QueryMyMenuScansResult = BudgetExceededError | ConflictError | ForbiddenEr
 union QueryMyPlaceInteractionResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | PlaceInteraction | ValidationError
 
 union QueryMyPlaceInteractionsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | PlaceInteractionConnection | ValidationError
+
+union QueryMyPlaceRanksResult = BudgetExceededError | ConflictError | ForbiddenError | MapPlaceRankConnection | NotFoundError | ValidationError
 
 union QueryMyRecipesResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RecipeConnection | ValidationError
 
@@ -6730,6 +6987,8 @@ union QueryTasteCompareResult = BudgetExceededError | ConflictError | ForbiddenE
 union QueryTasteProfileResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TasteProfile | ValidationError
 
 union QueryTierListResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierList | ValidationError
+
+union QueryToFinishMenuMatchesResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ToFinishMenuMatchConnection | ValidationError
 
 union QueryToFinishResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ToFinishConnection | ValidationError
 
@@ -7611,6 +7870,8 @@ union RemoveFriendResult = BudgetExceededError | ConflictError | ForbiddenError 
 
 union RemoveItemFromCellarResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedCellarItem | ValidationError
 
+union RemovePlacePhotoResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedPlaceUserPhoto | ValidationError
+
 union RemoveRecipeVoteResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedRecipeVote | ValidationError
 
 union RemoveTierListItemResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RemovedTierListItem | ValidationError
@@ -7618,6 +7879,10 @@ union RemoveTierListItemResult = BudgetExceededError | ConflictError | Forbidden
 """The id of a cellar item that is gone."""
 type RemovedCellarItem {
   id: ID!
+}
+
+type RemovedPlaceUserPhoto {
+  removed: Boolean!
 }
 
 """The vote that was withdrawn, and what it did to the group."""
@@ -7631,6 +7896,8 @@ type RemovedRecipeVote {
 type RemovedTierListItem {
   id: ID!
 }
+
+union ReopenDraftResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError
 
 """
 One band's items after a reorder, renumbered to clean sequential positions. A band that lost a member to a cross-band move is renumbered too, in the same call, but is not itself returned here — read it back through `TierList.items` if you need to show it.
@@ -7669,6 +7936,8 @@ union RereadItemLabelResult = BudgetExceededError | ConflictError | ForbiddenErr
 union ResetFriendInviteResult = BudgetExceededError | ConflictError | ForbiddenError | FriendInvite | NotFoundError | ValidationError
 
 union ResolveBrandResult = Brand | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
+union ResolveItemOnboardingCandidateResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboardingCandidateResolution | NotFoundError | ValidationError
 
 union RestoreCellarItemResult = BudgetExceededError | CellarItem | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
@@ -8071,6 +8340,11 @@ input SaveDraftInput {
   `{ name, description, country, brandName, attributes }`, any of them missing — `ConfirmItemOnboardingInput`'s item fields.
   """
   fields: JSON!
+
+  """
+  H5-4: the kind chosen in the draft sheet. An `UNKNOWN_KIND` draft (the read named none) is finished as this kind. Omitted keeps the draft's kind.
+  """
+  itemType: ItemType
 
   """From `startItemOnboarding` or `openItemDraft`."""
   onboardingId: ID!
@@ -8720,6 +8994,8 @@ input StartRecipeTextJobInput {
 }
 
 union StartRecipeTextJobResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RecipePhotoJob | ValidationError
+
+union StopMenuScanResult = BudgetExceededError | ConflictError | ForbiddenError | MenuScan | NotFoundError | ValidationError
 
 union SuggestFlavourTagsResult = BudgetExceededError | ConflictError | FlavourTagSuggestionsPayload | ForbiddenError | NotFoundError | ValidationError
 
@@ -9779,7 +10055,40 @@ type ToFinishEdge {
 }
 
 """
-MC-tofinish: why a To finish row blocks landing — one reason, first match wins. `FAILED_PHOTO`: the label read failed on a photo you never retried. `UNKNOWN_KIND`: the read named no kind of drink. `WHICH_ONE`: more than one catalogue match to choose from (not produced yet). `UNFINISHED`: a draft you set aside with Finish later.
+L73: one of your menu scans with match suggestions still to confirm (neither accepted nor rejected). To finish lists it beside your drafts.
+"""
+type ToFinishMenuMatch {
+  """Pending suggestions on the scan, at least 1."""
+  count: Int!
+
+  """When the newest of them was suggested: the row's day."""
+  latestAt: DateTime!
+
+  """The scan whose matches wait; its page confirms them."""
+  menuScanId: ID!
+
+  """The scan's place, when it has one you can see."""
+  placeId: ID
+
+  """That place's name."""
+  placeName: String
+}
+
+type ToFinishMenuMatchConnection {
+  edges: [ToFinishMenuMatchEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ToFinishMenuMatchEdge {
+  cursor: String!
+  node: ToFinishMenuMatch!
+}
+
+"""
+MC-tofinish: why a To finish row blocks landing — one reason, first match wins. `FAILED_PHOTO`: the label read failed on a photo you never retried. `WHICH_ONE`: the read matched two to four catalogue items (`ItemOnboarding.candidates`) and you have not picked one (`resolveItemOnboardingCandidate`). `UNKNOWN_KIND`: the read named no kind of drink. `UNFINISHED`: a draft you set aside with Finish later.
 """
 enum ToFinishReason {
   FAILED_PHOTO
@@ -10257,6 +10566,11 @@ type Viewer {
     """
     after: String
 
+    """
+    H5-29's day view: only this person's rows, among `authors`. An id outside `authors` reads nothing.
+    """
+    authorId: ID
+
     """Whose rows: FRIENDS (the default), VIEWER or ALL."""
     authors: FeedAuthors! = FRIENDS
 
@@ -10268,6 +10582,11 @@ type Viewer {
     """
     first: Int
 
+    """
+    With `until`: only rows at or after this instant (the start of the viewer's local day).
+    """
+    from: DateTime
+
     """Only these kinds; omitted or empty means all of them."""
     kinds: [ActivityKind!]
 
@@ -10275,6 +10594,11 @@ type Viewer {
     **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
     """
     last: Int
+
+    """
+    With `from`: only rows before this instant. The two are at most 25 hours apart; one without the other is a `VALIDATION` error.
+    """
+    until: DateTime
   ): ActivityEntryConnection!
   id: ID!
 
@@ -10309,7 +10633,7 @@ type Viewer {
     last: Int
 
     """
-    How many features the browse holds, 1 to 20; defaults to 6, the old strip's. Taken before clusters are dropped and before the distance sort, as the old strip's was. Over the cap is a `VALIDATION` error.
+    How many places the strip holds, 1 to 20; defaults to 6, the old strip's. Taken after clusters are dropped and after the distance sort, so the nearest places in the box are the ones kept. Over the cap is a `VALIDATION` error.
     """
     limit: Int
     location: LngLatInput!
@@ -10449,6 +10773,11 @@ type ViewerCounts {
   Distinct places you have been: marked visited, or named on one of your logs.
   """
   places: Int!
+
+  """
+  Distinct items you have scored, on a review or a log — the `TasteProfile.ratingCount` number, read without the model (H5-60).
+  """
+  ratings: Int!
 
   """Tier lists you made, whatever their privacy."""
   tierLists: Int!

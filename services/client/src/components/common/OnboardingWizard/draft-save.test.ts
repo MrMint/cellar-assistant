@@ -83,6 +83,8 @@ describe("saveOnboardingDraft", () => {
     assert.equal(input.cellarId, "cellar-mine");
     assert.deepEqual(input.confirmedFields, ["name"]);
     assert.equal(input.vintageAnswer, "UNANSWERED");
+    // H5-22: the sheet's kind, so an UNKNOWN_KIND draft is finished as it.
+    assert.equal(input.itemType, "WINE");
     assert.deepEqual(input.fields, {
       name: "Demo Red",
       brandName: "Demo Winery",

@@ -13,12 +13,20 @@
  */
 
 import { useRouter } from "next/navigation";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import { DeleteTierListButton } from "../DeleteTierListButton";
 import { TierListForm } from "../TierListForm";
+import { landOnCreatedList } from "./land-on-list";
 import { asPrivacy, canEditList } from "./model";
+import {
+  clearDraft,
+  draftStorage,
+  keepDraft,
+  type NewListDraft,
+  readDraft,
+} from "./new-list-draft";
 
 export function NewListSheet({
   open,
@@ -31,25 +39,70 @@ export function NewListSheet({
   listType?: string;
 }) {
   const navigate = useNavigate();
+  const kind = listType ?? "place";
+  // LST-77: the draft a dismissed sheet kept, read as the sheet opens. A
+  // draft of another kind is not offered where a kind was asked for.
+  const [draft, setDraft] = useState<NewListDraft | null>(null);
+  const latest = useRef<NewListDraft | null>(null);
+  const created = useRef(false);
+  useEffect(() => {
+    if (!open) return;
+    const kept = readDraft(draftStorage());
+    setDraft(
+      kept !== null && (listType === undefined || kept.list_type === kind)
+        ? kept
+        : null,
+    );
+    latest.current = null;
+    created.current = false;
+  }, [open, listType, kind]);
+  const close = useCallback(
+    (next: boolean) => {
+      if (!next && !created.current && latest.current !== null) {
+        keepDraft(draftStorage(), latest.current, kind);
+      }
+      onOpenChange(next);
+    },
+    [kind, onOpenChange],
+  );
   const onSubmitted = useCallback(
     (id: string) => {
-      onOpenChange(false);
-      navigate.push(`/tier-lists/${id}`);
+      // WALK-17 / LST-76: land on the new list; the draft is spent.
+      created.current = true;
+      clearDraft(draftStorage());
+      landOnCreatedList(
+        id,
+        () => onOpenChange(false),
+        (href) => navigate.push(href),
+      );
     },
     [navigate, onOpenChange],
   );
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="New list">
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={close}
+      title="New list"
+      description={draft !== null ? "Your draft" : undefined}
+    >
       {open && (
         <TierListForm
+          // A draft read after mount re-seeds the form once.
+          key={draft === null ? "blank" : "draft"}
           onSubmitted={onSubmitted}
-          onCancel={() => onOpenChange(false)}
-          defaults={{
-            name: "",
-            description: "",
-            privacy: "PRIVATE",
-            list_type: listType ?? "place",
+          onCancel={() => close(false)}
+          onValuesChange={(values) => {
+            latest.current = values;
           }}
+          fromRatings={draft?.fromRatings ?? false}
+          defaults={
+            draft ?? {
+              name: "",
+              description: "",
+              privacy: "PRIVATE",
+              list_type: kind,
+            }
+          }
         />
       )}
     </ResponsiveDialog>

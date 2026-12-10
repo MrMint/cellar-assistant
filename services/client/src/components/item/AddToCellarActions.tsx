@@ -1,40 +1,59 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { useClient, useMutation, useQuery } from "urql";
+import { useMutation, useQuery } from "urql";
+import { EmptyState } from "@/components/app/EmptyState";
 import { IconButton } from "@/components/app/IconButton";
-import { Add, Cellar, Decrease } from "@/components/app/icons";
+import {
+  Add,
+  Cellar,
+  Check,
+  ChevronRight,
+  Decrease,
+} from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { addItemHref } from "@/components/item-api/itemTypes";
 import { announceSave } from "@/components/pwa/install-prompt";
 import { Button } from "@/components/ui/button";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
-import { UploadRejectedError, uploadFile } from "@/lib/api/files";
+import { readFragment } from "@/lib/api/graphql";
 import {
   AddItemToCellarFromItemMutation,
-  AttachItemImageMutation,
-  ItemBottleHistoryQuery,
+  ItemAttributesFragment,
+  ItemSummaryQuery,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
+import { rememberCapturePrefs } from "@/lib/capture/capture-prefs";
+import { feedback, HapticOverlay } from "@/lib/feedback";
 import {
-  defaultCellarId,
-  readCapturePrefs,
-  rememberCapturePrefs,
-} from "@/lib/capture/capture-prefs";
-import { AddPhotoModal, RebuyPhotoOffer } from "./AddPhoto";
-import { addedMessage, MAX_BOTTLES_AT_ONCE, rebuyOffer } from "./add-to-cellar";
+  addButtonLabel,
+  addedMessage,
+  initialCellarId,
+  MAX_BOTTLES_AT_ONCE,
+  stepperLabel,
+  vintageYear,
+} from "./add-to-cellar";
 
-type CellarChoice = { id: string; name: string };
+type CellarChoice = {
+  id: string;
+  name: string;
+  /** What it holds now, when the caller read it ("29 items" on the row). */
+  itemCount?: number | null;
+};
 
 type AddToCellarActionsProps = {
   itemId: string;
   itemType: ApiItemType;
   cellars?: CellarChoice[];
+  /** The cellar the page is in, which the sheet opens on (ITM-14). */
+  cellarId?: string | null;
 };
 
 /**
@@ -54,6 +73,12 @@ export type AddToCellarSheetProps = {
   itemType: ApiItemType;
   /** The viewer's own and co-owned cellars; `undefined` while loading. */
   cellars: readonly CellarChoice[] | undefined;
+  /**
+   * The cellar the page is in (a bottle's URL names one). The sheet opens on
+   * it, so Add another lands beside the bottle you are looking at (ITM-14,
+   * ITM-19); without one, the cellar used last.
+   */
+  cellarId?: string | null;
   /** Reading the cellars failed: said as such, not as "no cellar yet". */
   loadError?: string | null;
   source?: AddToCellarSource;
@@ -61,9 +86,9 @@ export type AddToCellarSheetProps = {
 
 /**
  * The item page's "Add to Cellar" (N21): a sheet, not a menu of cellars —
- * which cellar (the one used last, else the most recently active), how many
- * bottles, and whether one is already open — then a toast with **Undo**
- * instead of a confirm (design §4.7: reversible actions don't ask first).
+ * which cellar, how many, and whether one is already open — then a toast
+ * with **Undo** instead of a confirm (design §4.7: reversible actions don't
+ * ask first).
  *
  * Each bottle is its own `addItemToCellar` with a client-minted
  * `cellarItemId`, so a retry after a dropped response files the same bottles,
@@ -85,16 +110,33 @@ export const AddToCellarActions = (props: AddToCellarActionsProps) => {
         itemId={props.itemId}
         itemType={props.itemType}
         cellars={props.cellars}
+        cellarId={props.cellarId}
       />
     </>
   );
 };
 
 /**
- * The sheet itself, controlled — for a caller that owns the trigger: X09's
- * ActionBar, whose "Add to cellar" sits beside Log a drink rather than in a
- * header, and X07's menu line actions. With no cellar of the viewer's it says
- * so instead of offering nothing.
+ * "29 bottles" under a cellar's name, when its count was read: one count
+ * noun on every screen (F-161, W2-7), never "items". The picker's read has
+ * no per-kind counts, so it can't say "bags"; bottles is the shelf's default.
+ */
+export const itemsLine = (count: number | null | undefined): string | null =>
+  count === null || count === undefined
+    ? null
+    : `${count} ${count === 1 ? "bottle" : "bottles"}`;
+
+/**
+ * The sheet itself, controlled — for a caller that owns the trigger: the item
+ * menu's "Add another", Your bottles, and X07's menu line actions. With no
+ * cellar of the viewer's it says so instead of offering nothing.
+ *
+ * Cellars-Bottles `add` / `wine` / `add-busy`: the cellar is one row ("Home
+ * Cellar · 29 items ›") that opens the cellar list in place; the stepper and
+ * the primary use the item's noun ("Beers", "Add a beer"), a dated item its
+ * vintage ("Add the 2019", with Other vintage beside it, which opens the add
+ * flow for a different bottle). A busy primary reads "Adding" (D20). The
+ * add ends at its toast (ITM-96): Add photo lives in the item menu.
  */
 export const AddToCellarSheet = ({
   open,
@@ -102,24 +144,22 @@ export const AddToCellarSheet = ({
   itemType,
   itemId,
   cellars,
+  cellarId: pageCellarId = null,
   loadError = null,
   source,
 }: AddToCellarSheetProps) => {
   const refresh = useBackgroundRefresh();
+  const navigate = useNavigate();
   const [cellarId, setCellarId] = useState<string | null>(
-    cellars?.[0]?.id ?? null,
+    initialCellarId(pageCellarId, cellars ?? []),
   );
+  const [picking, setPicking] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [alreadyOpen, setAlreadyOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [, addItemToCellar] = useMutation(AddItemToCellarFromItemMutation);
   const [, removeItemFromCellar] = useMutation(RemoveItemFromCellarMutation);
-  const client = useClient();
-  const [, attachImage] = useMutation(AttachItemImageMutation);
-  // L02: the re-buy offer, which outlives the sheet that closed to show it.
-  const [rebuy, setRebuy] = useState<{ title: string } | null>(null);
-  const [photoOpen, setPhotoOpen] = useState(false);
   const openId = useId();
   const quantityId = useId();
   // The ids one attempt minted, kept for a retry of the *same* ask (cellar,
@@ -127,49 +167,35 @@ export const AddToCellarSheet = ({
   // the server files those bottles once instead of a second set.
   const minted = useRef<{ key: string; ids: string[] } | null>(null);
 
-  // The remembered cellar is this browser's, so it is read after mount.
+  // The vintage the primary names (ITM-18); read once the sheet opens, and
+  // the plain noun until it lands.
+  const [summary] = useQuery({
+    query: ItemSummaryQuery,
+    variables: { itemId, type: itemType },
+    pause: !open,
+  });
+  const read = unwrapResult(summary.data?.item, "QueryItemSuccess");
+  const attributes = read.ok
+    ? (readFragment(ItemAttributesFragment, read.data.data) as {
+        vintage?: string | null;
+        vintageYear?: number | null;
+      })
+    : null;
+  const vintage = vintageYear(
+    attributes?.vintage ?? attributes?.vintageYear ?? null,
+  );
+
+  // The page's cellar first; the remembered one is this browser's, so it is
+  // read after mount.
   useEffect(() => {
     if (!open || cellars === undefined) return;
-    setCellarId(defaultCellarId(null, readCapturePrefs(), cellars));
+    setCellarId(initialCellarId(pageCellarId, cellars));
+    setPicking(false);
     setQuantity(1);
     setAlreadyOpen(false);
     setError(null);
     minted.current = null;
-  }, [open, cellars]);
-
-  /**
-   * After an add: had you had this before? Then offer a photo of the new
-   * bottle's label or receipt. The check is a paused query, unpaused by the
-   * add and read once by the effect below; it lands after the sheet has
-   * closed (a round trip), so two modals never overlap. A failure offers
-   * nothing.
-   */
-  const [asking, setAsking] = useState<{
-    filed: readonly string[];
-    target: string;
-  } | null>(null);
-  const [history] = useQuery({
-    query: ItemBottleHistoryQuery,
-    variables: { itemId, type: itemType },
-    pause: asking === null,
-    requestPolicy: "network-only",
-  });
-  useEffect(() => {
-    if (asking === null || history.fetching || history.stale) return;
-    if (history.data === undefined && history.error === undefined) return;
-    setAsking(null);
-    const found = history.data?.item;
-    if (found?.__typename !== "QueryItemSuccess" || asking.filed.length === 0)
-      return;
-    const offer = rebuyOffer({
-      bottlesOfItem: found.data.myBottles.totalCount ?? 0,
-      added: asking.filed.length,
-      name: found.data.name,
-    });
-    if (offer !== null) {
-      setRebuy({ title: offer.title });
-    }
-  }, [asking, history]);
+  }, [open, cellars, pageCellarId]);
 
   if (cellars === undefined || cellars.length === 0) {
     return (
@@ -178,30 +204,43 @@ export const AddToCellarSheet = ({
         onOpenChange={setOpen}
         title="Add to cellar"
       >
-        <p className="t-body pb-4 text-ink-2">
-          {loadError !== null ? (
-            <span role="alert" className="text-destructive">
-              Couldn&apos;t read your cellars: {loadError}
-            </span>
-          ) : cellars === undefined ? (
-            <span className="inline-flex items-center gap-2">
-              <Spinner aria-hidden /> Finding your cellars…
-            </span>
-          ) : (
-            "You don't have a cellar yet. Make one from the Cellar tab, then add this to it."
-          )}
-        </p>
+        {loadError === null && cellars !== undefined ? (
+          // F-125 (Cellars-Bottles `nocellar`): the empty frame, one solid
+          // way on — New cellar, then back here to add.
+          <EmptyState
+            className="pt-2"
+            illustration={<Cellar aria-hidden strokeWidth={1.5} />}
+            title="No cellar yet"
+            description="Make one, then add this."
+            action={
+              <Button asChild>
+                <Link href="/cellars/add" underline="none">
+                  Make a cellar
+                </Link>
+              </Button>
+            }
+          />
+        ) : (
+          <p className="t-body pb-4 text-ink-2">
+            {loadError !== null ? (
+              <span role="alert" className="text-destructive">
+                Couldn&apos;t read your cellars: {loadError}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-2">
+                <Spinner aria-hidden /> Finding your cellars…
+              </span>
+            )}
+          </p>
+        )}
       </ResponsiveDialog>
     );
   }
 
-  const cellarName =
-    cellars.find((cellar) => cellar.id === cellarId)?.name ?? "your cellar";
+  const chosen = cellars.find((cellar) => cellar.id === cellarId);
+  const cellarName = chosen?.name ?? "your cellar";
 
   const undo = async (filed: readonly string[], target: string) => {
-    // The bottles are going: no photo offer for them, asked or still pending.
-    setAsking(null);
-    setRebuy(null);
     const toast = notify("Taking them back out…", { tone: "loading" });
     const results = await Promise.all(
       filed.map((cellarItemId) =>
@@ -220,40 +259,6 @@ export const AddToCellarSheet = ({
         : `${failed} of ${filed.length} couldn't be removed. Remove them from the cellar.`,
       { id: toast, tone: failed === 0 ? "success" : "error" },
     );
-  };
-
-  /**
-   * Upload and attach as a private image of the item (CR-8): a receipt is
-   * yours, and it is not the bottle's display image — the cellar grid and
-   * the bottle page keep showing the label.
-   */
-  const saveRebuyPhoto = async (image: File) => {
-    if (rebuy === null) return;
-    let fileId: string;
-    try {
-      fileId = await uploadFile(client, image, "item-image");
-    } catch (cause) {
-      if (cause instanceof UploadRejectedError) {
-        throw new Error(cause.failure.message);
-      }
-      throw cause;
-    }
-    const attached = unwrapResult(
-      (
-        await attachImage({
-          itemId,
-          type: itemType,
-          // Never on the item's public gallery.
-          input: { fileId, isPublic: false },
-        })
-      ).data?.attachItemImage,
-      "ItemImage",
-    );
-    if (!attached.ok) throw new Error(attached.error.message);
-    setPhotoOpen(false);
-    setRebuy(null);
-    refresh();
-    notify("Photo saved to your photos", { tone: "success" });
   };
 
   const submit = async () => {
@@ -284,7 +289,7 @@ export const AddToCellarSheet = ({
                   sourcePlaceId: source.placeId,
                   sourceMenuItemId: source.menuItemId,
                 }),
-            // "Already open?": the first bottle is the open one.
+            // "Already open": the first bottle is the open one.
             ...(alreadyOpen && index === 0 ? { openAt: now } : {}),
           },
         }),
@@ -305,10 +310,12 @@ export const AddToCellarSheet = ({
     // A bottle saved: the install prompt waits for the first (N15).
     announceSave();
     minted.current = null;
+    // Remembered for adds with no page cellar (capture, the plain item
+    // page); a page's own cellar still wins next time.
     rememberCapturePrefs({ cellarId: target });
     setOpen(false);
     refresh();
-    notify(addedMessage(filed.length, cellarName), {
+    notify(addedMessage(filed.length, cellarName, itemType), {
       tone: "success",
       ...(refusal === null
         ? {}
@@ -319,147 +326,188 @@ export const AddToCellarSheet = ({
         void undo(filed, target);
       },
     });
-    setAsking({ filed, target });
   };
 
-  return (
-    <>
+  const otherVintage = () => {
+    setOpen(false);
+    navigate.push(addItemHref(itemType, cellarId ?? undefined));
+  };
+
+  if (picking) {
+    return (
       <ResponsiveDialog
         open={open}
         onOpenChange={(next) => {
-          if (!pending) setOpen(next);
+          if (!next) setPicking(false);
+          setOpen(next);
         }}
-        title="Add to cellar"
-        footer={
-          <div className="flex flex-col gap-2">
-            {error !== null && (
-              <p role="alert" className="t-cap text-destructive">
-                {error}
-              </p>
+        title="Add to"
+      >
+        <ul
+          aria-label="Cellars"
+          data-slot="add-cellar-list"
+          className="mb-2 flex flex-col divide-y divide-hair overflow-hidden rounded-lg bg-card"
+        >
+          {cellars.map((cellar) => {
+            const selected = cellar.id === cellarId;
+            const line = itemsLine(cellar.itemCount);
+            return (
+              <li key={cellar.id}>
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => {
+                    feedback("tick");
+                    setCellarId(cellar.id);
+                    setPicking(false);
+                  }}
+                  className="relative flex min-h-13 w-full items-center gap-3 px-4 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-raised"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="t-body truncate text-ink">
+                      {cellar.name}
+                    </span>
+                    {line !== null && (
+                      <span className="t-cap tabular text-ink-2">{line}</span>
+                    )}
+                  </span>
+                  {selected && (
+                    <Check aria-hidden className="size-5 text-act-ink" />
+                  )}
+                  <HapticOverlay />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </ResponsiveDialog>
+    );
+  }
+
+  const countLine = itemsLine(chosen?.itemCount);
+  const primaryLabel = addButtonLabel({
+    type: itemType,
+    count: quantity,
+    vintage,
+    busy: pending,
+  });
+
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending) setOpen(next);
+      }}
+      title="Add to cellar"
+      footer={
+        <div className="flex flex-col gap-2">
+          {error !== null && (
+            <p role="alert" className="t-cap text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex items-center gap-3">
+            {vintage !== null && (
+              <Button
+                variant="quiet"
+                className="shrink-0"
+                disabled={pending}
+                onClick={otherVintage}
+              >
+                Other vintage
+              </Button>
             )}
             <Button
+              className="min-w-0 flex-1"
               onClick={submit}
               disabled={pending || cellarId === null}
               aria-busy={pending || undefined}
             >
               {pending && <Spinner aria-hidden />}
-              {quantity === 1 ? "Add bottle" : `Add ${quantity} bottles`}
+              {primaryLabel}
             </Button>
           </div>
-        }
-      >
-        <div className="flex flex-col gap-5 pb-2">
-          {cellars.length === 1 ? (
-            <p className="flex min-h-11 items-center gap-3 rounded-lg bg-surface-1 px-4 t-body">
-              <Cellar aria-hidden className="size-5 text-ink-2" />
-              Into <span className="text-ink-1">{cellarName}</span>
-            </p>
-          ) : (
-            <fieldset className="flex flex-col gap-2">
-              <legend className="t-micro mb-2 px-4 text-ink-3">Into</legend>
-              <RadioGroup
-                value={cellarId ?? ""}
-                onValueChange={setCellarId}
-                className="gap-0 divide-y divide-line overflow-hidden rounded-lg bg-surface-1"
-              >
-                {cellars.map((cellar) => {
-                  const id = `${openId}-${cellar.id}`;
-                  return (
-                    <label
-                      key={cellar.id}
-                      htmlFor={id}
-                      className="flex min-h-11 items-center gap-3 px-4 py-2 t-body text-ink-1 active:bg-surface-3"
-                    >
-                      <RadioGroupItem id={id} value={cellar.id} />
-                      <span className="min-w-0 truncate">{cellar.name}</span>
-                    </label>
-                  );
-                })}
-              </RadioGroup>
-            </fieldset>
-          )}
-
-          <div className="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-surface-1 px-4 py-1">
-            <span id={quantityId} className="t-body text-ink-1">
-              Bottles
-            </span>
-            <fieldset
-              aria-labelledby={quantityId}
-              className="m-0 flex items-center gap-1 border-0 p-0"
-            >
-              <IconButton
-                aria-label="One fewer"
-                variant="secondary"
-                size="sm"
-                disabled={quantity <= 1}
-                onClick={() => setQuantity((n) => Math.max(1, n - 1))}
-              >
-                <Decrease />
-              </IconButton>
-              <output
-                aria-live="polite"
-                className="tabular w-8 text-center t-head"
-              >
-                {quantity}
-              </output>
-              <IconButton
-                aria-label="One more"
-                variant="secondary"
-                size="sm"
-                disabled={quantity >= MAX_BOTTLES_AT_ONCE}
-                onClick={() =>
-                  setQuantity((n) => Math.min(MAX_BOTTLES_AT_ONCE, n + 1))
-                }
-              >
-                <Add />
-              </IconButton>
-            </fieldset>
-          </div>
-
-          <label
-            htmlFor={openId}
-            className="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-surface-1 px-4 py-2"
-          >
-            <span className="flex flex-col">
-              <span className="t-body text-ink-1">
-                {quantity === 1 ? "Already open?" : "One already open?"}
-              </span>
-              <span className="t-cap text-ink-3">
-                It starts at today, full — set the level on its page.
-              </span>
-            </span>
-            <Switch
-              id={openId}
-              checked={alreadyOpen}
-              onCheckedChange={setAlreadyOpen}
-            />
-          </label>
         </div>
-      </ResponsiveDialog>
-      <ResponsiveDialog
-        open={rebuy !== null && !photoOpen && !open}
-        onOpenChange={(next) => {
-          if (!next) setRebuy(null);
-        }}
-        title={rebuy?.title ?? "Another bottle added"}
-        hideTitle
-      >
-        {rebuy !== null && (
-          <div className="pb-2">
-            <RebuyPhotoOffer
-              title={rebuy.title}
-              onAddPhoto={() => setPhotoOpen(true)}
-              onDismiss={() => setRebuy(null)}
-            />
-          </div>
-        )}
-      </ResponsiveDialog>
-      <AddPhotoModal
-        open={photoOpen}
-        onClose={() => setPhotoOpen(false)}
-        onCapture={saveRebuyPhoto}
-        title="Photo of this bottle"
-      />
-    </>
+      }
+    >
+      <div className="flex flex-col pb-2">
+        <button
+          type="button"
+          disabled={pending || cellars.length < 2}
+          aria-label={`Into ${cellarName}${countLine === null ? "" : `, ${countLine}`}${cellars.length < 2 ? "" : ". Change"}`}
+          onClick={() => {
+            feedback("tick");
+            setPicking(true);
+          }}
+          className="relative flex min-h-14 w-full items-center gap-3 border-hair border-b py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-100"
+          data-slot="add-cellar-row"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised">
+            <Cellar aria-hidden className="size-5 text-ink-2" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="t-body truncate text-ink">{cellarName}</span>
+            {countLine !== null && (
+              <span className="t-cap tabular text-ink-2">{countLine}</span>
+            )}
+          </span>
+          {cellars.length > 1 && (
+            <ChevronRight aria-hidden className="size-5 text-ink-2" />
+          )}
+          {cellars.length > 1 && <HapticOverlay />}
+        </button>
+
+        <div className="flex min-h-14 items-center justify-between gap-3 border-hair border-b py-1">
+          <span id={quantityId} className="t-body text-ink">
+            {stepperLabel(itemType)}
+          </span>
+          <fieldset
+            aria-labelledby={quantityId}
+            className="m-0 flex items-center gap-1 border-0 p-0"
+          >
+            <IconButton
+              aria-label="One fewer"
+              variant="secondary"
+              size="sm"
+              disabled={pending || quantity <= 1}
+              onClick={() => setQuantity((n) => Math.max(1, n - 1))}
+            >
+              <Decrease />
+            </IconButton>
+            <output
+              aria-live="polite"
+              className="tabular w-8 text-center t-head"
+            >
+              {quantity}
+            </output>
+            <IconButton
+              aria-label="One more"
+              variant="secondary"
+              size="sm"
+              disabled={pending || quantity >= MAX_BOTTLES_AT_ONCE}
+              onClick={() =>
+                setQuantity((n) => Math.min(MAX_BOTTLES_AT_ONCE, n + 1))
+              }
+            >
+              <Add />
+            </IconButton>
+          </fieldset>
+        </div>
+
+        <label
+          htmlFor={openId}
+          className="flex min-h-14 items-center justify-between gap-3 py-2"
+        >
+          <span className="t-body text-ink">Already open</span>
+          <Switch
+            id={openId}
+            aria-label="Already open"
+            checked={alreadyOpen}
+            disabled={pending}
+            onCheckedChange={setAlreadyOpen}
+          />
+        </label>
+      </div>
+    </ResponsiveDialog>
   );
 };

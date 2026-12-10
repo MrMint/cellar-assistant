@@ -21,9 +21,12 @@ export const WineGlyph = createLucideIcon("kit-wine", [
   path("M12 12v8M8.5 20h7"),
 ]);
 
+/**
+ * A spirit is a bottle (FI1-10: the round-8 kit specimens, Landing and
+ * Shell-Home). The cocktail glass is a cocktail's (`icons.ts` `Cocktail`).
+ */
 export const SpiritGlyph = createLucideIcon("kit-spirit", [
-  path("M4 4h16l-8 9z"),
-  path("M12 13v7M8 20h8"),
+  path("M10 2h4v4l2 3v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3z"),
 ]);
 
 export const CoffeeGlyph = createLucideIcon("kit-coffee", [

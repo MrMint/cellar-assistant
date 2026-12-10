@@ -3,87 +3,63 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation } from "urql";
-import { ICON_STROKE, Settings } from "@/components/app/icons";
+import { PersonAdd } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { ListRow } from "@/components/app/Page";
 import { PersonRow } from "@/components/app/parts/PersonRow";
 import { UserAvatar } from "@/components/app/UserAvatar";
 import { AcceptFriendRequestMutation } from "@/components/friend/fragments";
+import { InviteSheet } from "@/components/share/InviteFriendsCard";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
-import { EditProfileSheet } from "./EditProfileSheet";
+import { Well } from "./MeRow";
 import type { HubRequest } from "./me-hub-data";
-import { PressLink } from "./PressLink";
 
 /**
- * The hub's header (Shell-Me): the viewer's picture, name and email, which
- * open Edit profile in a sheet, and the gear into Settings. Without script
- * the header is a plain link to `/users/edit`.
+ * The hub's header (Shell-Home Me): the viewer's picture, name and email.
+ * Plain: Edit profile and Settings are rows under Account.
  */
+/** The id of Me's header, which the compact bar (`MeBack`) watches. */
+export const ME_HEAD_ID = "me-head";
+
 export function MeHeader({
   name,
   email,
   avatarUrl,
-  displayName,
 }: {
   name: string;
   email: string;
   avatarUrl: string | null;
-  displayName: string;
 }) {
-  const [editing, setEditing] = useState(false);
   return (
-    <header className="flex items-center gap-3 pt-2">
-      <div className="relative flex min-w-0 flex-1 items-center gap-4">
-        {/* Decorative: the name is the heading beside it. */}
-        <UserAvatar
-          aria-hidden
-          avatarUrl={avatarUrl}
-          displayName={name}
-          size="xl"
-        />
-        <div className="flex min-w-0 flex-col">
-          <h1 className="t-title m-0 truncate text-ink">
-            <PressLink
-              href="/users/edit"
-              overlay
-              underline="none"
-              className="text-ink"
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-                event.preventDefault();
-                setEditing(true);
-              }}
-            >
-              {name}
-            </PressLink>
-          </h1>
-          {name !== email && (
-            <p className="t-cap m-0 truncate text-ink-2">{email}</p>
-          )}
-        </div>
-      </div>
-      <PressLink
-        href="/me/settings"
-        aria-label="Settings"
-        underline="none"
-        className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-full text-glyph outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised"
-      >
-        <Settings aria-hidden className="size-6" strokeWidth={ICON_STROKE} />
-      </PressLink>
-      <EditProfileSheet
-        open={editing}
-        onOpenChange={setEditing}
-        profile={{ displayName, avatarUrl }}
+    <header id={ME_HEAD_ID} className="flex min-w-0 items-center gap-4 pt-2">
+      {/* Decorative: the name is the heading beside it. */}
+      <UserAvatar
+        aria-hidden
+        avatarUrl={avatarUrl}
+        displayName={name}
+        size="xl"
+        // FI1-14: the board draws a filled disc with light initials.
+        className="bg-sel font-light"
       />
+      <div className="flex min-w-0 flex-col">
+        <h1 className="t-screen m-0 truncate text-ink">{name}</h1>
+        {name !== email && (
+          <p className="t-cap m-0 truncate text-ink-2">{email}</p>
+        )}
+      </div>
     </header>
   );
 }
 
 /**
- * A friend request sent to the viewer, answered in place (Shell-Me,
- * People): an outlined Accept that sends only the request's id — the API
- * answers it as the viewer, so there is no one else's request to accept.
+ * A friend request sent to the viewer, answered in place (Shell-Home Me,
+ * Friends; L50 moved them here from Home): an outlined Accept that sends
+ * only the request's id — the API answers it as the viewer, so there is no
+ * one else's request to accept. While it is sent, the button holds a
+ * spinner in place of its word (Shell-Home "Me, accepting").
  */
 export function MeRequestRow({ request }: { request: HubRequest }) {
   const router = useRouter();
@@ -133,9 +109,41 @@ export function MeRequestRow({ request }: { request: HubRequest }) {
             router.refresh();
           }}
         >
-          Accept
+          {busy ? <Spinner aria-hidden className="text-ink-3" /> : "Accept"}
         </Button>
       }
     />
+  );
+}
+
+/**
+ * "Invite a friend" (Shell-Home Me): opens the invite sheet in place, so it
+ * is a button with no chevron (RA-17 (1): a row that opens a sheet).
+ */
+export function MeInviteRow() {
+  const [open, setOpen] = useState(false);
+  // Mounted on the first tap: the sheet reads the invite link when it mounts.
+  const [opened, setOpened] = useState(false);
+  return (
+    <>
+      <ListRow
+        leading={<Well icon={PersonAdd} />}
+        title={
+          <button
+            type="button"
+            data-slot="link"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setOpened(true);
+              setOpen(true);
+            }}
+            className="w-full text-left text-ink outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-act-ink"
+          >
+            Invite a friend
+          </button>
+        }
+      />
+      {opened && <InviteSheet open={open} onOpenChange={setOpen} />}
+    </>
   );
 }

@@ -112,6 +112,11 @@ export const CellarInfoFragment = graphql(`
     id
     name
     createdById
+    createdBy {
+      __typename
+      id
+      displayName
+    }
     coOwnerIds
     finishedCount
     itemCounts {
@@ -172,42 +177,6 @@ export const CellarBottleCardFragment = graphql(
   }
 `,
   [ItemCardFragment],
-);
-
-/**
- * `/cellars/[cellarId]/edit` — the old `EditCellarQuery` read the cellar and
- * the viewer's friends in one go; friends now come from `myFriends` on the
- * client, and this is the cellar half, with co-owner profiles so a co-owner
- * who is not (or no longer) a friend still shows by name in the picker.
- */
-export const GetCellarEditQuery = graphql(
-  `
-  query GetCellarEdit($cellarId: ID!) {
-    cellar(id: $cellarId) {
-      __typename
-      ... on Cellar {
-        id
-        name
-        privacy
-        createdById
-        coOwnerIds
-        itemCount
-        coOwners(first: 100) {
-          edges {
-            node {
-              __typename
-              id
-              displayName
-              avatarUrl
-            }
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [ActorErrorFieldsFragment],
 );
 
 /**
@@ -516,6 +485,7 @@ export const CellarListGroupFragment = graphql(
       __typename
       id
       openAt
+      ownerScore
       item {
         __typename
         id
@@ -550,6 +520,7 @@ export const GetCellarListQuery = graphql(
     $after: String
     $status: CellarItemStatus
     $search: String
+    $sort: CellarItemSort = NAME_ASC
   ) {
     cellar(id: $cellarId) {
       __typename
@@ -558,7 +529,7 @@ export const GetCellarListQuery = graphql(
         itemGroups(
           first: $first
           after: $after
-          sort: NAME_ASC
+          sort: $sort
           status: $status
           search: $search
         ) {
@@ -592,6 +563,7 @@ export const GetCellarListByOffsetQuery = graphql(
     $offset: Int!
     $status: CellarItemStatus
     $search: String
+    $sort: CellarItemSort = NAME_ASC
   ) {
     cellar(id: $cellarId) {
       __typename
@@ -600,7 +572,7 @@ export const GetCellarListByOffsetQuery = graphql(
         itemGroups(
           first: $first
           offset: $offset
-          sort: NAME_ASC
+          sort: $sort
           status: $status
           search: $search
         ) {
