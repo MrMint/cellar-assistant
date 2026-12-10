@@ -142,8 +142,8 @@ export function AddDialog({
   const [pending, setPending] = useState<readonly File[] | null>(null);
   const chooser = useRef<HTMLInputElement | null>(null);
 
-  // Listed whenever Add is reachable (the board's `keys` draws "In Add"
-  // over To finish).
+  // Listed only while Add is open: a Keys sheet lists the keys its page
+  // handles, and Add's are handled only in the dialog (FR-15, F-231).
   usePageKeys(open ? ADD_DIALOG_KEYS : null);
 
   useEffect(() => {
