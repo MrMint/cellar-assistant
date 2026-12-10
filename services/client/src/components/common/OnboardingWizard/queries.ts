@@ -203,6 +203,10 @@ export const OnboardingStartMutation = graphql(
           edges {
             node {
               confidence
+              item {
+                id
+                name
+              }
             }
           }
         }

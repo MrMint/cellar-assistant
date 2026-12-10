@@ -179,3 +179,46 @@ describe("fetchDefaults resuming a saved draft (F-59)", () => {
     assert.equal(result.defaults.values.attributes.style, "WHITE");
   });
 });
+
+describe("fetchDefaults when the label is another kind (decisions I)", () => {
+  const session = (defaults: unknown) => ({
+    __typename: "ItemOnboarding",
+    id: "00000000-0000-4000-8000-000000000001",
+    itemType: "WINE",
+    status: "NEEDS_DETAILS",
+    defaults,
+    confidence: 0.9,
+    barcode: null,
+    barcodeType: null,
+    frontLabelImageId: "00000000-0000-4000-8000-000000000002",
+    backLabelImageId: null,
+    aiModel: null,
+    userId: "u1",
+    createdAt: "2026-12-02T00:00:00Z",
+    updatedAt: "2026-12-02T00:00:00Z",
+    cellarId: null,
+    draftFields: null,
+    detectedItemType: "BEER",
+  });
+
+  test("a filled read in the detected kind is taken without a second read", async () => {
+    const { client, mutations } = stub(
+      session({ name: "Hop Valley IPA", beer: { style: "IPA" } }),
+    );
+    const result = await run(client);
+    assert.deepEqual(mutations, ["OnboardingStart"], "one call, no re-run");
+    assert.equal(result.itemType, "BEER");
+    assert.equal(result.defaults.values.name, "Hop Valley IPA");
+    assert.equal(
+      result.itemOnboardingId,
+      "00000000-0000-4000-8000-000000000001",
+    );
+  });
+
+  test("an empty read is read again as the detected kind, once", async () => {
+    const { client, mutations } = stub(session({}));
+    const result = await run(client);
+    assert.deepEqual(mutations, ["OnboardingStart", "OnboardingStart"]);
+    assert.equal(result.itemType, "BEER");
+  });
+});

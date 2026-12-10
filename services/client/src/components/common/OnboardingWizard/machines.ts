@@ -123,6 +123,36 @@ const shotHere = (context: {
 export const unreadable = (outcome: AiOutcome | undefined): boolean =>
   outcome?.kind === "nothing-read" || outcome?.kind === "rejected";
 
+/** Decisions G (P8: 100% right at p ≥ 0.9): the floor for `Is this it?`. */
+export const NEAR_MATCH_FLOOR = 0.9;
+
+/**
+ * Decisions G, N14: one look-alike, likely the same item, that the catalogue
+ * lookup did not file as an exact match (an exact sure match lands, RA-2).
+ * Only with the duplicate check on: before it, `confidence` is how close the
+ * name was, not how likely it is the same item.
+ */
+export const isNearMatch = ({
+  duplicateCheck,
+  candidateCount,
+  topCandidate,
+  defaults,
+}: {
+  duplicateCheck: boolean;
+  candidateCount: number;
+  topCandidate?: { name: string; confidence: number };
+  defaults?: { values: { name: string } };
+}): boolean =>
+  duplicateCheck &&
+  candidateCount === 1 &&
+  topCandidate !== undefined &&
+  topCandidate.confidence >= NEAR_MATCH_FLOOR &&
+  // H-8: the same name is the exact match (RA-2's lane), never asked.
+  sameName(topCandidate.name, defaults?.values.name ?? "") === false;
+
+const sameName = (a: string, b: string): boolean =>
+  a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+
 export const OnboardingMachine = createMachine(
   {
     id: "onboarding-wizard",
@@ -146,6 +176,8 @@ export const OnboardingMachine = createMachine(
         retryFileId?: string;
         /** "Snap another": start over in place. Default: `addAnotherHref`. */
         onRestart?: () => void;
+        /** `aiCapabilities.duplicateCheck`: a near match asks `Is this it?`. */
+        duplicateCheck?: boolean;
       };
       context: {
         urqlClient: Client;
@@ -222,6 +254,9 @@ export const OnboardingMachine = createMachine(
         candidateCount: number;
         /** The read named no kind of drink (ADD-43). */
         unknownKind: boolean;
+        /** Decisions G: the first look-alike and how likely it is the same. */
+        topCandidate?: { name: string; confidence: number };
+        duplicateCheck: boolean;
       };
       events:
         | {
@@ -234,6 +269,11 @@ export const OnboardingMachine = createMachine(
             existingItemName?: string;
             displayImageDataUrl?: string;
             declinedItemIds?: readonly string[];
+            /**
+             * Decisions I: the router already uploaded this label photo, so
+             * the read takes that file and nothing is sent twice.
+             */
+            frontLabelFileId?: string;
           }
         | { type: "SET_TYPE"; itemType: ApiItemType }
         | { type: "SET_CELLAR"; cellarId: string | null }
@@ -324,6 +364,7 @@ export const OnboardingMachine = createMachine(
       onRestart: input.onRestart,
       candidateCount: 0,
       unknownKind: false,
+      duplicateCheck: input.duplicateCheck === true,
     }),
     on: {
       // The photo search runs beside the read and lands whenever it lands
@@ -367,6 +408,26 @@ export const OnboardingMachine = createMachine(
             actions: assign({ itemType: ({ event }) => event.itemType }),
           },
           COMPLETE: [
+            {
+              guard: ({ event }) =>
+                isNil(event.existingItemId) &&
+                isNotNil(event.frontLabel) &&
+                isNotNil(event.frontLabelFileId),
+              actions: [
+                assign({
+                  frontLabel: ({ event }) => event.frontLabel,
+                  displayImageDataUrl: ({ event }) => event.frontLabel,
+                  frontLabelFileId: ({ event }) => event.frontLabelFileId,
+                  // N21: the display photo is the front label, so its file is.
+                  displayImageFileId: ({ event }) => event.frontLabelFileId,
+                  declinedItemIds: ({ event }) => event.declinedItemIds ?? [],
+                  defaults: undefined,
+                  catalogMatch: undefined,
+                }),
+                "startImageSearch",
+              ],
+              target: "analyze",
+            },
             {
               guard: ({ event }) => isNil(event.existingItemId),
               actions: [
@@ -501,6 +562,7 @@ export const OnboardingMachine = createMachine(
               assign({
                 candidateCount: ({ event }) => event.output.candidateCount ?? 0,
                 unknownKind: ({ event }) => event.output.unknownKind === true,
+                topCandidate: ({ event }) => event.output.topCandidate,
                 itemOnboardingId: ({ event }) => event.output.itemOnboardingId,
                 // F-227: the label's own kind, when the read moved to it.
                 itemType: ({ event, context }) =>
@@ -580,13 +642,21 @@ export const OnboardingMachine = createMachine(
       },
       askedKind: {},
       unreadable: {},
+      /** Decisions G: `Is this it?` waits on the strip and in To finish. */
+      nearMatch: {},
       matching: {
         // The lookup is a convenience, so it never holds the form hostage: a
         // search that has not answered in time is the old path to the form.
         // (Leaving the state stops the invoked actor; its late answer is
         // dropped.)
         after: {
-          catalogMatchTimeout: { target: "form" },
+          catalogMatchTimeout: [
+            {
+              guard: ({ context }) => shotHere(context) && isNearMatch(context),
+              target: "nearMatch",
+            },
+            { target: "form" },
+          ],
         },
         invoke: {
           src: "searchCatalog",
@@ -614,6 +684,12 @@ export const OnboardingMachine = createMachine(
               actions: assign({
                 catalogMatch: ({ event }) => event.output ?? undefined,
               }),
+            },
+            // Decisions G: not an exact sure match, one likely look-alike:
+            // `Is this it?` on the strip (the camera goes on).
+            {
+              guard: ({ context }) => shotHere(context) && isNearMatch(context),
+              target: "nearMatch",
             },
             // Default → form, led by the match when there is one
             {
