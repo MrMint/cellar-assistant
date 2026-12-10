@@ -594,6 +594,28 @@ describe("AddPlacesDialog (add-place)", () => {
     );
   });
 
+  test("F-268: the rows scroll in their own region, never under the footer", async () => {
+    await draw([], new Set());
+    const rows = one('[data-slot="add-places-rows"]');
+    assert.match(rows.className, /\boverflow-y-auto\b/);
+    assert.match(rows.className, /\bmin-h-0\b/);
+    assert.ok(rows.contains(one('[role="listbox"]')), "the rows are in it");
+    assert.equal(
+      rows.contains(one('input[aria-label="Search places"]')),
+      false,
+      "the search stays put above them",
+    );
+    // The body fills its grid row and clips, so the footer row is its own.
+    const column = rows.parentElement;
+    assert.ok(column);
+    assert.match(column.className, /\bh-full\b/);
+    const footer = byText("button", "Cancel").closest(
+      '[data-slot="dialog-footer"]',
+    );
+    assert.ok(footer, "the footer is the dialog's own row");
+    assert.equal(rows.contains(footer), false);
+  });
+
   test("Cancel adds nothing", async () => {
     const confirmed: AddEntryCandidate[][] = [];
     await draw(confirmed, new Set());

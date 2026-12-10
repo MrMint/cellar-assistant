@@ -177,7 +177,7 @@ export function AddPlacesDialog({
         </div>
       }
     >
-      <div className="flex min-h-0 flex-col gap-3">
+      <div className="flex h-full min-h-0 flex-col gap-3">
         <InputGroup>
           <InputGroupAddon>
             <Search aria-hidden strokeWidth={ICON_STROKE} />
@@ -204,95 +204,102 @@ export function AddPlacesDialog({
           )}
         </InputGroup>
 
-        {error !== null && (
-          <p role="alert" className="t-body m-0 text-danger">
-            {error}
-          </p>
-        )}
-        {loading && rows.length === 0 && (
-          <div
-            role="status"
-            aria-label="Loading places"
-            className="flex justify-center py-6"
-          >
-            <Spinner aria-hidden />
-          </div>
-        )}
-        {!loading && rows.length === 0 && error === null && (
-          <p className="t-body m-0 py-6 text-center text-ink-2">
-            {results === null
-              ? "No places near you that aren’t on this list."
-              : "No places match. Try other words."}
-          </p>
-        )}
+        {/* F-268: the rows scroll here, under the search and above the
+            footer, so none shows behind Cancel or Add at 1280x800. */}
+        <div
+          data-slot="add-places-rows"
+          className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1"
+        >
+          {error !== null && (
+            <p role="alert" className="t-body m-0 text-danger">
+              {error}
+            </p>
+          )}
+          {loading && rows.length === 0 && (
+            <div
+              role="status"
+              aria-label="Loading places"
+              className="flex justify-center py-6"
+            >
+              <Spinner aria-hidden />
+            </div>
+          )}
+          {!loading && rows.length === 0 && error === null && (
+            <p className="t-body m-0 py-6 text-center text-ink-2">
+              {results === null
+                ? "No places near you that aren’t on this list."
+                : "No places match. Try other words."}
+            </p>
+          )}
 
-        {shown.map((section) => {
-          const id = `add-places-${section.title.replace(/\W+/g, "-")}`;
-          return (
-            <div key={section.title} className="flex flex-col gap-1">
-              <span id={id} className="t-cap pt-1 text-ink-2">
-                {section.title}
-              </span>
-              <div
-                role="listbox"
-                aria-multiselectable="true"
-                aria-labelledby={id}
-                tabIndex={-1}
-                onKeyDown={onKeyDown}
-                className="flex flex-col"
-              >
-                {section.candidates.map((candidate) => {
-                  const key = candidateKey(candidate);
-                  const on = picks.has(key);
-                  return (
-                    // biome-ignore lint/a11y/useKeyWithClickEvents: the listbox's onKeyDown answers Space and Enter.
-                    <div
-                      key={key}
-                      ref={(el) => {
-                        if (el === null) options.current.delete(key);
-                        else options.current.set(key, el);
-                      }}
-                      role="option"
-                      aria-selected={on}
-                      tabIndex={key === tabStop ? 0 : -1}
-                      onFocus={() => setActive(key)}
-                      onClick={() => toggle(candidate)}
-                      className={cn(
-                        "flex min-h-14 cursor-default items-center gap-3 rounded-md px-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink [@media(hover:hover)]:hover:bg-raised",
-                        on && "bg-sel",
-                      )}
-                    >
-                      <CandidateThumb
-                        entityType={candidate.entityType}
-                        photoUrl={candidate.photoUrl ?? null}
-                      />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="t-body truncate text-ink">
-                          {candidate.name}
-                        </span>
-                        {candidate.subtitle !== "" && (
-                          <span className="t-cap truncate text-ink-2">
-                            {candidate.subtitle}
-                          </span>
-                        )}
-                      </span>
-                      <span
-                        aria-hidden
+          {shown.map((section) => {
+            const id = `add-places-${section.title.replace(/\W+/g, "-")}`;
+            return (
+              <div key={section.title} className="flex flex-col gap-1">
+                <span id={id} className="t-cap pt-1 text-ink-2">
+                  {section.title}
+                </span>
+                <div
+                  role="listbox"
+                  aria-multiselectable="true"
+                  aria-labelledby={id}
+                  tabIndex={-1}
+                  onKeyDown={onKeyDown}
+                  className="flex flex-col"
+                >
+                  {section.candidates.map((candidate) => {
+                    const key = candidateKey(candidate);
+                    const on = picks.has(key);
+                    return (
+                      // biome-ignore lint/a11y/useKeyWithClickEvents: the listbox's onKeyDown answers Space and Enter.
+                      <div
+                        key={key}
+                        ref={(el) => {
+                          if (el === null) options.current.delete(key);
+                          else options.current.set(key, el);
+                        }}
+                        role="option"
+                        aria-selected={on}
+                        tabIndex={key === tabStop ? 0 : -1}
+                        onFocus={() => setActive(key)}
+                        onClick={() => toggle(candidate)}
                         className={cn(
-                          "flex size-5.5 shrink-0 items-center justify-center rounded-[6px] ring-[1.5px] ring-ink-3 ring-inset",
-                          on &&
-                            "bg-primary text-primary-foreground ring-act-ink",
+                          "flex min-h-14 cursor-default items-center gap-3 rounded-md px-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink [@media(hover:hover)]:hover:bg-raised",
+                          on && "bg-sel",
                         )}
                       >
-                        {on && <Check className="size-4" strokeWidth={2} />}
-                      </span>
-                    </div>
-                  );
-                })}
+                        <CandidateThumb
+                          entityType={candidate.entityType}
+                          photoUrl={candidate.photoUrl ?? null}
+                        />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="t-body truncate text-ink">
+                            {candidate.name}
+                          </span>
+                          {candidate.subtitle !== "" && (
+                            <span className="t-cap truncate text-ink-2">
+                              {candidate.subtitle}
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "flex size-5.5 shrink-0 items-center justify-center rounded-[6px] ring-[1.5px] ring-ink-3 ring-inset",
+                            on &&
+                              "bg-primary text-primary-foreground ring-act-ink",
+                          )}
+                        >
+                          {on && <Check className="size-4" strokeWidth={2} />}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </ResponsiveDialog>
   );
