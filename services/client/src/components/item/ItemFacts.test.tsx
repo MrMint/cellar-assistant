@@ -95,6 +95,11 @@ describe("desktop item sections", () => {
     assert.match(page, /Friends<\/span><span[^>]*>3 ratings/);
     assert.match(page, /Everyone<\/span><span[^>]*>4 ratings/);
     assert.match(page, /3\.8/);
+    // F-85 (W-b-23): the Friends row is a row like Everyone's, in ink;
+    // teal is for action words, not a row's title, count and stars.
+    const friendsRow = /<button[^>]*data-cell="friends"[^>]*>/.exec(page)?.[0];
+    assert.ok(friendsRow, "no Friends row");
+    assert.doesNotMatch(friendsRow, /(^|[ "])(text-act-ink|\[&amp;_\*\]:text-act-ink)( |")/);
 
     const pane = html(
       <ItemReviews
