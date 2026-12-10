@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import { useClient, useMutation } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import {
@@ -15,11 +15,18 @@ import {
   Star,
 } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { useAppKey } from "@/components/app/overlays/app-keys";
+import { Kbd } from "@/components/app/overlays/Kbd";
 import { PRESS_CLASS, pressFeedback } from "@/components/app/overlays/press";
 import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { AddToTierListModal } from "@/components/tier-list/AddToTierListModal";
 import type { TierListEntityType } from "@/components/tier-list/constants";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { UpdateCellarItemMutation } from "@/lib/api/cellars";
 import { UploadRejectedError, uploadFile } from "@/lib/api/files";
 import {
@@ -101,6 +108,19 @@ export type ItemMenuProps = {
   /** The kind's word for one: "bottle", "bag", "beer" (`blockNoun`). */
   noun?: string;
   myReview: MyReview | null;
+  /**
+   * DSA-89, from `md`: the header's "More" button. The menu is then a
+   * popover at it, each row with its key (Cellars-desktop `item-menu`), and
+   * L, A, E and "." work on the page.
+   */
+  trigger?: ReactElement;
+};
+
+/** The rows' keys on desktop (Cellars-desktop `item-menu`, Keys table). */
+export const MENU_KEYS: Partial<Record<ItemMenuAction, string>> = {
+  list: "L",
+  add: "A",
+  edit: "E",
 };
 
 /**
@@ -178,6 +198,7 @@ export function ItemMenu({
   noun = "bottle",
   myReview,
   cellarId = null,
+  trigger,
 }: ItemMenuProps) {
   const refreshAfterWrite = useRefreshAfterWrite();
   const navigate = useNavigate();
@@ -311,44 +332,108 @@ export function ItemMenu({
     }
   };
 
+  // Desktop keys (Cellars-desktop Keys: L, A, "." ; E from the menu's hint).
+  const desktopKey = (action: ItemMenuAction) => () => {
+    if (trigger === undefined) return false;
+    if (!entries.some((entry) => entry.action === action)) return false;
+    onOpenChange(false);
+    run(action);
+    return true;
+  };
+  useAppKey("l", desktopKey("list"));
+  useAppKey("a", desktopKey("add"));
+  useAppKey("e", desktopKey("edit"));
+  useAppKey(".", () => {
+    if (trigger === undefined) return false;
+    onOpenChange(!open);
+    return true;
+  });
+
   const close = (next: boolean) => {
     if (!next) setSheet(null);
   };
   const main = entries.filter((entry) => entry.last !== true);
   const last = entries.filter((entry) => entry.last === true);
 
+  const desktopMenu =
+    trigger === undefined ? null : (
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        <PopoverContent
+          role="menu"
+          aria-label="More"
+          data-testid="item-menu"
+          side="bottom"
+          align="end"
+          sideOffset={8}
+          className="flex w-[280px] flex-col p-2"
+        >
+          {[main, last].map((group, i) =>
+            group.map((entry, j) => {
+              const keys = MENU_KEYS[entry.action];
+              return (
+                <button
+                  key={entry.action}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    feedback("tick");
+                    onOpenChange(false);
+                    run(entry.action);
+                  }}
+                  className={cn(
+                    "t-body flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-left outline-none hover:bg-raised focus-visible:bg-raised focus-visible:ring-2 focus-visible:ring-ring",
+                    entry.destructive === true
+                      ? "text-destructive"
+                      : "text-ink",
+                    i === 1 && j === 0 && "mt-1.5 border-rule border-t pt-1.5",
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                  {keys !== undefined && <Kbd keys={keys} />}
+                </button>
+              );
+            }),
+          )}
+        </PopoverContent>
+      </Popover>
+    );
+
   return (
     <>
-      <BottomSheet
-        open={open}
-        onOpenChange={onOpenChange}
-        onClosed={() => {
-          const action = afterClose.current;
-          afterClose.current = null;
-          if (action !== null) run(action);
-        }}
-        title={itemName}
-      >
-        <ul data-testid="item-menu" className="flex flex-col pb-2">
-          {[main, last].map((group, i) =>
-            group.map((entry, j) => (
-              <MenuRow
-                key={entry.action}
-                className={cn(
-                  i === 1 && j === 0 && "mt-2 border-hair border-t pt-2",
-                )}
-                icon={ICON[entry.action]}
-                label={entry.label}
-                destructive={entry.destructive === true}
-                onSelect={() => {
-                  afterClose.current = entry.action;
-                  onOpenChange(false);
-                }}
-              />
-            )),
-          )}
-        </ul>
-      </BottomSheet>
+      {desktopMenu}
+      {trigger === undefined && (
+        <BottomSheet
+          open={open}
+          onOpenChange={onOpenChange}
+          onClosed={() => {
+            const action = afterClose.current;
+            afterClose.current = null;
+            if (action !== null) run(action);
+          }}
+          title={itemName}
+        >
+          <ul data-testid="item-menu" className="flex flex-col pb-2">
+            {[main, last].map((group, i) =>
+              group.map((entry, j) => (
+                <MenuRow
+                  key={entry.action}
+                  className={cn(
+                    i === 1 && j === 0 && "mt-2 border-hair border-t pt-2",
+                  )}
+                  icon={ICON[entry.action]}
+                  label={entry.label}
+                  destructive={entry.destructive === true}
+                  onSelect={() => {
+                    afterClose.current = entry.action;
+                    onOpenChange(false);
+                  }}
+                />
+              )),
+            )}
+          </ul>
+        </BottomSheet>
+      )}
 
       <AddToCellarSheet
         open={sheet === "add"}

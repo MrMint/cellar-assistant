@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
+import { ChevronRight } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
+import { Link } from "@/components/app/Link";
 import { Page } from "@/components/app/Page";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { ItemCocktails } from "@/components/bar/ItemCocktails";
 import { blockNoun } from "@/components/cellar/bottle-state";
 import { YourLog } from "@/components/drink-log/YourLog";
 import { AddReview } from "@/components/review/AddReview";
+import { cn } from "@/lib/utils";
 import type { ItemCellar, ItemView } from "./adapter";
 import { BrewGuideSection } from "./BrewGuideSection";
 import { ItemActionsProvider } from "./ItemActions";
@@ -90,7 +93,66 @@ export type ItemPageViewProps = {
 };
 
 function PageBody({ children }: { children: ReactNode }) {
-  return <Page className="gap-6">{children}</Page>;
+  // DSA-86: from `md` the page is the board's two columns, 400 and 720
+  // with a 48 gap (Cellars-desktop `item`), not the 720 reading column.
+  return <Page className="gap-6 md:max-w-[1168px]">{children}</Page>;
+}
+
+/**
+ * DSA-86's columns. On a phone both are `display: contents`, so their parts
+ * stay one column in the phone board's order (the page's own gap spaces
+ * them). From `md` they are the board's left 400 (the hero, the verdict and
+ * the bottle block) and right 720 (the description and facts, Your rank,
+ * Your log, then Friends and everyone), the right one in the desktop
+ * board's order through `md:order-*`. The pane keeps one column.
+ */
+function Columns({
+  pane,
+  left,
+  right,
+}: {
+  pane: boolean;
+  left: ReactNode;
+  right: ReactNode;
+}) {
+  if (pane) {
+    return (
+      <>
+        {left}
+        {right}
+      </>
+    );
+  }
+  return (
+    <div
+      data-slot="item-columns"
+      className="contents md:grid md:grid-cols-[minmax(0,400px)_minmax(0,720px)] md:items-start md:justify-between md:gap-x-12"
+    >
+      <div
+        data-slot="item-left"
+        className={cn(
+          "contents md:flex md:flex-col md:gap-6",
+          // The board's plate beside the title: 96 wide, photo or not.
+          "md:[&_[data-slot=item-hero-picture]]:w-24 md:[&_[data-testid=item-hero]]:flex-row md:[&_[data-testid=item-hero]]:items-start md:[&_[data-testid=item-hero]]:gap-4",
+          // The description is the right column's (below).
+          "md:[&_[data-slot=item-description]]:hidden",
+        )}
+      >
+        {left}
+      </div>
+      <div
+        data-slot="item-right"
+        className="contents md:flex md:flex-col md:gap-6"
+      >
+        {right}
+      </div>
+    </div>
+  );
+}
+
+/** The right column's slot, in the desktop board's order. */
+function Slot({ order, children }: { order: string; children: ReactNode }) {
+  return <div className={cn("contents", order)}>{children}</div>;
 }
 
 /** The pane's column: its own padding, the pane's width. */
@@ -224,6 +286,8 @@ export function ItemPageView({
     );
 
   const checks = item.checks ?? [];
+  // The board's "Ridge Vineyards ›" under the title, from `md`.
+  const makerRow = pane ? null : makerLink(producer);
 
   const Body = pane ? PaneBody : PageBody;
 
@@ -264,7 +328,11 @@ export function ItemPageView({
           pane={pane}
           parent={parent}
           bare={picture === null}
-          cellarName={selected?.cellarName ?? undefined}
+          cellarName={
+            selected?.cellarName ??
+            addableCellars.find((cellar) => cellar.id === cellarId)?.name ??
+            undefined
+          }
           itemId={item.itemId}
           itemType={item.type}
           itemName={item.name}
@@ -289,119 +357,160 @@ export function ItemPageView({
           noun={blockNoun(item.type).one}
           myReview={item.myReview}
         />
-        <ItemHero
-          name={item.name}
-          meta={heroMetaLine(
-            item.meta ?? item.subTitlePhrases,
-            producer?.name ?? null,
-          )}
-          picture={picture}
-          plate={plate}
-          description={item.description}
-          bleed={!pane}
+        <Columns
           pane={pane}
-          after={
-            editHref !== null && checks.length > 0 ? (
-              <CheckCard
-                itemId={item.itemId}
-                type={item.type}
-                fields={checks}
+          left={
+            <>
+              <ItemHero
+                name={item.name}
+                meta={heroMetaLine(
+                  item.meta ?? item.subTitlePhrases,
+                  producer?.name ?? null,
+                )}
+                picture={picture}
+                plate={plate}
+                description={item.description}
+                bleed={!pane}
+                pane={pane}
+                after={
+                  editHref !== null && checks.length > 0 ? (
+                    <CheckCard
+                      itemId={item.itemId}
+                      type={item.type}
+                      fields={checks}
+                    />
+                  ) : undefined
+                }
               />
-            ) : undefined
-          }
-        />
-        {/* The verdict: "Your rating · Nov 5" and the figures to compare
+              {/* The verdict: "Your rating · Nov 5" and the figures to compare
             it with, then your stars with the heart at their end (CEL-70)
             and your note. */}
-        <div
-          data-slot="item-verdict"
-          // F-120 (FI2-10): the score beside your stars is the board's hero
-          // numeral, 64/60 at the thin weight, not the kit's bold t-score.
-          className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:font-extralight [&_.t-score]:text-[64px] [&_.t-score]:leading-[60px] [&_.t-score]:tracking-[-0.04em]"
-        >
-          <TasteHeader
-            itemId={item.itemId}
-            itemType={item.type}
-            cells={tasteCells({
-              mine: item.myReview?.score ?? null,
-              friends: item.friends,
-              everyone: item.everyone,
-            })}
-            ratedAt={item.myReview?.ratedAt ?? null}
-          />
-          <div className="relative">
-            <AddReview
-              itemId={item.itemId}
-              type={item.type}
-              myReview={item.myReview}
-            />
-            <div
-              data-slot="item-heart"
-              className="absolute top-0 right-0 flex h-11 items-center"
-            >
-              <LoveButton
-                itemId={item.itemId}
-                type={item.type}
-                name={item.name}
-                isFavorite={item.isFavorite}
-              />
-            </div>
-          </div>
-        </div>
-        {rankLeads && rank}
+              <div
+                data-slot="item-verdict"
+                // F-120 (FI2-10): the score beside your stars is the board's hero
+                // numeral, 64/60 at the thin weight, not the kit's bold t-score.
+                className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:font-extralight [&_.t-score]:text-[64px] [&_.t-score]:leading-[60px] [&_.t-score]:tracking-[-0.04em]"
+              >
+                <TasteHeader
+                  itemId={item.itemId}
+                  itemType={item.type}
+                  cells={tasteCells({
+                    mine: item.myReview?.score ?? null,
+                    friends: item.friends,
+                    everyone: item.everyone,
+                  })}
+                  ratedAt={item.myReview?.ratedAt ?? null}
+                />
+                <div className="relative">
+                  <AddReview
+                    itemId={item.itemId}
+                    type={item.type}
+                    myReview={item.myReview}
+                  />
+                  <div
+                    data-slot="item-heart"
+                    className="absolute top-0 right-0 flex h-11 items-center"
+                  >
+                    <LoveButton
+                      itemId={item.itemId}
+                      type={item.type}
+                      name={item.name}
+                      isFavorite={item.isFavorite}
+                    />
+                  </div>
+                </div>
+              </div>
+              {makerRow !== null && (
+                <Link
+                  href={makerRow.href}
+                  data-slot="item-maker-link"
+                  className="t-body -mt-4 hidden min-h-11 items-center gap-1 self-start text-ink md:inline-flex"
+                >
+                  {makerRow.name}
+                  <ChevronRight aria-hidden className="size-4 text-ink-3" />
+                </Link>
+              )}
+              {rankLeads && rank}
 
-        {selected !== null && !selected.isOwner && (
-          <VisitorBottle itemType={item.type} bottle={selected} />
-        )}
-        {(shownBottles.length > 0 || selected === null || selected.isOwner) && (
-          <YourBottles
-            itemId={item.itemId}
-            itemType={item.type}
-            itemName={item.name}
-            bottles={shownBottles}
-            addableCellars={addableCellars}
-            cellarId={selected?.cellarId ?? cellarId}
-            total={bottlesTotal ?? null}
-            selectedId={owned ? selected.id : null}
-          />
-        )}
-        {!rankLeads && rank}
-        <ItemReviews
-          reviews={item.reviews}
-          itemId={item.itemId}
-          type={item.type}
-          endCursor={item.reviewsEndCursor}
-          hasNextPage={item.reviewsHasNextPage}
-          everyone={item.everyone}
-        />
-        {/* L38: C3's "Your log", where the board draws the dated history. */}
-        <YourLog
-          subject={{
-            itemType: item.type,
-            itemId: item.itemId,
-            itemName: item.name,
-          }}
-        />
-        <SeenAtSection item={item} />
-        <ItemFacts
-          facts={item.facts}
-          flavorProfile={item.flavorProfile}
-          ingredients={item.ingredients}
-          maker={makerLink(producer)}
-          editHref={editHref}
-        />
-        {(item.type === "TEA" || item.type === "COFFEE") && (
-          <BrewGuideSection item={item} />
-        )}
-        {/* X14: "Cocktails with this" — every type; nothing when none. */}
-        <ItemCocktails itemId={item.itemId} type={item.type} />
-        <ItemRecipes
-          recipeIngredients={cookingRecipes(recipes)}
-          title="Cook with this"
-          itemName={item.name}
-          // Only the food recipes are drawn, so `recipeIngredients`'
-          // totalCount (every recipe) is not this list's total.
-          total={null}
+              {selected !== null && !selected.isOwner && (
+                <VisitorBottle itemType={item.type} bottle={selected} />
+              )}
+              {(shownBottles.length > 0 ||
+                selected === null ||
+                selected.isOwner) && (
+                <YourBottles
+                  itemId={item.itemId}
+                  itemType={item.type}
+                  itemName={item.name}
+                  bottles={shownBottles}
+                  addableCellars={addableCellars}
+                  cellarId={selected?.cellarId ?? cellarId}
+                  total={bottlesTotal ?? null}
+                  selectedId={owned ? selected.id : null}
+                />
+              )}
+            </>
+          }
+          right={
+            <>
+              <Slot order="md:order-2">{!rankLeads && rank}</Slot>
+              <Slot order="md:order-4">
+                <ItemReviews
+                  reviews={item.reviews}
+                  itemId={item.itemId}
+                  type={item.type}
+                  endCursor={item.reviewsEndCursor}
+                  hasNextPage={item.reviewsHasNextPage}
+                  everyone={item.everyone}
+                />
+              </Slot>
+              <Slot order="md:order-3">
+                {/* L38: C3's "Your log", where the board draws the dated history. */}
+                <YourLog
+                  subject={{
+                    itemType: item.type,
+                    itemId: item.itemId,
+                    itemName: item.name,
+                  }}
+                />
+              </Slot>
+              <Slot order="md:order-5">
+                <SeenAtSection item={item} />
+              </Slot>
+              <Slot order="md:order-1">
+                {item.description != null && item.description.trim() !== "" && (
+                  <p
+                    data-slot="item-description-wide"
+                    className="t-body hidden whitespace-pre-line text-ink-2 md:block"
+                  >
+                    {item.description.trim()}
+                  </p>
+                )}
+                <ItemFacts
+                  facts={item.facts}
+                  flavorProfile={item.flavorProfile}
+                  ingredients={item.ingredients}
+                  maker={makerLink(producer)}
+                  editHref={editHref}
+                />
+              </Slot>
+              <Slot order="md:order-5">
+                {(item.type === "TEA" || item.type === "COFFEE") && (
+                  <BrewGuideSection item={item} />
+                )}
+                {/* X14: "Cocktails with this" — every type; nothing when none. */}
+                <ItemCocktails itemId={item.itemId} type={item.type} />
+                <ItemRecipes
+                  recipeIngredients={cookingRecipes(recipes)}
+                  title="Cook with this"
+                  itemName={item.name}
+                  // Only the food recipes are drawn, so `recipeIngredients`'
+                  // totalCount (every recipe) is not this list's total.
+                  total={null}
+                />
+              </Slot>
+            </>
+          }
         />
         {foot}
       </Body>
