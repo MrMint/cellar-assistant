@@ -127,6 +127,36 @@ describe("DesktopPane slim head (F-43, FR-8)", () => {
   });
 });
 
+describe("DesktopPane position (F-256, Cellars-desktop shelf-pane)", () => {
+  test("a stepping pane says where it is, 'n of m', in its head", async () => {
+    for (const head of [null, undefined]) {
+      await render(
+        <DesktopPane
+          open
+          onClose={() => {}}
+          title="Ridge"
+          photo={head}
+          position="1 of 27"
+          onNext={() => {}}
+        >
+          <p>body</p>
+        </DesktopPane>,
+      );
+      const at = pane()?.querySelector('[data-slot="pane-position"]');
+      assert.equal(at?.textContent, "1 of 27", `photo ${String(head)}`);
+    }
+  });
+
+  test("no position, no count (the prop is optional)", async () => {
+    await render(
+      <DesktopPane open onClose={() => {}} title="Ridge" photo={null}>
+        <p>body</p>
+      </DesktopPane>,
+    );
+    assert.equal(pane()?.querySelector('[data-slot="pane-position"]'), null);
+  });
+});
+
 const photo = <span data-photo="" />;
 
 describe("DesktopPane bar head (F-146, header F-51)", () => {

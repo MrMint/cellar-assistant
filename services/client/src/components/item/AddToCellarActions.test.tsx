@@ -186,6 +186,35 @@ describe("the add sheet's vintage strip (F-202)", () => {
     assert.ok(named("Add the 2019"));
   });
 
+  test("F-258 (V3-fid-8): Cancel sits beside the commit, and closes without adding", async () => {
+    summaryVintage = "2019-01-01";
+    const changes: boolean[] = [];
+    await act(async () => {
+      root.render(
+        <AddToCellarSheet
+          open
+          onOpenChange={(next) => changes.push(next)}
+          itemId="w1"
+          itemType="WINE"
+          cellars={cellars}
+          cellarId="home"
+        />,
+      );
+    });
+    const cancel = named("Cancel");
+    const commit = named("Add the 2019");
+    assert.ok(cancel, "a Cancel in the footer");
+    assert.ok(commit);
+    assert.equal(cancel.parentElement, commit.parentElement, "side by side");
+    assert.ok(
+      cancel.compareDocumentPosition(commit) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "Cancel, then the commit",
+    );
+    await act(async () => cancel.click());
+    assert.deepEqual(changes, [false]);
+    assert.deepEqual(pushed, [], "nothing added, nowhere sent");
+  });
+
   test("Other vintage changes the commit, not the page; the commit opens Add", async () => {
     summaryVintage = "2019-01-01";
     await sheet();

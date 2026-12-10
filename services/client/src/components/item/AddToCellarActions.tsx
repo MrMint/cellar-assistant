@@ -421,15 +421,27 @@ export const AddToCellarSheet = ({
               {error}
             </p>
           )}
-          <Button
-            className="w-full"
-            onClick={elsewhere ? findElsewhere : submit}
-            disabled={pending || cellarId === null}
-            aria-busy={pending || undefined}
-          >
-            {pending && <Spinner aria-hidden />}
-            {primaryLabel}
-          </Button>
+          {/* F-258 (V3-fid-8): Cancel beside the commit, as the dialog
+              draws it; the phone's sheet keeps its one full-width commit. */}
+          <div className="flex gap-2 md:justify-end">
+            <Button
+              variant="outline"
+              className="hidden md:inline-flex"
+              disabled={pending}
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="w-full md:w-auto"
+              onClick={elsewhere ? findElsewhere : submit}
+              disabled={pending || cellarId === null}
+              aria-busy={pending || undefined}
+            >
+              {pending && <Spinner aria-hidden />}
+              {primaryLabel}
+            </Button>
+          </div>
         </div>
       }
     >

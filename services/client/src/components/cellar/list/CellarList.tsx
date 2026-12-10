@@ -250,6 +250,8 @@ export function BottlePane({
   onPrevious,
   onNext,
   onExpand,
+  position,
+  pageHref,
 }: {
   bottle: ListBottle;
   cellarId: string;
@@ -258,6 +260,10 @@ export function BottlePane({
   onPrevious?: () => void;
   onNext?: () => void;
   onExpand: () => void;
+  /** F-256: "n of m" in the head, the tile's place on the shelf. */
+  position?: string;
+  /** F-256: the bottle's page, for the body's "Open the page" row. */
+  pageHref?: string;
 }) {
   const source = useItemPaneSource(bottle.itemId, bottle.type);
   return (
@@ -282,6 +288,7 @@ export function BottlePane({
       onPrevious={onPrevious}
       onNext={onNext}
       onExpand={onExpand}
+      position={position}
       // H5-151: the menu's add opens on the cellar the pane opened from.
       more={<ItemPaneMenu source={source} cellarId={cellarId} />}
     >
@@ -290,6 +297,7 @@ export function BottlePane({
         itemType={bottle.type}
         cellarId={cellarId}
         source={source}
+        pageHref={pageHref}
       />
     </DesktopPane>
   );
@@ -1072,6 +1080,10 @@ export function CellarList({
                       : undefined
                   }
                   onExpand={() => navigate.push(linkOf(paneBottle.href))}
+                  // F-256 (V3-fid-2): where it is on the shelf, by tile, as
+                  // J and K step; and the page row at the body's end.
+                  position={`${(byKey.get(paneBottle.key)?.index ?? 0) + 1} of ${order.length}`}
+                  pageHref={linkOf(paneBottle.href)}
                 />
               </div>
             )}
