@@ -140,10 +140,17 @@ export function PairwisePlacement({
   tierListId,
   candidate,
   onDone,
+  keys = false,
 }: {
   tierListId: string;
   candidate: AddEntryCandidate;
   onDone: () => void;
+  /**
+   * DSB-77 (Lists-desktop `add-pair`): the desktop dialog's keys. Left picks
+   * the new one, Right the one on the list, = About the same, S Skip. Off on
+   * a phone.
+   */
+  keys?: boolean;
 }) {
   const router = useRouter();
   const { addItemToTierListAction, undoAction } = useTierListActions();
@@ -473,6 +480,15 @@ export function PairwisePlacement({
   }
 
   const total = state.asked + remainingQuestions(state);
+  const pickKeys = keys ? (
+    <PairKeys
+      saving={saving}
+      onKey={(key) => {
+        if (key === "S") respond(skip(state));
+        else respond(answer(state, key));
+      }}
+    />
+  ) : null;
   const rivalRank = placedRank(board, {
     band: rival.band,
     position: rival.position,
@@ -484,6 +500,7 @@ export function PairwisePlacement({
   return (
     <div data-slot="pairwise-question" className="flex flex-col gap-4.5">
       {live}
+      {pickKeys}
       <div className="flex items-center justify-between gap-3">
         <h2
           ref={questionRef}
@@ -522,6 +539,7 @@ export function PairwisePlacement({
           name={candidate.name}
           entityType={candidate.entityType}
           fresh
+          shortcut={keys ? "ArrowLeft" : undefined}
           disabled={saving}
           onPick={() => pick("NEW")}
         />
@@ -530,6 +548,7 @@ export function PairwisePlacement({
           eyebrow={`${BAND_LABELS[rival.band]} · #${rivalRank}`}
           name={rival.name}
           entityType={candidate.entityType}
+          shortcut={keys ? "ArrowRight" : undefined}
           disabled={saving}
           onPick={() => pick("OLD")}
         />
@@ -546,6 +565,7 @@ export function PairwisePlacement({
           variant="secondary"
           className="w-full"
           disabled={saving}
+          aria-keyshortcuts={keys ? "=" : undefined}
           onClick={() => pick("SAME")}
         >
           About the same
@@ -554,6 +574,7 @@ export function PairwisePlacement({
           variant="quiet-muted"
           className="w-full"
           disabled={saving}
+          aria-keyshortcuts={keys ? "S" : undefined}
           onClick={() => respond(skip(state))}
         >
           Skip, put it at the end of {bandLabel}
@@ -570,6 +591,53 @@ export function PairwisePlacement({
       </div>
     </div>
   );
+}
+
+/** The question's keys, as the pair dialog's keycaps name them. */
+const PAIR_KEYS: Readonly<Record<string, PlacementAnswer | "S">> = {
+  ArrowLeft: "NEW",
+  ArrowRight: "OLD",
+  "=": "SAME",
+  s: "S",
+  S: "S",
+};
+
+/**
+ * Listens for the question's keys while it shows (DSB-77). A key another
+ * layer already handled, one with a modifier, one typed into a field, or one
+ * pressed while an answer is saving does nothing: no answer is sent that the
+ * person did not give.
+ */
+function PairKeys({
+  saving,
+  onKey,
+}: {
+  saving: boolean;
+  onKey: (key: PlacementAnswer | "S") => void;
+}) {
+  const onKeyRef = useRef(onKey);
+  onKeyRef.current = onKey;
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || saving) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+      )
+        return;
+      const key = PAIR_KEYS[event.key];
+      if (key === undefined) return;
+      event.preventDefault();
+      feedback("tick");
+      onKeyRef.current(key);
+    };
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [saving]);
+  return null;
 }
 
 /** One row of the landed state: the rank chip, the name; the new one marked. */
@@ -618,9 +686,12 @@ function ChoiceCard({
   name,
   entityType,
   fresh = false,
+  shortcut,
   disabled,
   onPick,
 }: {
+  /** `aria-keyshortcuts`, where the desktop dialog's keys are on. */
+  shortcut?: string;
   label: string;
   eyebrow: string;
   name: string;
@@ -634,6 +705,7 @@ function ChoiceCard({
     <button
       type="button"
       aria-label={label}
+      aria-keyshortcuts={shortcut}
       data-slot="pairwise-choice"
       disabled={disabled}
       onClick={() => {
