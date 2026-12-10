@@ -2,6 +2,7 @@
 
 import { type ReactNode, useState } from "react";
 import { useMutation } from "urql";
+import { CalendarDays, ICON_STROKE } from "@/components/app/icons";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { typeWords } from "@/components/drink-log/type-words";
 import { Input } from "@/components/ui/input";
@@ -122,6 +123,12 @@ function DayField({
       >
         {text || "Choose"}
       </span>
+      {/* Cellars-desktop `item-bottle`: the day picker's glyph at the end. */}
+      <CalendarDays
+        aria-hidden
+        strokeWidth={ICON_STROKE}
+        className="ml-auto size-5 shrink-0 text-glyph"
+      />
       <input
         id={id}
         type="date"

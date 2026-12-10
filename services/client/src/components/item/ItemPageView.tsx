@@ -494,6 +494,7 @@ export function ItemPageView({
                     itemId: item.itemId,
                     itemName: item.name,
                   }}
+                  wide={!pane}
                 />
               </Slot>
               <Slot order="md:order-5">
