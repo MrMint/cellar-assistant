@@ -1,7 +1,9 @@
 "use client";
 
+import { useCallback, useRef } from "react";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -11,6 +13,8 @@ import {
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { BottomSheet, type BottomSheetProps } from "./BottomSheet";
+import { IconButton } from "./IconButton";
+import { Close } from "./icons";
 import { useOverlayLayer } from "./overlays/layers";
 import { keepOpenForToasts } from "./toastLayer";
 import { useReturnFocus } from "./useReturnFocus";
@@ -29,10 +33,34 @@ export type ResponsiveDialogProps = Pick<
 > & {
   /** Assistive tech hears an alert dialog (confirms). */
   role?: "dialog" | "alertdialog";
+  /**
+   * From `md` up the dialog never shrinks while it is open, so a body that
+   * changes (Add's Label · Menu · Recipe) does not make it jump (F-42). It
+   * still grows, and still stops at 85dvh.
+   */
+  holdHeight?: boolean;
 };
 
 /** The desktop dialog's one column: as wide as the box, never wider. */
 export const DIALOG_COLUMN_CLASS = "grid-cols-[minmax(0,1fr)]";
+
+const CONTROL =
+  'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Where focus lands when the desktop dialog opens (F-39): the first control
+ * in the body, then in the footer, else the dialog itself. Never the title
+ * (Add's title is its cellar picker) and never Close.
+ */
+export function openingFocus(dialog: HTMLElement): HTMLElement {
+  for (const slot of ["dialog-body", "dialog-footer"]) {
+    const first = dialog
+      .querySelector(`[data-slot="${slot}"]`)
+      ?.querySelector<HTMLElement>(CONTROL);
+    if (first) return first;
+  }
+  return dialog;
+}
 
 /**
  * One API for every modal (the 13 Joy `Modal` sites): a `BottomSheet` below
@@ -50,6 +78,7 @@ export function ResponsiveDialog({
   className,
   children,
   role = "dialog",
+  holdHeight = false,
 }: ResponsiveDialogProps) {
   const desktop = useMediaQuery(breakpointUp("md"));
   const returnFocus = useReturnFocus(open && desktop);
@@ -58,6 +87,25 @@ export function ResponsiveDialog({
   useOverlayLayer(open && desktop, () => {
     if (dismissible) onOpenChange(false);
   });
+
+  const dialogNode = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      dialogNode.current = node;
+      if (!holdHeight || node === null) return;
+      if (typeof ResizeObserver === "undefined") return;
+      let tallest = 0;
+      const observer = new ResizeObserver(() => {
+        const height = node.getBoundingClientRect().height;
+        if (height <= tallest) return;
+        tallest = height;
+        node.style.minHeight = `min(${height}px, 85dvh)`;
+      });
+      observer.observe(node);
+      return () => observer.disconnect();
+    },
+    [holdHeight],
+  );
 
   if (!desktop) {
     return (
@@ -85,8 +133,17 @@ export function ResponsiveDialog({
       }}
     >
       <DialogContent
+        ref={dialogRef}
         role={role}
-        showCloseButton={dismissible}
+        // Close is drawn in the head, after the title (the boards), not as
+        // ui/dialog's 16 px X last in the DOM (F-41, F-42).
+        showCloseButton={false}
+        onOpenAutoFocus={(e) => {
+          const dialog = dialogNode.current;
+          if (dialog === null) return;
+          e.preventDefault();
+          openingFocus(dialog).focus({ preventScroll: true });
+        }}
         onCloseAutoFocus={returnFocus}
         onEscapeKeyDown={(e) => {
           if (!dismissible) e.preventDefault();
@@ -110,18 +167,38 @@ export function ResponsiveDialog({
           className,
         )}
       >
-        <DialogHeader className={cn(hideTitle && "sr-only")}>
-          <DialogTitle className="t-large wrap-break-word text-ink">
-            {title}
-          </DialogTitle>
-          {description !== undefined ? (
-            <DialogDescription className="t-body text-ink-2">
-              {description}
-            </DialogDescription>
-          ) : (
-            <DialogDescription className="sr-only" />
+        {/* The boards' head (Add-desktop `.dh`, Lists-desktop `.dlgh`): the
+            title 24/28 light, then a 44 Close (F-40, F-41). */}
+        <div className={cn("flex items-start gap-2", hideTitle && "contents")}>
+          <DialogHeader
+            className={cn("min-w-0 flex-1", hideTitle && "sr-only")}
+          >
+            <DialogTitle className="t-title font-light tracking-[-0.015em] wrap-break-word text-ink">
+              {title}
+            </DialogTitle>
+            {description !== undefined ? (
+              <DialogDescription className="t-body text-ink-2">
+                {description}
+              </DialogDescription>
+            ) : (
+              <DialogDescription className="sr-only" />
+            )}
+          </DialogHeader>
+          {dismissible && (
+            <DialogClose asChild>
+              <IconButton
+                variant="outline"
+                aria-label="Close"
+                className={cn(
+                  "shrink-0 text-ink-2",
+                  hideTitle ? "absolute top-3 right-3" : "-mt-2 -mr-3",
+                )}
+              >
+                <Close aria-hidden />
+              </IconButton>
+            </DialogClose>
           )}
-        </DialogHeader>
+        </div>
         <div data-slot="dialog-body" className="min-h-0 min-w-0">
           {children}
         </div>
