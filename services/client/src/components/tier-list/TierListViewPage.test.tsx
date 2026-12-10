@@ -477,7 +477,11 @@ describe("Lists-desktop page (J-48, lista)", () => {
       ["delete tl-1"],
     );
     // F-90: off to Lists in place of the dead URL, and said; no refresh of
-    // the deleted list's own route.
+    // the deleted list's own route. It leaves once the confirm's own history
+    // entry is off (afterHistorySettles), or that Back would undo it.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
     assert.ok(calls.includes("replace /tier-lists"));
     assert.equal(calls.includes("refresh"), false);
     assert.ok(toasts.some((t) => t.message === "Deleted Reds"));

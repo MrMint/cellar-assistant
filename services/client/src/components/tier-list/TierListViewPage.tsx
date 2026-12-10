@@ -64,6 +64,7 @@ import {
   useAppKey,
   usePageKeys,
 } from "@/components/app/overlays/app-keys";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useListSelection } from "@/components/app/overlays/list-selection";
 import { PermissionRequest } from "@/components/app/overlays/PermissionRequest";
 import {
@@ -1064,11 +1065,14 @@ export function TierListViewPage({
     }
     setDeleteOpen(false);
     // F-90: off to Lists, replacing the deleted list's URL (Back must not
-    // lead to it), and say so. No refresh here: a refresh re-reads *this*
-    // route, the list just deleted, and its "Can't open this page" won the
-    // race with the push.
-    navigate.replace("/tier-lists");
+    // lead to it), and say so. Close first, then leave once the confirm's
+    // own Back has landed: a navigation in the same tick is undone by that
+    // Back and the page stays (as RecipeDetails, F-45). No refresh of this
+    // route: it is the list just deleted.
     notify(`Deleted ${data.name}`, { id: TIER_LIST_EDIT_TOAST });
+    afterHistorySettles(() =>
+      navigate.replace("/tier-lists", { kind: "back" }),
+    );
   }, [data.id, data.isOwner, data.name, deleteTierListAction, navigate]);
 
   // Add a place (DSB-74, Q-47): near you and not on this list, or a search.
