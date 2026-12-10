@@ -757,7 +757,7 @@ export function CreatePlaceForm({
                   aria-pressed={on}
                   onClick={() => pickKind(kind.category)}
                   className={cn(
-                    "t-body flex h-11 items-center justify-center gap-2 rounded-md border md:px-3 transition-[color,background-color,border-color,transform] active:scale-97 motion-reduce:active:scale-100 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
+                    "t-body flex h-11 items-center justify-center gap-2 rounded-md border md:flex-auto md:gap-1 md:px-2 md:t-cap transition-[color,background-color,border-color,transform] active:scale-97 motion-reduce:active:scale-100 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
                     on
                       ? "border-edge-2 bg-sel text-ink"
                       : "border-edge text-ink-2",
@@ -765,7 +765,10 @@ export function CreatePlaceForm({
                 >
                   <Glyph
                     aria-hidden
-                    className={cn("size-5", on ? "text-ink" : "text-glyph")}
+                    className={cn(
+                      "size-5 md:size-4",
+                      on ? "text-ink" : "text-glyph",
+                    )}
                   />
                   {kind.label}
                 </button>
