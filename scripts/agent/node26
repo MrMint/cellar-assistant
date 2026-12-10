@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Runs one command with the repo's pinned Node (.nvmrc) first on PATH:
+#   scripts/agent/node26 bun install --frozen-lockfile
+#   scripts/agent/node26 bun run test:harness
+#
+# WHY: an agent's shell gets the machine's default Node (v24 here), and the repo needs 26
+# (package.json engines; `bun install` fails its preinstall check otherwise). Agents wrote
+# `export PATH=<fnm dir>:$PATH && …`, and Claude Code's worktree-isolation guard refuses any
+# command that sets PATH and also names git ("names git in a form too complex to verify"). This
+# wrapper takes the PATH change out of the command line for node and bun.
+#
+# It refuses git on purpose. Run git as a plain command of its own; never route it through here
+# to get past the isolation guard.
+set -euo pipefail
+
+if [ $# -eq 0 ]; then
+  echo "usage: scripts/agent/node26 <command> [args...]" >&2
+  exit 64
+fi
+case "$(basename -- "$1")" in
+  git | gh | xargs | eval | bash | sh | zsh)
+    echo "scripts/agent/node26: run '$1' as a plain command of its own, not through this wrapper." >&2
+    exit 64
+    ;;
+esac
+
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+want="$(tr -d '[:space:]v' < "$root/.nvmrc")"
+
+for dir in \
+  "${FNM_DIR:-$HOME/.local/share/fnm}/node-versions/v$want/installation/bin" \
+  "$HOME/Library/Application Support/fnm/node-versions/v$want/installation/bin" \
+  "${NVM_DIR:-$HOME/.nvm}/versions/node/v$want/bin" \
+  "${VOLTA_HOME:-$HOME/.volta}/tools/image/node/$want/bin" \
+  "${ASDF_DATA_DIR:-$HOME/.asdf}/installs/nodejs/$want/bin"; do
+  if [ -x "$dir/node" ]; then
+    export PATH="$dir:$PATH"
+    exec "$@"
+  fi
+done
+
+echo "scripts/agent/node26: Node $want not found under fnm, nvm, volta or asdf. Install it (fnm install $want)." >&2
+exit 69

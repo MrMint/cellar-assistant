@@ -54,7 +54,10 @@ You pay for your whole context on every turn, and boards are thousands of lines.
 ## Notes and progress
 
 Keep `PROGRESS.md` beside your brief's output: what is drawn, each decision and why, what failed,
-the next step. Your context compacts at about 300k and the summary loses detail; after a
+the next step. If you run isolated, Claude Code's Write/Edit guard refuses any path outside your
+worktree: keep PROGRESS.md and any report under your worktree root (same relative path as the brief
+names, `/.builds/` is gitignored) and give their absolute paths in your hand-back. Run the harness
+commands as `scripts/agent/node26 node …` for the repo's Node 26, never with a PATH prefix. Your context compacts at about 300k and the summary loses detail; after a
 compaction, re-read your brief, the design note and PROGRESS.md before you act.
 
 ## Rules
