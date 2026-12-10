@@ -317,7 +317,9 @@ describe("cellar mutations (§8.3)", () => {
       testContext(invoke, viewer),
     );
     expect(result.errors).toBeUndefined();
-    expect(JSON.stringify(result.data)).toContain(`"place":{"id":"${PLACE_ID}"}`);
+    expect(JSON.stringify(result.data)).toContain(
+      `"place":{"id":"${PLACE_ID}"}`,
+    );
 
     const none = stubSidecar({ "CellarActor.get": () => cellar });
     const empty = await run(

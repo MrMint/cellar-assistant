@@ -998,8 +998,12 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
         const createdId = randomUUID();
         const created = await activate(newCellarActor(createdId, db));
         expect(
-          (await created.create(userCtx(owner, "r"), { name: "N", placeId: place }))
-            .placeId,
+          (
+            await created.create(userCtx(owner, "r"), {
+              name: "N",
+              placeId: place,
+            })
+          ).placeId,
         ).toBe(place);
       });
     });

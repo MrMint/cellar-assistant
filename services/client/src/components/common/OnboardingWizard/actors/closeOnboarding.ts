@@ -20,16 +20,26 @@ export const closeSettled = async (onboardingId: string): Promise<void> => {
   await pending.get(onboardingId)?.catch(() => false);
 };
 
-/** The mutation itself; never throws, answers whether the close took. */
+/**
+ * The mutation itself; never throws, answers whether the close took.
+ *
+ * H5-202: `expectedReopenCount` is the session's `reopenCount` as this page
+ * knew it when it filed the bottle (0 for a session it started). With it, a
+ * close that lands after a `reopenDraft` from anywhere (another tab, a retry)
+ * leaves the draft on To finish; the in-page wait above only covers this
+ * page's own Undo. Omitted, the close is unconditional, as before.
+ */
 export const sendClose = (
   urqlClient: Pick<Client, "mutation">,
   itemOnboardingId: string,
+  expectedReopenCount?: number,
 ): Promise<boolean> => {
   const sent = (async () => {
     try {
       const response = await urqlClient
         .mutation(CloseItemOnboardingMutation, {
           onboardingId: itemOnboardingId,
+          ...(expectedReopenCount === undefined ? {} : { expectedReopenCount }),
         })
         .toPromise();
       return unwrapResult(response.data?.closeItemOnboarding, "ItemOnboarding")
@@ -57,8 +67,10 @@ export const sendClose = (
  */
 export const closeOnboarding = fromPromise(
   async ({
-    input: { urqlClient, itemOnboardingId },
+    input: { urqlClient, itemOnboardingId, expectedReopenCount },
   }: {
-    input: CloseOnboardingInput;
-  }): Promise<boolean> => sendClose(urqlClient, itemOnboardingId),
+    // H5-202: the machine passes the count once it carries one (hand-off).
+    input: CloseOnboardingInput & { readonly expectedReopenCount?: number };
+  }): Promise<boolean> =>
+    sendClose(urqlClient, itemOnboardingId, expectedReopenCount),
 );
