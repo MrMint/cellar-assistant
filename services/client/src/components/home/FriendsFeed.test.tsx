@@ -256,6 +256,51 @@ describe("/activity from md: list and preview (DSA-13)", () => {
     assert.equal(stepChip("Friends", 1), "Friends");
     assert.equal(stepChip("All", -1), "All");
   });
+
+  test("a friend's day pane offers Want to try on each row, as the phone does (F-195, V2-a-1)", async () => {
+    await mount(
+      <ActivityFeed
+        initialNodes={[
+          node(SAM, 1, "CHECKED_IN", "Delta"),
+          node(SAM, 2, "CHECKED_IN", "Echo"),
+        ]}
+        initialCursor={null}
+        initialHasMore={false}
+        viewerId="v"
+      />,
+    );
+    await press("j");
+    await press("Enter");
+    const open = pane();
+    assert.ok(open !== null, "the day pane opened");
+    const saves = Array.from(open.querySelectorAll("li button"))
+      .map((b) => b.getAttribute("aria-label") ?? "")
+      .filter((label) => /Want to try/.test(label));
+    assert.deepEqual(saves, ["Want to try Delta", "Want to try Echo"]);
+  });
+
+  test("my own day pane offers no Want to try (nothing to save)", async () => {
+    await mount(activity());
+    await press("j");
+    await press("Enter");
+    const open = pane();
+    assert.ok(open !== null);
+    const saves = Array.from(open.querySelectorAll("li button")).filter((b) =>
+      /Want to try/.test(b.getAttribute("aria-label") ?? ""),
+    );
+    assert.equal(saves.length, 0);
+  });
+
+  test("a photo-less single row's pane takes the slim head, no placeholder discs (F-197, FR-8)", async () => {
+    await mount(activity());
+    await press("j");
+    await press("j");
+    await press("Enter");
+    const open = pane();
+    assert.ok(open !== null, "the pane opened");
+    assert.equal(open.querySelector(".h-80"), null, "no 320 photo head");
+    assert.ok(open.querySelector('[data-slot="pane-head"]'), "the slim head");
+  });
 });
 
 describe("Home from md: J/K and the keys (home-select)", () => {

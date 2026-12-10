@@ -805,11 +805,12 @@ function ActivityPane({
       open={open}
       onClose={onClose}
       // A day's pane takes the slim head (FR-8, F-63): "Today · You" in
-      // the head, no photo; one thing keeps its photo.
+      // the head, no photo. One thing keeps its photo only when it has one;
+      // a glyph never fills the 320 head (F-197).
       title={head?.eyebrow ?? row.title}
       photo={
-        day ? undefined : (
-          <span className="absolute inset-0 flex items-center justify-center [&>svg]:size-16">
+        day || !single?.itemImageUrl ? undefined : (
+          <span className="absolute inset-0">
             <Thumb row={row} />
           </span>
         )
@@ -925,7 +926,15 @@ function PaneEntryRow({ row }: { row: FeedRow }) {
         </>
       }
       trailing={
-        row.href === "" ? undefined : (
+        // A friend's thing keeps its Want to try here too (F-195): the
+        // phone's day view and the single-item pane offer it.
+        row.save !== null ? (
+          <WantToTryButton
+            target={row.save.target}
+            saved={row.save.saved}
+            name={entry.itemName}
+          />
+        ) : row.href === "" ? undefined : (
           <ChevronRight
             aria-hidden
             strokeWidth={ICON_STROKE}
