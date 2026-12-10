@@ -2,6 +2,7 @@
 
 import { ArrowUp, Expand, ICON_STROKE } from "@/components/app/icons";
 import { feedback } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
 import type { OwnPoint, TownChip } from "../core/own-places";
 
 /**
@@ -17,20 +18,29 @@ import type { OwnPoint, TownChip } from "../core/own-places";
  * chip is a button outlined in edge-2 (3:1, H-17) with a 2 px paper rim
  * outside it so the outline holds over any paint (A74). Nothing when no
  * place of yours lies beyond the view.
+ *
+ * F-247: while the place pane is open it covers the map's first 440, so the
+ * row starts 12 past it, in the part of the map still in sight.
  */
 export function EdgeCounts({
   towns,
   onShowPoints,
+  paneOpen = false,
 }: {
   towns: readonly TownChip[];
   onShowPoints: (points: readonly OwnPoint[]) => void;
+  /** The place pane covers the map's left edge (F-247). */
+  paneOpen?: boolean;
 }) {
   if (towns.length === 0) return null;
   return (
     <fieldset
       data-slot="map-towns"
       aria-label="Places beyond this view"
-      className="absolute top-3 right-3 left-3 z-[12] m-0 flex h-13 min-w-0 gap-2 overflow-x-auto overflow-y-hidden border-0 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className={cn(
+        "absolute top-3 right-3 z-[12] m-0 flex h-13 min-w-0 gap-2 overflow-x-auto overflow-y-hidden border-0 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        paneOpen ? "left-113" : "left-3",
+      )}
     >
       {towns.map((chip) => (
         <button

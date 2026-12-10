@@ -997,7 +997,13 @@ export function CreatePlaceForm({
                 },
               }}
               render={({ field }) => (
-                <AIDraftField source="pin" drafted={fromPin("country_code")}>
+                <AIDraftField
+                  source="pin"
+                  drafted={fromPin("country_code")}
+                  // V3-fid-11: the found address is the board's four fields;
+                  // the country waits under More details.
+                  className={cn(inlineAddress && "md:hidden")}
+                >
                   <Field data-invalid={!!errors.country_code || undefined}>
                     <FieldLabel htmlFor={idOf("country_code")}>
                       Country code
@@ -1166,10 +1172,15 @@ export function CreatePlaceForm({
         )}
         {/* F-184 (Map-desktop add): in the dialog, Cancel then the commit,
             right-aligned; a phone's sheet keeps one full-width commit (its
-            own close leaves). */}
+            own close leaves). F-248: pinned to the dialog's foot while its
+            body scrolls, so both show at 1440x900 whatever the form holds. */}
         <div
           data-slot="create-place-foot"
-          className={cn("flex gap-2", sheet && "md:justify-end")}
+          className={cn(
+            "flex gap-2",
+            sheet &&
+              "md:sticky md:bottom-0 md:z-10 md:-mx-5 md:justify-end md:bg-surface-1 md:px-5 md:py-4",
+          )}
         >
           {sheet && (
             <Button

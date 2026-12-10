@@ -2973,7 +2973,7 @@
       "owner": "home",
       "setup": [
         "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
-        "cookie user_location = 43.0747,-89.3870",
+        "cookie user_location = 43.0700,-89.3950",
         "press y",
         "wait 400"
       ]
@@ -3228,7 +3228,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": ["network offline"]
+      "setup": ["until Badger Lantern Pub", "network offline", "wait 600"]
     },
     {
       "board": "Map-desktop",
@@ -3253,7 +3253,12 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": ["press t", "wait 600"]
+      "setup": [
+        "until Badger Lantern Pub",
+        "press t",
+        "until Added",
+        "wait 300"
+      ]
     },
     {
       "board": "Map-desktop",
@@ -3329,7 +3334,11 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": ["fill Name = Copper Still", "until Already on the map?"]
+      "setup": [
+        "geolocation 43.0762,-89.3849",
+        "fill Name = Copper Still",
+        "until Already on the map?"
+      ]
     },
     {
       "board": "Map-desktop",

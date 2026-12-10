@@ -79,3 +79,51 @@ describe("closing the place pane returns focus to its row (F-194)", () => {
     assert.equal(document.activeElement, row);
   });
 });
+
+describe("the pane's slim head (F-246, V3-fid-3)", () => {
+  beforeEach(() => {
+    resetLayers();
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  test("Open page says so in words, not a glyph alone", () => {
+    act(() =>
+      root.render(
+        <MapPlacePane placeId="p1" onClose={() => {}}>
+          <p>The place</p>
+        </MapPlacePane>,
+      ),
+    );
+    const open = container.querySelector('[aria-keyshortcuts="O"]');
+    assert.equal(open?.textContent?.trim(), "Open page");
+  });
+
+  test("the place's body draws its More menu into the head, before Close", async () => {
+    const { PaneMore } = await import("./pane-more");
+    act(() =>
+      root.render(
+        <MapPlacePane placeId="p1" onClose={() => {}}>
+          <PaneMore>
+            <button type="button" aria-label="More for The place">
+              …
+            </button>
+          </PaneMore>
+        </MapPlacePane>,
+      ),
+    );
+    const head = container.querySelector("header");
+    const more = head?.querySelector('[aria-label="More for The place"]');
+    assert.ok(more, "the More control sits in the head");
+    const close = head?.querySelector("[aria-label=Close]");
+    assert.ok(
+      more && close && more.compareDocumentPosition(close) === 4,
+      "More comes before Close",
+    );
+  });
+});

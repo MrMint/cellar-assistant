@@ -217,11 +217,53 @@ describe("offline (F-188)", () => {
     assert.doesNotMatch(text(), /No places in view/);
   });
 
-  test("with nothing kept, says it could not load, never no places", async () => {
+  test("with nothing kept, says it is offline, never no places", async () => {
     lost = true;
     await mount(listOf({ places: [] }));
-    assert.match(text(), /Couldn’t load places/);
+    assert.match(text(), /You’re offline/);
     assert.doesNotMatch(text(), /No places in view/);
+  });
+
+  test("offline from a cold load: the offline empty state, never a countless skeleton (F-249)", async () => {
+    lost = true;
+    // Nothing has answered: your places never load, the view never fills.
+    await mount(
+      listOf({ places: [], loading: true, own: { points: [], loaded: false } }),
+    );
+    assert.equal(container.querySelector('[aria-busy="true"]'), null);
+    assert.match(text(), /You’re offline/);
+    assert.match(text(), /come back/);
+    assert.doesNotMatch(text(), /In view/);
+  });
+});
+
+describe("the loading chip and the skeleton agree (F-245)", () => {
+  test("while the opening holds the skeleton, the map's chip shows", async () => {
+    const { MapLoadingChip } = await import("../core/MapStatusPill");
+    const own = {
+      points: [{ id: "a", lng: 0, lat: 0, count: 1 }],
+      loaded: true,
+    };
+    // The first answer is in (not loading) but empty, mid-flight to your
+    // places: MapPanel holds the skeleton, so the chip must say so too.
+    const list = listOf({ places: [], loading: false, own });
+    await act(async () => {
+      root.render(
+        <MapDeskProvider>
+          <MapPanel
+            list={list}
+            origin={null}
+            theme="light"
+            onThemeChange={noop}
+            onOpen={noop}
+            onAddPlace={noop}
+          />
+          <MapLoadingChip />
+        </MapDeskProvider>,
+      );
+    });
+    assert.ok(container.querySelector('[aria-busy="true"]'));
+    assert.ok(container.querySelector('[data-slot="map-loading-chip"]'));
   });
 });
 

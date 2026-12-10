@@ -12,6 +12,11 @@
  *
  * The renderer keeps the camera it left for `pan` and `fly`, and puts it back
  * when the pane closes, unless the person moved the map meanwhile.
+ *
+ * F-244: the view is the map's own container. The canvas container MapLibre
+ * hands out has no height of its own (its canvas is absolutely placed), so
+ * measured from it every place read as below the map, every open was a
+ * `fly`, and a row of In view zoomed 130 places to 27.
  */
 import { LOCATE_ZOOM } from "./locate-view";
 
@@ -57,15 +62,52 @@ export function paneZoomFor(move: PaneMove, zoom: number): number {
   return move === "fly" ? Math.max(zoom, LOCATE_ZOOM) : zoom;
 }
 
+/** What `paneCameraFor` needs of a MapLibre map. */
+export type PaneMap = {
+  project(lngLat: [number, number]): CanvasPoint;
+  getContainer(): { clientWidth: number; clientHeight: number };
+  getZoom(): number;
+};
+
+/** The map's own box, with the pane over its left (F-244). */
+export function paneViewOf(map: PaneMap, paneWidth: number): PaneView {
+  const box = map.getContainer();
+  return { width: box.clientWidth, height: box.clientHeight, paneWidth };
+}
+
 /**
- * F-181: a place the URL opens on desktop (a link, Back/Forward) moves the
- * map by the pane's rule too. Null: no move; else the zoom to fly at.
+ * F-244: the least move that brings a place out from under the pane or off
+ * an edge, as a `panBy` offset (positive x moves the view right, so the
+ * place moves left). The zoom stays; the rest of In view mostly stays too.
  */
-export function deepLinkZoom(
-  point: CanvasPoint,
-  view: PaneView,
-  zoom: number,
-): number | null {
+export function panePanBy(
+  { x, y }: CanvasPoint,
+  { width, height, paneWidth, margin = PANE_MARGIN }: PaneView,
+): [number, number] {
+  const left = paneWidth + margin;
+  const right = width - margin;
+  const top = margin;
+  const bottom = height - margin;
+  const dx = x < left ? x - left : x > right ? x - right : 0;
+  const dy = y < top ? y - top : y > bottom ? y - bottom : 0;
+  return [dx, dy];
+}
+
+export type PaneCamera =
+  | { kind: "stay" }
+  | { kind: "pan"; by: [number, number] }
+  | { kind: "fly"; zoom: number };
+
+/** How the map moves when the pane opens on the place at `lngLat`. */
+export function paneCameraFor(
+  map: PaneMap,
+  lngLat: [number, number],
+  paneWidth: number,
+): PaneCamera {
+  const view = paneViewOf(map, paneWidth);
+  const point = map.project(lngLat);
   const move = paneMoveFor(point, view);
-  return move === "stay" ? null : paneZoomFor(move, zoom);
+  if (move === "stay") return { kind: "stay" };
+  if (move === "pan") return { kind: "pan", by: panePanBy(point, view) };
+  return { kind: "fly", zoom: paneZoomFor("fly", map.getZoom()) };
 }

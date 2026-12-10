@@ -82,7 +82,7 @@ import {
 import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
-import { paneMoveFor, paneZoomFor } from "./pane-camera";
+import { paneCameraFor } from "./pane-camera";
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
 import { placeFromTile, type TileView, tileFiltersFor } from "./tile-view";
@@ -437,17 +437,12 @@ export function MapLibreRenderer({
       const map = mapRef.current.getMap();
       const currentZoom = map?.getZoom() ?? 15;
       if (isDesktop && map) {
-        // F-110 (W-b-4): opening a row of In view keeps the view the list
-        // is of: no move while the place is in sight beside the pane, a pan
-        // at the same zoom when it is under it, street zoom only for a
-        // place off the map.
-        const canvas = map.getCanvasContainer();
-        const move = paneMoveFor(map.project([lng, lat]), {
-          width: canvas.clientWidth,
-          height: canvas.clientHeight,
-          paneWidth: DETAIL_PANEL_WIDTH,
-        });
-        if (move === "stay") return;
+        // F-110, F-244: opening a row of In view keeps the view the list
+        // is of: no move while the place is in sight beside the pane, the
+        // least pan at the same zoom when it is under it, the neighbourhood
+        // zoom only for a place off the map.
+        const camera = paneCameraFor(map, [lng, lat], DETAIL_PANEL_WIDTH);
+        if (camera.kind === "stay") return;
         if (paneCameraRef.current === null) {
           const center = map.getCenter();
           paneCameraRef.current = {
@@ -455,9 +450,13 @@ export function MapLibreRenderer({
             zoom: currentZoom,
           };
         }
+        if (camera.kind === "pan") {
+          map.panBy(camera.by, { duration: 600 });
+          return;
+        }
         mapRef.current.flyTo({
           center: [lng, lat],
-          zoom: paneZoomFor(move, currentZoom),
+          zoom: camera.zoom,
           duration: 600,
           offset: getDrawerOffset(isDesktop, hasSidebar, insets),
         });
@@ -1005,8 +1004,8 @@ export function MapLibreRenderer({
             {/* Desktop: the cards over the map's foot, the map's own discs
                 at its corner (desktop/Places 13). F-187: "Loading places"
                 at the map's top while the list is a skeleton. */}
-            <MapLoadingChip list={list} />
-            <MapBottomStack>
+            <MapLoadingChip />
+            <MapBottomStack paneOpen={deskPaneOpen}>
               {errorCard}
               {prePrompt}
             </MapBottomStack>
@@ -1014,7 +1013,11 @@ export function MapLibreRenderer({
                 searching they count the search's hits (Map-desktop
                 `search`). */}
             {bounds && (
-              <EdgeCounts towns={list.towns} onShowPoints={showPoints} />
+              <EdgeCounts
+                towns={list.towns}
+                onShowPoints={showPoints}
+                paneOpen={deskPaneOpen}
+              />
             )}
             <MapZoomControl
               className="absolute right-4 bottom-10 z-[12]"

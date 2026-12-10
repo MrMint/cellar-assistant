@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { IconButton } from "@/components/app/IconButton";
 import { Close } from "@/components/app/icons";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
+import { openingFocus } from "@/components/app/ResponsiveDialog";
+import { useReturnFocus } from "@/components/app/useReturnFocus";
 import {
   Dialog,
   DialogContent,
@@ -143,11 +145,24 @@ function AddPlaceDialog({
   onOpenPlace: (placeId: string) => void;
 }) {
   const [spot, setSpot] = useState<StripPoint>({ latitude, longitude });
+  // F-251 (FR-24): a raw ui/dialog, so the shared return is wired here; Esc
+  // or Cancel hands focus back to what opened it (Map options).
+  const returnFocus = useReturnFocus(true);
   return (
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent
         data-slot="add-place-dialog"
         showCloseButton={false}
+        onCloseAutoFocus={returnFocus}
+        // F-248 (F-233's rule): focus opens on the body's first control,
+        // the Name field, never on Close.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          const dialog = event.currentTarget;
+          if (dialog instanceof HTMLElement) {
+            openingFocus(dialog).focus({ preventScroll: true });
+          }
+        }}
         className="flex max-h-[calc(100%-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-140"
       >
         <div className="flex shrink-0 items-center gap-2 px-5 pt-4 pb-3">
@@ -155,7 +170,8 @@ function AddPlaceDialog({
             Add a place
           </DialogTitle>
           <IconButton
-            aria-label="Cancel"
+            // F-248: Close, not a second "Cancel" beside the footer's.
+            aria-label="Close"
             onClick={() => {
               feedback("tick");
               onCancel();
@@ -168,7 +184,11 @@ function AddPlaceDialog({
           Drag the map to move the pin, then name the place and pick its kind.
         </DialogDescription>
         <AddPlaceMapStrip start={spot} onMove={setSpot} />
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-5">
+        {/* F-248: the body scrolls; the form pins its foot to the bottom. */}
+        <div
+          data-slot="dialog-body"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4"
+        >
           <CreatePlaceForm
             latitude={spot.latitude}
             longitude={spot.longitude}

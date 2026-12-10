@@ -28,20 +28,13 @@ describe("mapListStatus", () => {
   });
 });
 
+// F-245: the chip follows the panel's skeleton through the map's desk; that
+// pairing (chip shown exactly while the skeleton is) is MapPanel.test.tsx's.
 describe("MapLoadingChip, desktop's map while the list loads (F-187)", () => {
-  const render = (l: ReturnType<typeof list>) =>
-    stripStyleBlocks(renderToStaticMarkup(<MapLoadingChip list={l} />));
-
-  test("draws the Loading places chip at the map's top", () => {
-    const html = render(list());
-    assert.match(html, /data-slot="map-loading-chip"/);
-    assert.match(html, /data-status="loading"/);
-    assert.ok(html.includes("Loading places"));
-  });
-
-  test("draws nothing once loaded, while searching, or on failure", () => {
-    assert.equal(render(list({ places: [{}] })), "");
-    assert.equal(render(list({ query: "ramen" })), "");
-    assert.equal(render(list({ failed: true })), "");
+  test("draws nothing while no panel says its list is a skeleton", () => {
+    assert.equal(
+      stripStyleBlocks(renderToStaticMarkup(<MapLoadingChip />)),
+      "",
+    );
   });
 });

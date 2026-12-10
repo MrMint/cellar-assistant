@@ -64,6 +64,13 @@ export type MapDesk = {
    */
   stepper: MapStepper | null;
   setStepper: (stepper: MapStepper | null) => void;
+  /**
+   * F-245: the panel's list is a skeleton. The panel decides it (its
+   * opening rule, F-180) and the map's "Loading places" chip reads it, so
+   * the two never disagree.
+   */
+  listLoading: boolean;
+  setListLoading: (loading: boolean) => void;
 };
 
 /** Steps the panel's selection (and the pane on it). */
@@ -160,6 +167,7 @@ function useDeskState(
   const [planOpen, setPlanOpen] = useState(false);
   const [order, setOrderState] = useState<readonly string[]>([]);
   const [stepper, setStepper] = useState<MapStepper | null>(null);
+  const [listLoading, setListLoading] = useState(false);
 
   const togglePick = useCallback(
     (id: string) => {
@@ -206,8 +214,11 @@ function useDeskState(
       setOrder,
       stepper,
       setStepper,
+      listLoading,
+      setListLoading,
     }),
     [
+      listLoading,
       view,
       sort,
       hoveredId,

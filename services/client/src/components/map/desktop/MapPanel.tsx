@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   ChevronLeft,
@@ -164,10 +164,22 @@ export function MapPanel({
     const timer = window.setTimeout(() => setOpened(true), OPENING_MS);
     return () => window.clearTimeout(timer);
   }, [opened, ready, ownCount, anyRows]);
+  // F-249 (FR-23): offline with nothing kept is the offline empty state, not
+  // a skeleton: from a cold load nothing will answer until you are back.
   const loading =
     !fromCache &&
+    !offline &&
     (list.loading ||
       (!searching && !opened && !(ready && ownCount === 0) && !anyRows));
+  const offlineEmpty = offline && !searching && rows.length === 0;
+  // F-245: the map's "Loading places" chip shows exactly while the list
+  // below is the skeleton (the body's first rule), before the next paint.
+  const skeleton = loading && rows.length === 0 && !list.failed;
+  const { setListLoading } = desk;
+  useLayoutEffect(() => {
+    setListLoading(skeleton);
+  }, [skeleton, setListLoading]);
+  useLayoutEffect(() => () => setListLoading(false), [setListLoading]);
   // F-186: an empty list's map draws only its head and the empty state.
   const emptyList =
     listMap && list.bar !== null && list.bar.count === 0 && !searching;
@@ -411,8 +423,9 @@ export function MapPanel({
           ) : offline ? (
             <EmptyState
               illustration={<EmptyDisc glyph="place" />}
-              title="Couldn’t load places"
-              description="You’re offline"
+              // FR-23 (F-249): what is wrong, and what comes back.
+              title="You’re offline"
+              description="Your places come back when you’re online again."
             />
           ) : (
             <EmptyState
@@ -575,7 +588,7 @@ export function MapPanel({
         )}
         {/* F-188: the board's offline line, over the kept places. */}
         <OfflineStrip placed className="-mb-3" />
-        {!emptyList && (
+        {!emptyList && !offlineEmpty && (
           <div className="flex min-h-11 items-center gap-3">
             <h2 className="t-title m-0 font-light text-ink">
               {searching ? "Places" : "In view"}

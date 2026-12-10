@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 /**
  * Far below the search/filter panel (1000+); the cards inside no longer need
@@ -25,12 +26,27 @@ export const MAP_BOTTOM_STACK_BOTTOM = 40;
  * (UX lane, 2026-10-08). Stacked, the error reads above the card it would
  * have covered. Only the cards take pointer events, never the gap between.
  */
-export function MapBottomStack({ children }: { children: ReactNode }) {
+export function MapBottomStack({
+  children,
+  paneOpen = false,
+}: {
+  children: ReactNode;
+  /**
+   * F-247: the desktop place pane (440, `w-110`) covers the map's left; the
+   * cards centre over the map it leaves, as the town chips start past it.
+   */
+  paneOpen?: boolean;
+}) {
   return (
     <div
       data-slot="map-bottom-stack"
       style={{ bottom: MAP_BOTTOM_STACK_BOTTOM }}
-      className="pointer-events-none absolute left-1/2 z-[12] flex w-[min(420px,calc(100%-32px))] -translate-x-1/2 flex-col gap-2 *:pointer-events-auto"
+      className={cn(
+        "pointer-events-none absolute z-[12] flex -translate-x-1/2 flex-col gap-2 *:pointer-events-auto",
+        paneOpen
+          ? "left-[calc(50%+220px)] w-[min(420px,calc(100%-472px))]"
+          : "left-1/2 w-[min(420px,calc(100%-32px))]",
+      )}
     >
       {children}
     </div>

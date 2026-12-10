@@ -7,6 +7,7 @@ import {
   useConnectionLost,
 } from "@/components/shell/ShellMessage";
 import { Spinner } from "@/components/ui/spinner";
+import { useMapDesk } from "../desktop/map-desk";
 import { MAP_CONTROL_EDGE } from "../maplibre/map-chrome";
 
 /**
@@ -31,13 +32,14 @@ export function mapListStatus(list: {
  * small chip at its top centre, while the list column is a skeleton. Only
  * the loading half: a failed load is said once, in the list column (F-185).
  * The renderer mounts it inside the desktop map canvas.
+ *
+ * F-245: it shows exactly while the panel draws its skeleton, which the
+ * panel publishes on the map's desk (its opening rule holds the skeleton
+ * past the first answer, so the list's own status disagreed).
  */
-export function MapLoadingChip({
-  list,
-}: {
-  list: Parameters<typeof mapListStatus>[0];
-}) {
-  if (mapListStatus(list) !== "loading") return null;
+export function MapLoadingChip() {
+  const { listLoading } = useMapDesk();
+  if (!listLoading) return null;
   return (
     <div
       data-slot="map-loading-chip"
