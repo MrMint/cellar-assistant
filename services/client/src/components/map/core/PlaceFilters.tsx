@@ -31,15 +31,18 @@ const FILTER_GLYPH = {
 const ROW =
   "flex min-w-0 gap-2 overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]";
 
+/** Desktop's band chips wrap onto a second line (Map-desktop `list-map`). */
+const WRAP = "flex min-w-0 flex-wrap gap-2";
+
 /**
  * The map's filter row (Map board; desktop/Places): "Mine" (the owner's own
  * place lists, the list glyph), then the kinds, each a 16 px neutral glyph
  * and a word. No counts on the chips (W-2, PLC-4): the heading counts once.
- * One sideways row of 44 chips with an edge fade. Desktop leads with All.
+ * One sideways row of 44 chips with an edge fade. Desktop draws the same
+ * set: the board has no All chip (DSB-2; none lit is every place).
  */
 export function PlaceFilters({
   kinds,
-  total,
   mine,
   mineAvailable,
   onKindsChange,
@@ -49,8 +52,8 @@ export function PlaceFilters({
   className,
 }: {
   kinds: readonly FilterKind[];
-  /** Every place in view, for desktop's All chip. */
-  total: number;
+  /** @deprecated Desktop's All chip is gone (DSB-2); ignored. */
+  total?: number;
   mine: boolean;
   /** The owner has a place list to filter by. */
   mineAvailable: boolean;
@@ -76,21 +79,8 @@ export function PlaceFilters({
     <fieldset
       aria-label="Filter places"
       data-slot="map-filters"
-      className={cn(ROW, className)}
+      className={cn(variant === "desktop" ? WRAP : ROW, className)}
     >
-      {variant === "desktop" && (
-        <FilterChip
-          selected={kinds.length === 0 && !mine}
-          count={total}
-          onClick={() => {
-            feedback("tick");
-            onKindsChange([]);
-            if (mine) onMineChange(false);
-          }}
-        >
-          All
-        </FilterChip>
-      )}
       {listName !== null ? (
         <FilterChip
           selected
@@ -140,17 +130,20 @@ export function PlaceFilters({
 export function BandFilters({
   bands,
   onBandsChange,
+  wrap = false,
   className,
 }: {
   bands: readonly Band[];
   onBandsChange: (bands: Band[]) => void;
+  /** Wrap onto a second line instead of scrolling sideways (desktop). */
+  wrap?: boolean;
   className?: string;
 }) {
   return (
     <fieldset
       aria-label="Bands"
       data-slot="map-band-filters"
-      className={cn(ROW, className)}
+      className={cn(wrap ? WRAP : ROW, className)}
     >
       {BANDS.map(({ band, name }) => (
         <FilterChip

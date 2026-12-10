@@ -1,10 +1,13 @@
 "use client";
 
+import { useSelector } from "@xstate/react";
 import { useCallback, useMemo, useState } from "react";
+import { useQuery } from "urql";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import type { Band } from "@/components/app/parts/Rank";
+import { unwrapResult } from "@/lib/api/result";
+import { type MapEntryNode, mapItemsFromBrowse } from "../adapter";
 import {
-  clusteredInView,
   type FilterKind,
   kindCounts,
   listStatus,
@@ -20,6 +23,9 @@ import {
   townChips,
 } from "../core/own-places";
 import { type PlaceRank, rankFromListId } from "../core/place-ranks";
+import { tileFiltersFor } from "../maplibre/tile-view";
+import { MAP_IN_VIEW_PAGE_SIZE, MapInViewQuery } from "../queries";
+import { useMapMachineActor } from "../state/MapMachineProvider";
 import type { MapBounds, PlaceResult, UserLocation } from "../types";
 import { useMapActions, useMapData, useMapFilters } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
@@ -46,6 +52,8 @@ export type MapList = {
   /** Every place before the kind chips, clustered ones included. */
   total: number;
   title: string;
+  /** The map's bounds the list is for (search groups split on them). */
+  bounds: MapBounds | null;
   /** The search as typed, trimmed, while a search is on; else "". */
   query: string;
   loading: boolean;
@@ -107,15 +115,20 @@ export function useMapList({
   userId: string;
 }): MapList {
   const params = useMapSearchParams();
-  const {
-    mapItems,
-    semanticResults,
-    semanticResultsQuery,
-    isLoading,
-    placesError,
-  } = useMapData();
+  const { semanticResults, semanticResultsQuery, isLoading, placesError } =
+    useMapData();
   const { refreshPlaces } = useMapActions();
-  const { isSemanticSearch, searchQuery } = useMapFilters();
+  const {
+    isSemanticSearch,
+    searchQuery,
+    selectedItemTypes,
+    minRating,
+    visitStatuses,
+  } = useMapFilters();
+  const machineTierListIds = useSelector(
+    useMapMachineActor(),
+    (state) => state.context.tierListIds,
+  );
   const { allTierListIds, loading: listsLoading } = useTierListFilter(
     params.tierLists,
     userId,
@@ -144,12 +157,65 @@ export function useMapList({
   const query = isSemanticSearch ? searchQuery.trim() : "";
   const answered =
     query !== "" && (semanticResultsQuery ?? "").trim() === query;
-  const status = listStatus({
-    fetching: isLoading,
-    query,
-    answeredQuery: semanticResultsQuery,
-    error: placesError,
+
+  // H5C-mapbe-1 (DSB-3, DSB-20): "In view" is `mapInView`, with the filters
+  // the tiles get, so its count is what the pins and clusters hold.
+  const filters = useMemo(
+    () =>
+      tileFiltersFor({
+        itemTypes: selectedItemTypes,
+        minRating,
+        visitStatuses,
+        tierListIds: machineTierListIds,
+      }),
+    [selectedItemTypes, minRating, visitStatuses, machineTierListIds],
+  );
+  const [inViewResult, refetchInView] = useQuery({
+    query: MapInViewQuery,
+    variables: {
+      bounds: bounds ?? NO_BOUNDS,
+      categories: filters.categories ? [...filters.categories] : null,
+      minRating: filters.minRating ?? null,
+      tierListIds: filters.tierListIds ? [...filters.tierListIds] : null,
+      visitStatus: visitStatusFor(filters.visitStatus),
+      first: MAP_IN_VIEW_PAGE_SIZE,
+    },
+    pause: bounds === null || query !== "",
   });
+  const inView = useMemo(
+    () =>
+      inViewFrom(inViewResult.data?.mapInView, {
+        bounds: bounds ?? NO_BOUNDS,
+        itemTypes: selectedItemTypes,
+        minRating,
+        visitStatuses,
+      }),
+    [inViewResult.data, bounds, selectedItemTypes, minRating, visitStatuses],
+  );
+  const inViewError =
+    inViewResult.error !== undefined || inView?.failed === true
+      ? "failed"
+      : null;
+  const status =
+    query !== ""
+      ? listStatus({
+          fetching: isLoading,
+          query,
+          answeredQuery: semanticResultsQuery,
+          error: placesError,
+        })
+      : listStatus({
+          // Loading only until the first answer: a refetch on a pan keeps
+          // the rows (no count while nothing has come, DSB-15).
+          fetching: inViewResult.fetching && inView === null,
+          query,
+          answeredQuery: null,
+          error: inViewResult.fetching ? null : inViewError,
+        });
+  const retry = useCallback(() => {
+    refreshPlaces();
+    refetchInView({ requestPolicy: "network-only" });
+  }, [refreshPlaces, refetchInView]);
 
   const base = useMemo(
     () =>
@@ -157,8 +223,8 @@ export function useMapList({
         ? answered
           ? [...(semanticResults ?? [])]
           : []
-        : placesInView(mapItems, bounds, origin),
-    [query, answered, semanticResults, mapItems, bounds, origin],
+        : placesInView(inView?.places ?? [], bounds, origin),
+    [query, answered, semanticResults, inView, bounds, origin],
   );
   const baseIds = useMemo(() => base.map((place) => place.id), [base]);
   const ranks = usePlaceRanks({
@@ -184,11 +250,13 @@ export function useMapList({
     [base, kinds, bar, bands, ranks],
   );
   const counts = useMemo(() => kindCounts(base), [base]);
-  // Clusters are drawn whatever the kind chips say, so they count either way.
-  const clustered = useMemo(
-    () => (query !== "" ? 0 : clusteredInView(mapItems, bounds)),
-    [query, mapItems, bounds],
-  );
+  // The places in view past the panel's page of rows: counted, not listed,
+  // as the clusters on the map hold them.
+  const clustered =
+    query !== "" || inView === null
+      ? 0
+      : Math.max(0, inView.total - base.length);
+  const filtered = kinds.length > 0 || (bar !== null && bands.length > 0);
 
   const towns = useMemo(
     () =>
@@ -214,14 +282,17 @@ export function useMapList({
     places,
     counts,
     clustered,
-    inView: places.length + clustered,
+    // With a chip lit the rows are what is counted; else every place the
+    // tiles draw in view.
+    inView: filtered ? places.length : places.length + clustered,
     total: base.length + clustered,
+    bounds,
     title: query !== "" ? "Places" : "In view",
     query,
     loading: status.loading,
     // F-146: offline, the offline strip says so; the pill is for load errors.
     failed: status.failed && online,
-    retry: refreshPlaces,
+    retry,
     ranks,
     listId: params.list,
     bar,
@@ -244,3 +315,41 @@ export function useMapList({
     towns,
   };
 }
+
+const visitStatusFor = (
+  status: "visited" | "unvisited" | null | undefined,
+): "VISITED" | "UNVISITED" | null =>
+  status === "visited"
+    ? "VISITED"
+    : status === "unvisited"
+      ? "UNVISITED"
+      : null;
+
+/**
+ * `mapInView`'s answer as the list's places and the total in view; null
+ * before any answer. A typed error (`ActorErrorFields`) is `failed`.
+ */
+export function inViewFrom(
+  result: Parameters<typeof unwrapResult>[0] | undefined,
+  filters: Parameters<typeof mapItemsFromBrowse>[1],
+): { places: PlaceResult[]; total: number; failed: boolean } | null {
+  if (result === undefined || result === null) return null;
+  const unwrapped = unwrapResult(result, "MapInViewConnection");
+  if (!unwrapped.ok) return { places: [], total: 0, failed: true };
+  const data = unwrapped.data as {
+    totalCount?: number | null;
+    edges: readonly { node: MapEntryNode }[];
+  };
+  const places = mapItemsFromBrowse(
+    data.edges.map((edge) => edge.node),
+    filters,
+  ).filter((item): item is PlaceResult => !("is_cluster" in item));
+  return {
+    places,
+    total: Math.max(data.totalCount ?? places.length, places.length),
+    failed: false,
+  };
+}
+
+/** Never fetched with: the query is paused until the map has bounds. */
+const NO_BOUNDS: MapBounds = { north: 0, south: 0, east: 0, west: 0 };

@@ -130,6 +130,65 @@ export const MapBrowseQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** How many "In view" rows the panel lists (`mapInView`'s cap per call). */
+export const MAP_IN_VIEW_PAGE_SIZE = 100;
+
+/**
+ * The map's "In view" rows and count (DSB-3, DSB-20; H5C-mapbe-1), from the
+ * same predicate the `/tiles/places` tiles are drawn from, so `totalCount`
+ * equals what the pins and clusters hold. Best first; the panel sorts.
+ */
+export const MapInViewQuery = graphql(
+  `
+  query MapInView(
+    $bounds: MapBoundsInput!
+    $categories: [String!]
+    $minRating: Float
+    $tierListIds: [ID!]
+    $visitStatus: VisitStatusFilter
+    $first: Int
+  ) {
+    mapInView(
+      bounds: $bounds
+      categories: $categories
+      minRating: $minRating
+      tierListIds: $tierListIds
+      visitStatus: $visitStatus
+      first: $first
+    ) {
+      __typename
+      ... on MapInViewConnection {
+        totalCount
+        edges {
+          node {
+            __typename
+            id
+            name
+            categories
+            primaryCategory
+            rating
+            confidence
+            isVerified
+            reviewStatus
+            ratingCount
+            myBand
+            photo {
+              url
+            }
+            location {
+              lng
+              lat
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /** Meaning search — the old `searchPlacesHybrid`. `bounds` omitted = global. */
 export const PlaceSearchQuery = graphql(
   `

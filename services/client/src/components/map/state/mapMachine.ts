@@ -1,6 +1,7 @@
 import type { Client } from "urql";
 import { assign, createMachine, fromPromise } from "xstate";
 import { searchMapPlaces } from "../actions";
+import { SEARCH_TIMEOUT_MS, withTimeout } from "../core/map-places";
 import type {
   GeocodedLocation,
   ItemType,
@@ -137,10 +138,12 @@ const fetchPlacesService = fromPromise(
         limit: 500,
       };
 
-      const result: MapSearchResults = await searchMapPlaces(
-        client,
-        searchParams,
-      );
+      // DSB-14 (H5C-mapbe-2): a search that never answers ends in the
+      // error frame after the api's own budget, never a spinner for good.
+      const search = searchMapPlaces(client, searchParams);
+      const result: MapSearchResults = isSemanticSearch
+        ? await withTimeout(search, SEARCH_TIMEOUT_MS)
+        : await search;
 
       // Transform results to match XState expected format (preserve all server fields)
       const places: Place[] = result.places;
