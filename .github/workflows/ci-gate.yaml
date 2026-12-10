@@ -49,9 +49,11 @@ jobs:
           # Runs for one event are created together, but give the slowest a moment to appear.
           sleep 20
 
-          # Latest run of each workflow for this commit, this workflow excluded.
+          # Latest run of each workflow for this commit, this workflow excluded, and author-gate
+          # too: it is its own required check, and fails on purpose until the owner approves.
           query='[.workflow_runs[]
-                  | select(.path != ".github/workflows/ci-gate.yaml")]
+                  | select(.path != ".github/workflows/ci-gate.yaml"
+                           and .path != ".github/workflows/author-gate.yaml")]
                  | group_by(.workflow_id)
                  | map(max_by(.created_at))
                  | .[] | [.name, .status, (.conclusion // "-"), .html_url] | @tsv'
