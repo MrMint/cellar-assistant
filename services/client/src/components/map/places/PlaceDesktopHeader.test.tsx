@@ -51,7 +51,16 @@ const part = (name: string) =>
   new RegExp(`<div data-part="${name}">(.*?)</div>`).exec(markup)?.[1] ?? "";
 const classesOf = (html: string) =>
   (/^<(?:a|button)\b[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "").split(/\s+/);
-const words = (html: string) => html.replace(/<[^>]+>/g, "").trim();
+/** Drops tags until none are left, so a tag split by another cannot survive. */
+const stripTags = (html: string): string => {
+  let out = html;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(/<[^>]*>/g, "");
+  }
+  return out;
+};
+const words = (html: string) => stripTags(html).trim();
 const control = HEADER_CONTROL.split(/\s+/);
 
 describe("the place page's desktop Back and More (F-168)", () => {

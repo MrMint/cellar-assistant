@@ -43,8 +43,8 @@ describe("MapShell offline (F-273)", () => {
   const shellClass = (html: string) =>
     /<div data-loading-shell="" aria-busy="true" class="([^"]*)"/
       .exec(html)?.[1]
-      ?.replaceAll("&amp;", "&")
-      .replaceAll("&gt;", ">") ?? "";
+      ?.replaceAll("&gt;", ">")
+      .replaceAll("&amp;", "&") ?? "";
 
   test("F-279: offline, the shell's 'Loading the map…' status is dropped beside the offline states", () => {
     online = false;

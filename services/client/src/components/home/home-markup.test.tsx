@@ -848,8 +848,8 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
     // From lg the right column hides the Open slot while the at-place Near
     // is drawn; a phone keeps Open under Near (F-182).
     const side = (/data-slot="home-side" class="([^"]*)"/.exec(html)?.[1] ?? "")
-      .replaceAll("&amp;", "&")
-      .replaceAll("&gt;", ">");
+      .replaceAll("&gt;", ">")
+      .replaceAll("&amp;", "&");
     assert.ok(
       side
         .split(" ")
