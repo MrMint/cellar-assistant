@@ -90,6 +90,7 @@ import {
 } from "./history";
 import { TierListInsightsPanel } from "./insights/TierListInsightsPanel";
 import { ListDetailsSheet } from "./lists/ListSheets";
+import { usePullToSearch } from "./pull-to-search";
 import {
   type BoardOrder,
   matchesQuery,
@@ -124,9 +125,6 @@ const SHEET_ROW =
 
 /** How many chips a Filter group shows before "N more" (A134). */
 const GROUP_CHIPS = 6;
-
-/** A pull this far past the top reveals the search (LST-6). */
-const PULL_TO_SEARCH_PX = 56;
 
 /** The compact bar's height: an AppBar (44px) and its hairline (F-215). */
 const COMPACT_BAR_PX = 45;
@@ -522,55 +520,9 @@ export function TierListViewPage({
   // Search, pulled down from the top (LST-6, LST-35)
   // ---------------------------------------------------------------------------
 
-  const [searchOpen, setSearchOpen] = useState(false);
   const pageRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const page = pageRef.current;
-    if (page === null || isEmpty) return;
-    const scroller =
-      page.closest<HTMLElement>("[data-app-scroller]") ??
-      document.scrollingElement;
-    let from: number | null = null;
-    const onStart = (event: TouchEvent) => {
-      from =
-        (scroller?.scrollTop ?? 0) <= 0
-          ? (event.touches[0]?.clientY ?? null)
-          : null;
-    };
-    const onMove = (event: TouchEvent) => {
-      if (from === null) return;
-      const y = event.touches[0]?.clientY ?? from;
-      if (y - from > PULL_TO_SEARCH_PX) {
-        from = null;
-        feedback("detent");
-        setSearchOpen(true);
-      }
-    };
-    // "/" opens it from a keyboard, as on the web at large.
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey) return;
-      const target = event.target;
-      if (
-        target instanceof Element &&
-        target.closest("input, textarea, [contenteditable='true']") !== null
-      )
-        return;
-      // F-92: this list's search, not the app's as well. The app's keys
-      // listen further down the path, so the capture phase stops them.
-      event.preventDefault();
-      event.stopPropagation();
-      setSearchOpen(true);
-    };
-    page.addEventListener("touchstart", onStart, { passive: true });
-    page.addEventListener("touchmove", onMove, { passive: true });
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      page.removeEventListener("touchstart", onStart);
-      page.removeEventListener("touchmove", onMove);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [isEmpty]);
-  const showSearch = !isEmpty && (searchOpen || query !== "");
+  const search = usePullToSearch(pageRef, !isEmpty, query);
+  const showSearch = !isEmpty && (search.open || query !== "");
 
   // ---------------------------------------------------------------------------
   // The title folds into the bar on scroll (LST-36)
@@ -740,7 +692,7 @@ export function TierListViewPage({
       />
 
       {showSearch && (
-        <div className="relative">
+        <div ref={search.fieldRef} className="relative">
           <Search
             aria-hidden
             strokeWidth={ICON_STROKE}
@@ -751,11 +703,9 @@ export function TierListViewPage({
             aria-label="Search this list"
             value={query}
             placeholder="Search this list"
-            autoFocus={query === ""}
+            ref={search.inputRef}
             onChange={(event) => setQuery(event.target.value)}
-            onBlur={() => {
-              if (query === "") setSearchOpen(false);
-            }}
+            onBlur={search.onBlur}
             className="h-11 pl-10"
           />
         </div>
