@@ -43,6 +43,7 @@ import { placePageHref } from "../hooks/map-url";
 import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
 import type { PlaceResult, UserLocation } from "../types";
+import { keepPlaces, keptPlaces } from "./kept-places";
 import { MapSortPopover } from "./MapSortPopover";
 import {
   type MapView,
@@ -137,13 +138,16 @@ export function MapPanel({
   );
   // F-188: offline, the last places stay listed under the offline line
   // (the board's `offline`: "the list and map come from cache"), never
-  // "In view 0" and the empty state.
+  // "In view 0" and the empty state. F-278: they outlive the panel (Home and
+  // back can mount it again), and offline they stand in for whatever the
+  // cache answers, which for the fresh mount's narrow first view is a place
+  // or two.
   const offline = useConnectionLost();
-  const kept = useRef<PlaceResult[]>([]);
-  if (!offline && !searching && sorted.length > 0) kept.current = sorted;
-  const fromCache =
-    offline && !searching && sorted.length === 0 && kept.current.length > 0;
-  const rows = fromCache ? kept.current : sorted;
+  const keptKey = list.listId ?? "";
+  if (!offline && !searching) keepPlaces(keptKey, sorted);
+  const kept = keptPlaces(keptKey);
+  const fromCache = offline && !searching && kept.length > 0;
+  const rows: readonly PlaceResult[] = fromCache ? kept : sorted;
   // F-180: until the map has opened on its first view, nothing about this
   // view has answered: that is loading, never "No places in view". The map
   // opens on a default view, then, once your places are known, flies to

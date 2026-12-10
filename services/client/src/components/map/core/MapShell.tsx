@@ -68,6 +68,15 @@ export function MapShell({
       data-slot="map-shell"
       className={cn(
         "relative flex h-full min-h-0 w-full flex-auto overflow-hidden bg-surface-1",
+        // F-279: offline (the column says so) or once the wait has failed,
+        // "Loading the map…" is no longer true: drop the status line, which
+        // display:none takes out of the accessibility tree.
+        "[&:has([data-slot=map-shell-offline])>[role=status]]:hidden",
+        "[&:has([data-load-stalled])>[role=status]]:hidden",
+        // F-280: the failed-load alert sits over the visible map (right of
+        // the 400 panel from md; above the dock on a phone), centred, not
+        // after the map column in the row.
+        "[&>[data-load-stalled]]:pointer-events-none [&>[data-load-stalled]]:absolute [&>[data-load-stalled]]:inset-0 [&>[data-load-stalled]]:flex [&>[data-load-stalled]]:items-center [&>[data-load-stalled]]:justify-center [&>[data-load-stalled]]:pb-[348px] md:[&>[data-load-stalled]]:left-100 md:[&>[data-load-stalled]]:pb-0 [&>[data-load-stalled]>*]:pointer-events-auto",
         className,
       )}
     >
