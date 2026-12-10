@@ -55,3 +55,21 @@ describe("Save as list, once saved (F-121)", () => {
     expect(refused).toBe("Not yours");
   });
 });
+
+describe("the Saved as toast (F-169)", () => {
+  it("offers Open list beside Undo, each running its own handler", async () => {
+    const { savedNotice } = await import("./PlanPanel");
+    const ran: string[] = [];
+    const [message, options] = savedNotice(
+      { listId: "l1", name: "Night out" },
+      { undo: () => ran.push("undo"), open: () => ran.push("open") },
+    );
+    expect(message).toBe("Saved as “Night out”");
+    expect(options.actionAriaLabel).toBe("Undo saving “Night out”");
+    expect(options.secondAction?.label).toBe("Open list");
+    expect(options.secondAction?.ariaLabel).toBe("Open “Night out”");
+    options.secondAction?.onClick();
+    options.undo?.();
+    expect(ran).toEqual(["open", "undo"]);
+  });
+});
