@@ -202,6 +202,8 @@ export type RankedRow = { item: TierListItemDisplay; rank: number };
 
 /** What the desktop page hands the board (DSB-54, DSB-68). */
 export type TierListDesk = {
+  /** The toolbar and its notes, at the top of the rows column (Lists-desktop: inside "Ranked"). */
+  head?: ReactNode;
   /** The shared selection's row props (MC-sel): its ring and J/K's scroll. */
   rowProps: (id: string) => ListRowProps;
   /** The rows ⌘-click has picked for Compare (O-10). */
@@ -2031,12 +2033,14 @@ export function TierListView({
                 onDesk && "gap-6",
               )}
             >
-              <div
+              <section
+                aria-label={onDesk ? "Ranked" : undefined}
                 className={cn(
                   "flex min-w-0 flex-1 flex-col gap-4",
                   onDesk && "max-w-180",
                 )}
               >
+                {onDesk && desktop?.head}
                 {sections.map((section) =>
                   // Bands never collapse; under a filter, only bands with rows.
                   (!isRanked(section.band) && section.ids.length === 0) ||
@@ -2065,7 +2069,7 @@ export function TierListView({
                   ),
                 )}
                 {footer}
-              </div>
+              </section>
               {/* DECISIONS 38: the scrubber on the left, never moving; under a
               filter there is too little to scrub. In reading order it follows
               the bands, as on the board; `-order-1` draws it first. */}

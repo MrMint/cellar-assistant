@@ -1034,34 +1034,6 @@ export function TierListViewPage({
   const deskPicks = useMemo(() => new Set(picks), [picks]);
 
   if (desktop) {
-    const deskBoard = isEmpty ? (
-      emptyState
-    ) : (
-      <TierListView
-        tierListId={data.id}
-        items={data.items}
-        isOwner={data.isOwner}
-        listName={data.name}
-        listType={data.listType}
-        arranging={isArranging}
-        query={query}
-        filter={filter}
-        origin={origin}
-        order={order}
-        onClearSearch={() => setQuery("")}
-        onClearFilters={clearFilters}
-        onEdited={handleEdited}
-        onUndo={handleUndo}
-        onAdd={deskAdd}
-        onDone={() => setArranging(false)}
-        desktop={{
-          rowProps: selection.rowProps,
-          picks: deskPicks,
-          onPickRow: pickRow,
-          onRows: setRows,
-        }}
-      />
-    );
     const paneRow =
       selection.paneOpen && isPlaceList && !isArranging
         ? selection.selected
@@ -1143,6 +1115,188 @@ export function TierListViewPage({
     }
     const paneOpen = compareShown || placeShown;
     const editReason = narrowed ? "Clear filters to edit the order" : null;
+    const deskHead = (
+      <>
+        {isArranging ? (
+          <div className="flex flex-col gap-3">
+            <div
+              role="toolbar"
+              aria-label="Edit order"
+              className="flex items-center gap-2 border-rule border-b pb-3"
+            >
+              <Button
+                variant="outline"
+                className={TOOL}
+                aria-label={undoLabel}
+                aria-keyshortcuts="Meta+Z"
+                disabled={!history.canUndo}
+                onClick={() => void step("undo")}
+              >
+                <Undo aria-hidden strokeWidth={ICON_STROKE} />
+                Undo
+              </Button>
+              <Button
+                variant="outline"
+                className={TOOL}
+                aria-label={redoLabel}
+                aria-keyshortcuts="Shift+Meta+Z"
+                disabled={!history.canRedo}
+                onClick={() => void step("redo")}
+              >
+                <Redo aria-hidden strokeWidth={ICON_STROKE} />
+                Redo
+              </Button>
+              <span className="flex-1" />
+              <Button
+                variant="outline"
+                className={TOOL}
+                aria-keyshortcuts="A"
+                onClick={deskAdd}
+              >
+                <Add aria-hidden strokeWidth={ICON_STROKE} />
+                {addLabel}
+              </Button>
+              <Button
+                className={TOOL}
+                aria-keyshortcuts="Escape"
+                onClick={() => setArranging(false)}
+              >
+                Done
+              </Button>
+            </div>
+            <p
+              data-slot="edit-keys"
+              className="t-cap m-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
+            >
+              <KeyHint keys={["Alt", "↑", "↓"]} does="Move" />
+              <KeyHint keys={["5", "–", "1"]} does="Band" />
+              <KeyHint keys={["Delete"]} does="Remove" />
+              <KeyHint keys={["⌘", "Z"]} does="Undo" />
+            </p>
+          </div>
+        ) : (
+          !isEmpty && (
+            <div
+              role="toolbar"
+              aria-label="List actions"
+              className="flex items-center gap-2 border-rule border-b pb-3"
+            >
+              <ListSortPopover
+                value={order}
+                onValueChange={(next) => {
+                  if (next === "near" && origin === null) {
+                    askForLocation(true);
+                    return;
+                  }
+                  setOrder(next);
+                }}
+                unavailable={ALL_ORDERS.filter(
+                  (value) => !ordersFor(data.listType).includes(value),
+                )}
+                open={deskSortOpen}
+                onOpenChange={setDeskSortOpen}
+              />
+              <Button
+                variant="outline"
+                className={cn(TOOL, filterOpen && "border-ink bg-sel")}
+                aria-pressed={filterOpen}
+                aria-keyshortcuts="X"
+                onClick={() => setFilterOpen((open) => !open)}
+              >
+                <Filter aria-hidden strokeWidth={ICON_STROKE} />
+                {filters > 0 ? `Filter · ${filters}` : "Filter"}
+              </Button>
+              {isPlaceList && (
+                <Button
+                  variant="outline"
+                  className={cn(TOOL, order === "near" && "border-ink bg-sel")}
+                  aria-pressed={order === "near"}
+                  onClick={toggleNear}
+                >
+                  <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
+                  Near me
+                </Button>
+              )}
+              <span className="flex-1" />
+              {data.isOwner && (
+                <>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      TOOL,
+                      editReason !== null &&
+                        "cursor-not-allowed border-transparent bg-raised text-ink-3",
+                    )}
+                    aria-disabled={editReason !== null}
+                    aria-describedby={
+                      editReason === null ? undefined : "edit-order-why"
+                    }
+                    aria-keyshortcuts="E"
+                    onClick={enterEditOrder}
+                  >
+                    Edit order
+                  </Button>
+                  {/* Q-44: with a pane open, the page keeps one solid. */}
+                  <Button
+                    variant={paneOpen ? "outline" : "default"}
+                    className={TOOL}
+                    aria-keyshortcuts="A"
+                    onClick={deskAdd}
+                  >
+                    <Add aria-hidden strokeWidth={ICON_STROKE} />
+                    {addLabel}
+                  </Button>
+                </>
+              )}
+            </div>
+          )
+        )}
+        {editReason !== null && data.isOwner && !isArranging && (
+          <p
+            id="edit-order-why"
+            className="t-cap m-0 -mt-2 text-right text-ink-3"
+          >
+            {editReason}
+          </p>
+        )}
+        {cappedTotal !== null && (
+          <p role="note" className="t-cap m-0 text-ink-2">
+            Showing the first {thousands(LIST_ENTRY_CAP)} of{" "}
+            {thousands(cappedTotal)} {noun(cappedTotal)}. The band index and the
+            filter count these.
+          </p>
+        )}
+      </>
+    );
+    const deskBoard = isEmpty ? (
+      emptyState
+    ) : (
+      <TierListView
+        tierListId={data.id}
+        items={data.items}
+        isOwner={data.isOwner}
+        listName={data.name}
+        listType={data.listType}
+        arranging={isArranging}
+        query={query}
+        filter={filter}
+        origin={origin}
+        order={order}
+        onClearSearch={() => setQuery("")}
+        onClearFilters={clearFilters}
+        onEdited={handleEdited}
+        onUndo={handleUndo}
+        onAdd={deskAdd}
+        onDone={() => setArranging(false)}
+        desktop={{
+          head: deskHead,
+          rowProps: selection.rowProps,
+          picks: deskPicks,
+          onPickRow: pickRow,
+          onRows: setRows,
+        }}
+      />
+    );
 
     return (
       <div className="flex min-h-full w-full flex-col gap-4">
@@ -1185,157 +1339,10 @@ export function TierListViewPage({
         />
         <div className="flex items-start gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-4">
-            {isArranging ? (
-              <div className="ml-48 flex max-w-180 flex-col gap-3">
-                <div
-                  role="toolbar"
-                  aria-label="Edit order"
-                  className="flex items-center gap-2 border-rule border-b pb-3"
-                >
-                  <Button
-                    variant="outline"
-                    className={TOOL}
-                    aria-label={undoLabel}
-                    aria-keyshortcuts="Meta+Z"
-                    disabled={!history.canUndo}
-                    onClick={() => void step("undo")}
-                  >
-                    <Undo aria-hidden strokeWidth={ICON_STROKE} />
-                    Undo
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className={TOOL}
-                    aria-label={redoLabel}
-                    aria-keyshortcuts="Shift+Meta+Z"
-                    disabled={!history.canRedo}
-                    onClick={() => void step("redo")}
-                  >
-                    <Redo aria-hidden strokeWidth={ICON_STROKE} />
-                    Redo
-                  </Button>
-                  <span className="flex-1" />
-                  <Button
-                    variant="outline"
-                    className={TOOL}
-                    aria-keyshortcuts="A"
-                    onClick={deskAdd}
-                  >
-                    <Add aria-hidden strokeWidth={ICON_STROKE} />
-                    {addLabel}
-                  </Button>
-                  <Button
-                    className={TOOL}
-                    aria-keyshortcuts="Escape"
-                    onClick={() => setArranging(false)}
-                  >
-                    Done
-                  </Button>
-                </div>
-                <p
-                  data-slot="edit-keys"
-                  className="t-cap m-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
-                >
-                  <KeyHint keys={["Alt", "↑", "↓"]} does="Move" />
-                  <KeyHint keys={["5", "–", "1"]} does="Band" />
-                  <KeyHint keys={["Delete"]} does="Remove" />
-                  <KeyHint keys={["⌘", "Z"]} does="Undo" />
-                </p>
+            {(isEmpty || (filterOpen && narrowed && shownCount === 0)) && (
+              <div className="ml-48 flex max-w-180 flex-col gap-4">
+                {deskHead}
               </div>
-            ) : (
-              !isEmpty && (
-                <div
-                  role="toolbar"
-                  aria-label="List actions"
-                  className="ml-48 flex max-w-180 items-center gap-2 border-rule border-b pb-3"
-                >
-                  <ListSortPopover
-                    value={order}
-                    onValueChange={(next) => {
-                      if (next === "near" && origin === null) {
-                        askForLocation(true);
-                        return;
-                      }
-                      setOrder(next);
-                    }}
-                    unavailable={ALL_ORDERS.filter(
-                      (value) => !ordersFor(data.listType).includes(value),
-                    )}
-                    open={deskSortOpen}
-                    onOpenChange={setDeskSortOpen}
-                  />
-                  <Button
-                    variant="outline"
-                    className={cn(TOOL, filterOpen && "border-ink bg-sel")}
-                    aria-pressed={filterOpen}
-                    aria-keyshortcuts="X"
-                    onClick={() => setFilterOpen((open) => !open)}
-                  >
-                    <Filter aria-hidden strokeWidth={ICON_STROKE} />
-                    {filters > 0 ? `Filter · ${filters}` : "Filter"}
-                  </Button>
-                  {isPlaceList && (
-                    <Button
-                      variant="outline"
-                      className={cn(
-                        TOOL,
-                        order === "near" && "border-ink bg-sel",
-                      )}
-                      aria-pressed={order === "near"}
-                      onClick={toggleNear}
-                    >
-                      <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
-                      Near me
-                    </Button>
-                  )}
-                  <span className="flex-1" />
-                  {data.isOwner && (
-                    <>
-                      <Button
-                        variant="outline"
-                        className={cn(
-                          TOOL,
-                          editReason !== null &&
-                            "cursor-not-allowed border-transparent bg-raised text-ink-3",
-                        )}
-                        aria-disabled={editReason !== null}
-                        aria-describedby={
-                          editReason === null ? undefined : "edit-order-why"
-                        }
-                        aria-keyshortcuts="E"
-                        onClick={enterEditOrder}
-                      >
-                        Edit order
-                      </Button>
-                      {/* Q-44: with a pane open, the page keeps one solid. */}
-                      <Button
-                        variant={paneOpen ? "outline" : "default"}
-                        className={TOOL}
-                        aria-keyshortcuts="A"
-                        onClick={deskAdd}
-                      >
-                        <Add aria-hidden strokeWidth={ICON_STROKE} />
-                        {addLabel}
-                      </Button>
-                    </>
-                  )}
-                </div>
-              )
-            )}
-            {editReason !== null && data.isOwner && !isArranging && (
-              <p
-                id="edit-order-why"
-                className="t-cap m-0 -mt-2 ml-48 max-w-180 text-right text-ink-3"
-              >
-                {editReason}
-              </p>
-            )}
-            {cappedTotal !== null && (
-              <p role="note" className="t-cap m-0 ml-48 max-w-180 text-ink-2">
-                Showing the first {thousands(LIST_ENTRY_CAP)} of{" "}
-                {thousands(cappedTotal)} {noun(cappedTotal)}. The band index and
-                the filter count these.
-              </p>
             )}
             {filterOpen && narrowed && shownCount === 0 ? (
               <div className="ml-48 max-w-180">
