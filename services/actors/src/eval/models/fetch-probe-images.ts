@@ -49,13 +49,17 @@ export const probeImages = (
 
 const LICENSE_OK = /^(CC0|Public domain|PD|CC BY(-SA)? \d(\.\d)?)/i;
 
-const stripHtml = (value: string): string =>
-  value
-    .replace(/<[^>]*>/g, "")
-    // A nested tag (`<scr<script>ipt>`) survives one pass; drop any bracket left over.
-    .replace(/[<>]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+/** Text outside any `<…>`, brackets dropped; a scan, so a nested tag cannot reassemble. */
+const stripHtml = (value: string): string => {
+  let text = "";
+  let depth = 0;
+  for (const ch of value) {
+    if (ch === "<") depth += 1;
+    else if (ch === ">") depth = Math.max(0, depth - 1);
+    else if (depth === 0) text += ch;
+  }
+  return text.replace(/\s+/g, " ").trim();
+};
 
 const QUERIES: Readonly<Record<ProbeImageKind, readonly string[]>> = {
   MENU: [
