@@ -268,9 +268,7 @@ export function AppBar({
         )}
         {/* Over a photo the title is for screen readers only, but the spacer
             stays in flow so the ⋯ sits at the right (F-47). */}
-        {/* F-23 (FD-D7): a long title truncates short of the actions,
-            with a gap, rather than running up to the ⋯. */}
-        <div data-slot="app-bar-title" className="min-w-0 flex-1 pr-2">
+        <div className="min-w-0 flex-1">
           <div className={cn(photo && "sr-only")}>
             {below ? null : typeof title === "string" ? (
               <h1
@@ -287,6 +285,13 @@ export function AppBar({
             )}
           </div>
         </div>
+        {/* F-23 (FD-D7): a long title truncates short of the actions,
+            with a gap, rather than running up to the ⋯. */}
+        <span
+          aria-hidden
+          data-slot="app-bar-title-gap"
+          className="w-1 shrink-0"
+        />
         {trailing.map(({ label, icon: Icon, href, onSelect }) =>
           href !== undefined ? (
             <BarButton photo={photo} key={label} aria-label={label} asChild>

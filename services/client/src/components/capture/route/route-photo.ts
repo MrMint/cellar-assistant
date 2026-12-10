@@ -11,8 +11,8 @@
 import type { Client } from "urql";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { uploadFile } from "@/lib/api/files";
-import { graphql } from "@/lib/api/graphql";
 import { dataUrlToFile } from "@/lib/items/data-url";
+import { ReleaseRoutedFileMutation } from "../queries";
 
 export type RouteAnswer =
   /** A label: read it, in the kind the photo shows when the router named one. */
@@ -76,24 +76,13 @@ export const classifyFile = async (
 
 export type Routed = { answer: RouteAnswer; fileId?: string };
 
-/**
- * F-18: a label file the router has no further use for. Uploader only; the
- * row goes and the object is removed best-effort (`deleteFile`).
- */
-export const ReleaseRoutedFileMutation = graphql(`
-  mutation ReleaseRoutedFile($fileId: ID!) {
-    deleteFile(fileId: $fileId) {
-      __typename
-    }
-  }
-`);
-
 /** Drop a file the camera will not read. Never throws. */
 export type Release = (client: Client, fileId: string) => Promise<void>;
 
 export const releaseFile: Release = async (client, fileId) => {
   try {
-    await client.mutation(ReleaseRoutedFileMutation, { fileId }).toPromise();
+    // urql's result source is thenable: no `.toPromise()` in components.
+    await client.mutation(ReleaseRoutedFileMutation, { fileId });
   } catch {
     // Best-effort: an unreleased file is inert (the row is the truth).
   }

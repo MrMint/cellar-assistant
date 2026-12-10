@@ -34,16 +34,22 @@ describe("AppBar title (F-23)", () => {
         actions={[{ label: "More actions", icon: More, onSelect: () => {} }]}
       />,
     );
-    const slot = /<div data-slot="app-bar-title" class="([^"]*)"/.exec(html);
-    assert.ok(slot, "the title has its own slot");
-    const classes = (slot[1] ?? "").split(" ");
-    assert.ok(classes.includes("min-w-0"), "the slot may shrink");
-    assert.ok(classes.includes("pr-2"), "a gap before the actions");
+    const gap =
+      /<span aria-hidden="true" data-slot="app-bar-title-gap" class="([^"]*)"/.exec(
+        html,
+      );
+    assert.ok(gap, "a gap between the title and the actions");
+    assert.ok(
+      (gap[1] ?? "").split(" ").includes("shrink-0"),
+      "it never shrinks",
+    );
     assert.match(html, /<h1 class="[^"]*truncate[^"]*">Boon Oude Geuze/);
     assert.ok(
-      html.indexOf('data-slot="app-bar-title"') <
-        html.indexOf('aria-label="More actions"'),
-      "the actions follow the title",
+      html.indexOf("Boon Oude Geuze") <
+        html.indexOf('data-slot="app-bar-title-gap"') &&
+        html.indexOf('data-slot="app-bar-title-gap"') <
+          html.indexOf('aria-label="More actions"'),
+      "title, then the gap, then the actions",
     );
   });
 });
