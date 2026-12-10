@@ -21,6 +21,10 @@ import type { OwnPoint, TownChip } from "../core/own-places";
  *
  * F-247: while the place pane is open it covers the map's first 440, so the
  * row starts 12 past it, in the part of the map still in sight.
+ *
+ * F-272: the row fits the map in sight: it wraps onto a second line rather
+ * than run past the map's right edge (a hidden scroller cut the last chips).
+ * The gaps between chips pass drags through to the map.
  */
 export function EdgeCounts({
   towns,
@@ -38,7 +42,7 @@ export function EdgeCounts({
       data-slot="map-towns"
       aria-label="Places beyond this view"
       className={cn(
-        "absolute top-3 right-3 z-[12] m-0 flex h-13 min-w-0 gap-2 overflow-x-auto overflow-y-hidden border-0 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        "pointer-events-none absolute top-3 right-3 z-[12] m-0 flex min-w-0 flex-wrap content-start gap-2 border-0 p-1",
         paneOpen ? "left-113" : "left-3",
       )}
     >
@@ -53,7 +57,7 @@ export function EdgeCounts({
             feedback("tick");
             onShowPoints(chip.points);
           }}
-          className="flex h-11 flex-none items-center gap-1.5 rounded-md border border-edge-2 bg-surface-1/90 pr-3 pl-2.5 text-ink shadow-md outline-none ring-2 ring-background backdrop-blur active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
+          className="pointer-events-auto flex h-11 flex-none items-center gap-1.5 rounded-md border border-edge-2 bg-surface-1/90 pr-3 pl-2.5 text-ink shadow-md outline-none ring-2 ring-background backdrop-blur active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
         >
           {chip.fit ? (
             <Expand

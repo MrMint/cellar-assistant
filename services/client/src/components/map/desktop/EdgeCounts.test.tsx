@@ -88,4 +88,33 @@ describe("EdgeCounts (town chips, F-182)", () => {
     assert.doesNotMatch(classes(true), /\bleft-3\b/);
     assert.match(classes(false), /\bleft-3\b/);
   });
+
+  test("the row fits the visible map: it wraps, never clips a chip (F-272)", () => {
+    const html = renderToStaticMarkup(
+      <EdgeCounts
+        towns={[
+          chip("Madison", 14, true),
+          chip("Milwaukee", 28),
+          chip("Chicago", 9),
+          chip("Green Bay", 3),
+        ]}
+        onShowPoints={() => {}}
+        paneOpen
+      />,
+    );
+    const classes =
+      /<fieldset[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "no fieldset";
+    // Bounded by the map on both sides, and wrapping inside that width.
+    assert.match(classes, /\bright-3\b/);
+    assert.match(classes, /\bflex-wrap\b/);
+    // No fixed one-row height and no hidden scroller to cut the last chips.
+    assert.doesNotMatch(classes, /\bh-13\b/);
+    assert.doesNotMatch(classes, /\boverflow-x-auto\b/);
+    // The gaps between chips leave the map draggable; the chips still take taps.
+    assert.match(classes, /\bpointer-events-none\b/);
+    const buttons = [...html.matchAll(/<button[^>]*class="([^"]*)"/g)];
+    assert.equal(buttons.length, 4);
+    for (const m of buttons)
+      assert.match(m[1] ?? "", /\bpointer-events-auto\b/);
+  });
 });
