@@ -107,9 +107,9 @@ function NothingYet({ cards }: { cards: readonly IndexCard[] }) {
   return (
     <div
       data-slot="cellars-nothing-yet"
-      className="flex flex-col items-start gap-4 pt-6"
+      className="flex flex-col items-start gap-3 pt-6 md:pt-12"
     >
-      <p className="t-title m-0 text-ink">
+      <p className="t-title m-0 text-ink md:font-light">
         {where !== undefined
           ? `Nothing in ${where} yet`
           : "Nothing in your cellars yet"}
