@@ -137,7 +137,7 @@ export function AddDialog({
 
   // Listed whenever Add is reachable (the board's `keys` draws "In Add"
   // over To finish).
-  usePageKeys(ADD_DIALOG_KEYS);
+  usePageKeys(open ? ADD_DIALOG_KEYS : null);
 
   useEffect(() => {
     if (cellars === null) return;

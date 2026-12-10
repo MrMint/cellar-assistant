@@ -17,6 +17,7 @@ import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { Well } from "./MeRow";
 import type { HubRequest } from "./me-hub-data";
+import { PressLink } from "./PressLink";
 
 /**
  * The hub's header (Shell-Home Me): the viewer's picture, name and email.
@@ -78,7 +79,17 @@ export function MeRequestRow({ request }: { request: HubRequest }) {
   return (
     <PersonRow
       className="pr-2 pl-3.5"
-      name={request.displayName}
+      // F-225: the name opens their profile, as Friends' other rows do.
+      name={
+        <PressLink
+          href={`/users/${request.userId}`}
+          overlay
+          underline="none"
+          className="text-ink"
+        >
+          {request.displayName}
+        </PressLink>
+      }
       displayName={request.displayName}
       avatarUrl={request.avatarUrl}
       status="Wants to be friends"
