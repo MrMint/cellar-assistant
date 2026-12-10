@@ -173,6 +173,46 @@ describe("pull to search (LST-6)", () => {
     assert.equal(input(), null);
   });
 
+  /**
+   * The field (44) and its gap (12) close 300px down. A browser that anchors
+   * scrolling moves scrollTop back by 56 itself once the field is gone;
+   * one that doesn't leaves it. Either way the rows end up where they were:
+   * scrollTop 244, never 188 (moved twice) or 300 (not at all).
+   */
+  for (const anchors of [true, false]) {
+    test(`a closing field moves the rows not at all (browser anchoring: ${anchors})`, async () => {
+      await pull();
+      const field = container.querySelector<HTMLElement>("[data-testid=field]");
+      const rows = container.querySelector<HTMLElement>("[data-testid=rows]");
+      const el = scroller();
+      assert.ok(field && rows && el);
+      let value = 300;
+      let anchored = false;
+      Object.defineProperty(el, "scrollTop", {
+        configurable: true,
+        get: () => {
+          if (anchors && !anchored && !field.isConnected) {
+            anchored = true;
+            value -= 56;
+          }
+          return value;
+        },
+        set: (next: number) => {
+          value = next;
+        },
+      });
+      field.getBoundingClientRect = () =>
+        ({ top: -300, bottom: -256 }) as DOMRect;
+      rows.getBoundingClientRect = () =>
+        ({ top: -244, bottom: 400 }) as DOMRect;
+      await act(async () => {
+        el.dispatchEvent(new Event("scroll"));
+      });
+      assert.equal(input(), null, "the field closed");
+      assert.equal(el.scrollTop, 244);
+    });
+  }
+
   test("an empty field the user focused closes on blur", async () => {
     await pull();
     const field = input();

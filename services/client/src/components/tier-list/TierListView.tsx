@@ -756,16 +756,20 @@ function RowGroup({
 function DragOverlayRow({
   item,
   rank,
+  viewerIsOwner,
 }: {
   item: TierListItemDisplay;
   rank: number;
+  viewerIsOwner: boolean;
 }) {
+  // The lifted row is the same row: the owner's #1 keeps its crown.
+  const crown = viewerIsOwner && rank === 1 && isRanked(item.band);
   return (
     <div className="flex min-h-[64px] scale-[1.03] cursor-grabbing items-center gap-3 rounded-md bg-card pl-3 shadow-pop">
       <RankTile
         rank={rank}
         band={item.band}
-        crown={false}
+        crown={crown}
         photoUrl={item.photoUrl}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-2 pr-3">
@@ -1852,6 +1856,7 @@ export function TierListView({
               <DragOverlayRow
                 item={activeItem}
                 rank={rankOf(bandMap, activeItem.id) ?? 0}
+                viewerIsOwner={isOwner}
               />
             ) : null
           }

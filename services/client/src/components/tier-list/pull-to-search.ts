@@ -6,8 +6,9 @@
  * act, so it reveals the field and focuses it.
  *
  * A field a pull revealed, left empty and never focused, closes once it has
- * scrolled out of view, and the scroller is moved back by its height so the
- * rows don't jump. A focused field that is left empty closes on blur, as
+ * scrolled out of view, and the scroller is moved back by whatever part of
+ * its height the browser's own scroll anchoring did not, so the rows don't
+ * jump. A focused field that is left empty closes on blur, as
  * before.
  */
 import {
@@ -52,8 +53,12 @@ export function usePullToSearch(
   const openRef = useRef(open);
   openRef.current = open;
   // The height to take back from the scroller when a scrolled-away field
-  // closes, applied before paint.
-  const giveBack = useRef<{ scroller: Element; px: number } | null>(null);
+  // closes, and its scrollTop just before, applied before paint.
+  const giveBack = useRef<{
+    scroller: Element;
+    px: number;
+    before: number;
+  } | null>(null);
 
   useEffect(() => {
     const page = pageRef.current;
@@ -118,7 +123,7 @@ export function usePullToSearch(
         // The field and the gap after it: where the next block starts.
         const next = field.nextElementSibling?.getBoundingClientRect().top;
         const px = next === undefined ? field.offsetHeight : next - rect.top;
-        giveBack.current = { scroller, px };
+        giveBack.current = { scroller, px, before: scroller.scrollTop };
       }
       setOpen(false);
     };
@@ -171,7 +176,13 @@ export function usePullToSearch(
     if (open) return;
     const back = giveBack.current;
     giveBack.current = null;
-    if (back !== null) back.scroller.scrollTop -= back.px;
+    if (back === null) return;
+    // Reading scrollTop forces layout, so a browser that anchors scrolling
+    // (Chromium, `overflow-anchor: auto`) has already moved it back. Take
+    // back only what it did not, so the rows never move twice.
+    const after = back.scroller.scrollTop;
+    const remaining = back.px - (back.before - after);
+    if (remaining > 1) back.scroller.scrollTop = after - remaining;
   }, [open]);
 
   const onBlur = useCallback(() => {
