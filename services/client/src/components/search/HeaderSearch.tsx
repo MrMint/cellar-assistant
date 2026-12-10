@@ -1,16 +1,25 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FilterChip } from "@/components/app/FilterChip";
-import { Barcode, ICON_STROKE, Photo, Search } from "@/components/app/icons";
+import {
+  Barcode,
+  ChevronRight,
+  Close,
+  ICON_STROKE,
+  Photo,
+  Search,
+} from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { notify } from "@/components/app/notify";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import { useNavigate } from "@/components/app/useNavigate";
 import { textSearchHref } from "@/components/search/search-navigation";
 import type { SearchSection } from "@/components/search/universal-search";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useSearchRecents } from "./SearchRecents";
+import { Plate } from "./sections/ResultRow";
 
 /** The header field's name and placeholder (Home-desktop § Accessibility). */
 export const HEADER_SEARCH_LABEL = "Search items, places, lists";
@@ -42,13 +51,20 @@ export const HEADER_SEARCH_SCOPES: readonly {
   { label: "Lists", scope: "lists" },
   { label: "Recipes", scope: "recipes" },
   { label: "Makers", scope: "brands" },
-  { label: "Cellars", scope: "bottles" },
+  { label: "Cellars", scope: "cellars" },
 ];
 
+
+/*
+ * The old query-string recents (`ca:recent-searches`). The popover now lists
+ * what you opened from a search (Home-desktop search-pop, `search-recents.ts`),
+ * so nothing writes these; they stay exported only because
+ * `shell/DesktopHeader.tsx` re-exports them (hand-off H5C-search-2).
+ */
 const RECENTS_KEY = "ca:recent-searches";
 const RECENTS_MAX = 5;
 
-/** The recent searches, newest first (this browser only). */
+/** @deprecated The query-string recents; the popover no longer keeps them. */
 export function readRecents(): string[] {
   try {
     const raw = window.localStorage.getItem(RECENTS_KEY);
@@ -61,15 +77,7 @@ export function readRecents(): string[] {
   }
 }
 
-function writeRecents(recents: readonly string[]): void {
-  try {
-    window.localStorage.setItem(RECENTS_KEY, JSON.stringify(recents));
-  } catch {
-    // Private mode or a full store: recents are a convenience.
-  }
-}
-
-/** `query` first, without a repeat, capped at five. */
+/** @deprecated `query` first, without a repeat, capped at five. */
 export const withRecent = (
   recents: readonly string[],
   query: string,
@@ -77,11 +85,14 @@ export const withRecent = (
   [query, ...recents.filter((q) => q !== query)].slice(0, RECENTS_MAX);
 
 /**
- * The header field (WALK-33): focus, a click or `/` opens the search
- * popover; Return goes to /search?q= in the chosen scope; Esc closes the
- * popover, then blurs the field. On /search it holds the query. `scope`
- * and `placeholder` are the mounted screen's (MC-header): the popover opens
- * on that scope, and the field says what it searches.
+ * The header field (WALK-33; Home-desktop search-pop): focus, a click or `/`
+ * opens the search popover. Before a query it holds Recent (what you last
+ * opened from a search, with Clear) and the Photo and Scan foot, and no kind
+ * chips; with words in the field the "Search in" chips appear (A96's kinds).
+ * ↑ ↓ move through Recent and Return opens the one picked, else Return goes
+ * to /search?q= in the chosen scope. Esc closes the popover, then blurs the
+ * field; × clears it. On /search it holds the query. `scope` and
+ * `placeholder` are the mounted screen's (MC-header).
  */
 export function HeaderSearch({
   scope: screenScope = null,
@@ -96,19 +107,26 @@ export function HeaderSearch({
   const [scope, setScope] = useState<SearchScope>(screenScope);
   // A screen that comes or goes brings its own scope back.
   useEffect(() => setScope(screenScope), [screenScope]);
-  const [recents, setRecents] = useState<string[]>([]);
+  const { recents, reload, remember, clear } = useSearchRecents();
+  const [active, setActive] = useState(-1);
   const wrap = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const popoverId = useId();
+  const rowId = (index: number) => `${popoverId}-recent-${index}`;
 
   useEffect(() => setValue(urlQuery), [urlQuery]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a route change closes the popover.
   useEffect(() => setOpen(false), [pathname]);
 
-  const show = useCallback(() => {
-    setRecents(readRecents());
+  const typing = value.trim() !== "";
+  // Recent is the empty field's; words in the field bring the chips instead.
+  const shown = typing ? [] : recents;
+
+  const show = () => {
+    reload();
+    setActive(-1);
     setOpen(true);
-  }, []);
+  };
 
   // A press outside the field and its popover closes the popover.
   useEffect(() => {
@@ -126,22 +144,27 @@ export function HeaderSearch({
   }, [open]);
 
   const run = (query: string) => {
-    const trimmed = query.trim();
-    if (trimmed !== "") writeRecents(withRecent(readRecents(), trimmed));
     setOpen(false);
-    navigate.push(textSearchHref(trimmed, scope));
+    navigate.push(textSearchHref(query.trim(), scope));
   };
 
-  const clear = () => {
-    const before = recents;
-    writeRecents([]);
-    setRecents([]);
-    notify("Cleared recent searches", {
-      undo: () => {
-        writeRecents(before);
-        setRecents(before);
-      },
-    });
+  const openRecent = (index: number) => {
+    const entry = shown[index];
+    if (entry === undefined) return;
+    remember(entry);
+    setOpen(false);
+    navigate.push(entry.href);
+  };
+
+  const step = (by: 1 | -1) => {
+    if (shown.length === 0) return;
+    setActive((at) =>
+      at < 0
+        ? by === 1
+          ? 0
+          : shown.length - 1
+        : Math.min(Math.max(at + by, 0), shown.length - 1),
+    );
   };
 
   return (
@@ -162,7 +185,7 @@ export function HeaderSearch({
       }}
       className="relative w-80 shrink-0"
     >
-      <div className="flex h-11 items-center gap-2 rounded-md border border-edge-2 bg-surface-1 pr-2 pl-3 text-ink-3 focus-within:border-act-ink focus-within:ring-1 focus-within:ring-act-ink focus-within:ring-inset">
+      <div className="flex h-11 items-center gap-2 rounded-md border border-edge-2 bg-surface-1 pr-1 pl-3 text-ink-3 focus-within:border-act-ink focus-within:ring-1 focus-within:ring-act-ink focus-within:ring-inset">
         <Search
           aria-hidden
           className="size-5 shrink-0"
@@ -176,22 +199,56 @@ export function HeaderSearch({
           aria-expanded={open}
           aria-controls={open ? popoverId : undefined}
           aria-autocomplete="none"
+          aria-activedescendant={
+            open && active >= 0 && active < shown.length
+              ? rowId(active)
+              : undefined
+          }
           placeholder={placeholder}
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => {
+            setValue(event.target.value);
+            setActive(-1);
+            if (!open) setOpen(true);
+          }}
           onFocus={show}
           onClick={() => {
             if (!open) show();
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter") {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              if (!open || shown.length === 0) return;
               event.preventDefault();
+              step(event.key === "ArrowDown" ? 1 : -1);
+              return;
+            }
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (open && active >= 0 && active < shown.length) {
+              openRecent(active);
+            } else {
               run(value);
             }
           }}
           className="t-body h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:appearance-none"
         />
-        {value === "" && !open && <Kbd keys="/" />}
+        {value !== "" ? (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setValue("");
+              setActive(-1);
+              input.current?.focus();
+            }}
+            className="flex size-9 shrink-0 items-center justify-center rounded-sm text-glyph outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
+          >
+            <Close aria-hidden strokeWidth={ICON_STROKE} className="size-4" />
+          </button>
+        ) : (
+          !open && <Kbd keys="/" className="mr-1" />
+        )}
       </div>
       {open && (
         <div
@@ -201,51 +258,67 @@ export function HeaderSearch({
           data-slot="header-search-popover"
           className="absolute top-full right-0 z-50 mt-1.5 flex w-110 flex-col rounded-md border border-edge bg-surface-1 py-2 shadow-pop"
         >
-          <fieldset className="flex flex-wrap gap-2 px-3 pt-1">
-            <legend className="sr-only">Search in</legend>
-            {HEADER_SEARCH_SCOPES.map((item) => (
-              <FilterChip
-                key={item.label}
-                selected={scope === item.scope}
-                onClick={() => setScope(item.scope)}
-              >
-                {item.label}
-              </FilterChip>
-            ))}
-          </fieldset>
-          {recents.length > 0 && (
-            <section aria-label="Recent" className="mt-4 flex flex-col">
-              <div className="flex items-center justify-between px-4">
+          {typing && (
+            <fieldset className="flex flex-wrap gap-2 px-3 pt-1">
+              <legend className="sr-only">Search in</legend>
+              {HEADER_SEARCH_SCOPES.map((item) => (
+                <FilterChip
+                  key={item.label}
+                  selected={scope === item.scope}
+                  onClick={() => setScope(item.scope)}
+                >
+                  {item.label}
+                </FilterChip>
+              ))}
+            </fieldset>
+          )}
+          {shown.length > 0 && (
+            <section aria-label="Recent" className="flex flex-col">
+              <div className="flex min-h-11 items-center justify-between pr-2 pl-4">
                 <h2 className="t-cap text-ink-2">Recent</h2>
                 <Button variant="quiet" size="sm" onClick={clear}>
                   Clear
+                  <span className="sr-only"> recent</span>
                 </Button>
               </div>
-              <ul className="flex flex-col">
-                {recents.map((query) => (
-                  <li key={query}>
+              <ul className="m-0 flex list-none flex-col p-0">
+                {shown.map((entry, index) => (
+                  <li key={entry.key} className="list-none">
                     <Link
-                      href={textSearchHref(query, scope)}
+                      id={rowId(index)}
+                      href={entry.href}
                       underline="none"
+                      data-active={index === active ? "" : undefined}
                       onClick={() => {
-                        writeRecents(withRecent(readRecents(), query));
+                        remember(entry);
                         setOpen(false);
                       }}
-                      className="t-body flex min-h-11 items-center gap-3 px-4 text-ink outline-none hover:bg-raised focus-visible:bg-raised"
+                      className="flex min-h-13 items-center gap-3 px-4 text-ink outline-none hover:bg-raised focus-visible:bg-raised data-active:bg-raised"
                     >
-                      <Search
+                      <Plate thumb={entry.thumb} />
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-2">
+                        <span className="t-body truncate">{entry.title}</span>
+                        <span className="t-cap truncate text-ink-2">
+                          {entry.line}
+                        </span>
+                      </span>
+                      <ChevronRight
                         aria-hidden
-                        className="size-5 shrink-0 text-ink-3"
                         strokeWidth={ICON_STROKE}
+                        className="size-4 shrink-0 text-ink-3"
                       />
-                      <span className="truncate">{query}</span>
                     </Link>
                   </li>
                 ))}
               </ul>
             </section>
           )}
-          <div className="mt-2 flex items-center gap-2 border-edge border-t px-3 pt-3">
+          <div
+            className={cn(
+              "flex items-center gap-2 px-3",
+              (typing || shown.length > 0) && "mt-2 border-edge border-t pt-3",
+            )}
+          >
             <Button variant="outline" asChild>
               <Link href="/search?with=photo" underline="none">
                 <Photo aria-hidden strokeWidth={ICON_STROKE} />
