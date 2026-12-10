@@ -1,7 +1,7 @@
 ---
 name: design-critic
 description: Fresh-eyes critic of rendered design boards. Looks at renders of one area, runs the masked glance test, and writes findings to a file; it does not redraw anything and does not accept boards. Use for design-pass review rounds, never for code review.
-model: fable
+model: opus
 effort: high
 maxTurns: 100
 autoCompactWindow: 300000

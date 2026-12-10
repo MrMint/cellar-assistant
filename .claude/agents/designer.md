@@ -1,7 +1,7 @@
 ---
 name: designer
 description: Draws design boards for one area of the app from a kit, a board list and a brief, and registers each finished board for the publisher. Use for design-pass direction rounds, pilots, area waves and board redraws; it writes no app code and never publishes the canvas.
-model: fable
+model: opus
 effort: high
 maxTurns: 200
 autoCompactWindow: 300000

@@ -65,11 +65,19 @@ describe("agent-spawn-guard", () => {
         assert.match(spawnGuard.refusal("Agent", { subagent_type: "Explore", model: "claude-opus-5-5" }, agents), /Opus buys nothing/);
     });
 
+    it("refuses a Fable override on any role, even with one-off", () => {
+        for (const [type, model] of [["designer", "fable"], ["stream-builder", "claude-fable-5-2"], ["Explore", "Fable"]]) {
+            assert.match(spawnGuard.refusal("Agent", { subagent_type: type, model, description: "one-off: x" }, agents) ?? "", /No agent runs on Fable/);
+        }
+        assert.equal(spawnGuard.refusal("Agent", { subagent_type: "stream-builder", model: "opus" }, agents), null);
+    });
+
     it("reads the frontmatter of this repo's agents, and every role in them is roled", () => {
         const found = spawnGuard.projectAgents(join(HERE, "..", "agents"));
         for (const role of ["stream-builder", "reviewer", "verifier", "scout", "surveyor", "sweeper"]) {
             assert.ok(spawnGuard.isRoled(found.get(role)), `${role} sets effort and maxTurns`);
         }
+        for (const [name, fm] of found) assert.doesNotMatch(String(fm.model ?? ""), /fable/i, `${name} is not on Fable`);
     });
 
     it("denies end to end through stdin", () => {
