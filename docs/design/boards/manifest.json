@@ -2944,7 +2944,11 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home",
-      "setup": ["hover ~Maya", "wait 300"]
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "hover ~Maya",
+        "wait 300"
+      ]
     },
     {
       "board": "Home-desktop",
@@ -2953,7 +2957,11 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home",
-      "setup": ["press j", "wait 400"]
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "press j",
+        "wait 400"
+      ]
     },
     {
       "board": "Home-desktop",
@@ -2976,7 +2984,10 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home",
-      "setup": ["scroll See all activity"]
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "scroll See all activity"
+      ]
     },
     {
       "board": "Home-desktop",
