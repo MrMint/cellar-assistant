@@ -77,7 +77,7 @@ import DataLoader from "dataloader";
 import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
 import { CollectionSectionEnum, PermissionTypeEnum } from "./enums.ts";
-import { ItemInterface, ItemTypeEnum } from "./item.ts";
+import { ItemInterface, ItemReviewType, ItemTypeEnum } from "./item.ts";
 import {
   type Connection,
   connectionFromPage,
@@ -582,6 +582,11 @@ export const CellarType = CellarLoadable.implement({
         "Emptied bottles — the status segment's Finished (X04). Not part " +
         "of `itemCounts`, which counts what is still in the cellar (D13).",
     }),
+    openCount: t.exposeInt("openCount", {
+      description:
+        "H5-181: bottles open and not finished — `dashboard.openCount`'s " +
+        "number, without the dashboard's check-in read.",
+    }),
     itemCounts: t.field({
       type: ItemTypeCountsType,
       description:
@@ -777,6 +782,39 @@ const reviewOf = (
   return loader.load(`${itemKey}|${userId}`);
 };
 
+/**
+ * The cellar creator's review of this bottle's item. The owner is learned from
+ * the bottle's own cellar through `CellarLoadable`, which re-applies
+ * `canSeeCellar`: a cellar the viewer cannot see yields no owner, and so no
+ * review is read on anyone's behalf. Anonymous viewers get nothing.
+ */
+const ownerReviewOf = async (
+  bottle: CellarItemDto,
+  context: ApiContext,
+): Promise<ItemReviewDto | null> => {
+  if (context.ctx.viewerId === null) return null;
+  const cellar = await CellarLoadable.getDataloader(context)
+    .load(bottle.cellarId)
+    .catch(() => null);
+  const owner = cellar?.createdById;
+  if (owner === undefined || owner === "") return null;
+  return reviewOf(context, itemActorId(bottle.item), owner);
+};
+
+builder.objectField(CellarItemType, "ownerReview", (t) =>
+  t.field({
+    type: ItemReviewType,
+    nullable: true,
+    description:
+      "H5-162: the cellar creator's own review of this item (score and " +
+      "note), so a friend's shelf can show the owner's note. Null when the " +
+      "owner has not reviewed it, when the cellar is not visible, or for an " +
+      "anonymous viewer. Never the viewer's own review unless the viewer is " +
+      "the owner.",
+    resolve: (bottle, _args, context) => ownerReviewOf(bottle, context),
+  }),
+);
+
 builder.objectField(CellarItemType, "ownerScore", (t) =>
   t.float({
     nullable: true,
@@ -785,16 +823,8 @@ builder.objectField(CellarItemType, "ownerScore", (t) =>
       "for a friend's shelf, where the tile shows the owner's rating, " +
       "read-only. Null when the owner has not rated it, or for an anonymous " +
       "viewer. Never the viewer's own score unless the viewer is the owner.",
-    resolve: async (bottle, _args, context) => {
-      if (context.ctx.viewerId === null) return null;
-      const cellar = await CellarLoadable.getDataloader(context)
-        .load(bottle.cellarId)
-        .catch(() => null);
-      const owner = cellar?.createdById;
-      if (owner === undefined || owner === "") return null;
-      const review = await reviewOf(context, itemActorId(bottle.item), owner);
-      return review?.score ?? null;
-    },
+    resolve: async (bottle, _args, context) =>
+      (await ownerReviewOf(bottle, context))?.score ?? null,
   }),
 );
 

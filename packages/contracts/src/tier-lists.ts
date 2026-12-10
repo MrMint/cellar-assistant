@@ -456,7 +456,14 @@ export type TierListTemplateDto = {
 };
 
 export type DeletedTierList = { readonly id: string };
-export type RemovedTierListItem = { readonly id: string };
+/**
+ * H5-187: `seq` is the REMOVE edit's place in the list's history, so the
+ * caller can offer Undo (`undo(seq)`) without a second read of the log.
+ */
+export type RemovedTierListItem = {
+  readonly id: string;
+  readonly seq: number;
+};
 
 /**
  * What `generateInsights` reports back — mirrors `RegenerateVectorResult`'s

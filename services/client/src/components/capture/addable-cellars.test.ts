@@ -5,7 +5,12 @@
  */
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
-import { foreignCellarParam } from "./addable-cellars";
+import { print } from "graphql";
+import {
+  AddableCellarCountsQuery,
+  countsOf,
+  foreignCellarParam,
+} from "./addable-cellars";
 
 const own = [{ id: "c-mine" }, { id: "c-shared" }];
 
@@ -31,5 +36,18 @@ describe("foreignCellarParam (H5-136)", () => {
     expect(page).toMatch(
       /foreignCellarParam\(one\(params\.cellar\), cellars\)[\s\S]*?notYoursSheetFor\([\s\S]*?<NotYoursOverCellar[\s\S]*?<CaptureSurface/,
     );
+  });
+});
+
+describe("the count read (H5-181)", () => {
+  const counts = { wine: 3, beer: 0, spirit: 0, coffee: 0, tea: 0, sake: 0 };
+
+  it("reads Cellar.openCount, never a dashboard", () => {
+    expect(
+      countsOf({ itemCount: 3, itemCounts: counts, openCount: 2 }),
+    ).toEqual({ itemCount: 3, noun: "bottles", openCount: 2 });
+    const doc = print(AddableCellarCountsQuery);
+    expect(doc).toMatch(/\bopenCount\b/);
+    expect(doc).not.toMatch(/\bdashboard\b/);
   });
 });

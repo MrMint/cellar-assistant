@@ -1320,6 +1320,11 @@ type Cellar {
     types: [ItemType!]
   ): CellarItemConnection!
   name: String!
+
+  """
+  H5-181: bottles open and not finished — `dashboard.openCount`'s number, without the dashboard's check-in read.
+  """
+  openCount: Int!
   privacy: PermissionType!
   updatedAt: DateTime!
 }
@@ -1448,6 +1453,11 @@ type CellarItem {
   """
   myLog: BottleLogSummary
   openAt: DateTime
+
+  """
+  H5-162: the cellar creator's own review of this item (score and note), so a friend's shelf can show the owner's note. Null when the owner has not reviewed it, when the cellar is not visible, or for an anonymous viewer. Never the viewer's own review unless the viewer is the owner.
+  """
+  ownerReview: ItemReview
 
   """
   F-126 (Q-23): the cellar creator's own score for this item (0.5–5), for a friend's shelf, where the tile shows the owner's rating, read-only. Null when the owner has not rated it, or for an anonymous viewer. Never the viewer's own score unless the viewer is the owner.
@@ -3451,6 +3461,7 @@ Whose entries `Item.checkIns` lists. ALL: yours, your companions', your friends'
 """
 enum ItemCheckInScope {
   ALL
+  FRIENDS
   MINE
 }
 
@@ -7723,9 +7734,12 @@ type RemovedRecipeVote {
   userId: ID!
 }
 
-"""The id of a tier-list item that is gone."""
+"""
+The id of a tier-list item that is gone, and the seq of the REMOVE edit that took it (H5-187), to undo it without re-reading the log.
+"""
 type RemovedTierListItem {
   id: ID!
+  seq: Int!
 }
 
 union ReopenDraftResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError

@@ -93,6 +93,11 @@ export type CellarDto = {
    * (decision D13).
    */
   readonly finishedCount: number;
+  /**
+   * H5-181: bottles open and not finished — the same number as
+   * `CellarDashboardDto.openCount`, without the dashboard's check-in read.
+   */
+  readonly openCount: number;
   readonly createdAt: string;
   readonly updatedAt: string;
 };
