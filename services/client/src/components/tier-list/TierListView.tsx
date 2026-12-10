@@ -1988,6 +1988,7 @@ export function TierListView({
       currentBand={targetBand ?? currentBand}
       targeted={targetBand !== null}
       editing={canEdit}
+      noun={noun}
       onBand={(band) => {
         // In Edit order a click drops the picked row there (Doors).
         if (canEdit && pickedId !== null && isRanked(band)) {
@@ -2033,6 +2034,9 @@ export function TierListView({
                 onDesk && "gap-6",
               )}
             >
+              {/* Lists-desktop: the band index comes before "Ranked" in
+              reading order, as the board's outline has it. */}
+              {bandIndex}
               <section
                 aria-label={onDesk ? "Ranked" : undefined}
                 className={cn(
@@ -2073,7 +2077,6 @@ export function TierListView({
               {/* DECISIONS 38: the scrubber on the left, never moving; under a
               filter there is too little to scrub. In reading order it follows
               the bands, as on the board; `-order-1` draws it first. */}
-              {bandIndex}
               {!filtering && !onDesk && (
                 // F-89c (N-30): a 48 px lane down the board's whole height, and
                 // in it the short rail, held low (its bottom 166 px up).
@@ -2195,6 +2198,7 @@ function BandIndex({
   currentBand,
   targeted,
   editing,
+  noun,
   onBand,
 }: {
   sections: readonly {
@@ -2208,13 +2212,14 @@ function BandIndex({
   /** `currentBand` is a drag's target, not the band in view. */
   targeted: boolean;
   editing: boolean;
+  noun: (count: number) => string;
   onBand: (band: number) => void;
 }) {
   return (
     <nav
       aria-label="Jump to a band"
       data-slot="band-index"
-      className="-order-1 sticky top-4 flex w-42 shrink-0 flex-col gap-1 self-start"
+      className="sticky top-4 flex w-42 shrink-0 flex-col gap-1 self-start"
     >
       <p className="t-cap m-0 px-3 pb-1 text-ink-2">
         {editing ? "Bands · keys" : "Bands"}
@@ -2239,7 +2244,7 @@ function BandIndex({
             data-band={band}
             aria-current={current ? "location" : undefined}
             aria-keyshortcuts={key ?? undefined}
-            aria-label={`${label}, ${count}${key === null ? "" : `, key ${key}`}`}
+            aria-label={`Jump to ${label}, ${count} ${noun(count)}${key === null ? "" : `, key ${key}`}`}
             onClick={() => onBand(band)}
             className={cn(
               "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-left outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink",
