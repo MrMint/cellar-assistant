@@ -6,19 +6,7 @@
  * no claim.
  */
 import { useQuery } from "urql";
-import { graphql } from "@/lib/api/graphql";
-
-export const DuplicateCheckedQuery = graphql(`
-  query WhichOneChecked($onboardingId: ID!) {
-    itemOnboarding(id: $onboardingId) {
-      __typename
-      ... on ItemOnboarding {
-        id
-        duplicateChecked
-      }
-    }
-  }
-`);
+import { DuplicateCheckedQuery } from "@/components/common/OnboardingWizard/queries";
 
 /** `true` only once the server says the check ran on this read. */
 export const useDuplicateChecked = (
