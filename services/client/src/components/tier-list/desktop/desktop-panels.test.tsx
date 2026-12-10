@@ -419,6 +419,74 @@ describe("PairwiseDialog (add-pair)", () => {
   });
 });
 
+describe("Add a place, then the band step (F-222)", () => {
+  /** The page's wiring: Add a place opens the picker; its add opens pairs. */
+  function Flow() {
+    const [addOpen, setAddOpen] = useState(false);
+    const [pairs, setPairs] = useState<AddEntryCandidate[]>([]);
+    return (
+      <>
+        <button type="button" onClick={() => setAddOpen(true)}>
+          Add a place
+        </button>
+        <AddPlacesDialog
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          sections={[
+            {
+              title: "Near you · not on this list",
+              candidates: [
+                {
+                  id: "p1",
+                  entityType: "place",
+                  name: "Place p1",
+                  subtitle: "",
+                  myScore: null,
+                },
+              ],
+            },
+          ]}
+          onList={new Set()}
+          query=""
+          onQueryChange={() => {}}
+          results={null}
+          onConfirm={(chosen) => {
+            setAddOpen(false);
+            setPairs(chosen);
+          }}
+        />
+        <PairwiseDialog
+          open={pairs.length > 0}
+          onClose={() => setPairs([])}
+          tierListId="tl-1"
+          candidates={pairs}
+        />
+      </>
+    );
+  }
+
+  test("Escape from the band step returns focus to Add a place, not the page", async () => {
+    await render(<Flow />);
+    const opener = byText("button", "Add a place");
+    await act(async () => opener.focus());
+    await click(opener);
+    await click(all('[role="option"]')[0] as HTMLElement);
+    await click(byText("button", "Add 1 place"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    const band = all('[role="radio"]')[0];
+    assert.ok(band, "the band step drew");
+    assert.equal(document.activeElement, band);
+    await key(band, "Escape");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    assert.equal(all('[role="radio"]').length, 0, "the band step closed");
+    assert.equal(document.activeElement, opener);
+  });
+});
+
 describe("ListInsightsColumn (ranked)", () => {
   test("while the list loads, the column holds with a named skeleton", async () => {
     await render(<ListInsightsColumn panel={null} onHide={() => {}} />);

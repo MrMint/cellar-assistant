@@ -1,6 +1,12 @@
 "use client";
 
-import { type KeyboardEvent, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Check, Close, ICON_STROKE, Search } from "@/components/app/icons";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { Button } from "@/components/ui/button";
@@ -21,6 +27,7 @@ import {
   type Picks,
   togglePick,
 } from "../add-entry";
+import { markPairReturn } from "./pair-return-focus";
 import { type AddPlaceSection, addPlaceSections } from "./panels";
 
 export type AddPlacesDialogProps = {
@@ -95,6 +102,16 @@ export function AddPlacesDialog({
     setPicks((current) => togglePick(current, candidate));
   };
 
+  // F-222: what opened the picker, read as it opens (before the dialog
+  // takes focus), for the pair dialog to return to.
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const active = document.activeElement;
+    opener.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
+  }, [open]);
+
   const close = () => {
     setPicks(new Map());
     onClose();
@@ -148,6 +165,7 @@ export function AddPlacesDialog({
             onClick={() => {
               if (picked.length === 0) return;
               feedback("primary");
+              markPairReturn(opener.current);
               onConfirm(picked);
             }}
           >
