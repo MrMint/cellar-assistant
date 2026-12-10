@@ -26,6 +26,7 @@ import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -735,7 +736,18 @@ export function NeedsDetailsScreen({
                             {statusLine("Menu", whenLabel(match.latestAt, now))}
                           </span>
                         </span>
-                        <span aria-hidden className={cn(VERB, "pr-0")}>
+                        <span
+                          aria-hidden
+                          className={
+                            desktop
+                              ? // FR-1: on the desk every row's verb is outlined.
+                                cn(
+                                  buttonVariants({ variant: "outline" }),
+                                  "h-10 shrink-0 px-3.5",
+                                )
+                              : cn(VERB, "pr-0")
+                          }
+                        >
                           Confirm
                         </span>
                       </Link>
@@ -864,6 +876,10 @@ export function NeedsDetailsScreen({
             onRetake={(row) => retake(row as Row)}
             onAdded={(row, name) => whichAdded(row as Row, name)}
             onNoneOfThese={(row) => whichNone(row as Row)}
+            onDelete={(row) => {
+              const target = rows.find((r) => r.draft.id === row.draft.id);
+              if (target !== undefined) discard(target);
+            }}
           />
         </div>
       )}

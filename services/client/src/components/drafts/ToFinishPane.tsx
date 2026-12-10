@@ -1,6 +1,13 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { AI, ErrorIcon, Keyboard } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { useAppKey } from "@/components/app/overlays/app-keys";
@@ -81,6 +88,7 @@ export function ToFinishPane({
   onRetake,
   onAdded,
   onNoneOfThese,
+  onDelete,
 }: {
   row: PaneRow;
   open: boolean;
@@ -97,6 +105,8 @@ export function ToFinishPane({
   onAdded: (row: PaneRow, name: string) => void;
   /** Which one? answered None of these: it becomes a draft. */
   onNoneOfThese: (row: PaneRow) => void;
+  /** Delete draft (F-65): the list offers Undo. */
+  onDelete: (row: PaneRow) => void;
 }) {
   useOverlayLayer(open, onClose, { escape: true });
   if (!open) return null;
@@ -107,34 +117,57 @@ export function ToFinishPane({
       aria-label={label}
       className="flex h-full w-110 shrink-0 flex-col border-hair border-l bg-card text-ink"
     >
-      {row.kind === "which" ? (
-        <WhichPane
-          key={row.draft.id}
-          row={row}
-          onAdded={onAdded}
-          onNoneOfThese={onNoneOfThese}
-        />
-      ) : row.kind === "failed" ? (
-        <FailedPane key={row.draft.id} row={row} onRetake={onRetake} />
-      ) : row.draft.reason === "UNKNOWN_KIND" ? (
-        <KindPane
-          key={row.draft.id}
-          row={row}
-          saving={saving}
-          onKind={onKind}
-        />
-      ) : (
-        <DraftPane
-          key={row.draft.id}
-          row={row}
-          saving={saving}
-          error={error}
-          onAdd={onAdd}
-        />
-      )}
+      <PaneRemove.Provider
+        value={
+          row.kind === "which" ? null : (
+            <Button
+              variant="outline"
+              disabled={saving}
+              onClick={() => onDelete(row)}
+              className="mt-auto self-start border-danger text-danger"
+            >
+              Delete draft
+            </Button>
+          )
+        }
+      >
+        {row.kind === "which" ? (
+          <WhichPane
+            key={row.draft.id}
+            row={row}
+            onAdded={onAdded}
+            onNoneOfThese={onNoneOfThese}
+          />
+        ) : row.kind === "failed" ? (
+          <FailedPane key={row.draft.id} row={row} onRetake={onRetake} />
+        ) : row.draft.reason === "UNKNOWN_KIND" ? (
+          <KindPane
+            key={row.draft.id}
+            row={row}
+            saving={saving}
+            onKind={onKind}
+          />
+        ) : (
+          <DraftPane
+            key={row.draft.id}
+            row={row}
+            saving={saving}
+            error={error}
+            onAdd={onAdd}
+          />
+        )}
+      </PaneRemove.Provider>
     </aside>
   );
 }
+
+/**
+ * F-65 (FR-12): Delete draft stays an owner's job on the desk too. The board
+ * draws no per-row ×, and its note keeps delete on the page, so it closes
+ * the pane's body, outlined in danger (ADD-77). Not on Which one?, which is
+ * answered, not deleted.
+ */
+const PaneRemove = createContext<ReactNode>(null);
 
 /** The pane's scrolling body and its footer bar. */
 function PaneBody({
@@ -144,10 +177,12 @@ function PaneBody({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const remove = useContext(PaneRemove);
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
         {children}
+        {remove}
       </div>
       {footer !== undefined && (
         <div className="flex min-h-21 shrink-0 items-center gap-3 border-hair border-t px-6">

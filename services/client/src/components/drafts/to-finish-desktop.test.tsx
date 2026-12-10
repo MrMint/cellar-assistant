@@ -577,6 +577,25 @@ describe("Which one? in the pane", () => {
   });
 });
 
+describe("Delete draft in the pane (F-65)", () => {
+  test("takes the row now, discards nothing until Undo runs out, then only the selected draft", async () => {
+    await render(screen());
+    await flush(5);
+    // Which one? is answered, not deleted.
+    assert.equal(button("Delete draft"), undefined);
+    await click(rowNamed("Harbour Pale"));
+    await click(button("Delete draft"));
+    assert.equal(rowNamed("Harbour Pale"), undefined);
+    assert.deepEqual(writes(), []);
+    await act(async () => toasts.at(-1)?.onAutoClose?.());
+    await flush(5);
+    assert.deepEqual(
+      writes().map((s) => [s.operationName, s.variables.onboardingId]),
+      [["DiscardNeedsDetailsDraft", KIND_ID]],
+    );
+  });
+});
+
 describe("a failed read", () => {
   test("Replace photo goes to the camera replacing this draft, and writes nothing", async () => {
     await render(screen());
