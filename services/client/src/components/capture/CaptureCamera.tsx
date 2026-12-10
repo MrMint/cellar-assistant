@@ -508,6 +508,13 @@ export function CaptureCamera({
         className={cn(
           "relative w-full overflow-hidden md:rounded-lg",
           fill === null && "aspect-[3/4] max-h-[64dvh]",
+          // F-14: with no picture the footer card sits under the frame, in
+          // the page's flow; the frame gives up its height so the shoot row
+          // stays on a desktop screen (1280×800) without scrolling.
+          fill === null &&
+            footer !== undefined &&
+            words !== null &&
+            "max-h-[52dvh]",
           words === null && !off && "bg-raised",
         )}
         // The measured fill (`add/viewfinder-fill.ts`), known only at runtime.
