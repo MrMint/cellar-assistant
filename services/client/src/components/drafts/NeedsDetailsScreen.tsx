@@ -15,6 +15,12 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import {
+  type KeyGroup,
+  useAppKey,
+  usePageKeys,
+} from "@/components/app/overlays/app-keys";
+import { openLayers } from "@/components/app/overlays/layers";
 import { useListSelection } from "@/components/app/overlays/list-selection";
 import { Page } from "@/components/app/Page";
 import { ShowMore } from "@/components/app/ShowMore";
@@ -135,8 +141,29 @@ const ROW_BODY =
   "flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 text-left outline-none focus-visible:bg-raised";
 const ROW_LI =
   "relative flex items-stretch transition-colors before:absolute before:top-0 before:right-0 before:left-[74px] before:h-px before:bg-edge first:before:hidden has-[[data-slot=draft-row]:active]:bg-raised has-[[data-slot=draft-row]:active]:before:hidden has-[[data-slot=draft-row]:active]:[&+li]:before:hidden";
-const VERB =
-  "t-head flex min-h-11 shrink-0 items-center px-3 text-act-ink outline-none focus-visible:underline";
+/**
+ * Add-desktop `keys`, "On To finish": the keys dialog's group while the
+ * desktop list is up. It stands in for MC-sel's own (F-34).
+ */
+export const TO_FINISH_KEYS: KeyGroup = {
+  title: "On To finish",
+  rows: [
+    { keys: "J K", does: "Next, previous row" },
+    { keys: "Enter", does: "Into the pane" },
+    { keys: "1–6", does: "Pick a kind or a match" },
+    { keys: "⌘ Enter", does: "Add it" },
+  ],
+};
+
+/**
+ * A phone row's verb (W-a-18, F-35): teal words in a 3:1 outline, so it reads
+ * as a control and not as text. 36 tall in the row; the row (or the button's
+ * own hit area) is the 44 target.
+ */
+const VERB = cn(
+  buttonVariants({ variant: "quiet-outline" }),
+  "h-9 self-center px-3",
+);
 
 /**
  * `/to-finish` (J-8; RA-1, RA-11; Add-bottle `to-finish`): what blocks
@@ -211,11 +238,23 @@ export function NeedsDetailsScreen({
     () => [...asking, ...failedRows],
     [asking, failedRows],
   );
+  // C-add-5 (F-34): a draft has no page, so O is not ours, and Enter only
+  // ever opens: it shows the row in the pane and takes focus into it, never
+  // the row's verb (Add new would file the bottle on a key press).
+  const keysOn = desktop && listed.length > 0;
   const sel = useListSelection<Row>({
     items: listed,
     getId: rowId,
-    enabled: desktop && listed.length > 0,
-    onOpenPage: (row) => doVerb(row),
+    enabled: keysOn,
+    keys: null,
+  });
+  usePageKeys(keysOn ? TO_FINISH_KEYS : null);
+  useAppKey("Enter", () => {
+    const id = sel.selectedId;
+    if (!keysOn || id === null || openLayers() > (sel.paneOpen ? 1 : 0)) {
+      return false;
+    }
+    intoPane(id);
   });
   // The selection ring: `act-ink` moved by keyboard, `ink` when clicked.
   // A move this page made itself (a click, the first row, the next row after
@@ -498,10 +537,21 @@ export function NeedsDetailsScreen({
     navigate.push(cameraHref(row.draft.cellarId, row.draft.id));
   };
 
+  /** The row in the pane, and focus on the first control of its body. */
+  const intoPane = (id: string) => {
+    sel.openPane(id);
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(
+          '[data-slot="to-finish-body"] :is(input, button):not([disabled])',
+        )
+        ?.focus();
+    });
+  };
+
   /**
-   * Desktop: a row's verb (its button, or Enter on the selection with the
-   * pane open). Replace photo and Add new act; Finish shows the row in the
-   * pane and takes focus into it.
+   * Desktop: a row's verb button. Replace photo and Add new act; Finish shows
+   * the row in the pane and takes focus into it.
    */
   const doVerb = (row: Row) => {
     if (row.kind === "failed") return retake(row);
@@ -510,14 +560,7 @@ export function NeedsDetailsScreen({
       return;
     }
     feedback("press");
-    sel.openPane(row.draft.id);
-    requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLElement>(
-          '[data-slot="to-finish-pane"] :is(input, button):not([disabled])',
-        )
-        ?.focus();
-    });
+    intoPane(row.draft.id);
   };
 
   /** Which one? answered with a look-alike in the pane: it leaves. */
@@ -749,7 +792,7 @@ export function NeedsDetailsScreen({
                                   buttonVariants({ variant: "outline" }),
                                   "h-10 shrink-0 px-3.5",
                                 )
-                              : cn(VERB, "pr-0")
+                              : VERB
                           }
                         >
                           Confirm
@@ -1069,7 +1112,7 @@ function RowBody({
         </span>
       </span>
       {verbInBody && (
-        <span aria-hidden className={cn(VERB, "pr-0")}>
+        <span aria-hidden className={VERB}>
           {row.verb}
         </span>
       )}
