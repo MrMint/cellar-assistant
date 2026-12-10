@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { ServerUser } from "@/utilities/auth-server";
 import { MeHeader, MeInviteRow, MeRequestRow } from "./MeLinks";
-import { MeLinkRow, MeSection } from "./MeRow";
+import { MeLinkRow, MeSection, SeeAllLink } from "./MeRow";
 import { MeTaste, MeTasteRows } from "./MeTaste";
 import {
   countTiles,
@@ -185,7 +185,12 @@ export function MeHub({
       </MeTop>
       <MeColumns
         friends={
-          <MeSection id="friends" label="Friends" count={extras.friends}>
+          <MeSection
+            id="friends"
+            label="Friends"
+            count={extras.friends}
+            action={<SeeAllLink href="/friends" />}
+          >
             {extras.requests.map((request) => (
               <MeRequestRow key={request.id} request={request} />
             ))}

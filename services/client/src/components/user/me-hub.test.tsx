@@ -64,6 +64,7 @@ describe("MeHub (Shell-Home Me)", () => {
   test("the board's order: Friends, Your taste, Account, then Sign out", () => {
     assert.deepEqual(headsOf(html), ["Friends", "Your taste", "Account"]);
     assert.deepEqual(links, [
+      "See all -> /friends",
       "Friends -> /friends",
       "Taste profile -> /taste-profile",
       "Your recap -> /recap",
@@ -86,6 +87,13 @@ describe("MeHub (Shell-Home Me)", () => {
     assert.deepEqual(headsOf(inner), ["Friends", "Your taste", "Account"]);
     // The page uses the content width on a computer, the 720 column on a phone.
     assert.match(html, /data-slot="page" class="[^"]*lg:max-w-none/);
+  });
+
+  test("Friends' head ends in See all from lg only (the phone board draws none)", () => {
+    assert.match(
+      html,
+      /<h2 id="me-friends"[\s\S]*?<a [^>]*data-slot="me-see-all"[^>]*class="[^"]*\bhidden\b[^"]*lg:flex[^"]*"[^>]*>See all/,
+    );
   });
 
   test("DSA-26: Sign out sits under Account, outlined, its own width from lg", () => {
