@@ -72,6 +72,7 @@ import {
   type Band as RankedBand,
 } from "@/components/app/parts/Rank";
 import { MorphTitle } from "@/components/app/RouteTransition";
+import { useNavigate } from "@/components/app/useNavigate";
 import { HomeNearbyPlacesQuery } from "@/components/home/queries";
 import { distanceWords } from "@/components/map/core/map-places";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
@@ -198,6 +199,11 @@ const IN_EDIT_ORDER_KEYS: KeyGroup = {
 const TOOL = "h-11 shrink-0";
 
 /** Edit order's keycap strip (Lists-desktop `edit-order`). */
+/** 1350 -> "1,350", without a locale (hydration-safe: no toLocale*). */
+function thousands(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
 function KeyHint({ keys, does }: { keys: readonly string[]; does: string }) {
   return (
     <span className="inline-flex items-center gap-1">
@@ -772,6 +778,7 @@ export function TierListViewPage({
   // ---------------------------------------------------------------------------
 
   const router = useRouter();
+  const navigate = useNavigate();
   const desktop = useMediaQuery(breakpointUp("md"));
   const deskOn = desktop && !isEmpty;
   /** The rows as the board draws them: what J/K walks, Compare ranks. */
@@ -782,9 +789,9 @@ export function TierListViewPage({
     enabled: deskOn && !isArranging,
     // The pane is the place pane; an item list goes to the item's page.
     onOpen: (row) => {
-      if (!isPlaceList) router.push(row.item.href);
+      if (!isPlaceList) navigate.push(row.item.href);
     },
-    onOpenPage: (row) => router.push(row.item.href),
+    onOpenPage: (row) => navigate.push(row.item.href),
   });
   const [picks, setPicks] = useState<readonly string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -882,9 +889,9 @@ export function TierListViewPage({
       return;
     }
     setDeleteOpen(false);
-    router.push("/tier-lists");
+    navigate.push("/tier-lists");
     router.refresh();
-  }, [data.id, data.isOwner, deleteTierListAction, router]);
+  }, [data.id, data.isOwner, deleteTierListAction, navigate, router]);
 
   // Add a place (DSB-74, Q-47): near you and not on this list, or a search.
   const point =
@@ -1325,9 +1332,9 @@ export function TierListViewPage({
             )}
             {cappedTotal !== null && (
               <p role="note" className="t-cap m-0 ml-48 max-w-180 text-ink-2">
-                Showing the first {LIST_ENTRY_CAP.toLocaleString("en-US")} of{" "}
-                {cappedTotal.toLocaleString("en-US")} {noun(cappedTotal)}. The
-                band index and the filter count these.
+                Showing the first {thousands(LIST_ENTRY_CAP)} of{" "}
+                {thousands(cappedTotal)} {noun(cappedTotal)}. The band index and
+                the filter count these.
               </p>
             )}
             {filterOpen && narrowed && shownCount === 0 ? (
