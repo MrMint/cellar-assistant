@@ -190,7 +190,33 @@ describe("the header search", () => {
     );
     await key("Enter");
     assert.deepEqual(pushes, ["/tier-lists/l1"]);
+    // The write: the opened one goes first, under this account's key only.
+    const kept = JSON.parse(
+      window.localStorage.getItem("ca.search.recents:viewer-1") ?? "[]",
+    ) as { key: string }[];
+    assert.deepEqual(
+      kept.map((entry) => entry.key),
+      ["lists:l1", "places:p1"],
+    );
+    assert.deepEqual(Object.keys(window.localStorage), [
+      "ca.search.recents:viewer-1",
+    ]);
     window.localStorage.clear();
+  });
+
+  test("running a search writes no recent: Recent is what you open", async () => {
+    await act(async () => root.render(<Shell lists={false} />));
+    await act(async () => field()?.focus());
+    await typeInto("rye");
+    const input = field();
+    assert.ok(input);
+    await act(async () => {
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    assert.deepEqual(pushes, ["/search?q=rye"]);
+    assert.equal(window.localStorage.length, 0);
   });
 
   test("typing brings the kind chips; Cellars searches cellars, × clears", async () => {
