@@ -19,6 +19,7 @@ import { BACK_LABEL_PARAM, wantsBackLabel } from "@/lib/capture/back-label";
 import { CAPTURE_MODES, type CaptureMode } from "@/lib/capture/capture-prefs";
 import { draftIdFrom } from "@/lib/capture/draft-store";
 import { photoTokenFrom } from "@/lib/capture/photo-handoff";
+import { PhoneOnly } from "./PhoneOnly";
 
 export const metadata: Metadata = { title: "Add a bottle" };
 
@@ -80,29 +81,32 @@ export default async function AddPage({
       return <NotYoursOverCellar cellarId={foreign} sheet={sheet} />;
     }
   }
+  // L22: from `md` up the shell opens the Add dialog over the page instead.
   return (
-    <CaptureSurface
-      type={explicit ? (type as ApiItemType) : "WINE"}
-      typeExplicit={explicit}
-      mode={
-        mode !== undefined &&
-        (CAPTURE_MODES as readonly string[]).includes(mode)
-          ? (mode as CaptureMode)
-          : undefined
-      }
-      cellars={cellars}
-      resumeId={draftIdFrom(one(params.draft))}
-      // Checked against `cellars` where it is used: anything else is ignored.
-      resumeCellarId={one(params.cellar)}
-      photoToken={photoTokenFrom(params.photo)}
-      contextPlace={place}
-      // A failed read's stored label (To finish's `Try again`); the server
-      // reads only a file the viewer may use.
-      retryFileId={draftIdFrom(one(params.retry))}
-      // To finish's `Retake` (F-178): the failed draft the shot replaces,
-      // dropped once the shot is sent. Only the owner's own (server check).
-      replaces={draftIdFrom(one(params.replaces))}
-      openBackLabel={wantsBackLabel(params[BACK_LABEL_PARAM])}
-    />
+    <PhoneOnly>
+      <CaptureSurface
+        type={explicit ? (type as ApiItemType) : "WINE"}
+        typeExplicit={explicit}
+        mode={
+          mode !== undefined &&
+          (CAPTURE_MODES as readonly string[]).includes(mode)
+            ? (mode as CaptureMode)
+            : undefined
+        }
+        cellars={cellars}
+        resumeId={draftIdFrom(one(params.draft))}
+        // Checked against `cellars` where it is used: anything else is ignored.
+        resumeCellarId={one(params.cellar)}
+        photoToken={photoTokenFrom(params.photo)}
+        contextPlace={place}
+        // A failed read's stored label (To finish's `Try again`); the server
+        // reads only a file the viewer may use.
+        retryFileId={draftIdFrom(one(params.retry))}
+        // To finish's `Retake` (F-178): the failed draft the shot replaces,
+        // dropped once the shot is sent. Only the owner's own (server check).
+        replaces={draftIdFrom(one(params.replaces))}
+        openBackLabel={wantsBackLabel(params[BACK_LABEL_PARAM])}
+      />
+    </PhoneOnly>
   );
 }

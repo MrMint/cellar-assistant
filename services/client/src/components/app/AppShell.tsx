@@ -5,19 +5,23 @@ import {
   type ReactNode,
   type RefObject,
   Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { AddDialog } from "@/components/capture/AddDialog";
 import {
   DesktopHeader,
   DesktopHeaderProvider,
 } from "@/components/shell/DesktopHeader";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { mainContentProps } from "./main-content";
 import { isCaptureRoute } from "./nav";
 import { canGoBack, useNavHistoryTracker } from "./nav-history";
+import { type OpenAddOptions, useProvideAddAction } from "./overlays/app-keys";
 import { useEdgeSwipeBack, usePullToRefresh } from "./overlays/gestures";
 import { KeysDialog, useShellKeys } from "./overlays/KeysDialog";
 import { OfflineStrip } from "./overlays/OfflineStrip";
@@ -167,6 +171,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <RoutedChrome scrollerRef={scrollerRef} />
         </Suspense>
         <KeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
+        <Suspense fallback={null}>
+          <DesktopAdd />
+        </Suspense>
       </div>
     </DesktopHeaderProvider>
   );
@@ -298,4 +305,73 @@ function ScrollRestore({
     search === "" ? "" : `?${search}`,
   );
   return null;
+}
+
+/** `/add` itself, not `/add/import` or `/add/wine` (L22's cold load). */
+export const isAddIndexRoute = (pathname: string): boolean =>
+  pathname === "/add" || pathname === "/add/";
+
+/** `?mode=` on a cold `/add`, as MC-add's options. */
+export const addModeOf = (
+  mode: string | null | undefined,
+): OpenAddOptions["mode"] =>
+  mode === "type" || mode === "import" ? mode : undefined;
+
+type AddState = { open: boolean; start?: OpenAddOptions; path: string | null };
+
+/**
+ * L22 · MC-add: from `md` up, Add is the 560 `AddDialog` over the page you
+ * are on, opened by state (N, the rail's Add, `openAdd`), and the URL does
+ * not change. A cold load of `/add` at that width opens the same dialog and
+ * steps back to the page behind it (Home on a cold open). The dialog belongs
+ * to the page it opened over: leaving that page closes it. Phones keep the
+ * `/add` route (no provider, so N and ＋ navigate).
+ */
+function DesktopAdd() {
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const pathname = usePathname() ?? "/";
+  const mode = useSearchParams()?.get("mode");
+  const router = useRouter();
+  const [state, setState] = useState<AddState>({ open: false, path: null });
+
+  const here = useRef(pathname);
+  here.current = pathname;
+  const openAdd = useCallback(
+    (start?: OpenAddOptions) =>
+      setState({ open: true, start, path: here.current }),
+    [],
+  );
+  useProvideAddAction(desktop ? openAdd : null);
+
+  useEffect(() => {
+    if (!desktop || !isAddIndexRoute(pathname)) return;
+    setState({ open: true, start: { mode: addModeOf(mode) }, path: null });
+    if (canGoBack()) router.back();
+    else router.replace("/");
+  }, [desktop, pathname, mode, router]);
+
+  // The dialog adopts the page it opened over, and closes when you leave it.
+  useEffect(() => {
+    if (isAddIndexRoute(pathname)) return;
+    setState((s) =>
+      !s.open
+        ? s
+        : s.path === null
+          ? { ...s, path: pathname }
+          : s.path === pathname
+            ? s
+            : { open: false, path: null },
+    );
+  }, [pathname]);
+
+  if (!desktop) return null;
+  return (
+    <AddDialog
+      open={state.open}
+      start={state.start}
+      onOpenChange={(open) =>
+        setState((s) => (open ? { ...s, open } : { open: false, path: null }))
+      }
+    />
+  );
 }
