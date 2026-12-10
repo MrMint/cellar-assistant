@@ -119,94 +119,103 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
       }
     | undefined;
   const data =
-    operationName === "SaveNeedsDetailsDraft"
+    operationName === "SuggestNewItemDetails"
       ? {
-          saveDraft:
-            saveAnswer === "not-found"
-              ? {
-                  __typename: "NotFoundError",
-                  code: "NOT_FOUND",
-                  message: "no such onboarding",
-                  reason: null,
-                  retryAt: null,
-                }
-              : {
-                  __typename: "ItemOnboarding",
-                  id: input?.onboardingId,
-                  itemType: input?.itemType ?? "BEER",
-                  toFinishReason: "UNFINISHED",
-                  status: "NEEDS_DETAILS",
-                  cellarId: input?.cellarId,
-                  displayName: input?.fields.name ?? null,
-                  displayMaker: null,
-                  draftFields: input?.fields,
-                  confirmedFields: input?.confirmedFields,
-                  vintageAnswer: input?.vintageAnswer,
-                  imageId: null,
-                  imageUrl: null,
-                  updatedAt: "2026-12-07T09:00:00Z",
-                },
+          suggestNewItemDetails: {
+            __typename: "ItemDetailSuggestions",
+            abstained: false,
+            note: "An Irish stout",
+            defaults: { country: "IRELAND", beer: { style: "Dry stout" } },
+          },
         }
-      : operationName === "ConfirmNeedsDetailsDraft"
+      : operationName === "SaveNeedsDetailsDraft"
         ? {
-            confirmItemOnboarding: {
-              __typename: "ConfirmedItemOnboarding",
-              onboardingId: variables.onboardingId,
-              itemId: "i-1",
-              itemType: "BEER",
-              cellarItemId: "ci-1",
-            },
+            saveDraft:
+              saveAnswer === "not-found"
+                ? {
+                    __typename: "NotFoundError",
+                    code: "NOT_FOUND",
+                    message: "no such onboarding",
+                    reason: null,
+                    retryAt: null,
+                  }
+                : {
+                    __typename: "ItemOnboarding",
+                    id: input?.onboardingId,
+                    itemType: input?.itemType ?? "BEER",
+                    toFinishReason: "UNFINISHED",
+                    status: "NEEDS_DETAILS",
+                    cellarId: input?.cellarId,
+                    displayName: input?.fields.name ?? null,
+                    displayMaker: null,
+                    draftFields: input?.fields,
+                    confirmedFields: input?.confirmedFields,
+                    vintageAnswer: input?.vintageAnswer,
+                    imageId: null,
+                    imageUrl: null,
+                    updatedAt: "2026-12-07T09:00:00Z",
+                  },
           }
-        : operationName === "WhichOne"
+        : operationName === "ConfirmNeedsDetailsDraft"
           ? {
-              itemOnboarding: {
-                __typename: "ItemOnboarding",
-                id: variables.onboardingId,
-                status: "COMPLETED",
-                cellarId: "c-lake",
-                itemType: "WINE",
-                displayName: "Hillside Garnacha",
-                displayMaker: null,
-                imageUrl: null,
-                candidates: {
-                  __typename: "ItemOnboardingCandidateConnection",
-                  edges: [
-                    candidate("cand-1", "First look-alike"),
-                    candidate("cand-2", "Second look-alike"),
-                  ],
-                },
+              confirmItemOnboarding: {
+                __typename: "ConfirmedItemOnboarding",
+                onboardingId: variables.onboardingId,
+                itemId: "i-1",
+                itemType: "BEER",
+                cellarItemId: "ci-1",
               },
             }
-          : operationName === "AddItemToCellarFromItem"
+          : operationName === "WhichOne"
             ? {
-                addItemToCellar: {
-                  __typename: "CellarItem",
-                  id: (variables.input as { cellarItemId: string })
-                    .cellarItemId,
+                itemOnboarding: {
+                  __typename: "ItemOnboarding",
+                  id: variables.onboardingId,
+                  status: "COMPLETED",
+                  cellarId: "c-lake",
+                  itemType: "WINE",
+                  displayName: "Hillside Garnacha",
+                  displayMaker: null,
+                  imageUrl: null,
+                  candidates: {
+                    __typename: "ItemOnboardingCandidateConnection",
+                    edges: [
+                      candidate("cand-1", "First look-alike"),
+                      candidate("cand-2", "Second look-alike"),
+                    ],
+                  },
                 },
               }
-            : operationName === "ResolveOnboardingCandidate"
+            : operationName === "AddItemToCellarFromItem"
               ? {
-                  resolveItemOnboardingCandidate: {
-                    __typename: "ItemOnboardingCandidateResolution",
-                    item:
-                      variables.itemId === null
-                        ? null
-                        : {
-                            __typename: "Wine",
-                            id: variables.itemId,
-                            type: "WINE",
-                            name: "First look-alike",
-                          },
-                    onboarding: {
-                      __typename: "ItemOnboarding",
-                      id: variables.onboardingId,
-                      status: "CONFIRMED",
-                      toFinishReason: null,
-                    },
+                  addItemToCellar: {
+                    __typename: "CellarItem",
+                    id: (variables.input as { cellarItemId: string })
+                      .cellarItemId,
                   },
                 }
-              : {};
+              : operationName === "ResolveOnboardingCandidate"
+                ? {
+                    resolveItemOnboardingCandidate: {
+                      __typename: "ItemOnboardingCandidateResolution",
+                      item:
+                        variables.itemId === null
+                          ? null
+                          : {
+                              __typename: "Wine",
+                              id: variables.itemId,
+                              type: "WINE",
+                              name: "First look-alike",
+                            },
+                      onboarding: {
+                        __typename: "ItemOnboarding",
+                        id: variables.onboardingId,
+                        status: "CONFIRMED",
+                        toFinishReason: null,
+                      },
+                    },
+                  }
+                : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -594,6 +603,47 @@ describe("to-finish-draft: Add a bottle", () => {
     assert.equal(input.name, "Quayside Oyster Stout");
     // The list's scope cellar is never sent: a draft lands in its own.
     assert.ok(!JSON.stringify(confirms[0]?.variables).includes("c-home"));
+  });
+
+  test("F-37: Suggest details asks about the draft's own onboarding id; a tapped chip lands with Add, nothing before", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    await click(button("Suggest details"));
+    await flush(10);
+    const asked = sent.filter(
+      (s) => s.operationName === "SuggestNewItemDetails",
+    );
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0]?.variables.draftId, DRAFT_ID);
+    assert.equal(asked[0]?.variables.type, "BEER");
+    assert.equal(
+      (asked[0]?.variables.input as { name?: string } | undefined)?.name,
+      "Quayside Stout",
+    );
+    const chip = [
+      ...(pane()?.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="suggested-chip"]',
+      ) ?? []),
+    ].find((b) => b.textContent?.includes("Ireland"));
+    assert.ok(chip, "a Suggested chip for the country");
+    assert.equal(chip.getAttribute("aria-pressed"), "false");
+    assert.deepEqual(writes(), []);
+    await click(chip);
+    assert.equal(chip.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(writes(), []);
+    await click(button("Add a bottle"));
+    await act(async () => toasts.at(-1)?.onAutoClose?.());
+    await flush(5);
+    const confirms = writes();
+    assert.equal(confirms.length, 1);
+    const input = confirms[0]?.variables.input as {
+      country?: string;
+      attributes?: Record<string, unknown>;
+    };
+    assert.equal(input.country, "IRELAND");
+    // The style chip was not tapped, so it is not written.
+    assert.notEqual(input.attributes?.style, "Dry stout");
   });
 
   test("⌘ Enter is the pane's Add; with the name cleared it is refused and sends nothing", async () => {
