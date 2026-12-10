@@ -247,6 +247,9 @@ do_verify() {
     # host            path                                   want
     "$EDGE_HOST       /healthz                               200"
     "$EDGE_HOST       /api/auth/jwks                         200"
+    # The api's places tiles: reached, and refused unsigned by the api itself.
+    "$EDGE_HOST       /tiles/places/0/0/0.mvt                401"
+    "$EDGE_HOST       /tiles/places/0/0/0                    404"
     "$EDGE_HOST       /                                      404"
     "$EDGE_HOST       /actors/PingActor/edge-check/method/ping 404"
     "$EDGE_HOST       /dapr/config                           404"

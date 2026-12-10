@@ -369,12 +369,20 @@ services:
       # actors service's.
       DAPR_API_TOKEN: ${DAPR_API_TOKEN:?DAPR_API_TOKEN is required (openssl rand -hex 32)}
       # --- The public edge: nginx-proxy + acme-companion (header, note 3) ---
-      # nginx-proxy turns this into `location ~ ^/(graphql|healthz)$`: Yoga's
-      # one endpoint and the liveness route, exact, case-sensitive. `$$` is
-      # Compose's escape for a literal `$`. Same hostname as `actors`; neither
-      # claims "/", so everything else on the hostname is nginx-proxy's 404.
+      # nginx-proxy turns this into
+      # `location ~ ^/(graphql|healthz|tiles/places/[0-9]+/[0-9]+/[0-9]+[.]mvt)$`:
+      # Yoga's one endpoint, the liveness route and the places vector tiles
+      # (`/tiles/places/{z}/{x}/{y}.mvt`, services/api/src/tiles.ts — the Vercel
+      # client's `/api/tiles/...` route forwards there), exact, case-sensitive.
+      # The query string (the tile filters) is not part of the match. The api
+      # bounds z/x/y itself (400); a `{n,m}` bound here would need nginx quoting
+      # the nginx-proxy template does not survive. `[0-9]`/`[.]` rather than
+      # `\d`/`\.`, which are invalid escapes in a double-quoted YAML string.
+      # `$$` is Compose's escape for a literal `$`. Same hostname as `actors`;
+      # neither claims "/", so everything else on the hostname is nginx-proxy's
+      # 404.
       VIRTUAL_HOST: ${PUBLIC_EDGE_HOST:?PUBLIC_EDGE_HOST is required}
-      VIRTUAL_PATH: "~ ^/(graphql|healthz)$$"
+      VIRTUAL_PATH: "~ ^/(graphql|healthz|tiles/places/[0-9]+/[0-9]+/[0-9]+[.]mvt)$$"
       VIRTUAL_PORT: "3001"
       LETSENCRYPT_HOST: ${PUBLIC_EDGE_HOST:?PUBLIC_EDGE_HOST is required}
       LETSENCRYPT_TEST: ${ACME_STAGING:-false}
