@@ -2,7 +2,7 @@
 
 import type { ReactElement } from "react";
 import { Check } from "@/components/app/icons";
-import { BandMarker, BANDS, type Band } from "@/components/app/parts/Rank";
+import { BANDS, type Band, BandMarker } from "@/components/app/parts/Rank";
 import {
   Popover,
   PopoverContent,
