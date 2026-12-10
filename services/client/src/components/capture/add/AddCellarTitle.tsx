@@ -28,7 +28,7 @@ export function AddCellarTitle({
   const current = cellars.find((cellar) => cellar.id === value);
   const title = current === undefined ? "Add" : `Add to ${current.name}`;
   if (cellars.length < 2) {
-    return <h2 className="t-title line-clamp-1 text-ink">{title}</h2>;
+    return <h2 className="t-quote line-clamp-1 text-ink">{title}</h2>;
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -39,7 +39,7 @@ export function AddCellarTitle({
           aria-label={`${title}, change cellar`}
           className="-ml-2 flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="t-title line-clamp-1">{title}</span>
+          <span className="t-quote line-clamp-1">{title}</span>
           <ChevronDown aria-hidden className="size-5 shrink-0" />
         </button>
       </PopoverTrigger>
