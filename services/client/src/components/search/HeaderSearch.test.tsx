@@ -27,8 +27,10 @@ const router = {
 mock.module("next/navigation", () => ({
   useRouter: () => router,
   usePathname: () => "/tier-lists",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => params,
 }));
+/** The URL's query string as the screen under the header last wrote it. */
+let params = new URLSearchParams();
 
 // Recent is per account (search-recents.ts): the popover reads the viewer's.
 const auth = await import("@/lib/api/auth-client");
@@ -66,9 +68,8 @@ const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { DesktopHeader, DesktopHeaderContent, DesktopHeaderProvider } =
   await import("@/components/shell/DesktopHeader");
-const { HEADER_SEARCH_LABEL, HEADER_SEARCH_SCOPES } = await import(
-  "./HeaderSearch"
-);
+const { HeaderSearch, HEADER_SEARCH_LABEL, HEADER_SEARCH_SCOPES } =
+  await import("./HeaderSearch");
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -79,6 +80,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
+  params = new URLSearchParams();
   await act(async () => root.unmount());
   document.body.innerHTML = "";
 });
@@ -387,6 +389,62 @@ describe("the header search", () => {
     await act(async () => root.render(<Shell lists={false} />));
     assert.equal(field()?.value, "", "leaving drops the page's words");
     assert.equal(field()?.placeholder, HEADER_SEARCH_LABEL);
+  });
+
+  test("F-235: a shelf that claims the field shows its ?search= words, and its Clear empties them", async () => {
+    params = new URLSearchParams("search=barolo");
+    const shelf = (n: number) => (
+      <DesktopHeaderProvider>
+        <DesktopHeader scrollerRef={{ current: null }} />
+        <DesktopHeaderContent
+          title={`Home Cellar ${n}`}
+          search={{ placeholder: "Search Home Cellar", onQuery: () => {} }}
+        />
+      </DesktopHeaderProvider>
+    );
+    await act(async () => root.render(shelf(1)));
+    assert.equal(field()?.value, "barolo", "seeded from the shelf's query");
+    // The shelf's own Clear search drops ?search=.
+    params = new URLSearchParams();
+    await act(async () => root.render(shelf(2)));
+    assert.equal(field()?.value, "", "the shelf's Clear empties the field");
+  });
+
+  test("F-235: a screen's own query seeds the field and its Clear empties it; its echo of a keystroke never rewinds the field", async () => {
+    const sent: string[] = [];
+    const page = (query: string) => (
+      <HeaderSearch
+        placeholder="Search this list"
+        query={query}
+        onQuery={(words) => {
+          sent.push(words);
+        }}
+      />
+    );
+    const press = (text: string) =>
+      act(async () => {
+        const input = host.querySelector<HTMLInputElement>("input");
+        assert.ok(input);
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )?.set?.call(input, text);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const shown = () => host.querySelector<HTMLInputElement>("input")?.value;
+    await act(async () => root.render(page("rye")));
+    assert.equal(shown(), "rye", "seeded from the list's query");
+    await press("ryes");
+    await press("ryest");
+    assert.deepEqual(sent, ["ryes", "ryest"]);
+    // A screen that answers late echoes an older keystroke: not a change.
+    await act(async () => root.render(page("ryes")));
+    assert.equal(shown(), "ryest", "an echo does not rewind the field");
+    await act(async () => root.render(page("ryest")));
+    assert.equal(shown(), "ryest");
+    // The list's own Clear search.
+    await act(async () => root.render(page("")));
+    assert.equal(shown(), "", "the list's Clear empties the field");
   });
 
   test("F-45: the title's neighbour sits after the title, not in back", async () => {

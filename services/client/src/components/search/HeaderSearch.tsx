@@ -37,7 +37,16 @@ export type HeaderSearchConfig = {
   scope?: SearchScope;
   placeholder?: string;
   onQuery?: (query: string) => void;
+  /**
+   * With `onQuery`, the screen's current words (F-235): the field opens
+   * showing them, and a change the screen makes itself (its Clear search)
+   * shows in the field. Absent, the screen's `?search=` stands in.
+   */
+  query?: string;
 };
+
+/** Whitespace alone is no words: the screen drops it as it drops "". */
+const wordsOf = (text: string) => (text.trim() === "" ? "" : text);
 
 /**
  * The search popover's kinds in A96's order (F-28, L4), as `/search?in=`
@@ -74,19 +83,26 @@ export const HEADER_SEARCH_SCOPES: readonly {
  * Clear last, so a stray Return never clears; Return takes the one picked.
  *
  * With `onQuery` the screen claims the field (F-137): no popover, each
- * keystroke goes to `onQuery`, and Return and Esc stay on the page.
+ * keystroke goes to `onQuery`, and Return and Esc stay on the page. The
+ * field shows the screen's words, `query` or its `?search=` (F-235).
  */
 export function HeaderSearch({
   scope: screenScope = null,
   placeholder = HEADER_SEARCH_LABEL,
   onQuery,
+  query: screenQuery,
 }: HeaderSearchConfig = {}) {
   const navigate = useNavigate();
   const pathname = usePathname() ?? "/";
   const params = useSearchParams();
   const urlQuery = pathname === "/search" ? (params?.get("q") ?? "") : "";
   const inPage = onQuery !== undefined;
-  const [value, setValue] = useState(urlQuery);
+  // The words the field shows: /search's query, or the claiming screen's.
+  const seed = inPage ? (screenQuery ?? params?.get("search") ?? "") : urlQuery;
+  const [value, setValue] = useState(seed);
+  // What the field sent the screen since its last answer: the screen hands
+  // each back (debounced, so late), and an echo is not a change to show.
+  const sent = useRef<string[]>([]);
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<SearchScope>(screenScope);
   // A screen that comes or goes brings its own scope back.
@@ -98,8 +114,21 @@ export function HeaderSearch({
   const popoverId = useId();
   const optionId = (index: number) => `${popoverId}-option-${index}`;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a page claiming or giving back the field drops the words.
-  useEffect(() => setValue(urlQuery), [urlQuery, inPage]);
+  // A page claiming or giving back the field brings its own words; a
+  // screen's own change (its Clear search) shows (F-235), its echo of a
+  // keystroke does not, or a late answer would rewind the typing.
+  const owner = useRef(inPage);
+  useEffect(() => {
+    const handedOver = owner.current !== inPage;
+    owner.current = inPage;
+    const echo = handedOver ? -1 : sent.current.lastIndexOf(wordsOf(seed));
+    if (echo >= 0) {
+      sent.current = sent.current.slice(echo + 1);
+      return;
+    }
+    sent.current = [];
+    setValue(seed);
+  }, [seed, inPage]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a route change closes the popover.
   useEffect(() => setOpen(false), [pathname]);
 
@@ -205,7 +234,9 @@ export function HeaderSearch({
   const setWords = (words: string) => {
     setValue(words);
     setActive(-1);
-    onQuery?.(words);
+    if (onQuery === undefined) return;
+    sent.current.push(wordsOf(words));
+    onQuery(words);
   };
 
   return (
