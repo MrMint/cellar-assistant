@@ -2297,14 +2297,21 @@ print("images" if vision and p.get("media_marker") else ("novision" if not visio
 
 # ---------------------------------------------------------------------------
 # The decider: Gemini's decision model, reached with GOOGLE_AI_API_KEY (an AI
-# Studio key) whatever AI_PROVIDER says (decisions plan L4). Two states, and
-# neither is a fault (L5, "unconfigured is not failure"):
+# Studio key) whatever AI_PROVIDER says (decisions plan L4). Three states, and
+# none is a fault (L5, "unconfigured is not failure"):
 #
 #   key set     on. The decision-backed features use it, and a failed
 #               decision call fails the operation: there is no fallback (L1).
+#   key unset,  the scripted fixture decider (N35): installAI installs it, it
+#   AI_PROVIDER makes no call, and the decision-only features are on. That is
+#   =fixture    the board and walk lanes.
 #   key unset   off. Seams the decider moved run their generative version;
-#               the decision-only features throw AI_UNCONFIGURED (L2). That is
-#               the normal state on a local or Ollama lane.
+#               photo routing and flavour profiles throw AI_UNCONFIGURED, the
+#               duplicate check keeps name matching (L2). That is the normal
+#               state on a local or Ollama lane.
+#
+# Menu match and place review are not on the decider in any state: their
+# gates failed (L47), so the key does not touch them.
 #
 # The value is never printed, only whether it is set. Nothing here calls the
 # API: a paid call to prove a key works is not the doctor's job.
@@ -2314,14 +2321,20 @@ doctor_decider() {
   if [ -n "${GOOGLE_AI_API_KEY:-$(env_value GOOGLE_AI_API_KEY "")}" ]; then
     d_ok "on: GOOGLE_AI_API_KEY is set (value not printed), whatever AI_PROVIDER says"
     d_cont "enables photo routing, flavour profiles, the duplicate check, decision-backed"
-    d_cont "suggestions, label fields, menu match, place review and flavour tags."
+    d_cont "suggestions, label fields and flavour tags. Menu match and place review stay"
+    d_cont "generative: their gates failed (L47), so the key does not touch them."
     d_cont "No fallback: a failed decision call fails the operation. An AI Studio Prepay key"
     d_cont "at a \$0 balance answers 402, which surfaces as AI_BILLING."
+  elif [ "${AI_PROVIDER:-$(env_value AI_PROVIDER "")}" = "fixture" ]; then
+    d_ok "fixture decider (scripted, no calls): GOOGLE_AI_API_KEY is unset and AI_PROVIDER=fixture"
+    d_cont "photo routing, flavour profiles and the duplicate check answer from"
+    d_cont "services/actors/src/lib/ai/fixture-answers.json, under the scenario"
+    d_cont "\`ai scenario <name>\` wrote. Nothing is sent anywhere and nothing is billed."
   else
     d_info "off: GOOGLE_AI_API_KEY is unset. That is a supported state, not a fault: moved"
-    d_cont "seams run their generative version, and the decision-only features (photo"
-    d_cont "routing, flavour profiles, the duplicate rerank, the type early-return) throw"
-    d_cont "AI_UNCONFIGURED. There is no local decider."
+    d_cont "seams run their generative version (label reads, Suggest details, flavour tags,"
+    d_cont "recipe photos), the duplicate check keeps name matching, and photo routing and"
+    d_cont "flavour profiles throw AI_UNCONFIGURED. Nothing else throws."
     d_hint "to turn it on, set GOOGLE_AI_API_KEY in infra/.env (a paid-tier AI Studio key)"
   fi
 }

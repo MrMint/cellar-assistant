@@ -304,9 +304,16 @@ restarting the apps (`bun run dev:up`, or on the shared lane a restart of the ac
 up. Every decision call is a paid call.
 
 Without it, the decider is **off**, and that is a supported state, not a fault. Seams the decider
-took over run their generative version, and the **decision-only features error**:
-photo routing, flavour profiles, the duplicate rerank and the type early-return throw
-`AI_UNCONFIGURED`. `doctor` prints a "Decider" line for each state and never prints the key.
+took over (label reads, Suggest details, flavour tags, recipe photos) run their generative
+version, and the type early-return is not attempted. The duplicate check keeps name matching and
+says nothing. Only the **decision-only features error**: photo routing and flavour profiles throw
+`AI_UNCONFIGURED`. Menu match and place review are not on the decider in any state (their gates
+failed, decisions plan L47), so the key changes nothing for them.
+
+With `AI_PROVIDER=fixture` and no key, `installAI` installs the **scripted fixture decider**
+instead: it makes no call and answers from `services/actors/src/lib/ai/fixture-answers.json`, so
+photo routing, flavour profiles and the duplicate check work on a board or walk stack.
+`doctor` prints a "Decider" line for each of the three states and never prints the key.
 
 ### Image embeddings: text-only is the default, and that is fine
 
