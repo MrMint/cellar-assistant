@@ -1,6 +1,6 @@
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
-import { Skeleton } from "@/components/ui/skeleton";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
+import { Skeleton } from "@/components/ui/skeleton";
 import { LIST_GRID_CLASS } from "./list/list-grid";
 
 const LOADING_SEARCH = {

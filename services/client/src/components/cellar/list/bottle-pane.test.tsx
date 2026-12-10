@@ -50,7 +50,9 @@ describe("the shelf pane's open-the-page row (F-256)", () => {
         pageHref="/cellars/c1/wines/b1"
       />,
     );
-    const row = html.match(/<a[^>]*data-slot="pane-page-row"[^>]*>.*?<\/a>/)?.[0];
+    const row = html.match(
+      /<a[^>]*data-slot="pane-page-row"[^>]*>.*?<\/a>/,
+    )?.[0];
     assert.ok(row, "the row is drawn");
     assert.match(row, /href="\/cellars\/c1\/wines\/b1"/);
     assert.match(row, /Open the page/);
