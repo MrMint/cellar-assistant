@@ -7,6 +7,7 @@ import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { renderToStaticMarkup } from "react-dom/server";
 
 GlobalRegistrator.register({ url: "http://localhost/cellars" });
 (
@@ -123,5 +124,59 @@ describe("DesktopPane slim head (F-43, FR-8)", () => {
     assert.ok(el?.querySelector(".h-80"));
     assert.ok(el?.querySelector('[data-slot="glass-disc"]'));
     assert.equal(el?.querySelector('[data-slot="pane-head"]'), null);
+  });
+});
+
+const photo = <span data-photo="" />;
+
+describe("DesktopPane bar head (F-146, header F-51)", () => {
+  test("pageLink: a bar with the page link and Close, the photo below with no discs", () => {
+    const markup = renderToStaticMarkup(
+      <DesktopPane
+        open
+        onClose={() => {}}
+        title="Barolo"
+        photo={photo}
+        pageLink="Item page"
+        onExpand={() => {}}
+        onNext={() => {}}
+      >
+        <p data-body="" />
+      </DesktopPane>,
+    );
+    const bar = markup.indexOf('data-slot="pane-bar"');
+    assert.ok(bar >= 0, "a bar head");
+    assert.match(markup, />Item page</);
+    assert.match(markup, /aria-label="Close"/);
+    assert.doesNotMatch(markup, /data-slot="glass-disc"/);
+    assert.doesNotMatch(markup, /aria-label="Open page"/);
+    const at = markup.indexOf("data-photo");
+    assert.ok(bar < at && at < markup.indexOf("data-body"), "bar, photo, body");
+  });
+
+  test("no pageLink: the photo head keeps its discs", () => {
+    const markup = renderToStaticMarkup(
+      <DesktopPane
+        open
+        onClose={() => {}}
+        title="Barolo"
+        photo={photo}
+        onExpand={() => {}}
+      >
+        <p />
+      </DesktopPane>,
+    );
+    assert.match(markup, /data-slot="glass-disc"/);
+    assert.doesNotMatch(markup, /data-slot="pane-bar"/);
+  });
+
+  test("no photo: the slim head (FR-8) is unchanged", () => {
+    const markup = renderToStaticMarkup(
+      <DesktopPane open onClose={() => {}} title="Draft">
+        <p />
+      </DesktopPane>,
+    );
+    assert.match(markup, /data-slot="pane-head"/);
+    assert.doesNotMatch(markup, /data-slot="(pane-bar|glass-disc)"/);
   });
 });

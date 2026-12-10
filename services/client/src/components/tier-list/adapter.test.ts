@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { formatDistanceIn } from "@/components/user/units";
 import { validateTierListInput } from "./actions";
 import {
   addEntryFailureMessage,
@@ -23,6 +24,7 @@ import {
   matchesFilter,
   moveEntry,
   NO_FILTER,
+  nearLabel,
   onListHrefs,
   placeEntrySubtitle,
   rankOf,
@@ -102,6 +104,8 @@ describe("itemDisplayFromNode (the old page's per-row resolution)", () => {
       },
       location: { latitude: 30.27, longitude: -97.74 },
       addedAt: null,
+      notes: null,
+      alsoOn: [],
     });
   });
 
@@ -717,5 +721,61 @@ describe("the list's Filter sheet (J-27)", () => {
     assert.equal(row.facets?.maker, "Dupont");
     assert.equal(row.facets?.country, "Belgium");
     assert.ok(row.facets?.style);
+  });
+});
+
+describe("fix-polish-b", () => {
+  test("F-138: the list's own updatedAt rides out for the meta line's Updated", () => {
+    const core = {
+      id: "tl-1",
+      name: "Bars",
+      description: null,
+      createdById: "me",
+      privacy: "FRIENDS",
+      listType: "place",
+      aiInsights: null,
+      contentUpdatedAt: "2026-10-01T00:00:00Z",
+    };
+    assert.equal(
+      tierListDataFrom({ ...core, updatedAt: "2026-11-20T00:00:00Z" }, [], "me")
+        .updatedAt,
+      "2026-11-20T00:00:00Z",
+    );
+    assert.equal(tierListDataFrom(core, [], "me").updatedAt, null);
+  });
+
+  test("F-156: a row carries its note and the owner's other lists, for compare", () => {
+    const wine = itemNode(
+      { type: "WINE" },
+      {
+        notes: "Bring this to the party",
+        alsoOn: {
+          edges: [
+            { node: { listId: "tl-2", listName: "Reds", band: 4 } },
+            { node: { listId: "tl-3", listName: "Gifts", band: 3 } },
+          ],
+        },
+      },
+    );
+    const row = itemDisplayFromNode(wine);
+    assert.equal(row.notes, "Bring this to the party");
+    assert.deepEqual(row.alsoOn, [
+      { listId: "tl-2", listName: "Reds", band: 4 },
+      { listId: "tl-3", listName: "Gifts", band: 3 },
+    ]);
+    const bare = itemDisplayFromNode(itemNode({ type: "WINE" }));
+    assert.equal(bare.notes, null);
+    assert.deepEqual(bare.alsoOn, []);
+  });
+
+  test("F-158: Near me reads the device's units, kilometres by default", () => {
+    const miles = (metres: number) => formatDistanceIn(metres, "mi");
+    assert.equal(nearLabel(2000), "Within 2 km");
+    assert.equal(nearLabel(2000, miles), "Within 1.2\u202fmi");
+    assert.equal(nearLabel(10000, miles), "Within 6.2\u202fmi");
+    const filter = { ...NO_FILTER, near: 2000 as const };
+    assert.deepEqual(filterChips(filter, miles), [
+      { key: "near", value: "2000", label: "Within 1.2\u202fmi" },
+    ]);
   });
 });

@@ -82,6 +82,7 @@ import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { formatDistanceIn, useUnits } from "@/components/user/units";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { unwrapResult } from "@/lib/api/result";
@@ -233,8 +234,8 @@ const ON_THIS_LIST_KEYS: KeyGroup = {
   title: "On this list",
   rows: [
     { keys: "J K", does: "Next, previous row" },
-    { keys: "Enter", does: "Open in the pane, then its page" },
-    { keys: "Space", does: "Place pane" },
+    { keys: "Enter", does: "Open the page" },
+    { keys: "Space", does: "Open in the pane" },
     { keys: "[ ]", does: "Band before, after" },
     { keys: "S", does: "Order" },
     { keys: "X", does: "Filter" },
@@ -248,6 +249,7 @@ const ON_THIS_LIST_KEYS: KeyGroup = {
 const IN_EDIT_ORDER_KEYS: KeyGroup = {
   title: "In Edit order",
   rows: [
+    { keys: "J K", does: "Pick next, previous" },
     { keys: "Alt ↑ ↓", does: "Move up, down" },
     { keys: "Alt ⇧ ↑ ↓", does: "Top, end of the band" },
     { keys: "5 – 1", does: "Move to that band" },
@@ -398,10 +400,16 @@ export function sessionHistory(
 export function withPanePlace(
   item: TierListItemDisplay | undefined,
   placeId: string,
-): { place?: PlaceResult } {
+): { place?: PlaceResult; addedAt?: string } {
+  // F-142: when the place joined this list, for the pane's "Added".
+  const added =
+    item?.addedAt === null || item?.addedAt === undefined
+      ? {}
+      : { addedAt: item.addedAt };
   const at = item?.location;
-  if (item === undefined || at === null || at === undefined) return {};
+  if (item === undefined || at === null || at === undefined) return added;
   return {
+    ...added,
     place: {
       id: placeId,
       name: item.name,
@@ -453,6 +461,15 @@ export function TierListViewPage({
   /** What Add places handed on, ranked one at a time (PairwiseDialog). */
   const [pairs, setPairs] = useState<readonly AddEntryCandidate[]>([]);
   const [query, setQuery] = useState("");
+  /** F-158: this device's units (Settings), for every distance shown here. */
+  const [units] = useUnits();
+  const inUnits = useMemo(
+    () =>
+      units === "km"
+        ? undefined
+        : (metres: number) => formatDistanceIn(metres, units),
+    [units],
+  );
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
   const [order, setOrder] = useState<BoardOrder>("rank");
   const [sortOpen, setSortOpen] = useState(false);
@@ -905,7 +922,7 @@ export function TierListViewPage({
     />
   );
 
-  const chips = filterChips(filter);
+  const chips = filterChips(filter, inUnits);
 
   const locationAsk = (
     <PermissionRequest
@@ -945,6 +962,10 @@ export function TierListViewPage({
       if (!isPlaceList) navigate.push(row.item.href);
     },
     onOpenPage: (row) => navigate.push(row.item.href),
+    // F-144 (FR-2): Enter opens the row's page, as the board draws; Space
+    // opens the pane. The page lists these keys in its own group.
+    enter: "page",
+    keys: null,
   });
   const [picks, setPicks] = useState<readonly string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -1316,7 +1337,6 @@ export function TierListViewPage({
         />
       );
     }
-    const paneOpen = compareShown || placeShown;
     const editReason = narrowed ? "Clear filters to edit the order" : null;
     const deskHead = (
       <>
@@ -1371,6 +1391,7 @@ export function TierListViewPage({
               data-slot="edit-keys"
               className="t-cap m-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
             >
+              <KeyHint keys={["J", "K"]} does="Pick next, previous" />
               <KeyHint keys={["Alt", "↑", "↓"]} does="Move" />
               <KeyHint keys={["5", "–", "1"]} does="Band" />
               <KeyHint keys={["Delete"]} does="Remove" />
@@ -1439,9 +1460,11 @@ export function TierListViewPage({
                   >
                     Edit order
                   </Button>
-                  {/* Q-44: with a pane open, the page keeps one solid. */}
+                  {/* Q-44: the page keeps one solid. The place pane has its
+                      own, so Add steps down beside it; Compare has none, so
+                      Add stays the solid there (F-105). */}
                   <Button
-                    variant={paneOpen ? "outline" : "default"}
+                    variant={placeShown ? "outline" : "default"}
                     className={TOOL}
                     aria-keyshortcuts="A"
                     onClick={openAdd}
@@ -1546,7 +1569,8 @@ export function TierListViewPage({
               />
             </>
           }
-          search={{ scope: "lists", placeholder: "Search lists" }}
+          // F-148 (F-95): the header field is this list's own search.
+          search={{ placeholder: "Search this list", onQuery: setQuery }}
         />
         <div className="flex items-start gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -2120,7 +2144,7 @@ export function TierListViewPage({
                       key={radius}
                       selected={filter.near === radius}
                       count={nearCounts[radius]}
-                      aria-label={`${nearLabel(radius)}, ${nearCounts[radius]} ${noun(nearCounts[radius])}${filter.near === radius ? ", on" : ""}`}
+                      aria-label={`${nearLabel(radius, inUnits)}, ${nearCounts[radius]} ${noun(nearCounts[radius])}${filter.near === radius ? ", on" : ""}`}
                       onClick={() =>
                         setFilter((current) => ({
                           ...current,
@@ -2128,7 +2152,7 @@ export function TierListViewPage({
                         }))
                       }
                     >
-                      {nearLabel(radius)}
+                      {nearLabel(radius, inUnits)}
                     </FilterChip>
                   ))}
                 </div>

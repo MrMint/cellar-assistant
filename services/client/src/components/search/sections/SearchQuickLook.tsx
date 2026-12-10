@@ -195,6 +195,11 @@ export function SearchQuickLook({
             onClose={selection.closePane}
             title={paneRow?.title ?? ""}
             photo={paneRow === undefined ? null : <PanePhoto row={paneRow} />}
+            // F-146: the board's bar head, "Item page ›" and ×, the photo
+            // below with no discs.
+            pageLink={
+              paneRow?.look?.kind === "place" ? "Place page" : "Item page"
+            }
             onPrevious={at > 0 ? selection.previous : undefined}
             onNext={
               at >= 0 && at < rows.length - 1 ? selection.next : undefined

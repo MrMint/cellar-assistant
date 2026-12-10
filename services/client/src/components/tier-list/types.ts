@@ -34,6 +34,19 @@ export interface TierListItemDisplay {
   facets?: EntryFacets;
   /** A place's point, for Near me and the distance in its row. */
   location?: { latitude: number; longitude: number } | null;
+  /** F-156: when the entry joined the list (`TierListItem.createdAt`). */
+  addedAt?: string | null;
+  /** F-156: the owner's note on the entry (compare's "Your note"). */
+  notes?: string | null;
+  /** F-156: the owner's other lists holding it (compare's "Also on"). */
+  alsoOn?: readonly TierListAlsoOnList[] | null;
+}
+
+/** One of the owner's other lists an entry is also on. */
+export interface TierListAlsoOnList {
+  listId: string;
+  listName: string;
+  band: number;
 }
 
 /**

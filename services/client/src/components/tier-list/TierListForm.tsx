@@ -28,7 +28,7 @@ import {
   useWatch,
 } from "react-hook-form";
 import { useQuery } from "urql";
-import { FilterChip } from "@/components/app/FilterChip";
+import { FilterChip, FilterChipRadioGroup } from "@/components/app/FilterChip";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import { FieldError, FormField } from "@/components/app/parts/Field";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
@@ -269,7 +269,9 @@ export function TierListForm({
             name="list_type"
             control={control}
             render={({ field: { onChange, value } }) => (
-              <fieldset
+              // F-154 (F-106): one radio group, as SegmentedControl is; the
+              // arrows move focus, Space or Enter picks.
+              <FilterChipRadioGroup
                 aria-labelledby={`${fieldId}-kind`}
                 data-vaul-no-drag=""
                 // A phone scrolls the chips; the 560 dialog wraps them.
@@ -278,6 +280,7 @@ export function TierListForm({
                 {LIST_KINDS.map((kind) => (
                   <FilterChip
                     key={kind.value}
+                    role="radio"
                     selected={value === kind.value}
                     disabled={isSubmitting}
                     onClick={() => {
@@ -295,7 +298,7 @@ export function TierListForm({
                     {kind.label}
                   </FilterChip>
                 ))}
-              </fieldset>
+              </FilterChipRadioGroup>
             )}
           />
         </div>
