@@ -24,6 +24,9 @@ export type ArrangeSheetProps = {
   onJump: () => void;
   /** A search orders by match: the sorts step aside, the Show strip stays. */
   searching: boolean;
+  /** Controlled open (the desktop shelf's S key); uncontrolled when absent. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 /**
@@ -45,8 +48,15 @@ export function ArrangeSheet({
   statusCounts,
   onJump,
   searching,
+  open: given,
+  onOpenChange,
 }: ArrangeSheetProps) {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = given ?? own;
+  const setOpen = (next: boolean) => {
+    setOwn(next);
+    onOpenChange?.(next);
+  };
   const desktop = useMediaQuery(breakpointUp("md"));
   const current = arrangementOf(arrangement);
   const choose = (next: Arrangement) => {
@@ -102,21 +112,54 @@ export function ArrangeSheet({
       Jump to a letter
     </Button>
   );
+  const showStatus = (next: CellarStatus) => {
+    setOpen(false);
+    afterHistorySettles(() => onStatusChange(next));
+  };
   const choices = (
     <>
-      <SegmentedControl
-        aria-label="Show"
-        value={status}
-        onValueChange={(next) => {
-          setOpen(false);
-          afterHistorySettles(() => onStatusChange(next));
-        }}
-        options={CELLAR_STATUSES.map((entry) => ({
-          value: entry.value,
-          label: entry.label,
-          count: statusCounts[entry.value],
-        }))}
-      />
+      {desktop ? (
+        // Cellars-desktop `shelf-arrange`: Show is three radio rows, counted.
+        <div role="menu" aria-label="Show" className="flex flex-col">
+          <p className="t-cap px-2 pt-1 text-ink-2">Show</p>
+          {CELLAR_STATUSES.map((entry) => {
+            const on = entry.value === status;
+            return (
+              <button
+                key={entry.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={on}
+                aria-label={`${entry.label}, ${statusCounts[entry.value]}`}
+                onClick={() => showStatus(entry.value)}
+                className={cn(
+                  "t-body flex min-h-12 w-full items-center justify-between gap-3 rounded-md px-2 text-left outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
+                  on ? "text-ink" : "text-ink-2",
+                )}
+              >
+                {entry.label}
+                <span className="flex items-center gap-3">
+                  <span className="t-cap tabular text-ink-2">
+                    {statusCounts[entry.value]}
+                  </span>
+                  <RadioMark on={on} />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <SegmentedControl
+          aria-label="Show"
+          value={status}
+          onValueChange={showStatus}
+          options={CELLAR_STATUSES.map((entry) => ({
+            value: entry.value,
+            label: entry.label,
+            count: statusCounts[entry.value],
+          }))}
+        />
+      )}
       <div role="menu" aria-label="Group" className="flex flex-col">
         <p className="t-cap px-2 pt-1 text-ink-2">Group</p>
         {ARRANGEMENTS.filter((entry) => entry.group === "order").map(row)}
@@ -177,8 +220,8 @@ export function ArrangeSheet({
         className="flex flex-col gap-3 pb-2"
         data-slot="cellar-arrange-sheet"
       >
-        <div className="flex justify-end">{jumpButton}</div>
         {choices}
+        <div className="border-edge border-t pt-2">{jumpButton}</div>
       </div>
     </AnchoredSheet>
   );

@@ -119,7 +119,13 @@ describe("the route shells", () => {
     assert.match(out, /data-slot="cellar-shell-head"/);
     assert.match(out, /data-slot="cellar-shell-toolbar"/);
     assert.match(out, /data-slot="cellar-shell-strip"/);
-    assert.equal(out.match(/aspect-\[173\/300\]/g)?.length, 4);
+    // Four on a phone; the desktop's rows of tiles (Cellars-desktop
+    // `shelf-loading`) add eight more from `md`.
+    assert.equal(out.match(/aspect-\[173\/300\]/g)?.length, 12);
+    assert.equal(
+      out.match(/hidden aspect-\[173\/300\][^"]*md:block/g)?.length,
+      8,
+    );
   });
 
   test("Map: the canvas surface and the search pill, no full-screen message", () => {
