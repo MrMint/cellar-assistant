@@ -1049,6 +1049,18 @@ describe("fix-final2-lists (F-266, F-269)", () => {
     assert.ok(railBands().includes("4:0 of 3"), `${railBands()}`);
   });
 
+  test("F-266: with the panel open and nothing matching, the rail stays too", async () => {
+    await render();
+    await click(button("Filter"));
+    await typeInHeader("zzz");
+    assert.ok(document.querySelector('[data-slot="list-filter-none"]'));
+    assert.ok(
+      document.querySelector('nav[aria-label="Jump to a band"]'),
+      "the rail stays",
+    );
+    assert.ok(toolbar(), "the toolbar stays over the empty state");
+  });
+
   test("F-266: the filter panel draws Near me before a location is known", async () => {
     await render(places);
     await click(button("Filter"));

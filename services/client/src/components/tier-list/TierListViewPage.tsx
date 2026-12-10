@@ -1757,6 +1757,18 @@ export function TierListViewPage({
         onDone={() => setArranging(false)}
         desktop={{
           head: deskHead,
+          // DSB-65 `filter-none`: with the panel open, its own no-match
+          // state stands where the rows were, the band index beside it.
+          ...(filterOpen && narrowed
+            ? {
+                noMatch: (
+                  <ListFilterNoMatch
+                    noun={noun(2)}
+                    onClearFilters={clearFilters}
+                  />
+                ),
+              }
+            : {}),
           rowProps: selection.rowProps,
           picks: deskPicks,
           onPickRow: pickRow,
@@ -1815,21 +1827,12 @@ export function TierListViewPage({
         />
         <div className="flex items-start gap-6">
           <div className="flex min-w-0 flex-1 flex-col gap-4">
-            {(isEmpty || (filterOpen && narrowed && shownCount === 0)) && (
+            {isEmpty && (
               <div className="ml-48 flex max-w-180 flex-col gap-4">
                 {deskHead}
               </div>
             )}
-            {filterOpen && narrowed && shownCount === 0 ? (
-              <div className="ml-48 max-w-180">
-                <ListFilterNoMatch
-                  noun={noun(2)}
-                  onClearFilters={clearFilters}
-                />
-              </div>
-            ) : (
-              deskBoard
-            )}
+            {deskBoard}
           </div>
           {side}
         </div>

@@ -211,6 +211,11 @@ export type RankedRow = { item: TierListItemDisplay; rank: number };
 export type TierListDesk = {
   /** The toolbar and its notes, at the top of the rows column (Lists-desktop: inside "Ranked"). */
   head?: ReactNode;
+  /**
+   * What stands where the rows were when nothing matches (F-266: the band
+   * index stays beside it). Left out, the board's own no-match state.
+   */
+  noMatch?: ReactNode;
   /** The shared selection's row props (MC-sel): its ring and J/K's scroll. */
   rowProps: (id: string) => ListRowProps;
   /** The rows ⌘-click has picked for Compare (O-10). */
@@ -1979,15 +1984,15 @@ export function TierListView({
         onClearFilters={onClearFilters}
       />
     ) : null;
-  // F-266 (FR-22): on the desk in rank order the band index stays beside the
-  // empty state (below); elsewhere the empty state is the whole board.
-  if (noMatch !== null && (!onDesk || order !== "rank")) return noMatch;
+  // F-266 (FR-22): on the desk the head, and in rank order the band index, stay beside the
+  // empty state (below); on a phone the empty state is the whole board.
+  if (noMatch !== null && !onDesk) return noMatch;
 
   // ---------------------------------------------------------------------------
   // Nearest, by city, the crowd's rating: rows out of band order, ranks kept
   // ---------------------------------------------------------------------------
 
-  if (order !== "rank" && !canEdit) {
+  if (order !== "rank" && !canEdit && noMatch === null) {
     const groups =
       order === "city"
         ? Array.from(
@@ -2075,9 +2080,10 @@ export function TierListView({
   if (noMatch !== null) {
     return (
       <div data-slot="tier-board" className="flex gap-6">
-        {bandIndex}
-        <section className="flex min-w-0 max-w-180 flex-1 flex-col">
-          {noMatch}
+        {order === "rank" ? bandIndex : null}
+        <section className="flex min-w-0 max-w-180 flex-1 flex-col gap-4">
+          {desktop?.head}
+          {desktop?.noMatch ?? noMatch}
         </section>
       </div>
     );
