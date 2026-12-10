@@ -14,6 +14,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 mock.module("next/navigation", () => ({
   useRouter: () => ({ replace: () => {}, push: () => {}, back: () => {} }),
   usePathname: () => "/me/settings",
+  // TabBar (via AppBar's MeAvatar) imports it by name (3406d4ca).
+  useSearchParams: () => new URLSearchParams(),
 }));
 mock.module("@/components/shell/DesktopHeader", () => ({
   DesktopHeaderContent: ({
