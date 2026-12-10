@@ -76,6 +76,7 @@
 import { randomUUID } from "node:crypto";
 import type {
   ActorCategory,
+  CloseAsMatchedInput,
   ConfirmItemFieldsInput,
   ConfirmOnboardingInput,
   ConfirmOnboardingResult,
@@ -577,6 +578,7 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   displayMaker: row.displayMaker,
   imageId: row.imageId,
   draftFields: jsonOrNull(row.draftFields),
+  reopenCount: row.reopenCount,
 });
 
 /* -------------------------------------------------------------------------- */
@@ -1286,13 +1288,31 @@ export class ItemOnboardingActor
    * Owner only, like every other method here. Idempotent. A session that has
    * already `CONFIRMED` an item of its own keeps that status: `confirm`
    * short-circuits on it, and its item references this row.
+   *
+   * H5-202: a close carrying `expectedReopenCount` below the session's
+   * `reopenCount` was decided before a `reopenDraft` landed (a retry, another
+   * tab), so it is late: closing would take the draft Undo put back off To
+   * finish. It returns the session unchanged instead.
    */
-  async closeAsMatched(ctx: Ctx): Promise<ItemOnboardingDto> {
+  async closeAsMatched(
+    ctx: Ctx,
+    input: CloseAsMatchedInput = {},
+  ): Promise<ItemOnboardingDto> {
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
+    const expected = input.expectedReopenCount;
+    if (
+      expected !== undefined &&
+      (!Number.isSafeInteger(expected) || expected < 0)
+    ) {
+      throw new ValidationError(
+        "expectedReopenCount must be a whole number, 0 or more",
+      );
+    }
     if (
       aggregate.row.status === "CONFIRMED" ||
-      aggregate.row.status === "MATCHED"
+      aggregate.row.status === "MATCHED" ||
+      (expected !== undefined && expected !== aggregate.row.reopenCount)
     ) {
       return onboardingRowToDto(aggregate.row);
     }
@@ -1341,7 +1361,12 @@ export class ItemOnboardingActor
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
-        .set({ status: "NEEDS_DETAILS", ...defaults, updatedAt: new Date() })
+        .set({
+          status: "NEEDS_DETAILS",
+          ...defaults,
+          reopenCount: sql`${itemOnboardings.reopenCount} + 1`,
+          updatedAt: new Date(),
+        })
         .where(eq(itemOnboardings.id, this.key));
     });
     await this.reload();
