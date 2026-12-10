@@ -28,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { MapOfflineEmpty } from "../core/MapOfflineEmpty";
 import { MapOptions } from "../core/MapOptions";
 import { MapSearchRow } from "../core/MapSearchRow";
 import {
@@ -421,12 +422,8 @@ export function MapPanel({
               }
             />
           ) : offline ? (
-            <EmptyState
-              illustration={<EmptyDisc glyph="place" />}
-              // FR-23 (F-249): what is wrong, and what comes back.
-              title="You’re offline"
-              description="Your places come back when you’re online again."
-            />
+            // FR-23 (F-249): what is wrong, and what comes back.
+            <MapOfflineEmpty />
           ) : (
             <EmptyState
               illustration={<EmptyDisc glyph="place" />}

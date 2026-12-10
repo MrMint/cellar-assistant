@@ -2,6 +2,7 @@ import { ICON_STROKE, Search } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { MapShellOffline } from "./MapOfflineEmpty";
 
 function SearchPill() {
   return (
@@ -71,13 +72,20 @@ export function MapShell({
       )}
     >
       {/* Desktop: the 400 panel beside the map (MapPanel's frame). */}
-      <div className="hidden h-full w-100 shrink-0 flex-col gap-4 border-edge border-r bg-background px-4 pt-3 md:flex">
+      <div
+        data-slot="map-shell-panel"
+        className="hidden h-full w-100 shrink-0 flex-col gap-4 border-edge border-r bg-background px-4 pt-3 md:flex"
+      >
         <div className="flex min-h-11 items-center">
           <span className="t-title flex-1 font-light text-ink">Map</span>
-          <Skeleton className="h-11 w-32 rounded-md" />
+          <ShellBlocks>
+            <Skeleton className="h-11 w-32 rounded-md" />
+          </ShellBlocks>
         </div>
         <SearchPill />
         <ListBlocks rows={6} chips={6} />
+        {/* F-273: offline, the column says so (the placeholders hide). */}
+        <MapShellOffline />
       </div>
       <div className="relative flex min-w-0 flex-1 flex-col">
         {status !== undefined && (
