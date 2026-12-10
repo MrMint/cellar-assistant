@@ -78,8 +78,8 @@ import {
   holdLocationFlight,
   listViewReady,
   OPENING_FIT_WAIT_MS,
-  OWN_PLACES_WAIT_MS,
   type OpeningFit,
+  OWN_PLACES_WAIT_MS,
   openingView,
 } from "./opening-view";
 import { PlacesTileLayers } from "./PlacesTileLayers";
@@ -768,10 +768,12 @@ export function MapLibreRenderer({
     const unlessDone = (next: OpeningFit) => (fit: OpeningFit) =>
       fit.kind === "done" ? fit : next;
     setOpeningFit(unlessDone({ kind: "flying" }));
+    showPoints(own.points);
+    // Listened for after the fit starts: a move it interrupts (the padding
+    // ease) ends synchronously inside it, and its view is not the fit's.
     map.once("moveend", () =>
       setOpeningFit(unlessDone({ kind: "landed", from: boundsRef.current })),
     );
-    showPoints(own.points);
   }, [mapReady, own, openedOnPlace, showPoints]);
   // F-281: never a skeleton for good: places that never come (offline, a
   // failed read) or a fit whose move never ends lets the list ask anyway.

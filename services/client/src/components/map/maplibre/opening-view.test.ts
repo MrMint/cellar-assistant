@@ -61,8 +61,14 @@ describe("listViewReady (F-281)", () => {
     assert.equal(listViewReady(fit, fitted), true);
   });
   test("landed before any view was reported, the first view is the fitted one", () => {
-    assert.equal(listViewReady({ kind: "landed", from: undefined }, undefined), false);
-    assert.equal(listViewReady({ kind: "landed", from: undefined }, fitted), true);
+    assert.equal(
+      listViewReady({ kind: "landed", from: undefined }, undefined),
+      false,
+    );
+    assert.equal(
+      listViewReady({ kind: "landed", from: undefined }, fitted),
+      true,
+    );
   });
   test("no fit (a place link, no places of yours) or the wait ran out: ready on a view", () => {
     assert.equal(listViewReady({ kind: "done" }, start), true);

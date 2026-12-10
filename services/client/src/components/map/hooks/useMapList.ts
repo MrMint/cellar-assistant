@@ -255,12 +255,16 @@ export function useMapList({
 
   const base = useMemo(
     () =>
-      query !== ""
-        ? answered
-          ? [...(semanticResults ?? [])]
-          : []
-        : placesInView(inView?.places ?? [], bounds, origin),
-    [query, answered, semanticResults, inView, bounds, origin],
+      // F-281: a search's hits wait for the opening view too, or they show
+      // under "Beyond this view" and then regroup once the map lands.
+      !viewReady
+        ? []
+        : query !== ""
+          ? answered
+            ? [...(semanticResults ?? [])]
+            : []
+          : placesInView(inView?.places ?? [], bounds, origin),
+    [viewReady, query, answered, semanticResults, inView, bounds, origin],
   );
   const baseIds = useMemo(() => base.map((place) => place.id), [base]);
   const ranks = usePlaceRanks({

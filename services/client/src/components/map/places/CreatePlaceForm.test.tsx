@@ -110,5 +110,4 @@ describe("the desktop add dialog's frame (F-184, Map-desktop add/add-busy)", () 
       /hidden md:flex/,
     );
   });
-
 });
