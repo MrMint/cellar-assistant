@@ -12,11 +12,26 @@ import { useMapSearchParams } from "./useMapSearchParams";
  * from a value to none. A null placeId alone is not that: a pick sets the
  * selection at once and its `?placeId=` a render later, so closing on "null
  * while open" closed every desktop pick as it opened (F-190).
+ *
+ * And the address bar must say so too (`inAddressBar`, the placeId
+ * `window.location` holds). The first pick's read goes null → id → null →
+ * id: nuqs writes the URL shallowly and Next's `useSearchParams` catches up
+ * a beat later, so one render reads Next's stale "none". Taken for Back, it
+ * closed the pane 7 ms after it opened, on the first open only (a later
+ * one flips to the previous id, not to none) (F-139). Back really empties
+ * the address bar; that stale read does not.
  */
 export const urlClosedPlace = (
   previous: string | null,
   next: string | null,
-): boolean => previous !== null && next === null;
+  inAddressBar: string | null,
+): boolean => previous !== null && next === null && inAddressBar === null;
+
+/** The `?placeId=` the address bar holds now, past any router's lag. */
+const addressBarPlaceId = (): string | null =>
+  typeof window === "undefined"
+    ? null
+    : new URLSearchParams(window.location.search).get("placeId");
 
 interface UseMapPlaceSelectionOptions {
   isDesktop: boolean;
@@ -96,7 +111,10 @@ export function useMapPlaceSelection({
   useEffect(() => {
     const previous = previousPlaceIdRef.current;
     previousPlaceIdRef.current = searchParams.placeId;
-    if (urlClosedPlace(previous, searchParams.placeId) && isDrawerOpen) {
+    if (
+      urlClosedPlace(previous, searchParams.placeId, addressBarPlaceId()) &&
+      isDrawerOpen
+    ) {
       mapActions.closeDrawer();
     }
   }, [searchParams.placeId, isDrawerOpen, mapActions]);
