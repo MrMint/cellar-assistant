@@ -320,19 +320,26 @@ export function TypeTable({
           ? `Escape again discards ${typedCount} ${typedCount === 1 ? "row" : "rows"}`
           : ""}
       </span>
+      {/* F-237: a phone has no Tab or Return keys to hint at, and the hints
+          crushed the footer at 390. */}
       {!armed && (
-        <>
+        <span
+          data-slot="type-keys"
+          className="flex items-center gap-2 max-sm:hidden"
+        >
           <Kbd keys="Tab" />
           next cell
           <Kbd keys="↵" className="ml-2" />
           next row
-        </>
+        </span>
       )}
       {plan.drafts > 0 && (
-        <span className="ml-3 tabular">{plan.drafts} go to To finish</span>
+        <span className="tabular whitespace-nowrap sm:ml-3">
+          {plan.drafts} go to To finish
+        </span>
       )}
       {kindless > 0 && (
-        <span className="ml-3 tabular">
+        <span className="tabular whitespace-nowrap sm:ml-3">
           {kindless} {kindless === 1 ? "needs" : "need"} a kind
         </span>
       )}

@@ -267,6 +267,11 @@ describe("TypeTable", () => {
       assert.ok(td, `no ${word} cell`);
       assert.ok(!cls(td).includes("max-sm:col-span-3"));
     }
+    // The footer's key hints step aside on a phone, so the count and the
+    // commit button fit at 390.
+    const keys = document.body.querySelector('[data-slot="type-keys"]');
+    assert.ok(keys, "the key hints are drawn from sm up");
+    assert.ok(cls(keys).includes("max-sm:hidden"));
   });
 
   test("F-25: a row's line describes its own name cell", async () => {
