@@ -531,6 +531,53 @@ describe("FR-8 (F-36): the pane's slim head", () => {
   });
 });
 
+describe("F-204 (V2-fid-17): one pane layout for draft and kind", () => {
+  /** The pane's content column fills under the head, so a short body
+   *  leaves the commit bar at the pane's foot (layout: class-level). */
+  const fills = () => {
+    const cls = pane()?.className ?? "";
+    for (const part of [
+      "[&>div:last-child]:flex-1",
+      "[&>div:last-child]:min-h-0",
+    ]) {
+      assert.ok(cls.includes(part), `the content column lacks ${part}`);
+    }
+    const body = pane()?.querySelector('[data-slot="to-finish-body"]');
+    const foot = pane()?.querySelector('[data-slot="to-finish-foot"]');
+    assert.ok(body && foot, "a scrolling body and a pinned foot");
+    assert.equal(body.nextElementSibling, foot, "the foot follows the body");
+  };
+
+  test("draft: the commit is pinned at the foot; Back label and More fields sit under the name; Delete draft stays", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    fills();
+    const foot = pane()?.querySelector('[data-slot="to-finish-foot"]');
+    assert.match(foot?.textContent ?? "", /Add a bottle/);
+    const name = pane()?.querySelector("input");
+    const links = pane()?.querySelector('[data-slot="to-finish-links"]');
+    assert.ok(name && links);
+    assert.equal(
+      links.previousElementSibling?.contains(name),
+      true,
+      "the links come right after the name",
+    );
+    assert.deepEqual(
+      [...links.querySelectorAll("a")].map((a) => a.textContent),
+      ["Back label", "More fields"],
+    );
+    assert.ok(button("Delete draft"), "A150 keeps Delete draft");
+  });
+
+  test("kind: the same pinned foot", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Harbour Pale"));
+    fills();
+  });
+});
+
 describe("to-finish-kind: Add waits on the kind", () => {
   test("Add an item is blocked with its reason, and sends nothing, clicked or on ⌘ Enter", async () => {
     await render(screen());
