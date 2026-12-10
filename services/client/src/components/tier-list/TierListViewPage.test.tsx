@@ -1134,3 +1134,43 @@ describe("fix-final2-lists (F-266, F-269)", () => {
     );
   });
 });
+
+describe("fix-final5 (F-284, F-285)", () => {
+  test("F-284: each Compare pick wears the board's check, and says so to a screen reader", async () => {
+    await render(places);
+    await click(rowLink("Bar Zero"), { metaKey: true });
+    await click(rowLink("Bar One"), { metaKey: true });
+    const rows = [...document.querySelectorAll("[data-compare]")];
+    assert.equal(rows.length, 2);
+    for (const row of rows) {
+      const check = row.querySelector('[data-slot="compare-check"]');
+      assert.ok(check, "the picked row draws a check mark");
+      assert.equal(check.getAttribute("aria-hidden"), "true");
+      const link = row.querySelector("a");
+      assert.match(link?.getAttribute("aria-label") ?? "", /picked to compare/);
+    }
+    assert.equal(
+      document.querySelectorAll('[data-slot="compare-check"]').length,
+      2,
+      "only the picked rows",
+    );
+  });
+
+  test("F-285: with a filter applied, a band's head reads matching of all", async () => {
+    await render();
+    await click(button("Filter"));
+    const panel = document.querySelector('[data-slot="list-filter-panel"]');
+    const chip = [
+      ...(panel?.querySelectorAll<HTMLButtonElement>(
+        'button[aria-pressed="false"]',
+      ) ?? []),
+    ].find((el) => (el.textContent ?? "").startsWith("Very good"));
+    assert.ok(chip, "the Band group offers Very good");
+    await click(chip);
+    const heads = [
+      ...document.querySelectorAll('[data-slot="band-bar"] > span:last-child'),
+    ].map((el) => el.textContent ?? "");
+    assert.ok(heads.length > 0, "band heads are drawn");
+    for (const head of heads) assert.match(head, /^\d+ of \d+$/);
+  });
+});

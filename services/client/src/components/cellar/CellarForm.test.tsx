@@ -164,6 +164,51 @@ describe("New cellar's type (F-76, H5C-cellara-3)", () => {
   });
 });
 
+describe("New cellar's Co-owners (F-286)", () => {
+  const markup = async (value: string[]) => {
+    const { CoOwnersField } = await import("./CellarForm");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    return renderToStaticMarkup(
+      <CoOwnersField
+        id="co"
+        friends={[{ id: "u2", displayName: "Bo", avatarUrl: "" }]}
+        value={value}
+        onOpen={() => {}}
+      />,
+    );
+  };
+  const classesOf = (html: string, pattern: RegExp) =>
+    (html.match(pattern)?.[1] ?? "").split(" ");
+
+  test("from md it is the board's row: glyph, the words Co-owners, who, chevron", async () => {
+    const html = await markup([]);
+    const row =
+      html.match(
+        /<button[^>]*data-slot="co-owner-row"[\s\S]*?<\/button>/,
+      )?.[0] ?? "";
+    assert.ok(row, "one row button");
+    assert.match(row, /aria-label="Co-owners: none"/);
+    // The row's own words and glyph, shown from md.
+    assert.match(row, /<svg[^>]*class="[^"]*\bmd:block\b/);
+    assert.match(
+      row,
+      /<span[^>]*class="[^"]*\bmd:inline\b[^"]*"[^>]*>Co-owners</,
+    );
+    assert.match(row, />None</);
+    const cls = classesOf(row, /^<button[^>]*class="([^"]*)"/);
+    for (const c of ["md:rounded-none", "md:border-x-0", "md:bg-transparent"])
+      assert.ok(cls.includes(c), c);
+    assert.ok(cls.includes("border-edge-2"), "keeps a 3:1 boundary");
+  });
+
+  test("the field label above it is the phone's only", async () => {
+    const html = await markup(["u2"]);
+    const label = classesOf(html, /<label[^>]*class="([^"]*)"[^>]*>Co-owners/);
+    assert.ok(label.includes("md:hidden"));
+    assert.match(html, /aria-label="Co-owners: Bo"/);
+  });
+});
+
 describe("Edit cellar's count (F-161)", () => {
   test("bottles or bags, never items", () => {
     assert.equal(cellarCountLine(28, ["WINE", "BEER"]), "28 bottles");

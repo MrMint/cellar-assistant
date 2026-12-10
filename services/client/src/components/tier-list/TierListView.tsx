@@ -64,6 +64,7 @@ import {
   Add,
   type AppIcon,
   Camera,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -506,6 +507,8 @@ const EntryRow = memo(function EntryRow({
     `#${rank} in ${bandWord}`,
     meta,
     item.publicRating === null ? "" : `rated ${formatScore(item.publicRating)}`,
+    // F-284: the check is a glyph; the pick is said in words too.
+    comparePicked ? "picked to compare" : "",
   ]
     .filter((part) => part !== "")
     .join(", ");
@@ -617,11 +620,24 @@ const EntryRow = memo(function EntryRow({
                 <ReorderGlyph className="size-5" />
               </button>
             ) : (
-              <ChevronRight
-                aria-hidden
-                strokeWidth={ICON_STROKE}
-                className="mr-2 size-5 shrink-0 text-glyph"
-              />
+              <>
+                {comparePicked && (
+                  // F-284 (Lists-desktop compare): the board ticks each pick
+                  // in a filled box before the chevron.
+                  <span
+                    aria-hidden="true"
+                    data-slot="compare-check"
+                    className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-primary text-primary-foreground"
+                  >
+                    <Check className="size-3.5 stroke-[2.5]" />
+                  </span>
+                )}
+                <ChevronRight
+                  aria-hidden
+                  strokeWidth={ICON_STROKE}
+                  className="mr-2 size-5 shrink-0 text-glyph"
+                />
+              </>
             )}
           </div>
         </motion.div>
@@ -636,7 +652,7 @@ const EntryRow = memo(function EntryRow({
 
 /**
  * LST-4: a band's head — the marker, the name light and large, the count
- * right after it ("11 · #1–11"; under a filter, the count alone).
+ * right after it ("11 · #1–11"; under a filter, "4 of 11").
  */
 function BandHead({
   band,
@@ -731,7 +747,8 @@ const BandSection = memo(function BandSection({
       <BandHead
         band={band}
         label={label}
-        count={filtering ? String(shown) : `${count}${range}`}
+        // F-285: under a filter, matching of all in the band ("4 of 11").
+        count={filtering ? `${shown} of ${count}` : `${count}${range}`}
       />
       {count === 0 ? (
         <BandList band={band} itemIds={itemIds}>

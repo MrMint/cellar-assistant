@@ -12,7 +12,14 @@ import {
 import { useMutation, useQuery } from "urql";
 import { CellarEditQuery } from "@/app/(authenticated)/cellars/[cellarId]/edit/query";
 import { IconButton } from "@/components/app/IconButton";
-import { ChevronLeft, Close, Place } from "@/components/app/icons";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Close,
+  ICON_STROKE,
+  Person,
+  Place,
+} from "@/components/app/icons";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
@@ -43,7 +50,7 @@ import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { canAddToCellar, editCoOwnerOptions, userFromProfile } from "./adapter";
-import { CoOwnerList, CoOwnerRow } from "./CoOwnerPicker";
+import { CoOwnerList, coOwnerSummary } from "./CoOwnerPicker";
 import { useAllFriends } from "./useAllFriends";
 
 /** SDL `PermissionType` — the old `Permission_Type_Enum`. */
@@ -344,24 +351,19 @@ export const CellarForm = ({
               </div>
             )}
           />
-          <Field>
-            <FieldLabel htmlFor={coOwnersId} className={CELLAR_FIELD_LABEL}>
-              Co-owners
-            </FieldLabel>
-            <Controller
-              name="co_owners"
-              control={control}
-              render={({ field }) => (
-                <CoOwnerRow
-                  id={coOwnersId}
-                  friends={friends}
-                  value={field.value}
-                  disabled={isSubmitting}
-                  onOpen={() => setStep("co")}
-                />
-              )}
-            />
-          </Field>
+          <Controller
+            name="co_owners"
+            control={control}
+            render={({ field }) => (
+              <CoOwnersField
+                id={coOwnersId}
+                friends={friends}
+                value={field.value}
+                disabled={isSubmitting}
+                onOpen={() => setStep("co")}
+              />
+            )}
+          />
           <Controller
             name="place"
             control={control}
@@ -428,6 +430,63 @@ export const CellarForm = ({
     </form>
   );
 };
+
+/**
+ * Co-owners (CEL-14): one button that opens the people step and reads who is
+ * chosen. On a phone it is a labelled field, as Cellars-Shelves `add` draws;
+ * from md it is the dialog's row (F-286, Cellars-desktop `index-new`): the
+ * person glyph, the words Co-owners, who, a chevron, between hairlines.
+ */
+export function CoOwnersField({
+  id,
+  friends,
+  value,
+  onOpen,
+  disabled,
+}: {
+  id: string;
+  friends: readonly { id: string; displayName: string; avatarUrl: string }[];
+  value: readonly string[];
+  onOpen: () => void;
+  disabled?: boolean;
+}) {
+  const summary = coOwnerSummary(friends, value);
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} className={cn("md:hidden", CELLAR_FIELD_LABEL)}>
+        Co-owners
+      </FieldLabel>
+      <button
+        id={id}
+        type="button"
+        data-slot="co-owner-row"
+        aria-label={`Co-owners: ${summary === "None" ? "none" : summary}`}
+        aria-disabled={disabled || undefined}
+        onClick={() => {
+          if (!disabled) onOpen();
+        }}
+        className="flex h-11 w-full items-center gap-2 rounded-md border border-edge-2 bg-card pr-2.5 pl-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised aria-disabled:opacity-40 md:h-12 md:gap-2.5 md:rounded-none md:border-x-0 md:bg-transparent md:px-0.5 md:hover:bg-raised"
+      >
+        <Person
+          aria-hidden
+          strokeWidth={ICON_STROKE}
+          className="hidden size-4 shrink-0 text-ink-2 md:block"
+        />
+        <span className="t-body hidden min-w-0 flex-1 md:inline">
+          Co-owners
+        </span>
+        <span className="t-body min-w-0 flex-1 truncate md:t-cap md:max-w-1/2 md:flex-none md:text-ink-2">
+          {summary}
+        </span>
+        <ChevronRight
+          aria-hidden
+          strokeWidth={ICON_STROKE}
+          className="size-5 shrink-0 text-ink-3 md:size-4"
+        />
+      </button>
+    </Field>
+  );
+}
 
 /** How long the place search waits after the last key (as Log a drink's). */
 const PLACE_SEARCH_AFTER_MS = 400;
