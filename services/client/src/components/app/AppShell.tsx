@@ -12,7 +12,11 @@ import {
   useState,
 } from "react";
 import { AddDialog } from "@/components/capture/AddDialog";
-import { coldAdd } from "@/components/capture/add/cold-add";
+import {
+  coldAdd,
+  coldAddLeave,
+  takeAddReturn,
+} from "@/components/capture/add/cold-add";
 import {
   DesktopHeader,
   DesktopHeaderProvider,
@@ -352,6 +356,19 @@ function DesktopAdd() {
   const [state, setState] = useState<AddState>({ open: false, path: null });
   // A cold /add's dialog, waiting for the page behind it.
   const waiting = useRef<{ cellar?: string } | null>(null);
+  const wide = useRef(desktop);
+  wide.current = desktop;
+  // Where this document was before the URL it shows now (`null` until a
+  // client navigation): a cold /add steps back only onto such a page
+  // (F-207).
+  const location = pathname + (query === "" ? "" : `?${query}`);
+  const shown = useRef<{ now: string; previous: string | null }>({
+    now: location,
+    previous: null,
+  });
+  if (shown.current.now !== location) {
+    shown.current = { now: location, previous: shown.current.now };
+  }
 
   const here = useRef(pathname);
   here.current = pathname;
@@ -376,14 +393,22 @@ function DesktopAdd() {
       return;
     }
     waiting.current = cold.cellar === undefined ? {} : { cellar: cold.cellar };
-    if (canGoBack()) nav.current.back();
+    const leave = coldAddLeave({
+      canGoBack: canGoBack(),
+      previous: shown.current.previous,
+    });
+    if (leave === "back") nav.current.back();
     else nav.current.replace("/");
   }, [desktop, pathname, query]);
 
   // The dialog adopts the page it opened over, and closes when you leave it.
+  // Back to Add from imports' screen asks for the dialog the same way, on
+  // the page Add was open over (F-206).
   useEffect(() => {
+    if (pathname.startsWith("/add/")) return;
+    const back = takeAddReturn();
     if (isAddIndexRoute(pathname)) return;
-    const cold = waiting.current;
+    const cold = waiting.current ?? (wide.current ? back : null);
     if (cold !== null) {
       waiting.current = null;
       setState({ open: true, cellar: cold.cellar, path: pathname });

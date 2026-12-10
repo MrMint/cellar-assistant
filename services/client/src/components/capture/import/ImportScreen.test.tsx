@@ -34,6 +34,14 @@ mock.module("@/components/app/useNavigate", () => ({
     },
   }),
 }));
+/** Whether in-app history has a page behind (F-206 sets it). */
+let canBack = false;
+const realHistory = await import("@/components/app/nav-history");
+mock.module("@/components/app/nav-history", () => ({
+  ...realHistory,
+  canGoBack: () => canBack,
+}));
+const { takeAddReturn } = await import("../add/cold-add");
 type Toast = { title: string; opts: Record<string, unknown> };
 const toasts: Toast[] = [];
 const realNotify = await import("@/components/app/notify");
@@ -193,6 +201,8 @@ describe("ImportScreen", () => {
   beforeEach(() => {
     replaced.length = 0;
     backs = 0;
+    canBack = false;
+    takeAddReturn();
     queries.length = 0;
     mutations.length = 0;
     toasts.length = 0;
@@ -669,5 +679,74 @@ describe("ImportScreen", () => {
     });
     await settle();
     assert.equal(backs + replaced.length, 1);
+  });
+
+  describe("F-206 (V2-b-11): leaving steps back once, to the page Add was over", () => {
+    const steps: number[] = [];
+    const realGo = window.history.go;
+    beforeEach(() => {
+      steps.length = 0;
+      canBack = true;
+      window.history.go = ((delta?: number) => {
+        steps.push(delta ?? 0);
+      }) as History["go"];
+    });
+    afterEach(() => {
+      window.history.go = realGo;
+    });
+    /** The popstate a traversal lands with; the dialog's layer hears it. */
+    const land = () =>
+      act(async () => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+
+    test("Back to Add: one traversal over the dialog's entry and the page, then Add again", async () => {
+      render("type", "basement");
+      await settle();
+      const back = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-label="Back to Add"]',
+      );
+      assert.ok(back);
+      await act(async () => {
+        back.click();
+      });
+      await settle();
+      await land();
+      await land();
+      await settle();
+      assert.deepEqual(steps, [-2]);
+      assert.equal(backs + replaced.length, 0, "left again on landing");
+      assert.deepEqual(takeAddReturn(), { cellar: "basement" });
+    });
+
+    test("Esc Esc with rows typed: the same one step, and Add stays closed", async () => {
+      answer = () => ({ status: "NEW", ids: [] });
+      render("type", "basement");
+      await typeInto(nameCell(1), "Alpha");
+      if (document.body.querySelector('[role="listbox"]') !== null) {
+        await press(nameCell(1), "Escape");
+      }
+      await press(nameCell(1), "Escape");
+      await press(nameCell(1), "Escape");
+      await land();
+      await land();
+      await settle();
+      assert.deepEqual(steps, [-2]);
+      assert.equal(backs + replaced.length, 0);
+      assert.equal(takeAddReturn(), null);
+    });
+
+    test("the browser's back (the dialog's entry already popped) steps once more, once", async () => {
+      render("type", "basement");
+      await settle();
+      // The browser popped the dialog's entry: the page's own is current.
+      window.history.replaceState(null, "");
+      await land();
+      await land();
+      await settle();
+      assert.deepEqual(steps, []);
+      assert.equal(backs, 1);
+      assert.equal(takeAddReturn(), null);
+    });
   });
 });
