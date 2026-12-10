@@ -45,7 +45,7 @@ export function ArchetypeCard({ profile }: { profile: ArchetypeCardProfile }) {
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="t-cap text-ink-2">Your archetype</span>
           {/* AppBar's "Taste profile" is the page's one h1 (CR-13). */}
-          <h2 className="t-title text-ink-1">{profile.title}</h2>
+          <h2 className="t-title font-light text-ink-1">{profile.title}</h2>
           <span className="t-cap tabular text-ink-2">
             {ratingsLine(profile.ratingCount)}
           </span>

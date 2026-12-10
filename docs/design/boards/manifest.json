@@ -3914,25 +3914,25 @@
       "route": "/beers/{item:Pliny the Elder}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Your log"],
+      "setup": ["scroll Flavor"],
       "owner": "tasteui"
     },
     {
       "board": "Cellars-Flavour",
       "step": "beer-partial",
-      "route": "/beers/{item:Pliny the Elder}",
+      "route": "/beers/{item:Bell's Two Hearted IPA}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Your log"],
+      "setup": ["scroll Flavor"],
       "owner": "tasteui"
     },
     {
       "board": "Cellars-Flavour",
       "step": "beer-none",
-      "route": "/beers/{item:Pliny the Elder}",
+      "route": "/beers/{item:Founders Breakfast Stout}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Your log"],
+      "setup": ["scroll Seen at"],
       "owner": "tasteui"
     },
     {
@@ -3949,7 +3949,7 @@
       "route": "/beers/{item:Boon Oude Geuze Mariage Parfait}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Your log"],
+      "setup": ["scroll Flavor"],
       "owner": "tasteui"
     },
     {
@@ -3958,25 +3958,25 @@
       "route": "/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Your log"],
+      "setup": ["scroll Flavor"],
       "owner": "tasteui"
     },
     {
       "board": "Cellars-Flavour",
       "step": "wine-partial",
-      "route": "/wines/{item:Ridge Lytton Springs}",
+      "route": "/wines/{item:Barefoot White Zinfandel}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Your log"],
+      "setup": ["scroll Flavor"],
       "owner": "tasteui"
     },
     {
       "board": "Cellars-Flavour",
       "step": "wine-none",
-      "route": "/wines/{item:Ridge Lytton Springs}",
+      "route": "/wines/{item:Hallowell Cellars Hillside}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll ~Your log"],
+      "setup": ["scroll Seen at"],
       "owner": "tasteui"
     },
     {

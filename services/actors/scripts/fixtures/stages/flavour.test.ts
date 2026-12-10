@@ -8,13 +8,17 @@ import {
   type ItemType,
 } from "@cellar-assistant/contracts";
 import { describe, expect, it } from "vitest";
+import { flavourLeanOf } from "../../../src/lib/taste-flavour.ts";
 import {
+  BOARD_LEANS,
   BOARD_LEVELS,
   BOARD_NONE,
   type CastItem,
   hashedLevels,
+  LEAN_TOLERANCE,
   MAIN_SAKES_READ,
   MAIN_WINES_UNREAD,
+  type MainRating,
   planFlavourProfiles,
   stage,
   storedAxes,
@@ -36,7 +40,7 @@ const cast = (): CastItem[] => [
   item("BEER", "Founders Breakfast Stout", false),
   ...Array.from({ length: 62 }, (_, i) => item("WINE", `Wine ${i}`)),
   item("WINE", "Ridge Lytton Springs"),
-  item("WINE", "Wild Thing! Zinfandel"),
+  item("WINE", "Barefoot White Zinfandel"),
   item("WINE", "Hallowell Cellars Hillside"),
   item("WINE", "Unrated wine", false),
   ...Array.from({ length: 13 }, (_, i) => item("SAKE", `Sake ${i}`)),
@@ -123,5 +127,60 @@ describe("stage flavour", () => {
       body: { level: 2, p: 0.9 },
       fizz: { level: null, p: 0.3 },
     });
+  });
+
+  it("tunes test's own items until the TasteActor's lean reads as board Taste draws it", () => {
+    const items = [
+      ...cast(),
+      ...Array.from({ length: 29 }, (_, i) =>
+        item("SPIRIT", `More spirit ${i}`),
+      ),
+      ...Array.from({ length: 18 }, (_, i) => item("COFFEE", `Coffee ${i}`)),
+      ...Array.from({ length: 14 }, (_, i) => item("TEA", `Tea ${i}`)),
+    ];
+    const SCORES = [5, 4.5, 4, 3.5, 3, 2, 1.5, 4, 5, 2.5, 4.5, 1];
+    const ratings: MainRating[] = items
+      .filter((i) => i.ratedByMain)
+      .map((i, n) => ({
+        type: i.type,
+        id: i.id,
+        score: SCORES[n % SCORES.length] ?? 3,
+      }));
+    const plan = planFlavourProfiles(items, ratings);
+    // the boards' items keep the boards' levels
+    for (const [name, board] of Object.entries(BOARD_LEVELS)) {
+      expect(written(plan, `${board.type}-${name}`)?.levels).toEqual(
+        board.levels,
+      );
+    }
+    const lean = flavourLeanOf(
+      ratings.map((r) => ({
+        type: r.type,
+        itemId: r.id,
+        score: r.score,
+        style: null,
+      })),
+      new Map(plan.write.map((w) => [`${w.type}:${w.id}`, w.levels])),
+    );
+    const word = (l: number) => Math.round((l + 1) * 2);
+    let checked = 0;
+    for (const entry of lean?.byType ?? []) {
+      const targets = BOARD_LEANS[entry.type];
+      if (targets === undefined || entry.axes.length === 0) continue;
+      FLAVOUR_AXES[entry.type].forEach((axis, k) => {
+        const got = entry.axes.find((a) => a.axis === axis.id);
+        const want = targets[k] ?? 0;
+        expect(got, `${entry.type} ${axis.id}`).toBeDefined();
+        expect(Math.abs((got?.lean ?? 9) - want)).toBeLessThanOrEqual(
+          LEAN_TOLERANCE + 0.001,
+        );
+        expect(word(got?.lean ?? 9), `${entry.type} ${axis.id}`).toBe(
+          word(want),
+        );
+        checked += 1;
+      });
+    }
+    // beer, wine, spirit, coffee and tea all past the floor here
+    expect(checked).toBe(7 + 6 + 6 + 6 + 7);
   });
 });

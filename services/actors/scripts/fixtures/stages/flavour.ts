@@ -15,7 +15,7 @@
  *   except the ones below;
  * - the boards' named items get the boards' levels: Pliny the Elder (`beer-full`), Bell's Two
  *   Hearted IPA (`beer-partial`: Body and Fizz unknown), Boon Oude Geuze Mariage Parfait
- *   (`beer-long`), Ridge Lytton Springs (`wine-full`), Wild Thing! Zinfandel (`wine-partial`:
+ *   (`beer-long`), Ridge Lytton Springs (`wine-full`), Barefoot White Zinfandel (`wine-partial`:
  *   Acidity and Oak unknown);
  * - no profile: Founders Breakfast Stout (`beer-none`, a beer test@test.com has not rated, so
  *   their 79 beers all keep a read), Hallowell Cellars Hillside (`wine-none`) and three more of
@@ -106,7 +106,7 @@ export const BOARD_LEVELS: Readonly<
     type: "WINE",
     levels: { sweetness: 1, acidity: 2, body: 3, tannin: 2, fruit: 4, oak: 2 },
   },
-  "Wild Thing! Zinfandel": {
+  "Barefoot White Zinfandel": {
     type: "WINE",
     levels: {
       sweetness: 1,
@@ -129,6 +129,104 @@ export const BOARD_NONE: Readonly<Record<string, ItemType>> = {
 export const MAIN_WINES_UNREAD = 4;
 /** test@test.com's sakes with a read: 13 rated, 5 read (below the floor of 8). */
 export const MAIN_SAKES_READ = 5;
+
+/**
+ * test@test.com's leans as board Taste draws them (its `FLAVOUR.test`), per axis in lexicon
+ * order. The hashed levels of test's own rated items are nudged until the TasteActor's lean
+ * lands on these, so `flavour` and `flavour-wine` read the board's words and bars.
+ */
+export const BOARD_LEANS: Readonly<
+  Partial<Record<ItemType, readonly number[]>>
+> = {
+  BEER: [0.2, -0.2, 0.05, -0.3, 0.35, -0.3, 0.1],
+  WINE: [-0.35, 0.15, 0.3, 0.1, 0.25, 0],
+  SPIRIT: [-0.15, 0.3, 0.1, 0.2, 0.15, -0.05],
+  COFFEE: [-0.2, 0.25, 0, 0.1, -0.25, 0.3],
+  TEA: [-0.05, -0.3, 0.05, 0.2, 0.25, -0.2, -0.35],
+};
+
+/** test@test.com's newest score for one item (the TasteActor's `ratingsOf`). */
+export type MainRating = {
+  readonly type: ItemType;
+  readonly id: string;
+  /** 0.5–5. */
+  readonly score: number;
+};
+
+/** How close a tuned lean lands: well inside a bar's pixel and on the board's word. */
+export const LEAN_TOLERANCE = 0.025;
+
+const wordAt = (lean: number): number => Math.round((lean + 1) * 2);
+
+/**
+ * Nudge levels, one step at a time, until each axis's lean (the TasteActor's arithmetic:
+ * rated 4+ pulls, 2- pushes, weighted by distance from the mean score) is within
+ * {@link LEAN_TOLERANCE} of {@link BOARD_LEANS} and reads the same word. The boards' own items
+ * keep their levels.
+ */
+export const tuneToLeans = (
+  levelsOf: ReadonlyMap<string, Record<string, FlavourLevel | null>>,
+  fixed: ReadonlySet<string>,
+  ratings: readonly MainRating[],
+): void => {
+  if (ratings.length === 0) return;
+  const mean = ratings.reduce((sum, r) => sum + r.score, 0) / ratings.length;
+  for (const [type, targets] of Object.entries(BOARD_LEANS) as [
+    ItemType,
+    readonly number[],
+  ][]) {
+    FLAVOUR_AXES[type].forEach((axis, k) => {
+      const target = targets[k];
+      if (target === undefined) return;
+      const members = ratings.flatMap((r) => {
+        if (r.type !== type) return [];
+        const key = `${type}:${r.id}`;
+        const levels = levelsOf.get(key);
+        const sign = r.score >= 4 ? 1 : r.score <= 2 ? -1 : 0;
+        const w = Math.abs(r.score - mean);
+        if (levels === undefined || sign === 0 || w === 0) return [];
+        if (levels[axis.id] === null || levels[axis.id] === undefined)
+          return [];
+        return [{ key, levels, sign, w }];
+      });
+      const total = members.reduce((sum, m) => sum + m.w, 0);
+      if (total === 0) return;
+      const leanNow = () =>
+        members.reduce(
+          (sum, m) => sum + (m.sign * m.w * ((m.levels[axis.id] ?? 2) - 2)) / 2,
+          0,
+        ) / total;
+      const cost = (lean: number) =>
+        Math.abs(target - lean) + (wordAt(lean) === wordAt(target) ? 0 : 1);
+      const movable = members
+        .filter((m) => !fixed.has(m.key))
+        .sort((a, b) => b.w - a.w || (a.key < b.key ? -1 : 1));
+      for (let guard = 0; guard < 2000; guard += 1) {
+        const lean = leanNow();
+        const now = cost(lean);
+        if (now <= LEAN_TOLERANCE) break;
+        let best: {
+          m: (typeof movable)[number];
+          to: FlavourLevel;
+          c: number;
+        } | null = null;
+        for (const m of movable) {
+          const level = m.levels[axis.id] ?? 2;
+          for (const step of [1, -1]) {
+            const to = level + step;
+            if (to < 0 || to > 4) continue;
+            const c = cost(lean + (m.sign * m.w * step) / 2 / total);
+            if (c < now - 1e-9 && (best === null || c < best.c - 1e-9)) {
+              best = { m, to: to as FlavourLevel, c };
+            }
+          }
+        }
+        if (best === null) break;
+        best.m.levels[axis.id] = best.to;
+      }
+    });
+  }
+};
 
 /** FNV-1a, 32-bit: a stable number from a string, the same on every run. */
 export const hash = (text: string): number => {
@@ -159,6 +257,7 @@ const byName = (a: CastItem, b: CastItem): number =>
 
 export const planFlavourProfiles = (
   items: readonly CastItem[],
+  ratings: readonly MainRating[] = [],
 ): FlavourPlan => {
   const none = new Set<string>();
   const key = (item: { type: ItemType; id: string }) =>
@@ -187,6 +286,8 @@ export const planFlavourProfiles = (
     });
 
   const write: FlavourPlan["write"][number][] = [];
+  const levelsOf = new Map<string, Record<string, FlavourLevel | null>>();
+  const fixed = new Set<string>();
   const left: FlavourPlan["none"][number][] = [];
   for (const item of [...items].sort((a, b) =>
     a.type === b.type ? byName(a, b) : a.type < b.type ? -1 : 1,
@@ -196,12 +297,15 @@ export const planFlavourProfiles = (
       continue;
     }
     const board = BOARD_LEVELS[item.name];
-    const levels =
-      board !== undefined && board.type === item.type
-        ? board.levels
-        : hashedLevels(item.type, item.name);
+    const onBoard = board !== undefined && board.type === item.type;
+    const levels = {
+      ...(onBoard ? board.levels : hashedLevels(item.type, item.name)),
+    };
+    if (onBoard) fixed.add(key(item));
+    levelsOf.set(key(item), levels);
     write.push({ type: item.type, id: item.id, levels });
   }
+  tuneToLeans(levelsOf, fixed, ratings);
   return { write, none: left };
 };
 
@@ -248,12 +352,39 @@ async function castItems(mainId: string): Promise<CastItem[]> {
   return out;
 }
 
+/** test@test.com's newest score per item, reviews and scored drink logs, as `ratingsOf` reads them. */
+async function mainRatings(mainId: string): Promise<MainRating[]> {
+  const out: MainRating[] = [];
+  for (const type of ITEM_TYPES) {
+    const { column } = TABLE[type];
+    const { rows } = await db().execute<{ id: string; score: number }>(sql`
+      select distinct on (item_id) item_id::text as id, score::float8 as score
+      from (
+        select r.${sql.raw(column)} as item_id, r.score, r.updated_at as at
+          from item_reviews r
+         where r.user_id = ${mainId}::uuid and r.${sql.raw(column)} is not null
+        union all
+        select c.${sql.raw(column)}, c.score, c.created_at
+          from check_ins c
+         where c.user_id = ${mainId}::uuid and c.score is not null
+           and c.${sql.raw(column)} is not null
+      ) raw
+      order by item_id, at desc nulls last`);
+    for (const row of rows)
+      out.push({ type, id: row.id, score: Number(row.score) });
+  }
+  return out;
+}
+
 async function main(): Promise<void> {
   const mainId = await userIdFor(
     "test@test.com",
     "run `bun run dev:seed` first",
   );
-  const plan = planFlavourProfiles(await castItems(mainId));
+  const plan = planFlavourProfiles(
+    await castItems(mainId),
+    await mainRatings(mainId),
+  );
   for (const item of plan.none) {
     const { column } = TABLE[item.type];
     await db().execute(
