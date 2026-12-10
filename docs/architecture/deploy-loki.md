@@ -502,9 +502,11 @@ GOOGLE_AI_API_KEY=<an AI Studio key, paid tier>
 
 The variable is the one the `google-ai` provider already used, and it is read **whatever
 `AI_PROVIDER` says**, so `AI_PROVIDER=vertex-ai` stays. Set, it turns on photo routing, flavour
-profiles, the duplicate check, decision-backed suggestions, label fields, menu match, place review
-and flavour tags. Empty, the decision-only features throw `AI_UNCONFIGURED`. Production always
-sets it.
+profiles, the duplicate check, decision-backed suggestions, label fields and flavour tags. It does
+**not** turn on menu match or place review: their gates failed (decisions plan L47), so both stay
+on Vertex and cannot fail for want of AI Studio credit. Empty, photo routing and flavour profiles
+throw `AI_UNCONFIGURED`, the duplicate check keeps name matching, and the other moved seams run on
+Vertex. Production always sets it.
 
 - **Paid tier only.** The free tier does not give the paid tiers' promise that prompts and
   responses are not used to improve Google's products, and these prompts carry the owner's

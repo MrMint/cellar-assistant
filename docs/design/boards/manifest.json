@@ -1229,7 +1229,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "cellars",
-      "setup": ["scroll ~Your log"]
+      "setup": ["scroll Edit details"]
     },
     {
       "board": "Cellars-Pour",
@@ -1307,7 +1307,7 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "phone",
       "fixture": "full",
-      "setup": ["scroll Your log", "tap ~All 4 check-ins"],
+      "setup": ["scroll Your log", "tap ~All 4 check-ins", "scroll Seen at"],
       "owner": "E1"
     },
     {
@@ -1426,7 +1426,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "E1",
-      "setup": ["scroll Your log", "tap Friends’ check-ins"]
+      "setup": ["scroll Your log", "tap Friends’ check-ins", "scroll Seen at"]
     },
     {
       "board": "Shell-Home",
@@ -3863,7 +3863,7 @@
       "viewport": "desktop",
       "fixture": "ridge-open",
       "owner": "cellars-desktop",
-      "setup": ["tap ~Pour from", "wait 600"]
+      "setup": ["tap Pour…", "wait 600"]
     },
     {
       "board": "Cellars-desktop",

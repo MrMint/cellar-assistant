@@ -43,6 +43,49 @@
         }
       }
     },
+    "other-vintage": {
+      "note": "Same name, other vintage (FR-1, F-8): a sure read of the Norton Reserva Malbec at 2019, a vintage the catalogue lacks (its only Norton is 2006). Expect \"Is this it?\" with the Norton and \"Add the 2019\", never a silent +1.",
+      "label": {
+        "imageDescription": "A red wine bottle, its front label square to the camera.",
+        "labelIsLegible": true,
+        "surfaceKind": "label",
+        "labelItemType": "WINE",
+        "name": "Norton Reserva Malbec",
+        "brandName": "Bodega Norton",
+        "country": "ARGENTINA",
+        "confidence": 0.95,
+        "fieldConfidence": {
+          "name": "sure",
+          "brandName": "sure"
+        },
+        "wine": {
+          "vintage": "2019-01-01",
+          "style": "RED",
+          "variety": "MALBEC"
+        }
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "WINE",
+            "p": 0.95
+          }
+        },
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "value": "Norton Reserva Malbec",
+            "p": 0.95
+          }
+        }
+      }
+    },
     "add-new": {
       "note": "Capture-Camera add-new: one sure read of a beer the catalog does not hold.",
       "label": {
