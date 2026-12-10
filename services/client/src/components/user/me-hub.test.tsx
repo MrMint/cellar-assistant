@@ -74,6 +74,49 @@ describe("MeHub (Shell-Home Me)", () => {
     assert.ok(html.lastIndexOf("Sign out") > html.indexOf("Edit profile"));
   });
 
+  test("DSA-21: Friends, Your taste and Account are three columns from lg, one column below", () => {
+    const columns = html.match(
+      /<div data-slot="me-columns" class="([^"]*)">([\s\S]*)$/,
+    );
+    assert.ok(columns, "no me-columns");
+    const [, cls = "", inner = ""] = columns;
+    assert.match(cls, /(?:^| )flex-col(?: |$)/);
+    assert.match(cls, /(?:^| )lg:grid(?: |$)/);
+    assert.match(cls, /(?:^| )lg:grid-cols-3(?: |$)/);
+    assert.deepEqual(headsOf(inner), ["Friends", "Your taste", "Account"]);
+    // The page uses the content width on a computer, the 720 column on a phone.
+    assert.match(html, /data-slot="page" class="[^"]*lg:max-w-none/);
+  });
+
+  test("DSA-26: Sign out sits under Account, outlined, its own width from lg", () => {
+    const account = html.indexOf('data-section="account"');
+    const signOut = html.lastIndexOf(">Sign out");
+    assert.ok(account > 0 && signOut > account);
+    assert.match(
+      html,
+      /<button\b[^>]*class="[^"]*border-edge-2[^"]*lg:w-auto[^"]*"[^>]*>Sign out/,
+    );
+  });
+
+  test("the header row: from lg the four counts sit right of the name, 560 wide", () => {
+    const counted = render(
+      <MeHub
+        user={user}
+        data={{
+          ...noData,
+          counts: { bottles: 225, logs: 300, places: 49, tierLists: 5 },
+        }}
+      />,
+    );
+    assert.match(
+      counted,
+      /data-slot="me-top" class="[^"]*lg:flex-row[^"]*">[\s\S]*?<header id="me-head"[\s\S]*?<section [^>]*data-slot="me-counts" class="[^"]*lg:w-\[560px\]/,
+    );
+    // DSA-24: the board's nouns.
+    for (const noun of ["items", "check-ins", "places", "lists"])
+      assert.ok(textOf(counted).includes(noun), noun);
+  });
+
   test("HOM-38: Sign out is an outlined button at the foot, no confirm", () => {
     assert.match(
       html,
@@ -220,6 +263,9 @@ describe("MeHub (Shell-Home Me)", () => {
     const shell = render(<MeHubShell />);
     assert.deepEqual(headsOf(shell), ["Friends", "Your taste", "Account"]);
     assert.ok(linksOf(shell).includes("Stamps -> /me/stamps"));
+    // The same layout as the page, so nothing jumps when it lands.
+    assert.match(shell, /data-slot="me-top" class="[^"]*lg:flex-row/);
+    assert.match(shell, /data-slot="me-columns" class="[^"]*lg:grid-cols-3/);
   });
 });
 
