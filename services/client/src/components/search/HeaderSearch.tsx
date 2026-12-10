@@ -17,6 +17,7 @@ import { useNavigate } from "@/components/app/useNavigate";
 import { textSearchHref } from "@/components/search/search-navigation";
 import type { SearchSection } from "@/components/search/universal-search";
 import { Button } from "@/components/ui/button";
+import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { cn } from "@/lib/utils";
 import { useSearchRecents } from "./SearchRecents";
 import { Plate } from "./sections/ResultRow";
@@ -108,6 +109,13 @@ export function HeaderSearch({
   // A screen that comes or goes brings its own scope back.
   useEffect(() => setScope(screenScope), [screenScope]);
   const { recents, reload, remember, clear } = useSearchRecents();
+  // F-275 (N07/D25: hide, don't refuse): Photo only where the deployment can
+  // search by image or read a label, and not until it has said which.
+  const capabilities = useAiCapabilities();
+  const photoOffered =
+    capabilities !== null &&
+    (isOffered(capabilities, "imageSearch") ||
+      isOffered(capabilities, "labelRead"));
   const [active, setActive] = useState(-1);
   const wrap = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -141,7 +149,8 @@ export function HeaderSearch({
           (item): Option => ({ kind: "chip", scope: item.scope }),
         )
       : shown.map((_, index): Option => ({ kind: "recent", index }))),
-    ...FOOT,
+    ...(photoOffered ? [PHOTO] : []),
+    SCAN,
     ...(shown.length > 0 ? [CLEAR] : []),
   ];
   const at = (option: Option): number =>
@@ -419,17 +428,19 @@ export function HeaderSearch({
               (typing || shown.length > 0) && "mt-2 border-edge border-t pt-3",
             )}
           >
-            <Button variant="outline" asChild className={ACTIVE_RING}>
-              <Link
-                href={PHOTO_HREF}
-                underline="none"
-                {...activeProps({ kind: "photo" })}
-                onClick={() => setOpen(false)}
-              >
-                <Photo aria-hidden strokeWidth={ICON_STROKE} />
-                Photo
-              </Link>
-            </Button>
+            {photoOffered && (
+              <Button variant="outline" asChild className={ACTIVE_RING}>
+                <Link
+                  href={PHOTO_HREF}
+                  underline="none"
+                  {...activeProps(PHOTO)}
+                  onClick={() => setOpen(false)}
+                >
+                  <Photo aria-hidden strokeWidth={ICON_STROKE} />
+                  Photo
+                </Link>
+              </Button>
+            )}
             <Button variant="outline" asChild className={ACTIVE_RING}>
               <Link
                 href={SCAN_HREF}
@@ -464,7 +475,8 @@ type Option =
 
 const PHOTO_HREF = "/search?with=photo";
 const SCAN_HREF = "/search?with=scan";
-const FOOT: readonly Option[] = [{ kind: "photo" }, { kind: "scan" }];
+const PHOTO: Option = { kind: "photo" };
+const SCAN: Option = { kind: "scan" };
 const CLEAR: Option = { kind: "clear" };
 
 /** The option ↑ ↓ picked: the focus ring, as the field keeps the focus. */

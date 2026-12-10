@@ -37,6 +37,18 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+// The header search asks the deployment what it can do (F-275): here it can
+// search by image and read a label, so the foot offers Photo and Scan. No
+// urql Provider is mounted, so the hook is answered directly.
+const realCapabilities = await import("@/lib/ai/capabilities");
+mock.module("@/lib/ai/capabilities", () => ({
+  ...realCapabilities,
+  useAiCapabilities: () =>
+    ({ imageSearch: true, labelRead: true }) as Partial<
+      import("@/lib/ai/capabilities").AiCapabilities
+    > as import("@/lib/ai/capabilities").AiCapabilities,
+}));
+
 /** matchMedia that answers `matches` for min-width queries at or below `width`. */
 let viewportWidth = 390;
 window.matchMedia = ((query: string) => {
