@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useLayoutEffect } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { IconButton } from "@/components/app/IconButton";
 import {
   ChevronLeft,
@@ -13,12 +13,14 @@ import {
 import { Link } from "@/components/app/Link";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
 import { Timestamp } from "@/components/common/Timestamp";
+import { Button } from "@/components/ui/button";
 import { distance, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { placePageHref } from "../hooks/map-url";
 import { PlacePane } from "../places/PlacePane";
 import type { PlaceResult } from "../types";
 import { positionIn, useMapDesk } from "./map-desk";
+import { PaneMoreHost } from "./pane-more";
 
 /** Where the pane sits in its list: "3 of 14". */
 export type PanePosition = { index: number; total: number };
@@ -94,6 +96,7 @@ export function MapPlacePane({
   const reducedMotion = useReducedMotion() ?? false;
   const desk = useMapDesk();
   const placeId = placeIdProp ?? place?.id ?? "";
+  const [moreHost, setMoreHost] = useState<HTMLElement | null>(null);
   useOverlayLayer(open, onClose, { escape: true });
 
   // F-194: focus goes back to what opened the pane, whether the pane is
@@ -179,12 +182,19 @@ export function MapPlacePane({
               </span>
             )}
           </p>
-          <IconButton asChild aria-label="Open the page" aria-keyshortcuts="O">
-            <Link href={placePageHref(placeId, fromListId)}>
+          {/* F-246: Open the page says so, not a glyph alone. */}
+          <Button asChild variant="outline" size="sm" aria-keyshortcuts="O">
+            <Link
+              href={placePageHref(placeId, fromListId)}
+              data-slot="place-pane-open"
+            >
               <Expand aria-hidden strokeWidth={ICON_STROKE} />
+              Open page
             </Link>
-          </IconButton>
-          {more}
+          </Button>
+          {/* F-246: the "…" menu. A caller's own, else the slot the place's
+              body fills with its menu (`PaneMoreSlot`). */}
+          {more ?? <span data-slot="place-pane-more" ref={setMoreHost} />}
           <IconButton
             aria-label="Close"
             aria-keyshortcuts="Escape"
@@ -194,7 +204,9 @@ export function MapPlacePane({
           </IconButton>
         </header>
         <div className="flex flex-col gap-3 px-5 pb-5">
-          {children ?? <PlacePane key={placeId} placeId={placeId} />}
+          <PaneMoreHost.Provider value={more === undefined ? moreHost : null}>
+            {children ?? <PlacePane key={placeId} placeId={placeId} />}
+          </PaneMoreHost.Provider>
         </div>
       </motion.section>
     </div>

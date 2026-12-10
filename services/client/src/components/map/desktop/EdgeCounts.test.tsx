@@ -67,4 +67,25 @@ describe("EdgeCounts (town chips, F-182)", () => {
       "",
     );
   });
+
+  test("with the place pane open the row starts past it, not under it (F-247)", () => {
+    const row = (paneOpen: boolean) =>
+      /data-slot="map-towns"[^>]*class="([^"]*)"|class="([^"]*)"[^>]*data-slot="map-towns"/.exec(
+        renderToStaticMarkup(
+          <EdgeCounts
+            towns={[chip("Madison", 14, true), chip("Milwaukee", 28)]}
+            onShowPoints={() => {}}
+            paneOpen={paneOpen}
+          />,
+        ),
+      );
+    const classes = (paneOpen: boolean) => {
+      const m = row(paneOpen);
+      return m?.[1] ?? m?.[2] ?? "";
+    };
+    // The pane is 440 (w-110); the row keeps its 12 inset past it.
+    assert.match(classes(true), /\bleft-113\b/);
+    assert.doesNotMatch(classes(true), /\bleft-3\b/);
+    assert.match(classes(false), /\bleft-3\b/);
+  });
 });

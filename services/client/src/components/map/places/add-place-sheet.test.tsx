@@ -6,6 +6,8 @@
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -138,5 +140,37 @@ describe("moving the pin re-drafts the address", () => {
       ),
       { postcode: "", locality: "Monona" },
     );
+  });
+});
+
+describe("desktop Add a place: focus, close, a pinned foot (F-248)", () => {
+  const source = readFileSync(
+    join(import.meta.dir, "AddPlaceSheet.tsx"),
+    "utf8",
+  );
+  const dialog = source.slice(source.indexOf("function AddPlaceDialog"));
+
+  test("opens on the body's first control (the Name field), never Close", () => {
+    // Radix portals the dialog, so its markup is not server-rendered: the
+    // dialog hands its opening focus to F-233's rule over a body slot.
+    assert.match(dialog, /onOpenAutoFocus=/);
+    assert.match(dialog, /openingFocus\(/);
+    assert.match(dialog, /data-slot="dialog-body"/);
+  });
+
+  test("its header's close is Close, not a second Cancel", () => {
+    assert.match(dialog, /aria-label="Close"/);
+    assert.doesNotMatch(dialog, /aria-label="Cancel"/);
+  });
+
+  test("the form's Cancel and commit stay pinned while its body scrolls", () => {
+    const foot =
+      /data-slot="create-place-foot"[^>]*class="([^"]*)"|class="([^"]*)"[^>]*data-slot="create-place-foot"/.exec(
+        sheet(false),
+      );
+    const classes = foot?.[1] ?? foot?.[2] ?? "";
+    assert.match(classes, /\bmd:sticky\b/);
+    assert.match(classes, /\bmd:bottom-0\b/);
+    assert.match(classes, /\bmd:bg-surface-1\b/);
   });
 });

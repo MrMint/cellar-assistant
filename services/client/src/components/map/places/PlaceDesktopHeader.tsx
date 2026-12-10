@@ -25,6 +25,50 @@ const PLACE_SEARCH = {
 } as const satisfies HeaderSearchConfig;
 
 /**
+ * The place's "…" menu, on the desktop page's header and in the map's pane
+ * (F-246). The chosen item runs once the menu has handed focus back to "…",
+ * so a dialog it opens returns focus there (as AppBar's menu does).
+ */
+export function PlaceOverflowMenu({
+  items,
+  label,
+}: {
+  items: readonly AppBarOverflowItem[];
+  label: string;
+}) {
+  const pending = useRef<(() => void) | null>(null);
+  const runPending = () => {
+    const run = pending.current;
+    pending.current = null;
+    run?.();
+  };
+  if (items.length === 0) return null;
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <ItemMoreButton aria-label={label} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={() => queueMicrotask(runPending)}
+      >
+        {items.map((item) => (
+          <DropdownMenuItem
+            key={item.label}
+            variant={item.destructive ? "destructive" : "default"}
+            onSelect={() => {
+              pending.current = item.onSelect;
+            }}
+          >
+            {item.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
  * Map-desktop `page`, `page-more` (DSB-31, L5): the place page's part of the
  * desktop header. Back says where it goes ("Map", or the list it came from),
  * never a breadcrumb trail; once the name has scrolled away the header names
@@ -44,14 +88,6 @@ export function PlaceDesktopHeader({
   overflowLabel: string;
 }) {
   const scrolled = useScrolledPast(PLACE_HEAD_ID);
-  // The chosen item runs once the menu has handed focus back to "…", so a
-  // dialog it opens returns focus there (as AppBar's menu does).
-  const pending = useRef<(() => void) | null>(null);
-  const runPending = () => {
-    const run = pending.current;
-    pending.current = null;
-    run?.();
-  };
   return (
     <DesktopHeaderContent
       // Map-desktop `page`: the header searches places from a place.
@@ -82,31 +118,7 @@ export function PlaceDesktopHeader({
           {name}
         </span>
       }
-      actions={
-        overflow.length > 0 && (
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <ItemMoreButton aria-label={overflowLabel} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              onCloseAutoFocus={() => queueMicrotask(runPending)}
-            >
-              {overflow.map((item) => (
-                <DropdownMenuItem
-                  key={item.label}
-                  variant={item.destructive ? "destructive" : "default"}
-                  onSelect={() => {
-                    pending.current = item.onSelect;
-                  }}
-                >
-                  {item.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )
-      }
+      actions={<PlaceOverflowMenu items={overflow} label={overflowLabel} />}
     />
   );
 }

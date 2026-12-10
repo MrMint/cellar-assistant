@@ -35,6 +35,7 @@ import {
 import { useQuery } from "urql";
 import { AppBar, type AppBarOverflowItem } from "@/components/app/AppBar";
 import { EmptyState } from "@/components/app/EmptyState";
+import { Directions, ICON_STROKE } from "@/components/app/icons";
 import { ShareSheet } from "@/components/app/overlays/ShareSheet";
 import { Page } from "@/components/app/Page";
 import type { Band } from "@/components/app/parts/Rank";
@@ -52,13 +53,18 @@ import {
 } from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
 import { AddToTierListModal } from "../../tier-list/AddToTierListModal";
+import { PaneMore } from "../desktop/pane-more";
 import { usePlaceDetails } from "../hooks/usePlaceDetails";
 import { usePlaceToggles } from "../hooks/usePlaceToggles";
 import { PlaceCardQuery } from "../queries";
 import { GoogleAttribution } from "./GoogleAttribution";
 import { reportedFirst, useOwnListEntries } from "./own-list-entries";
 import { PlaceAppBar, placeOverflowLabel } from "./PlaceAppBar";
-import { PLACE_HEAD_ID, PlaceDesktopHeader } from "./PlaceDesktopHeader";
+import {
+  PLACE_HEAD_ID,
+  PlaceDesktopHeader,
+  PlaceOverflowMenu,
+} from "./PlaceDesktopHeader";
 import {
   PlaceDetailsShell,
   type PlaceHero as PlaceHeroData,
@@ -77,6 +83,7 @@ import {
   PlaceSuggestions,
 } from "./PlaceReviewPanel";
 import {
+  directionsTarget,
   PlaceActionsRow,
   PlaceInfoCard,
   type PlaceListEntry,
@@ -521,8 +528,65 @@ export function PlaceDetails({
     </>
   );
 
+  if (pane) {
+    // F-246 (Map-desktop `place`): the board's order under the slim head:
+    // the name, Your rank, Directions full width, the action tiles, the
+    // description, the address, then the lists, the menu and the rest. The
+    // "…" menu goes up into the pane's head.
+    const directionsShown = closedForGood ? null : directionsTarget(placeData);
+    return (
+      <Page>
+        <PaneMore>
+          <PlaceOverflowMenu
+            items={overflow}
+            label={placeOverflowLabel(placeData.name)}
+          />
+        </PaneMore>
+        <div data-slot="place-head" className="flex flex-col">
+          {heroBlock}
+        </div>
+        {reviewCard}
+        {rankBlock}
+        {directionsShown !== null && (
+          <Button
+            asChild
+            // The page's one primary: solid when Directions is it.
+            variant={primary === "directions" ? "default" : "outline"}
+            data-slot="place-pane-directions"
+            className="w-full"
+          >
+            <a
+              href={directionsShown.url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Directions aria-hidden strokeWidth={ICON_STROKE} />
+              {directionsShown.label === "Directions"
+                ? "Directions"
+                : "To the pin"}
+            </a>
+          </Button>
+        )}
+        {actionsRow}
+        {intro}
+        <PlaceWhereCard
+          place={placeData}
+          distance={distance}
+          directions="none"
+        />
+        {suggestions}
+        <PlaceListsCard entries={tierListEntries} />
+        {menuSection}
+        {info}
+        {addedByYou}
+        {footer}
+        {overlays}
+      </Page>
+    );
+  }
+
   if (!desktop) {
-    // A phone, and the pane at any width: one column.
+    // A phone: one column.
     return (
       <Page>
         {/* FI3-9: pinned, so Back and ⋯ never scroll away with the hero. */}
