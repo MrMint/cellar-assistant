@@ -62,7 +62,13 @@ export function SearchPageLayout({
 }: SearchPageLayoutProps) {
   return (
     <SearchNavigationProvider>
-      <div className={cn("flex flex-col gap-4", landing && "pt-4 sm:pt-8")}>
+      <div
+        className={cn(
+          // From md the bar is only a token or a sheet: no gap for it.
+          "flex flex-col gap-4 md:gap-0",
+          landing && "pt-4 sm:pt-8",
+        )}
+      >
         {header ?? null}
         {landing ? landing.hero : null}
         {/* The same element in both views — only its classes change — so
@@ -70,6 +76,9 @@ export function SearchPageLayout({
         <div
           className={cn(
             "sticky top-0 z-20 -mx-4 border-rule border-b bg-background px-4 py-2",
+            // From md the header holds the field (J-41): the bar's box
+            // steps aside and only a token or a sheet still draws.
+            "md:contents",
             landing && "w-full max-w-150 self-center",
           )}
         >

@@ -32,17 +32,19 @@ mock.module("@/lib/feedback", () => ({
 }));
 mock.module("@/components/app/overlays/DesktopPane", () => ({
   DesktopPane: (props: {
+    open: boolean;
     title: string;
     onClose: () => void;
     children: unknown;
-  }) => (
-    <aside data-pane={props.title}>
-      <button type="button" onClick={props.onClose}>
-        Close
-      </button>
-      {props.children as never}
-    </aside>
-  ),
+  }) =>
+    !props.open ? null : (
+      <aside data-pane={props.title}>
+        <button type="button" onClick={props.onClose}>
+          Close
+        </button>
+        {props.children as never}
+      </aside>
+    ),
 }));
 mock.module("@/components/item/ItemPane", () => ({
   ItemPane: (props: { itemId: string; cellarId?: string }) => (
@@ -150,62 +152,94 @@ after(async () => {
   await GlobalRegistrator.unregister();
 });
 
-describe("SearchQuickLook · keys (F-42)", () => {
-  test("J and K move the selection, holding at the ends", async () => {
+const paneOn = () => {
+  const item = container.querySelector("[data-item-pane]");
+  if (item !== null) return `item:${item.getAttribute("data-item-pane")}`;
+  const place = container.querySelector("[data-place-pane]");
+  if (place !== null) return `place:${place.getAttribute("data-place-pane")}`;
+  return container.querySelector("[data-pane]") === null ? null : "empty";
+};
+
+describe("SearchQuickLook · arrival (Home-desktop search, DSA-30)", () => {
+  test("the first result is selected and shown in the pane", async () => {
+    await mount();
+    assert.deepEqual(selected(), ["c1:b1"]);
+    assert.equal(paneOn(), "item:w1");
+    assert.equal(
+      container.querySelector("[data-item-pane]")?.getAttribute("data-cellar"),
+      "c1",
+    );
+    assert.deepEqual(pushed, []);
+  });
+});
+
+describe("SearchQuickLook · keys (MC-sel)", () => {
+  test("J and K move the selection and the pane follows, holding at the ends", async () => {
     await mount();
     assert.equal(await press("j"), true);
-    assert.deepEqual(selected(), ["c1:b1"]);
-    await press("j");
     assert.deepEqual(selected(), ["p1"]);
-    await press("ArrowDown");
-    await press("ArrowDown");
-    assert.deepEqual(selected(), ["g1"]);
+    assert.equal(paneOn(), "place:p1");
     await press("k");
-    assert.deepEqual(selected(), ["p1"]);
+    await press("k");
+    assert.deepEqual(selected(), ["c1:b1"]);
+    assert.equal(paneOn(), "item:w1");
   });
 
-  test("Enter opens the drink in the pane, J moves the pane on", async () => {
+  test("the hand-rolled arrows are gone: ↓ is not a result key", async () => {
+    await mount();
+    assert.equal(await press("ArrowDown"), false);
+    assert.deepEqual(selected(), ["c1:b1"]);
+  });
+
+  test("moving onto a row with no pane closes the pane, and opens nothing", async () => {
     await mount();
     await press("j");
-    await press("Enter");
-    const item = container.querySelector("[data-item-pane]");
-    assert.equal(item?.getAttribute("data-item-pane"), "w1");
-    assert.equal(item?.getAttribute("data-cellar"), "c1");
     await press("j");
-    assert.equal(
-      container
-        .querySelector("[data-place-pane]")
-        ?.getAttribute("data-place-pane"),
-      "p1",
-    );
-    // A recipe has no pane body: moving onto it closes the pane.
-    await press("j");
-    assert.equal(container.querySelector("[data-pane]"), null);
+    assert.deepEqual(selected(), ["g1"]);
+    assert.equal(paneOn(), null);
     assert.deepEqual(pushed, []);
   });
 
-  test("Enter on a row with no pane opens its page; O opens any page", async () => {
+  test("Enter with the pane open goes to the page; O always does", async () => {
     await mount();
-    await press("k");
     await press("Enter");
-    assert.deepEqual(pushed, ["/recipes/groups/g1"]);
-    await press("k");
+    assert.deepEqual(pushed, ["/cellars/c1/wines/b1"]);
+    await press("j");
     await press("o");
-    assert.deepEqual(pushed, ["/recipes/groups/g1", "/places/p1"]);
+    assert.deepEqual(pushed, ["/cellars/c1/wines/b1", "/places/p1"]);
   });
 
-  test("Enter with nothing selected is left to the app", async () => {
+  test("Enter on a row with no pane goes to its page", async () => {
     await mount();
+    await press("j");
+    await press("j");
+    await press("Enter");
+    assert.deepEqual(pushed, ["/recipes/groups/g1"]);
+  });
+
+  test("Esc closes the pane, a second Esc clears the selection, then Enter re-opens nothing", async () => {
+    await mount();
+    await press("Escape");
+    assert.equal(paneOn(), null);
+    assert.deepEqual(selected(), ["c1:b1"]);
+    await press("Escape");
+    assert.deepEqual(selected(), []);
     assert.equal(await press("Enter"), false);
+  });
+
+  test("Enter on a selection with the pane closed opens the pane", async () => {
+    await mount();
+    await press("Escape");
+    await press("Enter");
+    assert.equal(paneOn(), "item:w1");
+    assert.deepEqual(pushed, []);
   });
 
   test("the pane's Close closes it", async () => {
     await mount();
-    await press("j");
-    await press("Enter");
     const close = container.querySelector("[data-pane] button");
     await act(async () => (close as HTMLElement).click());
-    assert.equal(container.querySelector("[data-pane]"), null);
+    assert.equal(paneOn(), null);
   });
 });
 
@@ -225,25 +259,36 @@ describe("SearchQuickLook · clicks (F-42)", () => {
     return event.defaultPrevented;
   };
 
-  test("a plain click on a drink's row opens the pane instead of the page", async () => {
+  test("a plain click on a drink's row shows it in the pane instead of the page", async () => {
     await mount();
     assert.equal(await click('a[href="/places/p1"]'), true);
-    assert.ok(container.querySelector('[data-place-pane="p1"]'));
+    assert.equal(paneOn(), "place:p1");
     assert.deepEqual(selected(), ["p1"]);
+  });
+
+  test("a double-click goes to the row's page", async () => {
+    await mount();
+    const link = container.querySelector('a[href="/places/p1"]');
+    await act(async () => {
+      link?.dispatchEvent(
+        new MouseEvent("dblclick", { bubbles: true, cancelable: true }),
+      );
+    });
+    assert.deepEqual(pushed, ["/places/p1"]);
   });
 
   test("a modified click, or a row with no pane, is the link's", async () => {
     await mount();
     assert.equal(await click('a[href="/places/p1"]', { metaKey: true }), false);
     assert.equal(await click('a[href="/recipes/groups/g1"]'), false);
-    assert.equal(container.querySelector("[data-pane]"), null);
   });
 
-  test("on a phone: no keys and no pane", async () => {
+  test("on a phone: nothing selected, no keys and no pane", async () => {
     wide = false;
     await mount();
+    assert.deepEqual(selected(), []);
     assert.equal(await press("j"), false);
     assert.equal(await click('a[href="/places/p1"]'), false);
-    assert.equal(container.querySelector("[data-pane]"), null);
+    assert.equal(paneOn(), null);
   });
 });

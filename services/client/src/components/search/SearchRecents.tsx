@@ -53,18 +53,18 @@ export function RecentOnOpen({
 }
 
 /**
- * Search's landing (HOM-27, Shell-Home "Search"): "Recent" with Clear, and
- * the things you last opened from a search in one grouped card. Clear takes
- * them all away with Undo. Nothing kept: nothing drawn, the field is the
- * screen.
+ * This account's Recent, read after mount (the store is this browser's,
+ * never the server's): `reload` reads it again (the header popover, on
+ * open), `remember` puts one first, `clear` empties it with Undo. Search's
+ * landing and the header popover (Home-desktop search-pop) share it.
  */
-export function SearchRecents() {
+export function useSearchRecents() {
   const viewerId = useViewerId();
   const [recents, setRecents] = useState<readonly RecentEntry[]>([]);
-  // Read after mount: the store is this browser's, never the server's.
-  useEffect(() => {
+  const reload = useCallback(() => {
     setRecents(readRecents(viewerId));
   }, [viewerId]);
+  useEffect(reload, [reload]);
 
   const save = useCallback(
     (next: readonly RecentEntry[]) => {
@@ -73,16 +73,29 @@ export function SearchRecents() {
     },
     [viewerId],
   );
-
-  const press = pressFeedback();
-  if (recents.length === 0) return null;
-
-  const clear = () => {
-    const kept = recents;
+  const remember = useCallback(
+    (entry: RecentEntry) => save(withRecent(readRecents(viewerId), entry)),
+    [save, viewerId],
+  );
+  const clear = useCallback(() => {
+    const kept = readRecents(viewerId);
     feedback("tick");
     save([]);
     notify("Recent cleared", { undo: () => save(kept) });
-  };
+  }, [save, viewerId]);
+  return { recents, reload, remember, clear };
+}
+
+/**
+ * Search's landing (HOM-27, Shell-Home "Search"): "Recent" with Clear, and
+ * the things you last opened from a search in one grouped card. Clear takes
+ * them all away with Undo. Nothing kept: nothing drawn, the field is the
+ * screen.
+ */
+export function SearchRecents() {
+  const { recents, clear } = useSearchRecents();
+  const press = pressFeedback();
+  if (recents.length === 0) return null;
 
   return (
     <section aria-labelledby="search-recent" className="flex flex-col gap-2">

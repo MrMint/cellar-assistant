@@ -171,6 +171,11 @@ describe("the route shells", () => {
     assert.doesNotMatch(out, /<input/);
   });
 
+  test("Search on desktop: the drawn box is the phone's; the header holds the field (J-41)", () => {
+    const out = html(<SearchLandingShell />);
+    assert.match(out, /data-search-shell-field="" class="[^"]*md:hidden/);
+  });
+
   test("Place: placeholders, then the server-read hero outside the wait", () => {
     const bare = html(<PlaceDetailsShell />);
     assert.doesNotMatch(bare, /<h1/);

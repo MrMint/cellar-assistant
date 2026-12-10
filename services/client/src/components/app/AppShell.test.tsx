@@ -65,7 +65,7 @@ describe("the desktop header (DSA-5, DSB-1)", () => {
   test("its scopes are A96's kinds in order, All first (F-28, L4)", () => {
     assert.deepEqual(
       HEADER_SEARCH_SCOPES.map((s) => s.scope),
-      [null, "items", "places", "lists", "recipes", "brands", "bottles"],
+      [null, "items", "places", "lists", "recipes", "brands", "cellars"],
     );
     assert.deepEqual(
       HEADER_SEARCH_SCOPES.map((s) => s.label),
