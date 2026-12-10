@@ -237,3 +237,13 @@ describe("a row's earlier session goes when it is read again (F-17, F-18)", () =
     ]);
   });
 });
+
+describe("F-242: the doc comment names Home's live drop", () => {
+  test("it points at HomeDrop, not the deleted HomeDropZone", async () => {
+    const source = await Bun.file(
+      new URL("./captures.ts", import.meta.url).pathname,
+    ).text();
+    expect(source).not.toContain("HomeDropZone");
+    expect(source).toContain("(`HomeDrop`)");
+  });
+});

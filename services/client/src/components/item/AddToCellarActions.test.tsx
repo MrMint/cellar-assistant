@@ -241,6 +241,13 @@ describe("the add sheet's vintage strip (F-202)", () => {
     assert.ok(named("Find the NV"));
   });
 
+  test("F-243: the NV segment is read as 'NV, non-vintage'", async () => {
+    summaryVintage = "2019-01-01";
+    await sheet();
+    assert.equal(radios()[2]?.getAttribute("aria-label"), "NV, non-vintage");
+    assert.equal(radios()[2]?.textContent?.trim(), "NV");
+  });
+
   test("an undated item draws no strip", async () => {
     await sheet();
     assert.equal(radios().length, 0);
