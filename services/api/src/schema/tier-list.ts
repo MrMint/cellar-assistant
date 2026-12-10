@@ -170,6 +170,11 @@ const TierListAlsoOnType = builder
     }),
   });
 
+const TierListAlsoOnConnection = builder.connectionObject(
+  { type: TierListAlsoOnType, name: "TierListAlsoOnConnection" },
+  { name: "TierListAlsoOnEdge" },
+);
+
 export const TierListItemType = builder
   .objectRef<TierListItemDto>("TierListItem")
   .implement({
@@ -217,12 +222,16 @@ export const TierListItemType = builder
       createdAt: t.expose("createdAt", { type: "DateTime", nullable: true }),
       updatedAt: t.expose("updatedAt", { type: "DateTime", nullable: true }),
       alsoOn: t.field({
-        type: [TierListAlsoOnType],
+        type: TierListAlsoOnConnection,
         description:
           "F-7 (compare's “Also on”): the list owner's other tier lists " +
           "holding this entry, most recently edited first. The owner's alone: " +
           "empty for anyone else, so nobody learns what else they rank.",
-        resolve: (row, _args, context) => alsoOnOf(context, row),
+        args: t.arg.connectionArgs(),
+        resolve: async (row, args, context) =>
+          connectionFromPage(
+            offsetPage(await alsoOnOf(context, row), toPageArgs(args)),
+          ),
       }),
     }),
   });

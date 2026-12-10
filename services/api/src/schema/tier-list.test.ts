@@ -523,7 +523,8 @@ describe("TierListItem.ownerReview (X23)", () => {
     const result = await run(
       `{ tierList(id: "${tierListDto.id}") { ... on TierList {
            items(first: 10) { edges { node {
-             entryType alsoOn { listId listName band } } } } } } }`,
+             entryType alsoOn(first: 10) { edges { node { listId listName band } } }
+           } } } } } }`,
       testContext(invoke, viewer),
     );
     expect(result.errors).toBeUndefined();
@@ -533,15 +534,19 @@ describe("TierListItem.ownerReview (X23)", () => {
     expect(list?.items.edges.map((edge) => edge.node)).toEqual([
       {
         entryType: "WINE",
-        alsoOn: [
-          {
-            listId: "99999999-9999-4999-8999-999999999999",
-            listName: "Weeknight reds",
-            band: 5,
-          },
-        ],
+        alsoOn: {
+          edges: [
+            {
+              node: {
+                listId: "99999999-9999-4999-8999-999999999999",
+                listName: "Weeknight reds",
+                band: 5,
+              },
+            },
+          ],
+        },
       },
-      { entryType: "PLACE", alsoOn: [] },
+      { entryType: "PLACE", alsoOn: { edges: [] } },
     ]);
     expect(calls.filter((call) => call.method === "alsoOn")).toHaveLength(1);
   });

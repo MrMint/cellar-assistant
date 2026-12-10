@@ -262,6 +262,8 @@ export const KEYLESS_TYPES = [
   "TasteTypeCountConnection",
   "TasteTypeCountEdge",
   "TierListAlsoOn",
+  "TierListAlsoOnConnection",
+  "TierListAlsoOnEdge",
   "TierListConnection",
   "TierListEdge",
   "TierListEdit",
