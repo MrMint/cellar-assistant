@@ -204,7 +204,7 @@ function SectionsNav({
       <ul data-slot="list-sections" className={PIN_PANEL}>
         {sections.map(({ section, title, count }, index) => (
           <li key={section} className="relative">
-            {index > 0 && <PinDivider className="left-3" />}
+            {index > 0 && <PinDivider />}
             <a
               href={`#${sectionAnchor(section)}`}
               aria-label={`${title}, ${count} ${count === 1 ? "list" : "lists"}`}
