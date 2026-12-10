@@ -1122,7 +1122,7 @@ export function TierListViewPage({
             <div
               role="toolbar"
               aria-label="Edit order"
-              className="flex items-center gap-2 border-rule border-b pb-3"
+              className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
             >
               <Button
                 variant="outline"
@@ -1179,7 +1179,7 @@ export function TierListViewPage({
             <div
               role="toolbar"
               aria-label="List actions"
-              className="flex items-center gap-2 border-rule border-b pb-3"
+              className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
             >
               <ListSortPopover
                 value={order}
@@ -1217,9 +1217,9 @@ export function TierListViewPage({
                   Near me
                 </Button>
               )}
-              <span className="flex-1" />
               {data.isOwner && (
-                <>
+                // At 1280 the pair wraps to its own line, still on the right.
+                <div className="ml-auto flex items-center gap-2">
                   <Button
                     variant="outline"
                     className={cn(
@@ -1246,7 +1246,7 @@ export function TierListViewPage({
                     <Add aria-hidden strokeWidth={ICON_STROKE} />
                     {addLabel}
                   </Button>
-                </>
+                </div>
               )}
             </div>
           )
