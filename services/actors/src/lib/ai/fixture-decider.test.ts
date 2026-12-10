@@ -242,6 +242,76 @@ describe("the scripted scenarios", () => {
     expect(await levels()).toEqual({ body: 4, sweetness: 3, acidity: 3 });
   });
 
+  it("queue: each call site walks the list once per photo, whatever the interleaving (FR-10)", async () => {
+    // One label photo asks `photo_decision` twice: the router (kind +
+    // item_type) and item defaults' type-first (item_type alone). A single
+    // cursor shared by both gave photo 1's type-first photo 2's answer, and
+    // how the reads interleaved decided the outcome, so two theme shots of
+    // one step disagreed (FD-D3).
+    let written = JSON.stringify({ scenario: "queue", at: 1 });
+    const d = createFixtureDecider("photo_decision", {
+      scenario: () => written,
+    });
+    const TYPE_FIRST = { item_type: ROUTER.item_type as DecisionQuestion };
+    const type = async (questions: Record<string, DecisionQuestion>) =>
+      (await d.decide(ask(questions))).answers.item_type?.value;
+    const expected = ["WINE", "SPIRIT", "WINE", "NONE", "WINE", "WINE"];
+
+    // Light: each photo's router then its type-first.
+    const light: unknown[] = [];
+    for (let i = 0; i < 6; i++) {
+      const routed = await type(ROUTER);
+      expect(await type(TYPE_FIRST)).toBe(routed);
+      light.push(routed);
+    }
+    expect(light).toEqual(expected);
+
+    // Dark: the scenario is written again, and the next photo's router runs
+    // before this photo's type-first.
+    written = JSON.stringify({ scenario: "queue", at: 2 });
+    const routed: unknown[] = [];
+    const typed: unknown[] = [];
+    routed.push(await type(ROUTER));
+    for (let i = 1; i < 6; i++) {
+      routed.push(await type(ROUTER));
+      typed.push(await type(TYPE_FIRST));
+    }
+    typed.push(await type(TYPE_FIRST));
+    expect(routed).toEqual(expected);
+    expect(typed).toEqual(expected);
+  });
+
+  it("other-vintage: a sure Norton read at a vintage the catalogue lacks (F-8, FR-1)", async () => {
+    const s = FIXTURE_ANSWERS.scenarios["other-vintage"] as
+      | { label?: { name?: string; wine?: { vintage?: string } } }
+      | undefined;
+    expect(s?.label?.name).toBe("Norton Reserva Malbec");
+    const vintage = Number(s?.label?.wine?.vintage?.slice(0, 4));
+    const corpus = readFileSync(
+      new URL("../../../scripts/fixtures/corpus/labelled.ts", import.meta.url),
+      "utf8",
+    );
+    // The catalogue's Norton row: name, then the vintage it was read at.
+    const held = /"Norton Reserva Malbec",[\s\S]*?\n\s*(\d{4}),\n/.exec(corpus);
+    expect(held?.[1]).toBeDefined();
+    expect(vintage).not.toBe(Number(held?.[1]));
+    const d = createFixtureDecider("duplicate_decision", {
+      scenario: scenario("other-vintage"),
+    });
+    const { same } = (
+      await d.decide(
+        ask({
+          same: choice({
+            c_1: "Norton Reserva Malbec, Bodega Norton, wine, 2006",
+            NONE: "None of these is the same item.",
+          }),
+        }),
+      )
+    ).answers;
+    expect(same?.value).toBe("c_1");
+    expect(pOf(same as never)).toBeGreaterThanOrEqual(0.9);
+  });
+
   it("every scenario captureui shoots exists", () => {
     for (const name of [
       "route-label",

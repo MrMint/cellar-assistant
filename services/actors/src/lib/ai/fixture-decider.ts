@@ -32,8 +32,10 @@
  *   skipped, so one answer can cover several reads (`queue`); a choice none
  *   of whose references match abstains.
  * - `"*"` answers every question the seam's entry does not name.
- * - A seam's entry may be a list: successive calls take successive entries,
- *   and the list restarts whenever the harness writes the scenario again.
+ * - A seam's entry may be a list: successive calls from one call site (the
+ *   same set of question keys) take successive entries, and every call
+ *   site's list restarts whenever the harness writes the scenario again, so
+ *   the two theme shots of a step see the same answers (FR-10).
  *
  * Anything unscripted abstains the way the contract says abstention looks: a
  * `choice` spread evenly over its options, a `noul` at a low P(true), a
@@ -204,9 +206,15 @@ export const createFixtureDecider = (
 ): Decider => {
   const answers = options.answers ?? FIXTURE_ANSWERS;
   const readScenario = options.scenario ?? scenarioFileSource;
-  let cursor: { stamp: string | null; next: number } = {
+  // Where each call site is in a listed answer, for the scenario file as last
+  // read. A call site is the set of question keys it asks: one label photo
+  // asks `photo_decision` twice (the router's kind + item_type, then item
+  // defaults' type-first item_type alone), and each must walk the list once
+  // per photo, or the answers a photo gets depend on how its reads interleave
+  // with the next photo's (FD-D3: two theme shots of one step disagreed).
+  let cursor: { stamp: string | null; next: Map<string, number> } = {
     stamp: null,
-    next: 0,
+    next: new Map(),
   };
 
   const pick = (request: DecisionRequest): ScriptedDecision | undefined => {
@@ -222,9 +230,10 @@ export const createFixtureDecider = (
     }
     const list = entry as readonly ScriptedDecision[];
     const stamp = `${name}\n${raw ?? ""}`;
-    if (cursor.stamp !== stamp) cursor = { stamp, next: 0 };
-    const at = cursor.next;
-    cursor.next = at + 1;
+    if (cursor.stamp !== stamp) cursor = { stamp, next: new Map() };
+    const site = Object.keys(request.questions).sort().join("\n");
+    const at = cursor.next.get(site) ?? 0;
+    cursor.next.set(site, at + 1);
     return list[at % list.length];
   };
 
