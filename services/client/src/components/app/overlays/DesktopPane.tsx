@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { distance, tween } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { IconButton } from "../IconButton";
 import { ChevronLeft, ChevronRight, Close, Expand } from "../icons";
 import { GlassDisc } from "./GlassDisc";
 import { useOverlayLayer } from "./layers";
@@ -13,13 +14,20 @@ export type DesktopPaneProps = {
   onClose: () => void;
   /** Its name, for the region's label. */
   title: string;
-  /** The 320 photo the discs sit on. */
+  /**
+   * The 320 photo the discs sit on. Leave it out for the slim head (FR-8):
+   * no photo and no glass discs, the title and 44 outlined controls in one
+   * 68 row (Lists-desktop `.paneh`). `null` still draws the photo head.
+   */
   photo?: ReactNode;
   onPrevious?: () => void;
   onNext?: () => void;
   /** Expand to the full page. */
   onExpand?: () => void;
-  /** The ⋯ disc (a menu trigger the owner draws with `GlassDisc`). */
+  /**
+   * The ⋯ control: a `GlassDisc` over a photo; in the slim head, a 44
+   * outlined `IconButton`.
+   */
   more?: ReactNode;
   className?: string;
   children: ReactNode;
@@ -29,6 +37,8 @@ export type DesktopPaneProps = {
  * The desktop pane (KIT § 3; kit-desktop): 440 wide beside the grid,
  * replacing the quick look from `md` up. A 320 photo with glass discs (close,
  * previous, next (left, right) on the left; expand, more on the right), then the owner's body.
+ * With no `photo`, the slim head instead (FR-8): the title, then previous and
+ * next (when the owner steps), expand, more and close.
  * Esc or back closes it when it is on top, and focus goes back to the tile
  * it opened from. The owner places it in its row (C1, P1).
  */
@@ -77,35 +87,87 @@ export function DesktopPane({
         className,
       )}
     >
-      <div className="relative h-80 shrink-0 overflow-hidden bg-raised">
-        {photo}
-        <div className="absolute inset-x-3 top-3 flex items-center gap-2">
-          <GlassDisc aria-label="Close" onClick={onClose}>
-            <Close aria-hidden />
-          </GlassDisc>
-          <GlassDisc
-            aria-label="Previous"
-            disabled={onPrevious === undefined}
-            onClick={onPrevious}
-          >
-            <ChevronLeft aria-hidden />
-          </GlassDisc>
-          <GlassDisc
-            aria-label="Next"
-            disabled={onNext === undefined}
-            onClick={onNext}
-          >
-            <ChevronRight aria-hidden />
-          </GlassDisc>
-          <span className="flex-1" />
+      {photo === undefined ? (
+        <div
+          data-slot="pane-head"
+          className="flex h-17 shrink-0 items-center gap-1 border-b border-hair pr-3.5 pl-6"
+        >
+          <span className="t-head min-w-0 flex-1 truncate text-ink-2">
+            {title}
+          </span>
+          {(onPrevious !== undefined || onNext !== undefined) && (
+            <>
+              <IconButton
+                variant="outline"
+                aria-label="Previous"
+                className="text-ink-2"
+                disabled={onPrevious === undefined}
+                onClick={onPrevious}
+              >
+                <ChevronLeft aria-hidden />
+              </IconButton>
+              <IconButton
+                variant="outline"
+                aria-label="Next"
+                className="text-ink-2"
+                disabled={onNext === undefined}
+                onClick={onNext}
+              >
+                <ChevronRight aria-hidden />
+              </IconButton>
+            </>
+          )}
           {onExpand !== undefined && (
-            <GlassDisc aria-label="Open page" onClick={onExpand}>
+            <IconButton
+              variant="outline"
+              aria-label="Open page"
+              className="text-ink-2"
+              onClick={onExpand}
+            >
               <Expand aria-hidden />
-            </GlassDisc>
+            </IconButton>
           )}
           {more}
+          <IconButton
+            variant="outline"
+            aria-label="Close"
+            className="text-ink-2"
+            onClick={onClose}
+          >
+            <Close aria-hidden />
+          </IconButton>
         </div>
-      </div>
+      ) : (
+        <div className="relative h-80 shrink-0 overflow-hidden bg-raised">
+          {photo}
+          <div className="absolute inset-x-3 top-3 flex items-center gap-2">
+            <GlassDisc aria-label="Close" onClick={onClose}>
+              <Close aria-hidden />
+            </GlassDisc>
+            <GlassDisc
+              aria-label="Previous"
+              disabled={onPrevious === undefined}
+              onClick={onPrevious}
+            >
+              <ChevronLeft aria-hidden />
+            </GlassDisc>
+            <GlassDisc
+              aria-label="Next"
+              disabled={onNext === undefined}
+              onClick={onNext}
+            >
+              <ChevronRight aria-hidden />
+            </GlassDisc>
+            <span className="flex-1" />
+            {onExpand !== undefined && (
+              <GlassDisc aria-label="Open page" onClick={onExpand}>
+                <Expand aria-hidden />
+              </GlassDisc>
+            )}
+            {more}
+          </div>
+        </div>
+      )}
       <div className="flex flex-col gap-3 p-5">{children}</div>
     </motion.aside>
   );
