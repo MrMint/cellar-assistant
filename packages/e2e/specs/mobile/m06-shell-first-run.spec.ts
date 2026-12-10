@@ -126,7 +126,10 @@ test("a brand-new account: lands Home, has My Cellar, and every empty screen off
     const yours = page.getByRole("region", { name: "Yours" });
     await expect(async () => {
       await page.goto("/cellars");
-      await expect(yours.getByText("My Cellar")).toBeVisible({
+      // The card carries its empty line ("Nothing in My Cellar yet") too.
+      await expect(
+        yours.getByRole("link", { name: "My Cellar", exact: true }),
+      ).toBeVisible({
         timeout: 2_000,
       });
     }).toPass({ timeout: 30_000 });
@@ -135,7 +138,10 @@ test("a brand-new account: lands Home, has My Cellar, and every empty screen off
 
     // An empty cellar: one line, one action.
     await yours.getByRole("link", { name: "My Cellar", exact: true }).click();
-    await expect(page.getByText("Nothing in My Cellar yet")).toBeVisible();
+    // F-24: a streamed hidden twin holds the same line for a moment.
+    await expect(
+      visibleOnly(page.getByText("Nothing in My Cellar yet")).first(),
+    ).toBeVisible();
     // The empty shelf's one action (shelf #875 EmptyShelf).
     await expect(page.getByRole("link", { name: "Add an item" })).toBeVisible();
 
