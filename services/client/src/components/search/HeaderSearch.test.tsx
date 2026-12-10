@@ -410,6 +410,22 @@ describe("the header search", () => {
     assert.equal(field()?.value, "", "the shelf's Clear empties the field");
   });
 
+  test("F-235: a list page's own query reaches the field through the header", async () => {
+    const list = (query: string) => (
+      <DesktopHeaderProvider>
+        <DesktopHeader scrollerRef={{ current: null }} />
+        <DesktopHeaderContent
+          title="Every place, ranked"
+          search={{ placeholder: "Search this list", onQuery: () => {}, query }}
+        />
+      </DesktopHeaderProvider>
+    );
+    await act(async () => root.render(list("copper")));
+    assert.equal(field()?.value, "copper", "seeded from the list's query");
+    await act(async () => root.render(list("")));
+    assert.equal(field()?.value, "", "the list's Clear empties the field");
+  });
+
   test("F-235: a screen's own query seeds the field and its Clear empties it; its echo of a keystroke never rewinds the field", async () => {
     const sent: string[] = [];
     const page = (query: string) => (
