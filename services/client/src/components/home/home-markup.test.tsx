@@ -250,6 +250,21 @@ describe("ContinueSection", () => {
     assert.match(html, /href="\/cellars\/c1\/wines\/old"/);
   });
 
+  test("a rated tile under the board's 171 keeps its heart: the score gives way, the stars stay (F-62, W-a-10)", () => {
+    const html = render(
+      <ContinueSection
+        bottles={[{ ...bottle("rated", "RED", 0), rating: 4.5 }]}
+        serverNow={NOW}
+      />,
+    );
+    // The tile is the container the foot measures against.
+    assert.match(html, /data-slot="cellar-tile" class="[^"]*@container/);
+    const foot = /data-slot="cellar-tile-foot"[^>]*>(.*?)<\/div>/s.exec(html);
+    assert.ok(foot, "a foot");
+    assert.match(foot[1] ?? "", /@max-\[10\.5rem\]:hidden[^>]*>4\.5</);
+    assert.match(foot[1] ?? "", /aria-label="[^"]*[Ff]avorites"/);
+  });
+
   test("from lg: three tiles a page, paged with ‹ ›; ‹ disabled on the first (Home-desktop home)", () => {
     const html = render(
       <ContinueSection
