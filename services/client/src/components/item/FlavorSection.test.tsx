@@ -4,11 +4,20 @@
  * axis unknown).
  */
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { afterEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Client, fetchExchange, Provider } from "urql";
 import { itemFlavourRows } from "@/components/taste/flavour-lines";
 import { textOf } from "@/test-support/markup";
-import { FlavorPanel } from "./FlavorSection";
+import { FlavorPanel, FlavorSection } from "./FlavorSection";
+
+GlobalRegistrator.register({ url: "http://localhost/beers/b1" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
 
 const PLINY = [
   { axis: "bitterness", level: 3 },
@@ -101,5 +110,129 @@ describe("FlavorSection", () => {
   test("never teal: no action colour on a reading", () => {
     const html = drawn(PLINY) ?? "";
     assert.ok(!/\bbg-act\b|\btext-act\b|bg-primary/.test(html));
+  });
+});
+
+describe("FlavorSection: the gate and the query (F-13, CC-8)", () => {
+  let asked: string[] = [];
+  let container: HTMLElement | null = null;
+  let root: ReturnType<typeof createRoot> | null = null;
+
+  const mount = async ({
+    flavourProfiles,
+    profile,
+  }: {
+    flavourProfiles: boolean;
+    profile: unknown;
+  }) => {
+    asked = [];
+    globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        operationName?: string;
+        query?: string;
+      };
+      const name =
+        body.operationName ??
+        /(?:query)\s+(\w+)/.exec(body.query ?? "")?.[1] ??
+        "";
+      asked.push(name);
+      const data =
+        name === "AiCapabilities"
+          ? {
+              me: {
+                __typename: "Viewer",
+                id: "me",
+                aiCapabilities: {
+                  __typename: "AiCapabilities",
+                  semanticSearch: false,
+                  imageSearch: false,
+                  labelRead: false,
+                  menuScan: false,
+                  recipePhoto: false,
+                  tierListInsights: false,
+                  detailSuggestions: false,
+                  photoRouting: false,
+                  flavourProfiles,
+                  duplicateCheck: false,
+                },
+              },
+            }
+          : {
+              item: {
+                __typename: "QueryItemSuccess",
+                data: { __typename: "Beer", id: "b1", flavourProfile: profile },
+              },
+            };
+      return new Response(JSON.stringify({ data }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    const client = new Client({
+      url: "http://localhost/api/graphql",
+      exchanges: [fetchExchange],
+      preferGetMethod: false,
+    });
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    const mounted = createRoot(container);
+    root = mounted;
+    await act(async () =>
+      mounted.render(
+        <Provider value={client}>
+          <FlavorSection item={{ itemId: "b1", type: "BEER" }} />
+        </Provider>,
+      ),
+    );
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 5));
+      });
+    }
+    return container.textContent ?? "";
+  };
+
+  afterEach(async () => {
+    const mounted = root;
+    if (mounted !== null) await act(async () => mounted.unmount());
+    container?.remove();
+    root = null;
+  });
+
+  const profileOf = (axes: typeof PLINY) => ({
+    __typename: "FlavourProfile",
+    lexiconVersion: 1,
+    axes: {
+      __typename: "FlavourAxisConnection",
+      edges: axes.map((node) => ({
+        __typename: "FlavourAxisEdge",
+        node: { __typename: "FlavourAxis", ...node },
+      })),
+    },
+  });
+
+  test("the capability on and a profile: the section draws", async () => {
+    const text = await mount({
+      flavourProfiles: true,
+      profile: profileOf(PLINY),
+    });
+    assert.ok(text.includes("Flavor"), text);
+    assert.ok(asked.includes("ItemFlavour"));
+  });
+
+  test("the capability off: nothing, even with a profile stored", async () => {
+    // Until the capabilities answer, a feature counts as offered (the
+    // module's rule); once they say off, the section goes.
+    const text = await mount({
+      flavourProfiles: false,
+      profile: profileOf(PLINY),
+    });
+    assert.equal(text, "");
+  });
+
+  test("the capability on, a null profile: nothing", async () => {
+    const text = await mount({ flavourProfiles: true, profile: null });
+    assert.ok(asked.includes("ItemFlavour"));
+    assert.equal(text, "");
   });
 });
