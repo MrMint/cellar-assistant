@@ -319,6 +319,8 @@ export function MapPanel({
             <button
               type="button"
               data-slot="map-list-open"
+              // F-276: the row's focus control, ahead of a pick box.
+              data-row-focus=""
               aria-controls="place-pane"
               aria-current={isOpen ? "true" : undefined}
               aria-label={

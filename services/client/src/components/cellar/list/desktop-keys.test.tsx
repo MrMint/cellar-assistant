@@ -244,6 +244,44 @@ describe("desktop cellar keys (MC-sel)", () => {
     assert.equal(selected(), null, "a second Esc clears it");
   });
 
+  test("F-277 (FR-24): focus follows J/K from a tabbed-to tile, Space on it opens the pane, Esc returns focus to the tile", async () => {
+    const tileOf = () =>
+      document.activeElement?.closest("[data-key]")?.getAttribute("data-key") ??
+      null;
+    const link = container.querySelector<HTMLAnchorElement>(
+      '[data-key="b1"] a[href]',
+    );
+    assert.ok(link);
+    await act(async () => link.focus());
+    assert.equal(selected(), "b1", "the tabbed-to tile is the ring's tile");
+    const pressOn = async (key: string) => {
+      const target = document.activeElement ?? document.body;
+      await act(async () => {
+        const event = new KeyboardEvent("keydown", {
+          key,
+          bubbles: true,
+          cancelable: true,
+        });
+        target.dispatchEvent(event);
+        if (event.defaultPrevented) return;
+        handleAppKey(
+          { key, metaKey: false, ctrlKey: false, altKey: false, target },
+          { navigate: () => {}, openKeys: () => {}, focusSearch: () => false },
+          { armed: false },
+        );
+      });
+    };
+    await pressOn("j");
+    assert.equal(selected(), "b2");
+    assert.equal(tileOf(), "b2", "focus moved with the ring");
+    await pressOn(" ");
+    assert.equal(pane()?.getAttribute("aria-label"), "Demo Ale 2");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press("Escape");
+    assert.equal(pane(), null);
+    assert.equal(tileOf(), "b2", "Esc hands focus back to the tile");
+  });
+
   test("H favourites the selected bottle; F and 1 to 5 are gone (L5-22)", async () => {
     sent.length = 0;
     await press("h");

@@ -479,6 +479,10 @@ export function CellarList({
     // board draws, and Space peeks in the pane (ShelfKeys toggles it); the
     // keys dialog lists the same.
     enter: "page",
+    // F-277: the tiles take no row ref; the hook finds each by its id, so
+    // focus follows J/K, a tabbed-to tile is the ring's, and Esc hands
+    // focus back to the tile the pane showed.
+    rowElement: (key) => document.getElementById(tileId(key)),
   });
   const selected = sel.selectedId;
   const paneBottle = sel.selected;

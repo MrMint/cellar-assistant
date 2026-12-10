@@ -40,6 +40,11 @@ export type ListSelectionOptions<T> = {
    * matches `enter`; `null` when the screen lists its own (To finish).
    */
   keys?: KeyGroup | null;
+  /**
+   * A row's element when the caller can't hand it a `rowProps(id).ref` (the
+   * cellar shelf's tiles, F-277): the hook finds focus and the row through it.
+   */
+  rowElement?: (id: string) => HTMLElement | null;
 };
 
 export type ListRowProps = {
@@ -84,6 +89,24 @@ export const LIST_SELECTION_PAGE_KEYS: KeyGroup = {
   ],
 };
 
+const FOCUSABLE =
+  "a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]";
+
+/**
+ * Where focus goes on a row (F-276, F-277): the row itself when it takes
+ * focus, else its `data-row-focus` control, its link, or its first control.
+ * A wrapper `li` or `div` can't hold focus, so focusing it did nothing.
+ */
+export function rowFocusTarget(row: HTMLElement): HTMLElement {
+  if (row.matches(FOCUSABLE)) return row;
+  return (
+    row.querySelector<HTMLElement>("[data-row-focus]") ??
+    row.querySelector<HTMLElement>("a[href]") ??
+    row.querySelector<HTMLElement>(FOCUSABLE) ??
+    row
+  );
+}
+
 /** The selection's next index, held at the ends; the first row when none. */
 export function stepIndex(
   current: number,
@@ -103,12 +126,13 @@ export function useListSelection<T>({
   onOpenPage,
   enter = "pane",
   keys,
+  rowElement,
 }: ListSelectionOptions<T>): ListSelection<T> {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [paneOpen, setPaneOpen] = useState(false);
   const rows = useRef(new Map<string, HTMLElement>());
-  const latest = useRef({ items, getId, onOpen, onOpenPage });
-  latest.current = { items, getId, onOpen, onOpenPage };
+  const latest = useRef({ items, getId, onOpen, onOpenPage, rowElement });
+  latest.current = { items, getId, onOpen, onOpenPage, rowElement };
 
   const ids = useMemo(() => items.map(getId), [items, getId]);
   const index = selectedId === null ? -1 : ids.indexOf(selectedId);
@@ -127,8 +151,32 @@ export function useListSelection<T>({
     return now.find((item) => idOf(item) === id);
   };
 
+  // The row helpers read refs only, so the effects below can hold them.
+  const helpers = useRef({
+    elementOf: (id: string): HTMLElement | null =>
+      rows.current.get(id) ?? latest.current.rowElement?.(id) ?? null,
+    focusRow: (id: string) => {
+      const row = helpers.current.elementOf(id);
+      if (row !== null) rowFocusTarget(row).focus({ preventScroll: true });
+    },
+    /** The id of the row holding `node`, if any. */
+    rowHolding: (node: Node | null): string | null => {
+      if (node === null) return null;
+      for (const [id, row] of Array.from(rows.current))
+        if (row.contains(node)) return id;
+      const { rowElement: find, items: now, getId: idOf } = latest.current;
+      if (find === undefined) return null;
+      for (const item of now) {
+        const id = idOf(item);
+        if (find(id)?.contains(node)) return id;
+      }
+      return null;
+    },
+  });
+  const { elementOf, focusRow, rowHolding } = helpers.current;
+
   const reveal = (id: string) => {
-    rows.current.get(id)?.scrollIntoView?.({ block: "nearest" });
+    elementOf(id)?.scrollIntoView?.({ block: "nearest" });
   };
 
   const select = useCallback((id: string | null) => setSelectedId(id), []);
@@ -156,23 +204,22 @@ export function useListSelection<T>({
     const active = document.activeElement;
     if (active !== null && active !== document.body && active.isConnected)
       return;
-    rows.current.get(selectedId)?.focus({ preventScroll: true });
+    helpers.current.focusRow(selectedId);
   }, [paneOpen, selectedId]);
 
   const move = (step: 1 | -1) => {
-    const to = stepIndex(index, ids.length, step);
+    // F-252, F-276: with focus on a row (tabbed to, or as F-208 leaves it),
+    // that row is where J and K step from, and focus moves with the ring, or
+    // Space would press the old, focused row. Focus anywhere else stays.
+    const focused = rowHolding(document.activeElement);
+    const from = focused === null ? index : ids.indexOf(focused);
+    const to = stepIndex(from, ids.length, step);
     const id = ids[to];
-    if (id === undefined || id === selectedId) return;
-    // F-252: with focus on a row (as F-208 leaves it), focus moves with the
-    // ring, or Space would press the old, focused row. Focus anywhere else
-    // stays where it is.
-    const active = document.activeElement;
-    const onRow =
-      active !== null &&
-      Array.from(rows.current.values()).some((row) => row.contains(active));
+    if (id === undefined) return;
+    if (focused !== null && focused !== id) focusRow(id);
+    if (id === selectedId) return;
     setSelectedId(id);
     reveal(id);
-    if (onRow) rows.current.get(id)?.focus({ preventScroll: true });
     const item = itemById(id);
     if (paneOpen && item !== undefined) latest.current.onOpen?.(item);
   };
@@ -185,6 +232,21 @@ export function useListSelection<T>({
     open(selected);
     return true;
   };
+
+  // F-276, F-277: a row you tab to is the ring's row, so the ring and focus
+  // never mark two rows. With the pane open the pane keeps its row.
+  const paneNow = useRef(paneOpen);
+  paneNow.current = paneOpen;
+  useEffect(() => {
+    if (!enabled) return;
+    const onFocusIn = (event: FocusEvent) => {
+      if (paneNow.current) return;
+      const id = helpers.current.rowHolding(event.target as Node | null);
+      if (id !== null) setSelectedId(id);
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, [enabled]);
 
   // The keys are the list's only when nothing sits above it: the pane is
   // its own layer, anything more is someone else's.
@@ -227,6 +289,29 @@ export function useListSelection<T>({
         ? LIST_SELECTION_PAGE_KEYS
         : LIST_SELECTION_KEYS;
   usePageKeys(enabled ? group : null);
+
+  // F-277: under `enter: "page"` a row's control is its link, and Space on a
+  // focused link is the browser's (it scrolls; `pressesControl` leaves it
+  // there). Space is the pane's key on this list, so it takes it.
+  const onSpace = useRef<(event: KeyboardEvent) => void>(() => {});
+  onSpace.current = (event) => {
+    if (event.key !== " " || event.defaultPrevented) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest("a[href]") === null)
+      return;
+    const id = rowHolding(target);
+    if (id === null || !live()) return;
+    event.preventDefault();
+    if (paneOpen && id === selectedId) setPaneOpen(false);
+    else openPane(id);
+  };
+  useEffect(() => {
+    if (!enabled || enter !== "page") return;
+    const onKeyDown = (event: KeyboardEvent) => onSpace.current(event);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [enabled, enter]);
 
   const rowProps = (id: string): ListRowProps => ({
     "aria-selected": id === selectedId,
