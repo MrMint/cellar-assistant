@@ -87,14 +87,12 @@ export function agreementCounts(row: {
   return { shared: row.shared, agreed: row.agreed, byType: nodes(row.byType) };
 }
 
-/** Under the archetype: "190 ratings · 4 kinds". */
-export const ratingsLine = (ratingCount: number, kinds: number): string =>
-  [
-    `${ratingCount} ${ratingCount === 1 ? "rating" : "ratings"}`,
-    kinds > 0 ? `${kinds} ${kinds === 1 ? "kind" : "kinds"}` : "",
-  ]
-    .filter((part) => part !== "")
-    .join(" · ");
+/**
+ * Under the archetype: "190 ratings". No kinds count: the line under it
+ * already says "across 4 types" (board Taste, change 4).
+ */
+export const ratingsLine = (ratingCount: number): string =>
+  `${ratingCount} ${ratingCount === 1 ? "rating" : "ratings"}`;
 
 /**
  * The locked archetype's meter: `need` dashed cells, the first `have` filled.
@@ -112,20 +110,20 @@ export const archetypeMeter = (
 };
 
 /**
- * Agreement as cells, one per shared item, the agreed ones lit (FIX-social-b
- * ruling 5: a two-state grid, never a chart or a percentage). Past `max`
- * shared items the grid stops growing and the count says the rest. `null`
- * below the server's gate, which says only how much is shared.
+ * Agreement as one bar, agreed of shared, with "a of n" beside it (board
+ * Taste, change 3: a grid of at most 16 cells drew 38 of 50 as 12 of 16).
+ * `fraction` sizes the bar's fill; the count is the reading. `null` below the
+ * server's gate, which says only how much is shared.
  */
-export const agreementCells = (
+export const agreementBar = (
   counts: Pick<AgreementCounts, "shared" | "agreed">,
-  max = 16,
-): { cells: boolean[]; line: string } | null => {
+): { fraction: number; line: string } | null => {
   if (counts.agreed === null) return null;
-  const shown = Math.min(counts.shared, max);
-  const lit = Math.round((counts.agreed / Math.max(1, counts.shared)) * shown);
   return {
-    cells: Array.from({ length: shown }, (_, k) => k < lit),
+    fraction: Math.max(
+      0,
+      Math.min(1, counts.agreed / Math.max(1, counts.shared)),
+    ),
     line: `${counts.agreed} of ${counts.shared}`,
   };
 };

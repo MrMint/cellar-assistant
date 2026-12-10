@@ -16,7 +16,6 @@ import { archetypeMeter, ratingsLine } from "../taste-lines";
 
 export type ArchetypeCardProfile = {
   readonly ratingCount: number;
-  readonly kinds: number;
   readonly line: string;
   readonly linePhrasedByAi: boolean;
   readonly title: string | null;
@@ -39,7 +38,7 @@ export function ArchetypeCard({ profile }: { profile: ArchetypeCardProfile }) {
   return (
     <section
       data-slot="taste-archetype"
-      className="flex flex-col gap-3 rounded-md border border-edge bg-card p-4"
+      className="flex flex-col gap-3 rounded-md bg-card p-4"
     >
       <div className="flex items-center gap-4">
         <Disc />
@@ -48,7 +47,7 @@ export function ArchetypeCard({ profile }: { profile: ArchetypeCardProfile }) {
           {/* AppBar's "Taste profile" is the page's one h1 (CR-13). */}
           <h2 className="t-title text-ink-1">{profile.title}</h2>
           <span className="t-cap tabular text-ink-2">
-            {ratingsLine(profile.ratingCount, profile.kinds)}
+            {ratingsLine(profile.ratingCount)}
           </span>
         </div>
       </div>
@@ -58,7 +57,7 @@ export function ArchetypeCard({ profile }: { profile: ArchetypeCardProfile }) {
             <AI
               aria-hidden
               strokeWidth={ICON_STROKE}
-              className="mt-0.5 size-4 shrink-0 text-act-ink"
+              className="mt-0.5 size-4 shrink-0 text-ink-2"
             />
           )}
           <span>
@@ -80,7 +79,7 @@ function LockedArchetype({ profile }: { profile: ArchetypeCardProfile }) {
   return (
     <section
       data-slot="taste-locked"
-      className="flex flex-col items-center gap-3 rounded-md border border-edge bg-card p-4 pt-6 text-center"
+      className="flex flex-col items-center gap-3 rounded-md bg-card p-4 pt-6 text-center"
     >
       <Disc />
       <span className="t-cap text-ink-2">Your archetype</span>
@@ -102,7 +101,7 @@ function LockedArchetype({ profile }: { profile: ArchetypeCardProfile }) {
                 key={k}
                 className={cn(
                   "h-2.5 flex-1 rounded-sm",
-                  lit ? "bg-act" : "border border-dash border-dashed",
+                  lit ? "bg-ink-2" : "border border-dash border-dashed",
                 )}
               />
             ))}
