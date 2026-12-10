@@ -233,7 +233,7 @@ export function AddDialog({
         onKeyDown={onKeyDown}
         className="flex flex-col"
       >
-        <header className="flex min-h-16 items-center gap-1 py-3 pr-14 pl-6">
+        <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-3 pl-6">
           {view !== "drop" && (
             <Button
               variant="ghost"
@@ -258,7 +258,7 @@ export function AddDialog({
         <div
           role="tablist"
           aria-label="What to add"
-          className="flex gap-1 border-hair border-b px-4"
+          className="mx-6 grid grid-cols-3 rounded-md border border-edge-2"
         >
           {TABS.map(({ id, word }) => (
             <button
@@ -268,17 +268,19 @@ export function AddDialog({
               aria-selected={tab === id}
               onClick={() => pickTab(id)}
               className={cn(
-                "t-head relative min-h-11 px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                // The board's segmented tabs: the current one in a `sel`
+                // fill with a 1 px inset `ink` ring (the selection standard).
+                "t-head min-h-11 rounded-md px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                 tab === id
-                  ? "text-ink after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ink"
-                  : "text-ink-3 hover:text-ink",
+                  ? "bg-sel font-semibold text-ink ring-1 ring-ink ring-inset"
+                  : "text-ink-2 hover:bg-raised hover:text-ink",
               )}
             >
               {word}
             </button>
           ))}
         </div>
-        <div className="flex flex-col gap-4 p-6">
+        <div className="flex flex-col gap-4 px-6 pt-4 pb-6">
           {!online && (
             <p
               role="status"
@@ -440,7 +442,7 @@ function DropBody({
         </div>
       </DropZone>
       {tab === "label" && (
-        <div className="flex flex-wrap items-center justify-center gap-2">
+        <div className="-mx-2 -mb-2 flex flex-wrap items-center justify-between gap-2">
           <Button variant="ghost" onClick={onWebcam}>
             Use the webcam
             <ChevronRight aria-hidden className="size-4" />
