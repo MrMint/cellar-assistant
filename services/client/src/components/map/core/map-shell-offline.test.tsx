@@ -41,9 +41,8 @@ describe("MapShell offline (F-273)", () => {
   });
 
   const shellClass = (html: string) =>
-    /<div data-loading-shell="" aria-busy="true" class="([^"]*)"/.exec(
-      html,
-    )?.[1]
+    /<div data-loading-shell="" aria-busy="true" class="([^"]*)"/
+      .exec(html)?.[1]
       ?.replaceAll("&amp;", "&")
       .replaceAll("&gt;", ">") ?? "";
 
