@@ -115,12 +115,11 @@ describe("CellarForm (lot-cellars-shelves-03)", () => {
   const labels = (html: string) =>
     [...html.matchAll(/<label[^>]*>([^<]+)/g)].map((m) => m[1]);
 
-  test("Name, Who sees it (Friends by default), Co-owners, Where it is; Cancel and Make cellar", () => {
+  test("Name, Who sees it (Friends by default), Co-owners; Cancel and Make cellar", () => {
     const html = render(
       <CellarForm friends={[]} onSubmitted={() => {}} onCancel={() => {}} />,
     );
-    // L29: the location field follows the board's drawn fields.
-    assert.deepEqual(labels(html), ["Name", "Co-owners", "Where it is"]);
+    assert.deepEqual(labels(html), ["Name", "Co-owners"]);
     assert.match(html, /role="radiogroup"[^>]*aria-label="Who sees it"/);
     assert.match(
       html,

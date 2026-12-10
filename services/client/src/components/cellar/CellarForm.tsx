@@ -451,10 +451,16 @@ function LocationField({
   const searching = place === null && query.length >= 2;
 
   return (
-    <div data-slot="cellar-location" className="flex flex-col gap-2">
-      <label htmlFor={`${ids}-input`} id={`${ids}-label`} className="t-head">
+    <div
+      role="group"
+      aria-labelledby={`${ids}-label`}
+      data-slot="cellar-location"
+      className="flex flex-col gap-2"
+    >
+      {/* A group head, not a <label>: the chosen place has no input. */}
+      <p id={`${ids}-label`} className="t-head m-0 text-ink">
         Where it is
-      </label>
+      </p>
       {place !== null ? (
         <div className="flex min-h-11 items-center gap-3 rounded-md bg-raised pr-1 pl-3">
           <Place aria-hidden className="size-4 shrink-0 text-ink-2" />
@@ -474,6 +480,7 @@ function LocationField({
         <>
           <Input
             id={`${ids}-input`}
+            aria-labelledby={`${ids}-label`}
             type="search"
             value={text}
             onChange={(event) => setText(event.target.value)}
