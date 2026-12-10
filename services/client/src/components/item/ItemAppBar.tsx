@@ -2,7 +2,6 @@
 
 import { type ComponentProps, forwardRef, useEffect, useState } from "react";
 import { AppBar, type AppBarAction } from "@/components/app/AppBar";
-import { IconButton } from "@/components/app/IconButton";
 import { ChevronLeft, More, ShareOut } from "@/components/app/icons";
 import { canGoBack } from "@/components/app/nav-history";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -185,10 +184,19 @@ export function ItemAppBar({
 }
 
 /**
- * DSA-86 (Cellars-desktop `item`): the desktop header's Back, a chevron
- * before the cellar's name. History Back when there is a page behind this
- * one, else the page's parent (a cold deep link). No breadcrumb trail (L5,
- * A113).
+ * F-128 (W-b-16, FR-10): the desktop header's Back and More are one control
+ * style: worded, 44 tall, a 6 px pill with the secondary's 1 px edge-2
+ * outline (3:1), ink. A glyph is never a control's only label (§ 3.4), so
+ * neither is a bare disc. The place page's "‹ Map" and ⋯ take the same.
+ */
+export const HEADER_CONTROL =
+  "t-head inline-flex h-11 shrink-0 items-center rounded-md border border-edge-2 bg-transparent text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring active:bg-raised";
+
+/**
+ * DSA-86 (Cellars-desktop `item`): the desktop header's Back, a chevron and
+ * "Back", named for where it goes ("Back to Home Cellar"); the title beside
+ * it is the cellar. History Back when there is a page behind this one, else
+ * the page's parent (a cold deep link). No breadcrumb trail (L5, A113).
  */
 export function ItemDesktopBack({
   parent,
@@ -199,16 +207,18 @@ export function ItemDesktopBack({
 }) {
   const navigate = useNavigate();
   return (
-    <IconButton
+    <button
+      type="button"
       aria-label={label}
-      className="-ml-3"
+      className={cn(HEADER_CONTROL, "-ml-1 gap-1 pr-3 pl-2")}
       onClick={() => {
         if (canGoBack()) navigate.back();
         else navigate.push(parent);
       }}
     >
-      <ChevronLeft aria-hidden />
-    </IconButton>
+      <ChevronLeft aria-hidden className="size-5" />
+      Back
+    </button>
   );
 }
 
@@ -227,10 +237,7 @@ export const ItemMoreButton = forwardRef<
       type="button"
       aria-haspopup="menu"
       {...props}
-      className={cn(
-        "t-head inline-flex h-11 items-center gap-2 rounded-md border border-edge-2 bg-transparent px-4 text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring",
-        className,
-      )}
+      className={cn(HEADER_CONTROL, "gap-2 px-4", className)}
     >
       <More aria-hidden className="size-5" />
       More
