@@ -264,13 +264,13 @@ describe("ContinueSection", () => {
       2,
       "the second page waits",
     );
-    assert.match(html, /aria-label="Previous open items" disabled=""/);
-    assert.doesNotMatch(html, /aria-label="Next open items" disabled/);
+    assert.match(html, /aria-label="Previous" disabled=""/);
+    assert.doesNotMatch(html, /aria-label="Next" disabled/);
     // Three or fewer: no pager.
     const few = render(
       <ContinueSection bottles={[bottle("a", "RED", 0)]} serverNow={NOW} />,
     );
-    assert.doesNotMatch(few, /(Previous|Next) open items/);
+    assert.doesNotMatch(few, /aria-label="(Previous|Next)"/);
   });
 
   test("no Rate the n and no Drink soon: Home draws no one-tap write (F-34, RA-18(4))", () => {

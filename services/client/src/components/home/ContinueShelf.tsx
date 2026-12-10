@@ -82,14 +82,14 @@ export function ContinueSection({
             {pages > 1 && (
               <div className="hidden items-center gap-2 lg:flex">
                 <PageButton
-                  label="Previous open items"
+                  label="Previous"
                   disabled={shown === 0}
                   onClick={() => setPage(shown - 1)}
                 >
                   <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
                 </PageButton>
                 <PageButton
-                  label="Next open items"
+                  label="Next"
                   disabled={shown >= pages - 1}
                   onClick={() => setPage(shown + 1)}
                 >

@@ -112,12 +112,16 @@ export function SectionHead({
 }) {
   return (
     <div className="flex min-h-11 items-center justify-between gap-2">
-      <h2 id={id} className="t-head m-0 flex items-baseline gap-2 text-ink">
-        {title}
+      {/* The count sits beside the heading, not in it: the heading's name is
+          the section's name alone ("Open", as the board's outline has it). */}
+      <div className="flex items-baseline gap-2">
+        <h2 id={id} className="t-head m-0 text-ink">
+          {title}
+        </h2>
         {count !== undefined && count !== null && (
           <span className="t-cap tabular text-ink-3">{count}</span>
         )}
-      </h2>
+      </div>
       {action}
     </div>
   );
