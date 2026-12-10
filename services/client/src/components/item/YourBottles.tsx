@@ -13,6 +13,7 @@ import { ChevronRight, Home, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import { useNavigate } from "@/components/app/useNavigate";
 import { LEVEL_FILL } from "@/components/cellar/BottleCard";
 import {
   type BlockBottle,
@@ -39,7 +40,7 @@ import {
 import { unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 import { AddToCellarSheet } from "./AddToCellarActions";
-import { ThisBottleSheet } from "./BottleFreshnessFields";
+import { bottleHref } from "./adapter";
 import { useFinishToast } from "./FinishBottleDialogs";
 import { HeldBackNote } from "./HeldBackNote";
 import { useItemActions } from "./ItemActions";
@@ -47,6 +48,7 @@ import type { YourBottle } from "./item-page-model";
 import { LoadingButton } from "./LoadingButton";
 import { openBottle } from "./parts/item-writes";
 import { useRefreshAfterWrite } from "./parts/pane-refresh";
+import { ThisBottleDialog } from "./ThisBottleDialog";
 import { useFinishBottle } from "./useFinishBottle";
 
 export type YourBottlesProps = {
@@ -309,7 +311,9 @@ export function YourBottles({
   total,
   addableCellars = [],
   cellarId = null,
+  selectedId = null,
 }: YourBottlesProps) {
+  const navigate = useNavigate();
   const actions = useItemActions();
   // F-156: `changed()` refreshes the page; in the desktop pane this re-reads
   // the pane's own query too.
@@ -660,15 +664,22 @@ export function YourBottles({
         </div>
       )}
       {sheetFor !== null && (
-        <ThisBottleSheet
+        <ThisBottleDialog
           key={sheetFor.id}
           open={sheetOpen}
           onOpenChange={setSheetOpen}
-          cellarId={sheetFor.cellarId}
-          cellarItemId={sheetFor.id}
-          cellarName={sheetFor.cellarName}
+          bottle={sheetFor}
           itemType={itemType}
+          cellars={addableCellars}
           onSaved={changed}
+          onMoved={(to) => {
+            // The bottle's URL names its cellar: follow it there.
+            if (sheetFor.id === selectedId) {
+              navigate.replace(bottleHref(to, itemType, sheetFor.id));
+            } else {
+              changed();
+            }
+          }}
         />
       )}
       <AddToCellarSheet
