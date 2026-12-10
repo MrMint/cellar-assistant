@@ -401,6 +401,7 @@ export function ItemPageView({
           selectedId={owned ? selected.id : null}
           hideCheckIn={lead}
           cellarsFirst={lead}
+          paired={pane}
         />
       )}
     </>

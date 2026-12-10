@@ -77,6 +77,11 @@ export type YourBottlesProps = {
    * cellars" and its rows first, then the bottle state.
    */
   cellarsFirst?: boolean;
+  /**
+   * F-270 (Cellars-desktop `shelf-pane`): in a desktop pane, Check in and
+   * the lead bottle's act (Pour…) sit side by side under the level.
+   */
+  paired?: boolean;
 };
 
 /** A bottle's level as a small upright bottle — dashed once it is finished.
@@ -324,6 +329,7 @@ export function YourBottles({
   selectedId = null,
   hideCheckIn = false,
   cellarsFirst = false,
+  paired = false,
 }: YourBottlesProps) {
   const navigate = useNavigate();
   const actions = useItemActions();
@@ -542,6 +548,32 @@ export function YourBottles({
     );
   };
 
+  const checkIn =
+    block.asking || hideCheckIn ? null : (
+      <Button
+        className="shrink-0"
+        aria-haspopup="dialog"
+        data-item-key="c"
+        onClick={() =>
+          actions?.logDrink(
+            lead === null
+              ? null
+              : { cellarId: lead.cellarId, cellarItemId: lead.id },
+          )
+        }
+      >
+        <Pour aria-hidden />
+        Check in
+      </Button>
+    );
+  // F-270 (Cellars-desktop `shelf-pane`): in a pane the lead bottle's act
+  // (Pour…, Open one) sits beside Check in under the level, not in its row.
+  const pairedRow = paired
+    ? (block.rows.find((row) => row.bottles[0]?.id === lead?.id) ?? null)
+    : null;
+  const pairedAct =
+    pairedRow === null || block.asking ? null : actFor(pairedRow);
+
   const state = (
     <>
       <div className="flex min-h-11 items-center gap-3">
@@ -552,23 +584,7 @@ export function YourBottles({
         >
           {block.status}
         </p>
-        {!block.asking && !hideCheckIn && (
-          <Button
-            className="shrink-0"
-            aria-haspopup="dialog"
-            data-item-key="c"
-            onClick={() =>
-              actions?.logDrink(
-                lead === null
-                  ? null
-                  : { cellarId: lead.cellarId, cellarItemId: lead.id },
-              )
-            }
-          >
-            <Pour aria-hidden />
-            Check in
-          </Button>
-        )}
+        {!paired && checkIn}
       </div>
 
       {block.asking && lead !== null && (
@@ -581,6 +597,12 @@ export function YourBottles({
       )}
       {block.level !== null && !block.asking && (
         <LevelCells level={block.level} />
+      )}
+      {paired && (checkIn !== null || pairedAct !== null) && (
+        <div data-slot="bottle-acts" className="flex flex-wrap gap-3">
+          {checkIn}
+          {pairedAct}
+        </div>
       )}
     </>
   );
@@ -637,7 +659,7 @@ export function YourBottles({
                     </span>
                   }
                 />
-                {actFor(row)}
+                {row === pairedRow && pairedAct !== null ? null : actFor(row)}
               </li>
             );
           })}

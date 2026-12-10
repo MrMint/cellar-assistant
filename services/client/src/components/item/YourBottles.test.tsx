@@ -112,3 +112,52 @@ describe("the search pane's bottle block (F-267)", () => {
     assert.deepEqual(order(), ["bottle-status", "bottle-level", "your-bottle"]);
   });
 });
+
+describe("the pane's bottle acts (F-270, Cellars-desktop shelf-pane)", () => {
+  const renderPane = async (paired: boolean) => {
+    await act(async () => {
+      root.render(
+        <ItemActionsProvider
+          subject={{ itemType: "TEA", itemId: "t-1", itemName: "Sencha" }}
+          defaultBottle={null}
+        >
+          <YourBottles
+            itemType="TEA"
+            itemName="Sencha"
+            bottles={[open]}
+            paired={paired}
+          />
+        </ItemActionsProvider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+  const labels = (el: Element | null) =>
+    [...(el?.querySelectorAll("button") ?? [])].map((b) =>
+      (b.textContent ?? "").trim(),
+    );
+
+  test("Check in and the lead bottle's act sit side by side under the level", async () => {
+    await renderPane(true);
+    const status = document.querySelector('[data-slot="bottle-status"]');
+    assert.deepEqual(labels(status?.parentElement ?? null), []);
+    const acts = document.querySelector('[data-slot="bottle-acts"]');
+    assert.deepEqual(labels(acts), ["Check in", "Steep…"]);
+    const level = document.querySelector('[data-slot="bottle-level"]');
+    assert.ok(
+      level !== null &&
+        acts !== null &&
+        level.compareDocumentPosition(acts) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    // One act per bottle: the row no longer repeats it.
+    const row = document.querySelector('[data-slot="your-bottle"]');
+    assert.ok(!labels(row).includes("Steep…"));
+  });
+
+  test("the item page keeps Check in beside the % left line", async () => {
+    await renderPane(false);
+    const status = document.querySelector('[data-slot="bottle-status"]');
+    assert.deepEqual(labels(status?.parentElement ?? null), ["Check in"]);
+    assert.equal(document.querySelector('[data-slot="bottle-acts"]'), null);
+  });
+});
