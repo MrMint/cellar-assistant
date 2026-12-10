@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { useClient } from "urql";
+import { useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
+import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { defaultItemType, readCapturePrefs } from "@/lib/capture/capture-prefs";
 import { feedback } from "@/lib/feedback";
 import { captureDepsFor } from "./capture-deps";
@@ -52,14 +53,22 @@ export function useStartCaptures(): (
   cellarId: string,
 ) => CaptureQueue {
   const client = useClient();
+  // F-178: a session a resend or Replace photo replaces is thrown out.
+  const [, discardDraft] = useMutation(DiscardNeedsDetailsDraftMutation);
   return useCallback(
     (files, cellarId) =>
       startCaptures(
         files,
         cellarId,
-        captureDepsFor(client, defaultItemType(null, readCapturePrefs())),
+        captureDepsFor(
+          client,
+          defaultItemType(null, readCapturePrefs()),
+          (onboardingId) => {
+            void discardDraft({ onboardingId });
+          },
+        ),
       ),
-    [client],
+    [client, discardDraft],
   );
 }
 
@@ -71,7 +80,10 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
   const navigate = useNavigate();
   return useCallback(
     (queue) => {
-      const { href, toast } = landing(queue.cellarId, queue.snapshot().rows);
+      const { rows, stopped } = queue.snapshot();
+      const { href, toast } = landing(queue.cellarId, rows, {
+        stopped: stopped !== null,
+      });
       endCaptures(queue);
       navigate.push(href);
       if (toast?.kind === "kept") {
@@ -80,6 +92,8 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
           actionLabel: "View",
           undo: () => navigate.push(to),
         });
+      } else if (toast?.kind === "unsent") {
+        notify(toast.message);
       } else if (toast?.kind === "added") {
         notify(toast.message, {
           actionAriaLabel: toast.undoLabel,
