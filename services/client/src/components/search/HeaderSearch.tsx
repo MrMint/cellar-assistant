@@ -29,11 +29,14 @@ export type SearchScope = SearchSection | null;
 
 /**
  * A screen's header search (MC-header): the scope the popover opens on and
- * the field's placeholder ("Search lists" on Lists, DSB-44).
+ * the field's placeholder ("Search lists" on Lists, DSB-44). With `onQuery`
+ * the screen searches itself (F-137, "Search this list" on a list page):
+ * each keystroke goes to it, and the field opens no popover.
  */
 export type HeaderSearchConfig = {
   scope?: SearchScope;
   placeholder?: string;
+  onQuery?: (query: string) => void;
 };
 
 /**
@@ -59,19 +62,30 @@ export const HEADER_SEARCH_SCOPES: readonly {
  * opens the search popover. Before a query it holds Recent (what you last
  * opened from a search, with Clear) and the Photo and Scan foot, and no kind
  * chips; with words in the field the "Search in" chips appear (A96's kinds).
- * ↑ ↓ move through Recent and Return opens the one picked, else Return goes
- * to /search?q= in the chosen scope. Esc closes the popover, then blurs the
- * field; × clears it. On /search it holds the query. `scope` and
- * `placeholder` are the mounted screen's (MC-header).
+ * Return goes to /search?q= in the chosen scope and leaves the field, so J
+ * and K are the results' (F-50). Esc closes the popover, then blurs the
+ * field; × clears it. On /search it holds the query. `scope`, `placeholder`
+ * and `onQuery` are the mounted screen's (MC-header).
+ *
+ * It is a combobox (FR-4): the popover adds no Tab stops, so Tab goes from
+ * the field to the page (F-47) and focus leaving the search closes the
+ * popover (F-48). ↑ ↓ move through what the popover offers, in the order
+ * drawn: Recent (or the kind chips once there are words), Photo, Scan, then
+ * Clear last, so a stray Return never clears; Return takes the one picked.
+ *
+ * With `onQuery` the screen claims the field (F-137): no popover, each
+ * keystroke goes to `onQuery`, and Return and Esc stay on the page.
  */
 export function HeaderSearch({
   scope: screenScope = null,
   placeholder = HEADER_SEARCH_LABEL,
+  onQuery,
 }: HeaderSearchConfig = {}) {
   const navigate = useNavigate();
   const pathname = usePathname() ?? "/";
   const params = useSearchParams();
   const urlQuery = pathname === "/search" ? (params?.get("q") ?? "") : "";
+  const inPage = onQuery !== undefined;
   const [value, setValue] = useState(urlQuery);
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<SearchScope>(screenScope);
@@ -82,17 +96,45 @@ export function HeaderSearch({
   const wrap = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const popoverId = useId();
-  const rowId = (index: number) => `${popoverId}-recent-${index}`;
+  const optionId = (index: number) => `${popoverId}-option-${index}`;
 
-  useEffect(() => setValue(urlQuery), [urlQuery]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a page claiming or giving back the field drops the words.
+  useEffect(() => setValue(urlQuery), [urlQuery, inPage]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a route change closes the popover.
   useEffect(() => setOpen(false), [pathname]);
 
   const typing = value.trim() !== "";
   // Recent is the empty field's; words in the field bring the chips instead.
   const shown = typing ? [] : recents;
+  const options: readonly Option[] = [
+    ...(typing
+      ? HEADER_SEARCH_SCOPES.map(
+          (item): Option => ({ kind: "chip", scope: item.scope }),
+        )
+      : shown.map((_, index): Option => ({ kind: "recent", index }))),
+    ...FOOT,
+    ...(shown.length > 0 ? [CLEAR] : []),
+  ];
+  const at = (option: Option): number =>
+    options.findIndex(
+      (candidate) =>
+        candidate.kind === option.kind &&
+        (candidate.kind !== "recent" ||
+          (option.kind === "recent" && candidate.index === option.index)) &&
+        (candidate.kind !== "chip" ||
+          (option.kind === "chip" && candidate.scope === option.scope)),
+    );
+  const activeProps = (option: Option) => {
+    const index = at(option);
+    return {
+      id: optionId(index),
+      tabIndex: -1,
+      "data-active": index === active ? "" : undefined,
+    };
+  };
 
   const show = () => {
+    if (inPage) return;
     reload();
     setActive(-1);
     setOpen(true);
@@ -113,28 +155,57 @@ export function HeaderSearch({
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
-  const run = (query: string) => {
+  const go = (href: string) => {
     setOpen(false);
-    navigate.push(textSearchHref(query.trim(), scope));
+    input.current?.blur();
+    navigate.push(href);
   };
+
+  const run = (query: string) => go(textSearchHref(query.trim(), scope));
 
   const openRecent = (index: number) => {
     const entry = shown[index];
     if (entry === undefined) return;
     remember(entry);
-    setOpen(false);
-    navigate.push(entry.href);
+    go(entry.href);
+  };
+
+  const take = (option: Option) => {
+    switch (option.kind) {
+      case "recent":
+        openRecent(option.index);
+        return;
+      case "chip":
+        setScope(option.scope);
+        return;
+      case "photo":
+        go(PHOTO_HREF);
+        return;
+      case "scan":
+        go(SCAN_HREF);
+        return;
+      case "clear":
+        clear();
+        setActive(-1);
+        return;
+    }
   };
 
   const step = (by: 1 | -1) => {
-    if (shown.length === 0) return;
-    setActive((at) =>
-      at < 0
+    if (options.length === 0) return;
+    setActive((index) =>
+      index < 0
         ? by === 1
           ? 0
-          : shown.length - 1
-        : Math.min(Math.max(at + by, 0), shown.length - 1),
+          : options.length - 1
+        : Math.min(Math.max(index + by, 0), options.length - 1),
     );
+  };
+
+  const setWords = (words: string) => {
+    setValue(words);
+    setActive(-1);
+    onQuery?.(words);
   };
 
   return (
@@ -146,12 +217,24 @@ export function HeaderSearch({
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
+        // The search field's own Esc empties it, and the emptied field
+        // would open the popover again (F-49).
+        event.preventDefault();
         if (open) {
           setOpen(false);
           input.current?.focus();
+        } else if (inPage && value !== "") {
+          setWords("");
         } else {
           input.current?.blur();
         }
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && wrap.current?.contains(next) === true) {
+          return;
+        }
+        setOpen(false);
       }}
       className="relative w-80 shrink-0"
     >
@@ -170,16 +253,15 @@ export function HeaderSearch({
           aria-controls={open ? popoverId : undefined}
           aria-autocomplete="none"
           aria-activedescendant={
-            open && active >= 0 && active < shown.length
-              ? rowId(active)
+            open && active >= 0 && active < options.length
+              ? optionId(active)
               : undefined
           }
           placeholder={placeholder}
           value={value}
           onChange={(event) => {
-            setValue(event.target.value);
-            setActive(-1);
-            if (!open) setOpen(true);
+            setWords(event.target.value);
+            if (!open && !inPage) setOpen(true);
           }}
           onFocus={show}
           onClick={() => {
@@ -187,18 +269,20 @@ export function HeaderSearch({
           }}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              if (!open || shown.length === 0) return;
+              if (!open) return;
               event.preventDefault();
               step(event.key === "ArrowDown" ? 1 : -1);
               return;
             }
             if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            if (open && active >= 0 && active < shown.length) {
-              openRecent(active);
-            } else {
-              run(value);
+            if (inPage) {
+              input.current?.blur();
+              return;
             }
+            const picked = open ? options[active] : undefined;
+            if (picked !== undefined) take(picked);
+            else run(value);
           }}
           className="t-body h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:appearance-none"
         />
@@ -208,8 +292,7 @@ export function HeaderSearch({
             aria-label="Clear search"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
-              setValue("");
-              setActive(-1);
+              setWords("");
               input.current?.focus();
             }}
             className="flex size-9 shrink-0 items-center justify-center rounded-sm text-glyph outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
@@ -226,6 +309,15 @@ export function HeaderSearch({
           role="dialog"
           aria-label="Search"
           data-slot="header-search-popover"
+          // A press on the popover's own words keeps the field focused.
+          onMouseDown={(event) => {
+            if (
+              event.target instanceof Element &&
+              event.target.closest("a, button") === null
+            ) {
+              event.preventDefault();
+            }
+          }}
           className="absolute top-full right-0 z-50 mt-1.5 flex w-110 flex-col rounded-md border border-edge bg-surface-1 py-2 shadow-pop"
         >
           {typing && (
@@ -234,8 +326,10 @@ export function HeaderSearch({
               {HEADER_SEARCH_SCOPES.map((item) => (
                 <FilterChip
                   key={item.label}
+                  {...activeProps({ kind: "chip", scope: item.scope })}
                   selected={scope === item.scope}
                   onClick={() => setScope(item.scope)}
+                  className={ACTIVE_RING}
                 >
                   {item.label}
                 </FilterChip>
@@ -246,7 +340,13 @@ export function HeaderSearch({
             <section aria-label="Recent" className="flex flex-col">
               <div className="flex min-h-11 items-center justify-between pr-2 pl-4">
                 <h2 className="t-cap text-ink-2">Recent</h2>
-                <Button variant="quiet" size="sm" onClick={clear}>
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  {...activeProps(CLEAR)}
+                  onClick={clear}
+                  className={ACTIVE_RING}
+                >
                   Clear
                   <span className="sr-only"> recent</span>
                 </Button>
@@ -255,10 +355,9 @@ export function HeaderSearch({
                 {shown.map((entry, index) => (
                   <li key={entry.key} className="list-none">
                     <Link
-                      id={rowId(index)}
                       href={entry.href}
                       underline="none"
-                      data-active={index === active ? "" : undefined}
+                      {...activeProps({ kind: "recent", index })}
                       onClick={() => {
                         remember(entry);
                         setOpen(false);
@@ -289,14 +388,24 @@ export function HeaderSearch({
               (typing || shown.length > 0) && "mt-2 border-edge border-t pt-3",
             )}
           >
-            <Button variant="outline" asChild>
-              <Link href="/search?with=photo" underline="none">
+            <Button variant="outline" asChild className={ACTIVE_RING}>
+              <Link
+                href={PHOTO_HREF}
+                underline="none"
+                {...activeProps({ kind: "photo" })}
+                onClick={() => setOpen(false)}
+              >
                 <Photo aria-hidden strokeWidth={ICON_STROKE} />
                 Photo
               </Link>
             </Button>
-            <Button variant="outline" asChild>
-              <Link href="/search?with=scan" underline="none">
+            <Button variant="outline" asChild className={ACTIVE_RING}>
+              <Link
+                href={SCAN_HREF}
+                underline="none"
+                {...activeProps({ kind: "scan" })}
+                onClick={() => setOpen(false)}
+              >
                 <Barcode aria-hidden strokeWidth={ICON_STROKE} />
                 Scan
               </Link>
@@ -313,6 +422,23 @@ export function HeaderSearch({
     </search>
   );
 }
+
+/** What ↑ ↓ can pick in the popover. */
+type Option =
+  | { kind: "recent"; index: number }
+  | { kind: "chip"; scope: SearchScope }
+  | { kind: "photo" }
+  | { kind: "scan" }
+  | { kind: "clear" };
+
+const PHOTO_HREF = "/search?with=photo";
+const SCAN_HREF = "/search?with=scan";
+const FOOT: readonly Option[] = [{ kind: "photo" }, { kind: "scan" }];
+const CLEAR: Option = { kind: "clear" };
+
+/** The option ↑ ↓ picked: the focus ring, as the field keeps the focus. */
+const ACTIVE_RING =
+  "data-active:outline-2 data-active:outline-offset-2 data-active:outline-act-ink";
 
 /** The field at its size, while the route is unknown (Cache Components). */
 export function HeaderSearchFrame() {

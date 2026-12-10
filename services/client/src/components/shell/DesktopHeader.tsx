@@ -70,33 +70,53 @@ const HeaderSearchSetter = createContext<(config: HeaderSearchConfig) => void>(
 );
 
 /**
- * A page's part of the desktop header: its back control, title, meta line
- * and actions. Renders nothing below `md` (the header is hidden there) or
- * outside the shell.
+ * A page's part of the desktop header: its back control, title, what sits
+ * beside the title, meta line and actions. Renders nothing below `md` (the
+ * header is hidden there) or outside the shell.
  */
 export function DesktopHeaderContent({
   back,
   title,
+  beside,
   meta,
   actions,
   search,
 }: {
   back?: ReactNode;
   title: ReactNode;
+  /**
+   * What sits right after the title, in the lead (F-45: the Cellars and
+   * Recipes segments, a cellar's own meta), rather than in `back`.
+   */
+  beside?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
-  /** The header search's default scope and placeholder on this screen. */
+  /**
+   * The header search on this screen: its default scope and placeholder,
+   * or with `onQuery` the screen's own search (F-137).
+   */
   search?: HeaderSearchConfig;
 }) {
   const slots = useContext(HeaderSlotsContext);
   const setSearch = useContext(HeaderSearchSetter);
   const scope = search?.scope;
   const placeholder = search?.placeholder;
+  // The screen's latest `onQuery`, behind one stable function: a new
+  // closure each render must not hand the field a new config.
+  const onQuery = useRef(search?.onQuery);
+  onQuery.current = search?.onQuery;
+  const claims = search?.onQuery !== undefined;
   useEffect(() => {
-    if (scope === undefined && placeholder === undefined) return;
-    setSearch({ scope, placeholder });
+    if (scope === undefined && placeholder === undefined && !claims) return;
+    setSearch({
+      scope,
+      placeholder,
+      ...(claims
+        ? { onQuery: (query: string) => onQuery.current?.(query) }
+        : {}),
+    });
     return () => setSearch(NO_SEARCH);
-  }, [setSearch, scope, placeholder]);
+  }, [setSearch, scope, placeholder, claims]);
   return (
     <>
       {slots.lead !== null &&
@@ -109,6 +129,7 @@ export function DesktopHeaderContent({
                 <p className="t-cap truncate text-ink-2">{meta}</p>
               )}
             </div>
+            {beside}
           </>,
           slots.lead,
         )}
@@ -177,10 +198,18 @@ export function DesktopHeader({
         className,
       )}
     >
-      <div ref={lead} className="flex min-w-0 flex-1 items-center gap-3" />
+      <div
+        ref={lead}
+        data-slot="header-lead"
+        className="flex min-w-0 flex-1 items-center gap-3"
+      />
       <div ref={actions} className="flex shrink-0 items-center gap-3" />
       <Suspense fallback={<HeaderSearchFrame />}>
-        <HeaderSearch scope={search.scope} placeholder={search.placeholder} />
+        <HeaderSearch
+          scope={search.scope}
+          placeholder={search.placeholder}
+          onQuery={search.onQuery}
+        />
       </Suspense>
     </header>
   );

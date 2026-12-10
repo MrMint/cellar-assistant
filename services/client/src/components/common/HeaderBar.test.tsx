@@ -127,4 +127,11 @@ describe("HeaderBar", () => {
     const html = render(<HeaderBar onSearchChange={() => {}} isSearching />);
     assert.match(html, LOADING);
   });
+
+  test("H5C-seams-4: the bar is handed no breadcrumb trail (A113, L5)", async () => {
+    // AppBar ignores `breadcrumbs` (deprecated); a caller still passing it
+    // keeps the trail alive in the source.
+    const source = await Bun.file(new URL("./HeaderBar.tsx", import.meta.url)).text();
+    assert.doesNotMatch(source, /breadcrumbs=/);
+  });
 });
