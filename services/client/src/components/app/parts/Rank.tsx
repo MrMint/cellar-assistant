@@ -6,7 +6,7 @@ export type Band = 5 | 4 | 3 | 2 | 1;
 
 export const BANDS: readonly { band: Band; name: string }[] = [
   { band: 5, name: "Outstanding" },
-  { band: 4, name: "Very Good" },
+  { band: 4, name: "Very good" },
   { band: 3, name: "Good" },
   { band: 2, name: "Mediocre" },
   { band: 1, name: "Bad" },

@@ -225,7 +225,7 @@ export function PlaceList({
   }
 
   const groups: PlaceGroup[] = searching
-    ? searchGroups(places, origin)
+    ? searchGroups(places, origin, units)
     : [{ title: null, places }];
 
   const rows = (run: readonly PlaceResult[]) => (

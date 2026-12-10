@@ -480,7 +480,7 @@ describe("Arrange (X23 / D4)", () => {
     // Rioja tops Good: up crosses into the band above, even an empty one.
     await click(button("Move up one"));
     assert.deepEqual(calls, ["reorder tl-1 4 row-1", "refresh"]);
-    assert.equal(toasts.at(-1)?.message, "Moved to #2 · Very Good");
+    assert.equal(toasts.at(-1)?.message, "Moved to #2 · Very good");
     assert.ok(toasts.at(-1)?.options?.undo, "the move's toast offers Undo");
     // FR-8 / F-195: the board's words stay; the Undo's name says the row,
     // and the toast stays up for the step's outcome (with Redo).
@@ -959,7 +959,7 @@ describe("Quick look (F-151 / F-152 / F-155)", () => {
     assert.ok(bands, "the band chip opened no band sheet");
     const veryGood = [
       ...(bands?.querySelectorAll('[role="radio"]') ?? []),
-    ].find((el) => el.textContent?.includes("Very Good")) as
+    ].find((el) => el.textContent?.includes("Very good")) as
       | HTMLElement
       | undefined;
     assert.ok(veryGood);

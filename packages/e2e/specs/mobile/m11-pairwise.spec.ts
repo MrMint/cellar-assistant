@@ -5,11 +5,11 @@ import { Gql, openEditOrder } from "../../fixtures/test.ts";
 
 /**
  * L09 at 390x844 — pairwise placement. A tea list with four teas in Very
- * Good, and a fifth tea you rated 4 (Very Good) that is not on it yet:
+ * Good, and a fifth tea you rated 4 (Very good) that is not on it yet:
  *
  *  1. Add entry → tick the fifth → **Compare to place it** → "Which do you
  *     like more?" answered with the new one each time. It lands at the top
- *     of Very Good in at most log2(4) + 1 = 3 taps, read back through the
+ *     of Very good in at most log2(4) + 1 = 3 taps, read back through the
  *     API at band 4, position 0, with the four below it.
  *  2. Undo on the result takes it back: the API shows the four alone, in
  *     their old order, and the questions start again.
@@ -187,7 +187,7 @@ test("places an entry in at most log2(n)+1 taps, then Undo removes it", async ({
       for (const button of await more.all()) await button.tap();
     }
     await expect(row, "the rated tea is not offered").toBeVisible();
-    await expect(row).toContainText("Very Good");
+    await expect(row).toContainText("Very good");
     await row.tap();
     await sheet.getByRole("button", { name: "Add 1 tea", exact: true }).tap();
 
@@ -197,7 +197,7 @@ test("places an entry in at most log2(n)+1 taps, then Undo removes it", async ({
     ).toBeVisible({ timeout: 20_000 });
     await expect(
       placing.getByRole("button", {
-        name: "Skip, put it at the end of Very Good",
+        name: "Skip, put it at the end of Very good",
       }),
     ).toBeVisible();
 
@@ -205,7 +205,7 @@ test("places an entry in at most log2(n)+1 taps, then Undo removes it", async ({
     const n = ranked.length;
     const budget = Math.log2(n) + 1;
     const fresh = placing.getByRole("button", { name: /, the new one$/ });
-    const result = placing.getByRole("heading", { name: /goes in Very Good$/ });
+    const result = placing.getByRole("heading", { name: /goes in Very good$/ });
     let taps = 0;
     while (!(await result.isVisible())) {
       expect(taps, "more taps than log2(n)+1").toBeLessThan(budget);
@@ -216,7 +216,7 @@ test("places an entry in at most log2(n)+1 taps, then Undo removes it", async ({
     expect(taps).toBeLessThanOrEqual(budget);
     await expect(placing.getByText("#1", { exact: true })).toBeVisible();
     await expect(placing.getByRole("status")).toContainText(
-      /goes in Very Good, number 1/,
+      /goes in Very good, number 1/,
     );
 
     const placed = await eventually(
@@ -239,7 +239,7 @@ test("places an entry in at most log2(n)+1 taps, then Undo removes it", async ({
     await placing.getByRole("button", { name: "Undo", exact: true }).tap();
     // The sheet says it was taken back, and offers to place it again.
     await expect(
-      placing.getByText(/^Took back .* isn't on Very Good now/),
+      placing.getByText(/^Took back .* isn't on Very good now/),
     ).toBeVisible({
       timeout: 15_000,
     });

@@ -179,8 +179,7 @@ const CARD =
   "relative overflow-hidden rounded-lg bg-card transition-transform duration-(--ca-dur-micro) ease-standard active:scale-97 motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-raised md:flex md:min-h-[164px] md:flex-col md:gap-1.5 md:p-4";
 
 /** The card's name: 24/28 light on a phone, 22/26 light from `md`. */
-const TITLE =
-  "t-title font-light md:text-[22px] md:leading-[26px] md:tracking-[-0.01em]";
+const TITLE = "t-title font-light md:t-section";
 
 /** The desktop card's chevron, beside the name's first line. */
 const DESK_CHEVRON = "mt-1 size-5 shrink-0 text-ink-3 md:mt-[5px] md:size-4";

@@ -58,7 +58,7 @@ describe("history wording", () => {
     );
     assert.equal(
       editPhrase(edit({ kind: "ADD", fromBand: null, toBand: 4 })),
-      "added Barolo Riserva to Very Good",
+      "added Barolo Riserva to Very good",
     );
     assert.equal(
       editPhrase(edit({ kind: "REMOVE", toBand: null })),

@@ -38,7 +38,7 @@ mock.module("next/navigation", () => ({
 }));
 mock.module("@/lib/feedback", () => ({ feedback: () => {} }));
 
-/** The board: four in Very Good (band 4). */
+/** The board: four in Very good (band 4). */
 const BOARD = ["Eagle Rare", "Weller", "Buffalo Trace", "Old Forester"];
 const node = (name: string, position: number) => ({
   __typename: "TierListItem",
