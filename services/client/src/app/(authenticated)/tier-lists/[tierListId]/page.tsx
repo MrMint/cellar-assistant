@@ -10,6 +10,7 @@ import {
   GetTierListItemsByOffsetQuery,
   GetTierListItemsPageQuery,
   GetTierListQuery,
+  LIST_ENTRY_CAP,
   TIER_LIST_ITEMS_PAGE_SIZE,
 } from "@/components/tier-list/queries";
 import { TierListViewPage } from "@/components/tier-list/TierListViewPage";
@@ -24,8 +25,12 @@ type EntryPage = {
   edges: { node: TierListItemNode }[];
 };
 
-/** Lists are curated; this bounds a runaway cursor, not a real list. */
-const MAX_ENTRY_PAGES = 50;
+/**
+ * L26: the page reads the whole list, so the desktop's band index and filter
+ * counts are the list's own, up to 1,000 entries (ten pages of 100); past
+ * that it says so (`cappedTotal`).
+ */
+const MAX_ENTRY_PAGES = LIST_ENTRY_CAP / TIER_LIST_ITEMS_PAGE_SIZE;
 
 /**
  * `/tier-lists/[id]` — the old server page (`82450ad1`): every entry resolved
@@ -129,5 +134,14 @@ export default async function TierListPage({
     tierList.editHistory ?? null,
   );
 
-  return <TierListViewPage data={data} insightsData={insightsData} />;
+  const total = tierList.items.totalCount ?? null;
+  const cappedTotal = total !== null && total > nodes.length ? total : null;
+
+  return (
+    <TierListViewPage
+      data={data}
+      insightsData={insightsData}
+      cappedTotal={cappedTotal}
+    />
+  );
 }

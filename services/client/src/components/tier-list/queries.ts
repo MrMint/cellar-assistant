@@ -41,6 +41,13 @@ export const tierListPageSize = (
   section: "MINE" | "FRIENDS" | "DISCOVER",
 ): number => sectionPageSize(section, TIER_LISTS_PAGE_SIZE);
 export const TIER_LIST_ITEMS_PAGE_SIZE = 100;
+
+/**
+ * L26: the most entries the list page reads (ten pages of 100), so the
+ * desktop's band index and filter counts are the list's own; past it the
+ * page says so.
+ */
+export const LIST_ENTRY_CAP = 1000;
 /** `Item/Place.tierListEntries` reaches at most 100 rows. */
 export const ENTITY_ENTRIES_PAGE_SIZE = 100;
 
@@ -376,6 +383,7 @@ export const RemoveItemFromTierListMutation = graphql(
         __typename
         ... on RemovedTierListItem {
           id
+          seq
         }
         ...ActorErrorFields
       }
