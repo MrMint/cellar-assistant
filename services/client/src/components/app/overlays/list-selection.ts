@@ -8,7 +8,8 @@ import { openLayers } from "./layers";
  * A desktop list with a selection and the 440 pane (MC-sel, L2): J and K
  * move the selection (and the pane, when it is open) and keep the row in
  * view; Enter opens the pane on the selection, and a second Enter opens the
- * page; O opens the page; Escape closes the pane (it is an overlay layer,
+ * page; O opens the page. With `enter: "page"` (FR-2, the shelf and the list
+ * page) Enter opens the page and Space the pane. Escape closes the pane (it is an overlay layer,
  * so `closeTopOnEscape` has it), then a second Escape clears the selection
  * (the page fallback in `app-keys.ts`, G-19).
  *
@@ -24,8 +25,21 @@ export type ListSelectionOptions<T> = {
   enabled?: boolean;
   /** The pane opened on `item`, or moved to it while open. */
   onOpen?: (item: T) => void;
-  /** Open `item`'s own page (O, or Enter with the pane already on it). */
+  /**
+   * Open `item`'s own page (O; Enter with the pane already on it, or always
+   * under `enter: "page"`).
+   */
   onOpenPage?: (item: T) => void;
+  /**
+   * What Enter opens. `"pane"` (the default): the pane, then the page.
+   * `"page"` (FR-2): the page, and Space opens the pane.
+   */
+  enter?: "pane" | "page";
+  /**
+   * The group the keys dialog lists for these keys. Left out, the one that
+   * matches `enter`; `null` when the screen lists its own (To finish).
+   */
+  keys?: KeyGroup | null;
 };
 
 export type ListRowProps = {
@@ -59,6 +73,17 @@ export const LIST_SELECTION_KEYS: KeyGroup = {
   ],
 };
 
+/** The same, under `enter: "page"` (FR-2, F-135): Enter is the page. */
+export const LIST_SELECTION_PAGE_KEYS: KeyGroup = {
+  title: "In the list",
+  rows: [
+    { keys: "J K", does: "Next, previous" },
+    { keys: "Enter", does: "Open the page" },
+    { keys: "Space", does: "Open in the pane" },
+    { keys: "Esc", does: "Close the pane, then clear the selection" },
+  ],
+};
+
 /** The selection's next index, held at the ends; the first row when none. */
 export function stepIndex(
   current: number,
@@ -76,6 +101,8 @@ export function useListSelection<T>({
   enabled = true,
   onOpen,
   onOpenPage,
+  enter = "pane",
+  keys,
 }: ListSelectionOptions<T>): ListSelection<T> {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [paneOpen, setPaneOpen] = useState(false);
@@ -151,7 +178,11 @@ export function useListSelection<T>({
   });
   useAppKey("Enter", () => {
     if (!live() || selectedId === null) return false;
-    if (paneOpen) return openPage();
+    if (paneOpen || enter === "page") return openPage();
+    openPane(selectedId);
+  });
+  useAppKey(" ", () => {
+    if (enter !== "page" || !live() || selectedId === null) return false;
     openPane(selectedId);
   });
   useAppKey("o", () => {
@@ -167,7 +198,13 @@ export function useListSelection<T>({
     if (selectedId === null) return false;
     setSelectedId(null);
   });
-  usePageKeys(enabled ? LIST_SELECTION_KEYS : null);
+  const group =
+    keys !== undefined
+      ? keys
+      : enter === "page"
+        ? LIST_SELECTION_PAGE_KEYS
+        : LIST_SELECTION_KEYS;
+  usePageKeys(enabled ? group : null);
 
   const rowProps = (id: string): ListRowProps => ({
     "aria-selected": id === selectedId,

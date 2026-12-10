@@ -8,10 +8,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { useMutation } from "urql";
 import { AI, ErrorIcon, Keyboard } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { useAppKey } from "@/components/app/overlays/app-keys";
-import { openLayers, useOverlayLayer } from "@/components/app/overlays/layers";
+import { DesktopPane } from "@/components/app/overlays/DesktopPane";
+import { openLayers } from "@/components/app/overlays/layers";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
@@ -23,14 +25,19 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import { typeWords } from "@/components/drink-log/type-words";
+import { SuggestNewItemDetailsMutation } from "@/components/menu-lines/queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
+import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
+import type { CorrectionProposal } from "@/lib/items/correction";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
 import { blockedWords, resumeHref } from "./FinishOneSheet";
-import { type DraftRow, type Edits, newTitle } from "./needs";
+import { type DraftRow, type Edits, fieldsOf, newTitle } from "./needs";
+import { draftSuggestions, suggestInput } from "./suggest";
 
 export type PaneRow = DraftRow & { imageUrl?: string | null };
 
@@ -76,6 +83,11 @@ const CHIP =
  * dialog's inline ask), the draft (`to-finish-draft`), the kind ask
  * (`to-finish-kind`), or the failed photo. Moving to another row keeps this
  * one as it is, so the pane has no Finish later.
+ *
+ * FR-8 (F-36): it is the shared `DesktopPane` with no `photo`, so the slim
+ * head: the region's name and an outlined Close, no 320 photo and no glass
+ * discs (the body's own 80 photo is the draft's). It has no ⋯: Delete draft
+ * closes the body (F-65).
  */
 export function ToFinishPane({
   row,
@@ -108,14 +120,12 @@ export function ToFinishPane({
   /** Delete draft (F-65): the list offers Undo. */
   onDelete: (row: PaneRow) => void;
 }) {
-  useOverlayLayer(open, onClose, { escape: true });
-  if (!open) return null;
-  const label = paneLabel(row);
   return (
-    <aside
-      data-slot="to-finish-pane"
-      aria-label={label}
-      className="flex h-full w-110 shrink-0 flex-col border-hair border-l bg-card text-ink"
+    <DesktopPane
+      open={open}
+      onClose={onClose}
+      title={paneLabel(row)}
+      className="overflow-hidden bg-card"
     >
       <PaneRemove.Provider
         value={
@@ -157,7 +167,7 @@ export function ToFinishPane({
           />
         )}
       </PaneRemove.Provider>
-    </aside>
+    </DesktopPane>
   );
 }
 
@@ -180,7 +190,10 @@ function PaneBody({
   const remove = useContext(PaneRemove);
   return (
     <>
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
+      <div
+        data-slot="to-finish-body"
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-6"
+      >
         {children}
         {remove}
       </div>
@@ -341,6 +354,7 @@ function DraftPane({
   const named = name.trim() !== "";
   const read = row.draft.imageId !== null;
   const type = row.draft.itemType;
+  const suggestion = useSuggestDetails(row, name);
   const add = () => {
     if (saving) return;
     if (!named) {
@@ -349,12 +363,13 @@ function DraftPane({
     }
     // A name read but never confirmed is confirmed by Add, as it stands.
     const typed = name.trim();
-    onAdd(
-      row,
-      typed !== (row.fields.name ?? "") || row.nameInQuestion
+    const taken = suggestion.taken;
+    onAdd(row, {
+      ...(typed !== (row.fields.name ?? "") || row.nameInQuestion
         ? { name: typed }
-        : {},
-    );
+        : {}),
+      ...(Object.keys(taken).length > 0 ? { suggested: taken } : {}),
+    });
   };
   usePaneKeys({ primary: add });
   const nameId = `to-finish-name-${row.draft.id}`;
@@ -438,13 +453,154 @@ function DraftPane({
             More fields
           </Link>
         </Button>
+        {suggestion.offered && (
+          <Button
+            variant="outline"
+            disabled={saving}
+            aria-busy={suggestion.status.state === "working" || undefined}
+            onClick={() => void suggestion.ask()}
+          >
+            {suggestion.status.state === "working" ? (
+              <Spinner aria-hidden className="size-4" />
+            ) : (
+              <AI aria-hidden className="size-4" />
+            )}
+            Suggest details
+          </Button>
+        )}
       </div>
+      <Suggestions suggestion={suggestion} disabled={saving} />
       {row.needs.some((need) => need !== "name") && (
         <p className="t-cap m-0 text-ink-2">
           {blockedWords(row.needs).replace("Edit details", "More fields")}
         </p>
       )}
     </PaneBody>
+  );
+}
+
+type SuggestStatus =
+  | { state: "idle" | "working" }
+  | { state: "done" | "failed"; message: string };
+
+/**
+ * F-37 (DSA-48): Suggest details, on the draft's own onboarding id (#985),
+ * asked as the kind the draft is. It writes nothing; what it offers comes
+ * back as "Suggested" chips, each taken only by a tap, and Add writes the
+ * ones taken (X19).
+ */
+function useSuggestDetails(row: PaneRow, name: string) {
+  const capabilities = useAiCapabilities();
+  const [, suggest] = useMutation(SuggestNewItemDetailsMutation);
+  const [status, setStatus] = useState<SuggestStatus>({ state: "idle" });
+  const [proposals, setProposals] = useState<readonly CorrectionProposal[]>([]);
+  const [taken, setTaken] = useState<Readonly<Record<string, string>>>({});
+  const named = name.trim() !== "";
+  const ask = async () => {
+    if (status.state === "working") return;
+    if (!named) {
+      feedback("refuse");
+      return;
+    }
+    setStatus({ state: "working" });
+    const fields = fieldsOf(row.draft.draftFields);
+    const response = await suggest({
+      draftId: row.draft.id,
+      type: row.draft.itemType,
+      input: suggestInput(fields, name.trim()),
+    });
+    const result = unwrapResult(
+      response.data?.suggestNewItemDetails,
+      "ItemDetailSuggestions",
+    );
+    if (!result.ok) {
+      setStatus({ state: "failed", message: "Couldn't suggest details" });
+      return;
+    }
+    const found = result.data.abstained
+      ? []
+      : draftSuggestions(row.draft, fields, result.data.defaults);
+    setProposals(found);
+    setTaken({});
+    setStatus({
+      state: "done",
+      message: result.data.abstained
+        ? "Not sure about this one"
+        : found.length === 0
+          ? "Nothing more to suggest"
+          : (result.data.note ?? ""),
+    });
+  };
+  const toggle = (proposal: CorrectionProposal) => {
+    feedback("toggle");
+    setTaken((now) => {
+      const next = { ...now };
+      if (next[proposal.path] === proposal.value) delete next[proposal.path];
+      else next[proposal.path] = proposal.value;
+      return next;
+    });
+  };
+  return {
+    offered: isOffered(capabilities, "detailSuggestions"),
+    status,
+    proposals,
+    taken,
+    ask,
+    toggle,
+  };
+}
+
+/** The answer: its line, then a dashed chip per field; a tap takes one. */
+function Suggestions({
+  suggestion,
+  disabled,
+}: {
+  suggestion: ReturnType<typeof useSuggestDetails>;
+  disabled: boolean;
+}) {
+  const { status, proposals, taken, toggle } = suggestion;
+  if (status.state !== "done" && status.state !== "failed") return null;
+  return (
+    <section aria-label="Suggested" className="flex flex-col gap-2">
+      <p
+        role={status.state === "failed" ? "alert" : "status"}
+        className={cn(
+          "t-cap m-0 flex items-center gap-1",
+          status.state === "failed" ? "text-danger" : "text-ink-2",
+        )}
+      >
+        {status.state === "failed" ? (
+          <ErrorIcon aria-hidden className="size-3.5 shrink-0" />
+        ) : (
+          <AI aria-hidden className="size-3.5 shrink-0" />
+        )}
+        {status.message === "" ? "Suggested" : status.message}
+      </p>
+      {proposals.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {proposals.map((proposal) => {
+            const on = taken[proposal.path] === proposal.value;
+            return (
+              <button
+                key={proposal.path}
+                type="button"
+                data-slot="suggested-chip"
+                aria-pressed={on}
+                disabled={disabled}
+                onClick={() => toggle(proposal)}
+                className={cn(
+                  "t-cap relative inline-flex h-9 items-center gap-1.5 rounded-md border border-edge-2 border-dashed px-3 text-ink outline-none transition-colors after:absolute after:-inset-1 hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink disabled:opacity-50",
+                  on && "border-solid bg-raised",
+                )}
+              >
+                <span className="text-ink-2">{proposal.label}</span>
+                {proposal.display}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
