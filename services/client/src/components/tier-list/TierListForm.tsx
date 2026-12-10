@@ -274,6 +274,19 @@ export function TierListForm({
               <FilterChipRadioGroup
                 aria-labelledby={`${fieldId}-kind`}
                 data-vaul-no-drag=""
+                // F-223: focus arriving from outside the group (the dialog's
+                // opening focus takes the first chip, tabindex -1 or not)
+                // lands on the checked chip, the group's one tab stop.
+                onFocus={(event) => {
+                  const group = event.currentTarget;
+                  const from = event.relatedTarget;
+                  if (from instanceof Node && group.contains(from)) return;
+                  const target = event.target;
+                  if (target.getAttribute("aria-checked") !== "false") return;
+                  group
+                    .querySelector<HTMLElement>('[aria-checked="true"]')
+                    ?.focus({ preventScroll: true });
+                }}
                 // A phone scrolls the chips; the 560 dialog wraps them.
                 className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 pt-0 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
               >
@@ -364,7 +377,9 @@ export function TierListForm({
         <span className="t-cap text-ink-2">{privacyLine(privacy)}</span>
       </div>
 
-      {!isEditing && ratedCount > 0 && (
+      {/* F-218: drawn under who can see it for every kind (Lists-desktop
+          `new-list`); a kind with nothing rated is off and disabled. */}
+      {!isEditing && (
         <label
           htmlFor={`${fieldId}-from-ratings`}
           // Lists-desktop draws the switch as a plain row in the dialog.
@@ -378,9 +393,9 @@ export function TierListForm({
           </span>
           <Switch
             id={`${fieldId}-from-ratings`}
-            checked={fromRatings}
+            checked={fromRatings && ratedCount > 0}
             onCheckedChange={setFromRatings}
-            disabled={isSubmitting}
+            disabled={isSubmitting || ratedCount === 0}
           />
         </label>
       )}
