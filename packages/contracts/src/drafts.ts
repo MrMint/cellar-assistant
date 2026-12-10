@@ -75,11 +75,32 @@ export const finishesUndoneOf = (defaults: unknown): number => {
     : 0;
 };
 
+/**
+ * FR-2 (CC-4): `true` when the duplicate check answered for this read, kept in
+ * `item_onboardings.defaults` under this reserved key beside
+ * {@link CATALOG_CANDIDATES_KEY}. Only then is a candidate's `confidence` the
+ * decider's probability that it is the same item; otherwise (no decider, no
+ * photo, a degraded call, an older row) it is name closeness, and the client
+ * keeps its name-closeness behaviour: no "Is this it?", no Sure/Likely words.
+ */
+export const DUPLICATE_CHECKED_KEY = "duplicateChecked";
+
+/** Whether the duplicate check answered for this read (FR-2); `false` when absent. */
+export const duplicateCheckedOf = (defaults: unknown): boolean =>
+  parsedObject(defaults)?.[DUPLICATE_CHECKED_KEY] === true;
+
+/**
+ * At or above this probability the duplicate check is sure: `NONE` clears the
+ * candidates, and one candidate is the "Is this it?" offer (RA-2, L6).
+ */
+export const DUPLICATE_SURE = 0.9;
+
 /** The keys in `defaults` that are not the read's own proposal. */
 const RESERVED_DEFAULTS_KEYS: readonly string[] = [
   CATALOG_CANDIDATES_KEY,
   CHOSEN_ITEM_TYPE_KEY,
   FINISHES_UNDONE_KEY,
+  DUPLICATE_CHECKED_KEY,
 ];
 
 /** The most candidates one onboarding keeps and `ItemOnboarding.candidates` shows. */
@@ -87,8 +108,8 @@ export const ONBOARDING_CANDIDATES_MAX = 4;
 
 /**
  * One look-alike: an item the read may be, and how likely it is the same item
- * (0–1) — the duplicate check's probability, or name closeness when no
- * decider is configured.
+ * (0–1) — the duplicate check's probability when {@link duplicateCheckedOf}
+ * says it ran on this read, name closeness otherwise.
  */
 export type OnboardingCandidateDto = {
   readonly item: ItemRef;
@@ -175,12 +196,30 @@ export const readDefaultsOf = (defaults: string | null): string | null => {
   );
 };
 
-/** The read matched several items and the owner has not picked one yet. */
+/**
+ * The duplicate check is sure the read is one known item: it ran on this read
+ * ({@link duplicateCheckedOf}) and left exactly one candidate at or above
+ * {@link DUPLICATE_SURE}. The client's "Is this it?" (FR-1, FR-3).
+ */
+export const isSureMatch = (defaults: unknown): boolean => {
+  const candidates = onboardingCandidatesOf(defaults);
+  return (
+    duplicateCheckedOf(defaults) &&
+    candidates.length === 1 &&
+    (candidates[0]?.confidence ?? 0) >= DUPLICATE_SURE
+  );
+};
+
+/**
+ * The read matched several items, or the duplicate check is sure of one
+ * ({@link isSureMatch}, FR-3: "Is this it?"), and the owner has not answered.
+ */
 export const isWhichOne = (
   row: Pick<ItemOnboardingDto, "status" | "defaults">,
 ): boolean =>
   (row.status === "NEEDS_DETAILS" || row.status === "COMPLETED") &&
-  onboardingCandidatesOf(row.defaults).length >= 2;
+  (onboardingCandidatesOf(row.defaults).length >= 2 ||
+    isSureMatch(row.defaults));
 
 /**
  * MC-tofinish (L17, L25, L26): why a row blocks landing, one reason each,
@@ -189,7 +228,8 @@ export const isWhichOne = (
  *   later row of the viewer's for the same image (L26). A failed row with no
  *   photo is an abandoned capture and never lists.
  * - `WHICH_ONE` (MC-whichone): the read matched two to four catalogue items
- *   ({@link CATALOG_CANDIDATES_KEY}) and the owner has not picked one. A
+ *   ({@link CATALOG_CANDIDATES_KEY}), or the duplicate check is sure of one
+ *   (FR-3, "Is this it?"), and the owner has not picked one. A
  *   `NEEDS_DETAILS` row, or a `COMPLETED` one: a capture read left at "Which
  *   one?" is blocking without the person having pressed Finish later. Ahead
  *   of `UNKNOWN_KIND` because picking a candidate answers the kind too; "None

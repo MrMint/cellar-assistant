@@ -109,6 +109,8 @@ import {
   CONFIRMED_FIELDS_MAX,
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
+  DUPLICATE_CHECKED_KEY,
+  DUPLICATE_SURE,
   draftImageBatchActorId,
   FINISHES_UNDONE_KEY,
   ForbiddenError,
@@ -594,12 +596,18 @@ const findCandidates = async (
   return lookAlikes(tx, defaults, name, types);
 };
 
-/** A read's `defaults` with `candidates` stored under {@link CATALOG_CANDIDATES_KEY}. */
+/**
+ * A read's `defaults` with the duplicate check's outcome stored beside it: the
+ * candidates under {@link CATALOG_CANDIDATES_KEY}, and under
+ * {@link DUPLICATE_CHECKED_KEY} whether the decider answered for this read
+ * (FR-2) — `false` on a degrade, with no photo, or with no decider.
+ */
 const withCandidates = (
   defaults: Record<string, unknown>,
-  candidates: readonly OnboardingCandidateDto[],
+  { candidates, checked }: Reranked,
 ): Record<string, unknown> => ({
   ...defaults,
+  [DUPLICATE_CHECKED_KEY]: checked,
   [CATALOG_CANDIDATES_KEY]: candidates.map((candidate) => ({
     type: candidate.item.type,
     id: candidate.item.id,
@@ -612,7 +620,13 @@ const withCandidates = (
 /* -------------------------------------------------------------------------- */
 
 /** At or above this, `NONE` clears the candidates and one candidate is the sure path. */
-export const DUPLICATE_SURE = 0.9;
+export { DUPLICATE_SURE };
+
+/** What `#rerank` left: the candidates, and whether the decider answered (FR-2). */
+type Reranked = {
+  readonly candidates: readonly OnboardingCandidateDto[];
+  readonly checked: boolean;
+};
 
 /** The `choice` option meaning "none of these is the bottle". */
 export const DUPLICATE_NONE = "NONE";
@@ -672,6 +686,7 @@ export const readAsText = (
         key !== "fieldConfidence" &&
         key !== CATALOG_CANDIDATES_KEY &&
         key !== CHOSEN_ITEM_TYPE_KEY &&
+        key !== DUPLICATE_CHECKED_KEY &&
         (typeof value === "string" || typeof value === "number") &&
         String(value).trim() !== "",
     )
@@ -800,7 +815,8 @@ export class ItemOnboardingActor
    * L5's one exception: a failure degrades instead of failing the read,
    * because the candidates are an offer and the read is the operation. An
    * unconfigured decider (no key) keeps name-closeness silently; any other
-   * failure keeps it with an error log line.
+   * failure keeps it with an error log line. Either way `checked` is false,
+   * so the client never reads name closeness as "same item" (FR-2).
    */
   async #rerank(
     ctx: Ctx,
@@ -808,9 +824,10 @@ export class ItemOnboardingActor
     defaults: Record<string, unknown>,
     brandName: string | null | undefined,
     found: FoundCandidates,
-  ): Promise<readonly OnboardingCandidateDto[]> {
+  ): Promise<Reranked> {
+    const kept: Reranked = { candidates: found.candidates, checked: false };
     if (found.candidates.length === 0 || frontLabelImageId === null) {
-      return found.candidates;
+      return kept;
     }
     try {
       const [bytes] = await this.#loadImages(ctx, [frontLabelImageId]);
@@ -833,17 +850,21 @@ export class ItemOnboardingActor
         ],
         questions: duplicateQuestions(found),
       });
-      return rerankCandidates(found.candidates, response.answers.same);
+      const same = response.answers.same;
+      return {
+        candidates: rerankCandidates(found.candidates, same),
+        checked: same?.type === "choice",
+      };
     } catch (error) {
       if (isActorError(error) && error.reason === "AI_UNCONFIGURED") {
-        return found.candidates;
+        return kept;
       }
       console.error(
         `ItemOnboardingActor(${this.key}): duplicate_decision failed; ` +
           "keeping the name-closeness candidates",
         error,
       );
-      return found.candidates;
+      return kept;
     }
   }
 
@@ -1966,11 +1987,11 @@ export class ItemOnboardingActor
     const stored = storedCandidatesOf(aggregate.row.defaults);
     let defaults: Record<string, unknown>;
     if (stored !== null) {
+      const previous = aggregate.row.defaults as Record<string, unknown>;
       defaults = {
         ...result.defaults,
-        [CATALOG_CANDIDATES_KEY]: (
-          aggregate.row.defaults as Record<string, unknown>
-        )[CATALOG_CANDIDATES_KEY],
+        [CATALOG_CANDIDATES_KEY]: previous[CATALOG_CANDIDATES_KEY],
+        [DUPLICATE_CHECKED_KEY]: previous[DUPLICATE_CHECKED_KEY] === true,
       };
     } else if (closed) {
       defaults = result.defaults;

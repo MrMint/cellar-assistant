@@ -22,6 +22,8 @@ import type {
 import {
   CATALOG_CANDIDATES_KEY,
   DraftsCollectionActorDescriptor,
+  DUPLICATE_CHECKED_KEY,
+  DUPLICATE_SURE,
   FIELD_CONFIDENCE_KEY,
   FIELD_CONFIDENCES,
   ITEM_TYPES,
@@ -310,7 +312,8 @@ export class DraftsCollectionActor
 
   /**
    * MC-tofinish: every `NEEDS_DETAILS` row of the viewer's (L25), each
-   * `COMPLETED` one whose read matched several items (MC-whichone), and each
+   * `COMPLETED` one whose read matched several items (MC-whichone) or one
+   * the duplicate check is sure of (FR-3, "Is this it?"), and each
    * `FAILED` one with a front-label photo that no later row of theirs
    * re-used (L26) — a retry of the same shot supersedes the failure.
    */
@@ -330,6 +333,19 @@ export class DraftsCollectionActor
           eq(itemOnboardings.status, "COMPLETED"),
           sql`jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 'array'`,
           sql`jsonb_array_length(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) >= 2`,
+        ),
+        // FR-3 (F-1): so is one left at "Is this it?": the duplicate check
+        // ran on this read and is sure of its one candidate (`isSureMatch`).
+        and(
+          eq(itemOnboardings.status, "COMPLETED"),
+          sql`(${itemOnboardings.defaults} -> ${DUPLICATE_CHECKED_KEY}) = 'true'::jsonb`,
+          sql`jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 'array'`,
+          sql`jsonb_array_length(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 1`,
+          sql`case
+            when jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY} -> 0 -> 'confidence') = 'number'
+            then (${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY} -> 0 ->> 'confidence')::float8 >= ${DUPLICATE_SURE}
+            else false
+          end`,
         ),
         and(
           eq(itemOnboardings.status, "FAILED"),
