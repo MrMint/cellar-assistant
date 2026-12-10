@@ -151,7 +151,7 @@ export interface DefaultValuesResult {
    * how likely it is the same item. With one at p ≥ 0.9 that is not an exact
    * match, the camera asks `Is this it?`.
    */
-  topCandidate?: { name: string; confidence: number };
+  topCandidate?: TopCandidate;
 }
 
 export type UploadItemImageInput = {
@@ -172,3 +172,9 @@ export type CloseOnboardingInput = {
   urqlClient: Client;
   itemOnboardingId: string;
 };
+
+/**
+ * The first look-alike: its name, how likely it is the same item, and its
+ * year when it has one (F-8: a read of another year asks `Is this it?`).
+ */
+export type TopCandidate = { name: string; confidence: number; year?: string };

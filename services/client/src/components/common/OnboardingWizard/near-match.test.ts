@@ -48,4 +48,47 @@ describe("isNearMatch", () => {
     const { topCandidate: _t, ...none } = base;
     assert.equal(isNearMatch(none), false);
   });
+
+  test("F-8: the same name at another year asks, check or not", () => {
+    const vintaged = {
+      values: {
+        name: "Norton Reserva Malbec",
+        attributes: { vintage: "2019" },
+      },
+    };
+    const known = {
+      name: "Norton Reserva Malbec",
+      confidence: 0.95,
+      year: "2006",
+    };
+    for (const duplicateCheck of [true, false]) {
+      assert.equal(
+        isNearMatch({
+          ...base,
+          duplicateCheck,
+          topCandidate: known,
+          defaults: vintaged,
+        }),
+        true,
+      );
+    }
+    assert.equal(
+      isNearMatch({
+        ...base,
+        topCandidate: { ...known, year: "2019" },
+        defaults: vintaged,
+      }),
+      false,
+      "same name and year is the exact lane",
+    );
+    assert.equal(
+      isNearMatch({
+        ...base,
+        topCandidate: known,
+        defaults: { values: { name: "Norton Reserva Malbec" } },
+      }),
+      false,
+      "no year read: nothing differs",
+    );
+  });
 });

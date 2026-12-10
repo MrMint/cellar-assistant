@@ -1,5 +1,6 @@
 import { fromPromise } from "xstate";
 import { captureDrafts } from "@/components/capture/drafts";
+import { readYear } from "@/components/capture/which-one/is-this";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { aiOutcome } from "@/lib/ai/outcome";
 import { readFragment } from "@/lib/api/graphql";
@@ -177,10 +178,15 @@ type Candidates = {
     readonly edges: readonly {
       readonly node: {
         readonly confidence: number;
-        readonly item: { readonly name: string };
+        readonly item: { readonly name: string; readonly vintage?: unknown };
       };
     }[];
   } | null;
+};
+
+const yearOf = (vintage: unknown): { year?: string } => {
+  const year = readYear(vintage);
+  return year === undefined ? {} : { year };
 };
 
 /** The read's look-alikes: how many, and the first (`Which one?`, N14). */
@@ -192,7 +198,14 @@ const candidatesOf = (
     candidateCount: data.candidates?.edges.length ?? 0,
     ...(top === undefined
       ? {}
-      : { topCandidate: { name: top.item.name, confidence: top.confidence } }),
+      : {
+          topCandidate: {
+            name: top.item.name,
+            confidence: top.confidence,
+            // F-8 (FR-1): its year, so a read of another vintage asks.
+            ...yearOf(top.item.vintage),
+          },
+        }),
   };
 };
 

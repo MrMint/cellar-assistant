@@ -206,6 +206,15 @@ export const OnboardingStartMutation = graphql(
               item {
                 id
                 name
+                ... on Wine {
+                  vintage
+                }
+                ... on Beer {
+                  vintage
+                }
+                ... on Spirit {
+                  vintage
+                }
               }
             }
           }

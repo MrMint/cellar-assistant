@@ -16,6 +16,7 @@ import type {
   RereadLabelsResult,
   SearchByImageInput,
   SearchCatalogInput,
+  TopCandidate,
   UploadItemImageInput,
 } from "./actors/types";
 import { type ExistingItem, formDefaultsFromOnboarding } from "./adapter";
@@ -57,6 +58,8 @@ const run = ({
   readAs = undefined as ApiItemType | undefined,
   candidateCount = undefined as number | undefined,
   unknownKind = undefined as boolean | undefined,
+  topCandidate = undefined as TopCandidate | undefined,
+  duplicateCheck = undefined as boolean | undefined,
 }) => {
   const filed: InsertCellarItemInput[] = [];
   const closed: CloseOnboardingInput[] = [];
@@ -107,6 +110,7 @@ const run = ({
             ...(readAs === undefined ? {} : { itemType: readAs }),
             ...(candidateCount === undefined ? {} : { candidateCount }),
             ...(unknownKind === undefined ? {} : { unknownKind }),
+            ...(topCandidate === undefined ? {} : { topCandidate }),
           };
         },
       ),
@@ -146,6 +150,7 @@ const run = ({
       resumeId,
       resumePhoto,
       onRestart,
+      duplicateCheck,
     },
   });
   actor.start();
@@ -220,6 +225,44 @@ describe("the read sorts before anything is looked up (RA-2, MC-whichone)", () =
     const { actor } = run({ unknownKind: true, resumeId: "draft-1" });
     const state = await settled(actor);
     assert.notEqual(String(state.value), "askedKind");
+  });
+});
+
+describe("same name, other vintage (F-8, FR-1, N46 3)", () => {
+  const nearMatched = (actor: ReturnType<typeof run>["actor"]) =>
+    waitFor(
+      actor,
+      (s) =>
+        ["nearMatch", "quickReview", "finalPrompt"].includes(String(s.value)) ||
+        s.matches("form"),
+    );
+
+  // The read is Château Margaux 2015; the catalogue holds only the 2009, so
+  // the lookup files no exact match (it drops other vintages).
+  const other = { name: "Château Margaux", confidence: 0.98, year: "2009" };
+
+  test("a sure read of a known name at another year asks Is this it?", async () => {
+    const { actor, filed } = run({ candidateCount: 1, topCandidate: other });
+    assert.equal(String((await nearMatched(actor)).value), "nearMatch");
+    assert.equal(filed.length, 0, "never a silent +1");
+  });
+
+  test("it asks whether or not the duplicate check ran: it is no score", async () => {
+    const { actor } = run({
+      candidateCount: 1,
+      topCandidate: other,
+      duplicateCheck: true,
+    });
+    assert.equal(String((await nearMatched(actor)).value), "nearMatch");
+  });
+
+  test("the same name and year stays RA-2's +1", async () => {
+    const { actor } = run({
+      candidateCount: 1,
+      topCandidate: { ...other, year: "2015" },
+      match: exact,
+    });
+    assert.equal(String((await nearMatched(actor)).value), "quickReview");
   });
 });
 
