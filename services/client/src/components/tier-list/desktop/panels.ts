@@ -21,6 +21,7 @@ import {
 } from "../adapter";
 import type { AddEntryCandidate } from "../add-entry";
 import { BAND_LABELS, BANDS } from "../constants";
+import { shortDate } from "../lists/model";
 import type { TierListItemDisplay } from "../types";
 
 // -----------------------------------------------------------------------------
@@ -121,30 +122,66 @@ export const FILTER_GROUP_PREVIEW = 6;
 
 export type CompareFact = { label: string; a: string; b: string };
 
+/**
+ * A compare row with the entry's own facts (F-103, from #985's fields):
+ * when it joined the list (`TierListItem.createdAt`, which the adapter
+ * already hands every row as `addedAt`), the owner's note (`notes`) and
+ * the owner's other lists holding it (`alsoOn`). Each is optional: a field
+ * the page does not pass is a row the pane leaves out, not one drawn empty.
+ */
+export type CompareItem = TierListItemDisplay & {
+  addedAt?: string | null;
+  notes?: string | null;
+  alsoOn?: readonly { listName: string }[] | null;
+};
+
+/** O-10: an empty compare value reads "–", as the app's tables do (F-104). */
+export const NO_VALUE = "–";
+
 const where = (item: TierListItemDisplay): string => {
   const f = item.facets;
   const parts = [f?.city ?? null, f?.state ?? f?.country ?? null].filter(
     (p): p is string => p !== null && p !== "",
   );
-  return parts.length > 0 ? parts.join(", ") : "None";
+  return parts.length > 0 ? parts.join(", ") : NO_VALUE;
 };
 
 const score = (value: number | null): string =>
-  value === null ? "None" : value.toFixed(1).replace(/\.0$/, "");
+  value === null ? NO_VALUE : value.toFixed(1).replace(/\.0$/, "");
+
+const note = (item: CompareItem): string => {
+  const text = item.notes?.trim() ?? "";
+  return text === "" ? NO_VALUE : text;
+};
+
+const lists = (item: CompareItem): string => {
+  const names = (item.alsoOn ?? []).map((list) => list.listName);
+  return names.length > 0 ? names.join(", ") : NO_VALUE;
+};
 
 /**
- * The compare pane's rows (Lists-desktop `compare`): band, kind, where, and
- * the scores the row data carries. The board's Added, Your note and Also on
- * need fields `TierListItemDisplay` does not have; they are left out, not
- * drawn empty.
+ * The compare pane's rows (Lists-desktop `compare`): band, kind, where, the
+ * scores, then the board's Added, Your note and Also on when the rows carry
+ * those fields (`CompareItem`). `now` is the caller's, for the date's year
+ * (H-43).
  */
 export function compareFacts(
-  a: TierListItemDisplay,
-  b: TierListItemDisplay,
+  a: CompareItem,
+  b: CompareItem,
   listType: string,
+  now: Date = new Date(),
 ): CompareFact[] {
   const kind = (item: TierListItemDisplay) =>
-    (listType === "place" ? item.facets?.kind : item.facets?.style) ?? "None";
+    (listType === "place" ? item.facets?.kind : item.facets?.style) ?? NO_VALUE;
+  const carried = (field: keyof CompareItem) => field in a || field in b;
+  const added = (item: CompareItem) => shortDate(item.addedAt, now) ?? NO_VALUE;
+  const own: CompareFact[] = [];
+  if (carried("addedAt"))
+    own.push({ label: "Added", a: added(a), b: added(b) });
+  if (carried("notes"))
+    own.push({ label: "Your note", a: note(a), b: note(b) });
+  if (carried("alsoOn"))
+    own.push({ label: "Also on", a: lists(a), b: lists(b) });
   return [
     {
       label: "Band",
@@ -159,6 +196,7 @@ export function compareFacts(
       a: score(a.publicRating),
       b: score(b.publicRating),
     },
+    ...own,
   ];
 }
 

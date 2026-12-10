@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { IconButton } from "@/components/app/IconButton";
 import { Close, ICON_STROKE, Swap } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
@@ -9,11 +10,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { entryNoun } from "../constants";
 import { HEAD } from "../insights/InsightsSections";
-import type { TierListItemDisplay } from "../types";
-import { compareFacts } from "./panels";
+import { type CompareItem, compareFacts } from "./panels";
 
 export type CompareEntry = {
-  item: TierListItemDisplay;
+  /** The row, with Added / Your note / Also on when the page has them (F-103). */
+  item: CompareItem;
   /** Its rank on the list as shown (FR-26). */
   rank: number;
 };
@@ -42,8 +43,11 @@ export type ComparePaneProps = {
  * its rank tile and name, then a row per fact, then Open page. Esc closes it
  * when it is the top layer, and focus goes back to where it was.
  *
- * Drawn as its own section rather than inside `DesktopPane`: that frame's
- * 320 photo is the quick look's, and the board's pane has no hero (Q-44).
+ * F-103 / FR-8: the head is `DesktopPane`'s slim head (no photo): the
+ * title, Swap them, then a 44 outlined Close, each control with a 3:1
+ * outline. It is drawn here rather than through `DesktopPane` because the
+ * pane swaps in beside the list in place of Insights (no slide-in: the
+ * frame's entrance would replay on every pick change).
  */
 export function ComparePane({
   a,
@@ -69,7 +73,7 @@ export function ComparePane({
     [],
   );
 
-  const facts = compareFacts(a.item, b.item, listType);
+  const facts = compareFacts(a.item, b.item, listType, new Date());
   const columns = [a, b];
 
   return (
@@ -77,35 +81,34 @@ export function ComparePane({
       aria-label={`Compare 2 ${entryNoun(listType, 2)}`}
       data-slot="compare-pane"
       className={cn(
-        "flex h-full w-110 shrink-0 flex-col bg-card text-ink",
+        "flex h-full w-110 shrink-0 flex-col overflow-y-auto border-l border-hair bg-surface-1 text-ink",
         className,
       )}
     >
-      <div className="flex h-17 shrink-0 items-center gap-1 border-b border-hair pr-3.5 pl-6">
-        <span className="t-head flex-1 text-ink-2">Compare</span>
+      <div
+        data-slot="pane-head"
+        className="flex h-17 shrink-0 items-center gap-1 border-b border-hair pr-3.5 pl-6"
+      >
+        <span className="t-head min-w-0 flex-1 truncate text-ink-2">
+          Compare
+        </span>
         {onSwap !== undefined && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={swapping}
-            onClick={onSwap}
-          >
+          <Button variant="outline" disabled={swapping} onClick={onSwap}>
             <Swap aria-hidden strokeWidth={ICON_STROKE} />
             Swap them
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
+        <IconButton
+          variant="outline"
           aria-label="Close compare"
           aria-keyshortcuts="Escape"
           className="text-ink-2"
           onClick={onClose}
         >
-          <Close aria-hidden strokeWidth={ICON_STROKE} />
-        </Button>
+          <Close aria-hidden />
+        </IconButton>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-4 pb-6">
+      <div className="flex flex-col p-5">
         <table className="w-full table-fixed border-collapse">
           <colgroup>
             <col className="w-22" />

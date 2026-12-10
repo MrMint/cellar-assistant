@@ -131,16 +131,47 @@ describe("filterGroups", () => {
 });
 
 describe("compareFacts", () => {
-  test("a row per fact the rows carry, None where one has none", () => {
+  const NOW = new Date("2026-12-10T12:00:00Z");
+
+  test("a row per fact the rows carry, – where one has none (F-104)", () => {
     const a = ROWS[0] as TierListItemDisplay;
     const b = { ...(ROWS[3] as TierListItemDisplay), ownerScore: null };
-    assert.deepEqual(compareFacts(a, b, "place"), [
+    assert.deepEqual(compareFacts(a, b, "place", NOW), [
       { label: "Band", a: "Outstanding", b: "Bad" },
       { label: "Kind", a: "Cocktail bar", b: "Restaurant" },
       { label: "Where", a: "Madison, WI", b: "Chicago, WI" },
-      { label: "Rating", a: "4.5", b: "None" },
-      { label: "Crowd", a: "None", b: "None" },
+      { label: "Rating", a: "4.5", b: "–" },
+      { label: "Crowd", a: "–", b: "–" },
     ]);
+  });
+
+  test("Added, Your note and Also on when the rows carry them (F-103)", () => {
+    const a = {
+      ...(ROWS[0] as TierListItemDisplay),
+      addedAt: "2026-09-13T10:00:00Z",
+      notes: "Ask for the back bar",
+      alsoOn: [{ listName: "Date night" }, { listName: "Madison" }],
+    };
+    const b = {
+      ...(ROWS[3] as TierListItemDisplay),
+      addedAt: "2025-06-15T10:00:00Z",
+      notes: "  ",
+      alsoOn: [],
+    };
+    assert.deepEqual(compareFacts(a, b, "place", NOW).slice(5), [
+      { label: "Added", a: "Sep 13", b: "Jun 15, 2025" },
+      { label: "Your note", a: "Ask for the back bar", b: "–" },
+      { label: "Also on", a: "Date night, Madison", b: "–" },
+    ]);
+  });
+
+  test("a fact neither row carries is left out, not drawn empty", () => {
+    const a = { ...(ROWS[0] as TierListItemDisplay), addedAt: null };
+    const b = ROWS[3] as TierListItemDisplay;
+    assert.deepEqual(
+      compareFacts(a, b, "place", NOW).map((fact) => fact.label),
+      ["Band", "Kind", "Where", "Rating", "Crowd", "Added"],
+    );
   });
 });
 

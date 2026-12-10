@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FilterChip } from "@/components/app/FilterChip";
 import { Close, Filter, ICON_STROKE } from "@/components/app/icons";
+import { useOverlayLayer } from "@/components/app/overlays/layers";
 import { type Band, BandMarker } from "@/components/app/parts/Rank";
 import type { UserLocation } from "@/components/map/types";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,9 @@ export function ListFilterPanel({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  // F-98: Esc closes the panel when it is the top layer, as the compare and
+  // place panes do (the shell's Escape closes the top layer).
+  useOverlayLayer(true, onClose, { escape: true });
 
   return (
     <aside
@@ -84,7 +88,7 @@ export function ListFilterPanel({
           variant="ghost"
           size="icon-sm"
           aria-label="Close the filter"
-          aria-keyshortcuts="X"
+          aria-keyshortcuts="X Escape"
           onClick={onClose}
         >
           <Close aria-hidden strokeWidth={ICON_STROKE} />

@@ -1784,10 +1784,40 @@ export function TierListView({
         onDone?.();
         return;
       }
-      const id =
-        pickedIdRef.current ??
+      const focusedId =
         target?.closest<HTMLElement>("[data-slot='tier-list-entry']")?.id ??
         null;
+      // F-99: J / K pick the next or previous row as drawn (the page's own
+      // J/K selection is off in Edit order), so Alt ↑/↓ have a row to move.
+      const step =
+        event.altKey || event.shiftKey
+          ? 0
+          : event.key === "j"
+            ? 1
+            : event.key === "k"
+              ? -1
+              : 0;
+      if (step !== 0) {
+        if (rankedRows.length === 0) return;
+        const from = pickedIdRef.current ?? focusedId;
+        const at = rankedRows.findIndex((row) => row.item.id === from);
+        const index =
+          at === -1
+            ? step > 0
+              ? 0
+              : rankedRows.length - 1
+            : Math.min(rankedRows.length - 1, Math.max(0, at + step));
+        const next = rankedRows[index]?.item.id;
+        if (next === undefined) return;
+        event.preventDefault();
+        setPickedId(next);
+        document
+          .getElementById(next)
+          ?.querySelector<HTMLElement>("button[aria-pressed]")
+          ?.focus({ preventScroll: true });
+        return;
+      }
+      const id = pickedIdRef.current ?? focusedId;
       if (id === null || !itemMap.has(id)) return;
       let move: EntryMove | EdgeMove | null = null;
       if (event.altKey && event.key === "ArrowUp")
@@ -1811,7 +1841,7 @@ export function TierListView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [applyMove, canEdit, handleRemove, itemMap, onDesk, onDone]);
+  }, [applyMove, canEdit, handleRemove, itemMap, onDesk, onDone, rankedRows]);
 
   const layout = !reduceMotion && activeId === null;
   const activeItem = activeId ? itemMap.get(String(activeId)) : null;
@@ -1988,9 +2018,11 @@ export function TierListView({
       currentBand={targetBand ?? currentBand}
       targeted={targetBand !== null}
       editing={canEdit}
+      moving={canEdit && picked !== null ? picked.name : null}
       noun={noun}
       onBand={(band) => {
-        // In Edit order a click drops the picked row there (Doors).
+        // In Edit order a click drops the picked row there (Doors); the
+        // index says so while a row is picked (F-97), never a bare "Jump to".
         if (canEdit && pickedId !== null && isRanked(band)) {
           void applyMove(pickedId, { kind: "band", band });
           return;
@@ -2198,6 +2230,7 @@ function BandIndex({
   currentBand,
   targeted,
   editing,
+  moving = null,
   noun,
   onBand,
 }: {
@@ -2212,6 +2245,11 @@ function BandIndex({
   /** `currentBand` is a drag's target, not the band in view. */
   targeted: boolean;
   editing: boolean;
+  /**
+   * F-97: the picked row's name in Edit order. A click then moves it, so the
+   * index says so ("Move <name> to", each band "Move <name> to <band>").
+   */
+  moving?: string | null;
   noun: (count: number) => string;
   onBand: (band: number) => void;
 }) {
@@ -2221,8 +2259,12 @@ function BandIndex({
       data-slot="band-index"
       className="sticky top-4 flex w-42 shrink-0 flex-col gap-1 self-start"
     >
-      <p className="t-cap m-0 px-3 pb-1 text-ink-2">
-        {editing ? "Bands · keys" : "Bands"}
+      <p className="t-cap m-0 truncate px-3 pb-1 text-ink-2">
+        {moving !== null
+          ? `Move ${moving} to`
+          : editing
+            ? "Bands · keys"
+            : "Bands"}
       </p>
       {sections.map(({ band, ids, rankOffset, shown }) => {
         const label = BAND_LABELS[band] ?? "Unrated";
@@ -2237,6 +2279,10 @@ function BandIndex({
               : ` · #${from}–${to}`;
         const current = band === currentBand;
         const key = editing && isRanked(band) ? String(band) : null;
+        const verb =
+          moving !== null && isRanked(band)
+            ? `Move ${moving} to ${label}`
+            : `Jump to ${label}`;
         return (
           <button
             key={band}
@@ -2244,7 +2290,7 @@ function BandIndex({
             data-band={band}
             aria-current={current ? "location" : undefined}
             aria-keyshortcuts={key ?? undefined}
-            aria-label={`Jump to ${label}, ${count} ${noun(count)}${key === null ? "" : `, key ${key}`}`}
+            aria-label={`${verb}, ${count} ${noun(count)}${key === null ? "" : `, key ${key}`}`}
             onClick={() => onBand(band)}
             className={cn(
               "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-left outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink",

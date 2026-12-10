@@ -39,8 +39,37 @@ mock.module("next/navigation", () => ({
   usePathname: () => "/tier-lists/tl-1",
   useSearchParams: () => new URLSearchParams(),
 }));
-mock.module("@/lib/feedback", () => ({ feedback: () => {} }));
+mock.module("@/lib/feedback", () => ({
+  feedback: () => {},
+  HapticOverlay: () => null,
+}));
+// F-102: the placement reads the list first, so its band step mounts after
+// the dialog has opened (and after the dialog's opening focus has run).
+mock.module("../pairwise/PairwisePlacement", () => ({
+  PairwisePlacement: function Placement() {
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+      const timer = setTimeout(() => setReady(true), 5);
+      return () => clearTimeout(timer);
+    }, []);
+    return ready ? (
+      <div role="radiogroup" aria-label="Band">
+        {["Outstanding", "Very good"].map((name) => (
+          // biome-ignore lint/a11y/useSemanticElements: the placement's own band rows are buttons with a radio role.
+          <button key={name} type="button" role="radio" aria-checked={false}>
+            {name}
+          </button>
+        ))}
+      </div>
+    ) : (
+      <div role="status" aria-label="Reading your list" />
+    );
+  },
+}));
 
+// The compare pane is a DesktopPane now (F-103): no animations in a test DOM.
+const { MotionGlobalConfig } = await import("motion/react");
+MotionGlobalConfig.skipAnimations = true;
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { NO_FILTER } = await import("../adapter");
@@ -53,8 +82,9 @@ const { ComparePane } = await import("./ComparePane");
 const { closeTopOnEscape } = await import("@/components/app/overlays/layers");
 const { ListInsightsColumn } = await import("./ListInsightsColumn");
 const { AddPlacesDialog } = await import("./AddPlacesDialog");
+const { PairwiseDialog } = await import("./PairwiseDialog");
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { ListFilter } from "../adapter";
 import type { AddEntryCandidate } from "../add-entry";
 import type { TierListItemDisplay } from "../types";
@@ -145,6 +175,10 @@ describe("ListSortPopover (arrange)", () => {
       />,
     );
     const listbox = one('[role="listbox"][aria-label="Arrange by"]');
+    // F-100: the popover's dialog is named, not an anonymous dialog.
+    const dialog = listbox.closest('[role="dialog"]');
+    assert.ok(dialog, "the popover is a dialog");
+    assert.equal(dialog.getAttribute("aria-label"), "Order");
     const options = all('[role="option"]');
     assert.deepEqual(
       options.map((o) => [o.textContent, o.getAttribute("aria-selected")]),
@@ -265,8 +299,28 @@ describe("ListFilterPanel (filter)", () => {
     assert.deepEqual(seen.at(-1), NO_FILTER);
     assert.equal(
       byLabel("Close the filter").getAttribute("aria-keyshortcuts"),
-      "X",
+      "X Escape",
     );
+  });
+
+  test("Escape closes the panel when it is the top layer (F-98)", async () => {
+    let closes = 0;
+    await render(
+      <ListFilterPanel
+        items={ROWS}
+        listType="place"
+        filter={NO_FILTER}
+        onFilterChange={() => {}}
+        onClose={() => {
+          closes += 1;
+        }}
+      />,
+    );
+    await act(async () => {
+      assert.equal(closeTopOnEscape(), true);
+      await settle();
+    });
+    assert.equal(closes, 1);
   });
 
   test("no match: No places match and one action, Clear filters", async () => {
@@ -294,10 +348,16 @@ describe("ComparePane (compare)", () => {
     );
     const pane = byLabel("Compare 2 places");
     assert.equal(pane.tagName, "SECTION");
+    // F-103 / FR-8: the pane's slim head, no photo, its Close outlined (3:1).
+    const head = one('[data-slot="pane-head"]');
+    assert.ok(pane.contains(head));
+    assert.equal(head.textContent?.startsWith("Compare"), true);
+    assert.match(byLabel("Close compare").className, /border/);
     assert.deepEqual(
       all('th[scope="row"]').map((th) => th.textContent),
       ["Band", "Kind", "Where", "Rating", "Crowd"],
     );
+    assert.ok(!container.textContent?.includes("None"), "– not None (F-104)");
     assert.equal(
       all("button").some((x) => x.textContent === "Swap them"),
       false,
@@ -329,6 +389,33 @@ describe("ComparePane (compare)", () => {
       await settle();
     });
     assert.equal(closes, 1);
+  });
+});
+
+describe("PairwiseDialog (add-pair)", () => {
+  test("the band step takes focus when it arrives, not Close (F-102)", async () => {
+    await render(
+      <PairwiseDialog
+        open
+        onClose={() => {}}
+        tierListId="tl-1"
+        candidates={[
+          {
+            id: "p1",
+            entityType: "place",
+            name: "Place p1",
+            subtitle: "",
+            myScore: null,
+          },
+        ]}
+      />,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    const first = all('[role="radio"]')[0];
+    assert.ok(first, "the band step drew");
+    assert.equal(document.activeElement, first);
   });
 });
 
@@ -372,7 +459,13 @@ describe("AddPlacesDialog (add-place)", () => {
   test("an entry on the list is never offered, and nothing is added unpicked", async () => {
     const confirmed: AddEntryCandidate[][] = [];
     await draw(confirmed, new Set(["/places/p2"]));
-    one('[role="dialog"]');
+    const dialog = one('[role="dialog"]');
+    // F-101: a fixed-height dialog's grid gives the spare height to the
+    // body, so the search sits under the title, not mid-dialog.
+    assert.ok(
+      dialog.className.includes("md:grid-rows-[auto_minmax(0,1fr)_auto]"),
+      dialog.className,
+    );
     const listbox = one('[role="listbox"]');
     assert.equal(listbox.getAttribute("aria-multiselectable"), "true");
     assert.deepEqual(
