@@ -31,12 +31,11 @@ import { libraryImageToDataUrl } from "@/lib/camera/library-image";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
 import { cn } from "@/lib/utils";
 import { AddCellarTitle } from "./add/AddCellarTitle";
-import { addableCellarsAction } from "./add/actions";
 import type { AddableCellar } from "./CellarPicker";
 import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
 import { WebcamCapture } from "./WebcamCapture";
-import { useWhere } from "./where";
+import { useWhere, useWhereCellars } from "./where";
 
 /** Label · Menu · Recipe, the dialog's tabs (Add-desktop `add`). */
 export type AddTab = "label" | "menu" | "recipe";
@@ -120,9 +119,10 @@ export function AddDialog({
   const where = useWhere();
   const navigate = useNavigate();
   const online = useOnlineStatus();
-  const [cellars, setCellars] = useState<readonly AddableCellar[] | null>(
-    given ?? null,
-  );
+  // Only the cellars the viewer may add to (creator or co-owner), read
+  // through the client, as the where sheet reads them.
+  const read = useWhereCellars();
+  const cellars: readonly AddableCellar[] | null = given ?? read;
   const [cellarId, setCellarId] = useState<string | null>(null);
   const [tab, setTab] = useState<AddTab>("label");
   const [view, setView] = useState<View>("drop");
@@ -130,24 +130,9 @@ export function AddDialog({
   const [run, setRun] = useState(0);
   const chooser = useRef<HTMLInputElement | null>(null);
 
-  // Listed whenever Add is reachable (the board's `keys` draws "In Add" over To finish).
+  // Listed whenever Add is reachable (the board's `keys` draws "In Add"
+  // over To finish).
   usePageKeys(ADD_DIALOG_KEYS);
-
-  // Each opening reads the cellars afresh (one may have been made since).
-  useEffect(() => {
-    if (!open || given !== undefined) return;
-    let gone = false;
-    addableCellarsAction()
-      .then((next) => {
-        if (!gone) setCellars(next);
-      })
-      .catch(() => {
-        if (!gone) setCellars([]);
-      });
-    return () => {
-      gone = true;
-    };
-  }, [open, given]);
 
   useEffect(() => {
     if (cellars === null) return;

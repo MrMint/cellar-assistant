@@ -17,7 +17,7 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const pushed: string[] = [];
-let actionCalls = 0;
+let readCalls = 0;
 type Seen = { name: string; props: Record<string, unknown> };
 const seen: Seen[] = [];
 const stub = (name: string) => (props: Record<string, unknown>) => {
@@ -41,15 +41,13 @@ mock.module("@/hooks/useMediaQuery", () => ({
   useMediaQuery: () => true,
   breakpointUp: () => "(min-width: 900px)",
 }));
-mock.module("./add/actions", () => ({
-  addableCellarsAction: async () => {
-    actionCalls += 1;
-    return [];
-  },
-}));
 mock.module("./where", () => ({
   // A friend's cellar, carried in from the page behind the dialog.
   useWhere: () => ({ cellarId: "friends-cellar" }),
+  useWhereCellars: () => {
+    readCalls += 1;
+    return null;
+  },
 }));
 mock.module("@/lib/camera/library-image", () => ({
   libraryImageToDataUrl: async (file: File) => `data:image/jpeg;${file.name}`,
@@ -112,7 +110,7 @@ describe("AddDialog", () => {
   beforeEach(() => {
     pushed.length = 0;
     seen.length = 0;
-    actionCalls = 0;
+    readCalls = 0;
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
@@ -155,8 +153,8 @@ describe("AddDialog", () => {
     }
     // DSA-38: no "this device" / "your phone" copy.
     assert.doesNotMatch(text(), /this device|leaves your phone/i);
-    // The cellars came with the props; nothing was read.
-    assert.equal(actionCalls, 0);
+    // The cellars came with the props (the hook still runs, unused).
+    assert.ok(readCalls > 0);
   });
 
   test("a chosen photo is read into the title's cellar, never a friend's", async () => {
