@@ -1,5 +1,5 @@
 {
-  "$comment": "tools/map-perf.ts's default scenario (mapperf P4). Map zooms, not tile zooms: a 512-px tile source at map zoom z is drawn from tiles at floor(z), up to PLACES_TILE_MAX_ZOOM. panPx is a pan of that many CSS px east. Each filter set replays every gesture with the tile query string and the In-view variables it names; filtered numbers are reported, not budgeted (L1).",
+  "$comment": "tools/map-perf.ts's default scenario (mapperf P4). Map zooms, not tile zooms: a 512-px tile source at map zoom z is drawn from tiles at floor(z), up to PLACES_TILE_MAX_ZOOM. panPx is a pan of that many CSS px east. Each filter set replays every gesture with the tile query string and the In-view variables it names; L1 budgets the unfiltered requests; FR-4 budgets the filtered tiles (In view under a filter is reported only). 'coffee chip' is the phone's Coffee kind chip (kinds=); 'drinks' is a category list.",
   "viewports": {
     "phone": { "width": 390, "height": 844 },
     "desktop": { "width": 1440, "height": 900 }
@@ -9,13 +9,14 @@
     { "name": "Milwaukee", "lng": -87.9065, "lat": 43.0389 },
     { "name": "Tokyo", "lng": 139.6917, "lat": 35.6895 }
   ],
-  "zooms": [3, 6, 9, 12, 14, 16, 17],
+  "zooms": [3, 6, 9, 12, 13, 14, 15, 16, 17],
   "panPx": 150,
   "concurrency": 6,
   "inViewPageSize": 100,
   "inViewMaxPages": 5,
   "requestTimeoutMs": 30000,
   "filters": [
+    { "name": "coffee chip", "kinds": ["coffee"] },
     {
       "name": "drinks",
       "categories": ["bar", "brewery", "pub", "wine_bar"]
