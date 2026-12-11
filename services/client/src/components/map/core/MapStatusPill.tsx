@@ -32,6 +32,19 @@ export function mapListStatus(list: {
 }
 
 /**
+ * The pill's words, from the list's status and the tiles' (F-29, FR-8).
+ * W2-P1: "zoom in" wins. When the server gives up on a filter, In view's
+ * query for the same filter gives up too, so "Couldn't load places / Try
+ * again" would ask for a retry that cannot help; zooming in can.
+ */
+export function mapPillStatus(
+  listStatus: "loading" | "failed" | null,
+  tooMany: boolean,
+): "loading" | "failed" | "too-many" | null {
+  return tooMany ? "too-many" : listStatus;
+}
+
+/**
  * F-187 (Map-desktop `loading`, V2-fid-7): "Loading places" on the map, a
  * small chip at its top centre, while the list column is a skeleton. Only
  * the loading half: a failed load is said once, in the list column (F-185).

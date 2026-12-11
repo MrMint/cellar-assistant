@@ -23,7 +23,7 @@ import { inViewCountText } from "./in-view-count";
 import { MapDock } from "./MapDock";
 import { MapOptions } from "./MapOptions";
 import { MapSearchRow } from "./MapSearchRow";
-import { MapStatusPill, mapListStatus } from "./MapStatusPill";
+import { MapStatusPill, mapListStatus, mapPillStatus } from "./MapStatusPill";
 import type { OwnPoint } from "./own-places";
 import { BandFilters, PlaceFilters } from "./PlaceFilters";
 import { PlaceList } from "./PlaceList";
@@ -112,6 +112,8 @@ function Rows({
           : null
       }
       clustered={list.clustered}
+      pointsOnly={list.pointsOnly}
+      viewKey={list.viewKey}
       onEndReached={
         list.hasMore && !list.loadingMore ? list.loadMore : undefined
       }
@@ -317,10 +319,9 @@ export function MapPlacesDock({
   }, [emptyList]);
 
   // F-29 (FR-8): a filtered tile the server gave up on says "zoom in"
-  // rather than leaving the map empty; a load failure still wins.
+  // rather than leaving the map empty, over In view's failure (W2-P1).
   const tooMany = usePlacesTileFilterTimeout();
-  const listStatus = mapListStatus(list);
-  const status = listStatus ?? (tooMany ? "too-many" : null);
+  const status = mapPillStatus(mapListStatus(list), tooMany);
   // H5-156: the town chips row under the top bar, while the map shows.
   const towns =
     !emptyList && !tooMany && detent !== "full" && list.towns.length > 0

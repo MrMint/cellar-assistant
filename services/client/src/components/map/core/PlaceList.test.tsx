@@ -64,4 +64,13 @@ describe("C-1 (FR-3): the foot past the cap says more than", () => {
       "1 place in clusters on the map. Zoom in to list them.",
     );
   });
+
+  it("W2-P3: from z13 (no clusters) it counts what is not listed yet, and says nothing of clusters", () => {
+    expect(clusteredWords(1093, 100, true)).toBe("1,093 more places in view.");
+    expect(clusteredWords(1, 0, true)).toBe("1 place in view.");
+    expect(clusteredWords(10_001, 500, true)).toBe(
+      "More than 9,500 other places in view.",
+    );
+    expect(clusteredWords(1093, 100, true)).not.toMatch(/cluster|Zoom in/);
+  });
 });

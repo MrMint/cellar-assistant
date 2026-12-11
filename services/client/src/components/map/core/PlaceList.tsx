@@ -28,16 +28,26 @@ import { placeGlyph } from "./place-glyph";
 import type { PlaceRank } from "./place-ranks";
 
 /**
- * The line under the rows for the places the map draws folded into clusters
- * in view: the heading counts them, and a cluster holds a count, not its
- * places, so the list says where they are (F-12, FR-6).
+ * The line under the rows for the places in view the list does not hold:
+ * the heading counts them. To z12 the map folds them into clusters, which
+ * hold a count, not their places, so the list says where they are (F-12,
+ * FR-6). W2-P3: from z13 there are no clusters (L17): every place is a
+ * point or a dot, and the rest are only not listed yet (a later page, or
+ * past the list's cap), so the line counts them and says nothing of
+ * clusters.
  */
-export function clusteredWords(clustered: number, listed: number): string {
+export function clusteredWords(
+  clustered: number,
+  listed: number,
+  pointsOnly = false,
+): string {
   const count = inViewRemainderText(listed + clustered, listed);
   const capped = count.startsWith("more than");
   const places = clustered === 1 && !capped ? "place" : "places";
   const more = listed === 0 ? "" : capped ? "other " : "more ";
-  const words = `${count} ${more}${places} in clusters on the map. Zoom in to list them.`;
+  const words = pointsOnly
+    ? `${count} ${more}${places} in view.`
+    : `${count} ${more}${places} in clusters on the map. Zoom in to list them.`;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -81,6 +91,27 @@ export function useEndReached<T extends Element = HTMLElement>(
     observer.observe(target);
     return () => observer.disconnect();
   }, [onEnd, root, margin]);
+  return ref;
+}
+
+/**
+ * W2-P4 (FR-3): a new view (a move, a new filter) puts the list back at its
+ * top. Page 1 replaces the old rows; left scrolled deep, the list's end
+ * stays in reach and every later page would load with no scroll at all,
+ * the person landing hundreds of rows into the new list.
+ */
+export function useTopOnNewView<T extends Element = HTMLElement>(
+  viewKey: string | null,
+) {
+  const ref = useRef<T | null>(null);
+  const seen = useRef(viewKey);
+  useEffect(() => {
+    if (viewKey === seen.current) return;
+    seen.current = viewKey;
+    const target = ref.current;
+    const scroller = target === null ? null : clipOf(target);
+    if (scroller !== null) scroller.scrollTop = 0;
+  }, [viewKey]);
   return ref;
 }
 
@@ -147,6 +178,8 @@ export function PlaceList({
   onShowOnMap,
   emptyList,
   clustered = 0,
+  pointsOnly = false,
+  viewKey = null,
   onEndReached,
   visited = false,
   onClearVisited,
@@ -178,6 +211,10 @@ export function PlaceList({
   emptyList?: { href: string } | null;
   /** Places folded into clusters in view; counted, not listed. */
   clustered?: number;
+  /** W2-P3: from z13 the map draws no clusters (L17). */
+  pointsOnly?: boolean;
+  /** W2-P4: In view's box and filters; a new one scrolls the list to its top. */
+  viewKey?: string | null;
   /**
    * FR-3: the list is open and scrolled near its end: read the next page.
    * Undefined while a page is in flight or there is none.
@@ -191,6 +228,7 @@ export function PlaceList({
   onClearVisited?: () => void;
   className?: string;
 }) {
+  const topRef = useTopOnNewView<HTMLElement>(viewKey);
   const indexOf = new Map(places.map((place, index) => [place.id, index]));
   const [units] = useUnits();
   const searching = query !== "";
@@ -356,6 +394,7 @@ export function PlaceList({
 
   return (
     <section
+      ref={topRef}
       data-slot="map-list"
       aria-label={title}
       className={cn("flex flex-col gap-2", className)}
@@ -397,7 +436,7 @@ export function PlaceList({
           data-slot="map-list-clustered"
           className="t-cap sticky bottom-0 m-0 border-hair border-t bg-surface-1 py-2 text-ink-2"
         >
-          {clusteredWords(clustered, places.length)}
+          {clusteredWords(clustered, places.length, pointsOnly)}
         </p>
       )}
     </section>
