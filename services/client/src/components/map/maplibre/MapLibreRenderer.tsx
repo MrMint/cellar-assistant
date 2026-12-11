@@ -94,7 +94,12 @@ import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
 import { paneCameraFor } from "./pane-camera";
-import { DOT_MATCH_PX, nearestTapTarget, placeAtDot } from "./places-layers";
+import {
+  DOT_MATCH_PX,
+  nearestTapTarget,
+  placeAtDot,
+  resolveTap,
+} from "./places-layers";
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
 import { placeFromTile, type TileView, tileFiltersFor } from "./tile-view";
@@ -598,8 +603,12 @@ export function MapLibreRenderer({
       // Suppress place selection during pin placement mode
       if (isPlacing) return;
 
-      const hit = e.features?.[0];
-      const target = hit ? null : nearestPlaceAt(e);
+      // W2-D9: a place's name never takes a tap from a mark nearer it.
+      const target = resolveTap(
+        e.features?.[0],
+        () => nearestPlaceAt(e),
+        LAYER_IDS.PLACE_LABELS,
+      );
       if (target?.kind === "dot") {
         const desktopPick =
           isDesktop && (e.originalEvent.metaKey || e.originalEvent.ctrlKey);
@@ -614,7 +623,7 @@ export function MapLibreRenderer({
         });
         return;
       }
-      const feature = hit ?? target?.feature;
+      const feature = target?.feature;
 
       if (!feature) {
         if (mapUI.isDrawerOpen) {
