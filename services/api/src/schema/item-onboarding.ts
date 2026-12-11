@@ -406,6 +406,16 @@ const StartItemOnboardingInput = builder.inputType("StartItemOnboardingInput", {
     backLabelImageId: t.id({ required: false }),
     barcode: t.string({ required: false }),
     barcodeType: t.string({ required: false }),
+    routedItemType: t.field({
+      type: ItemTypeEnum,
+      required: false,
+      description:
+        "F-6: the photo router's kind for this front label, or null when " +
+        "the router asked and was not sure. Present means the router already " +
+        "asked (and charged) the type question, so the label read reuses its " +
+        "answer. Leave it out when no router ran, as for a kind the person " +
+        "picked.",
+    }),
   }),
 });
 
@@ -556,6 +566,10 @@ builder.mutationField("startItemOnboarding", (t) =>
               : String(args.input.backLabelImageId),
           barcode: args.input.barcode ?? null,
           barcodeType: args.input.barcodeType ?? null,
+          // Absent and null differ: absent means no router ran (F-6).
+          ...(args.input.routedItemType === undefined
+            ? {}
+            : { routedItemType: args.input.routedItemType }),
         }),
   }),
 );

@@ -42,6 +42,8 @@ const RENDERS_NOTHING: Readonly<Record<string, string>> = {
     "the scan list, retired by X10 (D1): Home's inbox",
   "src/app/(authenticated)/recipes/ai-generator/page.tsx":
     "the old generator; New recipe › Photo replaced it (X15)",
+  "src/app/(authenticated)/top-rated/page.tsx":
+    "the old name for Top rated: redirects to /rankings (FR-6)",
   "src/app/(authenticated)/users/page.tsx":
     "not a page: your profile is the Me tab",
 };

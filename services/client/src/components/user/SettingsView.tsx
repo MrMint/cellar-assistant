@@ -60,11 +60,6 @@ const UNITS = [
   { value: "mi", label: "Miles" },
 ] as const satisfies readonly { value: Units; label: string }[];
 
-const HAPTICS = [
-  { value: "on", label: "On" },
-  { value: "off", label: "Off" },
-] as const;
-
 /** One block of the settings card: a row of its own, rules between. */
 function Block({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-3 px-3.5 py-3">{children}</div>;
@@ -416,16 +411,17 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
             checked={sound.sounds}
             onCheckedChange={(sounds) => sound.set({ sounds })}
           />
+          {/* F-54: Haptics is on/off like Sounds, so the same switch; a
+              computer has no haptics to turn on, so it isn't offered. */}
+          {!desktop && (
+            <SwitchRow
+              id="settings-haptics"
+              label="Haptics"
+              checked={sound.haptics}
+              onCheckedChange={(haptics) => sound.set({ haptics })}
+            />
+          )}
         </div>
-        <Block>
-          <span className="t-body text-ink">Haptics</span>
-          <SegmentedControl
-            aria-label="Haptics"
-            options={HAPTICS}
-            value={sound.haptics ? "on" : "off"}
-            onValueChange={(value) => sound.set({ haptics: value === "on" })}
-          />
-        </Block>
         <Block>
           <span className="flex flex-col">
             <span className="t-body text-ink">Units</span>
@@ -439,11 +435,12 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
             onValueChange={setUnits}
           />
         </Block>
+        {/* F-54: location sits with Units (both distances), not under Camera. */}
+        <LocationRow />
         <div className="flex flex-col">
           <h2 className="t-head m-0 px-3.5 pt-3 text-ink">Camera</h2>
           <AutoShutterRow />
         </div>
-        <LocationRow />
         <CellarPrivacyRow value={settings.defaultCellarPrivacy} />
         {install.kind !== null ? (
           <DoorRow

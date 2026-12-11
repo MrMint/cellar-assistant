@@ -18,7 +18,7 @@ import { landedHref } from "../batch/landing";
 import type { AddableCellar } from "../CellarPicker";
 import { useImportSender } from "./api";
 import type { ImportMode } from "./mode";
-import { type Plan, runImport } from "./plan";
+import { capWarning, type Plan, runImport } from "./plan";
 import { SheetImport } from "./SheetImport";
 import { TypeTable } from "./TypeTable";
 
@@ -229,6 +229,8 @@ export function ImportScreen({
         ? commitState.plan.rows.length + commitState.plan.held
         : 0;
     typed.current = rowsTyped;
+    // F-39: a sheet over the per-call cap goes in as more than one send.
+    const overCap = capWarning(commitState.plan.rows);
     return (
       <footer className="flex min-h-18 items-center gap-3 border-hair border-t px-6 pt-3 pb-5">
         {discard !== null && rowsTyped > 0 && (
@@ -238,6 +240,11 @@ export function ImportScreen({
         )}
         {lead}
         <span className="grow" />
+        {overCap !== null && failed === null && (
+          <span role="status" className="t-cap text-ink">
+            {overCap}
+          </span>
+        )}
         {failed !== null && (
           <span role="alert" className="t-cap text-ink">
             {failed}

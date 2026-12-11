@@ -76,6 +76,7 @@ export const readDefaults = async (
     frontLabelFileId,
     backLabelFileId,
     resumed,
+    routedItemType,
   }: FetchDefaultsInput,
   /** F-227: false on the re-read, so a kind is followed at most once. */
   follow = true,
@@ -89,6 +90,8 @@ export const readDefaults = async (
         barcodeType: barcode?.type ?? null,
         frontLabelImageId: frontLabelFileId ?? null,
         backLabelImageId: backLabelFileId ?? null,
+        // F-6: absent (no router ran) and null (router unsure) differ.
+        ...(routedItemType === undefined ? {} : { routedItemType }),
       },
     })
     .toPromise();
@@ -146,6 +149,9 @@ export const readDefaults = async (
         barcode,
         frontLabelFileId,
         backLabelFileId,
+        // F-6: the first read already answered the type question for this
+        // photo; the read in that kind does not ask (and charge) again.
+        routedItemType: detected,
       },
       false,
     );

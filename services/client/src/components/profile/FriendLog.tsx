@@ -28,8 +28,52 @@ function Thumb({ row }: { row: ProfileLogRow }) {
   );
 }
 
+/** A log card: one entry, or `times` bare check-ins of one drink (F-53). */
+export type LogGroup = { readonly row: ProfileLogRow; readonly times: number };
+
+/** Nothing but the drink: no stars, no words, no flavours. */
+const bare = (row: ProfileLogRow): boolean =>
+  row.score === null && row.note === null && row.tags.length === 0;
+
+/**
+ * F-53 (WALK-B-9): the same drink checked in again and again that day reads
+ * as one card, "Checked in 3 times", as Activity groups it, not as three
+ * cards no one can tell apart. Only bare check-ins next to each other, of
+ * the same drink, at the same place and with the same people, on the same
+ * (UTC, so server and browser agree) day merge; a log with stars, a note or
+ * flavours keeps its own card.
+ */
+export const groupLogRows = (rows: readonly ProfileLogRow[]): LogGroup[] => {
+  const groups: { row: ProfileLogRow; times: number }[] = [];
+  for (const row of rows) {
+    const last = groups.at(-1);
+    if (
+      last !== undefined &&
+      bare(last.row) &&
+      bare(row) &&
+      last.row.kind === row.kind &&
+      last.row.title === row.title &&
+      last.row.href === row.href &&
+      last.row.context === row.context &&
+      last.row.createdAt.slice(0, 10) === row.createdAt.slice(0, 10)
+    ) {
+      last.times += 1;
+      continue;
+    }
+    groups.push({ row, times: 1 });
+  }
+  return groups;
+};
+
+/** The card's verb (F-53), as Activity words it: "Checked in", "Made it". */
+export const logVerb = ({ row, times }: LogGroup): string => {
+  const verb = row.kind === "recipe" ? "Made it" : "Checked in";
+  return times > 1 ? `${verb} ${times} times` : verb;
+};
+
 /** One log entry, as a card: what, their stars, their words, where, when. */
-function LogCard({ row }: { row: ProfileLogRow }) {
+function LogCard({ group }: { group: LogGroup }) {
+  const { row } = group;
   return (
     <li
       data-slot="friend-log-entry"
@@ -49,9 +93,9 @@ function LogCard({ row }: { row: ProfileLogRow }) {
             {row.title}
           </Link>
         )}
-        {row.kind === "recipe" && (
-          <span className="t-cap text-ink-2">Made it</span>
-        )}
+        <span data-slot="friend-log-verb" className="t-cap text-ink-2">
+          {logVerb(group)}
+        </span>
         {row.score !== null && (
           <span className="flex items-center gap-2">
             <Stars value={row.score} tone="other" size="md" />
@@ -125,8 +169,8 @@ export function FriendLog({
       busy={log.status === "loadingMore"}
     >
       <ul aria-label="Recent logs" className="flex flex-col gap-2">
-        {log.rows.map((row) => (
-          <LogCard key={row.id} row={row} />
+        {groupLogRows(log.rows).map((group) => (
+          <LogCard key={group.row.id} group={group} />
         ))}
       </ul>
       {log.failure !== null && <ApiError error={log.failure} />}
