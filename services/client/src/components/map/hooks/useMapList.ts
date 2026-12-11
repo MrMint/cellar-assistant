@@ -244,15 +244,21 @@ export function useMapList({
   const client = useClient();
   const placesIn = useCallback(
     async (box: MapBounds): Promise<PlaceResult[]> => {
-      const result = await client
-        .query(MapInViewQuery, {
-          ...inViewVariablesFor(box, filters),
-          first: DOT_LOOKUP_PAGE,
-          after: null,
-        })
-        .toPromise();
+      // The first answer only, as In view's later pages read it (F-188).
+      const result = await new Promise<InViewPageState>((resolve) => {
+        const subscription = client
+          .query(MapInViewQuery, {
+            ...inViewVariablesFor(box, filters),
+            first: DOT_LOOKUP_PAGE,
+            after: null,
+          })
+          .subscribe((answer) => {
+            queueMicrotask(() => subscription.unsubscribe());
+            resolve(answer as InViewPageState);
+          });
+      });
       return (
-        inViewFrom(result.data?.mapInView, {
+        inViewFrom(result?.data?.mapInView, {
           bounds: box,
           itemTypes: selectedItemTypes,
           minRating,
