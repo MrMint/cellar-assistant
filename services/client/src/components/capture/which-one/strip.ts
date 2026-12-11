@@ -50,6 +50,11 @@ export type StripEntry = {
   routed?: boolean;
   /** The photo's uploaded file, once the router has it: read, not re-sent. */
   fileId?: string;
+  /**
+   * Failed: why it read nothing. Absent is "Too blurry to read"; F-63: a
+   * reader that failed or was unreachable says "Couldn't read the label".
+   */
+  reason?: string;
 };
 
 /** Asks first, then reading, then added: the strip, thumbs and sheet agree. */
@@ -192,7 +197,11 @@ export const leadLine = (entry: StripEntry): LeadLine => {
         action: "finish",
       };
     case "failed":
-      return { name: null, status: "Too blurry to read", action: null };
+      return {
+        name: null,
+        status: entry.reason ?? "Too blurry to read",
+        action: null,
+      };
     case "reading":
       return {
         name: null,

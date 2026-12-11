@@ -7,6 +7,7 @@ import { describe, test } from "node:test";
 import type { Client } from "urql";
 import { createActor, fromPromise, waitFor } from "xstate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { type AiOutcome, aiOutcome } from "@/lib/ai/outcome";
 import type {
   CloseOnboardingInput,
   DefaultValuesResult,
@@ -21,7 +22,7 @@ import type {
 } from "./actors/types";
 import { type ExistingItem, formDefaultsFromOnboarding } from "./adapter";
 import type { CatalogMatch } from "./catalog-match";
-import { OnboardingMachine } from "./machines";
+import { OnboardingMachine, unreadableReason } from "./machines";
 
 const labelRead = formDefaultsFromOnboarding("WINE", {
   name: "Château Margaux",
@@ -62,6 +63,7 @@ const run = ({
   topCandidate = undefined as TopCandidate | undefined,
   duplicateChecked = undefined as boolean | undefined,
   typed = false,
+  extractionError = undefined as AiOutcome | undefined,
 }) => {
   const filed: InsertCellarItemInput[] = [];
   const closed: CloseOnboardingInput[] = [];
@@ -118,6 +120,7 @@ const run = ({
             ...(reopenCount === undefined ? {} : { reopenCount }),
             ...(topCandidate === undefined ? {} : { topCandidate }),
             ...(duplicateChecked === undefined ? {} : { duplicateChecked }),
+            ...(extractionError === undefined ? {} : { extractionError }),
           };
         },
       ),
@@ -229,6 +232,39 @@ describe("the read sorts before anything is looked up (RA-2, MC-whichone)", () =
   test("a camera shot that named no kind asks What is it?", async () => {
     const { actor } = run({ unknownKind: true });
     assert.equal(String((await sorted(actor)).value), "askedKind");
+  });
+
+  // F-63 (WALK-A-1): the reader unreachable (`ConflictError … could not be
+  // reached`) is a failed read, not a read that named no kind.
+  const unreachable = aiOutcome(
+    { code: "UNKNOWN", reason: null },
+    { fallback: "fill in the details yourself below" },
+  );
+
+  test("F-63: a reader that failed or was unreachable lands as unreadable", async () => {
+    assert.equal(unreachable.kind, "retryable");
+    const { actor } = run({ extractionError: unreachable });
+    assert.equal(String((await sorted(actor)).value), "unreadable");
+  });
+
+  test("F-63: a failed read that also named no kind is unreadable, not What is it?", async () => {
+    const { actor } = run({ extractionError: unreachable, unknownKind: true });
+    assert.equal(String((await sorted(actor)).value), "unreadable");
+  });
+
+  test("F-63: the strip says Couldn't read the label for a failed reader, blurry otherwise", () => {
+    assert.equal(unreadableReason(unreachable), "Couldn't read the label");
+    const blank = aiOutcome({ code: "UNKNOWN", reason: "NOTHING_READ" }, {});
+    assert.equal(unreadableReason(blank), undefined);
+  });
+
+  test("a limit is not unreadable: the form says which", async () => {
+    const capped = aiOutcome(
+      { code: "BUDGET_EXCEEDED", reason: "USER_CAP" },
+      { fallback: "fill in the details yourself below" },
+    );
+    const { actor } = run({ extractionError: capped });
+    assert.notEqual(String((await sorted(actor)).value), "unreadable");
   });
 
   test("a resumed draft with no kind is never asked again here", async () => {

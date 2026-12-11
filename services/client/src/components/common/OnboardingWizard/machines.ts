@@ -135,9 +135,30 @@ export const typedDraft = (context: {
   context.frontLabelFileId === undefined &&
   context.cellarItemId === undefined;
 
-/** ADD-44: the photo itself could not be read ("Too blurry to read"). */
+/**
+ * ADD-44: the photo could not be read. Either nothing on it was readable
+ * ("Too blurry to read"), or F-63: the reader itself failed or could not be
+ * reached ("Couldn't read the label"). Both read nothing, so neither may land
+ * as `What is it?` in the picked kind as though the label had been read.
+ * A limit or a paused reader (`user-cap`, `service-budget`, `unavailable`)
+ * is not this: the form says which and the person fills it in.
+ */
 export const unreadable = (outcome: AiOutcome | undefined): boolean =>
-  outcome?.kind === "nothing-read" || outcome?.kind === "rejected";
+  outcome?.kind === "nothing-read" ||
+  outcome?.kind === "rejected" ||
+  outcome?.kind === "retryable";
+
+/**
+ * F-63: what the strip says of an unreadable photo. Nothing on it to read
+ * is the strip's own "Too blurry to read" (no reason); a reader that failed
+ * or could not be reached says so instead (as `settle.ts` does for a batch).
+ */
+export const unreadableReason = (
+  outcome: AiOutcome | undefined,
+): string | undefined =>
+  outcome?.kind === "nothing-read" || outcome?.kind === "rejected"
+    ? undefined
+    : "Couldn't read the label";
 
 /** Decisions G (P8: 100% right at p ≥ 0.9): the floor for `Is this it?`. */
 export const NEAR_MATCH_FLOOR = 0.9;
@@ -661,17 +682,18 @@ export const OnboardingMachine = createMachine(
             guard: ({ context }) => context.candidateCount >= 2,
             target: "asked",
           },
-          // A photo shot here that named no kind asks `What is it?`.
-          {
-            guard: ({ context }) => shotHere(context) && context.unknownKind,
-            target: "askedKind",
-          },
           // A photo shot here that could not be read: the strip says so and
-          // the next photo replaces it.
+          // the next photo replaces it. Before the kind's ask (F-63): a read
+          // that failed named no kind because it read nothing.
           {
             guard: ({ context }) =>
               shotHere(context) && unreadable(context.extractionError),
             target: "unreadable",
+          },
+          // A photo shot here that named no kind asks `What is it?`.
+          {
+            guard: ({ context }) => shotHere(context) && context.unknownKind,
+            target: "askedKind",
           },
           { target: "matching" },
         ],
