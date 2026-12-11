@@ -23,6 +23,7 @@ import {
 } from "@/components/app/overlays/layers";
 import { pressFeedback } from "@/components/app/overlays/press";
 import { useNavigate } from "@/components/app/useNavigate";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useOnHide } from "@/hooks/useOnHide";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
@@ -378,6 +379,42 @@ export const ClientSearchInterface = ({
           </button>
         )}
       </div>
+
+      {/* F-50: from md the words live in the header's field, so an empty
+          search would draw nothing here. Say where to type, and keep Photo
+          and Scan one press away, as the phone's field does. */}
+      {!urlQuery && token === null && scope === null && (
+        <section
+          aria-label="Ways to search"
+          data-search-desk-landing
+          className="hidden flex-col gap-3 pt-6 md:flex"
+        >
+          <p className="t-body m-0 text-ink-2">
+            Type in the search field above to find items, places, lists, recipes
+            and people.
+          </p>
+          <div className="flex items-center gap-2">
+            {photoOffered && (
+              <Button
+                variant="outline"
+                disabled={working !== null}
+                onClick={() => setSheet("photo")}
+              >
+                <Photo aria-hidden strokeWidth={ICON_STROKE} />
+                Photo
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              disabled={working !== null}
+              onClick={() => setSheet("barcode")}
+            >
+              <Barcode aria-hidden strokeWidth={ICON_STROKE} />
+              Scan
+            </Button>
+          </div>
+        </section>
+      )}
 
       {photoError !== null && working === null && (
         <p role="alert" className="t-cap m-0 text-danger">
