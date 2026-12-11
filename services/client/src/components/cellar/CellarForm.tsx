@@ -128,7 +128,7 @@ export const newCellarDefaults = (
 });
 
 /** Settings › "Who sees your cellars", for New cellar's first chip (F-13). */
-const NewCellarPrivacyQuery = graphql(`
+export const NewCellarPrivacyQuery = graphql(`
   query NewCellarPrivacy {
     me {
       id
@@ -202,7 +202,8 @@ export const CellarForm = ({
   onCancel,
   head,
   children,
-  defaults = newCellarDefaults(null),
+  // The bare form's own default; New cellar passes the account's (F-13).
+  defaults = newCellarDefaults("FRIENDS"),
 }: CellarFormProps) => {
   const {
     control,

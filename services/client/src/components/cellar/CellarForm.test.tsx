@@ -28,8 +28,8 @@ window.matchMedia = ((query: string) => ({
 /** F-13: what Settings › "Who sees your cellars" reads as; null = no answer. */
 let savedPrivacy: string | null = null;
 const queryName = (query: unknown): string =>
-  (query as { definitions?: { name?: { value?: string } }[] })
-    .definitions?.[0]?.name?.value ?? "";
+  (query as { definitions?: { name?: { value?: string } }[] }).definitions?.[0]
+    ?.name?.value ?? "";
 const realUrql = { ...(await import("urql")) };
 mock.module("urql", () => ({
   ...realUrql,
