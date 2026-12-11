@@ -389,16 +389,27 @@ export function PourSheet({
         }
         footer={
           step === "pour" ? (
-            <Button
-              className="w-full"
-              disabled={busy || !canPourTo(from, level)}
-              aria-busy={busy || undefined}
-              onClick={() => void pour()}
-              data-slot="pour-submit"
-            >
-              {busy && <Spinner aria-hidden />}
-              {submitLabel}
-            </Button>
+            // F-44: the CROSS-LOT form-sheet footer, as Check in's: the quiet
+            // way out left, the primary right; from md both sit right.
+            <div className="flex w-full items-center gap-3 md:justify-end">
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => onOpenChange(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                className="min-w-0 flex-1 md:flex-none"
+                disabled={busy || !canPourTo(from, level)}
+                aria-busy={busy || undefined}
+                onClick={() => void pour()}
+                data-slot="pour-submit"
+              >
+                {busy && <Spinner aria-hidden />}
+                {submitLabel}
+              </Button>
+            </div>
           ) : null
         }
       >

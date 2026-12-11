@@ -28,6 +28,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useQuery } from "urql";
 import { ActionBar } from "@/components/app/ActionBar";
@@ -178,11 +179,13 @@ interface TierListViewPageProps {
 /**
  * F-96 (DSB-58): "Updated Nov 30", from the later of the dates given (an
  * unreadable one is skipped), with the year when it is not this year's;
- * null with none.
+ * null with none. `local` takes the viewer's calendar day: pass it only
+ * after hydration (F-41).
  */
 export function updatedWords(
   dates: readonly (string | null | undefined)[],
   now: Date = new Date(),
+  local = false,
 ): string | null {
   let latest: number | null = null;
   for (const date of dates) {
@@ -191,15 +194,42 @@ export function updatedWords(
     if (!Number.isNaN(at) && (latest === null || at > latest)) latest = at;
   }
   if (latest === null) return null;
-  // From UTC parts by hand, never `Intl`/`toLocale*`: the server and the
-  // browser must write the same text (React #418, `hydration-safety.test`).
+  // Never `Intl`/`toLocale*`: the server and the browser must write the
+  // same first text (React #418, `hydration-safety.test`). So the first
+  // render reads UTC parts; once mounted (`local`), the viewer's own
+  // calendar day, so an evening edit west of UTC is not tomorrow (F-41).
   const when = new Date(latest);
-  const day = `${MONTHS[when.getUTCMonth()] ?? ""} ${when.getUTCDate()}`;
-  const year = when.getUTCFullYear();
-  return year === now.getUTCFullYear()
+  const month = local ? when.getMonth() : when.getUTCMonth();
+  const date = local ? when.getDate() : when.getUTCDate();
+  const day = `${MONTHS[month] ?? ""} ${date}`;
+  const year = local ? when.getFullYear() : when.getUTCFullYear();
+  return year === (local ? now.getFullYear() : now.getUTCFullYear())
     ? `Updated ${day}`
     : `Updated ${day}, ${year}`;
 }
+
+/**
+ * F-58: the ⋯ button's label names what its sheet holds for this list
+ * (Show on the map for a place list only, Share, Details for the owner),
+ * so a beer list never promises a map.
+ */
+export function moreLabel(holds: {
+  map: boolean;
+  share: boolean;
+  details: boolean;
+}): string {
+  const words = [
+    holds.map ? "map" : null,
+    holds.share ? "share" : null,
+    holds.details ? "details" : null,
+  ].filter((word) => word !== null);
+  return words.length > 0
+    ? `More for this list: ${words.join(", ")}`
+    : "More for this list";
+}
+
+/** `useSyncExternalStore` for a value that never changes once mounted. */
+const noSubscribe = () => () => {};
 
 const MONTHS = [
   "Jan",
@@ -500,6 +530,12 @@ export function TierListViewPage({
   const [addParam, setAddParam] = useQueryState("add");
 
   const refresh = useBackgroundRefresh();
+  /** F-41: false for the server render and hydration, true after. */
+  const mounted = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
   const {
     addItemsToTierListAction,
     undoAction,
@@ -994,12 +1030,16 @@ export function TierListViewPage({
   }, []);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const canShare = data.privacy !== "PRIVATE" || data.isOwner;
   const moreAction = {
-    label: "More for this list: map, share, details",
+    label: moreLabel({
+      map: isPlaceList,
+      share: canShare,
+      details: data.isOwner,
+    }),
     icon: More,
     onSelect: () => setMenuOpen(true),
   };
-  const canShare = data.privacy !== "PRIVATE" || data.isOwner;
   const startEditOrder = () => {
     setSortOpen(false);
     void setTab("rankings");
@@ -1895,7 +1935,11 @@ export function TierListViewPage({
             data.itemCount > 0
               ? `${data.itemCount} ${noun(data.itemCount)}`
               : null,
-            updatedWords([insightsData.contentUpdatedAt, updatedAt]),
+            updatedWords(
+              [insightsData.contentUpdatedAt, updatedAt],
+              undefined,
+              mounted,
+            ),
           ]
             .filter((part) => part !== null)
             .join(" · ")}
