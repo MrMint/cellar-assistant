@@ -7,7 +7,12 @@
  * insert / move / delete / approve / deactivate / rename keep all of that, the
  * build is deterministic, and the swap shows readers one index or the other.
  */
-import { tileOf3857 } from "@cellar-assistant/contracts";
+import {
+  clusterRadiusPxAt,
+  MAP_TILE_PX,
+  tileOf3857,
+  WEB_MERCATOR_HALF_WORLD,
+} from "@cellar-assistant/contracts";
 import { createDb } from "@cellar-assistant/db";
 import { sql } from "@cellar-assistant/db/orm";
 import pg from "pg";
@@ -15,9 +20,9 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { DbOrTx } from "./db.ts";
 import {
   applyPlacesChanged,
-  CLUSTER_MAX_ZOOM,
   clusterOrderSql,
   clusterZooms,
+  INDEX_MAX_ZOOM,
   type Level,
   placesLevel,
   radius3857,
@@ -104,13 +109,34 @@ describe("the cluster rule, in memory", () => {
   const places = syntheticPlaces(3_000, 7);
   const zooms = [...clusterZooms(places)];
 
-  it("visits every zoom from 17 down to 0", () => {
+  it("visits every zoom from 12 down to 0 (L17)", () => {
     expect(zooms.map((step) => step.z)).toEqual(
-      Array.from(
-        { length: CLUSTER_MAX_ZOOM + 1 },
-        (_, i) => CLUSTER_MAX_ZOOM - i,
-      ),
+      Array.from({ length: INDEX_MAX_ZOOM + 1 }, (_, i) => INDEX_MAX_ZOOM - i),
     );
+  });
+
+  it("folds by the zoom's own radius: big zoomed out, thinner toward z12 (L17)", () => {
+    // Two places 100 px apart at z10 (at z10's scale): within z8's 120 px, past
+    // z10's 90 px, so they are one mark at z8 and below and two from z10 up.
+    const px10 = (2 * WEB_MERCATOR_HALF_WORLD) / (MAP_TILE_PX * 2 ** 10);
+    const pair = placesLevel(
+      Float64Array.from([1_000, 1_000 + 100 * px10]),
+      Float64Array.from([2_000, 2_000]),
+    );
+    const counts = new Map(
+      [...clusterZooms(pair)].map((step) => [step.z, step.marks.count]),
+    );
+    expect(counts.get(12)).toBe(2);
+    expect(counts.get(10)).toBe(2);
+    // z9 is 120 px at half z10's scale: 50 px apart, folded.
+    expect(counts.get(9)).toBe(1);
+    expect(counts.get(0)).toBe(1);
+    for (let z = 0; z <= INDEX_MAX_ZOOM; z += 1) {
+      expect(radius3857(z)).toBeCloseTo(
+        (clusterRadiusPxAt(z) * 2 * WEB_MERCATOR_HALF_WORLD) /
+          (MAP_TILE_PX * 2 ** z),
+      );
+    }
   });
 
   it("counts every place once at every zoom, and each mark's n is its items' n", () => {
@@ -149,7 +175,7 @@ describe("the cluster rule, in memory", () => {
   it("leaves hand-built groups' marks at least the radius apart", () => {
     // Tight groups of four, 3 r(10) apart on a grid straddling x = 0 and y = 0.
     const step = 3 * radius3857(10);
-    const tight = radius3857(CLUSTER_MAX_ZOOM) / 10;
+    const tight = radius3857(INDEX_MAX_ZOOM) / 10;
     const xs: number[] = [];
     const ys: number[] = [];
     for (let gx = -3; gx <= 3; gx += 1) {
@@ -261,7 +287,7 @@ const expectExact = async (db: DbOrTx) => {
   // Each mark's places, built up from the leaves.
   const placesOf = new Map<string, string[]>();
   for (const leaf of leaves) {
-    let mark = byKey.get(key(CLUSTER_MAX_ZOOM, leaf.leaf_id));
+    let mark = byKey.get(key(INDEX_MAX_ZOOM, leaf.leaf_id));
     expect(mark, `leaf of ${leaf.place_id}`).toBeDefined();
     while (mark !== undefined) {
       const k = key(mark.z, mark.id);
@@ -273,7 +299,7 @@ const expectExact = async (db: DbOrTx) => {
     }
   }
 
-  for (let z = 0; z <= CLUSTER_MAX_ZOOM; z += 1) {
+  for (let z = 0; z <= INDEX_MAX_ZOOM; z += 1) {
     const at = marks.filter((m) => m.z === z);
     expect(
       at.reduce((sum, m) => sum + m.n, 0),
@@ -436,6 +462,36 @@ describe.skipIf(skip)("the cluster index in the database", () => {
         expect(state.status).toBe("ready");
         expect(state.buildId).toBeNull();
         expect(state.marks).toBe(marks.length);
+      });
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "holds z0..12 only (L17): every place's leaf is its z12 mark, and a z13 row is refused",
+    async () => {
+      await inSnapshot(async (db) => {
+        await seedWorld(db);
+        const result = await rebuildMapIndex(db);
+        expect(result.perZoom).toHaveLength(13);
+        const { rows } = await db.execute<{
+          lo: number;
+          hi: number;
+          orphans: string;
+        }>(sql`
+          select (select min(z) from public.map_clusters) as lo,
+                 (select max(z) from public.map_clusters) as hi,
+                 (select count(*) from public.map_place_leaf l
+                   where not exists (select 1 from public.map_clusters c
+                                      where c.z = 12 and c.id = l.leaf_id)) as orphans`);
+        expect(rows[0]).toEqual({ lo: 0, hi: 12, orphans: "0" });
+        await expect(
+          db.transaction(async (tx) => {
+            await tx.execute(sql`
+              insert into public.map_clusters (z, id, x, y, n, best_id, tx, ty)
+              values (13, 999999, 0, 0, 1, gen_random_uuid(), 0, 0)`);
+          }),
+        ).rejects.toThrow();
       });
     },
     DB_TEST_MS,
@@ -652,7 +708,7 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       await loop;
 
       const whole = (n: number) =>
-        `${Array(CLUSTER_MAX_ZOOM + 1)
+        `${Array(INDEX_MAX_ZOOM + 1)
           .fill(n)
           .join(",")}|${n}`;
       for (const snapshot of seen) {
