@@ -2380,11 +2380,11 @@ export class BudgetActor
     );
     const resetsAt = reset.rows[0]?.resets_at ?? nextMonthStart().toISOString();
     const used = new Map(rows.map((row) => [row.endpoint, int(row.used)]));
-    // L29: generative seams only. A decision call costs about 1% of the
-    // generative call it sits beside, so listing its allowance would show a
-    // person a number that never binds before the one next to it does. The
-    // per-user caps on decision seams still apply in `#reserve`.
-    const quotas: AiQuotaDto[] = GENERATIVE_SEAMS.map((seam) => {
+    // F-6 (FR-3): every meter with a per-user cap, the decision seams after
+    // the generative ones. L29 listed generative seams only, reasoning that a
+    // decision cap never binds first; `photo_decision` did (CODE-1), and a
+    // person refused by it saw every allowance with room left.
+    const quotas: AiQuotaDto[] = MODEL_SEAMS.map((seam) => {
       const kind = `${AI_MODEL_SERVICE}/${seam}`;
       return {
         kind,
