@@ -1,4 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import {
+  MAP_KIND_CATEGORIES,
+  mapKindOf,
+} from "@cellar-assistant/contracts/map-tiles";
 import type { MapDataItem, PlaceResult } from "../types";
 import {
   categoryWords,
@@ -7,6 +11,7 @@ import {
   distanceWords,
   FILTER_KINDS,
   filterKindOf,
+  filterKindOfCategory,
   googleMapsSearchHref,
   kindCounts,
   listStatus,
@@ -49,14 +54,32 @@ describe("placeKind", () => {
     expect(placeKind(place("f", "grocery_store", [0, 0]))).toBe("other");
   });
 
-  it("falls back to the other categories when the primary says nothing", () => {
-    expect(
-      placeKind(
-        place("g", "point_of_interest", [0, 0], {
-          categories: ["point_of_interest", "pub"],
-        }),
-      ),
-    ).toBe("bar");
+  // F-31 (FR-8): a place's kind is its primary category's, as the server
+  // matches a chip, so a pub listed second does not make a bar.
+  it("reads the primary category only, as the server's chips do", () => {
+    const poi = place("g", "point_of_interest", [0, 0], {
+      categories: ["point_of_interest", "pub"],
+    });
+    expect(placeKind(poi)).toBe("other");
+    expect(filterKindOf(poi)).toBe("other");
+  });
+
+  it("is contracts' mapKindOf for every category the map knows (F-31)", () => {
+    for (const [kind, categories] of Object.entries(MAP_KIND_CATEGORIES)) {
+      for (const category of categories) {
+        expect(mapKindOf(category)).toBe(kind as never);
+        const chip = filterKindOfCategory(category);
+        expect(chip).toBe(
+          (FILTER_KINDS as readonly string[]).includes(kind)
+            ? (kind as never)
+            : "other",
+        );
+      }
+    }
+    expect(filterKindOfCategory("whiskey_bar")).toBe("bar");
+    expect(filterKindOfCategory("hotel")).toBe("other");
+    expect(filterKindOfCategory("peruvian_restaurant")).toBe("food");
+    expect(placeKind(place("w", "wine_bar", [0, 0]))).toBe("bar");
   });
 });
 

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import {
+  cameraFromUrl,
   kindsFromUrl,
   parseAsFlag,
   placePageHref,
   tierListIdsFromUrl,
 } from "./map-url";
+import { initialViewFor } from "./useMapInitialFlight";
 
 describe("tierListIdsFromUrl (L40: /map?list=<id>)", () => {
   it("reads a tier list's map link into the map's tierListIds", () => {
@@ -69,5 +71,49 @@ describe("parseAsFlag (H5-91: /map?add=1)", () => {
 
   it("writes 1", () => {
     expect(parseAsFlag.serialize(true)).toBe("1");
+  });
+});
+
+describe("cameraFromUrl (F-32, H-3: /map?lat=&lng=&z=)", () => {
+  const at = (q: string) => cameraFromUrl(new URLSearchParams(q));
+
+  it("reads lat, lng and z together", () => {
+    expect(at("lat=43.0747&lng=-89.387&z=16")).toEqual({
+      latitude: 43.0747,
+      longitude: -89.387,
+      zoom: 16,
+    });
+    expect(at("lat=42.48&lng=-88.51&z=6.5")?.zoom).toBe(6.5);
+  });
+
+  it("is nothing unless all three are numbers in range", () => {
+    expect(at("z=16")).toBeNull();
+    expect(at("lat=43&lng=-89")).toBeNull();
+    expect(at("lat=43&lng=-89&z=")).toBeNull();
+    expect(at("lat=abc&lng=-89&z=12")).toBeNull();
+    expect(at("lat=91&lng=-89&z=12")).toBeNull();
+    expect(at("lat=43&lng=-181&z=12")).toBeNull();
+    expect(at("lat=43&lng=-89&z=23")).toBeNull();
+    expect(at("lat=43&lng=-89&z=-1")).toBeNull();
+  });
+
+  it("opens the map there, ahead of the kept camera and of you", () => {
+    const kept = {
+      longitude: -87.6,
+      latitude: 41.9,
+      zoom: 11,
+      bearing: 0,
+      pitch: 0,
+    };
+    expect(
+      initialViewFor({
+        fromUrl: at("lat=43.0747&lng=-89.387&z=16"),
+        restored: kept,
+        userLocation: { latitude: 1, longitude: 2 },
+      }),
+    ).toEqual({ latitude: 43.0747, longitude: -89.387, zoom: 16 });
+    expect(
+      initialViewFor({ fromUrl: null, restored: kept, userLocation: null }),
+    ).toEqual(kept);
   });
 });

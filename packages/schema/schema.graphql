@@ -6485,6 +6485,11 @@ type Query {
     first: Int
 
     """
+    FR-8: the kind chips, among `food`, `bar`, `beer`, `wine`, `coffee`, `shop`, `hotel`. A place passes by its primary category's kind, as the tiles' `kinds=` does, so the count matches the chip-filtered marks.
+    """
+    kinds: [String!]
+
+    """
     **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
     """
     last: Int

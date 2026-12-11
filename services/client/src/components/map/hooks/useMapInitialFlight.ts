@@ -1,9 +1,11 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { type RefObject, useEffect, useRef } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
 import { locateCamera } from "../maplibre/locate-view";
 import { type MapCamera, readCamera } from "../state/map-camera";
+import { cameraFromUrl, type UrlCamera } from "./map-url";
 
 const FALLBACK_CENTER = { longitude: -89.5, latitude: 44.5 };
 
@@ -29,18 +31,22 @@ type ViewState = {
 } & Partial<Pick<MapCamera, "bearing" | "pitch">>;
 
 /**
- * The view the map mounts on: the camera this tab left it at (F-19), else
- * you, else the cached location, else the fallback.
+ * The view the map mounts on: a camera the URL names (`?lat=&lng=&z=`,
+ * F-32), else the camera this tab left it at (F-19), else you, else the
+ * cached location, else the fallback.
  */
 export function initialViewFor({
+  fromUrl = null,
   restored,
   userLocation,
   cachedLocation,
 }: {
+  fromUrl?: UrlCamera | null;
   restored: MapCamera | null;
   userLocation: { latitude: number; longitude: number } | null;
   cachedLocation?: { latitude: number; longitude: number } | null;
 }): ViewState {
+  if (fromUrl) return { ...fromUrl };
   if (restored) return { ...restored };
   const center = userLocation ?? cachedLocation ?? FALLBACK_CENTER;
   return {
@@ -67,12 +73,23 @@ export function useMapInitialFlight({
   suppressFlight = false,
   cameraKey = null,
 }: UseMapInitialFlightOptions) {
-  // F-19: read once, on the mount; later writes are this map's own.
-  const restoredRef = useRef<{ camera: MapCamera | null } | null>(null);
+  // F-32: a camera in the URL wins over the kept one; both are read once,
+  // on the mount, and later writes are this map's own (F-19).
+  const searchParams = useSearchParams();
+  const restoredRef = useRef<{
+    camera: MapCamera | null;
+    fromUrl: UrlCamera | null;
+  } | null>(null);
   restoredRef.current ??= {
     camera: cameraKey === null ? null : readCamera(cameraKey),
+    fromUrl: searchParams ? cameraFromUrl(searchParams) : null,
   };
-  const restored = restoredRef.current.camera;
+  const fromUrl = restoredRef.current.fromUrl;
+  // Opened where the URL or the kept camera says: like a kept camera, the
+  // location does not pull it away.
+  const restored: MapCamera | null = fromUrl
+    ? { ...fromUrl, bearing: 0, pitch: 0 }
+    : restoredRef.current.camera;
   const hasFlownRef = useRef(restored !== null);
 
   // Fly to user location once both geolocation and map are ready.
@@ -99,6 +116,7 @@ export function useMapInitialFlight({
     (restored || !locationLoading || cachedLocation)
   ) {
     initialViewStateRef.current = initialViewFor({
+      fromUrl,
       restored,
       userLocation,
       cachedLocation,
@@ -123,7 +141,7 @@ export function useMapInitialFlight({
     },
     /** True once geolocation has resolved, cached location exists, or location arrived. Controls the loading screen. */
     isLocationReady: readyRef.current,
-    /** F-19: the map opened on the camera this tab left it at. */
+    /** F-19: the map opened on the camera this tab left it at, or the URL's (F-32). */
     restored: restored !== null,
   };
 }

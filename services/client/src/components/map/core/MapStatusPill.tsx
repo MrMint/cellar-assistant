@@ -9,6 +9,10 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useMapDesk } from "../desktop/map-desk";
 import { MAP_CONTROL_EDGE } from "../maplibre/map-chrome";
+import { usePlacesTileFilterTimeout } from "../maplibre/tiles";
+
+/** FR-8 (Map board `too-many`): the server gave up on the filter here. */
+export const TOO_MANY_WORDS = "Too many places for this filter here: zoom in";
 
 /**
  * The list's load status, one rule for the phone's dock and desktop's map:
@@ -39,20 +43,28 @@ export function mapListStatus(list: {
  */
 export function MapLoadingChip() {
   const { listLoading } = useMapDesk();
-  if (!listLoading) return null;
+  // F-29: the desktop map says "zoom in" in the same place when the server
+  // gave up on its filter (Map-desktop `too-many`).
+  const tooMany = usePlacesTileFilterTimeout();
+  if (!listLoading && !tooMany) return null;
   return (
     <div
       data-slot="map-loading-chip"
       className="pointer-events-none absolute inset-x-0 top-4 z-[12] flex justify-center"
     >
-      <MapStatusPill status="loading" onRetry={() => undefined} />
+      <MapStatusPill
+        status={listLoading ? "loading" : "too-many"}
+        onRetry={() => undefined}
+      />
     </div>
   );
 }
 
 /**
- * The map's status pill (Map board `loading`, `error`; S15): one pill over
- * the map, "Loading places" while the first places are on their way, and
+ * The map's status pill (Map board `loading`, `error`, `too-many`; S15): one
+ * pill over the map, "Loading places" while the first places are on their
+ * way, "Too many places for this filter here: zoom in" when the server gave
+ * up on a filtered tile (FR-8, F-29), and
  * "Couldn't load places" with an outlined Try again (L3-17) when their load
  * failed. The words are the shared load-failure pattern's (MC-error), never
  * the transport's ("[Network] Failed to fetch", STATES-2); offline adds
@@ -63,12 +75,24 @@ export function MapStatusPill({
   onRetry,
   className,
 }: {
-  status: "loading" | "failed";
+  status: "loading" | "failed" | "too-many";
   onRetry: () => unknown;
   className?: string;
 }) {
   const offline = useConnectionLost();
   const pill = `flex min-h-11 items-center gap-3 rounded-md bg-surface-1 py-1 pr-1 pl-4 shadow-md ${MAP_CONTROL_EDGE} ${className ?? ""}`;
+  if (status === "too-many") {
+    return (
+      <div
+        role="status"
+        data-slot="map-status-pill"
+        data-status="too-many"
+        className={`${pill} pr-4`}
+      >
+        <span className="t-body text-ink">{TOO_MANY_WORDS}</span>
+      </div>
+    );
+  }
   if (status === "loading") {
     return (
       <div

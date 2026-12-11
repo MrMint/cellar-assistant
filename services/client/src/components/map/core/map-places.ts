@@ -1,3 +1,4 @@
+import { mapKindOf } from "@cellar-assistant/contracts/map-tiles";
 import { type Band, bandName } from "@/components/app/parts/Rank";
 import { formatDistanceIn, type Units } from "@/components/user/distance";
 import type {
@@ -20,104 +21,47 @@ export type PlaceKind = "coffee" | "food" | "bar" | "other";
 export const FILTER_KINDS = ["coffee", "food", "bar", "beer", "wine"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
 
-/** The bars the Beer chip holds rather than Bar (Map board `PKIND.beer`). */
-const BEER = new Set([
-  "beer_bar",
-  "beer_garden",
-  "brewery",
-  "brewpub",
-  "taproom",
-]);
-
-/** The bars the Wine chip holds rather than Bar (Map board `PKIND.wine`). */
-const WINE = new Set(["wine_bar", "winery", "wine_tasting_room", "vineyard"]);
-
 /**
- * A category's chip: Beer and Wine take their own bars out of Bar (the
- * board's five filters); the rest are {@link placeKind}'s.
+ * F-31 (FR-8): one kind mapping, contracts' `mapKindOf`, which the index,
+ * the tiles' `kinds=` and In view use too. A place has the kind of its
+ * primary category (else its first category), the kind its pin shows, so
+ * a chip's count here is the one the server gives.
  */
+const primaryOf = (
+  place: Pick<PlaceResult, "primary_category" | "categories">,
+): string | undefined => place.primary_category || place.categories[0];
+
+const isFilterKind = (kind: string | null): kind is FilterKind =>
+  kind !== null && (FILTER_KINDS as readonly string[]).includes(kind);
+
+/** A category's chip (`mapKindOf`); shop, hotel and the rest are "other". */
 export function filterKindOfCategory(
   category: string | null | undefined,
 ): FilterKind | "other" {
-  if (!category) return "other";
-  if (BEER.has(category)) return "beer";
-  if (WINE.has(category)) return "wine";
-  return kindOfCategory(category);
+  const kind = mapKindOf(category);
+  return isFilterKind(kind) ? kind : "other";
 }
 
-/** A place's chip: its primary category first, then the rest in order. */
+/** A place's chip, by its primary category. */
 export function filterKindOf(
   place: Pick<PlaceResult, "primary_category" | "categories">,
 ): FilterKind | "other" {
-  for (const category of [place.primary_category, ...place.categories]) {
-    const kind = filterKindOfCategory(category);
-    if (kind !== "other") return kind;
-  }
+  return filterKindOfCategory(primaryOf(place));
+}
+
+/** A category's {@link PlaceKind}: beer and wine places are bars here. */
+function kindOfCategory(category: string | null | undefined): PlaceKind {
+  const kind = mapKindOf(category);
+  if (kind === "coffee" || kind === "food" || kind === "bar") return kind;
+  if (kind === "beer" || kind === "wine") return "bar";
   return "other";
 }
 
-const COFFEE = new Set([
-  "coffee_shop",
-  "cafe",
-  "coffee_roastery",
-  "coffee_roaster",
-  "tea_house",
-  "bubble_tea",
-  "bakery",
-  "espresso_bar",
-]);
-
-const BAR = new Set([
-  "bar",
-  "wine_bar",
-  "cocktail_bar",
-  "pub",
-  "brewery",
-  "brewpub",
-  "beer_bar",
-  "beer_garden",
-  "taproom",
-  "lounge",
-  "sports_bar",
-  "gastropub",
-  "winery",
-  "wine_tasting_room",
-  "vineyard",
-  "distillery",
-  "night_club",
-  "speakeasy",
-  "tapas_bar",
-  "sake_bar",
-  "izakaya",
-]);
-
-const FOOD = new Set([
-  "restaurant",
-  "steakhouse",
-  "food",
-  "diner",
-  "pizzeria",
-  "bistro",
-  "brasserie",
-  "deli",
-]);
-
-function kindOfCategory(category: string): PlaceKind {
-  if (COFFEE.has(category)) return "coffee";
-  if (BAR.has(category)) return "bar";
-  if (FOOD.has(category) || category.endsWith("_restaurant")) return "food";
-  return "other";
-}
-
-/** A place's kind: its primary category first, then the rest in order. */
+/** A place's kind, by its primary category. */
 export function placeKind(
   place: Pick<PlaceResult, "primary_category" | "categories">,
 ): PlaceKind {
-  for (const category of [place.primary_category, ...place.categories]) {
-    const kind = kindOfCategory(category);
-    if (kind !== "other") return kind;
-  }
-  return "other";
+  return kindOfCategory(primaryOf(place));
 }
 
 export function matchesKinds(
