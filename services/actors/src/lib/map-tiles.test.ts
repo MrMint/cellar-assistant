@@ -1135,16 +1135,23 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         n: number;
         best: string;
         parent: number | null;
+        /** Places per MAP_KINDS slot, the rest last (L18). */
+        kinds?: readonly number[];
+        area?: string;
       },
     ) => {
       const w = (2 * R) / 2 ** m.z;
+      const kinds = sql.raw(
+        `'{${(m.kinds ?? [0, 0, 0, 0, 0, 0, 0, m.n]).join(",")}}'::integer[]`,
+      );
       await db.execute(sql`
-        insert into public.map_clusters (z, id, x, y, n, best_id, parent_id, tx, ty)
+        insert into public.map_clusters (z, id, x, y, n, best_id, parent_id, tx, ty, kinds, area)
         values (${m.z}, ${m.id}, ${m.x}, ${m.y}, ${m.n}, ${m.best}::uuid,
-                ${m.parent}, ${Math.floor((m.x + R) / w)}, ${Math.floor((R - m.y) / w)})
+                ${m.parent}, ${Math.floor((m.x + R) / w)}, ${Math.floor((R - m.y) / w)},
+                ${kinds}, ${m.area ?? null})
       `);
     };
-    /** A place's chain of lone marks from z17 up to `parent` at Z. */
+    /** A place's chain of lone marks from the index's deepest zoom up to `parent` at Z. */
     const chain = async (
       db: DbOrTx,
       place: string,
@@ -1154,7 +1161,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
     ) => {
       const { x, y } = merc(lng, lat);
       let above = parent;
-      for (let z = Z + 1; z <= 17; z += 1) {
+      for (let z = Z + 1; z <= MARKS_CLUSTER_MAX_ZOOM; z += 1) {
         const id = nextId++;
         await insertMark(db, { z, id, x, y, n: 1, best: place, parent: above });
         above = id;
@@ -1320,6 +1327,99 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         expect(filtered.drawn).toBe(3);
         const rated = await tileOf(db, viewer, { minRating: 3.95 });
         expect(rated.drawn).toBe(1);
+      });
+    });
+
+    describe("kind chips and the mark's kinds (FR-8, L18)", () => {
+      // MAP_KINDS: food, bar, beer, wine, coffee, shop, hotel, then the rest.
+      // The cluster is 5 wine and 2 food (n 7); the lone pin is a brewery.
+      const seedKinds = async (db: DbOrTx) => {
+        const seeded = await seedIndexed(db);
+        await db.execute(sql`
+          update public.map_clusters set kinds = '{2,0,0,5,0,0,0,0}', area = 'Old Town'
+          where z = ${Z} and id = 1`);
+        await db.execute(sql`
+          update public.map_clusters set kinds = '{0,0,1,0,0,0,0,0}'
+          where z = ${Z} and id = 2`);
+        // The world is mostly food, so 5 of 7 wine is "mostly wine".
+        await db.execute(sql`
+          update public.map_clusters set kinds = '{100,0,1,5,0,0,0,0}', n = 106
+          where z = 0 and id = 1`);
+        return seeded;
+      };
+
+      it("a chip-filtered mark is the index's mark, its count summed over the chosen kinds", async () => {
+        await withTestDb(async (db) => {
+          const { viewer, loneId } = await seedKinds(db);
+          const wine = await tileOf(db, viewer, { kinds: ["wine"] });
+          // From the index (live would count the 3 places), named by its best
+          // place, which is a wine bar.
+          expect(wine.clusters.map((c) => c.props)).toEqual([
+            { id: `${Z}/1`, count: 5, name: "Indexed 0", area: "Old Town" },
+          ]);
+          expect(wine.places).toEqual([]);
+          const both = await tileOf(db, viewer, { kinds: ["food", "wine"] });
+          expect(both.clusters.map((c) => c.props.count)).toEqual([7]);
+          // The best place is not food: the food count stands, unnamed.
+          const food = await tileOf(db, viewer, { kinds: ["food"] });
+          expect(food.clusters.map((c) => c.props)).toEqual([
+            { id: `${Z}/1`, count: 2, area: "Old Town" },
+          ]);
+          expect(food.places).toEqual([]);
+          // A mark with none of the chosen kinds is not drawn.
+          const beer = await tileOf(db, viewer, { kinds: ["beer"] });
+          expect(beer.clusters).toEqual([]);
+          expect(beer.places.map((p) => p.props.id)).toEqual([loneId]);
+          const coffee = await tileOf(db, viewer, { kinds: ["coffee"] });
+          expect(coffee.drawn).toBe(0);
+        });
+      });
+
+      it("an unfiltered cluster says what it mostly is, against the world's shares, and its area", async () => {
+        await withTestDb(async (db) => {
+          const { viewer } = await seedKinds(db);
+          const tile = await tileOf(db, viewer);
+          expect(tile.clusters.map((c) => c.props)).toEqual([
+            {
+              id: `${Z}/1`,
+              count: 7,
+              name: "Indexed 0",
+              lead: "wine",
+              area: "Old Town",
+            },
+          ]);
+          // A chip already says the kind: no lead on a filtered mark.
+          const wine = await tileOf(db, viewer, { kinds: ["wine", "food"] });
+          expect(wine.clusters[0]?.props.lead).toBeUndefined();
+        });
+      });
+
+      it("ranked and own places pass the chips by their primary kind", async () => {
+        await withTestDb(async (db) => {
+          const { viewer, ids, loneId } = await seedKinds(db);
+          const list = await seedTierList(db, { createdById: viewer });
+          await seedTierListPlace(db, list, ids[1] ?? "", 5, 0);
+          await seedTierListPlace(db, list, loneId, 3, 0);
+          const mine = await seedPlace(db, {
+            name: "Mine coffee",
+            ...at(BOX, 0.1, 0.9),
+            reviewStatus: "pending",
+            createdBy: viewer,
+            primaryCategory: "cafe",
+          });
+          const food = await tileOf(db, viewer, { kinds: ["food"] });
+          // The wine bar's band does not reach a food-only mark.
+          expect(food.clusters[0]?.props.band).toBeUndefined();
+          expect(food.places.map((p) => p.props.id)).toEqual([]);
+          const coffee = await tileOf(db, viewer, { kinds: ["coffee"] });
+          expect(coffee.places.map((p) => p.props.id)).toEqual([mine]);
+          const wine = await tileOf(db, viewer, { kinds: ["wine"] });
+          expect(wine.clusters[0]?.props).toMatchObject({
+            count: 5,
+            name: "Indexed 1",
+            band: 5,
+          });
+        });
       });
     });
 

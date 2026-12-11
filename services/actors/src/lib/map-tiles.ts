@@ -53,14 +53,16 @@ import type {
   PointPriority,
 } from "@cellar-assistant/contracts";
 import {
-  CLUSTER_MAX_ZOOM,
   CLUSTER_NAMED_MAX,
   CLUSTERS_LAYER,
+  clusterLeadOf,
   clusterRadiusPxAt,
   DOTS_LAYER,
+  MAP_KINDS,
   MAP_PIN_REACH_PX,
   MAP_TILE_PX,
   MARKS_CLUSTER_MAX_ZOOM,
+  mapKindOf,
   PLACES_LAYER,
   pointPriorityOf,
   TILE_EXTENT,
@@ -320,6 +322,13 @@ type Ranked = Ordered & { readonly band: number; readonly rank: number };
 const compareRanked = (a: Ranked, b: Ranked): number =>
   b.band - a.band || a.rank - b.rank || compareOrder(a, b);
 
+/**
+ * FR-8: whether the kind chips are the only filter, so the index's `kinds`
+ * counts answer the tile at z ≤ 12.
+ */
+const isKindsOnly = (filters: MapPointFilters): boolean =>
+  filters.kinds.length > 0 && isUnfiltered({ ...filters, kinds: [] });
+
 /** Whether a tile is drawn with no filter at all (the index's own case). */
 export const isUnfiltered = (filters: MapPointFilters): boolean =>
   filters.categories.length === 0 &&
@@ -355,8 +364,8 @@ export const placesTile = async (
     return pointsTile(db, ctx, env, filters, fromListId);
   }
   let marks: readonly Mark[] | null = null;
-  if (isUnfiltered(filters)) {
-    marks = await indexMarks(db, ctx, tile, env, fromListId);
+  if (isUnfiltered(filters) || isKindsOnly(filters)) {
+    marks = await indexMarks(db, ctx, tile, env, fromListId, filters.kinds);
   }
   if (marks === null) {
     marks = await liveMarks(db, ctx, tile, env, filters, fromListId);
@@ -446,9 +455,9 @@ const pointsTile = async (
 
 /**
  * The zoom the index's leaves (`map_place_leaf.leaf_id`) are marks of: the
- * deepest zoom `map_clusters` holds.
+ * deepest zoom `map_clusters` holds (L17: z12).
  */
-const INDEX_LEAF_ZOOM = CLUSTER_MAX_ZOOM;
+const INDEX_LEAF_ZOOM = MARKS_CLUSTER_MAX_ZOOM;
 
 type IndexRead = {
   ready: boolean;
@@ -463,7 +472,12 @@ type IndexRead = {
     rating: number | null;
     rating_count: number | null;
     mine: boolean | null;
+    /** Places per `MAP_KINDS` slot, the rest last (L18, FR-8). */
+    kinds: number[] | null;
+    area: string | null;
   }[];
+  /** `kinds` summed over every place (the z0 marks), for a mark's `lead`. */
+  all_kinds: number[] | null;
   own: {
     id: string;
     x: number;
@@ -477,6 +491,7 @@ type IndexRead = {
   ranked: {
     place_id: string;
     mark: string | null;
+    kind: string | null;
     rank: number;
     band: number;
     name: string;
@@ -509,6 +524,7 @@ const indexMarks = async (
   tile: TileAddress,
   env: TileEnvelope,
   fromListId: string | null,
+  kinds: readonly MapKind[],
 ): Promise<readonly Mark[] | null> => {
   const { z, x, y } = tile;
   const viewer = ctx.viewerId;
@@ -559,7 +575,7 @@ const indexMarks = async (
               and ${inPlaceBox(sql`p.location`)}`;
   const { rows } = await db.execute<IndexRead>(sql`
     with recursive marks as materialized (
-      select c.id, c.x, c.y, c.n, c.best_id
+      select c.id, c.x, c.y, c.n, c.best_id, c.kinds, c.area
       from public.map_clusters c
       where c.z = ${z}::smallint
         and c.tx between ${x - reach}::int and ${x + reach}::int
@@ -586,12 +602,20 @@ const indexMarks = async (
     )
     select
       exists (select 1 from public.map_clusters where z = 0) as ready,
+      (select json_agg(t.s order by t.i) from (
+         select k.i, sum(k.v)::float8 as s
+         from public.map_clusters c0,
+              unnest(c0.kinds) with ordinality as k(v, i)
+         where c0.z = 0
+         group by k.i
+       ) t) as all_kinds,
       (select coalesce(json_agg(json_build_object(
           'id', m.id::text, 'x', m.x, 'y', m.y, 'n', m.n,
           'best_id', m.best_id, 'name', p.name, 'kind', p.primary_category,
           'rating', p.rating::float8,
           'rating_count', coalesce(p.review_count, 0)::int,
-          'mine', ${viewer === null ? sql`false` : sql`coalesce(p.created_by = ${viewer}::uuid, false)`}
+          'mine', ${viewer === null ? sql`false` : sql`coalesce(p.created_by = ${viewer}::uuid, false)`},
+          'kinds', m.kinds, 'area', m.area
         )), '[]'::json)
        from marks m left join public.places p on p.id = m.best_id) as marks,
       (select coalesce(json_agg(json_build_object(
@@ -601,6 +625,7 @@ const indexMarks = async (
         )), '[]'::json) from own o) as own,
       (select coalesce(json_agg(json_build_object(
           'place_id', rk.place_id, 'mark', ch.mark::text, 'rank', rk.rank,
+          'kind', p.primary_category,
           'band', rk.band, 'name', p.name, 'rating', p.rating::float8,
           'rating_count', coalesce(p.review_count, 0)::int
         )), '[]'::json)
@@ -611,7 +636,7 @@ const indexMarks = async (
   `);
   const read = rows[0];
   if (read === undefined || !read.ready) return null;
-  return overlay(tile, env, read);
+  return overlay(tile, env, read, kinds);
 };
 
 type Building = {
@@ -621,6 +646,8 @@ type Building = {
   n: number;
   best: Ordered;
   pin: Pin | null;
+  /** Whether `best` passes the kind chips, so the mark may carry its name. */
+  named: boolean;
   ranked: Ranked | null;
   band: number | null;
   lead: MapKind | null;
@@ -632,10 +659,24 @@ const overlay = (
   tile: TileAddress,
   env: TileEnvelope,
   read: IndexRead,
+  kinds: readonly MapKind[],
 ): readonly Mark[] => {
   const r = clusterRadiusM(tile.z);
+  // FR-8: with the kind chips, a mark counts only its places of those kinds
+  // (its `kinds` slots), at its own position; a mark with none is not drawn.
+  const slots = kinds.map((kind) => MAP_KINDS.indexOf(kind));
+  const passes = (category: string | null): boolean => {
+    if (kinds.length === 0) return true;
+    const kind = mapKindOf(category);
+    return kind !== null && kinds.includes(kind);
+  };
   const marks = new Map<string, Building>();
   for (const m of read.marks) {
+    const n =
+      kinds.length === 0
+        ? m.n
+        : slots.reduce((sum, i) => sum + (m.kinds?.[i] ?? 0), 0);
+    if (n === 0) continue;
     const best: Ordered = {
       id: m.best_id,
       name: m.name ?? "",
@@ -647,8 +688,9 @@ const overlay = (
       x: m.x,
       y: m.y,
       id: `${tile.z}/${m.id}`,
-      n: m.n,
+      n,
       best,
+      named: passes(m.kind),
       pin:
         m.n === 1 && m.name !== null
           ? {
@@ -666,14 +708,21 @@ const overlay = (
           : null,
       ranked: null,
       band: null,
-      lead: null,
-      area: null,
+      // L18: "mostly coffee", only unfiltered (a chip already says the kind).
+      lead:
+        kinds.length === 0 &&
+        m.n > 1 &&
+        m.kinds !== null &&
+        read.all_kinds !== null
+          ? (clusterLeadOf(m.kinds, read.all_kinds) ?? null)
+          : null,
+      area: m.area,
     });
   }
   const rankOf = new Map(read.ranked.map((row) => [row.place_id, row]));
   const addRank = (mark: Building, placeId: string): void => {
     const row = rankOf.get(placeId);
-    if (row === undefined) return;
+    if (row === undefined || !passes(row.kind)) return;
     const ranked: Ranked = {
       id: placeId,
       name: row.name,
@@ -700,6 +749,7 @@ const overlay = (
     ),
   );
   for (const place of own) {
+    if (!passes(place.kind)) continue;
     const ordered: Ordered = {
       id: place.id,
       name: place.name,
@@ -734,6 +784,7 @@ const overlay = (
           reviewStatus: place.review_status,
           prio: 0,
         },
+        named: true,
         ranked: null,
         band: null,
         lead: null,
@@ -745,7 +796,10 @@ const overlay = (
     }
     nearest.n += 1;
     nearest.pin = null;
-    if (compareOrder(ordered, nearest.best) < 0) nearest.best = ordered;
+    if (!nearest.named || compareOrder(ordered, nearest.best) < 0) {
+      nearest.best = ordered;
+      nearest.named = true;
+    }
     addRank(nearest, place.id);
   }
   return [...marks.values()]
@@ -792,7 +846,7 @@ const toMark = (mark: Building): Mark => {
     count: mark.n,
     name:
       mark.n <= CLUSTER_NAMED_MAX
-        ? (mark.ranked?.name ?? mark.best.name)
+        ? (mark.ranked?.name ?? (mark.named ? mark.best.name : null))
         : null,
     band: mark.band,
     rank: mark.ranked?.rank ?? null,
