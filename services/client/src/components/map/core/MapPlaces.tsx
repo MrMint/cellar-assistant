@@ -109,6 +109,9 @@ function Rows({
           : null
       }
       clustered={list.clustered}
+      onEndReached={
+        list.hasMore && !list.loadingMore ? list.loadMore : undefined
+      }
     />
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment, type RefObject, useEffect, useRef } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   ChevronRight,
@@ -15,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits } from "@/components/user/units";
 import { cn } from "@/lib/utils";
 import type { PlaceResult, UserLocation } from "../types";
-import { inViewCountText } from "./in-view-count";
+import { inViewCountText, inViewRemainderText } from "./in-view-count";
 import {
   googleMapsSearchHref,
   type PlaceGroup,
@@ -32,12 +33,52 @@ import type { PlaceRank } from "./place-ranks";
  * places, so the list says where they are (F-12, FR-6).
  */
 export function clusteredWords(clustered: number, listed: number): string {
-  const places = clustered === 1 ? "place" : "places";
-  const more = listed === 0 ? "" : "more ";
-  return `${clustered} ${more}${places} in clusters on the map. Zoom in to list them.`;
+  const count = inViewRemainderText(listed + clustered, listed);
+  const capped = count.startsWith("more than");
+  const places = clustered === 1 && !capped ? "place" : "places";
+  const more = listed === 0 ? "" : capped ? "other " : "more ";
+  const words = `${count} ${more}${places} in clusters on the map. Zoom in to list them.`;
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 const NO_RANKS: ReadonlyMap<string, PlaceRank> = new Map();
+
+/** Rows from the end at which the phone list asks for its next page. */
+const END_ROWS = 10;
+
+/**
+ * FR-3: calls `onEnd` while it is on screen, so the list asks for its next
+ * page only when it is open and scrolled near its end. Clipped by a collapsed
+ * sheet, it never shows, so a collapsed sheet asks for nothing. A new `onEnd`
+ * (the list passes none while a page is in flight) observes again, so a page
+ * that leaves it on screen asks for the next.
+ */
+export function useEndReached<T extends Element = HTMLElement>(
+  onEnd: (() => void) | undefined,
+  root?: RefObject<Element | null>,
+  margin = "0px",
+) {
+  const ref = useRef<T | null>(null);
+  useEffect(() => {
+    const target = ref.current;
+    if (onEnd === undefined || target === null) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onEnd();
+      },
+      { root: root?.current ?? null, rootMargin: margin },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [onEnd, root, margin]);
+  return ref;
+}
+
+function EndMark({ onEnd }: { onEnd: () => void }) {
+  const ref = useEndReached<HTMLLIElement>(onEnd);
+  return <li ref={ref} aria-hidden data-slot="map-list-more" className="h-0" />;
+}
 
 /** The empty frame (R8): a 48 glyph in a 96 disc, one solid way forward. */
 function EmptyDisc({ children }: { children: React.ReactNode }) {
@@ -97,6 +138,7 @@ export function PlaceList({
   onShowOnMap,
   emptyList,
   clustered = 0,
+  onEndReached,
   className,
 }: {
   places: readonly PlaceResult[];
@@ -125,6 +167,11 @@ export function PlaceList({
   emptyList?: { href: string } | null;
   /** Places folded into clusters in view; counted, not listed. */
   clustered?: number;
+  /**
+   * FR-3: the list is open and scrolled near its end: read the next page.
+   * Undefined while a page is in flight or there is none.
+   */
+  onEndReached?: () => void;
   className?: string;
 }) {
   const indexOf = new Map(places.map((place, index) => [place.id, index]));
@@ -229,13 +276,17 @@ export function PlaceList({
     ? searchGroups(places, origin, units)
     : [{ title: null, places }];
 
+  const endAt =
+    onEndReached !== undefined && !searching
+      ? Math.max(0, places.length - END_ROWS)
+      : -1;
   const rows = (run: readonly PlaceResult[]) => (
     <ul className="m-0 flex list-none flex-col p-0">
-      {run.map((place) => {
+      {run.map((place, n) => {
         const index = indexOf.get(place.id) ?? 0;
         const selected = place.id === selectedId;
         const rank = ranks.get(place.id) ?? null;
-        return (
+        const row = (
           <li key={place.id}>
             <PlaceRow
               className={cn(selected && "bg-sel")}
@@ -262,6 +313,14 @@ export function PlaceList({
               }
             />
           </li>
+        );
+        return n === endAt && onEndReached !== undefined ? (
+          <Fragment key={place.id}>
+            <EndMark onEnd={onEndReached} />
+            {row}
+          </Fragment>
+        ) : (
+          row
         );
       })}
     </ul>

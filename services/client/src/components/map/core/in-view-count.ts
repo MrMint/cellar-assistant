@@ -21,3 +21,16 @@ export function inViewCountText(count: number): string {
     ? `${grouped(IN_VIEW_COUNT_CAP)}+`
     : grouped(count);
 }
+
+/**
+ * C-1 (FR-3): the places in view past `listed` rows, as the list's foot says
+ * them. Under the cap the remainder is exact ("2,565"); past it the count is
+ * a lower bound, so the remainder is too: "more than 9,500", never an
+ * exact-looking number.
+ */
+export function inViewRemainderText(total: number, listed: number): string {
+  if (total > IN_VIEW_COUNT_CAP) {
+    return `more than ${grouped(Math.max(0, IN_VIEW_COUNT_CAP - listed))}`;
+  }
+  return grouped(Math.max(0, total - listed));
+}

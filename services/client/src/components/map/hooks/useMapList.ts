@@ -1,12 +1,19 @@
 "use client";
 
 import { useSelector } from "@xstate/react";
-import { useCallback, useMemo, useState } from "react";
-import { useQuery } from "urql";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useClient, useQuery } from "urql";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import type { Band } from "@/components/app/parts/Rank";
 import { unwrapResult } from "@/lib/api/result";
 import { type MapEntryNode, mapItemsFromBrowse } from "../adapter";
+import { IN_VIEW_COUNT_CAP } from "../core/in-view-count";
 import {
   type FilterKind,
   kindCounts,
@@ -24,15 +31,14 @@ import {
 } from "../core/own-places";
 import { rankFromListId } from "../core/place-ranks";
 import { tileFiltersFor } from "../maplibre/tile-view";
-import {
-  MAP_IN_VIEW_MAX_PAGES,
-  MAP_IN_VIEW_PAGE_SIZE,
-  MapInViewQuery,
-} from "../queries";
+import { MAP_IN_VIEW_PAGE_SIZE, MapInViewQuery } from "../queries";
 import { useMapMachineActor } from "../state/MapMachineProvider";
 import type { MapBounds, PlaceResult, UserLocation } from "../types";
 import {
+  InViewChain,
+  type InViewChainState,
   type InViewPageState,
+  inViewKey,
   joinInViewPages,
   nextInViewCursor,
 } from "./in-view-pages";
@@ -70,6 +76,15 @@ export type MapList = {
   failed: boolean;
   /** Fetch the places again (the error pill's Try again). */
   retry: () => void;
+  /**
+   * FR-3: read the next "In view" page. The list calls it when it is open
+   * and scrolled near its end; nothing else loads a page past the first.
+   */
+  loadMore?: () => void;
+  /** A later "In view" page is in flight. */
+  loadingMore?: boolean;
+  /** The server names a page past the rows held. */
+  hasMore?: boolean;
   /** The viewer's rank per place, on the pins' rule (PLC-3, H5-24). */
   ranks: ReadonlyMap<string, MapRank>;
   /** The list a `/map?list=` link opened (PLC-20), else null. */
@@ -197,26 +212,18 @@ export function useMapList({
     }),
     [bounds, filters],
   );
-  // F-271: every page, not the first 100. Each page waits for the cursor the
-  // page before it gave, for the same view (MAP_IN_VIEW_MAX_PAGES of them).
+  // FR-3 (mapperf fix): page 1 when the map settles; every later page only
+  // when the list asks (`loadMore`, open and scrolled near its end).
+  const inViewPaused = bounds === null || query !== "" || !viewReady;
   const [inViewResult, refetchInView] = useQuery({
     query: MapInViewQuery,
     variables: { ...inViewVariables, after: null },
-    pause: bounds === null || query !== "" || !viewReady,
+    pause: inViewPaused,
   });
-  const page2 = useInViewPage(inViewVariables, inViewResult, inViewResult);
-  const page3 = useInViewPage(inViewVariables, page2, inViewResult);
-  const page4 = useInViewPage(inViewVariables, page3, inViewResult);
-  const page5 = useInViewPage(inViewVariables, page4, inViewResult);
+  const more = useInViewMore(inViewVariables, inViewResult, inViewPaused);
   const inViewData = useMemo(
-    () =>
-      joinInViewPages(
-        [inViewResult, page2, page3, page4, page5].slice(
-          0,
-          MAP_IN_VIEW_MAX_PAGES,
-        ),
-      ),
-    [inViewResult, page2, page3, page4, page5],
+    () => joinInViewPages([inViewResult, ...more.pages]),
+    [inViewResult, more.pages],
   );
   const inView = useMemo(
     () =>
@@ -292,10 +299,15 @@ export function useMapList({
   const counts = useMemo(() => kindCounts(base), [base]);
   // The places in view past the panel's page of rows: counted, not listed,
   // as the clusters on the map hold them.
+  // Past the cap the total is a lower bound (10,001 is "more than 10,000"):
+  // keep the shown rows plus `clustered` past the cap, so the list's head and
+  // foot say "more than" (C-1) and never an exact remainder.
   const clustered =
     query !== "" || inView === null
       ? 0
-      : Math.max(0, inView.total - base.length);
+      : inView.total > IN_VIEW_COUNT_CAP
+        ? Math.max(0, inView.total - places.length)
+        : Math.max(0, inView.total - base.length);
   const filtered = kinds.length > 0 || (bar !== null && bands.length > 0);
 
   const towns = useMemo(
@@ -333,6 +345,9 @@ export function useMapList({
     // F-146: offline, the offline strip says so; the pill is for load errors.
     failed: status.failed && online,
     retry,
+    loadMore: query === "" ? more.loadMore : undefined,
+    loadingMore: query === "" && more.loading,
+    hasMore: query === "" && more.hasMore,
     ranks,
     listId: params.list,
     bar,
@@ -365,19 +380,53 @@ type InViewVariables = {
   first: number;
 };
 
-/** The page after `previous`, read once `previous` names its cursor. */
-function useInViewPage(
+const NO_MORE: InViewChainState = { pages: [], loading: false, hasMore: false };
+
+/**
+ * The "In view" pages after the first, read on demand (`InViewChain`). Each
+ * page goes through the urql client, so graphcache keeps it (F-188); a new
+ * view, a pause or unmounting aborts the old chain's requests.
+ */
+function useInViewMore(
   variables: InViewVariables,
-  previous: InViewPageState,
   first: InViewPageState,
-) {
-  const after = nextInViewCursor(previous, first, variables);
-  const [result] = useQuery({
-    query: MapInViewQuery,
-    variables: { ...variables, after },
-    pause: after === null,
-  });
-  return result;
+  paused: boolean,
+): InViewChainState & { loadMore: () => void } {
+  const client = useClient();
+  const [chain] = useState(
+    () =>
+      new InViewChain<InViewVariables>(
+        (view, after, signal) =>
+          new Promise<InViewPageState>((resolve, reject) => {
+            const subscription = client
+              .query(MapInViewQuery, { ...view, after })
+              .subscribe((result) => {
+                // A cache answer can come before `subscribe` returns.
+                queueMicrotask(() => subscription.unsubscribe());
+                resolve(result as InViewPageState);
+              });
+            // Tearing the operation down aborts its fetch (urql's fetch
+            // exchange), so the old box's request stops on the wire.
+            signal.addEventListener("abort", () => {
+              subscription.unsubscribe();
+              reject(new DOMException("Aborted", "AbortError"));
+            });
+          }),
+      ),
+  );
+  const key = paused ? null : inViewKey(variables);
+  const firstCursor = paused ? null : nextInViewCursor(first, first, variables);
+  useEffect(() => {
+    chain.reset(key, firstCursor, variables);
+  }, [chain, key, firstCursor, variables]);
+  useEffect(() => () => chain.abort(), [chain]);
+  const state = useSyncExternalStore(
+    chain.subscribe,
+    () => chain.current,
+    () => NO_MORE,
+  );
+  const loadMore = useCallback(() => chain.loadMore(), [chain]);
+  return { ...state, loadMore };
 }
 
 const visitStatusFor = (

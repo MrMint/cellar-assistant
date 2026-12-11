@@ -33,6 +33,9 @@ const isConnection = (field: InViewField): field is InViewConnection =>
   field?.__typename === "MapInViewConnection";
 
 /** Variables without the cursor, as text that does not depend on key order. */
+export const inViewKey = (variables: Record<string, unknown>): string =>
+  keyOf(variables);
+
 const keyOf = (variables: Record<string, unknown>): string => {
   const { after: _after, ...view } = variables;
   return JSON.stringify(view, (_key, value: unknown) =>
@@ -109,4 +112,146 @@ export function joinInViewPages<TField extends InViewField>(
     previous = page;
   }
   return { ...field, edges } as TField;
+}
+
+/**
+ * Reads one later page: resolves with its `useQuery`-shaped state, and stops
+ * the request when `signal` aborts (urql's fetch exchange aborts the fetch
+ * when its operation is torn down).
+ */
+export type FetchInViewPage<TView> = (
+  view: TView,
+  after: string,
+  signal: AbortSignal,
+) => Promise<InViewPageState>;
+
+/** What the chain holds, for the list to render. */
+export type InViewChainState = {
+  /** The pages after the first, in order, each answered. */
+  readonly pages: readonly InViewPageState[];
+  /** A page is in flight. */
+  readonly loading: boolean;
+  /** The last page held names a next one. */
+  readonly hasMore: boolean;
+};
+
+/**
+ * mapperf fix (FR-3): "In view" loads its first page when the map settles
+ * (the first `useQuery`); every later page only on `loadMore()`, which the
+ * list calls when it is open and scrolled near its end. So a collapsed sheet
+ * costs the count and page 1, and the list has no page cap: it goes on while
+ * the server names a next page.
+ *
+ * `reset()` with a new view drops the old chain's pages and aborts every
+ * request it has in flight, so none of the old box's pages go out or land
+ * after a new box (W-D5).
+ */
+export class InViewChain<TView = unknown> {
+  private key: string | null = null;
+  private view: TView | null = null;
+  private cursor: string | null = null;
+  private pages: InViewPageState[] = [];
+  private controller: AbortController | null = null;
+  private state: InViewChainState = {
+    pages: [],
+    loading: false,
+    hasMore: false,
+  };
+  private readonly listeners = new Set<() => void>();
+
+  constructor(private readonly fetchPage: FetchInViewPage<TView>) {}
+
+  /** For `useSyncExternalStore`: called after every change. */
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  /**
+   * The view now, and the cursor its first page gave (null while that page
+   * has not answered for this view, or has no next page). A new key aborts
+   * and drops the old chain; the same key with a first cursor and no pages
+   * yet takes the cursor.
+   */
+  reset(
+    key: string | null,
+    firstCursor: string | null,
+    view: TView | null = null,
+  ): void {
+    if (key !== this.key) {
+      this.abort();
+      this.key = key;
+      this.view = view;
+      this.pages = [];
+      this.cursor = firstCursor;
+      this.emit();
+      return;
+    }
+    if (this.pages.length === 0 && this.controller === null) {
+      if (this.cursor !== firstCursor) {
+        this.cursor = firstCursor;
+        this.emit();
+      }
+    }
+  }
+
+  /** Read the next page, unless one is in flight or there is none. */
+  loadMore(): void {
+    if (
+      this.controller !== null ||
+      this.cursor === null ||
+      this.key === null ||
+      this.view === null
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    const key = this.key;
+    const after = this.cursor;
+    this.controller = controller;
+    this.emit();
+    this.fetchPage(this.view, after, controller.signal).then(
+      (page) => {
+        if (controller.signal.aborted || this.key !== key) return;
+        this.controller = null;
+        const field = page?.data?.mapInView;
+        if (isConnection(field)) {
+          this.pages = [...this.pages, page];
+          this.cursor = field.pageInfo.hasNextPage
+            ? (field.pageInfo.endCursor ?? null)
+            : null;
+        }
+        // An error or no answer keeps the cursor: the next scroll tries again.
+        this.emit();
+      },
+      () => {
+        if (controller.signal.aborted || this.key !== key) return;
+        this.controller = null;
+        this.emit();
+      },
+    );
+  }
+
+  /** Abort what is in flight (on a new view, or when the list goes away). */
+  abort(): void {
+    this.controller?.abort();
+    this.controller = null;
+  }
+
+  get current(): InViewChainState {
+    return this.state;
+  }
+
+  private emit(): void {
+    this.state = {
+      pages: this.pages,
+      loading: this.controller !== null,
+      hasMore: this.cursor !== null,
+    };
+    this.listeners.forEach((listener) => {
+      listener();
+    });
+  }
 }
