@@ -112,6 +112,33 @@ export type CellarFormProps = {
   children?: ReactNode;
 };
 
+/**
+ * A new cellar's starting values (F-13, FR-4): its privacy is the account's
+ * Settings › "Who sees your cellars". Until that is read (or when the read
+ * fails) it starts Private, the server's own default, so the form never
+ * shows a cellar more widely than the person asked for.
+ */
+export const newCellarDefaults = (
+  privacy: Permission_Type_Enum | null | undefined,
+): NonNullable<CellarFormProps["defaults"]> => ({
+  name: "",
+  privacy: privacy ?? "PRIVATE",
+  co_owners: [],
+  place: null,
+});
+
+/** Settings › "Who sees your cellars", for New cellar's first chip (F-13). */
+export const NewCellarPrivacyQuery = graphql(`
+  query NewCellarPrivacy {
+    me {
+      id
+      settings {
+        defaultCellarPrivacy
+      }
+    }
+  }
+`);
+
 /** Who sees it (lot-cellars-shelves-03): the three, each with its one line. */
 export const PRIVACY_OPTIONS = [
   { value: "PRIVATE", label: "Private", note: "Only you and co-owners" },
@@ -175,12 +202,8 @@ export const CellarForm = ({
   onCancel,
   head,
   children,
-  defaults = {
-    name: "",
-    privacy: "FRIENDS" as Permission_Type_Enum,
-    co_owners: [],
-    place: null,
-  },
+  // The bare form's own default; New cellar passes the account's (F-13).
+  defaults = newCellarDefaults("FRIENDS"),
 }: CellarFormProps) => {
   const {
     control,
@@ -465,7 +488,7 @@ export function CoOwnersField({
         onClick={() => {
           if (!disabled) onOpen();
         }}
-        className="flex h-11 w-full items-center gap-2 rounded-md border border-edge-2 bg-card pr-2.5 pl-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised aria-disabled:opacity-40 md:h-12 md:gap-2.5 md:rounded-none md:border-x-0 md:bg-transparent md:px-0.5 md:hover:bg-raised"
+        className="flex h-11 w-full items-center gap-2 rounded-md border border-edge-2 bg-card pr-2.5 pl-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised aria-disabled:opacity-40 md:h-12 md:gap-2.5 md:rounded-none md:border-x-0 md:bg-transparent md:px-0.5 md:hover:bg-raised"
       >
         <Person
           aria-hidden
@@ -600,7 +623,7 @@ export function LocationField({
                       onChange({ id: hit.id, name: hit.name });
                       setText("");
                     }}
-                    className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-sel"
+                    className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-sel"
                   >
                     <Place aria-hidden className="size-4 shrink-0 text-ink-3" />
                     <span className="flex min-w-0 flex-col">
@@ -778,14 +801,23 @@ function NewCellarBody({
   const router = useRouter();
   const navigate = useNavigate();
   const friends = useAllFriends();
+  // Network-only: Settings writes the default through a mutation whose
+  // result the cache can't tie back to `me.settings`.
+  const [setting] = useQuery({
+    query: NewCellarPrivacyQuery,
+    requestPolicy: "network-only",
+  });
 
-  if (friends.loading) return <SheetLoading />;
+  if (friends.loading || setting.fetching) return <SheetLoading />;
   return (
     <div className="flex flex-col gap-4">
       {/* A failure partway leaves the friends read so far, with the error. */}
       {friends.failure !== null && <ApiError error={friends.failure} />}
       <CellarForm
         head={{ title: "New cellar" }}
+        defaults={newCellarDefaults(
+          setting.data?.me?.settings.defaultCellarPrivacy,
+        )}
         friends={friends.rows.map(userFromProfile)}
         onSubmitted={(id) => {
           if (onCreated !== undefined) {

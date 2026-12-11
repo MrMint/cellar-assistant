@@ -132,7 +132,7 @@ export function PhotosSheet({
                     feedback("press");
                     onFinish(entry);
                   }}
-                  className="flex min-h-16 min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                  className="flex min-h-16 min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                 >
                   {body}
                 </button>
@@ -141,7 +141,7 @@ export function PhotosSheet({
                   href={entry.href}
                   underline="none"
                   aria-label={label}
-                  className="flex min-h-16 min-w-0 flex-1 items-center gap-3 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                  className="flex min-h-16 min-w-0 flex-1 items-center gap-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                 >
                   {body}
                   <ChevronRight aria-hidden className="size-4 text-ink-3" />

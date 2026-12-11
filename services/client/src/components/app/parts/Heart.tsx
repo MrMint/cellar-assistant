@@ -53,7 +53,7 @@ export function Heart({
         onToggle(!on);
       }}
       className={cn(
-        "group/heart relative inline-flex size-11 shrink-0 items-center justify-center rounded-disc outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 disabled:opacity-40",
+        "group/heart relative inline-flex size-11 shrink-0 items-center justify-center rounded-disc outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 disabled:opacity-40",
         on ? "text-heart" : "text-glyph",
         className,
       )}

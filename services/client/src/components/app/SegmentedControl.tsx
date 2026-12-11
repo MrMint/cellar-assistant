@@ -69,7 +69,7 @@ export function SegmentedControl<V extends string>({
       data-slot="segmented-control"
       className={cn(
         "inline-flex w-full items-stretch rounded-md border border-edge-2 bg-card",
-        size === "default" ? "h-[46px]" : "h-9",
+        size === "default" ? "h-[46px]" : "h-[46px] md:h-9",
         className,
       )}
     >
@@ -84,14 +84,16 @@ export function SegmentedControl<V extends string>({
             data-slot="segment"
             data-counted={counted || undefined}
             className={cn(
-              "flex min-w-0 flex-1 items-center justify-center rounded-segment px-3 text-ink-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 disabled:opacity-40 data-[state=on]:bg-sel data-[state=on]:text-ink data-[state=on]:inset-ring data-[state=on]:inset-ring-ink [&_svg:not([class*='size-'])]:size-5 [&_svg]:shrink-0",
+              "flex min-w-0 flex-1 items-center justify-center rounded-segment px-3 text-ink-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 disabled:opacity-40 data-[state=on]:bg-sel data-[state=on]:text-ink data-[state=on]:inset-ring data-[state=on]:inset-ring-ink [&_svg:not([class*='size-'])]:size-5 [&_svg]:shrink-0",
               // A counted segment is a column, the number over the label;
               // reversed so the DOM (and the name) reads label first.
               counted ? "flex-col-reverse gap-0" : "gap-1.5",
-              // Default: 44 segments in the 46 strip. `sm` for dense desktop rows.
+              // Default: 44 segments in the 46 strip. `sm` is for dense
+              // desktop rows: 34 from md, and still 44 on a phone (F-32,
+              // WALK-B-16: /rankings drew 34 px segments at 390).
               size === "default"
                 ? "t-head h-11"
-                : "t-cap h-[34px] font-semibold",
+                : "t-head h-11 md:t-cap md:h-[34px] md:font-semibold",
             )}
           >
             {option.icon}

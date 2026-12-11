@@ -119,12 +119,18 @@ const filterClauses = (
     )`);
   }
   if (filters.visitStatus !== null && viewerId !== null) {
-    const visited = sql`exists (
+    // F-77 (FR-11): "visited" is what Me's places count counts
+    // (`UserActor.counts`): marked visited, or named on one of your check-ins.
+    const visited = sql`(exists (
       select 1 from public.user_place_interactions upi
       where upi.place_id = src.id
         and upi.user_id = ${viewerId}::uuid
         and upi.is_visited = true
-    )`;
+    ) or exists (
+      select 1 from public.check_ins k
+      where k.place_id = src.id
+        and k.user_id = ${viewerId}::uuid
+    ))`;
     where.push(
       filters.visitStatus === "visited" ? visited : sql`not ${visited}`,
     );

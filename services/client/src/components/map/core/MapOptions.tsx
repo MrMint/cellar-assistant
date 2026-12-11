@@ -35,7 +35,7 @@ function OptionRow({
         : { role: "menuitemradio", "aria-checked": checked })}
       onClick={onSelect}
       {...pressFeedback()}
-      className="t-body flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-left text-ink outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-raised [&_svg]:size-5 [&_svg]:shrink-0"
+      className="t-body flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-left text-ink outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-raised [&_svg]:size-5 [&_svg]:shrink-0"
     >
       <span aria-hidden className="text-ink-2">
         {icon}

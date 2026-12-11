@@ -33,7 +33,7 @@ export type ProfileListRow = {
   readonly id: string;
   readonly name: string;
   readonly href: string;
-  /** "9 entries · Friends only", or the privacy alone for an empty list. */
+  /** "9 entries · Friends", or the privacy alone for an empty list. */
   readonly description: string;
   /** F-52: the kind glyph and the five-band bar, when the read has them. */
   readonly listType?: string;
@@ -109,7 +109,7 @@ export const friendsSinceLine = (iso: string): string => {
 
 const PRIVACY_WORDS: Record<string, string> = {
   PUBLIC: "Public",
-  FRIENDS: "Friends only",
+  FRIENDS: "Friends",
 };
 
 const entries = (count: number): string =>

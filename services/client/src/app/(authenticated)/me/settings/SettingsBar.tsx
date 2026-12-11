@@ -20,7 +20,7 @@ export function SettingsBar() {
             href="/me"
             aria-label="Back to Me"
             underline="none"
-            className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
             <ChevronLeft aria-hidden className="size-6" />
           </Link>
@@ -28,7 +28,8 @@ export function SettingsBar() {
         title="Settings"
       />
       <AppBar
-        title={<h1 className="t-head truncate text-ink">Settings</h1>}
+        // F-49: AppBar's own title (t-screen), as every pushed page.
+        title="Settings"
         parent="/me"
         className="md:hidden"
       />

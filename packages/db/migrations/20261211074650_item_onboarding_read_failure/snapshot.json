@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "47faa756-28f4-4e96-a26d-a9c243e0a644",
+  "prevIds": [
+    "c7232f18-0c00-4ecf-959f-deab3cf663d3"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "item_onboardings",
+        "read_failure"
+      ],
+      "writes": [
+        "s|col|public.item_onboardings.read_failure",
+        "n|col|public.item_onboardings.read_failure",
+        "e|col|public.item_onboardings.read_failure"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_onboardings"
+      ],
+      "writes": [
+        "s|ck|public.item_onboardings.item_onboardings_read_failure_check",
+        "n|ck|public.item_onboardings.item_onboardings_read_failure_check",
+        "e|ck|public.item_onboardings.item_onboardings_read_failure_check",
+        "n|con|public.item_onboardings.item_onboardings_read_failure_check"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public",
+        "n|col|public.item_onboardings.read_failure"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "read_failure",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "item_onboardings_read_failure_check",
+        "value": "(read_failure = ANY (ARRAY['PHOTO'::text, 'READER'::text]))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

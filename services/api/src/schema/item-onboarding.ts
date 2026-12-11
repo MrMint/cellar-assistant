@@ -84,6 +84,30 @@ const ToFinishReasonEnum = builder.enumType("ToFinishReason", {
 });
 
 /**
+ * F-79 (WALK-A-R2-1): why a failed label read failed, which the onboarding
+ * actor keeps in the `FAILED` row's own `read_failure` column (F-84, FR-12:
+ * never in `defaults`).
+ */
+const READ_FAILURES = ["PHOTO", "READER"] as const;
+type ReadFailure = (typeof READ_FAILURES)[number];
+
+const ReadFailureEnum = builder.enumType("ReadFailure", {
+  description:
+    "F-79: why a label read failed. `PHOTO`: the photo held nothing to " +
+    "read, or could not be used — a sharper photo may read. `READER`: the " +
+    "reader failed or could not be reached; the photo was not the problem.",
+  values: READ_FAILURES,
+});
+
+export const readFailureOf = (
+  onboarding: Pick<ItemOnboardingDto, "status" | "readFailure">,
+): ReadFailure | null =>
+  onboarding.status === "FAILED"
+    ? (READ_FAILURES.find((failure) => failure === onboarding.readFailure) ??
+      null)
+    : null;
+
+/**
  * `ItemOnboarding.toFinishReason`. A row from `toFinish` carries its reason.
  * Any other `NEEDS_DETAILS` row's follows from the row alone; a `FAILED` one
  * with a photo needs the viewer's other rows (L26), so it asks the viewer's
@@ -292,6 +316,14 @@ export const ItemOnboardingType = builder
         resolve: (onboarding, _args, context) =>
           toFinishReasonField(onboarding, context),
       }),
+      readFailure: t.field({
+        type: ReadFailureEnum,
+        nullable: true,
+        description:
+          "F-79: why the label read failed, on a `FAILED` session; null on " +
+          "any other, and on a failed session stored before this was kept.",
+        resolve: (onboarding) => readFailureOf(onboarding),
+      }),
       aiModel: t.exposeString("aiModel", { nullable: true }),
       confidence: t.exposeFloat("confidence", {
         nullable: true,
@@ -406,6 +438,16 @@ const StartItemOnboardingInput = builder.inputType("StartItemOnboardingInput", {
     backLabelImageId: t.id({ required: false }),
     barcode: t.string({ required: false }),
     barcodeType: t.string({ required: false }),
+    routedItemType: t.field({
+      type: ItemTypeEnum,
+      required: false,
+      description:
+        "F-6: the photo router's kind for this front label, or null when " +
+        "the router asked and was not sure. Present means the router already " +
+        "asked (and charged) the type question, so the label read reuses its " +
+        "answer. Leave it out when no router ran, as for a kind the person " +
+        "picked.",
+    }),
   }),
 });
 
@@ -556,6 +598,10 @@ builder.mutationField("startItemOnboarding", (t) =>
               : String(args.input.backLabelImageId),
           barcode: args.input.barcode ?? null,
           barcodeType: args.input.barcodeType ?? null,
+          // Absent and null differ: absent means no router ran (F-6).
+          ...(args.input.routedItemType === undefined
+            ? {}
+            : { routedItemType: args.input.routedItemType }),
         }),
   }),
 );
@@ -822,7 +868,7 @@ builder.mutationField("discardDraft", (t) =>
       "and every other draft count. Yours alone: someone else's is a " +
       "`NotFoundError`. A filed session (`CONFIRMED`, `MATCHED`) is a " +
       "`ConflictError`. Idempotent; `saveDraft` and `confirmItemOnboarding` " +
-      "refuse a discarded draft.",
+      "refuse a discarded draft, and `reopenDraft` (Undo) puts it back.",
     errors: {},
     args: { onboardingId: t.arg.id({ required: true }) },
     resolve: (_root, args, context) =>
@@ -841,8 +887,9 @@ builder.mutationField("reopenDraft", (t) =>
       "back to `NEEDS_DETAILS` with its read and draft fields as they were, " +
       "so it lists on `toFinish` again. Finishing it again creates a new item " +
       "from the fields as they then stand. Yours alone: someone else's is a " +
-      "`NotFoundError`. Idempotent on `NEEDS_DETAILS`; any other status is a " +
-      "`ConflictError`.",
+      "`NotFoundError`. F-7: Undo on a deleted draft too: a `DISCARDED` " +
+      "session goes back to `NEEDS_DETAILS` with its fields as they were. " +
+      "Idempotent on `NEEDS_DETAILS`; any other status is a `ConflictError`.",
     errors: {},
     args: { onboardingId: t.arg.id({ required: true }) },
     resolve: (_root, args, context) =>

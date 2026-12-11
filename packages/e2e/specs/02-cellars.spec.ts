@@ -26,6 +26,20 @@ test.afterAll(async () => {
 test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   const name = unique("E2 Cellar");
 
+  // F-85 (F-13, FR-4): New cellar starts on the account's Settings › "Who
+  // sees your cellars", so read it rather than assume one.
+  const settings = await api.query(
+    `query { me { id settings { defaultCellarPrivacy } } }`,
+  );
+  const accountPrivacy: string = settings.me.settings.defaultCellarPrivacy;
+  const PRIVACY_LABEL: Record<string, string> = {
+    PRIVATE: "Private",
+    FRIENDS: "Friends",
+    PUBLIC: "Public",
+  };
+  const privacyLabel = PRIVACY_LABEL[accountPrivacy];
+  expect(privacyLabel, `an unknown privacy ${accountPrivacy}`).toBeDefined();
+
   // H5-61: New cellar opens its sheet over the index (Cellars-Shelves `add`).
   await primary.goto("/cellars");
   // J-46 (e7574424): from md, New cellar is the desktop header's action, in
@@ -41,8 +55,8 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   const whoSees = primary.getByRole("radiogroup", { name: "Who sees it" });
   await expect(whoSees).toBeVisible();
   await expect(
-    whoSees.getByRole("radio", { name: "Friends" }),
-    "the default privacy is Friends",
+    whoSees.getByRole("radio", { name: privacyLabel }),
+    "New cellar starts on the account's Who sees your cellars",
   ).toHaveAttribute("aria-checked", "true");
 
   await primary.getByLabel("Name").fill(name);
@@ -67,17 +81,17 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
     primary.getByRole("main").getByRole("link", { name: /Add an item/ }),
   ).toHaveAttribute("href", `/cellars/${cellarId}/items/add`);
 
-  // The old form's default privacy is FRIENDS; read back what the server
-  // recorded rather than trusting the form.
+  // Read back what the server recorded rather than trusting the form.
   const data = await api.query(
     `query Cellar($id: ID!) {
        cellar(id: $id) { __typename ... on Cellar { id privacy } }
      }`,
     { id: cellarId },
   );
-  expect(data.cellar.privacy, "the old default privacy is FRIENDS").toBe(
-    "FRIENDS",
-  );
+  expect(
+    data.cellar.privacy,
+    "the new cellar has the account's default privacy",
+  ).toBe(accountPrivacy);
 
   const detail = await primary.goto(`/cellars/${cellarId}`);
   expect(

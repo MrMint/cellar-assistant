@@ -352,7 +352,7 @@ function RateButton({
       data-slot="cellar-tile-rate"
       aria-label={`Your rating ${score}, change it`}
       onClick={onRate}
-      className="relative z-10 -ml-1.5 flex h-11 min-w-0 items-center gap-1.5 rounded-md pl-1.5 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+      className="relative z-10 -ml-1.5 flex h-11 min-w-0 items-center gap-1.5 rounded-md pl-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
     >
       <Stars value={bottle.rating} size="sm" />
       <span className="t-head tabular">{score}</span>

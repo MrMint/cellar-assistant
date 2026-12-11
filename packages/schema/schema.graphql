@@ -2327,6 +2327,16 @@ union DeleteFileResult = BudgetExceededError | ConflictError | DeletedFile | For
 
 union DeleteItemReviewResult = BudgetExceededError | ConflictError | DeletedItemReview | ForbiddenError | NotFoundError | ValidationError
 
+type DeleteMenuScanPayload {
+  """
+  False when there was nothing of yours to delete: the scan is already gone, or it is not yours (the two read the same).
+  """
+  deleted: Boolean!
+  menuScanId: ID!
+}
+
+union DeleteMenuScanResult = BudgetExceededError | ConflictError | DeleteMenuScanPayload | ForbiddenError | NotFoundError | ValidationError
+
 union DeletePlaceResult = BudgetExceededError | ConflictError | DeletedPlace | ForbiddenError | NotFoundError | ValidationError
 
 union DeleteRecipeGroupResult = BudgetExceededError | ConflictError | DeletedRecipeGroup | ForbiddenError | NotFoundError | ValidationError
@@ -4013,6 +4023,11 @@ type ItemOnboarding {
   itemType: ItemType!
 
   """
+  F-79: why the label read failed, on a `FAILED` session; null on any other, and on a failed session stored before this was kept.
+  """
+  readFailure: ReadFailure
+
+  """
   H5-202: how many times `reopenDraft` has put this session back. Pass it to `closeItemOnboarding` so a close sent before a reopen cannot re-close the draft.
   """
   reopenCount: Int!
@@ -4513,6 +4528,7 @@ type MatchSuggestion {
 enum MatchSuggestionAction {
   ACCEPT
   REJECT
+  RESET
 }
 
 input MatchSuggestionActionInput {
@@ -4800,7 +4816,7 @@ type Mutation {
   acceptPlaceSuggestion(input: AcceptPlaceSuggestionInput!, placeId: ID!): AcceptPlaceSuggestionResult!
 
   """
-  Accept or reject one AI match. Scan owner only. Accepting an item also queues `PlaceActor.verifyMenuItemMatch`, and accepting a recipe `PlaceActor.linkMenuItemRecipe`, so the place's menu learns what the line is (§1.7).
+  Accept or reject one AI match, or `RESET` it (the Undo of either: the suggestion is open again and an accepted match comes off its line). Scan owner only. Accepting an item also queues `PlaceActor.verifyMenuItemMatch`, and accepting a recipe `PlaceActor.linkMenuItemRecipe`, so the place's menu learns what the line is (§1.7).
   """
   actOnMenuScanSuggestion(
     input: MatchSuggestionActionInput!
@@ -4948,6 +4964,11 @@ type Mutation {
   deleteItemReview(itemId: ID!, reviewId: ID!, type: ItemType!): DeleteItemReviewResult!
 
   """
+  Delete scan (F-47): the owner removes a scan in any state. Its lines and their suggestions go with it, and its photo is queued for deletion. Idempotent; scan owner only.
+  """
+  deleteMenuScan(menuScanId: ID!): DeleteMenuScanResult!
+
+  """
   Delete a PENDING or REJECTED place you added. A shared place cannot be deleted, nor one a tier list or menu scan still points at (Conflict, naming which).
   """
   deletePlace(placeId: ID!): DeletePlaceResult!
@@ -4972,7 +4993,7 @@ type Mutation {
   detachItemImage(imageId: ID!, itemId: ID!, type: ItemType!): DetachItemImageResult!
 
   """
-  H-133 (F-65): delete a saved draft. Its status becomes `DISCARDED`: nothing is created, and it leaves `needsDetails`, `needsDetailsCount` and every other draft count. Yours alone: someone else's is a `NotFoundError`. A filed session (`CONFIRMED`, `MATCHED`) is a `ConflictError`. Idempotent; `saveDraft` and `confirmItemOnboarding` refuse a discarded draft.
+  H-133 (F-65): delete a saved draft. Its status becomes `DISCARDED`: nothing is created, and it leaves `needsDetails`, `needsDetailsCount` and every other draft count. Yours alone: someone else's is a `NotFoundError`. A filed session (`CONFIRMED`, `MATCHED`) is a `ConflictError`. Idempotent; `saveDraft` and `confirmItemOnboarding` refuse a discarded draft, and `reopenDraft` (Undo) puts it back.
   """
   discardDraft(onboardingId: ID!): DiscardDraftResult!
 
@@ -5099,7 +5120,7 @@ type Mutation {
   removeTierListItem(tierListId: ID!, tierListItemId: ID!): RemoveTierListItemResult!
 
   """
-  F-209: Undo on a finished To finish row. Take the bottle out first (`removeItemFromCellar`); this puts a `CONFIRMED` or `MATCHED` session back to `NEEDS_DETAILS` with its read and draft fields as they were, so it lists on `toFinish` again. Finishing it again creates a new item from the fields as they then stand. Yours alone: someone else's is a `NotFoundError`. Idempotent on `NEEDS_DETAILS`; any other status is a `ConflictError`.
+  F-209: Undo on a finished To finish row. Take the bottle out first (`removeItemFromCellar`); this puts a `CONFIRMED` or `MATCHED` session back to `NEEDS_DETAILS` with its read and draft fields as they were, so it lists on `toFinish` again. Finishing it again creates a new item from the fields as they then stand. Yours alone: someone else's is a `NotFoundError`. F-7: Undo on a deleted draft too: a `DISCARDED` session goes back to `NEEDS_DETAILS` with its fields as they were. Idempotent on `NEEDS_DETAILS`; any other status is a `ConflictError`.
   """
   reopenDraft(onboardingId: ID!): ReopenDraftResult!
 
@@ -7295,6 +7316,14 @@ type RankingsEdge {
   node: RankingEntry!
 }
 
+"""
+F-79: why a label read failed. `PHOTO`: the photo held nothing to read, or could not be used — a sharper photo may read. `READER`: the reader failed or could not be reached; the photo was not the problem.
+"""
+enum ReadFailure {
+  PHOTO
+  READER
+}
+
 type Recap {
   cards: RecapCards!
 
@@ -9219,6 +9248,11 @@ input StartItemOnboardingInput {
   """
   frontLabelImageId: ID
   itemType: ItemType!
+
+  """
+  F-6: the photo router's kind for this front label, or null when the router asked and was not sure. Present means the router already asked (and charged) the type question, so the label read reuses its answer. Leave it out when no router ran, as for a kind the person picked.
+  """
+  routedItemType: ItemType
 }
 
 union StartItemOnboardingResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError

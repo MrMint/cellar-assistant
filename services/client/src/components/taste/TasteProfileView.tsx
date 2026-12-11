@@ -33,8 +33,8 @@ import { agreementCounts, nodes } from "./taste-lines";
  * Every number here is the server's. Agreement is a count, hidden below the
  * server's gate, and the compare itself is on the friend's profile (S1).
  */
-/** F-14: the board's small bar title (t-head), not the large page title. */
-const BAR_TITLE = <h1 className="t-head truncate text-ink">Taste profile</h1>;
+/** F-49: AppBar's own title (t-screen), as every pushed page draws it. */
+const BAR_TITLE = "Taste profile";
 
 export function TasteProfileView() {
   const [{ data, error, fetching }, reexecute] = useQuery({

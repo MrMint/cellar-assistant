@@ -216,6 +216,12 @@ describe("Settings in a computer's words (DSA-27)", () => {
     assert.match(document.cookie, /(?:^|; )theme=phone(?:;|$)/);
   });
 
+  test("on a computer: no Haptics, which a computer can't do (F-54)", async () => {
+    await remountAsComputer();
+    assert.equal(container.querySelector("#settings-haptics"), null);
+    assert.equal(container.querySelector('[aria-label="Haptics"]'), null);
+  });
+
   test("on a computer: no iPhone silent-switch line under Sounds", async () => {
     await remountAsComputer();
     assert.ok(container.querySelector("#settings-sounds"));
@@ -234,12 +240,26 @@ describe("Sound and haptics (MC-feedback)", () => {
     assert.equal(feedbackSettings().haptics, true);
   });
 
-  test("Haptics Off turns haptics off, and On back on", async () => {
-    await press(radio("Haptics", "Off"));
+  test("the Haptics switch turns haptics off, and on again (F-54)", async () => {
+    const haptics = container.querySelector<HTMLElement>("#settings-haptics");
+    assert.ok(haptics, "Haptics is a switch, like Sounds");
+    assert.equal(haptics.getAttribute("role"), "switch");
+    assert.equal(haptics.getAttribute("aria-checked"), "true");
+    await press(haptics);
     assert.equal(feedbackSettings().haptics, false);
     assert.equal(feedbackSettings().sounds, true);
-    await press(radio("Haptics", "On"));
+    await press(haptics);
     assert.equal(feedbackSettings().haptics, true);
+  });
+});
+
+describe("Use my location is not a Camera setting (F-54)", () => {
+  test("it comes before the Camera heading", () => {
+    const text = container.textContent ?? "";
+    const location = text.indexOf("Use my location");
+    const camera = text.indexOf("Camera");
+    assert.ok(location >= 0 && camera >= 0);
+    assert.ok(location < camera, "Use my location sits above Camera");
   });
 });
 

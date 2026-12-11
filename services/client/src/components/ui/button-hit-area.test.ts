@@ -30,6 +30,32 @@ describe("small button hit areas", () => {
     });
   }
 
+  // F-74 (QACHECK-2): an absolutely positioned ::after is inset from the
+  // padding box, so a 1 px border takes 2 px off the hit area. Measured on
+  // the lane: `sm` outline 36 - 2 + 2 x 4 = 42. The box, less its border,
+  // plus the inset on both sides, reaches 44 in every variant.
+  const variants = [
+    "default",
+    "destructive",
+    "outline",
+    "secondary",
+    "ghost",
+    "quiet",
+    "quiet-muted",
+    "quiet-outline",
+    "link",
+  ] as const;
+  for (const [size, , px] of cases) {
+    for (const variant of variants) {
+      test(`${variant} ${size}: the tapped box is 44 inside its border`, () => {
+        const classes = cn(buttonVariants({ variant, size }));
+        const border = /(?:^|\s)border(?:\s|$)/.test(classes) ? 1 : 0;
+        const hit = px - 2 * border + 2 * inset(classes);
+        assert.ok(hit >= 44, `${variant} ${size}: ${hit} px (${classes})`);
+      });
+    }
+  }
+
   test("44 px sizes carry no pseudo-element", () => {
     assert.doesNotMatch(buttonVariants({ size: "default" }), /after:/);
     assert.doesNotMatch(buttonVariants({ size: "icon" }), /after:/);

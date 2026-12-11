@@ -71,6 +71,32 @@ function RailLink({
   );
 }
 
+/**
+ * Me at the rail's foot, lit as the other items are (F-59, WALK-B-18): on
+ * /me and its pages the avatar sits in the same filled `sel` tag the lit
+ * Home, Cellars, Lists and Map get, not only a darker ring.
+ */
+function RailMe({
+  active,
+  onTap,
+}: {
+  active: boolean;
+  onTap: (event: MouseEvent<HTMLAnchorElement>, tab: Tab) => void;
+}) {
+  return (
+    <span data-slot="rail-me" className="relative flex justify-center">
+      {active && (
+        <span
+          aria-hidden
+          data-slot="rail-me-lit"
+          className="absolute top-1 left-1/2 h-9 w-14 -translate-x-1/2 rounded-md bg-sel"
+        />
+      )}
+      <MeTab active={active} onTap={onTap} />
+    </span>
+  );
+}
+
 /** H-116: the rail's Keys entry, which opens the keys dialog (`?`). */
 function KeysButton() {
   const [open, setOpen] = useState(false);
@@ -157,7 +183,7 @@ export function SideRail({ className }: { className?: string }) {
         {TRAILING_TABS.map(item)}
         <div className="mt-auto flex flex-col items-center gap-1">
           <KeysButton />
-          <MeTab active={active === ME_TAB.key} onTap={onTap} />
+          <RailMe active={active === ME_TAB.key} onTap={onTap} />
         </div>
       </nav>
     </TooltipProvider>

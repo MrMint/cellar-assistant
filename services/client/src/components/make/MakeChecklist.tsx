@@ -52,7 +52,7 @@ export function ServingsStepper({
     onChange(servings + by);
   };
   const button =
-    "grid size-11 shrink-0 place-items-center rounded-md text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 disabled:opacity-40 motion-reduce:active:scale-100";
+    "grid size-11 shrink-0 place-items-center rounded-md text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 disabled:opacity-40 motion-reduce:active:scale-100";
   return (
     <div
       data-slot="servings-stepper"

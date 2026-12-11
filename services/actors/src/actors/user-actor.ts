@@ -423,6 +423,9 @@ const iso = (value: Date | string | null): string | null => {
 const requiredIso = (value: Date | string | null): string =>
   iso(value) ?? new Date(0).toISOString();
 
+/** F-71: how long a removed Want to try save can be put back in place. */
+export const WISH_RESTORE_WINDOW_MS = 15 * 60 * 1000;
+
 export class UserActor
   extends EntityActorBase<UserAggregate>
   implements UserActorInterface
@@ -430,6 +433,19 @@ export class UserActor
   static readonly category: ActorCategory = UserActorDescriptor.category;
 
   readonly #profiles: ProfileStore;
+  /**
+   * F-71 (WALK-B-21): when each item or recipe this activation took off Want
+   * to try in the last {@link WISH_RESTORE_WINDOW_MS} was first saved, by
+   * key, so an Undo (`setWantToTry` back on) puts it back where it was in
+   * the newest-first list rather than at the top. The actor's own state, as
+   * the item actor keeps a removed review (F-148): nothing a caller sends can
+   * set a `createdAt`, and a re-save after the window, or after the
+   * activation is gone, is an ordinary new save.
+   */
+  readonly #removedWishes = new Map<
+    string,
+    { readonly createdAt: Date; readonly at: number }
+  >();
 
   /**
    * The fourth, defaulted parameter is the profile seam — the same shape as
@@ -1972,11 +1988,17 @@ export class UserActor
         await this.tx(async (tx) => {
           await tx.delete(wantToTry).where(eq(wantToTry.id, existing.id));
         });
+        this.#removedWishes.set(key, {
+          createdAt: existing.createdAt,
+          at: Date.now(),
+        });
         await this.reload();
       }
       return { target, wantToTry: false, changed: existing !== undefined };
     }
 
+    const restored = this.#takeRemovedWish(key);
+    const savedAt = restored === null ? {} : { createdAt: restored };
     if (target.kind === "ITEM") {
       if (!(await this.#itemExists(target.item))) {
         throw new NotFoundError(
@@ -1984,9 +2006,11 @@ export class UserActor
         );
       }
       await this.tx(async (tx) => {
-        await tx
-          .insert(wantToTry)
-          .values({ userId: this.key, ...WISHES.values(target.item) });
+        await tx.insert(wantToTry).values({
+          userId: this.key,
+          ...savedAt,
+          ...WISHES.values(target.item),
+        });
       });
     } else {
       // X15: a recipe the viewer may not see is "not found", exactly like
@@ -1997,11 +2021,27 @@ export class UserActor
       await this.tx(async (tx) => {
         await tx
           .insert(wantToTry)
-          .values({ userId: this.key, recipeId: target.recipeId });
+          .values({ userId: this.key, ...savedAt, recipeId: target.recipeId });
       });
     }
     await this.reload();
     return { target, wantToTry: true, changed: true };
+  }
+
+  /**
+   * F-71: when `key` was first saved, if this activation took it off within
+   * the window — consumed, so it restores once — else `null`.
+   */
+  #takeRemovedWish(key: string): Date | null {
+    const now = Date.now();
+    for (const [k, entry] of this.#removedWishes) {
+      if (now - entry.at > WISH_RESTORE_WINDOW_MS)
+        this.#removedWishes.delete(k);
+    }
+    const entry = this.#removedWishes.get(key);
+    if (entry === undefined) return null;
+    this.#removedWishes.delete(key);
+    return entry.createdAt;
   }
 
   /** Every key on the list: `want_to_try` rows plus `want_to_visit` places. */

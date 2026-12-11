@@ -226,7 +226,7 @@ export function TopOfEachKind({
                     href={row.href}
                     overlay
                     underline="none"
-                    className="t-body truncate text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                    className="t-body truncate text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                   >
                     {row.name}
                   </Link>
@@ -324,7 +324,7 @@ export function TasteProfileRow() {
     <Link
       href="/taste-profile"
       underline="none"
-      className="flex min-h-14 items-center gap-4 rounded-md px-1 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised"
+      className="flex min-h-14 items-center gap-4 rounded-md px-1 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
     >
       <Leaderboard
         aria-hidden

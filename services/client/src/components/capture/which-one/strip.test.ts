@@ -69,6 +69,13 @@ describe("strip model (ADD-38/39/44/49)", () => {
     expect(rowAction(e("f", "failed"))).toBe("retake");
   });
 
+  test("F-63: a failed photo says why: blurry by default, or the reader failed", () => {
+    expect(leadLine(e("f", "failed")).status).toBe("Too blurry to read");
+    expect(
+      leadLine(e("f", "failed", { reason: "Couldn't read the label" })).status,
+    ).toBe("Couldn't read the label");
+  });
+
   test("New reads New · kind · maker and offers Add new", () => {
     const line = leadLine(
       e("n", "new", { name: "Thing", itemType: "BEER", maker: "Maker" }),

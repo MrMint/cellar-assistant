@@ -157,22 +157,23 @@ export const shortDate = (
 export type Privacy = "PRIVATE" | "FRIENDS" | "PUBLIC";
 
 export const PRIVACY_OPTIONS: readonly { value: Privacy; label: string }[] = [
-  { value: "PRIVATE", label: "Only me" },
+  // FR-7: one vocabulary for who sees something, Settings' own.
+  { value: "PRIVATE", label: "Private" },
   { value: "FRIENDS", label: "Friends" },
-  { value: "PUBLIC", label: "Everyone" },
+  { value: "PUBLIC", label: "Public" },
 ];
 
 export const asPrivacy = (value: string | null | undefined): Privacy =>
   value === "FRIENDS" || value === "PUBLIC" ? value : "PRIVATE";
 
-/** The privacy word on a list card (LST-50): "Only me", "Friends", "Everyone". */
+/** The privacy word on a list card (LST-50): "Private", "Friends", "Public". */
 export const privacyWord = (privacy: string): string =>
   PRIVACY_OPTIONS.find((option) => option.value === asPrivacy(privacy))
-    ?.label ?? "Only me";
+    ?.label ?? "Private";
 
 /**
  * Your list card's meta line (LST-50, LST-51): "Friends · 113 places", and an
- * empty list "Only me · Empty" (no dotted bar under it).
+ * empty list "Private · Empty" (no dotted bar under it).
  */
 export const cardMeta = (
   privacy: string,

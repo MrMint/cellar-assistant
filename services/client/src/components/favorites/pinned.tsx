@@ -21,9 +21,11 @@ import { getNextPlaceholder } from "@/utilities";
 import type { PinnedRowModel } from "./pinned-rows";
 
 /**
- * Back (to Lists, where the pins live) and the 34 px light title with its
- * count under it ("190 rated", "4 items", "9 saved"). The count is left out
- * while unknown, and on an empty page (`pin-empty` draws none).
+ * Back (to Lists, where the pins live) on its own row and the 34 px light
+ * title under it, AppBar's own `largeTitle` (F-49: a pushed page never draws
+ * its own h1 beside Back), with the count under it ("190 rated", "4 items",
+ * "9 saved"). The count is left out while unknown, and on an empty page
+ * (`pin-empty` draws none).
  */
 export function PinnedHeader({
   title,
@@ -33,18 +35,17 @@ export function PinnedHeader({
   count?: string | null;
 }) {
   return (
-    <AppBar
-      parent="/tier-lists"
-      backLabel="Back to Lists"
-      title={
-        <div data-slot="pinned-title" className="flex min-w-0 flex-col pt-1">
-          <h1 className="t-large m-0 truncate text-ink">{title}</h1>
-          {count !== null && count !== undefined && (
-            <p className="t-cap tabular m-0 text-ink-2">{count}</p>
-          )}
-        </div>
-      }
-    />
+    <div data-slot="pinned-title" className="flex min-w-0 flex-col">
+      <AppBar
+        parent="/tier-lists"
+        backLabel="Back to Lists"
+        title={title}
+        largeTitle
+      />
+      {count !== null && count !== undefined && (
+        <p className="t-cap tabular m-0 text-ink-2">{count}</p>
+      )}
+    </div>
   );
 }
 

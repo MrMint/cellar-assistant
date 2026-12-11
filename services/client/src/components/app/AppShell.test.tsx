@@ -42,6 +42,16 @@ describe("the tab bar", () => {
   });
 });
 
+describe("the phone gutter on the map's pages (F-9, WALK-A-4)", () => {
+  test("a scan's page gets the shell's gutter", () => {
+    assert.equal(contentLayout("/map/scans/s1").padded, true);
+  });
+  test("the canvas and create-place (which pads itself) stay edge to edge", () => {
+    assert.equal(contentLayout("/map").padded, false);
+    assert.equal(contentLayout("/map/create-place").padded, false);
+  });
+});
+
 describe("the desktop header (DSA-5, DSB-1)", () => {
   test("sits over every routed page, search and the map's pages included", () => {
     for (const path of [

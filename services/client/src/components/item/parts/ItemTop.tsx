@@ -40,6 +40,9 @@ export function ItemTop({
           />
         }
         title={cellarName ?? menu.itemName}
+        // The item's name is the page's h1 (ItemHero); the header's cellar
+        // name is context, not a second heading before it (F-34).
+        heading={false}
         actions={
           <ItemMenu
             {...menu}

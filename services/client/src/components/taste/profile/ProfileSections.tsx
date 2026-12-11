@@ -113,6 +113,7 @@ export function BuiltFrom({
             className={`${ROW} text-ink-1 active:bg-raised`}
           >
             <span className="t-body w-18 shrink-0">{label}</span>
+            {/* F-82: a space, so the visible text reads "Tea 95", not "Tea95". */}{" "}
             <span aria-hidden className="relative h-3 flex-1">
               <span
                 className="absolute inset-y-0 left-0 rounded-[2px] bg-ink-2"

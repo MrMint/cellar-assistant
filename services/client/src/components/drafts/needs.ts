@@ -34,6 +34,19 @@ export type ToFinishReason =
   | "WHICH_ONE"
   | "UNFINISHED";
 
+/** F-79: `PHOTO`, nothing on it to read; `READER`, the reader failed. */
+export type ReadFailure = "PHOTO" | "READER";
+
+/**
+ * F-79 (WALK-A-R2-1): a failed row says why, worded as the camera does
+ * (`unreadableReason`): "Too blurry to read" only when the photo was the
+ * problem; a reader that failed or could not be reached, or a read stored
+ * before the reason was kept, is "Couldn't read the label", so nobody is
+ * told to retake a photo that was fine.
+ */
+export const failedTitle = (failure: ReadFailure | null | undefined): string =>
+  failure === "PHOTO" ? "Too blurry to read" : "Couldn't read the label";
+
 export type VintageAnswer = "VINTAGE" | "NON_VINTAGE" | "UNANSWERED";
 
 /** `SaveDraftInput.fields`: `ConfirmItemOnboardingInput`'s item fields. */
@@ -58,6 +71,8 @@ export type Draft = {
   readonly imageId: string | null;
   /** MC-tofinish: why the row blocks landing (H-14). */
   readonly reason?: ToFinishReason | null;
+  /** F-79: why a failed read failed (`ItemOnboarding.readFailure`). */
+  readonly readFailure?: ReadFailure | null;
   /** When the draft last changed (ISO): the status line's "when". */
   readonly updatedAt?: string | null;
 };
@@ -217,22 +232,45 @@ export const verbOf = (
 };
 
 /**
- * W1-9 (FR-11): the row's accessible name, in the board's words (Add-bottle
- * `finVm`'s `aria`).
+ * W1-9 (FR-11): the row's accessible name. F-30 (QACHECK-3): given `when`,
+ * the row's day as the screen prints it (`whenLabel`, "" before the browser
+ * knows the day), it is the row's visible text in order (title, detail,
+ * status, day), so a screen reader hears what a sighted person reads and
+ * voice control matches it; the board's "Retake" follows a failed photo.
+ * Without `when` it is the board's shorter name, which drops the day: the
+ * caller (`NeedsDetailsScreen`) moves to the first form in its own stream.
  */
-export const rowAria = (row: {
-  readonly kind: RowKind;
-  readonly title: string;
-  readonly status: string;
-}): string => {
-  switch (row.kind) {
-    case "failed":
-      return `${row.title}. Retake`;
-    case "which":
-      return `${row.title}, which one is it`;
-    default:
-      return `${row.title}, ${row.status}`;
+export const rowAria = (
+  row: {
+    readonly kind: RowKind;
+    readonly title: string;
+    readonly detail?: string;
+    readonly status: string;
+  },
+  when?: string,
+  /**
+   * F-73 (QACHECK-1): the verb drawn inside the row's own button ("Finish",
+   * "Retake"), so the name ends with it as the screen does and "click
+   * Finish" in voice control matches. Omit it where the verb is a separate
+   * button (desktop, "Add new").
+   */
+  verb?: string,
+): string => {
+  if (when === undefined) {
+    switch (row.kind) {
+      case "failed":
+        return `${row.title}. Retake`;
+      case "which":
+        return `${row.title}, which one is it`;
+      default:
+        return `${row.title}, ${row.status}`;
+    }
   }
+  const seen = [row.title, row.detail ?? "", row.status, when]
+    .filter((part) => part !== "")
+    .join(", ");
+  if (row.kind === "failed") return `${seen}. Retake`;
+  return verb === undefined || verb === "" ? seen : `${seen}, ${verb}`;
 };
 
 /** The verb's accessible name (`finVm`'s `actAria`). */
@@ -344,6 +382,16 @@ export const menuMatchTitle = (match: MenuMatch): string => {
   return place === "" ? what : `${what} · ${place}`;
 };
 
+/**
+ * F-73 (QACHECK-1): the menu-match row's name is its visible text in order:
+ * the title, "Menu" and its day (`whenLabel`, "" before the browser knows
+ * it), then the verb, "Confirm".
+ */
+export const menuMatchAria = (match: MenuMatch, when: string): string =>
+  [menuMatchTitle(match), "Menu", when, "Confirm"]
+    .filter((part) => part !== "")
+    .join(", ");
+
 /** The scan's own page, where its matches are confirmed. */
 export const menuMatchHref = (match: MenuMatch): string =>
   `/map/scans/${encodeURIComponent(match.menuScanId)}`;
@@ -388,7 +436,7 @@ export const rowOf = (draft: Draft): DraftRow => {
   const style = fields.attributes?.[spec.style.key];
   const title =
     kind === "failed"
-      ? "Too blurry to read"
+      ? failedTitle(draft.readFailure)
       : (name ?? maker ?? newTitle(draft.itemType));
   return {
     draft,

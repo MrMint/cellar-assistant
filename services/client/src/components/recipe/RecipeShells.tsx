@@ -1,4 +1,4 @@
-import { Add, Back, More } from "@/components/app/icons";
+import { Add, ChevronLeft, More } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
 import {
@@ -64,9 +64,10 @@ export function RecipeDetailShell() {
   return (
     <LoadingShell label="the recipe">
       <div className="flex flex-col gap-4">
-        <div className="flex min-h-11 items-center gap-2">
-          <span className="flex size-11 items-center justify-center text-ink-2">
-            <Back aria-hidden className="size-5" />
+        <div className="flex min-h-11 items-center gap-1">
+          {/* AppBar's Back: its chevron, at its -ml-3 (F-49). */}
+          <span className="-ml-3 flex size-11 shrink-0 items-center justify-center text-ink-2">
+            <ChevronLeft aria-hidden className="size-5" />
           </span>
           <ShellBlocks className="flex-1">
             <Skeleton className="h-5 w-40" />

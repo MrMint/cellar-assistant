@@ -45,6 +45,8 @@ describe("Settings' header (H5C-me-4)", () => {
   test("the phone's bar hides from md, and is the page's h1 there", () => {
     assert.match(html, /data-slot="app-bar"[^>]*class="[^"]*md:hidden/);
     assert.match(html, /<h1[^>]*>Settings<\/h1>/);
+    // F-49: AppBar's own title, t-screen, not a hand-made t-head h1.
+    assert.match(html, /<h1 class="[^"]*\bt-screen\b[^"]*">Settings<\/h1>/);
   });
 
   test("the page draws the bar, not an AppBar of its own", () => {

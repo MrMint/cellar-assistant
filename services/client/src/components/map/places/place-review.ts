@@ -29,6 +29,9 @@ export type ReviewBadge = {
   readonly tone: "pending" | "rejected";
 };
 
+/** F-57: the one wording for who sees a place under review. */
+export const UNDER_REVIEW_LINE = "Only you see it until it’s checked.";
+
 /** The chip an unshared place carries; nothing for a shared one. */
 export const reviewBadge = (
   status: ReviewStatus | null | undefined,
@@ -36,7 +39,9 @@ export const reviewBadge = (
   if (status === "PENDING") {
     return {
       label: "Under review",
-      description: "Under review — only you can see this place for now",
+      // F-72 (WALK-B-23): the screen reader hears the same words the card
+      // shows (F-57's one wording), not a second phrasing of the idea.
+      description: `Under review. ${UNDER_REVIEW_LINE}`,
       tone: "pending",
     };
   }
@@ -60,7 +65,7 @@ export const reviewExplanation = (
   rejectionReason: string | null | undefined,
 ): string =>
   status === "PENDING"
-    ? "Only you see it until it’s checked."
+    ? UNDER_REVIEW_LINE
     : rejectionReason?.trim() || "We couldn’t confirm this place.";
 
 /* -------------------------------------------------------------------------- */

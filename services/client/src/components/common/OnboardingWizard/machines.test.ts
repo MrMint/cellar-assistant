@@ -7,6 +7,7 @@ import { describe, test } from "node:test";
 import type { Client } from "urql";
 import { createActor, fromPromise, waitFor } from "xstate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { type AiOutcome, aiOutcome } from "@/lib/ai/outcome";
 import type {
   CloseOnboardingInput,
   DefaultValuesResult,
@@ -21,7 +22,7 @@ import type {
 } from "./actors/types";
 import { type ExistingItem, formDefaultsFromOnboarding } from "./adapter";
 import type { CatalogMatch } from "./catalog-match";
-import { OnboardingMachine } from "./machines";
+import { OnboardingMachine, unreadableReason } from "./machines";
 
 const labelRead = formDefaultsFromOnboarding("WINE", {
   name: "Château Margaux",
@@ -61,6 +62,8 @@ const run = ({
   reopenCount = undefined as number | undefined,
   topCandidate = undefined as TopCandidate | undefined,
   duplicateChecked = undefined as boolean | undefined,
+  typed = false,
+  extractionError = undefined as AiOutcome | undefined,
 }) => {
   const filed: InsertCellarItemInput[] = [];
   const closed: CloseOnboardingInput[] = [];
@@ -90,7 +93,10 @@ const run = ({
       ),
       uploadFiles: fromPromise(async ({ input }) => {
         uploaded.push(input);
-        return { frontLabelFileId: "front" };
+        // No photo, no file: "Type it" uploads nothing.
+        return input.frontLabel === undefined
+          ? {}
+          : { frontLabelFileId: "front" };
       }),
       fetchDefaults: fromPromise(
         async ({
@@ -114,6 +120,7 @@ const run = ({
             ...(reopenCount === undefined ? {} : { reopenCount }),
             ...(topCandidate === undefined ? {} : { topCandidate }),
             ...(duplicateChecked === undefined ? {} : { duplicateChecked }),
+            ...(extractionError === undefined ? {} : { extractionError }),
           };
         },
       ),
@@ -157,11 +164,15 @@ const run = ({
   });
   actor.start();
   if (resumeId === undefined) {
-    actor.send({
-      type: "COMPLETE",
-      frontLabel: "data:image/jpeg;base64,AA==",
-      declinedItemIds: ["declined"],
-    });
+    actor.send(
+      typed
+        ? { type: "COMPLETE" }
+        : {
+            type: "COMPLETE",
+            frontLabel: "data:image/jpeg;base64,AA==",
+            declinedItemIds: ["declined"],
+          },
+    );
   }
   return {
     actor,
@@ -221,6 +232,39 @@ describe("the read sorts before anything is looked up (RA-2, MC-whichone)", () =
   test("a camera shot that named no kind asks What is it?", async () => {
     const { actor } = run({ unknownKind: true });
     assert.equal(String((await sorted(actor)).value), "askedKind");
+  });
+
+  // F-63 (WALK-A-1): the reader unreachable (`ConflictError … could not be
+  // reached`) is a failed read, not a read that named no kind.
+  const unreachable = aiOutcome(
+    { code: "UNKNOWN", reason: null },
+    { fallback: "fill in the details yourself below" },
+  );
+
+  test("F-63: a reader that failed or was unreachable lands as unreadable", async () => {
+    assert.equal(unreachable.kind, "retryable");
+    const { actor } = run({ extractionError: unreachable });
+    assert.equal(String((await sorted(actor)).value), "unreadable");
+  });
+
+  test("F-63: a failed read that also named no kind is unreadable, not What is it?", async () => {
+    const { actor } = run({ extractionError: unreachable, unknownKind: true });
+    assert.equal(String((await sorted(actor)).value), "unreadable");
+  });
+
+  test("F-63: the strip says Couldn't read the label for a failed reader, blurry otherwise", () => {
+    assert.equal(unreadableReason(unreachable), "Couldn't read the label");
+    const blank = aiOutcome({ code: "UNKNOWN", reason: "NOTHING_READ" }, {});
+    assert.equal(unreadableReason(blank), undefined);
+  });
+
+  test("a limit is not unreadable: the form says which", async () => {
+    const capped = aiOutcome(
+      { code: "BUDGET_EXCEEDED", reason: "USER_CAP" },
+      { fallback: "fill in the details yourself below" },
+    );
+    const { actor } = run({ extractionError: capped });
+    assert.notEqual(String((await sorted(actor)).value), "unreadable");
   });
 
   test("a resumed draft with no kind is never asked again here", async () => {
@@ -309,6 +353,26 @@ describe("the kind follows the shot (F-227)", () => {
   test("a read that names no kind keeps the picked one", async () => {
     const { actor } = run({ confidence: 0.5 });
     await settled(actor);
+    assert.equal(actor.getSnapshot().context.itemType, "WINE");
+  });
+});
+
+describe("a typed draft's kind is the person's to choose (F-4)", () => {
+  test("Type it: the form takes a new kind", async () => {
+    const { actor } = run({ typed: true, confidence: 0 });
+    const state = await settled(actor);
+    assert.ok(state.matches("form"));
+    assert.equal(state.context.itemType, "WINE");
+    actor.send({ type: "SET_TYPE", itemType: "BEER" });
+    assert.equal(actor.getSnapshot().context.itemType, "BEER");
+    assert.ok(actor.getSnapshot().matches("form"));
+  });
+
+  test("a label read keeps the kind it was read as", async () => {
+    const { actor } = run({ confidence: 0 });
+    const state = await settled(actor);
+    assert.ok(state.matches("form"));
+    actor.send({ type: "SET_TYPE", itemType: "BEER" });
     assert.equal(actor.getSnapshot().context.itemType, "WINE");
   });
 });
@@ -924,5 +988,69 @@ describe("resuming a saved draft (F-59)", () => {
     const { actor, read } = run({ confidence: 0.5 });
     await settled(actor);
     assert.equal(read[0]?.resumed ?? false, false);
+  });
+});
+
+describe("the router's answer reaches the label read (F-6, FR-3)", () => {
+  const reads = async (
+    ...shots: { routedItemType?: ApiItemType | null }[]
+  ): Promise<FetchDefaultsInput[]> => {
+    const read: FetchDefaultsInput[] = [];
+    const machine = OnboardingMachine.provide({
+      actors: {
+        fetchDefaults: fromPromise(
+          async ({
+            input,
+          }: {
+            input: FetchDefaultsInput;
+          }): Promise<DefaultValuesResult> => {
+            read.push(input);
+            return {
+              defaults: labelRead,
+              itemOnboardingId: "onb",
+              confidence: 1,
+            };
+          },
+        ),
+        searchCatalog: fromPromise(async (): Promise<CatalogMatch | null> => {
+          return null;
+        }),
+      },
+    });
+    for (const shot of shots) {
+      const actor = createActor(machine, {
+        input: {
+          urqlClient: {} as Client,
+          navigate: { push: () => {} },
+          cellarId: "c",
+          itemType: "WINE",
+        },
+      });
+      actor.start();
+      actor.send({
+        type: "COMPLETE",
+        frontLabel: "data:x",
+        frontLabelFileId: "routed-file",
+        ...shot,
+      });
+      await settled(actor);
+      actor.stop();
+    }
+    return read;
+  };
+
+  test("a routed label's kind, or the router's unsure null, goes to the read", async () => {
+    const [sure, unsure] = await reads(
+      { routedItemType: "BEER" },
+      { routedItemType: null },
+    );
+    assert.equal(sure?.routedItemType, "BEER");
+    assert.equal(unsure?.routedItemType, null);
+  });
+
+  test("a shot no router saw sends no answer, so the read asks", async () => {
+    const [unrouted] = await reads({});
+    assert.ok(unrouted !== undefined);
+    assert.equal("routedItemType" in unrouted, false);
   });
 });

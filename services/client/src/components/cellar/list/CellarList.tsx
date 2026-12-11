@@ -12,6 +12,7 @@ import {
   useState,
   useTransition,
 } from "react";
+import { AppBar } from "@/components/app/AppBar";
 import {
   ChevronLeft,
   ChevronRight,
@@ -733,7 +734,7 @@ export function CellarList({
                     <Link
                       href="/cellars"
                       aria-label="Cellars"
-                      className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                      className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                     >
                       <ChevronLeft aria-hidden className="size-6" />
                     </Link>
@@ -787,17 +788,13 @@ export function CellarList({
                   ref={titleRef}
                   className="flex min-h-11 items-center gap-2 md:hidden"
                 >
-                  <Link
-                    href="/cellars"
-                    aria-label="Cellars"
-                    className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
-                  >
-                    <ChevronLeft aria-hidden className="size-6" />
-                  </Link>
-                  <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-baseline md:gap-2">
-                    <h1 className="t-screen m-0 line-clamp-2 break-words text-ink">
-                      {cellarName}
-                    </h1>
+                  {/* F-49: AppBar's Back and title, as every pushed page. */}
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <AppBar
+                      parent="/cellars"
+                      backLabel="Back to Cellars"
+                      title={cellarName}
+                    />
                     {countLine !== null && (
                       <span
                         className="t-cap tabular text-ink-2"
@@ -816,7 +813,7 @@ export function CellarList({
                       }}
                       // FR-1 / W2-6: a worded control keeps a 3:1 outline.
                       data-slot="cellar-edit"
-                      className="t-head flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                      className="t-head flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                     >
                       Edit
                     </button>
@@ -905,7 +902,7 @@ export function CellarList({
                             feedback("tick");
                             void setStatus(null);
                           }}
-                          className="t-cap flex h-11 items-center gap-1.5 self-start rounded-md border border-ink bg-sel px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 md:order-1 md:self-center"
+                          className="t-cap flex h-11 items-center gap-1.5 self-start rounded-md border border-ink bg-sel px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 md:order-1 md:self-center"
                         >
                           {statusLabel}
                           <Close aria-hidden className="size-4" />
@@ -948,7 +945,7 @@ export function CellarList({
                 <Link
                   href={makerHit.href}
                   data-slot="cellar-search-maker"
-                  className="flex min-h-14 items-center gap-3 rounded-md border border-edge bg-card px-3 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                  className="flex min-h-14 items-center gap-3 rounded-md border border-edge bg-card px-3 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                 >
                   <Factory aria-hidden className="size-5 shrink-0 text-ink-2" />
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -1198,7 +1195,7 @@ export function AddedToday({
           >
             <ListTile
               bottle={{ ...bottle, note: null }}
-              badge="New"
+              badge={bottle.open ? undefined : "New"}
               anchor={false}
               onPeek={onPeek}
               onOpen={onOpen}
@@ -1239,7 +1236,7 @@ function CompactBar({
         <Link
           href="/cellars"
           aria-label="Cellars"
-          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
         >
           <ChevronLeft aria-hidden className="size-6" />
         </Link>

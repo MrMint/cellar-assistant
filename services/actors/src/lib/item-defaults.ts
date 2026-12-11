@@ -52,6 +52,13 @@ export type ItemDefaultsRequest = {
   readonly backLabelImageId: string | null;
   readonly barcode: string | null;
   readonly barcodeType: string | null;
+  /**
+   * F-6 (FR-3): the photo router's answer to the type question for this
+   * front label, `null` when it was not sure. Present means the question was
+   * already asked and charged, so a reader that asks it reuses this instead;
+   * absent means nobody asked yet.
+   */
+  readonly routedItemType?: ItemType | null;
 };
 
 /**

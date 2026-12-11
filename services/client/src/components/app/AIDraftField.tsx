@@ -113,7 +113,7 @@ export function AIDraftField({
               proposal.onUse();
             }}
             aria-label={`Use ${DRAFT_LINE[source].toLowerCase()} ${proposal.label}: ${proposal.display}`}
-            className="t-cap relative inline-flex h-11 min-w-0 items-center gap-1.5 rounded-md border border-edge-2 border-dashed bg-card px-3 text-ink-2 outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100"
+            className="t-cap relative inline-flex h-11 min-w-0 items-center gap-1.5 rounded-md border border-edge-2 border-dashed bg-card px-3 text-ink-2 outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100"
           >
             <AI
               aria-hidden
@@ -130,7 +130,7 @@ export function AIDraftField({
             type="button"
             onClick={proposal.onDismiss}
             aria-label={`Dismiss the ${proposal.label} suggestion`}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-ink-3 outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-ink-3 outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
             <Close aria-hidden className="size-5" strokeWidth={ICON_STROKE} />
           </button>

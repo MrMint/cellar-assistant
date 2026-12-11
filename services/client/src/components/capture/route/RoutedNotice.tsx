@@ -34,7 +34,7 @@ export function RoutedNotice({
           feedback("press");
           onCorrect();
         }}
-        className="t-head min-h-11 shrink-0 rounded-md border border-edge-2 px-2.5 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+        className="t-head min-h-11 shrink-0 rounded-md border border-edge-2 px-2.5 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
       >
         {correction}
       </button>

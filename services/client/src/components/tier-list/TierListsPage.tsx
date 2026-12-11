@@ -227,7 +227,9 @@ function SectionsNav({
             {index > 0 && <PinDivider />}
             <a
               href={`#${sectionAnchor(section)}`}
-              aria-label={`${title}, ${count} ${count === 1 ? "list" : "lists"}`}
+              // F-73 (QACHECK-1): the name starts with the visible "Yours 5"
+              // as one run (no comma between), then says what 5 counts.
+              aria-label={`${title} ${count} ${count === 1 ? "list" : "lists"}`}
               className={cn(PIN_ROW, "text-ink no-underline")}
             >
               <span className="t-body min-w-0 flex-1">{title}</span>

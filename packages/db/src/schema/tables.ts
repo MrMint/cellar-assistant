@@ -513,11 +513,15 @@ export const itemOnboardings = pgTable("item_onboardings", {
 	// J-44 (MC-import): how the draft began. `import` is a spreadsheet row the
 	// catalogue did not match; every other path is `capture`.
 	source: text().default("capture").notNull(),
+	// F-84 (FR-12): why the last label read failed, on a FAILED row (`PHOTO`
+	// or `READER`); `defaults` holds only what a read produced.
+	readFailure: text("read_failure"),
 }, (table) => [
 	index("idx_item_onboardings_needs_details").using("btree", table.userId.asc().nullsLast(), table.cellarId.asc().nullsLast()).where(sql`(status = 'NEEDS_DETAILS'::text)`),
 	index("idx_item_onboardings_cellar_id").using("btree", table.cellarId.asc().nullsLast()),
 	check("item_onboardings_vintage_answer_check", sql`(vintage_answer = ANY (ARRAY['VINTAGE'::text, 'NON_VINTAGE'::text, 'UNANSWERED'::text]))`),
 	check("item_onboardings_source_check", sql`(source = ANY (ARRAY['capture'::text, 'import'::text]))`),
+	check("item_onboardings_read_failure_check", sql`(read_failure = ANY (ARRAY['PHOTO'::text, 'READER'::text]))`),
 ]);
 
 export const itemReviews = pgTable("item_reviews", {

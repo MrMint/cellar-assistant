@@ -71,9 +71,16 @@ export function DesktopHeaderContent({
   meta,
   actions,
   search,
+  heading = true,
 }: {
   back?: ReactNode;
   title: ReactNode;
+  /**
+   * Whether the title is the page's `<h1>` (the default). A page that draws
+   * its own h1 in the content (the item page's name, F-34) passes `false`,
+   * so the header's title is plain text and the page has one h1.
+   */
+  heading?: boolean;
   /**
    * What sits right after the title, in the lead (F-45: the Cellars and
    * Recipes segments, a cellar's own meta), rather than in `back`.
@@ -115,7 +122,11 @@ export function DesktopHeaderContent({
           <>
             {back}
             <div className="flex min-w-0 flex-col gap-0.5">
-              <h1 className="t-screen truncate text-ink">{title}</h1>
+              {heading ? (
+                <h1 className="t-screen truncate text-ink">{title}</h1>
+              ) : (
+                <p className="t-screen truncate text-ink">{title}</p>
+              )}
               {meta !== undefined && (
                 <p className="t-cap truncate text-ink-2">{meta}</p>
               )}

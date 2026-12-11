@@ -145,7 +145,7 @@ export function ItemPane({
               href={pageHref}
               underline="none"
               data-slot="pane-page-row"
-              className="t-body flex min-h-11 items-center justify-between gap-2 px-4 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+              className="t-body flex min-h-11 items-center justify-between gap-2 px-4 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
             >
               Open the page
               <ChevronRight aria-hidden className="size-5 text-ink-2" />

@@ -151,7 +151,7 @@ function AboutRow({
       href={href}
       underline="none"
       aria-label={label}
-      className="flex min-h-15 items-center gap-3 px-4 py-2 text-ink outline-none not-first:border-rule not-first:border-t focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised"
+      className="flex min-h-15 items-center gap-3 px-4 py-2 text-ink outline-none not-first:border-rule not-first:border-t focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised"
     >
       <span
         aria-hidden

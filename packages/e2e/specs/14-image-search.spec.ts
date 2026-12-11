@@ -83,13 +83,27 @@ test("the Photo button photographs, uploads and searches — and says so honestl
       if (body.includes("CreateUploadTarget")) uploads.push(body);
     });
     await photo.click();
-    await expect(
-      primary.getByRole("dialog", { name: "Search by photo" }),
-    ).toBeVisible();
+    // F-64: the sheet names Add before the photo goes there.
+    const sheet = primary.getByRole("dialog", { name: "Add by photo" });
+    await expect(sheet).toBeVisible();
+    // The camera's first ask (PermissionRequest) on a fresh browser profile.
+    const allow = sheet.getByRole("button", { name: "Allow camera" });
+    if (await allow.isVisible()) await allow.click();
     await primary.waitForFunction(
       () => (document.querySelector("video")?.readyState ?? 0) >= 2,
     );
-    await primary.getByRole("button", { name: "Search by this photo" }).click();
+    await expect(
+      sheet.getByText("Opens in Add to read the label"),
+    ).toBeVisible();
+    await primary
+      .getByRole("button", { name: "Read the label in Add" })
+      .click();
+    // The pattern moves, so the shutter check may hold the shot.
+    const sendAnyway = sheet.getByRole("button", { name: "Send anyway" });
+    await Promise.race([
+      primary.waitForURL(/\/add\?mode=bottle&photo=/, { timeout: 30_000 }),
+      sendAnyway.click({ timeout: 30_000 }),
+    ]).catch(() => {});
     await primary.waitForURL(/\/add\?mode=bottle&photo=/, { timeout: 30_000 });
     await expect(
       primary.locator('[data-slot="capture-preview"] img'),
@@ -153,6 +167,39 @@ test("the Photo button photographs, uploads and searches — and says so honestl
     primary.getByRole("button", { name: "Read this label" }),
   ).toBeVisible();
   expect(noise.pageErrors, "the search page threw").toEqual([]);
+});
+
+test("Scan a barcode with no code in view says No barcode found, and stays on search (F-64)", async ({
+  primary,
+}) => {
+  test.setTimeout(60_000);
+  const noise = watch(primary);
+  await primary.goto("/search");
+  await primary.getByRole("button", { name: "Scan" }).click();
+  const sheet = primary.getByRole("dialog", { name: "Scan a barcode" });
+  await expect(sheet).toBeVisible();
+  // The camera's first ask (PermissionRequest) on a fresh browser profile.
+  const allow = sheet.getByRole("button", { name: "Allow camera" });
+  if (await allow.isVisible()) await allow.click();
+  await primary.waitForFunction(
+    () => (document.querySelector("video")?.readyState ?? 0) >= 2,
+  );
+  // The fake camera's test pattern holds no barcode.
+  await sheet.getByRole("button", { name: "Read the barcode" }).click();
+  // The pattern moves, so the shutter check may hold the shot ("Hold
+  // steady"): send it on, as a person would.
+  const missed = sheet.getByText("No barcode found");
+  const sendAnyway = sheet.getByRole("button", { name: "Send anyway" });
+  await expect(missed.or(sendAnyway)).toBeVisible();
+  if (await sendAnyway.isVisible()) await sendAnyway.click();
+  await expect(sheet.getByRole("alert")).toContainText("No barcode found");
+  expect(new URL(primary.url()).pathname).toBe("/search");
+  await sheet.getByRole("button", { name: "Try again" }).click();
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
+  await expect(
+    sheet.getByRole("button", { name: "Read the barcode" }),
+  ).toBeVisible();
+  expect(noise.pageErrors, "the page threw").toEqual([]);
 });
 
 test("another person's search photo is not searchable by you", async ({

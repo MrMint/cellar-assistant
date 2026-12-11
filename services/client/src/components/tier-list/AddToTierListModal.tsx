@@ -145,7 +145,7 @@ function RankAfterAdd({
 }
 
 const ROW =
-  "relative flex min-h-14 w-full items-center gap-4 rounded-md px-1 text-left outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:opacity-40 motion-reduce:active:scale-100 [@media(hover:hover)]:enabled:hover:bg-raised";
+  "relative flex min-h-14 w-full items-center gap-4 rounded-md px-1 text-left outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:opacity-40 motion-reduce:active:scale-100 [@media(hover:hover)]:enabled:hover:bg-raised";
 
 export function AddToTierListModal({
   open,
@@ -429,7 +429,7 @@ export function AddToTierListModal({
                             setPickedBand(value);
                           }}
                           className={cn(
-                            "t-head inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border px-3.5 outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 motion-reduce:active:scale-100",
+                            "t-head inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border px-3.5 outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 motion-reduce:active:scale-100",
                             on
                               ? "border-edge-2 bg-sel text-ink"
                               : "border-edge text-ink-2",

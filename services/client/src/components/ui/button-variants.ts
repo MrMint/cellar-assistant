@@ -29,7 +29,7 @@
 import { cva } from "class-variance-authority";
 
 export const buttonVariants = cva(
-  "t-head inline-flex min-w-11 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-md outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:pointer-events-none disabled:opacity-40 aria-disabled:opacity-40 aria-invalid:border-destructive motion-reduce:active:scale-100 [&_svg:not([class*='size-'])]:size-5 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "t-head inline-flex min-w-11 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-md outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:pointer-events-none disabled:opacity-40 aria-disabled:opacity-40 aria-invalid:border-destructive motion-reduce:active:scale-100 [&_svg:not([class*='size-'])]:size-5 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -53,14 +53,14 @@ export const buttonVariants = cva(
       },
       size: {
         default: "h-11 px-4 py-0 has-[>svg]:px-3",
-        xs: "t-micro relative h-6 after:absolute after:-inset-2.5 min-w-0 gap-1 rounded-sm px-2 has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "t-cap relative h-9 after:absolute after:-inset-1 gap-1.5 px-3 font-semibold has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-4",
+        xs: "t-micro relative h-6 after:absolute after:-inset-3 min-w-0 gap-1 rounded-sm px-2 has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "t-cap relative h-9 after:absolute after:-inset-1.5 gap-1.5 px-3 font-semibold has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-4",
         lg: "h-12 px-6 has-[>svg]:px-5",
         icon: "size-11",
         "icon-xs":
-          "relative size-6 min-w-0 rounded-sm after:absolute after:-inset-2.5 [&_svg:not([class*='size-'])]:size-3",
+          "relative size-6 min-w-0 rounded-sm after:absolute after:-inset-3 [&_svg:not([class*='size-'])]:size-3",
         "icon-sm":
-          "relative size-9 min-w-0 after:absolute after:-inset-1 [&_svg:not([class*='size-'])]:size-4",
+          "relative size-9 min-w-0 after:absolute after:-inset-1.5 [&_svg:not([class*='size-'])]:size-4",
         "icon-lg": "size-12",
       },
     },

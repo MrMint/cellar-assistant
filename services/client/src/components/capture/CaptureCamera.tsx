@@ -473,7 +473,7 @@ export function CaptureCamera({
           toggleTorch();
         }}
         className={cn(
-          "flex size-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
+          "flex size-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
           torchEnabled && "bg-sel",
           tooDark && "outline-1 outline-act-ink motion-safe:animate-pulse",
         )}
@@ -773,7 +773,7 @@ export function CaptureCamera({
             data-slot="shutter"
             data-off={shutterOff || undefined}
             className={cn(
-              "flex size-[76px] items-center justify-center rounded-full outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 motion-reduce:active:scale-100",
+              "flex size-[76px] items-center justify-center rounded-full outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 motion-reduce:active:scale-100",
               // D15: a dimmed shutter is a raised disc in an ink-3 ring,
               // never an opacity, and never the `disabled` attribute (RA-4).
               shutterOff
@@ -859,7 +859,7 @@ function ZoomChips({
             aria-pressed={pressed}
             aria-label={`Zoom ${zoomLabel(stop / range.min)}`}
             onClick={() => onPick(stop)}
-            className="group flex size-11 items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            className="group flex size-11 items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
             <span
               className={cn(
@@ -912,7 +912,7 @@ function LensChips({
             onClick={() => {
               if (!pressed) onPick(lens);
             }}
-            className="group flex h-11 min-w-11 items-center justify-center rounded-full px-0.5 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            className="group flex h-11 min-w-11 items-center justify-center rounded-full px-0.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
             <span
               className={cn(

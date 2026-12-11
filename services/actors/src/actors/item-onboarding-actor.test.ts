@@ -15,6 +15,7 @@
 import { randomUUID } from "node:crypto";
 import type { Ctx } from "@cellar-assistant/contracts";
 import {
+  actorMethodTimeout,
   adminCtx,
   CATALOG_CANDIDATES_KEY,
   ConflictError,
@@ -23,6 +24,7 @@ import {
   draftImageBatchActorId,
   duplicateCheckedOf,
   ForbiddenError,
+  ItemOnboardingActorDescriptor,
   isSureMatch,
   NotFoundError,
   onboardingCandidatesOf,
@@ -36,6 +38,7 @@ import { asc, eq, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it } from "vitest";
+import { aiDecisionTimeoutMs } from "../lib/ai/config.ts";
 import type {
   DecisionRequest,
   DecisionResponse,
@@ -73,7 +76,9 @@ import {
   CANDIDATE_SPREAD,
   DUPLICATE_NONE,
   ItemOnboardingActor,
+  labelReadDeadlineMs,
   pickCandidates,
+  readFailureOf,
   rerankCandidates,
   sameVintage,
 } from "./item-onboarding-actor.ts";
@@ -469,10 +474,157 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
           actor.start(userCtx(user, "r"), { itemType: "WINE" }),
         ).rejects.toThrow(ConflictError);
 
+        const rows = await db.execute<{
+          status: string;
+          defaults: unknown;
+          read_failure: string | null;
+        }>(
+          sql`select status, defaults, read_failure from public.item_onboardings where id = ${id}::uuid`,
+        );
+        expect(rows.rows[0]?.status).toBe("FAILED");
+        // F-79: the reader failed, not the photo; To finish says so.
+        expect(rows.rows[0]?.read_failure).toBe("READER");
+        // F-84 (FR-12): a refused read writes no defaults; they hold only
+        // what a read produced.
+        expect(rows.rows[0]?.defaults).toBeNull();
+        expect((await actor.get(userCtx(user, "r"))).readFailure).toBe(
+          "READER",
+        );
+
+        // F-79: saving the failed read as a draft is not a read: the reason
+        // goes, so the row does not ask "What is it?" (`hasRead`).
+        const saved = await actor.saveDraft(userCtx(user, "r"), {
+          fields: { name: "Typed by hand" },
+          confirmedFields: ["name"],
+          vintageAnswer: "UNANSWERED",
+        });
+        expect(saved.status).toBe("NEEDS_DETAILS");
+        expect(saved.defaults).toBeNull();
+        expect(saved.readFailure).toBeNull();
+      });
+    });
+
+    it("F-79: a failed read names the photo only when the photo was the problem", () => {
+      expect(
+        readFailureOf(new ConflictError("nothing on it", "NOTHING_READ")),
+      ).toBe("PHOTO");
+      expect(readFailureOf(new ValidationError("not an image"))).toBe("PHOTO");
+      expect(
+        readFailureOf(new ValidationError("a menu", "LOOKS_LIKE_MENU")),
+      ).toBe("READER");
+      expect(
+        readFailureOf(new ConflictError("no provider", "AI_UNCONFIGURED")),
+      ).toBe("READER");
+      expect(readFailureOf(new Error("fetch failed"))).toBe("READER");
+      expect(
+        readFailureOf(new Error("the label read took longer than 30 ms")),
+      ).toBe("READER");
+    });
+
+    it("F-36: a read past its deadline fails, and stays FAILED when it finishes late", async () => {
+      await withOnboardingDb(async (db) => {
+        const user = await seedUser(db);
+        const id = randomUUID();
+        // The read finishes only when the test lets it, after the deadline.
+        let release = (): void => undefined;
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let finished: () => void = () => undefined;
+        const done = new Promise<void>((resolve) => {
+          finished = resolve;
+        });
+        const slow: ItemDefaultsProvider = async () => {
+          await released;
+          finished();
+          return fakeDefaults;
+        };
+        const actor = await activate(
+          new ItemOnboardingActor(
+            daprClient(),
+            new ActorId(id),
+            db,
+            slow,
+            async (_ctx, code) => ({ code }),
+            async () => {
+              throw new Error("no BrandRegistryActor in this test");
+            },
+            dbVerifyFile(db),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            (method) => (method === "start" ? 30 : 0),
+          ),
+        );
+        await expect(
+          actor.start(userCtx(user, "r"), { itemType: "WINE" }),
+        ).rejects.toThrow("the label read took longer than 30 ms");
+        release();
+        await done;
+        // A turn for anything the late read would have chained after itself.
+        await new Promise((resolve) => setTimeout(resolve, 50));
         const rows = await db.execute<{ status: string }>(
           sql`select status from public.item_onboardings where id = ${id}::uuid`,
         );
-        expect(rows.rows[0]?.status).toBe("FAILED");
+        expect(rows.rows).toEqual([{ status: "FAILED" }]);
+      });
+    });
+
+    it("the read's deadline leaves the duplicate check its time inside start's timeout", () => {
+      expect(labelReadDeadlineMs("start")).toBeLessThan(
+        actorMethodTimeout(ItemOnboardingActorDescriptor, "start") -
+          aiDecisionTimeoutMs(),
+      );
+      expect(labelReadDeadlineMs("rereadLabel")).toBeLessThan(
+        actorMethodTimeout(ItemOnboardingActorDescriptor, "rereadLabel"),
+      );
+    });
+
+    it("F-6: hands the router's answer to the read with a front label, and only then", async () => {
+      await withOnboardingDb(async (db) => {
+        const user = await seedUser(db);
+        const front = await seedVerifiedFile(db, user);
+        const ai = recordingProvider();
+        await (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
+          userCtx(user, "r"),
+          {
+            itemType: "WINE",
+            frontLabelImageId: front,
+            routedItemType: "WINE",
+          },
+        );
+        await (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
+          userCtx(user, "r"),
+          {
+            itemType: "WINE",
+            frontLabelImageId: front,
+            routedItemType: null,
+          },
+        );
+        await (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
+          userCtx(user, "r"),
+          {
+            itemType: "WINE",
+            barcode: "0123456789012",
+            routedItemType: "WINE",
+          },
+        );
+        expect(ai.seen.map((r) => r.routedItemType)).toEqual([
+          "WINE",
+          null,
+          undefined,
+        ]);
+        await expect(
+          (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
+            userCtx(user, "r"),
+            {
+              itemType: "WINE",
+              frontLabelImageId: front,
+              routedItemType: "COCKTAIL" as never,
+            },
+          ),
+        ).rejects.toThrow(ValidationError);
       });
     });
 
@@ -2309,13 +2461,40 @@ describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
     });
   });
 
-  it("refuses a stranger as absent, and a session that was never finished", async () => {
+  it("F-7: Undo on a deleted draft puts it back on To finish with its fields as they were", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, onboardingId, actor, ctx } = await savedDraft(db);
+      const before = await rowOf(db, onboardingId);
+      await actor.discardDraft(ctx);
+      expect((await rowOf(db, onboardingId))?.status).toBe("DISCARDED");
+      expect(await listed(db, owner, ctx)).toEqual([]);
+
+      const reopened = await actor.reopenDraft(ctx);
+      expect(reopened.status).toBe("NEEDS_DETAILS");
+      expect(await rowOf(db, onboardingId)).toEqual({
+        status: "NEEDS_DETAILS",
+        draft_fields: before?.draft_fields,
+      });
+      expect((await listed(db, owner, ctx)).map((row) => row.id)).toEqual([
+        onboardingId,
+      ]);
+      // Idempotent on NEEDS_DETAILS: a second Undo changes nothing.
+      const again = await actor.reopenDraft(ctx);
+      expect(again.status).toBe("NEEDS_DETAILS");
+      expect(again.reopenCount).toBe(reopened.reopenCount);
+      // The draft still saves (a discarded one refuses saveDraft).
+      await actor.saveDraft(ctx, {
+        fields: { name: "Demo Rioja Crianza", brandName: "Demo Maker" },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+      });
+    });
+  });
+
+  it("refuses a stranger as absent, even on a deleted draft", async () => {
     await withOnboardingDb(async (db) => {
       const { onboardingId, actor, ctx } = await savedDraft(db);
       await actor.discardDraft(ctx);
-      await expect(actor.reopenDraft(ctx)).rejects.toBeInstanceOf(
-        ConflictError,
-      );
       const stranger = await seedUser(db);
       await expect(
         actor.reopenDraft(userCtx(stranger, "r")),
@@ -3062,6 +3241,56 @@ describe.skipIf(skip)("ItemOnboardingActor duplicate check (dupbe, P8)", () => {
       expect(logged).toHaveLength(1);
       expect(String(logged[0]?.[0])).toContain("duplicate_decision failed");
       expect(duplicateCheckedOf(dto.defaults)).toBe(false);
+    });
+  });
+
+  it("F-65: a decider that outlasts start's remaining budget is abandoned, and the read still lands", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, tripel, blond, dubbel, photo, read } = await setUp(db);
+      // Retries past the budget: never answers within the test.
+      const slow = decider(() => new Promise<never>(() => undefined));
+      const actor = await activate(
+        new ItemOnboardingActor(
+          daprClient(),
+          new ActorId(randomUUID()),
+          db,
+          provider(read),
+          async (_ctx, code) => ({ code }),
+          async () => {
+            throw new Error("no BrandRegistryActor in this test");
+          },
+          dbVerifyFile(db),
+          undefined,
+          undefined,
+          () => slow,
+          loader,
+          () => 200,
+          () => 100,
+        ),
+      );
+      const original = console.error;
+      const logged: unknown[][] = [];
+      console.error = (...args: unknown[]) => {
+        logged.push(args);
+      };
+      const began = Date.now();
+      let dto: Awaited<ReturnType<ItemOnboardingActor["start"]>>;
+      try {
+        dto = await startBeer(actor, owner, photo);
+      } finally {
+        console.error = original;
+      }
+      // 200 ms for the read plus 100 held back: well short of a retry chain.
+      expect(Date.now() - began).toBeLessThan(2_000);
+      expect(slow.requests).toHaveLength(1);
+      expect(dto.status).toBe("COMPLETED");
+      expect(
+        onboardingCandidatesOf(dto.defaults)
+          .map((c) => c.item.id)
+          .sort(),
+      ).toEqual([tripel, blond, dubbel].sort());
+      expect(duplicateCheckedOf(dto.defaults)).toBe(false);
+      expect(String(logged[0]?.[0])).toContain("duplicate_decision failed");
     });
   });
 

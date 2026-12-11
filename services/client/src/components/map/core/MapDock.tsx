@@ -190,7 +190,7 @@ export function MapDock({
               if (dragging) return;
               settle(tap.to);
             }}
-            className="flex h-11 w-24 items-center justify-center rounded-md outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            className="flex h-11 w-24 items-center justify-center rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
             <span aria-hidden className="h-1 w-9 rounded-grabber bg-edge-2" />
           </button>

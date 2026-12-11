@@ -29,6 +29,7 @@ export const HomeTopQuery = graphql(
         edges {
           node {
             menuScanId
+            count
           }
         }
       }
@@ -38,3 +39,23 @@ export const HomeTopQuery = graphql(
 `,
   [AiJobFieldsFragment, ActorErrorFieldsFragment],
 );
+
+/**
+ * F-42 (WALK-A-12): how many menu matches wait, as To finish counts them:
+ * each scan's `count` summed, not the scans (one scan held 2, and Home said
+ * "1 menu match" beside To finish's "2 menu matches to confirm").
+ */
+export const menuMatchCount = (
+  matches:
+    | {
+        readonly __typename: string;
+        readonly edges?: readonly {
+          readonly node: { readonly count: number };
+        }[];
+      }
+    | null
+    | undefined,
+): number =>
+  matches?.__typename === "ToFinishMenuMatchConnection"
+    ? (matches.edges ?? []).reduce((sum, edge) => sum + edge.node.count, 0)
+    : 0;

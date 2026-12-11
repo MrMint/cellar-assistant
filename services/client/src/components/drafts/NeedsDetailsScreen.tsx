@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { stringifyDocument, useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState, ErrorState } from "@/components/app/EmptyState";
 import {
@@ -41,6 +41,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { GRAPHQL_PROXY_PATH } from "@/lib/api/endpoints";
+import { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
@@ -62,6 +64,7 @@ import {
   type FinishPlan,
   finishPlan,
   type MenuMatch,
+  menuMatchAria,
   menuMatchHref,
   menuMatchTitle,
   orderRows,
@@ -82,12 +85,12 @@ import { ToFinishPane } from "./ToFinishPane";
 type Row = DraftRow & { imageUrl?: string | null };
 
 /**
- * A draft waiting out its Undo: an added one before it is filed as a bottle
- * (`plan`), or a deleted one before its session is closed (`plan` null).
+ * An added draft waiting out its Undo before it is filed as a bottle. A
+ * deleted one is not held: it is discarded at once (F-7).
  */
 type Pending = {
   readonly row: Row;
-  readonly plan: FinishPlan | null;
+  readonly plan: FinishPlan;
   readonly index: number;
 };
 
@@ -95,6 +98,36 @@ type Pending = {
 type Reading = { readonly id: string; readonly photo: string | null };
 
 const SAVE_TOAST = "to-finish-save";
+
+/**
+ * A pending add sent as the page goes, outside urql (its exchanges start the
+ * request too late for an unloading page): a same-origin, cookie-authed POST,
+ * as a beacon so the browser finishes it. Deletes never get here: F-7 sends
+ * each one the moment it is made.
+ */
+const sendOnLeave = (id: string, plan: FinishPlan): void => {
+  const body = JSON.stringify({
+    query: stringifyDocument(ConfirmNeedsDetailsDraftMutation),
+    operationName: "ConfirmNeedsDetailsDraft",
+    variables: { onboardingId: id, input: confirmInput(plan) },
+  });
+  // A beacon is the browser's own way to send as the page goes; where it
+  // is missing or refused, a `keepalive` fetch.
+  const queued =
+    typeof navigator.sendBeacon === "function" &&
+    navigator.sendBeacon(
+      GRAPHQL_PROXY_PATH,
+      new Blob([body], { type: "application/json" }),
+    );
+  if (queued) return;
+  void fetch(GRAPHQL_PROXY_PATH, {
+    method: "POST",
+    keepalive: true,
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body,
+  }).catch(() => undefined);
+};
 
 const rowId = (row: Row): string => row.draft.id;
 
@@ -198,6 +231,7 @@ export function NeedsDetailsScreen({
   const [, runSave] = useMutation(SaveNeedsDetailsDraftMutation);
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
+  const [, runReopen] = useMutation(ReopenDraftMutation);
   const router = useRouter();
   const navigate = useNavigate();
   // A ref: a new router object must not re-run the leave-the-page effect.
@@ -322,7 +356,7 @@ export function NeedsDetailsScreen({
     };
   }, []);
 
-  const putBack = useCallback((entry: Pending) => {
+  const putBack = useCallback((entry: Omit<Pending, "plan">) => {
     setRows((current) => {
       if (current.some((row) => row.draft.id === entry.row.draft.id)) {
         return current;
@@ -335,8 +369,7 @@ export function NeedsDetailsScreen({
   }, []);
 
   /**
-   * Act on one draft whose Undo ran out: file it, or discard a deleted one. A
-   * refusal puts its row back.
+   * File one added draft whose Undo ran out. A refusal puts its row back.
    */
   const confirm = useCallback(
     (id: string) => {
@@ -344,22 +377,6 @@ export function NeedsDetailsScreen({
       if (entry === undefined) return;
       pending.current.delete(id);
       const { plan } = entry;
-      if (plan === null) {
-        void runDiscard({ onboardingId: id }).then((result) => {
-          const discarded = unwrapResult(
-            result.data?.discardDraft,
-            "ItemOnboarding",
-          );
-          if (!discarded.ok) {
-            putBack(entry);
-            notify(`Couldn't delete ${entry.row.title}`, { tone: "error" });
-            return;
-          }
-          // The list and the count come from the server, so read them again.
-          routerRef.current.refresh();
-        });
-        return;
-      }
       void runConfirm({
         onboardingId: id,
         input: confirmInput(plan),
@@ -374,27 +391,40 @@ export function NeedsDetailsScreen({
         }
       });
     },
-    [runConfirm, runDiscard, putBack],
+    [runConfirm, putBack],
   );
 
   const confirmAll = useCallback(() => {
     for (const id of Array.from(pending.current.keys())) confirm(id);
   }, [confirm]);
 
+  /**
+   * The page is going (a reload, a link away, the tab shut) with an add's
+   * Undo still running. A write through the urql client never left the page,
+   * so each pending add is sent here, at once, as a beacon, which the browser
+   * lets outlive the page. Deletes are not pending: see `discard`.
+   */
+  const flushOnLeave = useCallback(() => {
+    for (const [id, entry] of Array.from(pending.current)) {
+      pending.current.delete(id);
+      sendOnLeave(id, entry.plan);
+    }
+  }, []);
+
   // Leaving the page (or the tab) never loses an added draft.
   useEffect(() => {
-    window.addEventListener("pagehide", confirmAll);
+    window.addEventListener("pagehide", flushOnLeave);
     return () => {
-      window.removeEventListener("pagehide", confirmAll);
+      window.removeEventListener("pagehide", flushOnLeave);
       confirmAll();
     };
-  }, [confirmAll]);
+  }, [confirmAll, flushOnLeave]);
 
   /**
-   * Take a row off the list until its Undo runs out: added (`plan`) or
-   * deleted (null). One toast at a time, so the last one's Undo ends here.
+   * Take an added row off the list until its Undo runs out. One toast at a
+   * time, so the last one's Undo ends here.
    */
-  const setAside = (row: Row, plan: FinishPlan | null, message: string) => {
+  const setAside = (row: Row, plan: FinishPlan, message: string) => {
     confirmAll();
     followFrom(row.draft.id);
     const index = rows.findIndex((r) => r.draft.id === row.draft.id);
@@ -445,14 +475,75 @@ export function NeedsDetailsScreen({
   };
 
   /**
-   * F-65: delete a draft. The row goes now with "Draft deleted · Undo"; the
-   * draft is discarded only when Undo runs out (or the page is left), since a
-   * discarded one cannot be put back.
+   * F-65, F-7 (WALK-B-1): delete a draft. `discardDraft` is sent the moment
+   * the person deletes, so nothing is pending when the page goes (two quick
+   * deletes and a reload used to lose the second, whose discard waited on its
+   * toast). Undo is `reopenDraft`, which takes a discarded draft back to To
+   * finish as it was; it waits for the discard to land, so it cannot be
+   * overtaken by it.
    */
   const discard = (row: Row) => {
     // The sheet's Button gives the press cue.
     setError(null);
-    setAside(row, null, "Draft deleted");
+    // One toast at a time: an add whose Undo was running files now.
+    confirmAll();
+    followFrom(row.draft.id);
+    const entry = {
+      row,
+      index: rows.findIndex((r) => r.draft.id === row.draft.id),
+    };
+    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
+    setCount((n) => Math.max(0, n - 1));
+    setOpenId(null);
+    const id = row.draft.id;
+    // Whether the row is back on the list (Undo, or a refused delete).
+    let back = false;
+    const restore = () => {
+      if (back) return;
+      back = true;
+      putBack(entry);
+    };
+    // `keepalive`: a reload right after the tap must not cancel it; the
+    // request is already out, and the browser lets it outlive the page.
+    const sent = runDiscard(
+      { onboardingId: id },
+      { fetchOptions: { keepalive: true } },
+    ).then((result) => {
+      const discarded = unwrapResult(
+        result.data?.discardDraft,
+        "ItemOnboarding",
+      );
+      if (!discarded.ok) {
+        restore();
+        notify(`Couldn't delete ${row.title}`, { tone: "error" });
+        return false;
+      }
+      // The list and the count come from the server, so read them again.
+      routerRef.current.refresh();
+      return true;
+    });
+    notify("Draft deleted", {
+      id: SAVE_TOAST,
+      undo: () => {
+        if (back) return;
+        restore();
+        void sent.then(async (deleted) => {
+          if (!deleted) return;
+          const result = await runReopen({ onboardingId: id });
+          const reopened = unwrapResult(
+            result.data?.reopenDraft,
+            "ItemOnboarding",
+          );
+          if (!reopened.ok) {
+            setRows((current) => current.filter((r) => r.draft.id !== id));
+            setCount((n) => Math.max(0, n - 1));
+            notify(`Couldn't bring back ${row.title}`, { tone: "error" });
+            return;
+          }
+          routerRef.current.refresh();
+        });
+      },
+    });
   };
 
   /**
@@ -611,6 +702,7 @@ export function NeedsDetailsScreen({
           vintageAnswer: node.vintageAnswer,
           imageId: node.imageId ?? null,
           reason: node.toFinishReason ?? null,
+          readFailure: node.readFailure ?? null,
           updatedAt: node.updatedAt,
         },
         node.imageUrl ?? null,
@@ -684,7 +776,7 @@ export function NeedsDetailsScreen({
               <Link
                 href={parent}
                 aria-label={cellar === null ? "Home" : cellar.name}
-                className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
               >
                 <ChevronLeft aria-hidden className="size-6" />
               </Link>
@@ -758,7 +850,10 @@ export function NeedsDetailsScreen({
                         href={menuMatchHref(match)}
                         underline="none"
                         data-slot="draft-row"
-                        aria-label={`${menuMatchTitle(match)}, Confirm`}
+                        aria-label={menuMatchAria(
+                          match,
+                          whenLabel(match.latestAt, now),
+                        )}
                         onClick={() => feedback("press")}
                         className={cn(ROW_BODY, "pr-3")}
                       >
@@ -1096,9 +1191,13 @@ function RowBody({
         sizes="56px"
       />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="t-body line-clamp-2 text-ink">{row.title}</span>
+        {/* F-82: spaces between the spans, so the row's text reads "title New
+            · 5 days ago", not "titleNew", for axe and voice control alike. */}
+        <span className="t-body line-clamp-2 text-ink">{row.title}</span>{" "}
         {row.detail !== "" && (
-          <span className="t-cap truncate text-ink-2">{row.detail}</span>
+          <>
+            <span className="t-cap truncate text-ink-2">{row.detail}</span>{" "}
+          </>
         )}
         <span
           data-slot="draft-status"
@@ -1110,7 +1209,7 @@ function RowBody({
           {failed && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
           {statusLine(row.status, whenLabel(row.draft.updatedAt, now))}
         </span>
-      </span>
+      </span>{" "}
       {verbInBody && (
         <span aria-hidden className={VERB}>
           {row.verb}
@@ -1129,7 +1228,11 @@ function RowBody({
       data-slot="draft-row"
       aria-haspopup={failed || desktop ? undefined : "dialog"}
       aria-current={desktop && selected ? "true" : undefined}
-      aria-label={rowAria(row)}
+      aria-label={rowAria(
+        row,
+        whenLabel(row.draft.updatedAt, now),
+        verbInBody ? row.verb : undefined,
+      )}
       onClick={onOpen}
       className={className}
     >

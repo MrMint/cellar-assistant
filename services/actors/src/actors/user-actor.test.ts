@@ -2168,6 +2168,56 @@ describe.skipIf(skip)("UserActor (B4)", () => {
   /* ---------------------------------------------------------------------- */
 
   describe("want to try (X08) — items, recipes and places on one list", () => {
+    it("F-71: Undo of a remove puts the save back where it was, not on top", async () => {
+      await withUserDb(async (db) => {
+        const alice = await seedPerson(db, "Alice");
+        const teaId = await seedTea(db, alice);
+        const recipeId = await seedRecipe(db, alice);
+        const ctx = userCtx(alice, "r");
+        const tea = { kind: "ITEM", item: { type: "TEA", id: teaId } } as const;
+        const recipe = { kind: "RECIPE", recipeId } as const;
+        const SAVED = "2020-03-04T05:06:07.000Z";
+
+        const seeding = await userActor(alice, db);
+        await seeding.setWantToTry(ctx, tea, true);
+        await seeding.setWantToTry(ctx, recipe, true);
+        // The tea was saved long before the recipe.
+        await db
+          .update(wantToTry)
+          .set({ createdAt: new Date(SAVED) })
+          .where(eq(wantToTry.teaId, teaId));
+
+        const actor = await userActor(alice, db);
+        const kinds = async () =>
+          nodes(await actor.wantToTry(ctx, firstPage)).map(
+            (entry) => entry.target.kind,
+          );
+        expect(await kinds()).toEqual(["RECIPE", "ITEM"]);
+        await actor.setWantToTry(ctx, tea, false);
+        await actor.setWantToTry(ctx, tea, true);
+        expect(await kinds()).toEqual(["RECIPE", "ITEM"]);
+        const [row] = await db
+          .select({ createdAt: wantToTry.createdAt })
+          .from(wantToTry)
+          .where(eq(wantToTry.teaId, teaId));
+        expect(row?.createdAt.toISOString()).toBe(SAVED);
+
+        // Restored once: a later remove and re-save is a new save, on top.
+        await actor.setWantToTry(ctx, tea, false);
+        await db
+          .update(wantToTry)
+          .set({ createdAt: new Date(SAVED) })
+          .where(eq(wantToTry.recipeId, recipeId));
+        const fresh = await userActor(alice, db);
+        await fresh.setWantToTry(ctx, tea, true);
+        expect(
+          nodes(await fresh.wantToTry(ctx, firstPage)).map(
+            (entry) => entry.target.kind,
+          ),
+        ).toEqual(["ITEM", "RECIPE"]);
+      });
+    });
+
     it("sets and clears each kind idempotently, newest first", async () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");

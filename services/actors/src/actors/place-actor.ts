@@ -245,6 +245,8 @@ import type {
   RemovePlaceUserPhotoInput,
   ReserveInput,
   ScannedMenuItemInput,
+  UnlinkMenuItemRecipeInput,
+  UnlinkMenuItemRecipeResult,
   VerifyMenuItemMatchInput,
 } from "@cellar-assistant/contracts";
 import {
@@ -1865,6 +1867,44 @@ export class PlaceActor
       );
     }
     return { link: menuItemRecipeRowToDto(row), created: false };
+  }
+
+  /**
+   * The Undo of {@link linkMenuItemRecipe} (F-11, FR-2): the owner reset an
+   * accepted cocktail suggestion, and `MenuScanActor.actOnSuggestion`
+   * enqueued this after the acceptance's own row. `system` only, for the
+   * link's reasons; the menu item has to be on this place, as there.
+   *
+   * §8.4: idempotent — a pair not linked (a redelivery, or a link that never
+   * landed) is `{ removed: false }`.
+   */
+  async unlinkMenuItemRecipe(
+    ctx: Ctx,
+    input: UnlinkMenuItemRecipeInput,
+  ): Promise<UnlinkMenuItemRecipeResult> {
+    const aggregate = this.requirePrivilegedAggregate(
+      ctx,
+      deliveredOnly("unlinkMenuItemRecipe"),
+    );
+    const menuItemId = requireUuid(input.menuItemId, "menuItemId");
+    const recipeId = requireUuid(input.recipeId, "recipeId");
+    if (!aggregate.menuItems.some((item) => item.id === menuItemId)) {
+      throw new NotFoundError(
+        `place_menu_item ${menuItemId} is not on place ${this.key}`,
+      );
+    }
+    const removed = await this.tx(async (tx) =>
+      tx
+        .delete(menuItemRecipes)
+        .where(
+          and(
+            eq(menuItemRecipes.menuItemId, menuItemId),
+            eq(menuItemRecipes.recipeId, recipeId),
+          ),
+        )
+        .returning({ id: menuItemRecipes.id }),
+    );
+    return { removed: removed.length > 0 };
   }
 
   /* ---------------------------------------------------------------------- */

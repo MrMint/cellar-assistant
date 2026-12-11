@@ -147,7 +147,7 @@ export const BrandDetails = ({
                     key={child.id}
                     href={`/makers/${child.id}`}
                     underline="none"
-                    className="t-body relative inline-flex min-h-11 items-center rounded-full border border-line px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                    className="t-body relative inline-flex min-h-11 items-center rounded-full border border-line px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                   >
                     {child.name}
                   </Link>

@@ -168,7 +168,7 @@ function SectionHead({
           href={section.href}
           underline="none"
           data-slot="cellar-section-door"
-          className="flex min-h-11 min-w-0 items-center gap-2 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+          className="flex min-h-11 min-w-0 items-center gap-2 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
         >
           {words}
           <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
@@ -182,7 +182,7 @@ function SectionHead({
           aria-label="Jump to a maker"
           data-slot="cellar-section-jump"
           onClick={onJump}
-          className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-md text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+          className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-md text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
         >
           <UpDownGlyph />
         </button>
