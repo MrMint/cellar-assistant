@@ -99,6 +99,7 @@ export function EdgeCounts({
 }) {
   const row = useRef<HTMLFieldSetElement | null>(null);
   const [covering, setCovering] = useState<ReadonlySet<string>>(NONE);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the chips' boxes move with `towns` and `paneOpen`, and the places' points with the view; each is a reason to measure again.
   useLayoutEffect(() => {
     void viewKey;
     const field = row.current;

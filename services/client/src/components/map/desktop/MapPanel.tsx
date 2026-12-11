@@ -670,7 +670,10 @@ export function MapPanel({
           </div>
         )}
         {rest !== null && (
-          <p data-slot="map-list-rest" className="t-cap m-0 px-4 py-3 text-ink-2">
+          <p
+            data-slot="map-list-rest"
+            className="t-cap m-0 px-4 py-3 text-ink-2"
+          >
             {rest}
           </p>
         )}

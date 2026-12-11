@@ -3,8 +3,8 @@
  * its count is the count of the chip-filtered map.
  */
 import { describe, expect, it } from "bun:test";
-import { tileFiltersFor } from "../maplibre/tile-view";
 import { IN_VIEW_LIST_CAP } from "../core/in-view-count";
+import { tileFiltersFor } from "../maplibre/tile-view";
 import {
   inViewCounts,
   inViewVariablesFor,
@@ -49,13 +49,18 @@ describe("In view's count with a kind chip (W2-D1)", () => {
   });
   it("past the cap stays a lower bound", () => {
     expect(
-      inViewCounts({ total: 10_001, held: 100, shown: 100, bandsFiltered: false })
-        .inView,
+      inViewCounts({
+        total: 10_001,
+        held: 100,
+        shown: 100,
+        bandsFiltered: false,
+      }).inView,
     ).toBe(10_001);
   });
   it("the band chips filter on the client, so they count the rows shown", () => {
     expect(
-      inViewCounts({ total: 30, held: 30, shown: 4, bandsFiltered: true }).inView,
+      inViewCounts({ total: 30, held: 30, shown: 4, bandsFiltered: true })
+        .inView,
     ).toBe(4);
   });
   it("searching counts the hits", () => {
@@ -77,15 +82,29 @@ describe("the list's cap (W2-D3, FR-3)", () => {
 });
 
 describe("In view's box inside WGS-84 (W2-D4)", () => {
-  const inLimits = (b: { west: number; east: number; south: number; north: number }) =>
-    b.west >= -180 && b.east <= 180 && b.south >= -90 && b.north <= 90 && b.west < b.east;
+  const inLimits = (b: {
+    west: number;
+    east: number;
+    south: number;
+    north: number;
+  }) =>
+    b.west >= -180 &&
+    b.east <= 180 &&
+    b.south >= -90 &&
+    b.north <= 90 &&
+    b.west < b.east;
   it("a list's world view at z0.97, wider than the world, asks for all of it", () => {
     const vars = inViewVariablesFor(
       { west: -262.4, east: 151.8, south: -88.6, north: 88.9 },
       filtersWith([]),
     );
     expect(inLimits(vars.bounds)).toBe(true);
-    expect(vars.bounds).toEqual({ west: -180, east: 180, south: -88.6, north: 88.9 });
+    expect(vars.bounds).toEqual({
+      west: -180,
+      east: 180,
+      south: -88.6,
+      north: 88.9,
+    });
   });
   it("a box over the antimeridian keeps its centre's side", () => {
     expect(worldBox({ west: 150, east: 200, south: 0, north: 10 })).toEqual({

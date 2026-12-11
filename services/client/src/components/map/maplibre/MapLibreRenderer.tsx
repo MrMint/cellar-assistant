@@ -1179,7 +1179,9 @@ export function MapLibreRenderer({
             {/* Desktop: the cards over the map's foot, the map's own discs
                 at its corner (desktop/Places 13). F-187: "Loading places"
                 at the map's top while the list is a skeleton. */}
-            <MapLoadingChip belowTowns={bounds !== null && list.towns.length > 0} />
+            <MapLoadingChip
+              belowTowns={bounds !== null && list.towns.length > 0}
+            />
             <MapBottomStack paneOpen={deskPaneOpen}>
               {errorCard}
               {prePrompt}

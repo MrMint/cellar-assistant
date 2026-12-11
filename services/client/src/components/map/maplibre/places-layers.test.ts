@@ -508,25 +508,38 @@ describe("W2-D9: a name never takes a tap from a nearer mark", () => {
   const dot = { kind: "dot", lng: 2, lat: 2 } as const;
 
   test("a tap on a name beside a dot opens the dot", () => {
-    assert.deepEqual(resolveTap<typeof label>(label, () => dot, LABELS), dot);
+    assert.deepEqual(
+      resolveTap<typeof label>(label, () => dot, LABELS),
+      dot,
+    );
   });
   test("a tap on a name with no mark near opens the name's place", () => {
-    assert.deepEqual(resolveTap(label, () => null, LABELS), {
-      kind: "feature",
-      feature: label,
-    });
+    assert.deepEqual(
+      resolveTap(label, () => null, LABELS),
+      {
+        kind: "feature",
+        feature: label,
+      },
+    );
   });
   test("a mark hit opens, and the map is not searched", () => {
     let searched = false;
-    const target = resolveTap<TapLike>(pin, () => {
-      searched = true;
-      return dot;
-    }, LABELS);
+    const target = resolveTap<TapLike>(
+      pin,
+      () => {
+        searched = true;
+        return dot;
+      },
+      LABELS,
+    );
     assert.deepEqual(target, { kind: "feature", feature: pin });
     assert.equal(searched, false);
   });
   test("nothing hit: the nearest mark", () => {
-    assert.deepEqual(resolveTap<TapLike>(undefined, () => dot, LABELS), dot);
+    assert.deepEqual(
+      resolveTap<TapLike>(undefined, () => dot, LABELS),
+      dot,
+    );
   });
 });
 
