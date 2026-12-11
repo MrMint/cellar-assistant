@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { stringifyDocument, useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState, ErrorState } from "@/components/app/EmptyState";
 import {
@@ -41,6 +41,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { GRAPHQL_PROXY_PATH } from "@/lib/api/endpoints";
 import { unwrapResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
@@ -97,15 +98,35 @@ type Reading = { readonly id: string; readonly photo: string | null };
 const SAVE_TOAST = "to-finish-save";
 
 /**
- * F-7 (WALK-B-1): the context of a write sent when an Undo runs out. It may
- * be sent as the page goes (`pagehide`, a reload, a link away), and the
- * browser cancels a plain fetch with the page, so the draft came back. A
- * `keepalive` request outlives the page. Same-origin, cookie-authed, so the
- * client's own `fetchOptions` (POST) are all it replaces.
+ * F-7: a pending write sent as the page goes, outside urql (its exchanges
+ * start the request too late for an unloading page): a same-origin,
+ * cookie-authed POST, `keepalive` so the browser finishes it.
  */
-const OUTLIVES_PAGE = {
-  fetchOptions: { method: "POST", keepalive: true },
-} as const;
+const sendOnLeave = (id: string, plan: FinishPlan | null): void => {
+  const [document, operationName, variables] =
+    plan === null
+      ? ([
+          DiscardNeedsDetailsDraftMutation,
+          "DiscardNeedsDetailsDraft",
+          { onboardingId: id },
+        ] as const)
+      : ([
+          ConfirmNeedsDetailsDraftMutation,
+          "ConfirmNeedsDetailsDraft",
+          { onboardingId: id, input: confirmInput(plan) },
+        ] as const);
+  void fetch(GRAPHQL_PROXY_PATH, {
+    method: "POST",
+    keepalive: true,
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      query: stringifyDocument(document),
+      operationName,
+      variables,
+    }),
+  }).catch(() => undefined);
+};
 
 const rowId = (row: Row): string => row.draft.id;
 
@@ -356,7 +377,7 @@ export function NeedsDetailsScreen({
       pending.current.delete(id);
       const { plan } = entry;
       if (plan === null) {
-        void runDiscard({ onboardingId: id }, OUTLIVES_PAGE).then((result) => {
+        void runDiscard({ onboardingId: id }).then((result) => {
           const discarded = unwrapResult(
             result.data?.discardDraft,
             "ItemOnboarding",
@@ -371,13 +392,10 @@ export function NeedsDetailsScreen({
         });
         return;
       }
-      void runConfirm(
-        {
-          onboardingId: id,
-          input: confirmInput(plan),
-        },
-        OUTLIVES_PAGE,
-      ).then((result) => {
+      void runConfirm({
+        onboardingId: id,
+        input: confirmInput(plan),
+      }).then((result) => {
         const filed = unwrapResult(
           result.data?.confirmItemOnboarding,
           "ConfirmedItemOnboarding",
@@ -395,14 +413,28 @@ export function NeedsDetailsScreen({
     for (const id of Array.from(pending.current.keys())) confirm(id);
   }, [confirm]);
 
-  // Leaving the page (or the tab) never loses an added draft.
+  /**
+   * F-7 (WALK-B-1): the page is going (a reload, a link away, the tab shut)
+   * with an Undo still running. A write through the urql client never left
+   * the page (measured: two quick deletes, a reload, one draft back and no
+   * second request sent), so each pending write is sent here, at once, as a
+   * `keepalive` request, which the browser lets outlive the page.
+   */
+  const flushOnLeave = useCallback(() => {
+    for (const [id, entry] of Array.from(pending.current)) {
+      pending.current.delete(id);
+      sendOnLeave(id, entry.plan);
+    }
+  }, []);
+
+  // Leaving the page (or the tab) never loses an added or deleted draft.
   useEffect(() => {
-    window.addEventListener("pagehide", confirmAll);
+    window.addEventListener("pagehide", flushOnLeave);
     return () => {
-      window.removeEventListener("pagehide", confirmAll);
+      window.removeEventListener("pagehide", flushOnLeave);
       confirmAll();
     };
-  }, [confirmAll]);
+  }, [confirmAll, flushOnLeave]);
 
   /**
    * Take a row off the list until its Undo runs out: added (`plan`) or

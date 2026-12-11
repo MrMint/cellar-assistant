@@ -3,8 +3,8 @@
  * discarded. The second delete files the first at once (one toast at a time),
  * and the second is discarded when its Undo runs out, or when the page is
  * left: a reload while its toast is still up must not lose it, so a write
- * sent as the page goes is sent `keepalive` (a plain fetch is cancelled by
- * the unload, which is how the walk saw one of two drafts come back).
+ * pending as the page goes is sent at once, `keepalive` (through urql it
+ * never left the page, which is how the walk saw one of two come back).
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -209,9 +209,8 @@ describe("F-7: two drafts deleted back to back", () => {
     const discards = sent.filter(
       (s) => s.operationName === "DiscardNeedsDetailsDraft",
     );
-    assert.ok(
-      discards.every((s) => s.keepalive),
-      "a write the page may not outlive survives the unload",
-    );
+    // The first was filed by the second delete; the second goes with the
+    // page, so it is sent keepalive.
+    assert.equal(discards.at(-1)?.keepalive, true);
   });
 });
