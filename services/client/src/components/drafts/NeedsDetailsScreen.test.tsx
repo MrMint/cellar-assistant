@@ -524,23 +524,6 @@ describe("NeedsDetailsScreen", () => {
       "Amber bottle, Demo Valley Cellars, What is it?, Today, Finish",
       "Too blurry to read, Failed, Today. Retake",
     ]);
-    // F-82: axe's label-content-name-mismatch joins a row's text nodes with
-    // nothing, so the spans need a space between them ("…GarnachaDemo" is
-    // one token the name never holds). The visible text, tokenised, starts
-    // the name.
-    const words = (text: string | null | undefined) =>
-      (text ?? "")
-        .toLowerCase()
-        .split(/[^\p{L}\p{N}]+/u)
-        .filter((t) => t !== "");
-    for (const row of document.querySelectorAll('[data-slot="draft-row"]')) {
-      const shown = words(row.textContent);
-      assert.deepEqual(
-        words(row.getAttribute("aria-label")).slice(0, shown.length),
-        shown,
-        `row text "${row.textContent}" is not the start of its name`,
-      );
-    }
 
     // W1-6 (F-5): Retake goes to the camera, into the draft's own cellar.
     // No sheet opens. F-178: nothing is dropped on the tap; the camera is
@@ -1129,6 +1112,47 @@ describe("NeedsDetailsScreen", () => {
     const reopens = ops("ReopenDraft");
     assert.equal(reopens.length, 1);
     assert.equal(reopens[0]?.variables.onboardingId, ROSE_ID);
+  });
+});
+
+describe("draft row names (F-82)", () => {
+  // axe's label-content-name-mismatch joins a row's text nodes with nothing,
+  // so the spans need a space between them ("…GarnachaDemo" is one token the
+  // name never holds). The visible text, tokenised, starts the name.
+  const words = (text: string | null | undefined) =>
+    (text ?? "")
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((t) => t !== "");
+
+  test("each row's visible text, as axe joins it, starts its name", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        count={3}
+        drafts={[
+          {
+            ...DRAFTS[1],
+            reason: "FAILED_PHOTO",
+            imageId: "f-failed",
+          } as (typeof DRAFTS)[number],
+          DRAFTS[2] as (typeof DRAFTS)[number],
+          { ...DRAFTS[0], reason: "WHICH_ONE" } as (typeof DRAFTS)[number],
+        ]}
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    const rows = [...document.querySelectorAll('[data-slot="draft-row"]')];
+    assert.equal(rows.length, 3);
+    for (const row of rows) {
+      const shown = words(row.textContent);
+      assert.deepEqual(
+        words(row.getAttribute("aria-label")).slice(0, shown.length),
+        shown,
+        `row text "${row.textContent}" is not the start of its name`,
+      );
+    }
   });
 });
 

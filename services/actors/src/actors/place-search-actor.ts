@@ -75,7 +75,7 @@ import {
   placeSearchActorId,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { userPlaceInteractions } from "@cellar-assistant/db";
+import { checkIns, userPlaceInteractions } from "@cellar-assistant/db";
 import { and, eq, inArray } from "@cellar-assistant/db/orm";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import type { DbOrTx } from "../lib/db.ts";
@@ -454,19 +454,28 @@ export class PlaceSearchActor
     // unfiltered one — the same trap `resolveTierListFilter` guards.
     if (viewer === null) return [];
 
-    const rows = await this.db
-      .select({ placeId: userPlaceInteractions.placeId })
-      .from(userPlaceInteractions)
-      .where(
-        and(
-          eq(userPlaceInteractions.userId, viewer),
-          eq(userPlaceInteractions.isVisited, true),
-          inArray(
-            userPlaceInteractions.placeId,
-            hits.map((hit) => hit.placeId),
+    // F-77 (FR-11): visited is marked visited or named on one of your
+    // check-ins, the set Me's places count counts (`UserActor.counts`).
+    const ids = hits.map((hit) => hit.placeId);
+    const [marked, checkedIn] = await Promise.all([
+      this.db
+        .select({ placeId: userPlaceInteractions.placeId })
+        .from(userPlaceInteractions)
+        .where(
+          and(
+            eq(userPlaceInteractions.userId, viewer),
+            eq(userPlaceInteractions.isVisited, true),
+            inArray(userPlaceInteractions.placeId, ids),
           ),
         ),
-      );
+      this.db
+        .select({ placeId: checkIns.placeId })
+        .from(checkIns)
+        .where(
+          and(eq(checkIns.userId, viewer), inArray(checkIns.placeId, ids)),
+        ),
+    ]);
+    const rows = [...marked, ...checkedIn];
     const visited = new Set(rows.map((row) => row.placeId));
     return hits.filter((hit) =>
       status === "visited"
