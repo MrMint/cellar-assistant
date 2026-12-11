@@ -446,7 +446,7 @@ function InviteRow() {
           feedback("press");
           setOpen(true);
         }}
-        className="relative flex min-h-16 w-full items-center gap-3 rounded-md bg-card px-3 py-2.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised"
+        className="relative flex min-h-16 w-full items-center gap-3 rounded-md bg-card px-3 py-2.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised"
       >
         <span className="flex size-11 shrink-0 items-center justify-center rounded-sm bg-raised text-glyph">
           <PersonAdd aria-hidden strokeWidth={ICON_STROKE} className="size-5" />

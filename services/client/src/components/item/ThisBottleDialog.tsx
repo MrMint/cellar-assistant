@@ -178,7 +178,7 @@ export function ThisBottleDialog({
     </span>
   );
   const rowClass =
-    "-mx-4 flex min-h-12 w-[calc(100%+2rem)] items-center gap-3 px-4 py-1 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised md:mx-0 md:w-full md:border-rule md:border-y md:px-0";
+    "-mx-4 flex min-h-12 w-[calc(100%+2rem)] items-center gap-3 px-4 py-1 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised md:mx-0 md:w-full md:border-rule md:border-y md:px-0";
   const cellarRow =
     targets.length === 0 ? (
       // The cellar row: a door to that shelf (Cellars-Pour `freshness`).
@@ -222,7 +222,7 @@ export function ThisBottleDialog({
                 <button
                   type="button"
                   onClick={() => void move(target)}
-                  className="t-body flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised"
+                  className="t-body flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
                 >
                   Move to {target.name}
                 </button>

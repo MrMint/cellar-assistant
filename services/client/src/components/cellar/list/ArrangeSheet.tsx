@@ -77,7 +77,7 @@ export function ArrangeSheet({
         aria-label={entry.label}
         onClick={() => choose(entry.value)}
         className={cn(
-          "t-body flex min-h-12 w-full items-center justify-between gap-3 rounded-md px-2 text-left outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
+          "t-body flex min-h-12 w-full items-center justify-between gap-3 rounded-md px-2 text-left outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
           on ? "text-ink" : "text-ink-2",
         )}
       >
@@ -133,7 +133,7 @@ export function ArrangeSheet({
                 aria-label={`${entry.label}, ${statusCounts[entry.value]}`}
                 onClick={() => showStatus(entry.value)}
                 className={cn(
-                  "t-body flex min-h-12 w-full items-center justify-between gap-3 rounded-md px-2 text-left outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
+                  "t-body flex min-h-12 w-full items-center justify-between gap-3 rounded-md px-2 text-left outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
                   on ? "text-ink" : "text-ink-2",
                 )}
               >

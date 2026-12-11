@@ -234,7 +234,7 @@ export function ProfileEditor({
                 feedback("tick");
                 setName("");
               }}
-              className="absolute inset-y-0 right-0 flex size-11 items-center justify-center text-glyph outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+              className="absolute inset-y-0 right-0 flex size-11 items-center justify-center text-glyph outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
             >
               <Close aria-hidden className="size-5" strokeWidth={ICON_STROKE} />
             </button>

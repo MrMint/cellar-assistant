@@ -42,7 +42,7 @@ export const LIST_PINS: readonly {
 
 /** One row of the pins or the Sections panel: 48 high, its divider at 52. */
 export const PIN_ROW =
-  "flex min-h-12 items-center gap-4 pr-3 pl-4 outline-none transition-colors duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised md:gap-3 md:pr-4 md:pl-3 [@media(hover:hover)]:hover:bg-raised";
+  "flex min-h-12 items-center gap-4 pr-3 pl-4 outline-none transition-colors duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised md:gap-3 md:pr-4 md:pl-3 [@media(hover:hover)]:hover:bg-raised";
 
 /** The pins' and Sections' panel. */
 export const PIN_PANEL = "m-0 list-none overflow-hidden rounded-lg bg-card p-0";

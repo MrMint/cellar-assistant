@@ -169,7 +169,7 @@ function PageButton({
         feedback("press");
         onClick();
       }}
-      className="relative flex size-9 items-center justify-center rounded-md border border-edge-2 text-ink outline-none after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel disabled:border-transparent disabled:bg-raised disabled:text-ink-3 [@media(hover:hover)]:enabled:hover:bg-raised [&_svg]:size-5"
+      className="relative flex size-9 items-center justify-center rounded-md border border-edge-2 text-ink outline-none after:absolute after:top-1/2 after:left-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-sel disabled:border-transparent disabled:bg-raised disabled:text-ink-3 [@media(hover:hover)]:enabled:hover:bg-raised [&_svg]:size-5"
     >
       {children}
     </button>

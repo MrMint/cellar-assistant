@@ -12,7 +12,7 @@ const MODES: readonly { value: CaptureMode; label: string }[] = [
 ];
 
 const TAB =
-  "inline-flex h-11 min-w-16 items-center justify-center gap-1 rounded-lg px-3 outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100";
+  "inline-flex h-11 min-w-16 items-center justify-center gap-1 rounded-lg px-3 outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100";
 
 /**
  * Capture-Camera 01: Label · Menu · Recipe under the picture, as words

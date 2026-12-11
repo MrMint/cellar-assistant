@@ -330,7 +330,7 @@ function RankRow({
         feedback("tick");
         setMode(mode === "band" && desktop ? null : "band");
       }}
-      className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised"
+      className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised"
     >
       <span
         aria-hidden

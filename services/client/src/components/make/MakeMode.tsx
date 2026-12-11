@@ -180,7 +180,7 @@ export const MakeMode = ({ recipe, viewerId }: MakeModeProps) => {
           {...pressFeedback()}
           onClick={leave}
           aria-label="Leave Make mode"
-          className="grid size-11 shrink-0 place-items-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97"
+          className="grid size-11 shrink-0 place-items-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97"
         >
           <X aria-hidden className="size-6" />
         </button>

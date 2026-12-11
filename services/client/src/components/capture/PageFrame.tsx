@@ -181,7 +181,7 @@ export function PageFrame({
                 type="button"
                 aria-label={`${CORNER_NAMES[index]} corner of the page. Drag, or use the arrow keys.`}
                 disabled={flattening}
-                className="absolute flex size-11 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-act-on-glass"
+                className="absolute flex size-11 -translate-x-1/2 -translate-y-1/2 touch-none items-center justify-center rounded-full outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-on-glass"
                 // Runtime position: the corner, in the photo's box.
                 style={{
                   left: rect.x + corner.x * rect.width,
@@ -225,7 +225,7 @@ export function PageFrame({
               feedback("press");
               onRetake();
             }}
-            className="t-head pointer-events-auto inline-flex min-h-11 items-center rounded-lg bg-glass px-4 text-on-glass outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-on-glass active:scale-97 disabled:opacity-60 motion-reduce:active:scale-100"
+            className="t-head pointer-events-auto inline-flex min-h-11 items-center rounded-lg bg-glass px-4 text-on-glass outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-on-glass active:scale-97 disabled:opacity-60 motion-reduce:active:scale-100"
           >
             Retake
           </button>

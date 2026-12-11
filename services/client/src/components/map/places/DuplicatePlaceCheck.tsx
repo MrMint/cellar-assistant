@@ -63,7 +63,7 @@ export function DuplicatePlaceCheck({
                   feedback("press");
                   onSelectExisting(dup.id);
                 }}
-                className="flex min-h-14 w-full items-center gap-3 rounded-md text-left outline-none transition-transform active:scale-97 focus-visible:outline-2 focus-visible:outline-act-ink motion-reduce:active:scale-100"
+                className="flex min-h-14 w-full items-center gap-3 rounded-md text-left outline-none transition-transform active:scale-97 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink motion-reduce:active:scale-100"
               >
                 <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-raised">
                   <Glyph aria-hidden className="size-6 text-glyph" />

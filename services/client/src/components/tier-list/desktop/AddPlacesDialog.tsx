@@ -264,7 +264,7 @@ export function AddPlacesDialog({
                         onFocus={() => setActive(key)}
                         onClick={() => toggle(candidate)}
                         className={cn(
-                          "flex min-h-14 cursor-default items-center gap-3 rounded-md px-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink [@media(hover:hover)]:hover:bg-raised",
+                          "flex min-h-14 cursor-default items-center gap-3 rounded-md px-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink [@media(hover:hover)]:hover:bg-raised",
                           on && "bg-sel",
                         )}
                       >

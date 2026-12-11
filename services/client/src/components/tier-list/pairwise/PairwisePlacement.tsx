@@ -784,7 +784,7 @@ function ChoiceCard({
         onPick();
       }}
       className={cn(
-        "flex min-h-11 min-w-11 flex-col gap-3 rounded-lg border bg-card p-3.5 text-left text-ink outline-none transition-transform focus-visible:outline-2 focus-visible:outline-act-ink enabled:active:scale-[0.98] disabled:opacity-60",
+        "flex min-h-11 min-w-11 flex-col gap-3 rounded-lg border bg-card p-3.5 text-left text-ink outline-none transition-transform focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink enabled:active:scale-[0.98] disabled:opacity-60",
         fresh ? "border-2 border-act-ink" : "border-edge-2",
       )}
     >

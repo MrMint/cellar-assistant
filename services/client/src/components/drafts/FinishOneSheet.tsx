@@ -74,9 +74,9 @@ export const blockedWords = (needs: readonly Need[]): string =>
       : "Add the vintage, or No vintage, in Edit details.";
 
 const INTO =
-  "t-cap -mx-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-md px-1 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised";
+  "t-cap -mx-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-md px-1 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised";
 const PICK_ROW =
-  "flex min-h-14 w-full items-center gap-4 rounded-lg px-2 text-left outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100";
+  "flex min-h-14 w-full items-center gap-4 rounded-lg px-2 text-left outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100";
 
 /**
  * Capture-Place `resume` (F-177, RA-2): the draft sheet, reopened from To

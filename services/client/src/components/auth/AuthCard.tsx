@@ -97,7 +97,7 @@ export function AuthBack({ href, title }: { href: string; title: string }) {
         aria-label="Back"
         underline="none"
         kind="back"
-        className="-ml-2.5 flex size-11 items-center justify-center rounded-full text-glyph outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised"
+        className="-ml-2.5 flex size-11 items-center justify-center rounded-full text-glyph outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
       >
         <Back aria-hidden className="size-6" strokeWidth={ICON_STROKE} />
       </PressLink>
@@ -174,7 +174,7 @@ export function AuthField({
             disabled={input.disabled}
             onPointerDown={() => feedback("tick", { phase: "down" })}
             onClick={() => setShown((now) => !now)}
-            className="t-cap absolute inset-y-0 right-0 flex min-w-14 items-center justify-center px-3 font-semibold text-act-ink outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink disabled:opacity-50"
+            className="t-cap absolute inset-y-0 right-0 flex min-w-14 items-center justify-center px-3 font-semibold text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-act-ink disabled:opacity-50"
           >
             {shown ? "Hide" : "Show"}
           </button>
