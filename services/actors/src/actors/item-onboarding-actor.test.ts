@@ -2420,13 +2420,40 @@ describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
     });
   });
 
-  it("refuses a stranger as absent, and a session that was never finished", async () => {
+  it("F-7: Undo on a deleted draft puts it back on To finish with its fields as they were", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, onboardingId, actor, ctx } = await savedDraft(db);
+      const before = await rowOf(db, onboardingId);
+      await actor.discardDraft(ctx);
+      expect((await rowOf(db, onboardingId))?.status).toBe("DISCARDED");
+      expect(await listed(db, owner, ctx)).toEqual([]);
+
+      const reopened = await actor.reopenDraft(ctx);
+      expect(reopened.status).toBe("NEEDS_DETAILS");
+      expect(await rowOf(db, onboardingId)).toEqual({
+        status: "NEEDS_DETAILS",
+        draft_fields: before?.draft_fields,
+      });
+      expect((await listed(db, owner, ctx)).map((row) => row.id)).toEqual([
+        onboardingId,
+      ]);
+      // Idempotent on NEEDS_DETAILS: a second Undo changes nothing.
+      const again = await actor.reopenDraft(ctx);
+      expect(again.status).toBe("NEEDS_DETAILS");
+      expect(again.reopenCount).toBe(reopened.reopenCount);
+      // The draft still saves (a discarded one refuses saveDraft).
+      await actor.saveDraft(ctx, {
+        fields: { name: "Demo Rioja Crianza", brandName: "Demo Maker" },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+      });
+    });
+  });
+
+  it("refuses a stranger as absent, even on a deleted draft", async () => {
     await withOnboardingDb(async (db) => {
       const { onboardingId, actor, ctx } = await savedDraft(db);
       await actor.discardDraft(ctx);
-      await expect(actor.reopenDraft(ctx)).rejects.toBeInstanceOf(
-        ConflictError,
-      );
       const stranger = await seedUser(db);
       await expect(
         actor.reopenDraft(userCtx(stranger, "r")),

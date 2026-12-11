@@ -1634,13 +1634,22 @@ export class ItemOnboardingActor
    * with its read, draft fields, kind and cellar untouched, so it lists on To
    * finish again as it was. A `CONFIRMED` session's item stays (nothing
    * deletes items), so the undone count moves `confirm`'s derived ids on.
+   *
+   * F-7: Undo on a deleted draft too. To finish sends `discardDraft` the
+   * moment the owner deletes, so nothing is left pending when the page goes;
+   * this takes a `DISCARDED` session back to `NEEDS_DETAILS` with its fields
+   * as they were (a discard wrote only the status).
    */
   async reopenDraft(ctx: Ctx): Promise<ItemOnboardingDto> {
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
     const { row } = aggregate;
     if (row.status === "NEEDS_DETAILS") return onboardingRowToDto(row);
-    if (row.status !== "CONFIRMED" && row.status !== "MATCHED") {
+    if (
+      row.status !== "CONFIRMED" &&
+      row.status !== "MATCHED" &&
+      row.status !== "DISCARDED"
+    ) {
       throw new ConflictError(
         `onboarding ${this.key} is not finished (${row.status}): there is nothing to undo`,
       );

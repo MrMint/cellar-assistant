@@ -1,10 +1,9 @@
 /**
  * F-7 (WALK-B-1): two drafts deleted back to back on /to-finish are both
- * discarded. The second delete files the first at once (one toast at a time),
- * and the second is discarded when its Undo runs out, or when the page is
- * left: a reload while its toast is still up must not lose it, so a write
- * pending as the page goes is sent at once, as a beacon (through urql it
- * never left the page, which is how the walk saw one of two come back).
+ * discarded. Each delete sends its own `discardDraft` the moment it is made,
+ * so a reload with the second toast still up has nothing left to send (a
+ * discard held for the toast, then sent as the page went, was lost in the
+ * browser). Undo is `reopenDraft`, and the row comes back.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -95,13 +94,23 @@ globalThis.fetch = (async (
             status: "DISCARDED",
           },
         }
-      : {};
+      : operationName === "ReopenDraft"
+        ? {
+            reopenDraft: {
+              __typename: "ItemOnboarding",
+              id: variables.onboardingId,
+              status: "NEEDS_DETAILS",
+              reopenCount: 1,
+            },
+          }
+        : {};
   return new Response(JSON.stringify({ data }), {
     headers: { "content-type": "application/json" },
   });
 }) as typeof fetch;
 
-// The page-leave path: a beacon, recorded like a request the page outlives.
+// A beacon, recorded like a request the page outlives: nothing a delete
+// sends should go this way any more.
 Object.defineProperty(navigator, "sendBeacon", {
   configurable: true,
   value: (_url: string, data: Blob) => {
@@ -208,28 +217,64 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+const sentOf = (operationName: string) =>
+  sent
+    .filter((s) => s.operationName === operationName)
+    .map((s) => s.variables.onboardingId);
+const rowTitles = () =>
+  [...document.querySelectorAll('[data-slot="draft-row"]')].map(
+    (row) => row.textContent ?? "",
+  );
+
 describe("F-7: two drafts deleted back to back", () => {
-  test("both are discarded once the last Undo runs out", async () => {
+  test("each delete sends its own discard at once, before any toast closes", async () => {
     await deleteDraft("First Red");
+    assert.deepEqual(discarded(), [FIRST]);
     await deleteDraft("Second Red");
-    await act(async () => toasts.at(-1)?.onAutoClose?.());
-    await flush(20);
     assert.deepEqual(discarded(), [FIRST, SECOND]);
+    // Through urql, not a beacon or a keepalive left for the page to finish.
+    assert.ok(sent.every((s) => !s.keepalive));
+    assert.deepEqual(
+      toasts.map((t) => t.message),
+      ["Draft deleted", "Draft deleted"],
+    );
+    assert.ok(toasts.every((t) => typeof t.undo === "function"));
   });
 
-  test("a reload with the second toast still up discards it, keepalive", async () => {
+  test("a reload with the second toast still up sends nothing more", async () => {
     await deleteDraft("First Red");
     await deleteDraft("Second Red");
+    const before = sent.length;
     await act(async () => {
       window.dispatchEvent(new Event("pagehide"));
     });
+    await act(async () => toasts.at(-1)?.onAutoClose?.());
+    await flush(20);
+    assert.equal(sent.length, before);
+    assert.deepEqual(discarded(), [FIRST, SECOND]);
+  });
+});
+
+describe("F-7: Undo on a deleted draft", () => {
+  test("calls reopenDraft for that draft, and its row comes back", async () => {
+    await deleteDraft("Second Red");
+    assert.ok(!rowTitles().some((t) => t.includes("Second Red")));
+    await act(async () => toasts.at(-1)?.undo?.());
+    await flush(20);
+    assert.deepEqual(discarded(), [SECOND]);
+    assert.deepEqual(sentOf("ReopenDraft"), [SECOND]);
+    assert.ok(rowTitles().some((t) => t.includes("Second Red")));
+  });
+
+  test("Undo on the second of two deletes reopens only the second", async () => {
+    await deleteDraft("First Red");
+    await deleteDraft("Second Red");
+    await act(async () => toasts.at(-1)?.undo?.());
     await flush(20);
     assert.deepEqual(discarded(), [FIRST, SECOND]);
-    const discards = sent.filter(
-      (s) => s.operationName === "DiscardNeedsDetailsDraft",
-    );
-    // The first was filed by the second delete; the second goes with the
-    // page, so it is sent as a beacon, which outlives the page.
-    assert.equal(discards.at(-1)?.keepalive, true);
+    assert.deepEqual(sentOf("ReopenDraft"), [SECOND]);
+    const titles = rowTitles();
+    assert.ok(titles.some((t) => t.includes("Second Red")));
+    assert.ok(!titles.some((t) => t.includes("First Red")));
   });
 });

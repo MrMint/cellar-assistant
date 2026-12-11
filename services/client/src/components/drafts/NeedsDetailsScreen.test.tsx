@@ -155,60 +155,74 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
               status: "DISCARDED",
             },
           }
-        : operationName === "ConfirmNeedsDetailsDraft"
+        : operationName === "ReopenDraft"
           ? {
-              confirmItemOnboarding: {
-                __typename: "ConfirmedItemOnboarding",
-                onboardingId: variables.onboardingId,
-                itemId: "i-1",
-                itemType: "COFFEE",
-                cellarItemId: "ci-1",
+              // F-7: Undo on a delete.
+              reopenDraft: {
+                __typename: "ItemOnboarding",
+                id: variables.onboardingId,
+                status: "NEEDS_DETAILS",
+                reopenCount: 1,
               },
             }
-          : operationName === "WhichOne"
-            ? { itemOnboarding: whichOneAnswer(String(variables.onboardingId)) }
-            : operationName === "AddItemToCellarFromItem"
+          : operationName === "ConfirmNeedsDetailsDraft"
+            ? {
+                confirmItemOnboarding: {
+                  __typename: "ConfirmedItemOnboarding",
+                  onboardingId: variables.onboardingId,
+                  itemId: "i-1",
+                  itemType: "COFFEE",
+                  cellarItemId: "ci-1",
+                },
+              }
+            : operationName === "WhichOne"
               ? {
-                  addItemToCellar: {
-                    __typename: "CellarItem",
-                    id: (variables.input as { cellarItemId: string })
-                      .cellarItemId,
-                  },
+                  itemOnboarding: whichOneAnswer(
+                    String(variables.onboardingId),
+                  ),
                 }
-              : operationName === "ResolveOnboardingCandidate"
+              : operationName === "AddItemToCellarFromItem"
                 ? {
-                    resolveItemOnboardingCandidate: {
-                      __typename: "ItemOnboardingCandidateResolution",
-                      item:
-                        variables.itemId === null
-                          ? null
-                          : {
-                              __typename: "Wine",
-                              id: variables.itemId,
-                              type: "WINE",
-                              name: "Candidate",
-                            },
-                      onboarding: {
-                        __typename: "ItemOnboarding",
-                        id: variables.onboardingId,
-                        status: "CONFIRMED",
-                        toFinishReason: null,
-                      },
+                    addItemToCellar: {
+                      __typename: "CellarItem",
+                      id: (variables.input as { cellarItemId: string })
+                        .cellarItemId,
                     },
                   }
-                : operationName === "NeedsDetails"
+                : operationName === "ResolveOnboardingCandidate"
                   ? {
-                      toFinishCount: 4,
-                      toFinish: {
-                        __typename: "ToFinishConnection",
-                        // The first page's last draft again, then one new one.
-                        edges: [MORE_DUPLICATE, MORE_NEW].map((node) => ({
-                          node: { __typename: "ItemOnboarding", ...node },
-                        })),
-                        pageInfo: { hasNextPage: false, endCursor: null },
+                      resolveItemOnboardingCandidate: {
+                        __typename: "ItemOnboardingCandidateResolution",
+                        item:
+                          variables.itemId === null
+                            ? null
+                            : {
+                                __typename: "Wine",
+                                id: variables.itemId,
+                                type: "WINE",
+                                name: "Candidate",
+                              },
+                        onboarding: {
+                          __typename: "ItemOnboarding",
+                          id: variables.onboardingId,
+                          status: "CONFIRMED",
+                          toFinishReason: null,
+                        },
                       },
                     }
-                  : {};
+                  : operationName === "NeedsDetails"
+                    ? {
+                        toFinishCount: 4,
+                        toFinish: {
+                          __typename: "ToFinishConnection",
+                          // The first page's last draft again, then one new one.
+                          edges: [MORE_DUPLICATE, MORE_NEW].map((node) => ({
+                            node: { __typename: "ItemOnboarding", ...node },
+                          })),
+                          pageInfo: { hasNextPage: false, endCursor: null },
+                        },
+                      }
+                    : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -1069,7 +1083,7 @@ describe("NeedsDetailsScreen", () => {
     );
   });
 
-  test("F-65: Delete draft takes the row away, offers Undo, and discards it when Undo runs out", async () => {
+  test("F-65, F-7: Delete draft takes the row away, discards it at once, and offers Undo", async () => {
     await render(screen());
     await openDraft("Dockside Rosé");
     await click(button("Delete draft"));
@@ -1077,15 +1091,17 @@ describe("NeedsDetailsScreen", () => {
     assert.deepEqual(rowTitles(), ["Hillside Garnacha", "Morning Field"]);
     assert.match(document.body.textContent ?? "", /2 to finish/);
     assert.equal(toasts.at(-1)?.message, "Draft deleted");
-    assert.equal(ops("DiscardNeedsDetailsDraft").length, 0);
-    await act(async () => toasts.at(-1)?.onAutoClose?.());
-    await flush(20);
+    assert.equal(typeof toasts.at(-1)?.undo, "function");
+    // F-7: sent the moment the person deletes, not when the toast closes.
     const discards = ops("DiscardNeedsDetailsDraft");
     assert.equal(discards.length, 1);
     assert.equal(discards[0]?.variables.onboardingId, ROSE_ID);
+    await act(async () => toasts.at(-1)?.onAutoClose?.());
+    await flush(20);
+    assert.equal(ops("DiscardNeedsDetailsDraft").length, 1);
   });
 
-  test("F-65: Undo of a delete puts the draft back and writes nothing", async () => {
+  test("F-65, F-7: Undo of a delete reopens the draft and puts its row back", async () => {
     await render(screen());
     await openDraft("Dockside Rosé");
     await click(button("Delete draft"));
@@ -1093,10 +1109,9 @@ describe("NeedsDetailsScreen", () => {
     await act(async () => toasts.at(-1)?.undo?.());
     await flush(20);
     assert.equal(rowTitles().length, 3);
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await flush(20);
-    assert.equal(ops("DiscardNeedsDetailsDraft").length, 0);
+    const reopens = ops("ReopenDraft");
+    assert.equal(reopens.length, 1);
+    assert.equal(reopens[0]?.variables.onboardingId, ROSE_ID);
   });
 });
 

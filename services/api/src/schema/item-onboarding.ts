@@ -836,7 +836,7 @@ builder.mutationField("discardDraft", (t) =>
       "and every other draft count. Yours alone: someone else's is a " +
       "`NotFoundError`. A filed session (`CONFIRMED`, `MATCHED`) is a " +
       "`ConflictError`. Idempotent; `saveDraft` and `confirmItemOnboarding` " +
-      "refuse a discarded draft.",
+      "refuse a discarded draft, and `reopenDraft` (Undo) puts it back.",
     errors: {},
     args: { onboardingId: t.arg.id({ required: true }) },
     resolve: (_root, args, context) =>
@@ -855,8 +855,9 @@ builder.mutationField("reopenDraft", (t) =>
       "back to `NEEDS_DETAILS` with its read and draft fields as they were, " +
       "so it lists on `toFinish` again. Finishing it again creates a new item " +
       "from the fields as they then stand. Yours alone: someone else's is a " +
-      "`NotFoundError`. Idempotent on `NEEDS_DETAILS`; any other status is a " +
-      "`ConflictError`.",
+      "`NotFoundError`. F-7: Undo on a deleted draft too: a `DISCARDED` " +
+      "session goes back to `NEEDS_DETAILS` with its fields as they were. " +
+      "Idempotent on `NEEDS_DETAILS`; any other status is a `ConflictError`.",
     errors: {},
     args: { onboardingId: t.arg.id({ required: true }) },
     resolve: (_root, args, context) =>

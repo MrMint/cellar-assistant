@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { GRAPHQL_PROXY_PATH } from "@/lib/api/endpoints";
+import { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
@@ -83,12 +84,12 @@ import { ToFinishPane } from "./ToFinishPane";
 type Row = DraftRow & { imageUrl?: string | null };
 
 /**
- * A draft waiting out its Undo: an added one before it is filed as a bottle
- * (`plan`), or a deleted one before its session is closed (`plan` null).
+ * An added draft waiting out its Undo before it is filed as a bottle. A
+ * deleted one is not held: it is discarded at once (F-7).
  */
 type Pending = {
   readonly row: Row;
-  readonly plan: FinishPlan | null;
+  readonly plan: FinishPlan;
   readonly index: number;
 };
 
@@ -98,27 +99,16 @@ type Reading = { readonly id: string; readonly photo: string | null };
 const SAVE_TOAST = "to-finish-save";
 
 /**
- * F-7: a pending write sent as the page goes, outside urql (its exchanges
- * start the request too late for an unloading page): a same-origin,
- * cookie-authed POST, as a beacon so the browser finishes it.
+ * A pending add sent as the page goes, outside urql (its exchanges start the
+ * request too late for an unloading page): a same-origin, cookie-authed POST,
+ * as a beacon so the browser finishes it. Deletes never get here: F-7 sends
+ * each one the moment it is made.
  */
-const sendOnLeave = (id: string, plan: FinishPlan | null): void => {
-  const [document, operationName, variables] =
-    plan === null
-      ? ([
-          DiscardNeedsDetailsDraftMutation,
-          "DiscardNeedsDetailsDraft",
-          { onboardingId: id },
-        ] as const)
-      : ([
-          ConfirmNeedsDetailsDraftMutation,
-          "ConfirmNeedsDetailsDraft",
-          { onboardingId: id, input: confirmInput(plan) },
-        ] as const);
+const sendOnLeave = (id: string, plan: FinishPlan): void => {
   const body = JSON.stringify({
-    query: stringifyDocument(document),
-    operationName,
-    variables,
+    query: stringifyDocument(ConfirmNeedsDetailsDraftMutation),
+    operationName: "ConfirmNeedsDetailsDraft",
+    variables: { onboardingId: id, input: confirmInput(plan) },
   });
   // A beacon is the browser's own way to send as the page goes; where it
   // is missing or refused, a `keepalive` fetch.
@@ -240,6 +230,7 @@ export function NeedsDetailsScreen({
   const [, runSave] = useMutation(SaveNeedsDetailsDraftMutation);
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
+  const [, runReopen] = useMutation(ReopenDraftMutation);
   const router = useRouter();
   const navigate = useNavigate();
   // A ref: a new router object must not re-run the leave-the-page effect.
@@ -364,7 +355,7 @@ export function NeedsDetailsScreen({
     };
   }, []);
 
-  const putBack = useCallback((entry: Pending) => {
+  const putBack = useCallback((entry: Omit<Pending, "plan">) => {
     setRows((current) => {
       if (current.some((row) => row.draft.id === entry.row.draft.id)) {
         return current;
@@ -377,8 +368,7 @@ export function NeedsDetailsScreen({
   }, []);
 
   /**
-   * Act on one draft whose Undo ran out: file it, or discard a deleted one. A
-   * refusal puts its row back.
+   * File one added draft whose Undo ran out. A refusal puts its row back.
    */
   const confirm = useCallback(
     (id: string) => {
@@ -386,22 +376,6 @@ export function NeedsDetailsScreen({
       if (entry === undefined) return;
       pending.current.delete(id);
       const { plan } = entry;
-      if (plan === null) {
-        void runDiscard({ onboardingId: id }).then((result) => {
-          const discarded = unwrapResult(
-            result.data?.discardDraft,
-            "ItemOnboarding",
-          );
-          if (!discarded.ok) {
-            putBack(entry);
-            notify(`Couldn't delete ${entry.row.title}`, { tone: "error" });
-            return;
-          }
-          // The list and the count come from the server, so read them again.
-          routerRef.current.refresh();
-        });
-        return;
-      }
       void runConfirm({
         onboardingId: id,
         input: confirmInput(plan),
@@ -416,7 +390,7 @@ export function NeedsDetailsScreen({
         }
       });
     },
-    [runConfirm, runDiscard, putBack],
+    [runConfirm, putBack],
   );
 
   const confirmAll = useCallback(() => {
@@ -424,11 +398,10 @@ export function NeedsDetailsScreen({
   }, [confirm]);
 
   /**
-   * F-7 (WALK-B-1): the page is going (a reload, a link away, the tab shut)
-   * with an Undo still running. A write through the urql client never left
-   * the page (measured: two quick deletes, a reload, one draft back and no
-   * second request sent), so each pending write is sent here, at once, as a
-   * `keepalive` request, which the browser lets outlive the page.
+   * The page is going (a reload, a link away, the tab shut) with an add's
+   * Undo still running. A write through the urql client never left the page,
+   * so each pending add is sent here, at once, as a beacon, which the browser
+   * lets outlive the page. Deletes are not pending: see `discard`.
    */
   const flushOnLeave = useCallback(() => {
     for (const [id, entry] of Array.from(pending.current)) {
@@ -437,7 +410,7 @@ export function NeedsDetailsScreen({
     }
   }, []);
 
-  // Leaving the page (or the tab) never loses an added or deleted draft.
+  // Leaving the page (or the tab) never loses an added draft.
   useEffect(() => {
     window.addEventListener("pagehide", flushOnLeave);
     return () => {
@@ -447,10 +420,10 @@ export function NeedsDetailsScreen({
   }, [confirmAll, flushOnLeave]);
 
   /**
-   * Take a row off the list until its Undo runs out: added (`plan`) or
-   * deleted (null). One toast at a time, so the last one's Undo ends here.
+   * Take an added row off the list until its Undo runs out. One toast at a
+   * time, so the last one's Undo ends here.
    */
-  const setAside = (row: Row, plan: FinishPlan | null, message: string) => {
+  const setAside = (row: Row, plan: FinishPlan, message: string) => {
     confirmAll();
     followFrom(row.draft.id);
     const index = rows.findIndex((r) => r.draft.id === row.draft.id);
@@ -501,14 +474,70 @@ export function NeedsDetailsScreen({
   };
 
   /**
-   * F-65: delete a draft. The row goes now with "Draft deleted · Undo"; the
-   * draft is discarded only when Undo runs out (or the page is left), since a
-   * discarded one cannot be put back.
+   * F-65, F-7 (WALK-B-1): delete a draft. `discardDraft` is sent the moment
+   * the person deletes, so nothing is pending when the page goes (two quick
+   * deletes and a reload used to lose the second, whose discard waited on its
+   * toast). Undo is `reopenDraft`, which takes a discarded draft back to To
+   * finish as it was; it waits for the discard to land, so it cannot be
+   * overtaken by it.
    */
   const discard = (row: Row) => {
     // The sheet's Button gives the press cue.
     setError(null);
-    setAside(row, null, "Draft deleted");
+    // One toast at a time: an add whose Undo was running files now.
+    confirmAll();
+    followFrom(row.draft.id);
+    const entry = {
+      row,
+      index: rows.findIndex((r) => r.draft.id === row.draft.id),
+    };
+    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
+    setCount((n) => Math.max(0, n - 1));
+    setOpenId(null);
+    const id = row.draft.id;
+    // Whether the row is back on the list (Undo, or a refused delete).
+    let back = false;
+    const restore = () => {
+      if (back) return;
+      back = true;
+      putBack(entry);
+    };
+    const sent = runDiscard({ onboardingId: id }).then((result) => {
+      const discarded = unwrapResult(
+        result.data?.discardDraft,
+        "ItemOnboarding",
+      );
+      if (!discarded.ok) {
+        restore();
+        notify(`Couldn't delete ${row.title}`, { tone: "error" });
+        return false;
+      }
+      // The list and the count come from the server, so read them again.
+      routerRef.current.refresh();
+      return true;
+    });
+    notify("Draft deleted", {
+      id: SAVE_TOAST,
+      undo: () => {
+        if (back) return;
+        restore();
+        void sent.then(async (deleted) => {
+          if (!deleted) return;
+          const result = await runReopen({ onboardingId: id });
+          const reopened = unwrapResult(
+            result.data?.reopenDraft,
+            "ItemOnboarding",
+          );
+          if (!reopened.ok) {
+            setRows((current) => current.filter((r) => r.draft.id !== id));
+            setCount((n) => Math.max(0, n - 1));
+            notify(`Couldn't bring back ${row.title}`, { tone: "error" });
+            return;
+          }
+          routerRef.current.refresh();
+        });
+      },
+    });
   };
 
   /**
