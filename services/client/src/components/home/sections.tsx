@@ -1,6 +1,9 @@
 import { cookies } from "next/headers";
 import { cache, type ReactNode } from "react";
-import { HomeTopQuery } from "@/app/(authenticated)/(home)/queries";
+import {
+  HomeTopQuery,
+  menuMatchCount,
+} from "@/app/(authenticated)/(home)/queries";
 import { WhereBlock } from "@/app/(authenticated)/(home)/WhereBlock";
 import { SearchCollectionStatsQuery } from "@/components/search/queries";
 import { readFragment } from "@/lib/api/graphql";
@@ -166,16 +169,11 @@ export async function ToFinishSection() {
     data.me?.aiJobs.edges.map((edge) =>
       readFragment(AiJobFieldsFragment, edge.node),
     ) ?? [];
-  const matches = data.toFinishMenuMatches;
   return (
     <HomeInbox
       initialJobs={jobs}
       toFinish={data.toFinishCount}
-      menuMatches={
-        matches.__typename === "ToFinishMenuMatchConnection"
-          ? matches.edges.length
-          : 0
-      }
+      menuMatches={menuMatchCount(data.toFinishMenuMatches)}
     />
   );
 }
