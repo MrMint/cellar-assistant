@@ -125,35 +125,29 @@ test("the API: set is idempotent, the list follows, kinds filter", async ({
   expect(off.setWantToTry).toMatchObject({ wantToTry: false, changed: true });
 });
 
-test("a saved drink: the item page toggles it; Lists › Want to try removes it, with Undo", async ({
+test("a saved drink is on Lists › Want to try; the item page has no toggle, the row removes it with Undo", async ({
   primary,
   api,
 }) => {
   const noise = watch(primary);
-  // F-8 (FR-1, WALK-B-4): the item page's bookmark toggles Want to try, and
-  // each /want-to-try row offers Remove with an Undo toast.
+  // F-106 (fix-fu-item #910, FR-8): no item board draws Want to try, so the
+  // item page has no button for it. F-8 (FR-1): each /want-to-try row offers
+  // Remove with an Undo toast.
   const tea = { itemType: "TEA", itemId: teaId };
   const listed = async () => keys((await api.query(LIST, {})) as ListAnswer);
-  const off = await api.query(SET, { target: tea, on: false });
-  expect(off.setWantToTry).toMatchObject({ wantToTry: false });
+  const on = await api.query(SET, { target: tea, on: true });
+  expect(on.setWantToTry).toMatchObject({ wantToTry: true });
   await primary.goto(`/teas/${teaId}`);
   // The 5C desktop header titles the page too (an h1 in the banner), so the
   // item's own heading is the one in main.
   await expect(
     primary.getByRole("main").getByRole("heading", { name: teaName }),
   ).toBeVisible();
-  const bookmark = primary
-    .getByRole("main")
-    .getByRole("button", { name: `Want to try ${teaName}`, exact: true });
-  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
-  await bookmark.click();
-  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(listed).toContain(`tea:${teaId}`);
-  await bookmark.click();
-  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
-  await expect.poll(listed).not.toContain(`tea:${teaId}`);
-  await bookmark.click();
-  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    primary
+      .getByRole("main")
+      .getByRole("button", { name: "Want to try", exact: true }),
+  ).toHaveCount(0);
   await expect.poll(listed).toContain(`tea:${teaId}`);
 
   // Lists › Want to try: pinned on the Lists index (lists #870).

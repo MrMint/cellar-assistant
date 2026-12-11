@@ -379,7 +379,6 @@ export function ItemPageView({
             type={item.type}
             name={item.name}
             isFavorite={item.isFavorite}
-            wantToTry={item.isWantToTry}
           />
         </div>
       </div>
