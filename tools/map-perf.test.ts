@@ -14,6 +14,7 @@ import {
   gestureViews,
   HELP,
   jwtExpiry,
+  kindChipFilters,
   parseArgs,
   percentile,
   pool,
@@ -253,7 +254,7 @@ describe("stats, classes and verdicts", () => {
     assert.ok(!failed.some((b) => b.startsWith("tile") && b.includes("z9")));
   });
 
-  it("FR-4: a filtered tile is held to 800 ms to z12 and 300 ms from z13, and never a 503", () => {
+  it("FR-4: a kind chip's tile is held to 800 ms to z12 and 300 ms from z13, and never a 503", () => {
     const v = verdicts(
       [
         rec({ filter: "coffee chip", tile: "9/1/1", ms: 700 }),
@@ -261,14 +262,14 @@ describe("stats, classes and verdicts", () => {
         rec({ filter: "coffee chip", tile: "13/1/1", ms: 290 }),
         rec({ filter: "coffee chip", tile: "14/1/1", ms: 310 }),
         rec({
-          filter: "drinks",
+          filter: "coffee chip",
           tile: "6/1/1",
-          ms: 10,
           cls: "timeout503",
           status: 503,
         }),
       ],
       [],
+      new Set(["coffee chip"]),
     );
     const fr4 = (k: string) =>
       v.find((x) => x.budget.startsWith("FR-4") && x.budget.endsWith(k));
@@ -276,8 +277,46 @@ describe("stats, classes and verdicts", () => {
     assert.equal(fr4("coffee chip · Tokyo z12")?.ok, false);
     assert.equal(fr4("coffee chip · Tokyo z13")?.ok, true);
     assert.equal(fr4("coffee chip · Tokyo z14")?.ok, false);
+    assert.equal(fr4("coffee chip · Tokyo z6")?.ok, false);
+    assert.match(fr4("coffee chip · Tokyo z6")?.detail ?? "", /503 1/);
+    assert.ok(v.every((x) => x.info !== true));
+  });
+
+  it("F-37: a category list's tiles are info, not FAIL, however slow; a 503 still fails", () => {
+    const v = verdicts(
+      [
+        rec({ filter: "drinks", tile: "9/1/1", ms: 9000 }),
+        rec({ filter: "drinks", tile: "14/1/1", ms: 4000 }),
+        rec({
+          filter: "drinks",
+          tile: "6/1/1",
+          cls: "timeout503",
+          status: 503,
+        }),
+      ],
+      [],
+      kindChipFilters([
+        { name: "coffee chip", kinds: ["coffee"] },
+        { name: "drinks", categories: ["bar", "pub"] },
+        { name: "coffee, rated", kinds: ["coffee"], minRating: 4 },
+      ]),
+    );
+    const fr4 = (k: string) =>
+      v.find((x) => x.budget.startsWith("FR-4") && x.budget.endsWith(k));
+    assert.equal(fr4("drinks · Tokyo z9")?.ok, true);
+    assert.equal(fr4("drinks · Tokyo z9")?.info, true);
+    assert.equal(fr4("drinks · Tokyo z14")?.ok, true);
     assert.equal(fr4("drinks · Tokyo z6")?.ok, false);
-    assert.match(fr4("drinks · Tokyo z6")?.detail ?? "", /503 1/);
+    assert.deepEqual(
+      [
+        ...kindChipFilters([
+          { name: "coffee chip", kinds: ["coffee"] },
+          { name: "drinks", categories: ["bar"] },
+          { name: "coffee, rated", kinds: ["coffee"], minRating: 4 },
+        ]),
+      ],
+      ["coffee chip"],
+    );
   });
 
   it("FR-6: sums a cold open's tiles from z13 per screen, gzipped, and budgets the phone's", () => {
