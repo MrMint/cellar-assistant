@@ -10,6 +10,7 @@
 #             --port <p>   must be this worktree's Postgres port (the default, from
 #                          `scripts/stack/stack.sh env`); the shared lane's 5433 is refused
 #             --no-index   skip the map index rebuild after the load
+#             --index-only load nothing, only rebuild the map index and wait for it
 #             --dry-run    check the target and print what would run, load nothing
 #
 # It never connects to anything but this worktree's own Postgres container, through `docker exec`,
@@ -19,7 +20,9 @@
 # The load: stage the dump in an unlogged table, drop the places indexes that back no constraint,
 # disable the user triggers (the dump already carries search_text and updated_at), insert with an
 # explicit column list (places has a generated column, primary_category), re-enable the triggers,
-# rebuild the indexes, VACUUM ANALYZE, then rebuild the map's cluster index.
+# rebuild the indexes, VACUUM ANALYZE, then rebuild the map's cluster index (MapIndexActor.rebuild)
+# and wait until it is ready. Before the load it checks the Docker VM disk has room for the load
+# and for the rebuild's shadow copy (6 GB at production scale; LOAD_PLACES_REBUILD_FREE_GB).
 #
 # Environment, for tests: LOAD_PLACES_STACK_ENV names a file to read the stack's `export X=Y`
 # lines from instead of running `scripts/stack/stack.sh env`; DOCKER names the docker binary.
@@ -32,7 +35,7 @@ SHARED_LANE_PG_PORT=5433
 die() { printf 'load-places: %s\n' "$*" >&2; exit 2; }
 say() { printf 'load-places: %s\n' "$*" >&2; }
 
-usage() { sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 host=127.0.0.1
 port=""
@@ -40,6 +43,7 @@ dump=""
 synthetic=""
 seed=1
 index=1
+index_only=0
 dry=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -49,6 +53,7 @@ while [ $# -gt 0 ]; do
     --synthetic) synthetic="${2:-}"; shift 2 ;;
     --seed) seed="${2:-}"; shift 2 ;;
     --no-index) index=0; shift ;;
+    --index-only) index_only=1; shift ;;
     --dry-run) dry=1; shift ;;
     -*) die "unknown option $1 (--help)" ;;
     *) [ -z "$dump" ] || die "one dump at a time"; dump="$1"; shift ;;
@@ -56,7 +61,10 @@ while [ $# -gt 0 ]; do
 done
 
 # --- what to load -------------------------------------------------------------------------------
-if [ -n "$synthetic" ]; then
+if [ "$index_only" = 1 ]; then
+  [ -z "$dump$synthetic" ] || die "--index-only loads nothing: drop the dump or --synthetic"
+  [ "$index" = 1 ] || die "--index-only and --no-index together do nothing"
+elif [ -n "$synthetic" ]; then
   [ -z "$dump" ] || die "give a dump or --synthetic, not both"
   [[ "$synthetic" =~ ^[1-9][0-9]*$ ]] || die "--synthetic takes a positive count"
   [[ "$seed" =~ ^[0-9]+$ ]] || die "--seed takes a whole number"
@@ -90,13 +98,70 @@ printf '%s\n' "$published" | grep -qx "127.0.0.1:$port" ||
 
 say "target $container (127.0.0.1:$port)"
 if [ "$dry" = 1 ]; then
-  if [ -n "$synthetic" ]; then say "dry run: would load $synthetic synthetic places (seed $seed)"
+  if [ "$index_only" = 1 ]; then say "dry run: would rebuild the map index only"
+  elif [ -n "$synthetic" ]; then say "dry run: would load $synthetic synthetic places (seed $seed)"
   else say "dry run: would load $dump"; fi
   [ "$index" = 1 ] && say "dry run: would rebuild the map index" || say "dry run: --no-index"
   exit 0
 fi
 
 psql() { "$DOCKER" exec -i "$container" psql -U cellar -d cellar -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+# The map's cluster index (mapperf P1, L14): MapIndexActor.rebuild over the actor host's own
+# sidecar with a `system` ctx, as scripts/operator.ts invokes privileged methods. It answers at
+# once ("started", or "running" when a build is already going, such as the boot watchdog's);
+# `status` is polled until no build runs, and the index is ready when map_index_state says so and
+# map_clusters holds its z=0 row. 7.17M places built in 352-367 s on a quiet machine and took up
+# to 40 minutes under load, hence the long default timeout.
+rebuild_index() {
+  [ -n "$sidecar_port" ] || die "no ACTORS_DAPR_HTTP_PORT in the stack env; rerun with --no-index"
+  need_free "$REBUILD_FREE_BYTES" "the index rebuild's shadow copy"
+  local token actor ctx started status deadline ready
+  token="${DAPR_API_TOKEN:-cellar-dev-dapr-api-token}"
+  actor="http://127.0.0.1:$sidecar_port/v1.0/actors/MapIndexActor/singleton/method"
+  ctx='{"viewerId":null,"kind":"system","requestId":"load-places"}'
+  say "rebuilding the map index (MapIndexActor.rebuild)"
+  started="$(curl -sS --fail-with-body -X POST -H "dapr-api-token: $token" \
+    -H 'content-type: application/json' -d "[$ctx,{}]" "$actor/rebuild")" ||
+    die "MapIndexActor.rebuild failed: $started (is the actor host up? bun run dev:status)"
+  say "rebuild: $started"
+  deadline=$((SECONDS + ${LOAD_PLACES_INDEX_TIMEOUT_S:-5400}))
+  while :; do
+    status="$(curl -sS --fail-with-body -X POST -H "dapr-api-token: $token" \
+      -H 'content-type: application/json' -d "[$ctx]" "$actor/status")" ||
+      die "MapIndexActor.status failed: $status"
+    case "$status" in *'"building":false'*) break ;; esac
+    [ "$SECONDS" -lt "$deadline" ] || die "map index still building after the timeout: $status"
+    sleep 15
+  done
+  ready="$(psql -Atc "select (select status from public.map_index_state where id = 1) = 'ready'
+                       and exists (select 1 from public.map_clusters where z = 0)")"
+  [ "$ready" = "t" ] || die "the build ended but the index is not ready (no z=0 row): $status"
+  say "map index ready: $status"
+}
+
+# Free bytes on the Docker VM's disk, where Postgres keeps its data.
+free_bytes() {
+  "$DOCKER" exec "$container" df -P -B1 /var/lib/postgresql/data | awk 'NR == 2 { print $4 }'
+}
+need_free() {
+  local have
+  have="$(free_bytes)"
+  [[ "$have" =~ ^[0-9]+$ ]] || die "could not read free disk in $container"
+  [ "$have" -ge "$1" ] ||
+    die "$2 needs $(($1 / 1073741824)) GB free on the Docker VM disk; it has $((have / 1073741824)) GB (docker system df; prune, or grow the VM disk)"
+}
+REBUILD_FREE_BYTES=$(( ${LOAD_PLACES_REBUILD_FREE_GB:-6} * 1073741824 ))
+
+if [ "$index_only" = 1 ]; then rebuild_index; exit 0; fi
+
+# The load's own room: a dump grows about 5x its gzip size once indexed, and the staging table
+# holds another copy until the insert ends, so 9x at the peak; a synthetic row about 1 kB. Plus
+# the rebuild's shadow copy after it, unless --no-index.
+if [ -n "$synthetic" ]; then load_bytes=$((synthetic * 1024))
+else load_bytes=$(( $(wc -c < "$dump") * 9 )); fi
+[ "$index" = 1 ] && load_bytes=$((load_bytes + REBUILD_FREE_BYTES))
+need_free "$load_bytes" "this load"
 
 before="$(psql -Atc 'select count(*) from public.places')"
 say "places before: $before"
@@ -200,26 +265,4 @@ if [ "$index" = 0 ]; then
   exit 0
 fi
 
-# TODO(mapperf-index): this is the entry point from the index stream's hand-off note
-# (MapIndexActor.rebuild over the actor host's sidecar, `system` ctx, then poll `status`). Confirm
-# it against the index stream's PR once that merges into claude/mapperf; until then a stack
-# without MapIndexActor fails here, and --no-index skips it.
-[ -n "$sidecar_port" ] || die "no ACTORS_DAPR_HTTP_PORT in the stack env; rerun with --no-index"
-token="${DAPR_API_TOKEN:-cellar-dev-dapr-api-token}"
-actor="http://127.0.0.1:$sidecar_port/v1.0/actors/MapIndexActor/singleton/method"
-ctx='{"viewerId":null,"kind":"system","requestId":"load-places"}'
-say "rebuilding the map index (MapIndexActor.rebuild)"
-started="$(curl -sS --fail-with-body -X POST -H "dapr-api-token: $token" \
-  -H 'content-type: application/json' -d "[$ctx,{}]" "$actor/rebuild")" ||
-  die "MapIndexActor.rebuild failed: $started (rerun with --no-index on a stack without the index)"
-say "rebuild: $started"
-deadline=$((SECONDS + ${LOAD_PLACES_INDEX_TIMEOUT_S:-3600}))
-while :; do
-  status="$(curl -sS --fail-with-body -X POST -H "dapr-api-token: $token" \
-    -H 'content-type: application/json' -d "[$ctx]" "$actor/status")" ||
-    die "MapIndexActor.status failed: $status"
-  case "$status" in *'"building":false'*) break ;; esac
-  [ "$SECONDS" -lt "$deadline" ] || die "map index still building after the timeout: $status"
-  sleep 10
-done
-say "map index: $status"
+rebuild_index

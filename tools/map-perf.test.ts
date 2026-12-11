@@ -442,7 +442,14 @@ describe("load-places.sh refuses anything but this worktree's stack", () => {
   // `docker port` answers FAKE_PUBLISHED; every other docker call is a failure the test would see.
   writeFileSync(
     docker,
-    '#!/bin/sh\nif [ "$1" = port ]; then [ -n "$FAKE_PUBLISHED" ] && echo "$FAKE_PUBLISHED"; exit 0; fi\necho "fake docker: $*" >&2; exit 97\n',
+    [
+      "#!/bin/sh",
+      'if [ "$1" = port ]; then [ -n "$FAKE_PUBLISHED" ] && echo "$FAKE_PUBLISHED"; exit 0; fi',
+      // `docker exec <c> df -P -B1 <dir>`: the Docker VM disk with FAKE_FREE bytes available.
+      'case "$*" in *" df "*) echo "Filesystem 1-blocks Used Available Capacity Mounted"; echo "/dev/vda1 0 0 $FAKE_FREE 0% /"; exit 0 ;; esac',
+      'echo "fake docker: $*" >&2; exit 97',
+      "",
+    ].join("\n"),
   );
   chmodSync(docker, 0o755);
   const envFile = (project: string, port: string) => {
@@ -512,6 +519,39 @@ describe("load-places.sh refuses anything but this worktree's stack", () => {
     assert.match(load(["--synthetic", "0"], {}).stderr, /positive count/);
     assert.match(load(["--synthetic", "10", dump], {}).stderr, /not both/);
     assert.match(load([join(dir, "missing.gz")], {}).stderr, /no such file/);
+  });
+
+  const GB = 1024 ** 3;
+  it("refuses a load without room on the Docker VM disk for it and the rebuild", () => {
+    // 1000 synthetic rows need ~1 MB; the rebuild's shadow copy needs 6 GB on top.
+    let r = load(["--synthetic", "1000"], { FAKE_FREE: String(5 * GB) });
+    assert.equal(r.status, 2);
+    assert.match(
+      r.stderr,
+      /this load needs 6 GB free on the Docker VM disk; it has 5 GB/,
+    );
+    assert.doesNotMatch(r.stderr, /fake docker/);
+    // --no-index drops the rebuild's share: 5 GB is room enough, so it goes on to psql (the fake
+    // docker's failure) rather than refusing.
+    r = load(["--synthetic", "1000", "--no-index"], {
+      FAKE_FREE: String(5 * GB),
+    });
+    assert.doesNotMatch(r.stderr, /needs .* GB free/);
+    assert.match(r.stderr, /fake docker: exec -i cellar-wt-postgres-1 psql/);
+  });
+
+  it("--index-only checks the rebuild's room and loads nothing", () => {
+    const r = load(["--index-only"], { FAKE_FREE: String(2 * GB) });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /shadow copy needs 6 GB free/);
+    assert.match(
+      load(["--index-only", "--synthetic", "5"], {}).stderr,
+      /loads nothing/,
+    );
+    assert.match(load(["--index-only", "--no-index"], {}).stderr, /do nothing/);
+    const dry = load(["--index-only", "--dry-run"], {});
+    assert.equal(dry.status, 0, dry.stderr);
+    assert.match(dry.stderr, /rebuild the map index only/);
   });
 
   it("accepts this worktree's own stack (dry run: checks the target, loads nothing)", () => {
