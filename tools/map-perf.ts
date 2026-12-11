@@ -296,7 +296,36 @@ export type GestureRecord = {
 
 export const UNFILTERED = "unfiltered";
 
-export type Verdict = { budget: string; ok: boolean; detail: string };
+/**
+ * One budget's outcome. `info` marks a row reported against a budget it is not held to (F-37:
+ * a category-list filter's tiles, FR-8): it reads "info", and only a 503 fails it.
+ */
+export type Verdict = {
+  budget: string;
+  ok: boolean;
+  detail: string;
+  info?: boolean;
+};
+
+/**
+ * F-37: the filter sets FR-4 budgets, the kind chips (`kinds` and nothing else). A category
+ * list, or any other filter, is known and unbudgeted (FR-8): its tiles are reported as info.
+ */
+export const kindChipFilters = (
+  filters: Scenario["filters"],
+): ReadonlySet<string> =>
+  new Set(
+    filters
+      .filter(
+        (f) =>
+          (f.kinds?.length ?? 0) > 0 &&
+          (f.categories?.length ?? 0) === 0 &&
+          f.minRating === undefined &&
+          f.visitStatus === undefined &&
+          (f.tierListIds?.length ?? 0) === 0,
+      )
+      .map((f) => f.name),
+  );
 
 const fmt = (v: number) => (Number.isNaN(v) ? "–" : Math.round(v).toString());
 const kb = (b: number) => (b / 1024).toFixed(0);
@@ -318,12 +347,14 @@ const groupBy = <T>(
 const tileZoomOf = (r: RequestRecord) => Number((r.tile ?? "").split("/")[0]);
 
 /**
- * A run's verdicts: L1 on the unfiltered requests, FR-4 on every filtered tile, FR-6 on each
+ * A run's verdicts: L1 on the unfiltered requests, FR-4 on the kind chips' tiles (`chipFilters`,
+ * from {@link kindChipFilters}; every other filter's tiles as info, F-37), FR-6 on each
  * unfiltered phone screen from z13.
  */
 export const verdicts = (
   records: readonly RequestRecord[],
   gestures: readonly GestureRecord[],
+  chipFilters: ReadonlySet<string> = new Set(),
 ): Verdict[] => {
   const out: Verdict[] = [];
   const un = records.filter((r) => r.filter === UNFILTERED);
@@ -395,11 +426,22 @@ export const verdicts = (
         : BUDGET.filteredTileLowP95Ms;
     const s = stat(rows);
     const t503 = rows.filter((r) => r.cls === "timeout503").length;
-    out.push({
-      budget: `FR-4 filtered tile p95 ≤ ${limit} ms, no 503 · ${k}`,
-      ok: s.p95 <= limit && t503 === 0,
-      detail: `n ${s.n}, p95 ${fmt(s.p95)}, max ${fmt(s.max)}${t503 > 0 ? `, 503 ${t503}` : ""}`,
-    });
+    const detail = `n ${s.n}, p95 ${fmt(s.p95)}, max ${fmt(s.max)}${t503 > 0 ? `, 503 ${t503}` : ""}`;
+    if (chipFilters.has((rows[0] as RequestRecord).filter)) {
+      out.push({
+        budget: `FR-4 filtered tile p95 ≤ ${limit} ms, no 503 · ${k}`,
+        ok: s.p95 <= limit && t503 === 0,
+        detail,
+      });
+    } else {
+      // F-37: not a kind chip, so unbudgeted (FR-8); FR-4's "never a 503" still holds.
+      out.push({
+        budget: `FR-4 info (unbudgeted, FR-8), no 503 · ${k}`,
+        ok: t503 === 0,
+        detail,
+        info: true,
+      });
+    }
   }
   // FR-6: a phone screen from z13 (its cold open's tiles), gzipped.
   for (const s of screenSizes(records).filter(
@@ -477,6 +519,7 @@ export const renderReport = (
   records: readonly RequestRecord[],
   gestures: readonly GestureRecord[],
   filters: readonly string[],
+  chipFilters: ReadonlySet<string> = new Set(),
 ): string => {
   const parts: string[] = [];
   for (const filter of filters) {
@@ -484,7 +527,13 @@ export const renderReport = (
     const gs = gestures.filter((g) => g.filter === filter);
     const budgeted = filter === UNFILTERED;
     parts.push(
-      `### ${budgeted ? "Unfiltered (budgeted)" : `Filtered: ${filter} (tiles budgeted by FR-4)`}`,
+      `### ${
+        budgeted
+          ? "Unfiltered (budgeted)"
+          : chipFilters.has(filter)
+            ? `Filtered: ${filter} (tiles budgeted by FR-4)`
+            : `Filtered: ${filter} (reported only: unbudgeted, FR-8)`
+      }`,
     );
 
     const tiles = rs.filter((r) => r.kind === "tile");
@@ -671,12 +720,16 @@ export const renderReport = (
       ),
     );
   }
-  const v = verdicts(records, gestures);
+  const v = verdicts(records, gestures, chipFilters);
   parts.push(
     "### Verdicts (L1, FR-4, FR-6)",
     table(
       ["budget", "", "measured"],
-      v.map((x) => [x.budget, x.ok ? "pass" : "**FAIL**", x.detail]),
+      v.map((x) => [
+        x.budget,
+        !x.ok ? "**FAIL**" : x.info ? "info" : "pass",
+        x.detail,
+      ]),
     ),
   );
   return parts.join("\n\n");
@@ -1279,7 +1332,13 @@ const main = async () => {
     log: (l) => process.stderr.write(`  ${l}\n`),
   });
   const loadAfter = sh("uptime", []);
-  const report = renderReport(result.records, result.gestures, result.filters);
+  const chips = kindChipFilters(scenario.filters);
+  const report = renderReport(
+    result.records,
+    result.gestures,
+    result.filters,
+    chips,
+  );
   process.stdout.write(
     [
       `## map-perf run ${meta.startedAt}`,
@@ -1298,7 +1357,9 @@ const main = async () => {
       `${JSON.stringify({ meta: { ...meta, loadAfter }, scenario, ...result }, null, 1)}\n`,
     );
   }
-  const failed = verdicts(result.records, result.gestures).filter((v) => !v.ok);
+  const failed = verdicts(result.records, result.gestures, chips).filter(
+    (v) => !v.ok,
+  );
   if (a.check && failed.length > 0) {
     process.stderr.write(`map-perf: ${failed.length} L1 budget(s) breached\n`);
     process.exit(1);

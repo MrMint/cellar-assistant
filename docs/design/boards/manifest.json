@@ -2507,7 +2507,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": ["tap Mine", "wait 800"]
+      "setup": ["storage ca-dev-map-filter-timeout = 1", "tap Mine", "wait 800"]
     },
     {
       "board": "Places-Place",
@@ -3401,7 +3401,7 @@
     {
       "board": "Map-desktop",
       "step": "zoomed-out",
-      "route": null,
+      "route": "/map?lat=42.48&lng=-88.51&z=7",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -3409,7 +3409,7 @@
     {
       "board": "Map-desktop",
       "step": "street",
-      "route": null,
+      "route": "/map?lat=43.0747&lng=-89.387&z=16",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop"
@@ -3426,18 +3426,20 @@
     {
       "board": "Map-desktop",
       "step": "coffee-out",
-      "route": null,
+      "route": "/map?lat=42.48&lng=-88.51&z=7",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": ["tap Coffee", "wait 800"]
     },
     {
       "board": "Map-desktop",
       "step": "too-many",
-      "route": null,
+      "route": "/map?lat=42.48&lng=-88.51&z=7",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": ["storage ca-dev-map-filter-timeout = 1", "tap Mine", "wait 800"]
     },
     {
       "board": "Lists-desktop",

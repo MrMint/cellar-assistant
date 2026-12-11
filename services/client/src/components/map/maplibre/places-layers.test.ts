@@ -17,10 +17,12 @@ import { mapPalette } from "./palette";
 import { CLUSTER_LABEL, parsePinImage, REJECTED_OPACITY } from "./pin-art";
 import {
   LABEL_FONT,
+  nearestTapTarget,
   nearestWithin,
   PINS_FIRST_ZOOM,
   PLACES_LAYER_ORDER,
   type PlacesLayers,
+  placeAtDot,
   placesLayers,
 } from "./places-layers";
 import { evaluateStyle } from "./style-eval";
@@ -409,6 +411,85 @@ describe("the kind chips (H-1, FR-8) and the want-to-try badge", () => {
     assert.equal(
       passes(layers(["coffee"], saved).wantBadges.filter, bar),
       false,
+    );
+  });
+});
+
+describe("a tap on an unnamed dot (C2-9)", () => {
+  // Screen space is lng/lat as x/y, so the numbers read as pixels.
+  const project = ([lng, lat]: readonly [number, number]) => ({
+    x: lng,
+    y: lat,
+  });
+  const named = {
+    layer: { id: LAYER_IDS.PLACE_DOTS },
+    geometry: { type: "Point" as const, coordinates: [118, 100] },
+    properties: { id: "named" },
+  };
+  const dots = {
+    layer: { id: LAYER_IDS.DOTS },
+    geometry: {
+      type: "MultiPoint" as const,
+      coordinates: [
+        [140, 140],
+        [101, 99],
+      ],
+    },
+    properties: {},
+  };
+
+  test("the dots layer is searched", () => {
+    assert.ok(
+      (NEAREST_PLACE_LAYER_IDS as readonly string[]).includes(LAYER_IDS.DOTS),
+    );
+  });
+
+  test("an unnamed dot under the finger wins over a named place 18 px away", () => {
+    const target = nearestTapTarget(
+      [named, dots],
+      { x: 100, y: 100 },
+      project,
+      DOT_TAP_PX,
+      LAYER_IDS.DOTS,
+    );
+    assert.deepEqual(target, { kind: "dot", lng: 101, lat: 99 });
+  });
+
+  test("with no dot nearer, the named place opens", () => {
+    const target = nearestTapTarget(
+      [named, dots],
+      { x: 117, y: 101 },
+      project,
+      DOT_TAP_PX,
+      LAYER_IDS.DOTS,
+    );
+    assert.equal(target?.kind, "feature");
+    assert.equal(
+      target?.kind === "feature" ? target.feature.properties.id : null,
+      "named",
+    );
+    assert.equal(
+      nearestTapTarget(
+        [named],
+        { x: 0, y: 0 },
+        project,
+        DOT_TAP_PX,
+        LAYER_IDS.DOTS,
+      ),
+      null,
+    );
+  });
+
+  test("the dot's place is the one drawn at it, not one a few px off", () => {
+    const at = (id: string, lng: number, lat: number) => ({
+      id,
+      location: { coordinates: [lng, lat] },
+    });
+    const places = [at("beside", 106, 99), at("it", 101.5, 99.5)];
+    assert.equal(placeAtDot(places, { x: 101, y: 99 }, project)?.id, "it");
+    assert.equal(
+      placeAtDot([places[0] ?? at("x", 0, 0)], { x: 101, y: 99 }, project),
+      null,
     );
   });
 });

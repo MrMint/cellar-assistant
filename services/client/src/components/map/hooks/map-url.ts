@@ -83,3 +83,25 @@ export function cameraFromUrl(params: {
   if (zoom < 0 || zoom > MAX_URL_ZOOM) return null;
   return { latitude, longitude, zoom };
 }
+
+/**
+ * C2-10: the URL follows the camera once it names one. A `/map?lat&lng&z`
+ * link opens there (F-32); as the map moves, the same history entry is
+ * rewritten to where it came to rest, so Back from a place (or a reload)
+ * opens where you had panned, and the link in the address bar is the view
+ * on screen. A URL with no camera is left alone: the tab's kept camera
+ * (F-19) does that job, and a map opened plainly keeps a plain URL.
+ * Null when there is nothing to rewrite.
+ */
+export function hrefFollowingCamera(
+  href: string,
+  camera: UrlCamera,
+): string | null {
+  const url = new URL(href);
+  if (cameraFromUrl(url.searchParams) === null) return null;
+  url.searchParams.set("lat", camera.latitude.toFixed(5));
+  url.searchParams.set("lng", camera.longitude.toFixed(5));
+  url.searchParams.set("z", String(Math.round(camera.zoom * 100) / 100));
+  const next = url.toString();
+  return next === href ? null : next;
+}

@@ -56,6 +56,8 @@ import { useTierListFilter } from "./useTierListFilter";
 export type MapList = {
   /** What the list shows, filtered, nearest first. */
   places: PlaceResult[];
+  /** C2-9: the places in a small box, with the map's filters (a tapped dot's). */
+  placesIn: (box: MapBounds) => Promise<PlaceResult[]>;
   counts: Record<PlaceKind, number>;
   /**
    * Places the map draws folded into clusters in view (0 while searching):
@@ -237,6 +239,35 @@ export function useMapList({
     pause: inViewPaused,
   });
   const more = useInViewMore(inViewVariables, inViewResult, inViewPaused);
+  // C2-9: the places in a small box (a tapped dot's), with the map's filters,
+  // for a dot In view's rows do not hold (more than a page in view).
+  const client = useClient();
+  const placesIn = useCallback(
+    async (box: MapBounds): Promise<PlaceResult[]> => {
+      // The first answer only, as In view's later pages read it (F-188).
+      const result = await new Promise<InViewPageState>((resolve) => {
+        const subscription = client
+          .query(MapInViewQuery, {
+            ...inViewVariablesFor(box, filters),
+            first: DOT_LOOKUP_PAGE,
+            after: null,
+          })
+          .subscribe((answer) => {
+            queueMicrotask(() => subscription.unsubscribe());
+            resolve(answer as InViewPageState);
+          });
+      });
+      return (
+        inViewFrom(result?.data?.mapInView, {
+          bounds: box,
+          itemTypes: selectedItemTypes,
+          minRating,
+          visitStatuses,
+        })?.places ?? []
+      );
+    },
+    [client, filters, selectedItemTypes, minRating, visitStatuses],
+  );
   const inViewData = useMemo(
     () => joinInViewPages([inViewResult, ...more.pages]),
     [inViewResult, more.pages],
@@ -348,6 +379,7 @@ export function useMapList({
 
   return {
     places,
+    placesIn,
     counts,
     clustered,
     // With a chip lit the rows are what is counted; else every place the
@@ -481,6 +513,9 @@ export function inViewFrom(
     failed: false,
   };
 }
+
+/** How many places a tapped dot's box asks for (C2-9). */
+export const DOT_LOOKUP_PAGE = 20;
 
 /** Never fetched with: the query is paused until the map has bounds. */
 const NO_BOUNDS: MapBounds = { north: 0, south: 0, east: 0, west: 0 };
