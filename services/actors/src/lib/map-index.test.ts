@@ -37,11 +37,15 @@ const { skip } = await resolveTestDatabase();
 /* -------------------------------------------------------------------------- */
 
 /** mulberry32: a seeded generator, so a failing case can be replayed. */
-const rng = (seed: number) => () => {
-  let t = (seed += 0x6d2b79f5);
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+const rng = (seed: number) => {
+  let state = seed;
+  return () => {
+    state += 0x6d2b79f5;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 };
 
 /** Dense blobs at several scales, some straddling tile edges (x = 0, y = 0). */
@@ -87,7 +91,10 @@ describe("the cluster rule, in memory", () => {
 
   it("visits every zoom from 17 down to 0", () => {
     expect(zooms.map((step) => step.z)).toEqual(
-      Array.from({ length: CLUSTER_MAX_ZOOM + 1 }, (_, i) => CLUSTER_MAX_ZOOM - i),
+      Array.from(
+        { length: CLUSTER_MAX_ZOOM + 1 },
+        (_, i) => CLUSTER_MAX_ZOOM - i,
+      ),
     );
   });
 
@@ -109,7 +116,9 @@ describe("the cluster rule, in memory", () => {
 
   it("leaves no two marks of a zoom nearer than the radius, tile edges included", () => {
     for (const { z, marks } of zooms) {
-      expect(closestPair(marks), `zoom ${z}`).toBeGreaterThanOrEqual(radius3857(z));
+      expect(closestPair(marks), `zoom ${z}`).toBeGreaterThanOrEqual(
+        radius3857(z),
+      );
     }
   });
 
@@ -168,7 +177,10 @@ const readIndex = async (db: DbOrTx) => {
   const { rows: marks } = await db.execute<MarkRow>(sql`
     select z, id, x, y, n, best_id::text as best_id, parent_id, tx, ty
     from public.map_clusters order by z, id`);
-  const { rows: leaves } = await db.execute<{ place_id: string; leaf_id: string }>(sql`
+  const { rows: leaves } = await db.execute<{
+    place_id: string;
+    leaf_id: string;
+  }>(sql`
     select place_id::text as place_id, leaf_id from public.map_place_leaf order by place_id`);
   return { marks, leaves };
 };
@@ -200,7 +212,9 @@ const expectExact = async (db: DbOrTx) => {
       const k = key(mark.z, mark.id);
       placesOf.set(k, [...(placesOf.get(k) ?? []), leaf.place_id]);
       mark =
-        mark.parent_id === null ? undefined : byKey.get(key(mark.z - 1, mark.parent_id));
+        mark.parent_id === null
+          ? undefined
+          : byKey.get(key(mark.z - 1, mark.parent_id));
     }
   }
 
@@ -212,14 +226,20 @@ const expectExact = async (db: DbOrTx) => {
     ).toBe(ranked.length);
     const r = radius3857(z);
     for (const [i, a] of at.entries()) {
-      expect(placesOf.get(key(z, a.id))?.length ?? 0, `n of ${z}:${a.id}`).toBe(a.n);
+      expect(placesOf.get(key(z, a.id))?.length ?? 0, `n of ${z}:${a.id}`).toBe(
+        a.n,
+      );
       const best = [...(placesOf.get(key(z, a.id)) ?? [])].sort(
         (p, q) => (rank.get(p) ?? 0) - (rank.get(q) ?? 0),
       )[0];
       expect(a.best_id, `best of ${z}:${a.id}`).toBe(best);
       expect({ tx: a.tx, ty: a.ty }).toEqual(tileOf3857(z, a.x, a.y));
       if (z === 0) expect(a.parent_id).toBeNull();
-      else expect(byKey.has(key(z - 1, a.parent_id ?? "x")), `parent of ${z}:${a.id}`).toBe(true);
+      else
+        expect(
+          byKey.has(key(z - 1, a.parent_id ?? "x")),
+          `parent of ${z}:${a.id}`,
+        ).toBe(true);
       for (const b of at.slice(i + 1)) {
         expect(
           Math.hypot(a.x - b.x, a.y - b.y),
@@ -232,9 +252,17 @@ const expectExact = async (db: DbOrTx) => {
 };
 
 const perZoomCounts = async (db: DbOrTx) => {
-  const { rows } = await db.execute<{ z: number; n: string; marks: string }>(sql`
+  const { rows } = await db.execute<{
+    z: number;
+    n: string;
+    marks: string;
+  }>(sql`
     select z, sum(n) as n, count(*) as marks from public.map_clusters group by z order by z`);
-  return rows.map((row) => ({ z: row.z, n: Number(row.n), marks: Number(row.marks) }));
+  return rows.map((row) => ({
+    z: row.z,
+    n: Number(row.n),
+    marks: Number(row.marks),
+  }));
 };
 
 /** Places around (lng, lat): a tight knot, a looser ring, a few strays. */
@@ -313,7 +341,12 @@ describe.skipIf(skip)("the cluster index in the database", () => {
 
       // Insert: some next to a knot, some alone, one across the tile edge.
       const added = [
-        await seedPlace(db, { name: "New knot", lng: -89.40001, lat: 43.07001, rating: 5 }),
+        await seedPlace(db, {
+          name: "New knot",
+          lng: -89.40001,
+          lat: 43.07001,
+          rating: 5,
+        }),
         await seedPlace(db, { name: "New alone", lng: 20, lat: -30 }),
         await seedPlace(db, { name: "New edge", lng: 0.00001, lat: -0.00001 }),
       ];
@@ -327,19 +360,29 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       await expectExact(db);
 
       // Delete a knot's best place and a stray.
-      await db.execute(sql`delete from public.places where id in (${ids[30] ?? ""}::uuid, ${ids[47] ?? ""}::uuid)`);
+      await db.execute(
+        sql`delete from public.places where id in (${ids[30] ?? ""}::uuid, ${ids[47] ?? ""}::uuid)`,
+      );
       await applyPlacesChanged(db, [ids[30] ?? "", ids[47] ?? ""]);
       await expectExact(db);
 
       // Approve a pending place; deactivate one.
-      await db.execute(sql`update public.places set review_status = 'approved' where id = ${pending}::uuid`);
-      await db.execute(sql`update public.places set is_active = false where id = ${ids[2] ?? ""}::uuid`);
+      await db.execute(
+        sql`update public.places set review_status = 'approved' where id = ${pending}::uuid`,
+      );
+      await db.execute(
+        sql`update public.places set is_active = false where id = ${ids[2] ?? ""}::uuid`,
+      );
       await applyPlacesChanged(db, [pending, ids[2] ?? ""]);
       await expectExact(db);
 
       // Rename and re-rate: chains re-pick their best place.
-      await db.execute(sql`update public.places set name = 'AAA first', rating = 5 where id = ${ids[40] ?? ""}::uuid`);
-      await db.execute(sql`update public.places set rating = null where id = ${added[0] ?? ""}::uuid`);
+      await db.execute(
+        sql`update public.places set name = 'AAA first', rating = 5 where id = ${ids[40] ?? ""}::uuid`,
+      );
+      await db.execute(
+        sql`update public.places set rating = null where id = ${added[0] ?? ""}::uuid`,
+      );
       await applyPlacesChanged(db, [ids[40] ?? "", added[0] ?? ""]);
       await expectExact(db);
 
@@ -369,7 +412,11 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       await seedWorld(db);
       await rebuildMapIndex(db);
       const old = await readIndex(db);
-      const latecomer = await seedPlace(db, { name: "Latecomer", lng: 5, lat: 5 });
+      const latecomer = await seedPlace(db, {
+        name: "Latecomer",
+        lng: 5,
+        lat: 5,
+      });
       const stale = await seedPlace(db, { name: "Stale", lng: 6, lat: 6 });
       let during: Awaited<ReturnType<typeof readIndex>> | null = null;
       await rebuildMapIndex(db, {
@@ -378,7 +425,9 @@ describe.skipIf(skip)("the cluster index in the database", () => {
           during = await readIndex(db);
           // A change committed after the build's snapshot reaches the live index
           // now and the new one at the swap.
-          await db.execute(sql`delete from public.places where id = ${stale}::uuid`);
+          await db.execute(
+            sql`delete from public.places where id = ${stale}::uuid`,
+          );
           const other = await seedPlace(db, { name: "During", lng: 7, lat: 7 });
           await applyPlacesChanged(db, [stale, other]);
         },
@@ -389,7 +438,9 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       expect(leaves.some((leaf) => leaf.place_id === latecomer)).toBe(true);
       expect(leaves.length).toBe(old.leaves.length + 2);
       expect(leaves.some((leaf) => leaf.place_id === stale)).toBe(false);
-      const { rows } = await db.execute(sql`select 1 from public.map_index_pending`);
+      const { rows } = await db.execute<{ one: number }>(
+        sql`select 1 as one from public.map_index_pending`,
+      );
       expect(rows).toHaveLength(0);
     });
   });
@@ -414,12 +465,18 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       await rebuildMapIndex(db);
       const total = async () =>
         (
-          await db.execute<{ n: string }>(sql`select count(*) as n from public.map_points`)
+          await db.execute<{ n: string }>(
+            sql`select count(*) as n from public.map_points`,
+          )
         ).rows[0]?.n;
       const first = Number(await total());
       for (let i = 0; i < 40; i += 1) {
         seeded.push(
-          await seedPlace(db, { name: `Swap more ${i}`, lng: -140 + i * 0.01, lat: -45 }),
+          await seedPlace(db, {
+            name: `Swap more ${i}`,
+            lng: -140 + i * 0.01,
+            lat: -45,
+          }),
         );
       }
       const second = Number(await total());
@@ -429,7 +486,10 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       const loop = (async () => {
         while (reading) {
           // One statement, one snapshot: every zoom's sum and the leaves.
-          const { rows } = await reader.query<{ sums: string; leaves: string }>(`
+          const { rows } = await reader.query<{
+            sums: string;
+            leaves: string;
+          }>(`
             select (select string_agg(s::text, ',' order by z)
                     from (select z, sum(n) as s from public.map_clusters group by z) t) as sums,
                    (select count(*) from public.map_place_leaf)::text as leaves`);
@@ -441,14 +501,19 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       reading = false;
       await loop;
 
-      const whole = (n: number) => `${Array(CLUSTER_MAX_ZOOM + 1).fill(n).join(",")}|${n}`;
+      const whole = (n: number) =>
+        `${Array(CLUSTER_MAX_ZOOM + 1)
+          .fill(n)
+          .join(",")}|${n}`;
       for (const snapshot of seen) {
         expect([whole(first), whole(second)]).toContain(snapshot);
       }
       expect(seen.has(whole(second))).toBe(true);
     } finally {
       await reader.end();
-      await db.execute(sql`delete from public.places where id = any(${`{${seeded.join(",")}}`}::uuid[])`);
+      await db.execute(
+        sql`delete from public.places where id = any(${`{${seeded.join(",")}}`}::uuid[])`,
+      );
       await db.execute(sql`truncate public.map_clusters, public.map_place_leaf,
         public.map_clusters_next, public.map_place_leaf_next, public.map_index_pending`);
       await db.execute(sql`update public.map_index_state

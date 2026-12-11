@@ -65,7 +65,9 @@ export const project3857 = (
     180;
   return {
     x: (WEB_MERCATOR_HALF_WORLD * lng) / 180,
-    y: WEB_MERCATOR_HALF_WORLD * (Math.log(Math.tan(Math.PI / 4 + phi / 2)) / Math.PI),
+    y:
+      WEB_MERCATOR_HALF_WORLD *
+      (Math.log(Math.tan(Math.PI / 4 + phi / 2)) / Math.PI),
     clamped,
   };
 };
@@ -114,13 +116,19 @@ export type MapIndexActorInterface = {
    * has its chain's best place recomputed. `system`/admin only; delivered by
    * the outbox.
    */
-  placesChanged(ctx: Ctx, input: PlacesChangedInput): Promise<PlacesChangedResult>;
+  placesChanged(
+    ctx: Ctx,
+    input: PlacesChangedInput,
+  ): Promise<PlacesChangedResult>;
   /**
    * Rebuild the index from scratch into shadow tables and swap them in in one
    * transaction. Starts the build and returns; the build re-arms the nightly
    * cycle. `system`/admin only.
    */
-  rebuild(ctx: Ctx, payload?: Record<string, unknown>): Promise<MapIndexRebuildResult>;
+  rebuild(
+    ctx: Ctx,
+    payload?: Record<string, unknown>,
+  ): Promise<MapIndexRebuildResult>;
   /** The index's state. `system`/admin only. */
   status(ctx: Ctx): Promise<MapIndexStatus>;
 };

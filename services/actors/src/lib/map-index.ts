@@ -367,7 +367,9 @@ const SHADOW: IndexTables = {
  * already; this also orders them against its own background build.
  */
 export const lockMapIndex = async (db: DbOrTx): Promise<void> => {
-  await db.execute(sql`select pg_advisory_xact_lock(hashtext('MapIndexActor'))`);
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtext('MapIndexActor'))`,
+  );
 };
 
 export type MapIndexState = {
@@ -441,7 +443,9 @@ export const claimMapIndexBuild = async (
 /* The build                                                                   */
 /* -------------------------------------------------------------------------- */
 
-const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+const HEX = Array.from({ length: 256 }, (_, i) =>
+  i.toString(16).padStart(2, "0"),
+);
 
 const putUuid = (into: Uint8Array, at: number, uuid: string): void => {
   const hex = uuid.replaceAll("-", "");
@@ -471,7 +475,10 @@ type LoadedPlaces = {
 const FETCH_ROWS = 50_000;
 
 /** `map_points` in tie-break order, through a cursor, into typed arrays. */
-const loadPlaces = async (db: DbOrTx, fetchRows: number): Promise<LoadedPlaces> =>
+const loadPlaces = async (
+  db: DbOrTx,
+  fetchRows: number,
+): Promise<LoadedPlaces> =>
   db.transaction(async (tx) => {
     await tx.execute(sql`declare map_index_places no scroll cursor for
       select mp.id::text as id,
@@ -486,9 +493,11 @@ const loadPlaces = async (db: DbOrTx, fetchRows: number): Promise<LoadedPlaces> 
     let count = 0;
     let clamped = 0;
     for (;;) {
-      const { rows } = await tx.execute<{ id: string; lng: number; lat: number }>(
-        sql`fetch ${sql.raw(String(fetchRows))} from map_index_places`,
-      );
+      const { rows } = await tx.execute<{
+        id: string;
+        lng: number;
+        lat: number;
+      }>(sql`fetch ${sql.raw(String(fetchRows))} from map_index_places`);
       if (rows.length === 0) break;
       if (count + rows.length > capacity) {
         while (count + rows.length > capacity) capacity *= 2;
@@ -611,7 +620,9 @@ const swapTables = async (db: DbOrTx): Promise<void> => {
         if (!conname.startsWith(`${from}_`)) continue;
         const renamed = `${to}_${conname.slice(from.length + 1)}`;
         await db.execute(
-          sql.raw(`alter table public.${table} rename constraint ${conname} to ${renamed}`),
+          sql.raw(
+            `alter table public.${table} rename constraint ${conname} to ${renamed}`,
+          ),
         );
       }
       await db.execute(sql.raw(`alter table public.${table} rename to ${to}`));
@@ -678,7 +689,9 @@ const buildAndSwap = async (
 ): Promise<RebuildResult> => {
   const writeRows = opts.writeRows ?? WRITE_ROWS;
 
-  await db.execute(sql`truncate public.map_clusters_next, public.map_place_leaf_next`);
+  await db.execute(
+    sql`truncate public.map_clusters_next, public.map_place_leaf_next`,
+  );
   const places = await loadPlaces(db, opts.fetchRows ?? FETCH_ROWS);
 
   const perZoom = new Array<number>(CLUSTER_MAX_ZOOM + 1).fill(0);
@@ -688,7 +701,15 @@ const buildAndSwap = async (
     if (step.z === CLUSTER_MAX_ZOOM) {
       await writeLeaves(db, SHADOW, places, step.parent, writeRows);
     } else {
-      await writeMarks(db, SHADOW, step.z + 1, step.items, step.parent, places.ids, writeRows);
+      await writeMarks(
+        db,
+        SHADOW,
+        step.z + 1,
+        step.items,
+        step.parent,
+        places.ids,
+        writeRows,
+      );
     }
     perZoom[step.z] = step.marks.count;
     marks += step.marks.count;
@@ -713,10 +734,16 @@ const buildAndSwap = async (
       sql`select place_id::text as place_id from public.map_index_pending order by place_id`,
     );
     if (rows.length > 0) {
-      await applyTo(tx, SHADOW, rows.map((row) => row.place_id));
+      await applyTo(
+        tx,
+        SHADOW,
+        rows.map((row) => row.place_id),
+      );
     }
     await swapTables(tx);
-    await tx.execute(sql`truncate public.map_clusters_next, public.map_place_leaf_next`);
+    await tx.execute(
+      sql`truncate public.map_clusters_next, public.map_place_leaf_next`,
+    );
     await tx.execute(sql`delete from public.map_index_pending`);
     await tx.execute(sql`update public.map_index_state
       set status = 'ready', build_id = null, started_at = null, built_at = now(),
@@ -758,7 +785,11 @@ const applyTo = async (
   ids: readonly string[],
 ): Promise<void> => {
   const idArray = sql`${arrayLiteral(ids)}::uuid[]`;
-  const { rows: current } = await db.execute<{ id: string; lng: number; lat: number }>(sql`
+  const { rows: current } = await db.execute<{
+    id: string;
+    lng: number;
+    lat: number;
+  }>(sql`
     select mp.id::text as id, ST_X(mp.location::geometry) as lng,
            ST_Y(mp.location::geometry) as lat
     from public.map_points mp where mp.id = any(${idArray})`);
@@ -769,7 +800,12 @@ const applyTo = async (
     y: number;
   }>(sql`select place_id::text as place_id, leaf_id, x, y from ${t.leaf}
          where place_id = any(${idArray})`);
-  const now = new Map(current.map((row) => [row.id, project3857(Number(row.lng), Number(row.lat))]));
+  const now = new Map(
+    current.map((row) => [
+      row.id,
+      project3857(Number(row.lng), Number(row.lat)),
+    ]),
+  );
   const was = new Map(leaves.map((row) => [row.place_id, row]));
 
   const refresh = new Set<string>();
@@ -778,23 +814,32 @@ const applyTo = async (
   for (const id of ids) {
     const p = now.get(id);
     const leaf = was.get(id);
-    const moved = leaf !== undefined && p !== undefined && (p.x !== leaf.x || p.y !== leaf.y);
+    const moved =
+      leaf !== undefined &&
+      p !== undefined &&
+      (p.x !== leaf.x || p.y !== leaf.y);
     if (leaf !== undefined && (p === undefined || moved)) {
-      for (const mark of await removePlace(db, t, id, Number(leaf.leaf_id))) touch(mark);
+      for (const mark of await removePlace(db, t, id, Number(leaf.leaf_id)))
+        touch(mark);
     }
     if (p !== undefined && (leaf === undefined || moved)) {
       for (const mark of await addPlace(db, t, id, p.x, p.y)) touch(mark);
     }
     if (p !== undefined && leaf !== undefined && !moved) {
       // Renamed or re-rated: its chain's best place may change.
-      for (const mark of await chainOf(db, t, Number(leaf.leaf_id))) touch(mark);
+      for (const mark of await chainOf(db, t, Number(leaf.leaf_id)))
+        touch(mark);
     }
   }
   await refreshBest(db, t, refresh);
 };
 
 /** The mark at (17, leafId) and every ancestor, bottom up. */
-const chainOf = async (db: DbOrTx, t: IndexTables, leafId: number): Promise<Mark[]> => {
+const chainOf = async (
+  db: DbOrTx,
+  t: IndexTables,
+  leafId: number,
+): Promise<Mark[]> => {
   const { rows } = await db.execute<{ z: number; id: string }>(sql`
     with recursive chain(z, id, parent_id) as (
       select c.z, c.id, c.parent_id from ${t.clusters} c
@@ -816,10 +861,16 @@ const removePlace = async (
 ): Promise<Mark[]> => {
   const chain = await chainOf(db, t, leafId);
   for (const mark of chain) {
-    await db.execute(sql`delete from ${t.clusters} where z = ${mark.z} and id = ${mark.id} and n = 1`);
-    await db.execute(sql`update ${t.clusters} set n = n - 1 where z = ${mark.z} and id = ${mark.id}`);
+    await db.execute(
+      sql`delete from ${t.clusters} where z = ${mark.z} and id = ${mark.id} and n = 1`,
+    );
+    await db.execute(
+      sql`update ${t.clusters} set n = n - 1 where z = ${mark.z} and id = ${mark.id}`,
+    );
   }
-  await db.execute(sql`delete from ${t.leaf} where place_id = ${placeId}::uuid`);
+  await db.execute(
+    sql`delete from ${t.leaf} where place_id = ${placeId}::uuid`,
+  );
   const { rows } = await db.execute<{ z: number; id: string }>(sql`
     select z, id from ${t.clusters}
     where (z, id) in (select * from unnest(${arrayLiteral(chain.map((m) => m.z))}::smallint[],
@@ -879,7 +930,9 @@ const addPlace = async (
       // stay put (module doc).
       const chain = await chainFrom(db, t, z, mark);
       for (const m of chain) {
-        await db.execute(sql`update ${t.clusters} set n = n + 1 where z = ${m.z} and id = ${m.id}`);
+        await db.execute(
+          sql`update ${t.clusters} set n = n + 1 where z = ${m.z} and id = ${m.id}`,
+        );
       }
       return chain;
     }
@@ -888,7 +941,12 @@ const addPlace = async (
   return [];
 };
 
-const chainFrom = async (db: DbOrTx, t: IndexTables, z: number, id: number): Promise<Mark[]> => {
+const chainFrom = async (
+  db: DbOrTx,
+  t: IndexTables,
+  z: number,
+  id: number,
+): Promise<Mark[]> => {
   const { rows } = await db.execute<{ z: number; id: string }>(sql`
     with recursive chain(z, id, parent_id) as (
       select c.z, c.id, c.parent_id from ${t.clusters} c where c.z = ${z} and c.id = ${id}
@@ -904,7 +962,11 @@ const chainFrom = async (db: DbOrTx, t: IndexTables, z: number, id: number): Pro
  * Recomputes each touched mark's best place from its children, deepest zoom
  * first so a parent reads its children's fresh bests.
  */
-const refreshBest = async (db: DbOrTx, t: IndexTables, refresh: Set<string>): Promise<void> => {
+const refreshBest = async (
+  db: DbOrTx,
+  t: IndexTables,
+  refresh: Set<string>,
+): Promise<void> => {
   const byZoom = new Map<number, number[]>();
   for (const key of refresh) {
     const [z, id] = key.split(":").map(Number);
