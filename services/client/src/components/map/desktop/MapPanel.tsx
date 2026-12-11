@@ -326,7 +326,9 @@ export function MapPanel({
               data-slot="map-list-open"
               // F-276: the row's focus control, ahead of a pick box.
               data-row-focus=""
-              aria-controls="place-pane"
+              // F-35: the pane (`id="place-pane"`) is mounted only while a
+              // place is open, so the row names it only then.
+              aria-controls={selectedId !== null ? "place-pane" : undefined}
               aria-current={isOpen ? "true" : undefined}
               aria-label={
                 picking

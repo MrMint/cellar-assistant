@@ -240,7 +240,9 @@ export function PlaceTable({
                 <button
                   type="button"
                   data-slot="map-table-open"
-                  aria-controls="place-pane"
+                  // F-35: the pane (`id="place-pane"`) is mounted only while a
+                  // place is open, so the row names it only then.
+                  aria-controls={openId !== null ? "place-pane" : undefined}
                   aria-current={open ? "true" : undefined}
                   aria-label={placeRowLabel(place, origin, rank, units)}
                   onClick={(event) => {
