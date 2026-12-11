@@ -12,7 +12,14 @@
  * zoom z+1's marks. Items are visited best first ({@link clusterOrderSql}; a
  * mark ranks by its best place) and an unvisited item claims every unvisited
  * item within the radius. The mark sits at the weighted mean of its places
- * (EPSG:3857), counts `n`, and keeps its best place.
+ * (EPSG:3857) and counts `n`, and by kind `kinds` (L18: `MAP_KINDS` order, the
+ * rest last).
+ *
+ * Its best place (`best_id`, the name a small cluster shows) is its top-rated
+ * place (rating, then rating count, then id; name order is not used), and when
+ * none of its places is rated, the place nearest its centre (then id). Its
+ * `area` is the district (`places.locality`) at least {@link AREA_SHARE} of its
+ * places share, when there is one.
  *
  * That is supercluster's rule, kept pure (ruling L15): seeds (the item that
  * founds a mark) are never nearer than the radius, but the mean drifts toward
@@ -49,8 +56,10 @@
 import { randomUUID } from "node:crypto";
 import {
   clusterRadiusPxAt,
+  MAP_KINDS,
   MAP_TILE_PX,
   MARKS_CLUSTER_MAX_ZOOM,
+  mapKindSlotOf,
   project3857,
   tileOf3857,
   WEB_MERCATOR_HALF_WORLD,
@@ -67,19 +76,28 @@ export const INDEX_MAX_ZOOM = MARKS_CLUSTER_MAX_ZOOM;
 
 const R = WEB_MERCATOR_HALF_WORLD;
 
+/** Slots in `kinds`: one per `MAP_KINDS`, then the rest. */
+export const KIND_SLOTS = MAP_KINDS.length + 1;
+
+/** The slot a place of primary category `category` is counted in (contracts). */
+export const kindSlotOf = mapKindSlotOf;
+
+/** A mark's `area` is the district at least this share of its places share. */
+export const AREA_SHARE = 0.9;
+
 /** The radius at zoom `z`, in EPSG:3857 metres. */
 export const radius3857 = (z: number): number =>
   (clusterRadiusPxAt(z) * 2 * R) / (MAP_TILE_PX * 2 ** z);
 
 /**
- * The tie-break over a row with `rating`, `rating_count`, `name` and `id`
- * (`map_points`' columns): rating desc nulls last, rating count desc, name,
- * id. A mark ranks by its best place. The build orders its input by it and
- * the tiles must name a mark's place by it, so it is defined once.
+ * The tie-break over a row with `rating`, `rating_count` and `id`
+ * (`map_points`' columns): rating desc nulls last, rating count desc, id.
+ * Name order is not used (F-1, C-6): it would depend on the collation. A mark
+ * ranks by its best place. The build orders its input by it.
  */
 export const clusterOrderFor = (alias: string): SQL => {
   const a = sql.raw(alias === "" ? "" : `${alias}.`);
-  return sql`${a}rating desc nulls last, ${a}rating_count desc, ${a}name asc, ${a}id asc`;
+  return sql`${a}rating desc nulls last, ${a}rating_count desc, ${a}id asc`;
 };
 
 /** {@link clusterOrderFor} over unqualified columns. */
@@ -91,7 +109,9 @@ export const clusterOrderSql: SQL = clusterOrderFor("");
 
 /**
  * One zoom's items or marks, best first: position sums (`sx`, `sy`; a mark's
- * centre is `sx / n`), place count, and the rank of its best place.
+ * centre is `sx / n`), place count, the rank of its best-ranked place, and its
+ * places by kind: `kinds` ({@link KIND_SLOTS} a mark) for marks, or `kind`
+ * (one slot a place) for the places themselves.
  */
 export type Level = {
   readonly count: number;
@@ -99,6 +119,8 @@ export type Level = {
   readonly sy: Float64Array;
   readonly n: Int32Array;
   readonly best: Int32Array;
+  readonly kinds?: Int32Array;
+  readonly kind?: Uint8Array;
 };
 
 /**
@@ -213,6 +235,8 @@ export const clusterLevel = (
   const mn = new Int32Array(count);
   const mb = new Int32Array(count);
   let marks = 0;
+  const ik = items.kinds;
+  const k1 = items.kind;
 
   {
     const grid = new Grid(count, ix, iy, () => true, r);
@@ -245,18 +269,36 @@ export const clusterLevel = (
   }
   // No settle pass (ruling L15): a mark sits at its members' weighted mean,
   // which may drift nearer than r to a neighbour; its seed never does.
+  const kinds = new Int32Array(marks * KIND_SLOTS);
+  for (let i = 0; i < count; i += 1) {
+    const m = (parent[i] ?? 0) * KIND_SLOTS;
+    if (ik !== undefined) {
+      const at = i * KIND_SLOTS;
+      for (let k = 0; k < KIND_SLOTS; k += 1) {
+        kinds[m + k] = (kinds[m + k] ?? 0) + (ik[at + k] ?? 0);
+      }
+    } else {
+      const k = k1?.[i] ?? KIND_SLOTS - 1;
+      kinds[m + k] = (kinds[m + k] ?? 0) + (items.n[i] ?? 1);
+    }
+  }
   const out: Level = {
     count: marks,
     sx: sx.subarray(0, marks),
     sy: sy.subarray(0, marks),
     n: mn.subarray(0, marks),
     best: mb.subarray(0, marks),
+    kinds,
   };
   return { marks: out, parent };
 };
 
 /** The places as zoom {@link INDEX_MAX_ZOOM}'s items: positions in tie-break order, n = 1. */
-export const placesLevel = (x: Float64Array, y: Float64Array): Level => {
+export const placesLevel = (
+  x: Float64Array,
+  y: Float64Array,
+  kind?: Uint8Array,
+): Level => {
   const best = new Int32Array(x.length);
   for (let i = 0; i < x.length; i += 1) best[i] = i;
   return {
@@ -265,7 +307,68 @@ export const placesLevel = (x: Float64Array, y: Float64Array): Level => {
     sy: y,
     n: new Int32Array(x.length).fill(1),
     best,
+    ...(kind === undefined ? {} : { kind }),
   };
+};
+
+/**
+ * Each mark's best place and area at one zoom (module doc), from `placeMark`
+ * (each place's mark at this zoom). Places `0..rated - 1` are the rated ones,
+ * best first, so a mark whose best rank is below `rated` has a rated place
+ * and that is its best; any other takes the place nearest its centre, lowest
+ * index on a tie. `loc` is each place's district id (-1 for none): a
+ * majority vote, then a count, gives the district {@link AREA_SHARE} of a
+ * mark's places share, or -1.
+ */
+export const pickBestAndArea = (
+  marks: Level,
+  placeMark: Int32Array,
+  x: Float64Array,
+  y: Float64Array,
+  rated: number,
+  loc: Int32Array | null,
+): { readonly best: Int32Array; readonly area: Int32Array } => {
+  const count = marks.count;
+  const best = new Int32Array(count);
+  const dist = new Float64Array(count).fill(Number.POSITIVE_INFINITY);
+  for (let m = 0; m < count; m += 1) {
+    const b = marks.best[m] ?? 0;
+    best[m] = b < rated ? b : -1;
+  }
+  for (let i = rated; i < placeMark.length; i += 1) {
+    const m = placeMark[i] ?? 0;
+    if ((marks.best[m] ?? 0) < rated) continue;
+    const n = marks.n[m] ?? 1;
+    const dx = (x[i] ?? 0) - (marks.sx[m] ?? 0) / n;
+    const dy = (y[i] ?? 0) - (marks.sy[m] ?? 0) / n;
+    const d = dx * dx + dy * dy;
+    if (d < (dist[m] ?? 0)) {
+      dist[m] = d;
+      best[m] = i;
+    }
+  }
+  const area = new Int32Array(count).fill(-1);
+  if (loc !== null) {
+    const votes = new Int32Array(count);
+    for (let i = 0; i < placeMark.length; i += 1) {
+      const m = placeMark[i] ?? 0;
+      const l = loc[i] ?? -1;
+      if (votes[m] === 0) {
+        area[m] = l;
+        votes[m] = 1;
+      } else if (area[m] === l) votes[m] = (votes[m] ?? 0) + 1;
+      else votes[m] = (votes[m] ?? 0) - 1;
+    }
+    votes.fill(0);
+    for (let i = 0; i < placeMark.length; i += 1) {
+      const m = placeMark[i] ?? 0;
+      if ((loc[i] ?? -1) === area[m]) votes[m] = (votes[m] ?? 0) + 1;
+    }
+    for (let m = 0; m < count; m += 1) {
+      if ((votes[m] ?? 0) < AREA_SHARE * (marks.n[m] ?? 1)) area[m] = -1;
+    }
+  }
+  return { best, area };
 };
 
 /**
@@ -321,6 +424,9 @@ export type MapIndexState = {
   readonly ms: number | null;
   readonly places: number | null;
   readonly clamped: number | null;
+  readonly heartbeatAt: Date | null;
+  /** Consecutive failed builds since the last swap (F-2's backoff). */
+  readonly failures: number;
 };
 
 /** The index's one state row. Tiles read the index only when `ready` (L14). */
@@ -334,7 +440,10 @@ export const readMapIndexState = async (db: DbOrTx): Promise<MapIndexState> => {
     ms: number | null;
     places: string | null;
     clamped: number | null;
-  }>(sql`select status, build_id, started_at, built_at, marks, ms, places, clamped
+    heartbeat_at: Date | string | null;
+    failures: number | null;
+  }>(sql`select status, build_id, started_at, built_at, marks, ms, places, clamped,
+                heartbeat_at, failures
          from public.map_index_state where id = 1`);
   const row = rows[0];
   const date = (v: Date | string | null) =>
@@ -348,11 +457,35 @@ export const readMapIndexState = async (db: DbOrTx): Promise<MapIndexState> => {
     ms: row?.ms ?? null,
     places: row?.places == null ? null : Number(row.places),
     clamped: row?.clamped ?? null,
+    heartbeatAt: date(row?.heartbeat_at ?? null),
+    failures: row?.failures ?? 0,
   };
 };
 
-/** A build that has not swapped for this long is taken to have died. */
-export const BUILD_STALE_MS = 2 * 60 * 60 * 1000;
+/**
+ * A running build stamps `heartbeat_at` this often, from a timer, so a stamp
+ * goes out between any two statements and between zooms (F-4).
+ */
+export const BUILD_HEARTBEAT_MS = 20 * 1000;
+
+/**
+ * A claim whose heartbeat is older than this is taken to have died, and the
+ * next rebuild takes it over (F-2, F-4). The longest the timer can be held off
+ * is one synchronous clustering pass, measured at prod scale in the PR; the
+ * window is several times that, and short enough that a host that dies
+ * mid-build has its build taken over within FR-7's 15 minutes.
+ */
+export const BUILD_STALE_MS = 5 * 60 * 1000;
+
+/** True while `state` names a build whose heartbeat is not stale. */
+export const buildIsLive = (state: MapIndexState, now: number): boolean => {
+  const beat = state.heartbeatAt ?? state.startedAt;
+  return (
+    state.buildId !== null &&
+    beat !== null &&
+    now - beat.getTime() < BUILD_STALE_MS
+  );
+};
 
 /**
  * Claims the build: records `buildId` as running and clears the pending ids
@@ -366,16 +499,11 @@ export const claimMapIndexBuild = async (
   db.transaction(async (tx) => {
     await lockMapIndex(tx);
     const state = await readMapIndexState(tx);
-    if (
-      state.buildId !== null &&
-      state.startedAt !== null &&
-      Date.now() - state.startedAt.getTime() < BUILD_STALE_MS
-    ) {
-      return null;
-    }
+    if (buildIsLive(state, Date.now())) return null;
     await tx.execute(sql`delete from public.map_index_pending`);
     await tx.execute(sql`update public.map_index_state
-      set build_id = ${buildId}::uuid, started_at = now() where id = 1`);
+      set build_id = ${buildId}::uuid, started_at = now(), heartbeat_at = now()
+      where id = 1`);
     return buildId;
   });
 
@@ -421,6 +549,13 @@ type LoadedPlaces = {
   readonly y: Float64Array;
   /** 16 bytes a place, in tie-break order. */
   readonly ids: Uint8Array;
+  /** Each place's kind slot ({@link kindSlotOf}). */
+  readonly kind: Uint8Array;
+  /** Each place's district id, an index into `districts`; -1 for none. */
+  readonly loc: Int32Array;
+  readonly districts: readonly string[];
+  /** Places `0..rated - 1` have a rating (the order puts them first). */
+  readonly rated: number;
   readonly clamped: number;
 };
 
@@ -442,8 +577,10 @@ const loadPlaces = async (
     await tx.execute(sql`declare map_index_places no scroll cursor for
       select mp.id::text as id,
              ST_X(mp.location::geometry) as lng,
-             ST_Y(mp.location::geometry) as lat
+             ST_Y(mp.location::geometry) as lat,
+             mp.kind, mp.rating is not null as rated, p.locality
       from public.map_points mp
+      join public.places p on p.id = mp.id
       order by ${clusterOrderFor("mp")}`);
     // Sized from a count, not by doubling: doubling holds the old and the new
     // arrays at once and leaves up to half the last one unused for the build.
@@ -454,6 +591,12 @@ const loadPlaces = async (
     let x = new Float64Array(capacity);
     let y = new Float64Array(capacity);
     let ids = new Uint8Array(capacity * 16);
+    let kind = new Uint8Array(capacity);
+    let loc = new Int32Array(capacity);
+    const slots = new Map<string | null, number>();
+    const districtIds = new Map<string, number>();
+    const districts: string[] = [];
+    let rated = 0;
     let count = 0;
     let clamped = 0;
     let fetches = 0;
@@ -462,6 +605,9 @@ const loadPlaces = async (
         id: string;
         lng: number;
         lat: number;
+        kind: string | null;
+        rated: boolean;
+        locality: string | null;
       }>(sql`fetch ${sql.raw(String(fetchRows))} from map_index_places`);
       if (rows.length === 0) break;
       if (count + rows.length > capacity) {
@@ -475,6 +621,12 @@ const loadPlaces = async (
         const ni = new Uint8Array(capacity * 16);
         ni.set(ids);
         ids = ni;
+        const nk = new Uint8Array(capacity);
+        nk.set(kind);
+        kind = nk;
+        const nl = new Int32Array(capacity);
+        nl.set(loc);
+        loc = nl;
       }
       for (const row of rows) {
         const p = project3857(Number(row.lng), Number(row.lat));
@@ -482,6 +634,24 @@ const loadPlaces = async (
         x[count] = p.x;
         y[count] = p.y;
         putUuid(ids, count * 16, row.id);
+        let slot = slots.get(row.kind);
+        if (slot === undefined) {
+          slot = kindSlotOf(row.kind);
+          slots.set(row.kind, slot);
+        }
+        kind[count] = slot;
+        const district = row.locality?.trim() ?? "";
+        if (district === "") loc[count] = -1;
+        else {
+          let at = districtIds.get(district);
+          if (at === undefined) {
+            at = districts.length;
+            districts.push(district);
+            districtIds.set(district, at);
+          }
+          loc[count] = at;
+        }
+        if (row.rated) rated = count + 1;
         count += 1;
       }
       fetches += 1;
@@ -494,12 +664,34 @@ const loadPlaces = async (
       x: x.subarray(0, count),
       y: y.subarray(0, count),
       ids: ids.subarray(0, count * 16),
+      kind: kind.subarray(0, count),
+      loc: loc.subarray(0, count),
+      districts,
+      rated,
       clamped,
     };
   });
 
 const arrayLiteral = (values: readonly (string | number | null)[]): string =>
   `{${values.map((v) => (v === null ? "NULL" : String(v))).join(",")}}`;
+
+/** A text[] literal: every element quoted, `"` and `\\` escaped. */
+const textArrayLiteral = (values: readonly (string | null)[]): string =>
+  `{${values
+    .map((v) =>
+      v === null
+        ? "NULL"
+        : `"${v.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`,
+    )
+    .join(",")}}`;
+
+/** What one zoom's marks are written with besides their {@link Level}. */
+type MarkExtras = {
+  /** Each mark's best place, as a place index. */
+  readonly best: Int32Array;
+  /** Each mark's district id, -1 for none. */
+  readonly area: Int32Array;
+};
 
 const WRITE_ROWS = 20_000;
 
@@ -509,10 +701,12 @@ const writeMarks = async (
   tables: IndexTables,
   z: number,
   level: Level,
+  extras: MarkExtras,
   parent: Int32Array | null,
-  ids: Uint8Array,
+  places: LoadedPlaces,
   writeRows: number,
 ): Promise<void> => {
+  const kinds = level.kinds ?? new Int32Array(level.count * KIND_SLOTS);
   for (let start = 0; start < level.count; start += writeRows) {
     const end = Math.min(level.count, start + writeRows);
     const id: number[] = [];
@@ -523,6 +717,8 @@ const writeMarks = async (
     const parents: (number | null)[] = [];
     const txs: number[] = [];
     const tys: number[] = [];
+    const slot: number[][] = Array.from({ length: KIND_SLOTS }, () => []);
+    const areas: (string | null)[] = [];
     for (let m = start; m < end; m += 1) {
       const n = level.n[m] ?? 1;
       const x = (level.sx[m] ?? 0) / n;
@@ -532,19 +728,30 @@ const writeMarks = async (
       xs.push(x);
       ys.push(y);
       ns.push(n);
-      best.push(getUuid(ids, (level.best[m] ?? 0) * 16));
+      best.push(getUuid(places.ids, (extras.best[m] ?? 0) * 16));
       parents.push(parent === null ? null : (parent[m] ?? 0));
       txs.push(tile.tx);
       tys.push(tile.ty);
+      for (let k = 0; k < KIND_SLOTS; k += 1) {
+        slot[k]?.push(kinds[m * KIND_SLOTS + k] ?? 0);
+      }
+      const a = extras.area[m] ?? -1;
+      areas.push(a < 0 ? null : (places.districts[a] ?? null));
     }
+    const kindArrays = sql.join(
+      slot.map((values) => sql`${arrayLiteral(values)}::int[]`),
+      sql`, `,
+    );
     await db.execute(sql`
-      insert into ${tables.clusters} (z, id, x, y, n, best_id, parent_id, tx, ty)
-      select ${z}::smallint, u.id, u.x, u.y, u.n, u.best_id, u.parent_id, u.tx, u.ty
+      insert into ${tables.clusters} (z, id, x, y, n, best_id, parent_id, tx, ty, kinds, area)
+      select ${z}::smallint, u.id, u.x, u.y, u.n, u.best_id, u.parent_id, u.tx, u.ty,
+             array[u.k0, u.k1, u.k2, u.k3, u.k4, u.k5], u.area
       from unnest(${arrayLiteral(id)}::bigint[], ${arrayLiteral(xs)}::float8[],
                   ${arrayLiteral(ys)}::float8[], ${arrayLiteral(ns)}::int[],
                   ${arrayLiteral(best)}::uuid[], ${arrayLiteral(parents)}::bigint[],
-                  ${arrayLiteral(txs)}::int[], ${arrayLiteral(tys)}::int[])
-        as u(id, x, y, n, best_id, parent_id, tx, ty)`);
+                  ${arrayLiteral(txs)}::int[], ${arrayLiteral(tys)}::int[],
+                  ${kindArrays}, ${textArrayLiteral(areas)}::text[])
+        as u(id, x, y, n, best_id, parent_id, tx, ty, k0, k1, k2, k3, k4, k5, area)`);
     if ((start / writeRows) % COLLECT_EVERY === COLLECT_EVERY - 1) collect();
   }
 };
@@ -563,16 +770,19 @@ const writeLeaves = async (
     const leaves: number[] = [];
     const xs: number[] = [];
     const ys: number[] = [];
+    const kinds: number[] = [];
     for (let i = start; i < end; i += 1) {
       ids.push(getUuid(places.ids, i * 16));
       leaves.push(parent[i] ?? 0);
       xs.push(places.x[i] ?? 0);
       ys.push(places.y[i] ?? 0);
+      kinds.push(places.kind[i] ?? KIND_SLOTS - 1);
     }
     await db.execute(sql`
-      insert into ${tables.leaf} (place_id, leaf_id, x, y)
+      insert into ${tables.leaf} (place_id, leaf_id, x, y, kind)
       select * from unnest(${arrayLiteral(ids)}::uuid[], ${arrayLiteral(leaves)}::bigint[],
-                           ${arrayLiteral(xs)}::float8[], ${arrayLiteral(ys)}::float8[])`);
+                           ${arrayLiteral(xs)}::float8[], ${arrayLiteral(ys)}::float8[],
+                           ${arrayLiteral(kinds)}::smallint[])`);
     if ((start / writeRows) % COLLECT_EVERY === COLLECT_EVERY - 1) collect();
   }
 };
@@ -610,6 +820,10 @@ export type RebuildOptions = {
   readonly fetchRows?: number;
   /** Rows one insert writes. */
   readonly writeRows?: number;
+  /** How often the build stamps its heartbeat ({@link BUILD_HEARTBEAT_MS}). */
+  readonly heartbeatMs?: number;
+  /** Pending ids re-applied to the shadow per transaction before the swap. */
+  readonly replayRows?: number;
   /** Runs after the shadow is complete and before the swap (tests). */
   readonly onBeforeSwap?: () => Promise<void>;
   /** Called after each phase ("load", "z12" … "z0", "written"), for measuring. */
@@ -652,15 +866,66 @@ export const rebuildMapIndex = async (
   if (buildId === null) {
     throw new BuildSupersededError("a map index build is already running");
   }
+  // The heartbeat (F-4): a failed stamp is ignored, the next one retries.
+  const beat = setInterval(() => {
+    db.execute(sql`update public.map_index_state set heartbeat_at = clock_timestamp()
+      where id = 1 and build_id = ${buildId}::uuid`).catch(() => undefined);
+  }, opts.heartbeatMs ?? BUILD_HEARTBEAT_MS);
+  (beat as { unref?: () => void }).unref?.();
   try {
     return await buildAndSwap(db, buildId, started, opts);
   } catch (error) {
-    // Give the claim back so the next rebuild need not wait out a stale one.
-    // A superseded build's id is no longer the claim, so this touches nothing.
+    // Give the claim back so the next rebuild need not wait out a stale one,
+    // and count the failure for the retry's backoff (F-2). A superseded
+    // build's id is no longer the claim, so this touches nothing.
     await db.execute(sql`update public.map_index_state
-      set build_id = null, started_at = null
+      set build_id = null, started_at = null, heartbeat_at = null,
+          failures = failures + 1
       where id = 1 and build_id = ${buildId}::uuid`);
     throw error;
+  } finally {
+    clearInterval(beat);
+  }
+};
+
+/**
+ * Pending ids one replay transaction applies to the shadow (F-3): the same
+ * bound as a `placesChanged` turn's, so the lock a turn waits on is never held
+ * for more than one turn's worth of work.
+ */
+export const REPLAY_ROWS = 250;
+
+/** Replay batches before the swap takes whatever is left, however many. */
+const REPLAY_ROUNDS = 40;
+
+/**
+ * Re-applies the ids `placesChanged` recorded during the build to the shadow,
+ * {@link REPLAY_ROWS} a transaction, each under {@link lockMapIndex}, until
+ * fewer than a batch are left for the swap's own transaction (F-3). A batch's
+ * ids leave `map_index_pending` with it; one changed again later is recorded
+ * again and replayed again, which is harmless (applying is idempotent).
+ */
+export const replayPending = async (
+  db: DbOrTx,
+  buildId: string,
+  rows: number,
+): Promise<void> => {
+  for (let round = 0; round < REPLAY_ROUNDS; round += 1) {
+    const more = await db.transaction(async (tx) => {
+      await lockMapIndex(tx);
+      const state = await readMapIndexState(tx);
+      if (state.buildId !== buildId) return false;
+      const { rows: batch } = await tx.execute<{ place_id: string }>(sql`
+        select place_id::text as place_id from public.map_index_pending
+        order by place_id limit ${rows + 1}`);
+      if (batch.length <= rows) return false;
+      const ids = batch.slice(0, rows).map((row) => row.place_id);
+      await applyTo(tx, SHADOW, ids);
+      await tx.execute(sql`delete from public.map_index_pending
+        where place_id = any(${arrayLiteral(ids)}::uuid[])`);
+      return true;
+    });
+    if (!more) return;
   }
 };
 
@@ -680,32 +945,60 @@ const buildAndSwap = async (
 
   const perZoom = new Array<number>(INDEX_MAX_ZOOM + 1).fill(0);
   let marks = 0;
-  let last: Level | null = null;
-  for (const step of clusterZooms(placesLevel(places.x, places.y))) {
+  let last: { level: Level; extras: MarkExtras } | null = null;
+  // Each place's mark at the zoom in hand, for its marks' best place and area.
+  const placeMark = new Int32Array(places.count);
+  const levels = clusterZooms(placesLevel(places.x, places.y, places.kind));
+  for (const step of levels) {
     if (step.z === INDEX_MAX_ZOOM) {
+      placeMark.set(step.parent);
       await writeLeaves(db, SHADOW, places, step.parent, writeRows);
     } else {
-      await writeMarks(
-        db,
-        SHADOW,
-        step.z + 1,
-        step.items,
-        step.parent,
-        places.ids,
-        writeRows,
-      );
+      for (let i = 0; i < placeMark.length; i += 1) {
+        placeMark[i] = step.parent[placeMark[i] ?? 0] ?? 0;
+      }
+      if (last !== null) {
+        await writeMarks(
+          db,
+          SHADOW,
+          step.z + 1,
+          last.level,
+          last.extras,
+          step.parent,
+          places,
+          writeRows,
+        );
+      }
     }
+    const extras = pickBestAndArea(
+      step.marks,
+      placeMark,
+      places.x,
+      places.y,
+      places.rated,
+      places.loc,
+    );
     perZoom[step.z] = step.marks.count;
     phase(opts, `z${step.z}`);
     marks += step.marks.count;
-    last = step.marks;
+    last = { level: step.marks, extras };
   }
   if (last !== null) {
-    await writeMarks(db, SHADOW, 0, last, null, places.ids, writeRows);
+    await writeMarks(
+      db,
+      SHADOW,
+      0,
+      last.level,
+      last.extras,
+      null,
+      places,
+      writeRows,
+    );
   }
   phase(opts, "written");
 
   await opts.onBeforeSwap?.();
+  await replayPending(db, buildId, opts.replayRows ?? REPLAY_ROWS);
 
   const ms = Date.now() - started;
   await db.transaction(async (tx) => {
@@ -733,6 +1026,7 @@ const buildAndSwap = async (
     await tx.execute(sql`delete from public.map_index_pending`);
     await tx.execute(sql`update public.map_index_state
       set status = 'ready', build_id = null, started_at = null, built_at = now(),
+          heartbeat_at = null, failures = 0,
           marks = ${marks}, ms = ${ms}, places = ${places.count}, clamped = ${places.clamped}
       where id = 1`);
   });
@@ -775,21 +1069,26 @@ const applyTo = async (
     id: string;
     lng: number;
     lat: number;
+    kind: string | null;
   }>(sql`
     select mp.id::text as id, ST_X(mp.location::geometry) as lng,
-           ST_Y(mp.location::geometry) as lat
+           ST_Y(mp.location::geometry) as lat, mp.kind
     from public.map_points mp where mp.id = any(${idArray})`);
   const { rows: leaves } = await db.execute<{
     place_id: string;
     leaf_id: string;
     x: number;
     y: number;
-  }>(sql`select place_id::text as place_id, leaf_id, x, y from ${t.leaf}
+    kind: number;
+  }>(sql`select place_id::text as place_id, leaf_id, x, y, kind from ${t.leaf}
          where place_id = any(${idArray})`);
   const now = new Map(
     current.map((row) => [
       row.id,
-      project3857(Number(row.lng), Number(row.lat)),
+      {
+        ...project3857(Number(row.lng), Number(row.lat)),
+        kind: kindSlotOf(row.kind),
+      },
     ]),
   );
   const was = new Map(leaves.map((row) => [row.place_id, row]));
@@ -800,16 +1099,24 @@ const applyTo = async (
   for (const id of ids) {
     const p = now.get(id);
     const leaf = was.get(id);
+    // A change of kind is handled as a move: out of its old slot, into the new.
     const moved =
       leaf !== undefined &&
       p !== undefined &&
-      (p.x !== leaf.x || p.y !== leaf.y);
+      (p.x !== leaf.x || p.y !== leaf.y || p.kind !== Number(leaf.kind));
     if (leaf !== undefined && (p === undefined || moved)) {
-      for (const mark of await removePlace(db, t, id, Number(leaf.leaf_id)))
+      for (const mark of await removePlace(
+        db,
+        t,
+        id,
+        Number(leaf.leaf_id),
+        Number(leaf.kind),
+      ))
         touch(mark);
     }
     if (p !== undefined && (leaf === undefined || moved)) {
-      for (const mark of await addPlace(db, t, id, p.x, p.y)) touch(mark);
+      for (const mark of await addPlace(db, t, id, p.x, p.y, p.kind))
+        touch(mark);
     }
     if (p !== undefined && leaf !== undefined && !moved) {
       // Renamed or re-rated: its chain's best place may change.
@@ -844,14 +1151,17 @@ const removePlace = async (
   t: IndexTables,
   placeId: string,
   leafId: number,
+  slot: number,
 ): Promise<Mark[]> => {
   const chain = await chainOf(db, t, leafId);
+  const k = slot + 1;
   for (const mark of chain) {
     await db.execute(
       sql`delete from ${t.clusters} where z = ${mark.z} and id = ${mark.id} and n = 1`,
     );
     await db.execute(
-      sql`update ${t.clusters} set n = n - 1 where z = ${mark.z} and id = ${mark.id}`,
+      sql`update ${t.clusters} set n = n - 1, kinds[${k}] = kinds[${k}] - 1
+          where z = ${mark.z} and id = ${mark.id}`,
     );
   }
   await db.execute(
@@ -875,8 +1185,13 @@ const addPlace = async (
   placeId: string,
   x: number,
   y: number,
+  slot: number,
 ): Promise<Mark[]> => {
   let child: number | null = null;
+  const k = slot + 1;
+  const oneHot = arrayLiteral(
+    Array.from({ length: KIND_SLOTS }, (_, i) => (i === slot ? 1 : 0)),
+  );
   for (let z = INDEX_MAX_ZOOM; z >= 0; z -= 1) {
     const r = radius3857(z);
     const west = tileOf3857(z, x - r, y);
@@ -900,13 +1215,13 @@ const addPlace = async (
       mark = Number(rows[0]?.id ?? 0);
       const tile = tileOf3857(z, x, y);
       await db.execute(sql`
-        insert into ${t.clusters} (z, id, x, y, n, best_id, parent_id, tx, ty)
+        insert into ${t.clusters} (z, id, x, y, n, best_id, parent_id, tx, ty, kinds)
         values (${z}, ${mark}, ${x}::float8, ${y}::float8, 1, ${placeId}::uuid, null,
-                ${tile.tx}, ${tile.ty})`);
+                ${tile.tx}, ${tile.ty}, ${oneHot}::int[])`);
     }
     if (z === INDEX_MAX_ZOOM) {
-      await db.execute(sql`insert into ${t.leaf} (place_id, leaf_id, x, y)
-        values (${placeId}::uuid, ${mark}, ${x}::float8, ${y}::float8)`);
+      await db.execute(sql`insert into ${t.leaf} (place_id, leaf_id, x, y, kind)
+        values (${placeId}::uuid, ${mark}, ${x}::float8, ${y}::float8, ${slot})`);
     } else {
       await db.execute(sql`update ${t.clusters} set parent_id = ${mark}
         where z = ${z + 1} and id = ${child ?? 0}`);
@@ -917,7 +1232,8 @@ const addPlace = async (
       const chain = await chainFrom(db, t, z, mark);
       for (const m of chain) {
         await db.execute(
-          sql`update ${t.clusters} set n = n + 1 where z = ${m.z} and id = ${m.id}`,
+          sql`update ${t.clusters} set n = n + 1, kinds[${k}] = kinds[${k}] + 1
+              where z = ${m.z} and id = ${m.id}`,
         );
       }
       return chain;
@@ -946,7 +1262,12 @@ const chainFrom = async (
 
 /**
  * Recomputes each touched mark's best place from its children, deepest zoom
- * first so a parent reads its children's fresh bests.
+ * first so a parent reads its children's fresh bests: the top-rated, else the
+ * nearest the mark's centre (module doc). Exact at the leaf zoom, whose
+ * members are the places. Above it a mark chooses among its children's bests:
+ * exact for a rated best (a child with any rated place names its top-rated),
+ * an approximation for "nearest the centre", which the nightly rebuild makes
+ * exact again. `area` is not kept incrementally; it drifts until then too.
  */
 const refreshBest = async (
   db: DbOrTx,
@@ -975,7 +1296,12 @@ const refreshBest = async (
         select distinct on (m.mark) m.mark, mp.id as place
         from (${members}) m
         join public.map_points mp on mp.id = m.place
-        order by m.mark, ${clusterOrderFor("mp")}
+        join ${t.leaf} pl on pl.place_id = m.place
+        join ${t.clusters} mc on mc.z = ${z} and mc.id = m.mark
+        order by m.mark, mp.rating desc nulls last, mp.rating_count desc,
+                 case when mp.rating is null
+                      then (pl.x - mc.x) ^ 2 + (pl.y - mc.y) ^ 2 end,
+                 mp.id
       ) b
       where c.z = ${z} and c.id = b.mark and c.best_id is distinct from b.place`);
   }

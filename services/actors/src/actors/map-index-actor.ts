@@ -26,10 +26,22 @@
  *   never interleave. Ids applied while it runs are re-applied to the shadow
  *   before the swap (`map_index_pending`).
  * - **`status`**, for an operator.
+ *
+ * ## Retries (F-2, FR-7)
+ *
+ * A failed build gives its claim back and counts the failure; the next is
+ * armed with backoff ({@link retryDelayMs}), not left to the next night. A
+ * claim a dead host left behind goes stale once its heartbeat stops
+ * (`BUILD_STALE_MS`), and while the index is empty a rebuild that finds a
+ * build running arms a check-back for the moment it would be stale. The
+ * watchdog (`MaintenanceActor`, at boot and hourly) arms the same thing, so a
+ * host that died mid-build has its build taken over within minutes of coming
+ * back. All three go through {@link armMapIndexRetry}.
  */
 import {
   type ActorCategory,
   type Ctx,
+  MAP_INDEX_ACTOR_ID,
   MapIndexActorDescriptor,
   type MapIndexActorInterface,
   type MapIndexRebuildResult,
@@ -38,12 +50,18 @@ import {
   type PlacesChangedResult,
   ValidationError,
 } from "@cellar-assistant/contracts";
+import { sql } from "@cellar-assistant/db/orm";
 import { ActorBase } from "../lib/actor-base.ts";
+import type { DbOrTx } from "../lib/db.ts";
 import { deliveryOf } from "../lib/delivery.ts";
 import { requirePrivileged } from "../lib/guards.ts";
 import {
   applyPlacesChanged,
+  BUILD_STALE_MS,
+  buildIsLive,
   claimMapIndexBuild,
+  type MapIndexState,
+  type RebuildOptions,
   type RebuildResult,
   readMapIndexState,
   rebuildMapIndex,
@@ -67,6 +85,61 @@ export const untilNextRebuild = (now: Date): number => {
   return next.getTime() - now.getTime();
 };
 
+/** The first retry after a failed build waits this long; each after, twice the last. */
+export const RETRY_BASE_MS = 60 * 1000;
+/** No retry waits longer than this (FR-7: 15 minutes on the live path at most). */
+export const RETRY_MAX_MS = 8 * 60 * 1000;
+
+/** The wait before the retry that follows `failures` failed builds in a row. */
+export const retryDelayMs = (failures: number): number =>
+  Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.max(0, failures - 1));
+
+/** A check-back lands this long after the claim it waits on would go stale. */
+const STALE_SLACK_MS = 5 * 1000;
+
+/**
+ * When the index needs a rebuild sooner than the nightly one, and how soon:
+ * a build that failed (with backoff), an empty index with no live build (now),
+ * or an empty index whose build may yet die (when its claim would go stale).
+ * Null when the nightly chain is enough.
+ */
+export const mapIndexRetryDelay = (
+  state: MapIndexState,
+  now: number,
+): number | null => {
+  if (buildIsLive(state, now)) {
+    if (state.status === "ready") return null;
+    const beat = (state.heartbeatAt ?? state.startedAt)?.getTime() ?? now;
+    return Math.max(0, beat + BUILD_STALE_MS - now) + STALE_SLACK_MS;
+  }
+  if (state.failures > 0) return retryDelayMs(state.failures);
+  return state.status === "empty" ? 0 : null;
+};
+
+/**
+ * Arms the rebuild {@link mapIndexRetryDelay} asks for, unless one is already
+ * due by then (the nightly row counts when it is). Returns the new row's id,
+ * or null when none was needed.
+ */
+export const armMapIndexRetry = async (db: DbOrTx): Promise<string | null> => {
+  const delay = mapIndexRetryDelay(await readMapIndexState(db), Date.now());
+  if (delay === null) return null;
+  const target = OUTBOX_TARGETS["MapIndexActor.rebuild"];
+  const { rows } = await db.execute<{ due: boolean }>(sql`
+    select exists (
+      select 1 from public.outbox
+      where target_actor = ${target.actorType} and method = ${target.method}
+        and target_id = ${MAP_INDEX_ACTOR_ID}
+        and status in ('pending', 'delivering')
+        and run_after <= now() + make_interval(secs => ${(delay + STALE_SLACK_MS) / 1000})
+    ) as due`);
+  if (rows[0]?.due === true) return null;
+  return enqueueOutbox(db, target, {
+    targetId: MAP_INDEX_ACTOR_ID,
+    delayMs: delay,
+  });
+};
+
 const privilegedOnly = (method: string) =>
   `MapIndexActor.${method} is system/admin only`;
 
@@ -83,6 +156,9 @@ export class MapIndexActor extends ActorBase implements MapIndexActorInterface {
 
   /** Replaced by tests; production runs the build without holding the turn. */
   static runBuild: BuildRunner = backgroundRunner;
+
+  /** Extra build options; tests use it to make a build fail. */
+  static buildOptions: Omit<RebuildOptions, "buildId"> = {};
 
   async placesChanged(
     ctx: Ctx,
@@ -127,6 +203,8 @@ export class MapIndexActor extends ActorBase implements MapIndexActorInterface {
       return claimMapIndexBuild(tx);
     });
     if (claimed === null) {
+      // A first build that may die: check back when its claim would be stale.
+      await armMapIndexRetry(this.db);
       const state = await readMapIndexState(this.db);
       return { status: "running", buildId: state.buildId ?? "" };
     }
@@ -139,7 +217,10 @@ export class MapIndexActor extends ActorBase implements MapIndexActorInterface {
         attributes: { "job.id": claimed, "job.kind": "map_index_rebuild" },
       });
       try {
-        const result = await rebuildMapIndex(db, { buildId: claimed });
+        const result = await rebuildMapIndex(db, {
+          ...MapIndexActor.buildOptions,
+          buildId: claimed,
+        });
         emit({
           name: "job.completed",
           severity: "INFO",
@@ -162,6 +243,8 @@ export class MapIndexActor extends ActorBase implements MapIndexActorInterface {
           }`,
           attributes: { "job.id": claimed, "job.kind": "map_index_rebuild" },
         });
+        // The failure is counted (rebuildMapIndex); retry with backoff.
+        await armMapIndexRetry(db).catch(() => null);
         throw error;
       }
     });

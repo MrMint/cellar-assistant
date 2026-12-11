@@ -150,6 +150,7 @@ import { type Event, emit } from "../lib/telemetry.ts";
 import { THUMBHASH_PREFIX } from "../lib/thumbhash-format.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { MaintenanceActorDescriptor } from "./maintenance-actor-descriptor.ts";
+import { armMapIndexRetry } from "./map-index-actor.ts";
 
 export {
   MAINTENANCE_ACTOR_TYPE,
@@ -696,12 +697,19 @@ export class MaintenanceActor
             { targetId: MAP_INDEX_ACTOR_ID },
             { includeDelivering: true },
           ),
+          // mapperf F-2 (FR-7): an index that is empty, failing, or held by a
+          // build whose host died gets a rebuild sooner than the nightly one:
+          // due now, with backoff, or when the dead claim goes stale. Runs at
+          // boot too (the reminder is due 30 s after it), which is how a host
+          // that died mid-build gets its build back.
+          mapIndexRetry: await armMapIndexRetry(tx),
         };
       });
       const started = [
         armed.reap === null ? null : REAP_ORPHAN_FILES,
         armed.report === null ? null : REPORT_DEAD_LETTERS,
         armed.mapIndex === null ? null : "MapIndexActor.rebuild",
+        armed.mapIndexRetry === null ? null : "MapIndexActor.rebuild (retry)",
       ].filter((name): name is string => name !== null);
       if (started.length > 0) {
         emit({
