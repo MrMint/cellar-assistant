@@ -4,12 +4,18 @@
  * (`map-tiles.ts`), "In view" (`map-in-view.ts`) and the towns. Moved out of
  * `map-tiles.ts` unchanged (mapperf seam); the tile stream owns it.
  */
-import type { VisitStatusFilter } from "@cellar-assistant/contracts";
+import {
+  MAP_KIND_CATEGORIES,
+  type MapKind,
+  type VisitStatusFilter,
+} from "@cellar-assistant/contracts";
 import { type SQL, sql } from "@cellar-assistant/db/orm";
 import type { TierListFilter } from "./tier-list-visibility.ts";
 
 export type MapPointFilters = {
   readonly categories: readonly string[];
+  /** FR-8: the kind chips; a place passes by its primary category's kind. */
+  readonly kinds: readonly MapKind[];
   readonly minRating: number | null;
   /** Already through `resolveTierListFilter` — never a raw client array. */
   readonly tierListFilter: TierListFilter;
@@ -57,6 +63,18 @@ export const uuidArray = (ids: readonly string[]) =>
   sql`${`{${ids.join(",")}}`}::uuid[]`;
 
 /**
+ * FR-8: a row `src` whose primary category (`src.kind`) is of one of `kinds`,
+ * by `mapKindOf`: the kind's categories, and for food any `_restaurant` one
+ * (no other kind holds one).
+ */
+export const kindsSql = (kinds: readonly MapKind[]): SQL => {
+  const cats = textArray(kinds.flatMap((kind) => MAP_KIND_CATEGORIES[kind]));
+  return kinds.includes("food")
+    ? sql`(src.kind = any(${cats}) or src.kind like '%\_restaurant')`
+    : sql`src.kind = any(${cats})`;
+};
+
+/**
  * The filters' predicates over a row `src` with `id`, `kind`, `categories` and
  * `rating`: the same for the tiles, In view and the towns, so a place is in one
  * exactly when it is in the others.
@@ -70,6 +88,7 @@ export const filterClauses = (
     const cats = textArray(filters.categories);
     where.push(sql`(src.kind = any(${cats}) or src.categories && ${cats})`);
   }
+  if (filters.kinds.length > 0) where.push(kindsSql(filters.kinds));
   if (filters.minRating !== null) {
     where.push(sql`src.rating >= ${filters.minRating}::float8`);
   }

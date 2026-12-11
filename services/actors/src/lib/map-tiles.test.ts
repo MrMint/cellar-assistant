@@ -215,6 +215,31 @@ const at = (box: MapBounds, fx: number, fy: number) => ({
 const actorFor = (viewerId: string, db: DbOrTx) =>
   activate(createActor(MapActor, viewerId, db));
 
+type Rows = { readonly rows: readonly unknown[] };
+
+/**
+ * `handle` with each `execute`, through any transaction it opens, run by
+ * `around` (to count the rows a read returns, or to fail one).
+ */
+const spying = <T extends object>(
+  handle: T,
+  around: (query: SQL, run: () => Promise<Rows>) => Promise<Rows>,
+): T =>
+  new Proxy(handle, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target);
+      if (typeof value !== "function") return value;
+      if (key === "execute") {
+        return (query: SQL) => around(query, () => value.call(target, query));
+      }
+      if (key === "transaction") {
+        return (run: (tx: object) => unknown, ...rest: unknown[]) =>
+          value.call(target, (tx: object) => run(spying(tx, around)), ...rest);
+      }
+      return value.bind(target);
+    },
+  });
+
 /** Whether a feature's centre is in its tile, not its buffer. */
 const inside = (feature: Feature): boolean =>
   feature.point[0] >= 0 &&
@@ -977,6 +1002,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         const { viewer, list } = await seedList(db);
         const filters = {
           categories: ["brewery"],
+          kinds: [],
           minRating: null,
           tierListFilter: { kind: "filter", ids: [list] },
           visitStatus: null,
@@ -1584,6 +1610,96 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
       });
     });
 
+    it("FR-8: the kind chips match a place by its primary category's kind, on tiles and In view", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const t = tileUnder(Z13, 0.5, 0.5);
+        const box = tileBounds(t.z, t.x, t.y);
+        const cafe = await seedPlace(db, {
+          name: "Cafe",
+          ...at(box, 0.2, 0.2),
+          primaryCategory: "cafe",
+        });
+        // A bar that also lists cafe: Bar by its primary category, not Coffee.
+        await seedPlace(db, {
+          name: "Bar with coffee",
+          ...at(box, 0.4, 0.4),
+          primaryCategory: "pub",
+          extraCategories: ["cafe"],
+        });
+        const ramen = await seedPlace(db, {
+          name: "Ramen",
+          ...at(box, 0.6, 0.6),
+          primaryCategory: "ramen_restaurant",
+        });
+        const brewery = await seedPlace(db, {
+          name: "Brewery",
+          ...at(box, 0.8, 0.8),
+          primaryCategory: "brewery",
+        });
+        const ids = async (kinds: string[]) =>
+          (await tileOf(db, viewer, { ...t, kinds: kinds as never })).places
+            .map((p) => String(p.props.id))
+            .sort();
+        expect(await ids(["coffee"])).toEqual([cafe]);
+        expect(await ids(["food"])).toEqual([ramen]);
+        // Beer is its own slot: Bar no longer holds the brewery.
+        expect(await ids(["beer"])).toEqual([brewery]);
+        expect((await ids(["bar"])).length).toBe(1);
+        expect(await ids(["coffee", "food"])).toEqual([cafe, ramen].sort());
+        const view = await inViewOf(db, viewer, box, {
+          kinds: ["coffee"] as never,
+        });
+        expect(view.total).toBe(1);
+        // The categories filter keeps its any-category rule.
+        expect(
+          (await tileOf(db, viewer, { ...t, categories: ["cafe"] })).drawn,
+        ).toBe(2);
+      });
+    });
+
+    it("FR-8: a filtered tile that times out is empty and says so; an unfiltered one is still an error", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedTile(db);
+        const dialect = new PgDialect();
+        const timingOut = spying(db, async (query, run) => {
+          if (dialect.sqlToQuery(query).sql.includes("map_points")) {
+            throw Object.assign(new Error("canceling statement"), {
+              code: "57014",
+            });
+          }
+          return run();
+        });
+        const actor = await actorFor(viewer, timingOut);
+        const at10 = { z: Z, x: TX, y: TY };
+        await expect(
+          actor.tile(userCtx(viewer), { ...at10, kinds: ["bar"] }),
+        ).resolves.toEqual({ bytes: "", empty: true, filterTimeout: true });
+        await expect(
+          actor.tile(userCtx(viewer), { ...at10, categories: ["bar"] }),
+        ).resolves.toMatchObject({ filterTimeout: true });
+        await expect(actor.tile(userCtx(viewer), at10)).rejects.toMatchObject({
+          reason: "STATEMENT_TIMEOUT",
+        });
+      });
+    });
+
+    it("FR-8: a kind that is not one is refused", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const actor = await actorFor(viewer, db);
+        await expect(
+          actor.tile(userCtx(viewer), {
+            z: Z,
+            x: TX,
+            y: TY,
+            kinds: ["tea"] as never,
+          }),
+        ).rejects.toBeInstanceOf(ValidationError);
+      });
+    });
+
     it("F-6 / FR-4: a filtered tile reads cells from the database, not every place", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);
@@ -1602,31 +1718,12 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
           "cafe",
         );
         const rowsRead: number[] = [];
-        // Every statement's row count, through any transaction it opens.
-        const counting = <T extends object>(handle: T): T =>
-          new Proxy(handle, {
-            get(target, key) {
-              const value = Reflect.get(target, key, target);
-              if (typeof value !== "function") return value;
-              if (key === "execute") {
-                return async (query: SQL) => {
-                  const result = await value.call(target, query);
-                  rowsRead.push(result.rows.length);
-                  return result;
-                };
-              }
-              if (key === "transaction") {
-                return (run: (tx: object) => unknown, ...rest: unknown[]) =>
-                  value.call(
-                    target,
-                    (tx: object) => run(counting(tx)),
-                    ...rest,
-                  );
-              }
-              return value.bind(target);
-            },
-          });
-        const actor = await actorFor(viewer, counting(db));
+        const counting = spying(db, async (_query, run) => {
+          const result = await run();
+          rowsRead.push(result.rows.length);
+          return result;
+        });
+        const actor = await actorFor(viewer, counting);
         const dto = await actor.tile(userCtx(viewer), {
           z: Z,
           x: TX,

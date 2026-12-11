@@ -1,8 +1,13 @@
 /** F-18 (FR-5): the kind chips as the server's category filter. */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { MAP_KINDS } from "@cellar-assistant/contracts/map-tiles";
 import { filterKindOfCategory } from "../core/map-places";
-import { combineCategories, kindCategories } from "./kind-categories";
+import {
+  chipKinds,
+  combineCategories,
+  kindCategories,
+} from "./kind-categories";
 
 describe("kindCategories", () => {
   test("no chip is no filter", () => {
@@ -50,5 +55,15 @@ describe("combineCategories", () => {
       "bar",
     ]);
     assert.deepEqual(combineCategories(["cafe"], ["bar"]), ["bar"]);
+  });
+});
+
+describe("chipKinds (FR-8)", () => {
+  test("every chip is one of the index's kinds, sent once and sorted", () => {
+    assert.equal(chipKinds([]), undefined);
+    assert.deepEqual(chipKinds(["wine", "coffee", "wine"]), ["coffee", "wine"]);
+    for (const chip of ["coffee", "food", "bar", "beer", "wine"] as const) {
+      assert.ok((MAP_KINDS as readonly string[]).includes(chip), chip);
+    }
   });
 });

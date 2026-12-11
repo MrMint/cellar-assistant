@@ -16,6 +16,7 @@ import {
   mapKindOf,
   mapKindSlotOf,
   PLACES_TILE_MAX_ZOOM,
+  parsePlacesTileRequest,
   pointPriorityOf,
 } from "./map-tiles.ts";
 
@@ -91,5 +92,21 @@ describe("the kind mapping (F-24, L18)", () => {
     expect(pointPriorityOf({ listed: false, mine: false, rating: null })).toBe(
       2,
     );
+  });
+});
+
+describe("the tile request's kinds (FR-8)", () => {
+  const parse = (q: string) =>
+    parsePlacesTileRequest("12/1/2.mvt", new URLSearchParams(q));
+  it("reads the chips as kinds, sorted and once each", () => {
+    expect(parse("kinds=coffee,bar,coffee")).toMatchObject({
+      kinds: ["bar", "coffee"],
+    });
+    expect(parse("")).toMatchObject({ kinds: null });
+  });
+  it("refuses a kind that is not one", () => {
+    expect(parse("kinds=coffee,tea")).toEqual({
+      error: "kinds must be among food, bar, beer, wine, coffee, shop, hotel",
+    });
   });
 });

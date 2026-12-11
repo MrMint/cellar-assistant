@@ -90,6 +90,7 @@ import {
   emptyPage,
   ForbiddenError,
   isMapActorIdOf,
+  MAP_KINDS,
   MAP_RANKS_MAX_IDS,
   MAP_RESULT_CAP,
   MAP_TOWN_POINTS_CAP,
@@ -105,6 +106,7 @@ import type { DbOrTx, Tx } from "../lib/db.ts";
 import { requireSignedIn } from "../lib/guards.ts";
 import { parseInViewCursor, placesInView } from "../lib/map-in-view.ts";
 import {
+  isUnfiltered,
   type MapPointFilters,
   placeRanksFor,
   placesTile,
@@ -184,14 +186,30 @@ export class MapActor
    * Called on one of the viewer's tile shards (`mapTileActorId`, L4).
    */
   async tile(ctx: Ctx, args: PlacesTileArgs): Promise<PlacesTileDto> {
-    // One transaction for the gate and the draw: a tile is the hot path.
-    const bytes = await this.#read(async (tx) => {
-      const filters = await this.#authorizeTiles(ctx, args, "tile", tx);
-      requireTile(args);
-      if (filters === null) return Buffer.alloc(0);
-      return placesTile(tx, ctx, args, filters);
-    });
-    return { bytes: bytes.toString("base64"), empty: bytes.length === 0 };
+    let filtered = false;
+    try {
+      // One transaction for the gate and the draw: a tile is the hot path.
+      const bytes = await this.#read(async (tx) => {
+        const filters = await this.#authorizeTiles(ctx, args, "tile", tx);
+        requireTile(args);
+        if (filters === null) return Buffer.alloc(0);
+        filtered = !isUnfiltered(filters);
+        return placesTile(tx, ctx, args, filters);
+      });
+      return { bytes: bytes.toString("base64"), empty: bytes.length === 0 };
+    } catch (error) {
+      // FR-8: a filtered tile never fails for taking too long. It is empty,
+      // and says so (`filterTimeout`; the route's x-map-filter-timeout), so
+      // the client can ask for a closer zoom. An unfiltered one still does.
+      if (
+        filtered &&
+        error instanceof BudgetExceededError &&
+        error.reason === "STATEMENT_TIMEOUT"
+      ) {
+        return { bytes: "", empty: true, filterTimeout: true };
+      }
+      throw error;
+    }
   }
 
   /**
@@ -310,8 +328,17 @@ export class MapActor
     if (filters.minRating != null && !Number.isFinite(filters.minRating)) {
       throw new ValidationError("minRating must be a finite number");
     }
+    const kinds = filters.kinds ?? [];
+    for (const kind of kinds) {
+      if (!(MAP_KINDS as readonly string[]).includes(kind)) {
+        throw new ValidationError(
+          `kinds must be among ${MAP_KINDS.join(", ")}`,
+        );
+      }
+    }
     return {
       categories: filters.categories ?? [],
+      kinds: [...new Set(kinds)].sort(),
       minRating: filters.minRating ?? null,
       tierListFilter,
       visitStatus: filters.visitStatus ?? null,

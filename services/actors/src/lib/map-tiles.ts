@@ -320,8 +320,10 @@ type Ranked = Ordered & { readonly band: number; readonly rank: number };
 const compareRanked = (a: Ranked, b: Ranked): number =>
   b.band - a.band || a.rank - b.rank || compareOrder(a, b);
 
-const isUnfiltered = (filters: MapPointFilters): boolean =>
+/** Whether a tile is drawn with no filter at all (the index's own case). */
+export const isUnfiltered = (filters: MapPointFilters): boolean =>
   filters.categories.length === 0 &&
+  filters.kinds.length === 0 &&
   filters.minRating === null &&
   filters.tierListFilter.kind === "none" &&
   filters.visitStatus === null;
