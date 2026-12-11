@@ -1381,7 +1381,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         await db.execute(sql`
           update public.map_clusters set kinds = '{0,0,1,0,0,0,0,0}'
           where z = ${Z} and id = 2`);
-        // The world is mostly food, so 5 of 7 wine is "mostly wine".
+        // 5 of 7 wine is "mostly wine" (L20: at least half).
         await db.execute(sql`
           update public.map_clusters set kinds = '{100,0,1,5,0,0,0,0}', n = 106
           where z = 0 and id = 1`);
@@ -1395,7 +1395,8 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
           // From the index (live would count the 3 places), named by its best
           // place, which is a wine bar.
           expect(wine.clusters.map((c) => c.props)).toEqual([
-            { id: `${Z}/1`, count: 5, name: "Indexed 0", area: "Old Town" },
+            // L20: the tile's only area tells nothing apart, so it is dropped.
+            { id: `${Z}/1`, count: 5, name: "Indexed 0" },
           ]);
           expect(wine.places).toEqual([]);
           const both = await tileOf(db, viewer, { kinds: ["food", "wine"] });
@@ -1403,7 +1404,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
           // The best place is not food: the food count stands, unnamed.
           const food = await tileOf(db, viewer, { kinds: ["food"] });
           expect(food.clusters.map((c) => c.props)).toEqual([
-            { id: `${Z}/1`, count: 2, area: "Old Town" },
+            { id: `${Z}/1`, count: 2 },
           ]);
           expect(food.places).toEqual([]);
           // A mark with none of the chosen kinds is not drawn.
@@ -1415,22 +1416,62 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         });
       });
 
-      it("an unfiltered cluster says what it mostly is, against the world's shares, and its area", async () => {
+      it("an unfiltered cluster says what it mostly is (L20)", async () => {
         await withTestDb(async (db) => {
           const { viewer } = await seedKinds(db);
           const tile = await tileOf(db, viewer);
           expect(tile.clusters.map((c) => c.props)).toEqual([
-            {
-              id: `${Z}/1`,
-              count: 7,
-              name: "Indexed 0",
-              lead: "wine",
-              area: "Old Town",
-            },
+            { id: `${Z}/1`, count: 7, name: "Indexed 0", lead: "wine" },
           ]);
           // A chip already says the kind: no lead on a filtered mark.
           const wine = await tileOf(db, viewer, { kinds: ["wine", "food"] });
           expect(wine.clusters[0]?.props.lead).toBeUndefined();
+        });
+      });
+
+      it("L20: a kind leads only at half the cluster or more", async () => {
+        await withTestDb(async (db) => {
+          const { viewer } = await seedKinds(db);
+          const leadAt = async (kinds: string) => {
+            await db.execute(sql`
+              update public.map_clusters set kinds = ${sql.raw(`'${kinds}'`)}
+              where z = ${Z} and id = 1`);
+            return (await tileOf(db, viewer)).clusters[0]?.props.lead;
+          };
+          // 40% beer, the rest spread: no lead.
+          expect(await leadAt("{1,2,4,1,1,0,0,1}")).toBeUndefined();
+          // 60% beer:
+          expect(await leadAt("{1,1,6,1,0,0,0,1}")).toBe("beer");
+          // The rest slot never leads.
+          expect(await leadAt("{0,0,0,0,0,0,0,10}")).toBeUndefined();
+        });
+      });
+
+      it("L20: a tile's areas show only where they tell its clusters apart", async () => {
+        await withTestDb(async (db) => {
+          const { viewer } = await seedKinds(db);
+          // The lone pin's mark becomes a big cluster beside the first.
+          await db.execute(sql`
+            update public.map_clusters set n = 30 where z = ${Z} and id = 2`);
+          const areasWith = async (a: string, b: string) => {
+            await db.execute(sql`
+              update public.map_clusters set area = case id when 1 then ${a}::text else ${b}::text end
+              where z = ${Z} and id in (1, 2)`);
+            const tile = await tileOf(db, viewer);
+            return tile.clusters
+              .map((c) => [c.props.id, c.props.area])
+              .sort(([x], [y]) => String(x).localeCompare(String(y)));
+          };
+          // Two Tokyo wards: both keep theirs.
+          expect(await areasWith("Shibuya", "Minato")).toEqual([
+            [`${Z}/1`, "Shibuya"],
+            [`${Z}/2`, "Minato"],
+          ]);
+          // Only "Chicago": none shows it.
+          expect(await areasWith("Chicago", "Chicago")).toEqual([
+            [`${Z}/1`, undefined],
+            [`${Z}/2`, undefined],
+          ]);
         });
       });
 

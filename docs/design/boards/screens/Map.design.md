@@ -190,12 +190,13 @@ This section overrides anything above that disagrees ("Rank it" in "What is prim
 ## mapperf (2026-12-11): marks by zoom, colour by kind
 
 This section overrides anything above that disagrees: "Colour means band" (Components, rule 2), the tag (rule 3),
-the cluster (rule 4), and A165's fold rule from z13 up. Rulings L17, L18 and L19 of the mapperf build, the owner's
+the cluster (rule 4), and A165's fold rule from z13 up. Rulings L17, L18, L19 and L20 of the mapperf build, the owner's
 picks from its prototype rounds 2 and 4; amendments A168 and A169. Map-desktop draws the same marks.
 
 **Why (the owner).** Colour by kind helps them read what is where at a glance, better than a neutral disc with a band
 chip (round 4, K3 picked). Zoomed out, a few big clusters say where the mass is; names on every cluster said little
-("food · bars · coffee" on nearly all of them), so a big cluster carries its area and only a lead that stands out.
+("food · bars · coffee" on nearly all of them), so a big cluster carries only words that tell it apart (L20: an area its neighbours don't share, a kind that is
+at least half of it).
 
 **The board's scale is a zoom.** `zoomOf()` turns a view's metres per px into a web-mercator zoom at the cast's
 latitude: `near` (3.5 m/px) is z15, `busy` (7.6) z14, the new `street` (1.75) z16, `region` and `town` fit their places.
@@ -226,9 +227,12 @@ pin's and the dot's own edge is the kind colour. The band colours do not hold 3:
 ring's and the chip's outer edge is `on-k` ink (≥ 5.7:1 against every band); on the dark map it is the paper, which
 is dark (the same ≥ 5.7:1).
 
-**Clusters' words (L18).** A cluster of 20 or more never names a place: its label is its area when all its places
-share one (`Minneapolis`), then `mostly <kind>` when one kind's share in it is at least twice its share of all places.
-A cluster under 20 names its best place, `+N more` under it. A cluster with neither gets no label. Clusters stay
+**Clusters' words (L20, superseding L18's).** A cluster of 20 or more never names a place, and its words say
+something only when it is true and useful. Its area shows when all its places share one (`Shibuya`) and the area
+tells it apart from its neighbours: when every cluster in a tile that carries an area carries the same one (the 20
+`Chicago` clusters at z12), none of them shows it. `mostly <kind>` shows when one kind is at least half the
+cluster's places (the rest, places of no kind, count toward the whole and never lead). Otherwise a big cluster
+carries its abbreviated count only. A cluster under 20 names its best place, `+N more` under it. Clusters stay
 neutral; colour on the map is only kind.
 
 **Kind chips (FR-8).** A chip keeps the unfiltered clusters where they are and counts only its kinds in them; a

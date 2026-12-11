@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  areasTellApart,
   CLUSTER_MAX_ZOOM,
   CLUSTER_RADIUS_PX,
   clusterLeadOf,
@@ -64,19 +65,25 @@ describe("the kind mapping (F-24, L18)", () => {
     expect(mapKindSlotOf("casino")).toBe(MAP_KINDS.length);
   });
 
-  it("leads a cluster with a kind at twice its share of all places", () => {
-    // all: food 40%, bar 10%, beer 0%, wine 0%, coffee 10%, shop 20%,
-    // hotel 10%, rest 10%.
-    const all = [40, 10, 0, 0, 10, 20, 10, 10];
-    // 50% vs 10%:
-    expect(clusterLeadOf([2, 1, 0, 0, 5, 1, 0, 1], all)).toBe("coffee");
-    // As everywhere:
-    expect(clusterLeadOf([4, 1, 0, 0, 1, 2, 1, 1], all)).toBeUndefined();
-    // Ties: MAP_KINDS order.
-    expect(clusterLeadOf([0, 3, 0, 0, 3, 0, 0, 4], all)).toBe("bar");
-    const none = [0, 0, 0, 0, 0, 0, 0, 0];
-    expect(clusterLeadOf(none, all)).toBeUndefined();
-    expect(clusterLeadOf([1, 0, 0, 0, 0, 0, 0, 0], none)).toBeUndefined();
+  it("leads a cluster with a kind that is at least half of it (L20)", () => {
+    // MAP_KINDS: food, bar, beer, wine, coffee, shop, hotel, then the rest.
+    // 40% beer: no lead, however rare beer is elsewhere.
+    expect(clusterLeadOf([3, 2, 4, 0, 0, 0, 0, 1])).toBeUndefined();
+    // 60% beer:
+    expect(clusterLeadOf([2, 1, 6, 0, 0, 0, 0, 1])).toBe("beer");
+    // Exactly half leads; at half each, MAP_KINDS order.
+    expect(clusterLeadOf([0, 0, 0, 0, 5, 0, 0, 5])).toBe("coffee");
+    expect(clusterLeadOf([0, 3, 0, 0, 3, 0, 0, 0])).toBe("bar");
+    // The rest slot never leads, but counts toward the whole.
+    expect(clusterLeadOf([1, 0, 0, 0, 0, 0, 0, 9])).toBeUndefined();
+    expect(clusterLeadOf([0, 0, 0, 0, 0, 0, 0, 0])).toBeUndefined();
+  });
+
+  it("keeps a tile's cluster areas only where they differ (L20)", () => {
+    expect(areasTellApart(["Chicago", "Chicago", null, "Chicago"])).toBe(false);
+    expect(areasTellApart(["Chicago"])).toBe(false);
+    expect(areasTellApart([null, null])).toBe(false);
+    expect(areasTellApart(["Shibuya", "Minato", null])).toBe(true);
   });
 
   it("orders points: your places, then rated, then the rest (L17)", () => {
