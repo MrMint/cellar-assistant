@@ -19,7 +19,11 @@ import {
   ITEM_TYPE_ORDER,
   itemTypeColor,
   itemTypeColorLight,
+  kindColor,
+  kindColorLight,
   light,
+  MAP_KIND_ORDER,
+  onKind,
   type Palette,
 } from "../tokens";
 
@@ -299,6 +303,51 @@ describe("control boundaries (A11Y-1, A11Y-2, A11Y-20)", () => {
 
     test(`${theme}: a skeleton reads as a skeleton on bg and card (STATES-15)`, () => {
       assertMin(`${theme} skel`, p.skel, { bg: p.bg, card: p.surface1 }, 1.4);
+    });
+  }
+});
+
+/**
+ * The basemap's own paint at z16 (the CARTO styles the app draws, as sampled
+ * for the mapperf proto/v4 palette): every kind colour is the boundary of a
+ * pin or a dot drawn straight on these.
+ */
+const BASEMAP = {
+  dark: {
+    road: "#535666",
+    "minor road": "#414758",
+    building: "#393939",
+    water: "#2c353c",
+    park: "#0e0e0e",
+  },
+  light: {
+    road: "#ffffff",
+    "road case": "#dddddd",
+    building: "#dfdfdf",
+    water: "#d4dadc",
+    park: "#f2f6f1",
+  },
+} as const;
+
+describe("map kind colours (mapperf L19)", () => {
+  for (const [theme, kinds, ink] of [
+    ["dark", kindColor, onKind.dark],
+    ["light", kindColorLight, onKind.light],
+  ] as const) {
+    test(`${theme}: every kind holds 3:1 on every basemap sample`, () => {
+      for (const kind of MAP_KIND_ORDER) {
+        assertMin(
+          `${theme} kind ${kind}`,
+          kinds[kind],
+          BASEMAP[theme],
+          NON_TEXT,
+        );
+      }
+    });
+    test(`${theme}: the glyph ink holds 3:1 on every kind's fill`, () => {
+      for (const kind of MAP_KIND_ORDER) {
+        assertMin(`${theme} on-kind`, ink, { [kind]: kinds[kind] }, NON_TEXT);
+      }
     });
   }
 });

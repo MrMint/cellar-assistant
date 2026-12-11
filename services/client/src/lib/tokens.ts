@@ -205,6 +205,60 @@ export const itemTypeColorLight: TypeHues = {
   TEA: { deep: "#5e8c6a", text: "#3f6649" },
 };
 
+/**
+ * The map's place kinds (mapperf L19): the tile index's `MAP_KINDS` slots,
+ * then its rest slot. On the map, colour means kind; band is the ring and chip.
+ */
+export const MAP_KIND_ORDER = [
+  "food",
+  "bar",
+  "beer",
+  "wine",
+  "coffee",
+  "shop",
+  "hotel",
+  "other",
+] as const;
+
+export type MapKind = (typeof MAP_KIND_ORDER)[number];
+
+type KindHues = Readonly<Record<MapKind, string>>;
+
+/**
+ * A pin's fill and a dot's tint, per kind (the proto/v4 palette): each at
+ * least 3.1:1 on every basemap sample and ΔE2000 18 from every band. Dark
+ * values are light, with `onKind` ink on them.
+ */
+export const kindColor: KindHues = {
+  food: "#59affc",
+  bar: "#d88ef4",
+  beer: "#a3a9d3",
+  wine: "#fd84b5",
+  coffee: "#c6a496",
+  shop: "#b9ddf4",
+  hotel: "#f6c8e1",
+  other: "#dbd6d6",
+};
+
+/**
+ * The same in light: dark values, white ink. Coffee is darker than v4's
+ * `#705245` (the Map board's redraw), so it parts from other at dot size:
+ * ΔE 25.7 against v4's 16.8.
+ */
+export const kindColorLight: KindHues = {
+  food: "#1b79c2",
+  bar: "#7c3595",
+  beer: "#303355",
+  wine: "#8d1653",
+  coffee: "#663c1a",
+  shop: "#305063",
+  hotel: "#865e74",
+  other: "#7b7776",
+};
+
+/** The glyph ink on a kind's fill: `onBand` in dark, white in light. */
+export const onKind = { dark: "#111015", light: "#ffffff" } as const;
+
 /** Tier bands k5 → k1, the same in both themes; ink on them is `onBand`. */
 export const bandColor: Readonly<Record<1 | 2 | 3 | 4 | 5, string>> = {
   5: "#4fb469",
@@ -331,8 +385,17 @@ export const PALETTE_VAR: Readonly<Record<PaletteKey, string>> = {
   shDock: "--ca-sh-dock",
 };
 
-function themeVars(palette: Palette, types: TypeHues): Record<string, string> {
+function themeVars(
+  palette: Palette,
+  types: TypeHues,
+  kinds: KindHues,
+  inkOnKind: string,
+): Record<string, string> {
   return {
+    ...Object.fromEntries(
+      MAP_KIND_ORDER.map((kind) => [`--ca-kind-${kind}`, kinds[kind]]),
+    ),
+    "--ca-on-kind": inkOnKind,
     ...Object.fromEntries(
       (Object.keys(PALETTE_VAR) as PaletteKey[]).map((k) => [
         PALETTE_VAR[k],
@@ -356,7 +419,7 @@ function themeVars(palette: Palette, types: TypeHues): Record<string, string> {
  * with its value. The parity test compares this map with the stylesheet.
  */
 export const cssVars: Readonly<Record<string, string>> = {
-  ...themeVars(color, itemTypeColor),
+  ...themeVars(color, itemTypeColor, kindColor, onKind.dark),
   "--ca-band-5": bandColor[5],
   "--ca-band-4": bandColor[4],
   "--ca-band-3": bandColor[3],
@@ -380,4 +443,6 @@ export const cssVars: Readonly<Record<string, string>> = {
 export const cssVarsLight: Readonly<Record<string, string>> = themeVars(
   light,
   itemTypeColorLight,
+  kindColorLight,
+  onKind.light,
 );
