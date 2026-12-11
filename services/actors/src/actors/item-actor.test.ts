@@ -2040,6 +2040,7 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
 
   describe("review restore (F-148 / H-102: Undo of Remove my rating)", () => {
     const ORIGINAL = "2020-03-04T05:06:07.000Z";
+    const EDITED = "2020-05-06T07:08:09.000Z";
 
     /** A review by `author`, backdated, behind a fresh activation. */
     const backdatedReview = async (
@@ -2051,9 +2052,19 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
       const review = await seeded.addReview(userCtx(author, "r"), {
         score: 4,
       });
+      // The table's BEFORE UPDATE trigger stamps `updated_at = now()`, so it
+      // is off while the row is backdated.
       await db.execute(sql`
-        update public.item_reviews set created_at = ${ORIGINAL}::timestamptz
+        alter table public.item_reviews
+        disable trigger set_public_item_reviews_updated_at`);
+      await db.execute(sql`
+        update public.item_reviews
+        set created_at = ${ORIGINAL}::timestamptz,
+            updated_at = ${EDITED}::timestamptz
         where id = ${review.id}::uuid`);
+      await db.execute(sql`
+        alter table public.item_reviews
+        enable trigger set_public_item_reviews_updated_at`);
       return {
         id: review.id,
         actor: await activate(newItemActor(actorIdFor(ref), db)),
@@ -2073,6 +2084,11 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         expect(restored.createdAt).toBe(ORIGINAL);
         expect((await actor.myReview(userCtx(owner, "r")))?.createdAt).toBe(
           ORIGINAL,
+        );
+        // F-68 (WALK-A-3): the shown day is `updatedAt`; Undo keeps it too.
+        expect(restored.updatedAt).toBe(EDITED);
+        expect((await actor.myReview(userCtx(owner, "r")))?.updatedAt).toBe(
+          EDITED,
         );
       });
     });
