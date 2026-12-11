@@ -483,3 +483,50 @@ describe("the schema exposes no system-only pipeline step", () => {
     }
   });
 });
+
+describe("Mutation.deleteMenuScan (F-47)", () => {
+  it("routes to MenuScanActor.delete on the scan's id", async () => {
+    const { invoke, calls } = stubSidecar({
+      "MenuScanActor.delete": () => ({ menuScanId: SCAN_ID, deleted: true }),
+    });
+    const result = await run(
+      `mutation { deleteMenuScan(menuScanId: "${SCAN_ID}") {
+         __typename ... on DeleteMenuScanPayload { menuScanId deleted }
+       } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.deleteMenuScan).toEqual({
+      __typename: "DeleteMenuScanPayload",
+      menuScanId: SCAN_ID,
+      deleted: true,
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.actorId).toBe(SCAN_ID);
+    expect(calls[0]?.method).toBe("delete");
+  });
+});
+
+describe("Mutation.actOnMenuScanSuggestion RESET (F-11)", () => {
+  it("passes RESET through to the actor", async () => {
+    const { invoke, calls } = stubSidecar({
+      "MenuScanActor.actOnSuggestion": () => ({
+        suggestion: suggestion({
+          kind: "ITEM",
+          item: { type: "WINE", id: WINE_ID },
+        }),
+        propagated: true,
+      }),
+    });
+    const result = await run(
+      `mutation { actOnMenuScanSuggestion(menuScanId: "${SCAN_ID}",
+         input: { suggestionId: "${SCAN_ID}", action: RESET }) {
+         __typename ... on MatchSuggestionActionPayload { propagated }
+       } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.method).toBe("actOnSuggestion");
+    expect(JSON.stringify(calls[0])).toContain("RESET");
+  });
+});

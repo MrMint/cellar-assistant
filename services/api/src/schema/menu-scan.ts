@@ -7,7 +7,9 @@
  * |---|---|---|
  * | `menuScan(id)` | `get` | the owner's own scan |
  * | `createMenuScan` | `create` | records the upload and queues extraction |
- * | `actOnMenuScanSuggestion` | `actOnSuggestion` | `/discoveries`' accept / reject |
+ * | `actOnMenuScanSuggestion` | `actOnSuggestion` | `/discoveries`' accept / reject, and its Undo (`RESET`) |
+ * | `stopMenuScan` | `stop` | give up on a scan still reading (H5-86) |
+ * | `deleteMenuScan` | `delete` | remove a scan, its lines and its photo (F-47) |
  *
  * **`process` and `match` are absent on purpose.** Both are `system` (§1.6:
  * "`ctx.kind === 'system'` … is not derivable from a request"), so a resolver
@@ -24,6 +26,7 @@
 import { randomUUID } from "node:crypto";
 import type {
   ActOnSuggestionResult,
+  DeleteMenuScanResult,
   MatchSuggestionDto,
   MenuScanDto,
   MenuScanMatchCounts,
@@ -310,6 +313,19 @@ export const MenuScanType = builder
     }),
   });
 
+const DeleteMenuScanPayload = builder
+  .objectRef<DeleteMenuScanResult>("DeleteMenuScanPayload")
+  .implement({
+    fields: (t) => ({
+      menuScanId: t.exposeID("menuScanId"),
+      deleted: t.exposeBoolean("deleted", {
+        description:
+          "False when there was nothing of yours to delete: the scan is " +
+          "already gone, or it is not yours (the two read the same).",
+      }),
+    }),
+  });
+
 const ActOnSuggestionPayload = builder
   .objectRef<ActOnSuggestionResult>("MatchSuggestionActionPayload")
   .implement({
@@ -502,11 +518,27 @@ builder.mutationField("stopMenuScan", (t) =>
   }),
 );
 
+builder.mutationField("deleteMenuScan", (t) =>
+  t.field({
+    type: DeleteMenuScanPayload,
+    description:
+      "Delete scan (F-47): the owner removes a scan in any state. Its lines " +
+      "and their suggestions go with it, and its photo is queued for " +
+      "deletion. Idempotent; scan owner only.",
+    errors: {},
+    args: { menuScanId: t.arg.id({ required: true }) },
+    resolve: (_root, args, context) =>
+      context.actor(MenuScanActorDescriptor, String(args.menuScanId)).delete(),
+  }),
+);
+
 builder.mutationField("actOnMenuScanSuggestion", (t) =>
   t.field({
     type: ActOnSuggestionPayload,
     description:
-      "Accept or reject one AI match. Scan owner only. Accepting an item " +
+      "Accept or reject one AI match, or `RESET` it (the Undo of either: the " +
+      "suggestion is open again and an accepted match comes off its line). " +
+      "Scan owner only. Accepting an item " +
       "also queues `PlaceActor.verifyMenuItemMatch`, and accepting a recipe " +
       "`PlaceActor.linkMenuItemRecipe`, so the place's menu learns what the " +
       "line is (§1.7).",
