@@ -4,9 +4,11 @@
  *
  * ## The rule
  *
- * At zoom z (0..{@link CLUSTER_MAX_ZOOM}), two marks fold when their centres
- * are less than {@link CLUSTER_RADIUS_PX} apart on a {@link MAP_TILE_PX}-px
- * tile. Zoom 17's items are the places of `map_points`; zoom z's items are
+ * At zoom z (0..{@link INDEX_MAX_ZOOM}, ruling L17: from z13 tiles carry raw
+ * points), two marks fold when their centres are less than
+ * `clusterRadiusPxAt(z)` apart on a {@link MAP_TILE_PX}-px tile: big when
+ * zoomed out, thinning toward z12. Zoom 12's items are the places of
+ * `map_points`; zoom z's items are
  * zoom z+1's marks. Items are visited best first ({@link clusterOrderSql}; a
  * mark ranks by its best place) and an unvisited item claims every unvisited
  * item within the radius. The mark sits at the weighted mean of its places
@@ -46,9 +48,9 @@
  */
 import { randomUUID } from "node:crypto";
 import {
-  CLUSTER_MAX_ZOOM,
-  CLUSTER_RADIUS_PX,
+  clusterRadiusPxAt,
   MAP_TILE_PX,
+  MARKS_CLUSTER_MAX_ZOOM,
   project3857,
   tileOf3857,
   WEB_MERCATOR_HALF_WORLD,
@@ -57,15 +59,17 @@ import { type SQL, sql } from "@cellar-assistant/db/orm";
 import type { DbOrTx } from "./db.ts";
 import { withStatementTimeout } from "./statement-timeout.ts";
 
-// The rule's constants live in contracts (`map-tiles.ts`); re-exported here
-// for this module's callers.
-export { CLUSTER_MAX_ZOOM, CLUSTER_RADIUS_PX };
+/**
+ * The deepest zoom the index holds (contracts `MARKS_CLUSTER_MAX_ZOOM`, L17);
+ * a place's leaf is its mark here.
+ */
+export const INDEX_MAX_ZOOM = MARKS_CLUSTER_MAX_ZOOM;
 
 const R = WEB_MERCATOR_HALF_WORLD;
 
 /** The radius at zoom `z`, in EPSG:3857 metres. */
 export const radius3857 = (z: number): number =>
-  (CLUSTER_RADIUS_PX * 2 * R) / (MAP_TILE_PX * 2 ** z);
+  (clusterRadiusPxAt(z) * 2 * R) / (MAP_TILE_PX * 2 ** z);
 
 /**
  * The tie-break over a row with `rating`, `rating_count`, `name` and `id`
@@ -251,7 +255,7 @@ export const clusterLevel = (
   return { marks: out, parent };
 };
 
-/** The places as zoom 17's items: positions in tie-break order, n = 1. */
+/** The places as zoom {@link INDEX_MAX_ZOOM}'s items: positions in tie-break order, n = 1. */
 export const placesLevel = (x: Float64Array, y: Float64Array): Level => {
   const best = new Int32Array(x.length);
   for (let i = 0; i < x.length; i += 1) best[i] = i;
@@ -265,8 +269,8 @@ export const placesLevel = (x: Float64Array, y: Float64Array): Level => {
 };
 
 /**
- * Every zoom from {@link CLUSTER_MAX_ZOOM} down to 0: `items` (the places at
- * 17, else zoom z+1's marks), each item's mark at z (`parent`), and the marks.
+ * Every zoom from {@link INDEX_MAX_ZOOM} down to 0: `items` (the places at
+ * the deepest zoom, else zoom z+1's marks), each item's mark at z (`parent`), and the marks.
  */
 export function* clusterZooms(places: Level): Generator<{
   readonly z: number;
@@ -275,7 +279,7 @@ export function* clusterZooms(places: Level): Generator<{
   readonly marks: Level;
 }> {
   let items = places;
-  for (let z = CLUSTER_MAX_ZOOM; z >= 0; z -= 1) {
+  for (let z = INDEX_MAX_ZOOM; z >= 0; z -= 1) {
     const { marks, parent } = clusterLevel(items, radius3857(z));
     yield { z, items, parent, marks };
     items = marks;
@@ -545,7 +549,7 @@ const writeMarks = async (
   }
 };
 
-/** Writes each place's leaf (its zoom-17 mark) and position. */
+/** Writes each place's leaf (its {@link INDEX_MAX_ZOOM} mark) and position. */
 const writeLeaves = async (
   db: DbOrTx,
   tables: IndexTables,
@@ -608,7 +612,7 @@ export type RebuildOptions = {
   readonly writeRows?: number;
   /** Runs after the shadow is complete and before the swap (tests). */
   readonly onBeforeSwap?: () => Promise<void>;
-  /** Called after each phase ("load", "z17" … "z0", "written"), for measuring. */
+  /** Called after each phase ("load", "z12" … "z0", "written"), for measuring. */
   readonly onPhase?: (phase: string) => void;
 };
 
@@ -618,7 +622,7 @@ export type RebuildResult = {
   readonly ms: number;
   readonly places: number;
   readonly clamped: number;
-  /** Marks per zoom, 0..17. */
+  /** Marks per zoom, 0..{@link INDEX_MAX_ZOOM}. */
   readonly perZoom: readonly number[];
 };
 
@@ -674,11 +678,11 @@ const buildAndSwap = async (
   const places = await loadPlaces(db, opts.fetchRows ?? FETCH_ROWS);
   phase(opts, "load");
 
-  const perZoom = new Array<number>(CLUSTER_MAX_ZOOM + 1).fill(0);
+  const perZoom = new Array<number>(INDEX_MAX_ZOOM + 1).fill(0);
   let marks = 0;
   let last: Level | null = null;
   for (const step of clusterZooms(placesLevel(places.x, places.y))) {
-    if (step.z === CLUSTER_MAX_ZOOM) {
+    if (step.z === INDEX_MAX_ZOOM) {
       await writeLeaves(db, SHADOW, places, step.parent, writeRows);
     } else {
       await writeMarks(
@@ -816,7 +820,7 @@ const applyTo = async (
   await refreshBest(db, t, refresh);
 };
 
-/** The mark at (17, leafId) and every ancestor, bottom up. */
+/** The mark at ({@link INDEX_MAX_ZOOM}, leafId) and every ancestor, bottom up. */
 const chainOf = async (
   db: DbOrTx,
   t: IndexTables,
@@ -825,7 +829,7 @@ const chainOf = async (
   const { rows } = await db.execute<{ z: number; id: string }>(sql`
     with recursive chain(z, id, parent_id) as (
       select c.z, c.id, c.parent_id from ${t.clusters} c
-      where c.z = ${CLUSTER_MAX_ZOOM} and c.id = ${leafId}
+      where c.z = ${INDEX_MAX_ZOOM} and c.id = ${leafId}
       union all
       select c.z, c.id, c.parent_id from ${t.clusters} c
       join chain on c.z = chain.z - 1 and c.id = chain.parent_id
@@ -861,7 +865,7 @@ const removePlace = async (
 };
 
 /**
- * Adds a place at (x, y): at each zoom from 17 down it joins the nearest mark
+ * Adds a place at (x, y): at each zoom from {@link INDEX_MAX_ZOOM} down it joins the nearest mark
  * within the radius (and that mark's chain counts it), or becomes its own
  * mark there and goes on up. Returns the marks whose best must be refreshed.
  */
@@ -873,7 +877,7 @@ const addPlace = async (
   y: number,
 ): Promise<Mark[]> => {
   let child: number | null = null;
-  for (let z = CLUSTER_MAX_ZOOM; z >= 0; z -= 1) {
+  for (let z = INDEX_MAX_ZOOM; z >= 0; z -= 1) {
     const r = radius3857(z);
     const west = tileOf3857(z, x - r, y);
     const east = tileOf3857(z, x + r, y);
@@ -900,7 +904,7 @@ const addPlace = async (
         values (${z}, ${mark}, ${x}::float8, ${y}::float8, 1, ${placeId}::uuid, null,
                 ${tile.tx}, ${tile.ty})`);
     }
-    if (z === CLUSTER_MAX_ZOOM) {
+    if (z === INDEX_MAX_ZOOM) {
       await db.execute(sql`insert into ${t.leaf} (place_id, leaf_id, x, y)
         values (${placeId}::uuid, ${mark}, ${x}::float8, ${y}::float8)`);
     } else {
@@ -955,12 +959,12 @@ const refreshBest = async (
     if (z === undefined || id === undefined) continue;
     byZoom.set(z, [...(byZoom.get(z) ?? []), id]);
   }
-  for (let z = CLUSTER_MAX_ZOOM; z >= 0; z -= 1) {
+  for (let z = INDEX_MAX_ZOOM; z >= 0; z -= 1) {
     const ids = byZoom.get(z);
     if (ids === undefined) continue;
     const marks = sql`${arrayLiteral(ids.sort((a, b) => a - b))}::bigint[]`;
     const members =
-      z === CLUSTER_MAX_ZOOM
+      z === INDEX_MAX_ZOOM
         ? sql`select l.leaf_id as mark, l.place_id as place from ${t.leaf} l
               where l.leaf_id = any(${marks})`
         : sql`select ch.parent_id as mark, ch.best_id as place from ${t.clusters} ch

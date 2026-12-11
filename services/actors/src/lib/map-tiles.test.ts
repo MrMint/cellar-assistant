@@ -19,6 +19,7 @@ import type {
 import {
   CLUSTER_MAX_ZOOM,
   ForbiddenError,
+  MARKS_CLUSTER_MAX_ZOOM,
   mapTileActorId,
   pageArgs,
   tileBounds,
@@ -1084,7 +1085,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
                 ${m.parent}, ${Math.floor((m.x + R) / w)}, ${Math.floor((R - m.y) / w)})
       `);
     };
-    /** A place's chain of lone marks from z17 up to `parent` at Z. */
+    /** A place's chain of lone marks from the index's deepest zoom up to `parent` at Z. */
     const chain = async (
       db: DbOrTx,
       place: string,
@@ -1094,7 +1095,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
     ) => {
       const { x, y } = merc(lng, lat);
       let above = parent;
-      for (let z = Z + 1; z <= 17; z += 1) {
+      for (let z = Z + 1; z <= MARKS_CLUSTER_MAX_ZOOM; z += 1) {
         const id = nextId++;
         await insertMark(db, { z, id, x, y, n: 1, best: place, parent: above });
         above = id;

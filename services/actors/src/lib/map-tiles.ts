@@ -54,6 +54,7 @@ import {
   CLUSTER_RADIUS_PX,
   CLUSTERS_LAYER,
   MAP_TILE_PX,
+  MARKS_CLUSTER_MAX_ZOOM,
   PLACES_LAYER,
   TILE_EXTENT,
 } from "@cellar-assistant/contracts";
@@ -318,7 +319,9 @@ export const placesTile = async (
   const env = tileEnvelope(tile.z, tile.x, tile.y);
   const fromListId = tile.fromListId ?? fromListOf(filters.tierListFilter);
   let marks: readonly Mark[] | null = null;
-  if (tile.z <= CLUSTER_MAX_ZOOM && isUnfiltered(filters)) {
+  // The index holds z0..12 (L17, fix-index); deeper tiles are live until
+  // fix-tiles serves raw points there.
+  if (tile.z <= MARKS_CLUSTER_MAX_ZOOM && isUnfiltered(filters)) {
     marks = await indexMarks(db, ctx, tile, env, fromListId);
   }
   if (marks === null) {
@@ -452,7 +455,7 @@ const indexMarks = async (
     ),
     ranks as materialized (select * from ${ranksSql(viewer, fromListId)} rk),
     chain as (
-      select rk.place_id, l.leaf_id as mark, ${CLUSTER_MAX_ZOOM}::int as z
+      select rk.place_id, l.leaf_id as mark, ${MARKS_CLUSTER_MAX_ZOOM}::int as z
       from ranks rk
       join public.map_place_leaf l on l.place_id = rk.place_id
       union all
