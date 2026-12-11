@@ -74,12 +74,17 @@ import {
   getDrawerOffset,
 } from "../utils/layout";
 import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
-import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
+import {
+  INTERACTIVE_LAYER_IDS,
+  LAYER_IDS,
+  NEAREST_PLACE_LAYER_IDS,
+} from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
 import { locateCamera } from "./locate-view";
 import { MapZoomControl } from "./MapZoomControl";
 import { ATTRIBUTION_CLASSES, MAP_CONTROL_EDGE } from "./map-chrome";
+import { DOT_TAP_PX } from "./mark-size";
 import {
   holdLocationFlight,
   listViewReady,
@@ -92,6 +97,7 @@ import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
 import { paneCameraFor } from "./pane-camera";
+import { nearestWithin } from "./places-layers";
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
 import { placeFromTile, type TileView, tileFiltersFor } from "./tile-view";
@@ -346,15 +352,6 @@ export function MapLibreRenderer({
     for (const place of list.places) lookup.set(place.id, place);
     return lookup;
   }, [list.places]);
-  // PLC-26: a photo pin's photo, from the list's copy of the place.
-  const photoUrls = useMemo(() => {
-    const urls = new Map<string, string>();
-    placeLookup.forEach((place, id) => {
-      if (place.photo_url) urls.set(id, place.photo_url);
-    });
-    return urls;
-  }, [placeLookup]);
-
   // ── Sync effects ─────────────────────────────────────────────────────
 
   // Update XState when userLocation changes
@@ -536,12 +533,44 @@ export function MapLibreRenderer({
     mapRef.current?.flyTo({ ...camera, duration: 600 });
   }, [deskPaneOpen]);
 
+  // F-26: a tap that hits no mark opens the nearest named place within
+  // DOT_TAP_PX (a dot is not a button; the In view list is the keyboard way).
+  const nearestPlaceAt = useCallback((e: MapLayerMouseEvent) => {
+    const map = mapRef.current?.getMap();
+    if (!map) return undefined;
+    const layers = NEAREST_PLACE_LAYER_IDS.filter((id) => map.getLayer(id));
+    if (layers.length === 0) return undefined;
+    const { x, y } = e.point;
+    const r = DOT_TAP_PX;
+    const near = map.queryRenderedFeatures(
+      [
+        [x - r, y - r],
+        [x + r, y + r],
+      ],
+      { layers: [...layers] },
+    );
+    return (
+      nearestWithin(
+        near,
+        e.point,
+        (f) => {
+          if (f.geometry.type !== "Point") return null;
+          const [lng, lat] = f.geometry.coordinates;
+          return lng === undefined || lat === undefined
+            ? null
+            : map.project([lng, lat]);
+        },
+        r,
+      ) ?? undefined
+    );
+  }, []);
+
   const handleClick = useCallback(
     (e: MapLayerMouseEvent) => {
       // Suppress place selection during pin placement mode
       if (isPlacing) return;
 
-      const feature = e.features?.[0];
+      const feature = e.features?.[0] ?? nearestPlaceAt(e);
 
       if (!feature) {
         if (mapUI.isDrawerOpen) {
@@ -591,6 +620,7 @@ export function MapLibreRenderer({
     },
     [
       isPlacing,
+      nearestPlaceAt,
       mapUI.isDrawerOpen,
       mapUI.selectedPlace,
       handleCloseDrawer,
@@ -1029,7 +1059,6 @@ export function MapLibreRenderer({
             selectedId={mapUI.selectedPlace?.id ?? null}
             lit={isDesktop ? lit : undefined}
             bounds={bounds ?? null}
-            photoUrls={photoUrls}
             onView={setTileView}
           />
 

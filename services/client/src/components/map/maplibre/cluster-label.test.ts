@@ -46,22 +46,13 @@ describe("cluster names", () => {
     assert.equal(evaluateStyle(CLUSTER_LABEL, { count: 40 }), "");
   });
 
-  test("the disc is ringed in the best place's band, neutral without one", () => {
-    const named = String(
-      evaluateStyle(clusterImageExpression(), { count: 13, band: 4 }),
-    );
-    assert.deepEqual(parsePinImage(named), {
-      kind: "cluster",
-      band: 4,
-      count: 13,
-    });
-    const plain = String(
-      evaluateStyle(clusterImageExpression(), { count: 40 }),
-    );
-    assert.deepEqual(parsePinImage(plain), {
-      kind: "cluster",
-      band: null,
-      count: 40,
-    });
+  test("the bubble is neutral, whatever band its best place has (L18, A169)", () => {
+    for (const props of [{ count: 13, band: 4 }, { count: 40 }]) {
+      const name = String(evaluateStyle(clusterImageExpression(), props));
+      assert.deepEqual(parsePinImage(name), {
+        kind: "cluster",
+        count: props.count,
+      });
+    }
   });
 });
