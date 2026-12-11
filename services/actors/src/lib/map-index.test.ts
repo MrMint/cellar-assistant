@@ -10,6 +10,7 @@
 import {
   clusterRadiusPxAt,
   MAP_TILE_PX,
+  project3857,
   tileOf3857,
   WEB_MERCATOR_HALF_WORLD,
 } from "@cellar-assistant/contracts";
@@ -19,15 +20,22 @@ import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import type { DbOrTx } from "./db.ts";
 import {
+  AREA_SHARE,
   applyPlacesChanged,
-  clusterOrderSql,
+  BUILD_STALE_MS,
+  buildIsLive,
+  claimMapIndexBuild,
+  clusterOrderFor,
   clusterZooms,
   INDEX_MAX_ZOOM,
+  KIND_SLOTS,
+  kindSlotOf,
   type Level,
   placesLevel,
   radius3857,
   readMapIndexState,
   rebuildMapIndex,
+  replayPending,
 } from "./map-index.ts";
 import { seedPlace } from "./search-testing.ts";
 import {
@@ -250,17 +258,20 @@ type MarkRow = {
   parent_id: string | null;
   tx: number;
   ty: number;
+  kinds: number[];
+  area: string | null;
 };
 
 const readIndex = async (db: DbOrTx) => {
   const { rows: marks } = await db.execute<MarkRow>(sql`
-    select z, id, x, y, n, best_id::text as best_id, parent_id, tx, ty
+    select z, id, x, y, n, best_id::text as best_id, parent_id, tx, ty, kinds, area
     from public.map_clusters order by z, id`);
   const { rows: leaves } = await db.execute<{
     place_id: string;
     leaf_id: string;
+    kind: number;
   }>(sql`
-    select place_id::text as place_id, leaf_id from public.map_place_leaf order by place_id`);
+    select place_id::text as place_id, leaf_id, kind from public.map_place_leaf order by place_id`);
   return { marks, leaves };
 };
 
@@ -272,15 +283,39 @@ const readIndex = async (db: DbOrTx) => {
  * (L15: a scatter's bound; an incremental change only adds marks where none is
  * within the radius, so it never tightens that).
  */
-const expectExact = async (db: DbOrTx) => {
-  const { rows: ranked } = await db.execute<{ id: string }>(
-    sql`select id::text as id from public.map_points order by ${clusterOrderSql}`,
+const expectExact = async (
+  db: DbOrTx,
+  /**
+   * Fresh from a build: best places and areas exactly by the rule. After
+   * incremental changes, "nearest the centre" above the leaf zoom and `area`
+   * may drift until the next build (`refreshBest`); kinds never do.
+   */
+  { built = false }: { built?: boolean } = {},
+) => {
+  const { rows: ranked } = await db.execute<{
+    id: string;
+    rated: boolean;
+    kind: string | null;
+    locality: string | null;
+    lng: number;
+    lat: number;
+  }>(
+    sql`select mp.id::text as id, mp.rating is not null as rated, mp.kind, p.locality,
+               ST_X(mp.location::geometry) as lng, ST_Y(mp.location::geometry) as lat
+        from public.map_points mp join public.places p on p.id = mp.id
+        order by ${clusterOrderFor("mp")}`,
   );
   const rank = new Map(ranked.map((row, i) => [row.id, i]));
+  const placeRow = new Map(ranked.map((row) => [row.id, row]));
   const { marks, leaves } = await readIndex(db);
 
   expect(leaves.length).toBe(ranked.length);
-  for (const leaf of leaves) expect(rank.has(leaf.place_id)).toBe(true);
+  for (const leaf of leaves) {
+    expect(rank.has(leaf.place_id)).toBe(true);
+    expect(leaf.kind, `kind of ${leaf.place_id}`).toBe(
+      kindSlotOf(placeRow.get(leaf.place_id)?.kind),
+    );
+  }
 
   const key = (z: number, id: string | number) => `${z}:${id}`;
   const byKey = new Map(marks.map((m) => [key(m.z, m.id), m]));
@@ -299,6 +334,33 @@ const expectExact = async (db: DbOrTx) => {
     }
   }
 
+  const merc = new Map(
+    ranked.map((row) => [row.id, project3857(row.lng, row.lat)]),
+  );
+  /** The rule: the top-rated, else the nearest the mark's centre, then rank. */
+  const bestOf = (members: readonly string[], m: MarkRow) => {
+    const rated = members.filter((p) => placeRow.get(p)?.rated);
+    const byRank = (p: string, q: string) =>
+      (rank.get(p) ?? 0) - (rank.get(q) ?? 0);
+    if (rated.length > 0) return [...rated].sort(byRank)[0];
+    const d = (p: string) => {
+      const at = merc.get(p) ?? { x: 0, y: 0 };
+      return (at.x - m.x) ** 2 + (at.y - m.y) ** 2;
+    };
+    return [...members].sort((p, q) => d(p) - d(q) || byRank(p, q))[0];
+  };
+  const areaOf = (members: readonly string[]) => {
+    const counts = new Map<string, number>();
+    for (const p of members) {
+      const l = placeRow.get(p)?.locality?.trim() ?? "";
+      if (l !== "") counts.set(l, (counts.get(l) ?? 0) + 1);
+    }
+    for (const [l, n] of counts) {
+      if (n >= AREA_SHARE * members.length) return l;
+    }
+    return null;
+  };
+
   for (let z = 0; z <= INDEX_MAX_ZOOM; z += 1) {
     const at = marks.filter((m) => m.z === z);
     expect(
@@ -310,10 +372,20 @@ const expectExact = async (db: DbOrTx) => {
       expect(placesOf.get(key(z, a.id))?.length ?? 0, `n of ${z}:${a.id}`).toBe(
         a.n,
       );
-      const best = [...(placesOf.get(key(z, a.id)) ?? [])].sort(
-        (p, q) => (rank.get(p) ?? 0) - (rank.get(q) ?? 0),
-      )[0];
-      expect(a.best_id, `best of ${z}:${a.id}`).toBe(best);
+      const members = placesOf.get(key(z, a.id)) ?? [];
+      const kinds = new Array<number>(KIND_SLOTS).fill(0);
+      for (const p of members) {
+        const k = kindSlotOf(placeRow.get(p)?.kind);
+        kinds[k] = (kinds[k] ?? 0) + 1;
+      }
+      expect(a.kinds, `kinds of ${z}:${a.id}`).toEqual(kinds);
+      expect(members, `best of ${z}:${a.id} is its own`).toContain(a.best_id);
+      if (built || z === INDEX_MAX_ZOOM) {
+        expect(a.best_id, `best of ${z}:${a.id}`).toBe(bestOf(members, a));
+      }
+      if (built) {
+        expect(a.area, `area of ${z}:${a.id}`).toBe(areaOf(members));
+      }
       expect({ tx: a.tx, ty: a.ty }).toEqual(tileOf3857(z, a.x, a.y));
       if (z === 0) expect(a.parent_id).toBeNull();
       else
@@ -346,6 +418,19 @@ const perZoomCounts = async (db: DbOrTx) => {
   }));
 };
 
+/** Categories across every kind slot, the rest included. */
+const SEED_CATEGORIES = [
+  "coffee_shop",
+  "bar",
+  "italian_restaurant",
+  "hotel",
+  "wine_shop",
+  "museum",
+  "cafe",
+  "brewery",
+  "wine_bar",
+];
+
 /** Places around (lng, lat): a tight knot, a looser ring, a few strays. */
 const seedArea = async (db: DbOrTx, lng: number, lat: number, tag: string) => {
   const ids: string[] = [];
@@ -358,6 +443,12 @@ const seedArea = async (db: DbOrTx, lng: number, lat: number, tag: string) => {
         lng: lng + (random() - 0.5) * spread,
         lat: lat + (random() - 0.5) * spread,
         rating: i % 3 === 0 ? null : 1 + (i % 5),
+        primaryCategory: SEED_CATEGORIES[i % SEED_CATEGORIES.length] ?? "bar",
+        // The knot and the ring share a district, but for one ring place: the
+        // knot's marks carry it (100%), the ring's at 15 of 16 (93.75%) too,
+        // and a mark that takes in the strays does not.
+        locality:
+          i < 16 && i !== 12 ? `${tag} ward` : i === 12 ? "Elsewhere" : null,
       }),
     );
   }
@@ -453,7 +544,13 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       await inSnapshot(async (db) => {
         await seedWorld(db);
         const result = await rebuildMapIndex(db, { writeRows: 7 });
-        const { places, marks } = await expectExact(db);
+        const { places, marks } = await expectExact(db, { built: true });
+        // L18: the knots name their district; a mark with the strays does not.
+        expect(marks.some((m) => m.area === "Tokyo ward")).toBe(true);
+        expect(marks.some((m) => m.z === 0 && m.area === null)).toBe(true);
+        expect(
+          marks.some((m) => m.kinds.filter((k) => k > 0).length >= 3),
+        ).toBe(true);
         expect(result.places).toBe(places);
         expect(result.marks).toBe(marks.length);
         expect(result.clamped).toBeGreaterThanOrEqual(1);
@@ -462,6 +559,145 @@ describe.skipIf(skip)("the cluster index in the database", () => {
         expect(state.status).toBe("ready");
         expect(state.buildId).toBeNull();
         expect(state.marks).toBe(marks.length);
+      });
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "names a cluster's best place by rating, else nearest its centre, never by name (F-1)",
+    async () => {
+      await inSnapshot(async (db) => {
+        // Three unrated places in one z12 mark, the middle one at its centre;
+        // by name, "Aardvark" would win.
+        const d = 0.0004;
+        const north = await seedPlace(db, {
+          name: "Aardvark",
+          lng: 20,
+          lat: 10 + d,
+        });
+        const centre = await seedPlace(db, { name: "Zebra", lng: 20, lat: 10 });
+        const south = await seedPlace(db, {
+          name: "Mole",
+          lng: 20,
+          lat: 10 - d,
+        });
+        const bestAt12 = async () => {
+          const { rows } = await db.execute<{ best: string; n: number }>(sql`
+            select c.best_id::text as best, c.n from public.map_clusters c
+            join public.map_place_leaf l on l.leaf_id = c.id and c.z = 12
+            where l.place_id = ${north}::uuid`);
+          return rows[0];
+        };
+        await rebuildMapIndex(db);
+        expect(await bestAt12()).toEqual({ best: centre, n: 3 });
+        await db.execute(
+          sql`update public.places set rating = 3 where id = ${south}::uuid`,
+        );
+        await rebuildMapIndex(db);
+        expect((await bestAt12())?.best).toBe(south);
+        // Kept incrementally too: a better rating moves it.
+        await db.execute(
+          sql`update public.places set rating = 4 where id = ${north}::uuid`,
+        );
+        await applyPlacesChanged(db, [north]);
+        expect((await bestAt12())?.best).toBe(north);
+      });
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "replays the ids recorded during a build in bounded batches before the swap (F-3)",
+    async () => {
+      await inSnapshot(async (db) => {
+        await seedWorld(db);
+        await rebuildMapIndex(db);
+        const buildId = await claimMapIndexBuild(db);
+        expect(buildId).not.toBeNull();
+        const ids: string[] = [];
+        for (let i = 0; i < 7; i += 1) {
+          ids.push(
+            await seedPlace(db, { name: `Late ${i}`, lng: 5 + i, lat: 5 }),
+          );
+        }
+        // placesChanged during the build: applied live and recorded.
+        await applyPlacesChanged(db, ids);
+        const pending = async () => {
+          const { rows } = await db.execute<{ n: number }>(
+            sql`select count(*)::int as n from public.map_index_pending`,
+          );
+          return rows[0]?.n ?? -1;
+        };
+        expect(await pending()).toBe(7);
+        await replayPending(db, buildId ?? "", 2);
+        // Batches of 2 while more than 2 are left: the swap's own
+        // transaction gets at most one batch's worth.
+        expect(await pending()).toBe(1);
+        const { rows } = await db.execute<{ n: number }>(sql`
+          select count(*)::int as n from public.map_place_leaf_next
+          where place_id = any(${`{${ids.join(",")}}`}::uuid[])`);
+        expect(rows[0]?.n).toBe(6);
+        // And a build that replays in batches still swaps in an exact index.
+        await db.execute(
+          sql`update public.map_index_state set build_id = null`,
+        );
+        let late: string[] = [];
+        await rebuildMapIndex(db, {
+          replayRows: 2,
+          onBeforeSwap: async () => {
+            late = [];
+            for (let i = 0; i < 5; i += 1) {
+              late.push(
+                await seedPlace(db, { name: `Later ${i}`, lng: 6 + i, lat: 6 }),
+              );
+            }
+            await applyPlacesChanged(db, late);
+          },
+        });
+        expect(await pending()).toBe(0);
+        await expectExact(db);
+      });
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "stamps a heartbeat while it builds, and a claim whose heartbeat stops goes stale (F-4)",
+    async () => {
+      await inSnapshot(async (db) => {
+        await seedWorld(db);
+        const beats: number[] = [];
+        await rebuildMapIndex(db, {
+          heartbeatMs: 20,
+          onBeforeSwap: async () => {
+            for (let i = 0; i < 3; i += 1) {
+              await new Promise((done) => setTimeout(done, 60));
+              const state = await readMapIndexState(db);
+              beats.push(state.heartbeatAt?.getTime() ?? 0);
+            }
+          },
+        });
+        expect(beats.every((b) => b > 0)).toBe(true);
+        expect(beats[2]).toBeGreaterThan(beats[0] ?? 0);
+        const state = await readMapIndexState(db);
+        expect(state.heartbeatAt).toBeNull();
+        const now = Date.now();
+        const claim = {
+          ...state,
+          buildId: "00000000-0000-0000-0000-000000000001",
+          startedAt: new Date(now - 3 * 60 * 60 * 1000),
+        };
+        // Started hours ago but beating: live. Silent past the window: stale.
+        expect(
+          buildIsLive({ ...claim, heartbeatAt: new Date(now - 1000) }, now),
+        ).toBe(true);
+        expect(
+          buildIsLive(
+            { ...claim, heartbeatAt: new Date(now - BUILD_STALE_MS - 1) },
+            now,
+          ),
+        ).toBe(false);
       });
     },
     DB_TEST_MS,
