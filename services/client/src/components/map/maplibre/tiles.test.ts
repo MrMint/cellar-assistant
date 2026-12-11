@@ -28,6 +28,8 @@ import {
   parseCookieHeader,
 } from "@/lib/api/session-cookie";
 import {
+  FORCE_FILTER_TIMEOUT_KEY,
+  forcedFilterTimeout,
   loadPlacesTile,
   notePlacesTile,
   PLACES_TILE_LAYERS,
@@ -276,6 +278,54 @@ describe("the filter timeout (F-29, FR-8)", () => {
     );
     assert.equal(deep.z, CLUSTER_MAX_ZOOM + 1);
     assert.equal(deep.query, "?minRating=4");
+  });
+
+  test("F-35: a forced timeout answers every filtered tile as timed out, on a local host only", async () => {
+    showing();
+    let fetched = 0;
+    const counting = (async () => {
+      fetched += 1;
+      return new Response(new Uint8Array([1]), { status: 200 });
+    }) as unknown as typeof fetch;
+    const forcedLoad = (url: string) =>
+      loadPlacesTile(
+        counting,
+        () => "http:",
+        () => true,
+      )(
+        { url: url.replace("http://", `${PLACES_TILE_PROTOCOL}://`) },
+        new AbortController(),
+      );
+    const tile = await forcedLoad(at(5, 9, 12));
+    assert.equal(fetched, 0);
+    assert.equal(tile.expires, TIMED_OUT_TILE_EXPIRES);
+    assert.equal(placesTileFilterTimedOut(), true);
+    await forcedLoad(at(5, 9, 12, ""));
+    await forcedLoad(at(5, 9, 12, "?fromListId=l1"));
+    assert.equal(fetched, 2, "an unfiltered tile is fetched as ever");
+
+    const on = {
+      getItem: (key: string) => (key === FORCE_FILTER_TIMEOUT_KEY ? "1" : null),
+    };
+    assert.equal(forcedFilterTimeout({ hostname: "localhost" }, on), true);
+    assert.equal(
+      forcedFilterTimeout({ hostname: "cellar.localhost" }, on),
+      true,
+    );
+    assert.equal(forcedFilterTimeout({ hostname: "127.0.0.1" }, on), true);
+    assert.equal(
+      forcedFilterTimeout({ hostname: "cellar-assistant.app" }, on),
+      false,
+    );
+    assert.equal(
+      forcedFilterTimeout({ hostname: "localhost.evil.test" }, on),
+      false,
+    );
+    assert.equal(
+      forcedFilterTimeout({ hostname: "localhost" }, { getItem: () => null }),
+      false,
+    );
+    assert.equal(forcedFilterTimeout(undefined, on), false);
   });
 
   test("a failed tile throws with its status and notes nothing; a 204 is empty", async () => {

@@ -154,9 +154,15 @@ export const loadPlacesTile =
   (
     fetchTile: typeof fetch = fetch,
     scheme: () => string = () => window.location.protocol,
+    forced: () => boolean = forcedFilterTimeout,
   ): AddProtocolAction =>
   async (params, abort) => {
     const url = placesTileHttpUrl(params.url, scheme());
+    // F-35: the board harness's `too-many` state, with no fetch at all.
+    if (forced() && isFilteredTileUrl(url)) {
+      notePlacesTile(url, true);
+      return { data: new ArrayBuffer(0), expires: TIMED_OUT_TILE_EXPIRES };
+    }
     const response = await fetchTile(url, {
       signal: abort.signal,
       credentials: "same-origin",
@@ -174,6 +180,52 @@ export const loadPlacesTile =
     if (retried) return { data, cacheControl: RECOVERED_TILE_CACHE_CONTROL };
     return { data };
   };
+
+/* -- F-35: a forced timeout, for the board harness ------------------------- */
+
+/**
+ * F-35: `localStorage[FORCE_FILTER_TIMEOUT_KEY] = "1"` makes every filtered
+ * tile answer as the server's filter timeout does, so the board harness can
+ * shoot Map `too-many` (`storage ca-dev-map-filter-timeout = 1`) without a
+ * database slow enough to time out. Client-only, so no server honours it.
+ * Honoured only on a local host (localhost, 127.0.0.1, ::1, *.localhost):
+ * the harness's client is a production build (`next start` in a container),
+ * so `NODE_ENV` cannot tell it from the deployed app, and the host can.
+ */
+export const FORCE_FILTER_TIMEOUT_KEY = "ca-dev-map-filter-timeout";
+
+/** A host only a machine's own browser reaches. */
+export const isLocalHost = (host: string): boolean =>
+  host === "localhost" ||
+  host === "127.0.0.1" ||
+  host === "[::1]" ||
+  host === "::1" ||
+  host.endsWith(".localhost");
+
+/** Whether this page forces the filter timeout (F-35). */
+export const forcedFilterTimeout = (
+  where: { readonly hostname: string } | undefined = globalThis.location,
+  storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage,
+): boolean => {
+  if (where === undefined || !isLocalHost(where.hostname)) return false;
+  try {
+    return storage?.getItem(FORCE_FILTER_TIMEOUT_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * A tile asked with a filter: one the server could time out on. `fromListId`
+ * alone is not a filter (it only ranks the pins).
+ */
+export const isFilteredTileUrl = (url: string): boolean => {
+  const at = url.indexOf("?");
+  if (at < 0) return false;
+  const params = new URLSearchParams(url.slice(at + 1));
+  params.delete("fromListId");
+  return params.size > 0;
+};
 
 /**
  * C2-3: a timed-out tile is an expired one, so MapLibre never keeps it as an
