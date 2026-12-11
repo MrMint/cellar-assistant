@@ -1154,7 +1154,9 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
       });
     });
   });
-  describe("the cluster index (mapperf P2, L14)", () => {
+  // Each test seeds a chain of index rows per place before it reads: tens of
+  // inserts, past vitest's 5 s default under a loaded suite.
+  describe("the cluster index (mapperf P2, L14)", { timeout: 30_000 }, () => {
     const R = 20037508.342789244;
     const W = (2 * R) / 2 ** Z;
     const merc = (lng: number, lat: number) => ({
