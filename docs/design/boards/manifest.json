@@ -2507,11 +2507,7 @@
       "viewport": "phone",
       "fixture": "full",
       "owner": "places",
-      "setup": [
-        "storage ca-dev-map-filter-timeout = 1",
-        "tap Mine",
-        "wait 800"
-      ]
+      "setup": ["storage ca-dev-map-filter-timeout = 1", "tap Mine", "wait 800"]
     },
     {
       "board": "Places-Place",
@@ -3443,11 +3439,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": [
-        "storage ca-dev-map-filter-timeout = 1",
-        "tap Mine",
-        "wait 800"
-      ]
+      "setup": ["storage ca-dev-map-filter-timeout = 1", "tap Mine", "wait 800"]
     },
     {
       "board": "Lists-desktop",
