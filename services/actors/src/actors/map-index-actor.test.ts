@@ -9,7 +9,7 @@ import { sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
-import type { RebuildResult } from "../lib/map-index.ts";
+import { BUILD_STALE_MS, type RebuildResult } from "../lib/map-index.ts";
 import { seedPlace } from "../lib/search-testing.ts";
 import {
   activate,
@@ -22,6 +22,9 @@ import { MaintenanceActor } from "./maintenance-actor.ts";
 import {
   MapIndexActor,
   PLACES_CHANGED_SLICE,
+  RETRY_BASE_MS,
+  RETRY_MAX_MS,
+  retryDelayMs,
   untilNextRebuild,
 } from "./map-index-actor.ts";
 
@@ -85,6 +88,7 @@ describe.skipIf(skip)("MapIndexActor", () => {
   afterAll(closeTestDb);
   afterEach(() => {
     MapIndexActor.runBuild = runBuild;
+    MapIndexActor.buildOptions = {};
     builds.length = 0;
   });
   const captureBuilds = () => {
@@ -136,9 +140,15 @@ describe.skipIf(skip)("MapIndexActor", () => {
         expect((await actor.rebuild(SYSTEM)).status).toBe("running");
         expect((await actor.status(SYSTEM)).building).toBe(true);
 
-        const next = await queued(db, "rebuild");
-        expect(next).toHaveLength(1);
-        expect(Number(next[0]?.due_in ?? 0)).toBeGreaterThan(0);
+        // The next night, and (the index being empty) a check-back for when
+        // the running build's claim would go stale, should its host die (F-2).
+        const next = (await queued(db, "rebuild"))
+          .map((row) => Number(row.due_in))
+          .sort((a, b) => a - b);
+        expect(next).toHaveLength(2);
+        expect(next[0]).toBeGreaterThan(BUILD_STALE_MS - 10_000);
+        expect(next[0]).toBeLessThan(BUILD_STALE_MS + 20_000);
+        expect(next[1]).toBeGreaterThan(BUILD_STALE_MS + 60_000);
 
         expect(builds).toHaveLength(1);
         await builds[0]?.();
@@ -183,6 +193,91 @@ describe.skipIf(skip)("MapIndexActor", () => {
         const { rows } = await db.execute<{ n: string }>(sql`
         select count(*) as n from public.map_place_leaf where place_id = ${added}::uuid`);
         expect(Number(rows[0]?.n)).toBe(1);
+      });
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "a failed first build retries with backoff, never waiting for the next 09:00 (F-2)",
+    async () => {
+      await withTestDb(async (db) => {
+        await clearQueue(db);
+        captureBuilds();
+        await seedPlace(db, { name: "Retry", lng: 30, lat: 10 });
+        const actor = await mapIndexActor(db);
+        // Every build fails after its load, until mended.
+        MapIndexActor.buildOptions = {
+          onPhase: (phase) => {
+            if (phase === "load") throw new Error("mapperf: injected failure");
+          },
+        };
+        const dues = async () =>
+          (await queued(db, "rebuild"))
+            .map((row) => Number(row.due_in))
+            .sort((a, b) => a - b);
+        await actor.rebuild(SYSTEM);
+        await expect(builds[0]?.()).rejects.toThrow();
+        const first = await dues();
+        expect(first).toHaveLength(2);
+        expect(first[0]).toBeGreaterThan(RETRY_BASE_MS - 10_000);
+        expect(first[0]).toBeLessThanOrEqual(RETRY_BASE_MS);
+        expect((await actor.status(SYSTEM)).building).toBe(false);
+
+        // The retry fails too: the next waits twice as long.
+        await clearQueue(db);
+        await actor.rebuild(SYSTEM);
+        await expect(builds[1]?.()).rejects.toThrow();
+        expect((await dues())[0]).toBeGreaterThan(2 * RETRY_BASE_MS - 10_000);
+        expect(retryDelayMs(10)).toBe(RETRY_MAX_MS);
+
+        // Mended, the next build succeeds and the count resets.
+        MapIndexActor.buildOptions = {};
+        await actor.rebuild(SYSTEM);
+        await builds[2]?.();
+        expect((await actor.status(SYSTEM)).status).toBe("ready");
+        const { rows } = await db.execute<{ failures: number }>(
+          sql`select failures from public.map_index_state`,
+        );
+        expect(rows[0]?.failures).toBe(0);
+      });
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "the watchdog takes over a first build whose host died, once its heartbeat is stale (F-2, F-4)",
+    async () => {
+      await withTestDb(async (db) => {
+        await clearQueue(db);
+        captureBuilds();
+        await seedPlace(db, { name: "Orphan", lng: 30, lat: 10 });
+        // A claim from a host that died 10 minutes ago, plus the nightly row.
+        await db.execute(sql`update public.map_index_state
+          set build_id = gen_random_uuid(), started_at = now() - interval '10 minutes',
+              heartbeat_at = now() - interval '10 minutes'`);
+        await db.execute(sql`insert into public.outbox
+            (target_actor, target_id, method, payload, run_after)
+          values ('MapIndexActor', 'singleton', 'rebuild', '{}', now() + interval '12 hours')`);
+        const maintenance = await activate(
+          new MaintenanceActor(daprClient(), new ActorId("singleton"), db),
+        );
+        await maintenance.receiveReminder("");
+        const due = (await queued(db, "rebuild")).map((row) =>
+          Number(row.due_in),
+        );
+        expect(due.some((d) => d <= 0)).toBe(true);
+        // And that rebuild takes the stale claim over.
+        expect((await (await mapIndexActor(db)).rebuild(SYSTEM)).status).toBe(
+          "started",
+        );
+        // A live heartbeat is not taken over.
+        await clearQueue(db);
+        await db.execute(sql`update public.map_index_state
+          set status = 'empty', build_id = gen_random_uuid(), heartbeat_at = now()`);
+        expect((await (await mapIndexActor(db)).rebuild(SYSTEM)).status).toBe(
+          "running",
+        );
       });
     },
     DB_TEST_MS,

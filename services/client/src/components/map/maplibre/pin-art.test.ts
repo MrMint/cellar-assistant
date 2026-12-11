@@ -5,6 +5,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  MAP_KIND_CATEGORIES,
+  mapKindOf,
+} from "@cellar-assistant/contracts/map-tiles";
+import {
   KNOWN_CATEGORIES,
   kindOfCategory,
   type PinImage,
@@ -59,6 +63,22 @@ describe("glyphs and kinds", () => {
     assert.equal(kindOfCategory("thai_restaurant"), "food");
     assert.equal(kindOfCategory("hotel"), "other");
     assert.equal(new Set(KNOWN_CATEGORIES).size, KNOWN_CATEGORIES.length);
+  });
+
+  test("the pins' kind is the tiles' and the index's (F-24, mapKindOf)", () => {
+    for (const category of [
+      ...KNOWN_CATEGORIES,
+      ...Object.values(MAP_KIND_CATEGORIES).flat(),
+    ]) {
+      const kind = mapKindOf(category);
+      const want =
+        kind === "beer" || kind === "wine"
+          ? "bar"
+          : kind === "coffee" || kind === "food" || kind === "bar"
+            ? kind
+            : "other";
+      assert.equal(kindOfCategory(category), want, category);
+    }
   });
 });
 
