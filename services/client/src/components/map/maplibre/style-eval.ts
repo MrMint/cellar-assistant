@@ -74,6 +74,10 @@ export function evaluateStyle(
         .join("");
     case "to-string":
       return asText(ev(args[0]));
+    case "length": {
+      const value = ev(args[0]);
+      return Array.isArray(value) ? value.length : asText(value).length;
+    }
     case "downcase":
       return asText(ev(args[0])).toLowerCase();
     case "index-of":

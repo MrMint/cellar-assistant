@@ -89,7 +89,7 @@ describe("EdgeCounts (town chips, F-182)", () => {
     assert.match(classes(false), /\bleft-3\b/);
   });
 
-  test("the row fits the visible map: it wraps, never clips a chip (F-272)", () => {
+  test("one row, like the phone's: it scrolls under an edge fade, never wraps (P5)", () => {
     const html = renderToStaticMarkup(
       <EdgeCounts
         towns={[
@@ -104,12 +104,17 @@ describe("EdgeCounts (town chips, F-182)", () => {
     );
     const classes =
       /<fieldset[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "no fieldset";
-    // Bounded by the map on both sides, and wrapping inside that width.
+    // Bounded by the map on both sides, one row inside that width.
     assert.match(classes, /\bright-3\b/);
-    assert.match(classes, /\bflex-wrap\b/);
-    // No fixed one-row height and no hidden scroller to cut the last chips.
-    assert.doesNotMatch(classes, /\bh-13\b/);
-    assert.doesNotMatch(classes, /\boverflow-x-auto\b/);
+    assert.doesNotMatch(classes, /\bflex-wrap\b/);
+    assert.match(classes, /\boverflow-x-auto\b/);
+    // A chip past the edge fades out rather than being cut (F-272).
+    assert.match(classes, /mask-image:linear-gradient\(to_right/);
+    // In the phone's order: the order the chips came in.
+    const towns = [
+      ...html.matchAll(/data-slot="map-town"[^>]*aria-label="([^"]*)"/g),
+    ];
+    assert.equal(towns.length, 4);
     // The gaps between chips leave the map draggable; the chips still take taps.
     assert.match(classes, /\bpointer-events-none\b/);
     const buttons = [...html.matchAll(/<button[^>]*class="([^"]*)"/g)];

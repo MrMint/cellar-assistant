@@ -167,7 +167,7 @@ export function MapLibreRenderer({
   const searchParams = useMapSearchParams();
   useSearchParamsSync(searchParams);
 
-  const { mapItems, geocodeTarget } = useMapDataFromXState();
+  const { geocodeTarget } = useMapDataFromXState();
 
   // X08: the viewer's want-to-go places, drawn as badged pins.
   const wantToGo = useWantToGoPlaceIds();
@@ -323,16 +323,14 @@ export function MapLibreRenderer({
     [fromList],
   );
 
-  // Place lookup map — on click we look up the full PlaceResult by ID
+  // Place lookup: on a tap we look up the full PlaceResult by id, in the
+  // list's places (In view, or a search's hits). The map no longer runs its
+  // own browse of the box (mapperf P5), so the list is the one copy.
   const placeLookup = useMemo(() => {
     const lookup = new Map<string, PlaceResult>();
-    for (const item of mapItems) {
-      if (!("is_cluster" in item)) {
-        lookup.set(item.id, item);
-      }
-    }
+    for (const place of list.places) lookup.set(place.id, place);
     return lookup;
-  }, [mapItems]);
+  }, [list.places]);
   // PLC-26: a photo pin's photo, from the list's copy of the place.
   const photoUrls = useMemo(() => {
     const urls = new Map<string, string>();
@@ -371,20 +369,15 @@ export function MapLibreRenderer({
     }
   }, [geocodeTarget, mapReady, mapActions]);
 
-  // Preserve selected place when mapItems update
+  // Keep the selected place current when the list's copy of it changes.
   useEffect(() => {
     const selectedPlace = mapUI.selectedPlace;
-    if (selectedPlace && mapItems.length > 0) {
-      const updatedPlace = mapItems.find(
-        (item): item is PlaceResult =>
-          !("is_cluster" in item) && item.id === selectedPlace.id,
-      );
-
-      if (updatedPlace && updatedPlace !== selectedPlace) {
-        mapActions.updateSelectedPlace(updatedPlace);
-      }
+    if (!selectedPlace) return;
+    const updatedPlace = placeLookup.get(selectedPlace.id);
+    if (updatedPlace && updatedPlace !== selectedPlace) {
+      mapActions.updateSelectedPlace(updatedPlace);
     }
-  }, [mapItems, mapUI.selectedPlace, mapActions]);
+  }, [placeLookup, mapUI.selectedPlace, mapActions]);
 
   // ── Event handlers ───────────────────────────────────────────────────
 

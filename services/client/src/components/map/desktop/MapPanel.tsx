@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { inViewCountText } from "../core/in-view-count";
 import { MapOfflineEmpty } from "../core/MapOfflineEmpty";
 import { MapOptions } from "../core/MapOptions";
 import { MapSearchRow } from "../core/MapSearchRow";
@@ -606,7 +607,7 @@ export function MapPanel({
             {/* DSB-15: a count only once there is one; a zero is a claim. */}
             {!loading && !list.failed && (
               <span className="t-title tabular font-light text-ink-2">
-                {count}
+                {inViewCountText(count)}
                 {(list.bar?.count ?? 0) > 0 ? ` of ${list.bar?.count}` : ""}
               </span>
             )}

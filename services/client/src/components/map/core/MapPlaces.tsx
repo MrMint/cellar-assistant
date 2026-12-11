@@ -18,6 +18,7 @@ import type { MapTheme } from "../maplibre/palette";
 import type { UserLocation } from "../types";
 import { TownChips } from "./BeyondChip";
 import type { DockDetent } from "./dock";
+import { inViewCountText } from "./in-view-count";
 import { MapDock } from "./MapDock";
 import { MapOptions } from "./MapOptions";
 import { MapSearchRow } from "./MapSearchRow";
@@ -359,8 +360,8 @@ export function MapPlacesDock({
           title="In view"
           count={
             list.bar?.count != null
-              ? `${list.inView} of ${list.bar.count}`
-              : list.inView
+              ? `${inViewCountText(list.inView)} of ${list.bar.count}`
+              : inViewCountText(list.inView)
           }
           onShowList={() => setDetent(detent === "peek" ? "rest" : "full")}
         />
