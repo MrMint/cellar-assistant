@@ -2117,31 +2117,33 @@ export function TierListViewPage({
         </a>
       </div>
       {/* W-10: Back, like every other pushed page, named for where it goes
-          (H5-32/H5-64), with the title beside it (FI3-20a): the large title
-          is the page's h1 (and the morph target) and wraps, never cut. */}
-      <AppBar
-        parent="/tier-lists"
-        backLabel="Back to Lists"
-        title={
-          <div className="flex min-w-0 flex-col gap-1">
-            {/* B05: the target of TierListCard's title morph (H-7). */}
-            <MorphTitle>
-              <h1
-                ref={titleRef}
-                className="t-large m-0 min-w-0 break-words text-ink"
-              >
-                {data.name}
-              </h1>
-            </MorphTitle>
-            <p className="t-cap tabular m-0 text-ink-2">
-              {privacyWord}
-              {data.itemCount > 0 &&
-                ` · ${data.itemCount} ${noun(data.itemCount)}`}
-            </p>
-          </div>
-        }
-        actions={[moreAction]}
-      />
+          (H5-32/H5-64); the large title is the page's h1 (and the morph
+          target) on its own row under Back (F-49), and wraps, never cut. */}
+      <div className="flex min-w-0 flex-col">
+        <AppBar
+          parent="/tier-lists"
+          backLabel="Back to Lists"
+          actions={[moreAction]}
+        />
+        {/* F-49: the large title on its own row under Back, as AppBar's
+            `largeTitle` draws it, never an h1 beside Back. */}
+        <div className="flex min-w-0 flex-col gap-1">
+          {/* B05: the target of TierListCard's title morph (H-7). */}
+          <MorphTitle>
+            <h1
+              ref={titleRef}
+              className="t-large m-0 min-w-0 break-words text-ink"
+            >
+              {data.name}
+            </h1>
+          </MorphTitle>
+          <p className="t-cap tabular m-0 text-ink-2">
+            {privacyWord}
+            {data.itemCount > 0 &&
+              ` · ${data.itemCount} ${noun(data.itemCount)}`}
+          </p>
+        </div>
+      </div>
 
       {showSearch && (
         <div ref={search.fieldRef} className="relative">

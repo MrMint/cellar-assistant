@@ -1212,3 +1212,28 @@ describe("fix-final5 (F-284, F-285)", () => {
     for (const head of heads) assert.match(head, /^\d+ of \d+$/);
   });
 });
+
+describe("the phone's list header (F-49)", () => {
+  test("Back on its row, the large title under it, never an h1 beside Back", async () => {
+    const desk = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...desk(query),
+      matches: false,
+    })) as typeof window.matchMedia;
+    try {
+      await render();
+      const bars = [...document.querySelectorAll('[data-slot="app-bar"]')];
+      assert.ok(bars.length > 0, "the phone draws AppBar");
+      for (const bar of bars) {
+        assert.equal(bar.querySelector("h1"), null, "an h1 inside the bar");
+        assert.equal(bar.querySelector(".t-large"), null);
+      }
+      const h1s = document.querySelectorAll("h1");
+      assert.equal(h1s.length, 1);
+      assert.ok(h1s[0]?.classList.contains("t-large"));
+      assert.equal(h1s[0]?.textContent, data.name);
+    } finally {
+      window.matchMedia = desk;
+    }
+  });
+});

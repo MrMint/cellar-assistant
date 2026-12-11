@@ -28,7 +28,8 @@ export function SettingsBar() {
         title="Settings"
       />
       <AppBar
-        title={<h1 className="t-head truncate text-ink">Settings</h1>}
+        // F-49: AppBar's own title (t-screen), as every pushed page.
+        title="Settings"
         parent="/me"
         className="md:hidden"
       />

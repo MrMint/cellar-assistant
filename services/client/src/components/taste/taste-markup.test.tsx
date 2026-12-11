@@ -240,9 +240,9 @@ describe("TasteProfileView", () => {
 });
 
 describe("TasteProfileView header (F-14)", () => {
-  test("the bar title is the board's small t-head, not the large t-title", () => {
+  test("F-49: the bar title is AppBar's own t-screen, like every pushed page", () => {
     const html = render(answering(PROFILE), <TasteProfileView />);
-    assert.match(html, /<h1 class="t-head[^"]*"[^>]*>Taste profile<\/h1>/);
-    assert.doesNotMatch(html, /<h1 class="t-title/);
+    assert.match(html, /<h1 class="[^"]*\bt-screen\b[^"]*">Taste profile<\/h1>/);
+    assert.doesNotMatch(html, /<h1 class="[^"]*\b(t-head|t-title)\b/);
   });
 });

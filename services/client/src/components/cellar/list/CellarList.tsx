@@ -20,6 +20,7 @@ import {
   ListView,
   ShareOut,
 } from "@/components/app/icons";
+import { AppBar } from "@/components/app/AppBar";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import {
@@ -787,17 +788,13 @@ export function CellarList({
                   ref={titleRef}
                   className="flex min-h-11 items-center gap-2 md:hidden"
                 >
-                  <Link
-                    href="/cellars"
-                    aria-label="Cellars"
-                    className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
-                  >
-                    <ChevronLeft aria-hidden className="size-6" />
-                  </Link>
-                  <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-baseline md:gap-2">
-                    <h1 className="t-screen m-0 line-clamp-2 break-words text-ink">
-                      {cellarName}
-                    </h1>
+                  {/* F-49: AppBar's Back and title, as every pushed page. */}
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <AppBar
+                      parent="/cellars"
+                      backLabel="Back to Cellars"
+                      title={cellarName}
+                    />
                     {countLine !== null && (
                       <span
                         className="t-cap tabular text-ink-2"

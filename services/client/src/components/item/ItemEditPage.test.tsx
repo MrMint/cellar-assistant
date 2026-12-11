@@ -114,8 +114,9 @@ describe("the Edit details bar (FI2-2)", () => {
       <ItemAppBar parent="/wines/w1" title="Edit details" itemName="Ridge" />,
     );
     const heading = /<h1[^>]*>Edit details<\/h1>/.exec(html)?.[0] ?? "";
-    assert.match(heading, /text-\[22px\]/);
-    assert.match(heading, /font-light/);
+    // F-49: a t-* class (t-section, 22/26 light), not arbitrary values.
+    assert.match(heading, /\bt-section\b/);
+    assert.doesNotMatch(heading, /text-\[/);
     assert.doesNotMatch(heading, /t-screen|t-large/);
   });
 });
