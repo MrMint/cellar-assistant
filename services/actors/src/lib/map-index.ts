@@ -523,9 +523,10 @@ const loadPlaces = async (
     await tx.execute(sql`close map_index_places`);
     return {
       count,
-      x: x.slice(0, count),
-      y: y.slice(0, count),
-      ids: ids.slice(0, count * 16),
+      // Views, not copies: a copy would hold both at once at the peak.
+      x: x.subarray(0, count),
+      y: y.subarray(0, count),
+      ids: ids.subarray(0, count * 16),
       clamped,
     };
   });
