@@ -338,7 +338,9 @@ export const verdicts = (
       ok: s.n === 0 ? kind === "inViewLater" : s.p95 <= limit,
       detail:
         s.n === 0
-          ? "no requests"
+          ? kind === "towns"
+            ? "not measured: the account has no place lists"
+            : "no requests"
           : `n ${s.n}, p95 ${fmt(s.p95)}, max ${fmt(s.max)}`,
     });
   }

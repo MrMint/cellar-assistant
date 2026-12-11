@@ -128,7 +128,9 @@ if [ -n "$synthetic" ]; then
 begin;
 set local max_parallel_workers_per_gather = 0;
 $drop_indexes
+\\o /dev/null
 select setseed(($seed % 1000003) / 1000003.0);
+\\o
 with metro(name, lng, lat, spread, weight) as (values
   ('chicago', -87.6298, 41.8781, 0.25, 14), ('milwaukee', -87.9065, 43.0389, 0.12, 6),
   ('tokyo', 139.6917, 35.6895, 0.30, 18), ('new york', -73.9857, 40.7484, 0.25, 14),
@@ -136,8 +138,8 @@ with metro(name, lng, lat, spread, weight) as (values
   ('los angeles', -118.2437, 34.0522, 0.35, 10), ('osaka', 135.5023, 34.6937, 0.18, 6),
   ('berlin', 13.4050, 52.5200, 0.15, 4), ('sao paulo', -46.6333, -23.5505, 0.25, 4),
   ('sydney', 151.2093, -33.8688, 0.25, 3), ('madison', -89.4012, 43.0731, 0.08, 3)),
-cum as (select *, sum(weight) over (order by name) / sum(weight) over () as hi,
-               (sum(weight) over (order by name) - weight) / sum(weight) over () as lo
+cum as (select *, sum(weight) over (order by name)::float8 / sum(weight) over () as hi,
+               (sum(weight) over (order by name) - weight)::float8 / sum(weight) over () as lo
           from metro),
 draw as (select i, random() as pick, random() as which, 1 - random() as u1, random() as u2,
                 random() as tail_lng, random() as tail_lat, random() as cat, random() as conf
@@ -156,9 +158,12 @@ insert into public.places (id, name, display_name, categories, confidence, locat
                            review_status, is_active, is_verified, first_cached_reason)
 select md5('synthetic-places:$seed:' || i)::uuid,
        'Synthetic place ' || i, 'Synthetic place ' || i,
-       (array[array['restaurant'], array['bar'], array['cafe','coffee_shop'], array['pub','bar'],
-              array['brewery','bar'], array['wine_bar','bar'], array['liquor_store'],
-              array['japanese_restaurant','restaurant'], array['hotel']])[1 + floor(cat * 9)::int],
+       case floor(cat * 9)::int
+         when 0 then array['restaurant'] when 1 then array['bar']
+         when 2 then array['cafe', 'coffee_shop'] when 3 then array['pub', 'bar']
+         when 4 then array['brewery', 'bar'] when 5 then array['wine_bar', 'bar']
+         when 6 then array['liquor_store'] when 7 then array['japanese_restaurant', 'restaurant']
+         else array['hotel'] end,
        round((0.5 + conf / 2)::numeric, 2),
        st_setsrid(st_makepoint(greatest(-179.999, least(179.999, lng)),
                                greatest(-84.9, least(84.9, lat))), 4326)::geography,

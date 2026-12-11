@@ -47,11 +47,13 @@ scripts/perf/load-places.sh --synthetic 2000000 --seed 1
   an unlogged table, drops the places indexes that back no constraint, disables the user
   triggers (the dump already carries `search_text` and `updated_at`), inserts with an explicit
   column list (`primary_category` is generated), rebuilds the indexes and runs `VACUUM ANALYZE`.
-  About 5 minutes for the full dump; the database grows by about 6 GB, so check free disk first.
+  The lead's load of the full dump the same way took about 5 minutes, and `places` is about
+  6 GB at that size, so check free disk first.
 - `--synthetic <n>` is for anyone without a dump: 85 % of the rows around twelve metros
   (Chicago, Milwaukee, Tokyo, New York, London, Paris, Los Angeles, Osaka, Berlin, São Paulo,
   Sydney, Madison; a normal spread per metro, weighted), 15 % a long tail over the inhabited
-  latitudes. The same `n` and `--seed` always give the same rows, ids included.
+  latitudes. The same `n` and `--seed` always give the same rows, ids included (checked: two
+  loads of 20,000 at seed 1 gave the same checksum; about 6 s each on a worktree stack).
 - It refuses any host but `127.0.0.1`, any Postgres port but this worktree's (`bun run
   dev:ports`), the shared lane (port 5433, project `cellar-stack`), and a container that does
   not publish 5432 on `127.0.0.1:<that port>`. It never connects to production.
@@ -91,7 +93,8 @@ square overlaps the viewport, nearest the centre first. They are fired six at a 
 browser's per-host limit), and the gesture's time is until the last one answers. Then the In-view
 chain for the settled box (`mapInView`, the client's own selection, 100 a page, up to 5 pages,
 one after another) and, on a cold open, the towns (`mapTownPoints` over the viewer's place lists,
-at most 50). The whole replay runs once unfiltered and once per filter set in the scenario (by
+at most 50; an account with none has its towns unmeasured, which fails `--check`, so give a
+fresh stack's `test@test.com` a place list first). The whole replay runs once unfiltered and once per filter set in the scenario (by
 default "drinks": `categories=bar,brewery,pub,wine_bar`).
 
 The tile cover is unit-tested against hand-worked cases at both viewports
