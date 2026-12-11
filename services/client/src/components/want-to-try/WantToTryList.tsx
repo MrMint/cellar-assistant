@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Place, WantToTry } from "@/components/app/icons";
-import { Page } from "@/components/app/Page";
+import { Link } from "@/components/app/Link";
+import { InsetSection, ListRow, Page } from "@/components/app/Page";
 import {
   type CountCell,
   CountFilters,
@@ -10,20 +12,19 @@ import {
 import { TumblerGlyph } from "@/components/app/parts/glyphs";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { ApiError } from "@/components/cellar-api/ApiError";
-import {
-  PinnedEmpty,
-  PinnedHeader,
-  PinnedList,
-} from "@/components/favorites/pinned";
+import { PinnedEmpty, PinnedHeader } from "@/components/favorites/pinned";
 import {
   counted,
   kindCells,
   type PinnedRowModel,
 } from "@/components/favorites/pinned-rows";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { failureFromTransport } from "@/lib/api/result";
+import { feedback } from "@/lib/feedback";
 import type { Page as ListPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
+import { getNextPlaceholder } from "@/utilities";
 import {
   filterOfRow,
   type WantToTryFilter,
@@ -32,6 +33,7 @@ import {
   wantToTryVariables,
 } from "./adapter";
 import { WantToTryListQuery } from "./queries";
+import { useWantToTry } from "./useWantToTry";
 
 type WantToTryListProps = {
   /** The server's first page of the whole list. */
@@ -77,13 +79,92 @@ export const wantToTryCells = (
   ];
 };
 
+/** The row's 40 thumb well: its photo, or the kind's glyph (pin-want). */
+function Thumb({ row }: { row: PinnedRowModel }) {
+  return (
+    <span
+      data-slot="pinned-thumb"
+      className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised"
+    >
+      {row.photoUrl === null ? (
+        <row.glyph aria-hidden className="size-5 text-glyph" />
+      ) : (
+        <Image
+          src={row.photoUrl}
+          alt=""
+          fill
+          sizes="40px"
+          placeholder={getNextPlaceholder(row.photoPlaceholder ?? null)}
+          className="object-cover"
+        />
+      )}
+    </span>
+  );
+}
+
+/**
+ * F-8 (FR-1, WALK-B-4): a saved thing's row: the pin-want row (it opens the
+ * item, place or recipe), with `Remove` at its end. Removing is reversible,
+ * so it never asks: the row goes once the server has it, and the toast's
+ * Undo (`useWantToTry`) saves it back, and the row with it.
+ */
+function WantRow({
+  row,
+  onChange,
+}: {
+  row: WantToTryRow;
+  onChange: (key: string, saved: boolean) => void;
+}) {
+  const model = wantPinnedRow(row);
+  const { pending, toggle } = useWantToTry({
+    target: row.target,
+    initial: true,
+    name: row.title,
+    onChange: (saved) => onChange(row.key, saved),
+  });
+  return (
+    <ListRow
+      data-slot="pinned-row"
+      data-key={row.key}
+      leading={<Thumb row={model} />}
+      title={
+        <Link
+          href={model.href}
+          overlay
+          underline="none"
+          onClick={() => feedback("tick")}
+          className="text-ink outline-none"
+        >
+          {model.name}
+        </Link>
+      }
+      description={<span className="truncate">{model.meta}</span>}
+      trailing={
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Remove ${row.title} from Want to try`}
+          aria-busy={pending || undefined}
+          onClick={() => {
+            if (pending) return;
+            void toggle();
+          }}
+        >
+          {pending ? <Spinner aria-hidden className="size-4" /> : null}
+          Remove
+        </Button>
+      }
+    />
+  );
+}
+
 /**
  * `/want-to-try` — Lists › Want to try (Social-Lists `pin-want`, D12, A133):
  * Back, the title with "n saved", Cellars-Shelves' type strip (All, a cell
  * per drink kind saved, Place, Recipe) that filters in place, and one flat
  * inset list, newest first. A row is the thumb well, the name, its meta
- * ("Beer · Maker", "Izakaya · Madison", "Recipe · 4 min") and a chevron, and
- * opens the item, place or recipe page, where Want to try is taken off.
+ * ("Beer · Maker", "Izakaya · Madison", "Recipe · 4 min") and `Remove`
+ * (F-8, FR-1: with Undo), and opens the item, place or recipe page.
  *
  * The strip counts what it filters, so the page reads the whole list: the
  * server's first page, then the rest, a page at a time, as soon as it mounts.
@@ -118,22 +199,37 @@ export function WantToTryList({
     if (canLoadMore && status === "idle" && failure === null) void loadMore();
   }, [canLoadMore, status, failure, loadMore]);
 
-  const cells = useMemo(() => wantToTryCells(list.rows), [list.rows]);
+  // F-8: rows removed here (until an Undo saves them back).
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const onRowChange = useCallback((key: string, saved: boolean) => {
+    setRemoved((current) => {
+      const next = new Set(current);
+      if (saved) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+  const kept = useMemo(
+    () => list.rows.filter((row) => !removed.has(row.key)),
+    [list.rows, removed],
+  );
+  const cells = useMemo(() => wantToTryCells(kept), [kept]);
   const shownFilter =
     filter !== null && cells.some((c) => c.value === filter && c.count > 0)
       ? filter
       : null;
   const rows = useMemo(
     () =>
-      list.rows
-        .filter(
-          (row) => shownFilter === null || filterOfRow(row) === shownFilter,
-        )
-        .map(wantPinnedRow),
-    [list.rows, shownFilter],
+      kept.filter(
+        (row) => shownFilter === null || filterOfRow(row) === shownFilter,
+      ),
+    [kept, shownFilter],
   );
-  const total = list.totalCount ?? list.rows.length;
-  const empty = list.rows.length === 0 && !canLoadMore && failure === null;
+  const total = Math.max(
+    0,
+    (list.totalCount ?? list.rows.length) - (list.rows.length - kept.length),
+  );
+  const empty = kept.length === 0 && !canLoadMore && failure === null;
 
   return (
     <Page className="gap-4">
@@ -151,13 +247,25 @@ export function WantToTryList({
         <>
           <CountFilters<Cell>
             aria-label="Kinds"
-            all={{ label: "All", count: list.rows.length }}
+            all={{ label: "All", count: kept.length }}
             cells={cells}
             value={shownFilter}
             onValueChange={setFilter}
           />
           {failure !== null && <ApiError error={failure} title="Want to try" />}
-          {rows.length > 0 && <PinnedList label="Want to try" rows={rows} />}
+          {rows.length > 0 && (
+            <section
+              aria-label="Want to try"
+              data-slot="pinned-list"
+              className="flex flex-col gap-2"
+            >
+              <InsetSection>
+                {rows.map((row) => (
+                  <WantRow key={row.key} row={row} onChange={onRowChange} />
+                ))}
+              </InsetSection>
+            </section>
+          )}
           {failure !== null && canLoadMore && (
             <Button
               variant="outline"

@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { stringifyDocument, useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState, ErrorState } from "@/components/app/EmptyState";
 import {
@@ -41,6 +41,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { GRAPHQL_PROXY_PATH } from "@/lib/api/endpoints";
 import { unwrapResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
@@ -95,6 +96,47 @@ type Pending = {
 type Reading = { readonly id: string; readonly photo: string | null };
 
 const SAVE_TOAST = "to-finish-save";
+
+/**
+ * F-7: a pending write sent as the page goes, outside urql (its exchanges
+ * start the request too late for an unloading page): a same-origin,
+ * cookie-authed POST, as a beacon so the browser finishes it.
+ */
+const sendOnLeave = (id: string, plan: FinishPlan | null): void => {
+  const [document, operationName, variables] =
+    plan === null
+      ? ([
+          DiscardNeedsDetailsDraftMutation,
+          "DiscardNeedsDetailsDraft",
+          { onboardingId: id },
+        ] as const)
+      : ([
+          ConfirmNeedsDetailsDraftMutation,
+          "ConfirmNeedsDetailsDraft",
+          { onboardingId: id, input: confirmInput(plan) },
+        ] as const);
+  const body = JSON.stringify({
+    query: stringifyDocument(document),
+    operationName,
+    variables,
+  });
+  // A beacon is the browser's own way to send as the page goes; where it
+  // is missing or refused, a `keepalive` fetch.
+  const queued =
+    typeof navigator.sendBeacon === "function" &&
+    navigator.sendBeacon(
+      GRAPHQL_PROXY_PATH,
+      new Blob([body], { type: "application/json" }),
+    );
+  if (queued) return;
+  void fetch(GRAPHQL_PROXY_PATH, {
+    method: "POST",
+    keepalive: true,
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body,
+  }).catch(() => undefined);
+};
 
 const rowId = (row: Row): string => row.draft.id;
 
@@ -381,14 +423,28 @@ export function NeedsDetailsScreen({
     for (const id of Array.from(pending.current.keys())) confirm(id);
   }, [confirm]);
 
-  // Leaving the page (or the tab) never loses an added draft.
+  /**
+   * F-7 (WALK-B-1): the page is going (a reload, a link away, the tab shut)
+   * with an Undo still running. A write through the urql client never left
+   * the page (measured: two quick deletes, a reload, one draft back and no
+   * second request sent), so each pending write is sent here, at once, as a
+   * `keepalive` request, which the browser lets outlive the page.
+   */
+  const flushOnLeave = useCallback(() => {
+    for (const [id, entry] of Array.from(pending.current)) {
+      pending.current.delete(id);
+      sendOnLeave(id, entry.plan);
+    }
+  }, []);
+
+  // Leaving the page (or the tab) never loses an added or deleted draft.
   useEffect(() => {
-    window.addEventListener("pagehide", confirmAll);
+    window.addEventListener("pagehide", flushOnLeave);
     return () => {
-      window.removeEventListener("pagehide", confirmAll);
+      window.removeEventListener("pagehide", flushOnLeave);
       confirmAll();
     };
-  }, [confirmAll]);
+  }, [confirmAll, flushOnLeave]);
 
   /**
    * Take a row off the list until its Undo runs out: added (`plan`) or
@@ -1129,7 +1185,7 @@ function RowBody({
       data-slot="draft-row"
       aria-haspopup={failed || desktop ? undefined : "dialog"}
       aria-current={desktop && selected ? "true" : undefined}
-      aria-label={rowAria(row)}
+      aria-label={rowAria(row, whenLabel(row.draft.updatedAt, now))}
       onClick={onOpen}
       className={className}
     >

@@ -138,7 +138,11 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     draftFields: input?.fields,
                     confirmedFields: input?.confirmedFields,
                     vintageAnswer: input?.vintageAnswer,
-                    imageId: null,
+                    // F-3: a failed read keeps its photo through a save.
+                    imageId:
+                      input?.onboardingId === FAILED_READ_ID
+                        ? "f-failed-read"
+                        : null,
                     imageUrl: null,
                     updatedAt: "2026-11-27T00:00:00Z",
                   },
@@ -248,6 +252,7 @@ const whichOneAnswer = (id: string) => ({
 const GARNACHA_ID = "11111111-1111-4111-8111-111111111111";
 const ROSE_ID = "22222222-2222-4222-8222-222222222222";
 const COFFEE_ID = "33333333-3333-4333-8333-333333333333";
+const FAILED_READ_ID = "55555555-5555-4555-8555-555555555555";
 
 const MORE_DUPLICATE = {
   id: COFFEE_ID,
@@ -494,15 +499,16 @@ describe("NeedsDetailsScreen", () => {
     ]);
     assert.match(document.body.textContent ?? "", /Which one\? · Today/);
     assert.match(document.body.textContent ?? "", /Failed · Today/);
-    // W1-9 (FR-11): the rows' names are the board's.
+    // W1-9 (FR-11), F-30 (H-2): each row's name is its visible text in
+    // order, the day included, so voice control matches what is read.
     const names = [...document.querySelectorAll('[data-slot="draft-row"]')].map(
       (el) => el.getAttribute("aria-label"),
     );
     assert.deepEqual(names, [
-      "Hillside Garnacha, which one is it",
-      "Morning Field, New",
-      "Amber bottle, What is it?",
-      "Too blurry to read. Retake",
+      "Hillside Garnacha, Demo Valley Cellars, Which one?, Today",
+      "Morning Field, Medium · Demo Roasters, New, Today",
+      "Amber bottle, Demo Valley Cellars, What is it?, Today",
+      "Too blurry to read, Failed, Today. Retake",
     ]);
 
     // W1-6 (F-5): Retake goes to the camera, into the draft's own cellar.
@@ -861,6 +867,61 @@ describe("NeedsDetailsScreen", () => {
     );
     assert.equal(rowTitles().length, 1);
     assert.equal(toasts.length, 0);
+  });
+
+  test("F-46 (WALK-B-13): an Add that is off says why before it is pressed", async () => {
+    await render(
+      screen(
+        null,
+        [],
+        [
+          {
+            ...DRAFTS[2],
+            displayName: null,
+            draftFields: { attributes: { roastLevel: "MEDIUM" } },
+          } as (typeof DRAFTS)[number],
+        ],
+      ),
+    );
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    const add = button("Add a bag");
+    assert.equal(add?.getAttribute("aria-disabled"), "true");
+    const why = document.getElementById(
+      add?.getAttribute("aria-describedby") ?? "",
+    );
+    assert.equal(why?.textContent, "Give it a name in Edit details.");
+    assert.equal(why?.getAttribute("role"), null, "not an alert until pressed");
+  });
+
+  test("F-3 (WALK-A-2): a photo whose read failed is not said to be read", async () => {
+    await render(
+      screen(
+        null,
+        [],
+        [
+          {
+            ...DRAFTS[2],
+            id: FAILED_READ_ID,
+            itemType: "WINE",
+            displayName: null,
+            displayMaker: null,
+            draftFields: null,
+            confirmedFields: [],
+            imageId: "f-failed-read",
+            reason: "UNKNOWN_KIND",
+          } as unknown as (typeof DRAFTS)[number],
+        ],
+      ),
+    );
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    // The `What is it?` row asks the kind first; pick it to reach the sheet.
+    const wine = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Wine",
+    );
+    if (wine !== undefined) await click(wine);
+    await flush(10);
+    assert.ok(document.querySelector('[data-slot="finish-one"]'));
+    assert.doesNotMatch(sheetText(), /Read from the label/);
   });
 
   test("Add new lands a New row as it is, with Undo", async () => {

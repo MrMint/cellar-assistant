@@ -125,14 +125,16 @@ test("the API: set is idempotent, the list follows, kinds filter", async ({
   expect(off.setWantToTry).toMatchObject({ wantToTry: false, changed: true });
 });
 
-test("a saved drink is on Lists › Want to try; neither the item page nor the row toggles it", async ({
+test("a saved drink is on Lists › Want to try; the item page has no toggle, the row removes it with Undo", async ({
   primary,
   api,
 }) => {
   const noise = watch(primary);
-  // F-106 (fix-fu-item #910): no item board draws Want to try, so the item
-  // page has no button for it (the job stays on places and menu lines).
+  // F-106 (fix-fu-item #910, FR-8): no item board draws Want to try, so the
+  // item page has no button for it. F-8 (FR-1): each /want-to-try row offers
+  // Remove with an Undo toast.
   const tea = { itemType: "TEA", itemId: teaId };
+  const listed = async () => keys((await api.query(LIST, {})) as ListAnswer);
   const on = await api.query(SET, { target: tea, on: true });
   expect(on.setWantToTry).toMatchObject({ wantToTry: true });
   await primary.goto(`/teas/${teaId}`);
@@ -146,8 +148,8 @@ test("a saved drink is on Lists › Want to try; neither the item page nor the r
       .getByRole("main")
       .getByRole("button", { name: "Want to try", exact: true }),
   ).toHaveCount(0);
+  await expect.poll(listed).toContain(`tea:${teaId}`);
 
-  // Me › Lists › Want to try.
   // Lists › Want to try: pinned on the Lists index (lists #870).
   await primary.goto("/tier-lists");
   await primary
@@ -161,16 +163,18 @@ test("a saved drink is on Lists › Want to try; neither the item page nor the r
   const row = primary.getByRole("link", { name: new RegExp(teaName) });
   await expect(row.first()).toBeVisible();
 
-  // pin-want (fix-pinned #888): a row is a link only, with no bookmark
-  // toggle and no Undo.
-  await expect(
-    primary.getByRole("button", { name: `Want to try ${teaName}` }),
-  ).toHaveCount(0);
-  await expect
-    .poll(async () => keys((await api.query(LIST, {})) as ListAnswer))
-    .toContain(`tea:${teaId}`);
-  const off = await api.query(SET, { target: tea, on: false });
-  expect(off.setWantToTry).toMatchObject({ wantToTry: false });
+  // Remove: the row goes, and the toast's Undo puts it back.
+  await primary
+    .getByRole("button", { name: `Remove ${teaName} from Want to try` })
+    .click();
+  await expect(row).toHaveCount(0);
+  await expect.poll(listed).not.toContain(`tea:${teaId}`);
+  await primary.getByRole("button", { name: "Undo" }).click();
+  await expect(row.first()).toBeVisible();
+  await expect.poll(listed).toContain(`tea:${teaId}`);
+
+  const done = await api.query(SET, { target: tea, on: false });
+  expect(done.setWantToTry).toMatchObject({ wantToTry: false });
   expect(noise.pageErrors).toEqual([]);
 });
 

@@ -35,7 +35,7 @@ import { feedback } from "@/lib/feedback";
 import type { CorrectionProposal } from "@/lib/items/correction";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
-import { blockedWords, resumeHref } from "./FinishOneSheet";
+import { blockedWords, labelRead, resumeHref } from "./FinishOneSheet";
 import { type DraftRow, type Edits, fieldsOf, newTitle } from "./needs";
 import { draftSuggestions, suggestInput } from "./suggest";
 
@@ -366,7 +366,7 @@ function DraftPane({
 }) {
   const [name, setName] = useState(row.fields.name ?? "");
   const named = name.trim() !== "";
-  const read = row.draft.imageId !== null;
+  const read = labelRead(row);
   const type = row.draft.itemType;
   const suggestion = useSuggestDetails(row, name);
   const add = () => {
