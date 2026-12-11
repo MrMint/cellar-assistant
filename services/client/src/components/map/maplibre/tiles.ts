@@ -162,16 +162,35 @@ export const loadPlacesTile =
       credentials: "same-origin",
     });
     if (!response.ok) throw new PlacesTileError(response.status, url);
-    notePlacesTile(
-      url,
-      response.headers.get(MAP_FILTER_TIMEOUT_HEADER) === "1",
-    );
+    const filterTimeout =
+      response.headers.get(MAP_FILTER_TIMEOUT_HEADER) === "1";
+    const retried = wasTimedOut(url);
+    notePlacesTile(url, filterTimeout);
     const data =
-      response.status === 204
+      response.status === 204 || filterTimeout
         ? new ArrayBuffer(0)
         : await response.arrayBuffer();
+    if (filterTimeout) return { data, expires: TIMED_OUT_TILE_EXPIRES };
+    if (retried) return { data, cacheControl: RECOVERED_TILE_CACHE_CONTROL };
     return { data };
   };
+
+/**
+ * C2-3: a timed-out tile is an expired one, so MapLibre never keeps it as an
+ * answer. A fixed date in the past makes MapLibre reload it while it is on
+ * screen, backing off 1 s, 2 s, 4 s, … (`Tile.setExpiryData`: the same
+ * expired date again doubles the wait), and drop it from its out-of-view
+ * cache after the current wait, so a view that comes back to it asks again.
+ * Epoch + 1 s, not 0: MapLibre reads an expiry time of 0 as none.
+ */
+export const TIMED_OUT_TILE_EXPIRES = new Date(1000).toUTCString();
+
+/**
+ * A tile that answers after timing out must say when it expires, or MapLibre
+ * keeps the expired date it had and goes on reloading it. A year: in effect
+ * never, as for every other tile, which carries no expiry at all.
+ */
+export const RECOVERED_TILE_CACHE_CONTROL = "max-age=31536000";
 
 /** Registers the loader on MapLibre, once. */
 export const registerPlacesTileProtocol = (lib: {
@@ -191,68 +210,173 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     .catch(() => undefined);
 }
 
+/* -- Which tiles are on screen (C2-3) --------------------------------------- */
+
 /**
- * The tiles whose filtered read timed out, by `z/x/y`, with the zoom and
- * query each was asked at. A tile is dropped when it comes back without the
- * header; every one is dropped when a tile at another zoom or with other
- * filters comes back without it (the map has moved on: zoomed in, or the
- * filter changed).
+ * The places tiles MapLibre draws for a view: one zoom, an x range (unwrapped:
+ * it may run past the antimeridian) and a y range, and the filter query they
+ * are asked with. Mirrors MapLibre's own covering for a 512 px vector source:
+ * the tile zoom is the map's zoom floored, clamped to the source's
+ * `0…PLACES_TILE_MAX_ZOOM` (deeper views over-zoom the last tiles).
  */
-const timedOut = new Map<string, { z: number; query: string }>();
+export type PlacesTileView = {
+  readonly z: number;
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
+  readonly query: string;
+};
+
+const lngToX = (lng: number, n: number): number => ((lng + 180) / 360) * n;
+const latToY = (lat: number, n: number): number => {
+  const clamped = Math.max(-85.051129, Math.min(85.051129, lat));
+  const r = (clamped * Math.PI) / 180;
+  return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+};
+
+/** The tiles covering `bounds` at map zoom `zoom`, asked with `filters`. */
+export const placesTileViewOf = (
+  bounds: {
+    readonly west: number;
+    readonly east: number;
+    readonly north: number;
+    readonly south: number;
+  },
+  zoom: number,
+  filters?: TileFilters,
+): PlacesTileView => {
+  const z = Math.max(0, Math.min(PLACES_TILE_MAX_ZOOM, Math.floor(zoom)));
+  const n = 2 ** z;
+  const yOf = (lat: number) =>
+    Math.max(0, Math.min(n - 1, Math.floor(latToY(lat, n))));
+  return {
+    z,
+    x0: Math.floor(lngToX(bounds.west, n)),
+    // A bound exactly on a tile edge is the tile before it.
+    x1: Math.ceil(lngToX(bounds.east, n)) - 1,
+    y0: yOf(bounds.north),
+    y1: yOf(bounds.south),
+    query: placesTileQuery(filters),
+  };
+};
+
+const inTileView = (
+  tile: { z: number; x: number; y: number; query: string },
+  view: PlacesTileView,
+): boolean => {
+  if (tile.z !== view.z || tile.query !== view.query) return false;
+  if (tile.y < view.y0 || tile.y > view.y1) return false;
+  const n = 2 ** view.z;
+  if (view.x1 - view.x0 + 1 >= n) return true;
+  // The first copy of the tile's x at or past x0 (the view may be wrapped).
+  const k = Math.ceil((view.x0 - tile.x) / n);
+  return tile.x + k * n <= view.x1;
+};
+
+/* -- The noted tiles --------------------------------------------------------- */
+
+/**
+ * The tiles whose filtered read timed out, by `z/x/y?query`. A tile is dropped
+ * only when it comes back without the header; the notice reads which of them
+ * are on screen ({@link setPlacesTileView}), so zooming or panning away hides
+ * it and coming back shows it again.
+ */
+const timedOut = new Map<
+  string,
+  { z: number; x: number; y: number; query: string }
+>();
+let onScreen: PlacesTileView | null = null;
+let shown = false;
 const listeners = new Set<() => void>();
 
 const tileOfUrl = (
   url: string,
-): { key: string; z: number; query: string } | null => {
-  const at = url.indexOf(`${PLACES_TILE_URL_TEMPLATE.split("{z}")[0]}`);
+): { key: string; z: number; x: number; y: number; query: string } | null => {
+  const prefix = PLACES_TILE_URL_TEMPLATE.split("{z}")[0] ?? "";
+  const at = url.indexOf(prefix);
   if (at < 0) return null;
-  const rest = url.slice(at + PLACES_TILE_URL_TEMPLATE.split("{z}")[0].length);
+  const rest = url.slice(at + prefix.length);
   const match = /^(\d+)\/(\d+)\/(\d+)\.mvt(\?.*)?$/.exec(rest);
   if (match === null) return null;
   const [, z = "", x = "", y = "", query = ""] = match;
-  return { key: `${z}/${x}/${y}${query}`, z: Number(z), query };
+  return {
+    key: `${z}/${x}/${y}${query}`,
+    z: Number(z),
+    x: Number(x),
+    y: Number(y),
+    query,
+  };
+};
+
+const computeShown = (): boolean => {
+  const view = onScreen;
+  if (view === null) return false;
+  for (const tile of timedOut.values()) {
+    if (inTileView(tile, view)) return true;
+  }
+  return false;
+};
+
+const publish = (): void => {
+  const next = computeShown();
+  if (next === shown) return;
+  shown = next;
+  listeners.forEach((listener) => {
+    listener();
+  });
+};
+
+/** Whether the tile at `url` was last noted as timed out. */
+const wasTimedOut = (url: string): boolean => {
+  const tile = tileOfUrl(url);
+  return tile !== null && timedOut.has(tile.key);
 };
 
 /** F-29: note one tile's answer: timed out (the header) or not. */
 export const notePlacesTile = (url: string, filterTimeout: boolean): void => {
   const tile = tileOfUrl(url);
   if (tile === null) return;
-  const before = timedOut.size;
   if (filterTimeout) {
-    timedOut.set(tile.key, { z: tile.z, query: tile.query });
+    timedOut.set(tile.key, { z: tile.z, x: tile.x, y: tile.y, query: tile.query });
   } else {
     timedOut.delete(tile.key);
-    timedOut.forEach((at, key) => {
-      if (at.z !== tile.z || at.query !== tile.query) timedOut.delete(key);
-    });
   }
-  if (before > 0 !== timedOut.size > 0) {
-    listeners.forEach((listener) => {
-      listener();
-    });
-  }
+  publish();
 };
 
-/** Whether a tile on the map timed out on its filter (FR-8). */
-export const placesTileFilterTimedOut = (): boolean => timedOut.size > 0;
+/**
+ * C2-3: the tiles on screen now, from the map each time it moves (`null`
+ * when no places source is drawn). Noted tiles asked with other filters are
+ * forgotten: a new filter set is a new source, which never asks for them again.
+ */
+export const setPlacesTileView = (view: PlacesTileView | null): void => {
+  onScreen = view;
+  if (view !== null) {
+    timedOut.forEach((at, key) => {
+      if (at.query !== view.query) timedOut.delete(key);
+    });
+  }
+  publish();
+};
+
+/** Whether a tile on screen timed out on its filter (FR-8). */
+export const placesTileFilterTimedOut = (): boolean => shown;
 
 const subscribeTimeouts = (listener: () => void): (() => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
 
-/** Forgets every noted tile (tests, and a map that unmounts). */
+/** Forgets every noted tile and the view (tests, and a map that unmounts). */
 export const resetPlacesTileTimeouts = (): void => {
-  const had = timedOut.size > 0;
   timedOut.clear();
-  if (had)
-    listeners.forEach((listener) => {
-      listener();
-    });
+  onScreen = null;
+  publish();
 };
 
 /**
- * F-29: true while the server has given up on the map's filter somewhere on
+ * F-29: true while the server has given up on the map's filter on a tile on
  * screen: the map then says "Too many places for this filter here: zoom in"
  * (Map board `too-many`).
  */

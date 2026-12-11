@@ -14,6 +14,9 @@ import {
   PLACES_TILE_LAYERS,
   PLACES_TILE_SOURCE_ID,
   placesTileSource,
+  placesTileViewOf,
+  resetPlacesTileTimeouts,
+  setPlacesTileView,
   type TileFilters,
 } from "./tiles";
 
@@ -160,6 +163,37 @@ export function PlacesTileLayers({
       map.off("idle", report);
     };
   }, [map, onView, sourceKey, kinds, bounds]);
+
+  // C2-3: which tiles are on screen, each time the map settles, so the
+  // "zoom in" notice shows exactly while a timed-out one is in view. A map
+  // that goes forgets every noted tile.
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new source (new filters, read through the ref) is a new tile query.
+  useEffect(() => {
+    if (!map) return;
+    const track = () => {
+      const b = map.getBounds();
+      setPlacesTileView(
+        placesTileViewOf(
+          {
+            west: b.getWest(),
+            east: b.getEast(),
+            north: b.getNorth(),
+            south: b.getSouth(),
+          },
+          map.getZoom(),
+          filtersRef.current,
+        ),
+      );
+    };
+    track();
+    map.on("moveend", track);
+    return () => {
+      map.off("moveend", track);
+    };
+  }, [map, sourceKey]);
+  useEffect(() => () => resetPlacesTileTimeouts(), []);
 
   // A new filter set is a new source: the view waits for its tiles.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new source (new filters) clears the view until its tiles report.

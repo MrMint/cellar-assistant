@@ -35,6 +35,10 @@ import {
   PLACES_TILE_URL_TEMPLATE,
   PlacesTileError,
   placesTileFilterTimedOut,
+  placesTileViewOf,
+  RECOVERED_TILE_CACHE_CONTROL,
+  setPlacesTileView,
+  TIMED_OUT_TILE_EXPIRES,
   placesTileHttpUrl,
   placesTileQuery,
   placesTileSource,
@@ -164,8 +168,15 @@ describe("the filter timeout (F-29, FR-8)", () => {
     );
   });
 
-  test("a tile with the header turns the notice on; the same tile without it turns it off", async () => {
+  // The view the tiles above sit in: z5, x 9–10, y 12, asked with minRating=4.
+  const VIEW = { z: 5, x0: 9, x1: 10, y0: 12, y1: 12, query: "?minRating=4" };
+  const showing = (view: Partial<typeof VIEW> = {}) => {
     resetPlacesTileTimeouts();
+    setPlacesTileView({ ...VIEW, ...view });
+  };
+
+  test("a tile with the header turns the notice on; the same tile without it turns it off", async () => {
+    showing();
     const timeout = respond(200, {
       [MAP_FILTER_TIMEOUT_HEADER]: "1",
     }) as unknown as typeof fetch;
@@ -177,20 +188,68 @@ describe("the filter timeout (F-29, FR-8)", () => {
     assert.equal(placesTileFilterTimedOut(), false);
   });
 
-  test("a neighbour at the same zoom keeps it; zooming in or a new filter clears it", async () => {
-    resetPlacesTileTimeouts();
+  test("a neighbour at the same zoom keeps it on; a new filter forgets it", () => {
+    showing();
     notePlacesTile(at(5, 9, 12), true);
     notePlacesTile(at(5, 10, 12), false);
     assert.equal(placesTileFilterTimedOut(), true);
-    notePlacesTile(at(7, 36, 48), false);
+    setPlacesTileView({ ...VIEW, query: "?minRating=3" });
     assert.equal(placesTileFilterTimedOut(), false);
+    setPlacesTileView(VIEW);
+    assert.equal(placesTileFilterTimedOut(), false, "forgotten, not hidden");
+  });
+
+  test("C2-3: zoom in hides it, a tile there does not clear it, zoom back out shows it again", () => {
+    showing();
     notePlacesTile(at(5, 9, 12), true);
-    notePlacesTile(at(5, 10, 12, "?minRating=3"), false);
+    assert.equal(placesTileFilterTimedOut(), true);
+    setPlacesTileView({ z: 6, x0: 18, x1: 19, y0: 24, y1: 25, query: "?minRating=4" });
+    notePlacesTile(at(6, 18, 24), false);
+    assert.equal(placesTileFilterTimedOut(), false, "no timed-out tile on screen");
+    setPlacesTileView(VIEW);
+    assert.equal(placesTileFilterTimedOut(), true, "back over tile A");
+  });
+
+  test("C2-3: panning away from the timed-out tile hides it", () => {
+    showing();
+    notePlacesTile(at(5, 9, 12), true);
+    setPlacesTileView({ ...VIEW, x0: 20, x1: 21 });
     assert.equal(placesTileFilterTimedOut(), false);
+    setPlacesTileView({ ...VIEW, x0: 20 + 32 - 11, x1: 9 + 32 });
+    assert.equal(placesTileFilterTimedOut(), true, "a wrapped copy of it");
+    setPlacesTileView(null);
+    assert.equal(placesTileFilterTimedOut(), false, "no map");
+  });
+
+  test("C2-3: a timed-out tile comes back expired, and a tile that recovers stops expiring", async () => {
+    showing();
+    const timedOut = await load(
+      respond(200, { [MAP_FILTER_TIMEOUT_HEADER]: "1" }) as unknown as typeof fetch,
+      at(5, 9, 12),
+    );
+    assert.equal(timedOut.expires, TIMED_OUT_TILE_EXPIRES);
+    assert.ok(new Date(TIMED_OUT_TILE_EXPIRES).getTime() > 0, "0 reads as none");
+    assert.ok(new Date(TIMED_OUT_TILE_EXPIRES).getTime() < Date.now());
+    const recovered = await load(
+      respond(200) as unknown as typeof fetch,
+      at(5, 9, 12),
+    );
+    assert.equal(recovered.cacheControl, RECOVERED_TILE_CACHE_CONTROL);
+    assert.equal(recovered.expires, undefined);
+    const plain = await load(respond(200) as unknown as typeof fetch, at(5, 9, 12));
+    assert.equal(plain.cacheControl, undefined, "a tile that never timed out carries no expiry");
+  });
+
+  test("the view covers the tiles MapLibre draws: zoom floored and clamped, edges inclusive", () => {
+    const v = placesTileViewOf({ west: -180, east: 180, north: 85, south: -85 }, 1.7);
+    assert.deepEqual([v.z, v.x0, v.x1, v.y0, v.y1], [1, 0, 1, 0, 1]);
+    const deep = placesTileViewOf({ west: 0, east: 0.001, north: 0.001, south: 0 }, 18, { minRating: 4 });
+    assert.equal(deep.z, CLUSTER_MAX_ZOOM + 1);
+    assert.equal(deep.query, "?minRating=4");
   });
 
   test("a failed tile throws with its status and notes nothing; a 204 is empty", async () => {
-    resetPlacesTileTimeouts();
+    showing();
     notePlacesTile(at(5, 9, 12), true);
     await assert.rejects(
       load(respond(503) as unknown as typeof fetch, at(5, 9, 12)),

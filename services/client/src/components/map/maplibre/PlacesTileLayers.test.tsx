@@ -21,7 +21,12 @@ type Resolver = ((id: string) => void | Promise<void>) | null;
 /** The parts of a MapLibre map the layers touch, recording images. */
 const fakeMap = () => {
   const images = new Map<string, unknown>();
-  const state = { resolver: null as Resolver, missingListeners: 0 };
+  const state = {
+    resolver: null as Resolver,
+    missingListeners: 0,
+    moveend: [] as Array<() => void>,
+    camera: { west: 9, east: 11, north: 47, south: 45, zoom: 9 },
+  };
   const map = {
     state,
     images,
@@ -29,14 +34,24 @@ const fakeMap = () => {
       state.resolver = resolver;
       return map;
     },
-    on(type: string) {
+    on(type: string, listener?: () => void) {
       if (type === "styleimagemissing") state.missingListeners += 1;
+      if (type === "moveend" && listener) state.moveend.push(listener);
       return map;
     },
-    off(type: string) {
+    off(type: string, listener?: () => void) {
       if (type === "styleimagemissing") state.missingListeners -= 1;
+      if (type === "moveend")
+        state.moveend = state.moveend.filter((l) => l !== listener);
       return map;
     },
+    getBounds: () => ({
+      getWest: () => state.camera.west,
+      getEast: () => state.camera.east,
+      getNorth: () => state.camera.north,
+      getSouth: () => state.camera.south,
+    }),
+    getZoom: () => state.camera.zoom,
     hasImage: (id: string) => images.has(id),
     addImage: (id: string, data: unknown) => images.set(id, data),
     updateImage: (id: string, data: unknown) => images.set(id, data),
@@ -65,6 +80,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { PlacesTileLayers } = await import("./PlacesTileLayers");
 const { mapPalette } = await import("./palette");
+const { notePlacesTile, placesTileFilterTimedOut, placesTileViewOf } =
+  await import("./tiles");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
@@ -129,5 +146,33 @@ describe("PlacesTileLayers' sprites (F-175)", () => {
     await act(async () => root.unmount());
     root = createRoot(container);
     assert.equal(current.state.resolver, null);
+  });
+});
+
+describe("PlacesTileLayers' on-screen tiles (C2-3)", () => {
+  const tileUrl = (z: number, x: number, y: number) =>
+    `http://localhost/api/tiles/places/${z}/${x}/${y}.mvt`;
+
+  test("the notice follows the camera: on over a timed-out tile, off when it pans away", async () => {
+    await render();
+    const view = placesTileViewOf(current.state.camera, 9);
+    notePlacesTile(tileUrl(9, view.x0, view.y0), true);
+    assert.equal(placesTileFilterTimedOut(), true);
+    current.state.camera = { west: -40, east: -38, north: 1, south: -1, zoom: 9 };
+    await act(async () => {
+      for (const l of current.state.moveend) l();
+    });
+    assert.equal(placesTileFilterTimedOut(), false, "panned to the sea");
+  });
+
+  test("a map that goes forgets every noted tile", async () => {
+    await render();
+    const view = placesTileViewOf(current.state.camera, 9);
+    notePlacesTile(tileUrl(9, view.x0, view.y0), true);
+    assert.equal(placesTileFilterTimedOut(), true);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render();
+    assert.equal(placesTileFilterTimedOut(), false);
   });
 });
