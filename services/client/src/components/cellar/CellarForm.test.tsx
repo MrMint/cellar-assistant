@@ -5,6 +5,7 @@
  * on the sheet's entry and is popped away with it, and you stay on the
  * index. Also F-161: Edit's count names the cellar's noun, never "items".
  */
+import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -13,15 +14,69 @@ GlobalRegistrator.register({ url: "http://localhost/cellars" });
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+window.matchMedia = ((query: string) => ({
+  matches: false,
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+})) as unknown as typeof window.matchMedia;
+
+/** F-13: what Settings › "Who sees your cellars" reads as; null = no answer. */
+let savedPrivacy: string | null = null;
+const queryName = (query: unknown): string =>
+  (query as { definitions?: { name?: { value?: string } }[] }).definitions?.[0]
+    ?.name?.value ?? "";
+const realUrql = { ...(await import("urql")) };
+mock.module("urql", () => ({
+  ...realUrql,
+  useQuery: ({ query }: { query: unknown }) => [
+    {
+      fetching: false,
+      data:
+        queryName(query) === "NewCellarPrivacy" && savedPrivacy !== null
+          ? {
+              me: {
+                id: "me",
+                settings: { defaultCellarPrivacy: savedPrivacy },
+              },
+            }
+          : undefined,
+    },
+    () => {},
+  ],
+  useMutation: () => [{ fetching: false }, async () => ({ data: undefined })],
+}));
+mock.module("./useAllFriends", () => ({
+  useAllFriends: () => ({ rows: [], loading: false, failure: null }),
+}));
+mock.module("next/navigation", () => ({
+  useRouter: () => ({
+    push: () => {},
+    replace: () => {},
+    refresh: () => {},
+    back: () => {},
+    prefetch: () => {},
+  }),
+  usePathname: () => "/cellars",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { resetLayers, useOverlayLayer } = await import(
   "@/components/app/overlays/layers"
 );
-const { cellarCountLine, cellarWriteInput, openAfterClose } = await import(
-  "./CellarForm"
-);
+const {
+  NewCellarSheet,
+  cellarCountLine,
+  cellarWriteInput,
+  newCellarDefaults,
+  openAfterClose,
+} = await import("./CellarForm");
 
 /**
  * A history whose Back pops later, as a browser's does. F-153: the pop waits
@@ -283,5 +338,35 @@ describe("Cellar location write (L29)", () => {
       { editing: true, placeChanged: true },
     );
     assert.equal(input.placeId, "p2");
+  });
+});
+
+describe("New cellar's privacy follows Settings (F-13, FR-4)", () => {
+  const checked = () =>
+    [...document.querySelectorAll('[role="radio"][aria-checked="true"]')].map(
+      (radio) => radio.textContent ?? "",
+    );
+
+  for (const [saved, label] of [
+    ["PRIVATE", "Private"],
+    ["FRIENDS", "Friends"],
+    ["PUBLIC", "Public"],
+  ] as const) {
+    test(`"Who sees your cellars: ${label}" opens New cellar on ${label}`, async () => {
+      savedPrivacy = saved;
+      await act(async () =>
+        root.render(<NewCellarSheet open onOpenChange={() => {}} />),
+      );
+      await settle();
+      const on = checked();
+      assert.equal(on.length, 1, "one privacy chip is selected");
+      assert.match(on[0] ?? "", new RegExp(label));
+    });
+  }
+
+  test("unread, it starts Private, never wider", () => {
+    assert.equal(newCellarDefaults(null).privacy, "PRIVATE");
+    assert.equal(newCellarDefaults(undefined).privacy, "PRIVATE");
+    assert.equal(newCellarDefaults("PUBLIC").privacy, "PUBLIC");
   });
 });

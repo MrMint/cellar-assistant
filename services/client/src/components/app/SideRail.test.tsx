@@ -11,9 +11,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToString } from "react-dom/server";
 
+let pathname = "/rankings";
+
 mock.module("next/navigation", () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {}, back: () => {} }),
-  usePathname: () => "/rankings",
+  usePathname: () => pathname,
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -51,5 +53,23 @@ describe("SideRail's server HTML (F-174, H5-192)", () => {
     clockReads = 0;
     render();
     assert.equal(clockReads, 0);
+  });
+});
+
+describe("the rail lights Me on Me's pages (F-59, WALK-B-18)", () => {
+  for (const path of ["/me", "/me/settings", "/me/stamps"]) {
+    test(`${path}: Me is current, in the filled tag`, () => {
+      pathname = path;
+      const html = render();
+      pathname = "/rankings";
+      assert.match(html, /data-slot="rail-me-lit"/);
+      assert.match(html, /data-slot="me-tab"[^>]*aria-current="page"/);
+      assert.equal(html.match(/aria-current="page"/g)?.length, 1);
+    });
+  }
+
+  test("elsewhere, Me is not lit", () => {
+    const html = render();
+    assert.doesNotMatch(html, /data-slot="rail-me-lit"/);
   });
 });
