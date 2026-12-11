@@ -718,16 +718,45 @@ const gqlResult = (t: Timed, field: string, okType: string): Timed => {
 export type RunOptions = {
   api: string;
   token: string;
+  /** Mints a fresh token; absent (a `--token` run), the token must outlive the run. */
+  refresh?: () => Promise<string>;
   scenario: Scenario;
   log?: (line: string) => void;
 };
 
+/** A JWT's `exp`, in epoch seconds; null when it is not a JWT with one. */
+export const jwtExpiry = (token: string): number | null => {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"),
+    ) as { exp?: unknown };
+    return typeof payload.exp === "number" ? payload.exp : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Better-auth's tokens live 15 minutes and a run takes longer, so a token is re-minted when less
+ * than this many seconds of it remain, between gestures (never inside one, which it would time).
+ */
+export const TOKEN_MARGIN_S = 300;
+
 export const run = async (opts: RunOptions) => {
-  const { api, token, scenario: sc } = opts;
+  const { api, scenario: sc } = opts;
   const log = opts.log ?? (() => {});
   const records: RequestRecord[] = [];
   const gestures: GestureRecord[] = [];
+  let token = opts.token;
   const auth = { authorization: `Bearer ${token}` };
+  const freshToken = async () => {
+    const exp = jwtExpiry(token);
+    if (opts.refresh === undefined || exp === null) return;
+    if (exp - Date.now() / 1000 > TOKEN_MARGIN_S) return;
+    token = await opts.refresh();
+    auth.authorization = `Bearer ${token}`;
+    log("token re-minted");
+  };
   const gql = (query: string, variables: unknown) =>
     timedFetch(
       `${api}/graphql`,
@@ -783,7 +812,9 @@ export const run = async (opts: RunOptions) => {
         for (const zoom of sc.zooms) {
           const start: View = { lng: city.lng, lat: city.lat, zoom, ...size };
           const seq = gestureTiles(gestureViews(start, sc.panPx));
+          const firstSeq = records.length;
           for (const { gesture, view, tiles } of seq) {
+            await freshToken();
             const base = { city: city.name, viewport, zoom, gesture, filter };
             const t0 = performance.now();
             const answered = await pool(
@@ -863,6 +894,13 @@ export const run = async (opts: RunOptions) => {
                 detail: t.detail,
               });
             }
+          }
+          // A 401 means the token lapsed or was refused: every number after it would be void.
+          const refused = records.slice(firstSeq).find((r) => r.status === 401);
+          if (refused !== undefined) {
+            throw new Error(
+              `401 at ${refused.kind} ${refused.city} ${refused.viewport} z${refused.zoom} ${refused.gesture}: ${refused.detail ?? ""} — the run stops here rather than report void numbers`,
+            );
           }
           const last = gestures.slice(-4);
           log(
@@ -1049,14 +1087,17 @@ const main = async () => {
     JSON.parse(readFileSync(a.scenario, "utf8")) as Scenario,
     a,
   );
-  const token =
-    a.token ??
-    (await mintToken(
-      a.auth ?? "",
-      a.origin ?? defaultOrigin(a.auth ?? ""),
-      a.email,
-      a.password,
-    ));
+  const mint =
+    a.auth === null
+      ? undefined
+      : () =>
+          mintToken(
+            a.auth ?? "",
+            a.origin ?? defaultOrigin(a.auth ?? ""),
+            a.email,
+            a.password,
+          );
+  const token = a.token ?? (await (mint ?? (async () => ""))());
   const meta = {
     startedAt: new Date().toISOString(),
     api: a.api,
@@ -1068,6 +1109,7 @@ const main = async () => {
   const result = await run({
     api: a.api,
     token,
+    refresh: a.token === null ? mint : undefined,
     scenario,
     log: (l) => process.stderr.write(`  ${l}\n`),
   });

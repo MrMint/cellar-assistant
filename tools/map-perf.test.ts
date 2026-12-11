@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -11,11 +13,14 @@ import {
   gestureTiles,
   gestureViews,
   HELP,
+  jwtExpiry,
   parseArgs,
   percentile,
   pool,
   project,
   type RequestRecord,
+  run,
+  type Scenario,
   tileCover,
   tileKey,
   tileQuery,
@@ -304,6 +309,128 @@ describe("CLI and wire format", () => {
       out,
       Array.from({ length: 20 }, (_, i) => i),
     );
+  });
+});
+
+describe("run against a fake API", () => {
+  const jwt = (exp: number) =>
+    `h.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.s`;
+  const scenario: Scenario = {
+    viewports: { phone },
+    cities: [{ name: "Chicago", lng: -87.6298, lat: 41.8781 }],
+    zooms: [12],
+    panPx: 150,
+    concurrency: 6,
+    inViewPageSize: 100,
+    inViewMaxPages: 5,
+    requestTimeoutMs: 5000,
+    filters: [],
+  };
+  // Answers only `Bearer <accepted>`; 401 otherwise, as the api does for a lapsed token.
+  const serve = async (accepted: () => string) => {
+    const server = createServer((req, res) => {
+      if (req.headers.authorization !== `Bearer ${accepted()}`) {
+        res.writeHead(401).end("Invalid or expired token");
+        return;
+      }
+      if (req.url?.startsWith("/tiles/places/")) {
+        res
+          .writeHead(200, {
+            "content-type": "application/vnd.mapbox-vector-tile",
+          })
+          .end("tile");
+        return;
+      }
+      let body = "";
+      req.on("data", (c) => {
+        body += c;
+      });
+      req.on("end", () => {
+        const q = String(JSON.parse(body).query);
+        const data = q.includes("myTierLists")
+          ? {
+              myTierLists: {
+                __typename: "TierListConnection",
+                pageInfo: { hasNextPage: false, endCursor: "" },
+                edges: [{ node: { id: "l1", listType: "place" } }],
+              },
+            }
+          : q.includes("mapTownPoints")
+            ? {
+                mapTownPoints: {
+                  __typename: "MapTownPointConnection",
+                  edges: [],
+                },
+              }
+            : {
+                mapInView: {
+                  __typename: "MapInViewConnection",
+                  totalCount: 0,
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                  edges: [],
+                },
+              };
+        res
+          .writeHead(200, { "content-type": "application/json" })
+          .end(JSON.stringify({ data }));
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    return {
+      server,
+      api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    };
+  };
+
+  it("jwtExpiry reads exp, and null for anything else", () => {
+    assert.equal(jwtExpiry(jwt(1234)), 1234);
+    assert.equal(jwtExpiry("not-a-jwt"), null);
+  });
+
+  it("re-mints a token about to lapse before the gesture that would use it", async () => {
+    const soon = jwt(Math.floor(Date.now() / 1000) + 60);
+    const fresh = jwt(Math.floor(Date.now() / 1000) + 900);
+    let current = soon;
+    const { server, api } = await serve(() => current);
+    let minted = 0;
+    try {
+      const r = await run({
+        api,
+        token: soon,
+        scenario,
+        refresh: async () => {
+          minted++;
+          current = fresh;
+          return fresh;
+        },
+      });
+      assert.equal(minted, 1);
+      assert.ok(r.records.every((x) => x.cls === "ok"));
+      assert.deepEqual(r.records.filter((x) => x.kind === "tile").length, 9);
+      assert.equal(r.records.filter((x) => x.kind === "towns").length, 1);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("stops at the first 401 rather than report void numbers", async () => {
+    const tok = jwt(Math.floor(Date.now() / 1000) + 900);
+    let accepted = tok;
+    const { server, api } = await serve(() => accepted);
+    try {
+      // Lists answer, then the token is refused from the first tile on.
+      const p = run({
+        api,
+        token: tok,
+        scenario,
+        log: () => {
+          accepted = "other";
+        },
+      });
+      await assert.rejects(p, /401 at tile Chicago phone z12 cold open/);
+    } finally {
+      server.close();
+    }
   });
 });
 
