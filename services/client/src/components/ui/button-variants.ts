@@ -29,7 +29,7 @@
 import { cva } from "class-variance-authority";
 
 export const buttonVariants = cva(
-  "t-head inline-flex min-w-11 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-md outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:pointer-events-none disabled:opacity-40 aria-disabled:opacity-40 aria-invalid:border-destructive motion-reduce:active:scale-100 [&_svg:not([class*='size-'])]:size-5 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "t-head inline-flex min-w-11 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-md outline-none transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:pointer-events-none disabled:opacity-40 aria-disabled:opacity-40 aria-invalid:border-destructive motion-reduce:active:scale-100 [&_svg:not([class*='size-'])]:size-5 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {

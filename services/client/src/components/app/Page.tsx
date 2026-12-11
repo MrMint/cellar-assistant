@@ -113,7 +113,7 @@ export function ListRow({
 
 /** The class for a 44 glass disc on a page hero's bar: a back, a menu. */
 export const HERO_DISC =
-  "relative flex size-11 shrink-0 items-center justify-center rounded-disc bg-glass text-on-glass outline-none backdrop-blur-md transition-transform duration-(--ca-dur-micro) active:scale-97 focus-visible:outline-2 focus-visible:outline-act-ink motion-reduce:active:scale-100 [&_svg]:size-6";
+  "relative flex size-11 shrink-0 items-center justify-center rounded-disc bg-glass text-on-glass outline-none backdrop-blur-md transition-transform duration-(--ca-dur-micro) active:scale-97 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink motion-reduce:active:scale-100 [&_svg]:size-6";
 
 /**
  * KIT § 3 "Page hero": the photo 300 high on raised, cover, fading 88 px into

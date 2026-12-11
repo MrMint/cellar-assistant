@@ -65,7 +65,7 @@ export function FilterChip({
         feedback("press", { phase: "up" });
       }}
       className={cn(
-        "relative inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 outline-none transition-[color,background-color,border-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:opacity-40 motion-reduce:active:scale-100 [&_svg:not([class*='size-'])]:size-4",
+        "relative inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 outline-none transition-[color,background-color,border-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:opacity-40 motion-reduce:active:scale-100 [&_svg:not([class*='size-'])]:size-4",
         selected
           ? "border-ink bg-sel text-ink"
           : "border-edge-2 text-ink-2 active:bg-raised [@media(hover:hover)]:hover:bg-raised",

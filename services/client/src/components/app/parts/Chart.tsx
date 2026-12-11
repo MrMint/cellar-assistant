@@ -79,7 +79,7 @@ export function Histogram({
               feedback("tick");
               setOn(on === i ? null : i);
             }}
-            className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
             {point.value > 0 && (
               <span aria-hidden className="t-micro tabular text-ink-2">
@@ -188,7 +188,7 @@ export function TrendChart({
                 feedback("tick");
                 setOn(on === i ? null : i);
               }}
-              className="h-full min-w-0 flex-1 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+              className="h-full min-w-0 flex-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
             />
           ))}
         </div>

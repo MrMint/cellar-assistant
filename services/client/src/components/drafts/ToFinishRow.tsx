@@ -95,7 +95,7 @@ export function ToFinishRow({
       data-state={state}
       aria-label={parts.length === 0 ? undefined : toFinishAria(count, parts)}
       className={cn(
-        "group t-body flex min-h-14 items-center gap-3 rounded-md bg-card px-4 py-2 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised",
+        "group t-body flex min-h-14 items-center gap-3 rounded-md bg-card px-4 py-2 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised",
         className,
       )}
     >

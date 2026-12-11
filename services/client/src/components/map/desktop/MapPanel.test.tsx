@@ -111,7 +111,11 @@ const listOf = (over: Partial<MapList> = {}): MapList => ({
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
-const mount = async (list: MapList, initial?: Desk) => {
+const mount = async (
+  list: MapList,
+  initial?: Desk,
+  selectedId: string | null = null,
+) => {
   await act(async () => {
     root.render(
       <MapDeskProvider initial={initial}>
@@ -122,6 +126,7 @@ const mount = async (list: MapList, initial?: Desk) => {
           onThemeChange={noop}
           onOpen={noop}
           onAddPlace={noop}
+          selectedId={selectedId}
         />
       </MapDeskProvider>,
     );
@@ -310,5 +315,22 @@ describe("Recently added (F-189)", () => {
         ?.getAttribute("aria-label"),
       "Sort: Recently added",
     );
+  });
+});
+
+describe("rows name the place pane only while it is mounted (F-35)", () => {
+  const controls = () =>
+    Array.from(container.querySelectorAll('[data-slot="map-list-open"]')).map(
+      (el) => el.getAttribute("aria-controls"),
+    );
+
+  test("no place open: no aria-controls", async () => {
+    await mount(listOf({ places: two }));
+    assert.deepEqual(controls(), [null, null]);
+  });
+
+  test("a place open: every row controls the pane", async () => {
+    await mount(listOf({ places: two }), undefined, "a");
+    assert.deepEqual(controls(), ["place-pane", "place-pane"]);
   });
 });

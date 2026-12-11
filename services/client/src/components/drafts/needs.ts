@@ -217,22 +217,37 @@ export const verbOf = (
 };
 
 /**
- * W1-9 (FR-11): the row's accessible name, in the board's words (Add-bottle
- * `finVm`'s `aria`).
+ * W1-9 (FR-11): the row's accessible name. F-30 (QACHECK-3): given `when`,
+ * the row's day as the screen prints it (`whenLabel`, "" before the browser
+ * knows the day), it is the row's visible text in order (title, detail,
+ * status, day), so a screen reader hears what a sighted person reads and
+ * voice control matches it; the board's "Retake" follows a failed photo.
+ * Without `when` it is the board's shorter name, which drops the day: the
+ * caller (`NeedsDetailsScreen`) moves to the first form in its own stream.
  */
-export const rowAria = (row: {
-  readonly kind: RowKind;
-  readonly title: string;
-  readonly status: string;
-}): string => {
-  switch (row.kind) {
-    case "failed":
-      return `${row.title}. Retake`;
-    case "which":
-      return `${row.title}, which one is it`;
-    default:
-      return `${row.title}, ${row.status}`;
+export const rowAria = (
+  row: {
+    readonly kind: RowKind;
+    readonly title: string;
+    readonly detail?: string;
+    readonly status: string;
+  },
+  when?: string,
+): string => {
+  if (when === undefined) {
+    switch (row.kind) {
+      case "failed":
+        return `${row.title}. Retake`;
+      case "which":
+        return `${row.title}, which one is it`;
+      default:
+        return `${row.title}, ${row.status}`;
+    }
   }
+  const seen = [row.title, row.detail ?? "", row.status, when]
+    .filter((part) => part !== "")
+    .join(", ");
+  return row.kind === "failed" ? `${seen}. Retake` : seen;
 };
 
 /** The verb's accessible name (`finVm`'s `actAria`). */

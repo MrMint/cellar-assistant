@@ -136,7 +136,7 @@ export function SectionHead({
  * pulled it 8 px past).
  */
 export const SEE_ALL_CLASS =
-  "t-head flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60 [@media(hover:hover)]:hover:opacity-70";
+  "t-head flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60 [@media(hover:hover)]:hover:opacity-70";
 
 /**
  * The new-person Home (Landing first-run, HOM-16, STATES-7): the bottle in
@@ -208,7 +208,7 @@ export function ShortcutChips() {
           <li key={href} className="shrink-0">
             <PressLink
               href={href}
-              className="t-body flex h-11 items-center gap-2 rounded-md border border-edge-2 px-3 text-ink outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel [@media(hover:hover)]:hover:bg-raised"
+              className="t-body flex h-11 items-center gap-2 rounded-md border border-edge-2 px-3 text-ink outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-sel [@media(hover:hover)]:hover:bg-raised"
             >
               <Icon
                 aria-hidden

@@ -70,7 +70,7 @@ export function DrinkSoonRows({
             href={row.href}
             aria-label={soonRowLabel(row)}
             className={cn(
-              "flex min-h-16 items-center gap-3 px-4 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised",
+              "flex min-h-16 items-center gap-3 px-4 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised",
               panel && "md:h-full md:min-h-19 md:py-3 md:hover:bg-raised",
             )}
           >
@@ -126,7 +126,7 @@ export function DrinkSoonPanel({
           <PressLink
             href="/cellars/drink-soon"
             aria-label={seeAllLabel(count)}
-            className="t-head ml-auto flex min-h-11 md:ml-2 items-center gap-1 rounded-md border border-edge-2 pr-2 pl-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+            className="t-head ml-auto flex min-h-11 md:ml-2 items-center gap-1 rounded-md border border-edge-2 pr-2 pl-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
           >
             See all
             <ChevronRight

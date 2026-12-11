@@ -20,14 +20,14 @@ const ranks = new Map([
   ["b", { rank: 2, band: 3 as const, addedAt: "2026-11-30T00:00:00Z" }],
 ]);
 
-const table = () =>
+const table = (openId: string | null = null) =>
   renderToStaticMarkup(
     <PlaceTable
       places={places}
       origin={null}
       ranks={ranks}
       selectedId={null}
-      openId={null}
+      openId={openId}
       hoveredId={null}
       isPicked={() => false}
       onOpen={noop}
@@ -61,5 +61,12 @@ describe("PlaceTable Added (F-190)", () => {
       );
     expect(by("desc")).toEqual(["b", "a", "c"]);
     expect(by("asc")).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("PlaceTable rows and the place pane (F-35)", () => {
+  it("names the pane only while one is open (it is mounted only then)", () => {
+    expect(table()).not.toContain("aria-controls");
+    expect(table("a").match(/aria-controls="place-pane"/g)?.length).toBe(3);
   });
 });
