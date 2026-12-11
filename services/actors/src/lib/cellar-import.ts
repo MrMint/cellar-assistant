@@ -338,9 +338,10 @@ export type ImportWrite = {
   readonly rows: readonly ImportWriteRow[];
 };
 
-/** One bottle an import adds: its derived id and its item. */
+/** One bottle an import adds: its derived id, its row and its item. */
 export type ImportBottle = {
   readonly id: string;
+  readonly rowIndex: number;
   readonly item: { readonly type: ItemType; readonly id: string };
 };
 
@@ -391,7 +392,7 @@ export const planImportRows = async (
       const ids = Array.from({ length: row.quantity }, (_, n) =>
         importCellarItemId(input.cellarId, importId, row.rowIndex, n),
       );
-      for (const id of ids) bottles.push({ id, item });
+      for (const id of ids) bottles.push({ id, rowIndex: row.rowIndex, item });
       out.push({
         rowIndex: row.rowIndex,
         cellarItemId: ids[0] ?? null,
@@ -451,4 +452,48 @@ export const importWrittenBefore = async (
     .where(inArray(itemOnboardings.id, draftIds))
     .limit(1);
   return opened.length > 0;
+};
+
+/**
+ * F-62 (FR-10): what a replayed page answers. The replay rule stays per page
+ * (F-38), so a row edited after a failed try (a match picked, a quantity
+ * raised) is not written; the answer then says what the cellar holds rather
+ * than what the page asked for. `added` counts the page's bottles still held
+ * anywhere (a move keeps the id, F-3), and a matched row names its first held
+ * bottle or none, so the client can say which rows did not go in.
+ */
+export const heldImportResult = async (
+  tx: DbOrTx,
+  plan: ImportPlan,
+): Promise<ImportCellarItemsResultDto> => {
+  const bottleIds = plan.bottles.map((bottle) => bottle.id);
+  const held =
+    bottleIds.length === 0
+      ? new Set<string>()
+      : new Set(
+          (
+            await tx
+              .select({ id: cellarItems.id })
+              .from(cellarItems)
+              .where(inArray(cellarItems.id, bottleIds))
+          ).map((row) => String(row.id).toLowerCase()),
+        );
+  const firstHeld = new Map<number, string>();
+  let added = 0;
+  for (const bottle of plan.bottles) {
+    if (!held.has(bottle.id.toLowerCase())) continue;
+    added += 1;
+    if (!firstHeld.has(bottle.rowIndex)) {
+      firstHeld.set(bottle.rowIndex, bottle.id);
+    }
+  }
+  return {
+    ...plan.result,
+    added,
+    rows: plan.result.rows.map((row) =>
+      row.cellarItemId === null
+        ? row
+        : { ...row, cellarItemId: firstHeld.get(row.rowIndex) ?? null },
+    ),
+  };
 };

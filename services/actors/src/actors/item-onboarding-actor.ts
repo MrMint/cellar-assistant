@@ -728,6 +728,8 @@ export class ItemOnboardingActor
   readonly #duplicateDecider: () => MeteredDecider;
   readonly #loadImages: ImageLoader;
   readonly #readDeadlineMs: (method: LabelReadMethod) => number;
+  /** F-65: what `start` holds back after the read for the duplicate check. */
+  readonly #decisionBudgetMs: () => number;
 
   constructor(
     daprClient: DaprClient,
@@ -747,9 +749,12 @@ export class ItemOnboardingActor
     loadImages: ImageLoader = daprImageLoader,
     // F-36: last, for the same reason; a test shortens it.
     readDeadlineMs: (method: LabelReadMethod) => number = labelReadDeadlineMs,
+    // F-65: after it, for the same reason; a test shortens it.
+    decisionBudgetMs: () => number = aiDecisionTimeoutMs,
   ) {
     super(daprClient, id, db);
     this.#readDeadlineMs = readDeadlineMs;
+    this.#decisionBudgetMs = decisionBudgetMs;
     this.#defaultsProvider = defaultsProvider;
     this.#ensureBarcode = ensureBarcode;
     this.#resolveBrand = resolveBrand;
@@ -770,6 +775,10 @@ export class ItemOnboardingActor
    * unconfigured decider (no key) keeps name-closeness silently; any other
    * failure keeps it with an error log line. Either way `checked` is false,
    * so the client never reads name closeness as "same item" (FR-2).
+   *
+   * F-65: the image load and the decider (whose retries can run to about
+   * 46 s) are bounded by `budgetMs`, what the calling method has left; past
+   * it the check is abandoned like any other failure.
    */
   async #rerank(
     ctx: Ctx,
@@ -777,37 +786,18 @@ export class ItemOnboardingActor
     defaults: Record<string, unknown>,
     brandName: string | null | undefined,
     found: FoundCandidates,
+    budgetMs: number,
   ): Promise<Reranked> {
     const kept: Reranked = { candidates: found.candidates, checked: false };
     if (found.candidates.length === 0 || frontLabelImageId === null) {
       return kept;
     }
     try {
-      const [bytes] = await this.#loadImages(ctx, [frontLabelImageId]);
-      if (bytes === undefined) {
-        throw new Error(`no image loaded for file ${frontLabelImageId}`);
-      }
-      const response = await this.#duplicateDecider()(ctx).decide({
-        input: [
-          {
-            kind: "image",
-            bytes,
-            mimeType: requireImageMime(
-              bytes,
-              GEMINI_IMAGE_MIMES,
-              "duplicate check",
-            ),
-            resolution: "medium",
-          },
-          { kind: "text", text: readAsText(defaults, brandName) },
-        ],
-        questions: duplicateQuestions(found),
-      });
-      const same = response.answers.same;
-      return {
-        candidates: rerankCandidates(found.candidates, same),
-        checked: same?.type === "choice",
-      };
+      return await withinDeadline(
+        this.#decide(ctx, frontLabelImageId, defaults, brandName, found),
+        Math.max(0, budgetMs),
+        "the duplicate check",
+      );
     } catch (error) {
       if (isActorError(error) && error.reason === "AI_UNCONFIGURED") {
         return kept;
@@ -819,6 +809,41 @@ export class ItemOnboardingActor
       );
       return kept;
     }
+  }
+
+  /** `#rerank`'s one decider call over the front label and the read. */
+  async #decide(
+    ctx: Ctx,
+    frontLabelImageId: string,
+    defaults: Record<string, unknown>,
+    brandName: string | null | undefined,
+    found: FoundCandidates,
+  ): Promise<Reranked> {
+    const [bytes] = await this.#loadImages(ctx, [frontLabelImageId]);
+    if (bytes === undefined) {
+      throw new Error(`no image loaded for file ${frontLabelImageId}`);
+    }
+    const response = await this.#duplicateDecider()(ctx).decide({
+      input: [
+        {
+          kind: "image",
+          bytes,
+          mimeType: requireImageMime(
+            bytes,
+            GEMINI_IMAGE_MIMES,
+            "duplicate check",
+          ),
+          resolution: "medium",
+        },
+        { kind: "text", text: readAsText(defaults, brandName) },
+      ],
+      questions: duplicateQuestions(found),
+    });
+    const same = response.answers.same;
+    return {
+      candidates: rerankCandidates(found.candidates, same),
+      checked: same?.type === "choice",
+    };
   }
 
   protected async loadAggregate(
@@ -1089,6 +1114,8 @@ export class ItemOnboardingActor
         : { routedItemType: routedItemTypeOf(input.routedItemType) }),
     };
 
+    // F-65: the read and the duplicate check share `start`'s one budget.
+    const readStarted = Date.now();
     let result: Awaited<ReturnType<ItemDefaultsProvider>>;
     try {
       // Outside `this.tx`, deliberately: a 30-second model call must not hold
@@ -1132,6 +1159,10 @@ export class ItemOnboardingActor
               result.defaults,
               result.brandName,
               found,
+              readStarted +
+                this.#readDeadlineMs("start") +
+                this.#decisionBudgetMs() -
+                Date.now(),
             ),
           );
     await this.tx(async (tx) => {
@@ -2101,6 +2132,7 @@ export class ItemOnboardingActor
                 result.defaults,
                 result.brandName,
                 found,
+                this.#decisionBudgetMs(),
               ),
             );
     }

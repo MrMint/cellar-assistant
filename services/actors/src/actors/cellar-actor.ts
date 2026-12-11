@@ -171,6 +171,7 @@ import {
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
 import {
+  heldImportResult,
   importWrittenBefore,
   matchImportRows,
   planImportRows,
@@ -1041,8 +1042,12 @@ export class CellarActor
         rows: input.rows,
       });
       // F-38: a replay writes no bottle, so one removed since stays removed.
+      // F-62 (FR-10): it answers what is held, not what the page asked for.
       if (await importWrittenBefore(tx, planned)) {
-        return { plan: planned, replayed: true };
+        return {
+          plan: { ...planned, result: await heldImportResult(tx, planned) },
+          replayed: true,
+        };
       }
       // Postgres takes 65,535 bind parameters a statement; 500 rows is far
       // under it at every column this sets.
