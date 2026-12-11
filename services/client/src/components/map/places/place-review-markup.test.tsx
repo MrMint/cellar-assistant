@@ -70,7 +70,11 @@ describe("PlaceReviewBadge", () => {
   test("pending and rejected carry glyph, words and who can see them; shared carries nothing", () => {
     const pending = render(<PlaceReviewBadge status="PENDING" />);
     assert.match(pending, /Under review/);
-    assert.match(pending, /aria-label="Under review — only you can see/);
+    // F-72: the spoken label is the card's one wording (UNDER_REVIEW_LINE).
+    assert.match(
+      pending,
+      /aria-label="Under review\. Only you see it until it(’|&#x27;|')s checked\."/,
+    );
     assert.match(pending, /data-review-status="PENDING"/);
     assert.match(pending, /<svg/);
 

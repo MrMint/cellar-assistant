@@ -53,7 +53,8 @@ describe("review status (X27 / D28)", () => {
     const pending = reviewBadge("PENDING");
     assert.equal(pending?.label, "Under review");
     assert.equal(pending?.tone, "pending");
-    assert.match(pending?.description ?? "", /only you/i);
+    // F-72: the badge's spoken words are the card's line, not their own.
+    assert.equal(pending?.description, `Under review. ${UNDER_REVIEW_LINE}`);
     const rejected = reviewBadge("REJECTED");
     assert.equal(rejected?.label, "Not approved");
     assert.equal(rejected?.tone, "rejected");

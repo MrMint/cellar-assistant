@@ -34,13 +34,15 @@ export const SETTINGS_LABEL = "Settings";
 /**
  * Where each number opens (W3-13: every tile alike): check-ins open the
  * Activity page on your own check-ins (You · Had, H5-118); places open the
- * map, whose list of your places is its first surface on phone and desk
- * (FR-6; there is no `/places` index).
+ * map (FR-6; there is no `/places` index) filtered to the places you have
+ * been, which is what the number counts (`UserActor.counts`: visited, or
+ * named on a check-in). Unfiltered, the map's list is every place in view
+ * (F-70, WALK-B-20).
  */
 export const TILE_HREF: Readonly<Partial<Record<keyof MeCounts, string>>> = {
   bottles: "/cellars",
   logs: activityHref("You", "Had"),
-  places: "/map",
+  places: "/map?visitStatuses=visited",
   tierLists: "/tier-lists",
 };
 
