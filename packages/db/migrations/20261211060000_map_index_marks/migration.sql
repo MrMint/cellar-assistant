@@ -11,15 +11,17 @@
 --    from z13 tiles carry raw points. So a place's leaf (map_place_leaf) is
 --    now its z-12 mark, and the z13..17 rows go.
 -- 2. Each mark counts its places by kind (L18): `kinds[i]` counts places of
---    contracts MAP_KINDS[i] (food, bar, coffee, shop, hotel) and the last slot
---    the rest, so `kinds` always sums to `n`. Six slots, checked here; a
---    change to MAP_KINDS is a migration. The default is only there so a row
+--    contracts MAP_KINDS[i] (food, bar, beer, wine, coffee, shop, hotel; FR-8)
+--    and the last slot the rest, so `kinds` always sums to `n`: disjoint,
+--    keyed by the place's primary-category kind, exact, so the kind chips at
+--    z <= 12 can be served from it. Eight slots, checked here; a change to
+--    MAP_KINDS is a migration. The default is only there so a row
 --    written without it is well-formed; the build always writes it.
 -- 3. `area`: the district a mark's places share, when at least 90% of them
 --    share one the data names (places.locality, e.g. a Tokyo ward); null
 --    otherwise.
 -- 4. map_place_leaf (and _next) gain the place's kind slot as indexed
---    (0..5, the same slots as `kinds`), so an incremental update knows which
+--    (0..7, the same slots as `kinds`), so an incremental update knows which
 --    slot to take a place out of after its row has changed or gone, and can
 --    tell a change of kind from a re-delivery.
 -- 5. map_index_state gains `heartbeat_at` (a running build stamps it every
@@ -45,24 +47,24 @@ update public.map_index_state
 alter table public.map_clusters
   drop constraint if exists map_clusters_z_check,
   add constraint map_clusters_z_check check (z between 0 and 12),
-  add column kinds integer[] not null default '{0,0,0,0,0,0}',
+  add column kinds integer[] not null default '{0,0,0,0,0,0,0,0}',
   add column area text,
-  add constraint map_clusters_kinds_check check (cardinality(kinds) = 6);
+  add constraint map_clusters_kinds_check check (cardinality(kinds) = 8);
 
 alter table public.map_clusters_next
   drop constraint if exists map_clusters_next_z_check,
   add constraint map_clusters_next_z_check check (z between 0 and 12),
-  add column kinds integer[] not null default '{0,0,0,0,0,0}',
+  add column kinds integer[] not null default '{0,0,0,0,0,0,0,0}',
   add column area text,
-  add constraint map_clusters_next_kinds_check check (cardinality(kinds) = 6);
+  add constraint map_clusters_next_kinds_check check (cardinality(kinds) = 8);
 
 alter table public.map_place_leaf
-  add column kind smallint not null default 5,
-  add constraint map_place_leaf_kind_check check (kind between 0 and 5);
+  add column kind smallint not null default 7,
+  add constraint map_place_leaf_kind_check check (kind between 0 and 7);
 
 alter table public.map_place_leaf_next
-  add column kind smallint not null default 5,
-  add constraint map_place_leaf_next_kind_check check (kind between 0 and 5);
+  add column kind smallint not null default 7,
+  add constraint map_place_leaf_next_kind_check check (kind between 0 and 7);
 
 alter table public.map_index_state
   add column heartbeat_at timestamptz,
