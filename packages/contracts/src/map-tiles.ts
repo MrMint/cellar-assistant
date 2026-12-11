@@ -525,12 +525,14 @@ export const parsePlacesTileRequest = (
     x,
     y,
     categories: list(query.get("categories")),
-    kinds:
-      kinds === null ? null : Array.from(new Set(kinds as MapKind[])).sort(),
     minRating,
     tierListIds,
     visitStatus,
     ...(from !== "" ? { fromListId: from } : {}),
+    // Only when sent, so a request without chips parses as it always has.
+    ...(kinds === null
+      ? {}
+      : { kinds: Array.from(new Set(kinds as MapKind[])).sort() }),
   };
 };
 

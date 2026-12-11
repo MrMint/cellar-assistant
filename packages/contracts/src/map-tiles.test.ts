@@ -102,7 +102,7 @@ describe("the tile request's kinds (FR-8)", () => {
     expect(parse("kinds=coffee,bar,coffee")).toMatchObject({
       kinds: ["bar", "coffee"],
     });
-    expect(parse("")).toMatchObject({ kinds: null });
+    expect(parse("")).not.toHaveProperty("kinds");
   });
   it("refuses a kind that is not one", () => {
     expect(parse("kinds=coffee,tea")).toEqual({
