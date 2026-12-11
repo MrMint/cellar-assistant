@@ -685,6 +685,14 @@ const textArrayLiteral = (values: readonly (string | null)[]): string =>
     )
     .join(",")}}`;
 
+/** One unnest column per kind slot, gathered back into `kinds`. */
+const KIND_ALIASES = sql.raw(
+  Array.from({ length: KIND_SLOTS }, (_, k) => `k${k}`).join(", "),
+);
+const KIND_COLUMNS = sql.raw(
+  Array.from({ length: KIND_SLOTS }, (_, k) => `u.k${k}`).join(", "),
+);
+
 /** What one zoom's marks are written with besides their {@link Level}. */
 type MarkExtras = {
   /** Each mark's best place, as a place index. */
@@ -745,13 +753,13 @@ const writeMarks = async (
     await db.execute(sql`
       insert into ${tables.clusters} (z, id, x, y, n, best_id, parent_id, tx, ty, kinds, area)
       select ${z}::smallint, u.id, u.x, u.y, u.n, u.best_id, u.parent_id, u.tx, u.ty,
-             array[u.k0, u.k1, u.k2, u.k3, u.k4, u.k5], u.area
+             array[${KIND_COLUMNS}], u.area
       from unnest(${arrayLiteral(id)}::bigint[], ${arrayLiteral(xs)}::float8[],
                   ${arrayLiteral(ys)}::float8[], ${arrayLiteral(ns)}::int[],
                   ${arrayLiteral(best)}::uuid[], ${arrayLiteral(parents)}::bigint[],
                   ${arrayLiteral(txs)}::int[], ${arrayLiteral(tys)}::int[],
                   ${kindArrays}, ${textArrayLiteral(areas)}::text[])
-        as u(id, x, y, n, best_id, parent_id, tx, ty, k0, k1, k2, k3, k4, k5, area)`);
+        as u(id, x, y, n, best_id, parent_id, tx, ty, ${KIND_ALIASES}, area)`);
     if ((start / writeRows) % COLLECT_EVERY === COLLECT_EVERY - 1) collect();
   }
 };

@@ -427,6 +427,8 @@ const SEED_CATEGORIES = [
   "wine_shop",
   "museum",
   "cafe",
+  "brewery",
+  "wine_bar",
 ];
 
 /** Places around (lng, lat): a tight knot, a looser ring, a few strays. */
