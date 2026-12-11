@@ -210,3 +210,44 @@ describe("runImport", () => {
     expect(chunk([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
   });
 });
+
+describe("the per-call bottle cap (F-39)", () => {
+  const rowsOf = (n: number, quantity: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      rowIndex: i,
+      itemType: "WINE" as const,
+      name: `n${i}`,
+      vintage: null,
+      quantity,
+    }));
+
+  it("never sends a call over IMPORT_BOTTLES_MAX bottles", async () => {
+    const pages: number[] = [];
+    const send: ImportSend = ({ input }) => {
+      pages.push(input.rows.reduce((sum, row) => sum + row.quantity, 0));
+      return Promise.resolve({
+        ok: true,
+        added: pages.at(-1) ?? 0,
+        toFinish: 0,
+        cellarItemIds: [],
+      });
+    };
+    // 100 rows of 24 is 2,400 bottles: one page by rows, three by bottles.
+    const outcome = await runImport({
+      cellarId: "c",
+      importId: "i",
+      rows: rowsOf(100, 24),
+      send,
+    });
+    expect(Math.max(...pages)).toBeLessThanOrEqual(plan.IMPORT_BOTTLES_MAX);
+    expect(pages.reduce((a, b) => a + b, 0)).toBe(2_400);
+    expect(outcome).toMatchObject({ ok: true, added: 2_400 });
+  });
+
+  it("warns before sending a sheet over the cap, and not at it", () => {
+    expect(plan.capWarning(rowsOf(40, 25))).toBeNull();
+    expect(plan.capWarning(rowsOf(41, 25))).toBe(
+      "1,025 bottles is more than 1,000 in one go, so they go in as 2 sends",
+    );
+  });
+});

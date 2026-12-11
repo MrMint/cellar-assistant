@@ -281,6 +281,29 @@ describe("ImportScreen", () => {
     assert.deepEqual(replaced, ["/cellars/home/items?landed=ci-0"]);
   });
 
+  test("F-39: a sheet over the per-call cap is said before it is sent", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    const rows = Array.from({ length: 12 }, (_, i) => `Wine ${i},Red,99`);
+    await load(`Wine,Type,Qty\n${rows.join("\n")}\n`);
+    assert.match(
+      document.body.textContent ?? "",
+      /1,188 bottles is more than 1,000 in one go, so they go in as 2 sends/,
+    );
+    assert.equal(mutations.length, 0);
+    await act(async () => {
+      button(/^Add 12 to Home Cellar$/).click();
+    });
+    await settle();
+    const sent = mutations.map((m) =>
+      (m.input as { rows: { quantity: number }[] }).rows.reduce(
+        (sum, r) => sum + r.quantity,
+        0,
+      ),
+    );
+    assert.deepEqual(sent, [990, 198]);
+  });
+
   test("nothing is written while the catalogue has not answered", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
     render("import", "basement");
