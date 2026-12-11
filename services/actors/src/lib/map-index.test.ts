@@ -1,7 +1,9 @@
 /**
  * The cluster index's rule and upkeep (mapperf P1's last bullet): counts sum to
- * `map_points` at every zoom, no two marks in a zoom are nearer than the radius
- * (within a tile and across tile edges), parents are consistent, incremental
+ * `map_points` at every zoom; separation as ruling L15 states it (seeds never
+ * nearer than the radius, hand-built groups' marks at least the radius apart, a
+ * scatter's marks at least half of it, tile edges included); parents are
+ * consistent; incremental
  * insert / move / delete / approve / deactivate / rename keep all of that, the
  * build is deterministic, and the swap shows readers one index or the other.
  */
@@ -75,16 +77,27 @@ const centre = (level: Level, m: number) => {
   return { x: (level.sx[m] ?? 0) / n, y: (level.sy[m] ?? 0) / n };
 };
 
-const closestPair = (level: Level): number => {
+const closest = (points: readonly { x: number; y: number }[]): number => {
   let best = Number.POSITIVE_INFINITY;
-  for (let a = 0; a < level.count; a += 1) {
-    const p = centre(level, a);
-    for (let b = a + 1; b < level.count; b += 1) {
-      const q = centre(level, b);
+  for (const [a, p] of points.entries()) {
+    for (const q of points.slice(a + 1)) {
       best = Math.min(best, Math.hypot(p.x - q.x, p.y - q.y));
     }
   }
   return best;
+};
+
+const centres = (level: Level) =>
+  Array.from({ length: level.count }, (_, m) => centre(level, m));
+
+/** Each mark's seed: the first (best) item that claimed it. */
+const seeds = (items: Level, parent: Int32Array, marks: Level) => {
+  const out: { x: number; y: number }[] = new Array(marks.count);
+  for (let i = 0; i < items.count; i += 1) {
+    const m = parent[i] ?? 0;
+    if (out[m] === undefined) out[m] = centre(items, i);
+  }
+  return out;
 };
 
 describe("the cluster rule, in memory", () => {
@@ -116,9 +129,47 @@ describe("the cluster rule, in memory", () => {
     }
   });
 
-  it("leaves no two marks of a zoom nearer than the radius, tile edges included", () => {
+  it("never seeds two marks of a zoom nearer than the radius, tile edges included", () => {
+    for (const { z, items, parent, marks } of zooms) {
+      expect(
+        closest(seeds(items, parent, marks)),
+        `zoom ${z}`,
+      ).toBeGreaterThanOrEqual(radius3857(z));
+    }
+  });
+
+  it("leaves a scatter's marks at least half the radius apart (L15)", () => {
     for (const { z, marks } of zooms) {
-      expect(closestPair(marks), `zoom ${z}`).toBeGreaterThanOrEqual(
+      expect(closest(centres(marks)), `zoom ${z}`).toBeGreaterThanOrEqual(
+        radius3857(z) / 2,
+      );
+    }
+  });
+
+  it("leaves hand-built groups' marks at least the radius apart", () => {
+    // Tight groups of four, 3 r(10) apart on a grid straddling x = 0 and y = 0.
+    const step = 3 * radius3857(10);
+    const tight = radius3857(CLUSTER_MAX_ZOOM) / 10;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let gx = -3; gx <= 3; gx += 1) {
+      for (let gy = -3; gy <= 3; gy += 1) {
+        for (const [dx, dy] of [
+          [0, 0],
+          [tight, 0],
+          [0, tight],
+          [tight, tight],
+        ] as const) {
+          xs.push(gx * step + step / 2 + dx);
+          ys.push(gy * step + step / 2 + dy);
+        }
+      }
+    }
+    const groups = placesLevel(Float64Array.from(xs), Float64Array.from(ys));
+    for (const { z, marks } of clusterZooms(groups)) {
+      if (z < 10) continue;
+      expect(marks.count, `zoom ${z}`).toBe(49);
+      expect(closest(centres(marks)), `zoom ${z}`).toBeGreaterThanOrEqual(
         radius3857(z),
       );
     }
@@ -191,7 +242,9 @@ const readIndex = async (db: DbOrTx) => {
  * Every invariant P1 names, checked from the rows: counts per zoom equal
  * `map_points`, n equals the children's n, parents exist one zoom up, best is
  * the best of a mark's places by the tie-break, (tx, ty) is the tile holding
- * the centre, and no two marks of a zoom are nearer than the radius.
+ * the centre, and no two marks of a zoom are nearer than half the radius
+ * (L15: a scatter's bound; an incremental change only adds marks where none is
+ * within the radius, so it never tightens that).
  */
 const expectExact = async (db: DbOrTx) => {
   const { rows: ranked } = await db.execute<{ id: string }>(
@@ -246,7 +299,7 @@ const expectExact = async (db: DbOrTx) => {
         expect(
           Math.hypot(a.x - b.x, a.y - b.y),
           `zoom ${z} marks ${a.id} and ${b.id}`,
-        ).toBeGreaterThanOrEqual(r);
+        ).toBeGreaterThanOrEqual(r / 2);
       }
     }
   }

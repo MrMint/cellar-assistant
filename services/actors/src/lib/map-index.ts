@@ -12,12 +12,10 @@
  * item within the radius. The mark sits at the weighted mean of its places
  * (EPSG:3857), counts `n`, and keeps its best place.
  *
- * Supercluster stops there, and its marks can then sit nearer than the radius:
- * the mean drifts toward whatever the claim took in. The index promises they
- * never do (P1's test, within a tile and across tile edges), so each zoom ends
- * with repair passes: any two marks still nearer than the radius merge, the
- * better absorbing the worse, until a pass over a fresh grid merges none.
- * Every place is drawn once, as a pin or in one count (L3).
+ * That is supercluster's rule, kept pure (ruling L15): seeds (the item that
+ * founds a mark) are never nearer than the radius, but the mean drifts toward
+ * whatever the claim took in, so two marks may sit nearer than r (never nearer
+ * than about r/2). Every place is drawn once, as a pin or in one count (L3).
  *
  * ## Exact, bounded, deterministic
  *
@@ -33,9 +31,9 @@
  * {@link applyPlacesChanged} never moves an existing mark: a place that leaves
  * takes one off `n` all the way up its chain (a mark at 0 is deleted), and one
  * that arrives joins the nearest mark within the radius at each zoom, or
- * becomes its own mark there and goes on up. Since nothing moves and a new mark
- * is only made where no mark is within the radius, the separation holds after
- * any sequence of changes; the marks' positions drift from their means until
+ * becomes its own mark there and goes on up. Nothing moves and a new mark is
+ * only made where no mark is within the radius, so a change never brings two
+ * marks nearer than the build left them; the marks' positions drift from their means until
  * the nightly rebuild re-normalises them, and counts never drift at all.
  *
  * Every write here takes {@link lockMapIndex}, the swap included, so an update
@@ -241,90 +239,14 @@ export const clusterLevel = (
       grid.near(px, py, claim);
     }
   }
-  // The claim's grid is garbage now; collect it before the repair's own grid
-  // is built, or at zoom 17 both are live at the peak.
-  if (count > COLLECT_ABOVE) collect();
-
-  // Repair: merge marks the means left nearer than the radius. A mark's index
-  // is its rank (it was made by its best item), so the lower index wins.
-  const alias = new Int32Array(marks).fill(-1);
-  const mx = (m: number) => (sx[m] ?? 0) / (mn[m] ?? 1);
-  const my = (m: number) => (sy[m] ?? 0) / (mn[m] ?? 1);
-  const alive = (m: number) => alias[m] === -1;
-  let merged = true;
-  while (merged) {
-    merged = false;
-    const grid = new Grid(marks, mx, my, alive, r);
-    // One visitor for the whole pass (not a closure per mark): at zoom 17
-    // that is millions of short-lived functions the collector lags behind.
-    let a = 0;
-    let ax = 0;
-    let ay = 0;
-    let again = false;
-    const absorb = (b: number) => {
-      if (b === a || !alive(b) || !alive(a)) return;
-      const dx = mx(b) - ax;
-      const dy = my(b) - ay;
-      if (dx * dx + dy * dy >= r2) return;
-      const w = Math.min(a, b);
-      const l = Math.max(a, b);
-      sx[w] = (sx[w] ?? 0) + (sx[l] ?? 0);
-      sy[w] = (sy[w] ?? 0) + (sy[l] ?? 0);
-      mn[w] = (mn[w] ?? 0) + (mn[l] ?? 0);
-      alias[l] = w;
-      merged = true;
-      if (w === a) again = true;
-    };
-    for (a = 0; a < marks; a += 1) {
-      again = alive(a);
-      while (again) {
-        again = false;
-        ax = mx(a);
-        ay = my(a);
-        grid.near(ax, ay, absorb);
-      }
-    }
-  }
-
-  // Compact the survivors, best first, and point every item at its root.
-  const index = new Int32Array(marks);
-  let kept = 0;
-  for (let m = 0; m < marks; m += 1) {
-    if (alive(m)) {
-      index[m] = kept;
-      kept += 1;
-    }
-  }
-  const root = (m: number): number => {
-    let r0 = m;
-    while ((alias[r0] ?? -1) !== -1) r0 = alias[r0] ?? -1;
-    let c = m;
-    while ((alias[c] ?? -1) !== -1) {
-      const next = alias[c] ?? -1;
-      alias[c] = r0;
-      c = next;
-    }
-    return r0;
-  };
-  for (let i = 0; i < count; i += 1) {
-    parent[i] = index[root(parent[i] ?? 0)] ?? 0;
-  }
-  // Compact in place (a survivor's new index is never above its old one),
-  // and hand out views: a copy would hold both sets at the peak.
-  for (let m = 0; m < marks; m += 1) {
-    if (!alive(m)) continue;
-    const k = index[m] ?? 0;
-    sx[k] = sx[m] ?? 0;
-    sy[k] = sy[m] ?? 0;
-    mn[k] = mn[m] ?? 0;
-    mb[k] = mb[m] ?? 0;
-  }
+  // No settle pass (ruling L15): a mark sits at its members' weighted mean,
+  // which may drift nearer than r to a neighbour; its seed never does.
   const out: Level = {
-    count: kept,
-    sx: sx.subarray(0, kept),
-    sy: sy.subarray(0, kept),
-    n: mn.subarray(0, kept),
-    best: mb.subarray(0, kept),
+    count: marks,
+    sx: sx.subarray(0, marks),
+    sy: sy.subarray(0, marks),
+    n: mn.subarray(0, marks),
+    best: mb.subarray(0, marks),
   };
   return { marks: out, parent };
 };
@@ -458,9 +380,6 @@ export const claimMapIndexBuild = async (
 /* -------------------------------------------------------------------------- */
 
 /** A forced collection where the runtime offers one (Bun); a no-op elsewhere. */
-/** Below this many items a forced collection costs more than it frees. */
-const COLLECT_ABOVE = 1_000_000;
-
 function collect(): void {
   (globalThis as { Bun?: { gc(force: boolean): void } }).Bun?.gc(true);
 }
