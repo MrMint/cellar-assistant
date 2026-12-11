@@ -30,13 +30,18 @@ interface MapMachineProviderProps {
  * across all child components. This ensures state consistency
  * and prevents multiple machine instances.
  */
+/** The theme `<html>` carries now (`lib/theme`); dark on the server. */
+const pageIsDark = (): boolean =>
+  typeof document === "undefined" ||
+  document.documentElement.getAttribute("data-theme") !== "light";
+
 export function MapMachineProvider({
   children,
   userId,
 }: MapMachineProviderProps) {
   const client = useClient();
   const [, , actorRef] = useActor(mapMachine, {
-    input: { userId, client },
+    input: { userId, client, isDarkMode: pageIsDark() },
   });
 
   return (

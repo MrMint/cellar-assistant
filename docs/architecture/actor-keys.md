@@ -334,6 +334,7 @@ Verdicts:
 | `CategoryVectorsActor` | `"singleton"` (`exactKey`) | `seed` and `all` | none | **no caller** in `services/api` or `services/actors`. `PlaceSearchActor` reads `category_vectors` by SQL. | **flag: unused.** Harmless as a singleton. Either wire it in or remove it. |
 | `ReferenceDataActor` | the table kind, 10 fixed ids (`isReferenceKind`) | reads of one catalog (read-only, fully cached) | none | every dropdown | **fine.** Not a singleton; one activation per catalog. |
 | `PingActor` | `"smoke"` for users, any id for admins | pings | none | smoke tests | **fine** |
+| `MapIndexActor` | `"singleton"` | every write to the map's cluster index (`map_clusters`, `map_place_leaf`): `rebuild()` and `placesChanged(ids)` from the outbox | a rebuild streams `map_points` by partition into shadow tables and swaps them; a change message updates the chains it touches | the outbox's place-change messages; the nightly rebuild | **new (mapperf P1, L2).** One writer, so concurrent place writes need no lock protocol; tiles only read. Rows added from the plan; the index stream's hand-off confirms the details. |
 | `PlaceActor("overture-bulk")` | reserved `PLACE_BULK_ACTOR_ID` | all Overture bulk upserts | one SQL statement per batch of up to 500 rows (120s) | `OvertureReloadJobActor` | **fine.** Bulk reloads should serialise. |
 
 ### Entity and registry actors (keyed by row, or by a natural key)
@@ -375,7 +376,8 @@ its cached result. Different queries never contend.
 | `DuplicatePlaceSearchActor` | no (coordinates rounded to 6 dp) | none (trigram SQL) | fine |
 | `GooglePlacesActor` | no (coordinates rounded to 6 dp) | budget hop plus Google HTTP, per uncached keystroke | fine. A denial is not cached. |
 | `GeocodeActor` | no (5 dp) | Photon HTTP with a 3s timeout | fine |
-| `MapActor`, `RankingsActor` | key **is** the viewer (`#requireViewerKey`) | none | fine |
+| `MapActor` | key **is** the viewer (`mapActorId`) for `browse`, `all`, `inView`, `towns`, `ranks`; a tile goes to one of the viewer's eight **tile shards**, `mapTileActorId(viewer, z, x, y)` = `<viewer>:t<(x mod 4) + 4·(y mod 2)>` (mapperf L4). `isMapActorIdOf` accepts both for `tile` and only the viewer's own id for the rest. | none. Every read runs under a 5 s statement timeout (L5); a timeout is `BUDGET_EXCEEDED` / `STATEMENT_TIMEOUT`, a 503 on the tile route. | **re-keyed (mapperf).** With one actor per viewer, a map gesture's six tiles queued behind each other (45–258 ms). Any 4 × 2 block of neighbouring tiles now has eight different actors; a portrait 2 × 3 block has four. |
+| `RankingsActor` | key **is** the viewer (`#requireViewerKey`) | none | fine |
 | Cellars / CheckIns / TierLists / Favorites / Friends / MenuScans / MatchSuggestions collections | key **is** the viewer (`viewerCollectionActorId`) | none | fine |
 | `RecipeGroupsCollectionActor`, `BrandsCollectionActor`, `BrandLinksCollectionActor` | no: a hash of the filter | none | **fine.** The unfiltered `/recipes` and `/brands` views are each one activation shared by all viewers. Their turns are SQL only. |
 

@@ -91,6 +91,16 @@
   --ca-type-coffee-text: #c09781;
   --ca-type-tea: #5e8c6a;
   --ca-type-tea-text: #85b492;
+  /* Map kinds (mapperf L19): a pin's fill and a dot's tint; ink on them. */
+  --ca-kind-food: #59affc;
+  --ca-kind-bar: #d88ef4;
+  --ca-kind-beer: #a3a9d3;
+  --ca-kind-wine: #fd84b5;
+  --ca-kind-coffee: #c6a496;
+  --ca-kind-shop: #b9ddf4;
+  --ca-kind-hotel: #f6c8e1;
+  --ca-kind-other: #dbd6d6;
+  --ca-on-kind: #111015;
   /* Tier bands k5 → k1, both themes; ink on them is --ca-on-band. */
   --ca-band-5: #4fb469;
   --ca-band-4: #9cc25a;
@@ -180,6 +190,16 @@
   --ca-type-coffee-text: #78513d;
   --ca-type-tea: #5e8c6a;
   --ca-type-tea-text: #3f6649;
+  /* Map kinds (mapperf L19): a pin's fill and a dot's tint; ink on them. */
+  --ca-kind-food: #1b79c2;
+  --ca-kind-bar: #7c3595;
+  --ca-kind-beer: #303355;
+  --ca-kind-wine: #8d1653;
+  --ca-kind-coffee: #663c1a;
+  --ca-kind-shop: #305063;
+  --ca-kind-hotel: #865e74;
+  --ca-kind-other: #7b7776;
+  --ca-on-kind: #ffffff;
 }
 
 @theme inline {

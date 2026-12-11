@@ -1,20 +1,20 @@
 /**
- * The places tiles' style layers (J-35, Map board § Components), as data:
- * clusters, the selected ring, the marks with their names, and the
- * want-to-try badges. `PlacesTileLayers` mounts them; the tests read them.
+ * The places tiles' style layers (Map board § mapperf; L17–L19), as data.
+ * `PlacesTileLayers` mounts them; the tests read them.
  *
- * Every mark is always drawn (`icon-allow-overlap`): the counts count what
- * is on the map (W-2, FR-6). A name that would cover another mark or name is
- * left out and the mark stays.
+ * - **Your places** (prio 0) are always drawn (`icon-allow-overlap`), never
+ *   dots; where they crowd, the better rank draws on top (A168).
+ * - **Clusters** (z ≤ 12) are always drawn; their words give way to your
+ *   places' names and win over everything else (F-16).
+ * - **Every other place** is a kind-tinted dot (F-26), and its pin draws over
+ *   the dot where it fits, in `prio` order (F-27). Up to z16 a pin draws only
+ *   where its name fits too; from z16 the pin alone has to fit and the name
+ *   draws where it can (L17).
  *
- * F-179: the names are their own text-only layers, mounted under the marks
- * (`PLACES_LAYER_ORDER`). MapLibre places symbols from the top layer down,
- * so every disc and pin is in the collision index before any name is tried,
- * and a name never draws over a cluster's count or another place's pin.
- * Names in the marks' own layers were placed before the discs below them,
- * which then drew over them anyway, and a tap on such a name opened the
- * place it named, not the pin under the finger.
+ * MapLibre places symbols from the top layer down, and draws them bottom up,
+ * so `PLACES_LAYER_ORDER` is both: what wins the space sits on top.
  */
+import { DOTS_LAYER } from "@cellar-assistant/contracts/map-tiles";
 import type {
   CircleLayerSpecification,
   ExpressionSpecification,
@@ -23,18 +23,40 @@ import type {
 } from "maplibre-gl";
 import type { FilterKind } from "../core/map-places";
 import { LAYER_IDS } from "./constants";
+import {
+  clusterLabelOffsets,
+  DOT_RADIUS_PX,
+  DOT_RIM_PX,
+  LABEL_PADDING_PX,
+  LABEL_TEXT_PX,
+  MARK_HIT_PX,
+  MARK_PADDING_PX,
+  mineIconOffsetExpression,
+  mineLabelOffsetExpression,
+  PIN_DISC_PX,
+  PIN_RIM_PX,
+  placeLabelOffsets,
+} from "./mark-size";
 import type { MapPalette } from "./palette";
 import {
   CLUSTER_LABEL,
   clusterImageExpression,
+  clusterSortKey,
+  dotsKindsFilter,
+  kindColorExpression,
   kindsFilter,
-  labelOffsetExpression,
+  LISTED,
   litImageExpression,
+  MINE,
+  mineDrawKey,
+  mineLabelKey,
+  NOT_MINE,
   PLACE_LABEL,
   pinImageName,
   placeImageExpression,
   placeOpacityExpression,
   placeSortKey,
+  slotColorExpression,
   wantToGoFilter,
 } from "./pin-art";
 import { PLACES_TILE_LAYERS, PLACES_TILE_SOURCE_ID } from "./tiles";
@@ -51,6 +73,9 @@ export const LABEL_FONT = [
   "Noto Sans CJK JP Regular",
 ];
 
+/** L17: from this zoom a pin draws wherever the pin fits; its name is optional. */
+export const PINS_FIRST_ZOOM = 16;
+
 const SELECTED: ExpressionSpecification = [
   "boolean",
   ["feature-state", "selected"],
@@ -60,6 +85,12 @@ const SELECTED: ExpressionSpecification = [
 export type PlacesLayerOptions = {
   palette: MapPalette;
   kinds: readonly FilterKind[];
+  /**
+   * H-1: the tiles are already filtered by the chips (`kinds=` on the
+   * request), so the layers draw everything they are sent. Without it the
+   * chips filter here, by the same primary-category kind.
+   */
+  kindsOnServer?: boolean;
   wantToGo: ReadonlySet<string>;
   /**
    * Places drawn lit (Map-desktop `pin-hover`, `plan-select`): the one the
@@ -72,65 +103,139 @@ export type PlacesLayerOptions = {
 export const LIT_SCALE = 1.15;
 
 export type PlacesLayers = {
-  placeLabels: SymbolLayerSpecification;
+  dots: CircleLayerSpecification;
+  placeDots: CircleLayerSpecification;
+  placesFull: SymbolLayerSpecification;
+  places: SymbolLayerSpecification;
   clusterLabels: SymbolLayerSpecification;
   clusters: SymbolLayerSpecification;
+  placeLabels: SymbolLayerSpecification;
   selectedRing: CircleLayerSpecification;
-  places: SymbolLayerSpecification;
+  mine: SymbolLayerSpecification;
   lit: SymbolLayerSpecification;
   wantBadges: SymbolLayerSpecification;
 };
 
-/**
- * The order `PlacesTileLayers` mounts the layers in, bottom to top. The
- * names come first, under every mark: placed last, they give way to all of
- * them (F-179), and a tap where a mark and a name meet finds the mark.
- */
+/** The order `PlacesTileLayers` mounts the layers in, bottom to top. */
 export const PLACES_LAYER_ORDER = [
-  "placeLabels",
+  "dots",
+  "placeDots",
+  "placesFull",
+  "places",
   "clusterLabels",
   "clusters",
+  "placeLabels",
   "selectedRing",
-  "places",
+  "mine",
   "lit",
   "wantBadges",
 ] as const satisfies readonly (keyof PlacesLayers)[];
 
+const all = (
+  ...tests: (ExpressionSpecification | null)[]
+): FilterSpecification => {
+  const kept = tests.filter((t): t is ExpressionSpecification => t !== null);
+  if (kept.length === 0) return ["boolean", true] as FilterSpecification;
+  return (
+    kept.length === 1 ? kept[0] : ["all", ...kept]
+  ) as FilterSpecification;
+};
+
+/** Your place's disc is put back on its point; a K3 pin is centred. */
+const ICON_OFFSET: ExpressionSpecification = [
+  "case",
+  LISTED,
+  mineIconOffsetExpression(),
+  ["literal", [0, 0]],
+];
+
 export function placesLayers({
   palette,
   kinds,
+  kindsOnServer = false,
   wantToGo,
   lit = [],
 }: PlacesLayerOptions): PlacesLayers {
-  const kind = kindsFilter(kinds);
-  const placesFilter = (kind ?? ["boolean", true]) as FilterSpecification;
+  const chips = kindsOnServer ? [] : kinds;
+  const kind = kindsFilter(chips);
   const source = PLACES_TILE_SOURCE_ID;
   const labelPaint = {
     "text-color": palette.label,
     "text-halo-color": palette.halo,
     "text-halo-width": 1.5,
   };
+  const others = all(NOT_MINE, kind);
+  const mine = all(MINE, kind);
+  const pinLayout = {
+    "icon-image": placeImageExpression(),
+    "icon-allow-overlap": false,
+    "icon-ignore-placement": false,
+    "icon-padding": [MARK_PADDING_PX],
+    "symbol-sort-key": placeSortKey(),
+    "text-field": PLACE_LABEL,
+    "text-font": LABEL_FONT,
+    "text-size": LABEL_TEXT_PX,
+    "text-padding": LABEL_PADDING_PX,
+    "text-variable-anchor-offset": placeLabelOffsets(),
+    "text-justify": "auto",
+    "text-max-width": 8,
+    "text-allow-overlap": false,
+    "text-ignore-placement": false,
+  } satisfies SymbolLayerSpecification["layout"];
+  const pinPaint = {
+    ...labelPaint,
+    "icon-opacity": placeOpacityExpression(),
+    "text-opacity": placeOpacityExpression(),
+  };
 
   return {
-    placeLabels: {
-      id: LAYER_IDS.PLACE_LABELS,
+    dots: {
+      id: LAYER_IDS.DOTS,
+      type: "circle",
+      source,
+      "source-layer": DOTS_LAYER,
+      filter: all(dotsKindsFilter(chips)),
+      paint: {
+        "circle-radius": DOT_RADIUS_PX,
+        "circle-color": slotColorExpression(palette.kind),
+        "circle-stroke-width": DOT_RIM_PX,
+        "circle-stroke-color": palette.rim,
+      },
+    },
+    placeDots: {
+      id: LAYER_IDS.PLACE_DOTS,
+      type: "circle",
+      source,
+      "source-layer": PLACES_TILE_LAYERS.places,
+      filter: others,
+      paint: {
+        "circle-radius": DOT_RADIUS_PX,
+        "circle-color": kindColorExpression(palette.kind),
+        "circle-stroke-width": DOT_RIM_PX,
+        "circle-stroke-color": palette.rim,
+        "circle-opacity": placeOpacityExpression(),
+        "circle-stroke-opacity": placeOpacityExpression(),
+      },
+    },
+    placesFull: {
+      id: LAYER_IDS.PLACES_FULL,
       type: "symbol",
       source,
       "source-layer": PLACES_TILE_LAYERS.places,
-      filter: placesFilter,
-      layout: {
-        "symbol-sort-key": placeSortKey(),
-        "text-field": PLACE_LABEL,
-        "text-font": LABEL_FONT,
-        "text-size": 12,
-        "text-variable-anchor": ["right", "left", "top", "bottom"],
-        "text-radial-offset": labelOffsetExpression(),
-        "text-justify": "auto",
-        "text-max-width": 8,
-        "text-allow-overlap": false,
-        "text-ignore-placement": false,
-      },
-      paint: { ...labelPaint, "text-opacity": placeOpacityExpression() },
+      minzoom: PINS_FIRST_ZOOM,
+      filter: others,
+      layout: { ...pinLayout, "text-optional": true, "icon-optional": false },
+      paint: pinPaint,
+    },
+    places: {
+      id: LAYER_IDS.PLACES,
+      type: "symbol",
+      source,
+      "source-layer": PLACES_TILE_LAYERS.places,
+      maxzoom: PINS_FIRST_ZOOM,
+      filter: others,
+      layout: { ...pinLayout, "text-optional": false, "icon-optional": false },
+      paint: pinPaint,
     },
     clusterLabels: {
       id: LAYER_IDS.CLUSTER_LABELS,
@@ -138,11 +243,12 @@ export function placesLayers({
       source,
       "source-layer": PLACES_TILE_LAYERS.clusters,
       layout: {
+        "symbol-sort-key": clusterSortKey(),
         "text-field": CLUSTER_LABEL,
         "text-font": LABEL_FONT,
-        "text-size": 12,
-        "text-variable-anchor": ["right", "left", "top", "bottom"],
-        "text-radial-offset": 1.6,
+        "text-size": LABEL_TEXT_PX,
+        "text-padding": LABEL_PADDING_PX,
+        "text-variable-anchor-offset": clusterLabelOffsets(),
         "text-justify": "auto",
         "text-max-width": 8,
         "text-allow-overlap": false,
@@ -156,55 +262,77 @@ export function placesLayers({
       source,
       "source-layer": PLACES_TILE_LAYERS.clusters,
       layout: {
-        // The count is in the sprite (F-144: touching discs never mix digits).
+        // The count is in the sprite (F-144: touching bubbles never mix digits).
         "icon-image": clusterImageExpression(),
         "icon-allow-overlap": true,
-        // In the collision index, so no name lands on a disc (F-179).
+        // In the collision index, so no name lands on a bubble (F-179).
         "icon-ignore-placement": false,
+        "icon-padding": [MARK_PADDING_PX],
+        "symbol-sort-key": clusterSortKey(),
       },
+    },
+    placeLabels: {
+      id: LAYER_IDS.PLACE_LABELS,
+      type: "symbol",
+      source,
+      "source-layer": PLACES_TILE_LAYERS.places,
+      filter: mine,
+      layout: {
+        "symbol-sort-key": mineLabelKey(),
+        "text-field": PLACE_LABEL,
+        "text-font": LABEL_FONT,
+        "text-size": LABEL_TEXT_PX,
+        "text-padding": LABEL_PADDING_PX,
+        "text-variable-anchor-offset": [
+          "case",
+          LISTED,
+          mineLabelOffsetExpression(),
+          placeLabelOffsets(),
+        ],
+        "text-justify": "auto",
+        "text-max-width": 8,
+        "text-allow-overlap": false,
+        "text-ignore-placement": false,
+      },
+      paint: { ...labelPaint, "text-opacity": placeOpacityExpression() },
     },
     selectedRing: {
       id: LAYER_IDS.SELECTED_RING,
       type: "circle",
       source,
       "source-layer": PLACES_TILE_LAYERS.places,
-      filter: placesFilter,
+      filter: all(kind),
       paint: {
+        // Map board "Selected": a 2.5 px ink ring outside the mark's edge.
         "circle-radius": [
           "case",
-          [
-            "all",
-            [">=", ["coalesce", ["get", "band"], 0], 1],
-            ["has", "photoId"],
-          ],
-          26,
-          [">=", ["coalesce", ["get", "band"], 0], 1],
-          20,
-          18,
+          LISTED,
+          MARK_HIT_PX / 2 + 1.25,
+          PIN_DISC_PX / 2 + PIN_RIM_PX + 1.25,
         ],
         "circle-color": palette.selected,
         "circle-opacity": 0,
-        "circle-stroke-width": 2,
+        "circle-stroke-width": 2.5,
         "circle-stroke-color": palette.selected,
         "circle-stroke-opacity": ["case", SELECTED, 1, 0],
       },
     },
-    places: {
-      id: LAYER_IDS.PLACES,
+    mine: {
+      id: LAYER_IDS.MINE,
       type: "symbol",
       source,
       "source-layer": PLACES_TILE_LAYERS.places,
-      filter: placesFilter,
+      filter: mine,
       layout: {
         "icon-image": placeImageExpression(),
+        "icon-offset": ICON_OFFSET,
         "icon-allow-overlap": true,
-        // In the collision index, so no name lands on a pin (F-179).
+        // In the collision index, so every other name gives way (F-16).
         "icon-ignore-placement": false,
-        "symbol-sort-key": placeSortKey(),
+        "icon-padding": [MARK_PADDING_PX],
+        "symbol-sort-key": mineDrawKey(),
       },
-      paint: {
-        "icon-opacity": placeOpacityExpression(),
-      },
+      paint: { "icon-opacity": placeOpacityExpression() },
     },
     lit: {
       id: LAYER_IDS.PLACES_LIT,
@@ -213,11 +341,12 @@ export function placesLayers({
       "source-layer": PLACES_TILE_LAYERS.places,
       filter: [
         "all",
-        placesFilter,
+        kind ?? ["boolean", true],
         ["in", ["get", "id"], ["literal", [...lit]]],
       ] as FilterSpecification,
       layout: {
         "icon-image": litImageExpression(),
+        "icon-offset": ICON_OFFSET,
         "icon-size": LIT_SCALE,
         "icon-allow-overlap": true,
         // Lit over its own mark, and over its neighbours' names.
@@ -229,15 +358,46 @@ export function placesLayers({
       type: "symbol",
       source,
       "source-layer": PLACES_TILE_LAYERS.places,
-      filter: (kind
-        ? ["all", kind, wantToGoFilter(wantToGo)]
-        : wantToGoFilter(wantToGo)) as FilterSpecification,
+      filter: all(kind, wantToGoFilter(wantToGo)),
       layout: {
         "icon-image": pinImageName({ kind: "want" }),
-        "icon-offset": [11, -11],
+        // Top left of your place (its chip is top right), top right of a pin.
+        "icon-offset": [
+          "case",
+          LISTED,
+          ["literal", [-15, -15]],
+          ["literal", [13, -13]],
+        ],
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
       },
     },
   };
+}
+
+type ScreenPoint = { readonly x: number; readonly y: number };
+
+/**
+ * F-26: a dot is not a button, so a tap that finds no mark opens the
+ * nearest named place within `radius` px of it, or nothing. `pointOf` gives
+ * an item's screen point (null when it has none).
+ */
+export function nearestWithin<T>(
+  items: readonly T[],
+  at: ScreenPoint,
+  pointOf: (item: T) => ScreenPoint | null,
+  radius: number,
+): T | null {
+  let best: T | null = null;
+  let bestD = radius * radius;
+  for (const item of items) {
+    const p = pointOf(item);
+    if (p === null) continue;
+    const d = (p.x - at.x) ** 2 + (p.y - at.y) ** 2;
+    if (d <= bestD) {
+      best = item;
+      bestD = d;
+    }
+  }
+  return best;
 }

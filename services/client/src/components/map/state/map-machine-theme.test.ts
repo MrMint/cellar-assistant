@@ -30,3 +30,18 @@ describe("the map's theme (F-189)", () => {
     actor.stop();
   });
 });
+
+describe("the map starts in the page's theme (mapperf P5)", () => {
+  test("a light page starts light: one basemap style, not two", () => {
+    const actor = createActor(mapMachine, {
+      input: { userId: "u1", client: {} as Client, isDarkMode: false },
+    }).start();
+    assert.equal(actor.getSnapshot().context.isDarkMode, false);
+  });
+  test("with no theme given it is dark, as before", () => {
+    const actor = createActor(mapMachine, {
+      input: { userId: "u1", client: {} as Client },
+    }).start();
+    assert.equal(actor.getSnapshot().context.isDarkMode, true);
+  });
+});

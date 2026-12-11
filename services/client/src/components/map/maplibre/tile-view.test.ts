@@ -147,6 +147,7 @@ describe("tileFiltersFor", () => {
       }),
       {
         categories: null,
+        kinds: null,
         minRating: null,
         tierListIds: null,
         visitStatus: null,
@@ -199,5 +200,48 @@ describe("tileFiltersFor", () => {
         null,
       );
     }
+  });
+
+  // F-30 (FR-8): a chip goes to the server as `kinds`, matched by primary
+  // kind, never folded into `categories` (which matched any category).
+  test("a kind chip sends kinds, not categories", () => {
+    const coffee = tileFiltersFor({
+      itemTypes: [],
+      kinds: ["coffee"],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+    });
+    assert.deepEqual(coffee.kinds, ["coffee"]);
+    assert.equal(coffee.categories, null);
+    const two = tileFiltersFor({
+      itemTypes: [],
+      kinds: ["wine", "bar", "wine"],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+    });
+    assert.deepEqual(two.kinds, ["bar", "wine"]);
+  });
+
+  test("item types narrow by categories beside the chips; sharing nothing, the chips win", () => {
+    const both = tileFiltersFor({
+      itemTypes: ["beer"],
+      kinds: ["beer"],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+    });
+    assert.deepEqual(both.kinds, ["beer"]);
+    assert.ok((both.categories ?? []).includes("brewery"));
+    const apart = tileFiltersFor({
+      itemTypes: ["coffee"],
+      kinds: ["beer"],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+    });
+    assert.deepEqual(apart.kinds, ["beer"]);
+    assert.equal(apart.categories, null);
   });
 });

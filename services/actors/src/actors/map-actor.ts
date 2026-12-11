@@ -86,26 +86,29 @@ import type {
   PlacesTileDto,
 } from "@cellar-assistant/contracts";
 import {
+  BudgetExceededError,
   emptyPage,
   ForbiddenError,
+  isMapActorIdOf,
+  MAP_KINDS,
   MAP_RANKS_MAX_IDS,
   MAP_RESULT_CAP,
   MAP_TOWN_POINTS_CAP,
   MAP_TOWNS_MAX_LISTS,
   MapActorDescriptor,
   malformedTierListId,
-  offsetCursor,
-  parseOffsetCursor,
   searchHash,
   TILE_MAX_ZOOM,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
+import type { DbOrTx, Tx } from "../lib/db.ts";
 import { requireSignedIn } from "../lib/guards.ts";
+import { parseInViewCursor, placesInView } from "../lib/map-in-view.ts";
 import {
+  isUnfiltered,
   type MapPointFilters,
   placeRanksFor,
-  placesInView,
   placesTile,
   placeTownPoints,
 } from "../lib/map-tiles.ts";
@@ -115,6 +118,10 @@ import {
   num,
   searchPlacesAdaptiveCluster,
 } from "../lib/place-search-sql.ts";
+import {
+  isStatementTimeout,
+  withStatementTimeout,
+} from "../lib/statement-timeout.ts";
 import { resolveTierListFilter } from "../lib/tier-list-visibility.ts";
 import {
   ownUnsharedInBounds,
@@ -122,11 +129,36 @@ import {
 } from "../lib/unshared-places.ts";
 import { ViewActorBase } from "../lib/view-actor-base.ts";
 
+/**
+ * mapperf L5: every read this actor makes is cancelled after 5 s, so a read
+ * nobody is waiting for (the api gives up at 15 s) never keeps a connection
+ * and this actor's turn busy behind it.
+ */
+export const MAP_STATEMENT_TIMEOUT_MS = 5_000;
+
 export class MapActor
   extends ViewActorBase<MapBrowseInput, MapEntry>
   implements MapActorInterface
 {
   static readonly category: ActorCategory = MapActorDescriptor.category;
+
+  /**
+   * `run` inside a transaction whose statements time out at
+   * {@link MAP_STATEMENT_TIMEOUT_MS}. A timeout is a `BudgetExceededError`
+   * with reason `STATEMENT_TIMEOUT`: the tile route's 503, GraphQL's
+   * `BUDGET_EXCEEDED` (L5, spec-gap 14).
+   */
+  async #read<T>(run: (tx: Tx) => Promise<T>): Promise<T> {
+    try {
+      return await withStatementTimeout(this.db, MAP_STATEMENT_TIMEOUT_MS, run);
+    } catch (error) {
+      if (!isStatementTimeout(error)) throw error;
+      throw new BudgetExceededError(
+        `the map read took longer than ${MAP_STATEMENT_TIMEOUT_MS / 1000} s`,
+        "STATEMENT_TIMEOUT",
+      );
+    }
+  }
 
   /** §2.4's `browse`, paged (§1.5: there is no unbounded read). */
   async browse(
@@ -151,13 +183,33 @@ export class MapActor
    * through the same predicate as {@link inView} (`lib/map-tiles.ts`).
    * Nothing is held between turns: a tile is a fresh read every time, and
    * the api's `Cache-Control: private, max-age=60` is the only cache.
+   * Called on one of the viewer's tile shards (`mapTileActorId`, L4).
    */
   async tile(ctx: Ctx, args: PlacesTileArgs): Promise<PlacesTileDto> {
-    const filters = await this.#authorizeTiles(ctx, args);
-    requireTile(args);
-    if (filters === null) return { bytes: "", empty: true };
-    const bytes = await placesTile(this.db, ctx, args, filters);
-    return { bytes: bytes.toString("base64"), empty: bytes.length === 0 };
+    let filtered = false;
+    try {
+      // One transaction for the gate and the draw: a tile is the hot path.
+      const bytes = await this.#read(async (tx) => {
+        const filters = await this.#authorizeTiles(ctx, args, "tile", tx);
+        requireTile(args);
+        if (filters === null) return Buffer.alloc(0);
+        filtered = !isUnfiltered(filters);
+        return placesTile(tx, ctx, args, filters);
+      });
+      return { bytes: bytes.toString("base64"), empty: bytes.length === 0 };
+    } catch (error) {
+      // FR-8: a filtered tile never fails for taking too long. It is empty,
+      // and says so (`filterTimeout`; the route's x-map-filter-timeout), so
+      // the client can ask for a closer zoom. An unfiltered one still does.
+      if (
+        filtered &&
+        error instanceof BudgetExceededError &&
+        error.reason === "STATEMENT_TIMEOUT"
+      ) {
+        return { bytes: "", empty: true, filterTimeout: true };
+      }
+      throw error;
+    }
   }
 
   /**
@@ -172,27 +224,18 @@ export class MapActor
   ): Promise<MapInViewPage> {
     const filters = await this.#authorizeTiles(ctx, input.filters ?? {});
     requireBounds(input.bounds);
-    const offset =
-      page.offset ??
-      (page.after === null ? 0 : parseOffsetCursor(page.after) + 1);
+    // mapperf (spec-gap 15): keyset pages; the cursor carries the box's count.
+    if (page.offset !== undefined) {
+      throw new ValidationError("In view pages by cursor, not by offset");
+    }
+    const after = page.after === null ? null : parseInViewCursor(page.after);
     if (filters === null) return { ...emptyPage<MapPlace>(), total: 0 };
-    const { total, rows } = await placesInView(
-      this.db,
-      ctx,
-      input.bounds,
-      filters,
-      { offset, limit: page.first },
+    return this.#read((tx) =>
+      placesInView(tx, ctx, input.bounds, filters, {
+        first: page.first,
+        after,
+      }),
     );
-    return {
-      entries: rows.map((node, index) => ({
-        cursor: offsetCursor(offset + index),
-        node,
-      })),
-      hasNextPage: offset + rows.length < total,
-      hasPreviousPage: offset > 0,
-      totalCount: total,
-      total,
-    };
   }
 
   /**
@@ -219,7 +262,9 @@ export class MapActor
     if (malformed !== null) {
       throw new ValidationError(`not a place or list id: ${malformed}`);
     }
-    return placeRanksFor(this.db, ctx, input.placeIds, fromListId);
+    return this.#read((tx) =>
+      placeRanksFor(tx, ctx, input.placeIds, fromListId),
+    );
   }
 
   /**
@@ -244,35 +289,56 @@ export class MapActor
       tierListIds: [...input.tierListIds],
     });
     if (filters === null || input.tierListIds.length === 0) return [];
-    return placeTownPoints(this.db, ctx, filters, MAP_TOWN_POINTS_CAP);
+    return this.#read((tx) =>
+      placeTownPoints(tx, ctx, filters, MAP_TOWN_POINTS_CAP),
+    );
   }
 
   /**
    * The same per-turn checks `browse` gets from `ViewActorBase`: this actor's
    * own viewer only, signed in, and the tier-list filter re-resolved through
    * the privacy gate (L31). `null` means "an empty answer", never "no filter".
+   * A `tile` call may also arrive on one of the viewer's tile shards (L4);
+   * every other read stays on the viewer's own id.
    */
   async #authorizeTiles(
     ctx: Ctx,
     filters: MapFilters,
+    method: "tile" | "other" = "other",
+    tx: Tx | null = null,
   ): Promise<MapPointFilters | null> {
-    if (ctx.viewerId === null || ctx.viewerId !== this.key) {
+    const mine =
+      ctx.viewerId !== null &&
+      (method === "tile"
+        ? isMapActorIdOf(ctx.viewerId, this.key)
+        : ctx.viewerId === this.key);
+    if (!mine) {
       throw new ForbiddenError(
         `MapActor(${this.key}) may only be called by that viewer`,
       );
     }
     requireSignedIn(ctx, "browse the map");
-    const tierListFilter = await resolveTierListFilter(
-      this.db,
-      ctx,
-      filters.tierListIds,
-    );
+    const tierListFilter =
+      tx === null
+        ? await this.#read((t) =>
+            resolveTierListFilter(t, ctx, filters.tierListIds),
+          )
+        : await resolveTierListFilter(tx, ctx, filters.tierListIds);
     if (tierListFilter.kind === "empty") return null;
     if (filters.minRating != null && !Number.isFinite(filters.minRating)) {
       throw new ValidationError("minRating must be a finite number");
     }
+    const kinds = filters.kinds ?? [];
+    for (const kind of kinds) {
+      if (!(MAP_KINDS as readonly string[]).includes(kind)) {
+        throw new ValidationError(
+          `kinds must be among ${MAP_KINDS.join(", ")}`,
+        );
+      }
+    }
     return {
       categories: filters.categories ?? [],
+      kinds: [...new Set(kinds)].sort(),
       minRating: filters.minRating ?? null,
       tierListFilter,
       visitStatus: filters.visitStatus ?? null,
@@ -307,11 +373,21 @@ export class MapActor
     // A visit filter with nobody to filter by is an empty answer, never an
     // unfiltered one — the same trap the tier-list filter has.
     if (input.visitStatus != null && ctx.viewerId === null) return "empty";
-    const filter = await resolveTierListFilter(this.db, ctx, input.tierListIds);
+    const filter = await this.#read((tx) =>
+      resolveTierListFilter(tx, ctx, input.tierListIds),
+    );
     return filter.kind === "empty" ? "empty" : "allow";
   }
 
   protected async project(
+    ctx: Ctx,
+    input: MapBrowseInput,
+  ): Promise<readonly MapEntry[]> {
+    return this.#read((tx) => this.#project(tx, ctx, input));
+  }
+
+  async #project(
+    db: DbOrTx,
     ctx: Ctx,
     input: MapBrowseInput,
   ): Promise<readonly MapEntry[]> {
@@ -320,14 +396,14 @@ export class MapActor
     // than carried over, because a `TierListFilter` is derived from rows this
     // actor does not own and must not cache (§1.3).
     const tierListFilter = await resolveTierListFilter(
-      this.db,
+      db,
       ctx,
       input.tierListIds,
     );
     if (tierListFilter.kind === "empty") return [];
 
     const limit = requireLimit(input.limit ?? MAP_RESULT_CAP);
-    const rows = await searchPlacesAdaptiveCluster(this.db, ctx, {
+    const rows = await searchPlacesAdaptiveCluster(db, ctx, {
       bounds: input.bounds,
       categoryFilter: input.categories ?? [],
       minRating: input.minRating ?? null,
@@ -340,7 +416,7 @@ export class MapActor
     const own =
       ctx.viewerId === null
         ? []
-        : await ownUnsharedInBounds(this.db, ctx.viewerId, {
+        : await ownUnsharedInBounds(db, ctx.viewerId, {
             bounds: input.bounds,
             categories: input.categories ?? [],
             minRating: input.minRating ?? null,
@@ -356,7 +432,7 @@ export class MapActor
       ...own.map(unsharedToMapEntry),
       ...rows.map(toMapEntry),
     ].slice(0, limit);
-    return this.#withPinExtras(ctx, entries);
+    return this.#withPinExtras(db, ctx, entries);
   }
 
   /**
@@ -365,6 +441,7 @@ export class MapActor
    * One batched read for every place marker in the answer, never one per pin.
    */
   async #withPinExtras(
+    db: DbOrTx,
     ctx: Ctx,
     entries: readonly MapEntryDraft[],
   ): Promise<readonly MapEntry[]> {
@@ -375,7 +452,7 @@ export class MapActor
     if (ids.length > 0) {
       const idArray = sql`${`{${ids.join(",")}}`}::uuid[]`;
       const viewer = ctx.viewerId;
-      const { rows } = await this.db.execute<PinExtrasRow>(sql`
+      const { rows } = await db.execute<PinExtrasRow>(sql`
         select p.id,
                coalesce(p.review_count, 0)::int as rating_count,
                ${

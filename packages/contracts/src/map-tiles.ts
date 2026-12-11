@@ -23,16 +23,249 @@ export const TILE_CACHE_CONTROL = "private, max-age=60";
 /** The two layers a places tile carries. */
 export const PLACES_LAYER = "places";
 export const CLUSTERS_LAYER = "clusters";
+/**
+ * L17/FR-6: from z13, the places a tile does not name, as one MultiPoint
+ * feature with no properties (plain neutral dots, L18). Every place in the
+ * tile is in `places` or here, exactly once.
+ */
+export const DOTS_LAYER = "dots";
+
+/**
+ * L19 (lead's stub for the fix round): dots are tinted by kind, so the `dots`
+ * layer carries one MultiPoint per kind present in the tile, each with this
+ * property: the kind's slot, `MAP_KINDS` order, `MAP_KINDS.length` for the rest
+ * (the same slots as the index's `kinds`). fix-wire writes it; fix-marks draws it.
+ */
+export const DOTS_KIND_PROP = "k";
+export type DotsFeatureProps = { readonly k: number };
+/**
+ * FR-6: from z13 a tile names at most this many places (the `places` layer,
+ * best {@link PointPriority} first), plus every one of the viewer's own; the
+ * rest are {@link DOTS_LAYER}. Measured 2026-12-11 on 7.17M places: the
+ * densest Tokyo z13 tile (14,047 places) is 660 KB gzipped with every place
+ * named, 39 KB with 250 named and the rest as dots.
+ */
+export const TILE_NAMED_POINTS_MAX = 250;
 /** MVT extent: tile-local coordinates run 0..TILE_EXTENT. */
 export const TILE_EXTENT = 4096;
 /**
  * Clusters are drawn at this zoom and below; above it every place is its own
- * point. 13 is about a neighbourhood on a phone (a 512 px tile spans ~3.6 km
- * at Madison's latitude), where pins stop overlapping enough to need bubbles.
+ * point (mapperf P1/L11). The cluster index (`map_clusters`) holds z 0..17.
  */
-export const CLUSTER_MAX_ZOOM = 13;
-/** A cluster cell is this many tile units square: 8 × 8 cells per tile. */
-export const CLUSTER_CELL = 512;
+export const CLUSTER_MAX_ZOOM = 17;
+/**
+ * supercluster's rule: two marks nearer than this many CSS px, on a tile drawn
+ * `MAP_TILE_PX` across, are one cluster. The index and the live path share it.
+ */
+export const CLUSTER_RADIUS_PX = 40;
+/**
+ * The deepest zoom the client asks the api for; past it MapLibre over-zooms
+ * this one. One past `CLUSTER_MAX_ZOOM`, where every place is a point.
+ */
+export const PLACES_TILE_MAX_ZOOM = CLUSTER_MAX_ZOOM + 1;
+/*
+ * mapperf fix round, rulings L17/L18 (lead's stub: fix-index and fix-tiles build
+ * against these; the old CLUSTER_MAX_ZOOM / CLUSTER_RADIUS_PX above go once
+ * both have switched).
+ */
+
+/** L17: clusters at this zoom and below; from z13 every place is a point. */
+export const MARKS_CLUSTER_MAX_ZOOM = 12;
+
+/**
+ * L17: the cluster radius at zoom `z`, CSS px on a `MAP_TILE_PX` tile. Few, big
+ * clusters zoomed out ("zoom in or search"), thinning toward z12; 0 from z13.
+ */
+export function clusterRadiusPxAt(z: number): number {
+  if (z > MARKS_CLUSTER_MAX_ZOOM) return 0;
+  if (z <= 8) return 120;
+  if (z <= 10) return 90;
+  return 70;
+}
+
+/**
+ * L18: the kinds a cluster counts, in this order (`map_clusters.kinds[i]`
+ * counts places of `MAP_KINDS[i]`; a last slot counts the rest). The mapping
+ * from a place's categories to a kind moves here from the client's
+ * `kindOfCategory` (fix-tiles), so the index, the tiles and the pins agree.
+ */
+export const MAP_KINDS = [
+  "food",
+  "bar",
+  "beer",
+  "wine",
+  "coffee",
+  "shop",
+  "hotel",
+] as const;
+export type MapKind = (typeof MAP_KINDS)[number];
+
+/**
+ * F-24 / FR-8: every category the map knows, under its kind. The one
+ * mapping the index (`map_clusters.kinds`), the tiles (a cluster's `lead`,
+ * the kind chips' counts) and the client (pins, chips, counts) share. Moved
+ * from the client's `core/map-places.ts` (Coffee / Bar / Food, and the Beer
+ * and Wine chips' bars, which it took out of Bar) and
+ * `config/kind-categories.ts` (the `_restaurant` subtypes), plus shop and
+ * hotel, which the client had as "other". The slots are disjoint and cover
+ * every chip (FR-8). The categories are prod's (7,173,575 Overture places,
+ * 2026-12-10); `casino` and `music_venue` stay in the rest.
+ */
+export const MAP_KIND_CATEGORIES = {
+  food: [
+    "restaurant",
+    "steakhouse",
+    "food",
+    "diner",
+    "pizzeria",
+    "bistro",
+    "brasserie",
+    "deli",
+    "chinese_restaurant",
+    "french_restaurant",
+    "italian_restaurant",
+    "japanese_restaurant",
+    "mexican_restaurant",
+    "sushi_restaurant",
+    "thai_restaurant",
+  ],
+  bar: [
+    "bar",
+    "cocktail_bar",
+    "pub",
+    "lounge",
+    "sports_bar",
+    "gastropub",
+    "distillery",
+    "night_club",
+    "speakeasy",
+    "tapas_bar",
+    "sake_bar",
+    "izakaya",
+    "whiskey_bar",
+  ],
+  beer: ["beer_bar", "beer_garden", "brewery", "brewpub", "taproom"],
+  wine: ["wine_bar", "winery", "wine_tasting_room", "vineyard"],
+  coffee: [
+    "coffee_shop",
+    "cafe",
+    "coffee_roastery",
+    "coffee_roaster",
+    "tea_house",
+    "bubble_tea",
+    "bakery",
+    "espresso_bar",
+  ],
+  shop: [
+    "grocery_store",
+    "supermarket",
+    "specialty_grocery_store",
+    "organic_grocery_store",
+    "liquor_store",
+    "beverage_store",
+    "beer_wine_and_spirits",
+    "wine_shop",
+    "wine_wholesaler",
+    "specialty_store",
+    "tea_shop",
+  ],
+  hotel: ["hotel", "resort"],
+} as const satisfies Readonly<Record<MapKind, readonly string[]>>;
+
+const KIND_OF_CATEGORY: ReadonlyMap<string, MapKind> = new Map(
+  MAP_KINDS.flatMap((kind) =>
+    MAP_KIND_CATEGORIES[kind].map((category) => [category, kind] as const),
+  ),
+);
+
+/**
+ * F-24: a category's kind, or null for the rest. Any `_restaurant` category
+ * is food, named in {@link MAP_KIND_CATEGORIES} or not.
+ */
+export function mapKindOf(category: string | null | undefined): MapKind | null {
+  if (!category) return null;
+  const kind = KIND_OF_CATEGORY.get(category);
+  if (kind !== undefined) return kind;
+  return category.endsWith("_restaurant") ? "food" : null;
+}
+
+/** A category's slot in `map_clusters.kinds`: its kind's index in {@link MAP_KINDS}, else the last (the rest). */
+export function mapKindSlotOf(category: string | null | undefined): number {
+  const kind = mapKindOf(category);
+  return kind === null ? MAP_KINDS.length : MAP_KINDS.indexOf(kind);
+}
+
+/** L18: a kind leads a cluster's label when its share there is at least this many times its share of all places. */
+export const KIND_LEAD_FACTOR = 2;
+
+/**
+ * L18: the kind that leads a cluster's label ("mostly coffee"), from its
+ * `kinds` counts and the same counts over every place (`all`), both in
+ * {@link MAP_KINDS} order with the rest last. A kind leads when its share of
+ * the cluster is at least {@link KIND_LEAD_FACTOR} times its share of all
+ * places; of several, the one with the biggest share of the cluster, then
+ * the first in `MAP_KINDS`. Undefined when none does, or either is empty.
+ */
+export function clusterLeadOf(
+  kinds: readonly number[],
+  all: readonly number[],
+): MapKind | undefined {
+  const total = kinds.reduce((sum, n) => sum + n, 0);
+  const allTotal = all.reduce((sum, n) => sum + n, 0);
+  if (total <= 0 || allTotal <= 0) return undefined;
+  let lead: MapKind | undefined;
+  let leadShare = 0;
+  MAP_KINDS.forEach((kind, i) => {
+    const share = (kinds[i] ?? 0) / total;
+    const allShare = (all[i] ?? 0) / allTotal;
+    if (share <= 0 || allShare <= 0) return;
+    if (share >= KIND_LEAD_FACTOR * allShare && share > leadShare) {
+      lead = kind;
+      leadShare = share;
+    }
+  });
+  return lead;
+}
+
+/** L18: a cluster this size or bigger carries no place name, only its count (and `lead` / `area`). */
+export const CLUSTER_NAMED_MAX = 19;
+
+/**
+ * L17/L18: a cluster feature's properties from the fix round. `name` only when
+ * `count <= CLUSTER_NAMED_MAX` (the best place: the viewer's ranked or listed
+ * place first, then rated, then nearest the mark). `lead` per KIND_LEAD_FACTOR.
+ * `area` when nearly all its places share a district the data names.
+ */
+export type ClusterMarkProps = {
+  readonly id: string;
+  readonly count: number;
+  readonly name?: string;
+  readonly lead?: MapKind;
+  readonly area?: string;
+  readonly band?: number;
+  readonly rank?: number;
+};
+
+/**
+ * L17: a point's draw priority, lower first: 0 the viewer's ranked or listed
+ * place, 1 rated, 2 the rest. Within a priority: rating, then rating count.
+ */
+export type PointPriority = 0 | 1 | 2;
+
+/**
+ * A point's {@link PointPriority}: 0 when the place is on one of the viewer's
+ * place lists (ranked, band 0 included) or is the viewer's own, 1 when rated,
+ * else 2.
+ */
+export function pointPriorityOf(place: {
+  readonly listed: boolean;
+  readonly mine: boolean;
+  readonly rating: number | null;
+}): PointPriority {
+  if (place.listed || place.mine) return 0;
+  return place.rating === null ? 2 : 1;
+}
+
 /** Deepest zoom a tile request may name. */
 export const TILE_MAX_ZOOM = 22;
 
@@ -83,6 +316,12 @@ export const MAP_PIN_REACH_PX = MAP_PIN_SIZE.photo / 2 + MAP_PHOTO_CHIP_FOOT_PX;
 export type MapFilters = {
   /** `places.categories` values, already mapped from item types by the client. */
   readonly categories?: readonly string[] | null;
+  /**
+   * FR-8: the kind chips, as {@link MAP_KINDS}. A place passes by its primary
+   * category's kind (`mapKindOf`), the kind its pin shows. At z ≤ 12 alone,
+   * a tile reads them from the index's `kinds` counts.
+   */
+  readonly kinds?: readonly MapKind[] | null;
   readonly minRating?: number | null;
   /** As the client supplied them; reduced by the privacy gate (L31). */
   readonly tierListIds?: readonly string[] | null;
@@ -107,7 +346,16 @@ export type PlacesTileDto = {
   /** The MVT bytes, base64 (actor invocation carries JSON). */
   readonly bytes: string;
   readonly empty: boolean;
+  /**
+   * FR-8: a filtered tile whose read ran past the statement timeout is empty
+   * rather than an error; the tile route answers it with
+   * {@link MAP_FILTER_TIMEOUT_HEADER}, and the client says "zoom in".
+   */
+  readonly filterTimeout?: boolean;
 };
+
+/** FR-8: the header on a filtered tile that timed out (empty, never a 503). */
+export const MAP_FILTER_TIMEOUT_HEADER = "x-map-filter-timeout";
 
 export type MapInViewInput = {
   readonly bounds: MapBounds;
@@ -178,7 +426,10 @@ export type MapPlaceRank = {
  * are absent for a place on none of the viewer's lists. `mine` is a place the viewer
  * created. `reviewStatus` is `approved` except on the viewer's own places
  * under review, which are always points, never folded into a cluster. A null
- * property is absent from the feature (MVT has no null).
+ * property is absent from the feature (MVT has no null). `prio` is the
+ * point's {@link PointPriority} (L17: the order pins and names draw in).
+ * From z13 every place in the tile is a point (L17); band 0 carries its rank
+ * like any other band (FR-2).
  */
 export type PlacePointProps = {
   readonly id: string;
@@ -191,22 +442,18 @@ export type PlacePointProps = {
   readonly photoId?: string;
   readonly mine: boolean;
   readonly reviewStatus: string;
+  readonly prio: PointPriority;
 };
 
 /**
- * A `clusters` feature's properties. `id` is unique across tiles. `name` is
- * the cluster's best place (the Map board's rule 4): the viewer's best band,
- * then best rank, then rating. `band` is the best band among the places it
- * holds and `rank` that best place's rank, both absent when none of them is
- * on the viewer's lists.
+ * A `clusters` feature's properties (z ≤ `MARKS_CLUSTER_MAX_ZOOM`): the
+ * fix round's {@link ClusterMarkProps}. `id` is unique across tiles. `name`
+ * only up to `CLUSTER_NAMED_MAX` places: the viewer's best-ranked place, else
+ * the best place. `band` is the best band among the places it holds and
+ * `rank` that best place's rank, both absent when none of them is on the
+ * viewer's lists; band 0 carries its rank too (FR-2).
  */
-export type ClusterProps = {
-  readonly id: string;
-  readonly count: number;
-  readonly name: string;
-  readonly band?: number;
-  readonly rank?: number;
-};
+export type ClusterProps = ClusterMarkProps;
 
 /* -------------------------------------------------------------------------- */
 /* The request                                                                 */
@@ -271,6 +518,13 @@ export const parsePlacesTileRequest = (
   if (malformedTierListId(tierListIds) !== null) {
     return { error: "tierListIds must be uuids" };
   }
+  const kinds = list(query.get("kinds"));
+  const unknownKind = kinds?.find(
+    (kind) => !(MAP_KINDS as readonly string[]).includes(kind),
+  );
+  if (unknownKind !== undefined) {
+    return { error: `kinds must be among ${MAP_KINDS.join(", ")}` };
+  }
   const from = query.get("fromListId")?.trim() ?? "";
   if (from !== "" && !UUID_PATTERN.test(from)) {
     return { error: "fromListId must be a uuid" };
@@ -284,6 +538,10 @@ export const parsePlacesTileRequest = (
     tierListIds,
     visitStatus,
     ...(from !== "" ? { fromListId: from } : {}),
+    // Only when sent, so a request without chips parses as it always has.
+    ...(kinds === null
+      ? {}
+      : { kinds: Array.from(new Set(kinds as MapKind[])).sort() }),
   };
 };
 

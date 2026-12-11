@@ -614,6 +614,11 @@ describe.skipIf(skip)("two approvals of one venue at once (X27)", () => {
           submittedAt,
           review: verdict(),
         });
+        // An approval queues `MapIndexActor.placesChanged` (mapperf L2); like
+        // the review row above, it must not be committed for a drain to claim.
+        await tx.execute(
+          sql`delete from outbox where target_actor = 'MapIndexActor' and payload -> 'ids' ? ${placeId}`,
+        );
         await beforeCommit();
         return outcome;
       });

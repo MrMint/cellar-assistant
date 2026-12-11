@@ -70,6 +70,7 @@ import {
   ItemOnboardingActorDescriptor,
   ItemSearchActorDescriptor,
   MapActorDescriptor,
+  MapIndexActorDescriptor,
   MatchSuggestionsCollectionActorDescriptor,
   MenuMatchJobActorDescriptor,
   MenuScanActorDescriptor,
@@ -134,6 +135,7 @@ import {
   MaintenanceActorDescriptor,
 } from "./maintenance-actor.ts";
 import { MapActor } from "./map-actor.ts";
+import { MapIndexActor } from "./map-index-actor.ts";
 import { MatchSuggestionsCollectionActor } from "./match-suggestions-collection-actor.ts";
 import { MenuMatchJobActor } from "./menu-match-job-actor.ts";
 import { MenuScanActor } from "./menu-scan-actor.ts";
@@ -312,6 +314,10 @@ export const ACTOR_REGISTRY: readonly RegistryEntry[] = [
   // derives its reviewer set from `ctx`, which is the second §7 hole closed.
   // See `packages/contracts/src/views.ts`.
   entry(MapActor, MapActorDescriptor),
+  // mapperf (P1, L2): the cluster index's owner, a singleton entity. Kept
+  // current by `placesChanged` from the outbox; its nightly `rebuild` chain is
+  // armed by MaintenanceActor's watchdog, so it needs no keep-alive of its own.
+  entry(MapIndexActor, MapIndexActorDescriptor),
   entry(RankingsActor, RankingsActorDescriptor),
   // X14 (D9, D18/G29, D23). The viewer's bar — own cellars' bottles plus
   // the Bar pantry — and every cocktail judged against it. A view actor for

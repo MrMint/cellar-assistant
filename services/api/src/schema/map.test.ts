@@ -35,6 +35,7 @@ const DOC = `{
   mapInView(
     bounds: { west: -90, south: 43, east: -89, north: 44 }
     categories: ["wine_shop"]
+    kinds: ["wine", "bar"]
     minRating: 4
     tierListIds: ["33333333-3333-4333-8333-333333333333"]
     visitStatus: UNVISITED
@@ -85,6 +86,8 @@ describe("Query.mapInView", () => {
       bounds: { west: -90, south: 43, east: -89, north: 44 },
       filters: {
         categories: ["wine_shop"],
+        // F-30: the kind chips, passed through for the actor to match.
+        kinds: ["wine", "bar"],
         minRating: 4,
         tierListIds: ["33333333-3333-4333-8333-333333333333"],
         visitStatus: "unvisited",

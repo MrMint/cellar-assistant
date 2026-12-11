@@ -58,6 +58,7 @@ import type {
   FileDto,
   MapCluster,
   MapEntry,
+  MapKind,
   MapPlace,
   MapPlaceRank,
   MapTownPoint,
@@ -312,7 +313,10 @@ builder.queryField("mapInView", (t) =>
       'The map\'s "In view" rows and count for a box (MapActor.inView), ' +
       "from the same predicate the `/tiles/places` vector tiles are drawn " +
       "from: `totalCount` equals the sum of the tiles' cluster counts and " +
-      "points over that box. Best first (rating, then rating count). " +
+      "points over that box, up to 10,000: past that `totalCount` is " +
+      "10,001, meaning more than 10,000 (L10). Counted once, on the first " +
+      "page: a later page's cursor carries the count. Best first (rating, " +
+      "then rating count, then name). " +
       "Signed-in only; a `tierListIds` filter is reduced to the lists the " +
       "viewer may see and returns nothing if none of them are.",
     errors: {},
@@ -322,6 +326,14 @@ builder.queryField("mapInView", (t) =>
       categories: t.arg.stringList({
         required: false,
         description: "`places.categories` values, already mapped from types.",
+      }),
+      kinds: t.arg.stringList({
+        required: false,
+        description:
+          "FR-8: the kind chips, among `food`, `bar`, `beer`, `wine`, " +
+          "`coffee`, `shop`, `hotel`. A place passes by its primary " +
+          "category's kind, as the tiles' `kinds=` does, so the count " +
+          "matches the chip-filtered marks.",
       }),
       minRating: t.arg.float({ required: false }),
       tierListIds: t.arg.idList({ required: false }),
@@ -343,6 +355,8 @@ builder.queryField("mapInView", (t) =>
             },
             filters: {
               categories: args.categories ?? null,
+              // Checked against MAP_KINDS by the actor (ValidationError).
+              kinds: (args.kinds ?? null) as MapKind[] | null,
               minRating: args.minRating ?? null,
               tierListIds: tierListIdsArg(args.tierListIds),
               visitStatus: args.visitStatus ?? null,

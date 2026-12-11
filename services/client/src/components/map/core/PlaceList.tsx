@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment, type RefObject, useEffect, useRef } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   ChevronRight,
@@ -15,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits } from "@/components/user/units";
 import { cn } from "@/lib/utils";
 import type { PlaceResult, UserLocation } from "../types";
+import { inViewCountText, inViewRemainderText } from "./in-view-count";
 import {
   googleMapsSearchHref,
   type PlaceGroup,
@@ -31,12 +33,61 @@ import type { PlaceRank } from "./place-ranks";
  * places, so the list says where they are (F-12, FR-6).
  */
 export function clusteredWords(clustered: number, listed: number): string {
-  const places = clustered === 1 ? "place" : "places";
-  const more = listed === 0 ? "" : "more ";
-  return `${clustered} ${more}${places} in clusters on the map. Zoom in to list them.`;
+  const count = inViewRemainderText(listed + clustered, listed);
+  const capped = count.startsWith("more than");
+  const places = clustered === 1 && !capped ? "place" : "places";
+  const more = listed === 0 ? "" : capped ? "other " : "more ";
+  const words = `${count} ${more}${places} in clusters on the map. Zoom in to list them.`;
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 const NO_RANKS: ReadonlyMap<string, PlaceRank> = new Map();
+
+/** How near its scroller's foot the list's end must be to read on. */
+const END_MARGIN = "0px 0px 600px 0px";
+
+/** The element whose box clips `element`: its nearest non-visible overflow. */
+const clipOf = (element: Element): Element | null => {
+  for (let up = element.parentElement; up !== null; up = up.parentElement) {
+    if (getComputedStyle(up).overflowY !== "visible") return up;
+  }
+  return null;
+};
+
+/**
+ * FR-3: calls `onEnd` while the mark is within `margin` of its scroller's
+ * foot (`root`, else the nearest clipping ancestor), so the list asks for its
+ * next page only when it is open and scrolled near its end. A collapsed
+ * sheet's short box keeps the mark far below it, so it asks for nothing. A
+ * new `onEnd` (the list passes none while a page is in flight) observes
+ * again, so a page that leaves the mark in reach asks for the next.
+ */
+export function useEndReached<T extends Element = HTMLElement>(
+  onEnd: (() => void) | undefined,
+  root?: RefObject<Element | null>,
+  margin = END_MARGIN,
+) {
+  const ref = useRef<T | null>(null);
+  useEffect(() => {
+    const target = ref.current;
+    if (onEnd === undefined || target === null) return;
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onEnd();
+      },
+      { root: root?.current ?? clipOf(target), rootMargin: margin },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [onEnd, root, margin]);
+  return ref;
+}
+
+function EndMark({ onEnd }: { onEnd: () => void }) {
+  const ref = useEndReached<HTMLLIElement>(onEnd);
+  return <li ref={ref} aria-hidden data-slot="map-list-more" className="h-0" />;
+}
 
 /** The empty frame (R8): a 48 glyph in a 96 disc, one solid way forward. */
 function EmptyDisc({ children }: { children: React.ReactNode }) {
@@ -63,7 +114,7 @@ function Heading({
   return (
     <div className="flex min-h-11 items-center gap-2">
       <H className="t-title m-0 font-light text-ink">{title}</H>
-      <span className="t-cap tabular text-ink-2">{count}</span>
+      <span className="t-cap tabular text-ink-2">{inViewCountText(count)}</span>
       {action !== undefined && <span className="ml-auto">{action}</span>}
     </div>
   );
@@ -96,6 +147,7 @@ export function PlaceList({
   onShowOnMap,
   emptyList,
   clustered = 0,
+  onEndReached,
   visited = false,
   onClearVisited,
   className,
@@ -126,6 +178,11 @@ export function PlaceList({
   emptyList?: { href: string } | null;
   /** Places folded into clusters in view; counted, not listed. */
   clustered?: number;
+  /**
+   * FR-3: the list is open and scrolled near its end: read the next page.
+   * Undefined while a page is in flight or there is none.
+   */
+  onEndReached?: () => void;
   /**
    * F-77 (FR-11): only places you've been are shown. An empty view says so
    * and offers to clear it, never "No places in view" with no reason.
@@ -249,13 +306,15 @@ export function PlaceList({
     ? searchGroups(places, origin, units)
     : [{ title: null, places }];
 
+  const endAt =
+    onEndReached !== undefined && !searching ? places.length - 1 : -1;
   const rows = (run: readonly PlaceResult[]) => (
     <ul className="m-0 flex list-none flex-col p-0">
-      {run.map((place) => {
+      {run.map((place, n) => {
         const index = indexOf.get(place.id) ?? 0;
         const selected = place.id === selectedId;
         const rank = ranks.get(place.id) ?? null;
-        return (
+        const row = (
           <li key={place.id}>
             <PlaceRow
               className={cn(selected && "bg-sel")}
@@ -282,6 +341,14 @@ export function PlaceList({
               }
             />
           </li>
+        );
+        return n === endAt && onEndReached !== undefined ? (
+          <Fragment key={place.id}>
+            {row}
+            <EndMark onEnd={onEndReached} />
+          </Fragment>
+        ) : (
+          row
         );
       })}
     </ul>

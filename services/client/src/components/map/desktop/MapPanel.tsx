@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { inViewCountText } from "../core/in-view-count";
 import { MapOfflineEmpty } from "../core/MapOfflineEmpty";
 import { MapOptions } from "../core/MapOptions";
 import { MapSearchRow } from "../core/MapSearchRow";
@@ -39,6 +40,7 @@ import {
   searchViewGroups,
 } from "../core/map-places";
 import { BandFilters, PlaceFilters } from "../core/PlaceFilters";
+import { useEndReached } from "../core/PlaceList";
 import { placeGlyph } from "../core/place-glyph";
 import { placePageHref } from "../hooks/map-url";
 import type { MapList } from "../hooks/useMapList";
@@ -279,6 +281,17 @@ export function MapPanel({
     selection.select(null);
   });
   usePageKeys(MAP_PANEL_KEYS);
+
+  // FR-3 (W-D4): the next "In view" page when the column is scrolled near
+  // its end; no cap at 500 rows while the server names a next page.
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const endMark = useEndReached<HTMLDivElement>(
+    !searching && !fromCache && list.hasMore && !list.loadingMore
+      ? list.loadMore
+      : undefined,
+    scroller,
+    "0px 0px 800px 0px",
+  );
 
   const picking = desk.picks.length > 0;
   const count = fromCache ? rows.length : list.inView;
@@ -620,7 +633,7 @@ export function MapPanel({
             {/* DSB-15: a count only once there is one; a zero is a claim. */}
             {!loading && !list.failed && (
               <span className="t-title tabular font-light text-ink-2">
-                {count}
+                {inViewCountText(count)}
                 {(list.bar?.count ?? 0) > 0 ? ` of ${list.bar?.count}` : ""}
               </span>
             )}
@@ -638,7 +651,18 @@ export function MapPanel({
           </div>
         )}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">{body()}</div>
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto pb-4">
+        {body()}
+        {!searching && !fromCache && list.hasMore && (
+          <div
+            ref={endMark}
+            data-slot="map-list-more"
+            className="t-cap px-4 py-3 text-ink-2"
+          >
+            {list.loadingMore ? "Loading more places…" : null}
+          </div>
+        )}
+      </div>
       {!listMap && <PickBar />}
     </aside>
   );

@@ -959,6 +959,10 @@ export const places = pgTable("places", {
 	index("places_created_by_idx").using("btree", table.createdBy.asc().nullsLast()).where(sql`(created_by IS NOT NULL)`),
 	index("places_source_idx").using("btree", table.source.asc().nullsLast()),
 	index("places_unshared_by_creator_idx").using("btree", table.createdBy.asc().nullsLast()).where(sql`(review_status <> 'approved'::text)`),
+	// mapperf (P3): the map's "In view" (services/actors/src/lib/map-in-view.ts). The migration adds
+	// INCLUDE columns Drizzle cannot declare, so both are index-only (20261211040000_map_in_view).
+	index("places_in_view_band_idx").using("btree", sql`(floor(st_y((location)::geometry) * (10)::double precision))::integer`, sql`st_x((location)::geometry)`, sql`st_y((location)::geometry)`).where(sql`((is_active = true) AND (review_status = 'approved'::text) AND (location IS NOT NULL))`),
+	index("places_in_view_order_idx").using("btree", sql`COALESCE((- rating), (99)::numeric)`, sql`(- COALESCE(review_count, 0))`, table.name.asc().nullsLast(), table.id.asc().nullsLast(), sql`st_x((location)::geometry)`, sql`st_y((location)::geometry)`).where(sql`((is_active = true) AND (review_status = 'approved'::text) AND (location IS NOT NULL))`),
 	unique("places_overture_id_key").on(table.overtureId),check("places_review_status_check", sql`(review_status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text]))`),check("places_confidence_check", sql`((confidence >= (0)::numeric) AND (confidence <= (1)::numeric))`),check("places_price_level_check", sql`((price_level >= 1) AND (price_level <= 4))`),check("places_rating_check", sql`((rating >= (0)::numeric) AND (rating <= (5)::numeric))`),check("places_source_check", sql`(source = ANY (ARRAY['overture'::text, 'user'::text, 'merged'::text]))`),]);
 
 export const recipeGroups = pgTable("recipe_groups", {

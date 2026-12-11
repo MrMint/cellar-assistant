@@ -62,15 +62,26 @@ import { mapPaddingFor } from "../places/add-place-sheet";
 import { CenterPinOverlay } from "../places/CenterPinOverlay";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
 import { PlanPanel } from "../places/PlanPanel";
+import { writeCamera } from "../state/map-camera";
 import type { PlaceResult } from "../types";
-import { DETAIL_PANEL_WIDTH, getDrawerOffset } from "../utils/layout";
+import {
+  chromePadding,
+  DETAIL_PANEL_WIDTH,
+  deskFitPadding,
+  getDrawerOffset,
+} from "../utils/layout";
 import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
-import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
+import {
+  INTERACTIVE_LAYER_IDS,
+  LAYER_IDS,
+  NEAREST_PLACE_LAYER_IDS,
+} from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
 import { locateCamera } from "./locate-view";
 import { MapZoomControl } from "./MapZoomControl";
 import { ATTRIBUTION_CLASSES, MAP_CONTROL_EDGE } from "./map-chrome";
+import { DOT_TAP_PX } from "./mark-size";
 import {
   holdLocationFlight,
   listViewReady,
@@ -83,6 +94,7 @@ import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
 import { paneCameraFor } from "./pane-camera";
+import { nearestWithin } from "./places-layers";
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
 import { placeFromTile, type TileView, tileFiltersFor } from "./tile-view";
@@ -164,7 +176,7 @@ export function MapLibreRenderer({
   const searchParams = useMapSearchParams();
   useSearchParamsSync(searchParams);
 
-  const { mapItems, geocodeTarget } = useMapDataFromXState();
+  const { geocodeTarget } = useMapDataFromXState();
 
   // X08: the viewer's want-to-go places, drawn as badged pins.
   const wantToGo = useWantToGoPlaceIds();
@@ -260,7 +272,16 @@ export function MapLibreRenderer({
   }, []);
 
   // Initial flight + view state
-  const { initialViewState, isLocationReady } = useMapInitialFlight({
+  // F-19: one kept camera per map: the plain map, or a list's link.
+  const cameraKey = searchParams.list ?? "";
+  const cameraKeyRef = useRef(cameraKey);
+  cameraKeyRef.current = cameraKey;
+  const {
+    initialViewState,
+    isLocationReady,
+    restored: cameraRestored,
+  } = useMapInitialFlight({
+    cameraKey,
     mapRef,
     mapReady,
     userLocation,
@@ -320,25 +341,14 @@ export function MapLibreRenderer({
     [fromList],
   );
 
-  // Place lookup map — on click we look up the full PlaceResult by ID
+  // Place lookup: on a tap we look up the full PlaceResult by id, in the
+  // list's places (In view, or a search's hits). The map no longer runs its
+  // own browse of the box (mapperf P5), so the list is the one copy.
   const placeLookup = useMemo(() => {
     const lookup = new Map<string, PlaceResult>();
-    for (const item of mapItems) {
-      if (!("is_cluster" in item)) {
-        lookup.set(item.id, item);
-      }
-    }
+    for (const place of list.places) lookup.set(place.id, place);
     return lookup;
-  }, [mapItems]);
-  // PLC-26: a photo pin's photo, from the list's copy of the place.
-  const photoUrls = useMemo(() => {
-    const urls = new Map<string, string>();
-    placeLookup.forEach((place, id) => {
-      if (place.photo_url) urls.set(id, place.photo_url);
-    });
-    return urls;
-  }, [placeLookup]);
-
+  }, [list.places]);
   // ── Sync effects ─────────────────────────────────────────────────────
 
   // Update XState when userLocation changes
@@ -368,20 +378,15 @@ export function MapLibreRenderer({
     }
   }, [geocodeTarget, mapReady, mapActions]);
 
-  // Preserve selected place when mapItems update
+  // Keep the selected place current when the list's copy of it changes.
   useEffect(() => {
     const selectedPlace = mapUI.selectedPlace;
-    if (selectedPlace && mapItems.length > 0) {
-      const updatedPlace = mapItems.find(
-        (item): item is PlaceResult =>
-          !("is_cluster" in item) && item.id === selectedPlace.id,
-      );
-
-      if (updatedPlace && updatedPlace !== selectedPlace) {
-        mapActions.updateSelectedPlace(updatedPlace);
-      }
+    if (!selectedPlace) return;
+    const updatedPlace = placeLookup.get(selectedPlace.id);
+    if (updatedPlace && updatedPlace !== selectedPlace) {
+      mapActions.updateSelectedPlace(updatedPlace);
     }
-  }, [mapItems, mapUI.selectedPlace, mapActions]);
+  }, [placeLookup, mapUI.selectedPlace, mapActions]);
 
   // ── Event handlers ───────────────────────────────────────────────────
 
@@ -424,6 +429,18 @@ export function MapLibreRenderer({
       west: b.getWest(),
     });
     mapActions.setZoom(map.getZoom());
+    // F-19: where the map came to rest, so Back from a place opens here.
+    const center = map.getCenter();
+    writeCamera(
+      {
+        longitude: center.lng,
+        latitude: center.lat,
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      },
+      cameraKeyRef.current,
+    );
     // FS-1: the sheet's pin follows the map; the form re-drafts from it
     // (its lookups cost quota, so once the map has rested, not per nudge).
     if (isPlacingRef.current) {
@@ -513,12 +530,44 @@ export function MapLibreRenderer({
     mapRef.current?.flyTo({ ...camera, duration: 600 });
   }, [deskPaneOpen]);
 
+  // F-26: a tap that hits no mark opens the nearest named place within
+  // DOT_TAP_PX (a dot is not a button; the In view list is the keyboard way).
+  const nearestPlaceAt = useCallback((e: MapLayerMouseEvent) => {
+    const map = mapRef.current?.getMap();
+    if (!map) return undefined;
+    const layers = NEAREST_PLACE_LAYER_IDS.filter((id) => map.getLayer(id));
+    if (layers.length === 0) return undefined;
+    const { x, y } = e.point;
+    const r = DOT_TAP_PX;
+    const near = map.queryRenderedFeatures(
+      [
+        [x - r, y - r],
+        [x + r, y + r],
+      ],
+      { layers: [...layers] },
+    );
+    return (
+      nearestWithin(
+        near,
+        e.point,
+        (f) => {
+          if (f.geometry.type !== "Point") return null;
+          const [lng, lat] = f.geometry.coordinates;
+          return lng === undefined || lat === undefined
+            ? null
+            : map.project([lng, lat]);
+        },
+        r,
+      ) ?? undefined
+    );
+  }, []);
+
   const handleClick = useCallback(
     (e: MapLayerMouseEvent) => {
       // Suppress place selection during pin placement mode
       if (isPlacing) return;
 
-      const feature = e.features?.[0];
+      const feature = e.features?.[0] ?? nearestPlaceAt(e);
 
       if (!feature) {
         if (mapUI.isDrawerOpen) {
@@ -568,6 +617,7 @@ export function MapLibreRenderer({
     },
     [
       isPlacing,
+      nearestPlaceAt,
       mapUI.isDrawerOpen,
       mapUI.selectedPlace,
       handleCloseDrawer,
@@ -633,10 +683,11 @@ export function MapLibreRenderer({
   useEffect(() => {
     const map = mapRef.current?.getMap();
     if (!map || !mapReady) return;
-    const padding = mapPaddingFor(
-      isDesktop,
-      isPlacing && !isDesktop ? sheetPx : 0,
-    );
+    // F-20 (W-D7): on desktop the town chips' row is off the camera too.
+    const padding = chromePadding({
+      desktop: isDesktop,
+      placing: mapPaddingFor(isDesktop, isPlacing && !isDesktop ? sheetPx : 0),
+    });
     const now = map.getPadding();
     if (
       now.top === padding.top &&
@@ -727,8 +778,9 @@ export function MapLibreRenderer({
           duration: 600,
           maxZoom: 15,
           // The phone's dock rests over the map's lower part.
+          // F-21 (W-D8): on desktop, room at the sides for a name.
           padding: isDesktop
-            ? 72
+            ? deskFitPadding()
             : {
                 top: 72,
                 left: 40,
@@ -756,7 +808,8 @@ export function MapLibreRenderer({
       ownCount: own.points.length,
     });
     const map = mapRef.current?.getMap();
-    if (view !== "own" || !map) {
+    // F-19: a kept camera is where the person left the map; no fit moves it.
+    if (view !== "own" || !map || cameraRestored) {
       setOpeningFit({ kind: "done" });
       return;
     }
@@ -771,7 +824,7 @@ export function MapLibreRenderer({
     map.once("moveend", () =>
       setOpeningFit(unlessDone({ kind: "landed", from: boundsRef.current })),
     );
-  }, [mapReady, own, openedOnPlace, showPoints]);
+  }, [mapReady, own, openedOnPlace, showPoints, cameraRestored]);
   // F-281: never a skeleton for good: places that never come (offline, a
   // failed read) or a fit whose move never ends lets the list ask anyway.
   useEffect(() => {
@@ -845,6 +898,8 @@ export function MapLibreRenderer({
     () =>
       tileFiltersFor({
         itemTypes: mapFilters.selectedItemTypes,
+        // F-18 (FR-5): the kind chips filter clusters too, on the server.
+        kinds: list.kinds,
         minRating: mapFilters.minRating,
         visitStatuses: mapFilters.visitStatuses,
         tierListIds: listTierKey === "" ? [] : listTierKey.split(","),
@@ -852,6 +907,7 @@ export function MapLibreRenderer({
       }),
     [
       mapFilters.selectedItemTypes,
+      list.kinds,
       mapFilters.minRating,
       mapFilters.visitStatuses,
       listTierKey,
@@ -975,7 +1031,12 @@ export function MapLibreRenderer({
         <MapGL
           ref={mapRef}
           workerUrl={MAPLIBRE_WORKER_URL}
-          initialViewState={initialViewState}
+          // F-19/F-20: the first frame has the chrome's padding, so a kept
+          // camera's centre (read with it) lands where it was left.
+          initialViewState={{
+            ...initialViewState,
+            padding: chromePadding({ desktop: isDesktop }),
+          }}
           mapStyle={mapStyle}
           onLoad={handleMapLoad}
           onMoveEnd={handleMoveEnd}
@@ -1004,7 +1065,6 @@ export function MapLibreRenderer({
             selectedId={mapUI.selectedPlace?.id ?? null}
             lit={isDesktop ? lit : undefined}
             bounds={bounds ?? null}
-            photoUrls={photoUrls}
             onView={setTileView}
           />
 

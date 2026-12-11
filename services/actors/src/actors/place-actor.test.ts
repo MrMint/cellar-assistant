@@ -23,6 +23,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  PLACE_BULK_ACTOR_ID,
   pageArgs,
   type ReserveInput,
   type ReserveResult,
@@ -2694,3 +2695,154 @@ describe.skipIf(skip)("PlaceActor user photos (F-75)", () => {
     });
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* mapperf (P1, L2): the cluster index hears about every map-changing write    */
+/* -------------------------------------------------------------------------- */
+
+/** `MapIndexActor.placesChanged` rows, with the transaction that wrote each. */
+const mapIndexMessages = async (db: DbOrTx) =>
+  (
+    await db.execute<{ ids: string[]; xid: string }>(sql`
+      select payload -> 'ids' as ids, xmin::text as xid from public.outbox
+      where target_actor = 'MapIndexActor' and method = 'placesChanged'
+      order by xmin::text::bigint`)
+  ).rows;
+
+const placeXid = async (db: DbOrTx, placeId: string) =>
+  (
+    await db.execute<{ xid: string }>(
+      sql`select xmin::text as xid from public.places where id = ${placeId}::uuid`,
+    )
+  ).rows[0]?.xid;
+
+const overturePlace = (overtureId: string, lng: number) => ({
+  overtureId,
+  name: `Overture ${overtureId}`,
+  categories: ["wine_bar"],
+  location: { lng, lat: 37.77 },
+  confidence: 0.9,
+  streetAddress: null,
+  locality: null,
+  region: null,
+  postcode: null,
+  countryCode: "US",
+  phone: null,
+  website: null,
+});
+
+describe.skipIf(skip)(
+  "PlaceActor → MapIndexActor.placesChanged (mapperf L2)",
+  () => {
+    afterAll(closeTestDb);
+
+    const submit = async (db: DbOrTx, placeId: string) => {
+      const submittedAt = new Date("2026-12-01T12:00:00.000Z");
+      await db.execute(sql`update public.places
+      set review_status = 'pending', review_requested_at = ${submittedAt.toISOString()}::timestamptz
+      where id = ${placeId}::uuid`);
+      return submittedAt.toISOString();
+    };
+
+    it("an approval sends the place, in the approval's own transaction", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const placeId = await seedPlace(db, {
+          createdById: owner,
+          name: `Approve me ${crypto.randomUUID()}`,
+          location: { lng: 12.5, lat: 41.9 },
+        });
+        const submittedAt = await submit(db, placeId);
+        const actor = await activate(newPlaceActor(placeId, db));
+        const outcome = await actor.applyReview(testDelivery("review"), {
+          submittedAt,
+          review: { approved: true, confidenceAdjustment: 0, flags: [] },
+        });
+        expect(outcome.status).toBe("approved");
+        const messages = await mapIndexMessages(db);
+        expect(messages.map((m) => m.ids)).toEqual([[placeId]]);
+        expect(messages[0]?.xid).toBe(await placeXid(db, placeId));
+      });
+    });
+
+    it("a rejection cannot change the shared map, and sends nothing", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const placeId = await seedPlace(db, {
+          createdById: owner,
+          location: { lng: 12.6, lat: 41.9 },
+        });
+        const submittedAt = await submit(db, placeId);
+        const actor = await activate(newPlaceActor(placeId, db));
+        const outcome = await actor.applyReview(testDelivery("review"), {
+          submittedAt,
+          review: { approved: false, confidenceAdjustment: 0, flags: ["spam"] },
+        });
+        expect(outcome.status).toBe("rejected");
+        expect(await mapIndexMessages(db)).toEqual([]);
+      });
+    });
+
+    it("recordAccess writes the place but no mark reads it, so it sends nothing", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const placeId = await seedPlace(db);
+        await (await activate(newPlaceActor(placeId, db))).recordAccess(
+          userCtx(viewer, "r"),
+        );
+        expect(await mapIndexMessages(db)).toEqual([]);
+      });
+    });
+
+    it("an Overture page sends one message naming the rows it wrote, in the page's transaction", async () => {
+      await withTestDb(async (db) => {
+        const bulk = await activate(newPlaceActor(PLACE_BULK_ACTOR_ID, db));
+        const tag = crypto.randomUUID().slice(0, 8);
+        const page = [
+          overturePlace(`${tag}-a`, -122.41),
+          overturePlace(`${tag}-b`, -122.42),
+        ];
+        await bulk.bulkUpsertFromOverture(testDelivery("page-1"), {
+          places: page,
+        });
+
+        const ids = (
+          await db.execute<{
+            id: string;
+          }>(sql`select id::text as id from public.places
+          where overture_id in (${`${tag}-a`}, ${`${tag}-b`}) order by id`)
+        ).rows.map((row) => row.id);
+        const messages = await mapIndexMessages(db);
+        expect(messages).toHaveLength(1);
+        expect([...(messages[0]?.ids ?? [])].sort()).toEqual(ids);
+        expect(messages[0]?.xid).toBe(await placeXid(db, ids[0] ?? ""));
+
+        // The same page again writes nothing, so it sends nothing.
+        await bulk.bulkUpsertFromOverture(testDelivery("page-1-again"), {
+          places: page,
+        });
+        expect(await mapIndexMessages(db)).toHaveLength(1);
+
+        // A moved row is sent again, alone.
+        await bulk.bulkUpsertFromOverture(testDelivery("page-2"), {
+          places: [
+            {
+              ...(page[0] ?? overturePlace(tag, 0)),
+              location: { lng: -122.5, lat: 37.7 },
+            },
+            page[1] ?? overturePlace(tag, 0),
+          ],
+        });
+        const after = await mapIndexMessages(db);
+        expect(after).toHaveLength(2);
+        const moved = (
+          await db.execute<{
+            id: string;
+          }>(sql`select id::text as id from public.places
+            where overture_id = ${`${tag}-a`}`)
+        ).rows[0]?.id;
+        expect(after[1]?.ids).toEqual([moved]);
+      });
+    });
+  },
+);

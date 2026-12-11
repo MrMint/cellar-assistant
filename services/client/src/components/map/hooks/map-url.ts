@@ -49,3 +49,37 @@ export function placePageHref(placeId: string, listId: string | null): string {
 export function kindsFromUrl(raw: readonly string[]): FilterKind[] {
   return FILTER_KINDS.filter((kind) => raw.includes(kind));
 }
+
+/** F-32 (H-3): a camera named in the URL, `/map?lat=&lng=&z=`. */
+export type UrlCamera = {
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly zoom: number;
+};
+
+const MAX_URL_LAT = 85.051128779806;
+const MAX_URL_ZOOM = 22;
+
+/**
+ * F-32: `/map?lat=<lat>&lng=<lng>&z=<zoom>` opens the map there, ahead of the
+ * camera the tab kept (a board state such as `zoomed-out` or `street` pairs
+ * with a route this way). All three or nothing: a number each, in range.
+ */
+export function cameraFromUrl(params: {
+  get(name: string): string | null;
+}): UrlCamera | null {
+  const num = (name: string): number | null => {
+    const raw = params.get(name)?.trim() ?? "";
+    if (raw === "") return null;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : null;
+  };
+  const latitude = num("lat");
+  const longitude = num("lng");
+  const zoom = num("z");
+  if (latitude === null || longitude === null || zoom === null) return null;
+  if (Math.abs(latitude) > MAX_URL_LAT || Math.abs(longitude) > 180)
+    return null;
+  if (zoom < 0 || zoom > MAX_URL_ZOOM) return null;
+  return { latitude, longitude, zoom };
+}

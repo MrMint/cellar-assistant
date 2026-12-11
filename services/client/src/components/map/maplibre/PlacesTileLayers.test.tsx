@@ -91,7 +91,6 @@ const render = () =>
         palette={mapPalette("light")}
         selectedId={null}
         bounds={null}
-        photoUrls={new Map()}
         onView={() => {}}
       />,
     ),
@@ -103,9 +102,15 @@ describe("PlacesTileLayers' sprites (F-175)", () => {
     const resolver = current.state.resolver;
     assert.ok(resolver, "the layers set a missing-image resolver");
     for (const id of [
-      "ca-cluster:5:18",
+      "ca-cluster:18",
+      "ca-cluster:1200000",
       "ca-rank:3:beer:5",
-      "ca-place:cocktail",
+      // FR-2: band 0 draws your place too.
+      "ca-rank:0:coffee:12",
+      "ca-place:bar",
+      "ca-place:hotel",
+      "ca-place:other",
+      "ca-lit~ca-rank:5:shop:1",
       "ca-badge:want",
     ]) {
       await resolver(id);

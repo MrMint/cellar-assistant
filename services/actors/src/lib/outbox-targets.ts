@@ -194,6 +194,7 @@ import {
   FileActorDescriptor,
   FlavourProfileActorDescriptor,
   ItemActorDescriptor,
+  MapIndexActorDescriptor,
   MenuMatchJobActorDescriptor,
   MenuScanActorDescriptor,
   OnboardingReprocessJobActorDescriptor,
@@ -688,6 +689,44 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
       enqueuedBy: [{ module: "actors/maintenance-actor.ts", targetId: "self" }],
     },
   ),
+
+  /* ------------------------------------------------------------- Map index */
+
+  "MapIndexActor.placesChanged": target(
+    MapIndexActorDescriptor,
+    "placesChanged",
+    {
+      note:
+        "mapperf P1 / L2: a committed place write that can change the shared " +
+        "map, in the write's own transaction. Applying it reads each named " +
+        "place's current row from `map_points`, so a stale or repeated id is " +
+        "a no-op; the payload chooses which places are re-read, never what " +
+        "the index says about them.",
+      enqueuedBy: [
+        {
+          module: "actors/place-actor.ts",
+          targetId: "constant",
+          note: "`MAP_INDEX_ACTOR_ID`, the singleton.",
+        },
+        { module: "actors/map-index-actor.ts", targetId: "self" },
+      ],
+    },
+  ),
+
+  "MapIndexActor.rebuild": target(MapIndexActorDescriptor, "rebuild", {
+    note:
+      "The nightly rebuild, a self-arming chain: each run arms the next " +
+      "night's, and MaintenanceActor's watchdog arms it due now when missing " +
+      "(the first build after a deploy, L14).",
+    enqueuedBy: [
+      { module: "actors/map-index-actor.ts", targetId: "self" },
+      {
+        module: "actors/maintenance-actor.ts",
+        targetId: "constant",
+        note: "`MAP_INDEX_ACTOR_ID`, the singleton.",
+      },
+    ],
+  }),
 
   /* ------------------------------------------------------------- Menu scan */
 

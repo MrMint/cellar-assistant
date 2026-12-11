@@ -143,13 +143,15 @@ export const MAP_IN_VIEW_MAX_PAGES = MAP_FEATURE_LIMIT / MAP_IN_VIEW_PAGE_SIZE;
 /**
  * The map's "In view" rows and count (DSB-3, DSB-20; H5C-mapbe-1), from the
  * same predicate the `/tiles/places` tiles are drawn from, so `totalCount`
- * equals what the pins and clusters hold. Best first; the panel sorts.
+ * equals what the pins and clusters hold; `kinds` are the chips, as the tiles'
+ * `kinds=` (F-30). Best first; the panel sorts.
  */
 export const MapInViewQuery = graphql(
   `
   query MapInView(
     $bounds: MapBoundsInput!
     $categories: [String!]
+    $kinds: [String!]
     $minRating: Float
     $tierListIds: [ID!]
     $visitStatus: VisitStatusFilter
@@ -159,6 +161,7 @@ export const MapInViewQuery = graphql(
     mapInView(
       bounds: $bounds
       categories: $categories
+      kinds: $kinds
       minRating: $minRating
       tierListIds: $tierListIds
       visitStatus: $visitStatus

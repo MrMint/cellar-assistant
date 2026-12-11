@@ -165,3 +165,11 @@ F, M and 1–5 are not used (D-STANDARD). H for Favorite only fires when not par
 - **Disabled "Add here"** is the raised fill with ink-3 words (D15), not 40 % opacity.
 - **`list-map-empty` "Add a place"** opens the list's add sheet, as on the phone (Map Q-98), never the new-place dialog.
 - **Town chips** take a 2 px paper rim outside the ring (A74).
+
+## mapperf (2026-12-11): marks by zoom, colour by kind
+
+The map draws its marks as `screens/Map.design.md` § mapperf says (L17–L19; A168, A169): clusters to z12, kind dots
+with named pins at z13–15, pins first from z16, your places larger with a band ring and rank chip. Same sizes, tokens
+and contrast rules. New states, as on the phone: `zoomed-out` (a `region` scene fitted to the map the panel leaves),
+`street`, `coffee`, `coffee-out`, `too-many`. In `too-many` the panel still lists In view (none) and "Yours beyond
+this view": In view is its own request, and it is drawn answering.
