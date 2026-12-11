@@ -586,3 +586,167 @@ In view and towns:
 | In view later pages p95 ≤ 150 ms | pass | n 484, p95 88, max 184 |
 | towns p95 ≤ 100 ms | pass | n 42, p95 11, max 19 |
 | zero 5xx, timeouts or errors (unfiltered) | pass | none |
+
+## The fix round (fix-tiles, claude/mapperf 636a79c6)
+
+Two runs of `tools/map-perf.ts` on 2026-12-11, against this worktree's own stack, the scenario
+z3–z17 with two category filters (drinks, coffee). Postgres held 7,173,613 places.
+
+- **Before:** 17:21–17:39 UTC. Actors at `730c738d`, with the old index (z0–17, 21.5M marks).
+  Load average 4.8 at the start, 14.5 at the end.
+- **After:** 18:29–18:44 UTC. Actors at `636a79c6`, nothing uncommitted. This index is the L17
+  shape (z0–12, with kinds and area: 1,586,561 marks, built in 89 s). Load average 6.2 at the
+  start, 4.3 at the end.
+
+Each run started on a fresh `dev:down`/`dev:up`.
+
+What changed (L17, L18, FR-4..FR-8):
+
+- **z13 and up:** a tile carries every place in it. It names up to 250, best priority first, plus
+  every one of yours. The rest are one MultiPoint `dots` feature.
+- **z12 and below:** marks come from the index. The kind chips (`kinds=`) are counted from each
+  mark's `kinds` slots.
+- **Other filters:** category lists, rating and visits are drawn live, from cells. A read that
+  runs past the 5 s timeout returns 200 with an empty tile and the `filterTimeout` flag; it never
+  returns a 503.
+
+**Verdicts.** One L1 budget still fails, and it is a different one.
+
+| | before | after |
+| --- | --- | --- |
+| unfiltered tile budgets failing | Chicago z12 (p95 505), Tokyo z14 (p95 1,466, max 1,546) | Tokyo z13 (p95 158, max 183) |
+| phone gesture p95 | 112 ms (max 1,546) | 53 ms (max 159) |
+| In view first / later pages p95 | 78 / 61 ms | 57 / 48 ms |
+| towns p95 | 7 ms | 7 ms |
+| filtered tiles answered 503 | 20 | 0 |
+
+Kind-chip tiles were also timed after (`kinds=coffee`, and `kinds=food,bar`). Each zoom from z3
+to z16 is a phone screen read twice, in Chicago, Milwaukee and Tokyo. The slowest tile was 88 ms
+for coffee and 122 ms for food and bar, against FR-4's 800 ms (300 ms from z13). The same filter
+sent as a category list is drawn live: 6.5 s at z3 (see below).
+
+**Tokyo z13** is the densest raw-point tile: 16,137 places at `13/7276/3225`. Its read touches
+15,958 heap pages, about one page per place, because `places` is not stored in spatial order.
+Warm, it reads in 80–120 ms. Putting the table in spatial order (`CLUSTER` on a spatial key) or
+adding a covering index would bring the cold read down. That is a schema change, outside the
+tile code.
+
+Unfiltered tiles, first read in the run and repeats (ms):
+
+| tile z | before first p95 | max | repeat p95 | after first p95 | max | repeat p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 139 | 139 | 12 | 38 | 38 | 23 |
+| 4 | 32 | 68 | 19 | 16 | 17 | 12 |
+| 6 | 71 | 84 | 17 | 15 | 15 | 19 |
+| 7 | 42 | 46 | 17 | 20 | 22 | 21 |
+| 9 | 39 | 40 | 18 | 28 | 28 | 16 |
+| 10 | 40 | 41 | 19 | 42 | 54 | 17 |
+| 12 | 417 | 505 | 29 | 29 | 38 | 28 |
+| 13 | 49 | 55 | 20 | 141 | 156 | 119 |
+| 14 | 1466 | 1546 | 55 | 52 | 53 | 49 |
+| 15 | 26 | 26 | 51 | 24 | 27 | 22 |
+| 16 | 23 | 25 | 22 | 20 | 23 | 29 |
+| 17 | 17 | 17 | 23 | 17 | 17 | 16 |
+| 18 | 17 | 22 | 16 | 13 | 14 | 17 |
+
+Filtered by category list, "drinks" (live; not budgeted, FR-8):
+
+| tile z | before first p95 | max | repeat p95 | after first p95 | max | repeat p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 7163 | 7163 | 5664 | 6218 | 6218 | 4095 |
+| 4 | 4666 | 5021 | 3637 | 4050 | 5017 | 3755 |
+| 6 | 2838 | 3544 | 2585 | 2557 | 3071 | 2587 |
+| 7 | 1951 | 2537 | 2265 | 2214 | 2383 | 2334 |
+| 9 | 1172 | 1326 | 1326 | 981 | 1008 | 1624 |
+| 10 | 781 | 1053 | 1138 | 880 | 1083 | 1270 |
+| 12 | 343 | 373 | 399 | 231 | 244 | 306 |
+| 13 | 214 | 261 | 196 | 77 | 108 | 79 |
+| 14 | 90 | 119 | 80 | 40 | 40 | 36 |
+| 15 | 30 | 32 | 32 | 20 | 20 | 19 |
+| 16 | 22 | 27 | 20 | 15 | 19 | 16 |
+| 17 | 20 | 20 | 18 | 13 | 13 | 17 |
+| 18 | 14 | 16 | 15 | 12 | 13 | 15 |
+
+Filtered by category list, "coffee":
+
+| tile z | before first p95 | max | repeat p95 | after first p95 | max | repeat p95 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 6229 | 6229 | 5752 | 6531 | 6531 | 4596 |
+| 4 | 5010 | 6544 | 4316 | 4654 | 5010 | 3784 |
+| 6 | 3323 | 5324 | 5227 | 2526 | 2908 | 2597 |
+| 7 | 1935 | 1958 | 2026 | 2142 | 2189 | 2214 |
+| 9 | 1093 | 1363 | 1322 | 1221 | 1303 | 1638 |
+| 10 | 884 | 1099 | 1146 | 789 | 885 | 1233 |
+| 12 | 242 | 263 | 372 | 209 | 224 | 267 |
+| 13 | 246 | 248 | 198 | 86 | 91 | 81 |
+| 14 | 68 | 86 | 67 | 35 | 38 | 33 |
+| 15 | 24 | 28 | 23 | 18 | 43 | 18 |
+| 16 | 20 | 21 | 18 | 17 | 17 | 15 |
+| 17 | 16 | 16 | 16 | 14 | 21 | 14 |
+| 18 | 13 | 14 | 12 | 12 | 17 | 13 |
+
+z3–z6 category reads stay at 2.5–6.5 s, and those past 5 s now come back as an empty tile with
+the timeout flag. The chips are the fast way to filter at those zooms. One defect was found and
+fixed while measuring:
+
+- A first version of the live cells joined back to the CTE they came from.
+- The planner sizes that CTE at one or two rows, so the join ran as a nested loop.
+- Tokyo z9 "drinks" went from 1.2 s to the 5 s timeout.
+- One window pass replaced the join (`636a79c6`).
+
+**FR-6, bytes per screen at z13–z16.** Gzipped, phone 390×844 and desktop 1440×900, the cover
+tiles of each city centre, measured by `.builds/fixtiles/tile-sizes.ts`. The budget is p95
+≤ 250 KB for a dense Tokyo z13 phone screen. After, it is 156 KB. The desktop screen is 297 KB,
+which FR-6 does not budget. Before, z13 carried clusters, so its bytes were smaller and its
+places were not all there.
+
+| city | view | filter | z | before gzip KB | after gzip KB | after max tile KB |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Chicago | phone | none | 13 | 11.7 | 61.7 | 15.6 |
+| Chicago | phone | none | 14 | 12.2 | 58.1 | 13.1 |
+| Chicago | phone | none | 15 | 7.4 | 25.8 | 11.8 |
+| Chicago | phone | none | 16 | 3.0 | 6.0 | 3.8 |
+| Chicago | phone | coffee | 13 | 11.6 | 26.1 | 10.4 |
+| Chicago | phone | coffee | 14 | 11.4 | 17.3 | 5.0 |
+| Chicago | phone | coffee | 15 | 6.2 | 7.1 | 3.1 |
+| Chicago | phone | coffee | 16 | 2.1 | 1.8 | 1.0 |
+| Chicago | desktop | none | 13 | 19.5 | 93.8 | 15.6 |
+| Chicago | desktop | none | 14 | 18.5 | 82.6 | 13.1 |
+| Chicago | desktop | none | 15 | 10.8 | 35.0 | 11.8 |
+| Chicago | desktop | none | 16 | 7.9 | 15.6 | 3.8 |
+| Chicago | desktop | coffee | 13 | 17.0 | 33.7 | 10.4 |
+| Chicago | desktop | coffee | 14 | 15.7 | 21.8 | 5.0 |
+| Chicago | desktop | coffee | 15 | 8.5 | 8.7 | 3.1 |
+| Chicago | desktop | coffee | 16 | 5.4 | 4.7 | 1.3 |
+| Milwaukee | phone | none | 13 | 5.9 | 29.0 | 12.7 |
+| Milwaukee | phone | none | 14 | 7.1 | 29.3 | 10.8 |
+| Milwaukee | phone | none | 15 | 5.0 | 14.2 | 6.7 |
+| Milwaukee | phone | none | 16 | 6.8 | 11.0 | 2.8 |
+| Milwaukee | phone | coffee | 13 | 3.4 | 6.7 | 3.7 |
+| Milwaukee | phone | coffee | 14 | 4.0 | 4.9 | 2.1 |
+| Milwaukee | phone | coffee | 15 | 2.6 | 2.9 | 1.2 |
+| Milwaukee | phone | coffee | 16 | 2.7 | 2.4 | 0.7 |
+| Milwaukee | desktop | none | 13 | 10.4 | 40.3 | 12.7 |
+| Milwaukee | desktop | none | 14 | 14.5 | 44.4 | 10.8 |
+| Milwaukee | desktop | none | 15 | 10.5 | 24.3 | 6.7 |
+| Milwaukee | desktop | none | 16 | 10.2 | 16.6 | 2.8 |
+| Milwaukee | desktop | coffee | 13 | 4.9 | 8.1 | 3.7 |
+| Milwaukee | desktop | coffee | 14 | 7.0 | 8.1 | 2.1 |
+| Milwaukee | desktop | coffee | 15 | 4.9 | 4.9 | 1.2 |
+| Milwaukee | desktop | coffee | 16 | 4.2 | 3.8 | 0.7 |
+| Tokyo | phone | none | 13 | 22.6 | 156.1 | 35.3 |
+| Tokyo | phone | none | 14 | 9.5 | 55.3 | 19.1 |
+| Tokyo | phone | none | 15 | 15.4 | 82.5 | 17.1 |
+| Tokyo | phone | none | 16 | 12.0 | 45.3 | 12.5 |
+| Tokyo | phone | coffee | 13 | 28.6 | 92.7 | 17.9 |
+| Tokyo | phone | coffee | 14 | 10.4 | 39.9 | 13.7 |
+| Tokyo | phone | coffee | 15 | 13.6 | 33.0 | 12.9 |
+| Tokyo | phone | coffee | 16 | 8.0 | 9.4 | 2.5 |
+| Tokyo | desktop | none | 13 | 44.5 | 297.0 | 38.4 |
+| Tokyo | desktop | none | 14 | 28.8 | 157.6 | 20.4 |
+| Tokyo | desktop | none | 15 | 30.1 | 160.1 | 17.5 |
+| Tokyo | desktop | none | 16 | 25.9 | 99.3 | 15.8 |
+| Tokyo | desktop | coffee | 13 | 52.5 | 176.7 | 18.1 |
+| Tokyo | desktop | coffee | 14 | 29.6 | 109.0 | 15.2 |
+| Tokyo | desktop | coffee | 15 | 24.9 | 65.1 | 12.9 |
+| Tokyo | desktop | coffee | 16 | 18.8 | 30.0 | 9.9 |
