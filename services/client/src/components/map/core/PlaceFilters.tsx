@@ -1,7 +1,7 @@
 "use client";
 
 import { FilterChip } from "@/components/app/FilterChip";
-import { Lists } from "@/components/app/icons";
+import { Check, Lists } from "@/components/app/icons";
 import { BeerGlyph, WineGlyph } from "@/components/app/parts/glyphs";
 import { BANDS, type Band, BandMarker } from "@/components/app/parts/Rank";
 import { feedback } from "@/lib/feedback";
@@ -48,6 +48,8 @@ export function PlaceFilters({
   onKindsChange,
   onMineChange,
   listName = null,
+  visited = false,
+  onVisitedClear,
   variant = "phone",
   className,
 }: {
@@ -65,6 +67,12 @@ export function PlaceFilters({
    * Desktop only: a phone's list map has its own bar and band chips.
    */
   listName?: string | null;
+  /**
+   * F-77 (FR-11): the map is showing only places you've been (Me's places
+   * link). A lit "Visited" chip says so; a tap clears it.
+   */
+  visited?: boolean;
+  onVisitedClear?: () => void;
   variant?: "phone" | "desktop";
   className?: string;
 }) {
@@ -81,6 +89,18 @@ export function PlaceFilters({
       data-slot="map-filters"
       className={cn(variant === "desktop" ? WRAP : ROW, className)}
     >
+      {visited && (
+        <FilterChip
+          selected
+          icon={<Check aria-hidden />}
+          onClick={() => {
+            feedback("tick");
+            onVisitedClear?.();
+          }}
+        >
+          Visited
+        </FilterChip>
+      )}
       {listName !== null ? (
         <FilterChip
           selected

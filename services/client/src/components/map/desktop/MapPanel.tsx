@@ -439,6 +439,16 @@ export function MapPanel({
           ) : offline ? (
             // FR-23 (F-249): what is wrong, and what comes back.
             <MapOfflineEmpty />
+          ) : list.visited ? (
+            // F-77 (FR-11): only places you've been; say so, and a way out.
+            <EmptyState
+              illustration={<EmptyDisc glyph="place" />}
+              title="No visited places in view"
+              description="Move the map, or clear Visited to see every place."
+              action={
+                <Button onClick={list.clearVisited}>Clear Visited</Button>
+              }
+            />
           ) : (
             <EmptyState
               illustration={<EmptyDisc glyph="place" />}
@@ -596,6 +606,8 @@ export function MapPanel({
             mineAvailable={list.mineAvailable}
             onKindsChange={list.setKinds}
             onMineChange={list.setMine}
+            visited={list.visited}
+            onVisitedClear={list.clearVisited}
           />
         )}
         {/* F-188: the board's offline line, over the kept places. */}
