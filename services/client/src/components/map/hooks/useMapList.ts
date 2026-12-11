@@ -211,14 +211,7 @@ export function useMapList({
     ],
   );
   const inViewVariables = useMemo(
-    () => ({
-      bounds: bounds ?? NO_BOUNDS,
-      categories: filters.categories ? [...filters.categories] : null,
-      minRating: filters.minRating ?? null,
-      tierListIds: filters.tierListIds ? [...filters.tierListIds] : null,
-      visitStatus: visitStatusFor(filters.visitStatus),
-      first: MAP_IN_VIEW_PAGE_SIZE,
-    }),
+    () => inViewVariablesFor(bounds, filters),
     [bounds, filters],
   );
   // FR-3 (mapperf fix): page 1 when the map settles; every later page only
@@ -475,3 +468,22 @@ export function inViewFrom(
 
 /** Never fetched with: the query is paused until the map has bounds. */
 const NO_BOUNDS: MapBounds = { north: 0, south: 0, east: 0, west: 0 };
+
+/**
+ * In view's first-page variables: the tiles' filters for the box, the kind
+ * chips as `kinds` (F-30, FR-8), so its count is the chip-filtered map's.
+ */
+export function inViewVariablesFor(
+  bounds: MapBounds | null,
+  filters: ReturnType<typeof tileFiltersFor>,
+) {
+  return {
+    bounds: bounds ?? NO_BOUNDS,
+    categories: filters.categories ? [...filters.categories] : null,
+    kinds: filters.kinds ? [...filters.kinds] : null,
+    minRating: filters.minRating ?? null,
+    tierListIds: filters.tierListIds ? [...filters.tierListIds] : null,
+    visitStatus: visitStatusFor(filters.visitStatus),
+    first: MAP_IN_VIEW_PAGE_SIZE,
+  };
+}
