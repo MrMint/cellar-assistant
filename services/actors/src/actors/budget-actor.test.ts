@@ -2796,6 +2796,17 @@ describe.skipIf(skip)(
 );
 
 describe("the decision seams (decisions build A.4, L18, L28)", () => {
+  it("F-61: Settings can tell a decision meter from a generative one, and reads every row", () => {
+    // `settingsFromResult` (client me-hub-data.ts) lists a `*_decision` kind
+    // apart from the AI figure, and asks `myAiQuota(first: 50)`: one row per
+    // model seam plus Places must fit that page.
+    expect(DECISION_SEAM_NAMES.every((s) => s.endsWith("_decision"))).toBe(
+      true,
+    );
+    expect(GENERATIVE_SEAMS.some((s) => s.endsWith("_decision"))).toBe(false);
+    expect(MODEL_SEAMS.length + 1).toBeLessThanOrEqual(50);
+  });
+
   it("are exactly the nine in the model contract, metered apart from the generative ones", () => {
     expect([...DECISION_SEAM_NAMES].sort()).toEqual(
       [

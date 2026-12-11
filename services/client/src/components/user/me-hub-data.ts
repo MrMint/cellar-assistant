@@ -494,7 +494,8 @@ export type CellarPrivacy = "PRIVATE" | "FRIENDS" | "PUBLIC";
 /**
  * Settings (Shell-Me 12) beyond this device: the account's default cellar
  * privacy (FR-21, H-126) and this month's AI and Places use (FR-22, H-132).
- * `20` is `myAiQuota`'s whole list (one row per AI kind, plus Places).
+ * F-61: `SETTINGS_QUOTA_PAGE` asks for every row `myAiQuota` has (one per AI
+ * meter, generative and decision, plus Places: 22 today), with room to grow.
  */
 export const SettingsQuery = graphql(
   `
@@ -505,7 +506,7 @@ export const SettingsQuery = graphql(
         defaultCellarPrivacy
       }
     }
-    myAiQuota(first: 20) {
+    myAiQuota(first: 50) {
       __typename
       ... on AiQuotaConnection {
         edges {
@@ -564,16 +565,61 @@ export const usageLine = ({ used, limit }: Use): string =>
 export const SETTINGS_LINE = "Theme, sound, units";
 export const EDIT_PROFILE_LINE = "Name, photo, email";
 
+/**
+ * F-61: the page `SettingsQuery` asks `myAiQuota` for, kept in the query text
+ * (gql.tada needs a literal); `me-hub-data.test.ts` checks the two agree.
+ */
+export const SETTINGS_QUOTA_PAGE = 50;
+
+/** One decision meter (FR-3): its own cap, listed apart from the AI figure. */
+export type CheckUse = Use & { kind: string; label: string };
+
+/**
+ * The decision meters' names on Settings. A meter not named here still shows,
+ * under its seam name with the underscores spaced.
+ */
+const CHECK_LABELS: Readonly<Record<string, string>> = {
+  photo_decision: "Sorting photos",
+  label_decision: "Label questions",
+  suggestion_decision: "Suggestion checks",
+  menu_match_decision: "Menu matching",
+  place_review_decision: "Place review checks",
+  flavour_tag_decision: "Flavour tags",
+  flavour_profile_decision: "Flavour profile",
+  duplicate_decision: "Duplicate checks",
+  recipe_decision: "Recipe checks",
+};
+
+const DECISION_SUFFIX = "_decision";
+
+/** `ai_model/photo_decision` → `photo_decision`; null for any other kind. */
+const decisionSeamOf = (kind: string): string | null => {
+  const seam = kind.slice(kind.indexOf("/") + 1);
+  return seam.endsWith(DECISION_SUFFIX) ? seam : null;
+};
+
+const checkLabel = (seam: string): string => {
+  const known = CHECK_LABELS[seam];
+  if (known !== undefined) return known;
+  const words = seam.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
 export type SettingsData = {
   /** Null until read (or when the read failed): the row shows no value. */
   defaultCellarPrivacy: CellarPrivacy | null;
-  /** FR-22: AI use and Places use side by side; null where there is no row. */
-  usage: { ai: Use | null; places: Use | null };
+  /**
+   * FR-22: AI use and Places use side by side; null where there is no row.
+   * `ai` is the generative seams together (what it meant before FR-3);
+   * `checks` is each decision meter on its own line, so a refusal by one of
+   * them has a visible reason (F-61).
+   */
+  usage: { ai: Use | null; places: Use | null; checks: CheckUse[] };
 };
 
 export const EMPTY_SETTINGS: SettingsData = {
   defaultCellarPrivacy: null,
-  usage: { ai: null, places: null },
+  usage: { ai: null, places: null, checks: [] },
 };
 
 const sumOf = (rows: readonly Use[]): Use | null =>
@@ -588,9 +634,10 @@ const sumOf = (rows: readonly Use[]): Use | null =>
       );
 
 /**
- * The Settings read → its rows. AI use is every AI kind together (each
- * `AI_MODEL` row); Places is its one `GOOGLE_PLACES` row (F-230). A refused
- * quota read leaves Usage out rather than showing zeros.
+ * The Settings read → its rows. AI use is the generative seams together;
+ * each decision meter (`*_decision`) is its own row (F-61, FR-3); Places is
+ * its one `GOOGLE_PLACES` row (F-230). A refused quota read leaves Usage out
+ * rather than showing zeros.
  */
 export const settingsFromResult = (
   data: ResultOf<typeof SettingsQuery> | null | undefined,
@@ -600,11 +647,26 @@ export const settingsFromResult = (
     data.myAiQuota.__typename === "AiQuotaConnection"
       ? data.myAiQuota.edges.map((edge) => edge.node)
       : [];
+  const ai = rows.filter((row) => row.service !== "GOOGLE_PLACES");
+  const checks = ai.flatMap((row) => {
+    const seam = decisionSeamOf(row.kind);
+    return seam === null
+      ? []
+      : [
+          {
+            kind: row.kind,
+            label: checkLabel(seam),
+            used: row.used,
+            limit: row.limit,
+          },
+        ];
+  });
   return {
     defaultCellarPrivacy: data.me?.settings.defaultCellarPrivacy ?? null,
     usage: {
-      ai: sumOf(rows.filter((row) => row.service !== "GOOGLE_PLACES")),
+      ai: sumOf(ai.filter((row) => decisionSeamOf(row.kind) === null)),
       places: sumOf(rows.filter((row) => row.service === "GOOGLE_PLACES")),
+      checks,
     },
   };
 };

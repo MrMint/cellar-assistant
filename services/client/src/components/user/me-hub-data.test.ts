@@ -13,6 +13,9 @@ import {
   meExtrasFromResult,
   meHubFromResult,
   meTasteFromResult,
+  SETTINGS_QUOTA_PAGE,
+  SettingsQuery,
+  settingsFromResult,
 } from "./me-hub-data";
 
 describe("Me's taste numbers (H5-142, F-142)", () => {
@@ -242,5 +245,98 @@ describe("friendsLine", () => {
       friendsLine({ friends: 2, sent: 20, moreRequests: 1 }),
       "2 friends · 20+ sent · 1 more request",
     );
+  });
+});
+
+describe("settingsFromResult usage (F-61)", () => {
+  // As `myQuota` answers today: twelve generative meters, nine decision
+  // meters, then Places, 22 rows.
+  const GENERATIVE = [
+    "embedding",
+    "flavour_tags",
+    "image_embedding",
+    "image_search",
+    "item_defaults",
+    "item_suggestions",
+    "menu_extraction",
+    "menu_match",
+    "place_review",
+    "recipe_photo",
+    "taste_phrase",
+    "tier_list_insights",
+  ];
+  const DECISIONS = [
+    "photo_decision",
+    "label_decision",
+    "suggestion_decision",
+    "menu_match_decision",
+    "place_review_decision",
+    "flavour_tag_decision",
+    "flavour_profile_decision",
+    "duplicate_decision",
+    "recipe_decision",
+  ];
+  const node = (
+    kind: string,
+    service: string,
+    used: number,
+    limit: number,
+  ) => ({
+    node: {
+      kind,
+      service,
+      used,
+      limit,
+      resetsAt: "2027-01-01T00:00:00.000Z",
+    },
+  });
+  const rows = [
+    ...GENERATIVE.map((seam) => node(`ai_model/${seam}`, "AI_MODEL", 1, 10)),
+    ...DECISIONS.map((seam) =>
+      node(
+        `ai_model/${seam}`,
+        "AI_MODEL",
+        seam === "photo_decision" ? 15 : 2,
+        15,
+      ),
+    ),
+    node("google_places", "GOOGLE_PLACES", 30, 500),
+  ];
+  const data = {
+    me: { id: "me", settings: { defaultCellarPrivacy: "PRIVATE" } },
+    myAiQuota: { __typename: "AiQuotaConnection", edges: rows },
+  } as unknown as Parameters<typeof settingsFromResult>[0];
+
+  test("the query asks for every row the server has", () => {
+    assert.ok(rows.length <= SETTINGS_QUOTA_PAGE);
+    assert.match(
+      print(SettingsQuery),
+      new RegExp(`myAiQuota\\(first: ${SETTINGS_QUOTA_PAGE}\\)`),
+    );
+  });
+
+  test("Places keeps its row behind 21 AI meters", () => {
+    assert.deepEqual(settingsFromResult(data).usage.places, {
+      used: 30,
+      limit: 500,
+    });
+  });
+
+  test("AI is the generative meters only, as before FR-3", () => {
+    assert.deepEqual(settingsFromResult(data).usage.ai, {
+      used: 12,
+      limit: 120,
+    });
+  });
+
+  test("each decision meter is its own row, so the one at its limit is named", () => {
+    const { checks } = settingsFromResult(data).usage;
+    assert.equal(checks.length, DECISIONS.length);
+    const full = checks.filter((check) => check.used >= check.limit);
+    assert.deepEqual(
+      full.map((check) => [check.kind, check.label]),
+      [["ai_model/photo_decision", "Sorting photos"]],
+    );
+    assert.ok(checks.every((check) => !check.label.includes("_")));
   });
 });
