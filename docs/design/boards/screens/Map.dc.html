@@ -923,6 +923,43 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* O-4 (sweep1): a link that only opens a page or a sheet is ink text with a chevron, never teal */
 .tbtn.nav{color:var(--ink);gap:4px}
 .tbtn.nav .ic{color:var(--ink-3)}
+
+/* ==== mapperf · L17–L19 (2026-12-11) ===============================================================
+   Colour on the map means kind (L19; this supersedes RA-9 for the Map). Band is a ring and a chip.
+   --kind-* and --on-kind are the app's tokens (globals.css, tokens.ts kindColor); the map paint
+   reads --mp-kind-*, which follow the map look (.lite), as every other paint on the map does.
+   A pin (K3) is a 32 px kind disc with an 18 px glyph and a 2 px rim: 36 px seen, a 44 px button.
+   Your place is a 30 px kind disc, a 1.5 px rim gap, a 4 px band ring and a 1.5 px rim: 44 px seen,
+   with a 16 px rank chip at its top right. A dot is 6 px with a 1 px rim. A cluster is a neutral
+   bubble, min(80, 28 + 9·log10(n)) px, its count abbreviated. ---------------------------------- */
+.app{--kind-food:#59affc;--kind-bar:#d88ef4;--kind-beer:#a3a9d3;--kind-wine:#fd84b5;--kind-coffee:#c6a496;--kind-shop:#b9ddf4;--kind-hotel:#f6c8e1;--kind-other:#dbd6d6;--on-kind:#111015}
+.app.light{--kind-food:#1b79c2;--kind-bar:#7c3595;--kind-beer:#303355;--kind-wine:#8d1653;--kind-coffee:#663c1a;--kind-shop:#305063;--kind-hotel:#865e74;--kind-other:#7b7776;--on-kind:#ffffff}
+.app{--mp-kind-food:var(--kind-food);--mp-kind-bar:var(--kind-bar);--mp-kind-beer:var(--kind-beer);--mp-kind-wine:var(--kind-wine);--mp-kind-coffee:var(--kind-coffee);--mp-kind-shop:var(--kind-shop);--mp-kind-hotel:var(--kind-hotel);--mp-kind-other:var(--kind-other);--mp-on-kind:var(--on-kind);--mp-chip0:#2b2833;--mp-chip0-ink:#ffffff;--mp-band-edge:var(--mp-rim)}
+.app.lite{--mp-kind-food:#1b79c2;--mp-kind-bar:#7c3595;--mp-kind-beer:#303355;--mp-kind-wine:#8d1653;--mp-kind-coffee:#663c1a;--mp-kind-shop:#305063;--mp-kind-hotel:#865e74;--mp-kind-other:#7b7776;--mp-on-kind:#ffffff;--mp-chip0:#17151c;--mp-chip0-ink:#ffffff;--mp-band-edge:var(--on-k)}
+.kc-food{--kc:var(--mp-kind-food)}.kc-bar{--kc:var(--mp-kind-bar)}.kc-beer{--kc:var(--mp-kind-beer)}.kc-wine{--kc:var(--mp-kind-wine)}.kc-coffee{--kc:var(--mp-kind-coffee)}.kc-shop{--kc:var(--mp-kind-shop)}.kc-hotel{--kc:var(--mp-kind-hotel)}.kc-other{--kc:var(--mp-kind-other)}
+.m-k3{position:absolute;left:50%;top:50%;translate:-50% -50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--kc);color:var(--mp-on-kind);box-shadow:0 0 0 2px var(--mp-rim),var(--sh-pin);transition:transform var(--d-press,130ms) var(--e-out,ease-out)}
+.m-k3 .ic{width:18px;height:18px;stroke-width:2}
+.m-k3.big{width:30px;height:30px;border-radius:15px;box-shadow:0 0 0 1.5px var(--mp-rim),0 0 0 5.5px var(--bandc),0 0 0 7px var(--mp-band-edge),var(--sh-pin)}
+.m-k3.big .ic{width:17px;height:17px}
+.m-rk{position:absolute;left:32px;top:-4px;height:16px;min-width:16px;padding:0 4px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:currentColor;box-shadow:0 0 0 1.5px var(--mp-band-edge)}
+.m-rk .t-micro{color:var(--on-k);font-weight:600;line-height:16px}
+.m-pin.bd5{--bandc:var(--k5)}.m-pin.bd4{--bandc:var(--k4)}.m-pin.bd3{--bandc:var(--k3)}.m-pin.bd2{--bandc:var(--k2)}.m-pin.bd1{--bandc:var(--k1)}
+.m-pin.bd0{color:var(--mp-sub);--bandc:var(--mp-sub)}
+.m-pin.bd0 .m-rk{background:var(--mp-chip0);box-shadow:inset 0 0 0 1px var(--mp-sub),0 0 0 1.5px var(--mp-rim)}
+.m-pin.bd0 .m-rk .t-micro{color:var(--mp-chip0-ink)}
+.m-pin.on .m-k3{transform:scale(1.12);box-shadow:0 0 0 2px var(--mp-rim),0 0 0 4.5px var(--mp-ink),var(--sh-pin-on)}
+.m-pin.on .m-k3.big{transform:scale(1.08);box-shadow:0 0 0 1.5px var(--mp-rim),0 0 0 5.5px var(--bandc),0 0 0 7px var(--mp-band-edge),0 0 0 9.5px var(--mp-ink),var(--sh-pin-on)}
+.m-pin:active .m-k3{transform:scale(.92)}
+.m-kd{position:absolute;left:0;top:0;pointer-events:none}
+.m-kd::before{content:"";position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:3px;background:var(--kc);box-shadow:0 0 0 1px var(--mp-rim)}
+.m-bub{position:absolute;left:50%;top:50%;translate:-50% -50%;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--mp-card);color:var(--mp-ink);box-shadow:inset 0 0 0 2.5px var(--mp-ctl-edge),0 0 0 2px var(--mp-rim),var(--sh-pin)}
+.m-bub .t-pin{font-weight:600;font-size:13px;line-height:16px}
+.m-bub.c15 .t-pin{font-size:15px;line-height:18px}
+.m-bub.c17 .t-pin{font-size:17px;line-height:20px}
+.m-pin.bubm{color:var(--mp-ink)}
+.m-pin:active .m-bub{transform:scale(.96)}
+.m-stat.many{white-space:normal;max-width:calc(100% - 16px);width:max-content;height:auto;min-height:44px;padding:8px 14px}
+.m-stat.many .t-cap{text-wrap:balance}
 </style>
 </helmet>
 
@@ -943,12 +980,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <sc-for list="{{dots}}" as="d" hint-placeholder-count="0">
 <span class="m-at {{d.cls}}" style="transform: {{d.at}}" aria-hidden="true"><span class="m-dot"></span></span>
 </sc-for>
+<sc-for list="{{kdots}}" as="d" hint-placeholder-count="0">
+<span class="m-at m-kd {{d.cls}}" style="transform: {{d.at}}" aria-hidden="true"></span>
+</sc-for>
 <sc-for list="{{marks}}" as="m" hint-placeholder-count="12">
 <button class="m-pin {{m.cls}}" style="transform: {{m.at}}" aria-label="{{m.aria}}" onClick="{{m.tap}}">
 <sc-if value="{{m.isShot}}" hint-placeholder-val="{{false}}"><span class="m-shot"><img src="{{m.ph}}" alt="" loading="lazy" draggable="false"></span><span class="rk {{m.chipCls}} t-head num" aria-hidden="true">{{m.chip}}</span></sc-if>
 <sc-if value="{{m.isTag}}" hint-placeholder-val="{{true}}"><span class="m-tag {{m.chipCls}} {{m.tagCls}}" aria-hidden="true"><span class="m-disc"><svg class="ic s14" viewBox="0 0 24 24"><path d="{{m.glyph}}"></path></svg></span><span class="t-pin num">{{m.chip}}</span></span></sc-if>
 <sc-if value="{{m.isDisc}}" hint-placeholder-val="{{false}}"><span class="m-disc"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{m.glyph}}"></path></svg></span></sc-if>
-<sc-if value="{{m.isCount}}" hint-placeholder-val="{{false}}"><span class="m-disc"><span class="t-pin num">{{m.cnt}}</span></span></sc-if>
+<sc-if value="{{m.isK3}}" hint-placeholder-val="{{false}}"><span class="m-k3" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{m.glyph}}"></path></svg></span></sc-if>
+<sc-if value="{{m.isMine}}" hint-placeholder-val="{{false}}"><span class="m-k3 big" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{m.glyph}}"></path></svg></span><span class="m-rk" aria-hidden="true"><span class="t-micro num">{{m.chip}}</span></span></sc-if>
+<sc-if value="{{m.isCount}}" hint-placeholder-val="{{false}}"><span class="m-bub {{m.cntCls}}" style="width: {{m.bubD}}; height: {{m.bubD}}" aria-hidden="true"><span class="t-pin num">{{m.cnt}}</span></span></sc-if>
 <sc-if value="{{m.isDot}}" hint-placeholder-val="{{false}}"><span class="m-pt {{m.chipCls}}" aria-hidden="true"></span></sc-if>
 <sc-if value="{{m.hasBdg}}" hint-placeholder-val="{{false}}"><span class="m-bdg {{m.bdgCls}}" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="{{m.bdgPath}}"></path></svg></span></sc-if>
 <sc-if value="{{m.hasLab}}" hint-placeholder-val="{{true}}"><span class="m-lab {{m.side}} {{m.one}}" style="left: {{m.lx}}; top: {{m.ly}}; max-width: {{m.labW}}" aria-hidden="true"><span class="t-pin clamp2">{{m.name}}</span><sc-if value="{{m.hasSub}}" hint-placeholder-val="{{false}}"><span class="t-micro num">{{m.sub}}</span></sc-if></span></sc-if>
@@ -976,6 +1018,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 </sc-if>
 <sc-if value="{{stat.isLoad}}" hint-placeholder-val="{{false}}">
 <div class="m-stat" role="status"><span class="m-wait sk" aria-hidden="true"></span><span class="t-cap">Loading places</span></div>
+</sc-if>
+<sc-if value="{{stat.isMany}}" hint-placeholder-val="{{false}}">
+<div class="m-stat many" role="status"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M11 8v6M8 11h6"></path></svg><span class="t-cap">Too many places for this filter here: zoom in</span></div>
 </sc-if>
 <sc-if value="{{stat.isErr}}" hint-placeholder-val="{{false}}">
 <div class="m-stat err" role="alert"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg><span class="t-cap">Couldn’t load places</span><button class="btn ghost t-head mst-b" onClick="{{retry}}">Try again</button></div>
@@ -1304,7 +1349,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 <span class="hi {{hiCls}}" aria-hidden="true"></span>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"show":{"editor":"enum","options":["places","busy","loading","error","offline","list","list-pressed","place","search","search-map","search-none","list-map","list-map-all","list-map-loading","list-map-empty","photo-pins"],"default":"places"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+<script type="text/x-dc" data-dc-script data-props='{"show":{"editor":"enum","options":["places","busy","loading","error","offline","list","list-pressed","place","search","search-map","search-none","list-map","list-map-all","list-map-loading","list-map-empty","photo-pins","zoomed-out","street","coffee","coffee-out","too-many"],"default":"places"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
 // Every movement on this board is timed here. Durations are milliseconds; `slow` multiplies
 // all of them (set it to 8 to study a movement). Only transform and opacity are ever animated,
 // and with "reduce motion" on nothing moves at all.
@@ -1352,7 +1397,7 @@ const SHEET = { full: 684, half: 460, card: 334, low: 364, peek: 128, floor: 112
 // app keeps its own tiles and its own zoom; the board has these four fixed views.
 const VIEW = { vw: 390, vh: 746, labelMax: 124 };
 const SRC = { you: [360, 389], mx: 1.743, my: 2.112 };   // how DATA stores x and y
-const SCALE = { near: 3.5, busy: 7.6 };
+const SCALE = { near: 3.5, busy: 7.6, street: 1.75 };   // m per px: z15, z14, z16 at the town
 // What covers the top of the map, in px: the row of chips; on a list's map, its bar and the row.
 const TOPS = { all: 110, list: 170 };   // round 8: under the 54 px status bar
 
@@ -1410,6 +1455,15 @@ beer: { word: 'Beer', cat: 'Beer bar' },
 wine: { word: 'Wine', cat: 'Wine bar' },
 shop: { word: 'Shop', cat: 'Shop' },
 other: { word: 'Place', cat: 'Place' }
+};
+// mapperf L17–L19: the zoom a view's scale stands for, and the marks' sizes (Map.design.md § mapperf).
+const MARK = {
+mpp0: 156543.03, lat: 43.07,              // web-mercator metres per px at z0; the cast's town's latitude
+clusterZ: 12, pinZ: 16, summaryAt: 20,    // clusters up to z12; pins first from z16; summary from 20 places
+radius: [[8, 120], [10, 90], [11, 70], [12, 70]],   // cluster radius in px, by zoom (proto/v2)
+hit: 44, rim: 2,                          // every mark's button; the rim that parts a mark from the map
+chipX: 10, chipY: -4, chipH: 16,          // your place's rank chip: its left from the centre, its top in the button
+lead: { food: 'food', bar: 'bars', beer: 'beer', wine: 'wine', coffee: 'coffee', shop: 'shops', hotel: 'hotels' }
 };
 const FILTERS = ['coffee', 'food', 'bar', 'beer', 'wine'];
 const ADD_KINDS = ['coffee', 'food', 'bar', 'beer', 'wine', 'shop'];
@@ -1821,6 +1875,7 @@ this.SC[name] = { G: G, P: P, byId: byId, base: this.paint(G, inTown) };
 };
 scene('near', inTown, SCALE.near, null);
 scene('busy', inTown, SCALE.busy, null);
+scene('street', inTown, SCALE.street, null);
 scene('town', inTown, 0, [30, 440]);
 scene('region', raw, 0, [44, 440]);
 this.use('near');
@@ -1994,6 +2049,12 @@ if (show.indexOf('list-map') === 0) { st.scene = 'busy'; st.scope = 'list'; }
 if (show === 'list-map-all') st.scene = 'region';
 if (show === 'list-map-empty') { st.listEmpty = true; st.level = 'low'; st.rest = 'low'; }
 if (show === 'photo-pins') st.shots = true;
+// mapperf L17–L19: the map by zoom, a kind chip on, and a filter the server gave up on (FR-8).
+if (show === 'zoomed-out' || show === 'coffee-out' || show === 'too-many') st.scene = 'region';
+if (show === 'street') st.scene = 'street';
+if (show === 'coffee') st.scene = 'busy';
+if (show === 'coffee' || show === 'coffee-out') st.kinds = { coffee: true };
+if (show === 'too-many') { st.mine = true; st.tooMany = true; }
 this.use(st.scene);
 st.cam = this.restCam(this.sheetH('list', st.rest), this.topOf(st));
 this.shotOf = {};
@@ -2027,7 +2088,7 @@ const spans = [];
 cl.forEach((c) => {
 spans.push([c.x - c.d.hl, c.x + c.d.hr]);
 if (!c.hasLab) return;
-const a = c.side === 'r' ? c.x + c.d.hr + 4 : c.side === 'l' ? c.x - c.d.hl - 4 - c.lw : c.x + (c.dx || 0) - c.lw / 2;
+const a = c.side === 'r' ? c.x + c.d.hr + 5 : c.side === 'l' ? c.x - c.d.hl - 5 - c.lw : c.x + (c.dx || 0) - c.lw / 2;
 spans.push([a, a + c.lw]);
 });
 const cut = (x) => spans.filter((q) => (q[0] < x + 3 && q[1] > x - 1) || (q[0] < x + G.vw + 1 && q[1] > x + G.vw - 3)).length;
@@ -2299,7 +2360,9 @@ const hit = (p) => !q || p.find.indexOf(q) >= 0;
 const all = this.P.concat(s.added.map((id) => this.byId[id]).filter(Boolean));
 const pool = all.filter((p) => p.inImg);
 const shown = s.phase === 'ready' && !s.listEmpty;
-const cands = shown ? pool.filter((p) => pass(p) && (!s.onMap || hit(p))) : [];
+const cands = shown && !s.tooMany ? pool.filter((p) => pass(p) && (!s.onMap || hit(p))) : [];
+// FR-8: a kind chip keeps the unfiltered clusters where they are and counts its kinds in them.
+const base = anyKind ? pool.filter((p) => (!s.mine || this.own(p.i, s, rk)) && (!s.onMap || hit(p)) && shown && !s.tooMany) : cands;
 const pri = (a, b) => {
 const ra = rk.at[a.i];
 const rb = rk.at[b.i];
@@ -2308,24 +2371,34 @@ if (ra || rb) return ra ? -1 : 1;
 const oa = this.own(a.i, s, rk);
 const ob = this.own(b.i, s, rk);
 if (oa !== ob) return oa ? -1 : 1;
+if ((a.r != null) !== (b.r != null)) return a.r != null ? -1 : 1;
 return a.d - b.d;
 };
-return { rk: rk, isL: isL, anyKind: anyKind, anyBand: anyBand, q: q, pass: pass, hit: hit, all: all, pool: pool, cands: cands, cl: this.declutter(cands, rk, pri, s), pri: pri, ord: isL ? pri : (a, b) => a.d - b.d };
+return { rk: rk, isL: isL, anyKind: anyKind, anyBand: anyBand, q: q, pass: pass, hit: hit, all: all, pool: pool, cands: cands, cl: this.declutter(cands, rk, pri, s, base), pri: pri, ord: isL ? pri : (a, b) => a.d - b.d };
 }
 
-// How far a mark reaches from its point, in px, rim included: left, right, up and down. A tag is
-// its disc on the point with the rank to one side.
-dimsOf(form, chip, ringed) {
-if (form === 'town') return { hl: 24, hr: 24, hh: 24, hb: 24 };
-if (form === 'grp') return { hl: 20, hr: 20, hh: 20, hb: 20 };
+// ---- marks by zoom (mapperf L17–L19, 2026-12-11) ----------------------------------------------
+// A view's scale is a zoom. Up to z12 the map is neutral clusters, sized by log(count), and the
+// places a cluster does not reach. From z13 to z15 every place is a dot tinted by its kind, and a
+// full pin with its name draws where both fit, in priority order. From z16 pins are placed first,
+// wherever the pin fits, and names fill the gaps. Your places are never dots: larger, in a ring of
+// their band's colour, with the rank chip; where they crowd, the higher rank sits on top. Colour
+// on the map means kind (L19, superseding RA-9 for the Map); band is the ring and the chip.
+zoomOf() { return Math.log2(MARK.mpp0 * Math.cos(MARK.lat * Math.PI / 180) / this.G.mx); }
+
+// How far a mark reaches from its point, in px: left, right, up and down. A pin's box is its 44 px
+// target; your place's box takes in its rank chip; a bubble is its own size.
+dimsOf(form, chip, D) {
+if (form === 'bub') { const h = Math.max(MARK.hit, D + MARK.rim * 2) / 2; return { hl: h, hr: h, hh: h, hb: h }; }
 if (form === 'shot') return { hl: 27, hr: 27, hh: 27, hb: 40 };
-if (form === 'tag') return { hl: 15, hr: 25 + chip.length * 7.2, hh: 15, hb: 15 };
-if (form === 'tagl') return { hl: 25 + chip.length * 7.2, hr: 15, hh: 15, hb: 15 };
-if (form === 'disc') return ringed ? { hl: 18, hr: 18, hh: 18, hb: 18 } : { hl: 16, hr: 16, hh: 16, hb: 16 };
-return { hl: 7, hr: 7, hh: 7, hb: 7 };
+if (form === 'mine') return { hl: 22, hr: Math.max(22, MARK.chipX + this.chipW(chip) + 1.5), hh: 22 - MARK.chipY + 1.5, hb: 22 };
+if (form === 'kdot') return { hl: 4, hr: 4, hh: 4, hb: 4 };
+return { hl: 22, hr: 22, hh: 22, hb: 22 };
 }
 
-// A name's box: one line when it fits, two when it does not, and a cluster's "+2 more" under it.
+chipW(chip) { return Math.max(MARK.chipH, 8 + String(chip || '').length * 6.2); }
+
+// A name's box: one line when it fits, two when it does not, and a sub line under it.
 labSize(name, sub, max) {
 const one = name.length * 6.5 + 6;
 let w = one;
@@ -2339,46 +2412,11 @@ if (sub) { w = Math.max(w, sub.length * 6.2 + 6); h += 14; }
 return { w: Math.ceil(w), h: h, one: h === 15 || (!!sub && h === 29) };
 }
 
-// Every place is drawn, and none is hidden inside a count while its own dot has room (N-34). Each
-// starts as a dot on its point. Dots that would touch become one count disc, closest pair first.
-// Then, the owner's best place first, each takes the biggest form that fits with its name: the
-// tag (disc and rank), the tag turned round, the disc alone, the dot. A form fits when it touches
-// no other mark and no name already laid, and is not cut by the edge of the resting view. A place
-// with no room for a name keeps the biggest form that fits, without one. Nothing here reads the
-// camera, so panning never reshuffles the map.
-// L4-12: a bare dot's 44 px target never overlaps another mark's. Marks whose targets would overlap a
-// dot's join it in one count disc, and the layout runs again (at most four passes). Where targets
-// still meet, a tap goes to the nearest mark's centre (noted in Map.design.md).
-declutter(cands, rk, pri, s) {
-let tie = [];
-let cl = this.declutterOnce(cands, rk, pri, s, tie);
-for (let pass = 0; pass < 4; pass++) {
-const par = cl.map((c, i) => i);
-const root = (i) => (par[i] === i ? i : (par[i] = root(par[i])));
-let any = false;
-cl.forEach((a, i) => {
-if (a.form !== 'dot') return;
-cl.forEach((b, j) => {
-if (j === i || Math.abs(a.x - b.x) >= 44 || Math.abs(a.y - b.y) >= 44) return;
-if (root(i) !== root(j)) { par[root(i)] = root(j); any = true; }
-});
-});
-if (!any) break;
-const sets = {};
-cl.forEach((c, i) => { const k = root(i); sets[k] = (sets[k] || []).concat(c.ids); });
-tie = Object.keys(sets).map((k) => sets[k]).filter((v) => v.length > 1);
-cl = this.declutterOnce(cands, rk, pri, s, tie);
-}
-return cl;
-}
-
-declutterOnce(cands, rk, pri, s, tie) {
+// The collision kit every pass shares: the resting view's sides, the blue dot, boxes.
+markKit(s) {
 const G = this.G;
 const Y = G.you;
-const rest = this.restCam(SHEET.peek, this.topOf(s));
-const vx0 = rest.x + 10;
-const vx1 = rest.x + G.vw - 10;
-const far = G.name === 'region';
+const span = this.restSpan(s);
 const you = { x0: Y[0] - 13, x1: Y[0] + 13, y0: Y[1] - 13, y1: Y[1] + 13 };
 const hits = (a, b, pad) => a.x0 < b.x1 + pad && a.x1 > b.x0 - pad && a.y0 < b.y1 + pad && a.y1 > b.y0 - pad;
 const box = (x, y, d) => ({ x0: x - d.hl, x1: x + d.hr, y0: y - d.hh, y1: y + d.hb });
@@ -2394,120 +2432,197 @@ if (!hits(box(x + ux * k, y + uy * k, d), you, 0)) return [x + ux * k, y + uy * 
 return [x, y];
 };
 const lbox = (x, y, d, lw, lh, side) => {
-if (side === 'r') return { x0: x + d.hr + 4, x1: x + d.hr + 4 + lw, y0: y - lh / 2, y1: y + lh / 2 };
-if (side === 'l') return { x0: x - d.hl - 4 - lw, x1: x - d.hl - 4, y0: y - lh / 2, y1: y + lh / 2 };
+if (side === 'r') return { x0: x + d.hr + 5, x1: x + d.hr + 5 + lw, y0: y - lh / 2, y1: y + lh / 2 };
+if (side === 'l') return { x0: x - d.hl - 5 - lw, x1: x - d.hl - 5, y0: y - lh / 2, y1: y + lh / 2 };
 if (side === 'b') return { x0: x - lw / 2, x1: x + lw / 2, y0: y + d.hb + 2, y1: y + d.hb + 2 + lh };
 return { x0: x - lw / 2, x1: x + lw / 2, y0: y - d.hh - 2 - lh, y1: y - d.hh - 2 };
 };
-// 1 · dots that would touch become one count
-const un = cands.map((p) => ({ ps: [p], x: p.x, y: p.y }));
-(tie || []).forEach((ids) => {
-const at = un.filter((u) => u.ps.some((p) => ids.indexOf(p.i) >= 0));
-if (at.length < 2) return;
-const ps = [].concat(...at.map((u) => u.ps));
-let x = 0;
-let y = 0;
-ps.forEach((p) => { x += p.x; y += p.y; });
-at.forEach((u) => { un.splice(un.indexOf(u), 1); });
-un.push({ ps: ps, x: x / ps.length, y: y / ps.length });
-});
-const rad = (u) => (u.ps.length > 1 ? (far ? 19 : 15) : 6);
-for (let guard = 0; guard < 800; guard++) {
-let bi = -1;
-let bj = -1;
-let bd = Infinity;
-for (let i = 0; i < un.length; i++) {
-for (let j = i + 1; j < un.length; j++) {
-const d = Math.hypot(un[i].x - un[j].x, un[i].y - un[j].y);
-const lim = un[i].ps.length + un[j].ps.length === 2 ? 11 : rad(un[i]) + rad(un[j]) - 2;
-if (d < lim && d < bd) { bd = d; bi = i; bj = j; }
+return { G: G, vx0: span[0], vx1: span[1], you: you, hits: hits, box: box, clear: clear, lbox: lbox };
 }
-}
-if (bi < 0) break;
-const ps = un[bi].ps.concat(un[bj].ps);
-let x = 0;
-let y = 0;
-ps.forEach((p) => { x += p.x; y += p.y; });
-un.splice(bj, 1);
-un[bi] = { ps: ps, x: x / ps.length, y: y / ps.length };
-}
-// 2 · what each mark is: a count (named for its town from furthest up), or one place
-const cl = un.map((u) => {
-const ps = u.ps.slice().sort(pri);
-const lead = ps[0];
-const n = ps.length;
-const r = rk.at[lead.i];
-const tn = lead.t || this.town;
-const town = far && n > 1 && ps.every((p) => (p.t || this.town) === tn) ? tn : '';
-const chip = r ? '#' + r.rank : '';
-const forms = n > 1 ? [town ? 'town' : 'grp'] : (r && this.phOf(lead, s) ? ['shot'] : []).concat(r ? ['tag', 'tagl', 'disc', 'dot'] : ['disc', 'dot']);
-const form = forms[forms.length - 1];
-const d = this.dimsOf(form, chip, !!r);
-const at = clear(u.x, u.y, d);
-return {
-ps: ps, lead: lead, n: n, r: r, chip: chip, forms: forms, form: form, town: town, name: lead.n,
-sub: n > 1 ? facts([chip, '+' + (n - 1) + ' more']) : (lead.st ? 'Closed' : ''),
-px: u.x, py: u.y, x: at[0], y: at[1], d: d, side: 'r', dx: 0, hasLab: false, lw: 0, lh: 0, one: true
-};
-});
-// 3 · best place first, each takes the biggest form that fits
-const bodies = cl.map((c) => box(c.x, c.y, c.d));
-const names = [];
-cl.map((c, i) => i).sort((a, b) => pri(cl[a].lead, cl[b].lead)).forEach((i) => {
-const c = cl[i];
-const inRest = c.px > vx0 && c.px < vx1;
-const edgy = !inRest && c.px > vx0 - 70 && c.px < vx1 + 70;
-const forms = edgy ? [c.form] : c.forms;
-let bare = null;
-let take = null;
-for (let f = 0; f < forms.length && !take; f++) {
-const form = forms[f];
-const big = c.n === 1 && form !== 'dot';
-const d = this.dimsOf(form, c.chip, !!c.r);
-const at = clear(c.px, c.py, d);
-const b = box(at[0], at[1], d);
-if (big) {
-if (inRest && (b.x0 < vx0 || b.x1 > vx1)) continue;
-if (bodies.some((o, n) => n !== i && hits(b, o, 1))) continue;
-if (names.some((o) => hits(b, o, 2))) continue;
-}
-const sub = form === 'dot' ? '' : c.sub;
-const lb = this.labSize(c.name, sub, G.labelMax);
-let sides = inRest && at[0] + d.hr + 4 + lb.w > vx1 ? ['l', 'r', 'b', 't'] : ['r', 'l', 'b', 't'];
-if (c.n > 1 && sides[0] === 'r') {
-// a count's name goes on the side away from its nearest neighbour
-let nb = null;
-cl.forEach((o) => { if (o !== c && (!nb || Math.hypot(o.px - c.px, o.py - c.py) < Math.hypot(nb.px - c.px, nb.py - c.py))) nb = o; });
-if (nb && nb.px > c.px && Math.hypot(nb.px - c.px, nb.py - c.py) < 150) sides = ['l', 'r', 'b', 't'];
-}
-let got = null;
-for (let k = 0; k < sides.length && !got && !edgy; k++) {
-const q = lbox(at[0], at[1], d, lb.w, lb.h, sides[k]);
+
+// Where a mark's name fits, if anywhere: right, left, under, over; never on a mark, a name or the
+// blue dot, never cut by the resting view's edge.
+nameFor(c, x, y, d, K, bodies, names, own) {
+const G = K.G;
+const lb = this.labSize(c.name, c.sub, G.labelMax);
+const inRest = c.px > K.vx0 && c.px < K.vx1;
+if (!inRest || !c.name) return null;
+let sides = x + d.hr + 5 + lb.w > K.vx1 ? ['l', 'r', 'b', 't'] : ['r', 'l', 'b', 't'];
+for (let k = 0; k < sides.length; k++) {
+const q = K.lbox(x, y, d, lb.w, lb.h, sides[k]);
 let dx = 0;
-if (inRest && (sides[k] === 'b' || sides[k] === 't')) {
-if (q.x1 > vx1) dx = vx1 - q.x1;
-else if (q.x0 < vx0) dx = vx0 - q.x0;
+if (sides[k] === 'b' || sides[k] === 't') {
+if (q.x1 > K.vx1) dx = K.vx1 - q.x1;
+else if (q.x0 < K.vx0) dx = K.vx0 - q.x0;
 q.x0 += dx;
 q.x1 += dx;
 }
 if (q.x0 < 4 || q.x1 > G.w - 4 || q.y0 < 4 || q.y1 > G.h - 4) continue;
-if (inRest && (q.x0 < vx0 || q.x1 > vx1)) continue;
-if (hits(q, you, 0)) continue;
-if (bodies.some((o, n) => n !== i && hits(q, o, 2))) continue;
-if (names.some((o) => hits(q, o, 3))) continue;
-got = { side: sides[k], b: q, dx: dx };
+if (q.x0 < K.vx0 || q.x1 > K.vx1) continue;
+if (K.hits(q, K.you, 0)) continue;
+if (bodies.some((o) => o !== own && K.hits(q, o, 2))) continue;
+if (names.some((o) => K.hits(q, o, 3))) continue;
+return { side: sides[k], b: q, dx: dx, lb: lb };
 }
-const fit = { form: form, d: d, x: at[0], y: at[1], b: b, got: got, lb: lb, sub: sub };
-if (got) take = fit;
-else if (!bare) bare = fit;
+return null;
 }
-const t = take || bare;
-Object.assign(c, { form: t.form, d: t.d, x: t.x, y: t.y, hasLab: !!t.got, side: t.got ? t.got.side : 'r', dx: t.got ? t.got.dx : 0, lw: t.lb.w, lh: t.lb.h, one: t.lb.one, sub: t.sub });
-bodies[i] = t.b;
-if (t.got) names.push(t.got.b);
+
+one(p, rk, s) {
+const r = rk.at[p.i];
+const chip = r ? '#' + r.rank : '';
+const big = r ? (this.phOf(p, s) ? 'shot' : 'mine') : 'k3';
+return {
+ps: [p], lead: p, n: 1, r: r, chip: chip, big: big, form: big, town: '', name: p.n, sub: p.st ? 'Closed' : '',
+px: p.x, py: p.y, x: p.x, y: p.y, d: this.dimsOf(big, chip), side: 'r', dx: 0, hasLab: false, lw: 0, lh: 0, one: true
+};
+}
+
+// Lay single places, best first. pinsFirst (z16 and up): a pin wherever the pin fits, names after.
+// Otherwise (z13–15, and lone places up to z12): a pin only together with its name. Your places
+// always take a pin. The rest are dots.
+laySingles(cl, K, bodies, names, pinsFirst) {
+const named = [];
+cl.forEach((c) => {
+const d = this.dimsOf(c.big, c.chip);
+const at = K.clear(c.px, c.py, d);
+const b = K.box(at[0], at[1], d);
+const inRest = c.px > K.vx0 && c.px < K.vx1;
+const free = !(inRest && (b.x0 < K.vx0 || b.x1 > K.vx1)) && !bodies.some((o) => K.hits(b, o, 1)) && !names.some((o) => K.hits(b, o, 2));
+const mine = !!c.r;
+const lab = !pinsFirst && (mine || free) ? this.nameFor(c, at[0], at[1], d, K, bodies, names, null) : null;
+if (mine || (free && (pinsFirst || !!lab))) {
+Object.assign(c, { form: c.big, d: d, x: at[0], y: at[1], box: b });
+bodies.push(b);
+if (lab) { this.takeName(c, lab); names.push(lab.b); }
+named.push(c);
+} else {
+Object.assign(c, { form: 'kdot', d: this.dimsOf('kdot'), x: c.px, y: c.py, hasLab: false });
+}
 });
+if (pinsFirst) {
+named.forEach((c) => {
+const lab = this.nameFor(c, c.x, c.y, c.d, K, bodies, names, c.box);
+if (lab) { this.takeName(c, lab); names.push(lab.b); }
+});
+}
+}
+
+takeName(c, lab) { Object.assign(c, { hasLab: true, side: lab.side, dx: lab.dx, lw: lab.lb.w, lh: lab.lb.h, one: lab.lb.one }); }
+
+// A cluster's words: "mostly coffee" when one kind's share in it is at least twice its share of
+// every place (L18). Clusters stay neutral; the lead is words, never colour.
+leadOf(ps) {
+if (!this.kindShare) {
+const all = {};
+this.P.forEach((p) => { all[p.k] = (all[p.k] || 0) + 1; });
+this.kindShare = {};
+Object.keys(all).forEach((k) => { this.kindShare[k] = all[k] / this.P.length; });
+}
+const n = {};
+ps.forEach((p) => { n[p.k] = (n[p.k] || 0) + 1; });
+let best = '';
+Object.keys(n).forEach((k) => {
+if (k === 'other' || !MARK.lead[k]) return;
+if (n[k] / ps.length >= 2 * (this.kindShare[k] || 1) && (!best || n[k] > n[best])) best = k;
+});
+return best ? 'mostly ' + MARK.lead[best] : '';
+}
+
+// Up to z12: one pass of supercluster at this zoom's radius, best place as each seed. A filter
+// keeps the unfiltered marks where they are and counts only its kinds in them (FR-8); a mark that
+// counts none is not drawn. A cluster of 20 or more carries its area and its lead, never a place
+// name; a smaller one names its best place.
+clusterMarks(cands, base, rk, pri, s, z) {
+const K = this.markKit(s);
+const R = MARK.radius.find((e) => z <= e[0] + 0.5)[1];
+const want = {};
+cands.forEach((p) => { want[p.i] = true; });
+const filtered = cands.length !== base.length;
+const used = {};
+const groups = [];
+base.slice().sort(pri).forEach((p) => {
+if (used[p.i]) return;
+const ps = base.filter((q) => !used[q.i] && Math.hypot(q.x - p.x, q.y - p.y) <= R);
+ps.forEach((q) => { used[q.i] = true; });
+let x = 0;
+let y = 0;
+ps.forEach((q) => { x += q.x; y += q.y; });
+groups.push({ all: ps, ps: ps.filter((q) => !!want[q.i]).sort(pri), x: x / ps.length, y: y / ps.length });
+});
+const singles = [];
+const bubs = [];
+groups.forEach((g) => {
+if (!g.ps.length) return;
+if (g.ps.length === 1) { singles.push(this.one(g.ps[0], rk, s)); return; }
+const n = g.ps.length;
+const lead = g.ps[0];
+const tn = lead.t || this.town;
+const area = n >= MARK.summaryAt && g.ps.every((p) => (p.t || this.town) === tn) ? tn : '';
+const kinds = n >= MARK.summaryAt && !filtered ? this.leadOf(g.ps) : '';
+const D = Math.min(80, Math.round(28 + 9 * Math.log10(n)));
+bubs.push({
+ps: g.ps, lead: lead, n: n, r: rk.at[lead.i] || null, chip: '', form: 'bub', D: D, town: area,
+name: n >= MARK.summaryAt ? (area || kinds) : lead.n,
+sub: n >= MARK.summaryAt ? (area ? kinds : '') : '+' + (n - 1) + ' more',
+px: g.x, py: g.y, x: g.x, y: g.y, d: this.dimsOf('bub', '', D), side: 'r', dx: 0, hasLab: false, lw: 0, lh: 0, one: true
+});
+});
+bubs.forEach((c) => { const at = K.clear(c.px, c.py, c.d); c.x = at[0]; c.y = at[1]; });
+const bodies = bubs.map((c) => K.box(c.x, c.y, c.d));
+const names = [];
+this.laySingles(singles.sort((a, b) => pri(a.lead, b.lead)), K, bodies, names, false);
+bubs.slice().sort((a, b) => b.n - a.n).forEach((c, i) => {
+const lab = this.nameFor(c, c.x, c.y, c.d, K, bodies, names, bodies[bubs.indexOf(c)]);
+if (lab) { this.takeName(c, lab); names.push(lab.b); }
+});
+return bubs.concat(singles);
+}
+
+declutter(cands, rk, pri, s, base) {
+const z = this.zoomOf();
+let cl;
+if (Math.round(z) <= MARK.clusterZ) cl = this.clusterMarks(cands, base || cands, rk, pri, s, z);
+else {
+const K = this.markKit(s);
+cl = cands.slice().sort(pri).map((p) => this.one(p, rk, s));
+this.laySingles(cl, K, [], [], Math.round(z) >= MARK.pinZ);
+}
+// Best last, so it draws on top where your places crowd.
+cl.reverse();
 return cl.map((c) => Object.assign(c, { ids: c.ps.map((p) => p.i), key: c.ps.map((p) => p.i).sort().join('|') }));
 }
+
+// 1234 → "1.2k", 999999 → "1M", 1234567 → "1.2M" (L18: never clipped, up to 1.2M).
+abbr(n) {
+const t = (v) => (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '');
+if (n < 1000) return String(n);
+if (n < 10000) return t(n / 1000) + 'k';
+if (Math.round(n / 1000) < 1000) return Math.round(n / 1000) + 'k';
+return t(n / 1e6) + 'M';
+}
+
+// A cluster on the map: a neutral bubble with its count. A tap zooms in to it.
+bubOf(c, s) {
+const n = c.ps.length;
+const m = this.labAt({
+key: c.key, x: c.x, y: c.y, own: false, on: false,
+cls: 'grp bubm',
+at: this.at(c.x, c.y),
+aria: n >= MARK.summaryAt ? count(n, PLACE) + (c.town ? ' in ' + c.town : '') + ', zoom in' : c.lead.n + ' and ' + (n - 1) + ' more, zoom in',
+tap: (ev) => {
+if (ev) ev.stopPropagation();
+if (this.justPanned || this.state.mode === 'add') return;
+this.say('Zooms in on ' + (c.town || c.lead.n));
+},
+isShot: false, ph: '', isTag: false, tagCls: '', isDisc: false, isK3: false, isMine: false, isCount: true, isDot: false,
+cnt: this.abbr(n), bubD: c.D + 'px', cntCls: c.D < 44 ? 'c13' : c.D < 60 ? 'c15' : 'c17', glyph: '',
+chip: '', chipCls: '', hasBdg: false, bdgCls: '', bdgPath: '',
+hasLab: c.hasLab, side: c.side, dx: c.dx || 0, name: c.name, labW: c.lw + 'px', one: c.one ? 'one' : '', hasSub: !!c.sub, sub: c.sub
+}, c.d);
+return m;
+}
+
+restSpan(s) { const rest = this.restCam(SHEET.peek, this.topOf(s)); return [rest.x + 10, rest.x + this.G.vw - 10]; }
 
 at(x, y) { return 'translate(' + Math.round(x * 10) / 10 + 'px, ' + Math.round(y * 10) / 10 + 'px)'; }
 
@@ -2515,7 +2630,7 @@ bandTxt(r) { return '#' + r.rank + ' ' + BAND[r.b]; }
 
 // Where a mark's name starts, from the middle of its 44 px button.
 labAt(m, d) {
-const g = m.on ? 8 : 4;
+const g = m.on ? 8 : 5;
 const v = m.on ? 5 : 2;
 const dx = m.dx || 0;
 const at = m.side === 'l' ? [22 - d.hl - g, 22] : m.side === 'b' ? [22 + dx, 22 + d.hb + v] : m.side === 't' ? [22 + dx, 22 - d.hh - v] : [22 + d.hr + g, 22];
@@ -2536,24 +2651,23 @@ const want = !!s.want[p.i] && !p.st;
 const on = (s.mode === 'place' && s.sel === p.i) || s.press === p.i;
 const ph = r ? this.phOf(p, s) : '';
 const chip = r ? '#' + r.rank : '';
-const full = ph ? 'shot' : r ? 'tag' : 'disc';
-const form = on || !e.form ? (e.form === 'tagl' ? 'tagl' : full) : e.form;
-const tag = form === 'tag' || form === 'tagl';
+const full = ph ? 'shot' : r ? 'mine' : 'k3';
+const form = on || !e.form ? full : e.form;
 const m = {
 key: p.i, x: x, y: y, own: !!r || saved || vis || want, on: on,
-cls: 'f-' + form + (r ? ' own bd' + r.b : ' nk') + (on ? ' on' : '') + (e.fan ? ' fan' : ''),
+cls: 'f-' + form + ' kc-' + p.k + (r ? ' own bd' + r.b : ' nk') + (on ? ' on' : '') + (e.fan ? ' fan' : ''),
 at: this.at(x, y),
 aria: [p.n, p.cat, r ? this.bandTxt(r) : '', saved ? 'favorite' : '', vis ? 'visited' : '', want ? 'want to try' : '', p.st ? 'closed' : ''].filter(Boolean).join(', '),
 tap: (ev) => { if (ev) ev.stopPropagation(); if (this.justPanned || this.state.mode === 'add') return; this.pick(p.i, this.state.mode === 'group' ? 'group' : 'list'); },
-isShot: form === 'shot', ph: ph, isTag: tag, tagCls: form === 'tagl' ? 'lft' : '', isDisc: form === 'disc', isCount: false, isDot: form === 'dot',
+isShot: form === 'shot', ph: ph, isTag: false, tagCls: '', isDisc: false, isK3: form === 'k3', isMine: form === 'mine', isCount: false, isDot: false,
 cnt: '', glyph: p.glyph, chip: chip, chipCls: r ? 'k' + r.b : 'k0',
-hasBdg: form === 'disc' && !r && (saved || vis || want), bdgCls: saved ? 'sv' : '', bdgPath: saved ? PATH.heart : vis ? PATH.check : PATH.want,
+hasBdg: form === 'k3' && !r && (saved || vis || want), bdgCls: saved ? 'sv' : '', bdgPath: saved ? PATH.heart : vis ? PATH.check : PATH.want,
 hasLab: on || e.hasLab !== false, side: e.side || 'r', dx: e.dx || 0, name: p.n, hasSub: form !== 'dot' && !!p.st, sub: p.st ? 'Closed' : ''
 };
 const lb = this.labSize(p.n, m.hasSub ? m.sub : '', e.lw || this.G.labelMax);
 m.labW = lb.w + 'px';
 m.one = lb.one ? 'one' : '';
-return this.labAt(m, this.dimsOf(form, chip, !!r));
+return this.labAt(m, this.dimsOf(form, chip));
 }
 
 viewMap(s, lay) {
@@ -2562,33 +2676,15 @@ const rk = lay.rk;
 const marks = [];
 const lines = [];
 const dots = [];
+const kdots = [];
 const open = s.grp && lay.cl.some((c) => c.key === s.grp && c.ids.length > 1) ? s.grp : null;
 let fanAt = null;
 let oc = null;
 // While a cluster is fanned out, the other clusters step aside and the lone pins go quiet.
 lay.cl.forEach((c) => {
+if (c.ids.length === 1 && c.form === 'kdot' && !(s.mode === 'place' && s.sel === c.lead.i)) { kdots.push({ key: c.lead.i, at: this.at(c.x, c.y), cls: 'kc-' + c.lead.k }); return; }
 if (c.ids.length === 1) { marks.push(this.pinOf(c.ps[0], c.x, c.y, s, rk, { form: c.form, side: c.side, dx: c.dx, hasLab: c.hasLab && !open })); return; }
-if (open && c.key !== open) return;
-const n = c.ps.length;
-const r = rk.at[c.lead.i];
-const lab = c.ps.slice(0, 3).map((p) => p.n).join(', ');
-const m = this.labAt({
-key: c.key, x: c.x, y: c.y, own: false, on: false,
-cls: 'grp' + (c.town ? ' big' : '') + (r ? ' bd' + r.b : ''),
-at: this.at(c.x, c.y),
-aria: c.town ? c.lead.n + ' and ' + (n - 1) + ' more, zoom in' : count(n, PLACE) + ' here: ' + lab + (n > 3 ? ' and ' + (n - 3) + ' more' : ''),
-tap: (ev) => {
-if (ev) ev.stopPropagation();
-if (this.justPanned || this.state.mode === 'add') return;
-if (c.town) { this.say('Zooms in on ' + c.town); return; }
-this.openGroup(c);
-},
-isShot: false, ph: '', isTag: false, tagCls: '', isDisc: false, isCount: true, isDot: false, cnt: String(n), glyph: '',
-chip: '', chipCls: '', hasBdg: false, bdgCls: '', bdgPath: '',
-hasLab: c.hasLab, side: c.side, dx: c.dx || 0, name: c.name, labW: c.lw + 'px', one: c.one ? 'one' : '', hasSub: !!c.sub, sub: c.sub
-}, c.d);
-if (c.key === open) oc = { c: c, m: m };
-marks.push(m);
+marks.push(this.bubOf(c, s));
 });
 // A mark off the side of the screen takes its name with it: no half names at the edge.
 marks.forEach((m) => {
@@ -2644,7 +2740,7 @@ else marks[i].cls += ' dim';
 fan.forEach((pm) => { marks.push(pm); });
 }
 this.fanFrom = fanAt;
-return { marks: marks, lines: lines, dots: dots };
+return { marks: marks, lines: lines, dots: dots, kdots: kdots };
 }
 
 edgeFor(p, s, H) {
@@ -2686,7 +2782,7 @@ backAria: 'Back to ' + name, back: this.door('Goes back to ' + name)
 // town you can see part of says how many more it holds, and its chip fits them all; any other
 // town points its way. The count follows the filters and the search.
 const chips = [];
-if (ready && !s.listEmpty && s.mode === 'list' && s.level !== 'full') {
+if (ready && !s.listEmpty && !s.tooMany && s.mode === 'list' && s.level !== 'full') {
 const seen = {};
 const here = {};
 this.inViewOf(s, lay.cands).forEach((p) => { seen[p.i] = true; here[p.t || this.town] = true; });
@@ -2715,7 +2811,7 @@ return {
 top: top,
 tw: { show: chips.length > 0, chips: chips, cls: isL ? 'low' : s.offline ? 'off' : '' },
 off: { show: !!s.offline && s.level !== 'full' },
-stat: { isLoad: s.phase === 'loading' && !isL && s.level === 'peek', isErr: s.phase === 'error' && !isL && s.level === 'peek' }
+stat: { isLoad: s.phase === 'loading' && !isL && s.level === 'peek', isErr: s.phase === 'error' && !isL && s.level === 'peek', isMany: !!s.tooMany && s.phase === 'ready' && s.level !== 'full' }
 };
 }
 
@@ -3173,7 +3269,7 @@ mapCls: (s.light ? 'lite' : '') + (s.mode === 'add' ? ' adding' : ''),
 camCls: s.glide ? 'glide' : '',
 camAt: this.camAt(s.cam),
 mapW: G.w + 'px', mapH: G.h + 'px', youAt: this.at(G.you[0], G.you[1]),
-marks: map.marks, lines: map.lines, dots: map.dots,
+marks: map.marks, lines: map.lines, dots: map.dots, kdots: map.kdots,
 top: over.top, tw: over.tw, off: over.off, stat: over.stat, bm: this.SC[s.scene].base,
 edge: edge || { show: false, cls: '', at: '', rot: '', lab: '' },
 newAt: this.at(G.vw / 2, (G.vh - SHEET.half) / 2 + 20),
