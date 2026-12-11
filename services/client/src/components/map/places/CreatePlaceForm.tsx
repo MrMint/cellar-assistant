@@ -82,6 +82,7 @@ import {
 import { DuplicatePlaceCheck } from "./DuplicatePlaceCheck";
 import { GooglePlaceSearch } from "./GooglePlaceSearch";
 import { GooglePlaceSuggestions } from "./GooglePlaceSuggestions";
+import { UNDER_REVIEW_LINE } from "./place-review";
 import {
   formatCategoryLabel,
   PLACE_CATEGORY_TIERS,
@@ -232,7 +233,7 @@ export function pinLineWords({
   editing: boolean;
   address: string;
 }): string {
-  if (loading) return "Loading address...";
+  if (loading) return "Loading address…";
   if (editing) return address || "No address yet";
   return address || "No address here";
 }
@@ -618,7 +619,7 @@ export function CreatePlaceForm({
         if (result.success) {
           notify("Sent for review again", {
             tone: "success",
-            description: "Only you can see it until it's been checked.",
+            description: UNDER_REVIEW_LINE,
           });
           navigate.push(`/places/${edit.placeId}`);
         } else {
@@ -637,9 +638,7 @@ export function CreatePlaceForm({
         notify(`Saved ${input.name.trim()}`, {
           tone: "success",
           description:
-            result.reviewStatus === "APPROVED"
-              ? undefined
-              : "Only you can see it until it's been checked.",
+            result.reviewStatus === "APPROVED" ? undefined : UNDER_REVIEW_LINE,
         });
         openPlace(result.placeId);
       } else {
@@ -821,7 +820,7 @@ export function CreatePlaceForm({
                   aria-pressed={on}
                   onClick={() => pickKind(kind.category)}
                   className={cn(
-                    "t-body flex h-11 items-center justify-center gap-2 rounded-md border md:flex-auto md:gap-1 md:px-2 md:t-cap transition-[color,background-color,border-color,transform] active:scale-97 motion-reduce:active:scale-100 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
+                    "t-body flex h-11 items-center justify-center gap-2 rounded-md border md:flex-auto md:gap-1 md:px-2 md:t-cap transition-[color,background-color,border-color,transform] active:scale-97 motion-reduce:active:scale-100 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
                     on
                       ? "border-edge-2 bg-sel text-ink"
                       : "border-edge text-ink-2",

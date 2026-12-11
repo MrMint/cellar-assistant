@@ -111,7 +111,11 @@ const listOf = (over: Partial<MapList> = {}): MapList => ({
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
-const mount = async (list: MapList, initial?: Desk) => {
+const mount = async (
+  list: MapList,
+  initial?: Desk,
+  selectedId: string | null = null,
+) => {
   await act(async () => {
     root.render(
       <MapDeskProvider initial={initial}>
@@ -122,6 +126,7 @@ const mount = async (list: MapList, initial?: Desk) => {
           onThemeChange={noop}
           onOpen={noop}
           onAddPlace={noop}
+          selectedId={selectedId}
         />
       </MapDeskProvider>,
     );
@@ -183,6 +188,38 @@ describe("before the first answer (F-180)", () => {
 
   test("once the view has answered with nothing, the empty state shows", async () => {
     await mount(listOf());
+    assert.match(text(), /No places in view/);
+  });
+});
+
+describe("the Visited filter (F-77, FR-11)", () => {
+  test("is a lit chip; an empty view says so, and Clear Visited clears it", async () => {
+    let cleared = 0;
+    await mount(
+      listOf({
+        visited: true,
+        clearVisited: () => {
+          cleared += 1;
+        },
+      }),
+    );
+    const chip = [
+      ...container.querySelectorAll('[data-slot="filter-chip"]'),
+    ].find((el) => el.textContent === "Visited");
+    assert.equal(chip?.getAttribute("aria-pressed"), "true");
+    assert.match(text(), /No visited places in view/);
+    assert.doesNotMatch(text(), /No places in view/);
+    const clear = [...container.querySelectorAll("button")].find(
+      (el) => el.textContent === "Clear Visited",
+    );
+    await act(async () => clear?.click());
+    await act(async () => (chip as HTMLElement | undefined)?.click());
+    assert.equal(cleared, 2);
+  });
+
+  test("off, no Visited chip and the plain empty state", async () => {
+    await mount(listOf());
+    assert.doesNotMatch(text(), /Visited/);
     assert.match(text(), /No places in view/);
   });
 });
@@ -310,5 +347,22 @@ describe("Recently added (F-189)", () => {
         ?.getAttribute("aria-label"),
       "Sort: Recently added",
     );
+  });
+});
+
+describe("rows name the place pane only while it is mounted (F-35)", () => {
+  const controls = () =>
+    Array.from(container.querySelectorAll('[data-slot="map-list-open"]')).map(
+      (el) => el.getAttribute("aria-controls"),
+    );
+
+  test("no place open: no aria-controls", async () => {
+    await mount(listOf({ places: two }));
+    assert.deepEqual(controls(), [null, null]);
+  });
+
+  test("a place open: every row controls the pane", async () => {
+    await mount(listOf({ places: two }), undefined, "a");
+    assert.deepEqual(controls(), ["place-pane", "place-pane"]);
   });
 });

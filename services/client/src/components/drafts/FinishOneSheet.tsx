@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { FilterChip } from "@/components/app/FilterChip";
 import {
@@ -40,6 +40,25 @@ export const resumeHref = (row: DraftRow): string => {
   return `/add?${query.toString()}`;
 };
 
+/** A field holds something: text, or an attribute bag with a value in it. */
+const filled = (value: unknown): boolean =>
+  typeof value === "string"
+    ? value.trim() !== ""
+    : value !== null && typeof value === "object"
+      ? Object.values(value).some(filled)
+      : value !== undefined && value !== null;
+
+/**
+ * F-3 (WALK-A-2): whether the label was read, so `Read from the label` is
+ * only said when it is true. A photo alone is not a read: a read that failed
+ * (the model unreachable, nothing read) leaves a draft with its picture and
+ * no fields. A read leaves at least one field. (`ItemOnboarding.defaults`,
+ * the model's own proposal, would say it exactly; the draft fragment does not
+ * carry it.)
+ */
+export const labelRead = (row: Pick<DraftRow, "draft" | "fields">): boolean =>
+  row.draft.imageId !== null && Object.values(row.fields).some(filled);
+
 /** A cellar the draft can go into: the `Adding to` choice. */
 export type DraftCellar = { readonly id: string; readonly name: string };
 
@@ -55,9 +74,9 @@ export const blockedWords = (needs: readonly Need[]): string =>
       : "Add the vintage, or No vintage, in Edit details.";
 
 const INTO =
-  "t-cap -mx-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-md px-1 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised";
+  "t-cap -mx-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-md px-1 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised";
 const PICK_ROW =
-  "flex min-h-14 w-full items-center gap-4 rounded-lg px-2 text-left outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100";
+  "flex min-h-14 w-full items-center gap-4 rounded-lg px-2 text-left outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100";
 
 /**
  * Capture-Place `resume` (F-177, RA-2): the draft sheet, reopened from To
@@ -99,18 +118,22 @@ export function FinishOneSheet({
   const [shown, setShown] = useState(row);
   if (row !== null && row !== shown) setShown(row);
   const [choosing, setChoosing] = useState(false);
+  const whyId = useId();
   const open = row !== null;
   if (shown === null) return null;
 
   const type = shown.draft.itemType;
   const name = shown.fields.name?.trim() ?? "";
   const named = name !== "";
-  const read = shown.draft.imageId !== null;
+  const read = labelRead(shown);
   // FI1-7: "New <kind>" while the name is in question, then the name.
   const title = shown.nameInQuestion ? newTitle(type) : shown.title;
   const into = cellars.find((cellar) => cellar.id === shown.draft.cellarId);
   /** A name read but not confirmed is accepted by Add, as read. */
   const addEdits = (): Edits => (shown.nameInQuestion && named ? { name } : {});
+  // F-46 (WALK-B-13): an Add that is off says why before it is pressed, as
+  // New cellar's "Add a name first" does; a refusal then says it as an alert.
+  const why = error ?? (named ? null : blockedWords(["name"]));
 
   return (
     <>
@@ -138,6 +161,7 @@ export function FinishOneSheet({
                   "bg-raised text-ink-3 hover:bg-raised active:scale-100 aria-disabled:opacity-100",
               )}
               aria-disabled={!named || undefined}
+              aria-describedby={why === null ? undefined : whyId}
               aria-busy={saving || undefined}
               onClick={() => {
                 if (saving) return;
@@ -219,9 +243,16 @@ export function FinishOneSheet({
               ))}
             </div>
           </div>
-          {error !== null && (
-            <p role="alert" className="t-cap m-0 text-danger">
-              {error}
+          {why !== null && (
+            <p
+              id={whyId}
+              role={error === null ? undefined : "alert"}
+              className={cn(
+                "t-cap m-0",
+                error === null ? "text-ink-2" : "text-danger",
+              )}
+            >
+              {why}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3">

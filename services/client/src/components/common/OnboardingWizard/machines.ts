@@ -106,7 +106,8 @@ type DraftInput = {
  *   can leave the page without losing it, and `resumeId` reopens the draft
  *   on the same session — no second model call.
  * - The type and the cellar can change before the bottle is filed
- *   (`SET_TYPE` while framing, `SET_CELLAR` until it is filed), because they
+ *   (`SET_TYPE` while framing, and on a typed draft's form; `SET_CELLAR`
+ *   until it is filed), because they
  *   are defaults (last used), not route facts, on the generic add page.
  * - The ending is a success sheet (`finalPrompt`): Snap another · Open it
  *   now (N21). "Open it now" shows the bottle's page, where opening it is
@@ -121,9 +122,43 @@ const shotHere = (context: {
   resumed: boolean;
 }): boolean => context.frontLabel !== undefined && !context.resumed;
 
-/** ADD-44: the photo itself could not be read ("Too blurry to read"). */
+/**
+ * F-4: a draft nothing was read into ("Type it": no label photo, stored or
+ * taken), so its kind is the person's choice, not a read's answer.
+ */
+export const typedDraft = (context: {
+  frontLabel?: string;
+  frontLabelFileId?: string;
+  cellarItemId?: string;
+}): boolean =>
+  context.frontLabel === undefined &&
+  context.frontLabelFileId === undefined &&
+  context.cellarItemId === undefined;
+
+/**
+ * ADD-44: the photo could not be read. Either nothing on it was readable
+ * ("Too blurry to read"), or F-63: the reader itself failed or could not be
+ * reached ("Couldn't read the label"). Both read nothing, so neither may land
+ * as `What is it?` in the picked kind as though the label had been read.
+ * A limit or a paused reader (`user-cap`, `service-budget`, `unavailable`)
+ * is not this: the form says which and the person fills it in.
+ */
 export const unreadable = (outcome: AiOutcome | undefined): boolean =>
-  outcome?.kind === "nothing-read" || outcome?.kind === "rejected";
+  outcome?.kind === "nothing-read" ||
+  outcome?.kind === "rejected" ||
+  outcome?.kind === "retryable";
+
+/**
+ * F-63: what the strip says of an unreadable photo. Nothing on it to read
+ * is the strip's own "Too blurry to read" (no reason); a reader that failed
+ * or could not be reached says so instead (as `settle.ts` does for a batch).
+ */
+export const unreadableReason = (
+  outcome: AiOutcome | undefined,
+): string | undefined =>
+  outcome?.kind === "nothing-read" || outcome?.kind === "rejected"
+    ? undefined
+    : "Couldn't read the label";
 
 /** Decisions G (P8: 100% right at p ≥ 0.9): the floor for `Is this it?`. */
 export const NEAR_MATCH_FLOOR = 0.9;
@@ -193,6 +228,12 @@ export const OnboardingMachine = createMachine(
         frontLabel?: string;
         backLabel?: string;
         frontLabelFileId?: string;
+        /**
+         * F-6 (FR-3): the photo router's kind for this shot, or null when it
+         * asked and was unsure; absent when no router saw it. The read reuses
+         * it rather than asking (and charging) the type question again.
+         */
+        routedItemType?: ApiItemType | null;
         backLabelFileId?: string;
         displayImageDataUrl?: string;
         /**
@@ -288,6 +329,8 @@ export const OnboardingMachine = createMachine(
              * the read takes that file and nothing is sent twice.
              */
             frontLabelFileId?: string;
+            /** F-6: the router's answer for this shot (`routedItemType`). */
+            routedItemType?: ApiItemType | null;
           }
         | { type: "SET_TYPE"; itemType: ApiItemType }
         | { type: "SET_CELLAR"; cellarId: string | null }
@@ -438,6 +481,7 @@ export const OnboardingMachine = createMachine(
                   declinedItemIds: ({ event }) => event.declinedItemIds ?? [],
                   defaults: undefined,
                   catalogMatch: undefined,
+                  routedItemType: ({ event }) => event.routedItemType,
                 }),
                 "startImageSearch",
               ],
@@ -454,6 +498,7 @@ export const OnboardingMachine = createMachine(
                   declinedItemIds: ({ event }) => event.declinedItemIds ?? [],
                   defaults: undefined,
                   catalogMatch: undefined,
+                  routedItemType: ({ event }) => event.routedItemType,
                 }),
               ],
               target: "upload",
@@ -546,6 +591,7 @@ export const OnboardingMachine = createMachine(
               frontLabel,
               resumed,
               cellarId,
+              routedItemType,
             },
           }) => ({
             urqlClient,
@@ -555,6 +601,7 @@ export const OnboardingMachine = createMachine(
             backLabelFileId,
             frontLabelFileId,
             resumed,
+            ...(routedItemType === undefined ? {} : { routedItemType }),
             draft:
               draft === undefined
                 ? undefined
@@ -635,17 +682,18 @@ export const OnboardingMachine = createMachine(
             guard: ({ context }) => context.candidateCount >= 2,
             target: "asked",
           },
-          // A photo shot here that named no kind asks `What is it?`.
-          {
-            guard: ({ context }) => shotHere(context) && context.unknownKind,
-            target: "askedKind",
-          },
           // A photo shot here that could not be read: the strip says so and
-          // the next photo replaces it.
+          // the next photo replaces it. Before the kind's ask (F-63): a read
+          // that failed named no kind because it read nothing.
           {
             guard: ({ context }) =>
               shotHere(context) && unreadable(context.extractionError),
             target: "unreadable",
+          },
+          // A photo shot here that named no kind asks `What is it?`.
+          {
+            guard: ({ context }) => shotHere(context) && context.unknownKind,
+            target: "askedKind",
           },
           { target: "matching" },
         ],
@@ -768,6 +816,11 @@ export const OnboardingMachine = createMachine(
       form: {
         initial: "idle",
         on: {
+          // F-4: a typed draft keeps its kind open on the form.
+          SET_TYPE: {
+            guard: ({ context }) => typedDraft(context),
+            actions: assign({ itemType: ({ event }) => event.itemType }),
+          },
           // N19: "Is it this one? +1 bottle" — the person tapped it.
           USE_MATCH: [
             {

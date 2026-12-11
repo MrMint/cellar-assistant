@@ -57,7 +57,7 @@ export function CountStrip({
 }
 
 const segmentClass =
-  "flex h-11 flex-1 flex-col items-center justify-center rounded-segment px-1.5 whitespace-nowrap outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2";
+  "flex h-11 flex-1 flex-col items-center justify-center rounded-segment px-1.5 whitespace-nowrap outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2";
 /** A selected segment: `sel` and an inset 1 px ink ring (3:1, distinct). */
 const segmentOn = "bg-sel text-ink ring-1 ring-ink ring-inset";
 
@@ -131,7 +131,7 @@ export function CountFilters<K extends string>({
           aria-pressed={value === lead.value}
           onClick={press(lead)}
           className={cn(
-            "flex h-[46px] w-15 shrink-0 flex-col items-center justify-center rounded-md border outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 motion-reduce:active:scale-100",
+            "flex h-[46px] w-15 shrink-0 flex-col items-center justify-center rounded-md border outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 motion-reduce:active:scale-100",
             value === lead.value
               ? "border-ink bg-sel text-ink"
               : "border-edge-2 text-ink-2",

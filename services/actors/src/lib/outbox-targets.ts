@@ -526,6 +526,15 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
           "the row was the viewer's own (`user_id = viewer`). Delayed past " +
           "the toast's Undo, which re-attaches the file and drops the row.",
       },
+      {
+        module: "actors/menu-scan-actor.ts",
+        targetId: "derived",
+        note:
+          "F-47: `original_image_id` / `processed_image_id` of the scan " +
+          "`delete` just removed, in the same transaction; the scan was the " +
+          "viewer's own, and only a file whose `uploaded_by` is that viewer is " +
+          "enqueued, so a scan naming somebody else's file cannot delete it.",
+      },
     ],
   }),
 
@@ -817,6 +826,21 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
             "`place_menu_items` — rows `PlaceActor` itself wrote. Their place is " +
             "whatever `PlaceActor.addMenuFromScan` was given, so the caller " +
             "influence noted on that entry is upstream of this one too.",
+        },
+      ],
+    },
+  ),
+
+  "PlaceActor.unlinkMenuItemRecipe": target(
+    PlaceActorDescriptor,
+    "unlinkMenuItemRecipe",
+    {
+      note: "F-11: the Undo of an accepted cocktail suggestion.",
+      enqueuedBy: [
+        {
+          module: "actors/menu-scan-actor.ts",
+          targetId: "derived",
+          note: "Same join, same rows, same upstream note as `PlaceActor.linkMenuItemRecipe`.",
         },
       ],
     },

@@ -339,7 +339,9 @@ export function MapPanel({
               data-slot="map-list-open"
               // F-276: the row's focus control, ahead of a pick box.
               data-row-focus=""
-              aria-controls="place-pane"
+              // F-35: the pane (`id="place-pane"`) is mounted only while a
+              // place is open, so the row names it only then.
+              aria-controls={selectedId !== null ? "place-pane" : undefined}
               aria-current={isOpen ? "true" : undefined}
               aria-label={
                 picking
@@ -450,6 +452,16 @@ export function MapPanel({
           ) : offline ? (
             // FR-23 (F-249): what is wrong, and what comes back.
             <MapOfflineEmpty />
+          ) : list.visited ? (
+            // F-77 (FR-11): only places you've been; say so, and a way out.
+            <EmptyState
+              illustration={<EmptyDisc glyph="place" />}
+              title="No visited places in view"
+              description="Move the map, or clear Visited to see every place."
+              action={
+                <Button onClick={list.clearVisited}>Clear Visited</Button>
+              }
+            />
           ) : (
             <EmptyState
               illustration={<EmptyDisc glyph="place" />}
@@ -607,6 +619,8 @@ export function MapPanel({
             mineAvailable={list.mineAvailable}
             onKindsChange={list.setKinds}
             onMineChange={list.setMine}
+            visited={list.visited}
+            onVisitedClear={list.clearVisited}
           />
         )}
         {/* F-188: the board's offline line, over the kept places. */}

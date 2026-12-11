@@ -35,6 +35,7 @@ import {
 } from "@/components/capture/queries";
 import { routePhoto } from "@/components/capture/route/route-photo";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
+import { TypePicker } from "@/components/capture/TypePicker";
 import { addNew } from "@/components/capture/which-one/add-new";
 import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
 import { ContextChip } from "@/components/capture/which-one/ContextChip";
@@ -92,6 +93,7 @@ import {
   emptyDefaults,
   finishedHref,
   type OnboardingDefaults,
+  routedAnswerOf,
 } from "./adapter";
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { catalogMatchSummary } from "./catalog-match";
@@ -102,7 +104,7 @@ import {
 } from "./draft-save";
 import { type OnboardingResult, OnboardingWizard } from "./index";
 import { MatchList } from "./MatchList";
-import { OnboardingMachine } from "./machines";
+import { OnboardingMachine, typedDraft, unreadableReason } from "./machines";
 import { OnboardingItemForm } from "./OnboardingItemForm";
 import { SaveDraftMutation } from "./queries";
 import { stripAskOf } from "./strip-ask";
@@ -240,6 +242,12 @@ type VisitEntry = StripEntry & {
   routerAsk?: boolean;
   /** F-15: this `What is it?` has its own draft (`id` is its session). */
   drafted?: boolean;
+  /**
+   * F-60: the router's own kind for a label it routed, null when it was sure
+   * of a label but not of the kind. Kept apart from `itemType`, which stays
+   * the camera's kind, so the router's doubt reaches the read as a doubt.
+   */
+  routedType?: ApiItemType | null;
 };
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
@@ -296,6 +304,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               ...entry,
               status: "reading",
               routed: true,
+              routedType: answer.itemType,
               toRead: true,
               ...(fileId === undefined ? {} : { fileId }),
               ...(answer.itemType === null
@@ -1047,6 +1056,8 @@ const ItemOnboardingRun = ({
       type: "COMPLETE",
       frontLabel: photo,
       ...(fileId === undefined ? {} : { frontLabelFileId: fileId }),
+      // F-6: the router already asked the type question for this photo.
+      ...routedAnswerOf(routedNext),
     });
     onShotSent?.();
   }, [routedNext, atCamera, onTakeRouted, send, onShotSent]);
@@ -1233,10 +1244,16 @@ const ItemOnboardingRun = ({
       values?.name.trim() ||
       undefined;
     const maker = context.defaults?.brandName.trim() || undefined;
+    // F-63: a failed photo says why (a reader that failed, not a blur).
+    const reason =
+      status === "failed"
+        ? unreadableReason(context.extractionError)
+        : undefined;
     // C-4: no feedback when a read arrives; only a touch gets one.
     onResult?.({
       id: context.itemOnboardingId,
       status,
+      ...(reason === undefined ? {} : { reason }),
       ...(name === undefined ? {} : { name }),
       ...(maker === undefined ? {} : { maker }),
       ...(context.displayImageDataUrl === undefined
@@ -1283,6 +1300,7 @@ const ItemOnboardingRun = ({
     cellarName,
     itemType,
     context.topCandidate,
+    context.extractionError,
     saveDraft,
     onResult,
     onRestart,
@@ -1676,10 +1694,24 @@ const ItemOnboardingRun = ({
                 className="h-20 w-15 shrink-0 rounded-md object-cover"
               />
             )}
-            <div className="flex min-w-0 flex-col gap-1">
-              <p className="t-micro text-ink-3">Draft</p>
-              <TypeChip type={itemType} />
-            </div>
+            {chooseType && typedDraft(context) ? (
+              // F-4: "Type it" read nothing, so the kind is the person's
+              // to say here, as the type row says it before a shot.
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <p className="t-micro text-ink-3">Draft</p>
+                <TypePicker
+                  value={itemType}
+                  onValueChange={(next) =>
+                    send({ type: "SET_TYPE", itemType: next })
+                  }
+                />
+              </div>
+            ) : (
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="t-micro text-ink-3">Draft</p>
+                <TypeChip type={itemType} />
+              </div>
+            )}
           </div>
           {isNotNil(context.error) && (
             <Alert className="max-w-[600px]">

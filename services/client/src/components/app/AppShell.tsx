@@ -57,8 +57,10 @@ export const isFullScreenRoute = (pathname: string): boolean =>
 
 /**
  * How the content area treats a route (what `ConditionalPaddingWrapper` did):
- * every `/map/*` route lays itself out edge to edge, and only the map canvas
- * itself (`/map`) clips instead of scrolling, so MapLibre fills exactly the
+ * the map canvas (`/map`) lays itself out edge to edge, and so does
+ * `/map/create-place`, whose page draws its own gutter; every other `/map/*`
+ * page (a scan's lines) gets the shell's 16 px gutter like any page (F-9,
+ * WALK-A-4). Only the canvas clips instead of scrolling, so MapLibre fills exactly the
  * space above the tab bar and its attribution stays visible (N22). The
  * phone's tab bar steps aside on the capture surface (X06, design §2 — the
  * camera has the screen, and Close is the way out); it shows on /search.
@@ -68,10 +70,11 @@ export function contentLayout(pathname: string): {
   scrolls: boolean;
   tabBar: boolean;
 } {
-  const isMap = pathname === "/map" || pathname.startsWith("/map/");
+  const bleeds =
+    pathname === "/map" || pathname.startsWith("/map/create-place");
   const fullScreen = isFullScreenRoute(pathname);
   return {
-    padded: !isMap && !fullScreen,
+    padded: !bleeds && !fullScreen,
     scrolls: pathname !== "/map",
     // The kit's tab bar never hides on scroll (KIT § 2). It steps aside for
     // the capture surface (X06: the camera has the screen, and Close is the

@@ -103,6 +103,7 @@ import type {
   VintageAnswer,
 } from "@cellar-assistant/contracts";
 import {
+  actorMethodTimeout,
   BarcodeActorDescriptor,
   BrandRegistryActorDescriptor,
   barcodeActorId,
@@ -140,6 +141,7 @@ import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
+import { aiDecisionTimeoutMs } from "../lib/ai/config.ts";
 import type {
   DecisionAnswer,
   DecisionQuestion,
@@ -257,6 +259,23 @@ const MAX_SUGGEST_CONTEXT_CHARS = 200;
 const iso = (value: Date | null): string =>
   (value ?? new Date(0)).toISOString();
 
+/**
+ * F-79 (WALK-A-R2-1): why a label read failed, kept on the `FAILED` row's
+ * `read_failure` (F-84, FR-12) so To finish can say it
+ * (`ItemOnboarding.readFailure`).
+ * `PHOTO` is what the camera calls nothing-read or rejected ("Too blurry to
+ * read"): the photo held nothing to read, or could not be used. `READER` is
+ * every other failure, the reader's own (unreachable, timed out, refused):
+ * "Couldn't read the label", since a sharper photo would not help.
+ */
+export type ReadFailure = "PHOTO" | "READER";
+export const readFailureOf = (error: unknown): ReadFailure =>
+  isActorError(error) &&
+  (error.reason === "NOTHING_READ" ||
+    (error.code === "VALIDATION" && error.reason === null))
+    ? "PHOTO"
+    : "READER";
+
 const jsonOrNull = (value: unknown): string | null =>
   value === null || value === undefined ? null : JSON.stringify(value);
 
@@ -322,6 +341,15 @@ export const draftFieldsOf = (value: unknown): SaveDraftFields => {
 };
 
 /** Trimmed, de-duplicated, in the order given; bounded in count and length. */
+/** F-6: `start`'s `routedItemType`, an item type or `null`. */
+const routedItemTypeOf = (value: unknown): ItemType | null => {
+  if (value === null) return null;
+  if (typeof value === "string" && isItemType(value)) return value;
+  throw new ValidationError(
+    `routedItemType "${String(value)}" is not an item type`,
+  );
+};
+
 export const confirmedFieldsOf = (value: unknown): string[] => {
   if (!Array.isArray(value)) {
     throw new ValidationError("confirmedFields must be a list of field names");
@@ -622,6 +650,51 @@ export const rerankCandidates = (
   return sure.length === 1 ? sure : ranked;
 };
 
+/** F-36: what a label read leaves of its method's timeout for the reply. */
+const READ_DEADLINE_MARGIN_MS = 5_000;
+
+/** The label-reading methods a person waits on (§8.5). */
+export type LabelReadMethod = "start" | "rereadLabel";
+
+/**
+ * F-36: how long a label read may take inside `method`, so the person never
+ * gets a timeout for a read that goes on to complete. `start` also runs the
+ * duplicate check after the read (one decider call, bounded by
+ * `aiDecisionTimeoutMs`), so its read gets that much less. The read's own
+ * chain — the type question, then the generative read beside the closed
+ * fields — can outlast the method's timeout (CODE-2); past this deadline it
+ * is abandoned and the session marked `FAILED`, which is what the person
+ * is told.
+ */
+export const labelReadDeadlineMs = (method: LabelReadMethod): number =>
+  actorMethodTimeout(ItemOnboardingActorDescriptor, method) -
+  (method === "start" ? aiDecisionTimeoutMs() : 0) -
+  READ_DEADLINE_MARGIN_MS;
+
+/** `work`, or a rejection once `ms` pass; a late settle of `work` is dropped. */
+const withinDeadline = async <T>(
+  work: Promise<T>,
+  ms: number,
+  what: string,
+): Promise<T> => {
+  // Abandoned, not cancelled: a late rejection must not go unhandled.
+  work.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${what} took longer than ${ms} ms`)),
+          ms,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   id: row.id,
   userId: row.userId,
@@ -639,6 +712,11 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   aiModel: row.aiModel,
   confidence: row.confidence,
   lastReprocessResult: jsonOrNull(row.lastReprocessResult),
+  readFailure:
+    row.status === "FAILED" &&
+    (row.readFailure === "PHOTO" || row.readFailure === "READER")
+      ? row.readFailure
+      : null,
   createdAt: iso(row.createdAt),
   updatedAt: iso(row.updatedAt),
   cellarId: row.cellarId,
@@ -671,6 +749,9 @@ export class ItemOnboardingActor
   readonly #signImage: ImageSigner;
   readonly #duplicateDecider: () => MeteredDecider;
   readonly #loadImages: ImageLoader;
+  readonly #readDeadlineMs: (method: LabelReadMethod) => number;
+  /** F-65: what `start` holds back after the read for the duplicate check. */
+  readonly #decisionBudgetMs: () => number;
 
   constructor(
     daprClient: DaprClient,
@@ -688,8 +769,14 @@ export class ItemOnboardingActor
     // `installAI` sets after construction is the one asked.
     duplicateDecider: () => MeteredDecider = getDuplicateDecider,
     loadImages: ImageLoader = daprImageLoader,
+    // F-36: last, for the same reason; a test shortens it.
+    readDeadlineMs: (method: LabelReadMethod) => number = labelReadDeadlineMs,
+    // F-65: after it, for the same reason; a test shortens it.
+    decisionBudgetMs: () => number = aiDecisionTimeoutMs,
   ) {
     super(daprClient, id, db);
+    this.#readDeadlineMs = readDeadlineMs;
+    this.#decisionBudgetMs = decisionBudgetMs;
     this.#defaultsProvider = defaultsProvider;
     this.#ensureBarcode = ensureBarcode;
     this.#resolveBrand = resolveBrand;
@@ -710,6 +797,10 @@ export class ItemOnboardingActor
    * unconfigured decider (no key) keeps name-closeness silently; any other
    * failure keeps it with an error log line. Either way `checked` is false,
    * so the client never reads name closeness as "same item" (FR-2).
+   *
+   * F-65: the image load and the decider (whose retries can run to about
+   * 46 s) are bounded by `budgetMs`, what the calling method has left; past
+   * it the check is abandoned like any other failure.
    */
   async #rerank(
     ctx: Ctx,
@@ -717,37 +808,18 @@ export class ItemOnboardingActor
     defaults: Record<string, unknown>,
     brandName: string | null | undefined,
     found: FoundCandidates,
+    budgetMs: number,
   ): Promise<Reranked> {
     const kept: Reranked = { candidates: found.candidates, checked: false };
     if (found.candidates.length === 0 || frontLabelImageId === null) {
       return kept;
     }
     try {
-      const [bytes] = await this.#loadImages(ctx, [frontLabelImageId]);
-      if (bytes === undefined) {
-        throw new Error(`no image loaded for file ${frontLabelImageId}`);
-      }
-      const response = await this.#duplicateDecider()(ctx).decide({
-        input: [
-          {
-            kind: "image",
-            bytes,
-            mimeType: requireImageMime(
-              bytes,
-              GEMINI_IMAGE_MIMES,
-              "duplicate check",
-            ),
-            resolution: "medium",
-          },
-          { kind: "text", text: readAsText(defaults, brandName) },
-        ],
-        questions: duplicateQuestions(found),
-      });
-      const same = response.answers.same;
-      return {
-        candidates: rerankCandidates(found.candidates, same),
-        checked: same?.type === "choice",
-      };
+      return await withinDeadline(
+        this.#decide(ctx, frontLabelImageId, defaults, brandName, found),
+        Math.max(0, budgetMs),
+        "the duplicate check",
+      );
     } catch (error) {
       if (isActorError(error) && error.reason === "AI_UNCONFIGURED") {
         return kept;
@@ -759,6 +831,41 @@ export class ItemOnboardingActor
       );
       return kept;
     }
+  }
+
+  /** `#rerank`'s one decider call over the front label and the read. */
+  async #decide(
+    ctx: Ctx,
+    frontLabelImageId: string,
+    defaults: Record<string, unknown>,
+    brandName: string | null | undefined,
+    found: FoundCandidates,
+  ): Promise<Reranked> {
+    const [bytes] = await this.#loadImages(ctx, [frontLabelImageId]);
+    if (bytes === undefined) {
+      throw new Error(`no image loaded for file ${frontLabelImageId}`);
+    }
+    const response = await this.#duplicateDecider()(ctx).decide({
+      input: [
+        {
+          kind: "image",
+          bytes,
+          mimeType: requireImageMime(
+            bytes,
+            GEMINI_IMAGE_MIMES,
+            "duplicate check",
+          ),
+          resolution: "medium",
+        },
+        { kind: "text", text: readAsText(defaults, brandName) },
+      ],
+      questions: duplicateQuestions(found),
+    });
+    const same = response.answers.same;
+    return {
+      candidates: rerankCandidates(found.candidates, same),
+      checked: same?.type === "choice",
+    };
   }
 
   protected async loadAggregate(
@@ -1023,18 +1130,37 @@ export class ItemOnboardingActor
       backLabelImageId,
       barcode: input.barcode ?? null,
       barcodeType: input.barcodeType ?? null,
+      // F-6: only with a front label, the photo the router looked at.
+      ...(input.routedItemType === undefined || frontLabelImageId === null
+        ? {}
+        : { routedItemType: routedItemTypeOf(input.routedItemType) }),
     };
 
+    // F-65: the read and the duplicate check share `start`'s one budget.
+    const readStarted = Date.now();
     let result: Awaited<ReturnType<ItemDefaultsProvider>>;
     try {
       // Outside `this.tx`, deliberately: a 30-second model call must not hold
-      // a Postgres transaction open for its duration.
-      result = await this.#defaultsProvider(ctx, request);
+      // a Postgres transaction open for its duration. F-36: and inside the
+      // method's timeout, so the person is never told a read failed that
+      // then completes.
+      result = await withinDeadline(
+        this.#defaultsProvider(ctx, request),
+        this.#readDeadlineMs("start"),
+        "the label read",
+      );
     } catch (error) {
       await this.tx(async (tx) => {
         await tx
           .update(itemOnboardings)
-          .set({ status: "FAILED", updatedAt: new Date() })
+          .set({
+            status: "FAILED",
+            // F-79: the reason goes with the row (a retry overwrites it).
+            // F-84 (FR-12): in its own column; `defaults` holds only what a
+            // read produced, so a refused read writes none.
+            readFailure: readFailureOf(error),
+            updatedAt: new Date(),
+          })
           .where(eq(itemOnboardings.id, this.key));
       });
       await this.reload();
@@ -1062,6 +1188,10 @@ export class ItemOnboardingActor
               result.defaults,
               result.brandName,
               found,
+              readStarted +
+                this.#readDeadlineMs("start") +
+                this.#decisionBudgetMs() -
+                Date.now(),
             ),
           );
     await this.tx(async (tx) => {
@@ -1070,6 +1200,7 @@ export class ItemOnboardingActor
         .set({
           status: "COMPLETED",
           defaults,
+          readFailure: null,
           rawDefaults: result.raw,
           aiModel: result.model,
           confidence: result.confidence,
@@ -1260,6 +1391,8 @@ export class ItemOnboardingActor
     // C-1 (FR-18): a chosen kind is recorded beside the read, so the row
     // stops asking "What is it?" (`toFinishReasonOf` reads it); the read's
     // own `raw_defaults` keeps what the model said.
+    // F-84 (FR-12): a failed read's reason is its own column, which a saved
+    // draft clears (below); `defaults` never held it.
     const stored =
       typeof row.defaults === "object" &&
       row.defaults !== null &&
@@ -1286,6 +1419,7 @@ export class ItemOnboardingActor
         .set({
           status,
           ...defaults,
+          readFailure: null,
           ...(itemType === null ? {} : { itemType }),
           cellarId,
           confirmedFields,
@@ -1564,13 +1698,22 @@ export class ItemOnboardingActor
    * with its read, draft fields, kind and cellar untouched, so it lists on To
    * finish again as it was. A `CONFIRMED` session's item stays (nothing
    * deletes items), so the undone count moves `confirm`'s derived ids on.
+   *
+   * F-7: Undo on a deleted draft too. To finish sends `discardDraft` the
+   * moment the owner deletes, so nothing is left pending when the page goes;
+   * this takes a `DISCARDED` session back to `NEEDS_DETAILS` with its fields
+   * as they were (a discard wrote only the status).
    */
   async reopenDraft(ctx: Ctx): Promise<ItemOnboardingDto> {
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
     const { row } = aggregate;
     if (row.status === "NEEDS_DETAILS") return onboardingRowToDto(row);
-    if (row.status !== "CONFIRMED" && row.status !== "MATCHED") {
+    if (
+      row.status !== "CONFIRMED" &&
+      row.status !== "MATCHED" &&
+      row.status !== "DISCARDED"
+    ) {
       throw new ConflictError(
         `onboarding ${this.key} is not finished (${row.status}): there is nothing to undo`,
       );
@@ -1753,13 +1896,17 @@ export class ItemOnboardingActor
   ): Promise<ItemLabelReading> {
     const aggregate = await this.#requireCorrectable(ctx, input.item);
     const { row } = aggregate;
-    const result = await this.#defaultsProvider(ctx, {
-      itemType: input.item.type,
-      frontLabelImageId: row.frontLabelImageId,
-      backLabelImageId: row.backLabelImageId,
-      barcode: row.barcode,
-      barcodeType: row.barcodeType,
-    });
+    const result = await withinDeadline(
+      this.#defaultsProvider(ctx, {
+        itemType: input.item.type,
+        frontLabelImageId: row.frontLabelImageId,
+        backLabelImageId: row.backLabelImageId,
+        barcode: row.barcode,
+        barcodeType: row.barcodeType,
+      }),
+      this.#readDeadlineMs("rereadLabel"),
+      "reading the label again",
+    );
     return {
       defaults: JSON.stringify(result.defaults),
       brandName: result.brandName ?? null,
@@ -2018,6 +2165,7 @@ export class ItemOnboardingActor
                 result.defaults,
                 result.brandName,
                 found,
+                this.#decisionBudgetMs(),
               ),
             );
     }
@@ -2027,6 +2175,7 @@ export class ItemOnboardingActor
         .set({
           status: closed ? aggregate.row.status : "COMPLETED",
           defaults,
+          readFailure: null,
           rawDefaults: result.raw,
           aiModel: result.model,
           confidence: result.confidence,

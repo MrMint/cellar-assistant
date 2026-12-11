@@ -48,7 +48,7 @@ export function ContextChip({
           onClear();
         }}
         // 44 px target over a 36 px chip: the hit area spills past the edge.
-        className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-ink-2 outline-none after:absolute after:-inset-1 focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised"
+        className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-ink-2 outline-none after:absolute after:-inset-1 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
       >
         <Close aria-hidden className="size-4" />
       </button>

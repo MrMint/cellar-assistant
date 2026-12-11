@@ -120,7 +120,7 @@ test("creates a place through the form", async ({ primary }) => {
   const lng = -89.4012 + Math.random() * 0.01;
   // The reverse geocode fills the address fields when it lands; wait for it
   // so it cannot overwrite what this test types. Wait on the request itself
-  // and the section's "Loading address..." chip (shown from first paint until
+  // and the section's "Loading address…" chip (shown from first paint until
   // the answer is applied), never on what it filled: N19 marks only the
   // fields the geocode actually filled ("From pin"), and a pin it has no
   // address for — every pin on a lane without a geocoder — fills nothing, so
@@ -136,7 +136,7 @@ test("creates a place through the form", async ({ primary }) => {
     primary.getByRole("heading", { name: "Add a place" }),
   ).toBeVisible();
   await geocoded;
-  await expect(primary.getByText("Loading address...")).toBeHidden({
+  await expect(primary.getByText("Loading address…")).toBeHidden({
     timeout: 30_000,
   });
 

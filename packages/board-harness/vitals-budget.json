@@ -1,0 +1,14 @@
+{
+  "$comment": "What `qa vitals` holds each route to, by the route's name in qa-routes.json. Metrics: ttfb, fcp, lcp, tbt, tap (ms), cls (unitless), longTasks (a count); `phone` / `desk` objects override the route's own. These first lines are Core Web Vitals' 'good' thresholds (web.dev: LCP 2.5 s, CLS 0.1; TBT 200 ms as Lighthouse's stand-in for INP on a load, a tap's next paint 200 ms), not measured baselines: tighten a route once it has been measured against `bun run dev:client` or the shared lane's image. A route not listed is measured and listed as unbudgeted; `--strict` fails it.",
+  "routes": {
+    "sign-in": { "lcp": 2500, "cls": 0.1, "tbt": 200 },
+    "home": { "lcp": 2500, "cls": 0.1, "tbt": 200, "tap": 200 },
+    "activity": { "lcp": 2500, "cls": 0.1, "tbt": 200, "tap": 200 },
+    "cellars": { "lcp": 2500, "cls": 0.1, "tbt": 200 },
+    "rankings": { "lcp": 2500, "cls": 0.1, "tbt": 200, "tap": 200 },
+    "tier-lists": { "lcp": 2500, "cls": 0.1, "tbt": 200 },
+    "search": { "lcp": 2500, "cls": 0.1, "tbt": 200 },
+    "map": { "lcp": 2500, "cls": 0.1, "tbt": 200, "tap": 200 },
+    "me": { "lcp": 2500, "cls": 0.1, "tbt": 200 }
+  }
+}

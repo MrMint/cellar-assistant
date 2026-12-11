@@ -57,7 +57,7 @@ export function CoOwnerRow({
       onClick={() => {
         if (!disabled) onOpen();
       }}
-      className="flex h-11 w-full items-center gap-2 rounded-md border border-edge-2 bg-card pr-2.5 pl-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised aria-disabled:opacity-40"
+      className="flex h-11 w-full items-center gap-2 rounded-md border border-edge-2 bg-card pr-2.5 pl-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised aria-disabled:opacity-40"
     >
       <span className="t-body min-w-0 flex-1 truncate">{summary}</span>
       <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
@@ -98,7 +98,7 @@ export function CoOwnerList({
               role="checkbox"
               aria-checked={on}
               onClick={() => onChange(toggleCoOwner(value, friend.id))}
-              className="flex min-h-14 w-full items-center gap-3 rounded-md px-1 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised"
+              className="flex min-h-14 w-full items-center gap-3 rounded-md px-1 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised"
             >
               <UserAvatar
                 avatarUrl={friend.avatarUrl}

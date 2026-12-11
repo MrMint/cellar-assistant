@@ -91,7 +91,7 @@ export function KindSheet({
               }}
               // A control keeps a 3:1 boundary: an edge-2 outline on the
               // sheet, a raised fill while pressed; none is ever selected.
-              className="flex min-h-19 flex-col items-center justify-center gap-1.5 rounded-lg border border-edge-2 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100"
+              className="flex min-h-19 flex-col items-center justify-center gap-1.5 rounded-lg border border-edge-2 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100"
             >
               {/* The board's glyphs are ink (`--glyph`), not the kind's tint. */}
               <TypeGlyph type={kind} className="size-6 text-glyph" />
@@ -120,7 +120,7 @@ export function KindSheet({
                     feedback("press");
                     onPickMode(mode);
                   }}
-                  className="flex min-h-14 items-center justify-center gap-2 rounded-lg border border-edge-2 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100"
+                  className="flex min-h-14 items-center justify-center gap-2 rounded-lg border border-edge-2 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100"
                 >
                   <Glyph
                     aria-hidden

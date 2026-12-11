@@ -1389,6 +1389,49 @@ describe.skipIf(skip)("PlaceActor (B5)", () => {
     });
   });
 
+  it("unlinkMenuItemRecipe (F-11): system removes the link, a repeat is a no-op, and a user is refused", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const placeId = await seedPlace(db, { createdById: owner });
+      const menuScanId = await seedMenuScan(db, owner);
+      const actor = await activate(newPlaceActor(placeId, db));
+      await actor.addMenuFromScan(testDelivery("1"), {
+        menuScanId,
+        items: [{ name: "House Negroni", detectedItemType: "cocktail" }],
+      });
+      const [item] = await db
+        .select({ id: placeMenuItems.id })
+        .from(placeMenuItems)
+        .where(eq(placeMenuItems.placeId, placeId));
+      const menuItemId = item?.id ?? "";
+      const recipeId = await seedRecipe(db, { name: "Negroni" });
+      await actor.linkMenuItemRecipe(testDelivery("2"), {
+        menuItemId,
+        recipeId,
+      });
+
+      await expect(
+        actor.unlinkMenuItemRecipe(userCtx(owner, "r1"), {
+          menuItemId,
+          recipeId,
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+      expect(await menuItemRecipeCount(db, menuItemId)).toBe(1);
+
+      const first = await actor.unlinkMenuItemRecipe(testDelivery("3"), {
+        menuItemId,
+        recipeId,
+      });
+      expect(first.removed).toBe(true);
+      expect(await menuItemRecipeCount(db, menuItemId)).toBe(0);
+      const again = await actor.unlinkMenuItemRecipe(testDelivery("3"), {
+        menuItemId,
+        recipeId,
+      });
+      expect(again.removed).toBe(false);
+    });
+  });
+
   it("linkMenuItemRecipe: authorization runs before the write — a user, a stranger and anonymous are all refused and nothing lands", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);

@@ -126,7 +126,7 @@ export function SearchPill({
         still={still}
         href="/search"
         name={SEARCH_LABEL}
-        className="flex min-w-0 flex-1 items-center gap-3 px-3 text-ink-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised [@media(hover:hover)]:hover:bg-raised"
+        className="flex min-w-0 flex-1 items-center gap-3 px-3 text-ink-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised [@media(hover:hover)]:hover:bg-raised"
       >
         <Search
           aria-hidden
@@ -180,7 +180,7 @@ function FieldAction({
       still={still}
       href={href}
       name={name}
-      className="flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 border-edge border-l text-ink outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised md:hidden [@media(hover:hover)]:hover:bg-raised"
+      className="flex w-14 shrink-0 flex-col items-center justify-center gap-0.5 border-edge border-l text-ink outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised md:hidden [@media(hover:hover)]:hover:bg-raised"
     >
       <Icon aria-hidden strokeWidth={ICON_STROKE} className="size-5 text-ink" />
       <span aria-hidden className="t-micro">

@@ -27,6 +27,13 @@
  *   does), so the line re-rendered "not yet matched". Accept / Reject stays
  *   the one way to confirm an AI match (decision D6).
  *
+ * FR-2 (QA fix round): "Not this" / "That's it" each show an Undo toast that
+ * puts the line back on its question (`RESET`, F-11); the ⋯ menu offers
+ * "Delete scan" through a ConfirmSheet, since the photo and the lines go
+ * with it (F-47); and a scan still reading two minutes after it was taken
+ * says "Couldn't read this menu" with Retry and Delete instead of spinning
+ * (F-5, `isStuckReading`).
+ *
  * X07: the lines are the shared `MenuLineList` — grouped by type, cased for
  * reading, each opening the same actions as on the place page — with the
  * suggestion's Accept / Reject as the row's status. The suggestion is asked
@@ -34,14 +41,24 @@
  * detection confidence is no longer printed under every line.
  */
 
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
+import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { EmptyState } from "@/components/app/EmptyState";
 import { AI, Check, ErrorIcon, NoResults } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { Page } from "@/components/app/Page";
 import { CountFilters } from "@/components/app/parts/CountStrip";
+import { useNavigate } from "@/components/app/useNavigate";
 import { Timestamp } from "@/components/common/Timestamp";
 import { MenuLineList } from "@/components/menu-lines/MenuLineList";
 import { MenuLineNote } from "@/components/menu-lines/MenuLineRow";
@@ -58,18 +75,22 @@ import {
 } from "../adapter";
 import {
   ActOnSuggestionMutation,
+  DeleteMenuScanMutation,
   MENU_ITEMS_PAGE_SIZE,
   ScanResultsQuery,
+  StopMenuScanMutation,
   SUGGESTIONS_PAGE_SIZE,
 } from "../queries";
 import { HeaderRenameOffer } from "./HeaderRenameOffer";
 import { MenuLineSkeleton, ScanSteps } from "./ScanSteps";
 import {
   isScanSettled,
+  isStuckReading,
   type LineMatch,
   lineMatch,
   type PendingDecision,
   type ScanProgress,
+  STUCK_READING_MS,
   scanHeadline,
   scanPhase,
 } from "./scan-progress";
@@ -113,11 +134,25 @@ function Notice({
   );
 }
 
-/** The bar: "Menu scan" over the place's name (Places-Menus 01, 03). */
-function ScanBar({ placeName }: { placeName?: string | null }) {
+/**
+ * The bar: "Menu scan" over the place's name (Places-Menus 01, 03), with
+ * "Delete scan" in its ⋯ once there is a scan to delete (F-47).
+ */
+function ScanBar({
+  placeName,
+  onDelete,
+}: {
+  placeName?: string | null;
+  onDelete?: () => void;
+}) {
   return (
     <AppBar
       parent="/map"
+      overflow={
+        onDelete
+          ? [{ label: "Delete scan", onSelect: onDelete, destructive: true }]
+          : []
+      }
       title={
         <span className="flex min-w-0 flex-col">
           <span className="t-head truncate text-ink">Menu scan</span>
@@ -131,6 +166,42 @@ function ScanBar({ placeName }: { placeName?: string | null }) {
 }
 
 /**
+ * F-11, F-76 (FR-2): a menu line's Undo puts it back on its question. A
+ * refused reset (the choice's last hop still being saved, a dropped
+ * connection) keeps the line as it was and offers Undo again in a toast, so
+ * "try again" is a tap rather than a dead end.
+ */
+export async function undoLineChoice({
+  reset,
+  revert,
+  done,
+  retry,
+  say = notify,
+}: {
+  /** Sends the reset; answers the refusal's words, or `null` once it held. */
+  reset: () => Promise<string | null>;
+  /** Shows the line's choice again. */
+  revert: () => void;
+  done: () => void;
+  /** Undo once more. */
+  retry: () => void;
+  say?: typeof notify;
+}): Promise<void> {
+  const failure = await reset();
+  if (failure === null) {
+    done();
+    return;
+  }
+  revert();
+  say("Couldn’t undo that", {
+    tone: "error",
+    description: failure,
+    actionLabel: "Try again",
+    undo: retry,
+  });
+}
+
+/**
  * A scan that could not be read (Places-Menus `failed`, PLC-47): one short
  * line, Retake as the one solid button (the capture's menu mode, on this
  * place when it has one) and the way back as text. No pipeline or support
@@ -141,10 +212,7 @@ export function ScanReadFailed({
 }: {
   place: { readonly id: string; readonly name: string } | null;
 }) {
-  const retake =
-    place === null
-      ? "/add?mode=menu"
-      : `/add?mode=menu&place=${encodeURIComponent(place.id)}`;
+  const retake = retakeHref(place);
   return (
     <EmptyState
       illustration={<ErrorIcon aria-hidden className="size-7 text-glyph" />}
@@ -170,7 +238,49 @@ export function ScanReadFailed({
   );
 }
 
+/** The retake link: the capture's menu mode, on this place when it has one. */
+const retakeHref = (place: { readonly id: string } | null): string =>
+  place === null
+    ? "/add?mode=menu"
+    : `/add?mode=menu&place=${encodeURIComponent(place.id)}`;
+
+/**
+ * A scan still reading two minutes after it was taken (F-5, FR-2): it has
+ * stuck, so the page says so, with Retry (a fresh photo) as the one solid
+ * button and Delete beside it, rather than a spinner that never ends.
+ */
+export function ScanStuck({
+  place,
+  onRetry,
+  onDelete,
+}: {
+  place: { readonly id: string } | null;
+  onRetry?: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <EmptyState
+      illustration={<ErrorIcon aria-hidden className="size-7 text-glyph" />}
+      title="Couldn't read this menu"
+      description="It's taking too long. Take the photo again, or delete this scan."
+      action={
+        <div className="flex flex-col items-center gap-2">
+          <Button asChild>
+            <Link href={retakeHref(place)} underline="none" onClick={onRetry}>
+              Retry
+            </Link>
+          </Button>
+          <Button variant="outline" onClick={onDelete}>
+            Delete scan
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
 export function MenuScanResults({ scanId }: MenuScanResultsProps) {
+  const navigate = useNavigate();
   const [{ data, fetching, error: transportError }, reexecute] = useQuery({
     query: ScanResultsQuery,
     variables: {
@@ -180,6 +290,11 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
     },
   });
   const [, actOnSuggestion] = useMutation(ActOnSuggestionMutation);
+  const [, deleteScan] = useMutation(DeleteMenuScanMutation);
+  const [, stopScan] = useMutation(StopMenuScanMutation);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   // Decisions the viewer has made, shown before the server confirms them.
   const [decisions, setDecisions] = useState<
     ReadonlyMap<string, PendingDecision>
@@ -206,6 +321,21 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
     [reexecute],
   );
   const { gaveUp, restart } = usePollWhile(!settled, refresh);
+
+  // F-5: the clock is the scan's own `scannedAt`, so a reload does not
+  // restart it. One timer wakes the page when the two minutes run out.
+  const [now, setNow] = useState(() => Date.now());
+  const reading =
+    scanNode?.processingStatus === "pending" ||
+    scanNode?.processingStatus === "processing";
+  const scannedAt = scanNode?.scannedAt ?? null;
+  useEffect(() => {
+    if (!reading || scannedAt === null) return;
+    const due = Date.parse(scannedAt) + STUCK_READING_MS + 1_000 - Date.now();
+    if (!Number.isFinite(due) || due <= 0) return;
+    const timer = setTimeout(() => setNow(Date.now()), due);
+    return () => clearTimeout(timer);
+  }, [reading, scannedAt]);
 
   if (fetching && !scanNode) {
     return (
@@ -292,6 +422,41 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
     { server: scanNode.matchCounts, complete },
   );
   const failed = scanNode.processingStatus === "failed";
+  const stuck = isStuckReading(
+    { processingStatus: scanNode.processingStatus, scannedAt: scan.scanned_at },
+    Math.max(now, Date.now()),
+  );
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    const response = await deleteScan({ menuScanId: scan.id });
+    setDeleting(false);
+    const result = response.error
+      ? {
+          ok: false as const,
+          message: failureFromTransport(response.error).message,
+        }
+      : (() => {
+          const r = unwrapResult(
+            response.data?.deleteMenuScan,
+            "DeleteMenuScanPayload",
+          );
+          return r.ok
+            ? { ok: true as const }
+            : { ok: false as const, message: r.error.message };
+        })();
+    if (!result.ok) {
+      setDeleteError(result.message);
+      return;
+    }
+    setConfirmDelete(false);
+    notify("Scan deleted");
+    // The sheet's layer takes its Back entry off as it closes; leave once
+    // that pop has landed, or it would undo the navigation.
+    const away = scan.place ? `/places/${scan.place.id}` : "/";
+    afterHistorySettles(() => navigate.replace(away));
+  };
   const phase = scanPhase(scanProgress);
 
   const decide = (suggestionId: string, action: PendingDecision | null) =>
@@ -336,6 +501,43 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
     // A menu longer than one page is counted by the server, whose numbers
     // only move on a re-read; the line itself already shows the decision.
     if (!complete) refresh();
+    // F-11 (FR-2): a reversible choice gets Undo, which puts the line back
+    // on its question.
+    const name = suggestion.suggested?.name ?? "a catalog item";
+    notify(action === "ACCEPT" ? `Matched to ${name}` : `Not ${name}`, {
+      undo: () => {
+        void undoSuggestion(suggestion, action);
+      },
+    });
+  };
+
+  const undoSuggestion = async (
+    suggestion: SuggestionView,
+    was: PendingDecision,
+  ): Promise<void> => {
+    decide(suggestion.id, "RESET");
+    setActionError(null);
+    await undoLineChoice({
+      reset: async () => {
+        const response = await actOnSuggestion({
+          menuScanId: scan.id,
+          input: { suggestionId: suggestion.id, action: "RESET" },
+        });
+        if (response.error) {
+          return failureFromTransport(response.error).message;
+        }
+        const r = unwrapResult(
+          response.data?.actOnMenuScanSuggestion,
+          "MatchSuggestionActionPayload",
+        );
+        return r.ok ? null : r.error.message;
+      },
+      revert: () => decide(suggestion.id, was),
+      done: refresh,
+      retry: () => {
+        void undoSuggestion(suggestion, was);
+      },
+    });
   };
 
   /**
@@ -411,9 +613,29 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
 
   return (
     <Page>
-      <ScanBar placeName={scan.place?.name} />
+      <ScanBar
+        placeName={scan.place?.name}
+        onDelete={() => setConfirmDelete(true)}
+      />
+      <ConfirmSheet
+        open={confirmDelete}
+        onOpenChange={(open) => {
+          if (!deleting) setConfirmDelete(open);
+        }}
+        title="Delete this scan?"
+        description="Its photo and its lines go with it."
+        confirmLabel="Delete"
+        onConfirm={() => {
+          void handleDelete();
+        }}
+        pending={deleting}
+      >
+        {deleteError && <Notice tone="danger">{deleteError}</Notice>}
+      </ConfirmSheet>
 
-      {!settled && !failed && <ScanSteps phase={phase} slow={gaveUp} />}
+      {!settled && !failed && !stuck && (
+        <ScanSteps phase={phase} slow={gaveUp} />
+      )}
 
       {settled && !failed && items.length > 0 && (
         <div className="flex flex-col gap-2">
@@ -449,7 +671,7 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
           Matching didn&apos;t finish, so some lines show as new.
         </Notice>
       )}
-      {gaveUp && (
+      {gaveUp && !stuck && (
         <Notice
           tone="neutral"
           action={
@@ -471,6 +693,15 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
 
       {failed ? (
         <ScanReadFailed place={scan.place} />
+      ) : stuck ? (
+        <ScanStuck
+          place={scan.place}
+          onRetry={() => {
+            // The stuck read stops, so a late answer files no second menu.
+            void stopScan({ menuScanId: scan.id });
+          }}
+          onDelete={() => setConfirmDelete(true)}
+        />
       ) : items.length === 0 && !settled ? (
         <MenuLineSkeleton />
       ) : items.length === 0 ? (

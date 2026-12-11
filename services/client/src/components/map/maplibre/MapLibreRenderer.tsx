@@ -29,7 +29,7 @@ import { MapShell } from "../core/MapShell";
 import { MapLoadingChip } from "../core/MapStatusPill";
 import { quickLookIndex } from "../core/map-places";
 import { extentOf, moveTo, type OwnPoint } from "../core/own-places";
-import { PlaceQuickLook } from "../core/PlaceQuickLook";
+import { PlaceQuickLook, quickLookFor } from "../core/PlaceQuickLook";
 import { EdgeCounts } from "../desktop/EdgeCounts";
 import { MapPlacePane } from "../desktop/MapPlacePane";
 import { mapSortLabel } from "../desktop/MapSortPopover";
@@ -60,10 +60,7 @@ import { useViewportInsets } from "../hooks/useViewportInsets";
 import { AddPlaceSheet } from "../places/AddPlaceSheet";
 import { mapPaddingFor } from "../places/add-place-sheet";
 import { CenterPinOverlay } from "../places/CenterPinOverlay";
-import {
-  PlaceDetailsDrawer,
-  type PlaceDetailsDrawerRef,
-} from "../places/PlaceDetailsDrawer";
+import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
 import { PlanPanel } from "../places/PlanPanel";
 import { writeCamera } from "../state/map-camera";
 import type { PlaceResult } from "../types";
@@ -969,6 +966,15 @@ export function MapLibreRenderer({
     onShowPoints: showPoints,
   };
 
+  // Phone: the quick look's place — peeked from the list, or the selected one.
+  const phoneLook = isDesktop
+    ? null
+    : quickLookFor(
+        list.places,
+        peek === null ? null : peekId,
+        mapUI.isDrawerOpen ? mapUI.selectedPlace : null,
+      );
+
   // Desktop: the open place, and its neighbours in the list.
   const paneIndex =
     mapUI.selectedPlace === null
@@ -1172,56 +1178,53 @@ export function MapLibreRenderer({
           />
         )}
 
-        {isDesktop ? (
-          mapUI.selectedPlace !== null && (
-            <MapPlacePane
-              place={mapUI.selectedPlace}
-              open={mapUI.isDrawerOpen}
-              onClose={handleCloseDrawer}
-              onPrevious={paneIndex > 0 ? () => stepPane(-1) : undefined}
-              onNext={
-                paneIndex >= 0 && paneIndex < list.places.length - 1
-                  ? () => stepPane(1)
-                  : undefined
-              }
-              // FR-16: the page it opens names the list the map came from.
-              fromListId={searchParams.list}
-              // F-112 (MC-placepane): a list's map counts by rank, and
-              // (F-118) says when the place joined that list.
-              sortLabel={
-                searchParams.list !== null ? mapSortLabel("rank") : undefined
-              }
-              addedAt={addedOnList(
-                list.ranks,
-                mapUI.selectedPlace.id,
-                searchParams.list,
-              )}
-            />
-          )
-        ) : (
-          // The place's sheet (Places-Place ruling 1: on the map, a place
-          // opens in the sheet), inside the map's stacking context.
-          <PlaceDetailsDrawer
-            ref={detailDrawerRef}
-            place={mapUI.selectedPlace}
-            open={mapUI.isDrawerOpen}
-            onClose={handleCloseDrawer}
-            userId={userId}
-            insets={insets}
-          />
-        )}
+        {isDesktop
+          ? mapUI.selectedPlace !== null && (
+              <MapPlacePane
+                place={mapUI.selectedPlace}
+                open={mapUI.isDrawerOpen}
+                onClose={handleCloseDrawer}
+                onPrevious={paneIndex > 0 ? () => stepPane(-1) : undefined}
+                onNext={
+                  paneIndex >= 0 && paneIndex < list.places.length - 1
+                    ? () => stepPane(1)
+                    : undefined
+                }
+                // FR-16: the page it opens names the list the map came from.
+                fromListId={searchParams.list}
+                // F-112 (MC-placepane): a list's map counts by rank, and
+                // (F-118) says when the place joined that list.
+                sortLabel={
+                  searchParams.list !== null ? mapSortLabel("rank") : undefined
+                }
+                addedAt={addedOnList(
+                  list.ranks,
+                  mapUI.selectedPlace.id,
+                  searchParams.list,
+                )}
+              />
+            )
+          : null}
       </div>
 
+      {/* F-12: on a phone every way onto a place — a list row, a pin, a
+          `?placeId=` deep link, a place just added — opens the one card. */}
       {!isDesktop && (
         <PlaceQuickLook
-          places={list.places}
+          places={phoneLook?.places ?? list.places}
           origin={origin}
-          index={peek ?? 0}
-          open={peek !== null}
+          index={phoneLook?.index ?? 0}
+          open={phoneLook !== null}
           onOpenChange={(open) => {
-            if (!open) setPeekId(null);
+            if (open) return;
+            setPeekId(null);
+            if (mapUI.isDrawerOpen) handleCloseDrawer();
           }}
-          onIndexChange={setPeek}
+          onIndexChange={(index) => {
+            // Stepping off a deep-linked place is the list's pager now.
+            if (mapUI.isDrawerOpen) handleCloseDrawer();
+            setPeek(index);
+          }}
           hrefFor={placeHref}
           // H-29: the card's rank is the rank on the list the map came from.
           fromListId={searchParams.list}

@@ -25,11 +25,7 @@ import type {
   PlaceReviewStatus,
 } from "@cellar-assistant/contracts";
 import { isPlaceReviewStatus } from "@cellar-assistant/contracts";
-import {
-  places,
-  tierListItems,
-  userPlaceInteractions,
-} from "@cellar-assistant/db";
+import { places, tierListItems } from "@cellar-assistant/db";
 import {
   and,
   desc,
@@ -273,18 +269,18 @@ export const ownUnsharedInBounds = async (
     );
   }
   if (args.visitStatus !== null) {
-    const visited = db
-      .select({ id: userPlaceInteractions.placeId })
-      .from(userPlaceInteractions)
-      .where(
-        and(
-          eq(userPlaceInteractions.userId, viewerId),
-          eq(userPlaceInteractions.isVisited, true),
-        ),
-      );
+    // F-77 (FR-11): marked visited, or named on one of your check-ins, the
+    // same set Me's places count counts (`UserActor.counts`).
+    const visited = sql`(
+      select upi.place_id from public.user_place_interactions upi
+      where upi.user_id = ${viewerId}::uuid and upi.is_visited = true
+      union
+      select k.place_id from public.check_ins k
+      where k.user_id = ${viewerId}::uuid and k.place_id is not null
+    )`;
     filters.push(
       args.visitStatus === "visited"
-        ? inArray(places.id, visited)
+        ? sql`${places.id} in ${visited}`
         : sql`${places.id} not in ${visited}`,
     );
   }

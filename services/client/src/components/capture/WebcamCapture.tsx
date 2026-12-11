@@ -121,7 +121,7 @@ export function WebcamCapture({
           aria-label="Take the photo"
           disabled={status !== "live"}
           onClick={shoot}
-          className="relative flex size-16 items-center justify-center rounded-full ring-4 ring-ink ring-inset outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 disabled:opacity-40"
+          className="relative flex size-16 items-center justify-center rounded-full ring-4 ring-ink ring-inset outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 disabled:opacity-40"
         >
           <span aria-hidden className="size-12 rounded-full bg-ink" />
           <HapticOverlay />

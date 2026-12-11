@@ -179,9 +179,13 @@ export const soonRowsFromNodes = (
     ];
   });
 
-/** The row's name for a screen reader: "Name, Sealed · ended Jan 2011". */
+/**
+ * The row's name for a screen reader: "Name Sealed · ended Jan 2011", the
+ * visible title and meta as one run (F-73, QACHECK-1), so the name starts
+ * with what the row shows and voice control matches it.
+ */
 export const soonRowLabel = (row: Pick<SoonRow, "title" | "meta">): string =>
-  `${row.title}, ${row.meta}`;
+  `${row.title} ${row.meta}`;
 
 /** See all's name (Cellars-Shelves a11y table): "See all 79 to drink soon". */
 export const seeAllLabel = (total: number): string =>

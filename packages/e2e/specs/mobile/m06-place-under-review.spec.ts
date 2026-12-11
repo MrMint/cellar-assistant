@@ -91,7 +91,7 @@ test("a new place is saved at once, and only its creator can see it", async ({
   await expect(
     page.getByRole("heading", { name: "Add a place" }),
   ).toBeVisible();
-  await expect(page.getByText("Loading address...")).toBeHidden({
+  await expect(page.getByText("Loading address…")).toBeHidden({
     timeout: 30_000,
   });
   // F-200 / H-139: the name is one field, and the kind is a toggle.
@@ -116,7 +116,7 @@ test("a new place is saved at once, and only its creator can see it", async ({
 
   // The form says what happened, in words: saved, and whose it is.
   await expect(
-    page.getByText("Only you can see it until it's been checked."),
+    page.getByText("Only you see it until it’s checked."),
   ).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(new RegExp(`/map\\?placeId=${placeId}`));
 

@@ -60,7 +60,10 @@ export function CaptureHeader({
   trailing?: ReactNode;
 }) {
   return (
-    <div className="grid min-h-14 grid-cols-[44px_1fr_44px] items-center gap-1 px-2">
+    // F-69 (WALK-A-4): Close's 44 px circle sits at x = 4, where AppBar's Back
+    // does (a 16 px gutter less its -12), not on the screen's edge: 12 here
+    // less Close's own -8.
+    <div className="grid min-h-14 grid-cols-[44px_1fr_44px] items-center gap-1 pr-2 pl-3">
       <div className="flex justify-start">{leading}</div>
       <div className="flex min-w-0 justify-center">
         {typeof title === "string" ? (
@@ -185,7 +188,7 @@ export function CapturePhotoPreview({
               feedback("press");
               onRetake();
             }}
-            className="t-head inline-flex min-h-11 items-center rounded-lg bg-glass px-4 text-on-glass outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-on-glass active:scale-97 motion-reduce:active:scale-100"
+            className="t-head inline-flex min-h-11 items-center rounded-lg bg-glass px-4 text-on-glass outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-on-glass active:scale-97 motion-reduce:active:scale-100"
           >
             Retake
           </button>

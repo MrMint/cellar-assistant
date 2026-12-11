@@ -433,6 +433,49 @@ describe("ItemOnboarding.toFinishReason (MC-tofinish)", () => {
   });
 });
 
+describe("ItemOnboarding.readFailure (F-79)", () => {
+  const failureOf = async (row: Record<string, unknown>) => {
+    const { invoke } = stubSidecar({
+      "ItemOnboardingActor.get": () => ({ ...draft, ...row }),
+    });
+    const result = await run(
+      `{ itemOnboarding(id: "${ONBOARDING_ID}") {
+           ... on ItemOnboarding { readFailure } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    return (result.data?.itemOnboarding as { readFailure: unknown } | undefined)
+      ?.readFailure;
+  };
+
+  it("answers why a failed read failed, as the actor kept it", async () => {
+    for (const failure of ["PHOTO", "READER"]) {
+      expect(
+        await failureOf({
+          status: "FAILED",
+          readFailure: failure,
+        }),
+      ).toBe(failure);
+    }
+  });
+
+  it("is null on a failed read stored before it was kept, and off FAILED", async () => {
+    expect(await failureOf({ status: "FAILED", readFailure: null })).toBeNull();
+    expect(
+      await failureOf({
+        status: "FAILED",
+        readFailure: "SOMETHING",
+      }),
+    ).toBeNull();
+    expect(
+      await failureOf({
+        status: "NEEDS_DETAILS",
+        readFailure: "READER",
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("Viewer.unconfirmedBottleCount (F-76)", () => {
   it("asks the viewer's DraftsCollectionActor", async () => {
     const { invoke, calls } = stubSidecar({
@@ -933,5 +976,51 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
       });
       expect(calls.map((c) => c.method)).toEqual(["get"]);
     }
+  });
+});
+
+describe("startItemOnboarding: the router's answer (F-6, FR-3)", () => {
+  const FILE_ID = "77777777-7777-4777-8777-777777777777";
+  const start = (routed: string) =>
+    `mutation {
+       startItemOnboarding(onboardingId: "${ONBOARDING_ID}", input: {
+         itemType: WINE, frontLabelImageId: "${FILE_ID}"${routed}
+       }) { __typename }
+     }`;
+
+  it("forwards routedItemType to the actor's start", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.start": () => draft,
+    });
+    const result = await run(
+      start(", routedItemType: BEER"),
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]).toMatchObject({
+      actorType: "ItemOnboardingActor",
+      actorId: ONBOARDING_ID,
+      method: "start",
+    });
+    expect(calls[0]?.args[1]).toMatchObject({
+      itemType: "WINE",
+      frontLabelImageId: FILE_ID,
+      routedItemType: "BEER",
+    });
+  });
+
+  it("an explicit null says the router asked and was unsure; absent says no router ran", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.start": () => draft,
+    });
+    const unsure = await run(
+      start(", routedItemType: null"),
+      testContext(invoke, viewer),
+    );
+    const unrouted = await run(start(""), testContext(invoke, viewer));
+    expect(unsure.errors).toBeUndefined();
+    expect(unrouted.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({ routedItemType: null });
+    expect(calls[1]?.args[1]).not.toHaveProperty("routedItemType");
   });
 });

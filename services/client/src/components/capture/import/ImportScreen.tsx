@@ -18,7 +18,7 @@ import { landedHref } from "../batch/landing";
 import type { AddableCellar } from "../CellarPicker";
 import { useImportSender } from "./api";
 import type { ImportMode } from "./mode";
-import { type Plan, runImport } from "./plan";
+import { capWarning, type Plan, runImport } from "./plan";
 import { SheetImport } from "./SheetImport";
 import { TypeTable } from "./TypeTable";
 
@@ -51,6 +51,15 @@ export const commitWords = (plan: Plan, cellarName: string): string =>
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
+
+/**
+ * F-62 (FR-10): rows the cellar did not take on a resend of a sheet it had
+ * already been sent (same import), such as a row edited after a failed try.
+ */
+export const missingRowsLine = (rows: number): string =>
+  rows === 1
+    ? "1 row wasn’t added: this sheet was already sent. Add it by hand."
+    : `${rows} rows weren’t added: this sheet was already sent. Add them by hand.`;
 
 /** The gesture that would drop typed rows, named in its warning. */
 type Discard = "Back" | "Close";
@@ -192,25 +201,39 @@ export function ImportScreen({
       setFailed(outcome.message);
       return;
     }
-    // F-30: the toast counts what the button counted (rows), names the
-    // bottles when a row brought more than one, and takes them back on Undo.
-    const { adds, drafts } = plan;
+    // F-30: the toast counts rows, names the bottles when a row brought more
+    // than one, and takes them back on Undo. F-62, F-75 (FR-10): it counts
+    // what landed, not what the button asked for. A resend of a page the
+    // cellar already took writes nothing new, and the API then names a bottle
+    // only for a row held as sent, and a draft only for a row it kept as one.
+    // A row edited after a failed send (a match picked, changed or cleared, a
+    // quantity changed) is said to be missing rather than claimed.
+    const { adds } = plan;
     const bottles = outcome.added;
     const ids = outcome.cellarItemIds;
+    const landed = ids.length;
+    const drafts = Math.min(plan.drafts, outcome.toFinish);
+    const missing =
+      Math.max(0, adds - landed) + Math.max(0, plan.drafts - drafts);
     const description = [
-      adds > 0 && bottles !== adds
+      landed > 0 && bottles !== landed
         ? plural(bottles, "bottle", "bottles")
         : null,
-      adds > 0 && drafts > 0 ? `${drafts} kept in To finish` : null,
+      landed > 0 && drafts > 0 ? `${drafts} kept in To finish` : null,
+      missing > 0 ? missingRowsLine(missing) : null,
     ]
       .filter((part) => part !== null)
       .join(" · ");
     // Undo only when every bottle that landed is named: the API names each
     // row's first bottle, so a row of two cannot be taken back whole yet.
-    const undoable = adds > 0 && bottles > 0 && ids.length === bottles;
+    const undoable = landed > 0 && bottles > 0 && ids.length === bottles;
     const into = cellar;
     notify(
-      adds > 0 ? `Added ${adds} to ${cellar.name}` : `${drafts} in To finish`,
+      landed > 0
+        ? `Added ${landed} to ${cellar.name}`
+        : drafts > 0
+          ? `${drafts} in To finish`
+          : `Nothing added to ${cellar.name}`,
       {
         ...(description === "" ? {} : { description }),
         ...(undoable
@@ -229,6 +252,8 @@ export function ImportScreen({
         ? commitState.plan.rows.length + commitState.plan.held
         : 0;
     typed.current = rowsTyped;
+    // F-39: a sheet over the per-call cap goes in as more than one send.
+    const overCap = capWarning(commitState.plan.rows);
     return (
       <footer className="flex min-h-18 items-center gap-3 border-hair border-t px-6 pt-3 pb-5">
         {discard !== null && rowsTyped > 0 && (
@@ -238,6 +263,11 @@ export function ImportScreen({
         )}
         {lead}
         <span className="grow" />
+        {overCap !== null && failed === null && (
+          <span role="status" className="t-cap text-ink">
+            {overCap}
+          </span>
+        )}
         {failed !== null && (
           <span role="alert" className="t-cap text-ink">
             {failed}

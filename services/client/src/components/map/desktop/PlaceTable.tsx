@@ -187,7 +187,7 @@ export function PlaceTable({
                   type="button"
                   onClick={() => sortBy(column)}
                   className={cn(
-                    "t-cap inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
+                    "t-cap inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
                     on && "text-ink",
                   )}
                 >
@@ -240,7 +240,9 @@ export function PlaceTable({
                 <button
                   type="button"
                   data-slot="map-table-open"
-                  aria-controls="place-pane"
+                  // F-35: the pane (`id="place-pane"`) is mounted only while a
+                  // place is open, so the row names it only then.
+                  aria-controls={openId !== null ? "place-pane" : undefined}
                   aria-current={open ? "true" : undefined}
                   aria-label={placeRowLabel(place, origin, rank, units)}
                   onClick={(event) => {

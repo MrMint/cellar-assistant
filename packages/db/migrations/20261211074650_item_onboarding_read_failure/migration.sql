@@ -1,0 +1,2 @@
+ALTER TABLE "item_onboardings" ADD COLUMN "read_failure" text;--> statement-breakpoint
+ALTER TABLE "item_onboardings" ADD CONSTRAINT "item_onboardings_read_failure_check" CHECK ((read_failure = ANY (ARRAY['PHOTO'::text, 'READER'::text])));

@@ -39,7 +39,7 @@ export function JumpSheet({
               onOpenChange(false);
               onJump(entry.target);
             }}
-            className="flex h-[52px] min-w-11 flex-col items-center justify-center rounded-md border border-edge text-ink outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-raised"
+            className="flex h-[52px] min-w-11 flex-col items-center justify-center rounded-md border border-edge text-ink outline-none transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-raised"
           >
             <span className="t-head">{entry.letter}</span>
             <span className="t-micro tabular text-ink-2">{entry.count}</span>

@@ -119,6 +119,12 @@ export type ItemOnboardingDto = {
   readonly aiModel: string | null;
   readonly confidence: number | null;
   readonly lastReprocessResult: string | null;
+  /**
+   * F-79 / F-84 (FR-12): why the label read failed, on a `FAILED` session —
+   * `PHOTO` (nothing to read, or unusable) or `READER` (the reader's own
+   * failure); `null` otherwise. Kept in its own column, never in `defaults`.
+   */
+  readonly readFailure: "PHOTO" | "READER" | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   /** SV-B: the cellar a saved draft is aimed at; `null` for none. */
@@ -219,6 +225,15 @@ export type StartOnboardingInput = {
   readonly backLabelImageId?: string | null;
   readonly barcode?: string | null;
   readonly barcodeType?: string | null;
+  /**
+   * F-6 (FR-3): the photo router's `itemType` for this front label
+   * (`CapturePhotoActor.classify`, already cut at its 0.9 floor), or `null`
+   * when the router asked and was not sure. Present means the router already
+   * asked the type question and charged `photo_decision` for it, so the read
+   * reuses the answer instead of asking (and charging) again. Absent when no
+   * router ran, as for a kind the person picked: the read asks then.
+   */
+  readonly routedItemType?: ItemType | null;
 };
 
 /** What the AI seam returns; the actor persists it and never interprets it. */

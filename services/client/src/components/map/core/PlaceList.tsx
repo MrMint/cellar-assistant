@@ -148,6 +148,8 @@ export function PlaceList({
   emptyList,
   clustered = 0,
   onEndReached,
+  visited = false,
+  onClearVisited,
   className,
 }: {
   places: readonly PlaceResult[];
@@ -181,6 +183,12 @@ export function PlaceList({
    * Undefined while a page is in flight or there is none.
    */
   onEndReached?: () => void;
+  /**
+   * F-77 (FR-11): only places you've been are shown. An empty view says so
+   * and offers to clear it, never "No places in view" with no reason.
+   */
+  visited?: boolean;
+  onClearVisited?: () => void;
   className?: string;
 }) {
   const indexOf = new Map(places.map((place, index) => [place.id, index]));
@@ -264,6 +272,19 @@ export function PlaceList({
                   </Button>
                 )}
               </div>
+            }
+          />
+        ) : visited ? (
+          <EmptyState
+            illustration={
+              <EmptyDisc>
+                <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
+              </EmptyDisc>
+            }
+            title="No visited places in view"
+            description="Move the map, or clear Visited to see every place."
+            action={
+              <Button onClick={() => onClearVisited?.()}>Clear Visited</Button>
             }
           />
         ) : (

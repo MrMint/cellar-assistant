@@ -60,7 +60,7 @@ export function EdgeCounts({
             feedback("tick");
             onShowPoints(chip.points);
           }}
-          className="pointer-events-auto flex h-11 flex-none items-center gap-1.5 rounded-md border border-edge-2 bg-surface-1/90 pr-3 pl-2.5 text-ink shadow-md outline-none ring-2 ring-background backdrop-blur active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
+          className="pointer-events-auto flex h-11 flex-none items-center gap-1.5 rounded-md border border-edge-2 bg-surface-1/90 pr-3 pl-2.5 text-ink shadow-md outline-none ring-2 ring-background backdrop-blur active:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
         >
           {chip.fit ? (
             <Expand

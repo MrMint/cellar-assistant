@@ -42,7 +42,7 @@ export function TownChips({
             feedback("tick");
             onShow(chip.points);
           }}
-          className="flex h-11 flex-none items-center gap-1.5 rounded-md border border-edge bg-surface-1/90 pr-3 pl-2.5 text-ink shadow-md outline-none backdrop-blur active:bg-surface-1 focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2"
+          className="flex h-11 flex-none items-center gap-1.5 rounded-md border border-edge bg-surface-1/90 pr-3 pl-2.5 text-ink shadow-md outline-none backdrop-blur active:bg-surface-1 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2"
         >
           {chip.fit ? (
             <Expand

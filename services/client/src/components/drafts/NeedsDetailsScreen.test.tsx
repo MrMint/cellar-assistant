@@ -138,7 +138,11 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     draftFields: input?.fields,
                     confirmedFields: input?.confirmedFields,
                     vintageAnswer: input?.vintageAnswer,
-                    imageId: null,
+                    // F-3: a failed read keeps its photo through a save.
+                    imageId:
+                      input?.onboardingId === FAILED_READ_ID
+                        ? "f-failed-read"
+                        : null,
                     imageUrl: null,
                     updatedAt: "2026-11-27T00:00:00Z",
                   },
@@ -151,60 +155,76 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
               status: "DISCARDED",
             },
           }
-        : operationName === "ConfirmNeedsDetailsDraft"
+        : operationName === "ReopenDraft"
           ? {
-              confirmItemOnboarding: {
-                __typename: "ConfirmedItemOnboarding",
-                onboardingId: variables.onboardingId,
-                itemId: "i-1",
-                itemType: "COFFEE",
-                cellarItemId: "ci-1",
+              // F-7: Undo on a delete.
+              reopenDraft: {
+                __typename: "ItemOnboarding",
+                id: variables.onboardingId,
+                status: "NEEDS_DETAILS",
+                reopenCount: 1,
               },
             }
-          : operationName === "WhichOne"
-            ? { itemOnboarding: whichOneAnswer(String(variables.onboardingId)) }
-            : operationName === "AddItemToCellarFromItem"
+          : operationName === "ConfirmNeedsDetailsDraft"
+            ? {
+                confirmItemOnboarding: {
+                  __typename: "ConfirmedItemOnboarding",
+                  onboardingId: variables.onboardingId,
+                  itemId: "i-1",
+                  itemType: "COFFEE",
+                  cellarItemId: "ci-1",
+                },
+              }
+            : operationName === "WhichOne"
               ? {
-                  addItemToCellar: {
-                    __typename: "CellarItem",
-                    id: (variables.input as { cellarItemId: string })
-                      .cellarItemId,
-                  },
+                  itemOnboarding: whichOneAnswer(
+                    String(variables.onboardingId),
+                  ),
                 }
-              : operationName === "ResolveOnboardingCandidate"
+              : operationName === "AddItemToCellarFromItem"
                 ? {
-                    resolveItemOnboardingCandidate: {
-                      __typename: "ItemOnboardingCandidateResolution",
-                      item:
-                        variables.itemId === null
-                          ? null
-                          : {
-                              __typename: "Wine",
-                              id: variables.itemId,
-                              type: "WINE",
-                              name: "Candidate",
-                            },
-                      onboarding: {
-                        __typename: "ItemOnboarding",
-                        id: variables.onboardingId,
-                        status: "CONFIRMED",
-                        toFinishReason: null,
-                      },
+                    addItemToCellar: {
+                      __typename: "CellarItem",
+                      id: (variables.input as { cellarItemId: string })
+                        .cellarItemId,
                     },
                   }
-                : operationName === "NeedsDetails"
+                : operationName === "ResolveOnboardingCandidate"
                   ? {
-                      toFinishCount: 4,
-                      toFinish: {
-                        __typename: "ToFinishConnection",
-                        // The first page's last draft again, then one new one.
-                        edges: [MORE_DUPLICATE, MORE_NEW].map((node) => ({
-                          node: { __typename: "ItemOnboarding", ...node },
-                        })),
-                        pageInfo: { hasNextPage: false, endCursor: null },
+                      resolveItemOnboardingCandidate: {
+                        __typename: "ItemOnboardingCandidateResolution",
+                        item:
+                          variables.itemId === null
+                            ? null
+                            : {
+                                __typename: "Wine",
+                                id: variables.itemId,
+                                type: "WINE",
+                                name: "Candidate",
+                              },
+                        onboarding: {
+                          __typename: "ItemOnboarding",
+                          id: variables.onboardingId,
+                          status: "CONFIRMED",
+                          toFinishReason: null,
+                        },
                       },
                     }
-                  : {};
+                  : operationName === "NeedsDetails"
+                    ? {
+                        toFinishCount: 4,
+                        toFinish: {
+                          __typename: "ToFinishConnection",
+                          // The first page's last draft again, then one new one.
+                          edges: (moreNodes ?? [MORE_DUPLICATE, MORE_NEW]).map(
+                            (node) => ({
+                              node: { __typename: "ItemOnboarding", ...node },
+                            }),
+                          ),
+                          pageInfo: { hasNextPage: false, endCursor: null },
+                        },
+                      }
+                    : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -248,6 +268,7 @@ const whichOneAnswer = (id: string) => ({
 const GARNACHA_ID = "11111111-1111-4111-8111-111111111111";
 const ROSE_ID = "22222222-2222-4222-8222-222222222222";
 const COFFEE_ID = "33333333-3333-4333-8333-333333333333";
+const FAILED_READ_ID = "55555555-5555-4555-8555-555555555555";
 
 const MORE_DUPLICATE = {
   id: COFFEE_ID,
@@ -271,6 +292,9 @@ const MORE_NEW = {
   imageId: "f-more",
   imageUrl: "https://files.example/f-more.jpg",
 };
+
+/** F-79: a test's own Show more page; null is the default two. */
+let moreNodes: readonly Record<string, unknown>[] | null = null;
 
 const DRAFTS = [
   {
@@ -470,6 +494,7 @@ describe("NeedsDetailsScreen", () => {
           {
             ...DRAFTS[1],
             reason: "FAILED_PHOTO",
+            readFailure: "PHOTO",
             imageId: "f-failed",
           } as (typeof DRAFTS)[number],
           DRAFTS[2] as (typeof DRAFTS)[number],
@@ -494,15 +519,16 @@ describe("NeedsDetailsScreen", () => {
     ]);
     assert.match(document.body.textContent ?? "", /Which one\? · Today/);
     assert.match(document.body.textContent ?? "", /Failed · Today/);
-    // W1-9 (FR-11): the rows' names are the board's.
+    // W1-9 (FR-11), F-30 (H-2): each row's name is its visible text in
+    // order, the day included, so voice control matches what is read.
     const names = [...document.querySelectorAll('[data-slot="draft-row"]')].map(
       (el) => el.getAttribute("aria-label"),
     );
     assert.deepEqual(names, [
-      "Hillside Garnacha, which one is it",
-      "Morning Field, New",
-      "Amber bottle, What is it?",
-      "Too blurry to read. Retake",
+      "Hillside Garnacha, Demo Valley Cellars, Which one?, Today, Finish",
+      "Morning Field, Medium · Demo Roasters, New, Today",
+      "Amber bottle, Demo Valley Cellars, What is it?, Today, Finish",
+      "Too blurry to read, Failed, Today. Retake",
     ]);
 
     // W1-6 (F-5): Retake goes to the camera, into the draft's own cellar.
@@ -605,7 +631,7 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(scan?.getAttribute("href"), "/map/scans/s-1");
     assert.equal(
       scan?.getAttribute("aria-label"),
-      "2 menu matches to confirm · Demo Bar, Confirm",
+      "2 menu matches to confirm · Demo Bar, Menu, Today, Confirm",
     );
     assert.match(scan?.textContent ?? "", /Confirm/);
     assert.match(document.body.textContent ?? "", /3 to finish/);
@@ -863,6 +889,61 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(toasts.length, 0);
   });
 
+  test("F-46 (WALK-B-13): an Add that is off says why before it is pressed", async () => {
+    await render(
+      screen(
+        null,
+        [],
+        [
+          {
+            ...DRAFTS[2],
+            displayName: null,
+            draftFields: { attributes: { roastLevel: "MEDIUM" } },
+          } as (typeof DRAFTS)[number],
+        ],
+      ),
+    );
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    const add = button("Add a bag");
+    assert.equal(add?.getAttribute("aria-disabled"), "true");
+    const why = document.getElementById(
+      add?.getAttribute("aria-describedby") ?? "",
+    );
+    assert.equal(why?.textContent, "Give it a name in Edit details.");
+    assert.equal(why?.getAttribute("role"), null, "not an alert until pressed");
+  });
+
+  test("F-3 (WALK-A-2): a photo whose read failed is not said to be read", async () => {
+    await render(
+      screen(
+        null,
+        [],
+        [
+          {
+            ...DRAFTS[2],
+            id: FAILED_READ_ID,
+            itemType: "WINE",
+            displayName: null,
+            displayMaker: null,
+            draftFields: null,
+            confirmedFields: [],
+            imageId: "f-failed-read",
+            reason: "UNKNOWN_KIND",
+          } as unknown as (typeof DRAFTS)[number],
+        ],
+      ),
+    );
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    // The `What is it?` row asks the kind first; pick it to reach the sheet.
+    const wine = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Wine",
+    );
+    if (wine !== undefined) await click(wine);
+    await flush(10);
+    assert.ok(document.querySelector('[data-slot="finish-one"]'));
+    assert.doesNotMatch(sheetText(), /Read from the label/);
+  });
+
   test("Add new lands a New row as it is, with Undo", async () => {
     await render(screen());
     await click(
@@ -1008,7 +1089,7 @@ describe("NeedsDetailsScreen", () => {
     );
   });
 
-  test("F-65: Delete draft takes the row away, offers Undo, and discards it when Undo runs out", async () => {
+  test("F-65, F-7: Delete draft takes the row away, discards it at once, and offers Undo", async () => {
     await render(screen());
     await openDraft("Dockside Rosé");
     await click(button("Delete draft"));
@@ -1016,15 +1097,17 @@ describe("NeedsDetailsScreen", () => {
     assert.deepEqual(rowTitles(), ["Hillside Garnacha", "Morning Field"]);
     assert.match(document.body.textContent ?? "", /2 to finish/);
     assert.equal(toasts.at(-1)?.message, "Draft deleted");
-    assert.equal(ops("DiscardNeedsDetailsDraft").length, 0);
-    await act(async () => toasts.at(-1)?.onAutoClose?.());
-    await flush(20);
+    assert.equal(typeof toasts.at(-1)?.undo, "function");
+    // F-7: sent the moment the person deletes, not when the toast closes.
     const discards = ops("DiscardNeedsDetailsDraft");
     assert.equal(discards.length, 1);
     assert.equal(discards[0]?.variables.onboardingId, ROSE_ID);
+    await act(async () => toasts.at(-1)?.onAutoClose?.());
+    await flush(20);
+    assert.equal(ops("DiscardNeedsDetailsDraft").length, 1);
   });
 
-  test("F-65: Undo of a delete puts the draft back and writes nothing", async () => {
+  test("F-65, F-7: Undo of a delete reopens the draft and puts its row back", async () => {
     await render(screen());
     await openDraft("Dockside Rosé");
     await click(button("Delete draft"));
@@ -1032,10 +1115,50 @@ describe("NeedsDetailsScreen", () => {
     await act(async () => toasts.at(-1)?.undo?.());
     await flush(20);
     assert.equal(rowTitles().length, 3);
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await flush(20);
-    assert.equal(ops("DiscardNeedsDetailsDraft").length, 0);
+    const reopens = ops("ReopenDraft");
+    assert.equal(reopens.length, 1);
+    assert.equal(reopens[0]?.variables.onboardingId, ROSE_ID);
+  });
+});
+
+describe("draft row names (F-82)", () => {
+  // axe's label-content-name-mismatch joins a row's text nodes with nothing,
+  // so the spans need a space between them ("…GarnachaDemo" is one token the
+  // name never holds). The visible text, tokenised, starts the name.
+  const words = (text: string | null | undefined) =>
+    (text ?? "")
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((t) => t !== "");
+
+  test("each row's visible text, as axe joins it, starts its name", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        count={3}
+        drafts={[
+          {
+            ...DRAFTS[1],
+            reason: "FAILED_PHOTO",
+            imageId: "f-failed",
+          } as (typeof DRAFTS)[number],
+          DRAFTS[2] as (typeof DRAFTS)[number],
+          { ...DRAFTS[0], reason: "WHICH_ONE" } as (typeof DRAFTS)[number],
+        ]}
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    const rows = [...document.querySelectorAll('[data-slot="draft-row"]')];
+    assert.equal(rows.length, 3);
+    for (const row of rows) {
+      const shown = words(row.textContent);
+      assert.deepEqual(
+        words(row.getAttribute("aria-label")).slice(0, shown.length),
+        shown,
+        `row text "${row.textContent}" is not the start of its name`,
+      );
+    }
   });
 });
 
@@ -1078,12 +1201,12 @@ describe("ToFinishRow (MC-tofinish-row)", () => {
   test("FR-7, W1-9: the sub line and the name carry the breakdown", async () => {
     await render(<ToFinishRow count={4} reading={1} menuMatches={2} />);
     assert.equal(sub(), "Reading 1 label · 2 menu matches");
-    assert.equal(name(), "4 to finish, reading 1 label, 2 menu matches");
+    assert.equal(name(), "4 to finish Reading 1 label · 2 menu matches");
     await act(async () =>
       root.render(<ToFinishRow count={3} menuMatches={1} />),
     );
     assert.equal(sub(), "1 menu match");
-    assert.equal(name(), "3 to finish, 1 menu match");
+    assert.equal(name(), "3 to finish 1 menu match");
   });
 
   test("HOM-12: reading spins in the tile and says who needs you", async () => {
@@ -1091,7 +1214,7 @@ describe("ToFinishRow (MC-tofinish-row)", () => {
       <ToFinishRow count={4} state="reading" reading={4} needYou={2} />,
     );
     assert.equal(sub(), "Reading 4 now · 2 need you");
-    assert.equal(name(), "4 to finish, reading 4 now, 2 need you");
+    assert.equal(name(), "4 to finish Reading 4 now · 2 need you");
     assert.ok(
       document.querySelector('[data-slot="to-finish-tile"] [role="status"]') ??
         document.querySelector('[data-slot="to-finish-tile"] svg'),
@@ -1101,7 +1224,7 @@ describe("ToFinishRow (MC-tofinish-row)", () => {
   test("FI1-8: offline, it waits for a connection", async () => {
     await render(<ToFinishRow count={4} state="offline" reading={1} />);
     assert.equal(sub(), "Waits for a connection");
-    assert.equal(name(), "4 to finish, waits for a connection");
+    assert.equal(name(), "4 to finish Waits for a connection");
   });
 
   test("HOM-10: pressed, the row takes raised and the tile sel", async () => {
@@ -1112,5 +1235,48 @@ describe("ToFinishRow (MC-tofinish-row)", () => {
       document.querySelector('[data-slot="to-finish-tile"]')?.className ?? "",
       /\bgroup-active:bg-sel\b/,
     );
+  });
+});
+
+describe("Show more keeps why a read failed (F-79, WALK-A-R2-1)", () => {
+  afterEach(() => {
+    moreNodes = null;
+  });
+
+  test("a later page's failed rows say the reader failed, or the photo", async () => {
+    moreNodes = [
+      {
+        ...MORE_NEW,
+        id: "77777777-7777-4777-8777-777777777771",
+        status: "FAILED",
+        toFinishReason: "FAILED_PHOTO",
+        readFailure: "READER",
+      },
+      {
+        ...MORE_NEW,
+        id: "77777777-7777-4777-8777-777777777772",
+        status: "FAILED",
+        toFinishReason: "FAILED_PHOTO",
+        readFailure: "PHOTO",
+      },
+    ];
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        count={4}
+        drafts={DRAFTS}
+        endCursor="cursor-1"
+        failed={false}
+      />,
+    );
+    await click(
+      [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Show more",
+      ),
+    );
+    await flush(30);
+    const titles = rowTitles();
+    assert.ok(titles.includes("Couldn't read the label"), titles.join(" | "));
+    assert.ok(titles.includes("Too blurry to read"), titles.join(" | "));
   });
 });

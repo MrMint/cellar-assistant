@@ -182,7 +182,7 @@ describe("HomeInbox passes the row its breakdown (H5-100, H5-95, FR-7)", () => {
     assert.equal(sub(), "Reading 1 label · 2 menu matches");
     assert.equal(
       row()?.getAttribute("aria-label"),
-      "4 to finish, reading 1 label, 2 menu matches",
+      "4 to finish Reading 1 label · 2 menu matches",
     );
   });
 

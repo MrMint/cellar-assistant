@@ -29,11 +29,13 @@ import type { EmbedQuery } from "../lib/embedding-client.ts";
 import {
   blendedVector,
   seedCategoryVector,
+  seedCheckIn,
   seedFriendship,
   seedPlace,
   seedTierList,
   seedTierListPlace,
   seedVisit,
+  seedWine,
   unitVector,
 } from "../lib/search-testing.ts";
 import {
@@ -545,6 +547,39 @@ describe.skipIf(skip)("PlaceSearchActor (§2.3)", () => {
         ).toEqual(["Vino"]);
         expect(
           await newActor(input, db, stranger).all(userCtx(stranger), input),
+        ).toEqual([]);
+      });
+    });
+
+    it("F-77 (FR-11): a place you checked in at is visited, as Me counts it", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const stranger = await seedUser(db);
+        const tap = await seedPlace(db, {
+          name: "Vino Tap",
+          lng: -83,
+          lat: 40,
+        });
+        await seedPlace(db, { name: "Vino Cave", lng: -83, lat: 40 });
+        const wine = await seedWine(db, owner);
+        const checkIn = await seedCheckIn(db, { userId: owner, item: wine });
+        await db.execute(
+          sql`update public.check_ins set place_id = ${tap}::uuid where id = ${checkIn}::uuid`,
+        );
+
+        const names = async (viewer: string, input: PlaceSearchInput) =>
+          (await newActor(input, db, viewer).all(userCtx(viewer), input))
+            .map((h) => h.name)
+            .sort();
+        expect(
+          await names(owner, { query: "Vino", visitStatus: "visited" }),
+        ).toEqual(["Vino Tap"]);
+        expect(
+          await names(owner, { query: "Vino", visitStatus: "unvisited" }),
+        ).toEqual(["Vino Cave"]);
+        // Somebody else's check-in is not yours.
+        expect(
+          await names(stranger, { query: "Vino", visitStatus: "visited" }),
         ).toEqual([]);
       });
     });

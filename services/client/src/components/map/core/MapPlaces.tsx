@@ -76,6 +76,8 @@ function Filters({
       onKindsChange={list.setKinds}
       onMineChange={list.setMine}
       listName={list.listName}
+      visited={list.visited}
+      onVisitedClear={list.clearVisited}
       className={variant === "phone" ? "-mx-4 px-4" : "-mx-6 px-6 pb-4"}
     />
   );
@@ -113,6 +115,8 @@ function Rows({
       onEndReached={
         list.hasMore && !list.loadingMore ? list.loadMore : undefined
       }
+      visited={list.visited}
+      onClearVisited={list.clearVisited}
     />
   );
 }

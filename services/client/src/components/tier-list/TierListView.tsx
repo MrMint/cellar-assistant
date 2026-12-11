@@ -615,7 +615,7 @@ const EntryRow = memo(function EntryRow({
                 {...handle?.props}
                 // dnd-kit's attributes give the handle a role but no name.
                 aria-label={`Reorder ${item.name}`}
-                className="relative z-[1] flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-glyph outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                className="relative z-[1] flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-glyph outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
               >
                 <ReorderGlyph className="size-5" />
               </button>
@@ -2363,7 +2363,7 @@ function BandIndex({
             aria-label={`${verb}, ${count} ${noun(count)}${key === null ? "" : `, key ${key}`}`}
             onClick={() => onBand(band)}
             className={cn(
-              "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-left outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink",
+              "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-left outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
               current && "bg-sel hover:bg-sel",
               current && targeted && "ring-2 ring-ink ring-inset",
             )}

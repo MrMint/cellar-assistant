@@ -170,7 +170,12 @@ import {
 } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
-import { matchImportRows, planImportRows } from "../lib/cellar-import.ts";
+import {
+  heldImportResult,
+  importWrittenBefore,
+  matchImportRows,
+  planImportRows,
+} from "../lib/cellar-import.ts";
 import {
   CELLAR_NAME_THRESHOLD,
   countByMonth,
@@ -1029,13 +1034,21 @@ export class CellarActor
     }
     const aggregate = this.requireAggregate();
     await this.#requireOwner(ctx, aggregate);
-    const plan = await this.tx(async (tx) => {
+    const { plan, replayed } = await this.tx(async (tx) => {
       const planned = await planImportRows(tx, {
         cellarId: this.key,
         userId,
         importId: input.importId,
         rows: input.rows,
       });
+      // F-38: a replay writes no bottle, so one removed since stays removed.
+      // F-62 (FR-10): it answers what is held, not what the page asked for.
+      if (await importWrittenBefore(tx, planned)) {
+        return {
+          plan: { ...planned, result: await heldImportResult(tx, planned) },
+          replayed: true,
+        };
+      }
       // Postgres takes 65,535 bind parameters a statement; 500 rows is far
       // under it at every column this sets.
       const batch = 500;
@@ -1054,9 +1067,10 @@ export class CellarActor
           )
           .onConflictDoNothing({ target: cellarItems.id });
       }
-      return planned;
+      return { plan: planned, replayed: false };
     });
-    if (plan.bottles.length > 0) {
+    // A replay's bottles held nowhere were removed since (F-38), not lost.
+    if (plan.bottles.length > 0 && !replayed) {
       await this.reload();
       const here = new Set(this.requireAggregate().items.map((row) => row.id));
       // An id held by a bottle in another cellar was skipped above. Each id

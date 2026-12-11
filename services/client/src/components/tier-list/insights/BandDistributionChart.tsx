@@ -69,7 +69,7 @@ export function BandDistributionChart({
                 aria-label={`${name}: ${row.count} ${noun}. Show them`}
                 className={cn(
                   ROW,
-                  "rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised",
+                  "rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised",
                 )}
                 onClick={() => {
                   feedback("tick");

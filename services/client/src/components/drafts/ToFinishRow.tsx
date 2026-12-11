@@ -60,12 +60,13 @@ export const toFinishParts = ({
   ];
 };
 
-/** "4 to finish, reading 1 label, 2 menu matches" (W1-9, FR-7). */
+/**
+ * "4 to finish Reading 1 label · 2 menu matches" (W1-9, FR-7): the row's
+ * visible text in order, the count over its sub line (F-30 keeps the sub
+ * line in the name; F-73, QACHECK-1, keeps it the run the screen shows).
+ */
 export const toFinishAria = (count: number, parts: readonly string[]): string =>
-  [
-    toFinishLabel(count),
-    ...parts.map((part) => part.charAt(0).toLowerCase() + part.slice(1)),
-  ].join(", ");
+  [toFinishLabel(count), parts.join(" · ")].filter((p) => p !== "").join(" ");
 
 /**
  * MC-tofinish-row (ADD-64, RSH-5, PLC-87; Landing `toFinish*`): the page
@@ -95,7 +96,7 @@ export function ToFinishRow({
       data-state={state}
       aria-label={parts.length === 0 ? undefined : toFinishAria(count, parts)}
       className={cn(
-        "group t-body flex min-h-14 items-center gap-3 rounded-md bg-card px-4 py-2 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised",
+        "group t-body flex min-h-14 items-center gap-3 rounded-md bg-card px-4 py-2 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised",
         className,
       )}
     >

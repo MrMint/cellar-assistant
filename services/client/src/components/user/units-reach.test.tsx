@@ -7,7 +7,7 @@
  * header no longer passes the retired `breadcrumbs=`.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -224,8 +224,9 @@ describe("the profile edit page and the header (F-159, F-160)", () => {
     assert.match(page, /email:\s*data\.me\.profile\.email/);
   });
 
-  test("HeaderBar passes no retired breadcrumbs= to AppBar (F-160)", () => {
-    const header = source("components/common/HeaderBar.tsx");
-    assert.ok(!/\bbreadcrumbs=/.test(header));
+  test("HeaderBar, imported nowhere, is gone (F-160, H-13)", () => {
+    assert.ok(
+      !existsSync(join(import.meta.dirname, "../common/HeaderBar.tsx")),
+    );
   });
 });

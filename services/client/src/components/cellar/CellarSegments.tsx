@@ -62,7 +62,7 @@ export function CellarSegments({
             underline="none"
             aria-current={active ? "page" : undefined}
             className={cn(
-              "t-head flex h-11 min-w-0 flex-1 items-center justify-center rounded-segment px-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2",
+              "t-head flex h-11 min-w-0 flex-1 items-center justify-center rounded-segment px-3 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2",
               active
                 ? "bg-sel text-ink inset-ring inset-ring-ink"
                 : "text-ink-3 active:bg-raised",

@@ -244,7 +244,7 @@ export const ItemReviews = ({
             setOpen((was) => !was);
           }}
           className={cn(
-            "-mx-4 flex min-h-11 items-center gap-2.5 px-4 py-1 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised",
+            "-mx-4 flex min-h-11 items-center gap-2.5 px-4 py-1 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised",
             wide && "md:hidden",
           )}
         >
@@ -354,7 +354,7 @@ export const ItemReviews = ({
 };
 
 const ROW =
-  "min-h-16 w-full items-center gap-3 px-4 py-2 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised";
+  "min-h-16 w-full items-center gap-3 px-4 py-2 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised";
 
 /** One desktop row: glyph, "Friends" over "3 ratings", stars and "3.8", ›. */
 function RowBody({

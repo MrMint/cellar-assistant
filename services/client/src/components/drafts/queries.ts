@@ -27,6 +27,7 @@ export const NeedsDetailsDraftFragment = graphql(`
     imageUrl
     updatedAt
     toFinishReason
+    readFailure
   }
 `);
 

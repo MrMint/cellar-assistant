@@ -156,66 +156,74 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     updatedAt: "2026-12-07T09:00:00Z",
                   },
           }
-        : operationName === "ConfirmNeedsDetailsDraft"
+        : operationName === "DiscardNeedsDetailsDraft"
           ? {
-              confirmItemOnboarding: {
-                __typename: "ConfirmedItemOnboarding",
-                onboardingId: variables.onboardingId,
-                itemId: "i-1",
-                itemType: "BEER",
-                cellarItemId: "ci-1",
+              discardDraft: {
+                __typename: "ItemOnboarding",
+                id: variables.onboardingId,
+                status: "DISCARDED",
               },
             }
-          : operationName === "WhichOne"
+          : operationName === "ConfirmNeedsDetailsDraft"
             ? {
-                itemOnboarding: {
-                  __typename: "ItemOnboarding",
-                  id: variables.onboardingId,
-                  status: "COMPLETED",
-                  cellarId: "c-lake",
-                  itemType: "WINE",
-                  displayName: "Hillside Garnacha",
-                  displayMaker: null,
-                  imageUrl: null,
-                  candidates: {
-                    __typename: "ItemOnboardingCandidateConnection",
-                    edges: [
-                      candidate("cand-1", "First look-alike"),
-                      candidate("cand-2", "Second look-alike"),
-                    ],
-                  },
+                confirmItemOnboarding: {
+                  __typename: "ConfirmedItemOnboarding",
+                  onboardingId: variables.onboardingId,
+                  itemId: "i-1",
+                  itemType: "BEER",
+                  cellarItemId: "ci-1",
                 },
               }
-            : operationName === "AddItemToCellarFromItem"
+            : operationName === "WhichOne"
               ? {
-                  addItemToCellar: {
-                    __typename: "CellarItem",
-                    id: (variables.input as { cellarItemId: string })
-                      .cellarItemId,
+                  itemOnboarding: {
+                    __typename: "ItemOnboarding",
+                    id: variables.onboardingId,
+                    status: "COMPLETED",
+                    cellarId: "c-lake",
+                    itemType: "WINE",
+                    displayName: "Hillside Garnacha",
+                    displayMaker: null,
+                    imageUrl: null,
+                    candidates: {
+                      __typename: "ItemOnboardingCandidateConnection",
+                      edges: [
+                        candidate("cand-1", "First look-alike"),
+                        candidate("cand-2", "Second look-alike"),
+                      ],
+                    },
                   },
                 }
-              : operationName === "ResolveOnboardingCandidate"
+              : operationName === "AddItemToCellarFromItem"
                 ? {
-                    resolveItemOnboardingCandidate: {
-                      __typename: "ItemOnboardingCandidateResolution",
-                      item:
-                        variables.itemId === null
-                          ? null
-                          : {
-                              __typename: "Wine",
-                              id: variables.itemId,
-                              type: "WINE",
-                              name: "First look-alike",
-                            },
-                      onboarding: {
-                        __typename: "ItemOnboarding",
-                        id: variables.onboardingId,
-                        status: "CONFIRMED",
-                        toFinishReason: null,
-                      },
+                    addItemToCellar: {
+                      __typename: "CellarItem",
+                      id: (variables.input as { cellarItemId: string })
+                        .cellarItemId,
                     },
                   }
-                : {};
+                : operationName === "ResolveOnboardingCandidate"
+                  ? {
+                      resolveItemOnboardingCandidate: {
+                        __typename: "ItemOnboardingCandidateResolution",
+                        item:
+                          variables.itemId === null
+                            ? null
+                            : {
+                                __typename: "Wine",
+                                id: variables.itemId,
+                                type: "WINE",
+                                name: "First look-alike",
+                              },
+                        onboarding: {
+                          __typename: "ItemOnboarding",
+                          id: variables.onboardingId,
+                          status: "CONFIRMED",
+                          toFinishReason: null,
+                        },
+                      },
+                    }
+                  : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -272,6 +280,7 @@ const DRAFTS = [
     confirmedFields: [],
     imageId: "f-failed",
     reason: "FAILED_PHOTO" as const,
+    readFailure: "PHOTO" as const,
   },
 ];
 
@@ -748,7 +757,7 @@ describe("Which one? in the pane", () => {
 });
 
 describe("Delete draft in the pane (F-65)", () => {
-  test("takes the row now, discards nothing until Undo runs out, then only the selected draft", async () => {
+  test("takes the row now and discards only the selected draft, at once (F-7)", async () => {
     await render(screen());
     await flush(5);
     // Which one? is answered, not deleted.
@@ -756,8 +765,6 @@ describe("Delete draft in the pane (F-65)", () => {
     await click(rowNamed("Harbour Pale"));
     await click(button("Delete draft"));
     assert.equal(rowNamed("Harbour Pale"), undefined);
-    assert.deepEqual(writes(), []);
-    await act(async () => toasts.at(-1)?.onAutoClose?.());
     await flush(5);
     assert.deepEqual(
       writes().map((s) => [s.operationName, s.variables.onboardingId]),
@@ -788,5 +795,26 @@ describe("to-finish-empty (DSA-50)", () => {
     assert.equal(add.querySelector("svg"), null);
     assert.match(add.className, /border/);
     assert.equal(pane(), null);
+  });
+});
+
+describe("to-finish failed pane names why the read failed (F-79)", () => {
+  test("a failure with no saved reason blames no photo", async () => {
+    const unknown = DRAFTS.map((d) =>
+      d.id === FAILED_ID ? { ...d, readFailure: null } : d,
+    );
+    await render(screen(unknown));
+    await flush(5);
+    await click(rowNamed("Couldn't read the label"));
+    await flush(5);
+    assert.equal(paneName(), "Couldn't read the label");
+  });
+
+  test("a photo with nothing to read is too blurry", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Too blurry to read"));
+    await flush(5);
+    assert.equal(paneName(), "Too blurry to read");
   });
 });

@@ -2594,6 +2594,36 @@ export const graphcacheSchema: MinifiedIntrospection = {
         ],
       },
       {
+        kind: "OBJECT",
+        name: "DeleteMenuScanPayload",
+        fields: [
+          {
+            name: "deleted",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "menuScanId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "UNION",
+        name: "DeleteMenuScanResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "DeleteMenuScanPayload" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
         kind: "UNION",
         name: "DeletePlaceResult",
         possibleTypes: [
@@ -5056,6 +5086,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "ENUM", name: "ItemType" },
             },
           },
+          { name: "readFailure", type: { kind: "ENUM", name: "ReadFailure" } },
           {
             name: "reopenCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
@@ -6436,6 +6467,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "DeleteItemReviewResult" },
+            },
+          },
+          {
+            name: "deleteMenuScan",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "DeleteMenuScanResult" },
             },
           },
           {

@@ -1,5 +1,7 @@
+"use client";
+
 import Image from "next/image";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /** KIT: 32 tab and rows, 40 rows, 44 a person's row on the People pilot, 64 a profile. */
@@ -34,7 +36,8 @@ export type UserAvatarProps = {
  * A person's avatar (KIT § 3 "Person row and avatar"): their picture when
  * they set one, else their initials on raised inside an edge-2 ring. For a
  * stack, wrap several in `flex -space-x-2` and give each
- * `ring-2 ring-background`.
+ * `ring-2 ring-background`. A picture that fails to load falls back to the
+ * initials (F-51), never the browser's broken-image icon and its alt text.
  */
 export function UserAvatar({
   avatarUrl,
@@ -45,6 +48,9 @@ export function UserAvatar({
 }: UserAvatarProps) {
   const pixels = AVATAR_SIZES[size];
   const initials = initialsOf(displayName) || undefined;
+  // The URL that failed, so a new picture gets its own try.
+  const [failed, setFailed] = useState<string | null>(null);
+  const showImage = Boolean(avatarUrl) && failed !== avatarUrl;
   return (
     <span
       data-slot="user-avatar"
@@ -59,9 +65,10 @@ export function UserAvatar({
       )}
       {...props}
     >
-      {avatarUrl ? (
+      {showImage && avatarUrl ? (
         <Image
           src={avatarUrl}
+          onError={() => setFailed(avatarUrl)}
           alt={displayName ?? "User avatar"}
           width={pixels}
           height={pixels}

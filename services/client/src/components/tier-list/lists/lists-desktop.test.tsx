@@ -115,10 +115,10 @@ describe("Lists-desktop index (J-49)", () => {
     )?.[0];
     assert.ok(nav, "the Sections panel");
     // Discover holds nothing, so it is not a place to jump to.
-    assert.match(nav, /href="#lists-mine" aria-label="Yours, 5 lists"/);
+    assert.match(nav, /href="#lists-mine" aria-label="Yours 5 lists"/);
     assert.match(
       nav,
-      /href="#lists-friends" aria-label="From friends, 3 lists"/,
+      /href="#lists-friends" aria-label="From friends 3 lists"/,
     );
     assert.doesNotMatch(nav, /lists-discover/);
     assert.match(html, /<section aria-label="Your lists" id="lists-mine"/);

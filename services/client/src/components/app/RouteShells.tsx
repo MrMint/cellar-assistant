@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import {
-  Back,
+  ChevronLeft,
   ChevronRight,
   Info,
   Love,
@@ -18,8 +18,8 @@ import { cn } from "@/lib/utils";
 /**
  * Loading shells shared by page families (X24): one per *shape*, not one per
  * route, so the ~50 `loading.tsx` files that use them are each a single line.
- * Every shell draws its page's bar where `AppBar` draws it (Back at the
- * left edge, the title in `t-title`, trailing actions as 44 pt slots) and
+ * Every shell draws its page's bar where `AppBar` draws it (Back as AppBar's
+ * chevron at the left edge (F-49), the title in `t-title`, trailing actions as 44 pt slots) and
  * grey blocks where the data lands, so the swap to the real page does not
  * jump. A title the shell knows (a static "Favorites") is real text; one
  * from data (a list's name) is a block, never a guess.
@@ -42,7 +42,7 @@ export function ShellBar({
     <div className="flex min-h-11 items-center gap-1">
       {back && (
         <span className="-ml-3 flex size-11 shrink-0 items-center justify-center text-ink-2">
-          <Back aria-hidden className="size-5" />
+          <ChevronLeft aria-hidden className="size-5" />
         </span>
       )}
       <div className="min-w-0 flex-1">
@@ -281,7 +281,7 @@ export function TierListShell() {
     >
       <div className="flex min-h-11 items-center gap-1">
         <span className="-ml-3 flex size-11 items-center justify-center text-ink-2">
-          <Back aria-hidden className="size-5" />
+          <ChevronLeft aria-hidden className="size-5" />
         </span>
         <div className="flex-1" />
       </div>

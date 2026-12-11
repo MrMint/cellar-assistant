@@ -13,6 +13,7 @@ import {
 } from "@/components/recipe/RecipePageParts";
 import { RecipeReadError } from "@/components/recipe/RecipeReadError";
 import { versionsLine } from "@/components/recipe/recipe-meta";
+import { Button } from "@/components/ui/button";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 
@@ -101,13 +102,13 @@ export default async function RecipeGroupPage({
               shown.isPick ? "Most votes from others" : "Showing the original"
             }
             action={
-              <Link
-                href={versionsHref}
-                underline="none"
-                className={QUIET_ACTION}
-              >
-                {shown.isPick ? "Versions" : "Vote"}
-              </Link>
+              // F-55: a control that looks like one, outlined (owner rule:
+              // buttons look like buttons), not bare act-ink text.
+              <Button variant="outline" asChild>
+                <Link href={versionsHref} underline="none">
+                  {shown.isPick ? "Versions" : "Vote"}
+                </Link>
+              </Button>
             }
           />
         ) : undefined

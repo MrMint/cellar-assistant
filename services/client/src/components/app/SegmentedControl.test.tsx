@@ -60,3 +60,37 @@ describe("SegmentedControl per-option name (F-234)", () => {
     assert.equal(first?.textContent, "2019");
   });
 });
+
+/** F-32 (WALK-B-16): `sm` is dense only from md; a phone gets 44 segments. */
+describe("SegmentedControl sm keeps a 44 target on a phone (F-32)", () => {
+  test("sm segments are h-11 below md and 34 from md; the strip 46 below md", async () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(
+        <SegmentedControl
+          aria-label="Whose scores"
+          size="sm"
+          value="me"
+          onValueChange={() => {}}
+          options={[
+            { value: "me", label: "Me" },
+            { value: "friends", label: "Friends" },
+          ]}
+        />,
+      );
+    });
+    const strip = container.querySelector('[data-slot="segmented-control"]');
+    const strips = (strip?.getAttribute("class") ?? "").split(/\s+/);
+    assert.ok(strips.includes("h-[46px]"), strips.join(" "));
+    assert.ok(strips.includes("md:h-9"), strips.join(" "));
+    assert.ok(!strips.includes("h-9"), strips.join(" "));
+    for (const seg of container.querySelectorAll('[data-slot="segment"]')) {
+      const cls = (seg.getAttribute("class") ?? "").split(/\s+/);
+      assert.ok(cls.includes("h-11"), cls.join(" "));
+      assert.ok(cls.includes("md:h-[34px]"), cls.join(" "));
+      assert.ok(!cls.includes("h-[34px]"), cls.join(" "));
+    }
+  });
+});

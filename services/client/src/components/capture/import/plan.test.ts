@@ -206,7 +206,77 @@ describe("runImport", () => {
     expect(outcome.ok).toBe(false);
   });
 
+  it("F-75: counts every page's drafts, not the last page's", async () => {
+    const send: ImportSend = ({ input }) =>
+      Promise.resolve({
+        ok: true,
+        added: 0,
+        toFinish: input.rows.length,
+        cellarItemIds: [],
+      });
+    const rows = Array.from({ length: 150 }, (_, i) => ({
+      rowIndex: i,
+      itemType: "WINE" as const,
+      name: `n${i}`,
+      vintage: null,
+      quantity: 1,
+    }));
+    const outcome = await runImport({
+      cellarId: "c",
+      importId: "i",
+      rows,
+      send,
+    });
+    expect(outcome).toMatchObject({ ok: true, toFinish: 150 });
+  });
+
   it("chunks at 100", () => {
     expect(chunk([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
+  });
+});
+
+describe("the per-call bottle cap (F-39)", () => {
+  const rowsOf = (n: number, quantity: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      rowIndex: i,
+      itemType: "WINE" as const,
+      name: `n${i}`,
+      vintage: null,
+      quantity,
+    }));
+
+  it("never sends a call over IMPORT_BOTTLES_MAX bottles", async () => {
+    const pages: number[] = [];
+    const send: ImportSend = ({ input }) => {
+      pages.push(input.rows.reduce((sum, row) => sum + row.quantity, 0));
+      return Promise.resolve({
+        ok: true,
+        added: pages.at(-1) ?? 0,
+        toFinish: 0,
+        cellarItemIds: [],
+      });
+    };
+    // 100 rows of 24 is 2,400 bottles: one page by rows, three by bottles.
+    const outcome = await runImport({
+      cellarId: "c",
+      importId: "i",
+      rows: rowsOf(100, 24),
+      send,
+    });
+    expect(Math.max(...pages)).toBeLessThanOrEqual(plan.IMPORT_BOTTLES_MAX);
+    expect(pages.reduce((a, b) => a + b, 0)).toBe(2_400);
+    expect(outcome).toMatchObject({ ok: true, added: 2_400 });
+  });
+
+  it("mirrors the actor's cap", async () => {
+    const contracts = await import("@cellar-assistant/contracts");
+    expect(plan.IMPORT_BOTTLES_MAX).toBe(contracts.IMPORT_BOTTLES_MAX);
+  });
+
+  it("warns before sending a sheet over the cap, and not at it", () => {
+    expect(plan.capWarning(rowsOf(40, 25))).toBeNull();
+    expect(plan.capWarning(rowsOf(41, 25))).toBe(
+      "1,025 bottles is more than 1,000 in one go, so they go in as 2 sends",
+    );
   });
 });

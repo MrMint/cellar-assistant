@@ -13,9 +13,11 @@
  * Every id is derived from (cellar, importId, rowIndex) — and the draft's
  * from its owner too — and inserted `on conflict do nothing`, so a replayed
  * row writes nothing, and a draft finished or deleted since is not brought
- * back.
+ * back. A removed bottle is deleted, so its id no longer conflicts: F-38's
+ * `importWrittenBefore` is what keeps a replay from bringing it back.
  */
 import {
+  IMPORT_BOTTLES_MAX,
   IMPORT_CANDIDATES_MAX,
   IMPORT_QUANTITY_MAX,
   IMPORT_ROWS_MAX,
@@ -32,6 +34,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "@cellar-assistant/contracts";
+import { cellarItems, itemOnboardings } from "@cellar-assistant/db";
 import { inArray } from "@cellar-assistant/db/orm";
 import {
   type LookAlikeRow,
@@ -43,6 +46,7 @@ import {
 } from "./catalog-look-alikes.ts";
 import type { DbOrTx } from "./db.ts";
 import { derivedUuid } from "./derived-uuid.ts";
+import { ARCS } from "./item-arcs.ts";
 import { ITEM_TABLES } from "./item-bindings.ts";
 import { requireUuid } from "./uuid.ts";
 
@@ -335,13 +339,17 @@ export type ImportWrite = {
   readonly rows: readonly ImportWriteRow[];
 };
 
-/** One bottle an import adds: its derived id and its item. */
+/** One bottle an import adds: its derived id, its row and its item. */
 export type ImportBottle = {
   readonly id: string;
+  readonly rowIndex: number;
   readonly item: { readonly type: ItemType; readonly id: string };
 };
 
 export type ImportPlan = {
+  /** The cellar and the (lower-cased) import the ids are derived from. */
+  readonly cellarId: string;
+  readonly importId: string;
   /** The bottles to insert, `quantity` per matched row. */
   readonly bottles: readonly ImportBottle[];
   /** What the call answers; each `draftId` is for `ItemOnboardingActor`. */
@@ -366,6 +374,17 @@ export const planImportRows = async (
     "importId",
   ).toLowerCase();
   const rows = input.rows.map(parseWriteRow);
+  // F-39: rows and each row's quantity are bounded, the call's bottles too.
+  const bottleCount = rows.reduce(
+    (sum, row) => (row.itemId === null ? sum : sum + row.quantity),
+    0,
+  );
+  if (bottleCount > IMPORT_BOTTLES_MAX) {
+    throw new ValidationError(
+      `at most ${IMPORT_BOTTLES_MAX} bottles an import; this one has ` +
+        `${bottleCount}. Split the sheet and import each part.`,
+    );
+  }
   await requireItemsExist(tx, rows);
 
   const bottles: ImportBottle[] = [];
@@ -377,7 +396,7 @@ export const planImportRows = async (
       const ids = Array.from({ length: row.quantity }, (_, n) =>
         importCellarItemId(input.cellarId, importId, row.rowIndex, n),
       );
-      for (const id of ids) bottles.push({ id, item });
+      for (const id of ids) bottles.push({ id, rowIndex: row.rowIndex, item });
       out.push({
         rowIndex: row.rowIndex,
         cellarItemId: ids[0] ?? null,
@@ -398,7 +417,143 @@ export const planImportRows = async (
     }
   }
   return {
+    cellarId: input.cellarId,
+    importId,
     bottles,
     result: { added: bottles.length, toFinish, rows: out },
   };
+};
+
+/**
+ * F-38: whether an earlier call with this importId already wrote its
+ * bottles. They are written in one transaction, so any one of them still
+ * held anywhere (moves keep the id), or any of the call's drafts (opened
+ * after the bottles, and discarded rather than deleted), means all were; a
+ * replay then writes none, and a bottle removed since stays removed.
+ *
+ * The one case it cannot see is an import whose every bottle was removed and
+ * which opened no draft: nothing of it is left to find. A ledger of written
+ * (importId, rowIndex) would close that, and needs a table of its own.
+ */
+export const importWrittenBefore = async (
+  tx: DbOrTx,
+  plan: ImportPlan,
+): Promise<boolean> => {
+  const bottleIds = plan.bottles.map((bottle) => bottle.id);
+  if (bottleIds.length > 0) {
+    const held = await tx
+      .select({ id: cellarItems.id })
+      .from(cellarItems)
+      .where(inArray(cellarItems.id, bottleIds))
+      .limit(1);
+    if (held.length > 0) return true;
+  }
+  const draftIds = plan.result.rows.flatMap((row) =>
+    row.draftId === null ? [] : [row.draftId],
+  );
+  if (draftIds.length === 0) return false;
+  const opened = await tx
+    .select({ id: itemOnboardings.id })
+    .from(itemOnboardings)
+    .where(inArray(itemOnboardings.id, draftIds))
+    .limit(1);
+  return opened.length > 0;
+};
+
+/** Bottle ids read a query on a replay: far under Postgres' 65,535 binds. */
+const HELD_READ_BATCH = 5_000;
+
+/**
+ * F-62, F-75 (FR-10): what a replayed page answers. The replay rule stays per
+ * page (F-38), so a row edited after a failed try is not written; the answer
+ * says, per row, what the cellar holds of it rather than what the page asked.
+ *
+ * Each row's held bottles are read at every index a row may have (a quantity
+ * is at most `IMPORT_QUANTITY_MAX`), anywhere (a move keeps the id, F-3). A
+ * matched row landed when what is held is what it sends: every held bottle
+ * is its item, and the held run ends at its quantity (a lower one means the
+ * earlier try sent fewer, a higher one more). It then names its first held
+ * bottle and counts them. A row whose held bottles differ (another item, a
+ * raised or lowered quantity) names none, and so does an unmatched row with
+ * a bottle held from an earlier try: it was already sent, and opening its
+ * draft as well would be a write a replay does not make. The client names
+ * every row that names nothing as not added.
+ */
+export const heldImportResult = async (
+  tx: DbOrTx,
+  plan: ImportPlan,
+): Promise<ImportCellarItemsResultDto> => {
+  const indexOf = new Map<string, { rowIndex: number; n: number }>();
+  for (const row of plan.result.rows) {
+    for (let n = 0; n < IMPORT_QUANTITY_MAX; n += 1) {
+      indexOf.set(
+        importCellarItemId(plan.cellarId, plan.importId, row.rowIndex, n),
+        { rowIndex: row.rowIndex, n },
+      );
+    }
+  }
+  const ITEMS = ARCS.cellarItems;
+  const ids = [...indexOf.keys()];
+  const heldByRow = new Map<
+    number,
+    { id: string; n: number; item: string | null }[]
+  >();
+  for (let i = 0; i < ids.length; i += HELD_READ_BATCH) {
+    const read = await tx
+      .select({
+        id: cellarItems.id,
+        ...Object.fromEntries(
+          ITEM_TYPES.map((type) => [
+            ITEMS.properties[type],
+            ITEMS.columns[type],
+          ]),
+        ),
+      })
+      .from(cellarItems)
+      .where(inArray(cellarItems.id, ids.slice(i, i + HELD_READ_BATCH)));
+    for (const row of read) {
+      const id = String(row.id).toLowerCase();
+      const at = indexOf.get(id);
+      if (at === undefined) continue;
+      const ref = ITEMS.refOf(row);
+      const held = heldByRow.get(at.rowIndex) ?? [];
+      held.push({
+        id,
+        n: at.n,
+        item: ref === null ? null : `${ref.type}:${ref.id.toLowerCase()}`,
+      });
+      heldByRow.set(at.rowIndex, held);
+    }
+  }
+  const sent = new Map<number, { item: string; quantity: number }>();
+  for (const bottle of plan.bottles) {
+    const was = sent.get(bottle.rowIndex);
+    sent.set(bottle.rowIndex, {
+      item: `${bottle.item.type}:${bottle.item.id.toLowerCase()}`,
+      quantity: (was?.quantity ?? 0) + 1,
+    });
+  }
+  let added = 0;
+  let toFinish = 0;
+  const rows = plan.result.rows.map((row): ImportedRowDto => {
+    const held = (heldByRow.get(row.rowIndex) ?? []).sort((a, b) => a.n - b.n);
+    const asSent = sent.get(row.rowIndex);
+    if (asSent === undefined) {
+      // Unmatched now: a draft, unless the row was sent matched before.
+      if (held.length > 0 || row.draftId === null) {
+        return { ...row, cellarItemId: null, draftId: null };
+      }
+      toFinish += 1;
+      return row;
+    }
+    const last = held.at(-1);
+    const landed =
+      last !== undefined &&
+      last.n + 1 === asSent.quantity &&
+      held.every((bottle) => bottle.item === asSent.item);
+    if (!landed) return { ...row, cellarItemId: null, draftId: null };
+    added += held.length;
+    return { ...row, cellarItemId: held[0]?.id ?? null };
+  });
+  return { added, toFinish, rows };
 };

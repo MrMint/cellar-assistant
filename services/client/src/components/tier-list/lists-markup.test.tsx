@@ -163,7 +163,7 @@ describe("ListCard: yours (Social-Lists 01)", () => {
     }
   });
 
-  test("an empty list: Only me · Empty, no bar (LST-51)", () => {
+  test("an empty list: Private · Empty, no bar (LST-51, FR-7)", () => {
     const empty = render(
       <ListCard
         list={card({
@@ -175,7 +175,7 @@ describe("ListCard: yours (Social-Lists 01)", () => {
         mine
       />,
     );
-    assert.match(textOf(empty), /Only me · Empty/);
+    assert.match(textOf(empty), /Private · Empty/);
     assert.doesNotMatch(empty, /data-slot="band-strip"/);
   });
 
@@ -243,7 +243,7 @@ describe("TierListForm (Social-Lists 25, 08)", () => {
       at.every((index, i) => index > (at[i - 1] ?? -1)),
       "kind order",
     );
-    for (const option of ["Only me", "Friends", "Everyone"]) {
+    for (const option of ["Private", "Friends", "Public"]) {
       assert.match(html, new RegExp(`>${option}<`));
     }
     assert.match(html, /value="My places"/);

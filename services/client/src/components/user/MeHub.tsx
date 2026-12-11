@@ -33,12 +33,16 @@ export const SETTINGS_LABEL = "Settings";
 
 /**
  * Where each number opens (W3-13: every tile alike): check-ins open the
- * Activity page on your own check-ins (You · Had, H5-118).
+ * Activity page on your own check-ins (You · Had, H5-118); places open the
+ * map (FR-6; there is no `/places` index) filtered to the places you have
+ * been, which is what the number counts (`UserActor.counts`: visited, or
+ * named on a check-in). Unfiltered, the map's list is every place in view
+ * (F-70, WALK-B-20).
  */
 export const TILE_HREF: Readonly<Partial<Record<keyof MeCounts, string>>> = {
   bottles: "/cellars",
   logs: activityHref("You", "Had"),
-  places: "/places",
+  places: "/map?visitStatuses=visited",
   tierLists: "/tier-lists",
 };
 
@@ -62,12 +66,14 @@ export function MeCountRow({
       data-slot="me-counts"
       className={className}
     >
-      <StatStrip>
+      {/* F-31: the strip's padding moves onto each cell, so a tile's link
+          is the strip's full height (63), not the 39 of its text. */}
+      <StatStrip className="py-0">
         {tiles.map((tile) => {
           const href = TILE_HREF[tile.key];
           return href === undefined ? (
             <div key={tile.key} data-count={tile.key} className="flex flex-1">
-              <StatCell value={tile.value} label={tile.noun} />
+              <StatCell value={tile.value} label={tile.noun} className="py-3" />
             </div>
           ) : (
             <PressLink
@@ -75,9 +81,9 @@ export function MeCountRow({
               data-count={tile.key}
               href={href}
               underline="none"
-              className="flex flex-1 rounded-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink"
+              className="flex flex-1 rounded-none outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-act-ink"
             >
-              <StatCell value={tile.value} label={tile.noun} />
+              <StatCell value={tile.value} label={tile.noun} className="py-3" />
             </PressLink>
           );
         })}

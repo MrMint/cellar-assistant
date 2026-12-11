@@ -87,7 +87,7 @@ export function SearchField({
             onDebounced("");
             input.current?.focus();
           }}
-          className="-my-px -mr-px flex size-11 shrink-0 items-center justify-center rounded-r-md text-ink-3 outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
+          className="-my-px -mr-px flex size-11 shrink-0 items-center justify-center rounded-r-md text-ink-3 outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
         >
           <Close aria-hidden className="size-5" strokeWidth={ICON_STROKE} />
         </button>

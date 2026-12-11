@@ -105,11 +105,11 @@ export function ItemAppBar({
     <AppBar
       title={
         // FI2-2: the edit page's compact bar title (Cellars-Pour `edit`,
-        // 22/26 light), not the pushed page's 28/32 screen title.
+        // 22/26 light, t-section), not the pushed page's 28/32 screen title.
         title === undefined ? undefined : (
           <h1
             data-slot="item-bar-heading"
-            className="m-0 truncate font-light text-[22px] text-ink leading-[26px] tracking-[-0.01em]"
+            className="t-section m-0 truncate text-ink"
           >
             {title}
           </h1>
@@ -121,9 +121,11 @@ export function ItemAppBar({
       }
       tone={floating ? "photo" : "page"}
       actions={[action]}
+      // F-78 (WALK-B-24): the bar sits in the scroller's 16 px padding
+      // (-mt-4), so 16 puts Back at y = 16, AppBar's sticky Back (pt-4).
       className={
         floating
-          ? "px-2 pt-[calc(env(safe-area-inset-top)+6px)] transition-[padding] duration-(--ca-dur-short) ease-standard"
+          ? "px-1 pt-[calc(env(safe-area-inset-top)+16px)] transition-[padding] duration-(--ca-dur-short) ease-standard"
           : undefined
       }
     />
@@ -141,8 +143,9 @@ export function ItemAppBar({
             // sticks it there (sticky stops at the padding edge), -mb-2
             // hands back what the column's 24 px gap adds after it.
             "sticky -top-4 z-20 -mx-4 -mt-4 -mb-2 h-0",
-            // Bare hero: the discs sit on the page (A9: a 3:1 ring in light).
-            "data-[bare]:[&_[data-slot=glass-disc]]:bg-card data-[bare]:[&_[data-slot=glass-disc]]:text-ink data-[bare]:[&_[data-slot=glass-disc]]:shadow-[inset_0_0_0_1px_var(--color-edge-2)] data-[bare]:[&_[data-slot=glass-disc]]:backdrop-blur-none",
+            // Bare hero: the discs sit on the page, outlined and unfilled like
+            // AppBar's Back (F-69, WALK-A-4; A9: a 3:1 ring in light).
+            "data-[bare]:[&_[data-slot=glass-disc]]:bg-transparent data-[bare]:[&_[data-slot=glass-disc]]:text-ink data-[bare]:[&_[data-slot=glass-disc]]:shadow-[inset_0_0_0_1px_var(--color-edge-2)] data-[bare]:[&_[data-slot=glass-disc]]:backdrop-blur-none",
             // Compact: the bar is the surface; the discs lose their fill.
             "data-[compact]:[&_[data-slot=app-bar]]:pt-[env(safe-area-inset-top)] data-[compact]:[&_[data-slot=glass-disc]]:bg-transparent data-[compact]:[&_[data-slot=glass-disc]]:text-ink data-[compact]:[&_[data-slot=glass-disc]]:shadow-none data-[compact]:[&_[data-slot=glass-disc]]:backdrop-blur-none",
           )}

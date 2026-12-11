@@ -2020,13 +2020,23 @@ describe.skipIf(skip)("per-user period cap and myQuota (SV-A)", () => {
       });
       expect((await quotaFor(actor, other))?.used).toBe(otherBefore + 1);
 
-      // Every generative seam is listed, each with its own limit, then
-      // (F-230) Google Places' one allowance. L29: no decision seam.
+      // Every generative seam is listed, each with its own limit, then every
+      // decision seam (F-6: `photo_decision` binds first and must be named),
+      // then (F-230) Google Places' one allowance.
       const all = await actor.myQuota(user, pageArgs({ first: 50 }));
       expect(all.entries.map((e) => e.node.kind)).toEqual([
         ...GENERATIVE_SEAMS.map((seam) => `${AI_MODEL_SERVICE}/${seam}`),
+        ...DECISION_SEAM_NAMES.map((seam) => `${AI_MODEL_SERVICE}/${seam}`),
         GOOGLE_PLACES_BUDGET_SERVICE,
       ]);
+      expect(
+        all.entries.find((e) => e.node.kind === "ai_model/photo_decision")?.node
+          .limit,
+      ).toBe(
+        periodLimit(
+          USER_CAPS["ai_model/photo_decision"] ?? { hourly: 0, daily: 0 },
+        ),
+      );
       expect(
         all.entries.find((e) => e.node.kind === "ai_model/tier_list_insights")
           ?.node.limit,
@@ -2786,6 +2796,17 @@ describe.skipIf(skip)(
 );
 
 describe("the decision seams (decisions build A.4, L18, L28)", () => {
+  it("F-61: Settings can tell a decision meter from a generative one, and reads every row", () => {
+    // `settingsFromResult` (client me-hub-data.ts) lists a `*_decision` kind
+    // apart from the AI figure, and asks `myAiQuota(first: 50)`: one row per
+    // model seam plus Places must fit that page.
+    expect(DECISION_SEAM_NAMES.every((s) => s.endsWith("_decision"))).toBe(
+      true,
+    );
+    expect(GENERATIVE_SEAMS.some((s) => s.endsWith("_decision"))).toBe(false);
+    expect(MODEL_SEAMS.length + 1).toBeLessThanOrEqual(50);
+  });
+
   it("are exactly the nine in the model contract, metered apart from the generative ones", () => {
     expect([...DECISION_SEAM_NAMES].sort()).toEqual(
       [

@@ -968,6 +968,23 @@ export const StopMenuScanMutation = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** Delete scan (F-47): the scan, its lines and its photo. */
+export const DeleteMenuScanMutation = graphql(
+  `
+  mutation MapDeleteMenuScan($menuScanId: ID!) {
+    deleteMenuScan(menuScanId: $menuScanId) {
+      __typename
+      ... on DeleteMenuScanPayload {
+        menuScanId
+        deleted
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /** F-75 (H5-86): attach the viewer's own verified upload to a place. */
 export const AddPlacePhotoMutation = graphql(
   `

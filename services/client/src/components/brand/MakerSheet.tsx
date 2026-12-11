@@ -50,7 +50,7 @@ export const offersNewMaker = (
 };
 
 const rowClass =
-  "flex min-h-13 w-full min-w-0 items-center gap-3 rounded-md px-3 text-left outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink disabled:opacity-40";
+  "flex min-h-13 w-full min-w-0 items-center gap-3 rounded-md px-3 text-left outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink disabled:opacity-40";
 
 /** The radio: an `edge-2` ring, or the solid teal disc with a check. */
 function Radio({ on }: { on: boolean }) {

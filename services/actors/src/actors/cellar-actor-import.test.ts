@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import {
   type Ctx,
+  IMPORT_BOTTLES_MAX,
   IMPORT_ROWS_MAX,
   type ImportCellarItemsInput,
   type ImportCellarItemsResultDto,
@@ -487,6 +488,263 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           rows,
         });
         expect(await written(db, cellarId)).toEqual({ bottles: 4, drafts: 2 });
+      });
+    });
+
+    it("F-38: a replay brings back no bottle removed since", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const wine = await seedWine(
+          db,
+          owner,
+          "Quillmarsh Ridge Syrah",
+          "2020-01-01",
+        );
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ctx = userCtx(owner, "f38");
+        const importId = randomUUID();
+        const rows: ImportWriteRow[] = [
+          {
+            rowIndex: 0,
+            itemId: wine,
+            itemType: "WINE",
+            name: "Q",
+            quantity: 2,
+          },
+          { rowIndex: 1, itemType: "BEER", name: "Kept Porter", quantity: 1 },
+        ];
+        const first = await importAsTheApiDoes(db, actor, ctx, {
+          importId,
+          rows,
+        });
+        await actor.removeItem(
+          ctx,
+          importCellarItemId(cellarId, importId, 0, 1),
+        );
+        expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 1 });
+
+        const again = await importAsTheApiDoes(db, actor, ctx, {
+          importId,
+          rows,
+        });
+        // F-62, F-75 (FR-10): the answer says what is held, per row. Row 0
+        // holds one of the two it sends, which reads as a quantity raised
+        // since the first try, so it is not called added.
+        expect(again).toEqual({
+          ...first,
+          added: 0,
+          rows: [
+            { rowIndex: 0, cellarItemId: null, draftId: null },
+            first.rows[1],
+          ],
+        });
+        expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 1 });
+
+        // Every bottle removed: the import's draft still says it was written.
+        await actor.removeItem(
+          ctx,
+          importCellarItemId(cellarId, importId, 0, 0),
+        );
+        await importAsTheApiDoes(
+          db,
+          await activate(newCellarActor(cellarId, db)),
+          ctx,
+          { importId, rows },
+        );
+        expect(await written(db, cellarId)).toEqual({ bottles: 0, drafts: 1 });
+      });
+    });
+
+    it("F-62: a send that failed part-way, rows edited, a resend: nothing new is written and the answer says so", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const wine = await seedWine(
+          db,
+          owner,
+          "Quillmarsh Ridge Syrah",
+          "2020-01-01",
+        );
+        const porter = await seedBeer(db, owner, "Kept Porter");
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ctx = userCtx(owner, "f62");
+        const importId = randomUUID();
+        // The bottles commit, then row 1's draft fails to open: the API
+        // answers an error, so the cellar's answer never reaches the person.
+        await actor.importItems(ctx, {
+          importId,
+          rows: [
+            {
+              rowIndex: 0,
+              itemId: wine,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 1,
+            },
+            { rowIndex: 1, itemType: "BEER", name: "Porter", quantity: 1 },
+          ],
+        });
+        expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 0 });
+
+        // The person sets row 0 to x2, picks a match for row 1, sends again.
+        const again = await importAsTheApiDoes(db, actor, ctx, {
+          importId,
+          rows: [
+            {
+              rowIndex: 0,
+              itemId: wine,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 2,
+            },
+            {
+              rowIndex: 1,
+              itemId: porter,
+              itemType: "BEER",
+              name: "Porter",
+              quantity: 1,
+            },
+          ],
+        });
+        // The page is a replay (F-38 keeps it per page): nothing new lands,
+        // and no row is called added: row 0 holds one of the two it now
+        // sends (F-75), row 1 holds none.
+        expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 0 });
+        expect(again).toEqual({
+          added: 0,
+          toFinish: 0,
+          rows: [
+            { rowIndex: 0, cellarItemId: null, draftId: null },
+            { rowIndex: 1, cellarItemId: null, draftId: null },
+          ],
+        });
+      });
+    });
+
+    it("F-75: a resend after a row's match changed or was cleared calls neither added, and opens no draft", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const wine = await seedWine(
+          db,
+          owner,
+          "Quillmarsh Ridge Syrah",
+          "2020-01-01",
+        );
+        const other = await seedWine(
+          db,
+          owner,
+          "Larkfield Gamay",
+          "2021-01-01",
+        );
+        const porter = await seedBeer(db, owner, "Kept Porter");
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ctx = userCtx(owner, "f75");
+        const importId = randomUUID();
+        // The bottles commit; the API's answer never reaches the person.
+        await actor.importItems(ctx, {
+          importId,
+          rows: [
+            {
+              rowIndex: 0,
+              itemId: wine,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 1,
+            },
+            {
+              rowIndex: 1,
+              itemId: wine,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 1,
+            },
+            {
+              rowIndex: 2,
+              itemId: porter,
+              itemType: "BEER",
+              name: "P",
+              quantity: 1,
+            },
+          ],
+        });
+        expect(await written(db, cellarId)).toEqual({ bottles: 3, drafts: 0 });
+
+        // Row 0 now names another wine, row 1 is cleared, row 2 is as sent.
+        const again = await importAsTheApiDoes(db, actor, ctx, {
+          importId,
+          rows: [
+            {
+              rowIndex: 0,
+              itemId: other,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 1,
+            },
+            { rowIndex: 1, itemType: "WINE", name: "Q", quantity: 1 },
+            {
+              rowIndex: 2,
+              itemId: porter,
+              itemType: "BEER",
+              name: "P",
+              quantity: 1,
+            },
+          ],
+        });
+        expect(await written(db, cellarId)).toEqual({ bottles: 3, drafts: 0 });
+        expect(again).toEqual({
+          added: 1,
+          toFinish: 0,
+          rows: [
+            { rowIndex: 0, cellarItemId: null, draftId: null },
+            { rowIndex: 1, cellarItemId: null, draftId: null },
+            {
+              rowIndex: 2,
+              cellarItemId: importCellarItemId(cellarId, importId, 2, 0),
+              draftId: null,
+            },
+          ],
+        });
+      });
+    });
+
+    it("F-39: refuses more than IMPORT_BOTTLES_MAX bottles a call, writing nothing", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const wine = await seedWine(
+          db,
+          owner,
+          "Quillmarsh Ridge Syrah",
+          "2020-01-01",
+        );
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ctx = userCtx(owner, "f39");
+        const rowsOf = (total: number): ImportWriteRow[] =>
+          Array.from({ length: Math.ceil(total / 99) }, (_, i) => ({
+            rowIndex: i,
+            itemId: wine,
+            itemType: "WINE" as const,
+            name: "Q",
+            quantity: Math.min(99, total - i * 99),
+          }));
+        const refusal = await refusalOf(
+          () =>
+            actor.importItems(ctx, {
+              importId: randomUUID(),
+              rows: rowsOf(IMPORT_BOTTLES_MAX + 1),
+            }),
+          cellarId,
+        );
+        expect(refusal.code).toBe("VALIDATION");
+        expect(await written(db, cellarId)).toEqual({ bottles: 0, drafts: 0 });
+
+        const result = await actor.importItems(ctx, {
+          importId: randomUUID(),
+          rows: rowsOf(IMPORT_BOTTLES_MAX),
+        });
+        expect(result.added).toBe(IMPORT_BOTTLES_MAX);
       });
     });
 

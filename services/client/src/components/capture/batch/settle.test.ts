@@ -95,6 +95,21 @@ describe("settleRead", () => {
     expect(writes).toEqual([]);
   });
 
+  test("F-3: a read that failed says why and keeps no draft of the picked kind", async () => {
+    const { deps, writes } = recorder(match(true));
+    const result = await settleRead(
+      read({ extractionError: outcome("retryable") }),
+      AT,
+      deps,
+    );
+    expect(result).toEqual({
+      kind: "failed",
+      onboardingId: "ob-mine",
+      reason: "Couldn't read the label",
+    });
+    expect(writes).toEqual([]);
+  });
+
   test("two look-alikes ask Which one? and file nothing", async () => {
     const { deps, writes } = recorder(match(true));
     const result = await settleRead(read({ candidateCount: 2 }), AT, deps);

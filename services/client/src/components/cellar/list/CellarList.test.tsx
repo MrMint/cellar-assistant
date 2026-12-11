@@ -38,7 +38,9 @@ mock.module("@/components/item/ItemPane", () => ({
   useItemPaneSource: () => ({}),
 }));
 
-const { BottlePane, CellarList, shareCellar } = await import("./CellarList");
+const { AddedToday, BottlePane, CellarList, shareCellar } = await import(
+  "./CellarList"
+);
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 
@@ -301,5 +303,41 @@ describe("Share (F-71)", () => {
     assert.deepEqual(shared, [
       { url: "https://cellar.test/cellars/c1/items", title: "Home" },
     ]);
+  });
+});
+
+describe("Added today's badge (F-45)", () => {
+  test("a bottle opened since it was added shows its open badge, not New", () => {
+    const html = render(
+      <AddedToday
+        bottles={[
+          bottle({ name: "Sealed one" }),
+          bottle({ name: "Opened one", open: true, percent: 100 }),
+        ]}
+        onPeek={() => {}}
+      />,
+    );
+    const tiles = html
+      .split('data-slot="cellar-added-today-tile"')
+      .slice(1)
+      .map(textOf);
+    assert.equal(tiles.length, 2);
+    assert.match(tiles[0] ?? "", /New/);
+    assert.match(tiles[1] ?? "", /Open · 100%/);
+    assert.doesNotMatch(tiles[1] ?? "", /New/);
+  });
+});
+
+describe("the cellar's phone header (F-49)", () => {
+  test("Back is AppBar's, named for Cellars, not a hand-made link", () => {
+    const html = render(<CellarList {...props()} />);
+    const top = html.slice(html.indexOf('data-slot="cellar-list-top"'));
+    assert.doesNotMatch(top, /<a\b[^>]*aria-label="Cellars"/);
+    assert.match(
+      top,
+      /<header data-slot="app-bar"[\s\S]*?<button[^>]*aria-label="Back to Cellars"/,
+    );
+    assert.match(top, /<h1 class="[^"]*\bt-screen\b[^"]*">Home<\/h1>/);
+    assert.match(top, /data-slot="cellar-list-count"/);
   });
 });

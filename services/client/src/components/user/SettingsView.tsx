@@ -23,11 +23,13 @@ import {
 import { feedback, useFeedbackSettings } from "@/lib/feedback";
 import type { ThemeChoice } from "@/lib/theme";
 import { useThemeChoice } from "@/lib/theme/client";
+import { cn } from "@/lib/utils";
 import { EditProfileSheet } from "./EditProfileSheet";
 import {
   type CellarPrivacy,
   EDIT_PROFILE_LINE,
   SetDefaultCellarPrivacyMutation,
+  type SettingsData,
   SettingsQuery,
   settingsFromResult,
   type Use,
@@ -59,11 +61,6 @@ const UNITS = [
   { value: "km", label: "Kilometers" },
   { value: "mi", label: "Miles" },
 ] as const satisfies readonly { value: Units; label: string }[];
-
-const HAPTICS = [
-  { value: "on", label: "On" },
-  { value: "off", label: "Off" },
-] as const;
 
 /** One block of the settings card: a row of its own, rules between. */
 function Block({ children }: { children: ReactNode }) {
@@ -136,7 +133,7 @@ function DoorRow({
       onPointerDown={() => feedback("press", { phase: "down" })}
       onPointerUp={() => feedback("press", { phase: "up" })}
       onClick={onPress}
-      className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-raised"
+      className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-raised"
     >
       {leading}
       <span className="flex min-w-0 flex-1 flex-col">
@@ -309,46 +306,72 @@ function CellarPrivacyRow({ value }: { value: CellarPrivacy | null }) {
   );
 }
 
+const atLimit = (use: Use): boolean => use.used >= use.limit;
+
 /**
  * Usage (FR-22, H-132): this month's AI use and Places use side by side, so
  * a "Limit reached" anywhere has a visible reason. Left out until read, and
- * when there is neither.
+ * when there is neither. F-61 (FR-3): each decision meter has its own cap, so
+ * each is listed on its own line under them, and the one that refused shows
+ * at its limit rather than inside a sum.
  */
-function UsageRow({
-  usage,
-}: {
-  usage: { ai: Use | null; places: Use | null };
-}) {
+function UsageRow({ usage }: { usage: SettingsData["usage"] }) {
   const parts = [
     { key: "ai", label: "AI", use: usage.ai },
     { key: "places", label: "Places", use: usage.places },
   ].filter((part) => part.use !== null);
-  if (parts.length === 0) return null;
+  if (parts.length === 0 && usage.checks.length === 0) return null;
   return (
-    <div
-      data-slot="settings-usage"
-      className="flex min-h-14 items-center gap-3 px-3.5 py-2"
-    >
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="t-body text-ink">Usage</span>
-        <span className="t-cap text-ink-2">This month</span>
-      </span>
-      <dl className="m-0 flex shrink-0 gap-4">
-        {parts.map(({ key, label, use }) => (
-          <div key={key} className="flex flex-col items-end">
-            <dt className="t-cap text-ink-2">{label}</dt>
-            <dd
-              className={`t-body tabular m-0 ${
-                use !== null && use.used >= use.limit
-                  ? "text-danger"
-                  : "text-ink"
-              }`}
-            >
-              {use === null ? "" : usageLine(use)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+    <div data-slot="settings-usage" className="flex flex-col">
+      <div className="flex min-h-14 items-center gap-3 px-3.5 py-2">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="t-body text-ink">Usage</span>
+          <span className="t-cap text-ink-2">This month</span>
+        </span>
+        <dl className="m-0 flex shrink-0 gap-4">
+          {parts.map(({ key, label, use }) => (
+            <div key={key} className="flex flex-col items-end">
+              <dt className="t-cap text-ink-2">{label}</dt>
+              <dd
+                className={cn(
+                  "t-body tabular m-0",
+                  use !== null && atLimit(use) ? "text-danger" : "text-ink",
+                )}
+              >
+                {use === null ? "" : usageLine(use)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      {usage.checks.length === 0 ? null : (
+        <div data-slot="settings-usage-checks" className="px-3.5 pb-3">
+          <p id="settings-usage-checks" className="t-cap m-0 text-ink-2">
+            AI checks
+          </p>
+          <dl
+            aria-labelledby="settings-usage-checks"
+            className="m-0 flex flex-col gap-1"
+          >
+            {usage.checks.map((check) => (
+              <div
+                key={check.kind}
+                className="flex items-baseline justify-between gap-3"
+              >
+                <dt className="t-cap text-ink-2">{check.label}</dt>
+                <dd
+                  className={cn(
+                    "t-cap tabular m-0",
+                    atLimit(check) ? "text-danger" : "text-ink",
+                  )}
+                >
+                  {usageLine(check)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
     </div>
   );
 }
@@ -416,16 +439,17 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
             checked={sound.sounds}
             onCheckedChange={(sounds) => sound.set({ sounds })}
           />
+          {/* F-54: Haptics is on/off like Sounds, so the same switch; a
+              computer has no haptics to turn on, so it isn't offered. */}
+          {!desktop && (
+            <SwitchRow
+              id="settings-haptics"
+              label="Haptics"
+              checked={sound.haptics}
+              onCheckedChange={(haptics) => sound.set({ haptics })}
+            />
+          )}
         </div>
-        <Block>
-          <span className="t-body text-ink">Haptics</span>
-          <SegmentedControl
-            aria-label="Haptics"
-            options={HAPTICS}
-            value={sound.haptics ? "on" : "off"}
-            onValueChange={(value) => sound.set({ haptics: value === "on" })}
-          />
-        </Block>
         <Block>
           <span className="flex flex-col">
             <span className="t-body text-ink">Units</span>
@@ -439,11 +463,12 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
             onValueChange={setUnits}
           />
         </Block>
+        {/* F-54: location sits with Units (both distances), not under Camera. */}
+        <LocationRow />
         <div className="flex flex-col">
           <h2 className="t-head m-0 px-3.5 pt-3 text-ink">Camera</h2>
           <AutoShutterRow />
         </div>
-        <LocationRow />
         <CellarPrivacyRow value={settings.defaultCellarPrivacy} />
         {install.kind !== null ? (
           <DoorRow

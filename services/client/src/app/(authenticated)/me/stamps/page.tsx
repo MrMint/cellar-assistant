@@ -13,7 +13,8 @@ export default function MeStampsPage() {
   return (
     <Page>
       <AppBar
-        title={<h1 className="t-head truncate text-ink">Stamps</h1>}
+        // F-69 (WALK-B-22): AppBar's own title, the pushed page's 28/32 light.
+        title="Stamps"
         parent="/me"
       />
       <MeStamps />

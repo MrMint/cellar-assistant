@@ -98,7 +98,7 @@ const NAME = "t-screen min-w-0 text-ink";
  * popover's anchor draws the same, F-61).
  */
 export const WHERE_TRIGGER =
-  "flex min-h-11 max-w-full items-center gap-2 self-start rounded-md border border-edge-2 px-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel";
+  "flex min-h-11 max-w-full items-center gap-2 self-start rounded-md border border-edge-2 px-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-sel";
 
 /** A "Near you" row's distance, in this device's units (F-158, FR-1). */
 export const whereSheetDistance = (metres: number, units: Units): string =>
@@ -215,7 +215,7 @@ export function WhereBlock() {
               type="button"
               aria-haspopup="dialog"
               onClick={openSheet}
-              className="t-body -my-3 flex min-h-11 items-center rounded-md border border-edge-2 px-3 font-medium text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+              className="t-body -my-3 flex min-h-11 items-center rounded-md border border-edge-2 px-3 font-medium text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
             >
               Not here?
             </button>
@@ -224,7 +224,7 @@ export function WhereBlock() {
             href={`/places/${state.place.id}`}
             underline="none"
             onClick={() => feedback("press")}
-            className="-mx-1 flex min-h-11 items-center gap-2 rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel"
+            className="-mx-1 flex min-h-11 items-center gap-2 rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-sel"
           >
             <Place
               aria-hidden
@@ -369,7 +369,7 @@ export const HOME_WHERE_KEYS: KeyGroup = {
 // --- the where sheet -------------------------------------------------------
 
 const ROW =
-  "flex min-h-16 w-full min-w-0 items-center gap-3 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-sel";
+  "flex min-h-16 w-full min-w-0 items-center gap-3 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-sel";
 
 /** The radio: an ink-3 ring, or the teal disc with a check (as MakerSheet). */
 function Radio({ on }: { on: boolean }) {

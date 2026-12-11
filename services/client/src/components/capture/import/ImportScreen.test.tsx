@@ -132,7 +132,7 @@ const handlers = {
           added: input.rows
             .filter((r) => r.itemId !== undefined)
             .reduce((sum, r) => sum + r.quantity, 0),
-          toFinish: 0,
+          toFinish: input.rows.filter((r) => r.itemId === undefined).length,
           rows: {
             edges: input.rows.map((r) => ({
               node: {
@@ -279,6 +279,29 @@ describe("ImportScreen", () => {
       ],
     );
     assert.deepEqual(replaced, ["/cellars/home/items?landed=ci-0"]);
+  });
+
+  test("F-39: a sheet over the per-call cap is said before it is sent", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    const rows = Array.from({ length: 12 }, (_, i) => `Wine ${i},Red,99`);
+    await load(`Wine,Type,Qty\n${rows.join("\n")}\n`);
+    assert.match(
+      document.body.textContent ?? "",
+      /1,188 bottles is more than 1,000 in one go, so they go in as 2 sends/,
+    );
+    assert.equal(mutations.length, 0);
+    await act(async () => {
+      button(/^Add 12 to Home Cellar$/).click();
+    });
+    await settle();
+    const sent = mutations.map((m) =>
+      (m.input as { rows: { quantity: number }[] }).rows.reduce(
+        (sum, r) => sum + r.quantity,
+        0,
+      ),
+    );
+    assert.deepEqual(sent, [990, 198]);
   });
 
   test("nothing is written while the catalogue has not answered", async () => {
@@ -538,6 +561,167 @@ describe("ImportScreen", () => {
     await settle();
     assert.equal(toasts[0]?.title, "Added 2 to Home Cellar");
     assert.match(String(toasts[0]?.opts.description), /3 bottles/);
+  });
+
+  test("F-62: a send that failed part-way, a row edited, a resend: the toast says the edited row did not go in", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"] }
+        : row.name === "Gamma"
+          ? { status: "MATCH", ids: ["g"] }
+          : { status: "NEW", ids: [] };
+    // The actor's page-level replay (FR-10): the first send writes its
+    // matched rows' bottles and then fails (a draft would not open); a resend
+    // with the same importId writes nothing and names only the held rows.
+    const held = new Map<string, Set<number>>();
+    const real = handlers.mutation;
+    handlers.mutation = async (vars) => {
+      mutations.push(vars);
+      const input = vars.input as {
+        importId: string;
+        rows: { rowIndex: number; itemId?: string; quantity: number }[];
+      };
+      const before = held.get(input.importId);
+      if (before === undefined) {
+        held.set(
+          input.importId,
+          new Set(
+            input.rows
+              .filter((r) => r.itemId !== undefined)
+              .map((r) => r.rowIndex),
+          ),
+        );
+        return { data: null, errors: [{ message: "A draft didn’t open" }] };
+      }
+      return {
+        data: {
+          importCellarItems: {
+            __typename: "ImportCellarItemsPayload",
+            added: input.rows
+              .filter((r) => before.has(r.rowIndex))
+              .reduce((sum, r) => sum + r.quantity, 0),
+            toFinish: 0,
+            rows: {
+              edges: input.rows.map((r) => ({
+                node: {
+                  rowIndex: r.rowIndex,
+                  cellarItemId: before.has(r.rowIndex)
+                    ? `ci-${r.rowIndex}`
+                    : null,
+                  draftId: r.itemId === undefined ? `d-${r.rowIndex}` : null,
+                },
+              })),
+            },
+          },
+        },
+      };
+    };
+    try {
+      render("type", "basement");
+      const type = async (label: string, text: string) => {
+        const field = document.body.querySelector<HTMLInputElement>(
+          `input[aria-label="${label}"]`,
+        );
+        assert.ok(field, `no ${label}`);
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          )?.set?.call(field, text);
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await settle(300);
+        await act(async () => {
+          field.focus();
+          field.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+          );
+        });
+        await settle();
+      };
+      await type("Name, row 1", "Alpha");
+      await act(async () => {
+        button(/^Add 1 to Basement Racks$/).click();
+      });
+      await settle();
+      assert.match(document.body.textContent ?? "", /Try again/);
+      assert.equal(toasts.length, 0);
+
+      // The person fills in row 2, picks its match, and sends again.
+      await type("Name, row 2", "Gamma");
+      await act(async () => {
+        button(/^Add 2 to Basement Racks$/).click();
+      });
+      await settle();
+      const ids = importIds();
+      assert.equal(ids.length, 2);
+      assert.equal(ids[0], ids[1], "the resend is the same import");
+      assert.equal(toasts.length, 1);
+      assert.equal(toasts[0]?.title, "Added 1 to Basement Racks");
+      assert.match(
+        String(toasts[0]?.opts.description),
+        /1 row wasn’t added: this sheet was already sent\. Add it by hand\./,
+      );
+      // Undo takes back only the bottle that landed.
+      const undo = toasts[0]?.opts.undo as (() => void) | undefined;
+      assert.ok(undo);
+      mutations.length = 0;
+      await act(async () => {
+        undo();
+      });
+      await settle(10);
+      assert.deepEqual(
+        mutations.map((m) => m.cellarItemId),
+        ["ci-0"],
+      );
+    } finally {
+      handlers.mutation = real;
+    }
+  });
+
+  test("F-75: a resent row the cellar holds a bottle for, now unmatched, is said not added, not kept in To finish", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"] }
+        : { status: "NEW", ids: [] };
+    // The actor's answer to a replay whose row 1 was sent matched before:
+    // its bottle is held, so it opens no draft and names neither.
+    const real = handlers.mutation;
+    handlers.mutation = async (vars) => {
+      mutations.push(vars);
+      return {
+        data: {
+          importCellarItems: {
+            __typename: "ImportCellarItemsPayload",
+            added: 1,
+            toFinish: 0,
+            rows: {
+              edges: [
+                { node: { rowIndex: 0, cellarItemId: "ci-0", draftId: null } },
+                { node: { rowIndex: 1, cellarItemId: null, draftId: null } },
+              ],
+            },
+          },
+        },
+      };
+    };
+    try {
+      render("import", "home");
+      await load("Name,Type\nAlpha,Red\nGamma,Red\n");
+      await act(async () => {
+        button(/^Add 1 to Home Cellar$/).click();
+      });
+      await settle();
+      assert.equal(toasts[0]?.title, "Added 1 to Home Cellar");
+      const description = String(toasts[0]?.opts.description);
+      assert.match(
+        description,
+        /1 row wasn’t added: this sheet was already sent\. Add it by hand\./,
+      );
+      assert.doesNotMatch(description, /To finish/);
+    } finally {
+      handlers.mutation = real;
+    }
   });
 
   test("F-33: the file chip draws the board's document glyph", async () => {
