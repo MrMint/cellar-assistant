@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import {
   type Ctx,
+  IMPORT_BOTTLES_MAX,
   IMPORT_ROWS_MAX,
   type ImportCellarItemsInput,
   type ImportCellarItemsResultDto,
@@ -487,6 +488,100 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           rows,
         });
         expect(await written(db, cellarId)).toEqual({ bottles: 4, drafts: 2 });
+      });
+    });
+
+    it("F-38: a replay brings back no bottle removed since", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const wine = await seedWine(
+          db,
+          owner,
+          "Quillmarsh Ridge Syrah",
+          "2020-01-01",
+        );
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ctx = userCtx(owner, "f38");
+        const importId = randomUUID();
+        const rows: ImportWriteRow[] = [
+          {
+            rowIndex: 0,
+            itemId: wine,
+            itemType: "WINE",
+            name: "Q",
+            quantity: 2,
+          },
+          { rowIndex: 1, itemType: "BEER", name: "Kept Porter", quantity: 1 },
+        ];
+        const first = await importAsTheApiDoes(db, actor, ctx, {
+          importId,
+          rows,
+        });
+        await actor.removeItem(
+          ctx,
+          importCellarItemId(cellarId, importId, 0, 1),
+        );
+        expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 1 });
+
+        const again = await importAsTheApiDoes(db, actor, ctx, {
+          importId,
+          rows,
+        });
+        expect(again).toEqual(first);
+        expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 1 });
+
+        // Every bottle removed: the import's draft still says it was written.
+        await actor.removeItem(
+          ctx,
+          importCellarItemId(cellarId, importId, 0, 0),
+        );
+        await importAsTheApiDoes(
+          db,
+          await activate(newCellarActor(cellarId, db)),
+          ctx,
+          { importId, rows },
+        );
+        expect(await written(db, cellarId)).toEqual({ bottles: 0, drafts: 1 });
+      });
+    });
+
+    it("F-39: refuses more than IMPORT_BOTTLES_MAX bottles a call, writing nothing", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const wine = await seedWine(
+          db,
+          owner,
+          "Quillmarsh Ridge Syrah",
+          "2020-01-01",
+        );
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ctx = userCtx(owner, "f39");
+        const rowsOf = (total: number): ImportWriteRow[] =>
+          Array.from({ length: Math.ceil(total / 99) }, (_, i) => ({
+            rowIndex: i,
+            itemId: wine,
+            itemType: "WINE" as const,
+            name: "Q",
+            quantity: Math.min(99, total - i * 99),
+          }));
+        const refusal = await refusalOf(
+          () =>
+            actor.importItems(ctx, {
+              importId: randomUUID(),
+              rows: rowsOf(IMPORT_BOTTLES_MAX + 1),
+            }),
+          cellarId,
+        );
+        expect(refusal.code).toBe("VALIDATION");
+        expect(await written(db, cellarId)).toEqual({ bottles: 0, drafts: 0 });
+
+        const result = await actor.importItems(ctx, {
+          importId: randomUUID(),
+          rows: rowsOf(IMPORT_BOTTLES_MAX),
+        });
+        expect(result.added).toBe(IMPORT_BOTTLES_MAX);
       });
     });
 
