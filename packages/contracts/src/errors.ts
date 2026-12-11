@@ -162,6 +162,17 @@ export const ACTOR_ERROR_REASONS = [
    * changed, rather than retrying blind.
    */
   "TIER_LIST_HISTORY_MOVED",
+
+  /* -- map (mapperf L5) --------------------------------------------------- */
+
+  /**
+   * A `MapActor` read ran past its 5 s statement timeout and Postgres
+   * cancelled it (57014), so nothing keeps running after the caller gives up.
+   * `BUDGET_EXCEEDED`. The tile route answers 503 with `retry-after: 5`; a
+   * client does not retry a tile, and an "In view" page may be asked again
+   * once the map settles.
+   */
+  "STATEMENT_TIMEOUT",
 ] as const;
 
 export type ActorErrorReason = (typeof ACTOR_ERROR_REASONS)[number];
