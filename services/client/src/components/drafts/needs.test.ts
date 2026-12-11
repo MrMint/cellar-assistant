@@ -204,19 +204,82 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
 });
 
 describe("the board's words (W1-9, FR-11)", () => {
-  test("each row's name and its verb's", () => {
+  test("each verb's name", () => {
     const typed = rowOf({ ...COFFEE, reason: "UNFINISHED" });
-    assert.equal(rowAria(typed), "Morning Field, New");
     assert.equal(verbAria(typed), "Finish Morning Field");
     const read = rowOf({ ...COFFEE, imageId: "f-1", reason: "UNFINISHED" });
     assert.equal(verbAria(read), "Add new · Morning Field");
     const failed = rowOf({ ...ROSE, reason: "FAILED_PHOTO" });
-    assert.equal(rowAria(failed), "Too blurry to read. Retake");
     assert.equal(verbAria(failed), "Retake this photo");
+  });
+});
+
+/**
+ * F-30 (QACHECK-3): a row's name is its visible text in order (title,
+ * detail, status, day), so it no longer drops the age ("New · 4 days ago").
+ */
+describe("a row's name carries what the row shows (F-30)", () => {
+  test("title, detail, status and day; a failed photo adds Retake", () => {
+    const typed = rowOf({ ...COFFEE, reason: "UNFINISHED" });
+    const detail = (row: { detail: string }) =>
+      row.detail === "" ? "" : `${row.detail}, `;
+    assert.equal(
+      rowAria(typed, "4 days ago"),
+      `Morning Field, ${detail(typed)}New, 4 days ago`,
+    );
     const which = rowOf({ ...ROSE, reason: "WHICH_ONE" });
-    assert.equal(rowAria(which), "Dockside Rosé, which one is it");
+    assert.equal(
+      rowAria(which, "Today"),
+      `Dockside Rosé, ${detail(which)}Which one?, Today`,
+    );
     const what = rowOf({ ...ROSE, reason: "UNKNOWN_KIND" });
-    assert.equal(rowAria(what), "Dockside Rosé, What is it?");
+    assert.equal(
+      rowAria(what, "Yesterday"),
+      `Dockside Rosé, ${detail(what)}What is it?, Yesterday`,
+    );
+    const failed = rowOf({ ...ROSE, reason: "FAILED_PHOTO" });
+    assert.equal(
+      rowAria(failed, "Today"),
+      `Too blurry to read, ${detail(failed)}Failed, Today. Retake`,
+    );
+  });
+
+  test("every visible word is in the name, in order", () => {
+    for (const reason of ["UNFINISHED", "WHICH_ONE", "FAILED_PHOTO"] as const) {
+      const row = rowOf({ ...ROSE, reason });
+      const when = "4 days ago";
+      const shown = [row.title, row.detail, statusLine(row.status, when)]
+        .join(" ")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim()
+        .toLowerCase();
+      const name = rowAria(row, when)
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim()
+        .toLowerCase();
+      assert.ok(name.startsWith(shown), `${name} / ${shown}`);
+    }
+  });
+
+  test("before the browser knows the day, the name has no day", () => {
+    const typed = rowOf({ ...COFFEE, reason: "UNFINISHED" });
+    assert.doesNotMatch(rowAria(typed, ""), /, $|,\s*,/);
+    assert.match(rowAria(typed, ""), /New$/);
+  });
+
+  test("without a day the board's shorter names stand (the caller's own stream moves it)", () => {
+    assert.equal(
+      rowAria(rowOf({ ...COFFEE, reason: "UNFINISHED" })),
+      "Morning Field, New",
+    );
+    assert.equal(
+      rowAria(rowOf({ ...ROSE, reason: "FAILED_PHOTO" })),
+      "Too blurry to read. Retake",
+    );
+    assert.equal(
+      rowAria(rowOf({ ...ROSE, reason: "WHICH_ONE" })),
+      "Dockside Rosé, which one is it",
+    );
   });
 });
 
