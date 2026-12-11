@@ -39,7 +39,7 @@ import {
   locationButtonAction,
   locationPrePromptVisible,
 } from "../hooks/geolocation-store";
-import { placePageHref } from "../hooks/map-url";
+import { hrefFollowingCamera, placePageHref } from "../hooks/map-url";
 import { useGeolocation } from "../hooks/useGeolocation";
 import { useMapDeepLink } from "../hooks/useMapDeepLink";
 import { useMapInitialFlight } from "../hooks/useMapInitialFlight";
@@ -441,6 +441,16 @@ export function MapLibreRenderer({
       },
       cameraKeyRef.current,
     );
+    // C2-10: a map opened from a `?lat&lng&z` link keeps its URL on the
+    // camera, so Back returns where you had panned, not to the link's view.
+    const followed = hrefFollowingCamera(window.location.href, {
+      longitude: center.lng,
+      latitude: center.lat,
+      zoom: map.getZoom(),
+    });
+    if (followed !== null) {
+      window.history.replaceState(window.history.state, "", followed);
+    }
     // FS-1: the sheet's pin follows the map; the form re-drafts from it
     // (its lookups cost quota, so once the map has rested, not per nudge).
     if (isPlacingRef.current) {

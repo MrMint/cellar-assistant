@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   cameraFromUrl,
+  hrefFollowingCamera,
   kindsFromUrl,
   parseAsFlag,
   placePageHref,
@@ -115,5 +116,39 @@ describe("cameraFromUrl (F-32, H-3: /map?lat=&lng=&z=)", () => {
     expect(
       initialViewFor({ fromUrl: null, restored: kept, userLocation: null }),
     ).toEqual(kept);
+  });
+});
+
+describe("hrefFollowingCamera (C2-10: Back returns where you had panned)", () => {
+  const osaka = { latitude: 34.69374, longitude: 135.50218, zoom: 12.345 };
+
+  it("rewrites a link's camera to where the map came to rest, keeping the rest", () => {
+    const next = hrefFollowingCamera(
+      "http://app.test/map?lat=35.68&lng=139.76&z=12&kinds=coffee",
+      osaka,
+    );
+    expect(next).not.toBeNull();
+    const url = new URL(next ?? "");
+    expect(url.searchParams.get("kinds")).toBe("coffee");
+    // What a Back to this entry mounts on is Osaka, not the link's Tokyo.
+    const camera = cameraFromUrl(url.searchParams);
+    expect(camera?.latitude).toBeCloseTo(osaka.latitude, 5);
+    expect(camera?.longitude).toBeCloseTo(osaka.longitude, 5);
+    expect(camera?.zoom).toBe(12.35);
+  });
+
+  it("leaves a map opened with no camera in its URL alone", () => {
+    expect(
+      hrefFollowingCamera("http://app.test/map?kinds=coffee", osaka),
+    ).toBeNull();
+    expect(
+      hrefFollowingCamera("http://app.test/map?lat=1&lng=2", osaka),
+    ).toBeNull();
+  });
+
+  it("is null when the URL already says where the map is", () => {
+    const once =
+      hrefFollowingCamera("http://app.test/map?lat=1&lng=2&z=3", osaka) ?? "";
+    expect(hrefFollowingCamera(once, osaka)).toBeNull();
   });
 });
