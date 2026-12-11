@@ -5,6 +5,8 @@
  */
 import { type AddressInfo, connect } from "node:net";
 import {
+  BudgetExceededError,
+  mapTileActorId,
   PLACES_TILE_PATH,
   TILE_CACHE_CONTROL,
   TILE_CONTENT_TYPE,
@@ -47,10 +49,11 @@ describe("the places tile route", () => {
     expect(response.headers.get("content-type")).toBe(TILE_CONTENT_TYPE);
     expect(response.headers.get("cache-control")).toBe(TILE_CACHE_CONTROL);
     expect(Buffer.from(await response.arrayBuffer())).toEqual(BYTES);
-    // Addressed by the viewer's own id, with the viewer's ctx.
+    // Addressed by the viewer's tile shard (L4), with the viewer's ctx.
     expect(calls).toHaveLength(1);
     expect(calls[0]?.actorType).toBe("MapActor");
-    expect(calls[0]?.actorId).toBe(viewer.id);
+    expect(calls[0]?.actorId).toBe(mapTileActorId(viewer.id, 10, 113, 600));
+    expect(calls[0]?.actorId).toBe(`${viewer.id}:t1`);
     expect(calls[0]?.args[0]).toMatchObject({ viewerId: viewer.id });
   });
 
@@ -139,6 +142,45 @@ describe("the places tile route", () => {
     });
     expect(masked.status).toBe(502);
     expect(await masked.text()).not.toContain("secret");
+  });
+
+  it("answers a statement timeout 503 with retry-after (L5)", async () => {
+    const slow = stubSidecar({
+      "MapActor.tile": () => {
+        throw new BudgetExceededError("57014", "STATEMENT_TIMEOUT");
+      },
+    });
+    const response = await servePlacesTile(request("2/1/1.mvt"), {
+      context: async () => testContext(slow.invoke, viewer),
+    });
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("5");
+
+    // Any other budget refusal keeps its 429.
+    const spent = stubSidecar({
+      "MapActor.tile": () => {
+        throw new BudgetExceededError("spent", "USER_CAP");
+      },
+    });
+    const other = await servePlacesTile(request("2/1/1.mvt"), {
+      context: async () => testContext(spent.invoke, viewer),
+    });
+    expect(other.status).toBe(429);
+  });
+
+  it("sends neighbouring tiles to different actors (L4)", async () => {
+    const { deps, calls } = withTile({ bytes: "", empty: true });
+    for (const [x, y] of [
+      [8, 4],
+      [9, 4],
+      [10, 4],
+      [8, 5],
+      [9, 5],
+      [10, 5],
+    ] as const) {
+      await servePlacesTile(request(`12/${x}/${y}.mvt`), deps);
+    }
+    expect(new Set(calls.map((call) => call.actorId)).size).toBe(6);
   });
 
   it("refuses a tierListIds that is not a uuid before the actor (F-11)", async () => {
