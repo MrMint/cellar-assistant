@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.0](https://github.com/MrMint/cellar-assistant/compare/v1.7.0...v1.8.0) (2026-12-11)
+
+
+### Features
+
+* **ai:** decisions — closed-set AI questions on gemini-decision-1, one scan button, flavour profiles, duplicate check ([#963](https://github.com/MrMint/cellar-assistant/issues/963)) ([b5f0fc3](https://github.com/MrMint/cellar-assistant/commit/b5f0fc3261cae32eebe213557fb7fe683b9af2d1))
+* phase 5C desktop, the app toward the desktop boards (J-40 to J-50) ([#1043](https://github.com/MrMint/cellar-assistant/issues/1043)) ([c9ef955](https://github.com/MrMint/cellar-assistant/commit/c9ef955b1678907178b0b41aa386b1dd0f0bfa7a))
+
 ## [1.7.0](https://github.com/MrMint/cellar-assistant/compare/v1.6.1...v1.7.0) (2026-12-10)
 
 
