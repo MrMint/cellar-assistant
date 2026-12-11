@@ -528,7 +528,8 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           importId,
           rows,
         });
-        expect(again).toEqual(first);
+        // F-62 (FR-10): the answer counts what is held, not what was asked.
+        expect(again).toEqual({ ...first, added: 1 });
         expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 1 });
 
         // Every bottle removed: the import's draft still says it was written.
@@ -543,6 +544,75 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           { importId, rows },
         );
         expect(await written(db, cellarId)).toEqual({ bottles: 0, drafts: 1 });
+      });
+    });
+
+    it("F-62: a send that failed part-way, rows edited, a resend: nothing new is written and the answer says so", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const wine = await seedWine(
+          db,
+          owner,
+          "Quillmarsh Ridge Syrah",
+          "2020-01-01",
+        );
+        const porter = await seedBeer(db, owner, "Kept Porter");
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ctx = userCtx(owner, "f62");
+        const importId = randomUUID();
+        // The bottles commit, then row 1's draft fails to open: the API
+        // answers an error, so the cellar's answer never reaches the person.
+        await actor.importItems(ctx, {
+          importId,
+          rows: [
+            {
+              rowIndex: 0,
+              itemId: wine,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 1,
+            },
+            { rowIndex: 1, itemType: "BEER", name: "Porter", quantity: 1 },
+          ],
+        });
+        expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 0 });
+
+        // The person sets row 0 to x2, picks a match for row 1, sends again.
+        const again = await importAsTheApiDoes(db, actor, ctx, {
+          importId,
+          rows: [
+            {
+              rowIndex: 0,
+              itemId: wine,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 2,
+            },
+            {
+              rowIndex: 1,
+              itemId: porter,
+              itemType: "BEER",
+              name: "Porter",
+              quantity: 1,
+            },
+          ],
+        });
+        // The page is a replay (F-38 keeps it per page): nothing new lands,
+        // and the answer names only what the cellar holds.
+        expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 0 });
+        expect(again).toEqual({
+          added: 1,
+          toFinish: 0,
+          rows: [
+            {
+              rowIndex: 0,
+              cellarItemId: importCellarItemId(cellarId, importId, 0, 0),
+              draftId: null,
+            },
+            { rowIndex: 1, cellarItemId: null, draftId: null },
+          ],
+        });
       });
     });
 
