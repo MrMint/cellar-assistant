@@ -11,9 +11,13 @@ export const IN_VIEW_COUNT_CAP = 10_000;
 const grouped = (count: number): string =>
   String(Math.trunc(count)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-/** The count as the head writes it: "9,999", or "10,000+" at the cap. */
+/**
+ * The count as the head writes it: "10,000" exactly, or "10,000+" past the
+ * cap. The server counts to 10,001 and stops (`totalCount` 10,001 means more
+ * than 10,000), so only a count past the cap is a lower bound.
+ */
 export function inViewCountText(count: number): string {
-  return count >= IN_VIEW_COUNT_CAP
+  return count > IN_VIEW_COUNT_CAP
     ? `${grouped(IN_VIEW_COUNT_CAP)}+`
     : grouped(count);
 }

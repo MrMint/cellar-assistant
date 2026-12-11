@@ -77,6 +77,25 @@ describe("F-271: the In view list reads every page", () => {
     expect(inView?.places).toHaveLength(100);
   });
 
+  it("never fires the old box's next page once the map has a new box", () => {
+    // Box A's pages 1 and 2 have answered; the map has settled on box B and
+    // its first page is in flight, so urql still holds A's answers for both.
+    const first = answered(page(0, 100, "c100"));
+    const second = answered(page(100, 100, "c200"), "c100");
+    expect(nextInViewCursor(second, first, VARS)).toBe("c200");
+    const boxB = { ...VARS, bounds: { ...BOUNDS, east: 2 } };
+    expect(nextInViewCursor(second, first, boxB)).toBeNull();
+    expect(nextInViewCursor(first, first, { ...boxB, after: null })).toBeNull();
+    // Key order in the variables does not make a view new.
+    expect(
+      nextInViewCursor(first, first, {
+        first: 100,
+        after: "x",
+        bounds: BOUNDS,
+      }),
+    ).toBe("c100");
+  });
+
   it("is null before the first page answers", () => {
     expect(joinInViewPages([undefined, undefined])).toBeUndefined();
   });
