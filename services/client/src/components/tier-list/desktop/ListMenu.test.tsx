@@ -28,6 +28,16 @@ const trigger =
   )?.[0] ?? "";
 const classes = (/class="([^"]*)"/.exec(trigger)?.[1] ?? "").split(/\s+/);
 
+/** Drops tags until none are left, so a tag split by another cannot survive. */
+const stripTags = (html: string): string => {
+  let out = html;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(/<[^>]*>/g, "");
+  }
+  return out;
+};
+
 describe("the list's desktop More (F-164)", () => {
   test("is outlined with the 3:1 edge, never a bare ghost", () => {
     assert.notEqual(trigger, "", "no More trigger");
@@ -36,7 +46,7 @@ describe("the list's desktop More (F-164)", () => {
   });
 
   test("matches the item page's More: worded, 44 tall, the header pill", () => {
-    assert.equal(trigger.replace(/<[^>]+>/g, "").trim(), "More");
+    assert.equal(stripTags(trigger).trim(), "More");
     assert.ok(classes.includes("h-11"));
     assert.ok(classes.includes("rounded-md"));
     assert.ok(!classes.includes("rounded-full"));

@@ -18,11 +18,17 @@ const { ItemDesktopBack, ItemMoreButton } = await import("./ItemAppBar");
 
 const classesOf = (markup: string): string[] =>
   (/^<(?:button|a)\b[^>]*class="([^"]*)"/.exec(markup)?.[1] ?? "").split(/\s+/);
+/** Drops tags until none are left, so a tag split by another cannot survive. */
+const stripTags = (html: string): string => {
+  let out = html;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(/<[^>]*>/g, "");
+  }
+  return out;
+};
 const visibleText = (markup: string) =>
-  markup
-    .replace(/<span class="sr-only">.*?<\/span>/g, "")
-    .replace(/<[^>]+>/g, "")
-    .trim();
+  stripTags(markup.replace(/<span class="sr-only">.*?<\/span>/g, "")).trim();
 
 const back = renderToStaticMarkup(
   <ItemDesktopBack parent="/cellars/home" label="Back to Home Cellar" />,
