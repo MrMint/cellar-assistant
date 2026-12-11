@@ -149,7 +149,7 @@ export function Scrubber({
         }
       }}
       className={cn(
-        "touch-none-select relative flex w-11 shrink-0 touch-none justify-center rounded-md py-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
+        "touch-none-select relative flex w-11 shrink-0 touch-none justify-center rounded-md py-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
         className,
       )}
     >

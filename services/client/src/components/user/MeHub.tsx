@@ -75,7 +75,7 @@ export function MeCountRow({
               data-count={tile.key}
               href={href}
               underline="none"
-              className="flex flex-1 rounded-none outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink"
+              className="flex flex-1 rounded-none outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-act-ink"
             >
               <StatCell value={tile.value} label={tile.noun} />
             </PressLink>

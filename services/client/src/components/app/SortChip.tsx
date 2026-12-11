@@ -72,7 +72,7 @@ export function SortChip<V extends string>({
       aria-haspopup={desktop ? "menu" : "dialog"}
       onClick={desktop ? undefined : () => setSheetOpen(true)}
       className={cn(
-        "t-head relative inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-edge-2 bg-card pr-3 pl-2.5 text-ink outline-none transition-[color,background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:text-ink-3 disabled:active:scale-100 motion-reduce:active:scale-100 [&_svg]:size-5 [@media(hover:hover)]:hover:bg-raised",
+        "t-head relative inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-edge-2 bg-card pr-3 pl-2.5 text-ink outline-none transition-[color,background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:text-ink-3 disabled:active:scale-100 motion-reduce:active:scale-100 [&_svg]:size-5 [@media(hover:hover)]:hover:bg-raised",
         className,
       )}
     >

@@ -187,7 +187,7 @@ export function PlaceTable({
                   type="button"
                   onClick={() => sortBy(column)}
                   className={cn(
-                    "t-cap inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
+                    "t-cap inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
                     on && "text-ink",
                   )}
                 >
