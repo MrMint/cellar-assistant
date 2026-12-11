@@ -94,12 +94,20 @@ export const RETRY_MAX_MS = 8 * 60 * 1000;
 export const retryDelayMs = (failures: number): number =>
   Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.max(0, failures - 1));
 
+/**
+ * C2-5: fast retries for a failing rebuild while the old index is `ready` and
+ * still serving (FR-7 is not at stake): at most this many in a row, then the
+ * nightly chain alone tries again. An empty index keeps retrying, with backoff.
+ */
+export const READY_RETRY_ATTEMPTS = 4;
+
 /** A check-back lands this long after the claim it waits on would go stale. */
 const STALE_SLACK_MS = 5 * 1000;
 
 /**
  * When the index needs a rebuild sooner than the nightly one, and how soon:
- * a build that failed (with backoff), an empty index with no live build (now),
+ * a build that failed (with backoff; while the old index serves, only the
+ * first {@link READY_RETRY_ATTEMPTS} times), an empty index with no live build (now),
  * or an empty index whose build may yet die (when its claim would go stale).
  * Null when the nightly chain is enough.
  */
@@ -112,7 +120,12 @@ export const mapIndexRetryDelay = (
     const beat = (state.heartbeatAt ?? state.startedAt)?.getTime() ?? now;
     return Math.max(0, beat + BUILD_STALE_MS - now) + STALE_SLACK_MS;
   }
-  if (state.failures > 0) return retryDelayMs(state.failures);
+  if (state.failures > 0) {
+    if (state.status === "ready" && state.failures > READY_RETRY_ATTEMPTS) {
+      return null;
+    }
+    return retryDelayMs(state.failures);
+  }
   return state.status === "empty" ? 0 : null;
 };
 

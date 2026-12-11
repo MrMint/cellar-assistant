@@ -133,6 +133,38 @@ describe("Query.mapInView", () => {
   });
 });
 
+describe("Query.mapBrowse kinds (C2-6, F-30)", () => {
+  it("passes the kind chips through to MapActor.browse", async () => {
+    const { invoke, calls } = stubSidecar({
+      "MapActor.browse": () => ({
+        entries: [{ cursor: "offset:0", node: PLACE }],
+        hasNextPage: false,
+        hasPreviousPage: false,
+      }),
+    });
+    const result = await execute({
+      schema,
+      document: parse(`{
+        mapBrowse(
+          bounds: { west: -90, south: 43, east: -89, north: 44 }
+          kinds: ["coffee"]
+        ) {
+          __typename
+          ... on MapEntryConnection { edges { node { __typename } } }
+        }
+      }`),
+      contextValue: testContext(invoke, viewer),
+    });
+    expect(result.errors).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.actorId).toBe(viewer.id);
+    expect(calls[0]?.args[1]).toMatchObject({
+      bounds: { west: -90, south: 43, east: -89, north: 44 },
+      kinds: ["coffee"],
+    });
+  });
+});
+
 describe("Query.myPlaceRanks (H5-90 / F-148)", () => {
   const LIST_ID = "33333333-3333-4333-8333-333333333333";
   const DOC_RANKS = (ids: readonly string[], from = "") => `{

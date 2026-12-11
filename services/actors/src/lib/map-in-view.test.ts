@@ -8,7 +8,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Ctx, MapBounds, MapFilters } from "@cellar-assistant/contracts";
-import { pageArgs, ValidationError } from "@cellar-assistant/contracts";
+import {
+  MAP_KINDS,
+  mapKindOf,
+  pageArgs,
+  ValidationError,
+} from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { MapActor } from "../actors/map-actor.ts";
@@ -18,7 +23,7 @@ import {
   inViewCursor,
   parseInViewCursor,
 } from "./map-in-view.ts";
-import { pointsSql } from "./map-points-sql.ts";
+import { kindsSql, pointsSql } from "./map-points-sql.ts";
 import { seedPlace } from "./search-testing.ts";
 import {
   activate,
@@ -348,55 +353,112 @@ const migrationStatements = (name: string): string[] =>
     .map((statement) => statement.trim())
     .filter((statement) => statement !== "");
 
-describe("C-3 (F-13): an INVALID pre-built index is rebuilt, not skipped", () => {
+describe("C-3 / C2-2: an INVALID pre-built index is refused, never rebuilt under a read lock", () => {
+  // The guard this replaces (20261211050000) dropped the INVALID index with a
+  // plain DROP INDEX: ACCESS EXCLUSIVE on places, held through the rebuild until
+  // db:migrate committed, so every read of places waited minutes. It also made
+  // this test take that lock on the run database every other test file shares,
+  // which is how the suite deadlocked (40P01) against the place-* tests (F-36).
+  // The guard now only reads pg_index and raises, so this test locks nothing on
+  // places.
+  const GUARD = "20261211190000_map_in_view_guard";
+  const guardCheck = () => {
+    const check = migrationStatements(GUARD)[0]
+      ?.replace(/^--[^\n]*\n/gm, "")
+      .trim();
+    if (check === undefined || !check.startsWith("DO $$")) {
+      throw new Error(`${GUARD}: its first statement should be the DO check`);
+    }
+    return check;
+  };
+
   it.skipIf(skip)(
-    "drops the INVALID index and builds it valid",
+    "raises, naming the INVALID index and how to drop it, and takes no lock on places",
     async () => {
       await withTestDb(async (db) => {
-        const valid = async () =>
-          Object.fromEntries(
-            (
-              await db.execute<{ relname: string; indisvalid: boolean }>(
-                sql`select c.relname, i.indisvalid from pg_index i
-                    join pg_class c on c.oid = i.indexrelid
-                   where c.relname in ('places_in_view_band_idx', 'places_in_view_order_idx')`,
-              )
-            ).rows.map((row) => [row.relname, row.indisvalid]),
-          );
         // What a cancelled CREATE INDEX CONCURRENTLY leaves: the name, INVALID.
         await db.execute(
           sql`update pg_index set indisvalid = false
              where indexrelid = 'places_in_view_band_idx'::regclass`,
         );
-        // The In view migration's IF NOT EXISTS skips it (the defect).
-        for (const statement of migrationStatements(
-          "20261211040000_map_in_view",
-        )) {
-          await db.execute(sql.raw(statement));
-        }
-        expect(await valid()).toEqual({
-          places_in_view_band_idx: false,
-          places_in_view_order_idx: true,
-        });
-        // The guard drops it and builds it again, and leaves the valid one.
-        const order = await db.execute<{ oid: number }>(
-          sql`select 'places_in_view_order_idx'::regclass::oid as oid`,
+        await db.execute(sql`savepoint guard`);
+        const error = await db.execute(sql.raw(guardCheck())).then(
+          () => null,
+          (e: unknown) => e,
         );
-        for (const statement of migrationStatements(
-          "20261211050000_map_in_view_guard",
-        )) {
-          await db.execute(sql.raw(statement));
-        }
-        expect(await valid()).toEqual({
-          places_in_view_band_idx: true,
-          places_in_view_order_idx: true,
-        });
-        const orderAfter = await db.execute<{ oid: number }>(
-          sql`select 'places_in_view_order_idx'::regclass::oid as oid`,
+        expect(error).toBeInstanceOf(Error);
+        const cause = (error as { cause?: { message?: string; hint?: string } })
+          .cause;
+        const message = cause?.message ?? (error as Error).message;
+        expect(message).toMatch(/INVALID index places_in_view_band_idx\b/);
+        expect(message).not.toMatch(/places_in_view_order_idx/);
+        expect(cause?.hint).toMatch(
+          /DROP INDEX CONCURRENTLY places_in_view_band_idx;/,
         );
-        expect(orderAfter.rows[0]?.oid).toBe(order.rows[0]?.oid);
+        await db.execute(sql`rollback to savepoint guard`);
+        const locks = await db.execute<{ mode: string }>(
+          sql`select mode from pg_locks
+               where pid = pg_backend_pid() and relation = 'places'::regclass`,
+        );
+        expect(locks.rows).toEqual([]);
       });
     },
     60_000,
   );
+
+  it.skipIf(skip)("passes when both indexes are valid", async () => {
+    await withTestDb(async (db) => {
+      await db.execute(sql.raw(guardCheck()));
+    });
+  });
+
+  it("never spells DROP INDEX outside the hint", () => {
+    const check = guardCheck();
+    expect(check).not.toMatch(/EXECUTE/i);
+    expect(check.replace(/'[^']*'/g, "")).not.toMatch(/DROP\s+INDEX/i);
+  });
+});
+
+describe("C2-1: kindsSql matches a primary category exactly as mapKindOf does", () => {
+  // `'%\_restaurant'` inside the sql template reached Postgres as
+  // `'%_restaurant'`, where `_` matches any character: `xrestaurant` passed the
+  // Food chip while the index counted it in the rest slot.
+  const CATEGORIES = [
+    "xrestaurant",
+    "restaurant",
+    "_restaurant",
+    "thai_restaurant",
+    "korean_restaurant",
+    "cafe",
+    "coffee_shop",
+    "bar",
+    "brewery",
+    "wine_bar",
+    "hotel",
+    "not_a_kind",
+  ];
+  it.skipIf(skip)("for every kind, on edge-case categories", async () => {
+    await withTestDb(async (db) => {
+      const values = sql.join(
+        CATEGORIES.map((category) => sql`(${category}::text)`),
+        sql`, `,
+      );
+      for (const kind of MAP_KINDS) {
+        const { rows } = await db.execute<{ kind: string; hit: boolean }>(
+          sql`select src.kind, ${kindsSql([kind])} as hit
+                from (values ${values}) as src(kind)`,
+        );
+        expect(
+          Object.fromEntries(rows.map((row) => [row.kind, row.hit])),
+        ).toEqual(
+          Object.fromEntries(
+            CATEGORIES.map((category) => [
+              category,
+              mapKindOf(category) === kind,
+            ]),
+          ),
+        );
+      }
+    });
+  });
 });

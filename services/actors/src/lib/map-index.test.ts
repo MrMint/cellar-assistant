@@ -31,6 +31,7 @@ import {
   KIND_SLOTS,
   kindSlotOf,
   type Level,
+  MapIndexReplayBehindError,
   placesLevel,
   radius3857,
   readMapIndexState,
@@ -657,6 +658,77 @@ describe.skipIf(skip)("the cluster index in the database", () => {
         });
         expect(await pending()).toBe(0);
         await expectExact(db);
+      });
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "C2-4: the swap applies at most one batch under the lock, however large the build's backlog",
+    async () => {
+      await inSnapshot(async (db) => {
+        await seedWorld(db);
+        await rebuildMapIndex(db);
+        const pending = async () => {
+          const { rows } = await db.execute<{ n: number }>(
+            sql`select count(*)::int as n from public.map_index_pending`,
+          );
+          return rows[0]?.n ?? -1;
+        };
+        const seedLate = async (prefix: string, count: number) => {
+          const ids: string[] = [];
+          for (let i = 0; i < count; i += 1) {
+            ids.push(
+              await seedPlace(db, {
+                name: `${prefix} ${i}`,
+                lng: -20 + (i % 40),
+                lat: -10 + Math.floor(i / 40),
+              }),
+            );
+          }
+          await applyPlacesChanged(db, ids);
+        };
+        // 101 ids in batches of 2: past the old 40 rounds × 2, which left
+        // the remaining 21 to the swap's transaction.
+        const leftovers: number[] = [];
+        await rebuildMapIndex(db, {
+          replayRows: 2,
+          onBeforeSwap: () => seedLate("Backlog", 101),
+          onSwap: (n) => leftovers.push(n),
+        });
+        expect(leftovers).toHaveLength(1);
+        expect(leftovers[0]).toBeLessThanOrEqual(2);
+        expect(await pending()).toBe(0);
+        await expectExact(db);
+        // Ids that land between the last batch and the swap's lock: the swap
+        // defers, replays again, and still applies one batch at most.
+        let once = true;
+        leftovers.length = 0;
+        await rebuildMapIndex(db, {
+          replayRows: 2,
+          onBeforeSwapLock: async () => {
+            if (!once) return;
+            once = false;
+            await seedLate("Between", 9);
+          },
+          onSwap: (n) => leftovers.push(n),
+        });
+        expect(leftovers).toHaveLength(1);
+        expect(leftovers[0]).toBeLessThanOrEqual(2);
+        await expectExact(db);
+        // Writes that outrun the replay: the build fails, gives its claim
+        // back and counts the failure, and the old index keeps serving.
+        await expect(
+          rebuildMapIndex(db, {
+            replayRows: 2,
+            replayDeadlineMs: 0,
+            onBeforeSwapLock: () => seedLate("Outrun", 3),
+          }),
+        ).rejects.toBeInstanceOf(MapIndexReplayBehindError);
+        const state = await readMapIndexState(db);
+        expect(state.buildId).toBeNull();
+        expect(state.status).toBe("ready");
+        expect(state.failures).toBe(1);
       });
     },
     DB_TEST_MS,

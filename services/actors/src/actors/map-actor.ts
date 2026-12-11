@@ -75,6 +75,7 @@ import type {
   MapFilters,
   MapInViewInput,
   MapInViewPage,
+  MapKind,
   MapPlace,
   MapPlaceRank,
   MapRanksInput,
@@ -97,6 +98,7 @@ import {
   MAP_TOWNS_MAX_LISTS,
   MapActorDescriptor,
   malformedTierListId,
+  mapKindOf,
   searchHash,
   TILE_MAX_ZOOM,
   ValidationError,
@@ -136,11 +138,68 @@ import { ViewActorBase } from "../lib/view-actor-base.ts";
  */
 export const MAP_STATEMENT_TIMEOUT_MS = 5_000;
 
+/**
+ * C2-11 (FR-8): a filtered tile's whole budget, not each statement's. A tile
+ * runs several statements (the gate, the read, the encode), so a per-statement
+ * timeout let one run well past 5 s and still answer a full tile.
+ */
+export const MAP_FILTERED_TILE_BUDGET_MS = MAP_STATEMENT_TIMEOUT_MS;
+
+const tileTimeout = (ms: number) =>
+  new BudgetExceededError(
+    `the filtered tile took longer than ${ms / 1000} s`,
+    "STATEMENT_TIMEOUT",
+  );
+
+/**
+ * `tx`, with every `execute` from the moment `armed()` turns true held to
+ * what is left of `ms` from now: each statement's `statement_timeout` is set to
+ * the time left (one `set_config` round trip before it), and a statement due
+ * after the deadline is refused without being sent. Every read a tile makes
+ * goes through `execute` (`lib/map-tiles.ts`, `lib/map-points-sql.ts`).
+ */
+const withinBudget = (tx: Tx, ms: number, armed: () => boolean): Tx => {
+  const deadline = performance.now() + ms;
+  const execute: Tx["execute"] = (async (
+    query: Parameters<Tx["execute"]>[0],
+  ) => {
+    if (!armed()) return tx.execute(query);
+    const left = Math.ceil(deadline - performance.now());
+    if (left <= 0) throw tileTimeout(ms);
+    await tx.execute(
+      sql`select set_config('statement_timeout', ${String(left)}, true)`,
+    );
+    return tx.execute(query);
+  }) as Tx["execute"];
+  return new Proxy(tx, {
+    get(target, prop) {
+      if (prop === "execute") return execute;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+};
+
+/** FR-8: the kind chips, each one of `MAP_KINDS`, deduplicated and sorted. */
+const requireKinds = (
+  kinds: readonly string[] | null | undefined,
+): MapKind[] => {
+  for (const kind of kinds ?? []) {
+    if (!(MAP_KINDS as readonly string[]).includes(kind)) {
+      throw new ValidationError(`kinds must be among ${MAP_KINDS.join(", ")}`);
+    }
+  }
+  return [...new Set(kinds ?? [])].sort() as MapKind[];
+};
+
 export class MapActor
   extends ViewActorBase<MapBrowseInput, MapEntry>
   implements MapActorInterface
 {
   static readonly category: ActorCategory = MapActorDescriptor.category;
+
+  /** {@link MAP_FILTERED_TILE_BUDGET_MS}; a test may lower it. */
+  static filteredTileBudgetMs = MAP_FILTERED_TILE_BUDGET_MS;
 
   /**
    * `run` inside a transaction whose statements time out at
@@ -189,7 +248,10 @@ export class MapActor
     let filtered = false;
     try {
       // One transaction for the gate and the draw: a tile is the hot path.
-      const bytes = await this.#read(async (tx) => {
+      // A filtered tile's statements share one budget, counted from here.
+      const budget = MapActor.filteredTileBudgetMs;
+      const bytes = await this.#read(async (raw) => {
+        const tx = withinBudget(raw, budget, () => filtered);
         const filters = await this.#authorizeTiles(ctx, args, "tile", tx);
         requireTile(args);
         if (filters === null) return Buffer.alloc(0);
@@ -328,14 +390,7 @@ export class MapActor
     if (filters.minRating != null && !Number.isFinite(filters.minRating)) {
       throw new ValidationError("minRating must be a finite number");
     }
-    const kinds = filters.kinds ?? [];
-    for (const kind of kinds) {
-      if (!(MAP_KINDS as readonly string[]).includes(kind)) {
-        throw new ValidationError(
-          `kinds must be among ${MAP_KINDS.join(", ")}`,
-        );
-      }
-    }
+    const kinds = requireKinds(filters.kinds);
     return {
       categories: filters.categories ?? [],
       kinds: [...new Set(kinds)].sort(),
@@ -350,6 +405,7 @@ export class MapActor
       kind: "map-browse",
       bounds: input.bounds,
       categories: input.categories ?? [],
+      kinds: requireKinds(input.kinds),
       minRating: input.minRating ?? null,
       visitStatus: input.visitStatus ?? null,
       tierListIds: input.tierListIds ?? [],
@@ -370,6 +426,7 @@ export class MapActor
     requireSignedIn(ctx, "browse the map");
     requireBounds(input.bounds);
     requireLimit(input.limit ?? MAP_RESULT_CAP);
+    requireKinds(input.kinds);
     // A visit filter with nobody to filter by is an empty answer, never an
     // unfiltered one — the same trap the tier-list filter has.
     if (input.visitStatus != null && ctx.viewerId === null) return "empty";
@@ -406,14 +463,19 @@ export class MapActor
     const rows = await searchPlacesAdaptiveCluster(db, ctx, {
       bounds: input.bounds,
       categoryFilter: input.categories ?? [],
+      kindSlots: requireKinds(input.kinds).map((kind) =>
+        MAP_KINDS.indexOf(kind),
+      ),
       minRating: input.minRating ?? null,
       visitStatusFilter: input.visitStatus ?? null,
       resultLimit: limit,
       tierListFilter,
     });
 
-    // X27: the viewer's own unshared places, never anyone else's.
-    const own =
+    // X27: the viewer's own unshared places, never anyone else's. FR-8: by
+    // the chips' kinds too, by primary category, as the function filters.
+    const kinds = requireKinds(input.kinds);
+    const ownAll =
       ctx.viewerId === null
         ? []
         : await ownUnsharedInBounds(db, ctx.viewerId, {
@@ -424,6 +486,13 @@ export class MapActor
               tierListFilter.kind === "filter" ? tierListFilter.ids : null,
             visitStatus: input.visitStatus ?? null,
             limit,
+          });
+    const own =
+      kinds.length === 0
+        ? ownAll
+        : ownAll.filter((row) => {
+            const kind = mapKindOf(row.primaryCategory);
+            return kind !== null && kinds.includes(kind);
           });
 
     // Own places first, so the cap never drops the marker the creator is

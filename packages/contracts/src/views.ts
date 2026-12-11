@@ -53,6 +53,7 @@ import type { Ctx } from "./ctx.ts";
 import type { ItemRef, ItemType } from "./items.ts";
 import type {
   MapInViewInput,
+  MapKind,
   MapPlaceRank,
   MapRanksInput,
   MapTownPoint,
@@ -84,6 +85,11 @@ export type MapBrowseInput = {
   readonly bounds: MapBounds;
   /** `places.categories` values, already mapped from item types by the client. */
   readonly categories?: readonly string[] | null;
+  /**
+   * FR-8 (C2-6): the kind chips. A place passes by its primary category's
+   * kind (`mapKindOf`), as the tiles' and In view's `kinds` do.
+   */
+  readonly kinds?: readonly MapKind[] | null;
   readonly minRating?: number | null;
   readonly visitStatus?: VisitStatusFilter | null;
   readonly tierListIds?: readonly string[] | null;
