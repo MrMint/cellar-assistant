@@ -464,8 +464,12 @@ function collect(): void {
   (globalThis as { Bun?: { gc(force: boolean): void } }).Bun?.gc(true);
 }
 
-/** Write batches between collections: about half a million rows of strings. */
-const COLLECT_EVERY = 25;
+/**
+ * Write batches (and load fetches) between collections: 100 k rows written,
+ * 250 k loaded. Measured at 7.17 M places, 25 batches let the strings and
+ * driver buffers outgrow the arrays they serve.
+ */
+const COLLECT_EVERY = 5;
 
 const HEX = Array.from({ length: 256 }, (_, i) =>
   i.toString(16).padStart(2, "0"),
@@ -528,6 +532,7 @@ const loadPlaces = async (
     let ids = new Uint8Array(capacity * 16);
     let count = 0;
     let clamped = 0;
+    let fetches = 0;
     for (;;) {
       const { rows } = await tx.execute<{
         id: string;
@@ -555,6 +560,8 @@ const loadPlaces = async (
         putUuid(ids, count * 16, row.id);
         count += 1;
       }
+      fetches += 1;
+      if (fetches % COLLECT_EVERY === 0) collect();
     }
     await tx.execute(sql`close map_index_places`);
     return {
