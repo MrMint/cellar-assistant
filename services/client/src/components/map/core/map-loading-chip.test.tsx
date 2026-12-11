@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { stripStyleBlocks } from "@/test-support/markup";
-import { MapLoadingChip, mapListStatus } from "./MapStatusPill";
+import { MapLoadingChip, mapListStatus, mapPillStatus } from "./MapStatusPill";
 
 const list = (over: Partial<Parameters<typeof mapListStatus>[0]> = {}) => ({
   loading: true,
@@ -25,6 +25,16 @@ describe("mapListStatus", () => {
     assert.equal(mapListStatus(list({ places: [{}] })), null);
     assert.equal(mapListStatus(list({ query: "ramen" })), null);
     assert.equal(mapListStatus(list({ loading: false })), null);
+  });
+});
+
+describe("mapPillStatus (W2-P1)", () => {
+  test("a filter the server gave up on says zoom in, over In view's failure", () => {
+    assert.equal(mapPillStatus("failed", true), "too-many");
+    assert.equal(mapPillStatus("loading", true), "too-many");
+    assert.equal(mapPillStatus(null, true), "too-many");
+    assert.equal(mapPillStatus("failed", false), "failed");
+    assert.equal(mapPillStatus(null, false), null);
   });
 });
 

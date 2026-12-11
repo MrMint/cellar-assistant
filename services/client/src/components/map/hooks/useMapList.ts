@@ -1,5 +1,6 @@
 "use client";
 
+import { MARKS_CLUSTER_MAX_ZOOM } from "@cellar-assistant/contracts/map-tiles";
 import { useSelector } from "@xstate/react";
 import {
   useCallback,
@@ -64,6 +65,10 @@ export type MapList = {
    * counted, not listed (F-12, FR-6).
    */
   clustered: number;
+  /** W2-P3: the map is past `MARKS_CLUSTER_MAX_ZOOM`, so it draws no clusters (L17). */
+  pointsOnly: boolean;
+  /** W2-P4: In view's box and filters as text; null while it waits or searches. */
+  viewKey: string | null;
   /** What "In view" says: the listed places plus the clustered ones. */
   inView: number;
   /** Every place before the kind chips, clustered ones included. */
@@ -175,6 +180,10 @@ export function useMapList({
   const machineTierListIds = useSelector(
     useMapMachineActor(),
     (state) => state.context.tierListIds,
+  );
+  const pointsOnly = useSelector(
+    useMapMachineActor(),
+    (state) => Math.floor(state.context.currentZoom) > MARKS_CLUSTER_MAX_ZOOM,
   );
   const { allTierListIds, loading: listsLoading } = useTierListFilter(
     params.tierLists,
@@ -382,6 +391,8 @@ export function useMapList({
     placesIn,
     counts,
     clustered,
+    pointsOnly,
+    viewKey: inViewPaused ? null : inViewKey(inViewVariables),
     // With a chip lit the rows are what is counted; else every place the
     // tiles draw in view.
     inView: filtered ? places.length : places.length + clustered,
