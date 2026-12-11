@@ -136,6 +136,74 @@ node src/board-shot.ts pairs [--out .review/boards]
   the board file, step, theme, props, scale and harness source. `--fresh` ignores the cache. Route
   shots are never cached, because they depend on fixture state.
 
+## QA checks
+
+`qa` runs three headless checks over the app's routes for a verify round, ported from Fettle's
+`a11y.mjs`, `vitals.mjs` and `motion.mjs --assert-sheet`. Each route in `qa-routes.json` (grammar in
+`src/qa-routes.ts`) runs at phone 390×844 (touch) and desk 1280×800, in dark and light, signed in as
+its user or `anon`.
+
+```bash
+cd packages/board-harness
+node src/qa.ts a11y   [--tabs N]
+node src/qa.ts sheet
+node src/qa.ts vitals [--budget FILE] [--strict] [--runs N] [--no-throttle] [--after-ms MS]
+# common: --routes FILE --route NAME[,…] --base-url URL --as USER --cast FILE
+#         --only phone|desk --theme dark|light --out DIR      (`--help` on each)
+node src/qa.ts a11y --base-url http://localhost:3003 --route home,cellars --only phone
+```
+
+- **a11y:** axe-core 4.14.1 (WCAG 2.0 and 2.1 A and AA, plus 2.2 AA). It also runs a Tab walk.
+  A stop fails as `focus-not-painted` when the focused node paints the same as at rest: its
+  outline, box-shadow, background and border, and those of its `::before` and `::after` (a
+  stretched link's ring), read after the motion settles, and its three nearest ancestors paint the
+  same with focus on and off (a `:focus-within` wrapper's ring). `:focus-visible` matching is not
+  enough. `focus-lost` is a stop on `<body>` that is not the browser's wrap (between the last
+  tabbable and the first). On phone, `touch-target` is a control whose hit area is under 44×44:
+  the control and every label that activates it, probed from the middle of the area it hits, so a
+  stretched `::after` covering a row counts. Chrome from elsewhere drawn over it (a tab bar, a
+  sheet at its peek) is looked through. axe's `label-content-name-mismatch` is dropped where the
+  name holds all the text that is not `aria-hidden`.
+- **A route the app redirects** (`/discoveries`, `/needs-details`, `/brands`) is a note naming its
+  target, once, and is not checked again as that target.
+- **sheet:** for each `sheets` opener on a route (an opener may be a list; the first the page shows
+  is tapped, for a control whose label follows state), the dialog must arrive and its entrance settle
+  within 600 ms (vaul's 500 ms settle plus slack). Focus must move inside, Tab and Shift+Tab must
+  stay inside, Escape must close it, and focus must return to the opener.
+- **vitals:** a cold load per route and viewport, in one theme. It reads TTFB, FCP, LCP, CLS,
+  long tasks and TBT, and each `taps` entry timed to its next paint (a tap with `only` at that
+  viewport alone). Phone runs at CPU ×4 on Fast
+  4G. Each figure is judged against `vitals-budget.json`. A route with no budget is listed, and
+  fails only with `--strict`.
+
+The base URL defaults to this worktree's web port. With nothing listening, the run stops and names
+`bun run dev:client` and the shared lane's :3003. `qa` never starts a `next` process and applies no
+fixture. It aborts every GraphQL mutation, so it is safe against :3003. Routes with id placeholders
+need `--cast` (`bun run dev:fixture <name> --export-cast FILE`) and `--as me`. Without a cast they
+are skipped, and the report says why.
+
+Output goes under `--out` (default `<worktree>/.review/qa/<tool>/`): `report.json` and `report.md`.
+Each row reads `severity · route · viewport · theme · rule · what · selector`. When the same node
+fails the same rule at several viewports or themes, those findings fold into one row, at the worst
+severity. Screenshots, in `shots/`, are taken for failing rows only. The run exits 1 on any blocker
+or major row, 2 on bad usage, and 3 when nothing is listening.
+
+The theme a row names is the one the page showed. An account's Appearance setting outranks the
+emulated scheme, and the report notes when it did.
+
+### What Playwright cannot show
+
+- **Real Mobile Safari.** This is Chromium with touch emulation: no iOS keyboard, rubber-band,
+  safe-area insets, standalone display mode or haptics. Use the iOS Simulator for those.
+- **Tab on WebKit** skips links unless Safari's "press Tab to highlight each item" is on, so the
+  walk is Chromium's.
+- **A ring drawn further than three ancestors up, or by a sibling,** reads as `focus-not-painted`.
+  Check the row's shot before filing it.
+- **Screen readers.** axe checks names and roles, not what VoiceOver or TalkBack says.
+- **Field numbers.** Vitals are lab numbers from one machine. A dev server measures the compiler,
+  so judge `bun run dev:client` or the shared lane's image.
+- **200% zoom and text spacing** (WCAG 1.4.4 and 1.4.12) are not automated.
+
 ## Dropped from Fettle
 
 These pieces of Fettle's harness are not ported:
@@ -147,6 +215,14 @@ These pieces of Fettle's harness are not ported:
 - **`.next` clearing and the dev-server restart:** the harness never touches a `next` process (L9).
 - **The health verbs:** `record`, `clock`, `device`, `fault`, `share`, and the `gestures` field.
   Each one is a check error that names itself.
+- **From a11y.mjs:** the `ariaSnapshot` dumps, and the forced-colours, greyscale and
+  more-contrast captures. Also `--dialog`/`--confirm`, which presses a Confirm and undoes the write
+  (qa is read-only; `qa sheet` covers the focus half), and the per-stop crop shots.
+- **From motion.mjs:** everything but the `--assert-sheet` arrival. That includes the gesture
+  scripts, the video and contact sheets, the CDP trace and the reduced-motion travel check.
+- **From vitals.mjs:** `--warm`, JS bytes, WebKit runs, and the production-build gate (prod.mjs).
+- **hold-loading.mjs:** the held-stream skeleton captures. It intercepts and cuts the document
+  stream, which is not cheap to port.
 
 ## Tests
 
