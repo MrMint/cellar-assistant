@@ -7,10 +7,18 @@
  * redrawn with the photo once it has loaded (`updateImage`, same size).
  */
 
+import { MAP_PIN_SIZE } from "@cellar-assistant/contracts/map-tiles";
 import {
-  MAP_PHOTO_CHIP_FOOT_PX,
-  MAP_PIN_SIZE,
-} from "@cellar-assistant/contracts/map-tiles";
+  chipWidthFor,
+  clusterSprite,
+  PHOTO_RANK_TEXT_PX,
+  photoChipWidthFor,
+  photoSprite,
+  placeSprite,
+  RANK_TEXT_PX,
+  rankSprite,
+  SPRITE_PAD_PX,
+} from "./mark-size";
 import type { MapPalette } from "./palette";
 import {
   BOOKMARK_GLYPH,
@@ -144,8 +152,7 @@ function textWidth(text: string, px: number): number {
 
 /** The rank chip's width: its disc, and its "#n" when there is one. */
 export function chipWidth(rank: number | null): number {
-  const text = textWidth(rankText(rank), 13);
-  return 2 + PIN_SIZE.chipDisc + (text > 0 ? 4 + text + 7 : 2);
+  return chipWidthFor(textWidth(rankText(rank), RANK_TEXT_PX));
 }
 
 /**
@@ -157,9 +164,11 @@ function drawRank(
   palette: MapPalette,
 ): Drawn {
   const h = PIN_SIZE.chip;
-  const w = chipWidth(image.rank);
-  const pad = 3;
-  const { canvas, ctx } = canvasOf(w + pad * 2, h + pad * 2);
+  const textW = textWidth(rankText(image.rank), RANK_TEXT_PX);
+  const w = chipWidthFor(textW);
+  const pad = SPRITE_PAD_PX;
+  const sprite = rankSprite(textW);
+  const { canvas, ctx } = canvasOf(sprite.width, sprite.height);
   withShadow(ctx, palette, () => {
     roundRect(ctx, pad, pad, w, h, 4);
     ctx.fillStyle = palette.band[image.band];
@@ -178,7 +187,7 @@ function drawRank(
   );
   const text = rankText(image.rank);
   if (text !== "") {
-    ctx.font = font(13);
+    ctx.font = font(RANK_TEXT_PX);
     ctx.fillStyle = palette.onBand;
     ctx.textBaseline = "middle";
     ctx.fillText(text, discX + PIN_SIZE.chipDisc / 2 + 4, pad + h / 2 + 0.5);
@@ -198,10 +207,9 @@ function drawPhoto(
 ): Drawn {
   const { photo: size, photoRing: ring, photoChip: chipH } = PIN_SIZE;
   const text = rankText(image.rank);
-  const chipW = text === "" ? 0 : textWidth(text, 12) + 12;
-  const foot = MAP_PHOTO_CHIP_FOOT_PX;
-  const w = Math.max(size, chipW) + 6;
-  const h = size + foot * 2 + 6;
+  const textW = textWidth(text, PHOTO_RANK_TEXT_PX);
+  const chipW = photoChipWidthFor(textW);
+  const { width: w, height: h } = photoSprite(textW);
   const { canvas, ctx } = canvasOf(w, h);
   const cx = w / 2;
   const cy = h / 2;
@@ -243,7 +251,7 @@ function drawPhoto(
       ctx.fillStyle = palette.band[image.band];
       ctx.fill();
     });
-    ctx.font = font(12);
+    ctx.font = font(PHOTO_RANK_TEXT_PX);
     ctx.fillStyle = palette.onBand;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -258,8 +266,9 @@ function drawCluster(
   palette: MapPalette,
 ): Drawn {
   const size = PIN_SIZE.cluster;
-  const pad = 3;
-  const { canvas, ctx } = canvasOf(size + pad * 2, size + pad * 2);
+  const pad = SPRITE_PAD_PX;
+  const sprite = clusterSprite();
+  const { canvas, ctx } = canvasOf(sprite.width, sprite.height);
   const c = pad + size / 2;
   withShadow(ctx, palette, () => {
     ctx.beginPath();
@@ -304,8 +313,9 @@ function drawPlace(
   palette: MapPalette,
 ): Drawn {
   const size = PIN_SIZE.disc;
-  const pad = 3;
-  const { canvas, ctx } = canvasOf(size + pad * 2, size + pad * 2);
+  const pad = SPRITE_PAD_PX;
+  const sprite = placeSprite();
+  const { canvas, ctx } = canvasOf(sprite.width, sprite.height);
   disc(
     ctx,
     palette,

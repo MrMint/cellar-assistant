@@ -448,14 +448,6 @@ export function placeSortKey(): ExpressionSpecification {
   ];
 }
 
-/**
- * The name label's distance from the mark's centre, in ems: a photo pin is
- * the biggest mark, the plain disc the smallest.
- */
-export function labelOffsetExpression(): ExpressionSpecification {
-  return ["case", ["all", RANKED, HAS_PHOTO], 2.6, RANKED, 2.2, 1.5];
-}
-
 /** X27: a rejected place is the creator's alone, drawn dimmed. */
 export const REJECTED_OPACITY = 0.55;
 

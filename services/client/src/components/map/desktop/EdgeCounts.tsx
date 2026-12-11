@@ -22,9 +22,12 @@ import type { OwnPoint, TownChip } from "../core/own-places";
  * F-247: while the place pane is open it covers the map's first 440, so the
  * row starts 12 past it, in the part of the map still in sight.
  *
- * F-272: the row fits the map in sight: it wraps onto a second line rather
- * than run past the map's right edge (a hidden scroller cut the last chips).
- * The gaps between chips pass drags through to the map.
+ * One row, like the phone's (`TownChips`, mapperf P5): wrapped, the row
+ * ran to six lines over the map at 1440 × 900. It scrolls sideways under
+ * the filter row's edge fade (`PlaceFilters`), so a chip past the map's
+ * right edge shows as fading out rather than cut (F-272), and a chip
+ * reached by Tab scrolls into view. The gaps between chips, and the fade's
+ * own run-out, pass drags through to the map.
  */
 export function EdgeCounts({
   towns,
@@ -42,7 +45,7 @@ export function EdgeCounts({
       data-slot="map-towns"
       aria-label="Places beyond this view"
       className={cn(
-        "pointer-events-none absolute top-3 right-3 z-[12] m-0 flex min-w-0 flex-wrap content-start gap-2 border-0 p-1",
+        "pointer-events-none absolute top-3 right-3 z-[12] m-0 flex min-w-0 gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain border-0 p-1 pr-8 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)] [&::-webkit-scrollbar]:hidden",
         paneOpen ? "left-113" : "left-3",
       )}
     >

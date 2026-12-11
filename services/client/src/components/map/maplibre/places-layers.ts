@@ -23,12 +23,18 @@ import type {
 } from "maplibre-gl";
 import type { FilterKind } from "../core/map-places";
 import { LAYER_IDS } from "./constants";
+import {
+  clusterLabelOffsets,
+  LABEL_PADDING_PX,
+  LABEL_TEXT_PX,
+  MARK_PADDING_PX,
+  placeLabelOffsetExpression,
+} from "./mark-size";
 import type { MapPalette } from "./palette";
 import {
   CLUSTER_LABEL,
   clusterImageExpression,
   kindsFilter,
-  labelOffsetExpression,
   litImageExpression,
   PLACE_LABEL,
   pinImageName,
@@ -122,9 +128,11 @@ export function placesLayers({
         "symbol-sort-key": placeSortKey(),
         "text-field": PLACE_LABEL,
         "text-font": LABEL_FONT,
-        "text-size": 12,
-        "text-variable-anchor": ["right", "left", "top", "bottom"],
-        "text-radial-offset": labelOffsetExpression(),
+        "text-size": LABEL_TEXT_PX,
+        "text-padding": LABEL_PADDING_PX,
+        // Per anchor, from the mark's sprite (`mark-size.ts`): a literal
+        // smaller than the sprite hides every name (mapperf plan § Why).
+        "text-variable-anchor-offset": placeLabelOffsetExpression(),
         "text-justify": "auto",
         "text-max-width": 8,
         "text-allow-overlap": false,
@@ -140,9 +148,9 @@ export function placesLayers({
       layout: {
         "text-field": CLUSTER_LABEL,
         "text-font": LABEL_FONT,
-        "text-size": 12,
-        "text-variable-anchor": ["right", "left", "top", "bottom"],
-        "text-radial-offset": 1.6,
+        "text-size": LABEL_TEXT_PX,
+        "text-padding": LABEL_PADDING_PX,
+        "text-variable-anchor-offset": clusterLabelOffsets(),
         "text-justify": "auto",
         "text-max-width": 8,
         "text-allow-overlap": false,
@@ -161,6 +169,7 @@ export function placesLayers({
         "icon-allow-overlap": true,
         // In the collision index, so no name lands on a disc (F-179).
         "icon-ignore-placement": false,
+        "icon-padding": [MARK_PADDING_PX],
       },
     },
     selectedRing: {
@@ -200,6 +209,7 @@ export function placesLayers({
         "icon-allow-overlap": true,
         // In the collision index, so no name lands on a pin (F-179).
         "icon-ignore-placement": false,
+        "icon-padding": [MARK_PADDING_PX],
         "symbol-sort-key": placeSortKey(),
       },
       paint: {
