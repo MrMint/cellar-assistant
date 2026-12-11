@@ -268,7 +268,8 @@ describe("TierListViewPage (header, tabs and dock — J-26)", () => {
     const html = render(
       <TierListViewPage data={data} insightsData={insights} />,
     );
-    assert.match(html, /<h1[^>]*t-large[^>]*>Best Bars</);
+    // F-49: AppBar's title style (t-screen), beside Back (FI3-20a).
+    assert.match(html, /<h1[^>]*t-screen[^>]*>Best Bars</);
     assert.match(html, />Friends · 12 places</);
     // LST-1: map, share and details live behind one ⋯, not in the header.
     assert.match(html, /aria-label="More for this list: map, share, details"/);
