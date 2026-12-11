@@ -9,6 +9,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   CLUSTER_MAX_ZOOM,
+  MAP_FILTER_TIMEOUT_HEADER,
   PLACES_TILE_PATH,
   parsePlacesTileRequest,
 } from "@cellar-assistant/contracts";
@@ -27,11 +28,18 @@ import {
   parseCookieHeader,
 } from "@/lib/api/session-cookie";
 import {
+  loadPlacesTile,
+  notePlacesTile,
   PLACES_TILE_LAYERS,
+  PLACES_TILE_PROTOCOL,
   PLACES_TILE_URL_TEMPLATE,
+  PlacesTileError,
+  placesTileFilterTimedOut,
+  placesTileHttpUrl,
   placesTileQuery,
   placesTileSource,
   placesTileUrl,
+  resetPlacesTileTimeouts,
 } from "./tiles";
 
 const APP_ORIGIN = "http://localhost:3000";
@@ -107,6 +115,94 @@ describe("the places tile source", () => {
     );
     assert.equal("fromListId" in parsed ? parsed.fromListId : null, list);
     assert.equal(placesTileQuery({ fromListId: null }), "");
+  });
+});
+
+describe("kinds on the tile URL (F-30, FR-8)", () => {
+  test("the chips go as kinds=, sorted and once each, and the api parses them back", () => {
+    const query = placesTileQuery({ kinds: ["wine", "coffee", "wine"] });
+    assert.equal(query, "?kinds=coffee%2Cwine");
+    const parsed = parsePlacesTileRequest(
+      "13/1/2.mvt",
+      new URLSearchParams(query.slice(1)),
+    );
+    assert.ok(!("error" in parsed));
+    assert.deepEqual(parsed.kinds, ["coffee", "wine"]);
+    assert.equal(placesTileQuery({ kinds: [] }), "");
+    assert.equal(placesTileQuery({ kinds: null }), "");
+  });
+});
+
+describe("the filter timeout (F-29, FR-8)", () => {
+  const TILE = `http://app.test${PLACES_TILE_URL_TEMPLATE}`;
+  const at = (z: number, x: number, y: number, q = "?minRating=4") =>
+    `${TILE.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y))}${q}`;
+  const respond =
+    (status: number, headers: Record<string, string> = {}) =>
+    async () =>
+      new Response(status === 204 ? null : new Uint8Array([1, 2]), {
+        status,
+        headers,
+      });
+  const load = (fetchTile: typeof fetch, url: string) =>
+    loadPlacesTile(fetchTile, () => "http:")(
+      { url: url.replace("http://", `${PLACES_TILE_PROTOCOL}://`) },
+      new AbortController(),
+    );
+
+  test("a protocol URL goes back to http(s) in the page's scheme", () => {
+    assert.equal(
+      placesTileHttpUrl(
+        `${PLACES_TILE_PROTOCOL}://h.test/api/tiles/places/1/2/3.mvt`,
+        "https:",
+      ),
+      "https://h.test/api/tiles/places/1/2/3.mvt",
+    );
+    assert.equal(
+      placesTileHttpUrl("http://h.test/x", "https:"),
+      "http://h.test/x",
+    );
+  });
+
+  test("a tile with the header turns the notice on; the same tile without it turns it off", async () => {
+    resetPlacesTileTimeouts();
+    const timeout = respond(200, {
+      [MAP_FILTER_TIMEOUT_HEADER]: "1",
+    }) as unknown as typeof fetch;
+    const ok = respond(200) as unknown as typeof fetch;
+    const result = await load(timeout, at(5, 9, 12));
+    assert.equal(placesTileFilterTimedOut(), true);
+    assert.ok(result.data instanceof ArrayBuffer);
+    await load(ok, at(5, 9, 12));
+    assert.equal(placesTileFilterTimedOut(), false);
+  });
+
+  test("a neighbour at the same zoom keeps it; zooming in or a new filter clears it", async () => {
+    resetPlacesTileTimeouts();
+    notePlacesTile(at(5, 9, 12), true);
+    notePlacesTile(at(5, 10, 12), false);
+    assert.equal(placesTileFilterTimedOut(), true);
+    notePlacesTile(at(7, 36, 48), false);
+    assert.equal(placesTileFilterTimedOut(), false);
+    notePlacesTile(at(5, 9, 12), true);
+    notePlacesTile(at(5, 10, 12, "?minRating=3"), false);
+    assert.equal(placesTileFilterTimedOut(), false);
+  });
+
+  test("a failed tile throws with its status and notes nothing; a 204 is empty", async () => {
+    resetPlacesTileTimeouts();
+    notePlacesTile(at(5, 9, 12), true);
+    await assert.rejects(
+      load(respond(503) as unknown as typeof fetch, at(5, 9, 12)),
+      (e: unknown) => e instanceof PlacesTileError && e.status === 503,
+    );
+    assert.equal(placesTileFilterTimedOut(), true);
+    const empty = await load(
+      respond(204) as unknown as typeof fetch,
+      at(5, 9, 12),
+    );
+    assert.equal((empty.data as ArrayBuffer).byteLength, 0);
+    assert.equal(placesTileFilterTimedOut(), false);
   });
 });
 

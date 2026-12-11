@@ -6,7 +6,7 @@
  * count is the one `mapInView.totalCount` gives for the same box.
  */
 
-import { combineCategories, kindCategories } from "../config/kind-categories";
+import { chipKinds, kindCategories } from "../config/kind-categories";
 import { mapItemTypesToCategories } from "../config/scoring";
 import type { FilterKind, PlaceKind } from "../core/map-places";
 import type { ItemType, MapBounds, PlaceResult, VisitStatus } from "../types";
@@ -79,8 +79,11 @@ export function tileViewIn(
  * gets in `actions.ts`): item types as categories, the minimum rating, the
  * lists, and one visit status. On a `/map?list=<id>` link, `fromListId`
  * names that list (FR-16, C-3): with Near on the list filter goes, and the
- * pins still rank on the list the card ranks on. The kind chips narrow the
- * categories on the server too (FR-5, F-18), so clusters filter with pins.
+ * pins still rank on the list the card ranks on. The kind chips go to the
+ * server as `kinds` (FR-8, F-30): a place passes by its primary category's
+ * kind, the kind its pin shows, and at z ≤ 12 the chips alone read the
+ * index's counts. Item types narrow by `categories`; when they share no
+ * category with the chips, the chips win (the filter last touched).
  */
 export function tileFiltersFor({
   itemTypes,
@@ -99,12 +102,15 @@ export function tileFiltersFor({
   fromListId?: string | null;
 }): TileFilters {
   const only = visitStatuses.length === 1 ? visitStatuses[0] : undefined;
+  const fromTypes = mapItemTypesToCategories([...itemTypes]) ?? [];
+  const fromChips = kindCategories(kinds);
+  const sharesNothing =
+    fromChips !== undefined &&
+    fromTypes.length > 0 &&
+    !fromTypes.some((c) => fromChips.includes(c));
   return {
-    categories:
-      combineCategories(
-        mapItemTypesToCategories([...itemTypes]),
-        kindCategories(kinds),
-      ) ?? null,
+    categories: fromTypes.length > 0 && !sharesNothing ? fromTypes : null,
+    kinds: chipKinds(kinds) ?? null,
     minRating: minRating ?? null,
     tierListIds: tierListIds.length > 0 ? tierListIds : null,
     visitStatus: only === "visited" || only === "unvisited" ? only : null,

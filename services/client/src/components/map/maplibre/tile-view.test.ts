@@ -147,6 +147,7 @@ describe("tileFiltersFor", () => {
       }),
       {
         categories: null,
+        kinds: null,
         minRating: null,
         tierListIds: null,
         visitStatus: null,
@@ -201,45 +202,46 @@ describe("tileFiltersFor", () => {
     }
   });
 
-  // F-18 (FR-5, W-P2b): a kind chip used to change no tile URL, so clusters
-  // still counted every place. It now goes to the server as categories.
-  test("a kind chip filters the tiles' categories", () => {
+  // F-30 (FR-8): a chip goes to the server as `kinds`, matched by primary
+  // kind, never folded into `categories` (which matched any category).
+  test("a kind chip sends kinds, not categories", () => {
     const coffee = tileFiltersFor({
       itemTypes: [],
       kinds: ["coffee"],
       minRating: undefined,
       visitStatuses: [],
       tierListIds: [],
-    }).categories;
-    assert.ok(coffee?.includes("coffee_shop"));
-    assert.ok(coffee?.includes("cafe"));
-    assert.ok(!coffee?.includes("restaurant"));
-    const food = tileFiltersFor({
+    });
+    assert.deepEqual(coffee.kinds, ["coffee"]);
+    assert.equal(coffee.categories, null);
+    const two = tileFiltersFor({
       itemTypes: [],
-      kinds: ["food"],
+      kinds: ["wine", "bar", "wine"],
       minRating: undefined,
       visitStatuses: [],
       tierListIds: [],
-    }).categories;
-    assert.ok(food?.includes("restaurant"));
-    assert.ok(food?.includes("japanese_restaurant"));
+    });
+    assert.deepEqual(two.kinds, ["bar", "wine"]);
   });
 
-  test("item types and chips narrow each other", () => {
+  test("item types narrow by categories beside the chips; sharing nothing, the chips win", () => {
     const both = tileFiltersFor({
       itemTypes: ["beer"],
       kinds: ["beer"],
       minRating: undefined,
       visitStatuses: [],
       tierListIds: [],
-    }).categories;
-    assert.ok(both && both.length > 0);
-    assert.ok(
-      both.every((c) =>
-        ["brewery", "brewpub", "beer_bar", "beer_garden", "taproom"].includes(
-          c,
-        ),
-      ),
-    );
+    });
+    assert.deepEqual(both.kinds, ["beer"]);
+    assert.ok((both.categories ?? []).includes("brewery"));
+    const apart = tileFiltersFor({
+      itemTypes: ["coffee"],
+      kinds: ["beer"],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+    });
+    assert.deepEqual(apart.kinds, ["beer"]);
+    assert.equal(apart.categories, null);
   });
 });

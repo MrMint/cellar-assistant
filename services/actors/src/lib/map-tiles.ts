@@ -408,8 +408,8 @@ export const kindSlotSql = (kind: SQL): SQL => {
  * and every place of priority 0 are `places` features with their full
  * properties, band 0 carrying its rank (FR-2); every other place is a point
  * of the `dots` layer, one MultiPoint per kind slot present, carrying
- * `DOTS_KIND_PROP` (L19). Nothing past the tile is read, and every place is
- * drawn by exactly one tile.
+ * `DOTS_KIND_PROP` (L19), repeated points kept. Nothing past the tile is
+ * read, and every place is drawn by exactly one tile.
  */
 const pointsTile = async (
   db: DbOrTx,
@@ -454,14 +454,20 @@ const pointsTile = async (
       order by o.rn
     ),
     dots as (
-      select ${kindSlotSql(sql`o.kind`)} as ${sql.raw(`"${DOTS_KIND_PROP}"`)},
-             ST_AsMVTGeom(
-               ST_Collect(ST_SetSRID(ST_MakePoint(o.x, o.y), 3857) order by o.y desc, o.x),
-               ${envelope}, ${TILE_EXTENT}, 0, false) as geom
-      from ordered o
-      where not (o.prio = 0 or o.rn <= ${TILE_NAMED_POINTS_MAX})
-      group by 1
-      order by 1
+      -- Tile coordinates written here, not by ST_AsMVTGeom: it drops a
+      -- MultiPoint's repeated points, and places that share a spot (one
+      -- building) would vanish from the tile and its counts.
+      select d.k as ${sql.raw(`"${DOTS_KIND_PROP}"`)},
+             ST_Collect(ST_MakePoint(d.px, d.py) order by d.py, d.px) as geom
+      from (
+        select ${kindSlotSql(sql`o.kind`)} as k,
+               round((o.x - ${env.xmin}::float8) * ${TILE_EXTENT} / (${env.xmax}::float8 - ${env.xmin}::float8)) as px,
+               round((${env.ymax}::float8 - o.y) * ${TILE_EXTENT} / (${env.ymax}::float8 - ${env.ymin}::float8)) as py
+        from ordered o
+        where not (o.prio = 0 or o.rn <= ${TILE_NAMED_POINTS_MAX})
+      ) d
+      group by d.k
+      order by d.k
     )
     select
       coalesce((select ST_AsMVT(n, ${PLACES_LAYER}, ${TILE_EXTENT}, 'geom') from named n where n.geom is not null), ''::bytea)

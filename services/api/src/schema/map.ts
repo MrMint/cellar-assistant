@@ -58,6 +58,7 @@ import type {
   FileDto,
   MapCluster,
   MapEntry,
+  MapKind,
   MapPlace,
   MapPlaceRank,
   MapTownPoint,
@@ -326,6 +327,14 @@ builder.queryField("mapInView", (t) =>
         required: false,
         description: "`places.categories` values, already mapped from types.",
       }),
+      kinds: t.arg.stringList({
+        required: false,
+        description:
+          "FR-8: the kind chips, among `food`, `bar`, `beer`, `wine`, " +
+          "`coffee`, `shop`, `hotel`. A place passes by its primary " +
+          "category's kind, as the tiles' `kinds=` does, so the count " +
+          "matches the chip-filtered marks.",
+      }),
       minRating: t.arg.float({ required: false }),
       tierListIds: t.arg.idList({ required: false }),
       visitStatus: t.arg({ type: VisitStatusEnum, required: false }),
@@ -346,6 +355,8 @@ builder.queryField("mapInView", (t) =>
             },
             filters: {
               categories: args.categories ?? null,
+              // Checked against MAP_KINDS by the actor (ValidationError).
+              kinds: (args.kinds ?? null) as MapKind[] | null,
               minRating: args.minRating ?? null,
               tierListIds: tierListIdsArg(args.tierListIds),
               visitStatus: args.visitStatus ?? null,

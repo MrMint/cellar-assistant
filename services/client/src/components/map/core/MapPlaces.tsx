@@ -15,6 +15,7 @@ import { feedback } from "@/lib/feedback";
 import { MapPanel } from "../desktop/MapPanel";
 import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
+import { usePlacesTileFilterTimeout } from "../maplibre/tiles";
 import type { UserLocation } from "../types";
 import { TownChips } from "./BeyondChip";
 import type { DockDetent } from "./dock";
@@ -311,10 +312,14 @@ export function MapPlacesDock({
     if (emptyList) setDetent("rest");
   }, [emptyList]);
 
-  const status = mapListStatus(list);
+  // F-29 (FR-8): a filtered tile the server gave up on says "zoom in"
+  // rather than leaving the map empty; a load failure still wins.
+  const tooMany = usePlacesTileFilterTimeout();
+  const listStatus = mapListStatus(list);
+  const status = listStatus ?? (tooMany ? "too-many" : null);
   // H5-156: the town chips row under the top bar, while the map shows.
   const towns =
-    !emptyList && detent !== "full" && list.towns.length > 0
+    !emptyList && !tooMany && detent !== "full" && list.towns.length > 0
       ? list.towns
       : null;
   const top =
