@@ -331,8 +331,222 @@ In view and towns:
 | towns p95 ≤ 100 ms | **FAIL** | n 42, p95 1976, max 4220 |
 | zero 5xx, timeouts or errors (unfiltered) | **FAIL** | 5xx 229, gqlError 52 |
 
-## After
+## After (claude/mapperf c43c5026)
 
-For the lead: the same command against a worktree stack running `claude/mapperf` once the
-build's streams have merged, with the full dump loaded and the cluster index built, tables
-pasted here with the tree state and load.
+Run 1, 2026-12-10 23:32–23:41 CST, by `tools/map-perf.ts`, default scenario, against this
+worktree's own stack running `claude/mapperf-harness-after` at `13cf6af0`, with nothing uncommitted:
+`claude/mapperf` at `c43c5026`, so with the tile (#1050), client (#1049), index (#1055) and In view
+(#1060) streams merged, plus this harness. Postgres held 7,173,575 places (the 2026-12-10 dump, no
+user rows), loaded by `scripts/perf/load-places.sh` in 16 min 11 s; the cluster index build took
+389 s (21,563,323 marks), and run 1 started one minute after it ended. The account had one place
+list of 30 places (10 each in Chicago, Milwaukee and Tokyo) for the towns. Load average 9.7–10.3
+on 14 cores at the start, 8.2 at the end.
+
+**Cold and warm.** The tile actors keep no cache (`MapActor.tile`: "a tile is a fresh read every
+time"), so what warms is Postgres: its shared buffers and the Docker VM's page cache. Run 1 came
+straight after the index build, which had just written `map_clusters`, so even its first reads
+are not cold from disk. The table splits each tile's **first read in the run** from its
+**repeats**; a repeat, or another city's tile at a low zoom (Milwaukee's z3 tiles are Chicago's), is
+**warm**. Every figure in the per-zoom and per-city tables mixes the two, as a person's session
+does. The fully cold figures (a freshly restarted Postgres and actor host, one city at a time)
+are still to be taken. They are not in this section yet.
+
+**Summary.** In view and towns meet their budgets with room: first page p95 102 ms, later pages
+88 ms, towns 11 ms. There are no 5xx, timeouts or errors anywhere. 35 of the 39 city × zoom tile
+budgets pass. The four that fail all fail on first reads: Tokyo z14 (first reads 1.6–2.2 s, the
+same 1.6–2.4 s the index stream saw on its provisional index), and Chicago z3, z9 and z13 (206,
+429 and 348 ms). Those same tiles' repeats are at most 77 ms at any zoom. The phone-gesture budget
+fails at p95 430 ms on the same first reads. Main's 15 s 502s are gone at every zoom. Chicago z12,
+which the index stream measured at 1.6–2.4 s cold, read at 13–46 ms here, but warm, because Chicago
+z9 and z10 had just read the same region.
+
+First read in the run vs repeat, unfiltered tiles, by tile zoom (ms):
+
+| tile z | first reads | p50 | p95 | max | repeats | p50 | p95 | max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 18 | 42 | 206 | 206 | 22 | 11 | 32 | 77 |
+| 4 | 24 | 14 | 101 | 106 | 22 | 10 | 26 | 26 |
+| 6 | 27 | 34 | 98 | 149 | 33 | 13 | 22 | 27 |
+| 7 | 23 | 23 | 74 | 102 | 19 | 10 | 26 | 26 |
+| 9 | 35 | 28 | 358 | 429 | 19 | 11 | 24 | 24 |
+| 10 | 30 | 19 | 45 | 51 | 14 | 12 | 26 | 26 |
+| 12 | 39 | 32 | 124 | 127 | 18 | 11 | 22 | 22 |
+| 13 | 29 | 21 | 303 | 348 | 13 | 12 | 21 | 21 |
+| 14 | 36 | 54 | 1842 | 2165 | 16 | 16 | 47 | 47 |
+| 15 | 32 | 26 | 91 | 93 | 16 | 10 | 33 | 33 |
+| 16 | 32 | 19 | 47 | 54 | 16 | 10 | 20 | 20 |
+| 17 | 37 | 14 | 36 | 40 | 50 | 10 | 19 | 19 |
+| 18 | 29 | 9 | 25 | 33 | 11 | 9 | 17 | 17 |
+
+Filtered tiles ("drinks") take the live path, not the index, and are not budgeted. They work
+as L5 means them to, and are slow at low zoom. 13 tiles (Chicago, Milwaukee and Tokyo at z3,
+Tokyo z4) hit the 5 s statement timeout and answered **503 with `retry-after`**. 9 filtered In-view
+calls at z3 answered `BudgetExceededError` / `STATEMENT_TIMEOUT` ("the map read took longer than
+5 s"). A filtered low-zoom gesture took up to 9.1 s.
+
+#### Unfiltered (budgeted)
+
+Tiles by tile zoom (all cities, both viewports):
+
+| tile z | requests | KB | p50 ms | p95 ms | max ms | 503 retry-after | other 5xx | 4xx/err |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 40 | 126 | 20 | 205 | 206 | 0 | 0 | 0 |
+| 4 | 46 | 98 | 11 | 99 | 106 | 0 | 0 | 0 |
+| 6 | 60 | 242 | 16 | 72 | 149 | 0 | 0 | 0 |
+| 7 | 42 | 153 | 14 | 61 | 102 | 0 | 0 | 0 |
+| 9 | 54 | 178 | 21 | 336 | 429 | 0 | 0 | 0 |
+| 10 | 44 | 149 | 18 | 36 | 51 | 0 | 0 | 0 |
+| 12 | 57 | 209 | 22 | 105 | 127 | 0 | 0 | 0 |
+| 13 | 42 | 153 | 15 | 240 | 348 | 0 | 0 | 0 |
+| 14 | 52 | 171 | 36 | 1657 | 2165 | 0 | 0 | 0 |
+| 15 | 48 | 127 | 20 | 79 | 93 | 0 | 0 | 0 |
+| 16 | 48 | 100 | 15 | 42 | 54 | 0 | 0 | 0 |
+| 17 | 87 | 127 | 10 | 29 | 40 | 0 | 0 | 0 |
+| 18 | 40 | 22 | 9 | 24 | 33 | 0 | 0 | 0 |
+
+Tile p95 / max ms by city and tile zoom:
+
+| tile z | Chicago | Milwaukee | Tokyo |
+| --- | ---: | ---: | ---: |
+| 3 | 206 / 206 | 13 / 13 | 42 / 42 |
+| 4 | 41 / 41 | 14 / 14 | 106 / 106 |
+| 6 | 149 / 149 | 41 / 57 | 38 / 38 |
+| 7 | 102 / 102 | 31 / 31 | 23 / 23 |
+| 9 | 358 / 429 | 30 / 30 | 48 / 48 |
+| 10 | 36 / 36 | 16 / 16 | 51 / 51 |
+| 12 | 46 / 46 | 127 / 127 | 51 / 81 |
+| 13 | 348 / 348 | 15 / 15 | 45 / 45 |
+| 14 | 97 / 97 | 65 / 65 | 2165 / 2165 |
+| 15 | 39 / 39 | 33 / 33 | 93 / 93 |
+| 16 | 32 / 32 | 27 / 27 | 54 / 54 |
+| 17 | 36 / 40 | 14 / 15 | 29 / 36 |
+| 18 | 33 / 33 | 10 / 10 | 17 / 17 |
+
+Gestures: wall time until every tile of the gesture answered, six at a time (gestures with tiles):
+
+| viewport | gesture | gestures | tiles each (mean) | p50 ms | p95 ms | max ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| phone | cold open | 21 | 4.7 | 42 | 430 | 2165 |
+| phone | pan | 6 | 0.8 | 51 | 1842 | 1842 |
+| phone | zoom in | 21 | 4.4 | 33 | 106 | 348 |
+| phone | zoom out | 0 | 0.0 | – | – | – |
+| desktop | cold open | 21 | 10.7 | 51 | 148 | 362 |
+| desktop | pan | 6 | 0.8 | 40 | 1030 | 1030 |
+| desktop | zoom in | 21 | 10.0 | 29 | 107 | 252 |
+| desktop | zoom out | 0 | 0.0 | – | – | – |
+
+In view and towns:
+
+| request | requests | KB | p50 ms | p95 ms | max ms | 503 retry-after | other 5xx | 4xx/err |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| In view, first page | 168 | 5201 | 11 | 102 | 270 | 0 | 0 | 0 |
+| In view, later pages | 484 | 16532 | 37 | 88 | 184 | 0 | 0 | 0 |
+| towns | 42 | 240 | 6 | 11 | 19 | 0 | 0 | 0 |
+
+#### Filtered: drinks (not budgeted)
+
+Tiles by tile zoom (all cities, both viewports):
+
+| tile z | requests | KB | p50 ms | p95 ms | max ms | 503 retry-after | other 5xx | 4xx/err |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 40 | 96 | 4653 | 5558 | 6734 | 11 | 0 | 0 |
+| 4 | 46 | 102 | 2137 | 5017 | 5539 | 2 | 0 | 0 |
+| 6 | 60 | 342 | 1037 | 2948 | 3852 | 0 | 0 | 0 |
+| 7 | 42 | 223 | 328 | 2295 | 2603 | 0 | 0 | 0 |
+| 9 | 54 | 213 | 183 | 1401 | 2163 | 0 | 0 | 0 |
+| 10 | 44 | 173 | 43 | 1488 | 2443 | 0 | 0 | 0 |
+| 12 | 57 | 232 | 19 | 865 | 1072 | 0 | 0 | 0 |
+| 13 | 42 | 163 | 14 | 191 | 236 | 0 | 0 | 0 |
+| 14 | 52 | 156 | 15 | 75 | 86 | 0 | 0 | 0 |
+| 15 | 48 | 98 | 11 | 33 | 43 | 0 | 0 | 0 |
+| 16 | 48 | 57 | 12 | 21 | 24 | 0 | 0 | 0 |
+| 17 | 87 | 49 | 9 | 17 | 19 | 0 | 0 | 0 |
+| 18 | 40 | 5 | 9 | 16 | 17 | 0 | 0 | 0 |
+
+Tile p95 / max ms by city and tile zoom:
+
+| tile z | Chicago | Milwaukee | Tokyo |
+| --- | ---: | ---: | ---: |
+| 3 | 5254 / 5254 | 5430 / 5430 | 6734 / 6734 |
+| 4 | 4007 / 4007 | 5252 / 5252 | 5539 / 5539 |
+| 6 | 1368 / 1368 | 1359 / 1535 | 3852 / 3852 |
+| 7 | 488 / 488 | 403 / 403 | 2603 / 2603 |
+| 9 | 297 / 313 | 36 / 36 | 2163 / 2163 |
+| 10 | 59 / 59 | 21 / 21 | 2443 / 2443 |
+| 12 | 36 / 36 | 20 / 20 | 1070 / 1072 |
+| 13 | 21 / 21 | 13 / 13 | 236 / 236 |
+| 14 | 23 / 23 | 15 / 15 | 86 / 86 |
+| 15 | 11 / 11 | 43 / 43 | 33 / 33 |
+| 16 | 13 / 13 | 21 / 21 | 24 / 24 |
+| 17 | 16 / 17 | 10 / 11 | 19 / 19 |
+| 18 | 13 / 13 | 17 / 17 | 16 / 16 |
+
+Gestures: wall time until every tile of the gesture answered, six at a time (gestures with tiles):
+
+| viewport | gesture | gestures | tiles each (mean) | p50 ms | p95 ms | max ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| phone | cold open | 21 | 4.7 | 26 | 5130 | 5446 |
+| phone | pan | 6 | 0.8 | 195 | 1118 | 1118 |
+| phone | zoom in | 21 | 4.4 | 33 | 4008 | 4624 |
+| phone | zoom out | 0 | 0.0 | – | – | – |
+| desktop | cold open | 21 | 10.7 | 44 | 6348 | 9138 |
+| desktop | pan | 6 | 0.8 | 190 | 1359 | 1359 |
+| desktop | zoom in | 21 | 10.0 | 29 | 5366 | 5787 |
+| desktop | zoom out | 0 | 0.0 | – | – | – |
+
+In view and towns:
+
+| request | requests | KB | p50 ms | p95 ms | max ms | 503 retry-after | other 5xx | 4xx/err |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| In view, first page | 168 | 4067 | 23 | 4062 | 6188 | 0 | 0 | 6 |
+| In view, later pages | 392 | 13033 | 156 | 3664 | 5010 | 0 | 0 | 3 |
+| towns | 42 | 240 | 6 | 12 | 27 | 0 | 0 | 0 |
+
+#### L1 verdicts
+
+| budget |  | measured |
+| --- | ---: | ---: |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z3 | **FAIL** | n 12, p95 206, max 206 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z4 | pass | n 12, p95 41, max 41 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z6 | pass | n 18, p95 149, max 149 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z7 | pass | n 12, p95 102, max 102 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z9 | **FAIL** | n 24, p95 358, max 429 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z10 | pass | n 18, p95 36, max 36 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z12 | pass | n 18, p95 46, max 46 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z13 | **FAIL** | n 12, p95 348, max 348 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z14 | pass | n 18, p95 97, max 97 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z15 | pass | n 12, p95 39, max 39 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z16 | pass | n 12, p95 32, max 32 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z17 | pass | n 27, p95 36, max 40 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Chicago z18 | pass | n 12, p95 33, max 33 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z3 | pass | n 12, p95 13, max 13 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z4 | pass | n 16, p95 14, max 14 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z6 | pass | n 24, p95 41, max 57 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z7 | pass | n 12, p95 31, max 31 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z9 | pass | n 12, p95 30, max 30 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z10 | pass | n 8, p95 16, max 16 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z12 | pass | n 18, p95 127, max 127 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z13 | pass | n 12, p95 15, max 15 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z14 | pass | n 16, p95 65, max 65 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z15 | pass | n 18, p95 33, max 33 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z16 | pass | n 18, p95 27, max 27 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z17 | pass | n 24, p95 14, max 15 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Milwaukee z18 | pass | n 12, p95 10, max 10 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z3 | pass | n 16, p95 42, max 42 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z4 | pass | n 18, p95 106, max 106 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z6 | pass | n 18, p95 38, max 38 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z7 | pass | n 18, p95 23, max 23 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z9 | pass | n 18, p95 48, max 48 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z10 | pass | n 18, p95 51, max 51 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z12 | pass | n 21, p95 51, max 81 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z13 | pass | n 18, p95 45, max 45 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z14 | **FAIL** | n 18, p95 2165, max 2165 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z15 | pass | n 18, p95 93, max 93 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z16 | pass | n 18, p95 54, max 54 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z17 | pass | n 36, p95 29, max 36 |
+| tile p95 ≤ 150 ms, max ≤ 500 ms · Tokyo z18 | pass | n 16, p95 17, max 17 |
+| phone gesture's tiles p95 ≤ 300 ms | **FAIL** | n 48, p95 430, max 2165 |
+| In view first page p95 ≤ 300 ms | pass | n 168, p95 102, max 270 |
+| In view later pages p95 ≤ 150 ms | pass | n 484, p95 88, max 184 |
+| towns p95 ≤ 100 ms | pass | n 42, p95 11, max 19 |
+| zero 5xx, timeouts or errors (unfiltered) | pass | none |
