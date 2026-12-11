@@ -70,7 +70,7 @@ export const uuidArray = (ids: readonly string[]) =>
 export const kindsSql = (kinds: readonly MapKind[]): SQL => {
   const cats = textArray(kinds.flatMap((kind) => MAP_KIND_CATEGORIES[kind]));
   return kinds.includes("food")
-    ? sql`(src.kind = any(${cats}) or src.kind like '%\_restaurant')`
+    ? sql`(src.kind = any(${cats}) or src.kind like '%\\_restaurant')`
     : sql`src.kind = any(${cats})`;
 };
 
