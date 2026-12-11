@@ -1432,6 +1432,47 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         });
       });
 
+      it("C2-7: a chip-filtered mark of one place draws as that place's pin, at the place", async () => {
+        await withTestDb(async (db) => {
+          const { viewer, ids } = await seedIndexed(db);
+          // The cluster's third place is a restaurant: 2 wine and 1 food.
+          const food = ids[2] ?? "";
+          await db.execute(sql`
+            update public.places set categories = '{thai_restaurant}'
+            where id = ${food}::uuid`);
+          await db.execute(sql`
+            update public.map_clusters set kinds = '{1,0,0,2,0,0,0,0}'
+            where z = ${Z} and id = 1`);
+          await db.execute(sql`
+            update public.map_clusters set kinds = '{0,0,0,1,0,0,0,0}'
+            where z > ${Z} and best_id = any(${`{${ids[0]},${ids[1]}}`}::uuid[])`);
+          await db.execute(sql`
+            update public.map_clusters set kinds = '{1,0,0,0,0,0,0,0}'
+            where z > ${Z} and best_id = ${food}::uuid`);
+          await db.execute(sql`
+            update public.map_place_leaf set kind = 0 where place_id = ${food}::uuid`);
+          await db.execute(sql`
+            update public.map_place_leaf set kind = 3
+            where place_id = any(${`{${ids[0]},${ids[1]}}`}::uuid[])`);
+          const tile = await tileOf(db, viewer, { kinds: ["food"] });
+          // Not a cluster of "1" (unnamed: the cluster's best is a wine bar).
+          expect(tile.clusters).toEqual([]);
+          expect(tile.places.map((p) => [p.props.id, p.props.name])).toEqual([
+            [food, "Indexed 2"],
+          ]);
+          // At the place's own position, not the cluster's.
+          const leaf = await db.execute<{ x: number; y: number }>(sql`
+            select x, y from public.map_place_leaf where place_id = ${food}::uuid`);
+          const mark = await db.execute<{ x: number; y: number }>(sql`
+            select x, y from public.map_clusters where z = ${Z} and id = 1`);
+          expect(leaf.rows[0]).not.toEqual(mark.rows[0]);
+          // Still a cluster when two places pass.
+          const wine = await tileOf(db, viewer, { kinds: ["wine"] });
+          expect(wine.clusters.map((c) => c.props.count)).toEqual([2]);
+          expect(wine.places).toEqual([]);
+        });
+      });
+
       it("ranked and own places pass the chips by their primary kind", async () => {
         await withTestDb(async (db) => {
           const { viewer, ids, loneId } = await seedKinds(db);
@@ -1458,6 +1499,37 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
             band: 5,
           });
         });
+      });
+    });
+
+    it("C2-8: on the live path an all-unrated cluster is named for the place nearest its centre", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        // No z0 mark: the index is not built, so this tile is drawn live.
+        // West to east, 2% of the tile apart (cells are an eighth of the
+        // radius, so each is its own cell): the most-reviewed is on the edge.
+        const names = ["Edge west", "Middle", "Edge east"];
+        const ids: string[] = [];
+        for (const [i, name] of names.entries()) {
+          ids.push(
+            await seedPlace(db, {
+              name,
+              ...at(BOX, 0.41 + i * 0.02, 0.5),
+              primaryCategory: "bar",
+            }),
+          );
+        }
+        await db.execute(sql`
+          update public.places set review_count = 500 where id = ${ids[0] ?? ""}::uuid`);
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => [c.props.count, c.props.name])).toEqual(
+          [[3, "Middle"]],
+        );
+        // A rated place still wins over the nearest one.
+        await db.execute(sql`
+          update public.places set rating = 4.2 where id = ${ids[2] ?? ""}::uuid`);
+        const rated = await tileOf(db, viewer);
+        expect(rated.clusters.map((c) => c.props.name)).toEqual(["Edge east"]);
       });
     });
 

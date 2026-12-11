@@ -382,12 +382,10 @@ describe("C-3 / C2-2: an INVALID pre-built index is refused, never rebuilt under
              where indexrelid = 'places_in_view_band_idx'::regclass`,
         );
         await db.execute(sql`savepoint guard`);
-        const error = await db
-          .execute(sql.raw(guardCheck()))
-          .then(
-            () => null,
-            (e: unknown) => e,
-          );
+        const error = await db.execute(sql.raw(guardCheck())).then(
+          () => null,
+          (e: unknown) => e,
+        );
         expect(error).toBeInstanceOf(Error);
         const cause = (error as { cause?: { message?: string; hint?: string } })
           .cause;
@@ -454,7 +452,10 @@ describe("C2-1: kindsSql matches a primary category exactly as mapKindOf does", 
           Object.fromEntries(rows.map((row) => [row.kind, row.hit])),
         ).toEqual(
           Object.fromEntries(
-            CATEGORIES.map((category) => [category, mapKindOf(category) === kind]),
+            CATEGORIES.map((category) => [
+              category,
+              mapKindOf(category) === kind,
+            ]),
           ),
         );
       }

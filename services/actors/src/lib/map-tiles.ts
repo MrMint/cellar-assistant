@@ -486,6 +486,38 @@ const pointsTile = async (
  */
 const INDEX_LEAF_ZOOM = MARKS_CLUSTER_MAX_ZOOM;
 
+/** The 0-based `MAP_KINDS` slots of `kinds`, as a Postgres int array. */
+const slotArray = (kinds: readonly MapKind[]): SQL =>
+  sql`${`{${kinds.map((kind) => MAP_KINDS.indexOf(kind)).join(",")}}`}::int[]`;
+
+/**
+ * C2-7: `walk(mark, at, z)` descends from each mark in the tile whose chosen
+ * slots sum to exactly 1, through the one child per level that holds a place
+ * of those slots, to its leaf at {@link INDEX_LEAF_ZOOM}. A filtered count of
+ * 1 leaves one such path, so this is at most 12 lookups by
+ * `map_clusters_children_key` per mark. Empty without the chips.
+ */
+const soleWalkSql = (z: number, kinds: readonly MapKind[]): SQL => {
+  if (kinds.length === 0) {
+    return sql`walk as (
+      select null::bigint as mark, null::bigint as at, null::int as z where false
+    )`;
+  }
+  const slots = slotArray(kinds);
+  const chosen = (column: SQL) =>
+    sql`(select coalesce(sum(${column}[s + 1]), 0) from unnest(${slots}) s)`;
+  return sql`walk as (
+    select m.id as mark, m.id as at, ${z}::int as z
+    from marks m
+    where ${chosen(sql`m.kinds`)} = 1
+    union all
+    select w.mark, c.id, w.z + 1
+    from walk w
+    join public.map_clusters c on c.z = w.z + 1 and c.parent_id = w.at
+    where w.z < ${INDEX_LEAF_ZOOM}::int and ${chosen(sql`c.kinds`)} > 0
+  )`;
+};
+
 type IndexRead = {
   ready: boolean;
   marks: {
@@ -502,6 +534,21 @@ type IndexRead = {
     /** Places per `MAP_KINDS` slot, the rest last (L18, FR-8). */
     kinds: number[] | null;
     area: string | null;
+  }[];
+  /**
+   * C2-7: under the kind chips, the one place of a mark whose filtered count
+   * is 1, found by walking down the index along the slots that hold it.
+   */
+  sole: {
+    mark: string;
+    id: string;
+    x: number;
+    y: number;
+    name: string | null;
+    kind: string | null;
+    rating: number | null;
+    rating_count: number | null;
+    mine: boolean | null;
   }[];
   /** `kinds` summed over every place (the z0 marks), for a mark's `lead`. */
   all_kinds: number[] | null;
@@ -617,6 +664,7 @@ const indexMarks = async (
       select own.id from own
     ),
     ranks as materialized (select * from ${ranksSql(viewer, fromListId)} rk),
+    ${soleWalkSql(z, kinds)},
     chain as (
       select rk.place_id, l.leaf_id as mark, ${INDEX_LEAF_ZOOM}::int as z
       from ranks rk
@@ -645,6 +693,17 @@ const indexMarks = async (
           'kinds', m.kinds, 'area', m.area
         )), '[]'::json)
        from marks m left join public.places p on p.id = m.best_id) as marks,
+      (select coalesce(json_agg(json_build_object(
+          'mark', w.mark::text, 'id', p.id, 'x', l.x, 'y', l.y, 'name', p.name,
+          'kind', p.primary_category, 'rating', p.rating::float8,
+          'rating_count', coalesce(p.review_count, 0)::int,
+          'mine', ${viewer === null ? sql`false` : sql`coalesce(p.created_by = ${viewer}::uuid, false)`}
+        )), '[]'::json)
+       from walk w
+       join public.map_place_leaf l on l.leaf_id = w.at
+       join public.places p on p.id = l.place_id
+       where w.z = ${INDEX_LEAF_ZOOM}::int
+         and l.kind = any(${slotArray(kinds)})) as sole,
       (select coalesce(json_agg(json_build_object(
           'id', o.id, 'x', ST_X(o.g), 'y', ST_Y(o.g), 'name', o.name,
           'kind', o.kind, 'rating', o.rating, 'rating_count', o.rating_count,
@@ -697,6 +756,7 @@ const overlay = (
     const kind = mapKindOf(category);
     return kind !== null && kinds.includes(kind);
   };
+  const soleOf = new Map(read.sole.map((place) => [place.mark, place]));
   const marks = new Map<string, Building>();
   for (const m of read.marks) {
     const n =
@@ -711,6 +771,46 @@ const overlay = (
       ratingCount: m.rating_count ?? 0,
     };
     const mine = m.mine ?? false;
+    // C2-7: a chip-filtered mark of one place draws as that place's pin, at
+    // the place, not as a cluster of "1" named for a place the chip hides.
+    const sole = kinds.length > 0 && n === 1 ? soleOf.get(m.id) : undefined;
+    if (sole !== undefined && sole.name !== null) {
+      const soleMine = sole.mine ?? false;
+      marks.set(m.id, {
+        x: sole.x,
+        y: sole.y,
+        id: `${tile.z}/${m.id}`,
+        n: 1,
+        best: {
+          id: sole.id,
+          name: sole.name,
+          rating: sole.rating,
+          ratingCount: sole.rating_count ?? 0,
+        },
+        named: true,
+        pin: {
+          id: sole.id,
+          name: sole.name,
+          kind: sole.kind,
+          band: null,
+          rank: null,
+          rating: sole.rating,
+          ratingCount: sole.rating_count ?? 0,
+          mine: soleMine,
+          reviewStatus: "approved",
+          prio: pointPriorityOf({
+            listed: false,
+            mine: soleMine,
+            rating: sole.rating,
+          }),
+        },
+        ranked: null,
+        band: null,
+        lead: null,
+        area: m.area,
+      });
+      continue;
+    }
     marks.set(m.id, {
       x: m.x,
       y: m.y,
@@ -1042,6 +1142,25 @@ const liveMarks = async (
     if (held === null || compareRanked(mark, held) < 0) ranked[m] = mark;
     bands[m] = Math.max(bands[m] ?? item.band, item.band);
   });
+  // C2-8 (L17, as the index's `pickBestAndArea`): a mark with no rated place
+  // is named for the place nearest its centre, not for the seed's order (most
+  // reviewed, then lowest id). A cell stands for its places by its own best,
+  // and a cell is a fraction of the radius, so this is that place's nearest.
+  const named = Int32Array.from(folded.best);
+  const nearest = new Float64Array(folded.count).fill(Number.POSITIVE_INFINITY);
+  items.forEach((item, i) => {
+    const m = parent[i] ?? -1;
+    if (m < 0) return;
+    if (items[folded.best[m] ?? 0]?.rating != null) return;
+    const n = folded.n[m] ?? 1;
+    const dx = item.x - (folded.sx[m] ?? 0) / n;
+    const dy = item.y - (folded.sy[m] ?? 0) / n;
+    const d = dx * dx + dy * dy;
+    if (d < (nearest[m] ?? 0)) {
+      nearest[m] = d;
+      named[m] = i;
+    }
+  });
   const marks: Mark[] = [];
   for (let m = 0; m < folded.count; m += 1) {
     const n = folded.n[m] ?? 0;
@@ -1082,7 +1201,10 @@ const liveMarks = async (
       y,
       id: `${z}/p/${best.best_id}`,
       count: n,
-      name: n <= CLUSTER_NAMED_MAX ? (held?.name ?? best.name) : null,
+      name:
+        n <= CLUSTER_NAMED_MAX
+          ? (held?.name ?? items[named[m] ?? 0]?.name ?? best.name)
+          : null,
       band: bands[m] ?? null,
       rank: held?.rank ?? null,
       lead: null,
