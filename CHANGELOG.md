@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.8.1](https://github.com/MrMint/cellar-assistant/compare/v1.8.0...v1.8.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **db:** re-stamp flavour_profiles after the newest migration so production can apply it ([#1046](https://github.com/MrMint/cellar-assistant/issues/1046)) ([0a23738](https://github.com/MrMint/cellar-assistant/commit/0a23738e3bc2a772eba197178592cc76e1950851))
+
 ## [1.8.0](https://github.com/MrMint/cellar-assistant/compare/v1.7.0...v1.8.0) (2026-12-11)
 
 
