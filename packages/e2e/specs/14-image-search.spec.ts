@@ -83,13 +83,18 @@ test("the Photo button photographs, uploads and searches — and says so honestl
       if (body.includes("CreateUploadTarget")) uploads.push(body);
     });
     await photo.click();
+    // F-64: the sheet names Add before the photo goes there.
+    const sheet = primary.getByRole("dialog", { name: "Add by photo" });
+    await expect(sheet).toBeVisible();
     await expect(
-      primary.getByRole("dialog", { name: "Search by photo" }),
+      sheet.getByText("Opens in Add to read the label"),
     ).toBeVisible();
     await primary.waitForFunction(
       () => (document.querySelector("video")?.readyState ?? 0) >= 2,
     );
-    await primary.getByRole("button", { name: "Search by this photo" }).click();
+    await primary
+      .getByRole("button", { name: "Read the label in Add" })
+      .click();
     await primary.waitForURL(/\/add\?mode=bottle&photo=/, { timeout: 30_000 });
     await expect(
       primary.locator('[data-slot="capture-preview"] img'),
@@ -153,6 +158,30 @@ test("the Photo button photographs, uploads and searches — and says so honestl
     primary.getByRole("button", { name: "Read this label" }),
   ).toBeVisible();
   expect(noise.pageErrors, "the search page threw").toEqual([]);
+});
+
+test("Scan a barcode with no code in view says No barcode found, and stays on search (F-64)", async ({
+  primary,
+}) => {
+  test.setTimeout(60_000);
+  const noise = watch(primary);
+  await primary.goto("/search");
+  await primary.getByRole("button", { name: "Scan" }).click();
+  const sheet = primary.getByRole("dialog", { name: "Scan a barcode" });
+  await expect(sheet).toBeVisible();
+  await primary.waitForFunction(
+    () => (document.querySelector("video")?.readyState ?? 0) >= 2,
+  );
+  // The fake camera's test pattern holds no barcode.
+  await sheet.getByRole("button", { name: "Read the barcode" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("No barcode found");
+  expect(new URL(primary.url()).pathname).toBe("/search");
+  await sheet.getByRole("button", { name: "Try again" }).click();
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
+  await expect(
+    sheet.getByRole("button", { name: "Read the barcode" }),
+  ).toBeVisible();
+  expect(noise.pageErrors, "the page threw").toEqual([]);
 });
 
 test("another person's search photo is not searchable by you", async ({
