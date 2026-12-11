@@ -1,0 +1,459 @@
+/**
+ * The cluster index's rule and upkeep (mapperf P1's last bullet): counts sum to
+ * `map_points` at every zoom, no two marks in a zoom are nearer than the radius
+ * (within a tile and across tile edges), parents are consistent, incremental
+ * insert / move / delete / approve / deactivate / rename keep all of that, the
+ * build is deterministic, and the swap shows readers one index or the other.
+ */
+import { tileOf3857 } from "@cellar-assistant/contracts";
+import { sql } from "@cellar-assistant/db/orm";
+import pg from "pg";
+import { afterAll, describe, expect, it } from "vitest";
+import type { DbOrTx } from "./db.ts";
+import {
+  applyPlacesChanged,
+  CLUSTER_MAX_ZOOM,
+  clusterOrderSql,
+  clusterZooms,
+  type Level,
+  placesLevel,
+  radius3857,
+  readMapIndexState,
+  rebuildMapIndex,
+} from "./map-index.ts";
+import { seedPlace } from "./search-testing.ts";
+import {
+  closeTestDb,
+  resolveTestDatabase,
+  testDatabaseUrl,
+  testDb,
+  withTestDb,
+} from "./testing.ts";
+
+const { skip } = await resolveTestDatabase();
+
+/* -------------------------------------------------------------------------- */
+/* Pure clustering                                                             */
+/* -------------------------------------------------------------------------- */
+
+/** mulberry32: a seeded generator, so a failing case can be replayed. */
+const rng = (seed: number) => () => {
+  let t = (seed += 0x6d2b79f5);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+/** Dense blobs at several scales, some straddling tile edges (x = 0, y = 0). */
+const syntheticPlaces = (count: number, seed: number) => {
+  const random = rng(seed);
+  const x = new Float64Array(count);
+  const y = new Float64Array(count);
+  const centres = [
+    [0, 0, 60],
+    [0, 0, 3_000],
+    [-9_950_000, 5_320_000, 400],
+    [-9_950_000, 5_320_000, 40_000],
+    [15_550_000, 4_250_000, 2_000_000],
+  ] as const;
+  for (let i = 0; i < count; i += 1) {
+    const [cx, cy, spread] = centres[i % centres.length] ?? [0, 0, 1];
+    x[i] = cx + (random() - 0.5) * spread;
+    y[i] = cy + (random() - 0.5) * spread;
+  }
+  return placesLevel(x, y);
+};
+
+const centre = (level: Level, m: number) => {
+  const n = level.n[m] ?? 1;
+  return { x: (level.sx[m] ?? 0) / n, y: (level.sy[m] ?? 0) / n };
+};
+
+const closestPair = (level: Level): number => {
+  let best = Number.POSITIVE_INFINITY;
+  for (let a = 0; a < level.count; a += 1) {
+    const p = centre(level, a);
+    for (let b = a + 1; b < level.count; b += 1) {
+      const q = centre(level, b);
+      best = Math.min(best, Math.hypot(p.x - q.x, p.y - q.y));
+    }
+  }
+  return best;
+};
+
+describe("the cluster rule, in memory", () => {
+  const places = syntheticPlaces(3_000, 7);
+  const zooms = [...clusterZooms(places)];
+
+  it("visits every zoom from 17 down to 0", () => {
+    expect(zooms.map((step) => step.z)).toEqual(
+      Array.from({ length: CLUSTER_MAX_ZOOM + 1 }, (_, i) => CLUSTER_MAX_ZOOM - i),
+    );
+  });
+
+  it("counts every place once at every zoom, and each mark's n is its items' n", () => {
+    for (const { items, parent, marks } of zooms) {
+      let total = 0;
+      for (let m = 0; m < marks.count; m += 1) total += marks.n[m] ?? 0;
+      expect(total).toBe(places.count);
+      const sums = new Int32Array(marks.count);
+      for (let i = 0; i < items.count; i += 1) {
+        const p = parent[i] ?? -1;
+        expect(p).toBeGreaterThanOrEqual(0);
+        expect(p).toBeLessThan(marks.count);
+        sums[p] = (sums[p] ?? 0) + (items.n[i] ?? 0);
+      }
+      expect([...sums]).toEqual([...marks.n]);
+    }
+  });
+
+  it("leaves no two marks of a zoom nearer than the radius, tile edges included", () => {
+    for (const { z, marks } of zooms) {
+      expect(closestPair(marks), `zoom ${z}`).toBeGreaterThanOrEqual(radius3857(z));
+    }
+  });
+
+  it("keeps each mark's best place, best first", () => {
+    for (const { items, parent, marks } of zooms) {
+      const best = new Int32Array(marks.count).fill(2 ** 30);
+      for (let i = 0; i < items.count; i += 1) {
+        const p = parent[i] ?? 0;
+        best[p] = Math.min(best[p] ?? 0, items.best[i] ?? 0);
+      }
+      expect([...best]).toEqual([...marks.best]);
+      for (let m = 1; m < marks.count; m += 1) {
+        expect(marks.best[m] ?? 0).toBeGreaterThan(marks.best[m - 1] ?? 0);
+      }
+    }
+  });
+
+  it("folds marks across a tile edge rather than keeping each tile's own", () => {
+    // Two places 10 m either side of x = 0 (a tile edge at every zoom >= 1).
+    const pair = placesLevel(Float64Array.of(-10, 10), Float64Array.of(5, 5));
+    for (const { z, marks } of clusterZooms(pair)) {
+      expect(marks.count, `zoom ${z}`).toBe(1);
+    }
+  });
+
+  it("is deterministic", () => {
+    const again = [...clusterZooms(syntheticPlaces(3_000, 7))];
+    expect(again.length).toBe(zooms.length);
+    for (const [k, step] of again.entries()) {
+      const first = zooms[k];
+      expect([...step.parent]).toEqual([...(first?.parent ?? [])]);
+      expect([...step.marks.sx]).toEqual([...(first?.marks.sx ?? [])]);
+      expect([...step.marks.sy]).toEqual([...(first?.marks.sy ?? [])]);
+      expect([...step.marks.n]).toEqual([...(first?.marks.n ?? [])]);
+    }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The index in the database                                                   */
+/* -------------------------------------------------------------------------- */
+
+type MarkRow = {
+  z: number;
+  id: string;
+  x: number;
+  y: number;
+  n: number;
+  best_id: string;
+  parent_id: string | null;
+  tx: number;
+  ty: number;
+};
+
+const readIndex = async (db: DbOrTx) => {
+  const { rows: marks } = await db.execute<MarkRow>(sql`
+    select z, id, x, y, n, best_id::text as best_id, parent_id, tx, ty
+    from public.map_clusters order by z, id`);
+  const { rows: leaves } = await db.execute<{ place_id: string; leaf_id: string }>(sql`
+    select place_id::text as place_id, leaf_id from public.map_place_leaf order by place_id`);
+  return { marks, leaves };
+};
+
+/**
+ * Every invariant P1 names, checked from the rows: counts per zoom equal
+ * `map_points`, n equals the children's n, parents exist one zoom up, best is
+ * the best of a mark's places by the tie-break, (tx, ty) is the tile holding
+ * the centre, and no two marks of a zoom are nearer than the radius.
+ */
+const expectExact = async (db: DbOrTx) => {
+  const { rows: ranked } = await db.execute<{ id: string }>(
+    sql`select id::text as id from public.map_points order by ${clusterOrderSql}`,
+  );
+  const rank = new Map(ranked.map((row, i) => [row.id, i]));
+  const { marks, leaves } = await readIndex(db);
+
+  expect(leaves.length).toBe(ranked.length);
+  for (const leaf of leaves) expect(rank.has(leaf.place_id)).toBe(true);
+
+  const key = (z: number, id: string | number) => `${z}:${id}`;
+  const byKey = new Map(marks.map((m) => [key(m.z, m.id), m]));
+  // Each mark's places, built up from the leaves.
+  const placesOf = new Map<string, string[]>();
+  for (const leaf of leaves) {
+    let mark = byKey.get(key(CLUSTER_MAX_ZOOM, leaf.leaf_id));
+    expect(mark, `leaf of ${leaf.place_id}`).toBeDefined();
+    while (mark !== undefined) {
+      const k = key(mark.z, mark.id);
+      placesOf.set(k, [...(placesOf.get(k) ?? []), leaf.place_id]);
+      mark =
+        mark.parent_id === null ? undefined : byKey.get(key(mark.z - 1, mark.parent_id));
+    }
+  }
+
+  for (let z = 0; z <= CLUSTER_MAX_ZOOM; z += 1) {
+    const at = marks.filter((m) => m.z === z);
+    expect(
+      at.reduce((sum, m) => sum + m.n, 0),
+      `zoom ${z} counts`,
+    ).toBe(ranked.length);
+    const r = radius3857(z);
+    for (const [i, a] of at.entries()) {
+      expect(placesOf.get(key(z, a.id))?.length ?? 0, `n of ${z}:${a.id}`).toBe(a.n);
+      const best = [...(placesOf.get(key(z, a.id)) ?? [])].sort(
+        (p, q) => (rank.get(p) ?? 0) - (rank.get(q) ?? 0),
+      )[0];
+      expect(a.best_id, `best of ${z}:${a.id}`).toBe(best);
+      expect({ tx: a.tx, ty: a.ty }).toEqual(tileOf3857(z, a.x, a.y));
+      if (z === 0) expect(a.parent_id).toBeNull();
+      else expect(byKey.has(key(z - 1, a.parent_id ?? "x")), `parent of ${z}:${a.id}`).toBe(true);
+      for (const b of at.slice(i + 1)) {
+        expect(
+          Math.hypot(a.x - b.x, a.y - b.y),
+          `zoom ${z} marks ${a.id} and ${b.id}`,
+        ).toBeGreaterThanOrEqual(r);
+      }
+    }
+  }
+  return { marks, leaves, places: ranked.length };
+};
+
+const perZoomCounts = async (db: DbOrTx) => {
+  const { rows } = await db.execute<{ z: number; n: string; marks: string }>(sql`
+    select z, sum(n) as n, count(*) as marks from public.map_clusters group by z order by z`);
+  return rows.map((row) => ({ z: row.z, n: Number(row.n), marks: Number(row.marks) }));
+};
+
+/** Places around (lng, lat): a tight knot, a looser ring, a few strays. */
+const seedArea = async (db: DbOrTx, lng: number, lat: number, tag: string) => {
+  const ids: string[] = [];
+  const random = rng(lng * 1000 + lat);
+  for (let i = 0; i < 24; i += 1) {
+    const spread = i < 8 ? 0.0002 : i < 16 ? 0.01 : 0.4;
+    ids.push(
+      await seedPlace(db, {
+        name: `${tag} ${i}`,
+        lng: lng + (random() - 0.5) * spread,
+        lat: lat + (random() - 0.5) * spread,
+        rating: i % 3 === 0 ? null : 1 + (i % 5),
+      }),
+    );
+  }
+  return ids;
+};
+
+const seedWorld = async (db: DbOrTx) => [
+  // Straddling lng 0 / lat 0: a tile edge at every zoom from 1.
+  ...(await seedArea(db, 0, 0, "Edge")),
+  ...(await seedArea(db, -89.4, 43.07, "Madison")),
+  ...(await seedArea(db, 139.7, 35.68, "Tokyo")),
+  // Beyond the Mercator range: clamped to the edge (P1).
+  await seedPlace(db, { name: "Pole", lng: 10, lat: 89.5 }),
+];
+
+const moveTo = (db: DbOrTx, id: string, lng: number, lat: number) =>
+  db.execute(sql`update public.places
+    set location = st_setsrid(st_makepoint(${lng}, ${lat}), 4326)::geography
+    where id = ${id}::uuid`);
+
+describe.skipIf(skip)("the cluster index in the database", () => {
+  afterAll(closeTestDb);
+
+  it("builds an exact index, clamping places beyond the Mercator range", async () => {
+    await withTestDb(async (db) => {
+      await seedWorld(db);
+      const result = await rebuildMapIndex(db, { writeRows: 7 });
+      const { places, marks } = await expectExact(db);
+      expect(result.places).toBe(places);
+      expect(result.marks).toBe(marks.length);
+      expect(result.clamped).toBeGreaterThanOrEqual(1);
+      expect(result.perZoom.reduce((a, b) => a + b, 0)).toBe(marks.length);
+      const state = await readMapIndexState(db);
+      expect(state.status).toBe("ready");
+      expect(state.buildId).toBeNull();
+      expect(state.marks).toBe(marks.length);
+    });
+  });
+
+  it("is deterministic: two builds of the same places write identical rows", async () => {
+    await withTestDb(async (db) => {
+      await seedWorld(db);
+      await rebuildMapIndex(db);
+      const first = await readIndex(db);
+      await rebuildMapIndex(db, { fetchRows: 5, writeRows: 3 });
+      const second = await readIndex(db);
+      expect(second).toEqual(first);
+    });
+  });
+
+  it("stays exact through insert, move, delete, approve, deactivate and rename", async () => {
+    await withTestDb(async (db) => {
+      const ids = await seedWorld(db);
+      const pending = await seedPlace(db, {
+        name: "Waiting",
+        lng: -89.4001,
+        lat: 43.0701,
+        reviewStatus: "pending",
+      });
+      await rebuildMapIndex(db);
+      await expectExact(db);
+
+      // Insert: some next to a knot, some alone, one across the tile edge.
+      const added = [
+        await seedPlace(db, { name: "New knot", lng: -89.40001, lat: 43.07001, rating: 5 }),
+        await seedPlace(db, { name: "New alone", lng: 20, lat: -30 }),
+        await seedPlace(db, { name: "New edge", lng: 0.00001, lat: -0.00001 }),
+      ];
+      await applyPlacesChanged(db, added);
+      await expectExact(db);
+
+      // Move: across the world, and a short hop over the tile edge.
+      await moveTo(db, ids[0] ?? "", 2.35, 48.85);
+      await moveTo(db, ids[1] ?? "", -0.00002, 0.00003);
+      await applyPlacesChanged(db, [ids[0] ?? "", ids[1] ?? ""]);
+      await expectExact(db);
+
+      // Delete a knot's best place and a stray.
+      await db.execute(sql`delete from public.places where id in (${ids[30] ?? ""}::uuid, ${ids[47] ?? ""}::uuid)`);
+      await applyPlacesChanged(db, [ids[30] ?? "", ids[47] ?? ""]);
+      await expectExact(db);
+
+      // Approve a pending place; deactivate one.
+      await db.execute(sql`update public.places set review_status = 'approved' where id = ${pending}::uuid`);
+      await db.execute(sql`update public.places set is_active = false where id = ${ids[2] ?? ""}::uuid`);
+      await applyPlacesChanged(db, [pending, ids[2] ?? ""]);
+      await expectExact(db);
+
+      // Rename and re-rate: chains re-pick their best place.
+      await db.execute(sql`update public.places set name = 'AAA first', rating = 5 where id = ${ids[40] ?? ""}::uuid`);
+      await db.execute(sql`update public.places set rating = null where id = ${added[0] ?? ""}::uuid`);
+      await applyPlacesChanged(db, [ids[40] ?? "", added[0] ?? ""]);
+      await expectExact(db);
+
+      // At least once: a re-delivery changes nothing.
+      const before = await readIndex(db);
+      await applyPlacesChanged(db, [...ids, ...added, pending]);
+      expect(await readIndex(db)).toEqual(before);
+
+      // A rebuild may move marks, never counts.
+      const counts = (await perZoomCounts(db)).map((c) => c.n);
+      await rebuildMapIndex(db);
+      await expectExact(db);
+      expect((await perZoomCounts(db)).map((c) => c.n)).toEqual(counts);
+    });
+  });
+
+  it("does nothing before the first build", async () => {
+    await withTestDb(async (db) => {
+      const id = await seedPlace(db, { name: "Early", lng: 1, lat: 1 });
+      await applyPlacesChanged(db, [id]);
+      expect((await readIndex(db)).marks).toEqual([]);
+    });
+  });
+
+  it("serves the old index until the swap, and carries changes made during the build", async () => {
+    await withTestDb(async (db) => {
+      await seedWorld(db);
+      await rebuildMapIndex(db);
+      const old = await readIndex(db);
+      const latecomer = await seedPlace(db, { name: "Latecomer", lng: 5, lat: 5 });
+      const stale = await seedPlace(db, { name: "Stale", lng: 6, lat: 6 });
+      let during: Awaited<ReturnType<typeof readIndex>> | null = null;
+      await rebuildMapIndex(db, {
+        onBeforeSwap: async () => {
+          // Readers still see the old index, whole.
+          during = await readIndex(db);
+          // A change committed after the build's snapshot reaches the live index
+          // now and the new one at the swap.
+          await db.execute(sql`delete from public.places where id = ${stale}::uuid`);
+          const other = await seedPlace(db, { name: "During", lng: 7, lat: 7 });
+          await applyPlacesChanged(db, [stale, other]);
+        },
+      });
+      // Up to the swap, readers saw the old index exactly.
+      expect(during).toEqual(old);
+      const { leaves } = await expectExact(db);
+      expect(leaves.some((leaf) => leaf.place_id === latecomer)).toBe(true);
+      expect(leaves.length).toBe(old.leaves.length + 2);
+      expect(leaves.some((leaf) => leaf.place_id === stale)).toBe(false);
+      const { rows } = await db.execute(sql`select 1 from public.map_index_pending`);
+      expect(rows).toHaveLength(0);
+    });
+  });
+
+  it("never shows a concurrent reader a mix of two indexes", async () => {
+    // Committed, because the point is a second connection. The places sit in
+    // the South Pacific and are deleted again, with the index, afterwards.
+    const db = testDb();
+    const reader = new pg.Client({ connectionString: testDatabaseUrl() });
+    await reader.connect();
+    const seeded: string[] = [];
+    try {
+      for (let i = 0; i < 40; i += 1) {
+        seeded.push(
+          await seedPlace(db, {
+            name: `Swap ${i}`,
+            lng: -150 + (i % 8) * 0.3,
+            lat: -50 + Math.floor(i / 8) * 0.3,
+          }),
+        );
+      }
+      await rebuildMapIndex(db);
+      const total = async () =>
+        (
+          await db.execute<{ n: string }>(sql`select count(*) as n from public.map_points`)
+        ).rows[0]?.n;
+      const first = Number(await total());
+      for (let i = 0; i < 40; i += 1) {
+        seeded.push(
+          await seedPlace(db, { name: `Swap more ${i}`, lng: -140 + i * 0.01, lat: -45 }),
+        );
+      }
+      const second = Number(await total());
+
+      const seen = new Set<string>();
+      let reading = true;
+      const loop = (async () => {
+        while (reading) {
+          // One statement, one snapshot: every zoom's sum and the leaves.
+          const { rows } = await reader.query<{ sums: string; leaves: string }>(`
+            select (select string_agg(s::text, ',' order by z)
+                    from (select z, sum(n) as s from public.map_clusters group by z) t) as sums,
+                   (select count(*) from public.map_place_leaf)::text as leaves`);
+          seen.add(`${rows[0]?.sums}|${rows[0]?.leaves}`);
+        }
+      })();
+      await rebuildMapIndex(db);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      reading = false;
+      await loop;
+
+      const whole = (n: number) => `${Array(CLUSTER_MAX_ZOOM + 1).fill(n).join(",")}|${n}`;
+      for (const snapshot of seen) {
+        expect([whole(first), whole(second)]).toContain(snapshot);
+      }
+      expect(seen.has(whole(second))).toBe(true);
+    } finally {
+      await reader.end();
+      await db.execute(sql`delete from public.places where id = any(${`{${seeded.join(",")}}`}::uuid[])`);
+      await db.execute(sql`truncate public.map_clusters, public.map_place_leaf,
+        public.map_clusters_next, public.map_place_leaf_next, public.map_index_pending`);
+      await db.execute(sql`update public.map_index_state
+        set status = 'empty', build_id = null, started_at = null, built_at = null,
+            marks = null, ms = null, places = null, clamped = null`);
+    }
+  });
+});
