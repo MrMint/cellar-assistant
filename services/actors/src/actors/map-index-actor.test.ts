@@ -42,6 +42,16 @@ const queued = async (db: DbOrTx, method: string) =>
       where target_actor = 'MapIndexActor' and method = ${method} and status = 'pending'`)
   ).rows;
 
+/**
+ * Other test files commit outbox rows of their own (an approval queues
+ * `placesChanged`, a watchdog arms `rebuild`); this test's transaction starts
+ * from none, and rolls the deletion back with everything else.
+ */
+const clearQueue = (db: DbOrTx) =>
+  db.execute(
+    sql`delete from public.outbox where target_actor = 'MapIndexActor'`,
+  );
+
 const marks = async (db: DbOrTx) =>
   Number(
     (
@@ -108,6 +118,7 @@ describe.skipIf(skip)("MapIndexActor", () => {
 
   it("rebuild claims a build, arms the next night, builds, and reports ready", async () => {
     await withTestDb(async (db) => {
+      await clearQueue(db);
       captureBuilds();
       for (let i = 0; i < 5; i += 1) {
         await seedPlace(db, { name: `Actor ${i}`, lng: 30 + i, lat: 10 });
@@ -136,6 +147,7 @@ describe.skipIf(skip)("MapIndexActor", () => {
 
   it("placesChanged applies a slice and hands the rest to a follow-up delivery", async () => {
     await withTestDb(async (db) => {
+      await clearQueue(db);
       captureBuilds();
       const actor = await mapIndexActor(db);
       await actor.rebuild(SYSTEM);
@@ -168,6 +180,7 @@ describe.skipIf(skip)("MapIndexActor", () => {
 
   it("MaintenanceActor's watchdog arms the rebuild chain due now when it is missing, once", async () => {
     await withTestDb(async (db) => {
+      await clearQueue(db);
       const maintenance = await activate(
         new MaintenanceActor(daprClient(), new ActorId("singleton"), db),
       );

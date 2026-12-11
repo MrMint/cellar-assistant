@@ -6,6 +6,7 @@
  * build is deterministic, and the swap shows readers one index or the other.
  */
 import { tileOf3857 } from "@cellar-assistant/contracts";
+import { createDb } from "@cellar-assistant/db";
 import { sql } from "@cellar-assistant/db/orm";
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
@@ -25,6 +26,7 @@ import { seedPlace } from "./search-testing.ts";
 import {
   closeTestDb,
   resolveTestDatabase,
+  testDatabaseName,
   testDatabaseUrl,
   testDb,
   withTestDb,
@@ -297,6 +299,47 @@ const moveTo = (db: DbOrTx, id: string, lng: number, lat: number) =>
     set location = st_setsrid(st_makepoint(${lng}, ${lat}), 4326)::geography
     where id = ${id}::uuid`);
 
+/**
+ * A database of its own, cloned from this run's template (`test-db-setup.ts`
+ * names the run database `<base><suffix>` and the template `<base>_template`),
+ * for a test that must commit. Dropped by `drop`.
+ */
+const isolatedDatabase = async (tag: string) => {
+  const suffix = process.env.ACTORS_TEST_RUN_SUFFIX ?? "";
+  const runDb = testDatabaseName() ?? "cellar_test";
+  const base =
+    suffix !== "" && runDb.endsWith(suffix)
+      ? runDb.slice(0, -suffix.length)
+      : runDb;
+  const name = `${runDb.slice(0, 50)}_${tag}`;
+  const admin = testDb();
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await admin.execute(
+        sql.raw(`create database "${name}" template "${base}_template"`),
+      );
+      break;
+    } catch (error) {
+      // Another run may be cloning the template this instant.
+      if (attempt >= 20) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  const url = new URL(testDatabaseUrl());
+  url.pathname = `/${name}`;
+  const db = createDb(url.toString());
+  return {
+    db,
+    url: url.toString(),
+    drop: async () => {
+      await db.$client.end();
+      await admin.execute(
+        sql.raw(`drop database if exists "${name}" with (force)`),
+      );
+    },
+  };
+};
+
 describe.skipIf(skip)("the cluster index in the database", () => {
   afterAll(closeTestDb);
 
@@ -446,10 +489,11 @@ describe.skipIf(skip)("the cluster index in the database", () => {
   });
 
   it("never shows a concurrent reader a mix of two indexes", async () => {
-    // Committed, because the point is a second connection. The places sit in
-    // the South Pacific and are deleted again, with the index, afterwards.
-    const db = testDb();
-    const reader = new pg.Client({ connectionString: testDatabaseUrl() });
+    // Committed, because the point is a second connection — so in a database
+    // of its own, cloned from this run's template, where no other test file's
+    // transactions (or its lock) can see it or hold it up.
+    const { db, url, drop } = await isolatedDatabase("swap");
+    const reader = new pg.Client({ connectionString: url });
     await reader.connect();
     const seeded: string[] = [];
     try {
@@ -511,14 +555,7 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       expect(seen.has(whole(second))).toBe(true);
     } finally {
       await reader.end();
-      await db.execute(
-        sql`delete from public.places where id = any(${`{${seeded.join(",")}}`}::uuid[])`,
-      );
-      await db.execute(sql`truncate public.map_clusters, public.map_place_leaf,
-        public.map_clusters_next, public.map_place_leaf_next, public.map_index_pending`);
-      await db.execute(sql`update public.map_index_state
-        set status = 'empty', build_id = null, started_at = null, built_at = null,
-            marks = null, ms = null, places = null, clamped = null`);
+      await drop();
     }
-  });
+  }, 60_000);
 });
