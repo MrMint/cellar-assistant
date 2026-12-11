@@ -43,20 +43,29 @@ export function clusteredWords(clustered: number, listed: number): string {
 
 const NO_RANKS: ReadonlyMap<string, PlaceRank> = new Map();
 
-/** Rows from the end at which the phone list asks for its next page. */
-const END_ROWS = 10;
+/** How near its scroller's foot the list's end must be to read on. */
+const END_MARGIN = "0px 0px 600px 0px";
+
+/** The element whose box clips `element`: its nearest non-visible overflow. */
+const clipOf = (element: Element): Element | null => {
+  for (let up = element.parentElement; up !== null; up = up.parentElement) {
+    if (getComputedStyle(up).overflowY !== "visible") return up;
+  }
+  return null;
+};
 
 /**
- * FR-3: calls `onEnd` while it is on screen, so the list asks for its next
- * page only when it is open and scrolled near its end. Clipped by a collapsed
- * sheet, it never shows, so a collapsed sheet asks for nothing. A new `onEnd`
- * (the list passes none while a page is in flight) observes again, so a page
- * that leaves it on screen asks for the next.
+ * FR-3: calls `onEnd` while the mark is within `margin` of its scroller's
+ * foot (`root`, else the nearest clipping ancestor), so the list asks for its
+ * next page only when it is open and scrolled near its end. A collapsed
+ * sheet's short box keeps the mark far below it, so it asks for nothing. A
+ * new `onEnd` (the list passes none while a page is in flight) observes
+ * again, so a page that leaves the mark in reach asks for the next.
  */
 export function useEndReached<T extends Element = HTMLElement>(
   onEnd: (() => void) | undefined,
   root?: RefObject<Element | null>,
-  margin = "0px",
+  margin = END_MARGIN,
 ) {
   const ref = useRef<T | null>(null);
   useEffect(() => {
@@ -67,7 +76,7 @@ export function useEndReached<T extends Element = HTMLElement>(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) onEnd();
       },
-      { root: root?.current ?? null, rootMargin: margin },
+      { root: root?.current ?? clipOf(target), rootMargin: margin },
     );
     observer.observe(target);
     return () => observer.disconnect();
@@ -277,9 +286,7 @@ export function PlaceList({
     : [{ title: null, places }];
 
   const endAt =
-    onEndReached !== undefined && !searching
-      ? Math.max(0, places.length - END_ROWS)
-      : -1;
+    onEndReached !== undefined && !searching ? places.length - 1 : -1;
   const rows = (run: readonly PlaceResult[]) => (
     <ul className="m-0 flex list-none flex-col p-0">
       {run.map((place, n) => {
@@ -316,8 +323,8 @@ export function PlaceList({
         );
         return n === endAt && onEndReached !== undefined ? (
           <Fragment key={place.id}>
-            <EndMark onEnd={onEndReached} />
             {row}
+            <EndMark onEnd={onEndReached} />
           </Fragment>
         ) : (
           row
