@@ -121,9 +121,11 @@ export function ItemAppBar({
       }
       tone={floating ? "photo" : "page"}
       actions={[action]}
+      // F-78 (WALK-B-24): the bar sits in the scroller's 16 px padding
+      // (-mt-4), so 16 puts Back at y = 16, AppBar's sticky Back (pt-4).
       className={
         floating
-          ? "px-1 pt-[calc(env(safe-area-inset-top)+6px)] transition-[padding] duration-(--ca-dur-short) ease-standard"
+          ? "px-1 pt-[calc(env(safe-area-inset-top)+16px)] transition-[padding] duration-(--ca-dur-short) ease-standard"
           : undefined
       }
     />

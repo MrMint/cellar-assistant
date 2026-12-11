@@ -151,3 +151,89 @@ describe("BarcodeScanner: Photo mode names Add before it goes there (F-64)", () 
     assert.ok(button("Search by this photo"));
   });
 });
+
+describe("BarcodeScanner: focus stays in the sheet (F-80, WALK-A-R2-2)", () => {
+  const mountClosable = (mode: "barcode" | "photo" = "barcode") => {
+    const closed: number[] = [];
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const render = (m: "barcode" | "photo") =>
+      act(() =>
+        root?.render(
+          <BarcodeScanner
+            mode={m}
+            onModeChange={() => {}}
+            photoOffered
+            photoTo="add"
+            onBarcode={() => {}}
+            onPhoto={() => {}}
+            onClose={() => closed.push(1)}
+          />,
+        ),
+      );
+    render(mode);
+    return { closed, render };
+  };
+  const sheet = () =>
+    document.querySelector<HTMLElement>("[data-search-scan]") ?? undefined;
+  const pressEsc = () =>
+    act(() => {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+  const focusIn = () => {
+    const at = document.activeElement;
+    const s = sheet();
+    assert.ok(s, "the sheet is open");
+    assert.ok(
+      at !== null && s.contains(at),
+      `focus is in the sheet, not ${at?.tagName}`,
+    );
+  };
+
+  test("a miss moves focus to Try again, and Esc closes", () => {
+    const { closed } = mountClosable();
+    const shutter = button("Read the barcode");
+    assert.ok(shutter);
+    act(() => shutter.focus());
+    click("Read the barcode");
+    focusIn();
+    assert.equal(document.activeElement?.textContent, "Try again");
+    pressEsc();
+    assert.equal(closed.length, 1);
+  });
+
+  test("Try again keeps focus in the sheet, and Esc closes", () => {
+    const { closed } = mountClosable();
+    click("Read the barcode");
+    const retry = button("Try again");
+    assert.ok(retry);
+    act(() => retry.focus());
+    act(() => retry.click());
+    focusIn();
+    pressEsc();
+    assert.equal(closed.length, 1);
+  });
+
+  test("a mode change keeps focus in the sheet", () => {
+    const { closed, render } = mountClosable();
+    const shutter = button("Read the barcode");
+    assert.ok(shutter);
+    act(() => shutter.focus());
+    render("photo");
+    focusIn();
+    pressEsc();
+    assert.equal(closed.length, 1);
+  });
+});
+
+describe("BarcodeScanner: Close sits where every header's does (F-81)", () => {
+  test("Close carries CaptureClose's -ml-2", () => {
+    mount({ mode: "barcode" });
+    const close = button("Close");
+    assert.ok(close);
+    assert.ok(close.className.split(/\s+/).includes("-ml-2"), close.className);
+  });
+});

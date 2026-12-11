@@ -280,6 +280,7 @@ const DRAFTS = [
     confirmedFields: [],
     imageId: "f-failed",
     reason: "FAILED_PHOTO" as const,
+    readFailure: "PHOTO" as const,
   },
 ];
 
@@ -794,5 +795,26 @@ describe("to-finish-empty (DSA-50)", () => {
     assert.equal(add.querySelector("svg"), null);
     assert.match(add.className, /border/);
     assert.equal(pane(), null);
+  });
+});
+
+describe("to-finish failed pane names why the read failed (F-79)", () => {
+  test("a failure with no saved reason blames no photo", async () => {
+    const unknown = DRAFTS.map((d) =>
+      d.id === FAILED_ID ? { ...d, readFailure: null } : d,
+    );
+    await render(screen(unknown));
+    await flush(5);
+    await click(rowNamed("Couldn't read the label"));
+    await flush(5);
+    assert.equal(paneName(), "Couldn't read the label");
+  });
+
+  test("a photo with nothing to read is too blurry", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Too blurry to read"));
+    await flush(5);
+    assert.equal(paneName(), "Too blurry to read");
   });
 });

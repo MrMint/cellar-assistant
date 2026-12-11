@@ -5086,6 +5086,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "ENUM", name: "ItemType" },
             },
           },
+          { name: "readFailure", type: { kind: "ENUM", name: "ReadFailure" } },
           {
             name: "reopenCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },

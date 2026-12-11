@@ -259,6 +259,23 @@ const MAX_SUGGEST_CONTEXT_CHARS = 200;
 const iso = (value: Date | null): string =>
   (value ?? new Date(0)).toISOString();
 
+/**
+ * F-79 (WALK-A-R2-1): why a label read failed, kept on the `FAILED` row's
+ * `defaults` so To finish can say it (`ItemOnboarding.readFailure`).
+ * `PHOTO` is what the camera calls nothing-read or rejected ("Too blurry to
+ * read"): the photo held nothing to read, or could not be used. `READER` is
+ * every other failure, the reader's own (unreachable, timed out, refused):
+ * "Couldn't read the label", since a sharper photo would not help.
+ */
+export const READ_FAILURE_KEY = "readFailure";
+export type ReadFailure = "PHOTO" | "READER";
+export const readFailureOf = (error: unknown): ReadFailure =>
+  isActorError(error) &&
+  (error.reason === "NOTHING_READ" ||
+    (error.code === "VALIDATION" && error.reason === null))
+    ? "PHOTO"
+    : "READER";
+
 const jsonOrNull = (value: unknown): string | null =>
   value === null || value === undefined ? null : JSON.stringify(value);
 
@@ -1131,7 +1148,12 @@ export class ItemOnboardingActor
       await this.tx(async (tx) => {
         await tx
           .update(itemOnboardings)
-          .set({ status: "FAILED", updatedAt: new Date() })
+          .set({
+            status: "FAILED",
+            // F-79: the reason goes with the row (a retry overwrites it).
+            defaults: { [READ_FAILURE_KEY]: readFailureOf(error) },
+            updatedAt: new Date(),
+          })
           .where(eq(itemOnboardings.id, this.key));
       });
       await this.reload();
@@ -1361,7 +1383,8 @@ export class ItemOnboardingActor
     // C-1 (FR-18): a chosen kind is recorded beside the read, so the row
     // stops asking "What is it?" (`toFinishReasonOf` reads it); the read's
     // own `raw_defaults` keeps what the model said.
-    const stored =
+    // F-79: a failed read's reason is not a read; a saved draft drops it.
+    const { [READ_FAILURE_KEY]: failure, ...stored } =
       typeof row.defaults === "object" &&
       row.defaults !== null &&
       !Array.isArray(row.defaults)
@@ -1370,7 +1393,9 @@ export class ItemOnboardingActor
     const answeredNone = storedCandidatesOf(row.defaults) !== null;
     const defaults =
       !answeredNone && itemType === null
-        ? {}
+        ? failure === undefined
+          ? {}
+          : { defaults: Object.keys(stored).length === 0 ? null : stored }
         : {
             defaults: {
               ...stored,

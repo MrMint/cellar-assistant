@@ -93,4 +93,32 @@ describe("the phone item bar's Back matches AppBar's (F-69, WALK-A-4)", () => {
     );
     assert.ok(!bare.some((c) => c.endsWith(":bg-card")), bare.join(" "));
   });
+
+  test("Back sits at y = 16, as AppBar's does (F-78, WALK-B-24)", async () => {
+    const { ItemAppBar } = await import("./ItemAppBar");
+    const html = renderToStaticMarkup(
+      <ItemAppBar parent="/" itemName="Barolo" onMore={() => {}} bare />,
+    );
+    const tagOf = (slot: string) => {
+      const at = html.indexOf(`data-slot="${slot}"`);
+      assert.ok(at >= 0, slot);
+      const start = html.lastIndexOf("<", at);
+      return html.slice(start, html.indexOf(">", at));
+    };
+    const classes = (tag: string) =>
+      (/class="([^"]*)"/.exec(tag)?.[1] ?? "").split(/\s+/);
+    // The bar is lifted into the scroller's 16 px padding (-mt-4), as
+    // AppBar's sticky bar is, which then pads pt-4: Back at y = 16.
+    const bar = classes(tagOf("item-bar"));
+    assert.ok(bar.includes("-mt-4"), bar.join(" "));
+    const header = classes(tagOf("app-bar"));
+    const top = header.find((c) =>
+      /^pt-\[calc\(env\(safe-area-inset-top\)\+/.test(c),
+    );
+    assert.equal(
+      top,
+      "pt-[calc(env(safe-area-inset-top)+16px)]",
+      header.join(" "),
+    );
+  });
 });

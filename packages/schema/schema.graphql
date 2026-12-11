@@ -4023,6 +4023,11 @@ type ItemOnboarding {
   itemType: ItemType!
 
   """
+  F-79: why the label read failed, on a `FAILED` session; null on any other, and on a failed session stored before this was kept.
+  """
+  readFailure: ReadFailure
+
+  """
   H5-202: how many times `reopenDraft` has put this session back. Pass it to `closeItemOnboarding` so a close sent before a reopen cannot re-close the draft.
   """
   reopenCount: Int!
@@ -7309,6 +7314,14 @@ type RankingsConnection {
 type RankingsEdge {
   cursor: String!
   node: RankingEntry!
+}
+
+"""
+F-79: why a label read failed. `PHOTO`: the photo held nothing to read, or could not be used — a sharper photo may read. `READER`: the reader failed or could not be reached; the photo was not the problem.
+"""
+enum ReadFailure {
+  PHOTO
+  READER
 }
 
 type Recap {

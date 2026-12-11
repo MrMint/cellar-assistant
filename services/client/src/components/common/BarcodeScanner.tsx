@@ -87,9 +87,6 @@ export const BarcodeScanner = ({
   useEffect(() => {
     setBody(document.body);
   }, []);
-  useEffect(() => {
-    if (body !== null) root.current?.focus();
-  }, [body]);
 
   // F-64: the shutter's photo in Barcode mode, which held no code.
   const [missed, setMissed] = useState<string | null>(null);
@@ -98,6 +95,21 @@ export const BarcodeScanner = ({
   useEffect(() => {
     setMissed(null);
   }, [mode]);
+
+  // F-80 (WALK-A-R2-2): a miss, Try again and a mode change each swap the
+  // view and unmount the control that had focus, which then fell to
+  // <body>, where Esc (handled on this element) no longer reached. Focus
+  // stays in the sheet: on a miss, Try again; otherwise the sheet itself.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `missed` and `mode` are the triggers.
+  useEffect(() => {
+    const sheet = root.current;
+    if (body === null || sheet === null) return;
+    if (missed !== null) {
+      sheet.querySelector<HTMLElement>("[data-search-scan-retry]")?.focus();
+    } else if (!sheet.contains(document.activeElement)) {
+      sheet.focus();
+    }
+  }, [body, missed, mode]);
 
   const modes: ScanMode[] = photoOffered ? ["barcode", "photo"] : ["barcode"];
   const title =
@@ -126,7 +138,12 @@ export const BarcodeScanner = ({
       <div className="mx-auto flex w-full max-w-[600px] flex-1 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         <CaptureHeader
           leading={
-            <IconButton aria-label="Close" onClick={onClose}>
+            // F-81: Close sits at x=4 like every header's (CaptureClose's -ml-2).
+            <IconButton
+              aria-label="Close"
+              className="-ml-2 shrink-0"
+              onClick={onClose}
+            >
               <Close />
             </IconButton>
           }
@@ -147,7 +164,9 @@ export const BarcodeScanner = ({
               </p>
             </div>
             <div className="flex flex-col gap-2 px-4">
-              <Button onClick={tryAgain}>Try again</Button>
+              <Button data-search-scan-retry="" onClick={tryAgain}>
+                Try again
+              </Button>
               {photoOffered && (
                 <Button variant="outline" onClick={() => onPhoto(missed)}>
                   {USE_PHOTO[photoTo]}

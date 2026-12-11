@@ -702,6 +702,7 @@ export function NeedsDetailsScreen({
           vintageAnswer: node.vintageAnswer,
           imageId: node.imageId ?? null,
           reason: node.toFinishReason ?? null,
+          readFailure: node.readFailure ?? null,
           updatedAt: node.updatedAt,
         },
         node.imageUrl ?? null,
