@@ -182,6 +182,10 @@ export const pointsSql = (
   // primary key rather than every point in the box and then the list (a
   // 6-place list over Tokyo at z4 scanned 700k points, > 60 s). The list
   // predicate in `where` still decides; this only picks the driving set.
+  // Nor is the gist test applied to them: the exact box test below decides,
+  // and offered the index the planner probed it once per listed place
+  // (8k rows each, 2 s cold, Tokyo z14) instead of reading six by key.
+  const listDriven = filters.tierListFilter.kind === "filter";
   const shared =
     filters.tierListFilter.kind === "filter"
       ? sql`(
@@ -208,7 +212,7 @@ export const pointsSql = (
                mp.rating, mp.rating_count, mp.created_by,
                'approved'::text as review_status, false as unshared
         from ${shared}
-        where ${near(sql`mp.location`)}
+        where ${listDriven ? sql`true` : near(sql`mp.location`)}
         ${own}
       ) s
     ) src
