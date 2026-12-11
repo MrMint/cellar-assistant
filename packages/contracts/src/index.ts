@@ -22,6 +22,7 @@ export * from "./invocation.ts";
 export * from "./item-types.ts";
 export * from "./items.ts";
 export * from "./jobs.ts";
+export * from "./map-index.ts";
 export * from "./map-tiles.ts";
 export * from "./menu-scans.ts";
 export * from "./onboarding.ts";
