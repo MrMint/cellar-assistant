@@ -103,6 +103,7 @@ import type {
   VintageAnswer,
 } from "@cellar-assistant/contracts";
 import {
+  actorMethodTimeout,
   BarcodeActorDescriptor,
   BrandRegistryActorDescriptor,
   barcodeActorId,
@@ -140,6 +141,7 @@ import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
+import { aiDecisionTimeoutMs } from "../lib/ai/config.ts";
 import type {
   DecisionAnswer,
   DecisionQuestion,
@@ -322,6 +324,15 @@ export const draftFieldsOf = (value: unknown): SaveDraftFields => {
 };
 
 /** Trimmed, de-duplicated, in the order given; bounded in count and length. */
+/** F-6: `start`'s `routedItemType`, an item type or `null`. */
+const routedItemTypeOf = (value: unknown): ItemType | null => {
+  if (value === null) return null;
+  if (typeof value === "string" && isItemType(value)) return value;
+  throw new ValidationError(
+    `routedItemType "${String(value)}" is not an item type`,
+  );
+};
+
 export const confirmedFieldsOf = (value: unknown): string[] => {
   if (!Array.isArray(value)) {
     throw new ValidationError("confirmedFields must be a list of field names");
@@ -622,6 +633,51 @@ export const rerankCandidates = (
   return sure.length === 1 ? sure : ranked;
 };
 
+/** F-36: what a label read leaves of its method's timeout for the reply. */
+const READ_DEADLINE_MARGIN_MS = 5_000;
+
+/** The label-reading methods a person waits on (§8.5). */
+export type LabelReadMethod = "start" | "rereadLabel";
+
+/**
+ * F-36: how long a label read may take inside `method`, so the person never
+ * gets a timeout for a read that goes on to complete. `start` also runs the
+ * duplicate check after the read (one decider call, bounded by
+ * `aiDecisionTimeoutMs`), so its read gets that much less. The read's own
+ * chain — the type question, then the generative read beside the closed
+ * fields — can outlast the method's timeout (CODE-2); past this deadline it
+ * is abandoned and the session marked `FAILED`, which is what the person
+ * is told.
+ */
+export const labelReadDeadlineMs = (method: LabelReadMethod): number =>
+  actorMethodTimeout(ItemOnboardingActorDescriptor, method) -
+  (method === "start" ? aiDecisionTimeoutMs() : 0) -
+  READ_DEADLINE_MARGIN_MS;
+
+/** `work`, or a rejection once `ms` pass; a late settle of `work` is dropped. */
+const withinDeadline = async <T>(
+  work: Promise<T>,
+  ms: number,
+  what: string,
+): Promise<T> => {
+  // Abandoned, not cancelled: a late rejection must not go unhandled.
+  work.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`${what} took longer than ${ms} ms`)),
+          ms,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   id: row.id,
   userId: row.userId,
@@ -671,6 +727,7 @@ export class ItemOnboardingActor
   readonly #signImage: ImageSigner;
   readonly #duplicateDecider: () => MeteredDecider;
   readonly #loadImages: ImageLoader;
+  readonly #readDeadlineMs: (method: LabelReadMethod) => number;
 
   constructor(
     daprClient: DaprClient,
@@ -688,8 +745,11 @@ export class ItemOnboardingActor
     // `installAI` sets after construction is the one asked.
     duplicateDecider: () => MeteredDecider = getDuplicateDecider,
     loadImages: ImageLoader = daprImageLoader,
+    // F-36: last, for the same reason; a test shortens it.
+    readDeadlineMs: (method: LabelReadMethod) => number = labelReadDeadlineMs,
   ) {
     super(daprClient, id, db);
+    this.#readDeadlineMs = readDeadlineMs;
     this.#defaultsProvider = defaultsProvider;
     this.#ensureBarcode = ensureBarcode;
     this.#resolveBrand = resolveBrand;
@@ -1023,13 +1083,23 @@ export class ItemOnboardingActor
       backLabelImageId,
       barcode: input.barcode ?? null,
       barcodeType: input.barcodeType ?? null,
+      // F-6: only with a front label, the photo the router looked at.
+      ...(input.routedItemType === undefined || frontLabelImageId === null
+        ? {}
+        : { routedItemType: routedItemTypeOf(input.routedItemType) }),
     };
 
     let result: Awaited<ReturnType<ItemDefaultsProvider>>;
     try {
       // Outside `this.tx`, deliberately: a 30-second model call must not hold
-      // a Postgres transaction open for its duration.
-      result = await this.#defaultsProvider(ctx, request);
+      // a Postgres transaction open for its duration. F-36: and inside the
+      // method's timeout, so the person is never told a read failed that
+      // then completes.
+      result = await withinDeadline(
+        this.#defaultsProvider(ctx, request),
+        this.#readDeadlineMs("start"),
+        "the label read",
+      );
     } catch (error) {
       await this.tx(async (tx) => {
         await tx
@@ -1753,13 +1823,17 @@ export class ItemOnboardingActor
   ): Promise<ItemLabelReading> {
     const aggregate = await this.#requireCorrectable(ctx, input.item);
     const { row } = aggregate;
-    const result = await this.#defaultsProvider(ctx, {
-      itemType: input.item.type,
-      frontLabelImageId: row.frontLabelImageId,
-      backLabelImageId: row.backLabelImageId,
-      barcode: row.barcode,
-      barcodeType: row.barcodeType,
-    });
+    const result = await withinDeadline(
+      this.#defaultsProvider(ctx, {
+        itemType: input.item.type,
+        frontLabelImageId: row.frontLabelImageId,
+        backLabelImageId: row.backLabelImageId,
+        barcode: row.barcode,
+        barcodeType: row.barcodeType,
+      }),
+      this.#readDeadlineMs("rereadLabel"),
+      "reading the label again",
+    );
     return {
       defaults: JSON.stringify(result.defaults),
       brandName: result.brandName ?? null,

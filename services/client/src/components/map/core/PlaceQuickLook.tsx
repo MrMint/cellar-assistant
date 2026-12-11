@@ -42,6 +42,7 @@ import {
   directionsOf,
   distanceTo,
   distanceWords,
+  quickLookIndex,
 } from "./map-places";
 import type { PlaceRank } from "./place-ranks";
 
@@ -281,6 +282,27 @@ function withCard(place: PlaceResult, card: PlaceCardData | null): PlaceResult {
     street_address: card.address ?? place.street_address,
     rating: card.rating ?? place.rating,
   };
+}
+
+/**
+ * What the phone's quick look shows (F-12, WALK-B-6): the place peeked from
+ * the list, or else the selected place — a `?placeId=` deep link, a place
+ * just created, a pin off the list — so every way onto a place opens the
+ * same card. A selected place on the list keeps the list's pager; one off it
+ * is a card of its own. `null`: nothing to show.
+ */
+export function quickLookFor(
+  places: readonly PlaceResult[],
+  peekId: string | null,
+  selected: PlaceResult | null,
+): { places: readonly PlaceResult[]; index: number } | null {
+  const peeked = quickLookIndex(places, peekId);
+  if (peeked !== null) return { places, index: peeked };
+  if (selected === null) return null;
+  const listed = quickLookIndex(places, selected.id);
+  return listed !== null
+    ? { places, index: listed }
+    : { places: [selected], index: 0 };
 }
 
 /**

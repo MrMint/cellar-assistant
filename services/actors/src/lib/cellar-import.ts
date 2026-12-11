@@ -13,9 +13,11 @@
  * Every id is derived from (cellar, importId, rowIndex) — and the draft's
  * from its owner too — and inserted `on conflict do nothing`, so a replayed
  * row writes nothing, and a draft finished or deleted since is not brought
- * back.
+ * back. A removed bottle is deleted, so its id no longer conflicts: F-38's
+ * `importWrittenBefore` is what keeps a replay from bringing it back.
  */
 import {
+  IMPORT_BOTTLES_MAX,
   IMPORT_CANDIDATES_MAX,
   IMPORT_QUANTITY_MAX,
   IMPORT_ROWS_MAX,
@@ -32,6 +34,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "@cellar-assistant/contracts";
+import { cellarItems, itemOnboardings } from "@cellar-assistant/db";
 import { inArray } from "@cellar-assistant/db/orm";
 import {
   type LookAlikeRow,
@@ -366,6 +369,17 @@ export const planImportRows = async (
     "importId",
   ).toLowerCase();
   const rows = input.rows.map(parseWriteRow);
+  // F-39: rows and each row's quantity are bounded, the call's bottles too.
+  const bottleCount = rows.reduce(
+    (sum, row) => (row.itemId === null ? sum : sum + row.quantity),
+    0,
+  );
+  if (bottleCount > IMPORT_BOTTLES_MAX) {
+    throw new ValidationError(
+      `at most ${IMPORT_BOTTLES_MAX} bottles an import; this one has ` +
+        `${bottleCount}. Split the sheet and import each part.`,
+    );
+  }
   await requireItemsExist(tx, rows);
 
   const bottles: ImportBottle[] = [];
@@ -401,4 +415,40 @@ export const planImportRows = async (
     bottles,
     result: { added: bottles.length, toFinish, rows: out },
   };
+};
+
+/**
+ * F-38: whether an earlier call with this importId already wrote its
+ * bottles. They are written in one transaction, so any one of them still
+ * held anywhere (moves keep the id), or any of the call's drafts (opened
+ * after the bottles, and discarded rather than deleted), means all were; a
+ * replay then writes none, and a bottle removed since stays removed.
+ *
+ * The one case it cannot see is an import whose every bottle was removed and
+ * which opened no draft: nothing of it is left to find. A ledger of written
+ * (importId, rowIndex) would close that, and needs a table of its own.
+ */
+export const importWrittenBefore = async (
+  tx: DbOrTx,
+  plan: ImportPlan,
+): Promise<boolean> => {
+  const bottleIds = plan.bottles.map((bottle) => bottle.id);
+  if (bottleIds.length > 0) {
+    const held = await tx
+      .select({ id: cellarItems.id })
+      .from(cellarItems)
+      .where(inArray(cellarItems.id, bottleIds))
+      .limit(1);
+    if (held.length > 0) return true;
+  }
+  const draftIds = plan.result.rows.flatMap((row) =>
+    row.draftId === null ? [] : [row.draftId],
+  );
+  if (draftIds.length === 0) return false;
+  const opened = await tx
+    .select({ id: itemOnboardings.id })
+    .from(itemOnboardings)
+    .where(inArray(itemOnboardings.id, draftIds))
+    .limit(1);
+  return opened.length > 0;
 };

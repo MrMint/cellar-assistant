@@ -273,17 +273,26 @@ export const decisionItemDefaults =
       throw new Error("item_defaults: the image loader returned no image");
     }
 
-    // (a) Type first, on the front label at low resolution.
-    const typed = await deps.photo(ctx).decide({
-      input: [decisionImage(first, "low", "photo_decision image 0")],
-      questions: { item_type: ITEM_TYPE_QUESTION },
-    });
-    const sureType = sureItemType(typed.answers.item_type);
+    // (a) Type first, on the front label at low resolution — unless the
+    // photo router already asked it of this photo (F-6, FR-3): one label
+    // photo is one `photo_decision` charge. The router cuts at the same 0.9
+    // floor as `sureItemType`, so its answer stands in for this one.
+    const typed =
+      request.routedItemType === undefined
+        ? await deps.photo(ctx).decide({
+            input: [decisionImage(first, "low", "photo_decision image 0")],
+            questions: { item_type: ITEM_TYPE_QUESTION },
+          })
+        : null;
+    const sureType =
+      typed === null
+        ? (request.routedItemType ?? null)
+        : sureItemType(typed.answers.item_type);
     if (sureType !== null && sureType !== request.itemType) {
       return {
         defaults: {},
         raw: JSON.stringify({ labelItemType: sureType }),
-        model: typed.model,
+        model: typed?.model ?? "photo router",
         confidence: 0,
         brandName: null,
         detectedItemType: sureType,
