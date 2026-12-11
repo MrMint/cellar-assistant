@@ -29,6 +29,15 @@ export const CLUSTERS_LAYER = "clusters";
  * tile is in `places` or here, exactly once.
  */
 export const DOTS_LAYER = "dots";
+
+/**
+ * L19 (lead's stub for the fix round): dots are tinted by kind, so the `dots`
+ * layer carries one MultiPoint per kind present in the tile, each with this
+ * property: the kind's slot, `MAP_KINDS` order, `MAP_KINDS.length` for the rest
+ * (the same slots as the index's `kinds`). fix-wire writes it; fix-marks draws it.
+ */
+export const DOTS_KIND_PROP = "k";
+export type DotsFeatureProps = { readonly k: number };
 /**
  * FR-6: from z13 a tile names at most this many places (the `places` layer,
  * best {@link PointPriority} first), plus every one of the viewer's own; the
