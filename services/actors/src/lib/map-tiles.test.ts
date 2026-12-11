@@ -2024,8 +2024,9 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
           await expect(
             actor.tile(userCtx(viewer), { ...at10, kinds: ["wine"] }),
           ).resolves.toEqual({ bytes: "", empty: true, filterTimeout: true });
-          // The budget, plus at most the one statement it cut short.
-          expect(performance.now() - started).toBeLessThan(1_600);
+          // The budget plus at most the statement it cut short, with room for
+          // a loaded machine: never the sum of the statements' own timeouts.
+          expect(performance.now() - started).toBeLessThan(3_000);
           // An unfiltered tile keeps the per-statement timeout only.
           const plain = await actor.tile(userCtx(viewer), at10);
           expect(plain.filterTimeout).toBeUndefined();

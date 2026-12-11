@@ -20,10 +20,16 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { Ctx } from "@cellar-assistant/contracts";
+import {
+  type Ctx,
+  MAP_KIND_CATEGORIES,
+  MAP_KINDS,
+  mapKindSlotOf,
+} from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
 import { afterAll, describe, expect, it } from "vitest";
 import type { DbOrTx } from "./db.ts";
+import { kindSlotSql } from "./map-tiles.ts";
 import type { ClusteredPlaceRow } from "./place-search-sql.ts";
 import {
   decodePoint,
@@ -467,7 +473,7 @@ describe.skipIf(skip)(
           // across a `CREATE OR REPLACE` that only touches the body.
           const { rows } = await db.execute<{ def: string }>(sql`
             select pg_get_functiondef(
-              'public.search_places_adaptive_cluster(double precision, double precision, double precision, double precision, text[], double precision, text, uuid, integer, uuid[])'::regprocedure
+              'public.search_places_adaptive_cluster(double precision, double precision, double precision, double precision, text[], double precision, text, uuid, integer, uuid[], smallint[])'::regprocedure
             ) as def
           `);
           const def = rows[0]?.def ?? "";
@@ -496,6 +502,89 @@ describe.skipIf(skip)(
             Object.keys(clusteredPlaceRowKeys).length,
           );
         });
+      });
+    });
+  },
+);
+
+describe.skipIf(skip)(
+  "C2-6: kinds in search_places_adaptive_cluster (FR-8)",
+  () => {
+    afterAll(closeTestDb);
+
+    const CATEGORIES = [
+      ...Object.values(MAP_KIND_CATEGORIES).flat(),
+      "xrestaurant",
+      "_restaurant",
+      "korean_restaurant",
+      "casino",
+      "music_venue",
+      "not_a_kind",
+      "",
+    ];
+
+    it("map_kind_slot is mapKindSlotOf and kindSlotSql, for every category and null", async () => {
+      await withTestDb(async (db) => {
+        const values = sql.join(
+          [...CATEGORIES.map((c) => sql`(${c}::text)`), sql`(null::text)`],
+          sql`, `,
+        );
+        const { rows } = await db.execute<{
+          category: string | null;
+          fn: number;
+          ts: number;
+        }>(sql`
+        select src.kind as category,
+               public.map_kind_slot(src.kind)::int as fn,
+               ${kindSlotSql(sql`src.kind`)}::int as ts
+        from (values ${values}) as src(kind)`);
+        expect(rows).toHaveLength(CATEGORIES.length + 1);
+        for (const row of rows) {
+          const want = mapKindSlotOf(row.category);
+          expect([row.category, row.fn]).toEqual([row.category, want]);
+          expect([row.category, row.ts]).toEqual([row.category, want]);
+        }
+      });
+    });
+
+    it("kindSlots keeps the places whose primary category is of those kinds", async () => {
+      await withTestDb(async (db) => {
+        const at = (i: number) => ({ lng: -83.005 + i * 0.001, lat: 40 });
+        const seeded: Record<string, string> = {};
+        for (const [i, category] of [
+          "thai_restaurant",
+          "xrestaurant",
+          "cafe",
+          "wine_bar",
+        ].entries()) {
+          seeded[category] = await seedPlace(db, {
+            name: `Kind ${category}`,
+            ...at(i),
+            primaryCategory: category,
+            // An extra category of another kind never makes it pass.
+            extraCategories: ["cafe"],
+          });
+        }
+        const ids = async (kinds: readonly (typeof MAP_KINDS)[number][]) =>
+          (
+            await searchPlacesAdaptiveCluster(db, userCtx(null), {
+              bounds: BOUNDS,
+              categoryFilter: [],
+              kindSlots: kinds.map((kind) => MAP_KINDS.indexOf(kind)),
+              minRating: null,
+              visitStatusFilter: null,
+              resultLimit: 500,
+              tierListFilter: { kind: "none" },
+            })
+          )
+            .map((row) => row.id)
+            .sort();
+        expect(await ids(["food"])).toEqual([seeded.thai_restaurant].sort());
+        expect(await ids(["coffee"])).toEqual([seeded.cafe].sort());
+        expect(await ids(["food", "wine"])).toEqual(
+          [seeded.thai_restaurant, seeded.wine_bar].sort(),
+        );
+        expect(await ids([])).toHaveLength(4);
       });
     });
   },

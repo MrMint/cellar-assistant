@@ -137,6 +137,12 @@ export type HybridArgs = {
 export type AdaptiveClusterArgs = {
   readonly bounds: Bounds;
   readonly categoryFilter: readonly string[];
+  /**
+   * FR-8 (C2-6): `MAP_KINDS` slots; a place passes when its primary
+   * category's slot (`public.map_kind_slot`, = `mapKindSlotOf`) is one of
+   * them. Empty is no kind filter.
+   */
+  readonly kindSlots?: readonly number[];
   readonly minRating: number | null;
   readonly visitStatusFilter: "visited" | "unvisited" | null;
   /**
@@ -249,7 +255,12 @@ export const searchPlacesAdaptiveCluster = async (
       ${visitStatus}::text,
       ${filterUserId}::uuid,
       ${args.resultLimit}::int,
-      ${tierListIds}
+      ${tierListIds},
+      ${
+        (args.kindSlots ?? []).length === 0
+          ? sql`null::smallint[]`
+          : sql`${`{${(args.kindSlots ?? []).map((slot) => Math.trunc(slot)).join(",")}}`}::smallint[]`
+      }
     )
   `);
   return rows;

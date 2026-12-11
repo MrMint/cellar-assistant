@@ -255,6 +255,13 @@ builder.queryField("mapBrowse", (t) =>
         required: false,
         description: "`places.categories` values, already mapped from types.",
       }),
+      kinds: t.arg.stringList({
+        required: false,
+        description:
+          "FR-8: the kind chips, among `food`, `bar`, `beer`, `wine`, " +
+          "`coffee`, `shop`, `hotel`. A place passes by its primary " +
+          "category's kind, as the tiles' `kinds=` and `mapInView` do.",
+      }),
       minRating: t.arg.float({ required: false }),
       visitStatus: t.arg({ type: VisitStatusEnum, required: false }),
       tierListIds: t.arg.idList({ required: false }),
@@ -281,6 +288,8 @@ builder.queryField("mapBrowse", (t) =>
           north: args.bounds.north,
         },
         categories: args.categories ?? null,
+        // Checked against MAP_KINDS by the actor (ValidationError).
+        kinds: (args.kinds ?? null) as MapKind[] | null,
         minRating: args.minRating ?? null,
         visitStatus: args.visitStatus ?? null,
         tierListIds: tierListIdsArg(args.tierListIds),

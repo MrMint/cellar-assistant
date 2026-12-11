@@ -620,6 +620,52 @@ describe.skipIf(skip)("MapActor", () => {
       });
     });
 
+    it("C2-6 (FR-8): kinds filter by primary-category kind, own unshared places too", async () => {
+      await withTestDb(async (db) => {
+        const s = await scenario(db, "PUBLIC");
+        const thai = await seedPlace(db, {
+          name: "Thai Place",
+          lng: -83.002,
+          lat: 40.0,
+          primaryCategory: "thai_restaurant",
+        });
+        await seedPlace(db, {
+          name: "Not Food",
+          lng: -83.003,
+          lat: 40.0,
+          primaryCategory: "xrestaurant",
+          extraCategories: ["restaurant"],
+        });
+        await seedPlace(db, {
+          name: "My Pending Cafe",
+          lng: -83.004,
+          lat: 40.0,
+          primaryCategory: "cafe",
+          reviewStatus: "pending",
+          createdBy: s.owner,
+        });
+        await seedPlace(db, {
+          name: "My Pending Pub",
+          lng: -83.005,
+          lat: 40.0,
+          primaryCategory: "pub",
+          reviewStatus: "pending",
+          createdBy: s.owner,
+        });
+        expect(
+          names(await browseAll(db, s.owner, { kinds: ["coffee"] })),
+        ).toEqual(["My Pending Cafe", "Public Coffee Shop"]);
+        expect(
+          names(await browseAll(db, s.owner, { kinds: ["food"] })),
+        ).toEqual(["Thai Place"]);
+        expect(thai).toBeTruthy();
+        expect(await browseAll(db, s.owner)).toHaveLength(6);
+        await expect(
+          browseAll(db, s.owner, { kinds: ["tea"] as never }),
+        ).rejects.toBeInstanceOf(ValidationError);
+      });
+    });
+
     it("refuses a nonsense viewport rather than clustering nonsense", async () => {
       await withTestDb(async (db) => {
         const s = await scenario(db, "PUBLIC");

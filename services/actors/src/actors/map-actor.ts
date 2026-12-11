@@ -75,6 +75,7 @@ import type {
   MapFilters,
   MapInViewInput,
   MapInViewPage,
+  MapKind,
   MapPlace,
   MapPlaceRank,
   MapRanksInput,
@@ -97,6 +98,7 @@ import {
   MAP_TOWNS_MAX_LISTS,
   MapActorDescriptor,
   malformedTierListId,
+  mapKindOf,
   searchHash,
   TILE_MAX_ZOOM,
   ValidationError,
@@ -176,6 +178,18 @@ const withinBudget = (tx: Tx, ms: number, armed: () => boolean): Tx => {
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
+};
+
+/** FR-8: the kind chips, each one of `MAP_KINDS`, deduplicated and sorted. */
+const requireKinds = (
+  kinds: readonly string[] | null | undefined,
+): MapKind[] => {
+  for (const kind of kinds ?? []) {
+    if (!(MAP_KINDS as readonly string[]).includes(kind)) {
+      throw new ValidationError(`kinds must be among ${MAP_KINDS.join(", ")}`);
+    }
+  }
+  return [...new Set(kinds ?? [])].sort() as MapKind[];
 };
 
 export class MapActor
@@ -376,14 +390,7 @@ export class MapActor
     if (filters.minRating != null && !Number.isFinite(filters.minRating)) {
       throw new ValidationError("minRating must be a finite number");
     }
-    const kinds = filters.kinds ?? [];
-    for (const kind of kinds) {
-      if (!(MAP_KINDS as readonly string[]).includes(kind)) {
-        throw new ValidationError(
-          `kinds must be among ${MAP_KINDS.join(", ")}`,
-        );
-      }
-    }
+    const kinds = requireKinds(filters.kinds);
     return {
       categories: filters.categories ?? [],
       kinds: [...new Set(kinds)].sort(),
@@ -398,6 +405,7 @@ export class MapActor
       kind: "map-browse",
       bounds: input.bounds,
       categories: input.categories ?? [],
+      kinds: requireKinds(input.kinds),
       minRating: input.minRating ?? null,
       visitStatus: input.visitStatus ?? null,
       tierListIds: input.tierListIds ?? [],
@@ -418,6 +426,7 @@ export class MapActor
     requireSignedIn(ctx, "browse the map");
     requireBounds(input.bounds);
     requireLimit(input.limit ?? MAP_RESULT_CAP);
+    requireKinds(input.kinds);
     // A visit filter with nobody to filter by is an empty answer, never an
     // unfiltered one — the same trap the tier-list filter has.
     if (input.visitStatus != null && ctx.viewerId === null) return "empty";
@@ -454,14 +463,19 @@ export class MapActor
     const rows = await searchPlacesAdaptiveCluster(db, ctx, {
       bounds: input.bounds,
       categoryFilter: input.categories ?? [],
+      kindSlots: requireKinds(input.kinds).map((kind) =>
+        MAP_KINDS.indexOf(kind),
+      ),
       minRating: input.minRating ?? null,
       visitStatusFilter: input.visitStatus ?? null,
       resultLimit: limit,
       tierListFilter,
     });
 
-    // X27: the viewer's own unshared places, never anyone else's.
-    const own =
+    // X27: the viewer's own unshared places, never anyone else's. FR-8: by
+    // the chips' kinds too, by primary category, as the function filters.
+    const kinds = requireKinds(input.kinds);
+    const ownAll =
       ctx.viewerId === null
         ? []
         : await ownUnsharedInBounds(db, ctx.viewerId, {
@@ -472,6 +486,13 @@ export class MapActor
               tierListFilter.kind === "filter" ? tierListFilter.ids : null,
             visitStatus: input.visitStatus ?? null,
             limit,
+          });
+    const own =
+      kinds.length === 0
+        ? ownAll
+        : ownAll.filter((row) => {
+            const kind = mapKindOf(row.primaryCategory);
+            return kind !== null && kinds.includes(kind);
           });
 
     // Own places first, so the cap never drops the marker the creator is
