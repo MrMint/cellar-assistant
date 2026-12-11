@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Design boards as the spec: render board states and their routes, pair them, and check the cast and outline. Ported from Fettle's tools/review-harness (node-red-config).",
+  "description": "Design boards as the spec: render board states and their routes, pair them, and check the cast and outline; and qa checks (a11y, sheets, vitals) over the app's routes. Ported from Fettle's tools/review-harness (node-red-config).",
   "exports": {
     "./board-rules": "./src/board-rules.ts",
     "./manifest": "./src/manifest.ts",
@@ -15,9 +15,11 @@
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint .",
-    "board-shot": "node src/board-shot.ts"
+    "board-shot": "node src/board-shot.ts",
+    "qa": "node src/qa.ts"
   },
   "dependencies": {
+    "axe-core": "4.14.1",
     "playwright": "1.65.2"
   },
   "devDependencies": {
@@ -29,6 +31,7 @@
     "board-shot": "./src/board-shot.ts",
     "cast-check": "./src/cast-check.ts",
     "outline-gate": "./src/outline-gate.ts",
-    "board-tokens": "./src/board-tokens.ts"
+    "board-tokens": "./src/board-tokens.ts",
+    "qa": "./src/qa.ts"
   }
 }

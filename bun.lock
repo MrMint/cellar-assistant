@@ -26,8 +26,10 @@
         "cast-check": "./src/cast-check.ts",
         "outline-gate": "./src/outline-gate.ts",
         "board-tokens": "./src/board-tokens.ts",
+        "qa": "./src/qa.ts",
       },
       "dependencies": {
+        "axe-core": "4.14.1",
         "playwright": "1.65.2",
       },
       "devDependencies": {
