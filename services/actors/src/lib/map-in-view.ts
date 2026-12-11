@@ -18,7 +18,7 @@ import {
   type MapPointFilters,
   photoSql,
   pointsSql,
-} from "./map-tiles.ts";
+} from "./map-points-sql.ts";
 
 /* -------------------------------------------------------------------------- */
 /* In view                                                                     */
