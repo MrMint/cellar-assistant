@@ -333,160 +333,201 @@ const isolatedDatabase = async (tag: string) => {
     url: url.toString(),
     drop: async () => {
       await db.$client.end();
-      await admin.execute(
-        sql.raw(`drop database if exists "${name}" with (force)`),
-      );
+      // DROP DATABASE cannot run in a transaction, so the pool's statement
+      // timeout is lifted on one session rather than with SET LOCAL.
+      const session = await admin.$client.connect();
+      try {
+        await session.query("set statement_timeout = 0");
+        await session.query(`drop database if exists "${name}" with (force)`);
+      } finally {
+        await session.query("reset statement_timeout");
+        session.release();
+      }
     },
   };
 };
 
+/**
+ * Each database test builds and rebuilds an index: under a loaded machine
+ * (measured: load average 54 on 14 cores) that passes vitest's 5 s default.
+ */
+const DB_TEST_MS = 30_000;
+
 describe.skipIf(skip)("the cluster index in the database", () => {
   afterAll(closeTestDb);
 
-  it("builds an exact index, clamping places beyond the Mercator range", async () => {
-    await withTestDb(async (db) => {
-      await seedWorld(db);
-      const result = await rebuildMapIndex(db, { writeRows: 7 });
-      const { places, marks } = await expectExact(db);
-      expect(result.places).toBe(places);
-      expect(result.marks).toBe(marks.length);
-      expect(result.clamped).toBeGreaterThanOrEqual(1);
-      expect(result.perZoom.reduce((a, b) => a + b, 0)).toBe(marks.length);
-      const state = await readMapIndexState(db);
-      expect(state.status).toBe("ready");
-      expect(state.buildId).toBeNull();
-      expect(state.marks).toBe(marks.length);
-    });
-  });
-
-  it("is deterministic: two builds of the same places write identical rows", async () => {
-    await withTestDb(async (db) => {
-      await seedWorld(db);
-      await rebuildMapIndex(db);
-      const first = await readIndex(db);
-      await rebuildMapIndex(db, { fetchRows: 5, writeRows: 3 });
-      const second = await readIndex(db);
-      expect(second).toEqual(first);
-    });
-  });
-
-  it("stays exact through insert, move, delete, approve, deactivate and rename", async () => {
-    await withTestDb(async (db) => {
-      const ids = await seedWorld(db);
-      const pending = await seedPlace(db, {
-        name: "Waiting",
-        lng: -89.4001,
-        lat: 43.0701,
-        reviewStatus: "pending",
+  it(
+    "builds an exact index, clamping places beyond the Mercator range",
+    async () => {
+      await withTestDb(async (db) => {
+        await seedWorld(db);
+        const result = await rebuildMapIndex(db, { writeRows: 7 });
+        const { places, marks } = await expectExact(db);
+        expect(result.places).toBe(places);
+        expect(result.marks).toBe(marks.length);
+        expect(result.clamped).toBeGreaterThanOrEqual(1);
+        expect(result.perZoom.reduce((a, b) => a + b, 0)).toBe(marks.length);
+        const state = await readMapIndexState(db);
+        expect(state.status).toBe("ready");
+        expect(state.buildId).toBeNull();
+        expect(state.marks).toBe(marks.length);
       });
-      await rebuildMapIndex(db);
-      await expectExact(db);
+    },
+    DB_TEST_MS,
+  );
 
-      // Insert: some next to a knot, some alone, one across the tile edge.
-      const added = [
-        await seedPlace(db, {
-          name: "New knot",
-          lng: -89.40001,
-          lat: 43.07001,
-          rating: 5,
-        }),
-        await seedPlace(db, { name: "New alone", lng: 20, lat: -30 }),
-        await seedPlace(db, { name: "New edge", lng: 0.00001, lat: -0.00001 }),
-      ];
-      await applyPlacesChanged(db, added);
-      await expectExact(db);
-
-      // Move: across the world, and a short hop over the tile edge.
-      await moveTo(db, ids[0] ?? "", 2.35, 48.85);
-      await moveTo(db, ids[1] ?? "", -0.00002, 0.00003);
-      await applyPlacesChanged(db, [ids[0] ?? "", ids[1] ?? ""]);
-      await expectExact(db);
-
-      // Delete a knot's best place and a stray.
-      await db.execute(
-        sql`delete from public.places where id in (${ids[30] ?? ""}::uuid, ${ids[47] ?? ""}::uuid)`,
-      );
-      await applyPlacesChanged(db, [ids[30] ?? "", ids[47] ?? ""]);
-      await expectExact(db);
-
-      // Approve a pending place; deactivate one.
-      await db.execute(
-        sql`update public.places set review_status = 'approved' where id = ${pending}::uuid`,
-      );
-      await db.execute(
-        sql`update public.places set is_active = false where id = ${ids[2] ?? ""}::uuid`,
-      );
-      await applyPlacesChanged(db, [pending, ids[2] ?? ""]);
-      await expectExact(db);
-
-      // Rename and re-rate: chains re-pick their best place.
-      await db.execute(
-        sql`update public.places set name = 'AAA first', rating = 5 where id = ${ids[40] ?? ""}::uuid`,
-      );
-      await db.execute(
-        sql`update public.places set rating = null where id = ${added[0] ?? ""}::uuid`,
-      );
-      await applyPlacesChanged(db, [ids[40] ?? "", added[0] ?? ""]);
-      await expectExact(db);
-
-      // At least once: a re-delivery changes nothing.
-      const before = await readIndex(db);
-      await applyPlacesChanged(db, [...ids, ...added, pending]);
-      expect(await readIndex(db)).toEqual(before);
-
-      // A rebuild may move marks, never counts.
-      const counts = (await perZoomCounts(db)).map((c) => c.n);
-      await rebuildMapIndex(db);
-      await expectExact(db);
-      expect((await perZoomCounts(db)).map((c) => c.n)).toEqual(counts);
-    });
-  });
-
-  it("does nothing before the first build", async () => {
-    await withTestDb(async (db) => {
-      const id = await seedPlace(db, { name: "Early", lng: 1, lat: 1 });
-      await applyPlacesChanged(db, [id]);
-      expect((await readIndex(db)).marks).toEqual([]);
-    });
-  });
-
-  it("serves the old index until the swap, and carries changes made during the build", async () => {
-    await withTestDb(async (db) => {
-      await seedWorld(db);
-      await rebuildMapIndex(db);
-      const old = await readIndex(db);
-      const latecomer = await seedPlace(db, {
-        name: "Latecomer",
-        lng: 5,
-        lat: 5,
+  it(
+    "is deterministic: two builds of the same places write identical rows",
+    async () => {
+      await withTestDb(async (db) => {
+        await seedWorld(db);
+        await rebuildMapIndex(db);
+        const first = await readIndex(db);
+        await rebuildMapIndex(db, { fetchRows: 5, writeRows: 3 });
+        const second = await readIndex(db);
+        expect(second).toEqual(first);
       });
-      const stale = await seedPlace(db, { name: "Stale", lng: 6, lat: 6 });
-      let during: Awaited<ReturnType<typeof readIndex>> | null = null;
-      await rebuildMapIndex(db, {
-        onBeforeSwap: async () => {
-          // Readers still see the old index, whole.
-          during = await readIndex(db);
-          // A change committed after the build's snapshot reaches the live index
-          // now and the new one at the swap.
-          await db.execute(
-            sql`delete from public.places where id = ${stale}::uuid`,
-          );
-          const other = await seedPlace(db, { name: "During", lng: 7, lat: 7 });
-          await applyPlacesChanged(db, [stale, other]);
-        },
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "stays exact through insert, move, delete, approve, deactivate and rename",
+    async () => {
+      await withTestDb(async (db) => {
+        const ids = await seedWorld(db);
+        const pending = await seedPlace(db, {
+          name: "Waiting",
+          lng: -89.4001,
+          lat: 43.0701,
+          reviewStatus: "pending",
+        });
+        await rebuildMapIndex(db);
+        await expectExact(db);
+
+        // Insert: some next to a knot, some alone, one across the tile edge.
+        const added = [
+          await seedPlace(db, {
+            name: "New knot",
+            lng: -89.40001,
+            lat: 43.07001,
+            rating: 5,
+          }),
+          await seedPlace(db, { name: "New alone", lng: 20, lat: -30 }),
+          await seedPlace(db, {
+            name: "New edge",
+            lng: 0.00001,
+            lat: -0.00001,
+          }),
+        ];
+        await applyPlacesChanged(db, added);
+        await expectExact(db);
+
+        // Move: across the world, and a short hop over the tile edge.
+        await moveTo(db, ids[0] ?? "", 2.35, 48.85);
+        await moveTo(db, ids[1] ?? "", -0.00002, 0.00003);
+        await applyPlacesChanged(db, [ids[0] ?? "", ids[1] ?? ""]);
+        await expectExact(db);
+
+        // Delete a knot's best place and a stray.
+        await db.execute(
+          sql`delete from public.places where id in (${ids[30] ?? ""}::uuid, ${ids[47] ?? ""}::uuid)`,
+        );
+        await applyPlacesChanged(db, [ids[30] ?? "", ids[47] ?? ""]);
+        await expectExact(db);
+
+        // Approve a pending place; deactivate one.
+        await db.execute(
+          sql`update public.places set review_status = 'approved' where id = ${pending}::uuid`,
+        );
+        await db.execute(
+          sql`update public.places set is_active = false where id = ${ids[2] ?? ""}::uuid`,
+        );
+        await applyPlacesChanged(db, [pending, ids[2] ?? ""]);
+        await expectExact(db);
+
+        // Rename and re-rate: chains re-pick their best place.
+        await db.execute(
+          sql`update public.places set name = 'AAA first', rating = 5 where id = ${ids[40] ?? ""}::uuid`,
+        );
+        await db.execute(
+          sql`update public.places set rating = null where id = ${added[0] ?? ""}::uuid`,
+        );
+        await applyPlacesChanged(db, [ids[40] ?? "", added[0] ?? ""]);
+        await expectExact(db);
+
+        // At least once: a re-delivery changes nothing.
+        const before = await readIndex(db);
+        await applyPlacesChanged(db, [...ids, ...added, pending]);
+        expect(await readIndex(db)).toEqual(before);
+
+        // A rebuild may move marks, never counts.
+        const counts = (await perZoomCounts(db)).map((c) => c.n);
+        await rebuildMapIndex(db);
+        await expectExact(db);
+        expect((await perZoomCounts(db)).map((c) => c.n)).toEqual(counts);
       });
-      // Up to the swap, readers saw the old index exactly.
-      expect(during).toEqual(old);
-      const { leaves } = await expectExact(db);
-      expect(leaves.some((leaf) => leaf.place_id === latecomer)).toBe(true);
-      expect(leaves.length).toBe(old.leaves.length + 2);
-      expect(leaves.some((leaf) => leaf.place_id === stale)).toBe(false);
-      const { rows } = await db.execute<{ one: number }>(
-        sql`select 1 as one from public.map_index_pending`,
-      );
-      expect(rows).toHaveLength(0);
-    });
-  });
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "does nothing before the first build",
+    async () => {
+      await withTestDb(async (db) => {
+        const id = await seedPlace(db, { name: "Early", lng: 1, lat: 1 });
+        await applyPlacesChanged(db, [id]);
+        expect((await readIndex(db)).marks).toEqual([]);
+      });
+    },
+    DB_TEST_MS,
+  );
+
+  it(
+    "serves the old index until the swap, and carries changes made during the build",
+    async () => {
+      await withTestDb(async (db) => {
+        await seedWorld(db);
+        await rebuildMapIndex(db);
+        const old = await readIndex(db);
+        const latecomer = await seedPlace(db, {
+          name: "Latecomer",
+          lng: 5,
+          lat: 5,
+        });
+        const stale = await seedPlace(db, { name: "Stale", lng: 6, lat: 6 });
+        let during: Awaited<ReturnType<typeof readIndex>> | null = null;
+        await rebuildMapIndex(db, {
+          onBeforeSwap: async () => {
+            // Readers still see the old index, whole.
+            during = await readIndex(db);
+            // A change committed after the build's snapshot reaches the live index
+            // now and the new one at the swap.
+            await db.execute(
+              sql`delete from public.places where id = ${stale}::uuid`,
+            );
+            const other = await seedPlace(db, {
+              name: "During",
+              lng: 7,
+              lat: 7,
+            });
+            await applyPlacesChanged(db, [stale, other]);
+          },
+        });
+        // Up to the swap, readers saw the old index exactly.
+        expect(during).toEqual(old);
+        const { leaves } = await expectExact(db);
+        expect(leaves.some((leaf) => leaf.place_id === latecomer)).toBe(true);
+        expect(leaves.length).toBe(old.leaves.length + 2);
+        expect(leaves.some((leaf) => leaf.place_id === stale)).toBe(false);
+        const { rows } = await db.execute<{ one: number }>(
+          sql`select 1 as one from public.map_index_pending`,
+        );
+        expect(rows).toHaveLength(0);
+      });
+    },
+    DB_TEST_MS,
+  );
 
   it("never shows a concurrent reader a mix of two indexes", async () => {
     // Committed, because the point is a second connection — so in a database
@@ -557,5 +598,6 @@ describe.skipIf(skip)("the cluster index in the database", () => {
       await reader.end();
       await drop();
     }
-  }, 60_000);
+    // Cloning and dropping a database dominate: 35 s alone at load average 37.
+  }, 180_000);
 });
