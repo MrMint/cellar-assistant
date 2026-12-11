@@ -65,6 +65,8 @@ const marks = async (db: DbOrTx) =>
 const builds: (() => Promise<RebuildResult>)[] = [];
 const runBuild = MapIndexActor.runBuild;
 
+/** These build an index in the database; past 5 s on a loaded machine (load average 26–36). */
+const DB_TEST_MS = 30_000;
 describe("untilNextRebuild", () => {
   it("is the next 09:00 UTC, never now", () => {
     expect(untilNextRebuild(new Date("2026-12-10T08:00:00Z"))).toBe(
@@ -116,80 +118,92 @@ describe.skipIf(skip)("MapIndexActor", () => {
     });
   });
 
-  it("rebuild claims a build, arms the next night, builds, and reports ready", async () => {
-    await withTestDb(async (db) => {
-      await clearQueue(db);
-      captureBuilds();
-      for (let i = 0; i < 5; i += 1) {
-        await seedPlace(db, { name: `Actor ${i}`, lng: 30 + i, lat: 10 });
-      }
-      const actor = await mapIndexActor(db);
-      expect((await actor.status(SYSTEM)).status).toBe("empty");
+  it(
+    "rebuild claims a build, arms the next night, builds, and reports ready",
+    async () => {
+      await withTestDb(async (db) => {
+        await clearQueue(db);
+        captureBuilds();
+        for (let i = 0; i < 5; i += 1) {
+          await seedPlace(db, { name: `Actor ${i}`, lng: 30 + i, lat: 10 });
+        }
+        const actor = await mapIndexActor(db);
+        expect((await actor.status(SYSTEM)).status).toBe("empty");
 
-      const started = await actor.rebuild(SYSTEM);
-      expect(started.status).toBe("started");
-      // A second run while the first is building does not start another.
-      expect((await actor.rebuild(SYSTEM)).status).toBe("running");
-      expect((await actor.status(SYSTEM)).building).toBe(true);
+        const started = await actor.rebuild(SYSTEM);
+        expect(started.status).toBe("started");
+        // A second run while the first is building does not start another.
+        expect((await actor.rebuild(SYSTEM)).status).toBe("running");
+        expect((await actor.status(SYSTEM)).building).toBe(true);
 
-      const next = await queued(db, "rebuild");
-      expect(next).toHaveLength(1);
-      expect(Number(next[0]?.due_in ?? 0)).toBeGreaterThan(0);
+        const next = await queued(db, "rebuild");
+        expect(next).toHaveLength(1);
+        expect(Number(next[0]?.due_in ?? 0)).toBeGreaterThan(0);
 
-      expect(builds).toHaveLength(1);
-      await builds[0]?.();
-      const status = await actor.status(SYSTEM);
-      expect(status.status).toBe("ready");
-      expect(status.building).toBe(false);
-      expect(status.marks).toBe(await marks(db));
-    });
-  });
-
-  it("placesChanged applies a slice and hands the rest to a follow-up delivery", async () => {
-    await withTestDb(async (db) => {
-      await clearQueue(db);
-      captureBuilds();
-      const actor = await mapIndexActor(db);
-      await actor.rebuild(SYSTEM);
-      await builds[0]?.();
-
-      const added = await seedPlace(db, { name: "Fresh", lng: 31, lat: 11 });
-      const ids = [
-        added,
-        ...Array.from({ length: PLACES_CHANGED_SLICE + 10 }, () =>
-          randomUUID(),
-        ),
-      ];
-      const result = await actor.placesChanged(SYSTEM, {
-        ids: [...ids, added],
+        expect(builds).toHaveLength(1);
+        await builds[0]?.();
+        const status = await actor.status(SYSTEM);
+        expect(status.status).toBe("ready");
+        expect(status.building).toBe(false);
+        expect(status.marks).toBe(await marks(db));
       });
-      expect(result.applied + result.deferred).toBe(ids.length);
-      expect(result.deferred).toBe(ids.length - PLACES_CHANGED_SLICE);
-      const rest = await queued(db, "placesChanged");
-      expect(rest).toHaveLength(1);
-      expect(rest[0]?.payload.ids).toHaveLength(result.deferred);
+    },
+    DB_TEST_MS,
+  );
 
-      // Delivering the rest applies it; nothing more is queued.
-      await actor.placesChanged(SYSTEM, { ids: rest[0]?.payload.ids ?? [] });
-      expect(await queued(db, "placesChanged")).toHaveLength(1);
-      const { rows } = await db.execute<{ n: string }>(sql`
+  it(
+    "placesChanged applies a slice and hands the rest to a follow-up delivery",
+    async () => {
+      await withTestDb(async (db) => {
+        await clearQueue(db);
+        captureBuilds();
+        const actor = await mapIndexActor(db);
+        await actor.rebuild(SYSTEM);
+        await builds[0]?.();
+
+        const added = await seedPlace(db, { name: "Fresh", lng: 31, lat: 11 });
+        const ids = [
+          added,
+          ...Array.from({ length: PLACES_CHANGED_SLICE + 10 }, () =>
+            randomUUID(),
+          ),
+        ];
+        const result = await actor.placesChanged(SYSTEM, {
+          ids: [...ids, added],
+        });
+        expect(result.applied + result.deferred).toBe(ids.length);
+        expect(result.deferred).toBe(ids.length - PLACES_CHANGED_SLICE);
+        const rest = await queued(db, "placesChanged");
+        expect(rest).toHaveLength(1);
+        expect(rest[0]?.payload.ids).toHaveLength(result.deferred);
+
+        // Delivering the rest applies it; nothing more is queued.
+        await actor.placesChanged(SYSTEM, { ids: rest[0]?.payload.ids ?? [] });
+        expect(await queued(db, "placesChanged")).toHaveLength(1);
+        const { rows } = await db.execute<{ n: string }>(sql`
         select count(*) as n from public.map_place_leaf where place_id = ${added}::uuid`);
-      expect(Number(rows[0]?.n)).toBe(1);
-    });
-  });
+        expect(Number(rows[0]?.n)).toBe(1);
+      });
+    },
+    DB_TEST_MS,
+  );
 
-  it("MaintenanceActor's watchdog arms the rebuild chain due now when it is missing, once", async () => {
-    await withTestDb(async (db) => {
-      await clearQueue(db);
-      const maintenance = await activate(
-        new MaintenanceActor(daprClient(), new ActorId("singleton"), db),
-      );
-      await maintenance.receiveReminder("");
-      const first = await queued(db, "rebuild");
-      expect(first).toHaveLength(1);
-      expect(Number(first[0]?.due_in ?? 1)).toBeLessThanOrEqual(0);
-      await maintenance.receiveReminder("");
-      expect(await queued(db, "rebuild")).toHaveLength(1);
-    });
-  });
+  it(
+    "MaintenanceActor's watchdog arms the rebuild chain due now when it is missing, once",
+    async () => {
+      await withTestDb(async (db) => {
+        await clearQueue(db);
+        const maintenance = await activate(
+          new MaintenanceActor(daprClient(), new ActorId("singleton"), db),
+        );
+        await maintenance.receiveReminder("");
+        const first = await queued(db, "rebuild");
+        expect(first).toHaveLength(1);
+        expect(Number(first[0]?.due_in ?? 1)).toBeLessThanOrEqual(0);
+        await maintenance.receiveReminder("");
+        expect(await queued(db, "rebuild")).toHaveLength(1);
+      });
+    },
+    DB_TEST_MS,
+  );
 });

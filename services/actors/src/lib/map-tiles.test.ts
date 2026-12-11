@@ -1100,8 +1100,8 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         above = id;
       }
       await db.execute(sql`
-        insert into public.map_place_leaf (place_id, leaf_id)
-        values (${place}::uuid, ${above})
+        insert into public.map_place_leaf (place_id, leaf_id, x, y)
+        values (${place}::uuid, ${above}, ${x}, ${y})
       `);
     };
     /**
