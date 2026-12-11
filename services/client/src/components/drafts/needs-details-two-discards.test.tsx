@@ -3,7 +3,7 @@
  * discarded. The second delete files the first at once (one toast at a time),
  * and the second is discarded when its Undo runs out, or when the page is
  * left: a reload while its toast is still up must not lose it, so a write
- * pending as the page goes is sent at once, `keepalive` (through urql it
+ * pending as the page goes is sent at once, as a beacon (through urql it
  * never left the page, which is how the walk saw one of two come back).
  */
 import { mock } from "bun:test";
@@ -100,6 +100,25 @@ globalThis.fetch = (async (
     headers: { "content-type": "application/json" },
   });
 }) as typeof fetch;
+
+// The page-leave path: a beacon, recorded like a request the page outlives.
+Object.defineProperty(navigator, "sendBeacon", {
+  configurable: true,
+  value: (_url: string, data: Blob) => {
+    void data.text().then((text) => {
+      const body = JSON.parse(text) as {
+        operationName: string;
+        variables: Record<string, unknown>;
+      };
+      sent.push({
+        operationName: body.operationName,
+        variables: body.variables,
+        keepalive: true,
+      });
+    });
+    return true;
+  },
+});
 
 const React = await import("react");
 const { act } = React;
@@ -210,7 +229,7 @@ describe("F-7: two drafts deleted back to back", () => {
       (s) => s.operationName === "DiscardNeedsDetailsDraft",
     );
     // The first was filed by the second delete; the second goes with the
-    // page, so it is sent keepalive.
+    // page, so it is sent as a beacon, which outlives the page.
     assert.equal(discards.at(-1)?.keepalive, true);
   });
 });

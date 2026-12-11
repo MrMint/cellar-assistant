@@ -100,7 +100,7 @@ const SAVE_TOAST = "to-finish-save";
 /**
  * F-7: a pending write sent as the page goes, outside urql (its exchanges
  * start the request too late for an unloading page): a same-origin,
- * cookie-authed POST, `keepalive` so the browser finishes it.
+ * cookie-authed POST, as a beacon so the browser finishes it.
  */
 const sendOnLeave = (id: string, plan: FinishPlan | null): void => {
   const [document, operationName, variables] =
@@ -115,16 +115,26 @@ const sendOnLeave = (id: string, plan: FinishPlan | null): void => {
           "ConfirmNeedsDetailsDraft",
           { onboardingId: id, input: confirmInput(plan) },
         ] as const);
+  const body = JSON.stringify({
+    query: stringifyDocument(document),
+    operationName,
+    variables,
+  });
+  // A beacon is the browser's own way to send as the page goes; where it
+  // is missing or refused, a `keepalive` fetch.
+  const queued =
+    typeof navigator.sendBeacon === "function" &&
+    navigator.sendBeacon(
+      GRAPHQL_PROXY_PATH,
+      new Blob([body], { type: "application/json" }),
+    );
+  if (queued) return;
   void fetch(GRAPHQL_PROXY_PATH, {
     method: "POST",
     keepalive: true,
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      query: stringifyDocument(document),
-      operationName,
-      variables,
-    }),
+    body,
   }).catch(() => undefined);
 };
 
