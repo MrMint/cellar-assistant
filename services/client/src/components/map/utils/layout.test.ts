@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { DETAIL_PANEL_WIDTH, drawerOffsetFor } from "./layout";
+import {
+  chromePadding,
+  DESK_CHIP_ROW_BOTTOM,
+  DETAIL_PANEL_WIDTH,
+  deskFitPadding,
+  drawerOffsetFor,
+} from "./layout";
 
 describe("drawerOffsetFor", () => {
   test("the desktop panel is the kit's 440 px DesktopPane (F-194)", () => {
@@ -62,5 +68,27 @@ describe("drawerOffsetFor", () => {
       }),
       [0, -(50 + 400) / 2],
     );
+  });
+});
+
+describe("chromePadding (F-20) and deskFitPadding (F-21)", () => {
+  test("desktop's camera starts under the town chips' row", () => {
+    assert.equal(chromePadding({ desktop: true }).top, DESK_CHIP_ROW_BOTTOM);
+    assert.equal(chromePadding({ desktop: false }).top, 0);
+  });
+
+  test("the Add a place sheet's padding is kept", () => {
+    assert.deepEqual(
+      chromePadding({
+        desktop: true,
+        placing: { top: 0, bottom: 0, left: 300, right: 0 },
+      }),
+      { top: DESK_CHIP_ROW_BOTTOM, bottom: 0, left: 300, right: 0 },
+    );
+  });
+
+  test("a desktop fit leaves a name's room at each side", () => {
+    const p = deskFitPadding();
+    assert.ok(p.left >= 140 && p.right >= 140);
   });
 });

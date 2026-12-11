@@ -200,4 +200,46 @@ describe("tileFiltersFor", () => {
       );
     }
   });
+
+  // F-18 (FR-5, W-P2b): a kind chip used to change no tile URL, so clusters
+  // still counted every place. It now goes to the server as categories.
+  test("a kind chip filters the tiles' categories", () => {
+    const coffee = tileFiltersFor({
+      itemTypes: [],
+      kinds: ["coffee"],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+    }).categories;
+    assert.ok(coffee?.includes("coffee_shop"));
+    assert.ok(coffee?.includes("cafe"));
+    assert.ok(!coffee?.includes("restaurant"));
+    const food = tileFiltersFor({
+      itemTypes: [],
+      kinds: ["food"],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+    }).categories;
+    assert.ok(food?.includes("restaurant"));
+    assert.ok(food?.includes("japanese_restaurant"));
+  });
+
+  test("item types and chips narrow each other", () => {
+    const both = tileFiltersFor({
+      itemTypes: ["beer"],
+      kinds: ["beer"],
+      minRating: undefined,
+      visitStatuses: [],
+      tierListIds: [],
+    }).categories;
+    assert.ok(both && both.length > 0);
+    assert.ok(
+      both.every((c) =>
+        ["brewery", "brewpub", "beer_bar", "beer_garden", "taproom"].includes(
+          c,
+        ),
+      ),
+    );
+  });
 });

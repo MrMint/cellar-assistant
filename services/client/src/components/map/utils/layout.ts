@@ -67,3 +67,51 @@ export function getDrawerOffset(
     insets,
   });
 }
+
+type Padding = { top: number; bottom: number; left: number; right: number };
+
+/**
+ * The desktop town chips' row (`EdgeCounts`): `top-3` plus a 44 px chip in
+ * a 4 px frame, so it ends 64 px down the map (W-D7).
+ */
+export const DESK_CHIP_ROW_BOTTOM = 64;
+
+/**
+ * F-20 (W-D7): the camera's padding for the map's own chrome. On desktop
+ * the camera's top edge is under the town chips' row, so a fly or a fit
+ * never lands a place beneath it. Always, not only while chips show: the
+ * row comes and goes as the map moves, and a padding that followed it
+ * would shift the map 32 px each time. `placing` is the Add a place
+ * sheet's own padding (`mapPaddingFor`), kept as it was.
+ */
+export function chromePadding({
+  desktop,
+  placing = { top: 0, bottom: 0, left: 0, right: 0 },
+}: {
+  desktop: boolean;
+  placing?: Padding;
+}): Padding {
+  return {
+    ...placing,
+    top: placing.top + (desktop ? DESK_CHIP_ROW_BOTTOM : 0),
+  };
+}
+
+/**
+ * Room each side of a fit for a mark's name (F-21, W-D8): a cluster's name
+ * sits beside its 40 px circle and runs to about 140 px, so a fit padded
+ * 72 px put the westmost town's name under the map's left edge.
+ */
+export const DESK_FIT_LABEL_ROOM = 160;
+
+/**
+ * F-21: a desktop fit's padding, on top of the camera's own (which holds
+ * the chip row): a name's room at the sides, the old 72 px above and below.
+ * MapLibre fits inside the camera padding plus these.
+ */
+export const deskFitPadding = (): Padding => ({
+  top: 72,
+  bottom: 72,
+  left: DESK_FIT_LABEL_ROOM,
+  right: DESK_FIT_LABEL_ROOM,
+});

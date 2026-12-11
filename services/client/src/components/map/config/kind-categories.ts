@@ -1,0 +1,63 @@
+/**
+ * The kind chips (Coffee, Food, Bar, Beer, Wine) as the server's category
+ * filter (FR-5, F-18). A chip that filtered pins on the client alone left
+ * the clusters counting every place; sent as `categories`, the tiles and
+ * `Query.mapInView` both filter clusters and points, through the one
+ * predicate they share (the place's kind or any of its categories).
+ *
+ * Food and Bar have no `ItemType`, so a chip maps to categories, never to
+ * item types. The categories are the ones the map knows by name, each put
+ * under the chip `filterKindOfCategory` gives it, plus the restaurant
+ * subtypes the data carries (food's `_restaurant` suffix rule, which a
+ * server list cannot express).
+ */
+
+import { type FilterKind, filterKindOfCategory } from "../core/map-places";
+import { KNOWN_CATEGORIES } from "../maplibre/pin-art";
+import type { PlaceCategory } from "../types";
+
+/**
+ * The `_restaurant` categories in `PlaceCategory`. Measured on prod-size
+ * data (7,173,575 places, 2026-12-11): these seven are every distinct
+ * `primary_category` ending in `_restaurant`.
+ */
+export const RESTAURANT_SUBTYPES = [
+  "chinese_restaurant",
+  "french_restaurant",
+  "italian_restaurant",
+  "japanese_restaurant",
+  "mexican_restaurant",
+  "sushi_restaurant",
+  "thai_restaurant",
+] as const satisfies readonly PlaceCategory[];
+
+const ALL: readonly string[] = Array.from(
+  new Set([...KNOWN_CATEGORIES, ...RESTAURANT_SUBTYPES]),
+);
+
+/** The categories a set of chips holds, sorted; undefined for no chips. */
+export function kindCategories(
+  kinds: readonly FilterKind[],
+): PlaceCategory[] | undefined {
+  if (kinds.length === 0) return undefined;
+  const wanted = new Set<string>(kinds);
+  return ALL.filter((c) => wanted.has(filterKindOfCategory(c)))
+    .sort()
+    .map((c) => c as PlaceCategory);
+}
+
+/**
+ * Item types' categories and the chips' together: each narrows the other
+ * (the places both hold). When they share nothing, the chips win, since
+ * they are the filter the person last touched on the map.
+ */
+export function combineCategories(
+  fromItemTypes: readonly PlaceCategory[] | undefined,
+  fromKinds: readonly PlaceCategory[] | undefined,
+): PlaceCategory[] | undefined {
+  if (!fromKinds) return fromItemTypes ? [...fromItemTypes] : undefined;
+  if (!fromItemTypes) return [...fromKinds];
+  const types = new Set(fromItemTypes);
+  const both = fromKinds.filter((c) => types.has(c));
+  return both.length > 0 ? both : [...fromKinds];
+}
