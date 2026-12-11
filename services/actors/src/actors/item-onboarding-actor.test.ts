@@ -474,12 +474,22 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
           actor.start(userCtx(user, "r"), { itemType: "WINE" }),
         ).rejects.toThrow(ConflictError);
 
-        const rows = await db.execute<{ status: string; defaults: unknown }>(
-          sql`select status, defaults from public.item_onboardings where id = ${id}::uuid`,
+        const rows = await db.execute<{
+          status: string;
+          defaults: unknown;
+          read_failure: string | null;
+        }>(
+          sql`select status, defaults, read_failure from public.item_onboardings where id = ${id}::uuid`,
         );
         expect(rows.rows[0]?.status).toBe("FAILED");
         // F-79: the reader failed, not the photo; To finish says so.
-        expect(rows.rows[0]?.defaults).toEqual({ readFailure: "READER" });
+        expect(rows.rows[0]?.read_failure).toBe("READER");
+        // F-84 (FR-12): a refused read writes no defaults; they hold only
+        // what a read produced.
+        expect(rows.rows[0]?.defaults).toBeNull();
+        expect((await actor.get(userCtx(user, "r"))).readFailure).toBe(
+          "READER",
+        );
 
         // F-79: saving the failed read as a draft is not a read: the reason
         // goes, so the row does not ask "What is it?" (`hasRead`).
@@ -490,6 +500,7 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
         });
         expect(saved.status).toBe("NEEDS_DETAILS");
         expect(saved.defaults).toBeNull();
+        expect(saved.readFailure).toBeNull();
       });
     });
 

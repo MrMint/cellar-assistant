@@ -261,13 +261,13 @@ const iso = (value: Date | null): string =>
 
 /**
  * F-79 (WALK-A-R2-1): why a label read failed, kept on the `FAILED` row's
- * `defaults` so To finish can say it (`ItemOnboarding.readFailure`).
+ * `read_failure` (F-84, FR-12) so To finish can say it
+ * (`ItemOnboarding.readFailure`).
  * `PHOTO` is what the camera calls nothing-read or rejected ("Too blurry to
  * read"): the photo held nothing to read, or could not be used. `READER` is
  * every other failure, the reader's own (unreachable, timed out, refused):
  * "Couldn't read the label", since a sharper photo would not help.
  */
-export const READ_FAILURE_KEY = "readFailure";
 export type ReadFailure = "PHOTO" | "READER";
 export const readFailureOf = (error: unknown): ReadFailure =>
   isActorError(error) &&
@@ -712,6 +712,11 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   aiModel: row.aiModel,
   confidence: row.confidence,
   lastReprocessResult: jsonOrNull(row.lastReprocessResult),
+  readFailure:
+    row.status === "FAILED" &&
+    (row.readFailure === "PHOTO" || row.readFailure === "READER")
+      ? row.readFailure
+      : null,
   createdAt: iso(row.createdAt),
   updatedAt: iso(row.updatedAt),
   cellarId: row.cellarId,
@@ -1151,7 +1156,9 @@ export class ItemOnboardingActor
           .set({
             status: "FAILED",
             // F-79: the reason goes with the row (a retry overwrites it).
-            defaults: { [READ_FAILURE_KEY]: readFailureOf(error) },
+            // F-84 (FR-12): in its own column; `defaults` holds only what a
+            // read produced, so a refused read writes none.
+            readFailure: readFailureOf(error),
             updatedAt: new Date(),
           })
           .where(eq(itemOnboardings.id, this.key));
@@ -1193,6 +1200,7 @@ export class ItemOnboardingActor
         .set({
           status: "COMPLETED",
           defaults,
+          readFailure: null,
           rawDefaults: result.raw,
           aiModel: result.model,
           confidence: result.confidence,
@@ -1383,8 +1391,9 @@ export class ItemOnboardingActor
     // C-1 (FR-18): a chosen kind is recorded beside the read, so the row
     // stops asking "What is it?" (`toFinishReasonOf` reads it); the read's
     // own `raw_defaults` keeps what the model said.
-    // F-79: a failed read's reason is not a read; a saved draft drops it.
-    const { [READ_FAILURE_KEY]: failure, ...stored } =
+    // F-84 (FR-12): a failed read's reason is its own column, which a saved
+    // draft clears (below); `defaults` never held it.
+    const stored =
       typeof row.defaults === "object" &&
       row.defaults !== null &&
       !Array.isArray(row.defaults)
@@ -1393,9 +1402,7 @@ export class ItemOnboardingActor
     const answeredNone = storedCandidatesOf(row.defaults) !== null;
     const defaults =
       !answeredNone && itemType === null
-        ? failure === undefined
-          ? {}
-          : { defaults: Object.keys(stored).length === 0 ? null : stored }
+        ? {}
         : {
             defaults: {
               ...stored,
@@ -1412,6 +1419,7 @@ export class ItemOnboardingActor
         .set({
           status,
           ...defaults,
+          readFailure: null,
           ...(itemType === null ? {} : { itemType }),
           cellarId,
           confirmedFields,
@@ -2167,6 +2175,7 @@ export class ItemOnboardingActor
         .set({
           status: closed ? aggregate.row.status : "COMPLETED",
           defaults,
+          readFailure: null,
           rawDefaults: result.raw,
           aiModel: result.model,
           confidence: result.confidence,
