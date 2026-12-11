@@ -57,7 +57,9 @@ import {
   CLUSTERS_LAYER,
   clusterLeadOf,
   clusterRadiusPxAt,
+  DOTS_KIND_PROP,
   DOTS_LAYER,
+  MAP_KIND_CATEGORIES,
   MAP_KINDS,
   MAP_PIN_REACH_PX,
   MAP_TILE_PX,
@@ -79,6 +81,7 @@ import {
   photoSql,
   pointsNearSql,
   pointsSql,
+  textArray,
   uuidArray,
 } from "./map-points-sql.ts";
 import type { TierListFilter } from "./tier-list-visibility.ts";
@@ -386,12 +389,27 @@ const prioSql = (viewer: string | null): SQL =>
     else 2 end)`;
 
 /**
+ * L19 / F-28: a primary category's kind slot in SQL, as `mapKindSlotOf`:
+ * its kind's index in `MAP_KINDS`, any other `_restaurant` food, else the
+ * rest (`MAP_KINDS.length`). The slots are disjoint, so the order of the
+ * arms only matters for the `_restaurant` fallback, which comes last.
+ */
+export const kindSlotSql = (kind: SQL): SQL => {
+  const arms = MAP_KINDS.map(
+    (k, slot) =>
+      sql`when ${kind} = any(${textArray(MAP_KIND_CATEGORIES[k])}) then ${sql.raw(String(slot))}`,
+  );
+  return sql`(case ${sql.join(arms, sql` `)} when ${kind} like '%\\_restaurant' then ${sql.raw(String(MAP_KINDS.indexOf("food")))} else ${sql.raw(String(MAP_KINDS.length))} end)`;
+};
+
+/**
  * L17 / FR-6: every place in the tile (half-open), in one statement. The
  * best `TILE_NAMED_POINTS_MAX` by priority (then rating, rating count, id)
  * and every place of priority 0 are `places` features with their full
- * properties, band 0 carrying its rank (FR-2); every other place is one
- * point of the `dots` MultiPoint. Nothing past the tile is read, and every
- * place is drawn by exactly one tile.
+ * properties, band 0 carrying its rank (FR-2); every other place is a point
+ * of the `dots` layer, one MultiPoint per kind slot present, carrying
+ * `DOTS_KIND_PROP` (L19). Nothing past the tile is read, and every place is
+ * drawn by exactly one tile.
  */
 const pointsTile = async (
   db: DbOrTx,
@@ -436,11 +454,14 @@ const pointsTile = async (
       order by o.rn
     ),
     dots as (
-      select ST_AsMVTGeom(
+      select ${kindSlotSql(sql`o.kind`)} as ${sql.raw(`"${DOTS_KIND_PROP}"`)},
+             ST_AsMVTGeom(
                ST_Collect(ST_SetSRID(ST_MakePoint(o.x, o.y), 3857) order by o.y desc, o.x),
                ${envelope}, ${TILE_EXTENT}, 0, false) as geom
       from ordered o
       where not (o.prio = 0 or o.rn <= ${TILE_NAMED_POINTS_MAX})
+      group by 1
+      order by 1
     )
     select
       coalesce((select ST_AsMVT(n, ${PLACES_LAYER}, ${TILE_EXTENT}, 'geom') from named n where n.geom is not null), ''::bytea)
