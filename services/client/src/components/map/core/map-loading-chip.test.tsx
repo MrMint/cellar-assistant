@@ -8,7 +8,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { stripStyleBlocks } from "@/test-support/markup";
-import { MapLoadingChip, mapListStatus, mapPillStatus } from "./MapStatusPill";
+import { DESK_CHIP_ROW_BOTTOM } from "../utils/layout";
+import {
+  LOADING_CHIP_TOP,
+  MapLoadingChip,
+  mapListStatus,
+  mapPillStatus,
+} from "./MapStatusPill";
 
 const list = (over: Partial<Parameters<typeof mapListStatus>[0]> = {}) => ({
   loading: true,
@@ -46,5 +52,12 @@ describe("MapLoadingChip, desktop's map while the list loads (F-187)", () => {
       stripStyleBlocks(renderToStaticMarkup(<MapLoadingChip />)),
       "",
     );
+  });
+});
+
+describe("the pill clears the town chips (W2-D12)", () => {
+  test("under the town row, the pill starts below the row's foot", () => {
+    const step = Number(LOADING_CHIP_TOP.belowTowns.replace("top-", ""));
+    assert.ok(step * 4 > DESK_CHIP_ROW_BOTTOM);
   });
 });

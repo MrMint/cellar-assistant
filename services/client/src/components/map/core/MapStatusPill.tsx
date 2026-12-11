@@ -7,6 +7,7 @@ import {
   useConnectionLost,
 } from "@/components/shell/ShellMessage";
 import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
 import { useMapDesk } from "../desktop/map-desk";
 import { MAP_CONTROL_EDGE } from "../maplibre/map-chrome";
 import { usePlacesTileFilterTimeout } from "../maplibre/tiles";
@@ -54,7 +55,24 @@ export function mapPillStatus(
  * panel publishes on the map's desk (its opening rule holds the skeleton
  * past the first answer, so the list's own status disagreed).
  */
-export function MapLoadingChip() {
+/**
+ * W2-D12: where the desktop map's status pill sits: 16 px down the map, or,
+ * under the town chips' row (`DESK_CHIP_ROW_BOTTOM`, 64 px), 76 px down.
+ */
+export const LOADING_CHIP_TOP = {
+  plain: "top-4",
+  belowTowns: "top-19",
+} as const;
+
+export function MapLoadingChip({
+  belowTowns = false,
+}: {
+  /**
+   * W2-D12: the desktop town chips' row is up (`EdgeCounts`), so the pill
+   * sits under it: chrome never covers the notice.
+   */
+  belowTowns?: boolean;
+} = {}) {
   const { listLoading } = useMapDesk();
   // F-29: the desktop map says "zoom in" in the same place when the server
   // gave up on its filter (Map-desktop `too-many`).
@@ -63,11 +81,18 @@ export function MapLoadingChip() {
   return (
     <div
       data-slot="map-loading-chip"
-      className="pointer-events-none absolute inset-x-0 top-4 z-[12] flex justify-center"
+      data-below-towns={belowTowns || undefined}
+      className={cn(
+        // W2-D12: inside the map's sides, and wrapping, so a narrow map
+        // never cuts the words off.
+        "pointer-events-none absolute inset-x-0 z-[12] flex justify-center px-3",
+        belowTowns ? LOADING_CHIP_TOP.belowTowns : LOADING_CHIP_TOP.plain,
+      )}
     >
       <MapStatusPill
         status={listLoading ? "loading" : "too-many"}
         onRetry={() => undefined}
+        className="min-w-0 max-w-full"
       />
     </div>
   );

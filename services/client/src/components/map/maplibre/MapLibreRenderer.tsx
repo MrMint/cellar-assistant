@@ -545,6 +545,18 @@ export function MapLibreRenderer({
     mapRef.current?.flyTo({ ...camera, duration: 600 });
   }, [deskPaneOpen]);
 
+  // W2-D7: where the map draws a point, for the town chips' cover test.
+  const projectPoint = useMemo(
+    () =>
+      mapReady
+        ? ([lng, lat]: [number, number]) => {
+            const p = mapRef.current?.getMap()?.project([lng, lat]);
+            return p ? { x: p.x, y: p.y } : { x: -1e9, y: -1e9 };
+          }
+        : null,
+    [mapReady],
+  );
+
   // F-26: a tap that hits no mark opens the nearest place within DOT_TAP_PX
   // (a dot is not a button; the In view list is the keyboard way). C2-9: an
   // unnamed dot counts too, so the place under the finger opens, never a
@@ -1167,7 +1179,7 @@ export function MapLibreRenderer({
             {/* Desktop: the cards over the map's foot, the map's own discs
                 at its corner (desktop/Places 13). F-187: "Loading places"
                 at the map's top while the list is a skeleton. */}
-            <MapLoadingChip />
+            <MapLoadingChip belowTowns={bounds !== null && list.towns.length > 0} />
             <MapBottomStack paneOpen={deskPaneOpen}>
               {errorCard}
               {prePrompt}
@@ -1180,6 +1192,10 @@ export function MapLibreRenderer({
                 towns={list.towns}
                 onShowPoints={showPoints}
                 paneOpen={deskPaneOpen}
+                // W2-D7: a chip over one of your places lets it through.
+                own={list.own.points}
+                project={projectPoint}
+                viewKey={bounds}
               />
             )}
             <MapZoomControl
