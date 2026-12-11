@@ -23,6 +23,20 @@ export const TILE_CACHE_CONTROL = "private, max-age=60";
 /** The two layers a places tile carries. */
 export const PLACES_LAYER = "places";
 export const CLUSTERS_LAYER = "clusters";
+/**
+ * L17/FR-6: from z13, the places a tile does not name, as one MultiPoint
+ * feature with no properties (plain neutral dots, L18). Every place in the
+ * tile is in `places` or here, exactly once.
+ */
+export const DOTS_LAYER = "dots";
+/**
+ * FR-6: from z13 a tile names at most this many places (the `places` layer,
+ * best {@link PointPriority} first), plus every one of the viewer's own; the
+ * rest are {@link DOTS_LAYER}. Measured 2026-12-11 on 7.17M places: the
+ * densest Tokyo z13 tile (14,047 places) is 660 KB gzipped with every place
+ * named, 39 KB with 250 named and the rest as dots.
+ */
+export const TILE_NAMED_POINTS_MAX = 250;
 /** MVT extent: tile-local coordinates run 0..TILE_EXTENT. */
 export const TILE_EXTENT = 4096;
 /**

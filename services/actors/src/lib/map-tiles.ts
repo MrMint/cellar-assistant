@@ -28,12 +28,13 @@
  * That function samples the viewport and scales its cluster counts by an
  * estimate (`scale_factor`), so a bubble's number is not the number of places
  * behind it (DSB-14's "counts that match clusters"). Here clustering is
- * supercluster's rule (mapperf P2, L15): greedy, best place first, a radius
- * of `CLUSTER_RADIUS_PX` at the tile's zoom, a cluster at its members' mean,
- * and `count` exactly how many places it holds. Unfiltered tiles at
- * `CLUSTER_MAX_ZOOM` or below read that rule precomputed for the whole world
- * (`map_clusters`, `map_place_leaf`); filtered tiles, deeper tiles and an
- * index not yet built run the same rule live over the tile and a buffer.
+ * the index's rule (mapperf P2, L15, L17): greedy, best place first, a radius
+ * of `clusterRadiusPxAt(z)` at the tile's zoom, a cluster at its members'
+ * mean, and `count` exactly how many places it holds. Unfiltered tiles at
+ * `MARKS_CLUSTER_MAX_ZOOM` (12) or below read that rule precomputed for the
+ * whole world (`map_clusters`, `map_place_leaf`); filtered tiles and an
+ * index not yet built run the rule live over the tile and a buffer, summed
+ * into cells first. From z13 nothing clusters: every place is a point.
  * The viewer's own places under review cluster like any other (F-210).
  *
  * Marks keep apart (F-207): seeds are never nearer than the radius, so marks
@@ -46,20 +47,28 @@
  */
 import type {
   Ctx,
+  MapKind,
   MapPlaceRank,
   MapTownPoint,
+  PointPriority,
 } from "@cellar-assistant/contracts";
 import {
   CLUSTER_MAX_ZOOM,
-  CLUSTER_RADIUS_PX,
+  CLUSTER_NAMED_MAX,
   CLUSTERS_LAYER,
+  clusterRadiusPxAt,
+  DOTS_LAYER,
+  MAP_PIN_REACH_PX,
   MAP_TILE_PX,
+  MARKS_CLUSTER_MAX_ZOOM,
   PLACES_LAYER,
+  pointPriorityOf,
   TILE_EXTENT,
+  TILE_NAMED_POINTS_MAX,
 } from "@cellar-assistant/contracts";
 import { type SQL, sql } from "@cellar-assistant/db/orm";
-import Supercluster from "supercluster";
 import type { DbOrTx } from "./db.ts";
+import { clusterLevel, type Level } from "./map-index.ts";
 import {
   type Box,
   filterClauses,
@@ -220,16 +229,24 @@ export const tileEnvelope = (z: number, x: number, y: number): TileEnvelope => {
   };
 };
 
-/** The cluster radius in metres at a zoom: 40 CSS px of a 512 px tile. */
+/**
+ * The cluster radius in metres at a zoom (L17: `clusterRadiusPxAt` CSS px of
+ * a 512 px tile; 0 from z13, where nothing clusters).
+ */
 export const clusterRadiusM = (z: number): number =>
-  ((2 * MERCATOR_R) / 2 ** z) * (CLUSTER_RADIUS_PX / MAP_TILE_PX);
+  ((2 * MERCATOR_R) / 2 ** z) * (clusterRadiusPxAt(z) / MAP_TILE_PX);
 
 /**
- * The MVT buffer in tile units: a mark whose centre is within a radius of the
- * tile is encoded too, so a disc on the edge is drawn whole by both tiles.
- * Each mark still belongs to the one tile holding its centre.
+ * The MVT buffer in tile units at a zoom: a mark whose centre is within a
+ * radius of the tile is encoded too, so a disc on the edge is drawn whole by
+ * both tiles. Each mark still belongs to the one tile holding its centre.
+ * At least a pin's reach, so a pin on the edge is drawn whole as well.
  */
-const TILE_BUFFER = Math.ceil((CLUSTER_RADIUS_PX / MAP_TILE_PX) * TILE_EXTENT);
+const tileBufferAt = (z: number): number =>
+  Math.ceil(
+    (Math.max(clusterRadiusPxAt(z), MAP_PIN_REACH_PX) / MAP_TILE_PX) *
+      TILE_EXTENT,
+  );
 
 /** One place's pin, its properties as the client reads them. */
 type Pin = {
@@ -242,6 +259,7 @@ type Pin = {
   readonly ratingCount: number;
   readonly mine: boolean;
   readonly reviewStatus: string;
+  readonly prio: PointPriority;
 };
 
 /** A mark to encode: a pin (one place) or a cluster (two or more). */
@@ -258,12 +276,21 @@ type Mark =
       readonly y: number;
       readonly id: string;
       readonly count: number;
-      readonly name: string;
+      /** Only up to `CLUSTER_NAMED_MAX` places (L17). */
+      readonly name: string | null;
       readonly band: number | null;
       readonly rank: number | null;
+      readonly lead: MapKind | null;
+      readonly area: string | null;
     };
 
-/** The tie-break both the index and the live path cluster in (best first). */
+/**
+ * The tie-break both the index and the live path cluster in (best first):
+ * rating, then rating count, then id. Never the name (F-9, C-6): an unrated
+ * place's name compared in JS (UTF-16) and in the database (its collation)
+ * orders differently, so the overlay and the index would pick different
+ * best places for one mark. The id compares alike in both (lowercase hex).
+ */
 type Ordered = {
   readonly id: string;
   readonly name: string;
@@ -271,15 +298,20 @@ type Ordered = {
   readonly ratingCount: number;
 };
 
-const compareOrder = (a: Ordered, b: Ordered): number => {
+export const compareOrder = (a: Ordered, b: Ordered): number => {
   if (a.rating !== b.rating) {
     if (a.rating === null) return 1;
     if (b.rating === null) return -1;
     return b.rating - a.rating;
   }
   if (a.ratingCount !== b.ratingCount) return b.ratingCount - a.ratingCount;
-  if (a.name !== b.name) return a.name < b.name ? -1 : 1;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+};
+
+/** {@link compareOrder} in SQL over a row alias. */
+const orderSql = (alias: string): SQL => {
+  const a = sql.raw(`${alias}.`);
+  return sql`${a}rating desc nulls last, ${a}rating_count desc, ${a}id asc`;
 };
 
 /** A ranked place, best first: band desc, then rank asc, then the order. */
@@ -295,19 +327,19 @@ const isUnfiltered = (filters: MapPointFilters): boolean =>
   filters.visitStatus === null;
 
 /**
- * One tile as MVT bytes (empty when it holds nothing). mapperf P2:
+ * One tile as MVT bytes (empty when it holds nothing). L17:
  *
- * - **Unfiltered at z ≤ `CLUSTER_MAX_ZOOM`:** the cluster index
- *   (`map_clusters`, built by `MapIndexActor`), plus the viewer's overlay,
- *   live and small: their own unshared places folded into the nearest mark
- *   within the radius (else a pin of their own), and their ranks and bands.
- * - **Filtered, above `CLUSTER_MAX_ZOOM`, or an index not built yet (L14):**
- *   the live path. The filtered points in the tile and a buffer around it,
- *   clustered here with supercluster on the same rule.
- *
- * Either way marks are never nearer than the radius, each place is drawn
- * once (as a pin or in one count), and a mark belongs to the tile holding its
- * centre; marks within a radius of the tile are encoded in its buffer.
+ * - **z ≥ 13 (`MARKS_CLUSTER_MAX_ZOOM` + 1):** no clusters. Every place in
+ *   the tile, filtered or not, is a point ({@link pointsTile}): the best
+ *   `TILE_NAMED_POINTS_MAX` by priority, and every one of the viewer's own,
+ *   as named `places` features; the rest as `dots` (FR-6).
+ * - **z ≤ 12, unfiltered:** the cluster index (`map_clusters`, built by
+ *   `MapIndexActor`), plus the viewer's overlay, live and small: their own
+ *   unshared places folded into the nearest mark within the radius (else a
+ *   pin of their own), and their ranks and bands.
+ * - **z ≤ 12, filtered, or an index not built yet (L14):** the live path.
+ *   The filtered places in the tile and a buffer around it, aggregated into
+ *   small cells in SQL, then clustered here on the index's rule.
  */
 export const placesTile = async (
   db: DbOrTx,
@@ -317,17 +349,104 @@ export const placesTile = async (
 ): Promise<Buffer> => {
   const env = tileEnvelope(tile.z, tile.x, tile.y);
   const fromListId = tile.fromListId ?? fromListOf(filters.tierListFilter);
+  if (tile.z > MARKS_CLUSTER_MAX_ZOOM) {
+    return pointsTile(db, ctx, env, filters, fromListId);
+  }
   let marks: readonly Mark[] | null = null;
-  if (tile.z <= CLUSTER_MAX_ZOOM && isUnfiltered(filters)) {
+  if (isUnfiltered(filters)) {
     marks = await indexMarks(db, ctx, tile, env, fromListId);
   }
   if (marks === null) {
     marks = await liveMarks(db, ctx, tile, env, filters, fromListId);
   }
-  return encodeTile(db, env, marks);
+  return encodeTile(db, env, tileBufferAt(tile.z), marks);
+};
+
+/* -- points, from z13 -------------------------------------------------------- */
+
+/**
+ * A point's priority in SQL (`pointPriorityOf`): the viewer's ranked or
+ * listed place, or their own, first; then rated; then the rest.
+ */
+const prioSql = (viewer: string | null): SQL =>
+  sql`(case
+    when rk.place_id is not null${viewer === null ? sql`` : sql` or pts.created_by = ${viewer}::uuid`} then 0
+    when pts.rating is not null then 1
+    else 2 end)`;
+
+/**
+ * L17 / FR-6: every place in the tile (half-open), in one statement. The
+ * best `TILE_NAMED_POINTS_MAX` by priority (then rating, rating count, id)
+ * and every place of priority 0 are `places` features with their full
+ * properties, band 0 carrying its rank (FR-2); every other place is one
+ * point of the `dots` MultiPoint. Nothing past the tile is read, and every
+ * place is drawn by exactly one tile.
+ */
+const pointsTile = async (
+  db: DbOrTx,
+  ctx: Ctx,
+  env: TileEnvelope,
+  filters: MapPointFilters,
+  fromListId: string | null,
+): Promise<Buffer> => {
+  const points = pointsSql(
+    ctx.viewerId,
+    box3857(env.xmin, env.ymin, env.xmax, env.ymax),
+    filters,
+  );
+  if (points === null) return Buffer.alloc(0);
+  const viewer = ctx.viewerId;
+  const envelope = sql`ST_MakeEnvelope(${env.xmin}::float8, ${env.ymin}::float8, ${env.xmax}::float8, ${env.ymax}::float8, 3857)`;
+  const buffer = tileBufferAt(MARKS_CLUSTER_MAX_ZOOM + 1);
+  const geom = (alias: string, clip: number) =>
+    sql`ST_AsMVTGeom(ST_SetSRID(ST_MakePoint(${sql.raw(alias)}.x, ${sql.raw(alias)}.y), 3857), ${envelope}, ${TILE_EXTENT}, ${clip}, false)`;
+  const { rows } = await db.execute<{ bytes: Buffer | Uint8Array | null }>(sql`
+    with pts as materialized (select * from ${points} pts),
+    ranks as materialized (select * from ${ranksSql(viewer, fromListId)} rk),
+    ordered as materialized (
+      select pts.id, pts.name, pts.kind, pts.rating::float8 as rating,
+             pts.rating_count, pts.review_status, pts.x, pts.y,
+             ${viewer === null ? sql`false` : sql`coalesce(pts.created_by = ${viewer}::uuid, false)`} as mine,
+             rk.rank, rk.band, ${prioSql(viewer)} as prio,
+             row_number() over (
+               order by ${prioSql(viewer)}, ${orderSql("pts")}
+             ) as rn
+      from pts
+      left join ranks rk on rk.place_id = pts.id
+    ),
+    named as (
+      select o.id::text as id, o.name, o.kind, o.band, o.rank, o.rating,
+             o.rating_count as "ratingCount",
+             ${photoSql(sql`o.id`)}::text as "photoId",
+             o.mine, o.review_status as "reviewStatus", o.prio,
+             ${geom("o", buffer)} as geom
+      from ordered o
+      where o.prio = 0 or o.rn <= ${TILE_NAMED_POINTS_MAX}
+      order by o.rn
+    ),
+    dots as (
+      select ST_AsMVTGeom(
+               ST_Collect(ST_SetSRID(ST_MakePoint(o.x, o.y), 3857) order by o.y desc, o.x),
+               ${envelope}, ${TILE_EXTENT}, 0, false) as geom
+      from ordered o
+      where not (o.prio = 0 or o.rn <= ${TILE_NAMED_POINTS_MAX})
+    )
+    select
+      coalesce((select ST_AsMVT(n, ${PLACES_LAYER}, ${TILE_EXTENT}, 'geom') from named n where n.geom is not null), ''::bytea)
+      || coalesce((select ST_AsMVT(d, ${DOTS_LAYER}, ${TILE_EXTENT}, 'geom') from dots d where d.geom is not null), ''::bytea)
+      as bytes
+  `);
+  const bytes = rows[0]?.bytes ?? null;
+  return bytes === null ? Buffer.alloc(0) : Buffer.from(bytes);
 };
 
 /* -- the index path --------------------------------------------------------- */
+
+/**
+ * The zoom the index's leaves (`map_place_leaf.leaf_id`) are marks of: the
+ * deepest zoom `map_clusters` holds.
+ */
+const INDEX_LEAF_ZOOM = CLUSTER_MAX_ZOOM;
 
 type IndexRead = {
   ready: boolean;
@@ -400,6 +519,8 @@ const indexMarks = async (
     xmax: env.xmax + 2 * r,
     ymax: env.ymax + 2 * r,
   };
+  // The neighbouring tiles a mark in `markBox` may belong to.
+  const reach = Math.ceil((2 * r) / env.width);
   const placeBox = box3857(
     env.xmin - 4 * r,
     env.ymin - 4 * r,
@@ -439,8 +560,8 @@ const indexMarks = async (
       select c.id, c.x, c.y, c.n, c.best_id
       from public.map_clusters c
       where c.z = ${z}::smallint
-        and c.tx between ${x - 1}::int and ${x + 1}::int
-        and c.ty between ${y - 1}::int and ${y + 1}::int
+        and c.tx between ${x - reach}::int and ${x + reach}::int
+        and c.ty between ${y - reach}::int and ${y + reach}::int
         and c.x >= ${markBox.xmin}::float8 and c.x < ${markBox.xmax}::float8
         and c.y >= ${markBox.ymin}::float8 and c.y < ${markBox.ymax}::float8
     ),
@@ -452,7 +573,7 @@ const indexMarks = async (
     ),
     ranks as materialized (select * from ${ranksSql(viewer, fromListId)} rk),
     chain as (
-      select rk.place_id, l.leaf_id as mark, ${CLUSTER_MAX_ZOOM}::int as z
+      select rk.place_id, l.leaf_id as mark, ${INDEX_LEAF_ZOOM}::int as z
       from ranks rk
       join public.map_place_leaf l on l.place_id = rk.place_id
       union all
@@ -500,6 +621,8 @@ type Building = {
   pin: Pin | null;
   ranked: Ranked | null;
   band: number | null;
+  lead: MapKind | null;
+  area: string | null;
 };
 
 /** The index's marks plus the viewer's own places and ranks → marks to draw. */
@@ -517,6 +640,7 @@ const overlay = (
       rating: m.rating,
       ratingCount: m.rating_count ?? 0,
     };
+    const mine = m.mine ?? false;
     marks.set(m.id, {
       x: m.x,
       y: m.y,
@@ -533,12 +657,15 @@ const overlay = (
               rank: null,
               rating: m.rating,
               ratingCount: m.rating_count ?? 0,
-              mine: m.mine ?? false,
+              mine,
               reviewStatus: "approved",
+              prio: pointPriorityOf({ listed: false, mine, rating: m.rating }),
             }
           : null,
       ranked: null,
       band: null,
+      lead: null,
+      area: null,
     });
   }
   const rankOf = new Map(read.ranked.map((row) => [row.place_id, row]));
@@ -581,7 +708,7 @@ const overlay = (
     let nearestD = r * r;
     for (const mark of marks.values()) {
       const d = (mark.x - place.x) ** 2 + (mark.y - place.y) ** 2;
-      if (d < nearestD || (d === nearestD && nearest === null && d < r * r)) {
+      if (d < nearestD) {
         nearest = mark;
         nearestD = d;
       }
@@ -603,9 +730,12 @@ const overlay = (
           ratingCount: place.rating_count,
           mine: true,
           reviewStatus: place.review_status,
+          prio: 0,
         },
         ranked: null,
         band: null,
+        lead: null,
+        area: null,
       };
       addRank(mark, place.id);
       marks.set(mark.id, mark);
@@ -635,28 +765,37 @@ const nearTile = (
 
 const toMark = (mark: Building): Mark => {
   if (mark.n === 1 && mark.pin !== null) {
+    const ranked = mark.ranked;
     return {
       kind: "pin",
       x: mark.x,
       y: mark.y,
       pin: {
         ...mark.pin,
-        band: mark.ranked?.band ?? null,
-        rank: mark.ranked?.rank ?? null,
+        band: ranked?.band ?? null,
+        rank: ranked?.rank ?? null,
+        prio: ranked === null ? mark.pin.prio : 0,
       },
     };
   }
-  // The Map board: a cluster is ringed in its best place's band and labelled
-  // with that place's name; with none of the viewer's places, the best place.
+  // L17: a cluster of up to CLUSTER_NAMED_MAX places names its best place:
+  // the viewer's best-ranked, else the index's best (top rated, else nearest
+  // the centre). A bigger one carries its count, `lead` and `area` only.
+  // Band and rank are the viewer's best, band 0 included (FR-2).
   return {
     kind: "cluster",
     x: mark.x,
     y: mark.y,
     id: mark.id,
     count: mark.n,
-    name: mark.ranked?.name ?? mark.best.name,
+    name:
+      mark.n <= CLUSTER_NAMED_MAX
+        ? (mark.ranked?.name ?? mark.best.name)
+        : null,
     band: mark.band,
     rank: mark.ranked?.rank ?? null,
+    lead: mark.lead,
+    area: mark.area,
   };
 };
 
@@ -664,100 +803,47 @@ const toMark = (mark: Building): Mark => {
 
 /**
  * How far past the tile the live path reads, in radii. A mark's centre and
- * membership depend on places a little beyond the radius (the clustering is
- * hierarchical, from z17 up), so two tiles that each read less disagree about
- * a mark on their shared edge.
+ * membership depend on places a little beyond the radius, so two tiles that
+ * each read less disagree about a mark on their shared edge.
  */
-const LIVE_REACH_RADII = 4;
+const LIVE_REACH_RADII = 2;
 
-type LiveRow = {
-  id: string;
+/**
+ * The live path's cells, per radius: places are summed into square cells
+ * this many to a radius before they are clustered (FR-4, F-6). The rule
+ * clusters at one radius, so a cell an eighth of it moves a mark's centre
+ * by at most a sixteenth of the radius, and the database returns hundreds
+ * of cells instead of every place in a dense box.
+ */
+const LIVE_CELLS_PER_RADIUS = 8;
+
+/** A cell, or one of the viewer's ranked or own places kept whole. */
+type LiveItem = {
+  /** The sums of the item's places' positions, and how many. */
+  sx: number;
+  sy: number;
+  n: number;
+  /** The item's best place (by the order). */
+  best_id: string;
   name: string;
   kind: string | null;
   rating: number | string | null;
   rating_count: number;
   mine: boolean;
   review_status: string;
+  /** The best place's own position (a lone place keeps it exactly). */
   x: number;
   y: number;
   rank: number | null;
   band: number | null;
 };
 
-/** What each supercluster point and cluster carries: indices into the rows. */
-export type LiveProps = {
-  /** The best place by the order (its index, rows being sorted). */
-  o: number;
-  /** The best ranked place's index, or -1. */
-  k: number;
-  /** The best band among its places, or -1. */
-  b: number;
-};
-
-const lngOf = (x: number): number => (x / MERCATOR_R) * 180;
-const latOf = (y: number): number =>
-  (Math.atan(Math.sinh((y / MERCATOR_R) * Math.PI)) * 180) / Math.PI;
-const xOf = (lng: number): number => (lng / 180) * MERCATOR_R;
-const yOf = (lat: number): number =>
-  (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * MERCATOR_R) /
-  Math.PI;
-
-/** A point for {@link clusterLive}, in EPSG:3857. */
-export type LivePoint = {
-  readonly x: number;
-  readonly y: number;
-  readonly band: number | null;
-  readonly rank: number | null;
-};
-
 /**
- * supercluster over `points`, which are already in the index's order (best
- * first): 40 px on 512 px tiles, z17 down to `z` (L15: the npm algorithm, no
- * settle pass). Each mark carries `o`, its best point's index (the seed's, as
- * the seed is visited first), `b`, its best band, and `k`, the index of its
- * best ranked point by `rankedBetter`, or -1.
- */
-export const clusterLive = (
-  points: readonly LivePoint[],
-  z: number,
-  rankedBetter: (a: number, b: number) => boolean,
-): Supercluster<LiveProps, LiveProps> => {
-  const index = new Supercluster<LiveProps, LiveProps>({
-    radius: CLUSTER_RADIUS_PX,
-    extent: MAP_TILE_PX,
-    minZoom: z,
-    maxZoom: CLUSTER_MAX_ZOOM,
-    minPoints: 2,
-    map: (props) => ({ o: props.o, k: props.k, b: props.b }),
-    reduce: (acc, props) => {
-      if (props.o < acc.o) acc.o = props.o;
-      if (props.b > acc.b) acc.b = props.b;
-      if (props.k >= 0 && (acc.k < 0 || rankedBetter(props.k, acc.k))) {
-        acc.k = props.k;
-      }
-    },
-  });
-  index.load(
-    points.map((point, i) => ({
-      type: "Feature" as const,
-      properties: {
-        o: i,
-        k: point.band !== null && point.rank !== null ? i : -1,
-        b: point.band ?? -1,
-      },
-      geometry: {
-        type: "Point" as const,
-        coordinates: [lngOf(point.x), latOf(point.y)],
-      },
-    })),
-  );
-  return index;
-};
-
-/**
- * The filtered points in the tile and two radii around it, clustered here on
- * the index's rule (supercluster, 40 px, best place first). At z ≥ 18 every
- * place is its own pin.
+ * The filtered places in the tile and two radii around it, clustered here on
+ * the index's rule (best first, a radius at the tile's zoom, a mark at its
+ * places' mean). The database sums them into cells first (F-6, FR-4): the
+ * viewer's ranked and own places are kept whole, so their rank, band and
+ * pin are exact.
  */
 const liveMarks = async (
   db: DbOrTx,
@@ -768,9 +854,8 @@ const liveMarks = async (
   fromListId: string | null,
 ): Promise<readonly Mark[]> => {
   const { z } = tile;
-  const clustered = z <= CLUSTER_MAX_ZOOM;
   const r = clusterRadiusM(z);
-  const reach = clustered ? LIVE_REACH_RADII * r : 0;
+  const reach = LIVE_REACH_RADII * r;
   const points = pointsSql(
     ctx.viewerId,
     box3857(
@@ -783,99 +868,133 @@ const liveMarks = async (
   );
   if (points === null) return [];
   const viewer = ctx.viewerId;
-  const { rows: raw } = await db.execute<LiveRow>(sql`
+  const cell = r / LIVE_CELLS_PER_RADIUS;
+  const mine =
+    viewer === null
+      ? sql`false`
+      : sql`coalesce(pts.created_by = ${viewer}::uuid, false)`;
+  const { rows: raw } = await db.execute<LiveItem>(sql`
     with pts as materialized (select * from ${points} pts),
-    ranks as materialized (select * from ${ranksSql(viewer, fromListId)} rk)
-    select pts.id::text as id, pts.name, pts.kind, pts.rating::float8 as rating,
-           pts.rating_count, pts.review_status, pts.x, pts.y,
-           ${viewer === null ? sql`false` : sql`coalesce(pts.created_by = ${viewer}::uuid, false)`} as mine,
-           rk.rank, rk.band
-    from pts
-    left join ranks rk on rk.place_id = pts.id
-    order by pts.rating desc nulls last, pts.rating_count desc, pts.name asc,
-             pts.id asc
+    ranks as materialized (select * from ${ranksSql(viewer, fromListId)} rk),
+    rows as materialized (
+      select pts.id, pts.name, pts.kind, pts.rating, pts.rating_count,
+             pts.review_status, pts.x, pts.y, ${mine} as mine,
+             rk.rank, rk.band,
+             (rk.place_id is not null or pts.unshared) as whole,
+             floor(pts.x / ${cell}::float8)::bigint as cx,
+             floor(pts.y / ${cell}::float8)::bigint as cy
+      from pts
+      left join ranks rk on rk.place_id = pts.id
+    ),
+    cells as (
+      select count(*)::int as n, sum(rw.x) as sx, sum(rw.y) as sy,
+             (array_agg(rw.id order by ${orderSql("rw")}))[1] as best_id
+      from rows rw
+      where not rw.whole
+      group by rw.cx, rw.cy
+    ),
+    items as (
+      select c.n, c.sx, c.sy, b.id as best_id, b.name, b.kind, b.rating,
+             b.rating_count, b.mine, b.review_status, b.x, b.y,
+             null::int as rank, null::int as band
+      from cells c join rows b on b.id = c.best_id
+      union all
+      select 1, w.x, w.y, w.id, w.name, w.kind, w.rating, w.rating_count,
+             w.mine, w.review_status, w.x, w.y, w.rank, w.band
+      from rows w
+      where w.whole
+    )
+    select i.best_id::text as best_id, i.n, i.sx, i.sy, i.name, i.kind,
+           i.rating::float8 as rating, i.rating_count, i.mine,
+           i.review_status, i.x, i.y, i.rank, i.band
+    from items i
   `);
-  const rows = raw.map((row) => ({
+  const items = raw.map((row) => ({
     ...row,
+    n: Number(row.n),
+    sx: Number(row.sx),
+    sy: Number(row.sy),
     rating: row.rating === null ? null : Number(row.rating),
     rank: row.rank === null ? null : Number(row.rank),
     band: row.band === null ? null : Number(row.band),
   }));
-  const pinOf = (row: (typeof rows)[number]): Pin => ({
-    id: row.id,
-    name: row.name,
-    kind: row.kind,
-    band: row.band,
-    rank: row.rank,
-    rating: row.rating,
-    ratingCount: row.rating_count,
-    mine: row.mine,
-    reviewStatus: row.review_status,
+  const orderedOf = (item: (typeof items)[number]): Ordered => ({
+    id: item.best_id,
+    name: item.name,
+    rating: item.rating,
+    ratingCount: item.rating_count,
   });
-  if (!clustered) {
-    return rows
-      .filter((row) => nearTile(env, row.x, row.y, 0))
-      .map((row) => ({ kind: "pin", x: row.x, y: row.y, pin: pinOf(row) }));
-  }
-  const rankedAt = (i: number): Ranked | null => {
-    const row = rows[i];
-    if (row === undefined || row.band === null || row.rank === null) {
-      return null;
-    }
-    return {
-      id: row.id,
-      name: row.name,
-      rating: row.rating,
-      ratingCount: row.rating_count,
-      band: row.band,
-      rank: row.rank,
-    };
+  items.sort((a, b) => compareOrder(orderedOf(a), orderedOf(b)));
+  const level: Level = {
+    count: items.length,
+    sx: Float64Array.from(items, (item) => item.sx),
+    sy: Float64Array.from(items, (item) => item.sy),
+    n: Int32Array.from(items, (item) => item.n),
+    best: Int32Array.from(items, (_, i) => i),
   };
-  const index = clusterLive(
-    rows.map((row) => ({ x: row.x, y: row.y, band: row.band, rank: row.rank })),
-    z,
-    (a, b) => {
-      const mine = rankedAt(a);
-      const theirs = rankedAt(b);
-      return (
-        mine !== null && (theirs === null || compareRanked(mine, theirs) < 0)
-      );
-    },
-  );
+  const { marks: folded, parent } = clusterLevel(level, r);
+  // Each mark's best ranked item and best band, from the items it holds.
+  const ranked: (Ranked | null)[] = new Array(folded.count).fill(null);
+  const bands: (number | null)[] = new Array(folded.count).fill(null);
+  items.forEach((item, i) => {
+    if (item.band === null || item.rank === null) return;
+    const m = parent[i] ?? -1;
+    if (m < 0) return;
+    const mark: Ranked = {
+      ...orderedOf(item),
+      band: item.band,
+      rank: item.rank,
+    };
+    const held = ranked[m] ?? null;
+    if (held === null || compareRanked(mark, held) < 0) ranked[m] = mark;
+    bands[m] = Math.max(bands[m] ?? item.band, item.band);
+  });
   const marks: Mark[] = [];
-  const features = index.getClusters(
-    [
-      lngOf(env.xmin - r),
-      latOf(env.ymin - r),
-      lngOf(env.xmax + r),
-      latOf(env.ymax + r),
-    ],
-    z,
-  );
-  for (const feature of features) {
-    const [lng, lat] = feature.geometry.coordinates as [number, number];
-    const x = xOf(lng);
-    const y = yOf(lat);
+  for (let m = 0; m < folded.count; m += 1) {
+    const n = folded.n[m] ?? 0;
+    const x = (folded.sx[m] ?? 0) / n;
+    const y = (folded.sy[m] ?? 0) / n;
     if (!nearTile(env, x, y, r)) continue;
-    const props = feature.properties;
-    const best = rows[props.o];
+    const best = items[folded.best[m] ?? 0];
     if (best === undefined) continue;
-    if ("cluster" in props && props.cluster === true) {
-      const ranked = props.k >= 0 ? rankedAt(props.k) : null;
+    const held = ranked[m] ?? null;
+    if (n === 1) {
+      // A lone place keeps its own coordinates, exactly.
       marks.push({
-        kind: "cluster",
-        x,
-        y,
-        id: `${z}/p/${best.id}`,
-        count: props.point_count,
-        name: ranked?.name ?? best.name,
-        band: props.b >= 0 ? props.b : null,
-        rank: ranked?.rank ?? null,
+        kind: "pin",
+        x: best.x,
+        y: best.y,
+        pin: {
+          id: best.best_id,
+          name: best.name,
+          kind: best.kind,
+          band: best.band,
+          rank: best.rank,
+          rating: best.rating,
+          ratingCount: best.rating_count,
+          mine: best.mine,
+          reviewStatus: best.review_status,
+          prio: pointPriorityOf({
+            listed: best.rank !== null,
+            mine: best.mine,
+            rating: best.rating,
+          }),
+        },
       });
-    } else {
-      // A lone point keeps its own coordinates, exactly.
-      marks.push({ kind: "pin", x: best.x, y: best.y, pin: pinOf(best) });
+      continue;
     }
+    marks.push({
+      kind: "cluster",
+      x,
+      y,
+      id: `${z}/p/${best.best_id}`,
+      count: n,
+      name: n <= CLUSTER_NAMED_MAX ? (held?.name ?? best.name) : null,
+      band: bands[m] ?? null,
+      rank: held?.rank ?? null,
+      lead: null,
+      area: null,
+    });
   }
   return marks;
 };
@@ -890,6 +1009,7 @@ const liveMarks = async (
 const encodeTile = async (
   db: DbOrTx,
   env: TileEnvelope,
+  buffer: number,
   marks: readonly Mark[],
 ): Promise<Buffer> => {
   if (marks.length === 0) return Buffer.alloc(0);
@@ -902,6 +1022,8 @@ const encodeTile = async (
             name: mark.name,
             band: mark.band,
             rank: mark.band === null ? null : mark.rank,
+            lead: mark.lead,
+            area: mark.area,
             x: mark.x,
             y: mark.y,
           },
@@ -913,24 +1035,28 @@ const encodeTile = async (
   );
   const envelope = sql`ST_MakeEnvelope(${env.xmin}::float8, ${env.ymin}::float8, ${env.xmax}::float8, ${env.ymax}::float8, 3857)`;
   const geom = (alias: string) =>
-    sql`ST_AsMVTGeom(ST_SetSRID(ST_MakePoint(${sql.raw(alias)}.x, ${sql.raw(alias)}.y), 3857), ${envelope}, ${TILE_EXTENT}, ${TILE_BUFFER}, false)`;
+    sql`ST_AsMVTGeom(ST_SetSRID(ST_MakePoint(${sql.raw(alias)}.x, ${sql.raw(alias)}.y), 3857), ${envelope}, ${TILE_EXTENT}, ${buffer}, false)`;
   const { rows } = await db.execute<{ bytes: Buffer | Uint8Array | null }>(sql`
     with c as (
       select * from json_to_recordset(${JSON.stringify(clusters)}::json) as t(
-        id text, count int, name text, band int, rank int, x float8, y float8)
+        id text, count int, name text, band int, rank int, lead text,
+        area text, x float8, y float8)
     ),
     p as (
       select * from json_to_recordset(${JSON.stringify(pins)}::json) as t(
         id text, name text, kind text, band int, rank int, rating float8,
-        "ratingCount" int, mine boolean, "reviewStatus" text, x float8, y float8)
+        "ratingCount" int, mine boolean, "reviewStatus" text, prio int,
+        x float8, y float8)
     ),
     cluster_rows as (
-      select c.id, c.count, c.name, c.band, c.rank, ${geom("c")} as geom from c
+      select c.id, c.count, c.name, c.band, c.rank, c.lead, c.area,
+             ${geom("c")} as geom
+      from c
     ),
     point_rows as (
       select p.id, p.name, p.kind, p.band, p.rank, p.rating, p."ratingCount",
              ${photoSql(sql`p.id::uuid`)}::text as "photoId",
-             p.mine, p."reviewStatus", ${geom("p")} as geom
+             p.mine, p."reviewStatus", p.prio, ${geom("p")} as geom
       from p
     )
     select
