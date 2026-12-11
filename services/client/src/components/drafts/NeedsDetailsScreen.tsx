@@ -1129,7 +1129,7 @@ function RowBody({
       data-slot="draft-row"
       aria-haspopup={failed || desktop ? undefined : "dialog"}
       aria-current={desktop && selected ? "true" : undefined}
-      aria-label={rowAria(row)}
+      aria-label={rowAria(row, whenLabel(row.draft.updatedAt, now))}
       onClick={onOpen}
       className={className}
     >
