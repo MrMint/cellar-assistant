@@ -1,0 +1,492 @@
+/**
+ * L22 · Add-desktop `add`, `add-recipe`, `add-menu`, `keys`: the 560 Add
+ * dialog. Its cellar is only ever one of the viewer's own (a carried id that
+ * names a friend's cellar never becomes the target), a photo from the
+ * picker or a paste goes into the read for the tab, and a paste of anything
+ * but an image starts nothing.
+ */
+
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** A ResizeObserver the test drives by hand (F-133: the held height). */
+const observers: { callback: ResizeObserverCallback; targets: Element[] }[] =
+  [];
+class FakeResizeObserver {
+  entry: { callback: ResizeObserverCallback; targets: Element[] };
+  constructor(callback: ResizeObserverCallback) {
+    this.entry = { callback, targets: [] };
+    observers.push(this.entry);
+  }
+  observe(target: Element) {
+    this.entry.targets.push(target);
+  }
+  unobserve() {}
+  disconnect() {
+    this.entry.targets.length = 0;
+  }
+}
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver =
+  FakeResizeObserver;
+
+const pushed: string[] = [];
+/** Whether an overlay's history entry was current at each push (W-a-1). */
+const overlayAtPush: boolean[] = [];
+let onOverlayEntry: () => boolean = () => false;
+let readCalls = 0;
+type Seen = { name: string; props: Record<string, unknown> };
+const seen: Seen[] = [];
+const stub = (name: string) => (props: Record<string, unknown>) => {
+  seen.push({ name, props });
+  return null;
+};
+
+mock.module("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ push() {}, replace() {}, back() {}, refresh() {} }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+mock.module("@/components/app/useNavigate", () => ({
+  useNavigate: () => ({
+    push: (href: string) => {
+      overlayAtPush.push(onOverlayEntry());
+      pushed.push(href);
+    },
+    replace() {},
+    back() {},
+  }),
+}));
+mock.module("@/hooks/useMediaQuery", () => ({
+  useMediaQuery: () => true,
+  breakpointUp: () => "(min-width: 900px)",
+}));
+mock.module("./where", () => ({
+  // A friend's cellar, carried in from the page behind the dialog.
+  useWhere: () => ({ cellarId: "friends-cellar" }),
+  useWhereCellars: () => {
+    readCalls += 1;
+    return null;
+  },
+}));
+mock.module("@/lib/camera/library-image", () => ({
+  libraryImageToDataUrl: async (file: File) => `data:image/jpeg;${file.name}`,
+}));
+mock.module("@/components/common/OnboardingWizard/ItemOnboarding", () => ({
+  ItemOnboarding: stub("label"),
+}));
+mock.module("./MenuCapture", () => ({ MenuCapture: stub("menu") }));
+// addb's batch run (MC-captures): record each start and each add.
+type Started = { files: string[]; cellarId: string };
+const started: Started[] = [];
+const added: string[][] = [];
+let running: { cellarId: string; add: (files: File[]) => void } | null = null;
+mock.module("./batch/useCaptures", () => ({
+  useCaptures: () => ({ queue: running, snapshot: null }),
+  useStartCaptures: () => (files: File[], cellarId: string) => {
+    started.push({ files: files.map((f) => f.name), cellarId });
+    return { cellarId };
+  },
+}));
+mock.module("./batch/CaptureRun", () => ({ CaptureRun: stub("run") }));
+mock.module("./RecipeCapture", () => ({ RecipeCapture: stub("recipe") }));
+
+const React = await import("react");
+const { act } = React;
+const { createRoot } = await import("react-dom/client");
+const { AddDialog, defaultAddCellar, imageFiles, importHref } = await import(
+  "./AddDialog"
+);
+
+({ onOverlayEntry } = await import("@/components/app/overlays/layers"));
+const { resetLayers } = await import("@/components/app/overlays/layers");
+const { usePageKeyGroups } = await import("@/components/app/overlays/app-keys");
+
+/** Waits out the overlay's Back (popstate) and its settle fallback. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 450));
+  });
+
+const MINE = [
+  { id: "basement", name: "Basement Racks" },
+  { id: "home", name: "Home Cellar", home: true },
+];
+
+describe("defaultAddCellar", () => {
+  test("a carried id that is not the viewer's own is never the target", () => {
+    assert.equal(defaultAddCellar(MINE, "friends-cellar"), "home");
+  });
+  test("the cellar you are in, when it is yours", () => {
+    assert.equal(defaultAddCellar(MINE, "basement"), "basement");
+  });
+  test("the home cellar, else the first, else none (FR-27)", () => {
+    assert.equal(defaultAddCellar(MINE, undefined), "home");
+    assert.equal(defaultAddCellar([MINE[0]], undefined), "basement");
+    assert.equal(defaultAddCellar([], "friends-cellar"), null);
+  });
+});
+
+describe("helpers", () => {
+  test("imageFiles keeps only images", () => {
+    const files = [
+      new File(["x"], "a.jpg", { type: "image/jpeg" }),
+      new File(["x"], "b.csv", { type: "text/csv" }),
+    ];
+    assert.deepEqual(
+      imageFiles(files).map((f) => f.name),
+      ["a.jpg"],
+    );
+  });
+  test("importHref carries the mode and the cellar", () => {
+    assert.equal(
+      importHref("type", "home"),
+      "/add/import?mode=type&cellar=home",
+    );
+    assert.equal(importHref("import", null), "/add/import?mode=import");
+  });
+});
+
+describe("AddDialog", () => {
+  let host: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  beforeEach(() => {
+    pushed.length = 0;
+    overlayAtPush.length = 0;
+    resetLayers();
+    seen.length = 0;
+    readCalls = 0;
+    started.length = 0;
+    added.length = 0;
+    running = null;
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+    document.body.innerHTML = "";
+  });
+
+  const render = async (props: Partial<Parameters<typeof AddDialog>[0]>) => {
+    await act(async () => {
+      root.render(
+        <AddDialog open onOpenChange={() => {}} cellars={MINE} {...props} />,
+      );
+    });
+  };
+  const dialog = () => document.querySelector("[data-slot=add-dialog]");
+  const text = () => dialog()?.textContent ?? "";
+  const button = (name: string) =>
+    [...document.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === name,
+    );
+
+  test("draws the board's add state, titled with the home cellar", async () => {
+    await render({});
+    assert.match(text(), /Add to Home Cellar/);
+    const tabs = [...document.querySelectorAll("[role=tab]")].map(
+      (t) => t.textContent,
+    );
+    assert.deepEqual(tabs, ["Label", "Menu", "Recipe"]);
+    for (const words of [
+      "Drop label photos",
+      "Choose photos",
+      "Type it",
+      "Use the webcam",
+      "Import a spreadsheet",
+    ]) {
+      assert.match(text(), new RegExp(words));
+    }
+    // DSA-38: no "this device" / "your phone" copy.
+    assert.doesNotMatch(text(), /this device|leaves your phone/i);
+    // The cellars came with the props (the hook still runs, unused).
+    assert.ok(readCalls > 0);
+  });
+
+  test("F-133: the dialog holds its tallest height, so Label · Menu · Recipe never jump", async () => {
+    await render({});
+    const box = document.querySelector<HTMLElement>(
+      '[data-slot="dialog-content"]',
+    );
+    assert.ok(box, "no dialog content");
+    const resize = async (height: number) => {
+      // F-178: the hold reads the layout box (`offsetHeight`), never the rect.
+      Object.defineProperty(box, "offsetHeight", {
+        configurable: true,
+        get: () => height,
+      });
+      await act(async () => {
+        for (const o of observers) {
+          if (o.targets.includes(box))
+            o.callback([] as ResizeObserverEntry[], {} as ResizeObserver);
+        }
+      });
+    };
+    await resize(520);
+    assert.match(box.style.minHeight, /\b520px/);
+    await resize(494);
+    assert.match(box.style.minHeight, /\b520px/, "shrank on a tab switch");
+  });
+
+  test("F-133 (A88, O-4): webcam and import are ink navigation with a 3:1 outline", async () => {
+    await render({});
+    for (const name of ["Use the webcam", "Import a spreadsheet"]) {
+      const link = button(name);
+      assert.ok(link, name);
+      const cls = link.className.split(/\s+/);
+      assert.ok(cls.includes("border-edge-2"), `${name}: no 3:1 outline`);
+      assert.ok(cls.includes("text-ink"), `${name}: not ink`);
+      assert.ok(!cls.includes("text-act-ink"), `${name}: teal`);
+    }
+    // Outlined, they line up with the zone instead of hanging 8 px past it.
+    const row = document.querySelector("[data-slot=add-dialog-links]");
+    assert.ok(row, "no links row");
+    assert.doesNotMatch(row.className, /(^|\s)-m[xb]-/);
+  });
+
+  const choose = async (files: File[]) => {
+    const input = dialog()?.querySelector(
+      "input[type=file]",
+    ) as HTMLInputElement;
+    Object.defineProperty(input, "files", { value: files });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  };
+
+  test("chosen photos run into the title's cellar, never a friend's", async () => {
+    await render({});
+    await choose([
+      new File(["x"], "a.jpg", { type: "image/jpeg" }),
+      new File(["x"], "notes.csv", { type: "text/csv" }),
+      new File(["x"], "b.jpg", { type: "image/jpeg" }),
+    ]);
+    // H5C-adda-1: every image, one run, the home cellar; the CSV stays out.
+    assert.deepEqual(started, [
+      { files: ["a.jpg", "b.jpg"], cellarId: "home" },
+    ]);
+  });
+
+  test("with a run going for this cellar, the dialog draws it and adds to it", async () => {
+    running = {
+      cellarId: "home",
+      add: (files) => added.push(files.map((f) => f.name)),
+    };
+    await render({});
+    const run = seen.findLast((s) => s.name === "run");
+    assert.ok(run, "the run mounts in the dialog");
+    assert.equal(run.props.cellarName, "Home Cellar");
+    assert.doesNotMatch(text(), /Drop label photos/);
+  });
+
+  test("a run for another cellar is not this dialog's", async () => {
+    running = {
+      cellarId: "basement",
+      add: (files) => added.push(files.map((f) => f.name)),
+    };
+    await render({});
+    assert.equal(
+      seen.findLast((s) => s.name === "run"),
+      undefined,
+    );
+    await choose([new File(["x"], "c.jpg", { type: "image/jpeg" })]);
+    assert.deepEqual(added, []);
+    assert.deepEqual(started, [{ files: ["c.jpg"], cellarId: "home" }]);
+  });
+
+  test("a paste of an image starts the read; any other paste does not", async () => {
+    await render({});
+    const paste = (files: File[]) => {
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: { files } });
+      dialog()?.dispatchEvent(event);
+    };
+    await act(async () => {
+      paste([new File(["x"], "notes.txt", { type: "text/plain" })]);
+    });
+    assert.deepEqual(started, []);
+    await act(async () => {
+      paste([new File(["x"], "shot.png", { type: "image/png" })]);
+    });
+    assert.deepEqual(started, [{ files: ["shot.png"], cellarId: "home" }]);
+  });
+
+  test("Recipe: Add a recipe, its zone, no webcam or import (A84, DSA-44)", async () => {
+    await render({});
+    await act(async () => {
+      button("Recipe")?.click();
+    });
+    assert.match(text(), /Add a recipe/);
+    assert.match(text(), /Drop a recipe photo/);
+    assert.match(text(), /Choose a photo/);
+    assert.match(text(), /Paste it/);
+    assert.doesNotMatch(text(), /Use the webcam|Import a spreadsheet/);
+  });
+
+  test("Menu: Scan a menu", async () => {
+    await render({});
+    await act(async () => {
+      button("Menu")?.click();
+    });
+    assert.match(text(), /Scan a menu/);
+    assert.match(text(), /Drop a menu page/);
+  });
+
+  test("T opens Type it, into the title's cellar", async () => {
+    await render({});
+    await act(async () => {
+      dialog()?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "t", bubbles: true }),
+      );
+    });
+    await settle();
+    assert.deepEqual(pushed, ["/add/import?mode=type&cellar=home"]);
+  });
+
+  /** The dialog as the shell holds it: closing really closes it. */
+  function Held(props: Partial<Parameters<typeof AddDialog>[0]>) {
+    const [open, setOpen] = React.useState(true);
+    return (
+      <AddDialog open={open} onOpenChange={setOpen} cellars={MINE} {...props} />
+    );
+  }
+
+  for (const words of ["Type it", "Import a spreadsheet"]) {
+    test(`W-a-1: "${words}" goes once the dialog's history entry is gone`, async () => {
+      await act(async () => {
+        root.render(<Held />);
+      });
+      await settle();
+      assert.equal(onOverlayEntry(), true, "the open dialog holds an entry");
+      await act(async () => {
+        button(words)?.click();
+      });
+      await settle();
+      assert.equal(pushed.length, 1);
+      assert.match(
+        pushed[0] ?? "",
+        /^\/add\/import\?mode=(type|import)&cellar=home$/,
+      );
+      // Pushed over the dialog's own entry, the push was turned into a
+      // replace and the dialog's Back then popped it (W-a-1).
+      assert.deepEqual(overlayAtPush, [false]);
+    });
+  }
+
+  for (const [words, mode] of [
+    ["Type it", "type"],
+    ["Import a spreadsheet", "import"],
+  ] as const) {
+    test(`F-205: "${words}" opens imports' dialog over this page, not the route`, async () => {
+      const asked: unknown[] = [];
+      await act(async () => {
+        root.render(<Held onImport={(start) => asked.push(start)} />);
+      });
+      await settle();
+      await act(async () => {
+        button(words)?.click();
+      });
+      await settle();
+      assert.deepEqual(pushed, [], "no /add/import push");
+      assert.deepEqual(asked, [{ mode, cellar: "home" }]);
+      assert.equal(onOverlayEntry(), false, "Add's entry came off first");
+    });
+  }
+
+  test("a carried cellar of the viewer's own is the title's (F-10)", async () => {
+    await render({ cellar: "basement" });
+    assert.match(text(), /Add to Basement Racks/);
+  });
+
+  test("a carried cellar that is not the viewer's is never the target", async () => {
+    await render({ cellar: "friends-cellar" });
+    assert.match(text(), /Add to Home Cellar/);
+  });
+
+  test("C-add-9: T and Cmd O from a popover outside the dialog do nothing", async () => {
+    await render({});
+    // The cellar popover portals out of the dialog; React still bubbles its
+    // keys to the dialog's handler.
+    const trigger = [...document.querySelectorAll("button")].find((b) =>
+      /Home Cellar/.test(b.textContent ?? ""),
+    );
+    await act(async () => {
+      trigger?.click();
+    });
+    const inside = dialog();
+    const popover = document.querySelector(
+      "[role=listbox][aria-label=Cellar] [role=option]",
+    ) as HTMLElement | null;
+    assert.ok(popover, "the cellar popover is open");
+    assert.equal(inside?.contains(popover), false, "outside the dialog");
+    let chose = 0;
+    const input = inside?.querySelector("input[type=file]") as HTMLInputElement;
+    input.click = () => {
+      chose += 1;
+    };
+    await act(async () => {
+      popover.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "t", bubbles: true }),
+      );
+      popover.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "o",
+          metaKey: true,
+          bubbles: true,
+        }),
+      );
+    });
+    await settle();
+    assert.deepEqual(pushed, []);
+    assert.equal(chose, 0);
+  });
+
+  test("opened with files, it goes straight to the run", async () => {
+    const photo = new File(["x"], "drop.jpg", { type: "image/jpeg" });
+    await render({ start: { files: [photo] } });
+    assert.deepEqual(started, [{ files: ["drop.jpg"], cellarId: "home" }]);
+  });
+
+  test("a recipe photo is still read one at a time, not batched", async () => {
+    await render({});
+    await act(async () => {
+      button("Recipe")?.click();
+    });
+    await choose([new File(["x"], "r.jpg", { type: "image/jpeg" })]);
+    assert.deepEqual(started, []);
+    assert.equal(
+      seen.findLast((s) => s.name === "recipe")?.props.initialPhoto,
+      "data:image/jpeg;r.jpg",
+    );
+  });
+
+  test("F-226 (FR-15): the keys sheet lists In Add only while Add is open", async () => {
+    let titles: string[] = [];
+    const Probe = () => {
+      titles = usePageKeyGroups().map((group) => group.title);
+      return null;
+    };
+    const draw = async (open: boolean) => {
+      await act(async () => {
+        root.render(
+          <>
+            <AddDialog open={open} onOpenChange={() => {}} cellars={MINE} />
+            <Probe />
+          </>,
+        );
+      });
+    };
+    await draw(false);
+    assert.deepEqual(titles, []);
+    await draw(true);
+    assert.deepEqual(titles, ["In Add"]);
+  });
+});

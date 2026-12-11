@@ -1,0 +1,534 @@
+"use client";
+
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { DropZone } from "@/components/app/DropZone";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Edit,
+  ICON_STROKE,
+  Offline,
+  Paste,
+  Photo,
+  Recipe,
+  Upload,
+} from "@/components/app/icons";
+import type { OpenAddOptions } from "@/components/app/overlays/app-keys";
+import { isTyping, usePageKeys } from "@/components/app/overlays/app-keys";
+import { Kbd } from "@/components/app/overlays/Kbd";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { useNavigate } from "@/components/app/useNavigate";
+import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
+import { Button } from "@/components/ui/button";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { libraryImageToDataUrl } from "@/lib/camera/library-image";
+import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
+import { cn } from "@/lib/utils";
+import { AddCellarTitle } from "./add/AddCellarTitle";
+import { importHref } from "./add/cold-add";
+import { CaptureRun } from "./batch/CaptureRun";
+import { useCaptures, useStartCaptures } from "./batch/useCaptures";
+import type { AddableCellar } from "./CellarPicker";
+import type { ImportStart } from "./import/ImportDialog";
+import { MenuCapture } from "./MenuCapture";
+import { RecipeCapture } from "./RecipeCapture";
+import { WebcamCapture } from "./WebcamCapture";
+import { useWhere, useWhereCellars } from "./where";
+
+/** Label · Menu · Recipe, the dialog's tabs (Add-desktop `add`). */
+export type AddTab = "label" | "menu" | "recipe";
+const TABS: readonly { id: AddTab; word: string }[] = [
+  { id: "label", word: "Label" },
+  { id: "menu", word: "Menu" },
+  { id: "recipe", word: "Recipe" },
+];
+
+/** The photos a drop, a paste or the picker hands in. */
+export const PHOTO_TYPES = ["image/*"] as const;
+
+/** Only the image files of a drop or a paste, in order. */
+export const imageFiles = (files: Iterable<File>): File[] =>
+  Array.from(files).filter((file) => file.type.startsWith("image/"));
+
+/**
+ * The cellar the dialog adds to: the one you are in, if you may add to it;
+ * else the home cellar (FR-27); else the first. Only `cellars` (the viewer's
+ * own, from the server) are ever chosen, so a carried id that names a
+ * friend's cellar can never become the target.
+ */
+export const defaultAddCellar = (
+  cellars: readonly AddableCellar[],
+  whereCellarId: string | undefined,
+): string | null =>
+  cellars.find((cellar) => cellar.id === whereCellarId)?.id ??
+  cellars.find((cellar) => cellar.home === true)?.id ??
+  cellars[0]?.id ??
+  null;
+
+export { importHref } from "./add/cold-add";
+
+/** The dialog's keys, listed in the keys dialog (Add-desktop `keys`, "In Add"). */
+export const ADD_DIALOG_KEYS = {
+  title: "In Add",
+  rows: [
+    { keys: "⌘ V", does: "Paste photos" },
+    { keys: "⌘ O", does: "Choose photos" },
+    { keys: "T", does: "Type it" },
+  ],
+} as const;
+
+type View = "drop" | "cam" | "photo";
+
+export type AddDialogProps = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** What Add was opened with (MC-add). */
+  start?: OpenAddOptions;
+  /** The cellars, when the caller has them (tests); else read on open. */
+  cellars?: readonly AddableCellar[];
+  /**
+   * A cellar carried in by URL (`/add?cellar=`, To finish's "Add an item"),
+   * preferred over the page's own; only ever one of `cellars` (F-10).
+   */
+  cellar?: string;
+  /**
+   * Type it and Import a spreadsheet as a dialog over this page (F-205);
+   * without it they go to the `/add/import` route.
+   */
+  onImport?: (start: ImportStart) => void;
+};
+
+/**
+ * L22 · Add-desktop `add`: from `md` up, Add is a 560 dialog over the page
+ * you are on, not a route. Its title is the cellar picker; Label · Menu ·
+ * Recipe are tabs; the drop zone takes a drop, a paste (⌘ V) or Choose
+ * photos (⌘ O), and Type it (T) is its equal. Under it, "Use the webcam"
+ * (`add-webcam`) and "Import a spreadsheet".
+ *
+ * A photo goes into the same reads the phone's camera feeds — the label read
+ * (`ItemOnboarding`), the menu scan, the recipe read — inside the dialog. A
+ * drop of many photos is the batch run (addb's `capture/batch`); until it is
+ * mounted here, the first photo is read.
+ */
+export function AddDialog({
+  open,
+  onOpenChange,
+  start,
+  cellars: given,
+  cellar: carried,
+  onImport,
+}: AddDialogProps) {
+  const where = useWhere();
+  const navigate = useNavigate();
+  const online = useOnlineStatus();
+  // Only the cellars the viewer may add to (creator or co-owner), read
+  // through the client, as the where sheet reads them.
+  const read = useWhereCellars();
+  const cellars: readonly AddableCellar[] | null = given ?? read;
+  const [cellarId, setCellarId] = useState<string | null>(null);
+  const [tab, setTab] = useState<AddTab>("label");
+  const [view, setView] = useState<View>("drop");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [run, setRun] = useState(0);
+  // Files Add was opened with, held until the target cellar is known.
+  const [pending, setPending] = useState<readonly File[] | null>(null);
+  const chooser = useRef<HTMLInputElement | null>(null);
+
+  // Listed only while Add is open: a Keys sheet lists the keys its page
+  // handles, and Add's are handled only in the dialog (FR-15, F-231).
+  usePageKeys(open ? ADD_DIALOG_KEYS : null);
+
+  useEffect(() => {
+    if (cellars === null) return;
+    const mine = cellars.find((cellar) => cellar.id === carried)?.id;
+    setCellarId((current) =>
+      mine !== undefined
+        ? mine
+        : current !== null && cellars.some((cellar) => cellar.id === current)
+          ? current
+          : defaultAddCellar(cellars, where.cellarId),
+    );
+  }, [cellars, carried, where.cellarId]);
+
+  // H5C-adda-1 · Add-desktop `add-run`: label photos are addb's batch run
+  // (MC-captures) into the title's cellar, drawn inline in the dialog.
+  const { queue } = useCaptures();
+  const startCaptures = useStartCaptures();
+  const running =
+    tab === "label" &&
+    queue !== null &&
+    cellarId !== null &&
+    queue.cellarId === cellarId;
+
+  const takeFiles = async (files: readonly File[]) => {
+    const images = imageFiles(files);
+    if (tab === "label" && cellarId !== null) {
+      if (images.length === 0) return;
+      if (running) queue.add(images);
+      else startCaptures(images, cellarId);
+      setView("drop");
+      return;
+    }
+    const first = images[0];
+    if (first === undefined) return;
+    const shot = await libraryImageToDataUrl(first);
+    setPhoto(shot);
+    setView("photo");
+    setRun((n) => n + 1);
+  };
+
+  // Each opening starts on the zone, with what Add was opened with.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only an opening resets the dialog.
+  useEffect(() => {
+    if (!open) return;
+    setTab("label");
+    setView("drop");
+    setPhoto(null);
+    if (start?.mode === "type" || start?.mode === "import") {
+      goImport(start.mode);
+      return;
+    }
+    setPending(
+      start?.files !== undefined && start.files.length > 0 ? start.files : null,
+    );
+  }, [open, start]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: takeFiles reads this render's run.
+  useEffect(() => {
+    if (pending === null || cellarId === null) return;
+    setPending(null);
+    void takeFiles(pending);
+  }, [pending, cellarId]);
+
+  // W-a-1: the dialog's history entry has to come off before the push, or
+  // the push lands on it (made a replace) and the dialog's Back pops it.
+  // F-205: a shell that holds imports' dialog opens it over this page.
+  const goImport = (mode: "type" | "import") => {
+    const href = importHref(mode, cellarId);
+    onOpenChange(false);
+    afterHistorySettles(() =>
+      onImport !== undefined
+        ? onImport({ mode, ...(cellarId === null ? {} : { cellar: cellarId }) })
+        : navigate.push(href),
+    );
+  };
+  const choose = () => chooser.current?.click();
+  const pickTab = (next: AddTab) => {
+    setTab(next);
+    setView("drop");
+    setPhoto(null);
+  };
+  const back = () => {
+    setView("drop");
+    setPhoto(null);
+  };
+
+  const onPaste = (event: ClipboardEvent) => {
+    // The run's strip takes its own paste ("Drop more, or paste").
+    if (view !== "drop" || running || event.defaultPrevented) return;
+    const files = imageFiles(event.clipboardData.files);
+    if (files.length === 0) return;
+    event.preventDefault();
+    void takeFiles(files);
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (view !== "drop" || isTyping(event.target)) return;
+    // C-add-9: a popover (the title's cellar list) portals out of the
+    // dialog, and React still bubbles its keys here; they are its own.
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    ) {
+      return;
+    }
+    const mod = event.metaKey || event.ctrlKey;
+    if (mod && event.key.toLowerCase() === "o") {
+      event.preventDefault();
+      choose();
+    } else if (
+      !mod &&
+      !event.altKey &&
+      event.key.toLowerCase() === "t" &&
+      tab === "label"
+    ) {
+      event.preventDefault();
+      goImport("type");
+    }
+  };
+
+  const current = cellars?.find((cellar) => cellar.id === cellarId);
+  const title =
+    tab === "menu"
+      ? "Scan a menu"
+      : tab === "recipe"
+        ? "Add a recipe"
+        : current === undefined
+          ? "Add"
+          : `Add to ${current.name}`;
+
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      hideTitle
+      // F-133 (F-42): switching Label · Menu · Recipe keeps the box's
+      // tallest height instead of jumping by the body's difference.
+      holdHeight
+      className="gap-0 p-0 sm:max-w-[560px]"
+    >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the dialog hears ⌘ V, ⌘ O and T from anywhere inside it (Add-desktop § Keys). */}
+      <div
+        data-slot="add-dialog"
+        onPaste={onPaste}
+        onKeyDown={onKeyDown}
+        className="flex flex-col"
+      >
+        <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-3 pl-6">
+          {view !== "drop" && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Back"
+              onClick={back}
+              className="-ml-3"
+            >
+              <ChevronLeft aria-hidden className="size-6" />
+            </Button>
+          )}
+          {tab === "label" ? (
+            <AddCellarTitle
+              cellars={cellars ?? []}
+              value={cellarId}
+              onValueChange={setCellarId}
+            />
+          ) : (
+            <h2 className="t-title line-clamp-1 text-ink">{title}</h2>
+          )}
+        </header>
+        <div
+          role="tablist"
+          aria-label="What to add"
+          className="mx-6 grid grid-cols-3 rounded-md border border-edge-2"
+        >
+          {TABS.map(({ id, word }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => pickTab(id)}
+              className={cn(
+                // The board's segmented tabs: the current one in a `sel`
+                // fill with a 1 px inset `ink` ring (the selection standard).
+                "t-head min-h-11 rounded-md px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                tab === id
+                  ? "bg-sel font-semibold text-ink ring-1 ring-ink ring-inset"
+                  : "text-ink-2 hover:bg-raised hover:text-ink",
+              )}
+            >
+              {word}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-col gap-4 px-6 pt-4 pb-6">
+          {!online && (
+            <p
+              role="status"
+              className="t-cap flex items-center gap-2 rounded-md bg-surface-1 px-3 py-2 text-ink-2"
+            >
+              <Offline aria-hidden className="size-5 text-ink" />
+              <span className="t-head text-ink">Offline</span>
+              <span>· photos wait here and send when you’re back</span>
+            </p>
+          )}
+          <input
+            ref={chooser}
+            type="file"
+            accept="image/*"
+            multiple={tab === "label"}
+            hidden
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              void takeFiles(files);
+            }}
+          />
+          {view === "drop" && running ? (
+            <CaptureRun
+              queue={queue}
+              cellarName={current?.name ?? ""}
+              onDone={() => onOpenChange(false)}
+            />
+          ) : view === "drop" ? (
+            <DropBody
+              tab={tab}
+              onFiles={(files) => void takeFiles(files)}
+              onChoose={choose}
+              onType={() => goImport("type")}
+              onPasteRecipe={() => {
+                onOpenChange(false);
+                navigate.push("/recipes/new?source=paste");
+              }}
+              onWebcam={() => setView("cam")}
+              onImport={() => goImport("import")}
+            />
+          ) : view === "cam" ? (
+            <WebcamCapture
+              onCancel={back}
+              onShot={(shot) => {
+                setPhoto(shot);
+                setView("photo");
+                setRun((n) => n + 1);
+              }}
+            />
+          ) : (
+            <CameraStreamPool>
+              {tab === "label" ? (
+                <ItemOnboarding
+                  key={run}
+                  type="WINE"
+                  chooseType
+                  // The title's cellar is where it goes, as the pinned
+                  // camera's is (no second picker on the draft card).
+                  {...(current === undefined
+                    ? { cellars: cellars ?? [] }
+                    : { cellarId: current.id, cellarName: current.name })}
+                  initialPhoto={photo ?? undefined}
+                  onScanAsMenu={(shot) => {
+                    setTab("menu");
+                    setPhoto(shot ?? null);
+                    setRun((n) => n + 1);
+                  }}
+                />
+              ) : tab === "menu" ? (
+                <MenuCapture
+                  key={run}
+                  {...(where.place === undefined ? {} : { place: where.place })}
+                  initialPhoto={photo ?? undefined}
+                  onAddItem={() => pickTab("label")}
+                />
+              ) : (
+                <RecipeCapture key={run} initialPhoto={photo ?? undefined} />
+              )}
+            </CameraStreamPool>
+          )}
+        </div>
+      </div>
+    </ResponsiveDialog>
+  );
+}
+
+/** The zone at rest, per tab (Add-desktop `add`, `add-menu`, `add-recipe`). */
+function DropBody({
+  tab,
+  onFiles,
+  onChoose,
+  onType,
+  onPasteRecipe,
+  onWebcam,
+  onImport,
+}: {
+  tab: AddTab;
+  onFiles: (files: File[]) => void;
+  onChoose: () => void;
+  onType: () => void;
+  onPasteRecipe: () => void;
+  onWebcam: () => void;
+  onImport: () => void;
+}) {
+  const words: Record<
+    AddTab,
+    { name: string; head: string; what: string; glyph: ReactNode }
+  > = {
+    label: {
+      name: "Drop label photos here, or paste",
+      head: "Drop label photos",
+      what: "them",
+      glyph: (
+        <Upload aria-hidden className="size-12" strokeWidth={ICON_STROKE} />
+      ),
+    },
+    menu: {
+      name: "Drop a menu page here, or paste",
+      head: "Drop a menu page",
+      what: "it",
+      glyph: (
+        <Upload aria-hidden className="size-12" strokeWidth={ICON_STROKE} />
+      ),
+    },
+    recipe: {
+      name: "Drop a recipe photo here, or paste",
+      head: "Drop a recipe photo",
+      what: "it",
+      glyph: (
+        <Recipe aria-hidden className="size-12" strokeWidth={ICON_STROKE} />
+      ),
+    },
+  };
+  const w = words[tab];
+  return (
+    <>
+      <DropZone
+        accept={PHOTO_TYPES}
+        onFiles={onFiles}
+        name={w.name}
+        label={(count) =>
+          count > 1 ? `Drop ${count} photos` : "Drop the photo"
+        }
+      >
+        <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
+          <span className="mb-1 flex size-20 items-center justify-center rounded-full bg-raised text-ink-2">
+            {w.glyph}
+          </span>
+          <p className="t-head text-ink">{w.head}</p>
+          <p className="t-cap flex items-center gap-1.5 text-ink-2">
+            or paste {w.what} <Kbd keys="⌘ V" />
+          </p>
+          <div className="mt-3 grid w-full max-w-[360px] grid-cols-2 gap-3">
+            <Button variant="outline" onClick={onChoose}>
+              <Photo aria-hidden />
+              {tab === "label" ? "Choose photos" : "Choose a photo"}
+            </Button>
+            {tab === "recipe" ? (
+              <Button variant="outline" onClick={onPasteRecipe}>
+                <Paste aria-hidden />
+                Paste it
+              </Button>
+            ) : tab === "label" ? (
+              <Button variant="outline" onClick={onType}>
+                <Edit aria-hidden />
+                Type it
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </DropZone>
+      {tab === "label" && (
+        // A88 / O-4: ink navigation, outlined (the worded ghost's 3:1
+        // edge), aligned with the zone's edges rather than hung past them.
+        <div
+          data-slot="add-dialog-links"
+          className="flex flex-wrap items-center justify-between gap-2"
+        >
+          <Button variant="ghost" onClick={onWebcam}>
+            Use the webcam
+            <ChevronRight aria-hidden className="size-4" />
+          </Button>
+          <Button variant="ghost" onClick={onImport}>
+            Import a spreadsheet
+            <ChevronRight aria-hidden className="size-4" />
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}

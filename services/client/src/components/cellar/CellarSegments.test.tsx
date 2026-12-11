@@ -42,3 +42,21 @@ describe("Cellars · Recipes (F-139)", () => {
     assert.doesNotMatch(other, /inset-ring-ink/);
   });
 });
+
+describe("the desktop header's segment (F-147, H5C-header-2, F-45)", () => {
+  test("sits in the header's `beside` slot after the title, not in `back`", async () => {
+    const { CellarsDesktopHeader } = await import("./CellarSegments");
+    for (const current of ["cellars", "recipes"] as const) {
+      const header = CellarsDesktopHeader({ current }) as {
+        props: { back?: unknown; beside?: { props: { className?: string } } };
+      };
+      assert.equal(header.props.back, undefined, current);
+      assert.ok(header.props.beside !== undefined, current);
+      // The slot orders it; no `order-last` trick in the back slot.
+      assert.doesNotMatch(
+        header.props.beside.props.className ?? "",
+        /order-last/,
+      );
+    }
+  });
+});

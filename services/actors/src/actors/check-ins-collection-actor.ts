@@ -62,7 +62,7 @@ import {
   mapPage,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { sql } from "@cellar-assistant/db/orm";
+import { type SQL, sql } from "@cellar-assistant/db/orm";
 import {
   type CheckInSqlRow,
   checkInColumns,
@@ -78,9 +78,13 @@ import {
   keysetOrder,
   keysetWhere,
   requireUuidValue,
+  uuidArray,
 } from "../lib/collection-sql.ts";
 import { ARCS } from "../lib/item-arcs.ts";
-import { visibilityScope } from "../lib/visibility-sql.ts";
+import {
+  type VisibilityScope,
+  visibilityScope,
+} from "../lib/visibility-sql.ts";
 
 type CheckInRow = CheckInSqlRow & { readonly sort_key: string };
 
@@ -145,16 +149,11 @@ export class CheckInsCollectionActor
     // `authorize` has already refused any type that is not an `ItemType`;
     // the arc renders its column through `sql.identifier`, never `sql.raw`.
     const column = ARCS.checkIns.column(item.type, "ci");
-    const visible = canSeeCheckInSql(await visibilityScope(this.db, ctx), "ci");
-    const mine =
-      which === "MINE" && ctx.viewerId !== null
-        ? sql` and ci.user_id = ${ctx.viewerId}::uuid`
-        : which === "MINE"
-          ? sql` and false`
-          : sql``;
+    const scope = await visibilityScope(this.db, ctx);
+    const visible = canSeeCheckInSql(scope, "ci");
     return {
       from: sql`public.check_ins ci`,
-      where: sql`${column} = ${item.id}::uuid and ${visible}${mine}`,
+      where: sql`${column} = ${item.id}::uuid and ${visible}${whose(which, ctx, scope)}`,
     };
   }
 
@@ -180,6 +179,32 @@ export class CheckInsCollectionActor
     return rows;
   }
 }
+
+/**
+ * The scope's own narrowing, after `canSeeCheckIn`. `FRIENDS` (H5-155) is
+ * entries whose drinker is one of the viewer's friends — the friend set comes
+ * from the same `visibilityScope` the predicate read, so the two cannot
+ * disagree. With no viewer there are no friends, and an admin's bypass has no
+ * friend set either: both read as empty rather than as "everyone".
+ */
+const whose = (
+  which: ItemCheckInScope,
+  ctx: Ctx,
+  scope: VisibilityScope,
+): SQL => {
+  switch (which) {
+    case "ALL":
+      return sql``;
+    case "MINE":
+      return ctx.viewerId === null
+        ? sql` and false`
+        : sql` and ci.user_id = ${ctx.viewerId}::uuid`;
+    case "FRIENDS":
+      return scope.kind === "viewer" && scope.friendIds.length > 0
+        ? sql` and ci.user_id = any(${uuidArray(scope.friendIds, "friendId")})`
+        : sql` and false`;
+  }
+};
 
 const requireScope = (
   scope: ItemCheckInScope | null | undefined,

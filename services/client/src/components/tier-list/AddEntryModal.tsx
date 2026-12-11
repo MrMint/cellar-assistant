@@ -701,7 +701,7 @@ function CandidateList({
 
 /**
  * One candidate, the whole row a checkbox: its name, why it is offered (or
- * what it is), then where it would land — "You 4 · Very Good" — or, already
+ * what it is), then where it would land — "You 4 · Very good" — or, already
  * on the board, "On this list" and nothing to press.
  */
 export function CandidateRow({

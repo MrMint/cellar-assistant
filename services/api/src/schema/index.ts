@@ -95,5 +95,8 @@ import "./brew-prefs.ts";
 import "./seen-at.ts";
 // SV-A (redesign-2026-11): `myAiQuota`. References only its own types.
 import "./budget.ts";
+// J-44 (MC-import): `importMatches` and `importCellarItems`. References
+// `ItemType` from `item.ts`.
+import "./cellar-import.ts";
 
 export const schema = builder.toSchema();

@@ -31,6 +31,7 @@ export default async function EditProfile() {
           profile={{
             displayName: data.me.profile.displayName,
             avatarUrl: data.me.profile.avatarUrl ?? null,
+            email: data.me.profile.email ?? null,
           }}
         />
       )}

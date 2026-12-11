@@ -6,6 +6,8 @@ import { ActivityLoading } from "@/components/home/FriendsFeed";
 import {
   HomeColumns,
   HomeRowsFallback,
+  HomeSlot,
+  NewPersonHero,
   ShortcutChips,
 } from "@/components/home/HomeLayout";
 import {
@@ -21,6 +23,7 @@ import {
 import { TodayHeader } from "@/components/home/TodayHeader";
 import { getServerUser, getViewerId } from "@/utilities/auth-server";
 import { HomeCompactBar } from "./HomeCompactBar";
+import { HomeDrop } from "./HomeDrop";
 import { WhereBlockFallback } from "./WhereBlockFallback";
 
 export const metadata: Metadata = { title: "Home" };
@@ -29,9 +32,10 @@ export const metadata: Metadata = { title: "Home" };
 const HOME_HEAD_ID = "home-head";
 
 /**
- * `/` — Home (the Landing board, which owns every Home frame; L22: there is
- * no signed-out landing). Every landing comes here: sign-in, sign-up and the
- * installed app's `start_url`.
+ * `/` — Home (the Landing board on a phone, which owns every phone Home
+ * frame; Home-desktop from `md`; L22: there is no signed-out landing).
+ * Every landing comes here: sign-in, sign-up and the installed app's
+ * `start_url`.
  *
  * Top to bottom on a phone (Landing round 8 and (c)):
  *
@@ -44,9 +48,16 @@ const HOME_HEAD_ID = "home-head";
  * 5. **Open**, the rail past its best first; **Near**; then **Activity**.
  *    At a place, Near moves up above Open, right under To finish (F-182).
  *
- * From `md` Activity takes the right column. A new person (no items yet)
- * gets "No items yet" and the one call to action, Add an item, instead of
- * 2–5 (Landing first-run). Each section streams in, and fails, on its own
+ * From `md` the greeting and the count are the shell header's (L4), whose
+ * search field replaces the pill, and a photo dragged over the window can
+ * be dropped to add it (`home-drop`). From `lg` Home is two columns
+ * (Home-desktop `home`, DSA-6): the chips, To finish and Activity at the
+ * left; You're at, Open and Near at the right.
+ *
+ * A new person (no items yet) gets "Start with one item" and its one call
+ * to action instead of 2–5 (Landing first-run); from `lg` the right column
+ * keeps "Where are you?" and Activity's Invite a friend (`home-empty`).
+ * Each section streams in, and fails, on its own
  * (`components/home/sections`); all their reads start at once
  * (`preloadHome`), so the gate's stats read is not a hop in front of them.
  */
@@ -62,55 +73,105 @@ export default async function Today() {
       <CollectionLine />
     </Suspense>
   );
-  const toFinish = (
+  const desktopLine = (
     <Suspense fallback={null}>
-      <ToFinishSection />
+      <CollectionLine inline />
     </Suspense>
   );
+  const toFinish = (
+    <HomeSlot at="toFinish">
+      <Suspense fallback={null}>
+        <ToFinishSection />
+      </Suspense>
+    </HomeSlot>
+  );
+  const where = (
+    <HomeSlot at="where">
+      <Suspense fallback={<WhereBlockFallback />}>
+        <WhereSection />
+      </Suspense>
+    </HomeSlot>
+  );
+  const activity = (
+    <HomeSlot at="activity">
+      <Suspense fallback={<ActivityLoading />}>
+        <FriendsSection viewerId={viewerId} />
+      </Suspense>
+    </HomeSlot>
+  );
   return (
-    <Page wide className="pb-6">
+    <Page wide className="pb-6 lg:max-w-none">
       <HomeCompactBar headId={HOME_HEAD_ID} />
       {/* A box of its own, not `contents`: the bar observes it. */}
-      <div id={HOME_HEAD_ID}>
-        <Suspense fallback={<TodayHeader />}>
-          <Greeting collectionLine={collectionLine} />
+      <div id={HOME_HEAD_ID} className="md:hidden">
+        <Suspense
+          fallback={<TodayHeader collectionLine={null} desktopLine={null} />}
+        >
+          <Greeting collectionLine={collectionLine} desktopLine={desktopLine} />
         </Suspense>
       </div>
-      {/* FI1-8 / H5-96: offline-top draws the strip under the search field. */}
+      <HomeDrop />
+      {/* FI1-8 / H5-96: offline-top draws the strip under the search field;
+          from `lg` it spans both columns (`home-offline`). */}
       <OfflineStrip placed />
       <Suspense fallback={<HomeRowsFallback />}>
         <NewPersonGate
-          toFinish={toFinish}
+          first={
+            <HomeColumns
+              left={
+                <>
+                  {toFinish}
+                  <HomeSlot at="start">
+                    <NewPersonHero />
+                  </HomeSlot>
+                </>
+              }
+              right={
+                <>
+                  {/* Landing first-run draws neither on a phone. */}
+                  <div className="hidden lg:contents">
+                    {where}
+                    {activity}
+                  </div>
+                </>
+              }
+            />
+          }
           full={
-            <>
-              <Suspense fallback={<WhereBlockFallback />}>
-                <WhereSection />
-              </Suspense>
-              <ShortcutChips />
-              {toFinish}
-              <HomeColumns
-                main={
-                  <>
-                    {/* Landing `bar` (F-182): at a place, Near comes
-                        right under To finish; else after Open. */}
+            <HomeColumns
+              left={
+                <>
+                  <HomeSlot at="chips">
+                    <ShortcutChips />
+                  </HomeSlot>
+                  {toFinish}
+                  {activity}
+                </>
+              }
+              right={
+                <>
+                  {where}
+                  {/* Landing `bar` (F-182): at a place, Near comes right
+                      under To finish (on a phone) or You're at; else after
+                      Open. */}
+                  <HomeSlot at="nearAtPlace">
                     <Suspense fallback={null}>
                       <NearbySectionServer slot="at-place" />
                     </Suspense>
+                  </HomeSlot>
+                  <HomeSlot at="open">
                     <Suspense fallback={<HomeRowsFallback tiles />}>
                       <ContinueSectionServer />
                     </Suspense>
+                  </HomeSlot>
+                  <HomeSlot at="nearAfterOpen">
                     <Suspense fallback={null}>
                       <NearbySectionServer slot="after-open" />
                     </Suspense>
-                  </>
-                }
-                side={
-                  <Suspense fallback={<ActivityLoading />}>
-                    <FriendsSection viewerId={viewerId} />
-                  </Suspense>
-                }
-              />
-            </>
+                  </HomeSlot>
+                </>
+              }
+            />
           }
         />
       </Suspense>
@@ -124,12 +185,19 @@ export default async function Today() {
  * layout's `ViewerGate` makes (`cache()` shares it) — and it streams in on
  * its own instead of holding the page.
  */
-async function Greeting({ collectionLine }: { collectionLine: ReactNode }) {
+async function Greeting({
+  collectionLine,
+  desktopLine,
+}: {
+  collectionLine: ReactNode;
+  desktopLine: ReactNode;
+}) {
   const user = await getServerUser();
   return (
     <TodayHeader
       displayName={user.displayName}
       collectionLine={collectionLine}
+      desktopLine={desktopLine}
     />
   );
 }

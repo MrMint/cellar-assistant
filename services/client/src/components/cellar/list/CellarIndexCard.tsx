@@ -35,7 +35,7 @@ function Mosaic({
         aria-hidden
         data-slot="cellar-card-mosaic"
         data-empty=""
-        className="flex h-[184px] items-center justify-center bg-card"
+        className="flex h-[184px] items-center justify-center bg-card md:h-[132px]"
       >
         <span className="flex size-24 items-center justify-center rounded-full bg-background text-glyph">
           <Cellar strokeWidth={1.5} className="size-12" />
@@ -51,7 +51,7 @@ function Mosaic({
     <div
       aria-hidden
       data-slot="cellar-card-mosaic"
-      className="grid h-[184px] grid-cols-4 gap-0.5 bg-card"
+      className="grid h-[184px] grid-cols-4 gap-0.5 bg-card md:h-[132px]"
     >
       {squares.map((cell, i) =>
         cell === null ? (
@@ -66,7 +66,7 @@ function Mosaic({
                 fill
                 sizes="(min-width: 900px) 100px, 25vw"
                 placeholder={getNextPlaceholder(cell.photoPlaceholder)}
-                className="object-cover"
+                className="object-cover transition-transform duration-(--ca-dur-short) ease-standard group-hover/card:scale-103 motion-reduce:group-hover/card:scale-100"
               />
             ) : (
               <LabelPlate
@@ -89,7 +89,11 @@ function Mosaic({
  * after whose it is on a friend's card or who keeps it with you on a shared
  * one; then the kinds, "3 beers · 21 wines", or "Wine" for one kind. No
  * outline (containers lose theirs) and no Edit: Edit lives on the shelf
- * (CEL-5). The whole card is the one door to the shelf.
+ * (CEL-5, DSA-64). The whole card is the one door to the shelf.
+ *
+ * From `md` (Cellars-desktop `index`, `index-hover`): four to a row, the
+ * strip 132 high, the name at 22; under the pointer the card fills `sel`
+ * with the `dash` ring and its photos grow to 1.03.
  */
 export function CellarIndexCard({ card }: { card: IndexCard }) {
   const empty = card.bottles === 0;
@@ -99,7 +103,7 @@ export function CellarIndexCard({ card }: { card: IndexCard }) {
     <article
       data-slot="cellar-card"
       aria-label={card.name}
-      className="relative flex flex-col overflow-hidden rounded-lg bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a:active]:scale-97 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-act-ink has-[a:focus-visible]:outline-offset-2 motion-reduce:has-[a:active]:scale-100"
+      className="group/card relative flex flex-col overflow-hidden rounded-lg bg-card transition-transform hover:bg-sel hover:outline hover:outline-dash duration-(--ca-dur-micro) ease-standard has-[a:active]:scale-97 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-act-ink has-[a:focus-visible]:outline-offset-2 motion-reduce:has-[a:active]:scale-100"
     >
       <Mosaic cells={card.mosaic} empty={empty} />
       <div className="flex flex-col gap-1 px-4 pt-3.5 pb-4 [article:has(a:active)_&]:bg-raised">
@@ -108,7 +112,7 @@ export function CellarIndexCard({ card }: { card: IndexCard }) {
           underline="none"
           href={`/cellars/${card.id}/items`}
           onClick={() => feedback("press")}
-          className="min-w-0 truncate text-[24px] leading-[28px] font-light tracking-[-0.015em] text-ink outline-none"
+          className="t-title min-w-0 truncate font-light tracking-[-0.015em] text-ink outline-none md:t-section"
         >
           {card.name}
         </Link>

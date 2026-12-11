@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { ADD_KEYS, CAPTURE_HREF, TABS } from "../nav";
-import { closeTopOnEscape } from "./layers";
+import { closeTopOnEscape, openLayers } from "./layers";
 
 /**
  * The desktop keys (KIT § 3 Desktop), handled on the app element — never the
@@ -32,6 +32,8 @@ export type AppKeyEvent = {
   altKey: boolean;
   target: EventTarget | null;
   preventDefault: () => void;
+  /** Set when a sheet or popover already handled the key (H5-203). */
+  defaultPrevented?: boolean;
 };
 
 const screenKeys = new Map<string, AppKeyHandler[]>();
@@ -52,6 +54,72 @@ export function useAppKey(key: string, handler: AppKeyHandler): void {
       if (now.length === 0) screenKeys.delete(key);
     };
   }, [key]);
+}
+
+/** The newest screen handler for `key`; whether it took the key. */
+const runScreenKey = (
+  key: string,
+  event: KeyboardEvent | AppKeyEvent,
+): boolean => {
+  const own = screenKeys.get(key);
+  return own !== undefined && own.length > 0 && own.at(-1)?.(event) !== false;
+};
+
+/** What Add opens with (MC-add): dropped files, or a mode to start in. */
+export type OpenAddOptions = {
+  files?: File[];
+  mode?: "photo" | "type" | "import";
+};
+export type OpenAdd = (options?: OpenAddOptions) => void;
+
+/**
+ * MC-add's hook point. N and the rail's Add call the shell's `openAdd` when
+ * one is provided (the desktop Add dialog, L22), and go to `/add` when not
+ * (a phone, or a shell that has none yet).
+ */
+let addAction: OpenAdd | null = null;
+const addListeners = new Set<() => void>();
+
+/** Provides `openAdd` while the caller is mounted; `null` provides none. */
+export function useProvideAddAction(openAdd: OpenAdd | null): void {
+  const ref = useRef(openAdd);
+  ref.current = openAdd;
+  const provided = openAdd !== null;
+  useEffect(() => {
+    if (!provided) return;
+    const action: OpenAdd = (options) => ref.current?.(options);
+    addAction = action;
+    addListeners.forEach((listener) => {
+      listener();
+    });
+    return () => {
+      if (addAction === action) addAction = null;
+      addListeners.forEach((listener) => {
+        listener();
+      });
+    };
+  }, [provided]);
+}
+
+/** The provided `openAdd`, or `null` when Add is still the `/add` route. */
+export function useOpenAdd(): OpenAdd | null {
+  return useSyncExternalStore(
+    (listener) => {
+      addListeners.add(listener);
+      return () => addListeners.delete(listener);
+    },
+    () => addAction,
+    () => null,
+  );
+}
+
+/** Opens Add: the provided dialog, else `navigate("/add")`. */
+export function openAddOr(
+  navigate: (href: string) => void,
+  options?: OpenAddOptions,
+): void {
+  if (addAction !== null) addAction(options);
+  else navigate(CAPTURE_HREF);
 }
 
 /** Whether a key was typed somewhere text goes. */
@@ -117,7 +185,15 @@ export function handleAppKey(
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
   if (event.key === "Escape") {
     chord.armed = false;
-    return closeTopOnEscape();
+    // H5-203: a sheet or popover that took this Escape has closed itself;
+    // the pane beneath it stays.
+    if (event.defaultPrevented === true) return false;
+    if (closeTopOnEscape()) return true;
+    // G-19: with nothing open, a screen's own Escape (clear the list's
+    // selection) has it, unless it was typed into a field or a dialog.
+    if (openLayers() > 0) return false;
+    if (isTyping(event.target) || inDialog(event.target)) return false;
+    return runScreenKey("Escape", event);
   }
   if (isTyping(event.target) || inDialog(event.target)) return false;
   if (pressesControl(event.key, event.target)) return false;
@@ -146,17 +222,14 @@ export function handleAppKey(
     return true;
   }
 
-  const own = screenKeys.get(key);
-  if (own !== undefined && own.length > 0 && own.at(-1)?.(event) !== false) {
-    return true;
-  }
+  if (runScreenKey(key, event)) return true;
 
   switch (key) {
     case "?":
       actions.openKeys();
       return true;
     case ADD_KEYS.toLowerCase():
-      actions.navigate(CAPTURE_HREF);
+      openAddOr(actions.navigate);
       return true;
     default:
       return false;
@@ -227,6 +300,36 @@ export function usePageKeyGroups(): readonly KeyGroup[] {
 }
 
 const EMPTY_GROUPS: readonly KeyGroup[] = [];
+
+/** A screen's own group: "On Home", "On this list", or untitled ("On this page"). */
+const isPageGroup = (group: KeyGroup) =>
+  group.title === "" || group.title.startsWith("On ");
+
+/**
+ * The groups the keys sheet draws beside Anywhere (F-226, FR-15): the
+ * screen's own groups first, then a helper's ("In the list") with only the
+ * keys nothing before it lists, Anywhere included. A helper left with no
+ * rows is not drawn. The first group keeps every row, its own Esc too
+ * ("In Edit order": Done).
+ */
+export function sheetGroups(groups: readonly KeyGroup[]): readonly KeyGroup[] {
+  const ordered = [
+    ...groups.filter(isPageGroup),
+    ...groups.filter((group) => !isPageGroup(group)),
+  ];
+  const listed = new Set(ANYWHERE_KEYS.rows.map((row) => row.keys));
+  const out: KeyGroup[] = [];
+  ordered.forEach((group, index) => {
+    const rows: readonly KeyRow[] =
+      index === 0
+        ? group.rows
+        : group.rows.filter((row) => !listed.has(row.keys));
+    for (const row of group.rows) listed.add(row.keys);
+    if (rows.length === 0) return;
+    out.push(rows === group.rows ? group : { ...group, rows });
+  });
+  return out;
+}
 
 /**
  * The cellar list's own keys (KIT § 3 Desktop, `kit-desktop-09-keys`), kept

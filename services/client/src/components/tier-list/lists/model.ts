@@ -43,11 +43,18 @@ export const kindOne = (listType: string): string =>
 /** The most a list started from your ratings holds (`MAX_BATCH_ADD`). */
 const TEMPLATE_CAP = 100;
 
-/** The From my ratings switch's subtitle: "Best 100 of 165 beers". */
+/**
+ * The From my ratings switch's subtitle: "Your 65 beers", and past the cap
+ * "Best 100 of 165 beers" (Social-Lists `rateSub`, Lists-desktop new-list,
+ * DSB-53).
+ */
 export const fromRatingsLine = (listType: string, count: number): string =>
-  count > TEMPLATE_CAP
-    ? `Best ${TEMPLATE_CAP} of ${kindNoun(listType, count)}`
-    : kindNoun(listType, count);
+  count <= 0
+    ? // F-218: the row stays (the board draws it), saying why it's off.
+      `No ${kindNoun(listType, 0).replace(/^0 /, "")} rated yet`
+    : count > TEMPLATE_CAP
+      ? `Best ${TEMPLATE_CAP} of ${kindNoun(listType, count)}`
+      : `Your ${kindNoun(listType, count)}`;
 
 export type BandStrip = {
   /** Every band, best first; a zero count draws as a stub. */

@@ -1,22 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { useMutation, useQuery } from "urql";
-import { BottomSheet } from "@/components/app/BottomSheet";
-import { ChevronRight, Home } from "@/components/app/icons";
-import { Link } from "@/components/app/Link";
-import { blockNoun } from "@/components/cellar/bottle-state";
+import { type ReactNode, useState } from "react";
+import { useMutation } from "urql";
+import { CalendarDays, ICON_STROKE } from "@/components/app/icons";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { typeWords } from "@/components/drink-log/type-words";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  BottleFreshnessFragment,
-  BottleFreshnessQuery,
+  type BottleFreshnessQuery,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
-import { type ResultOf, readFragment } from "@/lib/api/graphql";
+import type { ResultOf } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 import {
@@ -24,10 +19,9 @@ import {
   type FreshnessBottle,
   type FreshnessDraft,
   type FreshnessItem,
-  freshnessDayText,
+  freshnessFieldText,
   freshnessPatch,
 } from "./freshness";
-import { LoadingButton } from "./LoadingButton";
 
 type Data = ResultOf<typeof BottleFreshnessQuery>;
 type BottleItem = NonNullable<
@@ -100,7 +94,8 @@ const fieldsFor = (
 };
 
 /**
- * A date as the board writes it (FI2-26): "Oct 9, 2025", or a quiet
+ * A date as the board writes it (FI2-26): "Oct 9, 2025", always with its
+ * year (F-84: "Dec 2" beside "Oct 9, 2025" read as ambiguous), or a quiet
  * "Choose" when unset — never the browser's mm/dd/yyyy. The day picker is
  * the platform's, opened by a tap anywhere on the field (a transparent date
  * input over the text), so the field stays one 44 px target.
@@ -114,7 +109,7 @@ function DayField({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const text = freshnessDayText(value, new Date());
+  const text = freshnessFieldText(value);
   return (
     <div
       data-slot="day-field"
@@ -129,6 +124,12 @@ function DayField({
       >
         {text || "Choose"}
       </span>
+      {/* Cellars-desktop `item-bottle`: the day picker's glyph at the end. */}
+      <CalendarDays
+        aria-hidden
+        strokeWidth={ICON_STROKE}
+        className="ml-auto size-5 shrink-0 text-glyph"
+      />
       <input
         id={id}
         type="date"
@@ -140,14 +141,20 @@ function DayField({
   );
 }
 
-/** The fields, once the bottle has been read. */
-function ThisBottleForm({
+/**
+ * "This bottle"'s fields, once the bottle has been read (`ThisBottleDialog`
+ * reads it). Phone: the four days two by two, the cellar row, where it
+ * lives, the price. From `md` (the 560 dialog, Cellars-desktop
+ * `item-bottle`): where it lives and the price join the grid as its third
+ * row, and the cellar row follows it.
+ */
+export function ThisBottleForm({
   bottle,
   itemType,
   cellarId,
   cellarItemId,
-  cellarName,
   formId,
+  cellarRow,
   onSaved,
   onPending,
 }: {
@@ -155,8 +162,9 @@ function ThisBottleForm({
   itemType: string;
   cellarId: string;
   cellarItemId: string;
-  cellarName: string | null;
   formId: string;
+  /** The "In <cellar>" row (and its Move), the dialog's. */
+  cellarRow: ReactNode;
   onSaved: () => void;
   onPending: (pending: boolean) => void;
 }) {
@@ -195,7 +203,7 @@ function ThisBottleForm({
       id={formId}
       // FI2-26: the sheet's body already insets by 16 px; the fields line up
       // with the title.
-      className="flex flex-col gap-4 pb-4"
+      className="flex flex-col gap-4 pb-4 md:pb-0"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -212,54 +220,46 @@ function ThisBottleForm({
             />
           </div>
         ))}
-      </div>
-      {/* The cellar row: a door to that shelf (Cellars-Pour `freshness`). */}
-      <Link
-        href={`/cellars/${cellarId}`}
-        underline="none"
-        className="-mx-4 flex min-h-12 items-center gap-3 px-4 py-1 text-ink active:bg-raised"
-      >
-        <span
-          aria-hidden
-          className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised text-ink-2"
-        >
-          <Home className="size-5" />
-        </span>
-        <span className="t-body min-w-0 flex-1 truncate">
-          In {cellarName ?? "your cellar"}
-        </span>
-        <ChevronRight aria-hidden className="size-5 text-ink-3" />
-      </Link>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="fresh-location">Where it lives</Label>
-        <Input
-          id="fresh-location"
-          maxLength={80}
-          placeholder="Rack B, row 3"
-          value={draft.location}
-          onChange={(e) => set("location")(e.target.value)}
-        />
-      </div>
-      <div className="flex gap-3">
-        <div className="flex flex-1 flex-col gap-1.5">
-          <Label htmlFor="fresh-price">Price</Label>
+        {/* The cellar row: a door to that shelf (Cellars-Pour `freshness`);
+            under the grid from md (Cellars-desktop `item-bottle`). */}
+        <div className="col-span-2 md:order-last">{cellarRow}</div>
+        <div className="col-span-2 flex min-w-0 flex-col gap-1.5 md:col-span-1">
+          <Label htmlFor="fresh-location">Where it lives</Label>
           <Input
-            id="fresh-price"
-            inputMode="decimal"
-            value={draft.price}
-            onChange={(e) => set("price")(e.target.value)}
+            id="fresh-location"
+            maxLength={80}
+            placeholder="Rack B, row 3"
+            value={draft.location}
+            onChange={(e) => set("location")(e.target.value)}
           />
         </div>
-        <div className="flex w-28 flex-col gap-1.5">
-          <Label htmlFor="fresh-currency">Currency</Label>
-          <Input
-            id="fresh-currency"
-            maxLength={3}
-            placeholder="EUR"
-            autoCapitalize="characters"
-            value={draft.currency}
-            onChange={(e) => set("currency")(e.target.value)}
-          />
+        {/* F-203 (Cellars-desktop `item-bottle`): one Price field, "48 USD" —
+            the amount, then its currency in the same box. */}
+        <div className="col-span-2 flex min-w-0 flex-col gap-1.5 md:col-span-1">
+          <Label htmlFor="fresh-price">Price</Label>
+          <div
+            data-slot="price-field"
+            className="flex h-11 min-w-0 items-center gap-2 rounded-md border border-edge-2 px-3 focus-within:ring-[3px] focus-within:ring-ring/50"
+          >
+            <input
+              id="fresh-price"
+              inputMode="decimal"
+              placeholder="48"
+              value={draft.price}
+              onChange={(e) => set("price")(e.target.value)}
+              className="t-body tabular h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3"
+            />
+            <input
+              id="fresh-currency"
+              aria-label="Price currency"
+              maxLength={3}
+              placeholder="USD"
+              autoCapitalize="characters"
+              value={draft.currency}
+              onChange={(e) => set("currency")(e.target.value)}
+              className="t-body h-full w-12 shrink-0 bg-transparent text-right text-ink uppercase outline-none placeholder:text-ink-3"
+            />
+          </div>
         </div>
       </div>
       {error !== null && (
@@ -268,118 +268,5 @@ function ThisBottleForm({
         </p>
       )}
     </form>
-  );
-}
-
-/**
- * "This bottle" (Cellars-Pour `freshness`, ITM-74): the sheet a bottle row
- * opens — Added, Opened, the drinking window, the cellar row, where it
- * lives and the price, then Cancel and Save. Only what changed is sent.
- * Reads the bottle when it opens; the block above holds no freshness card
- * (ITM-26) and no prose.
- */
-export function ThisBottleSheet({
-  open,
-  onOpenChange,
-  cellarId,
-  cellarItemId,
-  cellarName,
-  itemType,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  cellarId: string;
-  cellarItemId: string;
-  cellarName: string | null;
-  itemType: string;
-  /** After a save that wrote something: the page re-reads. */
-  onSaved?: () => void;
-}) {
-  const [{ data, error }] = useQuery({
-    query: BottleFreshnessQuery,
-    variables: { cellarId, cellarItemId },
-    pause: !open,
-  });
-  const [pending, setPending] = useState(false);
-  // A fresh draft each time it opens; the sheet stays mounted to animate out.
-  const [opened, setOpened] = useState(0);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setOpened((n) => n + 1);
-  }
-  const formId = `this-bottle-${cellarItemId}`;
-  const cellar = data?.cellar?.__typename === "Cellar" ? data.cellar : null;
-  const node = cellar?.item ?? null;
-  const bottle: FreshnessBottle | null =
-    node === null
-      ? null
-      : (() => {
-          const f = readFragment(BottleFreshnessFragment, node);
-          return {
-            openAt: (f.openAt as string | null) ?? null,
-            emptyAt: (f.emptyAt as string | null) ?? null,
-            packagedOn: (f.packagedOn as string | null) ?? null,
-            acquiredOn: (f.acquiredOn as string | null) ?? null,
-            drinkFrom: (f.drinkFrom as string | null) ?? null,
-            drinkUntil: (f.drinkUntil as string | null) ?? null,
-            priceAmount: f.priceAmount ?? null,
-            priceCurrency: f.priceCurrency ?? null,
-            location: f.location ?? null,
-          };
-        })();
-  const noun = blockNoun(itemType);
-
-  return (
-    <BottomSheet
-      open={open}
-      onOpenChange={onOpenChange}
-      title={`This ${noun.one}`}
-      footer={
-        // CROSS-LOT form-sheet footer: the quiet way out left, primary right.
-        <div className="flex w-full items-center gap-3">
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <LoadingButton
-            type="submit"
-            form={formId}
-            className="min-w-0 flex-1"
-            loading={pending}
-            disabled={bottle === null}
-          >
-            {pending ? "Saving" : "Save"}
-          </LoadingButton>
-        </div>
-      }
-    >
-      {bottle !== null ? (
-        <ThisBottleForm
-          key={opened}
-          bottle={bottle}
-          itemType={itemType}
-          cellarId={cellarId}
-          cellarItemId={cellarItemId}
-          cellarName={cellarName}
-          formId={formId}
-          onPending={setPending}
-          onSaved={() => {
-            onOpenChange(false);
-            onSaved?.();
-          }}
-        />
-      ) : error !== undefined ? (
-        <p role="alert" className="t-body pb-4 text-ink-2">
-          Couldn’t load this {noun.one}. Close the sheet and try again.
-        </p>
-      ) : (
-        <div aria-busy className="h-64" />
-      )}
-    </BottomSheet>
   );
 }

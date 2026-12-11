@@ -25,7 +25,7 @@ const PROBE = `<!doctype html><html><body><p id="cam">cam ?</p><p id="geo">geo ?
 const put = (id, t) => { document.getElementById(id).textContent = t; };
 put('now', new Date(Date.now()).toISOString() + ' ' + document.cookie);
 navigator.mediaDevices.getUserMedia({ video: true }).then((s) => put('cam', 'cam stream ' + s.getVideoTracks().length), (e) => put('cam', 'cam ' + e.name));
-if (location.search.includes('geo')) navigator.geolocation.getCurrentPosition(() => put('geo', 'geo here'), (e) => put('geo', 'geo ' + e.code));
+if (location.search.includes('geo')) navigator.geolocation.getCurrentPosition((p) => put('geo', location.search.includes('geo') && p.coords.latitude !== 0 ? 'geo at ' + p.coords.latitude + ',' + p.coords.longitude : 'geo here'), (e) => put('geo', 'geo ' + e.code));
 fetch('/api/graphql', { method: 'POST', body: JSON.stringify({ query: 'query AiCapabilities { me { aiCapabilities { recipePhoto menuScan } } }' }) })
   .then((r) => r.json()).then((j) => put('ai', 'ai ' + j.data.me.aiCapabilities.recipePhoto + ' ' + j.data.me.aiCapabilities.menuScan));
 </script></body></html>`;
@@ -39,6 +39,18 @@ send('query Probe { me { id } }').then((r) => put('q', 'q ' + r.status), () => p
 send('mutation ProbeWrite { save }').then((r) => put('m', 'm ' + r.status), () => put('m', 'm dropped'));
 put('net', navigator.onLine ? 'net online' : 'net offline');
 addEventListener('offline', () => put('net', 'net offline'));
+</script></body></html>`;
+
+// hover, pick (a ⌘/Ctrl click) and drag (files held over the window or over one zone), phase 5C.
+const VERBS = `<!doctype html><html><body>
+<button id="hov" onmouseenter="this.textContent='Hovered'">Hover me</button>
+<button id="pk" onclick="this.textContent=(event.metaKey||event.ctrlKey)?'Picked':'Plain'">Pick me</button>
+<p id="win">win none</p>
+<div id="zone" role="group" aria-label="Drop photos here" style="width:200px;height:80px">zone none</div>
+<script>
+addEventListener('dragenter', (e) => { if (e.dataTransfer.types.includes('Files')) document.getElementById('win').textContent = 'win ' + e.dataTransfer.items.length + ' ' + e.dataTransfer.items[0].type; });
+document.getElementById('zone').addEventListener('dragenter', (e) => { e.preventDefault(); e.currentTarget.textContent = 'zone ' + e.dataTransfer.items.length; });
+for (const el of document.querySelectorAll('*')) el.__reactProps$t = {};
 </script></body></html>`;
 
 let server: Server;
@@ -67,6 +79,10 @@ before(async () => {
           .writeHead(200, { "content-type": "application/json" })
           .end('{"data":{}}');
       });
+      return;
+    }
+    if (req.url?.startsWith("/verbs")) {
+      res.writeHead(200, { "content-type": "text/html" }).end(VERBS);
       return;
     }
     if (req.url?.startsWith("/api-probe")) {
@@ -405,6 +421,98 @@ describe("down (press without release)", () => {
     );
     await at.page.mouse.up();
     assert.equal(await at.page.locator("#held").textContent(), "Held");
+    await context.close();
+  });
+});
+
+describe("hover, pick and drag (phase 5C manifest)", () => {
+  it("hovers a named element without clicking it", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["hover Hover me"]), {
+      base,
+      route: "/verbs",
+    });
+    assert.equal(await at.page.locator("#hov").textContent(), "Hovered");
+    await context.close();
+  });
+
+  it("picks with the platform's multi-select modifier held, and a tap stays plain", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["pick Pick me"]), {
+      base,
+      route: "/verbs",
+    });
+    assert.equal(await at.page.locator("#pk").textContent(), "Picked");
+    await act(at.page, "tap Picked", {
+      step: { label: "x" },
+      visit: async () => {},
+    });
+    assert.equal(await at.page.locator("#pk").textContent(), "Plain");
+    await context.close();
+  });
+
+  it("holds n image files over the window, or over the zone it names", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(context, step(["drag 3"]), {
+      base,
+      route: "/verbs",
+    });
+    assert.equal(
+      await at.page.locator("#win").textContent(),
+      "win 3 image/jpeg",
+    );
+    assert.equal(await at.page.locator("#zone").textContent(), "zone none");
+    await act(at.page, "drag 2 onto Drop photos here", {
+      step: { label: "x" },
+      visit: async () => {},
+    });
+    assert.equal(await at.page.locator("#zone").textContent(), "zone 2");
+    await context.close();
+  });
+
+  it("geolocation <lat>,<lng> grants the permission and puts the browser there, over a reload", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(
+      context,
+      step(["geolocation 43.0747,-89.387", "until ~geo at"]),
+      { base, route: "/probe?geo" },
+    );
+    assert.equal(
+      await at.page.locator("#geo").textContent(),
+      "geo at 43.0747,-89.387",
+    );
+    await context.close();
+  });
+
+  it("api hold writes leaves a mutation unanswered, so the page stays busy and nothing is written", async () => {
+    const context = await browser.newContext();
+    const before = mutations;
+    const at = await reachStep(
+      context,
+      step(["api hold writes", "tap Save", "wait 300"]),
+      { base, route: "/" },
+    );
+    assert.equal(await at.page.getByText("Saved").count(), 0);
+    assert.equal(await at.page.getByText("Offline").count(), 0);
+    assert.equal(at.writes(), 0);
+    assert.equal(mutations, before);
+    await context.close();
+  });
+
+  it("names the closest name when a hover, pick or drag target is missing", async () => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`${base}/verbs`);
+    for (const action of [
+      "hover Hover you",
+      "pick Pick you",
+      "drag 1 onto Drop photo here",
+    ]) {
+      await assert.rejects(
+        act(page, action, { step: { label: "x" }, visit: async () => {} }),
+        (e: unknown) => e instanceof StepError && /closest/i.test(e.message),
+      );
+    }
     await context.close();
   });
 });

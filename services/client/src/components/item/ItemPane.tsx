@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { useClient, useQuery } from "urql";
 import { IconButton } from "@/components/app/IconButton";
-import { More } from "@/components/app/icons";
+import { ChevronRight, More } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
+import { blockNoun } from "@/components/cellar/bottle-state";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemPageHref } from "./adapter";
 import { ItemPageQuery } from "./fragments";
 import { ItemPageView } from "./ItemPageView";
+import { heldCount, menuNextUp } from "./item-page-model";
 import { ItemMenu } from "./parts/ItemMenu";
 import { type ItemPageData, loadItemPageData } from "./parts/load-item-page";
 import { PaneRefreshProvider, paneQuery } from "./parts/pane-refresh";
@@ -25,6 +27,12 @@ export type ItemPaneProps = {
    * the pane reads for itself and draws its own `⋯` row above the body.
    */
   source?: ItemPaneSource;
+  /**
+   * F-256 (Cellars-desktop `shelf-pane`): the page the pane stands for.
+   * Given, the body ends with an "Open the page" row to it, as the shelf's
+   * pane draws; search's quick look has its own page link and passes none.
+   */
+  pageHref?: string;
 };
 
 /** What the pane reads: its state, and the re-run a write calls. */
@@ -106,6 +114,7 @@ export function ItemPane({
   itemType,
   cellarId,
   source,
+  pageHref,
 }: ItemPaneProps) {
   const own = useItemPaneSource(itemId, itemType, source !== undefined);
   const { state, refresh } = source ?? own;
@@ -125,7 +134,23 @@ export function ItemPane({
             cellarId={cellarId ?? null}
             parent={cellarId === undefined ? "/" : `/cellars/${cellarId}/items`}
             pane
+            // F-201 (Home-desktop `search`): the pane with no disc chrome is
+            // search's quick look, which leads with Check in and Add to a
+            // list under the title; the shelf's pane (a `source`) keeps the
+            // bottle block's order (Cellars-desktop `shelf-pane`).
+            paneLead={source === undefined}
           />
+          {pageHref !== undefined && (
+            <Link
+              href={pageHref}
+              underline="none"
+              data-slot="pane-page-row"
+              className="t-body flex min-h-11 items-center justify-between gap-2 px-4 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            >
+              Open the page
+              <ChevronRight aria-hidden className="size-5 text-ink-2" />
+            </Link>
+          )}
         </div>
       </PaneRefreshProvider>
     );
@@ -203,8 +228,10 @@ export function ItemPaneMenu({
             editHref={data.editHref}
             cellarId={cellarId}
             addableCellars={data.addableCellars}
-            held={data.bottles.length}
+            held={heldCount(data.bottles)}
             selected={null}
+            nextUp={menuNextUp(data.item.type, data.bottles)}
+            noun={blockNoun(data.item.type).one}
             myReview={data.item.myReview}
           />
         </PaneRefreshProvider>

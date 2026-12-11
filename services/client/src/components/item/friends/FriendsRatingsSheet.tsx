@@ -60,10 +60,17 @@ export function FriendsRatingsCell({
   itemType,
   label,
   className,
+  tone = "link",
   children,
 }: {
   itemId: string;
   itemType: ApiItemType;
+  /**
+   * "link": the phone's compact Friends figure (`.cmpb`), act-ink as the
+   * board draws it. "row": the desktop card row (F-85, W-b-23), in ink like
+   * the Everyone row beside it, its shape and chevron saying it opens.
+   */
+  tone?: "link" | "row";
   /** What a screen reader hears for the cell (`tasteCellLabel`). */
   label: string;
   className?: string;
@@ -80,7 +87,10 @@ export function FriendsRatingsCell({
         data-cell="friends"
         // ITM-53 (Cellars-Pour page, `.cmpb`): tappable text looks tappable
         // — the Friends average is act-ink, the word and the figure alike.
-        className={cn(className, "text-act-ink [&_*]:text-act-ink")}
+        className={cn(
+          className,
+          tone === "link" && "text-act-ink [&_*]:text-act-ink",
+        )}
         onClick={() => {
           feedback("tick");
           setAsked(true);

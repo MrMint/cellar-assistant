@@ -7,10 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
-import { IconButton } from "../IconButton";
-import { Close, ICON_STROKE } from "../icons";
 import { ResponsiveDialog } from "../ResponsiveDialog";
 import { useNavigate } from "../useNavigate";
 import {
@@ -20,6 +17,7 @@ import {
   type KeyGroup,
   type KeyRow,
   type ShellKeyActions,
+  sheetGroups,
   usePageKeyGroups,
 } from "./app-keys";
 import { Kbd } from "./Kbd";
@@ -39,25 +37,16 @@ export function KeysDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const desktop = useMediaQuery(breakpointUp("md"));
+  // F-255: ResponsiveDialog draws the boards' 44 × at the title's end
+  // (DSB-29) and hands focus back on close; a second Close of our own beside
+  // it read as two "Close" buttons.
   return (
     <ResponsiveDialog
       open={open}
       onOpenChange={onOpenChange}
       title="Keys"
-      // ui/dialog's own close is the small boxed one; the boards draw a plain
-      // 44 × at the title's end, as the other desktop dialogs do (DSB-29).
-      className="px-6 pt-5 pb-6 sm:max-w-[560px] [&>[data-slot=dialog-close]]:hidden"
+      className="px-6 pt-5 pb-6 sm:max-w-[560px]"
     >
-      {desktop && (
-        <IconButton
-          aria-label="Close"
-          onClick={() => onOpenChange(false)}
-          className="absolute top-4 right-4"
-        >
-          <Close aria-hidden strokeWidth={ICON_STROKE} />
-        </IconButton>
-      )}
       <KeysList />
     </ResponsiveDialog>
   );
@@ -97,7 +86,7 @@ export function KeysList({
   groups?: readonly KeyGroup[];
 }) {
   const listed = usePageKeyGroups();
-  const groups = given ?? listed;
+  const groups = sheetGroups(given ?? listed);
   return (
     <div
       data-slot="keys-list"

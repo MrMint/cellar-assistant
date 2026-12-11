@@ -121,8 +121,12 @@ export function LabelPlate({
       <div className="absolute inset-0 hidden items-center justify-center @min-[75px]:flex">
         <div
           data-slot="label-plate-paper"
-          className="flex h-[58%] w-[52%] flex-col items-center justify-center gap-1.5 overflow-hidden rounded-md bg-card px-3 text-center"
+          className="flex h-[80%] w-[88%] flex-col items-center justify-center gap-1 overflow-hidden rounded-md bg-card px-1.5 text-center @min-[160px]:h-[58%] @min-[160px]:w-[52%] @min-[160px]:gap-1.5 @min-[160px]:px-3"
         >
+          {/* F-75: under 160 px (a quarter of a cellar card's strip, a small
+              thumb) the paper is the board's small plate, 88 % with 6 px
+              sides; at 52 % with 12 px sides its column was ~18 px and a
+              name broke letter by letter. */}
           <Glyph
             aria-hidden
             strokeWidth={1.25}

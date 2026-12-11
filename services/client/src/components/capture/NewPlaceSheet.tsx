@@ -16,6 +16,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { useUnits } from "@/components/user/units";
 import type { KnownPlace } from "@/lib/capture/menu-place";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -101,6 +102,7 @@ export function NewPlaceSheet({
   onChooseExisting?: (place: Pick<KnownPlace, "id" | "name">) => void;
 }) {
   const { createUserPlaceAction, googleNearbySearchAction } = usePlaceActions();
+  const [units] = useUnits();
   const nameId = useId();
   const hintId = useId();
   const [name, setName] = useState("");
@@ -316,7 +318,10 @@ export function NewPlaceSheet({
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="t-head text-ink">On the map?</span>
               <span className="t-cap truncate text-ink-2">
-                {[duplicate.name, distanceFromYou(duplicate.distanceMeters)]
+                {[
+                  duplicate.name,
+                  distanceFromYou(duplicate.distanceMeters, units),
+                ]
                   .filter((part) => part !== "")
                   .join(" \u00b7 ")}
               </span>

@@ -481,11 +481,18 @@ export const CellarListGroupFragment = graphql(
   fragment CellarListGroup on CellarItemGroup {
     __typename
     ...CellarItemGroupCard
+    bottleIds
     lead {
       __typename
       id
       openAt
       ownerScore
+      ownerReview {
+        __typename
+        id
+        text
+        updatedAt
+      }
       item {
         __typename
         id

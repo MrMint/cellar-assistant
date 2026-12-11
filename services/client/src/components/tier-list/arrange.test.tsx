@@ -331,13 +331,14 @@ describe("Arrange (X23 / D4)", () => {
     assert.deepEqual(calls.slice(4), [`redo tl-1 #${edit.seq}`, "refresh"]);
   });
 
-  test("F-154 (FI3-22): Filter's primary is an outlined Done until a pick, then a solid Show n", async () => {
+  test("F-220 (V2-fid-30): Filter ends in a solid Show n, before a pick and after", async () => {
     await render();
     await click(button("Filter"));
     const sheet = document.querySelector('[role="dialog"]');
     assert.ok(sheet, "the Filter sheet opens");
-    const done = button("Done");
-    assert.equal(done.getAttribute("data-variant"), "outline");
+    const before = button(/^Show \d+ /);
+    assert.equal(before.getAttribute("data-variant"), "default");
+    assert.throws(() => button("Done"), "no outlined Done");
     const chip = sheet.querySelector<HTMLButtonElement>(
       'fieldset button[aria-pressed="false"]',
     );
@@ -480,7 +481,7 @@ describe("Arrange (X23 / D4)", () => {
     // Rioja tops Good: up crosses into the band above, even an empty one.
     await click(button("Move up one"));
     assert.deepEqual(calls, ["reorder tl-1 4 row-1", "refresh"]);
-    assert.equal(toasts.at(-1)?.message, "Moved to #2 · Very Good");
+    assert.equal(toasts.at(-1)?.message, "Moved to #2 · Very good");
     assert.ok(toasts.at(-1)?.options?.undo, "the move's toast offers Undo");
     // FR-8 / F-195: the board's words stay; the Undo's name says the row,
     // and the toast stays up for the step's outcome (with Redo).
@@ -959,7 +960,7 @@ describe("Quick look (F-151 / F-152 / F-155)", () => {
     assert.ok(bands, "the band chip opened no band sheet");
     const veryGood = [
       ...(bands?.querySelectorAll('[role="radio"]') ?? []),
-    ].find((el) => el.textContent?.includes("Very Good")) as
+    ].find((el) => el.textContent?.includes("Very good")) as
       | HTMLElement
       | undefined;
     assert.ok(veryGood);

@@ -449,6 +449,16 @@ describe("NeedsDetailsScreen", () => {
           ?.textContent,
     );
     assert.deepEqual(verbs, ["Finish", "Finish", "Add new"]);
+    // W-a-18 (F-35): a verb is never bare teal text; each keeps a 3:1
+    // outline, the drawn ones and the Add new button alike.
+    const drawn = [...document.querySelectorAll("li")].map(
+      (li) =>
+        li.querySelector('[data-slot="draft-verb"]') ??
+        li.querySelector('[data-slot="draft-row"] [aria-hidden].t-head'),
+    );
+    for (const verb of drawn) {
+      assert.match(verb?.className ?? "", /\bborder-edge-2\b/);
+    }
   });
 
   test("rows are ordered Which one?, drafts, then failed; failed reopens as resume-failed, read again into its cellar", async () => {

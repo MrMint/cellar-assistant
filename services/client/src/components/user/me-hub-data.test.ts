@@ -7,6 +7,7 @@ import {
   EMPTY_ME_EXTRAS,
   EMPTY_ME_HUB,
   friendsLine,
+  MeExtrasQuery,
   MeTasteQuery,
   meCountsFromResult,
   meExtrasFromResult,
@@ -108,6 +109,7 @@ describe("badgeText", () => {
 });
 
 describe("meExtrasFromResult", () => {
+  const someone = { id: "u7", displayName: "Someone", avatarUrl: null };
   const result = (requests: unknown[], sent: unknown[] = []) =>
     ({
       myFriends: { __typename: "FriendConnection", totalCount: 3 },
@@ -123,8 +125,8 @@ describe("meExtrasFromResult", () => {
       result(
         [],
         [
-          { node: { id: "s1", status: "PENDING" } },
-          { node: { id: "s2", status: "DECLINED" } },
+          { node: { id: "s1", status: "PENDING", user: someone } },
+          { node: { id: "s2", status: "DECLINED", user: someone } },
         ],
       ),
     );
@@ -172,6 +174,62 @@ describe("meExtrasFromResult", () => {
   test("a failed read is no counts and no requests, never an error", () => {
     const extras = meExtrasFromResult(null);
     assert.deepEqual(extras, EMPTY_ME_EXTRAS);
+  });
+
+  test("H5C-me-1: the Friends column's people, read, not only their count", () => {
+    const extras = meExtrasFromResult({
+      ...result(
+        [],
+        [
+          {
+            node: {
+              id: "s1",
+              status: "PENDING",
+              user: { id: "u9", displayName: "Theo", avatarUrl: null },
+            },
+          },
+          {
+            node: {
+              id: "s2",
+              status: "DECLINED",
+              user: { id: "u8", displayName: "Gone", avatarUrl: null },
+            },
+          },
+        ],
+      ),
+      myFriends: {
+        __typename: "FriendConnection",
+        totalCount: 3,
+        edges: [
+          {
+            node: {
+              since: "2026-03-02T00:00:00.000Z",
+              user: { id: "u2", displayName: "Maya", avatarUrl: "/m.png" },
+            },
+          },
+        ],
+      },
+    } as unknown as Parameters<typeof meExtrasFromResult>[0]);
+    assert.deepEqual(extras.people, [
+      {
+        userId: "u2",
+        displayName: "Maya",
+        avatarUrl: "/m.png",
+        line: "Friends since Mar 2026",
+      },
+      {
+        userId: "u9",
+        displayName: "Theo",
+        avatarUrl: null,
+        line: "Request sent",
+      },
+    ]);
+  });
+
+  test("H5C-me-1: the read asks for people, a page the column draws", () => {
+    const source = print(MeExtrasQuery);
+    assert.match(source, /myFriends\(first: 5\)/);
+    assert.match(source, /edges\s*{\s*node\s*{\s*since\s*user\s*{/);
   });
 });
 

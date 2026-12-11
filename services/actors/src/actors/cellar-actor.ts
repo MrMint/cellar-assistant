@@ -110,6 +110,10 @@ import type {
   CreateCellarInput,
   Ctx,
   DeletedCellar,
+  ImportCellarItemsInput,
+  ImportCellarItemsResultDto,
+  ImportMatchDto,
+  ImportRowInput,
   InternalCellarActorInterface,
   ItemRef,
   ItemType,
@@ -166,6 +170,7 @@ import {
 } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
+import { matchImportRows, planImportRows } from "../lib/cellar-import.ts";
 import {
   CELLAR_NAME_THRESHOLD,
   countByMonth,
@@ -181,7 +186,7 @@ import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
 import { idempotencyKey } from "../lib/delivery.ts";
 import { daprEmbedQuery, type EmbedQuery } from "../lib/embedding-client.ts";
-import { requireSystem } from "../lib/guards.ts";
+import { requireSignedIn, requireSystem } from "../lib/guards.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import { itemNames } from "../lib/item-names.ts";
@@ -314,7 +319,7 @@ export class CellarActor
   async get(ctx: Ctx): Promise<CellarDto> {
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
-    return this.#toDto(aggregate);
+    return this.#visibleDto(ctx, aggregate);
   }
 
   /**
@@ -791,6 +796,10 @@ export class CellarActor
     // it: nothing here or anywhere rewrites an existing cellar's privacy.
     const privacy =
       input.privacy ?? (await this.#defaultPrivacyOf(creator)) ?? undefined;
+    const placeId =
+      input.placeId === undefined
+        ? undefined
+        : await this.#requirePlace(ctx, input.placeId);
 
     await this.tx(async (tx) => {
       await tx.insert(cellars).values({
@@ -798,6 +807,7 @@ export class CellarActor
         name,
         createdById: creator,
         ...(privacy === undefined ? {} : { privacy }),
+        ...(placeId === undefined ? {} : { placeId }),
       });
       if (coOwnerIds.length > 0) {
         await tx
@@ -872,9 +882,21 @@ export class CellarActor
     const aggregate = this.requireAggregate();
     await this.#requireOwner(ctx, aggregate);
 
-    const header: { name?: string; privacy?: PermissionType } = {};
+    const header: {
+      name?: string;
+      privacy?: PermissionType;
+      placeId?: string | null;
+    } = {};
     if (input.name !== undefined) header.name = requireName(input.name);
     if (input.privacy !== undefined) header.privacy = input.privacy;
+    // H5-186: any owner (checked above) may set where the cellar is, to a
+    // place they may see; `null` clears it.
+    if (input.placeId !== undefined) {
+      header.placeId =
+        input.placeId === null
+          ? null
+          : await this.#requirePlace(ctx, input.placeId);
+    }
 
     let diff: { added: string[]; removed: string[] } | null = null;
     if (input.coOwnerIds !== undefined) {
@@ -896,7 +918,7 @@ export class CellarActor
     }
 
     if (Object.keys(header).length === 0 && diff === null) {
-      return this.#toDto(aggregate);
+      return this.#visibleDto(ctx, aggregate);
     }
 
     await this.tx(async (tx) => {
@@ -923,7 +945,7 @@ export class CellarActor
       }
     });
     await this.reload();
-    return this.#toDto(this.requireAggregate());
+    return this.#visibleDto(ctx, this.requireAggregate());
   }
 
   /**
@@ -972,6 +994,101 @@ export class CellarActor
       idempotencyKey(ctx, "CellarActor.addItem:cellar-item") ??
       randomUUID();
     return await this.#insertItem(ctx, { ...input, cellarItemId }, null);
+  }
+
+  /**
+   * J-44 (MC-import): each row's catalogue look-alikes (`lib/cellar-import.ts`).
+   * Asked of the cellar the rows are going into, so only someone who may add
+   * to it may ask: creator or co-owner, like `addItem`.
+   */
+  async importMatches(
+    ctx: Ctx,
+    rows: readonly ImportRowInput[],
+  ): Promise<readonly ImportMatchDto[]> {
+    requireSignedIn(ctx, "import into a cellar");
+    const aggregate = this.requireAggregate();
+    await this.#requireOwner(ctx, aggregate);
+    return await this.tx((tx) => matchImportRows(tx, rows));
+  }
+
+  /**
+   * J-44 (MC-import): every row checked before any is written, then the
+   * matched rows' bottles in one transaction. Creator or co-owner, like
+   * `addItem`; the bottles are the caller's. Each unmatched row's `draftId`
+   * is answered, not written: the draft is `ItemOnboardingActor`'s row
+   * (`openImportDraft`, which the API calls next). Idempotent on (importId,
+   * rowIndex): every id is derived (`lib/cellar-import.ts`).
+   */
+  async importItems(
+    ctx: Ctx,
+    input: ImportCellarItemsInput,
+  ): Promise<ImportCellarItemsResultDto> {
+    const userId = ctx.viewerId;
+    if (userId === null) {
+      throw new ForbiddenError("sign in to import into a cellar");
+    }
+    const aggregate = this.requireAggregate();
+    await this.#requireOwner(ctx, aggregate);
+    const plan = await this.tx(async (tx) => {
+      const planned = await planImportRows(tx, {
+        cellarId: this.key,
+        userId,
+        importId: input.importId,
+        rows: input.rows,
+      });
+      // Postgres takes 65,535 bind parameters a statement; 500 rows is far
+      // under it at every column this sets.
+      const batch = 500;
+      for (let i = 0; i < planned.bottles.length; i += batch) {
+        await tx
+          .insert(cellarItems)
+          .values(
+            planned.bottles.slice(i, i + batch).map((bottle) => ({
+              id: bottle.id,
+              cellarId: this.key,
+              createdBy: userId,
+              ...ITEMS.values(bottle.item),
+              percentageRemaining: 100,
+              sourceType: "import",
+            })),
+          )
+          .onConflictDoNothing({ target: cellarItems.id });
+      }
+      return planned;
+    });
+    if (plan.bottles.length > 0) {
+      await this.reload();
+      const here = new Set(this.requireAggregate().items.map((row) => row.id));
+      // An id held by a bottle in another cellar was skipped above. Each id
+      // names this cellar, so that bottle is this import's, moved since (a
+      // move keeps the id): it was written, and a replay must go on to open
+      // the drafts a failed try left (F-3). An id held nowhere is a bottle
+      // the insert did not write, and is refused rather than reported.
+      const away = plan.bottles
+        .map((bottle) => bottle.id)
+        .filter((id) => !here.has(id));
+      const elsewhere =
+        away.length === 0
+          ? new Set<string>()
+          : new Set(
+              (
+                await this.db
+                  .select({ id: cellarItems.id })
+                  .from(cellarItems)
+                  .where(inArray(cellarItems.id, away))
+              ).map((row) => String(row.id).toLowerCase()),
+            );
+      const stray = plan.bottles.find(
+        (bottle) =>
+          !here.has(bottle.id) && !elsewhere.has(bottle.id.toLowerCase()),
+      );
+      if (stray !== undefined) {
+        throw new ConflictError(
+          `cellar item ${stray.id} is not in cellar ${this.key}`,
+        );
+      }
+    }
+    return plan.result;
   }
 
   /**
@@ -1538,7 +1655,35 @@ export class CellarActor
     );
   }
 
-  #toDto(aggregate: CellarAggregate): CellarDto {
+  /**
+   * H5-186: a place the caller names must be one they may see; an unknown id
+   * and somebody else's unshared place are both NotFound (as check-ins do).
+   */
+  async #requirePlace(ctx: Ctx, placeId: string): Promise<string> {
+    const id = requireUuid(placeId, "placeId");
+    if (!(await placeIsVisible(this.db, ctx, id))) {
+      throw new NotFoundError(`place ${id} not found`);
+    }
+    return id;
+  }
+
+  /**
+   * The DTO as `ctx` may read it: a cellar shared with somebody who may not
+   * see its owner's unshared place reads as having none (H5-186).
+   */
+  async #visibleDto(ctx: Ctx, aggregate: CellarAggregate): Promise<CellarDto> {
+    const { placeId } = aggregate.cellar;
+    const visible =
+      placeId !== null && (await placeIsVisible(this.db, ctx, placeId))
+        ? placeId
+        : null;
+    return this.#toDto(aggregate, visible);
+  }
+
+  #toDto(
+    aggregate: CellarAggregate,
+    placeId: string | null = aggregate.cellar.placeId,
+  ): CellarDto {
     const itemCounts = activeCounts(aggregate.items);
     return {
       id: aggregate.cellar.id,
@@ -1551,6 +1696,9 @@ export class CellarActor
       itemCounts,
       finishedCount: aggregate.items.filter((row) => row.emptyAt !== null)
         .length,
+      // H5-181: the dashboard's `openCount`, by the same predicate.
+      openCount: aggregate.items.filter(isOpenRow).length,
+      placeId,
       createdAt: requiredIso(aggregate.cellar.createdAt),
       updatedAt: requiredIso(aggregate.cellar.updatedAt),
     };

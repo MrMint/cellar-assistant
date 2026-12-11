@@ -14,7 +14,11 @@ export function SearchLandingShell() {
       label="search"
       className="mx-auto flex w-full max-w-[720px] flex-col gap-6"
     >
-      <div className="flex items-center gap-3">
+      {/* From md the header holds the field (J-41): no second box here. */}
+      <div
+        data-search-shell-field=""
+        className="flex items-center gap-3 md:hidden"
+      >
         <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md border border-edge bg-card px-3">
           <Search
             aria-hidden

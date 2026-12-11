@@ -56,7 +56,7 @@ describe("BandSheet radios (FI2-19)", () => {
       /<button[^>]*aria-checked="true"[^>]*>([\s\S]*?)<\/button>/.exec(
         markup,
       )?.[1] ?? "";
-    assert.match(current, /Very Good/);
+    assert.match(current, /Very good/);
     assert.match(current, /bg-act/);
   });
 });

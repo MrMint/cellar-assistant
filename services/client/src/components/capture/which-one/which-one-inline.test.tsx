@@ -1,0 +1,210 @@
+/**
+ * Add-desktop `add-which`: Which one? inline in the dialog. The best match's
+ * Add is the one teal primary (A82), the other is outlined and says
+ * "Add one more" for a bottle already in the cellar; Add files into the
+ * run's cellar and nowhere else; Back and Finish later write nothing.
+ */
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/cellars/c1/items/add" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+mock.module("next/navigation", () => ({
+  useRouter: () => ({
+    push: () => {},
+    replace: () => {},
+    back: () => {},
+    refresh: () => {},
+    prefetch: () => {},
+  }),
+  usePathname: () => "/cellars/c1/items/add",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const candidate = (id: string, name: string, cellarId: string | null) => ({
+  confidence: 0.9,
+  item: {
+    __typename: "Spirit",
+    id,
+    type: "SPIRIT",
+    name,
+    vintage: null,
+    brands: { edges: [] },
+    myBottles: {
+      edges: cellarId === null ? [] : [{ node: { id: `b-${id}`, cellarId } }],
+    },
+  },
+});
+
+const sent: { operationName: string; variables: Record<string, unknown> }[] =
+  [];
+globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
+  // urql sends a query as a GET (`?query=&variables=`), a mutation as a POST.
+  const search = new URL(String(url)).searchParams;
+  const parsed = (
+    init?.body === undefined
+      ? {
+          query: search.get("query") ?? "",
+          variables: JSON.parse(search.get("variables") ?? "{}"),
+        }
+      : JSON.parse(init.body)
+  ) as { query: string; variables: Record<string, unknown> };
+  const body = {
+    operationName: /(?:query|mutation)\s+(\w+)/.exec(parsed.query)?.[1] ?? "",
+    variables: parsed.variables,
+  };
+  sent.push(body);
+  const data =
+    body.operationName === "WhichOne"
+      ? {
+          itemOnboarding: {
+            __typename: "ItemOnboarding",
+            id: "ob-1",
+            status: "PENDING",
+            cellarId: "c-other",
+            itemType: "SPIRIT",
+            displayName: "Reposado",
+            displayMaker: "Corralejo",
+            imageUrl: null,
+            candidates: {
+              edges: [
+                { node: candidate("i-rep", "Corralejo Reposado", null) },
+                { node: candidate("i-bla", "Corralejo Blanco", "c1") },
+              ],
+            },
+          },
+        }
+      : body.operationName === "AddItemToCellarFromItem"
+        ? {
+            addItemToCellar: {
+              __typename: "CellarItem",
+              id: (body.variables.input as { cellarItemId: string })
+                .cellarItemId,
+            },
+          }
+        : {
+            resolveItemOnboardingCandidate: {
+              __typename: "ItemOnboardingCandidateResolution",
+            },
+          };
+  return new Response(JSON.stringify({ data }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}) as typeof fetch;
+
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { Client, Provider, fetchExchange } = await import("urql");
+const { WhichOneInline } = await import("./WhichOneInline");
+
+let container: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  sent.length = 0;
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+const render = async (props: {
+  onBack: () => void;
+  onAdded?: (filed: { item: { id: string } }) => void;
+}) => {
+  const client = new Client({
+    url: "http://localhost/graphql",
+    exchanges: [fetchExchange],
+  });
+  await act(async () => {
+    root.render(
+      <Provider value={client}>
+        <WhichOneInline
+          onboardingId="ob-1"
+          cellarId="c1"
+          cellarName="Home Cellar"
+          {...props}
+        />
+      </Provider>,
+    );
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+};
+
+const button = (name: string): HTMLButtonElement => {
+  const found = Array.from(container.querySelectorAll("button")).find(
+    (one) => (one.getAttribute("aria-label") ?? one.textContent) === name,
+  );
+  assert.ok(found, `no button "${name}"`);
+  return found;
+};
+
+describe("WhichOneInline (add-which)", () => {
+  test("the best match is the one primary; the rest are outlined", async () => {
+    await render({ onBack: () => {} });
+    const best = button("Add, Corralejo Reposado");
+    const other = button("Add one more, Corralejo Blanco");
+    assert.equal(best.getAttribute("data-variant"), "default");
+    assert.equal(other.getAttribute("data-variant"), "outline");
+    button("Back to the photos");
+    button("Finish later");
+    button("None of these");
+  });
+
+  test("Add files into the run's cellar, not the one the session named", async () => {
+    let added: string | null = null;
+    let backs = 0;
+    await render({
+      onBack: () => {
+        backs += 1;
+      },
+      onAdded: (filed) => {
+        added = filed.item.id;
+      },
+    });
+    await act(async () => {
+      button("Add, Corralejo Reposado").click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const add = sent.find(
+      (op) => op.operationName === "AddItemToCellarFromItem",
+    );
+    assert.equal(add?.variables.cellarId, "c1");
+    const input = add?.variables.input as { item: unknown } | undefined;
+    assert.deepEqual(input?.item, {
+      id: "i-rep",
+      type: "SPIRIT",
+    });
+    assert.equal(added, "i-rep");
+    assert.equal(backs, 1);
+  });
+
+  test("Back and Finish later write nothing", async () => {
+    let backs = 0;
+    await render({
+      onBack: () => {
+        backs += 1;
+      },
+    });
+    await act(async () => {
+      button("Back to the photos").click();
+      button("Finish later").click();
+    });
+    assert.equal(backs, 2);
+    // Two reads (F-9's duplicate-checked flag, then the look-alikes); no write.
+    assert.deepEqual(
+      sent.map((op) => op.operationName),
+      ["WhichOneChecked", "WhichOne"],
+    );
+  });
+});

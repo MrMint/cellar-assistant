@@ -1,10 +1,9 @@
 "use client";
 
 import { IconButton } from "@/components/app/IconButton";
-import { ChevronLeft, ICON_STROKE, Public } from "@/components/app/icons";
+import { ChevronLeft, ICON_STROKE } from "@/components/app/icons";
 import { MeAvatar } from "@/components/app/TabBar";
 import { SearchField } from "@/components/shell/SearchField";
-import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import type { MapTheme } from "../maplibre/palette";
@@ -14,10 +13,34 @@ import { MapOptions } from "./MapOptions";
 export const MAP_SEARCH_DEBOUNCE_MS = 600;
 
 /**
+ * F-192: Esc in the empty search field leaves it (blurs), as the list
+ * page's field does, so J/K and the screen keys reach the list again. With
+ * text, Esc stays the field's own (a search input empties itself).
+ */
+export function leaveEmptySearchOnEscape(event: {
+  key: string;
+  target: unknown;
+  preventDefault: () => void;
+}): void {
+  if (event.key !== "Escape") return;
+  const target = event.target as {
+    tagName?: string;
+    value?: string;
+    blur?: () => void;
+  } | null;
+  if (target?.tagName !== "INPUT" || target.value !== "") return;
+  event.preventDefault();
+  target.blur?.();
+}
+
+/**
  * The map's search row (Map board; desktop/Places): the kit's search field
- * and Map options (⋯). Desktop adds "Everywhere", whether a search looks
- * past the map's view. `resetKey` remounts the field when something outside
- * it empties the search (the field is uncontrolled).
+ * and Map options (⋯). On desktop the field alone (Map-desktop `places`):
+ * Map options sit in the panel's head, and a search looks past the view by
+ * itself ("Beyond this view"), so "Everywhere" is gone. `resetKey`
+ * remounts the field when something outside it empties the search (the
+ * field is uncontrolled). "/" reaches it (the shell's search key finds the
+ * first visible search field).
  *
  * On a phone the drawer is the map's header (Map board R8 sweep): the Me
  * avatar ends the row, after Map options, so it is in reach at every drawer
@@ -29,8 +52,6 @@ export function MapSearchRow({
   resetKey,
   searching,
   onSearch,
-  globalSearch,
-  onGlobalSearchChange,
   theme,
   onThemeChange,
   onAddPlace,
@@ -42,18 +63,25 @@ export function MapSearchRow({
   resetKey: number;
   searching: boolean;
   onSearch: (value: string) => void;
-  globalSearch: boolean;
-  onGlobalSearchChange: (global: boolean) => void;
-  theme: MapTheme;
-  onThemeChange: (theme: MapTheme) => void;
-  onAddPlace: () => void;
+  /** @deprecated Desktop's "Everywhere" is gone; ignored. */
+  globalSearch?: boolean;
+  /** @deprecated Desktop's "Everywhere" is gone; ignored. */
+  onGlobalSearchChange?: (global: boolean) => void;
+  /** Map options (phone only; desktop's sit in the panel's head). */
+  theme?: MapTheme;
+  onThemeChange?: (theme: MapTheme) => void;
+  onAddPlace?: () => void;
   /** While a search is on: leave it (the back chevron). */
   onBack?: () => void;
   variant?: "phone" | "desktop";
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only hears the search input's own Esc as it bubbles (F-192); the row is not a control.
+    <div
+      className={cn("flex items-center gap-2", className)}
+      onKeyDown={leaveEmptySearchOnEscape}
+    >
       {onBack !== undefined && (
         <IconButton
           aria-label="Back"
@@ -76,25 +104,16 @@ export function MapSearchRow({
         searching={searching}
         onDebounced={onSearch}
       />
-      {variant === "desktop" && (
-        <Button
-          variant="outline"
-          aria-pressed={globalSearch}
-          className={cn("border-edge-2", globalSearch && "bg-sel")}
-          onClick={() => {
-            feedback("toggle");
-            onGlobalSearchChange(!globalSearch);
-          }}
-        >
-          <Public aria-hidden strokeWidth={ICON_STROKE} />
-          Everywhere
-        </Button>
-      )}
-      <MapOptions
-        theme={theme}
-        onThemeChange={onThemeChange}
-        onAddPlace={onAddPlace}
-      />
+      {variant === "phone" &&
+        theme !== undefined &&
+        onThemeChange !== undefined &&
+        onAddPlace !== undefined && (
+          <MapOptions
+            theme={theme}
+            onThemeChange={onThemeChange}
+            onAddPlace={onAddPlace}
+          />
+        )}
       {variant === "phone" && onBack === undefined && <MeAvatar />}
     </div>
   );

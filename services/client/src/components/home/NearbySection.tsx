@@ -18,12 +18,15 @@ import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
+import { useUnits } from "@/components/user/units";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
 import {
   NEAR_READ,
   type NearPlace,
   type NearSlot,
+  nearOrigin,
   nearPlacesFromNodes,
   nearRowWords,
   nearView,
@@ -150,16 +153,26 @@ function NearList({
   // cellar it names (F-182).
   const where = useWhere();
   const cellars = useWhereCellars();
-  const whereCellarName =
-    cellars?.find((cellar) => cellar.id === where.cellarId)?.name ?? null;
+  const whereCellar =
+    cellars?.find((cellar) => cellar.id === where.cellarId) ?? null;
+  const whereCellarName = whereCellar?.name ?? null;
   const [kind, setKind] = useState<string | null>(null);
   const [shown, setShown] = useState(NEAR_ROWS);
+  // Home-desktop `home`: the right column has no room for the kind chips
+  // (they move to Map, through Show more) and its head draws no count.
+  const desktop = useMediaQuery(breakpointUp("md"));
   const latitude = geo.location?.latitude ?? cachedLocation?.latitude;
   const longitude = geo.location?.longitude ?? cachedLocation?.longitude;
-  const point =
-    latitude != null && longitude != null
-      ? { lat: latitude, lng: longitude }
-      : null;
+  // F-59: with no location, "Near <cellar>" reads around the cellar's place.
+  const origin = nearOrigin({
+    live:
+      latitude != null && longitude != null
+        ? { lat: latitude, lng: longitude }
+        : null,
+    cellar: where.place === undefined ? whereCellar : null,
+  });
+  const point = origin?.point ?? null;
+  const cellarPlaceId = origin?.cellarPlaceId ?? null;
   const [result, reread] = useQuery({
     query: HomeNearbyPlacesQuery,
     variables: {
@@ -184,11 +197,12 @@ function NearList({
     () =>
       nearView({
         places: read ?? [],
-        point: { lat: latitude ?? 0, lng: longitude ?? 0 },
+        point: { lat: point?.lat ?? 0, lng: point?.lng ?? 0 },
         wherePlace: where.place ?? null,
         whereCellarName,
+        cellarPlaceId,
       }),
-    [read, latitude, longitude, where.place, whereCellarName],
+    [read, point?.lat, point?.lng, where.place, whereCellarName, cellarPlaceId],
   );
   const places = view.places;
   const chips = useMemo(() => nearChips(places), [places]);
@@ -218,18 +232,22 @@ function NearList({
   const rows = picked.slice(0, shown);
 
   return (
-    <section aria-labelledby="nearby-heading" className="flex flex-col gap-2">
+    <section
+      aria-labelledby="nearby-heading"
+      data-near-slot={view.slot}
+      className="flex flex-col gap-2"
+    >
       <SectionHead
         id="nearby-heading"
         title={view.title}
-        count={places.length}
+        count={desktop ? undefined : places.length}
         action={
           <PressLink href="/map" className={SEE_ALL_CLASS}>
             Map
           </PressLink>
         }
       />
-      {chips.length > 1 && (
+      {chips.length > 1 && !desktop && (
         <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
           <legend className="sr-only">Kind of place</legend>
           <FilterChip
@@ -279,7 +297,8 @@ function NearList({
  * "kind · distance · band", or "· Not ranked".
  */
 function NearRow({ place }: { place: NearPlace }) {
-  const { meta, label } = nearRowWords(place);
+  const [units] = useUnits();
+  const { meta, label } = nearRowWords(place, units);
   return (
     <div className="relative flex items-center gap-3 pl-3 has-[a[data-slot=link]:active]:bg-raised">
       {place.rank !== null && place.band !== null ? (

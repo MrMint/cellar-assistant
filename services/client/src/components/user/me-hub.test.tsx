@@ -64,6 +64,7 @@ describe("MeHub (Shell-Home Me)", () => {
   test("the board's order: Friends, Your taste, Account, then Sign out", () => {
     assert.deepEqual(headsOf(html), ["Friends", "Your taste", "Account"]);
     assert.deepEqual(links, [
+      "See all -> /friends",
       "Friends -> /friends",
       "Taste profile -> /taste-profile",
       "Your recap -> /recap",
@@ -72,6 +73,56 @@ describe("MeHub (Shell-Home Me)", () => {
       "Edit profile -> /users/edit",
     ]);
     assert.ok(html.lastIndexOf("Sign out") > html.indexOf("Edit profile"));
+  });
+
+  test("DSA-21: Friends, Your taste and Account are three columns from lg, one column below", () => {
+    const columns = html.match(
+      /<div data-slot="me-columns" class="([^"]*)">([\s\S]*)$/,
+    );
+    assert.ok(columns, "no me-columns");
+    const [, cls = "", inner = ""] = columns;
+    assert.match(cls, /(?:^| )flex-col(?: |$)/);
+    assert.match(cls, /(?:^| )lg:grid(?: |$)/);
+    assert.match(cls, /(?:^| )lg:grid-cols-3(?: |$)/);
+    assert.deepEqual(headsOf(inner), ["Friends", "Your taste", "Account"]);
+    // The page uses the content width on a computer, the 720 column on a phone.
+    assert.match(html, /data-slot="page" class="[^"]*lg:max-w-none/);
+  });
+
+  test("Friends' head ends in See all from lg only (the phone board draws none)", () => {
+    assert.match(
+      html,
+      /<h2 id="me-friends"[\s\S]*?<a [^>]*data-slot="me-see-all"[^>]*class="[^"]*\bhidden\b[^"]*lg:flex[^"]*"[^>]*>See all/,
+    );
+  });
+
+  test("DSA-26: Sign out sits under Account, outlined, its own width from lg", () => {
+    const account = html.indexOf('data-section="account"');
+    const signOut = html.lastIndexOf(">Sign out");
+    assert.ok(account > 0 && signOut > account);
+    assert.match(
+      html,
+      /<button\b[^>]*class="[^"]*border-edge-2[^"]*lg:w-auto[^"]*"[^>]*>Sign out/,
+    );
+  });
+
+  test("the header row: from lg the four counts sit right of the name, 560 wide", () => {
+    const counted = render(
+      <MeHub
+        user={user}
+        data={{
+          ...noData,
+          counts: { bottles: 225, logs: 300, places: 49, tierLists: 5 },
+        }}
+      />,
+    );
+    assert.match(
+      counted,
+      /data-slot="me-top" class="[^"]*lg:flex-row[^"]*">[\s\S]*?<header id="me-head"[\s\S]*?<section [^>]*data-slot="me-counts" class="[^"]*lg:w-\[560px\]/,
+    );
+    // DSA-24: the board's nouns.
+    for (const noun of ["items", "check-ins", "places", "lists"])
+      assert.ok(textOf(counted).includes(noun), noun);
   });
 
   test("HOM-38: Sign out is an outlined button at the foot, no confirm", () => {
@@ -125,11 +176,52 @@ describe("MeHub (Shell-Home Me)", () => {
     ]);
   });
 
-  test("W3-13: Account rows say what Settings and Edit profile hold, in Settings' words", () => {
-    assert.ok(html.includes("Theme, sound and haptics"));
-    assert.ok(html.includes("Name and picture"));
-    assert.ok(!html.includes("units"));
-    assert.ok(!html.includes("Name, photo, email"));
+  test("FR-1: Account rows say what Settings and Edit profile hold, in the board's words", () => {
+    assert.ok(html.includes("Theme, sound, units"));
+    assert.ok(html.includes("Name, photo, email"));
+  });
+
+  test("H5C-me-1: from lg the Friends column draws the people, each opening their profile", () => {
+    const markup = render(
+      <MeHub
+        user={user}
+        data={noData}
+        extras={{
+          ...EMPTY_ME_EXTRAS,
+          friends: 3,
+          people: [
+            {
+              userId: "u2",
+              displayName: "Maya",
+              avatarUrl: null,
+              line: "Friends since Mar 2026",
+            },
+            {
+              userId: "u9",
+              displayName: "Theo",
+              avatarUrl: null,
+              line: "Request sent",
+            },
+          ],
+        }}
+      />,
+    );
+    const people = linksOf(markup).filter((link) =>
+      /\/users\/u\d+$/.test(link),
+    );
+    assert.deepEqual(people, ["Maya -> /users/u2", "Theo -> /users/u9"]);
+    assert.ok(textOf(markup).includes("Friends since Mar 2026"));
+    assert.ok(textOf(markup).includes("Request sent"));
+    // The people are the desktop column's; a phone keeps the one Friends row,
+    // which the desktop column draws as the head's See all instead.
+    assert.match(
+      markup,
+      /data-slot="me-friend-people"[^>]*class="[^"]*hidden[^"]*lg:flex/,
+    );
+    assert.match(
+      markup,
+      /data-slot="me-friends-row"[^>]*class="[^"]*lg:hidden/,
+    );
   });
 
   test("FI1-14: section titles, name and avatar in the board's style; its glyphs", () => {
@@ -220,6 +312,9 @@ describe("MeHub (Shell-Home Me)", () => {
     const shell = render(<MeHubShell />);
     assert.deepEqual(headsOf(shell), ["Friends", "Your taste", "Account"]);
     assert.ok(linksOf(shell).includes("Stamps -> /me/stamps"));
+    // The same layout as the page, so nothing jumps when it lands.
+    assert.match(shell, /data-slot="me-top" class="[^"]*lg:flex-row/);
+    assert.match(shell, /data-slot="me-columns" class="[^"]*lg:grid-cols-3/);
   });
 });
 

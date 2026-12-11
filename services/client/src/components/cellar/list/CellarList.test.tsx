@@ -38,7 +38,7 @@ mock.module("@/components/item/ItemPane", () => ({
   useItemPaneSource: () => ({}),
 }));
 
-const { BottlePane, CellarList } = await import("./CellarList");
+const { BottlePane, CellarList, shareCellar } = await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 
@@ -184,6 +184,18 @@ describe("a search on the shelf", () => {
   });
 });
 
+describe("F-261: before the page hydrates at a desk", () => {
+  test("the phone's toolbar search is hidden from md by CSS, not only by JS", () => {
+    // The server renders with `desktop` false (no matchMedia), so until the
+    // page hydrates the phone field would sit in a desk's toolbar beside the
+    // header's (walk-b N4). From `md` it is display:none in the markup.
+    const html = render(<CellarList {...props({ search: "red" })} />);
+    const field = html.match(/<div[^>]*data-slot="search-field"[^>]*>/)?.[0];
+    assert.ok(field, "the phone field is in the server markup");
+    assert.match(field, /class="[^"]*\bmd:hidden\b/);
+  });
+});
+
 describe("Finished", () => {
   test("F-159: no To finish row and no view toggle on the diary", () => {
     const html = render(
@@ -245,5 +257,49 @@ describe("a friend's shelf", () => {
       />,
     );
     assert.doesNotMatch(textOf(friend), /Viewer words/);
+  });
+});
+
+describe("the kind strip at a desk", () => {
+  test("F-66 (W-b-1): each kind cell keeps a 44 px target and its words", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          bottles: [
+            bottle({ type: "WINE" }),
+            bottle({ type: "BEER" }),
+            bottle({ type: "SPIRIT" }),
+            bottle({ type: "TEA" }),
+          ],
+        })}
+      />,
+    );
+    const strip =
+      html.match(/<div[^>]*data-slot="count-filters"[^>]*>/)?.[0] ?? "";
+    assert.ok(strip, "the strip renders");
+    // A row beside the search: never shrunk below a cell's words.
+    assert.match(strip, /md:shrink-0/);
+    assert.match(strip, /md:\[&amp;_button\]:min-w-16/);
+  });
+});
+
+describe("Share (F-71)", () => {
+  test("hands the shelf's link to the share sheet", async () => {
+    const shared: ShareData[] = [];
+    const g = globalThis as { window?: unknown };
+    const had = g.window;
+    g.window = { location: { origin: "https://cellar.test" } };
+    try {
+      await shareCellar("c1", "Home", {
+        share: async (data) => {
+          shared.push(data);
+        },
+      });
+    } finally {
+      g.window = had;
+    }
+    assert.deepEqual(shared, [
+      { url: "https://cellar.test/cellars/c1/items", title: "Home" },
+    ]);
   });
 });

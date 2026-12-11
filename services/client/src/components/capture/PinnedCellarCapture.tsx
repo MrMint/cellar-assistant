@@ -9,6 +9,7 @@ import { apiServerQuery } from "@/lib/api/urql-server";
 import { draftIdFrom } from "@/lib/capture/draft-store";
 import { getViewerId } from "@/utilities/auth-server";
 import { loadAddableCellars } from "./addable-cellars";
+import { DesktopBatchAdd } from "./batch/BatchAdd";
 import { CaptureSurface } from "./CaptureSurface";
 import { CaptureCellarOwnerQuery } from "./queries";
 import { notYours } from "./which-one/not-yours";
@@ -91,13 +92,23 @@ export async function PinnedCellarCapture({
   }
   // FI1-17/H5-69: the same camera as ＋'s, mode row and all, filed into
   // this cellar; `CaptureSurface` is the dark, full-height scope.
-  return (
+  const resumeId = draftIdFrom(typeof draft === "string" ? draft : undefined);
+  const camera = (
     <CaptureSurface
       type={type}
       typeExplicit={typeExplicit}
       pinned={{ cellarId, cellarName: cellar.name, chooseType }}
       closeHref={`/cellars/${cellarId}`}
-      resumeId={draftIdFrom(typeof draft === "string" ? draft : undefined)}
+      resumeId={resumeId}
     />
+  );
+  // DSA-16/DSA-53: from `md` up, the drop zone and the batch run instead of
+  // the full-bleed camera; a draft being finished keeps its form.
+  return resumeId === undefined ? (
+    <DesktopBatchAdd cellarId={cellarId} cellarName={cellar.name}>
+      {camera}
+    </DesktopBatchAdd>
+  ) : (
+    camera
   );
 }

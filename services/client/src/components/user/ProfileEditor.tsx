@@ -21,6 +21,11 @@ import {
 export type EditableProfile = {
   displayName: string;
   avatarUrl: string | null;
+  /**
+   * The sign-in email (FR-1: the board's "Name, photo, email"). Shown, not
+   * edited: there is no email change, so it is text, never a field.
+   */
+  email?: string | null;
 };
 
 const NAME_ERROR = "Needs a name";
@@ -236,6 +241,14 @@ export function ProfileEditor({
           )}
         </div>
       </FormField>
+
+      {profile.email !== undefined && profile.email !== null && (
+        <div data-slot="profile-email" className="flex flex-col gap-1">
+          <span className="t-cap text-ink-2">Email</span>
+          <span className="t-body truncate text-ink">{profile.email}</span>
+          <span className="t-cap text-ink-2">You sign in with this</span>
+        </div>
+      )}
 
       {error !== null && (
         <p role="alert" className="t-cap m-0 text-destructive">

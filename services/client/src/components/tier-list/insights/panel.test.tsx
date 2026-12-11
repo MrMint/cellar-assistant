@@ -93,6 +93,7 @@ const adds: string[] = [];
 const renderPanel = async (
   over: Record<string, unknown> = {},
   isOwner = true,
+  extra: Record<string, unknown> = {},
 ) => {
   await act(async () =>
     root.render(
@@ -103,6 +104,7 @@ const renderPanel = async (
             grounded={{ tierListId: "tl-1", isOwner }}
             noun="places"
             add={{ label: "Add a place", onAdd: () => adds.push("add") }}
+            {...extra}
           />
         </TooltipProvider>
       </Provider>,
@@ -124,7 +126,7 @@ describe("J-29 Insights", () => {
     );
     assert.deepEqual(rows, [
       "Outstanding7",
-      "Very Good0",
+      "Very good0",
       "Good15",
       "Mediocre0",
       "Bad10",
@@ -195,6 +197,47 @@ describe("J-29 Insights", () => {
     assert.ok(add, "no Add a place");
     await act(async () => add.click());
     assert.deepEqual(adds, ["add"]);
+  });
+
+  test("F-174 / FR-20: the too-few add is outlined, never a second teal", async () => {
+    await renderPanel({
+      items: places.slice(0, 1),
+      aiInsights: null,
+      status: "NOT_ENOUGH_ENTRIES",
+    });
+    const add = Array.from(document.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Add a place",
+    );
+    assert.ok(add, "no Add a place");
+    assert.equal(add.getAttribute("data-variant"), "outline");
+  });
+
+  test("F-217: in the desktop column, the too-few state is the board's card: a progress bar, no glyph, no add", async () => {
+    await renderPanel(
+      {
+        items: places.slice(0, 1),
+        aiInsights: null,
+        status: "NOT_ENOUGH_ENTRIES",
+      },
+      true,
+      { layout: "column" },
+    );
+    const card = document.querySelector('[data-slot="insights-empty"]');
+    assert.ok(card, "no empty card");
+    assert.match(card.textContent ?? "", /Insights start at 3 places/);
+    assert.match(card.textContent ?? "", /1 of 3/);
+    const bar = card.querySelector('[role="progressbar"]');
+    assert.ok(bar, "no progress bar");
+    assert.equal(bar.getAttribute("aria-valuenow"), "1");
+    assert.equal(bar.getAttribute("aria-valuemax"), "3");
+    assert.equal(card.querySelector("svg"), null, "the column draws no glyph");
+    assert.equal(
+      Array.from(document.querySelectorAll("button")).find(
+        (b) => b.textContent?.trim() === "Add a place",
+      ),
+      undefined,
+      "the column offers no second Add a place",
+    );
   });
 
   test("a visitor's too-few list offers no add", async () => {

@@ -206,10 +206,6 @@ export const RecipeDetails = ({
       {desktop ? (
         <AppBar
           parent={parent}
-          breadcrumbs={[
-            { label: "Recipes", href: "/recipes" },
-            { label: recipe.name },
-          ]}
           actions={[
             { label: "Share", icon: Share, onSelect: shareItem.onSelect },
           ]}

@@ -949,6 +949,133 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
   /* §8.4 idempotency                                                    */
   /* ------------------------------------------------------------------ */
 
+  describe("place (H5-186): where the cellar is", () => {
+    const placeFor = async (
+      db: DbOrTx,
+      createdBy: string | null,
+      reviewStatus: "approved" | "pending",
+    ) => {
+      const id = randomUUID();
+      await db.execute(sql`
+        insert into public.places
+          (id, name, categories, location, source, review_status, created_by)
+        values (${id}::uuid, 'Home', ARRAY['wine_shop']::text[],
+          ST_SetSRID(ST_MakePoint(-122.41, 37.77), 4326)::geography,
+          'user', ${reviewStatus}, ${createdBy}::uuid)
+      `);
+      return id;
+    };
+    const storedPlace = async (db: DbOrTx, cellarId: string) =>
+      (
+        await db
+          .select({ placeId: cellars.placeId })
+          .from(cellars)
+          .where(eq(cellars.id, cellarId))
+      )[0]?.placeId;
+
+    it("an owner sets, reads and clears it; create takes one too", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const coOwner = await seedUser(db);
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          coOwnerIds: [coOwner],
+        });
+        const place = await placeFor(db, null, "approved");
+        const actor = await activate(newCellarActor(cellarId, db));
+        expect((await actor.get(userCtx(owner, "r"))).placeId).toBeNull();
+
+        expect(
+          (await actor.update(userCtx(coOwner, "r"), { placeId: place }))
+            .placeId,
+        ).toBe(place);
+        expect((await actor.get(userCtx(owner, "r"))).placeId).toBe(place);
+        expect(
+          (await actor.update(userCtx(owner, "r"), { placeId: null })).placeId,
+        ).toBeNull();
+        expect(await storedPlace(db, cellarId)).toBeNull();
+
+        const createdId = randomUUID();
+        const created = await activate(newCellarActor(createdId, db));
+        expect(
+          (
+            await created.create(userCtx(owner, "r"), {
+              name: "N",
+              placeId: place,
+            })
+          ).placeId,
+        ).toBe(place);
+      });
+    });
+
+    it("only an owner sets it: a friend who can see the cellar, and a stranger, cannot", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const friend = await seedUser(db);
+        const stranger = await seedUser(db);
+        await seedFriendship(db, owner, friend);
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          privacy: "PUBLIC",
+        });
+        const place = await placeFor(db, null, "approved");
+        const actor = await activate(newCellarActor(cellarId, db));
+        // Both can read the cellar…
+        expect((await actor.get(userCtx(friend, "r"))).placeId).toBeNull();
+        // …neither can write its place.
+        await expect(
+          actor.update(userCtx(friend, "r"), { placeId: place }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(
+          actor.update(userCtx(stranger, "r"), { placeId: place }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+        expect(await storedPlace(db, cellarId)).toBeNull();
+      });
+    });
+
+    it("refuses a place the owner cannot see, or no place at all, as unknown", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const other = await seedUser(db);
+        const cellarId = await seedCellar(db, { createdById: owner });
+        const actor = await activate(newCellarActor(cellarId, db));
+        const theirs = await placeFor(db, other, "pending");
+        const ctx = userCtx(owner, "r");
+        await expect(
+          actor.update(ctx, { placeId: theirs }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        await expect(
+          actor.update(ctx, { placeId: randomUUID() }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        await expect(
+          actor.update(ctx, { placeId: "not-a-uuid" }),
+        ).rejects.toBeInstanceOf(ValidationError);
+        await expect(
+          activate(newCellarActor(randomUUID(), db)).then((fresh) =>
+            fresh.create(ctx, { name: "N", placeId: theirs }),
+          ),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        expect(await storedPlace(db, cellarId)).toBeNull();
+      });
+    });
+
+    it("a viewer who may not see the owner's unshared place reads no place", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const viewer = await seedUser(db);
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          privacy: "PUBLIC",
+        });
+        const mine = await placeFor(db, owner, "pending");
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.update(userCtx(owner, "r"), { placeId: mine });
+        expect((await actor.get(userCtx(owner, "r"))).placeId).toBe(mine);
+        expect((await actor.get(userCtx(viewer, "r"))).placeId).toBeNull();
+      });
+    });
+  });
+
   describe("addItem: a source place under review (X27)", () => {
     it("somebody else's pending place is refused as an unknown one; the owner's own is accepted", async () => {
       await withTestDb(async (db) => {
@@ -1942,6 +2069,37 @@ describe.skipIf(skip)("CellarActor — the cellar home (X04)", () => {
         active.entries.find((entry) => entry.node.lead.item.id === barolo.id)
           ?.node.count,
       ).toBe(1);
+    });
+  });
+
+  it("H5-181: get() carries openCount, the dashboard's number, and only for a viewer who may see the cellar", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const stranger = await seedUser(db);
+      const cellarId = await seedCellar(db, {
+        createdById: owner,
+        privacy: "PRIVATE",
+      });
+      const actor = await activate(newCellarActor(cellarId, db));
+      const ctx = userCtx(owner, "r");
+      const wine = await seedWine(db, owner, "Barolo");
+      const a = await actor.addItem(ctx, { item: wine });
+      const b = await actor.addItem(ctx, { item: wine });
+      const c = await actor.addItem(ctx, { item: wine });
+      await actor.addItem(ctx, { item: wine });
+      await actor.setItemPercentage(ctx, a.id, 20);
+      await actor.openItem(ctx, b.id);
+      await actor.openItem(ctx, c.id);
+      // Opened, then finished: no longer open.
+      await actor.emptyItem(ctx, c.id);
+
+      const cellar = await actor.get(ctx);
+      expect(cellar.openCount).toBe(2);
+      const dashboard = await actor.dashboard(ctx, { timeZone: null });
+      expect(cellar.openCount).toBe(dashboard.openCount);
+
+      // The wrong user learns no count of a PRIVATE cellar.
+      await expect(actor.get(userCtx(stranger, "r"))).rejects.toThrow();
     });
   });
 

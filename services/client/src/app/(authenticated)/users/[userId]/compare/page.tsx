@@ -65,11 +65,6 @@ export default async function ComparePage({
       <AppBar
         title={`You and ${firstName(name)}`}
         parent={`/users/${userId}`}
-        breadcrumbs={[
-          { label: "Friends", href: "/friends" },
-          { label: name, href: `/users/${userId}` },
-          { label: "Compare" },
-        ]}
       />
       <CompareView userId={userId} name={name} />
     </Page>

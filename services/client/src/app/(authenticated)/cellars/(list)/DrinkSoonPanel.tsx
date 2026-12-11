@@ -3,6 +3,7 @@ import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { CELLARS_SECTION_HEAD } from "@/components/cellar/list/index-card";
 import { PressLink } from "@/components/home/PressLink";
+import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { type SoonRow, seeAllLabel, soonRowLabel } from "./drink-soon";
 
@@ -35,26 +36,48 @@ function Thumb({ row }: { row: SoonRow }) {
  * no outline, `edge` separators inset to the text. Each row is a link to the
  * bottle page, the whole row its target, with a quiet chevron; the pressed
  * row fills (`index-pressed`). No row takes an action (RA-17 (8), WALK-6).
+ *
+ * `panel` is the index's (Cellars-desktop `index`): from `md` the rows sit
+ * side by side as three cells of one panel, parted by an inset `edge` rule,
+ * so the line is not two thirds empty at 1288 wide.
  */
-export function DrinkSoonRows({ rows }: { rows: readonly SoonRow[] }) {
+export function DrinkSoonRows({
+  rows,
+  panel = false,
+}: {
+  rows: readonly SoonRow[];
+  panel?: boolean;
+}) {
   return (
-    <ul className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0">
+    <ul
+      data-panel={panel ? "" : undefined}
+      className={cn(
+        "m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0",
+        panel && "md:grid md:grid-cols-3",
+      )}
+    >
       {rows.map((row) => (
         <li
           key={row.id}
           data-kind="drink-soon"
-          className="relative [&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-0 [&+&]:before:left-[68px] [&+&]:before:h-px [&+&]:before:bg-edge [&+&]:has-[a:active]:before:hidden"
+          className={cn(
+            "relative [&+&]:before:absolute [&+&]:before:top-0 [&+&]:before:right-0 [&+&]:before:left-[68px] [&+&]:before:h-px [&+&]:before:bg-edge [&+&]:has-[a:active]:before:hidden",
+            panel &&
+              "md:min-w-0 md:[&+&]:before:top-3.5 md:[&+&]:before:right-auto md:[&+&]:before:bottom-3.5 md:[&+&]:before:left-0 md:[&+&]:before:h-auto md:[&+&]:before:w-px",
+          )}
         >
           <PressLink
             href={row.href}
             aria-label={soonRowLabel(row)}
-            className="flex min-h-16 items-center gap-3 px-4 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised"
+            className={cn(
+              "flex min-h-16 items-center gap-3 px-4 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised",
+              panel && "md:h-full md:min-h-19 md:py-3 md:hover:bg-raised",
+            )}
           >
             <Thumb row={row} />
             <span className="flex min-w-0 flex-1 flex-col gap-px">
-              <span className="line-clamp-2 text-[17px] leading-[22px]">
-                {row.title}
-              </span>
+              {/* F-79: the kit's row title, t-body (16/22) at every width. */}
+              <span className="t-body line-clamp-2">{row.title}</span>
               <span className="t-cap tabular truncate text-ink-2">
                 {row.meta}
               </span>
@@ -103,7 +126,7 @@ export function DrinkSoonPanel({
           <PressLink
             href="/cellars/drink-soon"
             aria-label={seeAllLabel(count)}
-            className="t-head ml-auto flex min-h-11 items-center gap-1 rounded-md border border-edge-2 pr-2 pl-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+            className="t-head ml-auto flex min-h-11 md:ml-2 items-center gap-1 rounded-md border border-edge-2 pr-2 pl-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
           >
             See all
             <ChevronRight
@@ -114,7 +137,7 @@ export function DrinkSoonPanel({
           </PressLink>
         )}
       </div>
-      <DrinkSoonRows rows={rows} />
+      <DrinkSoonRows rows={rows} panel />
     </section>
   );
 }

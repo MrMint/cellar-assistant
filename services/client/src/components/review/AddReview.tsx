@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useMutation } from "urql";
 import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { RatingInput } from "@/components/app/RatingInput";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { focusStars } from "@/components/item/parts/ItemPageKeys";
 import { useRefreshAfterWrite } from "@/components/item/parts/pane-refresh";
 import { Button } from "@/components/ui/button";
 import { type FragmentOf, readFragment } from "@/lib/api/graphql";
@@ -74,6 +75,16 @@ export const AddReview = ({
     saved !== null && saved.over === given ? saved.review : given;
   const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
+  // F-82: the editor opens only from a press or R, and focus follows it to
+  // the stars (the opener it replaced is gone, so focus would fall to
+  // <body>). Set by `openEditor`, never at mount.
+  const focusOnOpen = useRef(false);
+  const stars = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || !focusOnOpen.current) return;
+    focusOnOpen.current = false;
+    if (stars.current !== null) focusStars(stars.current);
+  }, [open]);
   // F-146 / F-147: the editor's draft. It is seeded from the saved review
   // each time the editor opens (`openEditor`), never once at mount, so it
   // follows every refresh (an Add, a Remove from ⋯ and its Undo) and an
@@ -166,6 +177,7 @@ export const AddReview = ({
     setScore(myReview?.score);
     setText(myReview?.text ?? undefined);
     setError(null);
+    focusOnOpen.current = true;
     setOpen(true);
   };
   // Button already sounds the press (KIT § 2); Cancel only closes, and the
@@ -186,6 +198,7 @@ export const AddReview = ({
         <div className="flex items-center gap-4">
           <button
             type="button"
+            data-item-key="r"
             onClick={openEditor}
             aria-label={editing ? "Change your rating" : "Rate it"}
             className="-mx-1 inline-flex min-h-11 items-center rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
@@ -233,12 +246,16 @@ export const AddReview = ({
       aria-label="Your rating"
       className="flex flex-col gap-3"
     >
-      <RatingInput
-        value={score}
-        onChange={handleRatingClick}
-        disabled={isPending}
-        label="Your score"
-      />
+      {/* R with the editor open focuses these stars (F-80): it never
+          presses Save. */}
+      <div ref={stars} data-item-key="r" data-item-key-action="focus">
+        <RatingInput
+          value={score}
+          onChange={handleRatingClick}
+          disabled={isPending}
+          label="Your score"
+        />
+      </div>
       <RichTextEditor
         placeholder="What did you think of it?"
         initialText={text}

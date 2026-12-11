@@ -176,6 +176,7 @@ const FIELDS: ReadonlyArray<
   ["updateCellar", "name", "keep", `"N"`, "N"],
   ["updateCellar", "privacy", "keep", "FRIENDS", "FRIENDS"],
   ["updateCellar", "coOwnerIds", "reject", `["${ID2}"]`, [ID2]],
+  ["updateCellar", "placeId", "clearable", `"${ID2}"`, ID2],
 
   ["updateCellarItem", "percentageRemaining", "keep", "50", 50],
   ["updateCellarItem", "displayImageId", "clearable", `"${ID2}"`, ID2],

@@ -35,6 +35,15 @@ type Exemption = { readonly calls: number; readonly reason: string };
  * or an effect's `cancelled` flag — and the reason says which.
  */
 const EXEMPT: Readonly<Record<string, Exemption>> = {
+  "capture/batch/capture-deps.ts": {
+    calls: 4,
+    reason:
+      "MC-captures' per-photo writes run from the batch queue, not a hook: " +
+      "the catalog match, addItemToCellar, the draft save and Undo's " +
+      "removeItemFromCellar. The queue is the gate: it runs at most 3 reads, " +
+      "settles each answer only onto its own row id, and Undo runs once per " +
+      "filed row.",
+  },
   "capture/where.ts": {
     calls: 3,
     reason:
@@ -86,16 +95,6 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "names the move's `seq` for its toast's Undo (D4 `expectedSeq`) — the " +
       "move payload does not carry it. Its answer is used once, inside that " +
       "move, and only when it is that move (`movedEditSeq`).",
-  },
-  "item/ItemTierLists.tsx": {
-    calls: 1,
-    reason:
-      "After Remove from list (a submit-driven write behind the confirm's " +
-      "`removing` flag, so one at a time), one network-only read of the " +
-      "list's top edit names the removal's `seq` for its toast's Undo (D4 " +
-      "`expectedSeq`, F-198) — the remove payload does not carry it (H5-187). " +
-      "Its answer is used once, inside that removal, and only when it is " +
-      "that removal (`removedEditSeq`).",
   },
   "home/AiJobWatcher.tsx": {
     calls: 1,

@@ -72,7 +72,7 @@ import {
   setRidgeBottle,
 } from "../lib/seed-5b.ts";
 import type { StageInfo } from "../types.ts";
-import { seedWhichOneCatalog } from "./drafts.ts";
+import { seedToFinishReads, seedWhichOneCatalog } from "./drafts.ts";
 
 export { blankPng };
 
@@ -511,6 +511,9 @@ async function main(): Promise<void> {
   );
   console.log(
     `[recast] which-one tequilas: ${(await seedWhichOneCatalog()).length}`,
+  );
+  console.log(
+    `[recast] To finish reads: ${(await seedToFinishReads()).join(", ")}`,
   );
 }
 

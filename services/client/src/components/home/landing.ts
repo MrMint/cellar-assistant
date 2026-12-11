@@ -1,3 +1,5 @@
+import { formatDistanceIn, type Units } from "@/components/user/distance";
+
 /**
  * Home's small decisions, pure (`landing.test.ts`): the count line, whether
  * this is a new person's Home, and the 25 m rule that makes
@@ -46,10 +48,12 @@ const NNBSP = " ";
  * A distance in the kit's form: "21 m", "1.2 km", a narrow no-break space
  * before the unit (KIT § 4 "Formatting").
  */
-export const formatMetres = (metres: number): string =>
-  metres < 1000
+export const formatMetres = (metres: number, units: Units = "km"): string => {
+  if (units === "mi") return formatDistanceIn(metres, units);
+  return metres < 1000
     ? `${Math.round(metres)}${NNBSP}m`
     : `${(metres / 1000).toFixed(1)}${NNBSP}km`;
+};
 
 /** Great-circle metres between two points. */
 export const metresBetween = (

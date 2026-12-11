@@ -70,6 +70,8 @@ mock.module("next/navigation", () => ({
   notFound: () => {
     throw new Error("NOT_FOUND");
   },
+  // ListLoadError's Try again (a client part the page imports).
+  useRouter: () => ({ refresh: () => {} }),
 }));
 mock.module("@/components/tier-list/adapter", () => ({
   tierListDataFrom: (_list: unknown, nodes: { id: string }[]) => ({

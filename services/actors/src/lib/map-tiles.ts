@@ -58,6 +58,9 @@ import {
   CLUSTER_MAX_ZOOM,
   CLUSTERS_LAYER,
   isPlaceReviewStatus,
+  MAP_DISC_RADIUS_PX,
+  MAP_PIN_REACH_PX,
+  MAP_TILE_PX,
   PLACES_LAYER,
   TILE_EXTENT,
 } from "@cellar-assistant/contracts";
@@ -82,15 +85,6 @@ type Box = {
   readonly ymax: SQL;
 };
 
-/** No spatial bound: every place the filters keep, wherever it is (towns). */
-const WORLD: Box = {
-  srid: 4326,
-  xmin: sql`-180::float8`,
-  ymin: sql`-90::float8`,
-  xmax: sql`180::float8`,
-  ymax: sql`90::float8`,
-};
-
 const quote = (value: string): string =>
   `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
@@ -101,58 +95,15 @@ const uuidArray = (ids: readonly string[]) =>
   sql`${`{${ids.join(",")}}`}::uuid[]`;
 
 /**
- * Every place the viewer may see in `box` under `filters`, as a subquery with
- * `id`, `name`, `kind`, `rating`, `rating_count`, `created_by`,
- * `review_status`, `unshared`, `x`, `y` (the point in the box's SRID).
- *
- * Returns `null` when the answer is empty without asking (a denied tier-list
- * filter, a visit filter with no viewer).
+ * The filters' predicates over a row `src` with `id`, `kind`, `categories` and
+ * `rating`: the same for the tiles, In view and the towns, so a place is in one
+ * exactly when it is in the others.
  */
-const pointsSql = (
+const filterClauses = (
   viewerId: string | null,
-  box: Box,
   filters: MapPointFilters,
-): SQL | null => {
-  if (filters.tierListFilter.kind === "empty") return null;
-  if (filters.visitStatus !== null && viewerId === null) return null;
-
-  // The 4326 envelope the gist index on `places.location` can use. For a
-  // 3857 box it is the transformed tile, which holds every point the exact
-  // test below keeps.
-  // `WORLD` has no spatial test at all: a whole-world envelope as geography
-  // is degenerate (its two edges meet on the antimeridian) and matches nothing.
-  const world = box === WORLD;
-  const envelope = world
-    ? sql`true`
-    : sql`ST_Transform(ST_MakeEnvelope(${box.xmin}, ${box.ymin}, ${box.xmax}, ${box.ymax}, ${sql.raw(String(box.srid))}), 4326)::geography`;
-  const near = (column: SQL) =>
-    world ? sql`true` : sql`${column} && ${envelope}`;
-
-  const own =
-    viewerId === null
-      ? sql``
-      : sql`
-        union all
-        select p.id, p.name, p.location, p.primary_category as kind,
-               p.categories, p.rating,
-               coalesce(p.review_count, 0)::int as rating_count,
-               p.created_by, p.review_status::text as review_status,
-               true as unshared
-        from public.places p
-        where p.created_by = ${viewerId}::uuid
-          and p.review_status <> 'approved'
-          and p.is_active = true
-          and p.location is not null
-          and ${near(sql`p.location`)}`;
-
-  const where: SQL[] = world
-    ? [sql`true`]
-    : [
-        sql`src.x >= ${box.xmin}`,
-        sql`src.x < ${box.xmax}`,
-        sql`src.y >= ${box.ymin}`,
-        sql`src.y < ${box.ymax}`,
-      ];
+): SQL[] => {
+  const where: SQL[] = [];
   if (filters.categories.length > 0) {
     const cats = textArray(filters.categories);
     where.push(sql`(src.kind = any(${cats}) or src.categories && ${cats})`);
@@ -178,6 +129,56 @@ const pointsSql = (
       filters.visitStatus === "visited" ? visited : sql`not ${visited}`,
     );
   }
+  return where;
+};
+
+/**
+ * Every place the viewer may see in `box` under `filters`, as a subquery with
+ * `id`, `name`, `kind`, `rating`, `rating_count`, `created_by`,
+ * `review_status`, `unshared`, `x`, `y` (the point in the box's SRID).
+ *
+ * Returns `null` when the answer is empty without asking (a denied tier-list
+ * filter, a visit filter with no viewer).
+ */
+const pointsSql = (
+  viewerId: string | null,
+  box: Box,
+  filters: MapPointFilters,
+): SQL | null => {
+  if (filters.tierListFilter.kind === "empty") return null;
+  if (filters.visitStatus !== null && viewerId === null) return null;
+
+  // The 4326 envelope the gist index on `places.location` can use. For a
+  // 3857 box it is the transformed tile, which holds every point the exact
+  // test below keeps. There is no whole-world read: the towns drive from the
+  // lists instead (placeTownPoints, L8).
+  const envelope = sql`ST_Transform(ST_MakeEnvelope(${box.xmin}, ${box.ymin}, ${box.xmax}, ${box.ymax}, ${sql.raw(String(box.srid))}), 4326)::geography`;
+  const near = (column: SQL) => sql`${column} && ${envelope}`;
+
+  const own =
+    viewerId === null
+      ? sql``
+      : sql`
+        union all
+        select p.id, p.name, p.location, p.primary_category as kind,
+               p.categories, p.rating,
+               coalesce(p.review_count, 0)::int as rating_count,
+               p.created_by, p.review_status::text as review_status,
+               true as unshared
+        from public.places p
+        where p.created_by = ${viewerId}::uuid
+          and p.review_status <> 'approved'
+          and p.is_active = true
+          and p.location is not null
+          and ${near(sql`p.location`)}`;
+
+  const where: SQL[] = [
+    sql`src.x >= ${box.xmin}`,
+    sql`src.x < ${box.xmax}`,
+    sql`src.y >= ${box.ymin}`,
+    sql`src.y < ${box.ymax}`,
+    ...filterClauses(viewerId, filters),
+  ];
 
   const point =
     box.srid === 4326
@@ -241,9 +242,9 @@ const ranksSql = (viewerId: string | null, fromListId: string | null): SQL => {
   return sql`(
     select picked.place_id, picked.rank,
            case when picked.is_from then picked.band else picked.best_band end as band,
-           picked.list_id, picked.size
+           picked.list_id, picked.size, picked.added_at
     from (
-      select r.place_id, r.rank, r.band, r.list_id, vl.size,
+      select r.place_id, r.rank, r.band, r.list_id, vl.size, r.added_at,
              coalesce(r.list_id = ${from}, false) as is_from,
              max(r.band) over (partition by r.place_id)::int as best_band,
              row_number() over (
@@ -261,6 +262,7 @@ const ranksSql = (viewerId: string | null, fromListId: string | null): SQL => {
       ) vl
       join (
         select tli.tier_list_id as list_id, tli.place_id, tli.band::int as band,
+               tli.created_at as added_at,
                row_number() over (
                  partition by tli.tier_list_id
                  order by tli.band desc, tli.position asc, tli.id asc
@@ -302,9 +304,11 @@ export const placeRanksFor = async (
     list_id: string;
     list_name: string;
     size: number;
+    added_at: string | Date | null;
   }>(sql`
     with pts as (select unnest(array[${ids}]) as id)
-    select rk.place_id, rk.rank, rk.band, rk.list_id, tl.name as list_name, rk.size
+    select rk.place_id, rk.rank, rk.band, rk.list_id, tl.name as list_name, rk.size,
+           rk.added_at
     from ${ranksSql(ctx.viewerId, fromListId)} rk
     join public.tier_lists tl on tl.id = rk.list_id
     order by rk.place_id
@@ -316,6 +320,8 @@ export const placeRanksFor = async (
     listId: row.list_id,
     listName: row.list_name,
     of: Number(row.size),
+    addedAt:
+      row.added_at === null ? null : new Date(row.added_at).toISOString(),
   }));
 };
 
@@ -334,19 +340,15 @@ const photoSql = (placeId: SQL): SQL => sql`(
 
 /*
  * Marks never overlap at a clustered zoom (F-207, H5-188). The sizes are the
- * client's (`pin-draw.ts` PIN_SIZE), in CSS px on a tile MapLibre draws
- * `TILE_PX` across.
+ * ones the client draws (`MAP_PIN_SIZE`, H5-197), in CSS px on a tile MapLibre
+ * draws `MAP_TILE_PX` across.
  */
-const TILE_PX = 512;
 /** A cluster cell's side on screen: 64 px. */
-const CELL_PX = (TILE_PX * CLUSTER_CELL) / TILE_EXTENT;
-/** Half a cluster disc (PIN_SIZE.cluster 34). */
-const DISC_RADIUS_PX = 17;
-/**
- * How far a place's pin reaches from its coordinate: a photo pin's 22 px
- * radius plus the rank chip's 12 px foot under it, the largest pin drawn.
- */
-const PIN_REACH_PX = 34;
+const CELL_PX = (MAP_TILE_PX * CLUSTER_CELL) / TILE_EXTENT;
+/** Half a cluster disc. */
+const DISC_RADIUS_PX = MAP_DISC_RADIUS_PX;
+/** The largest pin's reach from its coordinate (photo plus its chip's foot). */
+const PIN_REACH_PX = MAP_PIN_REACH_PX;
 /**
  * A disc's centre stays this far inside its cell, so the discs of two
  * neighbouring cells are at least twice this apart and never touch.
@@ -613,13 +615,18 @@ const reviewStatusOf = (value: string): PlaceReviewStatus =>
 
 /**
  * H5-156 / F-144: the places on the viewer's chosen lists wherever they are,
- * each with its town (`places.locality`), for the map's town chips. Read
- * through {@link pointsSql} over the whole world, so a place is here exactly
- * when the map would draw it under that list filter, and only through ids
- * already past `resolveTierListFilter`. No list filter reads nothing: the
- * chips are about the viewer's own places, never every place on earth.
- * At most `cap` rows, in id order. Each carries its categories so the chips'
- * counts follow the map's kind chips.
+ * each with its town (`places.locality`), for the map's town chips. Only
+ * through ids already past `resolveTierListFilter`; no list filter reads
+ * nothing (the chips are about the viewer's own places, never every place on
+ * earth). At most `cap` rows, in id order. Each carries its categories so the
+ * chips' counts follow the map's kind chips.
+ *
+ * L8 (prod 57014, 2026-12-09): the read is driven from the lists, never from
+ * `map_points`. The distinct place ids of the named lists come first (the
+ * `(tier_list_id, ...)` index), then `places` is joined once by primary key.
+ * A place is kept by the same rule the map draws by: the shared set
+ * (`map_points`: active, approved, located) or the viewer's own located place
+ * under review, and then the same {@link filterClauses} as the tiles.
  */
 export const placeTownPoints = async (
   db: DbOrTx,
@@ -627,9 +634,20 @@ export const placeTownPoints = async (
   filters: MapPointFilters,
   cap: number,
 ): Promise<readonly MapTownPoint[]> => {
-  if (filters.tierListFilter.kind !== "filter") return [];
-  const points = pointsSql(ctx.viewerId, WORLD, filters);
-  if (points === null) return [];
+  const { tierListFilter } = filters;
+  if (tierListFilter.kind !== "filter") return [];
+  if (filters.visitStatus !== null && ctx.viewerId === null) return [];
+  const viewerId = ctx.viewerId;
+  const own =
+    viewerId === null
+      ? sql`false`
+      : sql`(p.created_by = ${viewerId}::uuid and p.review_status <> 'approved')`;
+  // The list filter is the driving set here, so it is not repeated as a
+  // predicate on `src`.
+  const where = filterClauses(viewerId, {
+    ...filters,
+    tierListFilter: { kind: "none" },
+  });
   const { rows } = await db.execute<{
     id: string;
     lng: number | string;
@@ -638,12 +656,29 @@ export const placeTownPoints = async (
     primary_category: string | null;
     categories: string[] | null;
   }>(sql`
-    select pts.id, pts.x as lng, pts.y as lat,
-           nullif(trim(p.locality), '') as town,
-           p.primary_category, p.categories
-    from ${points} pts
-    join public.places p on p.id = pts.id
-    order by pts.id
+    with listed as materialized (
+      select distinct tli.place_id
+      from public.tier_list_items tli
+      where tli.tier_list_id = any(${uuidArray(tierListFilter.ids)})
+        and tli.place_id is not null
+    ),
+    src as (
+      select p.id, p.primary_category as kind, p.categories, p.rating,
+             p.locality, p.location
+      from listed
+      join public.places p on p.id = listed.place_id
+      where p.is_active = true
+        and p.location is not null
+        and (p.review_status = 'approved' or ${own})
+    )
+    select src.id,
+           ST_X(src.location::geometry) as lng,
+           ST_Y(src.location::geometry) as lat,
+           nullif(trim(src.locality), '') as town,
+           src.kind as primary_category, src.categories
+    from src
+    ${where.length === 0 ? sql`` : sql`where ${sql.join(where, sql` and `)}`}
+    order by src.id
     limit ${cap}
   `);
   return rows.map((row) => ({

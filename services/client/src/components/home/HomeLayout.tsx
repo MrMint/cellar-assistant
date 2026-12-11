@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
+  Add,
   ICON_STROKE,
   Leaderboard,
   Love,
@@ -15,29 +16,82 @@ import { cn } from "@/lib/utils";
 import { PressLink } from "./PressLink";
 
 /**
- * Home's two columns from `md` (Shell-Home-desktop): the person's own things
- * at the left, friends at the right. On a phone they are one column, the
- * friends after the rest.
+ * Where each Home section sits on a phone: the Landing board's one column,
+ * top to bottom (HOM-3..5, F-182). From `lg` the sections sit in their
+ * Home-desktop column in source order instead, so a keyboard meets the main
+ * column, then the right one (Home-desktop § Accessibility).
  */
-export function HomeColumns({
-  main,
-  side,
+export const HOME_ORDER = {
+  where: "order-1",
+  chips: "order-2",
+  toFinish: "order-3",
+  nearAtPlace: "order-4",
+  open: "order-5",
+  nearAfterOpen: "order-6",
+  activity: "order-7",
+  start: "order-8",
+} as const;
+
+/**
+ * One section's box in {@link HomeColumns}, in its phone place. A section
+ * that renders nothing takes no gap.
+ */
+export function HomeSlot({
+  at,
+  className,
+  children,
 }: {
-  main: ReactNode;
-  side: ReactNode;
+  at: keyof typeof HOME_ORDER;
+  className?: string;
+  children: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] md:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] xl:gap-8">
-      <div data-slot="home-main" className="flex min-w-0 flex-col gap-8">
-        {main}
-      </div>
-      <aside
-        aria-label="Friends"
-        data-slot="home-side"
-        className="flex min-w-0 flex-col gap-8"
+    <div
+      data-slot={`home-slot-${at}`}
+      className={cn(
+        "flex min-w-0 flex-col empty:hidden lg:order-none",
+        HOME_ORDER[at],
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Home's two columns (Home-desktop `home`, DSA-6): from `lg` the person's
+ * chips, To finish and Activity at the left (720 of 1288), and You're at,
+ * Open and Near at the right (520), 48 apart. Friends are no longer a
+ * column of their own: their rows are Activity's. Below `lg` the columns
+ * melt into one, each {@link HomeSlot} in its phone place.
+ */
+export function HomeColumns({
+  left,
+  right,
+}: {
+  left: ReactNode;
+  right: ReactNode;
+}) {
+  return (
+    <div
+      data-slot="home-columns"
+      className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,720fr)_minmax(0,520fr)] lg:items-start lg:gap-12"
+    >
+      <div
+        data-slot="home-main"
+        className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6"
       >
-        {side}
-      </aside>
+        {left}
+      </div>
+      {/* Home-desktop `home-bar` (F-57, FR-5): at a bar the right column is
+          You're at and Near <bar>, no Open. A phone keeps Open (F-182). */}
+      <div
+        data-slot="home-side"
+        className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-8 lg:[&:has([data-near-slot=at-place])>[data-slot=home-slot-open]]:hidden"
+      >
+        {right}
+      </div>
     </div>
   );
 }
@@ -60,12 +114,16 @@ export function SectionHead({
 }) {
   return (
     <div className="flex min-h-11 items-center justify-between gap-2">
-      <h2 id={id} className="t-head m-0 flex items-baseline gap-2 text-ink">
-        {title}
+      {/* The count sits beside the heading, not in it: the heading's name is
+          the section's name alone ("Open", as the board's outline has it). */}
+      <div className="flex items-baseline gap-2">
+        <h2 id={id} className="t-head m-0 text-ink">
+          {title}
+        </h2>
         {count !== undefined && count !== null && (
           <span className="t-cap tabular text-ink-3">{count}</span>
         )}
-      </h2>
+      </div>
       {action}
     </div>
   );
@@ -104,10 +162,20 @@ export function NewPersonHero() {
           </span>
         }
         title="Start with one item"
-        description="Snap its label and it lands here."
+        description={
+          <>
+            {/* Home-desktop `home-empty` (DSA-17): from `lg` a photo can
+                also be dropped on the page (`home-drop`). */}
+            <span className="lg:hidden">Snap its label and it lands here.</span>
+            <span className="hidden lg:inline">
+              Snap its label, or drop a photo here.
+            </span>
+          </>
+        }
         action={
           <Button asChild>
             <Link href="/add?mode=bottle" underline="none">
+              <Add aria-hidden strokeWidth={ICON_STROKE} />
               Add an item
             </Link>
           </Button>

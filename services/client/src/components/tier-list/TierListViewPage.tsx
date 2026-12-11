@@ -19,18 +19,30 @@
  * own rating puts it in (`bandForScore`).
  */
 
+import dynamic from "next/dynamic";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useQuery } from "urql";
 import { ActionBar } from "@/components/app/ActionBar";
 import { AppBar } from "@/components/app/AppBar";
 import { BottomSheet } from "@/components/app/BottomSheet";
+import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { EmptyState } from "@/components/app/EmptyState";
 import { FilterChip } from "@/components/app/FilterChip";
+import { IconButton } from "@/components/app/IconButton";
 import {
   Add,
   Arrange,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Close,
   Edit,
@@ -40,28 +52,47 @@ import {
   MapIcon,
   More,
   MyLocation,
+  Redo,
   Search,
   ShareOut,
+  Undo,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import {
+  type KeyGroup,
+  useAppKey,
+  usePageKeys,
+} from "@/components/app/overlays/app-keys";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
+import { useListSelection } from "@/components/app/overlays/list-selection";
 import { PermissionRequest } from "@/components/app/overlays/PermissionRequest";
 import {
   BandMarker,
   type Band as RankedBand,
 } from "@/components/app/parts/Rank";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { MorphTitle } from "@/components/app/RouteTransition";
+import { useNavigate } from "@/components/app/useNavigate";
+import { HomeNearbyPlacesQuery } from "@/components/home/queries";
+import { distanceWords } from "@/components/map/core/map-places";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
+import type { PlaceResult } from "@/components/map/types";
 import { ListShareSheet } from "@/components/share/ListShareSheet";
+import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { formatDistanceIn, useUnits } from "@/components/user/units";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { type AddEntryCandidate, AddEntryModal } from "./AddEntryModal";
 import { useTierListActions } from "./actions";
 import {
+  bandMapOf,
   distanceFrom,
   FACET_TITLES,
   type FacetKey,
@@ -71,16 +102,31 @@ import {
   filterCount,
   type ListFilter,
   matchesFilter,
-  NEAR_RADII,
   type NearRadius,
   NO_FILTER,
   nearLabel,
+  nearRadiiFor,
   onListHrefs,
+  placeEntrySubtitle,
+  rankOf,
   toggleFacet,
   withoutChip,
 } from "./adapter";
-import { addedMessage } from "./add-entry";
+import {
+  addedMessage,
+  firstPhotoOf,
+  type SuggestionNode,
+  suggestionSections,
+} from "./add-entry";
 import { entryNoun } from "./constants";
+import { AddPlacesDialog } from "./desktop/AddPlacesDialog";
+import { ComparePane } from "./desktop/ComparePane";
+import { ListFilterNoMatch, ListFilterPanel } from "./desktop/ListFilterPanel";
+import { ListInsightsColumn } from "./desktop/ListInsightsColumn";
+import { ListMenu } from "./desktop/ListMenu";
+import { ListSortPopover } from "./desktop/ListSortPopover";
+import { PairwiseDialog } from "./desktop/PairwiseDialog";
+import { type AddPlaceSection, swapCalls } from "./desktop/panels";
 import {
   bandForScore,
   historyActionLabel,
@@ -92,18 +138,178 @@ import { TierListInsightsPanel } from "./insights/TierListInsightsPanel";
 import { ListDetailsSheet } from "./lists/ListSheets";
 import { usePullToSearch } from "./pull-to-search";
 import {
+  LIST_ENTRY_CAP,
+  SUGGESTIONS_PAGE_SIZE,
+  TierListAddSuggestionsQuery,
+  TierListPlacePickerQuery,
+  TierListWherePickQuery,
+} from "./queries";
+import {
   type BoardOrder,
+  entryOfHref,
   matchesQuery,
   ORDER_LABELS,
+  type RankedRow,
   TIER_LIST_EDIT_TOAST,
   TierListView,
 } from "./TierListView";
-import type { TierListData, TierListInsightsData } from "./types";
+import type {
+  TierListData,
+  TierListInsightsData,
+  TierListItemDisplay,
+} from "./types";
 
 interface TierListViewPageProps {
   data: TierListData;
   insightsData: TierListInsightsData;
+  /**
+   * L26: the desktop page reads the whole list up to a cap. When the list
+   * holds more, how many it holds, so the page can say so; else null.
+   */
+  cappedTotal?: number | null;
+  /**
+   * F-96: when the list itself last changed (its name, privacy,
+   * description: `TierList.updatedAt`). The meta line's "Updated" is the
+   * later of this and when its entries last changed (`contentUpdatedAt`).
+   */
+  updatedAt?: string | null;
 }
+
+/**
+ * F-96 (DSB-58): "Updated Nov 30", from the later of the dates given (an
+ * unreadable one is skipped), with the year when it is not this year's;
+ * null with none.
+ */
+export function updatedWords(
+  dates: readonly (string | null | undefined)[],
+  now: Date = new Date(),
+): string | null {
+  let latest: number | null = null;
+  for (const date of dates) {
+    const at =
+      date === null || date === undefined ? Number.NaN : Date.parse(date);
+    if (!Number.isNaN(at) && (latest === null || at > latest)) latest = at;
+  }
+  if (latest === null) return null;
+  // From UTC parts by hand, never `Intl`/`toLocale*`: the server and the
+  // browser must write the same text (React #418, `hydration-safety.test`).
+  const when = new Date(latest);
+  const day = `${MONTHS[when.getUTCMonth()] ?? ""} ${when.getUTCDate()}`;
+  const year = when.getUTCFullYear();
+  return year === now.getUTCFullYear()
+    ? `Updated ${day}`
+    : `Updated ${day}, ${year}`;
+}
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/**
+ * Map's place pane (MC-placepane, L12), loaded when a desktop row opens it:
+ * the map's modules stay out of the phone's list page.
+ */
+const MapPlacePane = dynamic(
+  () =>
+    import("@/components/map/desktop/MapPlacePane").then(
+      (module) => module.MapPlacePane,
+    ),
+  { ssr: false },
+);
+
+/** Every order the desktop popover draws (`ordersFor` says which apply). */
+const ALL_ORDERS: readonly BoardOrder[] = ["rank", "near", "city", "crowd"];
+
+/** DSB-68 / Lists-desktop `keys`: what the keys dialog lists on a list. */
+const ON_THIS_LIST_KEYS: KeyGroup = {
+  title: "On this list",
+  rows: [
+    { keys: "J K", does: "Next, previous row" },
+    { keys: "Enter", does: "Open the page" },
+    { keys: "Space", does: "Open in the pane" },
+    { keys: "[ ]", does: "Band before, after" },
+    { keys: "S", does: "Order" },
+    { keys: "X", does: "Filter" },
+    { keys: "I", does: "Show or hide Insights" },
+    { keys: "E", does: "Edit order" },
+    { keys: "A", does: "Add" },
+    { keys: "⌘ click", does: "Pick a row" },
+    { keys: "C", does: "Compare the two picked" },
+  ],
+};
+const IN_EDIT_ORDER_KEYS: KeyGroup = {
+  title: "In Edit order",
+  rows: [
+    { keys: "J K", does: "Pick next, previous" },
+    { keys: "Alt ↑ ↓", does: "Move up, down" },
+    { keys: "Alt ⇧ ↑ ↓", does: "Top, end of the band" },
+    { keys: "5 – 1", does: "Move to that band" },
+    { keys: "Delete", does: "Remove" },
+    { keys: "⌘ Z  ⇧ ⌘ Z", does: "Undo, redo" },
+    { keys: "Esc", does: "Done" },
+  ],
+};
+
+/** The desktop toolbar's buttons: 44 tall, outlined unless the one solid. */
+const TOOL = "h-11 shrink-0";
+
+/** Edit order's keycap strip (Lists-desktop `edit-order`). */
+/** 1350 -> "1,350", without a locale (hydration-safe: no toLocale*). */
+function thousands(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+function KeyHint({ keys, does }: { keys: readonly string[]; does: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      {keys.map((key) =>
+        key === "–" ? (
+          <span key={key} aria-hidden>
+            –
+          </span>
+        ) : (
+          <kbd
+            key={key}
+            className="t-micro tabular inline-flex h-6 min-w-6 items-center justify-center rounded-sm border border-edge-2 px-1.5 text-ink-2"
+          >
+            {key}
+          </kbd>
+        ),
+      )}
+      <span className="ml-1">{does}</span>
+    </span>
+  );
+}
+
+/** F-221: a place picked to measure from while location is off. */
+type WherePicked = {
+  id: string;
+  name: string;
+  subtitle: string;
+  latitude: number;
+  longitude: number;
+};
+
+/**
+ * F-221: how to turn location back on. A web page cannot open the device's
+ * Settings, so it says where the switch is.
+ */
+const LOCATION_HELP_STEPS = [
+  "Open this site's settings: the icon beside the address",
+  "Set Location to Allow",
+  "Come back and tap Near me",
+] as const;
 
 /** LST-10: who sees the list, in the Lists index's words. */
 export const PRIVACY_WORDS: Readonly<Record<string, string>> = {
@@ -207,9 +413,82 @@ export function sessionHistory(
   };
 }
 
+/**
+ * F-93: the place pane's `place`, from the row that opened it, so the pane
+ * is announced by the place's name, not "Place". Only with what the row
+ * really holds (its name, kind and position); none without a position.
+ */
+export function withPanePlace(
+  item: TierListItemDisplay | undefined,
+  placeId: string,
+): { place?: PlaceResult; addedAt?: string } {
+  // F-142: when the place joined this list, for the pane's "Added".
+  const added =
+    item?.addedAt === null || item?.addedAt === undefined
+      ? {}
+      : { addedAt: item.addedAt };
+  const at = item?.location;
+  if (item === undefined || at === null || at === undefined) return added;
+  return {
+    ...added,
+    place: {
+      id: placeId,
+      name: item.name,
+      primary_category: item.facets?.kind ?? "",
+      categories: [],
+      location: {
+        coordinates: [at.longitude, at.latitude],
+      },
+    },
+  };
+}
+
+/** Focus nowhere: `<body>`, or an element the last render took away. */
+const focusLost = (): boolean => {
+  const active = document.activeElement;
+  return active === null || active === document.body || !active.isConnected;
+};
+
+/**
+ * F-269 (FR-24): once a run of dialogs closes (`open` goes false) and the
+ * dialog layer has let go of focus, put it back on `opener` if it fell to
+ * `<body>`. The dialog's own return lands on its opener when that is still
+ * there; this covers the dialog opened from inside another that has gone.
+ * It waits out the close (an exit animation, Radix's deferred focus) for a
+ * few frames, and never takes focus from wherever it has already landed.
+ */
+function useFocusBackAfter(
+  open: boolean,
+  opener: { readonly current: HTMLElement | null },
+): void {
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed) return;
+    let ticks = 0;
+    let settled = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+      const dialogGone =
+        document.querySelector('[role="dialog"],[role="alertdialog"]') === null;
+      if (dialogGone) {
+        const target = opener.current;
+        if (focusLost() && target?.isConnected)
+          target.focus({ preventScroll: true });
+        settled += 1;
+      }
+      if (settled >= 3 || ticks > 90) clearInterval(timer);
+    }, 16);
+    return () => clearInterval(timer);
+  }, [open, opener]);
+}
+
 export function TierListViewPage({
   data,
   insightsData,
+  cappedTotal = null,
+  updatedAt = null,
 }: TierListViewPageProps) {
   const TAB_VALUES = ["rankings", "insights"] as const;
   const [tab, setTab] = useQueryState(
@@ -221,11 +500,38 @@ export function TierListViewPage({
   const [addParam, setAddParam] = useQueryState("add");
 
   const refresh = useBackgroundRefresh();
-  const { addItemsToTierListAction, undoAction, redoAction } =
-    useTierListActions();
+  const {
+    addItemsToTierListAction,
+    undoAction,
+    redoAction,
+    reorderBandAction,
+    deleteTierListAction,
+  } = useTierListActions();
   const [arranging, setArranging] = useState(false);
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const isPlaceList = data.listType === "place";
+  /**
+   * The add surface is open. One state for every way in (the empty state's
+   * two buttons, `?add=1`, A, the toolbar): on a desktop place list it is
+   * Add places (DSB-74), anywhere else Add entry (F-88). It is derived, not
+   * chosen when opening, because the media query reads false on the first
+   * render, which is when `?add=1` opens it.
+   */
   const [addOpen, setAddOpen] = useState(false);
+  const placesOpen = desktop && isPlaceList && addOpen;
+  const [placeQuery, setPlaceQuery] = useState("");
+  /** What Add places handed on, ranked one at a time (PairwiseDialog). */
+  const [pairs, setPairs] = useState<readonly AddEntryCandidate[]>([]);
   const [query, setQuery] = useState("");
+  /** F-158: this device's units (Settings), for every distance shown here. */
+  const [units] = useUnits();
+  const inUnits = useMemo(
+    () =>
+      units === "km"
+        ? undefined
+        : (metres: number) => formatDistanceIn(metres, units),
+    [units],
+  );
   const [filter, setFilter] = useState<ListFilter>(NO_FILTER);
   const [order, setOrder] = useState<BoardOrder>("rank");
   const [sortOpen, setSortOpen] = useState(false);
@@ -290,6 +596,7 @@ export function TierListViewPage({
   const openAdd = useCallback(() => {
     setAddError(null);
     setAddSession((session) => session + 1);
+    setPlaceQuery("");
     setAddOpen(true);
   }, []);
   useEffect(() => {
@@ -354,16 +661,21 @@ export function TierListViewPage({
   );
 
   // ⌘Z / ⇧⌘Z (Ctrl on other systems) while arranging, outside text fields
-  // and not behind the Add entry sheet, whose own focus owns the keyboard.
+  // and not behind a dialog (Add entry, Add places, the pairwise step), whose
+  // own focus owns the keyboard (F-92): the list behind it is not what an
+  // Undo there means.
+  const pairing = pairs.length > 0;
   useEffect(() => {
-    if (!isArranging || addOpen) return;
+    if (!isArranging || addOpen || pairing) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z")
         return;
       const target = event.target;
       if (
         target instanceof Element &&
-        target.closest("input, textarea, [contenteditable='true']") !== null
+        target.closest(
+          "input, textarea, [contenteditable='true'], [role='dialog'], [role='alertdialog']",
+        ) !== null
       ) {
         return;
       }
@@ -374,7 +686,7 @@ export function TierListViewPage({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [addOpen, history.canRedo, history.canUndo, isArranging, step]);
+  }, [addOpen, history.canRedo, history.canUndo, isArranging, pairing, step]);
 
   /**
    * X16: everything picked goes on as one multi-add — one edit, so the
@@ -422,12 +734,61 @@ export function TierListViewPage({
     [addItemsToTierListAction, data.id, markEdited, refresh, step],
   );
 
+  /**
+   * F-89: takes back this page's own last `count` edits, newest first, and
+   * only while the newest is one of them: a move of one of `names` made after
+   * `floor` (the newest seq known before they were made). An edit another
+   * tab made in between is never taken back. Waits, as `seqToStep` does, for
+   * the refresh to name the newest. Whether all of them went.
+   */
+  const undoOwnEdits = useCallback(
+    async (
+      count: number,
+      names: readonly string[],
+      floor: number,
+    ): Promise<boolean> => {
+      if (steppingRef.current) return false;
+      steppingRef.current = true;
+      try {
+        for (let waited = 0; ; waited += STEP_SEQ_POLL_MS) {
+          const undo = historyRef.current.undo;
+          if (undo !== null && undo.seq > floor) break;
+          if (waited >= STEP_SEQ_WAIT_MS) return false;
+          await new Promise((resolve) => setTimeout(resolve, STEP_SEQ_POLL_MS));
+        }
+        let view = historyRef.current;
+        for (let taken = 0; taken < count; taken += 1) {
+          const newest = view.undo;
+          if (
+            newest === null ||
+            newest.seq <= floor ||
+            newest.kind !== "MOVE" ||
+            !names.includes(newest.entryName ?? "")
+          ) {
+            return false;
+          }
+          const result = await undoAction(data.id, newest.seq);
+          if (!result.success) return false;
+          setHistory(result.history);
+          view = result.history;
+        }
+        return true;
+      } finally {
+        steppingRef.current = false;
+        refresh();
+      }
+    },
+    [data.id, refresh, setHistory, undoAction],
+  );
+
   const handleEdited = useCallback(() => markEdited(), [markEdited]);
-  const handleUndo = useCallback(() => void step("undo"), [step]);
+  const handleUndo = useCallback(
+    (seq?: number) => void step("undo", seq),
+    [step],
+  );
 
   const isEmpty = data.items.length === 0;
   const noun = (count: number) => entryNoun(data.listType, count);
-  const isPlaceList = data.listType === "place";
   const bandCounts = useMemo(() => {
     const counts: Record<number, number> = {};
     for (const item of data.items)
@@ -441,7 +802,44 @@ export function TierListViewPage({
   // ---------------------------------------------------------------------------
 
   const geo = useGeolocation();
-  const origin = geo.location;
+  /**
+   * F-221: with location off, a place picked instead ("Pick a place
+   * instead") stands in for where you are, until a real fix arrives.
+   */
+  const [pickedWhere, setPickedWhere] = useState<WherePicked | null>(null);
+  const origin = geo.location ?? pickedWhere;
+  // F-236: the footer's "distances from Hotel Lobby", not "from you".
+  const originName = geo.location ? undefined : pickedWhere?.name;
+  const [whereOpen, setWhereOpen] = useState(false);
+  const [whereQuery, setWhereQuery] = useState("");
+  const [wherePhrase, setWherePhrase] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setWherePhrase(whereQuery.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [whereQuery]);
+  const [whereFound] = useQuery({
+    query: TierListWherePickQuery,
+    variables: { query: wherePhrase, first: 8 },
+    pause: !whereOpen || wherePhrase.length < 2,
+  });
+  const whereResults = useMemo((): WherePicked[] => {
+    const result = unwrapResult(
+      whereFound.data?.placeSearch,
+      "PlaceSearchConnection",
+    );
+    if (!result.ok) return [];
+    return result.data.edges.map(({ node }) => ({
+      id: node.place.id,
+      name: node.place.displayName ?? node.place.name,
+      subtitle: [node.place.locality, node.place.countryCode]
+        .filter((part): part is string => part !== null && part !== "")
+        .join(", "),
+      latitude: node.place.location.lat,
+      longitude: node.place.location.lng,
+    }));
+  }, [whereFound.data]);
+  const [locationHelpOpen, setLocationHelpOpen] = useState(false);
+  const locationOff = geo.permission === "denied";
   const [locationAskOpen, setLocationAskOpen] = useState(false);
   /** What to do once a fix arrives: Near me turns Nearest on. */
   const [pendingNear, setPendingNear] = useState(false);
@@ -450,6 +848,13 @@ export function TierListViewPage({
     setPendingNear(false);
     setOrder("near");
   }, [origin, pendingNear]);
+  /**
+   * F-269 (FR-24): what asked for your location (Near me, a Near me chip).
+   * The ask can hand on to "Turn on location" or the where pick, whose own
+   * opener (a button inside the ask) is gone by the time they close; focus
+   * then comes back here rather than to `<body>`.
+   */
+  const locationOpener = useRef<HTMLElement | null>(null);
   /** Asks for your location: the phone's prompt behind the kit's ask. */
   const askForLocation = useCallback(
     (thenNear: boolean) => {
@@ -458,9 +863,18 @@ export function TierListViewPage({
         geo.request();
         return;
       }
+      const active = document.activeElement;
+      locationOpener.current =
+        active instanceof HTMLElement && active !== document.body
+          ? active
+          : null;
       setLocationAskOpen(true);
     },
     [geo],
+  );
+  useFocusBackAfter(
+    locationAskOpen || locationHelpOpen || whereOpen,
+    locationOpener,
   );
   const toggleNear = () => {
     feedback("press");
@@ -494,6 +908,28 @@ export function TierListViewPage({
     setFilter(NO_FILTER);
     setQuery("");
   }, []);
+  /**
+   * F-269 (FR-24): where focus goes after a control it sat on unmounts (an
+   * applied chip removed, the empty state's Clear): a stable neighbour,
+   * never `<body>`. Read once, after the render that took the control away.
+   */
+  const focusNext = useRef<(() => HTMLElement | null) | null>(null);
+  useEffect(() => {
+    const pick = focusNext.current;
+    if (pick === null) return;
+    focusNext.current = null;
+    if (focusLost()) pick()?.focus({ preventScroll: true });
+  });
+  const filterButton = () =>
+    document.querySelector<HTMLElement>("[data-filter-button]");
+  /** The rows came back: the first one, else Filter. */
+  const firstRowOrFilter = () =>
+    document.querySelector<HTMLElement>('[data-slot="tier-board"] a[href]') ??
+    filterButton();
+  const clearFromEmpty = (clear: () => void) => () => {
+    focusNext.current = firstRowOrFilter;
+    clear();
+  };
   const facetKeys = facetKeysFor(data.listType);
   const groups = useMemo(
     () =>
@@ -505,7 +941,7 @@ export function TierListViewPage({
   const nearCounts = useMemo(
     () =>
       Object.fromEntries(
-        NEAR_RADII.map((radius) => [
+        nearRadiiFor(units).map((radius) => [
           radius,
           data.items.filter((item) => {
             const meters = distanceFrom(item, origin);
@@ -513,7 +949,7 @@ export function TierListViewPage({
           }).length,
         ]),
       ) as Record<NearRadius, number>,
-    [data.items, origin],
+    [data.items, origin, units],
   );
 
   // ---------------------------------------------------------------------------
@@ -521,7 +957,10 @@ export function TierListViewPage({
   // ---------------------------------------------------------------------------
 
   const pageRef = useRef<HTMLDivElement>(null);
-  const search = usePullToSearch(pageRef, !isEmpty, query);
+  // F-94: the phone's pulled-down search. From md the page draws no such
+  // field, and its capture-phase "/" swallowed the header search's key
+  // (dead on the whole page, pane open or not): "/" is the header's there.
+  const search = usePullToSearch(pageRef, !isEmpty && !desktop, query);
   const showSearch = !isEmpty && (search.open || query !== "");
 
   // ---------------------------------------------------------------------------
@@ -608,9 +1047,10 @@ export function TierListViewPage({
       query={query}
       filter={filter}
       origin={origin}
+      originName={originName}
       order={order}
-      onClearSearch={() => setQuery("")}
-      onClearFilters={clearFilters}
+      onClearSearch={clearFromEmpty(() => setQuery(""))}
+      onClearFilters={clearFromEmpty(clearFilters)}
       onEdited={handleEdited}
       onUndo={handleUndo}
       onAdd={openAdd}
@@ -620,7 +1060,975 @@ export function TierListViewPage({
     />
   );
 
-  const chips = filterChips(filter);
+  const chips = filterChips(filter, inUnits);
+
+  /**
+   * RSH-21: what is on, and how many it leaves, each chip removable. The
+   * phone draws it above the board; the desktop under its toolbar (F-215,
+   * V2-fid-26).
+   */
+  const appliedFilters = (className?: string) =>
+    chips.length > 0 && (
+      <fieldset
+        data-slot="applied-filters"
+        className={cn(
+          "m-0 flex min-w-0 items-center gap-2 overflow-x-auto border-0 py-0.5",
+          className,
+        )}
+      >
+        <legend className="sr-only">Filters on</legend>
+        <span className="t-cap tabular shrink-0 text-ink-2">
+          {shownCount} of {data.items.length}
+        </span>
+        {chips.map((chip) => (
+          <FilterChip
+            key={`${chip.key}:${chip.value}`}
+            selected
+            aria-label={`Remove the filter ${chip.label}`}
+            data-chip={`${chip.key}:${chip.value}`}
+            onClick={(event) => {
+              // F-269: focus goes to the next chip, else the one before,
+              // else Filter; never `<body>`.
+              const here = event.currentTarget;
+              const chipsIn = (root: ParentNode | null): HTMLElement[] =>
+                root === null
+                  ? []
+                  : Array.from(
+                      root.querySelectorAll<HTMLElement>(
+                        '[data-slot="applied-filters"] [data-chip]',
+                      ),
+                    );
+              const all = chipsIn(
+                here.closest('[data-slot="applied-filters"]'),
+              );
+              const at = all.indexOf(here);
+              const neighbour = (all[at + 1] ?? all[at - 1])?.dataset.chip;
+              focusNext.current = () =>
+                chipsIn(document).find((el) => el.dataset.chip === neighbour) ??
+                filterButton();
+              setFilter((current) =>
+                withoutChip(current, chip.key, chip.value),
+              );
+            }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              {chip.label}
+              <Close
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4 text-ink-2"
+              />
+            </span>
+          </FilterChip>
+        ))}
+      </fieldset>
+    );
+
+  const locationAsk = (
+    <PermissionRequest
+      open={locationAskOpen}
+      onOpenChange={(open) => {
+        setLocationAskOpen(open);
+        if (!open && origin === null) setPendingNear(false);
+      }}
+      kind="location"
+      state={locationOff ? "off" : "ask"}
+      // F-221: a web page cannot open the phone's Settings, so the quiet
+      // button says how instead of pretending to.
+      {...(locationOff ? { words: { quiet: "How to turn it on" } } : {})}
+      onAction={() => {
+        setLocationAskOpen(false);
+        // F-221: off, "Pick a place instead" opens the where pick; Near me
+        // (pendingNear) then measures from the place picked.
+        if (locationOff) {
+          setWhereQuery("");
+          setWhereOpen(true);
+          return;
+        }
+        geo.request();
+      }}
+      onQuiet={() => {
+        setLocationAskOpen(false);
+        setPendingNear(false);
+        if (locationOff) {
+          setLocationHelpOpen(true);
+          return;
+        }
+        geo.dismiss();
+      }}
+    />
+  );
+
+  const wherePick = (
+    <ResponsiveDialog
+      open={whereOpen}
+      onOpenChange={(open) => {
+        setWhereOpen(open);
+        if (!open && origin === null) setPendingNear(false);
+      }}
+      title="Pick a place"
+      description="Distances on this list measure from it."
+    >
+      <div data-slot="where-pick" className="flex flex-col gap-3 pb-2">
+        <Input
+          type="search"
+          aria-label="Search places"
+          placeholder="Search places"
+          value={whereQuery}
+          onChange={(event) => setWhereQuery(event.target.value)}
+        />
+        {wherePhrase.length >= 2 &&
+          !whereFound.fetching &&
+          whereResults.length === 0 && (
+            <p className="t-cap m-0 text-ink-2">No places match.</p>
+          )}
+        <ul className="m-0 flex list-none flex-col p-0">
+          {whereResults.map((place) => (
+            <li key={place.id}>
+              <button
+                type="button"
+                className="flex min-h-11 w-full flex-col items-start justify-center rounded-md px-2 py-1.5 text-left hover:bg-raised focus-visible:outline-2 focus-visible:outline-ring"
+                onClick={() => {
+                  feedback("press");
+                  setPickedWhere(place);
+                  setWhereOpen(false);
+                }}
+              >
+                <span className="t-body text-ink">{place.name}</span>
+                {place.subtitle !== "" && (
+                  <span className="t-cap text-ink-2">{place.subtitle}</span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </ResponsiveDialog>
+  );
+
+  const locationHelp = (
+    <ResponsiveDialog
+      open={locationHelpOpen}
+      onOpenChange={setLocationHelpOpen}
+      title="Turn on location"
+    >
+      <div data-slot="location-help" className="flex flex-col gap-4 pb-2">
+        <ol className="m-0 flex list-none flex-col gap-3 p-0">
+          {LOCATION_HELP_STEPS.map((stepText, index) => (
+            <li key={stepText} className="flex items-center gap-3">
+              <span
+                aria-hidden
+                className="t-head tabular flex size-8 shrink-0 items-center justify-center rounded-full bg-raised text-ink"
+              >
+                {index + 1}
+              </span>
+              <span className="t-body text-ink">{stepText}</span>
+            </li>
+          ))}
+        </ol>
+        <Button
+          className="w-full"
+          onClick={() => {
+            feedback("primary");
+            setLocationHelpOpen(false);
+          }}
+        >
+          Done
+        </Button>
+      </div>
+    </ResponsiveDialog>
+  );
+
+  // ---------------------------------------------------------------------------
+  // Lists-desktop (from md): one page, no tabs (DSB-54 to DSB-69, J-48)
+  // ---------------------------------------------------------------------------
+
+  const navigate = useNavigate();
+  const deskOn = desktop && !isEmpty;
+  /** The rows as the board draws them: what J/K walks, Compare ranks. */
+  const [rows, setRows] = useState<readonly RankedRow[]>([]);
+  const selection = useListSelection<RankedRow>({
+    items: rows,
+    getId: (row) => row.item.id,
+    enabled: deskOn && !isArranging,
+    // The pane is the place pane; an item list goes to the item's page.
+    onOpen: (row) => {
+      if (!isPlaceList) navigate.push(row.item.href);
+    },
+    onOpenPage: (row) => navigate.push(row.item.href),
+    // F-144 (FR-2): Enter opens the row's page, as the board draws; Space
+    // opens the pane. The page lists these keys in its own group.
+    enter: "page",
+    keys: null,
+  });
+  const [picks, setPicks] = useState<readonly string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const pickRow = useCallback((id: string) => {
+    feedback("tick");
+    setPicks((current) => {
+      const next = current.includes(id)
+        ? current.filter((other) => other !== id)
+        : [...current, id].slice(-2);
+      // Two picked: the Compare pane opens (Doors).
+      setCompareOpen(next.length === 2);
+      return next;
+    });
+  }, []);
+  const selectRow = selection.select;
+  const closeCompare = useCallback(() => {
+    setCompareOpen(false);
+    setPicks([]);
+    // F-224: a ⌘-click leaves focus on its row's link. That row becomes the
+    // selection, so its ring is the selection's and Space opens its pane.
+    const focused =
+      typeof document === "undefined"
+        ? null
+        : (document.activeElement?.closest<HTMLElement>(
+            "[data-slot='tier-list-entry']",
+          )?.id ?? null);
+    if (focused !== null && focused !== "") selectRow(focused);
+  }, [selectRow]);
+  const [swapping, setSwapping] = useState(false);
+  const [insightsHidden, setInsightsHidden] = useState(false);
+  const [deskSortOpen, setDeskSortOpen] = useState(false);
+  const [deskMenuOpen, setDeskMenuOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [placePhrase, setPlacePhrase] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setPlacePhrase(placeQuery.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [placeQuery]);
+  const narrowed = filters > 0 || query.trim() !== "";
+
+  /** Every entry's rank on the whole list, for Compare (FR-26). */
+  const bandMap = useMemo(() => bandMapOf(data.items), [data.items]);
+  const compareEntry = (id: string | undefined) => {
+    const item = data.items.find((entry) => entry.id === id);
+    const rank = id === undefined ? null : rankOf(bandMap, id);
+    return item === undefined || rank === null ? null : { item, rank };
+  };
+  const compareA = compareEntry(picks[0]);
+  const compareB = compareEntry(picks[1]);
+  // Q-45: Swap them is the owner's, on the list's own order, unfiltered.
+  const canSwap = data.isOwner && order === "rank" && !narrowed;
+  const swap = useCallback(async () => {
+    const [aId, bId] = picks;
+    if (!data.isOwner || aId === undefined || bId === undefined) return;
+    const calls = swapCalls(bandMap, aId, bId);
+    if (calls === null) return;
+    setSwapping(true);
+    let failed: string | null = null;
+    let done = 0;
+    const floor = newestSeq(historyRef.current);
+    // Across bands the API reorders one band per call: two calls, two edits.
+    // The swap is one unit all the same (F-89): a half-done swap is taken
+    // back, and its Undo takes back both.
+    for (const call of calls) {
+      const result = await reorderBandAction(call, data.id);
+      if (!result.success) {
+        failed = result.error ?? "Couldn’t swap them just now.";
+        break;
+      }
+      done += 1;
+      markEdited();
+    }
+    const names = [aId, bId].flatMap((id) => {
+      const name = data.items.find((entry) => entry.id === id)?.name;
+      return name === undefined ? [] : [name];
+    });
+    if (failed !== null) {
+      // The refresh names the half's edit, which the step waits for.
+      if (done > 0) refresh();
+      const undone = done === 0 || (await undoOwnEdits(done, names, floor));
+      setSwapping(false);
+      notify(
+        undone
+          ? `${failed} Nothing moved.`
+          : `${failed} One of them moved; Undo takes it back.`,
+        { tone: "error", id: TIER_LIST_EDIT_TOAST },
+      );
+      refresh();
+      return;
+    }
+    setSwapping(false);
+    closeCompare();
+    notify("Swapped", {
+      id: TIER_LIST_EDIT_TOAST,
+      undo: () =>
+        void undoOwnEdits(done, names, floor).then((undone) => {
+          notify(undone ? "Swap undone" : "Couldn’t undo the swap.", {
+            id: TIER_LIST_EDIT_TOAST,
+            ...(undone ? {} : { tone: "error" as const }),
+          });
+        }),
+    });
+    refresh();
+  }, [
+    bandMap,
+    closeCompare,
+    data.id,
+    data.isOwner,
+    data.items,
+    markEdited,
+    picks,
+    refresh,
+    reorderBandAction,
+    undoOwnEdits,
+  ]);
+
+  const confirmDelete = useCallback(async () => {
+    if (!data.isOwner) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await deleteTierListAction(data.id);
+    setDeleting(false);
+    if (!result.success) {
+      setDeleteError(result.error ?? "Couldn’t delete it just now.");
+      return;
+    }
+    setDeleteOpen(false);
+    // F-90: off to Lists, replacing the deleted list's URL (Back must not
+    // lead to it), and say so. Close first, then leave once the confirm's
+    // own Back has landed: a navigation in the same tick is undone by that
+    // Back and the page stays (as RecipeDetails, F-45). No refresh of this
+    // route: it is the list just deleted.
+    notify(`Deleted ${data.name}`, { id: TIER_LIST_EDIT_TOAST });
+    afterHistorySettles(() =>
+      navigate.replace("/tier-lists", { kind: "back" }),
+    );
+  }, [data.id, data.isOwner, data.name, deleteTierListAction, navigate]);
+
+  // Add a place (DSB-74, Q-47): near you and not on this list, or a search.
+  const point =
+    origin === null ? null : { lat: origin.latitude, lng: origin.longitude };
+  const [nearby] = useQuery({
+    query: HomeNearbyPlacesQuery,
+    variables: {
+      location: point ?? { lat: 0, lng: 0 },
+      categories: null,
+      limit: 30,
+      first: 30,
+    },
+    pause: !placesOpen || point === null,
+  });
+  const [found] = useQuery({
+    query: TierListPlacePickerQuery,
+    variables: { query: placePhrase, first: 20, filterCategories: null },
+    pause: !placesOpen || placePhrase === "",
+  });
+  // F-91 (DSB-74): the places you have been to and not ranked here, which
+  // need no location: Add entry's own TASTED section (a place list: rated,
+  // visited, or a drink logged there), first.
+  const [suggested] = useQuery({
+    query: TierListAddSuggestionsQuery,
+    variables: { id: data.id, first: SUGGESTIONS_PAGE_SIZE },
+    requestPolicy: "cache-and-network",
+    pause: !placesOpen,
+  });
+  const placeSections = useMemo((): AddPlaceSection[] => {
+    const edges = nearby.data?.me?.nearbyPlaces.edges ?? [];
+    const list = unwrapResult(suggested.data?.tierList, "TierList");
+    const nodes: SuggestionNode[] = list.ok
+      ? list.data.addSuggestions.edges.map((edge) => edge.node)
+      : [];
+    const visited =
+      suggestionSections(nodes, "place").find(
+        (section) => section.section === "TASTED",
+      )?.rows ?? [];
+    return [
+      { title: "Visited, not ranked", candidates: visited },
+      {
+        title: "Near you · not on this list",
+        candidates: edges.map(({ node }) => ({
+          id: node.place.id,
+          entityType: "place" as const,
+          name: node.place.name,
+          subtitle: [
+            placeEntrySubtitle({
+              primaryCategory: node.place.primaryCategory,
+              locality: null,
+              countryCode: null,
+            }),
+            distanceWords(node.distanceMeters),
+          ]
+            .filter((part) => part !== "")
+            .join(" · "),
+          myScore: null,
+          photoUrl: firstPhotoOf(node.place.photos),
+        })),
+      },
+    ];
+  }, [nearby.data, suggested.data]);
+  const placeResults = useMemo((): AddEntryCandidate[] | null => {
+    if (placePhrase === "") return null;
+    const result = unwrapResult(
+      found.data?.placeSearch,
+      "PlaceSearchConnection",
+    );
+    if (!result.ok) return null;
+    return result.data.edges.map((edge) => ({
+      id: edge.node.id,
+      entityType: "place" as const,
+      name: edge.node.place.displayName ?? edge.node.place.name,
+      subtitle: placeEntrySubtitle(edge.node.place),
+      myScore: edge.node.place.myInteraction?.rating ?? null,
+      photoUrl: firstPhotoOf(edge.node.place.photos),
+    }));
+  }, [found.data, placePhrase]);
+  // Add places looks for your position when it opens, if you already let
+  // it (no prompt from a tap on Add), once per open.
+  const placesAskedRef = useRef(false);
+  useEffect(() => {
+    if (!placesOpen) {
+      placesAskedRef.current = false;
+      return;
+    }
+    if (placesAskedRef.current) return;
+    placesAskedRef.current = true;
+    if (origin === null && geo.permission === "granted") geo.request();
+  }, [geo, origin, placesOpen]);
+
+  const canEditOrder = data.isOwner && !narrowed;
+  const enterEditOrder = () => {
+    if (!canEditOrder) return;
+    feedback("press");
+    closeCompare();
+    selection.closePane();
+    startEditOrder();
+  };
+
+  // The page's keys (Lists-desktop `keys`); each says false on a phone.
+  usePageKeys(
+    deskOn ? (isArranging ? IN_EDIT_ORDER_KEYS : ON_THIS_LIST_KEYS) : null,
+  );
+  const reading = deskOn && !isArranging;
+  useAppKey(" ", () => {
+    if (!reading) return false;
+    selection.openPane();
+    return true;
+  });
+  const stepBand = (direction: 1 | -1) => {
+    if (!reading || rows.length === 0) return false;
+    const at = rows.findIndex((row) => row.item.id === selection.selectedId);
+    const band = at < 0 ? null : (rows[at]?.item.band ?? null);
+    const target =
+      direction === 1
+        ? rows.find((row, i) => i > at && row.item.band !== band)
+        : rows
+            .slice(0, Math.max(at, 0))
+            .reverse()
+            .find((row) => row.item.band !== band);
+    if (target === undefined) return true;
+    // To the first row of that band.
+    const first = rows.find((row) => row.item.band === target.item.band);
+    selection.select(first?.item.id ?? target.item.id);
+    return true;
+  };
+  useAppKey("[", () => stepBand(-1));
+  useAppKey("]", () => stepBand(1));
+  useAppKey("s", () => {
+    if (!reading) return false;
+    setDeskSortOpen(true);
+    return true;
+  });
+  useAppKey("x", () => {
+    if (!reading) return false;
+    setFilterOpen((open) => !open);
+    return true;
+  });
+  useAppKey("i", () => {
+    if (!reading) return false;
+    setInsightsHidden((hidden) => !hidden);
+    return true;
+  });
+  useAppKey("e", () => {
+    if (!reading || !canEditOrder) return false;
+    enterEditOrder();
+    return true;
+  });
+  useAppKey("a", () => {
+    if (!desktop || !data.isOwner) return false;
+    openAdd();
+    return true;
+  });
+  useAppKey("c", () => {
+    if (!reading || picks.length !== 2) return false;
+    setCompareOpen(true);
+    return true;
+  });
+  const deskPicks = useMemo(() => new Set(picks), [picks]);
+
+  if (desktop) {
+    const paneRow =
+      selection.paneOpen && isPlaceList && !isArranging
+        ? selection.selected
+        : undefined;
+    const paneEntry =
+      paneRow === undefined ? null : entryOfHref(paneRow.item.href);
+    const paneIndex =
+      paneRow === undefined
+        ? -1
+        : rows.findIndex((row) => row.item.id === paneRow.item.id);
+    const addLabel = `Add a ${noun(1)}`;
+    const undoLabel =
+      history.undo === null ? "Undo" : historyActionLabel("undo", history.undo);
+    const redoLabel =
+      history.redo === null ? "Redo" : historyActionLabel("redo", history.redo);
+    const compareShown =
+      deskOn && compareOpen && compareA !== null && compareB !== null;
+    const placeShown = paneRow !== undefined && paneEntry?.kind === "place";
+    let side: ReactNode = null;
+    if (compareShown && compareA !== null && compareB !== null) {
+      side = (
+        <ComparePane
+          a={compareA}
+          b={compareB}
+          listType={data.listType}
+          onClose={closeCompare}
+          {...(canSwap ? { onSwap: () => void swap() } : {})}
+          swapping={swapping}
+          className="sticky top-0 max-h-[calc(100dvh-76px)] self-start"
+        />
+      );
+    } else if (placeShown && paneEntry !== null) {
+      side = (
+        <div
+          data-slot="list-place-pane"
+          className="sticky top-0 h-[calc(100dvh-76px)] w-110 shrink-0 self-start"
+        >
+          <div className="relative h-full">
+            <MapPlacePane
+              placeId={paneEntry.id}
+              {...withPanePlace(paneRow?.item, paneEntry.id)}
+              fromListId={data.id}
+              position={{ index: paneIndex + 1, total: rows.length }}
+              sortLabel={ORDER_LABELS[order]}
+              {...(paneIndex > 0 ? { onPrevious: selection.previous } : {})}
+              {...(paneIndex < rows.length - 1
+                ? { onNext: selection.next }
+                : {})}
+              onClose={selection.closePane}
+              className="border-r-0 border-l shadow-none"
+            />
+          </div>
+        </div>
+      );
+    } else if (filterOpen && !isEmpty) {
+      side = (
+        <ListFilterPanel
+          items={data.items}
+          listType={data.listType}
+          filter={filter}
+          onFilterChange={setFilter}
+          origin={origin}
+          onNeedLocation={() => askForLocation(false)}
+          onClose={() => setFilterOpen(false)}
+          className="sticky top-4 w-90 shrink-0 self-start"
+        />
+      );
+    } else if (!insightsHidden) {
+      side = (
+        <ListInsightsColumn
+          panel={{
+            insights: insightsData,
+            grounded: { tierListId: data.id, isOwner: data.isOwner },
+            noun: noun(2),
+            entries: data.items,
+            // F-216 (V2-fid-27, Q-44): the page keeps one solid Add, in the
+            // toolbar or the empty list's centre, so the column draws none.
+            add: null,
+            onShowBand: (band) =>
+              setFilter({ ...NO_FILTER, picked: { band: [String(band)] } }),
+          }}
+          onHide={() => setInsightsHidden(true)}
+          className="sticky top-4 w-90 shrink-0 self-start"
+        />
+      );
+    }
+    const editReason = narrowed ? "Clear filters to edit the order" : null;
+    const deskHead = (
+      <>
+        {isArranging ? (
+          <div className="flex flex-col gap-3">
+            <div
+              role="toolbar"
+              aria-label="Edit order"
+              className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
+            >
+              <Button
+                variant="outline"
+                className={TOOL}
+                aria-label={undoLabel}
+                aria-keyshortcuts="Meta+Z"
+                disabled={!history.canUndo}
+                onClick={() => void step("undo")}
+              >
+                <Undo aria-hidden strokeWidth={ICON_STROKE} />
+                Undo
+              </Button>
+              <Button
+                variant="outline"
+                className={TOOL}
+                aria-label={redoLabel}
+                aria-keyshortcuts="Shift+Meta+Z"
+                disabled={!history.canRedo}
+                onClick={() => void step("redo")}
+              >
+                <Redo aria-hidden strokeWidth={ICON_STROKE} />
+                Redo
+              </Button>
+              <span className="flex-1" />
+              <Button
+                variant="outline"
+                className={TOOL}
+                aria-keyshortcuts="A"
+                onClick={openAdd}
+              >
+                <Add aria-hidden strokeWidth={ICON_STROKE} />
+                {addLabel}
+              </Button>
+              <Button
+                className={TOOL}
+                aria-keyshortcuts="Escape"
+                onClick={() => setArranging(false)}
+              >
+                Done
+              </Button>
+            </div>
+            <p
+              data-slot="edit-keys"
+              className="t-cap m-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
+            >
+              <KeyHint keys={["J", "K"]} does="Pick next, previous" />
+              <KeyHint keys={["Alt", "↑", "↓"]} does="Move" />
+              <KeyHint keys={["5", "–", "1"]} does="Band" />
+              <KeyHint keys={["Delete"]} does="Remove" />
+              <KeyHint keys={["⌘", "Z"]} does="Undo" />
+            </p>
+          </div>
+        ) : (
+          !isEmpty && (
+            <div
+              role="toolbar"
+              aria-label="List actions"
+              className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
+            >
+              {picks.length > 0 ? (
+                // F-214 (V2-fid-25): with rows picked the tools give way to
+                // the pick itself, "2 selected" and Clear, as the board draws.
+                <>
+                  <span
+                    role="status"
+                    className="t-head tabular px-1 text-ink"
+                    data-slot="picked-count"
+                  >
+                    {picks.length} selected
+                  </span>
+                  <Button
+                    variant="outline"
+                    className={TOOL}
+                    aria-keyshortcuts="Escape"
+                    onClick={() => {
+                      feedback("press");
+                      closeCompare();
+                    }}
+                  >
+                    Clear
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <ListSortPopover
+                    value={order}
+                    onValueChange={(next) => {
+                      if (next === "near" && origin === null) {
+                        askForLocation(true);
+                        return;
+                      }
+                      setOrder(next);
+                    }}
+                    unavailable={ALL_ORDERS.filter(
+                      (value) => !ordersFor(data.listType).includes(value),
+                    )}
+                    open={deskSortOpen}
+                    onOpenChange={setDeskSortOpen}
+                  />
+                  <Button
+                    variant="outline"
+                    className={cn(TOOL, filterOpen && "border-ink bg-sel")}
+                    aria-pressed={filterOpen}
+                    aria-keyshortcuts="X"
+                    data-filter-button=""
+                    onClick={() => setFilterOpen((open) => !open)}
+                  >
+                    <Filter aria-hidden strokeWidth={ICON_STROKE} />
+                    {filters > 0 ? `Filter · ${filters}` : "Filter"}
+                  </Button>
+                  {isPlaceList && (
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        TOOL,
+                        order === "near" && "border-ink bg-sel",
+                      )}
+                      aria-pressed={order === "near"}
+                      onClick={toggleNear}
+                    >
+                      <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
+                      Near me
+                    </Button>
+                  )}
+                </>
+              )}
+              {data.isOwner && (
+                // At 1280 the pair wraps to its own line, still on the right.
+                <div className="ml-auto flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      TOOL,
+                      editReason !== null &&
+                        "cursor-not-allowed border-transparent bg-raised text-ink-3",
+                    )}
+                    aria-disabled={editReason !== null}
+                    aria-describedby={
+                      editReason === null ? undefined : "edit-order-why"
+                    }
+                    aria-keyshortcuts="E"
+                    onClick={enterEditOrder}
+                  >
+                    Edit order
+                  </Button>
+                  {/* Q-44: the page keeps one solid. The place pane has its
+                      own, so Add steps down beside it; Compare has none, so
+                      Add stays the solid there (F-105). */}
+                  <Button
+                    variant={placeShown ? "outline" : "default"}
+                    className={TOOL}
+                    aria-keyshortcuts="A"
+                    onClick={openAdd}
+                  >
+                    <Add aria-hidden strokeWidth={ICON_STROKE} />
+                    {addLabel}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )
+        )}
+        {editReason !== null && data.isOwner && !isArranging && (
+          <p
+            id="edit-order-why"
+            className="t-cap m-0 -mt-2 text-right text-ink-3"
+          >
+            {editReason}
+          </p>
+        )}
+        {!isArranging && appliedFilters()}
+        {cappedTotal !== null && (
+          <p role="note" className="t-cap m-0 text-ink-2">
+            Showing the first {thousands(LIST_ENTRY_CAP)} of{" "}
+            {thousands(cappedTotal)} {noun(cappedTotal)}. The band index and the
+            filter count these.
+          </p>
+        )}
+      </>
+    );
+    const deskBoard = isEmpty ? (
+      emptyState
+    ) : (
+      <TierListView
+        tierListId={data.id}
+        items={data.items}
+        isOwner={data.isOwner}
+        listName={data.name}
+        listType={data.listType}
+        arranging={isArranging}
+        query={query}
+        filter={filter}
+        origin={origin}
+        originName={originName}
+        order={order}
+        onClearSearch={clearFromEmpty(() => setQuery(""))}
+        onClearFilters={clearFromEmpty(clearFilters)}
+        onEdited={handleEdited}
+        onUndo={handleUndo}
+        onAdd={openAdd}
+        onDone={() => setArranging(false)}
+        desktop={{
+          head: deskHead,
+          // DSB-65 `filter-none`: with the panel open, its own no-match
+          // state stands where the rows were, the band index beside it.
+          ...(filterOpen && narrowed
+            ? {
+                noMatch: (
+                  <ListFilterNoMatch
+                    noun={noun(2)}
+                    onClearFilters={clearFromEmpty(clearFilters)}
+                  />
+                ),
+              }
+            : {}),
+          rowProps: selection.rowProps,
+          picks: deskPicks,
+          onPickRow: pickRow,
+          onRows: setRows,
+        }}
+      />
+    );
+
+    return (
+      <div className="flex min-h-full w-full flex-col gap-4">
+        <DesktopHeaderContent
+          back={
+            <IconButton asChild aria-label="Back to Lists">
+              <Link href="/tier-lists" underline="none">
+                <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
+              </Link>
+            </IconButton>
+          }
+          title={data.name}
+          meta={[
+            privacyWord,
+            data.itemCount > 0
+              ? `${data.itemCount} ${noun(data.itemCount)}`
+              : null,
+            updatedWords([insightsData.contentUpdatedAt, updatedAt]),
+          ]
+            .filter((part) => part !== null)
+            .join(" · ")}
+          actions={
+            <>
+              {canShare && (
+                <Button variant="outline" onClick={() => setShareOpen(true)}>
+                  <ShareOut aria-hidden strokeWidth={ICON_STROKE} />
+                  Share
+                </Button>
+              )}
+              <ListMenu
+                mapHref={
+                  isPlaceList
+                    ? `/map?list=${encodeURIComponent(data.id)}`
+                    : null
+                }
+                isOwner={data.isOwner}
+                onDetails={() => setDetailsOpen(true)}
+                onDelete={() => {
+                  setDeleteError(null);
+                  setDeleteOpen(true);
+                }}
+                open={deskMenuOpen}
+                onOpenChange={setDeskMenuOpen}
+              />
+            </>
+          }
+          // F-148 (F-95): the header field is this list's own search.
+          search={{ placeholder: "Search this list", onQuery: setQuery, query }}
+        />
+        <div className="flex items-start gap-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            {isEmpty && (
+              <div className="ml-48 flex max-w-180 flex-col gap-4">
+                {deskHead}
+              </div>
+            )}
+            {deskBoard}
+          </div>
+          {side}
+        </div>
+        {locationAsk}
+        {wherePick}
+        {locationHelp}
+        {canShare && (
+          <ListShareSheet
+            open={shareOpen}
+            onOpenChange={setShareOpen}
+            tierListId={data.id}
+            name={data.name}
+            privacy={data.privacy}
+          />
+        )}
+        {data.isOwner && (
+          <>
+            <ListDetailsSheet
+              open={detailsOpen}
+              onOpenChange={setDetailsOpen}
+              tierList={data}
+              viewerId={data.createdById}
+            />
+            <ConfirmSheet
+              open={deleteOpen}
+              onOpenChange={(next) => {
+                if (!deleting) setDeleteOpen(next);
+              }}
+              title="Delete this list?"
+              description={`${data.name} and its ${noun(data.itemCount)} go. The drinks and places stay.`}
+              confirmLabel="Delete"
+              onConfirm={() => void confirmDelete()}
+              pending={deleting}
+            >
+              {deleteError !== null && (
+                <p role="alert" className="t-cap m-0 text-danger">
+                  {deleteError}
+                </p>
+              )}
+            </ConfirmSheet>
+            {isPlaceList ? (
+              <>
+                <AddPlacesDialog
+                  open={placesOpen}
+                  onClose={() => setAddOpen(false)}
+                  sections={placeSections}
+                  onList={onList}
+                  query={placeQuery}
+                  onQueryChange={setPlaceQuery}
+                  results={placeResults}
+                  loading={
+                    nearby.fetching || found.fetching || suggested.fetching
+                  }
+                  error={
+                    found.error === undefined
+                      ? null
+                      : "Couldn’t search just now."
+                  }
+                  onConfirm={(chosen) => {
+                    setAddOpen(false);
+                    setPairs(chosen);
+                  }}
+                />
+                <PairwiseDialog
+                  open={pairs.length > 0}
+                  onClose={() => {
+                    setPairs([]);
+                    markEdited();
+                    refresh();
+                  }}
+                  tierListId={data.id}
+                  candidates={pairs}
+                />
+              </>
+            ) : (
+              <AddEntryModal
+                key={addSession}
+                open={addOpen}
+                onClose={() => setAddOpen(false)}
+                onAdd={(candidates, band) => void handleAdd(candidates, band)}
+                bandCounts={bandCounts}
+                busy={adding}
+                error={addError}
+                listType={data.listType}
+                listName={data.name}
+                onList={onList}
+                tierListId={data.id}
+              />
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -754,36 +2162,7 @@ export function TierListViewPage({
           )}
         </div>
         <TabsContent value="rankings" className="flex flex-col gap-3">
-          {!isArranging && chips.length > 0 && (
-            // RSH-21: what is on, and how many it leaves.
-            <fieldset className="-mx-4 m-0 flex min-w-0 items-center gap-2 overflow-x-auto border-0 px-4 py-0.5">
-              <legend className="sr-only">Filters on</legend>
-              <span className="t-cap tabular shrink-0 text-ink-2">
-                {shownCount} of {data.items.length}
-              </span>
-              {chips.map((chip) => (
-                <FilterChip
-                  key={`${chip.key}:${chip.value}`}
-                  selected
-                  aria-label={`Remove the filter ${chip.label}`}
-                  onClick={() =>
-                    setFilter((current) =>
-                      withoutChip(current, chip.key, chip.value),
-                    )
-                  }
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    {chip.label}
-                    <Close
-                      aria-hidden
-                      strokeWidth={ICON_STROKE}
-                      className="size-4 text-ink-2"
-                    />
-                  </span>
-                </FilterChip>
-              ))}
-            </fieldset>
-          )}
+          {!isArranging && appliedFilters("-mx-4 px-4")}
           {board}
         </TabsContent>
         <TabsContent value="insights">
@@ -824,6 +2203,7 @@ export function TierListViewPage({
             variant="outline"
             aria-label={filters > 0 ? `Filter, ${filters} on` : "Filter"}
             aria-pressed={filters > 0}
+            data-filter-button=""
             className={cn(
               "flex-none!",
               filters > 0 && "border-ink bg-sel text-ink",
@@ -1038,17 +2418,16 @@ export function TierListViewPage({
         title="Filter"
         snapPoints={["full"]}
         footer={
-          // F-154 (FI3-22): solid "Show n places" once something is
-          // picked; with nothing picked, an outlined "Done".
+          // F-220 (V2-fid-30): the sheet ends in the board's solid commit,
+          // "Show n places", picked or not; it says what closing shows.
           <Button
-            variant={filters > 0 ? "default" : "outline"}
             className="w-full"
             onClick={() => {
               feedback("primary");
               setFilterOpen(false);
             }}
           >
-            {filters > 0 ? `Show ${shownCount} ${noun(shownCount)}` : "Done"}
+            {`Show ${shownCount} ${noun(shownCount)}`}
           </Button>
         }
       >
@@ -1079,12 +2458,12 @@ export function TierListViewPage({
                 </Button>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {NEAR_RADII.map((radius) => (
+                  {nearRadiiFor(units).map((radius) => (
                     <FilterChip
                       key={radius}
                       selected={filter.near === radius}
                       count={nearCounts[radius]}
-                      aria-label={`${nearLabel(radius)}, ${nearCounts[radius]} ${noun(nearCounts[radius])}${filter.near === radius ? ", on" : ""}`}
+                      aria-label={`${nearLabel(radius, inUnits)}, ${nearCounts[radius]} ${noun(nearCounts[radius])}${filter.near === radius ? ", on" : ""}`}
                       onClick={() =>
                         setFilter((current) => ({
                           ...current,
@@ -1092,7 +2471,7 @@ export function TierListViewPage({
                         }))
                       }
                     >
-                      {nearLabel(radius)}
+                      {nearLabel(radius, inUnits)}
                     </FilterChip>
                   ))}
                 </div>
@@ -1155,24 +2534,9 @@ export function TierListViewPage({
         </div>
       </BottomSheet>
 
-      <PermissionRequest
-        open={locationAskOpen}
-        onOpenChange={(open) => {
-          setLocationAskOpen(open);
-          if (!open && origin === null) setPendingNear(false);
-        }}
-        kind="location"
-        state={geo.permission === "denied" ? "off" : "ask"}
-        onAction={() => {
-          setLocationAskOpen(false);
-          if (geo.permission !== "denied") geo.request();
-        }}
-        onQuiet={() => {
-          setLocationAskOpen(false);
-          setPendingNear(false);
-          if (geo.permission !== "denied") geo.dismiss();
-        }}
-      />
+      {locationAsk}
+      {wherePick}
+      {locationHelp}
 
       {canShare && (
         <ListShareSheet

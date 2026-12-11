@@ -322,7 +322,7 @@ describe("suggestFlavourTags", () => {
 });
 
 describe("Item.checkIns(scope:)", () => {
-  it("passes MINE through to the collection actor, ALL by default", async () => {
+  it("passes MINE and FRIENDS (H5-155) through to the collection actor, ALL by default", async () => {
     const wine = {
       id: WINE_ID,
       type: "WINE" as const,
@@ -358,13 +358,14 @@ describe("Item.checkIns(scope:)", () => {
       `{ item(type: WINE, id: "${WINE_ID}") { ... on QueryItemSuccess {
            data {
              mine: checkIns(first: 5, scope: MINE) { totalCount }
+             friends: checkIns(first: 5, scope: FRIENDS) { totalCount }
              all: checkIns(first: 5) { totalCount }
            } } } }`,
       testContext(invoke, viewer),
     );
     expect(result.errors).toBeUndefined();
     const lists = calls.filter((c) => c.method === "list");
-    expect(lists.map((c) => c.args.at(-1))).toEqual(["MINE", "ALL"]);
+    expect(lists.map((c) => c.args.at(-1))).toEqual(["MINE", "FRIENDS", "ALL"]);
     expect(itemActorId({ type: "WINE", id: WINE_ID })).toContain(WINE_ID);
   });
 });

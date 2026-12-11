@@ -420,13 +420,19 @@ export type Edits = {
   style?: string;
   /** A year, or "NV" for no vintage. */
   vintage?: number | "NV" | null;
+  /**
+   * F-37: "Suggested" chips the person tapped in the pane, by path
+   * (`country`, `brandName`, `attributes.style`): written and confirmed.
+   */
+  suggested?: Readonly<Record<string, string>>;
 };
 
 /** True when the person typed or picked anything. */
 export const hasEdits = (edits: Edits): boolean =>
   (edits.name?.trim() ?? "") !== "" ||
   (edits.style?.trim() ?? "") !== "" ||
-  (edits.vintage !== undefined && edits.vintage !== null);
+  (edits.vintage !== undefined && edits.vintage !== null) ||
+  Object.keys(edits.suggested ?? {}).length > 0;
 
 export type FinishPlan = {
   /** `SaveDraftInput`, less the id. */
@@ -474,6 +480,19 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
       attributes.vintage = `${edits.vintage}-01-01`;
     }
     confirmed.add("vintage");
+  }
+  for (const [path, value] of Object.entries(edits.suggested ?? {})) {
+    const taken = value.trim();
+    if (taken === "") continue;
+    if (path === "country" || path === "brandName") {
+      fields[path] = taken;
+      confirmed.add(path);
+    } else if (path.startsWith("attributes.")) {
+      const key = path.slice("attributes.".length);
+      if (key === "" || key === "vintage") continue;
+      attributes[key] = taken;
+      confirmed.add(key);
+    }
   }
   if (Object.keys(attributes).length > 0) fields.attributes = attributes;
   const needs = needsOf(type, fields, vintageAnswer);

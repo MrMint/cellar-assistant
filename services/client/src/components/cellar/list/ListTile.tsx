@@ -8,7 +8,7 @@ import {
   useContext,
   useState,
 } from "react";
-import { ChevronRight } from "@/components/app/icons";
+import { Check, ChevronRight } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
@@ -45,15 +45,50 @@ export type ListItemProps = {
    * False where the same bottle may show twice, as on shelves.
    */
   anchor?: boolean;
+  /**
+   * DSA-81: the tile's checkbox, drawn while the shelf is selecting
+   * (true/false); undefined draws none.
+   */
+  picked?: boolean;
+  /**
+   * Cellars-desktop `shelf` (DSA-75): from `md` every tile is one cell; the
+   * note's wide tile is the phone's.
+   */
+  flat?: boolean;
+  /**
+   * Tick or untick the tile; `range` (Shift-click) ticks the run from the
+   * last one ticked. While selecting, a click on the tile picks instead of
+   * opening; Shift-click picks at any time.
+   */
+  onPick?: (key: string, range: boolean) => void;
 };
 
 /** The element id a tile carries, for jump-to-letter and keyboard moves. */
 export const tileId = (key: string): string => `cellar-tile-${key}`;
 
-/** A click that should open the pane rather than leave for the page. */
+/**
+ * A click that should pick (selecting, or Shift-click) or open the pane
+ * rather than leave for the page.
+ */
 const paneClick =
-  (onOpen: ((key: string) => void) | undefined, key: string) =>
+  (
+    onOpen: ((key: string) => void) | undefined,
+    key: string,
+    pick?: { picking: boolean; onPick?: (key: string, range: boolean) => void },
+  ) =>
   (event: MouseEvent<HTMLElement>) => {
+    const onPick = pick?.onPick;
+    if (
+      onPick !== undefined &&
+      (pick?.picking === true || event.shiftKey) &&
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey
+    ) {
+      event.preventDefault();
+      onPick(key, event.shiftKey);
+      return;
+    }
     if (onOpen === undefined) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
       return;
@@ -119,6 +154,9 @@ export function ListTile({
   selected,
   anchor = true,
   badge,
+  picked,
+  flat = false,
+  onPick,
 }: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
   const overlay = useContext(ListOverlayContext);
@@ -152,13 +190,16 @@ export function ListTile({
       data-key={bottle.key}
       data-hold={hold.phase}
       data-selected={selected ?? undefined}
+      data-picked={picked === true ? "" : undefined}
       {...(onOpen === undefined ? hold.handlers : {})}
       className={cn(
         // `touch-none-select`: no iOS link callout or text selection over a
         // hold to peek (touch audit 12), as the row tile has.
         "touch-none-select relative scroll-mt-40 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
-        bottle.note !== null && "col-span-2",
-        selectionClass(selected),
+        bottle.note !== null && !flat && "col-span-2",
+        picked === true
+          ? "rounded-md outline-2 outline-ink outline-offset-2"
+          : selectionClass(selected),
         // Desktop hover (KIT § 3): the photo 1.03.
         "[&_img]:transition-transform [&_img]:duration-(--ca-dur-short) [@media(hover:hover)]:[&:hover_img]:scale-103",
       )}
@@ -168,7 +209,10 @@ export function ListTile({
           <Link
             href={shelfHref(bottle.href)}
             overlay
-            onClick={paneClick(onOpen, bottle.key)}
+            onClick={paneClick(onOpen, bottle.key, {
+              picking: picked !== undefined,
+              onPick,
+            })}
             className="outline-none"
           >
             {bottle.name}
@@ -214,7 +258,7 @@ export function ListTile({
           />
         }
         wide={
-          bottle.note === null
+          bottle.note === null || flat
             ? undefined
             : {
                 note: `“${bottle.note}”`,
@@ -222,7 +266,14 @@ export function ListTile({
               }
         }
       />
-      {bottle.count > 1 && (
+      {picked !== undefined && onPick !== undefined && (
+        <TileCheckbox
+          name={bottle.name}
+          checked={picked}
+          onToggle={(range) => onPick(bottle.key, range)}
+        />
+      )}
+      {bottle.count > 1 && picked === undefined && (
         <span
           data-slot="cellar-list-count"
           className="t-micro tabular pointer-events-none absolute top-2 right-2 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass"
@@ -234,6 +285,51 @@ export function ListTile({
         <RateSheet bottle={bottle} open={rating} onOpenChange={setRating} />
       )}
     </div>
+  );
+}
+
+/**
+ * The tile's checkbox while selecting (Cellars-desktop `select`): a 20 box
+ * on a 32 glass disc at the top right, so its ring reads on any photo.
+ */
+function TileCheckbox({
+  name,
+  checked,
+  onToggle,
+}: {
+  name: string;
+  checked: boolean;
+  onToggle: (range: boolean) => void;
+}) {
+  return (
+    <label
+      data-slot="cellar-tile-check"
+      className="absolute top-1 right-1 z-10 flex size-11 cursor-pointer items-center justify-center rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink"
+    >
+      <input
+        type="checkbox"
+        className="sr-only"
+        aria-label={`Select ${name}`}
+        checked={checked}
+        onChange={() => {}}
+        onClick={(event) => {
+          feedback("toggle");
+          onToggle(event.shiftKey);
+        }}
+      />
+      <span className="flex size-8 items-center justify-center rounded-md bg-glass backdrop-blur-md">
+        <span
+          className={cn(
+            "flex size-5 items-center justify-center rounded-sm",
+            checked
+              ? "bg-primary text-primary-foreground"
+              : "ring-[1.5px] ring-on-glass ring-inset",
+          )}
+        >
+          {checked && <Check aria-hidden className="size-3.5 stroke-[2.5]" />}
+        </span>
+      </span>
+    </label>
   );
 }
 

@@ -10,13 +10,12 @@ import {
   type MapLayerMouseEvent,
   type MapRef,
 } from "react-map-gl/maplibre";
-import { Add, Decrease, ICON_STROKE, MyLocation } from "@/components/app/icons";
+import { ICON_STROKE, MyLocation } from "@/components/app/icons";
+import { useAppKey } from "@/components/app/overlays/app-keys";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
-import { useNavigate } from "@/components/app/useNavigate";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
-import { feedback } from "@/lib/feedback";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { useResolvedTheme } from "@/lib/theme/client";
 import { cn } from "@/lib/utils";
@@ -27,11 +26,14 @@ import { MapBottomStack } from "../core/MapBottomStack";
 import { MapErrorBanner } from "../core/MapErrorBanner";
 import { MapPlacesColumn, MapPlacesDock } from "../core/MapPlaces";
 import { MapShell } from "../core/MapShell";
+import { MapLoadingChip } from "../core/MapStatusPill";
 import { quickLookIndex } from "../core/map-places";
-import { edgeOf, extentOf, moveTo, type OwnPoint } from "../core/own-places";
+import { extentOf, moveTo, type OwnPoint } from "../core/own-places";
 import { PlaceQuickLook } from "../core/PlaceQuickLook";
 import { EdgeCounts } from "../desktop/EdgeCounts";
 import { MapPlacePane } from "../desktop/MapPlacePane";
+import { mapSortLabel } from "../desktop/MapSortPopover";
+import { refusePick, useMapDesk } from "../desktop/map-desk";
 import {
   LOCATION_DENIED_MESSAGE,
   locationButtonAction,
@@ -52,6 +54,7 @@ import {
 } from "../hooks/useMapMachine";
 import { useMapPlaceSelection } from "../hooks/useMapPlaceSelection";
 import { useMapSearchParams } from "../hooks/useMapSearchParams";
+import { addedOnList } from "../hooks/usePlaceRanks";
 import { useSearchParamsSync } from "../hooks/useSearchParamsSync";
 import { useViewportInsets } from "../hooks/useViewportInsets";
 import { AddPlaceSheet } from "../places/AddPlaceSheet";
@@ -61,28 +64,31 @@ import {
   PlaceDetailsDrawer,
   type PlaceDetailsDrawerRef,
 } from "../places/PlaceDetailsDrawer";
+import { PlanPanel } from "../places/PlanPanel";
 import type { PlaceResult } from "../types";
-import { getDrawerOffset } from "../utils/layout";
+import { DETAIL_PANEL_WIDTH, getDrawerOffset } from "../utils/layout";
 import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
+import { locateCamera } from "./locate-view";
+import { MapZoomControl } from "./MapZoomControl";
 import { ATTRIBUTION_CLASSES, MAP_CONTROL_EDGE } from "./map-chrome";
 import {
   holdLocationFlight,
+  listViewReady,
+  OPENING_FIT_WAIT_MS,
+  type OpeningFit,
   OWN_PLACES_WAIT_MS,
   openingView,
 } from "./opening-view";
 import { PlacesTileLayers } from "./PlacesTileLayers";
+import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
+import { paneCameraFor } from "./pane-camera";
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
-import {
-  placeFromTile,
-  reconcileList,
-  type TileView,
-  tileFiltersFor,
-} from "./tile-view";
+import { placeFromTile, type TileView, tileFiltersFor } from "./tile-view";
 import { UserLocationLayer } from "./UserLocationLayer";
 import { MAPLIBRE_WORKER_URL } from "./workerUrl";
 
@@ -152,7 +158,8 @@ export function MapLibreRenderer({
   const mapActions = useMapActions();
   const mapFilters = useMapFilters();
   const { isPlacing } = useMapPinPlacement();
-  const navigate = useNavigate();
+  // The desktop map's shared hover, picks and plan (map-desk, DSB-24).
+  const desk = useMapDesk();
   const isDesktop = useMediaQuery(breakpointUp("md"));
   const hasSidebar = useMediaQuery("(min-width: 600px)");
 
@@ -160,7 +167,7 @@ export function MapLibreRenderer({
   const searchParams = useMapSearchParams();
   useSearchParamsSync(searchParams);
 
-  const { mapItems, placesError, geocodeTarget } = useMapDataFromXState();
+  const { mapItems, geocodeTarget } = useMapDataFromXState();
 
   // X08: the viewer's want-to-go places, drawn as badged pins.
   const wantToGo = useWantToGoPlaceIds();
@@ -183,12 +190,49 @@ export function MapLibreRenderer({
   );
 
   // The list the dock, the column, the quick look and the pins share.
-  const fetchedList = useMapList({ bounds: bounds ?? null, origin, userId });
-  // FR-6: what the tiles draw in view; the list and "In view" follow it.
+  // H5C-mapa-2 (DSB-3): the list is `mapInView`'s, rows and count from one
+  // query; the tiles no longer narrow it to the points they draw.
+  // F-281: until the opening fit has landed, the list holds its skeleton
+  // and asks nothing, so its first answer is the fitted view's.
+  const [openingFit, setOpeningFit] = useState<OpeningFit>({
+    kind: "deciding",
+  });
+  const boundsRef = useRef(bounds);
+  boundsRef.current = bounds;
+  const list = useMapList({
+    bounds: bounds ?? null,
+    origin,
+    userId,
+    viewReady: listViewReady(openingFit, bounds),
+  });
+  // What the tiles draw in view (the selected pin's own layer reads it).
   const [tileView, setTileView] = useState<TileView | null>(null);
-  const list = useMemo(
-    () => reconcileList(fetchedList, tileView),
-    [fetchedList, tileView],
+
+  // Every place the map has listed this visit, so a pick stays a stop
+  // (name, point) after the map moves off it (Map-desktop `plan`).
+  const seenRef = useRef(new Map<string, PlaceResult>());
+  for (const place of list.places) seenRef.current.set(place.id, place);
+  if (mapUI.selectedPlace) {
+    seenRef.current.set(mapUI.selectedPlace.id, mapUI.selectedPlace);
+  }
+  const { picks, hoveredId, planOpen } = desk;
+  // `seenRef` grows with the list: re-read it when the list changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: list.places stands in for the ref's contents.
+  const planStops = useMemo(
+    () =>
+      picks.flatMap((id) => {
+        const place = seenRef.current.get(id);
+        return place ? [place] : [];
+      }),
+    [picks, list.places],
+  );
+  // The lit pins: the one the pointer is on (here or on its row), the picks.
+  const lit = useMemo(
+    () =>
+      hoveredId !== null && !picks.includes(hoveredId)
+        ? [...picks, hoveredId]
+        : picks,
+    [picks, hoveredId],
   );
 
   // L23: the map follows the app's theme; Map options switch the map alone
@@ -228,8 +272,8 @@ export function MapLibreRenderer({
     // F-191: a list's link opens on the list, not on you.
     suppressFlight: holdLocationFlight({
       listLink: searchParams.list !== null,
-      ownLoaded: fetchedList.own.loaded || ownWaitOver,
-      ownCount: fetchedList.own.points.length,
+      ownLoaded: list.own.loaded || ownWaitOver,
+      ownCount: list.own.points.length,
     }),
   });
 
@@ -394,11 +438,45 @@ export function MapLibreRenderer({
     }
   }, [handleBoundsChange, mapActions]);
 
+  // F-110: the camera the desktop pane moved the map from, put back when
+  // the pane closes; null when the pane never moved it, or the person has
+  // moved the map since.
+  const paneCameraRef = useRef<{
+    center: [number, number];
+    zoom: number;
+  } | null>(null);
   const flyToPlace = useCallback(
     (place: PlaceResult) => {
       if (!mapRef.current) return;
       const [lng, lat] = place.location.coordinates;
-      const currentZoom = mapRef.current.getMap()?.getZoom() ?? 15;
+      const map = mapRef.current.getMap();
+      const currentZoom = map?.getZoom() ?? 15;
+      if (isDesktop && map) {
+        // F-110, F-244: opening a row of In view keeps the view the list
+        // is of: no move while the place is in sight beside the pane, the
+        // least pan at the same zoom when it is under it, the neighbourhood
+        // zoom only for a place off the map.
+        const camera = paneCameraFor(map, [lng, lat], DETAIL_PANEL_WIDTH);
+        if (camera.kind === "stay") return;
+        if (paneCameraRef.current === null) {
+          const center = map.getCenter();
+          paneCameraRef.current = {
+            center: [center.lng, center.lat],
+            zoom: currentZoom,
+          };
+        }
+        if (camera.kind === "pan") {
+          map.panBy(camera.by, { duration: 600 });
+          return;
+        }
+        mapRef.current.flyTo({
+          center: [lng, lat],
+          zoom: camera.zoom,
+          duration: 600,
+          offset: getDrawerOffset(isDesktop, hasSidebar, insets),
+        });
+        return;
+      }
       mapRef.current.flyTo({
         center: [lng, lat],
         zoom: Math.max(currentZoom, 15),
@@ -426,6 +504,17 @@ export function MapLibreRenderer({
     },
     [isDesktop, list.places, handleSelectPlace, flyToPlace],
   );
+
+  // F-110: closing the pane (Esc, Close, Back) puts back the view it moved
+  // the map from, and with it the list of what is in view.
+  const deskPaneOpen = isDesktop && mapUI.isDrawerOpen;
+  useEffect(() => {
+    if (deskPaneOpen) return;
+    const camera = paneCameraRef.current;
+    paneCameraRef.current = null;
+    if (camera === null) return;
+    mapRef.current?.flyTo({ ...camera, duration: 600 });
+  }, [deskPaneOpen]);
 
   const handleClick = useCallback(
     (e: MapLayerMouseEvent) => {
@@ -469,7 +558,15 @@ export function MapLibreRenderer({
           (mapUI.selectedPlace?.id === placeId
             ? mapUI.selectedPlace
             : placeFromTile(props, [lng ?? 0, lat ?? 0]));
-        if (place) openPlace(place);
+        if (!place) return;
+        // DSB-24's pin half: ⌘-click (Ctrl on Windows) picks it for a plan.
+        if (isDesktop && (e.originalEvent.metaKey || e.originalEvent.ctrlKey)) {
+          seenRef.current.set(place.id, place);
+          // F-115: refused as a row refuses it (one copy, one feel).
+          if (!desk.togglePick(place.id)) refusePick();
+          return;
+        }
+        openPlace(place);
       }
     },
     [
@@ -480,17 +577,41 @@ export function MapLibreRenderer({
       openPlace,
       placeLookup,
       isDesktop,
+      desk.togglePick,
     ],
   );
+
+  // Map-desktop `pin-hover`: the pin under the pointer lights, and its row
+  // with it (the panel reads `desk.hoveredId`).
+  const { setHovered } = desk;
+  const hoveredRef = useRef<string | null>(null);
+  const handleMouseMove = useCallback(
+    (e: MapLayerMouseEvent) => {
+      if (!isDesktop) return;
+      const feature = e.features?.find(
+        (f) => f.layer.id !== LAYER_IDS.CLUSTERS,
+      );
+      const id =
+        typeof feature?.properties?.id === "string"
+          ? feature.properties.id
+          : null;
+      if (id === hoveredRef.current) return;
+      hoveredRef.current = id;
+      setHovered(id);
+    },
+    [isDesktop, setHovered],
+  );
+  const handleMouseOut = useCallback(() => {
+    if (hoveredRef.current === null) return;
+    hoveredRef.current = null;
+    setHovered(null);
+  }, [setHovered]);
 
   // On demand (D14): the location button asks when nobody has yet.
   const handleLocationClick = useCallback(() => {
     if (userLocation && mapRef.current) {
-      mapRef.current.flyTo({
-        center: [userLocation.longitude, userLocation.latitude],
-        zoom: 16,
-        duration: 600,
-      });
+      // FR-19: the neighbourhood the boards frame, not the street.
+      mapRef.current.flyTo(locateCamera(userLocation));
       return;
     }
     if (userLocation) return;
@@ -515,7 +636,10 @@ export function MapLibreRenderer({
   useEffect(() => {
     const map = mapRef.current?.getMap();
     if (!map || !mapReady) return;
-    const padding = mapPaddingFor(isDesktop, isPlacing ? sheetPx : 0);
+    const padding = mapPaddingFor(
+      isDesktop,
+      isPlacing && !isDesktop ? sheetPx : 0,
+    );
     const now = map.getPadding();
     if (
       now.top === padding.top &&
@@ -634,18 +758,90 @@ export function MapLibreRenderer({
       placeLink: openedOnPlace,
       ownCount: own.points.length,
     });
-    if (view === "own") showPoints(own.points);
+    const map = mapRef.current?.getMap();
+    if (view !== "own" || !map) {
+      setOpeningFit({ kind: "done" });
+      return;
+    }
+    // F-281: the list waits for the view this fit lands on (unless it has
+    // stopped waiting: a list showing rows never goes back to a skeleton).
+    const unlessDone = (next: OpeningFit) => (fit: OpeningFit) =>
+      fit.kind === "done" ? fit : next;
+    setOpeningFit(unlessDone({ kind: "flying" }));
+    showPoints(own.points);
+    // Listened for after the fit starts: a move it interrupts (the padding
+    // ease) ends synchronously inside it, and its view is not the fit's.
+    map.once("moveend", () =>
+      setOpeningFit(unlessDone({ kind: "landed", from: boundsRef.current })),
+    );
   }, [mapReady, own, openedOnPlace, showPoints]);
+  // F-281: never a skeleton for good: places that never come (offline, a
+  // failed read) or a fit whose move never ends lets the list ask anyway.
+  useEffect(() => {
+    if (openingFit.kind === "done") return;
+    const timer = window.setTimeout(
+      () => setOpeningFit({ kind: "done" }),
+      openingFit.kind === "deciding" ? OWN_PLACES_WAIT_MS : OPENING_FIT_WAIT_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [openingFit.kind]);
 
-  // F-34 (desktop/Places): on a list's link, "Show nearby places" adds every
-  // other place to the list's on the map; off, the list's alone again.
-  const [nearOn, setNearOn] = useState(false);
+  // A list's link shows that list's places alone (DSB-21: the "Show nearby
+  // places" pill is gone in list mode; the list's head has the way back).
   const listTierIds = searchParams.tierLists;
   const listTierKey = listTierIds.join(",");
   useEffect(() => {
     if (!openedOnList) return;
-    mapActions.setTierListIds(nearOn ? [] : listTierKey.split(","));
-  }, [nearOn, openedOnList, listTierKey, mapActions]);
+    mapActions.setTierListIds(listTierKey.split(","));
+  }, [openedOnList, listTierKey, mapActions]);
+
+  // Map-desktop `plan`: opening the plan fits the map to its stops, padded
+  // so their names stay inside the frame (A109).
+  const planStopsRef = useRef(planStops);
+  planStopsRef.current = planStops;
+  useEffect(() => {
+    if (!planOpen || !mapReady) return;
+    const map = mapRef.current;
+    const stops = planStopsRef.current;
+    if (!map || stops.length === 0) return;
+    const lngs = stops.map((stop) => stop.location.coordinates[0] ?? 0);
+    const lats = stops.map((stop) => stop.location.coordinates[1] ?? 0);
+    map.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: 120, maxZoom: 16, duration: 600 },
+    );
+  }, [planOpen, mapReady]);
+
+  // Map-desktop keys (Map-desktop § Keys): + and − zoom, L goes to you.
+  const zoomBy = useCallback((by: 1 | -1) => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (by === 1) map.zoomIn({ duration: 300 });
+    else map.zoomOut({ duration: 300 });
+  }, []);
+  const deskKey = (run: () => void) => () => {
+    if (!isDesktop) return false;
+    run();
+  };
+  useAppKey(
+    "+",
+    deskKey(() => zoomBy(1)),
+  );
+  useAppKey(
+    "=",
+    deskKey(() => zoomBy(1)),
+  );
+  useAppKey(
+    "-",
+    deskKey(() => zoomBy(-1)),
+  );
+  useAppKey(
+    "l",
+    deskKey(() => handleLocationClick()),
+  );
 
   // The tiles' filters: the same the list's query gets (`actions.ts`).
   const tileFilters = useMemo(
@@ -654,20 +850,13 @@ export function MapLibreRenderer({
         itemTypes: mapFilters.selectedItemTypes,
         minRating: mapFilters.minRating,
         visitStatuses: mapFilters.visitStatuses,
-        tierListIds:
-          openedOnList && nearOn
-            ? []
-            : listTierKey === ""
-              ? []
-              : listTierKey.split(","),
+        tierListIds: listTierKey === "" ? [] : listTierKey.split(","),
         fromListId: searchParams.list,
       }),
     [
       mapFilters.selectedItemTypes,
       mapFilters.minRating,
       mapFilters.visitStatuses,
-      openedOnList,
-      nearOn,
       listTierKey,
       searchParams.list,
     ],
@@ -698,10 +887,10 @@ export function MapLibreRenderer({
     return <MapShell status="Getting your location..." />;
   }
 
+  // F-185: a failed places fetch is said once, by the list (desktop's
+  // column, the phone dock's pill), never again over the map.
   const errorCard = mapUI.error ? (
     <MapErrorBanner message={mapUI.error} onDismiss={mapActions.clearError} />
-  ) : placesError && online ? (
-    <MapErrorBanner message={placesError} />
   ) : null;
   const prePrompt =
     showLocationPrePrompt && !isPlacing ? (
@@ -738,11 +927,24 @@ export function MapLibreRenderer({
 
   return (
     <div data-slot="map-layout" className="flex h-full w-full">
-      {isDesktop && (
-        <MapPlacesColumn
-          {...placesProps}
-          selectedId={mapUI.isDrawerOpen ? mapUI.selectedPlace?.id : null}
+      {isDesktop && planOpen && (
+        // Map-desktop `plan`: the Plan panel in the list's place; Back
+        // brings the list again with the picks kept.
+        <PlanPanel
+          stops={planStops}
+          ranks={list.ranks}
+          onRemove={(id) => desk.togglePick(id)}
+          onClose={() => desk.setPlanOpen(false)}
         />
+      )}
+      {isDesktop && (
+        // Kept mounted under the plan: its search and scroll survive Back.
+        <div className={cn("contents", planOpen && "hidden")}>
+          <MapPlacesColumn
+            {...placesProps}
+            selectedId={mapUI.isDrawerOpen ? mapUI.selectedPlace?.id : null}
+          />
+        </div>
       )}
       <div
         ref={setContainer}
@@ -771,7 +973,14 @@ export function MapLibreRenderer({
           mapStyle={mapStyle}
           onLoad={handleMapLoad}
           onMoveEnd={handleMoveEnd}
+          onMoveStart={(event) => {
+            // F-110: once the person moves the map, the view is theirs;
+            // closing the pane no longer puts the old one back.
+            if (event.originalEvent) paneCameraRef.current = null;
+          }}
           onClick={handleClick}
+          onMouseMove={handleMouseMove}
+          onMouseOut={handleMouseOut}
           interactiveLayerIds={INTERACTIVE_LAYER_IDS as unknown as string[]}
           maxZoom={22}
           attributionControl={false}
@@ -787,10 +996,15 @@ export function MapLibreRenderer({
             wantToGo={wantToGo}
             palette={palette}
             selectedId={mapUI.selectedPlace?.id ?? null}
+            lit={isDesktop ? lit : undefined}
             bounds={bounds ?? null}
             photoUrls={photoUrls}
             onView={setTileView}
           />
+
+          {mapReady && isDesktop && planOpen && (
+            <PlanRouteLayer stops={planStops} palette={palette} />
+          )}
 
           {mapReady && (
             // Map board `search-map` (H5-90): a search's hits as named pins.
@@ -828,65 +1042,29 @@ export function MapLibreRenderer({
         {isDesktop ? (
           <>
             {/* Desktop: the cards over the map's foot, the map's own discs
-                at its corner (desktop/Places 13). */}
-            <MapBottomStack>
+                at its corner (desktop/Places 13). F-187: "Loading places"
+                at the map's top while the list is a skeleton. */}
+            <MapLoadingChip />
+            <MapBottomStack paneOpen={deskPaneOpen}>
               {errorCard}
               {prePrompt}
             </MapBottomStack>
-            {list.query === "" && bounds && (
+            {/* F-182 (FR-16): the town chips along the top edge; while
+                searching they count the search's hits (Map-desktop
+                `search`). */}
+            {bounds && (
               <EdgeCounts
-                edges={list.beyond.edges}
-                onShow={(edge) =>
-                  showPoints(
-                    list.beyond.points.filter(
-                      (point) => edgeOf(point, bounds) === edge,
-                    ),
-                  )
-                }
+                towns={list.towns}
+                onShowPoints={showPoints}
+                paneOpen={deskPaneOpen}
               />
             )}
-            {openedOnList && (
-              <button
-                type="button"
-                data-slot="map-nearby"
-                aria-pressed={nearOn}
-                onClick={() => {
-                  feedback("tick");
-                  setNearOn((on) => !on);
-                }}
-                className={cn(
-                  "t-cap absolute top-3 left-3 z-[12] inline-flex h-11 items-center rounded-full border px-4 shadow-md outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
-                  nearOn
-                    ? "border-act-ink bg-surface-1 text-act-ink"
-                    : "border-edge bg-surface-1/90 text-ink",
-                )}
-              >
-                {nearOn ? "Showing nearby places" : "Show nearby places"}
-              </button>
-            )}
-            <div className="absolute right-4 bottom-10 z-[12] flex flex-col gap-2">
-              <GlassDisc
-                aria-label="Zoom in"
-                className={MAP_CONTROL_EDGE}
-                onClick={() => mapRef.current?.zoomIn({ duration: 300 })}
-              >
-                <Add aria-hidden strokeWidth={ICON_STROKE} />
-              </GlassDisc>
-              <GlassDisc
-                aria-label="Zoom out"
-                className={MAP_CONTROL_EDGE}
-                onClick={() => mapRef.current?.zoomOut({ duration: 300 })}
-              >
-                <Decrease aria-hidden strokeWidth={ICON_STROKE} />
-              </GlassDisc>
-              <GlassDisc
-                aria-label="Go to my location"
-                onClick={handleLocationClick}
-                className={MAP_CONTROL_EDGE}
-              >
-                <MyLocation aria-hidden strokeWidth={ICON_STROKE} />
-              </GlassDisc>
-            </div>
+            <MapZoomControl
+              className="absolute right-4 bottom-10 z-[12]"
+              onZoomIn={() => zoomBy(1)}
+              onZoomOut={() => zoomBy(-1)}
+              onLocate={handleLocationClick}
+            />
           </>
         ) : (
           <MapPlacesDock
@@ -918,7 +1096,8 @@ export function MapLibreRenderer({
         )}
 
         {/* FS-1: Add a place — the pin over the live map, the sheet beside */}
-        {isPlacing && (
+        {/* From md the dialog has its own strip and pin (DSB-40). */}
+        {isPlacing && !isDesktop && (
           <CenterPinOverlay padding={mapPaddingFor(isDesktop, sheetPx)} />
         )}
         {isPlacing && pinAt !== null && (
@@ -945,10 +1124,18 @@ export function MapLibreRenderer({
                   ? () => stepPane(1)
                   : undefined
               }
-              onExpand={() => {
-                const id = mapUI.selectedPlace?.id;
-                if (id) navigate.push(`/places/${id}`);
-              }}
+              // FR-16: the page it opens names the list the map came from.
+              fromListId={searchParams.list}
+              // F-112 (MC-placepane): a list's map counts by rank, and
+              // (F-118) says when the place joined that list.
+              sortLabel={
+                searchParams.list !== null ? mapSortLabel("rank") : undefined
+              }
+              addedAt={addedOnList(
+                list.ranks,
+                mapUI.selectedPlace.id,
+                searchParams.list,
+              )}
             />
           )
         ) : (

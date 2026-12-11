@@ -193,5 +193,4 @@ export const emptyCellarsLast = <T extends Pick<IndexCard, "bottles">>(
  * (Cellars-Shelves: 22/26 at 300), shared by the page, its loading shell
  * and the Drink soon panel.
  */
-export const CELLARS_SECTION_HEAD =
-  "m-0 min-w-0 text-[22px] leading-[26px] font-light tracking-[-0.01em] text-ink";
+export const CELLARS_SECTION_HEAD = "t-section m-0 min-w-0 text-ink";

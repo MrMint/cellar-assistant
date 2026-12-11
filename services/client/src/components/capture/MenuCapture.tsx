@@ -17,6 +17,7 @@ import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useUnits } from "@/components/user/units";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import {
   formatDistance,
@@ -522,6 +523,7 @@ function PlaceCard({
   /** L10: no place within 50 m — add it here. */
   onAdd?: () => void;
 }) {
+  const [units] = useUnits();
   const shell = (body: ReactNode, actions?: ReactNode, glyph?: ReactNode) => (
     <section
       aria-label="Where this menu is from"
@@ -568,7 +570,7 @@ function PlaceCard({
         <p className="t-cap">
           {[
             nearest.category ? formatCategoryName(nearest.category) : null,
-            `${formatDistance(nearest.distanceMeters)} away`,
+            `${formatDistance(nearest.distanceMeters, units)} away`,
           ]
             .filter(Boolean)
             .join(" · ")}

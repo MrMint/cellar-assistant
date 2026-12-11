@@ -10,6 +10,7 @@ import {
   type FreshnessItem,
   formatPrice,
   freshnessDayText,
+  freshnessFieldText,
   freshnessModel,
   freshnessPatch,
   localDay,
@@ -347,5 +348,19 @@ describe("freshnessDayText (FI2-26)", () => {
     expect(freshnessDayText("", now)).toBe("");
     expect(freshnessDayText("2025-02-30", now)).toBe("");
     expect(freshnessDayText("10/09/2025", now)).toBe("");
+  });
+});
+
+describe("freshnessFieldText (F-84, W-b-21)", () => {
+  test("This bottle's fields all carry the year, this year's too, so Added, Opened and Drink until read alike", () => {
+    expect(freshnessFieldText("2025-10-09")).toBe("Oct 9, 2025");
+    expect(freshnessFieldText("2026-12-02")).toBe("Dec 2, 2026");
+    expect(freshnessFieldText(`${new Date().getFullYear()}-01-05`)).toBe(
+      `Jan 5, ${new Date().getFullYear()}`,
+    );
+  });
+  test("unset or unreadable is empty, for Choose", () => {
+    expect(freshnessFieldText("")).toBe("");
+    expect(freshnessFieldText("2025-02-30")).toBe("");
   });
 });

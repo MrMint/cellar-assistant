@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
+  Add,
   CloudOff,
   ErrorIcon,
   ICON_STROKE,
@@ -14,7 +15,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import { RetrySearchButton } from "./RetrySearchButton";
 import { RecentOnOpen } from "./SearchRecents";
-import { DESKTOP_PREVIEW_SIZE, lookOrder } from "./search-quick-look";
+import { lookOrder } from "./search-quick-look";
 import { PersonResultRow } from "./sections/PersonAction";
 import { ResultRow } from "./sections/ResultRow";
 import { ScopeRail } from "./sections/ScopeRail";
@@ -30,8 +31,6 @@ import {
   seeAllHref,
   totalLabel,
 } from "./universal-search";
-
-export { DESKTOP_PREVIEW_SIZE };
 
 /**
  * A place row's kind glyph, as the map list draws it (F-184), from the
@@ -149,7 +148,10 @@ const QUIET_LINK =
   // FR-1 / F-183: a worded control keeps a 3:1 edge-2 outline.
   "t-head relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink";
 
-/** One section: its first rows (three, six from `md`), and See all. */
+/**
+ * One section: its first three rows at every width (Home-desktop `search`
+ * draws one column, not a grid; DSA-30), and See all.
+ */
 function PreviewSection({
   model,
   query,
@@ -160,8 +162,7 @@ function PreviewSection({
   index: number;
 }) {
   const id = `search-section-${model.section}`;
-  const moreOnPhone = model.total > SECTION_PREVIEW_SIZE;
-  const moreOnDesk = model.total > DESKTOP_PREVIEW_SIZE;
+  const more = model.total > SECTION_PREVIEW_SIZE;
   return (
     <section
       aria-labelledby={id}
@@ -172,11 +173,11 @@ function PreviewSection({
         model={model}
         id={id}
         action={
-          moreOnPhone ? (
+          more ? (
             <Link
               href={seeAllHref(model.section, query)}
               underline="none"
-              className={cn(QUIET_LINK, !moreOnDesk && "md:hidden")}
+              className={QUIET_LINK}
             >
               See all
               <span className="sr-only"> {model.label.toLowerCase()}</span>
@@ -185,15 +186,8 @@ function PreviewSection({
         }
       />
       <RowCard section={model.section}>
-        {model.rows.slice(0, DESKTOP_PREVIEW_SIZE).map((row, rowIndex) => (
-          <Row
-            key={row.key}
-            section={model.section}
-            row={row}
-            className={
-              rowIndex >= SECTION_PREVIEW_SIZE ? "max-md:hidden" : undefined
-            }
-          />
+        {model.rows.slice(0, SECTION_PREVIEW_SIZE).map((row) => (
+          <Row key={row.key} section={model.section} row={row} />
         ))}
       </RowCard>
     </section>
@@ -219,12 +213,16 @@ function Notice({
   return (
     // The kit draws the board's face (FI1-15): the glyph at 48 on a 96
     // disc, the message 20/24 light.
-    <EmptyState
-      illustration={glyph}
-      title={title}
-      description={line}
-      action={action}
-    />
+    // Home-desktop `search-none`, `search-error`: centred in the results'
+    // 720 column, not the whole page.
+    <div data-search-notice="" className="md:max-w-180">
+      <EmptyState
+        illustration={glyph}
+        title={title}
+        description={line}
+        action={action}
+      />
+    </div>
   );
 }
 
@@ -239,6 +237,7 @@ export function AddQueryLink({ query }: { query: string }) {
       underline="none"
       className={cn(buttonVariants({ variant: "default" }), "min-h-11")}
     >
+      <Add aria-hidden strokeWidth={ICON_STROKE} />
       Add it
       <span className="sr-only"> &ldquo;{query}&rdquo;</span>
     </Link>

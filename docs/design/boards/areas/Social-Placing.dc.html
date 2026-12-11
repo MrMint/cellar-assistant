@@ -1080,6 +1080,29 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 /* O-4 (sweep1): a link that only opens a page or a sheet is ink text with a chevron, never teal */
 .tbtn.nav{color:var(--ink);gap:4px}
 .tbtn.nav .ic{color:var(--ink-3)}
+/* ==== board941 (A157, owner override PR #941): a ranked row leads with the item's picture ==== */
+/* 48 px well, the photo or the kind's glyph on raised; the rank is a "#n" badge on its bottom-right corner
+   in the band fill with a 2 px card-coloured outline (Unrated: raised, edge-2 ring); the owner's #1 crown
+   sits centred on the well's top edge, inside the 64 px row. Outside the lp block: Insights keeps .rtile; as Tier-list. */
+.rowt .rmain:has(.rpic){min-height:64px}
+.rpic{position:relative;width:48px;height:48px;flex:none;align-self:center;margin-left:var(--s3)}
+.rwell{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:var(--r-s);background:var(--raised);color:var(--glyph)}
+.rwell .ic{width:24px;height:24px;stroke-width:1.5}
+.rwell img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.away .rwell{visibility:hidden}
+.rpcrown{position:absolute;top:-8px;left:50%;width:16px;height:16px;margin-left:-8px;color:var(--gold);filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+.rpcrown .ic{width:16px;height:16px}
+.rbadge{position:absolute;right:-6px;bottom:-6px;height:20px;min-width:20px;padding:0 4px;display:flex;align-items:center;justify-content:center;border-radius:2px;font-size:11px;line-height:14px;font-weight:600;letter-spacing:.01em;font-variant-numeric:tabular-nums;background:var(--raised);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--edge-2);outline:2px solid var(--card)}
+.rbadge.k5{background:var(--k5)}.rbadge.k4{background:var(--k4)}.rbadge.k3{background:var(--k3)}.rbadge.k2{background:var(--k2)}.rbadge.k1{background:var(--k1)}
+.rbadge.k5,.rbadge.k4,.rbadge.k3,.rbadge.k2,.rbadge.k1{color:var(--on-k);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.rowt.pressed .rbadge,.rowt:has(>.rmain:active) .rbadge{outline-color:var(--raised)}
+.rowt.pressed .rwell,.rowt:has(>.rmain:active) .rwell{background:var(--sel)}
+.erow.on .rbadge,.list .rowt.ring .rbadge{outline-color:var(--sel)}
+.rowt .rpic+.rtx{padding-left:var(--s3)}
+.rowt+.rowt:has(.rpic)::before{left:72px}
+.tx2 .rpic{width:56px;height:56px}
+.tx2 .rbadge{height:24px;min-width:24px;padding:0 5px;font-size:15px;line-height:18px}
+.tx2 .rowt+.rowt:has(.rpic)::before{left:80px}
 </style>
 </helmet>
 
@@ -1163,8 +1186,7 @@ a.rmain:focus-visible{outline:2px solid var(--act-ink);outline-offset:-2px;borde
 <sc-for list="{{g.tiles}}" as="b" hint-placeholder-count="6">
 <article class="rowt {{b.cls}}" data-id="{{b.did}}">
 <a class="rmain" href="#" aria-label="{{b.aria}}" onClick="{{b.go}}">
-<span class="rtile {{b.rkCls}} {{b.nCls}}" aria-hidden="true">{{b.rkText}}<sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><span class="rcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span>
-<sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{false}}"><span class="rph"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></span></sc-if>
+<span class="rpic" aria-hidden="true"><span class="rwell"><svg class="ic" viewBox="0 0 24 24"><path d="{{b.glyph}}"></path></svg><sc-if value="{{b.hasPhoto}}" hint-placeholder-val="{{false}}"><img class="pimg" src="{{b.photo}}" alt="" loading="lazy" draggable="false" onLoad="{{img.ok}}" onError="{{img.bad}}"></sc-if></span><sc-if value="{{b.crown}}" hint-placeholder-val="{{false}}"><span class="rpcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if><span class="rbadge {{b.rkCls}}">{{b.rkText}}</span></span>
 <span class="rtx">
 <span class="rl"><span class="t-head rnm">{{b.title}}</span></span>
 <span class="rl"><span class="t-cap sub num line1">{{b.meta}}</span><sc-if value="{{b.hasCrowd}}" hint-placeholder-val="{{true}}"><span class="avgm"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19a5.5 5.5 0 0 1 11 0M16 5.2a3 3 0 0 1 0 5.6M17.5 14.2a5.5 5.5 0 0 1 3 4.8"></path></svg><span class="t-head num">{{b.crowd}}</span><span class="t-cap num">{{b.reviewsB}}</span></span></sc-if></span>

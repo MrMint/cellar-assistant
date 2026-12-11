@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { Link } from "@/components/app/Link";
+import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { cn } from "@/lib/utils";
 
 export type CellarSegment = "cellars" | "bar";
@@ -71,5 +73,37 @@ export function CellarSegments({
         );
       })}
     </nav>
+  );
+}
+
+/**
+ * The desktop header's part (MC-header, DSA-62): "Cellars", the Cellars ·
+ * Recipes segment beside it, the outlined New cellar, and the header search
+ * on Cellars ("Search your cellars"). The segment sits right after the
+ * title, in the header's `beside` slot (F-147, F-45).
+ */
+export function CellarsDesktopHeader({
+  current,
+  actions,
+}: {
+  current: CellarSegment;
+  actions?: ReactNode;
+}) {
+  return (
+    <DesktopHeaderContent
+      title={current === "cellars" ? "Cellars" : "Recipes"}
+      beside={
+        <CellarSegments
+          current={current}
+          className="w-auto shrink-0 sm:max-w-none [&>a]:flex-none [&>a]:px-5"
+        />
+      }
+      actions={actions}
+      search={
+        current === "cellars"
+          ? { scope: "bottles", placeholder: "Search your cellars" }
+          : { scope: "recipes", placeholder: "Search recipes" }
+      }
+    />
   );
 }

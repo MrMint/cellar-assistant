@@ -170,3 +170,16 @@ describe("starFractions", () => {
     assert.deepEqual(starFractions(12), [1, 1, 1, 1, 1]);
   });
 });
+
+describe("labels are sentence case (FR-10, W-a-17)", () => {
+  test("Very good, not Very Good; no capital after the first letter", () => {
+    assert.ok(RATING_LABELS.includes("Very good"));
+    assert.ok(RATING_LABELS.includes("Very good+"));
+    for (const label of RATING_LABELS)
+      assert.equal(
+        label,
+        label.charAt(0) + label.slice(1).toLowerCase(),
+        label,
+      );
+  });
+});

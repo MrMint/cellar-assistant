@@ -5,8 +5,11 @@ import type {
   SectionModel,
 } from "./universal-search";
 
-/** Rows a preview shows from `md` up: two lines of the three-column grid. */
-export const DESKTOP_PREVIEW_SIZE = 6;
+/**
+ * Rows a preview shows from `md` up: three, as on a phone (Home-desktop
+ * `search` draws one column of three a kind, then See all; DSA-30).
+ */
+export const DESKTOP_PREVIEW_SIZE = 3;
 
 /** What the desktop pane and keys need of a row (serialisable). */
 export type LookRow = {
@@ -44,18 +47,3 @@ export const lookOrder = (
             },
           ],
     );
-
-/**
- * The next (1) or previous (-1) key, holding at either end. With nothing
- * selected, or a key no longer listed, J takes the first and K the last.
- */
-export const stepKey = (
-  keys: readonly string[],
-  current: string | null,
-  by: 1 | -1,
-): string | null => {
-  if (keys.length === 0) return null;
-  const at = current === null ? -1 : keys.indexOf(current);
-  if (at === -1) return by === 1 ? (keys[0] ?? null) : (keys.at(-1) ?? null);
-  return keys[Math.min(keys.length - 1, Math.max(0, at + by))] ?? null;
-};

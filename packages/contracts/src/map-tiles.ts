@@ -36,6 +36,49 @@ export const CLUSTER_CELL = 512;
 /** Deepest zoom a tile request may name. */
 export const TILE_MAX_ZOOM = 22;
 
+/*
+ * H5-197: the marks' sizes, shared by the client that draws them
+ * (`map/maplibre/pin-draw.ts`) and the tile query that keeps them apart
+ * (`services/actors/src/lib/map-tiles.ts`, F-207 / H5-188). CSS px.
+ */
+
+/** The side a tile is drawn at on screen. */
+export const MAP_TILE_PX = 512;
+
+/** CSS sizes of each mark (Map board § Components). */
+export const MAP_PIN_SIZE = {
+  /** The raised disc: 28 across, its glyph 16. */
+  disc: 28,
+  glyph: 16,
+  /** A rank chip's height; its disc is 20 across, its glyph 12. */
+  chip: 24,
+  chipDisc: 20,
+  chipGlyph: 12,
+  /** A photo pin's photo, inside a 3 px band ring. */
+  photo: 44,
+  photoRing: 3,
+  /** The rank chip under a photo. */
+  photoChip: 18,
+  /** How far the photo chip tucks up under the photo. */
+  photoChipOverlap: 6,
+  cluster: 34,
+  clusterRing: 2.5,
+  badge: 14,
+} as const;
+
+/** How far a photo pin's rank chip hangs below the photo: 12. */
+export const MAP_PHOTO_CHIP_FOOT_PX =
+  MAP_PIN_SIZE.photoChip - MAP_PIN_SIZE.photoChipOverlap;
+
+/** Half a cluster disc: 17. */
+export const MAP_DISC_RADIUS_PX = MAP_PIN_SIZE.cluster / 2;
+
+/**
+ * How far a place's pin reaches from its coordinate: a photo pin's radius plus
+ * the rank chip's foot under it, the largest pin drawn (34).
+ */
+export const MAP_PIN_REACH_PX = MAP_PIN_SIZE.photo / 2 + MAP_PHOTO_CHIP_FOOT_PX;
+
 /** The filters the map, its tiles and its "In view" list share. */
 export type MapFilters = {
   /** `places.categories` values, already mapped from item types by the client. */
@@ -122,6 +165,8 @@ export type MapPlaceRank = {
   readonly listName: string;
   /** How many entries `listId` holds. */
   readonly of: number;
+  /** F-5: when the place joined `listId` (its entry's `created_at`), ISO. */
+  readonly addedAt: string | null;
 };
 
 /**

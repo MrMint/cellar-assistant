@@ -48,6 +48,10 @@ mock.module("@/components/cellar/AddItemClient", () => ({
 mock.module("@/components/capture/CaptureSurface", () => ({
   CaptureSurface: () => null,
 }));
+const DesktopBatchAdd = ({ children }: { children: unknown }) => children;
+mock.module("@/components/capture/batch/BatchAdd", () => ({
+  DesktopBatchAdd,
+}));
 mock.module(
   "@/app/(authenticated)/cellars/[cellarId]/items/add/not-yours-view",
   () => ({ NotYoursOverCellar: () => null }),
@@ -62,5 +66,20 @@ describe("PinnedCellarCapture viewer (F-4)", () => {
     await PinnedCellarCapture({ cellarId: "c1", type: "WINE" });
     assert.deepEqual(asked, ["CellarHeader"]);
     assert.deepEqual(canAddWith, ["u-1"]);
+  });
+
+  test("from md up a fresh visit gets the batch panel; a draft keeps its form", async () => {
+    const fresh = (await PinnedCellarCapture({
+      cellarId: "c1",
+      type: "WINE",
+    })) as { type: unknown; props: { cellarId?: string } };
+    assert.equal(fresh.type, DesktopBatchAdd);
+    assert.equal(fresh.props.cellarId, "c1");
+    const resumed = (await PinnedCellarCapture({
+      cellarId: "c1",
+      type: "WINE",
+      draft: "0b9f2c1e-8d4a-4f6b-9c3e-2a1d5e7f8b90",
+    })) as { type: unknown };
+    assert.notEqual(resumed.type, DesktopBatchAdd);
   });
 });

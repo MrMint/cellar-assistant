@@ -1,5 +1,5 @@
 import Image from "next/image";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import {
   Cellar,
   ChevronRight,
@@ -14,9 +14,15 @@ import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens, TypeGlyph } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { DistanceText } from "@/components/user/units";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
-import type { RowThumb, SearchRow } from "../universal-search";
+import {
+  HERE_METRES,
+  type LinePart,
+  type RowThumb,
+  type SearchRow,
+} from "../universal-search";
 
 const isItemType = (value: string): value is ApiItemType =>
   value in itemTypeTokens;
@@ -161,6 +167,25 @@ export function SearchListRow({
 }
 
 /**
+ * A line with a distance in it: the words as they are, the distance in the
+ * device's units (F-158), joined with " · " as the description is.
+ */
+function LineParts({ parts }: { parts: readonly LinePart[] }) {
+  return parts.map((part, index) => (
+    // The parts are a fixed, ordered line; nothing reorders them.
+    // biome-ignore lint/suspicious/noArrayIndexKey: positional parts
+    <Fragment key={index}>
+      {index > 0 && " · "}
+      {typeof part === "string" ? (
+        part
+      ) : (
+        <DistanceText metres={part.metres} hereWithin={HERE_METRES} />
+      )}
+    </Fragment>
+  ));
+}
+
+/**
  * One result (Shell-Home "Search results"): the lead, the name, then the
  * stars when it has a score and its line ("Whiskey · Chattanooga Whiskey
  * Co.", "Whiskey bar · Milwaukee · Outstanding"). The whole row is the link.
@@ -179,7 +204,11 @@ export function ResultRow({ row }: { row: SearchRow }) {
             {row.score != null && <Stars value={row.score} size="sm" />}
             {row.description !== undefined && (
               <span className="t-cap min-w-0 truncate text-ink-2">
-                {row.description}
+                {row.lineParts === undefined ? (
+                  row.description
+                ) : (
+                  <LineParts parts={row.lineParts} />
+                )}
               </span>
             )}
           </span>

@@ -3,6 +3,14 @@ import { type ExternalToast, toast } from "sonner";
 import { feedback } from "@/lib/feedback";
 import { toastMs } from "@/lib/motion";
 
+/**
+ * The second action's outline (O-4): the Toaster's `TOAST_ACTION_CLASS`,
+ * restated rather than imported so notify stays free of the Toaster's
+ * sheet and layout modules (notify.test keeps the two equal).
+ */
+export const SECOND_ACTION_CLASS =
+  "t-head !h-11 !min-w-11 !rounded-sm !border !border-toast-act !bg-transparent !px-3 !text-toast-act";
+
 /** How long a toast with Undo stays (SPEC movement 25): five seconds. */
 export const UNDO_TOAST_MS = toastMs;
 
@@ -21,6 +29,17 @@ export type NotifyOptions = {
    * update it in place (`id`) with the action's progress and outcome.
    */
   keepOnAction?: boolean;
+  /**
+   * A second action beside the first, to its left (F-150): "Saved as
+   * “Friday”" offers Open list as well as Undo. Outlined like the first
+   * (O-4); running it closes the toast. An update without it drops it.
+   */
+  secondAction?: {
+    label: string;
+    onClick: () => void;
+    /** Its accessible name, when the word alone does not say enough. */
+    ariaLabel?: string;
+  };
   description?: string;
   /** `loading` shows a spinner and never times out; update it by `id`. */
   tone?: "default" | "success" | "error" | "loading";
@@ -58,6 +77,7 @@ export function notify(
     actionLabel = "Undo",
     actionAriaLabel,
     keepOnAction = false,
+    secondAction,
     description,
     tone = "default",
     id,
@@ -85,6 +105,16 @@ export function notify(
               undo();
             },
           },
+    // sonner's `cancel` slot, drawn before the action; explicitly undefined
+    // without one, for the same merge reason as `action`.
+    cancel:
+      secondAction === undefined
+        ? undefined
+        : {
+            label: actionLabelNode(secondAction.label, secondAction.ariaLabel),
+            onClick: () => secondAction.onClick(),
+          },
+    classNames: { cancelButton: SECOND_ACTION_CLASS },
     ...(undo === undefined || tone === "loading"
       ? {}
       : { duration: UNDO_TOAST_MS }),

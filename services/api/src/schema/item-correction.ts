@@ -226,8 +226,10 @@ builder.mutationField("suggestNewItemDetails", (t) =>
     description:
       "X07 “Add to catalog”: the `suggestItemDetails` pass for a draft that " +
       "is not an item yet — a menu line nobody has filed. Any signed-in " +
-      "viewer; `draftId` is minted by the client (an id that names someone " +
-      "else's onboarding is not found). May abstain; writes nothing — the " +
+      "viewer; `draftId` is minted by the client, or is one of your own " +
+      "onboardings' ids — a To finish row's — asked about as the kind it was " +
+      "opened as (an id that names someone else's onboarding is not found). " +
+      "May abstain; writes nothing — the " +
       "draft becomes an item only through `openItemDraft` then `confirmItemOnboarding`, on the person's tap.",
     errors: {},
     args: {

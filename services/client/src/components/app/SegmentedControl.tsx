@@ -19,6 +19,11 @@ export type SegmentedOption<V extends string> = {
    * line, the label alone.
    */
   count?: number;
+  /**
+   * A fuller spoken name when the drawn label is an abbreviation ("NV" is
+   * heard as "NV, non-vintage"; F-234). Absent: the label (and count) name it.
+   */
+  ariaLabel?: string;
 };
 
 export type SegmentedControlProps<V extends string> = {
@@ -75,6 +80,7 @@ export function SegmentedControl<V extends string>({
             key={option.value}
             value={option.value}
             disabled={option.disabled}
+            aria-label={option.ariaLabel}
             data-slot="segment"
             data-counted={counted || undefined}
             className={cn(

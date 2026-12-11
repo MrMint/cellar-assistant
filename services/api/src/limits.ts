@@ -73,6 +73,7 @@
  */
 import {
   DEFAULT_PAGE_SIZE,
+  IMPORT_ROWS_MAX,
   MAP_RANKS_MAX_IDS,
   MAP_TOWNS_MAX_LISTS,
   MAX_PAGE_SIZE,
@@ -453,6 +454,13 @@ export const MAX_PLACE_RANK_IDS: number = MAP_RANKS_MAX_IDS;
  * real pick. It is `MAP_TOWNS_MAX_LISTS`, the actor's own bound.
  */
 export const MAX_TOWN_TIER_LIST_IDS: number = MAP_TOWNS_MAX_LISTS;
+
+/**
+ * How many rows one `importMatches` or `importCellarItems` may carry (J-44,
+ * L7: a file is at most 500 rows). It is `IMPORT_ROWS_MAX`, the actor's own
+ * bound, so the two cannot drift.
+ */
+export const MAX_IMPORT_ROWS: number = IMPORT_ROWS_MAX;
 
 export const DEFAULT_COST_LIMITS = {
   maxDepth: MAX_QUERY_DEPTH,

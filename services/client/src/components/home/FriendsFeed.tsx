@@ -2,7 +2,15 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { FilterChip } from "@/components/app/FilterChip";
 import {
@@ -18,17 +26,29 @@ import {
   Star,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import {
+  type KeyGroup,
+  useAppKey,
+  usePageKeys,
+} from "@/components/app/overlays/app-keys";
+import { DesktopPane } from "@/components/app/overlays/DesktopPane";
+import {
+  type ListSelection,
+  useListSelection,
+} from "@/components/app/overlays/list-selection";
 import { ActivityList, ActivityRow } from "@/components/app/parts/ActivityItem";
 import { RankChip } from "@/components/app/parts/Rank";
 import { Stars } from "@/components/app/parts/Stars";
 import { ShowMore } from "@/components/app/ShowMore";
 import { itemTypeTokens } from "@/components/app/TypeChip";
+import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { InviteSheet } from "@/components/share/InviteFriendsCard";
 import { LoadError, LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { ApiFailure, ApiResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { feedback, HapticOverlay } from "@/lib/feedback";
@@ -41,6 +61,8 @@ import {
   AUTHOR_CHIPS,
   AUTHORS_OF_CHIP,
   type AuthorChip,
+  dayPaneHead,
+  dayViewHref,
   dayWord,
   FEED_RESET,
   type FeedAuthors,
@@ -51,11 +73,14 @@ import {
   feedEntriesFromNodes,
   groupRows,
   HOME_FEED_ROWS,
+  HOME_FEED_ROWS_DESKTOP,
+  isDayRow,
   KINDS_OF_CHIP,
   localDay,
   localDayWindow,
   rowLabel,
   singleRows,
+  timeOfDay,
   utcDay,
 } from "./feed";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
@@ -73,6 +98,61 @@ const NO_FEED: ApiFailure = {
 
 const isItemType = (type: string): type is ApiItemType =>
   Object.hasOwn(itemTypeTokens, type);
+
+/** From `md` up: the selection, the keys and the 440 pane (DSA-13). */
+const useDesktop = () => useMediaQuery(breakpointUp("md"));
+
+const rowId = (row: FeedRow): string => row.id;
+
+/** Home's own keys beside the list's (Home-desktop § Keys). */
+export const HOME_ACTIVITY_KEYS: KeyGroup = {
+  title: "Activity on Home",
+  rows: [
+    { keys: "A", does: "All activity" },
+    { keys: "B", does: "Save the selected friend's item to Want to try" },
+  ],
+};
+
+/**
+ * Home's list keys (F-264, FR-2): Home has no pane, so Enter and O both go
+ * to the row's page, as the board's sheet says ("Go to its page").
+ */
+export const HOME_LIST_KEYS: KeyGroup = {
+  title: "In the list",
+  rows: [
+    { keys: "J K", does: "Next, previous" },
+    { keys: "Enter", does: "Open the page" },
+    { keys: "O", does: "Open the page" },
+    { keys: "Esc", does: "Clear the selection" },
+  ],
+};
+
+/** `/activity`'s own keys beside the list's (Home-desktop § Keys). */
+export const ACTIVITY_PAGE_KEYS: KeyGroup = {
+  title: "On Activity",
+  rows: [{ keys: "[ ]", does: "Previous, next tab" }],
+};
+
+/**
+ * B on Home (Home-desktop § Keys): save the selected friend's item to Want
+ * to try, through the row's own bookmark, so it is the same write as a
+ * click. Only a friend's single row has the bookmark, and B never takes a
+ * saved item off the list: true when it pressed the bookmark.
+ */
+export const saveSelectedRow = (
+  list: HTMLElement | null,
+  row: FeedRow | undefined,
+): boolean => {
+  if (list === null || row === undefined || row.save === null) return false;
+  const bookmark = list.querySelector<HTMLButtonElement>(
+    `[data-feed-row="${CSS.escape(row.id)}"] button[aria-pressed]`,
+  );
+  if (bookmark === null || bookmark.getAttribute("aria-pressed") === "true") {
+    return false;
+  }
+  bookmark.click();
+  return true;
+};
 
 /**
  * The clock, once mounted: a day word ("Today") and a local calendar day are
@@ -157,18 +237,24 @@ const useFeed = ({
 
 /**
  * The whose chips (O-5, L47): All, You, Friends, 44 tall, one picked. Home
- * and `/activity` draw the same row.
+ * and `/activity` draw the same row; `/activity` folds its kind chips into
+ * it after a rule (F-196, FR-17: the board draws one row).
  */
 function AuthorChips({
   value,
   onChange,
+  legend = "Whose activity",
+  children,
 }: {
   value: AuthorChip;
   onChange: (next: AuthorChip) => void;
+  legend?: string;
+  /** More chips in the same row (`/activity`'s kinds). */
+  children?: ReactNode;
 }) {
   return (
     <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
-      <legend className="sr-only">Whose activity</legend>
+      <legend className="sr-only">{legend}</legend>
       {AUTHOR_CHIPS.map((name) => (
         <FilterChip
           key={name}
@@ -180,6 +266,16 @@ function AuthorChips({
           {name}
         </FilterChip>
       ))}
+      {children !== undefined && (
+        <>
+          <span
+            aria-hidden
+            data-slot="chip-rule"
+            className="mx-1 h-6 w-px shrink-0 self-center bg-rule"
+          />
+          {children}
+        </>
+      )}
     </fieldset>
   );
 }
@@ -219,6 +315,41 @@ export function FriendsFeed({
   const now = useMountedNow();
   const rows = useRows(feed.rows, viewerId, now);
   const resetting = feed.status === "resetting";
+  const desktop = useDesktop();
+  const navigate = useNavigate();
+  const shown = useMemo(
+    () => rows.slice(0, desktop ? HOME_FEED_ROWS_DESKTOP : HOME_FEED_ROWS),
+    [rows, desktop],
+  );
+  // Home-desktop `home-select`: J and K move a selection through the rows;
+  // Enter and O go to the row's page (Home has no pane: a day's check-ins
+  // go to Activity with that day open).
+  const go = (row: FeedRow) => {
+    if (row.href !== "") navigate.push(row.href);
+  };
+  const closePane = useRef(() => {});
+  const selection = useListSelection({
+    items: shown,
+    getId: rowId,
+    enabled: desktop && shown.length > 0,
+    onOpen: (row) => {
+      closePane.current();
+      go(row);
+    },
+    onOpenPage: go,
+    keys: HOME_LIST_KEYS,
+  });
+  closePane.current = selection.closePane;
+  const list = useRef<HTMLDivElement>(null);
+  useAppKey("a", () => {
+    if (!desktop) return false;
+    navigate.push("/activity");
+  });
+  useAppKey("b", () => {
+    if (!desktop) return false;
+    return saveSelectedRow(list.current, selection.selected);
+  });
+  usePageKeys(desktop ? HOME_ACTIVITY_KEYS : null);
 
   if (rows.length === 0 && author === "All" && !resetting) {
     if (friendCount !== 0 || feed.failure !== null) return null;
@@ -251,9 +382,13 @@ export function FriendsFeed({
           </PressLink>
         }
       />
-      {/* FI1-12: someone with no friends has nothing to pick between. */}
+      {/* FI1-12: someone with no friends has nothing to pick between.
+          Home-desktop draws no chips over Home's Activity: they are
+          Activity's own. */}
       {friendCount !== 0 && (
-        <AuthorChips value={author} onChange={changeAuthor} />
+        <div className="md:hidden">
+          <AuthorChips value={author} onChange={changeAuthor} />
+        </div>
       )}
       {rows.length === 0 && feed.failure !== null && !resetting ? (
         <LoadErrorRow what="activity" onRetry={() => read(author)} />
@@ -261,9 +396,11 @@ export function FriendsFeed({
         <InviteRow />
       ) : (
         <FeedRows
-          rows={rows.slice(0, HOME_FEED_ROWS)}
+          rows={shown}
           busy={resetting}
           now={now}
+          selection={desktop ? selection : undefined}
+          listRef={list}
           empty={
             author === "You"
               ? "Nothing from you yet"
@@ -275,6 +412,18 @@ export function FriendsFeed({
       )}
       {friendCount === 0 && rows.length > 0 && author !== "Friends" && (
         <InviteRow />
+      )}
+      {/* Home-desktop `home-more`: under the rows, See all activity. */}
+      {rows.length > 0 && (
+        <Button
+          variant="outline"
+          asChild
+          className="mt-1 hidden w-full md:inline-flex"
+        >
+          <PressLink href="/activity" data-slot="see-all-activity">
+            See all activity
+          </PressLink>
+        </Button>
       )}
     </section>
   );
@@ -328,6 +477,7 @@ export function ActivityFeed({
   viewerId,
   initialAuthor = "All",
   initialChip = "All",
+  openDay = null,
 }: {
   initialNodes: readonly FeedNode[];
   initialCursor: string | null;
@@ -336,6 +486,11 @@ export function ActivityFeed({
   /** The chips the URL opened on (`activityChipsOf`, H5-118); the first page was read with them. */
   initialAuthor?: AuthorChip;
   initialChip?: ActivityChip;
+  /**
+   * `?person=&day=` from `md` up: the list, with that day's grouped row
+   * selected and open in the pane (Home-desktop `activity`).
+   */
+  openDay?: { readonly person: string; readonly day: string } | null;
 }) {
   const feed = useFeed({
     initialNodes,
@@ -369,12 +524,54 @@ export function ActivityFeed({
     void read(author, next);
   };
 
+  // DSA-13 (Home-desktop `activity`): from `md` the rows are a list with a
+  // selection and the 440 pane. J and K move; Enter opens the pane (a day's
+  // check-ins, or the one thing), a second Enter or O its page; a click on a
+  // grouped row opens the pane, on any other row its page.
+  const desktop = useDesktop();
+  const navigate = useNavigate();
+  const go = (row: FeedRow) => {
+    if (row.href !== "") navigate.push(row.href);
+  };
+  const selection = useListSelection({
+    items: rows,
+    getId: rowId,
+    enabled: desktop && rows.length > 0,
+    onOpenPage: go,
+  });
+  useAppKey("[", () => {
+    if (!desktop) return false;
+    changeAuthor(stepChip(author, -1));
+  });
+  useAppKey("]", () => {
+    if (!desktop) return false;
+    changeAuthor(stepChip(author, 1));
+  });
+  usePageKeys(desktop ? ACTIVITY_PAGE_KEYS : null);
+  // A cold `?person=&day=` on a desktop: once the rows are on local days,
+  // open that day's row in the pane, once.
+  const [dayOpened, setDayOpened] = useState(openDay === null);
+  const { openPane } = selection;
+  useEffect(() => {
+    if (dayOpened || !desktop || now === null || openDay === null) return;
+    setDayOpened(true);
+    const href = dayViewHref(openDay.person, openDay.day);
+    const row = rows.find((r) => isDayRow(r) && r.href === href);
+    if (row !== undefined) openPane(row.id);
+  }, [dayOpened, desktop, now, openDay, rows, openPane]);
+  const index =
+    selection.selectedId === null
+      ? -1
+      : rows.findIndex((row) => row.id === selection.selectedId);
+
   const empty = rows.length === 0 && !resetting;
   return (
-    <div className="flex flex-col gap-3">
-      <AuthorChips value={author} onChange={changeAuthor} />
-      <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
-        <legend className="sr-only">Kind of activity</legend>
+    <div className="flex flex-col gap-3 md:max-w-180">
+      <AuthorChips
+        value={author}
+        onChange={changeAuthor}
+        legend="Filter activity"
+      >
         {ACTIVITY_CHIPS.filter((name) => name !== "All").map((name) => (
           <FilterChip
             key={name}
@@ -384,7 +581,7 @@ export function ActivityFeed({
             {name}
           </FilterChip>
         ))}
-      </fieldset>
+      </AuthorChips>
       {empty && feed.failure !== null ? (
         <LoadError what="activity" onRetry={() => read(author, chip)} />
       ) : empty && author === "Friends" && chip === "All" ? (
@@ -407,12 +604,41 @@ export function ActivityFeed({
           description="What you and your friends rate, rank, have and add shows here."
         />
       ) : (
-        <FeedRows rows={rows} busy={resetting} now={now} empty="" />
+        <FeedRows
+          rows={rows}
+          busy={resetting}
+          now={now}
+          empty=""
+          selection={desktop ? selection : undefined}
+          opensPane={isDayRow}
+        />
       )}
       {!empty && <FeedFooter feed={feed} />}
+      {desktop && selection.selected !== undefined && (
+        <ActivityPane
+          row={selection.selected}
+          now={now}
+          open={selection.paneOpen}
+          onClose={selection.closePane}
+          onPrevious={index > 0 ? selection.previous : undefined}
+          onNext={index < rows.length - 1 ? selection.next : undefined}
+          onExpand={() => {
+            if (selection.selected !== undefined) go(selection.selected);
+          }}
+        />
+      )}
     </div>
   );
 }
+
+/** The whose chip `step` along (`[` and `]`), held at the ends. */
+export const stepChip = (current: AuthorChip, step: 1 | -1): AuthorChip => {
+  const at = AUTHOR_CHIPS.indexOf(current);
+  return (
+    AUTHOR_CHIPS[Math.min(Math.max(at + step, 0), AUTHOR_CHIPS.length - 1)] ??
+    current
+  );
+};
 
 /**
  * The day view (Landing "Doors", H5-29): `/activity?person=&day=`, what a
@@ -520,11 +746,19 @@ function FeedRows({
   busy,
   now,
   empty,
+  selection,
+  opensPane,
+  listRef,
 }: {
   rows: readonly FeedRow[];
   busy: boolean;
   now: number | null;
   empty: string;
+  /** From `md` up: the list's selection (MC-sel). */
+  selection?: ListSelection<FeedRow>;
+  /** The rows a click opens in the pane rather than going to their page. */
+  opensPane?: (row: FeedRow) => boolean;
+  listRef?: Ref<HTMLDivElement>;
 }) {
   if (rows.length === 0) {
     if (busy) return <FeedSkeleton />;
@@ -533,16 +767,216 @@ function FeedRows({
     );
   }
   return (
-    <ActivityList aria-busy={busy || undefined}>
-      {rows.map((row) => (
-        <li key={row.id}>
-          <FeedRowItem
-            row={row}
-            day={now === null ? "" : dayWord(row.timestamp, now)}
+    <div ref={listRef} className="contents">
+      <ActivityList aria-busy={busy || undefined}>
+        {rows.map((row) => {
+          const props = selection?.rowProps(row.id);
+          const selected = props?.["aria-selected"] === true;
+          return (
+            <li
+              key={row.id}
+              ref={props?.ref}
+              data-feed-row={row.id}
+              data-selected={props?.["data-selected"]}
+              aria-current={selected || undefined}
+              // Home-desktop `home-hover` and `home-select`: `raised` under
+              // the pointer; the selection is a 2 px `act-ink` ring.
+              className="relative hover:bg-raised data-selected:ring-2 data-selected:ring-act-ink data-selected:ring-inset"
+            >
+              <FeedRowItem
+                row={row}
+                day={now === null ? "" : dayWord(row.timestamp, now)}
+                onOpen={
+                  selection !== undefined && opensPane?.(row) === true
+                    ? () => selection.openPane(row.id)
+                    : undefined
+                }
+              />
+            </li>
+          );
+        })}
+      </ActivityList>
+    </div>
+  );
+}
+
+/**
+ * The 440 pane on `/activity` (Home-desktop `activity`, DSA-13): a grouped
+ * row's day ("Today · You", "2 check-ins", where, one row each), or the one
+ * thing a single row names, with Open page.
+ */
+function ActivityPane({
+  row,
+  now,
+  open,
+  onClose,
+  onPrevious,
+  onNext,
+  onExpand,
+}: {
+  row: FeedRow;
+  now: number | null;
+  open: boolean;
+  onClose: () => void;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  onExpand: () => void;
+}) {
+  const day = isDayRow(row);
+  const head = day && now !== null ? dayPaneHead(row, now) : null;
+  const [single] = row.entries;
+  const note =
+    single === undefined || day
+      ? null
+      : single.kind === "drank"
+        ? single.note
+        : single.kind === "reviewed"
+          ? single.reviewText
+          : null;
+  const save = !day && single !== undefined ? row.save : null;
+  return (
+    <DesktopPane
+      open={open}
+      onClose={onClose}
+      // A day's pane takes the slim head (FR-8, F-63): "Today · You" in
+      // the head, no photo. One thing keeps its photo only when it has one;
+      // a glyph never fills the 320 head (F-197).
+      title={head?.eyebrow ?? row.title}
+      photo={
+        day || !single?.itemImageUrl ? undefined : (
+          <span className="absolute inset-0">
+            <Thumb row={row} />
+          </span>
+        )
+      }
+      onPrevious={onPrevious}
+      onNext={onNext}
+      onExpand={!day && row.href !== "" ? onExpand : undefined}
+      className="fixed top-19 right-0 bottom-0 z-20 h-auto"
+    >
+      {day ? (
+        <>
+          <div className="flex flex-col gap-1">
+            <h2 className="t-screen m-0 text-ink">{head?.title}</h2>
+            {head !== null && head.places !== "" && (
+              <p className="t-cap m-0 text-ink-2">{head.places}</p>
+            )}
+          </div>
+          <ActivityList aria-label={head?.title ?? row.title}>
+            {singleRows(row.sources).map((entry) => (
+              <li key={entry.id}>
+                <PaneEntryRow row={entry} />
+              </li>
+            ))}
+          </ActivityList>
+        </>
+      ) : (
+        <div className="flex flex-col gap-1">
+          <p className="t-cap m-0 text-ink-2">{row.eyebrow}</p>
+          <h2 className="t-screen m-0 text-ink">{row.title}</h2>
+          <p className="t-cap m-0 flex min-w-0 items-center gap-1.5 text-ink-2">
+            <Meta
+              row={row}
+              day={now === null ? "" : dayWord(row.timestamp, now)}
+            />
+          </p>
+          {note !== null && note !== "" && (
+            <p className="t-quote m-0 text-ink">“{note}”</p>
+          )}
+          {/* W-a-13 (F-64): more than the row — Want to try, in words, and
+              the page as a link, not only the head's expand. */}
+          {(save !== null || row.href !== "") && (
+            <div
+              data-slot="activity-pane-actions"
+              className="mt-3 flex flex-wrap gap-2"
+            >
+              {save !== null && single !== undefined && (
+                <WantToTryButton
+                  variant="button"
+                  target={save.target}
+                  saved={save.saved}
+                  name={single.itemName}
+                />
+              )}
+              {row.href !== "" && (
+                <Button asChild variant="outline">
+                  <Link href={row.href} underline="none">
+                    Open page
+                    <ChevronRight aria-hidden strokeWidth={ICON_STROKE} />
+                  </Link>
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </DesktopPane>
+  );
+}
+
+/**
+ * One check-in in the day pane: "7:53 PM · Kettle & Kiln Coffee", the name
+ * (a link to it), and its stars with the note, else its kind.
+ */
+function PaneEntryRow({ row }: { row: FeedRow }) {
+  const [entry] = row.entries;
+  const [source] = row.sources;
+  if (entry === undefined) return null;
+  const note = entry.kind === "drank" ? entry.note : null;
+  const kind = isItemType(entry.itemType)
+    ? itemTypeTokens[entry.itemType].label
+    : null;
+  const eyebrow = [timeOfDay(entry.timestamp), source?.place ?? null]
+    .filter((part): part is string => part !== null && part !== "")
+    .join(" · ");
+  return (
+    <ActivityRow
+      thumb={<Thumb row={row} />}
+      eyebrow={eyebrow}
+      title={
+        row.href === "" ? (
+          row.title
+        ) : (
+          <PressLink href={row.href} overlay className="text-ink">
+            {row.title}
+          </PressLink>
+        )
+      }
+      meta={
+        <>
+          {row.verdict?.kind === "stars" && (
+            <Stars
+              value={row.verdict.value}
+              size="sm"
+              tone={row.verdict.own ? "owner" : "other"}
+              className="shrink-0"
+            />
+          )}
+          {note !== null && note !== "" ? (
+            <span className="min-w-0 truncate">“{note}”</span>
+          ) : (
+            kind !== null && <span className="min-w-0 truncate">{kind}</span>
+          )}
+        </>
+      }
+      trailing={
+        // A friend's thing keeps its Want to try here too (F-195): the
+        // phone's day view and the single-item pane offer it.
+        row.save !== null ? (
+          <WantToTryButton
+            target={row.save.target}
+            saved={row.save.saved}
+            name={entry.itemName}
           />
-        </li>
-      ))}
-    </ActivityList>
+        ) : row.href === "" ? undefined : (
+          <ChevronRight
+            aria-hidden
+            strokeWidth={ICON_STROKE}
+            className="mr-2 size-5 text-glyph"
+          />
+        )
+      }
+    />
   );
 }
 
@@ -697,7 +1131,16 @@ function Meta({ row, day }: { row: FeedRow; day: string }) {
  * check-ins, to the newest of them, until the day view exists); a friend's
  * single row ends in the bookmark, every other in a chevron.
  */
-function FeedRowItem({ row, day }: { row: FeedRow; day: string }) {
+function FeedRowItem({
+  row,
+  day,
+  onOpen,
+}: {
+  row: FeedRow;
+  day: string;
+  /** A click opens the pane rather than the page (a grouped row, desktop). */
+  onOpen?: () => void;
+}) {
   const Verb = VERB_GLYPH[row.verb];
   const [single] = row.entries.length === 1 ? row.entries : [];
   return (
@@ -714,6 +1157,16 @@ function FeedRowItem({ row, day }: { row: FeedRow; day: string }) {
             overlay
             aria-label={rowLabel(row, day)}
             className="text-ink"
+            onClick={
+              onOpen === undefined
+                ? undefined
+                : (event: MouseEvent<HTMLAnchorElement>) => {
+                    // ⌘ or Ctrl keeps the browser's new tab.
+                    if (event.metaKey || event.ctrlKey) return;
+                    event.preventDefault();
+                    onOpen();
+                  }
+            }
           >
             {row.title}
           </PressLink>

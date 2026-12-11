@@ -334,9 +334,11 @@ export const CellarsCollectionActorDescriptor: ActorDescriptor<CellarsCollection
 /**
  * Whose entries an item's check-in list holds. `ALL` is the C3 surface (yours,
  * your companions', your friends', and any from a cellar you can see); `MINE`
- * is the item page's "Your log" (D8) — entries about the viewer only.
+ * is the item page's "Your log" (D8) — entries about the viewer only;
+ * `FRIENDS` (H5-155) is the entries the viewer's friends logged, still under
+ * `canSeeCheckIn`, so it narrows `ALL` and never widens it.
  */
-export const ITEM_CHECK_IN_SCOPES = ["ALL", "MINE"] as const;
+export const ITEM_CHECK_IN_SCOPES = ["ALL", "MINE", "FRIENDS"] as const;
 export type ItemCheckInScope = (typeof ITEM_CHECK_IN_SCOPES)[number];
 
 /**

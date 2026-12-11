@@ -291,7 +291,8 @@ test("Drink soon lives on Cellars: a sealed bottle whose own date is close links
   await expect(page.getByRole("region", { name: "Drink soon" })).toHaveCount(0);
 
   await page.goto("/cellars/drink-soon");
-  const rows = page.locator('[data-kind="drink-soon"]');
+  // B25: the streamed segment's hidden twin is never counted.
+  const rows = visibleOnly(page.locator('[data-kind="drink-soon"]'));
   const sealed = rows.filter({ hasText: names.sealed });
   await expect(sealed).toBeVisible({ timeout: 20_000 });
   await expect(sealed).toContainText(
@@ -308,22 +309,41 @@ test("Drink soon lives on Cellars: a sealed bottle whose own date is close links
 test("Friends: a friend's rating reads as a sentence; their PRIVATE list never shows", async ({
   page,
 }) => {
+  // Home's feed is "Activity" (phase 5A, 9f989018): its rows are links that
+  // read as a sentence, and its chips are whose activity (All · You ·
+  // Friends). The kind chips (Rated, Ranked, …) live on its See all,
+  // /activity (350bdd06).
   await page.goto("/");
-  const friends = page.getByRole("region", { name: "Friends", exact: true });
-  await expect(friends).toBeVisible({ timeout: 20_000 });
-  const rated = friends
-    .getByRole("article")
-    .filter({ hasText: names.rated })
-    .first();
-  await expect(rated).toContainText(/rated .+ ★4\.5/);
-  await expect(page.locator("body")).not.toContainText(secretList);
-  // The Ranked chip keeps lists only: the rating steps out, All brings it back.
-  await friends.getByRole("button", { name: "Ranked" }).tap();
-  await expect(
-    friends.getByRole("article").filter({ hasText: names.rated }),
-  ).toHaveCount(0);
-  await friends.getByRole("button", { name: "All" }).tap();
+  const feed = page.getByRole("region", { name: "Activity", exact: true });
+  await expect(feed).toBeVisible({ timeout: 20_000 });
+  const ratedName = new RegExp(`rated, ${names.rated}, their stars 4\\.5\\b`);
+  const rated = feed.getByRole("link", { name: ratedName });
   await expect(rated).toBeVisible();
+  await expect(
+    feed.getByRole("img", { name: "Rated 4.5 out of 5" }).first(),
+  ).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(secretList);
+  // You keeps your own: the friend's rating steps out, Friends and All bring
+  // it back.
+  const whose = feed.getByRole("group", { name: "Whose activity" });
+  await whose.getByRole("button", { name: "You", exact: true }).tap();
+  await expect(rated).toHaveCount(0);
+  await whose.getByRole("button", { name: "Friends", exact: true }).tap();
+  await expect(rated).toBeVisible();
+  await whose.getByRole("button", { name: "All", exact: true }).tap();
+  await expect(rated).toBeVisible();
+
+  // See all: the Ranked chip keeps lists only, so the rating steps out, and
+  // Rated brings it back; the PRIVATE list never shows there either.
+  await feed.getByRole("link", { name: "See all" }).tap();
+  await expect(page).toHaveURL(/\/activity$/);
+  const all = page.getByRole("link", { name: ratedName });
+  await expect(all).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Ranked", exact: true }).tap();
+  await expect(all).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(secretList);
+  await page.getByRole("button", { name: "Rated", exact: true }).tap();
+  await expect(all).toBeVisible();
 });
 
 test("/discoveries and the /map/scans list land on Home's inbox (D1)", async ({

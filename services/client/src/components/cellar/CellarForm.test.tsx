@@ -19,12 +19,19 @@ const { createRoot } = await import("react-dom/client");
 const { resetLayers, useOverlayLayer } = await import(
   "@/components/app/overlays/layers"
 );
-const { cellarCountLine, openAfterClose } = await import("./CellarForm");
+const { cellarCountLine, cellarWriteInput, openAfterClose } = await import(
+  "./CellarForm"
+);
 
-/** A history whose Back pops a tick later, as a browser's does. */
+/**
+ * A history whose Back pops later, as a browser's does. F-153: the pop waits
+ * for the test's `popBack()` rather than a timer, so a slow runner can never
+ * land it (and the push after it) before the test looks.
+ */
 const fakeHistory = () => {
   const entries: { state: unknown }[] = [{ state: null }];
   let index = 0;
+  let backs = 0;
   const h = window.history;
   const define = (name: string, value: unknown) =>
     Object.defineProperty(h, name, {
@@ -45,15 +52,23 @@ const fakeHistory = () => {
     entries[index] = { state };
   });
   define("back", () => {
-    setTimeout(() => {
-      if (index === 0) return;
-      index -= 1;
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    }, 1);
+    backs += 1;
   });
   return {
     get index() {
       return index;
+    },
+    /** How many Backs wait to pop. */
+    get pendingBacks() {
+      return backs;
+    },
+    /** Pops every Back asked for so far, as the browser would. */
+    popBack() {
+      for (; backs > 0; backs -= 1) {
+        if (index === 0) continue;
+        index -= 1;
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }
     },
   };
 };
@@ -76,6 +91,12 @@ afterEach(async () => {
 const settle = () =>
   act(async () => {
     await new Promise((r) => setTimeout(r, 30));
+  });
+
+/** Lets zero-delay timers run; never long enough for a fallback timer. */
+const nextTask = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
   });
 
 /** An overlay as New cellar's sheet is one, with its Make cellar. */
@@ -102,9 +123,89 @@ describe("New cellar (H5-125)", () => {
     await settle();
     assert.equal(history.index, 1, "the open sheet has its entry");
     await act(async () => document.querySelector("button")?.click());
+    // The close's Back and the deferred push each wait a zero timer.
+    await nextTask();
+    assert.equal(history.pendingBacks, 1, "closing asks for Back");
     assert.deepEqual(pushedAt, [], "nothing is pushed onto the sheet's entry");
-    await settle();
+    await act(async () => history.popBack());
+    await nextTask();
     assert.deepEqual(pushedAt, [0], "the push lands on the page's own entry");
+  });
+});
+
+describe("New cellar's type (F-76, H5C-cellara-3)", () => {
+  test("the title at the board's 24/28 light; labels t-head on a phone, the dialog's 13 px ink-2 from md", async () => {
+    const { CELLAR_FORM_TITLE, CELLAR_FIELD_LABEL } = await import(
+      "./CellarForm"
+    );
+    const title = CELLAR_FORM_TITLE.split(" ");
+    assert.ok(title.includes("t-title") && title.includes("font-light"));
+    assert.ok(!title.includes("t-large"), "not the page's large title");
+    const label = CELLAR_FIELD_LABEL.split(" ");
+    for (const cls of ["t-head", "md:t-cap", "md:text-ink-2"]) {
+      assert.ok(label.includes(cls), cls);
+    }
+  });
+
+  test("F-263 (walk-b N7): Where it is wears the same label style as Name", async () => {
+    const { CELLAR_FIELD_LABEL, LocationField } = await import("./CellarForm");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { Client, Provider } = await import("urql");
+    const client = new Client({ url: "http://test.invalid", exchanges: [] });
+    const html = renderToStaticMarkup(
+      <Provider value={client}>
+        <LocationField place={null} onChange={() => {}} disabled={false} />
+      </Provider>,
+    );
+    const legend = html.match(/<legend[^>]*class="([^"]*)"/)?.[1] ?? "";
+    for (const cls of CELLAR_FIELD_LABEL.split(" ")) {
+      assert.ok(legend.split(" ").includes(cls), cls);
+    }
+  });
+});
+
+describe("New cellar's Co-owners (F-286)", () => {
+  const markup = async (value: string[]) => {
+    const { CoOwnersField } = await import("./CellarForm");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    return renderToStaticMarkup(
+      <CoOwnersField
+        id="co"
+        friends={[{ id: "u2", displayName: "Bo", avatarUrl: "" }]}
+        value={value}
+        onOpen={() => {}}
+      />,
+    );
+  };
+  const classesOf = (html: string, pattern: RegExp) =>
+    (html.match(pattern)?.[1] ?? "").split(" ");
+
+  test("from md it is the board's row: glyph, the words Co-owners, who, chevron", async () => {
+    const html = await markup([]);
+    const row =
+      html.match(
+        /<button[^>]*data-slot="co-owner-row"[\s\S]*?<\/button>/,
+      )?.[0] ?? "";
+    assert.ok(row, "one row button");
+    assert.match(row, /aria-label="Co-owners: none"/);
+    // The row's own words and glyph, shown from md.
+    assert.match(row, /<svg[^>]*class="[^"]*\bmd:block\b/);
+    assert.match(
+      row,
+      /<span[^>]*class="[^"]*\bmd:inline\b[^"]*"[^>]*>Co-owners</,
+    );
+    assert.match(row, />None</);
+    const cls = classesOf(row, /^<button[^>]*class="([^"]*)"/);
+    for (const c of ["md:rounded-none", "md:border-x-0", "md:bg-transparent"])
+      assert.ok(cls.includes(c), c);
+    assert.ok(cls.includes("border-edge-2"), "keeps a 3:1 boundary");
+  });
+
+  test("the field label above it is the phone's only", async () => {
+    const html = await markup(["u2"]);
+    const label = classesOf(html, /<label[^>]*class="([^"]*)"[^>]*>Co-owners/);
+    assert.ok(label.includes("md:hidden"));
+    assert.match(html, /aria-label="Co-owners: Bo"/);
   });
 });
 
@@ -114,5 +215,73 @@ describe("Edit cellar's count (F-161)", () => {
     assert.equal(cellarCountLine(1), "1 bottle");
     assert.equal(cellarCountLine(24, ["COFFEE", "TEA"]), "24 bags");
     assert.equal(cellarCountLine(0), "Empty");
+  });
+});
+
+/**
+ * L29: the cellar's location (`placeId`, H5-186). A write sends a place only
+ * when the person chose one: a new cellar with none sends no key, and Edit
+ * sends `placeId` only when the field was changed, so saving a rename never
+ * clears or overwrites a place the form could not read.
+ */
+describe("Cellar location write (L29)", () => {
+  const base = {
+    name: "  Garage  ",
+    privacy: "FRIENDS",
+    co_owners: ["u2"],
+  } as const;
+  const place = { id: "p1", name: "Corner shop" };
+
+  test("a new cellar with no place sends no placeId", () => {
+    const input = cellarWriteInput(
+      { ...base, co_owners: [...base.co_owners], place: null },
+      { editing: false, placeChanged: false },
+    );
+    assert.deepEqual(input, {
+      name: "Garage",
+      privacy: "FRIENDS",
+      coOwnerIds: ["u2"],
+    });
+    assert.equal("placeId" in input, false);
+  });
+
+  test("a new cellar sends the chosen place's id", () => {
+    const input = cellarWriteInput(
+      { ...base, co_owners: [], place },
+      { editing: false, placeChanged: true },
+    );
+    assert.equal(input.placeId, "p1");
+  });
+
+  test("Edit with the place untouched sends no placeId", () => {
+    const input = cellarWriteInput(
+      { ...base, co_owners: [], place },
+      { editing: true, placeChanged: false },
+    );
+    assert.equal("placeId" in input, false);
+  });
+
+  test("Edit with the place unread never writes one", () => {
+    const input = cellarWriteInput(
+      { ...base, co_owners: [], place: undefined },
+      { editing: true, placeChanged: true },
+    );
+    assert.equal("placeId" in input, false);
+  });
+
+  test("Edit that removes the place clears it with null", () => {
+    const input = cellarWriteInput(
+      { ...base, co_owners: [], place: null },
+      { editing: true, placeChanged: true },
+    );
+    assert.equal(input.placeId, null);
+  });
+
+  test("Edit that picks another place sends that id", () => {
+    const input = cellarWriteInput(
+      { ...base, co_owners: [], place: { id: "p2", name: "Lake house" } },
+      { editing: true, placeChanged: true },
+    );
+    assert.equal(input.placeId, "p2");
   });
 });

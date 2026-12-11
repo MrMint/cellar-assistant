@@ -92,6 +92,7 @@ describe("/cellars sections", () => {
         }}
       />,
     );
+    // F-260 (FR-25): the board's one-word "Yours" (FR-14 had allowed either).
     assert.deepEqual(sectionTitles(html), [
       "Yours",
       "From friends",
@@ -586,6 +587,37 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
     // WALK-6: nothing on a row opens the bottle.
     assert.doesNotMatch(html, /<button/);
     assert.doesNotMatch(textOf(html), /\bOpen\b/);
+  });
+
+  test("F-79 (C-core-10): the row title and a cellar card's name take their size from a t-* utility", async () => {
+    const { soonRowsFromNodes } = await import(
+      "@/app/(authenticated)/cellars/(list)/drink-soon"
+    );
+    const { DrinkSoonPanel } = await import(
+      "@/app/(authenticated)/cellars/(list)/DrinkSoonPanel"
+    );
+    const rows = soonRowsFromNodes([node("a")] as never, "2026-12-08");
+    const panel = render(<DrinkSoonPanel rows={rows} total={1} />);
+    const title = /<span class="([^"]*)">Bottle a<\/span>/.exec(panel)?.[1];
+    assert.ok(title !== undefined, "the row title is drawn");
+    assert.match(title, /\bt-body\b/);
+    assert.doesNotMatch(title, /text-\[\d/);
+
+    const index = render(
+      <Cellars
+        userId="me"
+        sections={{
+          MINE: seed([cellarEdge("c1", "Home Cellar", "me")]),
+          FRIENDS: seed([]),
+          DISCOVER: seed([]),
+        }}
+      />,
+    );
+    const name = /<a [^>]*href="\/cellars\/c1\/items"[^>]*>/.exec(index)?.[0];
+    assert.ok(name !== undefined, "the card's name link is drawn");
+    assert.match(name, /\bt-title\b/);
+    // The phone size is the utility's; only md's 22 stays (FR-7's token).
+    assert.doesNotMatch(name, /[\s"]text-\[\d/);
   });
 
   test("nothing due: no panel; all of it shown: no See all", async () => {

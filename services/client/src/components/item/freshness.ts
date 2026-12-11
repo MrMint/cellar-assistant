@@ -557,7 +557,18 @@ export const freshnessPatch = (
  * `dateFact`): "Oct 9" this year, "Oct 9, 2025" any other; "" when unset or
  * unreadable. Read as a calendar day, so no zone moves it.
  */
-export const freshnessDayText = (day: string, now: Date): string => {
+export const freshnessDayText = (day: string, now: Date): string =>
+  dayText(day, (y) => y !== now.getFullYear());
+
+/**
+ * A day in one of This bottle's fields (F-84, W-b-21): always with its
+ * year, so Added, Opened and Drink until read alike side by side, and a
+ * date this year is never taken for one in another.
+ */
+export const freshnessFieldText = (day: string): string =>
+  dayText(day, () => true);
+
+const dayText = (day: string, withYear: (year: number) => boolean): string => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
   if (match === null) return "";
   const y = Number(match[1]);
@@ -570,6 +581,6 @@ export const freshnessDayText = (day: string, now: Date): string => {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
-    ...(y === now.getFullYear() ? {} : { year: "numeric" }),
+    ...(withYear(y) ? { year: "numeric" } : {}),
   }).format(date);
 };

@@ -12,6 +12,7 @@ import { Link } from "@/components/app/Link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { feedback } from "@/lib/feedback";
+import { MapPanel } from "../desktop/MapPanel";
 import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
 import type { UserLocation } from "../types";
@@ -20,7 +21,7 @@ import type { DockDetent } from "./dock";
 import { MapDock } from "./MapDock";
 import { MapOptions } from "./MapOptions";
 import { MapSearchRow } from "./MapSearchRow";
-import { MapStatusPill } from "./MapStatusPill";
+import { MapStatusPill, mapListStatus } from "./MapStatusPill";
 import type { OwnPoint } from "./own-places";
 import { BandFilters, PlaceFilters } from "./PlaceFilters";
 import { PlaceList } from "./PlaceList";
@@ -306,9 +307,7 @@ export function MapPlacesDock({
     if (emptyList) setDetent("rest");
   }, [emptyList]);
 
-  const firstLoad =
-    list.loading && !searching && list.places.length === 0 && !list.failed;
-  const status = list.failed ? "failed" : firstLoad ? "loading" : null;
+  const status = mapListStatus(list);
   // H5-156: the town chips row under the top bar, while the map shows.
   const towns =
     !emptyList && detent !== "full" && list.towns.length > 0
@@ -400,33 +399,19 @@ export function MapPlacesDock({
 }
 
 /**
- * Desktop places' list column (desktop/Places 13): "Near you" with the
- * count in view, the search with Everywhere and Map options, the chips led
- * by All, then the rows; the map fills the rest of the width.
+ * Desktop places' left panel (J-50, Map-desktop): `desktop/MapPanel`. The
+ * renderer mounts it here, beside the map.
  */
 export function MapPlacesColumn(props: MapPlacesProps) {
-  const { list, origin } = props;
   return (
-    <aside
-      data-slot="map-column"
-      aria-label="Places"
-      className="flex h-full w-[min(45%,800px)] min-w-[400px] shrink-0 flex-col border-edge border-r bg-background"
-    >
-      <div className="flex flex-col gap-4 border-hair border-b px-6 pt-5 pb-0">
-        <div className="flex items-baseline gap-3">
-          <h2 className="t-title text-ink">
-            {origin !== null ? "Near you" : "Places"}
-          </h2>
-          <span className="t-cap tabular text-ink-2">
-            {list.query !== "" ? "Places" : "In view"} {list.inView}
-          </span>
-        </div>
-        <SearchRow {...props} variant="desktop" />
-        <Filters {...props} variant="desktop" />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6">
-        <Rows {...props} />
-      </div>
-    </aside>
+    <MapPanel
+      list={props.list}
+      origin={props.origin}
+      theme={props.theme}
+      onThemeChange={props.onThemeChange}
+      onOpen={props.onOpen}
+      onAddPlace={props.onAddPlace}
+      selectedId={props.selectedId}
+    />
   );
 }

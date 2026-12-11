@@ -23,10 +23,12 @@ import {
   tileBounds,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { sql } from "@cellar-assistant/db/orm";
+import { type SQL, sql } from "@cellar-assistant/db/orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, describe, expect, it } from "vitest";
 import { MapActor } from "../actors/map-actor.ts";
 import type { DbOrTx } from "./db.ts";
+import { placeTownPoints } from "./map-tiles.ts";
 import {
   seedFriendship,
   seedPlace,
@@ -304,6 +306,46 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         expect(view.totalCount).toBe(ids.length);
         expect(tile.clusters.map((c) => c.props.count).sort()).toEqual([3, 5]);
         expect(tile.places).toHaveLength(4);
+      });
+    });
+
+    it("DSB-3: at a regional camera, In view counts every place the pins stand for", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        // Two dense groups (the "28" and "37" the old count missed) and a
+        // spread, half of them at a low confidence the old browse dropped.
+        const groups = [
+          { n: 28, fx: 0.3, fy: 0.3 },
+          { n: 37, fx: 0.7, fy: 0.6 },
+          { n: 9, fx: 0.5, fy: 0.5 },
+        ];
+        let seeded = 0;
+        for (const { n, fx, fy } of groups) {
+          for (let i = 0; i < n; i += 1) {
+            const spread = n === 9 ? 0.08 : 0.004;
+            await seedPlace(db, {
+              name: `Regional ${seeded}`,
+              ...at(
+                BOX,
+                fx + ((i % 5) - 2) * spread,
+                fy + (Math.floor(i / 5) - 2) * spread,
+              ),
+              confidence: seeded % 2 === 0 ? 0.1 : 0.9,
+            });
+            seeded += 1;
+          }
+        }
+        // A regional zoom: the tile four levels up that holds BOX.
+        const tile = await tileOf(db, viewer, {
+          z: Z - 4,
+          x: TX >> 4,
+          y: TY >> 4,
+        });
+        const view = await inViewOf(db, viewer, BOX, {}, 10);
+        expect(tile.drawn).toBe(seeded);
+        expect(view.total).toBe(seeded);
+        expect(view.entries).toHaveLength(10);
+        expect(view.hasNextPage).toBe(true);
       });
     });
 
@@ -768,6 +810,120 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         expect(rest.entries).toHaveLength(ids.length - 5);
         expect(rest.hasNextPage).toBe(false);
         expect(rest.total).toBe(ids.length);
+      });
+    });
+  });
+
+  describe("towns and list-map read the list, never the world (L8, DSB-20)", () => {
+    /** The text of every statement `run` sends through `db`. */
+    const recording = async (
+      db: DbOrTx,
+      run: (db: DbOrTx) => Promise<unknown>,
+    ): Promise<string[]> => {
+      const seen: string[] = [];
+      const dialect = new PgDialect();
+      const spy = new Proxy(db, {
+        get(target, key, receiver) {
+          if (key === "execute") {
+            return (query: SQL) => {
+              seen.push(dialect.sqlToQuery(query).sql);
+              return target.execute(query);
+            };
+          }
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      await run(spy);
+      return seen;
+    };
+
+    const seedList = async (db: DbOrTx) => {
+      const { viewer, stranger, ids } = await seedTile(db);
+      const list = await seedTierList(db, { createdById: viewer });
+      const closed = await seedPlace(db, {
+        name: "Closed listed",
+        ...at(BOX, 0.3, 0.3),
+        isActive: false,
+      });
+      const strangers = await seedPlace(db, {
+        name: "Stranger pending listed",
+        ...at(BOX, 0.3, 0.35),
+        reviewStatus: "pending",
+        createdBy: stranger,
+      });
+      const mine = await seedPlace(db, {
+        name: "Mine pending listed",
+        ...at(BOX, 0.35, 0.3),
+        reviewStatus: "pending",
+        createdBy: viewer,
+      });
+      const listed = [...ids, closed, strangers, mine];
+      for (const [i, id] of listed.entries()) {
+        await seedTierListPlace(db, list, id, 3, i);
+      }
+      return { viewer, list, drawn: [...ids, mine] };
+    };
+
+    it("towns keep exactly what the map draws for that list", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, list, drawn } = await seedList(db);
+        const actor = await actorFor(viewer, db);
+        const towns = await actor.towns(userCtx(viewer), {
+          tierListIds: [list],
+        });
+        expect(towns.map((t) => t.placeId).sort()).toEqual([...drawn].sort());
+
+        // DSB-20: list-map's In view and its pins come from the same read, so
+        // a list whose places are in the box is never "In view 0".
+        const tile = await tileOf(db, viewer, {
+          tierListIds: [list],
+          fromListId: list,
+        });
+        const view = await inViewOf(db, viewer, BOX, { tierListIds: [list] });
+        expect([tile.drawn, view.total]).toEqual([drawn.length, drawn.length]);
+      });
+    });
+
+    it("towns follow the map's filters", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, list } = await seedList(db);
+        const filters = {
+          categories: ["brewery"],
+          minRating: null,
+          tierListFilter: { kind: "filter", ids: [list] },
+          visitStatus: null,
+        } as const;
+        const towns = await placeTownPoints(db, userCtx(viewer), filters, 100);
+        expect(towns).toHaveLength(3);
+        const capped = await placeTownPoints(
+          db,
+          userCtx(viewer),
+          { ...filters, categories: [] },
+          2,
+        );
+        expect(capped).toHaveLength(2);
+      });
+    });
+
+    it("the towns query starts from tier_list_items and never reads map_points", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, list } = await seedList(db);
+        const statements = await recording(db, (spy) =>
+          actorFor(viewer, spy).then((actor) =>
+            actor.towns(userCtx(viewer), { tierListIds: [list] }),
+          ),
+        );
+        const towns = statements.filter((s) => s.includes("locality"));
+        expect(towns).toHaveLength(1);
+        const [query = ""] = towns;
+        expect(query).not.toMatch(/map_points/);
+        expect(query).toMatch(
+          /with listed as materialized \(\s*select distinct tli\.place_id\s+from public\.tier_list_items tli/,
+        );
+        expect(query).toMatch(
+          /join public\.places p on p\.id = listed\.place_id/,
+        );
+        expect(query).toMatch(/limit \$\d+\s*$/);
       });
     });
   });

@@ -49,3 +49,81 @@ describe("the create sheet's copy (F-181)", () => {
     assert.equal(line, "118 King St, Madison");
   });
 });
+
+describe("the desktop add dialog's frame (F-184, Map-desktop add/add-busy)", () => {
+  const sheet = { onCancel: () => {}, onOpenPlace: () => {} };
+  const html = () =>
+    render(
+      <CreatePlaceForm latitude={43.07} longitude={-89.4} sheet={sheet} />,
+    );
+
+  test("the footer holds Cancel and the commit, right-aligned from md", () => {
+    const out = html();
+    const foot = out.slice(out.indexOf('data-slot="create-place-foot"'));
+    assert.match(out, /data-slot="create-place-foot"[^>]*md:justify-end/);
+    assert.match(foot, />Cancel</);
+    assert.ok(foot.indexOf(">Cancel<") < foot.indexOf('type="submit"'));
+    // Phone keeps one full-width commit (the sheet has its own close).
+    assert.match(
+      foot,
+      /data-slot="create-place-cancel"[^>]*hidden md:inline-flex/,
+    );
+  });
+
+  test("the six kinds are one row from md, not a 3x2 grid", () => {
+    assert.match(html(), /<fieldset[^>]*grid-cols-3[^>]*md:flex/);
+  });
+
+  test("the address block sits outside More details", () => {
+    const out = html();
+    const address = out.indexOf('data-slot="place-address"');
+    assert.ok(address > 0);
+    // Street, city, region, postcode are all inside it.
+    for (const label of [
+      "Street address",
+      "City",
+      "State or region",
+      "Postal code",
+    ]) {
+      assert.ok(out.indexOf(label, address) > address, label);
+    }
+  });
+
+  test("F-282: with an address from the pin, the block stays folded until Add here (the board's one line)", async () => {
+    const { addressBlockClass } = await import("./CreatePlaceForm");
+    assert.equal(
+      addressBlockClass({ detailsOpen: true, known: false, busy: false }),
+      "",
+    );
+    assert.match(
+      addressBlockClass({ detailsOpen: false, known: false, busy: true }),
+      /^hidden$/,
+    );
+    // Map-desktop `add`: one address line with More details, no fields.
+    assert.match(
+      addressBlockClass({ detailsOpen: false, known: true, busy: false }),
+      /^hidden$/,
+    );
+    // F-184 / Map-desktop `add-busy`: adding, from md the fields show.
+    assert.match(
+      addressBlockClass({ detailsOpen: false, known: true, busy: true }),
+      /hidden md:flex/,
+    );
+  });
+
+  test("F-292: while the pin's address is added, the More details row goes from md (add-busy draws no toggle)", async () => {
+    const { detailsRowClass } = await import("./CreatePlaceForm");
+    // Map-desktop `add`: one line and More details, everywhere.
+    assert.doesNotMatch(detailsRowClass({ inlineAddress: false }), /hidden/);
+    // `add-busy`: the fields show from md with no toggle above them; the
+    // phone sheet keeps its line and toggle.
+    assert.match(
+      detailsRowClass({ inlineAddress: true }),
+      /(^|\s)md:hidden(\s|$)/,
+    );
+    assert.doesNotMatch(
+      detailsRowClass({ inlineAddress: true }),
+      /(^|\s)hidden(\s|$)/,
+    );
+  });
+});

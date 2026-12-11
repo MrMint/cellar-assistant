@@ -146,7 +146,7 @@ Collisions, checked against L5-22:
 |---|---|---|
 | Rail | `nav "Main"`; Lists has `aria-current="page"` | Copied from Home; Keys is `aria-haspopup="dialog"` |
 | Band index | `nav "Jump to a band"`; the current band has `aria-current="location"` | Each link names the band and its count. In Edit order it also names its key |
-| Rows | Links named "#5 North Loop Brewing, Outstanding, Brewery, Minneapolis" | The rank tile is text; the band colour is never the only cue (the section header names the band) |
+| Rows | Links named "#5 North Loop Brewing, Outstanding, Brewery, Minneapolis" | The rank badge is text; the band colour is never the only cue (the section header names the band) |
 | Edit rows | `listitem`, `aria-roledescription="sortable"`, `tabindex=0` | A move is announced politely: "Badger Lantern Pub, #13, Very Good" |
 | Toolbar | `toolbar "List actions"` / `"Edit order"` | A disabled control stays focusable, `aria-disabled`, with its reason in `aria-describedby` |
 | Order popover | `listbox`, options `aria-selected` | |
@@ -215,7 +215,13 @@ Collisions, checked against L5-22:
   "Tasted, not ranked" on an item list. Near you · not on this list follows. It picks many and confirms with "Add 2
   places" (RA-19(5)), then each pick is placed pairwise in turn. `full` has no visited-unranked places, so the step
   shows Near you only (seed ask for the lead).
-- **Crown (Q-108, c-lists):** the owner's #1 crown sits on the rank tile (Tier-list's `rcrown`), never on the meta
-  line.
+- **Crown (Q-108, c-lists):** the owner's #1 crown sits centred on the picture well's top edge (Tier-list's
+  `rpcrown`, A157), never on the meta line.
+- **Rows (A157, owner override, PR #941):** as Tier-list's rows: the item's picture leads, a 48 px well (the kind's
+  glyph on `raised` when there is no photo; `sel` on a hovered or selected row, whose fill is `raised`), with the rank
+  as a "#n" badge in the band fill on its bottom-right corner and a 2 px card-coloured outline. Rows are 64 px, the
+  app's row, so the pre-scrolled steps' geometry (`ROW`) and the drag ghost follow; separators start at 70 px. The
+  drag ghost (`edit-dragging`) shows the same tile. The place pane's rank row and Compare keep the 40 px rank tile:
+  they are a rank readout, not a list row.
 - **D15:** disabled controls are `raised` with an `ink-3` label (loading: Edit order, Add a place); no opacity left.
   **Rail:** Add box 48×44, hover `raised` plus a dash ring, pressed `sel` (D6).

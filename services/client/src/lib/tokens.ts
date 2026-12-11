@@ -229,6 +229,43 @@ export const easing = {
   exit: [0.3, 0, 1, 1],
 } as const;
 
+/** One step of the type scale: px size and line, weight, tracking. */
+export type TypeStyle = Readonly<{
+  size: number;
+  line: number;
+  weight: number;
+  tracking: string | undefined;
+  tabular: boolean;
+}>;
+
+const typeStyle = (
+  size: number,
+  line: number,
+  weight: number,
+  tracking?: string,
+  tabular = false,
+): TypeStyle => ({ size, line, weight, tracking, tabular });
+
+/**
+ * The `t-*` utilities in `globals.css` (KIT § 1 Type), Inter throughout, for
+ * code that cannot use a class. `tokens.test.ts` keeps the two equal.
+ */
+export const typeScale = {
+  "t-display": typeStyle(64, 60, 200, "-0.04em", true),
+  "t-score": typeStyle(40, 44, 700, "-0.02em", true),
+  "t-large": typeStyle(34, 38, 300, "-0.022em"),
+  "t-screen": typeStyle(28, 32, 300, "-0.015em"),
+  "t-title": typeStyle(24, 28, 700, "-0.01em"),
+  "t-section": typeStyle(22, 26, 300, "-0.01em"),
+  "t-section-sm": typeStyle(20, 24, 300, "-0.01em"),
+  "t-quote": typeStyle(20, 28, 400),
+  "t-head": typeStyle(16, 20, 600),
+  "t-body": typeStyle(16, 22, 400),
+  "t-cap": typeStyle(13, 17, 400),
+  "t-micro": typeStyle(11, 14, 600, "0.01em"),
+  "t-pin": typeStyle(12, 15, 600, undefined, true),
+} as const satisfies Record<string, TypeStyle>;
+
 /** Height of the tab bar, before the bottom safe area. */
 export const TAB_BAR_HEIGHT_PX = 64;
 

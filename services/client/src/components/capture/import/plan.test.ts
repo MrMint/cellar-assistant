@@ -1,0 +1,212 @@
+/**
+ * J-44's write path, client half. The server refuses a stranger and a
+ * cellar the caller cannot add to (importbe's tests); here, what the client
+ * would send: only into the picked cellar, never a guessed item for an
+ * unsure row, nothing when there is nothing to write, and every page of
+ * one import under the same id so a retry writes nothing twice.
+ */
+import { describe, expect, it } from "bun:test";
+import type { ImportRow } from "./columns";
+import * as plan from "./plan";
+import {
+  chunk,
+  type ImportSend,
+  outcomeOf,
+  planOf,
+  type RowMatch,
+  runImport,
+  tallyOf,
+} from "./plan";
+
+const row = (rowIndex: number, over: Partial<ImportRow> = {}): ImportRow => ({
+  rowIndex,
+  name: `Row ${rowIndex}`,
+  maker: "",
+  itemType: null,
+  vintage: null,
+  quantity: 1,
+  ...over,
+});
+
+const cand = (itemId: string, itemType: "WINE" | "BEER" = "WINE") => ({
+  itemId,
+  name: itemId,
+  itemType,
+  vintage: null,
+  score: 0.9,
+});
+
+const match = (
+  rowIndex: number,
+  status: RowMatch["status"],
+  ids: string[] = [],
+): RowMatch => ({ rowIndex, status, candidates: ids.map((id) => cand(id)) });
+
+describe("outcomeOf", () => {
+  it("adds a MATCH as its first candidate", () => {
+    expect(outcomeOf(row(0), match(0, "MATCH", ["a", "b"]))).toEqual({
+      kind: "add",
+      itemId: "a",
+      itemType: "WINE",
+    });
+  });
+
+  it("never adds an item for CHECK: it is a draft, however close the first candidate", () => {
+    const outcome = outcomeOf(row(0), match(0, "CHECK", ["a", "b"]));
+    expect(outcome.kind).toBe("draft");
+    expect("itemId" in outcome).toBe(false);
+  });
+
+  it("files NEW as a draft under the row's own kind", () => {
+    expect(outcomeOf(row(0, { itemType: "TEA" }), match(0, "NEW"))).toEqual({
+      kind: "draft",
+      itemType: "TEA",
+    });
+  });
+
+  it("holds a NEW row with no kind rather than guess one", () => {
+    expect(outcomeOf(row(0), match(0, "NEW"))).toEqual({
+      kind: "hold",
+      why: "kind",
+    });
+  });
+
+  it("holds a row the catalogue has not answered", () => {
+    expect(outcomeOf(row(0, { itemType: "WINE" }), undefined).kind).toBe(
+      "hold",
+    );
+  });
+
+  it("'Add as new' overrides a MATCH: a draft, no item", () => {
+    const outcome = outcomeOf(
+      row(0, { itemType: "BEER" }),
+      match(0, "MATCH", ["a"]),
+      { kind: "new" },
+    );
+    expect(outcome).toEqual({ kind: "draft", itemType: "BEER" });
+  });
+
+  it("'Add as new' with no kind is held, not filed under a guessed kind", () => {
+    expect(outcomeOf(row(0), match(0, "NEW"), { kind: "new" })).toEqual({
+      kind: "hold",
+      why: "kind",
+    });
+  });
+
+  it("a picked match adds that item", () => {
+    expect(
+      outcomeOf(row(0), match(0, "CHECK", ["a", "b"]), {
+        kind: "item",
+        itemId: "b",
+        itemType: "BEER",
+      }),
+    ).toEqual({ kind: "add", itemId: "b", itemType: "BEER" });
+  });
+});
+
+describe("planOf", () => {
+  it("counts adds, drafts and held rows and writes only the first two", () => {
+    const rows = [row(0), row(1, { itemType: "WINE" }), row(2), row(3)];
+    const matches = new Map([
+      [0, match(0, "MATCH", ["a"])],
+      [1, match(1, "NEW")],
+      [2, match(2, "NEW")],
+    ]);
+    const plan = planOf(rows, matches);
+    expect(plan).toMatchObject({ adds: 1, drafts: 1, held: 2 });
+    expect(plan.rows.map((r) => r.rowIndex)).toEqual([0, 1]);
+    expect(plan.rows[1]?.itemId).toBeUndefined();
+  });
+
+  it("tallies the three statuses", () => {
+    const rows = [row(0), row(1), row(2)];
+    const matches = new Map([
+      [0, match(0, "MATCH", ["a"])],
+      [1, match(1, "CHECK", ["a"])],
+      [2, match(2, "CHECK", ["b"])],
+    ]);
+    expect(tallyOf(rows, matches)).toEqual({ MATCH: 1, NEW: 0, CHECK: 2 });
+  });
+});
+
+describe("the import's cellar rule", () => {
+  // F-32: one rule for Add and import. The route takes the Add dialog's
+  // `defaultAddCellar` (covered in AddDialog.test.tsx), so plan keeps no copy.
+  it("is not a second copy here", () => {
+    expect("targetCellarOf" in plan).toBe(false);
+  });
+});
+
+describe("runImport", () => {
+  const ok = (n: number): ReturnType<ImportSend> =>
+    Promise.resolve({ ok: true, added: n, toFinish: 0, cellarItemIds: [] });
+
+  it("sends nothing when there is nothing to write", async () => {
+    let calls = 0;
+    const send: ImportSend = () => {
+      calls += 1;
+      return ok(0);
+    };
+    await runImport({ cellarId: "c1", importId: "i1", rows: [], send });
+    expect(calls).toBe(0);
+  });
+
+  it("writes every page into the picked cellar under one import id", async () => {
+    const seen: { cellarId: string; importId: string; n: number }[] = [];
+    const send: ImportSend = ({ input }) => {
+      seen.push({
+        cellarId: input.cellarId,
+        importId: input.importId,
+        n: input.rows.length,
+      });
+      return ok(input.rows.length);
+    };
+    const rows = Array.from({ length: 230 }, (_, i) => ({
+      rowIndex: i,
+      itemId: `x${i}`,
+      itemType: "WINE" as const,
+      name: `n${i}`,
+      vintage: null,
+      quantity: 1,
+    }));
+    const outcome = await runImport({
+      cellarId: "mine",
+      importId: "imp",
+      rows,
+      send,
+    });
+    expect(seen).toEqual([
+      { cellarId: "mine", importId: "imp", n: 100 },
+      { cellarId: "mine", importId: "imp", n: 100 },
+      { cellarId: "mine", importId: "imp", n: 30 },
+    ]);
+    expect(outcome).toMatchObject({ ok: true, added: 230 });
+  });
+
+  it("stops at the first refusal and writes no later page", async () => {
+    let calls = 0;
+    const send: ImportSend = () => {
+      calls += 1;
+      return Promise.resolve({ ok: false, message: "No" });
+    };
+    const rows = Array.from({ length: 150 }, (_, i) => ({
+      rowIndex: i,
+      itemType: "WINE" as const,
+      name: `n${i}`,
+      vintage: null,
+      quantity: 1,
+    }));
+    const outcome = await runImport({
+      cellarId: "c",
+      importId: "i",
+      rows,
+      send,
+    });
+    expect(calls).toBe(1);
+    expect(outcome.ok).toBe(false);
+  });
+
+  it("chunks at 100", () => {
+    expect(chunk([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
+  });
+});

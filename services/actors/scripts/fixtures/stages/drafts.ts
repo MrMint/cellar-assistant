@@ -77,7 +77,7 @@ const CONFIRM_ITEM_ONBOARDING = gql`
   }
 `;
 
-const DRAFTS = [
+export const DRAFTS = [
   {
     key: "test:ridgeline",
     email: "test@test.com",
@@ -292,48 +292,65 @@ async function whichOne(): Promise<void> {
   console.log(`[drafts] which one ${WHICH_ONE.key}: ${ids.length} candidates`);
 }
 
-async function main(): Promise<void> {
-  for (const d of DRAFTS) {
-    const id = fixtureId(`draft-saved:${d.key}`);
-    if (
-      await exists(
-        sql`select 1 from item_onboardings where id = ${id}::uuid and status = 'NEEDS_DETAILS'`,
-      )
-    ) {
-      console.log(`[drafts] ${d.key} already there`);
-      continue;
-    }
-    const owner = await userIdFor(d.email, "run `bun run dev:seed` first");
-    const cellar = await one<{ id: string }>(
-      sql`select id from cellars where created_by_id = ${owner}::uuid order by created_at limit 1`,
-    );
-    if (cellar === undefined)
-      throw new Error(`${d.email} has no starter cellar`);
-    await run(
-      d.email,
-      OPEN_ITEM_DRAFT,
-      { draftId: id, type: d.type },
-      "ItemOnboarding",
-    );
-    const saved = await run(
-      d.email,
-      SAVE_DRAFT,
-      {
-        input: {
-          onboardingId: id,
-          cellarId: cellar.id,
-          fields: d.fields,
-          confirmedFields: d.confirmedFields,
-          vintageAnswer: d.vintageAnswer,
-        },
-      },
-      "ItemOnboarding",
-    );
-    if (saved?.status !== "NEEDS_DETAILS")
-      throw new Error(`draft ${d.key} saved as ${String(saved?.status)}`);
-    if ("read" in d) await writeRead(id, d.read);
-    console.log(`[drafts] saved ${d.key}`);
+/** One of `DRAFTS`, saved as the app saves a draft (and given its read, if it has one). */
+async function saveDraftRow(d: (typeof DRAFTS)[number]): Promise<void> {
+  const id = fixtureId(`draft-saved:${d.key}`);
+  if (
+    await exists(
+      sql`select 1 from item_onboardings where id = ${id}::uuid and status = 'NEEDS_DETAILS'`,
+    )
+  ) {
+    console.log(`[drafts] ${d.key} already there`);
+    return;
   }
+  const owner = await userIdFor(d.email, "run `bun run dev:seed` first");
+  const cellar = await one<{ id: string }>(
+    sql`select id from cellars where created_by_id = ${owner}::uuid order by created_at limit 1`,
+  );
+  if (cellar === undefined) throw new Error(`${d.email} has no starter cellar`);
+  await run(
+    d.email,
+    OPEN_ITEM_DRAFT,
+    { draftId: id, type: d.type },
+    "ItemOnboarding",
+  );
+  const saved = await run(
+    d.email,
+    SAVE_DRAFT,
+    {
+      input: {
+        onboardingId: id,
+        cellarId: cellar.id,
+        fields: d.fields,
+        confirmedFields: d.confirmedFields,
+        vintageAnswer: d.vintageAnswer,
+      },
+    },
+    "ItemOnboarding",
+  );
+  if (saved?.status !== "NEEDS_DETAILS")
+    throw new Error(`draft ${d.key} saved as ${String(saved?.status)}`);
+  if ("read" in d) await writeRead(id, d.read);
+  console.log(`[drafts] saved ${d.key}`);
+}
+
+/** The drafts `recast` adds to `full`: To finish's unknown-kind row (H5C-tofinish-3). */
+export const RECAST_DRAFT_KEYS = ["test:mystery"] as const;
+
+/**
+ * To finish's two rows `full` lacked (H5C-tofinish-3): the read that named no kind, and the
+ * Which one? read over the catalogue tequilas. Same rows, same ids as the drafts stage writes.
+ */
+export async function seedToFinishReads(): Promise<string[]> {
+  for (const d of DRAFTS)
+    if ((RECAST_DRAFT_KEYS as readonly string[]).includes(d.key))
+      await saveDraftRow(d);
+  await whichOne();
+  return [...RECAST_DRAFT_KEYS, WHICH_ONE.key];
+}
+
+async function main(): Promise<void> {
+  for (const d of DRAFTS) await saveDraftRow(d);
   for (const f of FAILED_READS) await failedRead(f);
   await whichOne();
 }

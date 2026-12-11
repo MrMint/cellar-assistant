@@ -8,6 +8,7 @@ import {
   activeTab,
   BAR_TABS,
   barTabFor,
+  isListMap,
   isTabRoot,
   LEADING_TABS,
   litTab,
@@ -96,5 +97,17 @@ describe("the phone bar's lit tab (FI-3)", () => {
     assert.equal(barTabFor("me"), "home");
     assert.equal(barTabFor("lists"), "lists");
     assert.equal(barTabFor(undefined), undefined);
+  });
+});
+
+describe("DSB-21: a list's map lights Lists (the rail's half)", () => {
+  test("/map?list= is the list's page; /map and an empty list= are Map", () => {
+    assert.equal(litTab("/map", "?list=l1"), "lists");
+    assert.equal(litTab("/map", "list=l1&sort=near"), "lists");
+    assert.equal(litTab("/map", ""), "map");
+    assert.equal(litTab("/map", "?list="), "map");
+    assert.equal(litTab("/map"), "map");
+    assert.equal(litTab("/places/p1", "?list=l1"), "map");
+    assert.equal(isListMap("/map", "?list=l1"), true);
   });
 });

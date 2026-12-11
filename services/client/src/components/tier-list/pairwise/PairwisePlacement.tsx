@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "urql";
+import { IconButton } from "@/components/app/IconButton";
 import { ChevronLeft, ICON_STROKE, Place } from "@/components/app/icons";
 import { VesselSilhouette } from "@/components/app/LabelPlate";
+import { Kbd } from "@/components/app/overlays/Kbd";
 import {
   type Band,
   BandMarker,
@@ -140,10 +142,17 @@ export function PairwisePlacement({
   tierListId,
   candidate,
   onDone,
+  keys = false,
 }: {
   tierListId: string;
   candidate: AddEntryCandidate;
   onDone: () => void;
+  /**
+   * DSB-77 (Lists-desktop `add-pair`): the desktop dialog's keys. Left picks
+   * the new one, Right the one on the list, = About the same, S Skip. Off on
+   * a phone.
+   */
+  keys?: boolean;
 }) {
   const router = useRouter();
   const { addItemToTierListAction, undoAction } = useTierListActions();
@@ -473,6 +482,15 @@ export function PairwisePlacement({
   }
 
   const total = state.asked + remainingQuestions(state);
+  const pickKeys = keys ? (
+    <PairKeys
+      saving={saving}
+      onKey={(key) => {
+        if (key === "S") respond(skip(state));
+        else respond(answer(state, key));
+      }}
+    />
+  ) : null;
   const rivalRank = placedRank(board, {
     band: rival.band,
     position: rival.position,
@@ -480,40 +498,86 @@ export function PairwisePlacement({
   });
   const bandLabel = BAND_LABELS[band] ?? "Unrated";
   const pick = (choice: PlacementAnswer) => respond(answer(state, choice));
+  const dots = (width?: string) => (
+    <div aria-hidden className={cn("flex gap-1.5", width)}>
+      {Array.from({ length: total }, (_, i) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: the dots are positions, nothing else
+          key={i}
+          className={cn(
+            "h-1 flex-1 rounded-full",
+            i < state.asked
+              ? "bg-act"
+              : i === state.asked
+                ? "bg-act/65"
+                : "bg-edge",
+          )}
+        />
+      ))}
+    </div>
+  );
 
   return (
     <div data-slot="pairwise-question" className="flex flex-col gap-4.5">
       {live}
-      <div className="flex items-center justify-between gap-3">
-        <h2
-          ref={questionRef}
-          tabIndex={-1}
-          aria-describedby="pairwise-step"
-          className="t-title m-0 text-ink outline-none"
-        >
-          Which do you like more?
-        </h2>
-        <span id="pairwise-step" className="t-cap tabular shrink-0 text-ink-2">
-          <span className="sr-only">Question </span>
-          {stepLabel(state)}
-        </span>
-      </div>
-      <div aria-hidden className="flex gap-1.5">
-        {Array.from({ length: total }, (_, i) => (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: the dots are positions, nothing else
-            key={i}
-            className={cn(
-              "h-1 flex-1 rounded-full",
-              i < state.asked
-                ? "bg-act"
-                : i === state.asked
-                  ? "bg-act/65"
-                  : "bg-edge",
-            )}
-          />
-        ))}
-      </div>
+      {pickKeys}
+      {keys ? (
+        // F-219 (Lists-desktop `add-pair`): Back to bands is the head's
+        // chevron; the step sits under the head, clear of the dialog's Close.
+        <>
+          <div
+            data-slot="pairwise-head"
+            className="-ml-2 flex items-center gap-1 pr-12"
+          >
+            <IconButton
+              aria-label="Back to bands"
+              disabled={saving}
+              onClick={chooseAgain}
+            >
+              <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
+            </IconButton>
+            <h2
+              ref={questionRef}
+              tabIndex={-1}
+              aria-describedby="pairwise-step"
+              className="t-title m-0 min-w-0 text-ink outline-none"
+            >
+              Which do you like more?
+            </h2>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="t-cap tabular text-ink-2">
+              {bandLabel} ·{" "}
+              <span id="pairwise-step">
+                <span className="sr-only">Question </span>
+                {stepLabel(state)}
+              </span>
+            </span>
+            {dots("w-24")}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <h2
+              ref={questionRef}
+              tabIndex={-1}
+              aria-describedby="pairwise-step"
+              className="t-title m-0 text-ink outline-none"
+            >
+              Which do you like more?
+            </h2>
+            <span
+              id="pairwise-step"
+              className="t-cap tabular shrink-0 text-ink-2"
+            >
+              <span className="sr-only">Question </span>
+              {stepLabel(state)}
+            </span>
+          </div>
+          {dots()}
+        </>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <ChoiceCard
@@ -522,6 +586,7 @@ export function PairwisePlacement({
           name={candidate.name}
           entityType={candidate.entityType}
           fresh
+          shortcut={keys ? "ArrowLeft" : undefined}
           disabled={saving}
           onPick={() => pick("NEW")}
         />
@@ -530,6 +595,7 @@ export function PairwisePlacement({
           eyebrow={`${BAND_LABELS[rival.band]} · #${rivalRank}`}
           name={rival.name}
           entityType={candidate.entityType}
+          shortcut={keys ? "ArrowRight" : undefined}
           disabled={saving}
           onPick={() => pick("OLD")}
         />
@@ -541,35 +607,108 @@ export function PairwisePlacement({
         </p>
       )}
 
-      <div className="mt-2 flex flex-col gap-1">
-        <Button
-          variant="secondary"
-          className="w-full"
-          disabled={saving}
-          onClick={() => pick("SAME")}
-        >
-          About the same
-        </Button>
-        <Button
-          variant="quiet-muted"
-          className="w-full"
-          disabled={saving}
-          onClick={() => respond(skip(state))}
-        >
-          Skip, put it at the end of {bandLabel}
-        </Button>
-        <Button
-          variant="quiet-muted"
-          className="w-full"
-          disabled={saving}
-          onClick={chooseAgain}
-        >
-          <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
-          Back to bands
-        </Button>
-      </div>
+      {keys ? (
+        <div data-slot="pair-actions" className="mt-1 grid grid-cols-2 gap-3">
+          <Button
+            variant="outline"
+            disabled={saving}
+            aria-keyshortcuts="="
+            onClick={() => pick("SAME")}
+          >
+            About the same
+            <Kbd keys="=" />
+          </Button>
+          <Button
+            variant="outline"
+            disabled={saving}
+            aria-keyshortcuts="S"
+            aria-label={`Skip, put it at the end of ${bandLabel}`}
+            onClick={() => respond(skip(state))}
+          >
+            Skip
+            <Kbd keys="S" />
+          </Button>
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-col gap-1">
+          <Button
+            variant="secondary"
+            className="w-full"
+            disabled={saving}
+            aria-keyshortcuts={keys ? "=" : undefined}
+            onClick={() => pick("SAME")}
+          >
+            About the same
+          </Button>
+          <Button
+            variant="quiet-muted"
+            className="w-full"
+            disabled={saving}
+            aria-keyshortcuts={keys ? "S" : undefined}
+            onClick={() => respond(skip(state))}
+          >
+            Skip, put it at the end of {bandLabel}
+          </Button>
+          <Button
+            variant="quiet-muted"
+            className="w-full"
+            disabled={saving}
+            onClick={chooseAgain}
+          >
+            <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
+            Back to bands
+          </Button>
+        </div>
+      )}
     </div>
   );
+}
+
+/** The question's keys, as the pair dialog's keycaps name them. */
+const PAIR_KEYS: Readonly<Record<string, PlacementAnswer | "S">> = {
+  ArrowLeft: "NEW",
+  ArrowRight: "OLD",
+  "=": "SAME",
+  s: "S",
+  S: "S",
+};
+
+/**
+ * Listens for the question's keys while it shows (DSB-77). A key another
+ * layer already handled, one with a modifier, one typed into a field, or one
+ * pressed while an answer is saving does nothing: no answer is sent that the
+ * person did not give.
+ */
+function PairKeys({
+  saving,
+  onKey,
+}: {
+  saving: boolean;
+  onKey: (key: PlacementAnswer | "S") => void;
+}) {
+  const onKeyRef = useRef(onKey);
+  onKeyRef.current = onKey;
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || saving) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+      )
+        return;
+      const key = PAIR_KEYS[event.key];
+      if (key === undefined) return;
+      event.preventDefault();
+      feedback("tick");
+      onKeyRef.current(key);
+    };
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [saving]);
+  return null;
 }
 
 /** One row of the landed state: the rank chip, the name; the new one marked. */
@@ -618,9 +757,12 @@ function ChoiceCard({
   name,
   entityType,
   fresh = false,
+  shortcut,
   disabled,
   onPick,
 }: {
+  /** `aria-keyshortcuts`, where the desktop dialog's keys are on. */
+  shortcut?: string;
   label: string;
   eyebrow: string;
   name: string;
@@ -634,6 +776,7 @@ function ChoiceCard({
     <button
       type="button"
       aria-label={label}
+      aria-keyshortcuts={shortcut}
       data-slot="pairwise-choice"
       disabled={disabled}
       onClick={() => {

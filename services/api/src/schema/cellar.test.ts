@@ -45,9 +45,12 @@ const cellar = {
     total: 1,
     byType: { WINE: 1, BEER: 0, SPIRIT: 0, COFFEE: 0, SAKE: 0, TEA: 0 },
   },
+  placeId: null as string | null,
   createdAt: "2026-09-09T00:00:00.000Z",
   updatedAt: "2026-09-09T00:00:00.000Z",
 };
+
+const PLACE_ID = "44444444-4444-4444-8444-444444444444";
 
 const cellarItem = {
   id: "44444444-4444-4444-8444-444444444444",
@@ -303,6 +306,63 @@ describe("cellar mutations (§8.3)", () => {
       testContext(invoke, viewer),
     );
     expect(calls[1]?.args[1]).toEqual({ coOwnerIds: [] });
+  });
+
+  it("H5-186: Cellar.place reads the place id; null when there is none", async () => {
+    const { invoke } = stubSidecar({
+      "CellarActor.get": () => ({ ...cellar, placeId: PLACE_ID }),
+    });
+    const result = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar { place { id } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(JSON.stringify(result.data)).toContain(
+      `"place":{"id":"${PLACE_ID}"}`,
+    );
+
+    const none = stubSidecar({ "CellarActor.get": () => cellar });
+    const empty = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar { place { id } } } }`,
+      testContext(none.invoke, viewer),
+    );
+    expect(JSON.stringify(empty.data)).toContain(`"place":null`);
+  });
+
+  it("H5-186: placeId goes through create and update; null clears it, absent leaves it", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.create": () => cellar,
+      "CellarActor.update": () => cellar,
+    });
+    await run(
+      `mutation { createCellar(input: { name: "R", placeId: "${PLACE_ID}" }) { __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(calls[0]?.args[1]).toEqual({ name: "R", placeId: PLACE_ID });
+    await run(
+      `mutation { updateCellar(cellarId: "${CELLAR_ID}", input: { placeId: "${PLACE_ID}" }) { __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(calls[1]?.args[1]).toEqual({ placeId: PLACE_ID });
+    await run(
+      `mutation { updateCellar(cellarId: "${CELLAR_ID}", input: { placeId: null }) { __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(calls[2]?.args[1]).toEqual({ placeId: null });
+  });
+
+  it("H5-186: a non-owner's place write comes back as the actor's ForbiddenError, typed", async () => {
+    const { invoke } = stubSidecar({
+      "CellarActor.update": () => {
+        throw new ForbiddenError("only an owner can change a cellar");
+      },
+    });
+    const result = await run(
+      `mutation { updateCellar(cellarId: "${CELLAR_ID}", input: { placeId: "${PLACE_ID}" }) {
+         __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.data?.updateCellar).toEqual({ __typename: "ForbiddenError" });
   });
 
   it("addItemToCellar collapses the polymorphic FK into an ItemRef", async () => {
@@ -882,5 +942,120 @@ describe("CellarItem.ownerScore (F-126, Q-23)", () => {
     const result = await run(DOC, testContext(invoke, viewer));
     expect(result.errors).toBeUndefined();
     expect(scores(result.data)).toEqual([null]);
+  });
+});
+
+describe("Cellar.openCount (H5-181)", () => {
+  it("is the actor's count, read from the cellar itself with no dashboard call", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.get": () => ({ ...cellar, openCount: 3 }),
+    });
+    const result = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar { openCount } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.cellar).toEqual({ openCount: 3 });
+    expect(calls.filter((call) => call.method === "dashboard")).toEqual([]);
+  });
+
+  it("a cellar the viewer cannot see carries no count", async () => {
+    const { invoke } = stubSidecar({
+      "CellarActor.get": () => {
+        throw new NotFoundError(`CellarActor(${CELLAR_ID}) has no row`);
+      },
+    });
+    const result = await run(
+      `{ cellar(id: "${CELLAR_ID}") { __typename ... on Cellar { openCount } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.data?.cellar).not.toHaveProperty("openCount");
+  });
+});
+
+describe("CellarItem.ownerReview (H5-162)", () => {
+  const OWNER = "66666666-6666-4666-8666-666666666666";
+  const HIDDEN = "99999999-9999-4999-8999-999999999999";
+  const friendsCellar = { ...cellar, createdById: OWNER };
+  const review = (userId: string, score: number, text: string) => ({
+    id: "88888888-8888-4888-8888-888888888888",
+    itemId: WINE_ID,
+    itemType: "WINE",
+    userId,
+    score,
+    // `text` is a json column; it crosses as JSON (`ItemReviewType`).
+    text: JSON.stringify(text),
+    createdAt: cellar.createdAt,
+    updatedAt: cellar.updatedAt,
+  });
+  const DOC = `{ cellar(id: "${CELLAR_ID}") { ... on Cellar {
+      items(first: 10) { edges { node { id ownerReview { score text } } } } } } }`;
+  const reviews = (data: unknown) =>
+    (
+      data as {
+        cellar: {
+          items: {
+            edges: {
+              node: { ownerReview: { score: number; text: string } | null };
+            }[];
+          };
+        };
+      }
+    ).cellar.items.edges.map((edge) => edge.node.ownerReview);
+
+  it("is the cellar creator's review, never the viewer's", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.get": () => friendsCellar,
+      "CellarActor.items": (_actorId, _ctx, args) =>
+        offsetPage([cellarItem], (args as CellarItemsArgs).page),
+      "ItemActor.get": () => wine,
+      "ItemActor.reviewBy": (_actorId, _ctx, userId) =>
+        userId === OWNER
+          ? review(OWNER, 4.5, "the owner's note")
+          : review(String(userId), 2, "the viewer's note"),
+    });
+    const result = await run(DOC, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(reviews(result.data)).toEqual([
+      { score: 4.5, text: "the owner's note" },
+    ]);
+    const reads = calls.filter((call) => call.method === "reviewBy");
+    expect(reads.map((read) => read.args.at(-1))).toEqual([OWNER]);
+  });
+
+  it("reads no review when the bottle's cellar refuses the viewer", async () => {
+    const { invoke, calls } = stubSidecar({
+      // The bottle names a cellar the viewer cannot see: its owner is never
+      // learned, so no review is read on anyone's behalf.
+      "CellarActor.get": (actorId) => {
+        if (actorId === HIDDEN) {
+          throw new NotFoundError(`CellarActor(${HIDDEN}) has no row`);
+        }
+        return friendsCellar;
+      },
+      "CellarActor.items": (_actorId, _ctx, args) =>
+        offsetPage(
+          [{ ...cellarItem, cellarId: HIDDEN }],
+          (args as CellarItemsArgs).page,
+        ),
+      "ItemActor.get": () => wine,
+      "ItemActor.reviewBy": () => review(OWNER, 4.5, "must not leak"),
+    });
+    const result = await run(DOC, testContext(invoke, viewer));
+    expect(reviews(result.data)).toEqual([null]);
+    expect(calls.filter((call) => call.method === "reviewBy")).toEqual([]);
+  });
+
+  it("is null for an anonymous viewer, without a read", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.get": () => ({ ...friendsCellar, privacy: "PUBLIC" }),
+      "CellarActor.items": (_actorId, _ctx, args) =>
+        offsetPage([cellarItem], (args as CellarItemsArgs).page),
+      "ItemActor.get": () => wine,
+      "ItemActor.reviewBy": () => review(OWNER, 4.5, "must not leak"),
+    });
+    const result = await run(DOC, testContext(invoke, null));
+    expect(reviews(result.data)).toEqual([null]);
+    expect(calls.filter((call) => call.method === "reviewBy")).toEqual([]);
   });
 });

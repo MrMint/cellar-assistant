@@ -46,7 +46,9 @@ const { ActivityFeed, ActivityLoadError, ActivityLoading, FriendsFeed } =
   await import("./FriendsFeed");
 const { NearbySection, HOME_LOCATION_COPY } = await import("./NearbySection");
 const { TodayHeader } = await import("./TodayHeader");
-const { NewPersonHero, ShortcutChips } = await import("./HomeLayout");
+const { HomeColumns, HomeSlot, NewPersonHero, ShortcutChips } = await import(
+  "./HomeLayout"
+);
 const { TodayShell } = await import("./TodayShell");
 const { WhereBlock } = await import("@/app/(authenticated)/(home)/WhereBlock");
 
@@ -246,6 +248,44 @@ describe("ContinueSection", () => {
     assert.match(words, /Open · 40%/);
     assert.doesNotMatch(words, /Pour/, "Pour lives on the bottle card");
     assert.match(html, /href="\/cellars\/c1\/wines\/old"/);
+  });
+
+  test("a rated tile under the board's 171 keeps its heart: the score gives way, the stars stay (F-62, W-a-10)", () => {
+    const html = render(
+      <ContinueSection
+        bottles={[{ ...bottle("rated", "RED", 0), rating: 4.5 }]}
+        serverNow={NOW}
+      />,
+    );
+    // The tile is the container the foot measures against.
+    assert.match(html, /data-slot="cellar-tile" class="[^"]*@container/);
+    const foot = /data-slot="cellar-tile-foot"[^>]*>(.*?)<\/div>/s.exec(html);
+    assert.ok(foot, "a foot");
+    assert.match(foot[1] ?? "", /@max-\[10\.5rem\]:hidden[^>]*>4\.5</);
+    assert.match(foot[1] ?? "", /aria-label="[^"]*[Ff]avorites"/);
+  });
+
+  test("from lg: three tiles a page, paged with ‹ ›; ‹ disabled on the first (Home-desktop home)", () => {
+    const html = render(
+      <ContinueSection
+        bottles={["a", "b", "c", "d", "e"].map((id) => bottle(id, "RED", 0))}
+        serverNow={NOW}
+      />,
+    );
+    const tiles = [...html.matchAll(/<li data-slot="open-bottle"[^>]*>/g)];
+    assert.equal(tiles.length, 5, "a phone scrolls them all");
+    assert.equal(
+      tiles.filter((tile) => /\blg:hidden\b/.test(tile[0])).length,
+      2,
+      "the second page waits",
+    );
+    assert.match(html, /aria-label="Previous" disabled=""/);
+    assert.doesNotMatch(html, /aria-label="Next" disabled/);
+    // Three or fewer: no pager.
+    const few = render(
+      <ContinueSection bottles={[bottle("a", "RED", 0)]} serverNow={NOW} />,
+    );
+    assert.doesNotMatch(few, /aria-label="(Previous|Next)"/);
   });
 
   test("no Rate the n and no Drink soon: Home draws no one-tap write (F-34, RA-18(4))", () => {
@@ -645,11 +685,11 @@ describe("NearbySection (D14)", () => {
     assert.match(tiles[0]?.[0] ?? "", /data-band="4"/);
     const words = text(html);
     assert.match(words, /#12/);
-    assert.match(words, /Bar · 100 m · Very Good/);
+    assert.match(words, /Bar · 100 m · Very good/);
     assert.match(words, /Bar · 200 m · Not ranked/);
     assert.match(
       html,
-      /aria-label="Number 12, Place 0, Bar, 100\sm, Very Good"/,
+      /aria-label="Number 12, Place 0, Bar, 100\sm, Very good"/,
     );
   });
 
@@ -760,6 +800,115 @@ describe("NearbySection (D14)", () => {
  * L41, W-1, FI-2: Me is reachable on a phone. Every tab root closes its
  * header with the avatar, a link to /me hidden from `md` (the rail has Me).
  */
+describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
+  test("two columns from lg, 720 and 520; Friends is no column of its own (DSA-6)", () => {
+    const html = render(
+      <HomeColumns
+        left={
+          <>
+            <HomeSlot at="chips">chips</HomeSlot>
+            <HomeSlot at="activity">activity</HomeSlot>
+          </>
+        }
+        right={
+          <>
+            <HomeSlot at="where">where</HomeSlot>
+            <HomeSlot at="open">open</HomeSlot>
+          </>
+        }
+      />,
+    );
+    assert.match(html, /lg:grid-cols-\[minmax\(0,720fr\)_minmax\(0,520fr\)\]/);
+    assert.doesNotMatch(html, /aria-label="Friends"/);
+    // Source order is the desktop's: main column, then the right one.
+    assert.ok(html.indexOf("activity") < html.indexOf("where"));
+    // A phone keeps Landing's order: You're at first, Activity last.
+    assert.match(html, /data-slot="home-slot-where" class="[^"]*\border-1\b/);
+    assert.match(
+      html,
+      /data-slot="home-slot-activity" class="[^"]*\border-7\b/,
+    );
+    assert.match(html, /data-slot="home-main" class="contents lg:flex/);
+  });
+
+  test("at a bar the right column draws no Open, only You're at and Near <bar> (F-57, FR-5, home-bar)", () => {
+    const html = render(
+      <HomeColumns
+        left={<HomeSlot at="chips">chips</HomeSlot>}
+        right={
+          <>
+            <HomeSlot at="nearAtPlace">
+              <section data-near-slot="at-place">near</section>
+            </HomeSlot>
+            <HomeSlot at="open">open</HomeSlot>
+          </>
+        }
+      />,
+    );
+    // From lg the right column hides the Open slot while the at-place Near
+    // is drawn; a phone keeps Open under Near (F-182).
+    const side = (/data-slot="home-side" class="([^"]*)"/.exec(html)?.[1] ?? "")
+      .replaceAll("&gt;", ">")
+      .replaceAll("&amp;", "&");
+    assert.ok(
+      side
+        .split(" ")
+        .includes(
+          "lg:[&:has([data-near-slot=at-place])>[data-slot=home-slot-open]]:hidden",
+        ),
+      side,
+    );
+  });
+
+  test("the header is the shell's from md: the phone header and its pill are md:hidden (WALK-34, L4)", () => {
+    const html = render(<TodayHeader displayName="Riley Park" />);
+    assert.match(html, /<header class="[^"]*\bmd:hidden\b/);
+    assert.doesNotMatch(html, /md:w-80/, "no 320 search pill in the page");
+  });
+
+  test("first run from lg: drop a photo here, and Add an item with its glyph (DSA-17)", () => {
+    const html = render(<NewPersonHero />);
+    assert.match(
+      html,
+      /class="hidden lg:inline">Snap its label, or drop a photo here\.</,
+    );
+    assert.match(html, /class="lg:hidden">Snap its label and it lands here\.</);
+    assert.match(html, /<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*Add an item/);
+  });
+
+  test("loading from lg: both columns, the doors as bars, and Near's rows (home-loading)", () => {
+    const html = render(<TodayShell />);
+    assert.match(html, /data-slot="home-columns"/);
+    assert.match(
+      html,
+      /data-slot="home-slot-nearAfterOpen" class="[^"]*\bhidden lg:flex\b/,
+    );
+    assert.match(text(html), /Near/);
+  });
+
+  test("the where popover's rows: Your cellar for the home cellar; Y is Home's key", async () => {
+    const { whereCellarLine } = await import(
+      "@/app/(authenticated)/(home)/WherePopover"
+    );
+    const { HOME_WHERE_KEYS } = await import(
+      "@/app/(authenticated)/(home)/WhereBlock"
+    );
+    const cellar = {
+      id: "c1",
+      name: "Home Cellar",
+      itemCount: 12,
+      noun: "items" as const,
+      with: [],
+      home: true,
+    };
+    assert.equal(whereCellarLine(cellar), "Your cellar");
+    assert.match(whereCellarLine({ ...cellar, home: false }), /12 items/);
+    assert.deepEqual(HOME_WHERE_KEYS.rows, [
+      { keys: "Y", does: "Where you are" },
+    ]);
+  });
+});
+
 describe("Me on every phone tab root", () => {
   const meLinks = (html: string) =>
     [...html.matchAll(/<a\b[^>]*href="\/me"[^>]*>/g)].map((m) => m[0]);

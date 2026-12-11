@@ -12,10 +12,12 @@ import { AcceptFriendRequestMutation } from "@/components/friend/fragments";
 import { InviteSheet } from "@/components/share/InviteFriendsCard";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { Well } from "./MeRow";
 import type { HubRequest } from "./me-hub-data";
+import { PressLink } from "./PressLink";
 
 /**
  * The hub's header (Shell-Home Me): the viewer's picture, name and email.
@@ -33,6 +35,11 @@ export function MeHeader({
   email: string;
   avatarUrl: string | null;
 }) {
+  // From `md` the desktop header holds the page's h1 ("Me", MeBack), so the
+  // name is plain text there (Home-desktop `me`: `p.h-xl`); on a phone it is
+  // the heading. The server draws the phone's.
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const Name = desktop ? "p" : "h1";
   return (
     <header id={ME_HEAD_ID} className="flex min-w-0 items-center gap-4 pt-2">
       {/* Decorative: the name is the heading beside it. */}
@@ -45,7 +52,9 @@ export function MeHeader({
         className="bg-sel font-light"
       />
       <div className="flex min-w-0 flex-col">
-        <h1 className="t-screen m-0 truncate text-ink">{name}</h1>
+        <Name className="t-screen m-0 truncate text-ink lg:text-[34px] lg:leading-[38px] lg:tracking-[-0.022em]">
+          {name}
+        </Name>
         {name !== email && (
           <p className="t-cap m-0 truncate text-ink-2">{email}</p>
         )}
@@ -70,7 +79,17 @@ export function MeRequestRow({ request }: { request: HubRequest }) {
   return (
     <PersonRow
       className="pr-2 pl-3.5"
-      name={request.displayName}
+      // F-225: the name opens their profile, as Friends' other rows do.
+      name={
+        <PressLink
+          href={`/users/${request.userId}`}
+          overlay
+          underline="none"
+          className="text-ink"
+        >
+          {request.displayName}
+        </PressLink>
+      }
       displayName={request.displayName}
       avatarUrl={request.avatarUrl}
       status="Wants to be friends"

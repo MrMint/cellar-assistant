@@ -19,7 +19,7 @@ import {
 import { useUndoableWrite } from "@/components/friend/undoable-write";
 import { Button } from "@/components/ui/button";
 import { mutualFriendsLine } from "./adapter";
-import { ProfileHeader, personCrumbs } from "./ProfileHeader";
+import { ProfileHeader } from "./ProfileHeader";
 import { MutualFriendsQuery } from "./queries";
 
 export type LockedPerson = {
@@ -132,7 +132,7 @@ export function LockedProfile({ person }: { person: LockedPerson }) {
 
   return (
     <Page>
-      <AppBar parent="/friends" breadcrumbs={personCrumbs(person.name)} />
+      <AppBar parent="/friends" />
       <div data-slot="locked-profile" className="flex flex-col gap-10">
         <ProfileHeader name={person.name} avatarUrl={person.avatarUrl} />
         {mutualLine !== null && (

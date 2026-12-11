@@ -10,6 +10,7 @@ import {
   type NearbyPlace,
   nearbyPlacesFromNodes,
 } from "@/components/search/adapter";
+import type { Units } from "@/components/user/distance";
 import type { ResultOf } from "@/lib/api/graphql";
 import { formatMetres, placeYouAreAt } from "./landing";
 import type { HomeNearbyPlacesQuery } from "./queries";
@@ -78,13 +79,23 @@ export const nearView = <
   point,
   wherePlace,
   whereCellarName,
+  cellarPlaceId,
 }: {
   places: readonly P[];
   point: { readonly lat: number; readonly lng: number };
   wherePlace?: { readonly id: string; readonly name: string } | null;
   whereCellarName?: string | null;
+  /**
+   * Set when {@link nearOrigin} read around the cellar's place, not you: you
+   * are not standing there, so no place is "here", and the cellar's own
+   * place is left out of the rows.
+   */
+  cellarPlaceId?: string | null;
 }): { slot: NearSlot; title: string; places: P[] } => {
-  const at = wherePlace ?? placeYouAreAt(places, point)?.place ?? null;
+  const fromCellar = cellarPlaceId != null;
+  const at =
+    wherePlace ??
+    (fromCellar ? null : (placeYouAreAt(places, point)?.place ?? null));
   if (at != null)
     return {
       slot: "at-place",
@@ -97,7 +108,40 @@ export const nearView = <
       whereCellarName != null && whereCellarName !== ""
         ? `Near ${whereCellarName}`
         : "Near you",
-    places: [...places],
+    places: fromCellar
+      ? places.filter((place) => place.id !== cellarPlaceId)
+      : [...places],
+  };
+};
+
+/**
+ * Where Near reads from (F-59, H5C-homea-1, FR-28): your location (live or
+ * the cookie's) when there is one; else, when MC-where names a cellar with a
+ * place (`Cellar.place`), that place's point, so "Near <cellar>" holds with
+ * location off; else nowhere, and Near draws nothing.
+ */
+export const nearOrigin = ({
+  live,
+  cellar,
+}: {
+  live: { readonly lat: number; readonly lng: number } | null;
+  cellar: {
+    readonly name: string;
+    readonly place?: {
+      readonly id: string;
+      readonly location: { readonly lat: number; readonly lng: number };
+    } | null;
+  } | null;
+}): {
+  point: { lat: number; lng: number };
+  cellarPlaceId: string | null;
+} | null => {
+  if (live !== null) return { point: live, cellarPlaceId: null };
+  const place = cellar?.place;
+  if (place == null) return null;
+  return {
+    point: { lat: place.location.lat, lng: place.location.lng },
+    cellarPlaceId: place.id,
   };
 };
 
@@ -107,9 +151,10 @@ export const nearView = <
  */
 export const nearRowWords = (
   place: NearPlace,
+  units: Units = "km",
 ): { meta: string; label: string } => {
   const kind = formatCategoryName(place.primaryCategory);
-  const distance = formatMetres(place.distanceMeters);
+  const distance = formatMetres(place.distanceMeters, units);
   const standing = place.band === null ? "Not ranked" : bandName(place.band);
   const parts = [kind, distance, standing].filter((part) => part !== "");
   return {

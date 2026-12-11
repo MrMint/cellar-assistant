@@ -8,12 +8,15 @@ import {
   AUTHOR_CHIPS,
   activityChipsOf,
   activityHref,
+  dayPaneHead,
   dayWord,
   FEED_RESET,
   type FeedNode,
   feedEntriesFromNodes,
   groupRows,
   HOME_FEED_ROWS,
+  HOME_FEED_ROWS_DESKTOP,
+  isDayRow,
   localDayWindow,
   rowLabel,
   singleRows,
@@ -208,7 +211,7 @@ describe("a row reads as the board's", () => {
 
     assert.equal(rank?.eyebrow, "Ana ranked");
     assert.deepEqual(rank?.verdict, { kind: "rank", rank: 2, band: 4 });
-    assert.equal(rank?.where, "Very Good · Reds, ranked");
+    assert.equal(rank?.where, "Very good · Reds, ranked");
     assert.equal(rank?.verb, "ranked");
   });
 
@@ -294,6 +297,29 @@ describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
       ranked(SAM, 6, "F", 2),
     ]);
     assert.equal(out.length, 6);
+  });
+
+  test("one add of quantity 2 is one row: the same item into the same cellar that day (F-65, W-a-14)", () => {
+    const [pair, other, elsewhere, ana, yesterday, ...rest] = rows([
+      added(SAM, 1, "Barolo"),
+      added(SAM, 2, "Barolo"),
+      added(SAM, 3, "Pliny"),
+      added(SAM, 4, "Barolo", { id: "c2", name: "Cabin" }),
+      added(ANA, 5, "Barolo"),
+      added(SAM, DAY, "Barolo"),
+    ]);
+    assert.equal(rest.length, 0);
+    assert.equal(pair?.eyebrow, "Sam Lee added 2");
+    assert.equal(pair?.title, "Barolo");
+    assert.equal(pair?.where, "Weekend Wines");
+    assert.equal(pair?.href, "/beers/w-Barolo", "the item, not a day view");
+    assert.equal(pair?.entries.length, 1, "one thing: no day pane");
+    assert.equal(pair?.sources.length, 2);
+    assert.notEqual(pair?.save, null, "a friend's add keeps the bookmark");
+    assert.deepEqual(
+      [other?.title, elsewhere?.where, ana?.eyebrow, yesterday?.eyebrow],
+      ["Pliny", "Cabin", "Ana added", "Sam Lee added"],
+    );
   });
 
   test("a day a page boundary cut in two joins up when the next page lands", () => {
@@ -430,5 +456,36 @@ describe("/activity's chips in its URL (H5-118)", () => {
       }),
       { author: "Friends", chip: "Ranked" },
     );
+  });
+});
+
+describe("the day pane (Home-desktop `activity`, DSA-13)", () => {
+  test("a grouped row is a day row; a single one is not", () => {
+    const [group, single] = rows([
+      drank(SAM, 1, "A", { place: "Old Mill" }),
+      drank(SAM, 2, "B", { place: "Corner Bar" }),
+      reviewed(ANA, 3, "C", 4),
+    ]);
+    assert.ok(group !== undefined && isDayRow(group));
+    assert.ok(single !== undefined && !isDayRow(single));
+  });
+
+  test("its head: the day and who, the count, each place once", () => {
+    const [group] = rows([
+      drank(SAM, 1, "A", { place: "Old Mill" }),
+      drank(SAM, 2, "B", { place: "Corner Bar" }),
+      drank(SAM, 3, "C", { place: "Old Mill" }),
+    ]);
+    assert.ok(group !== undefined);
+    assert.equal(group.sources.length, 3);
+    const head = dayPaneHead(group, Date.parse("2026-10-09T12:00:00.000Z"));
+    assert.equal(head.eyebrow, "Today · Sam Lee");
+    assert.equal(head.title, "3 check-ins");
+    assert.equal(head.places, "Old Mill · Corner Bar");
+  });
+
+  test("Home runs longer from md (home-more)", () => {
+    assert.ok(HOME_FEED_ROWS_DESKTOP > HOME_FEED_ROWS);
+    assert.equal(HOME_FEED_ROWS_DESKTOP, 13);
   });
 });

@@ -1,5 +1,7 @@
 "use client";
 
+import { type Units, useUnits } from "@/components/user/units";
+
 /**
  * The tier list's board (screens/Tier-list "Rows and scrubber", DECISIONS 37,
  * 38, 40b, 41; LST-2..5, LST-39, O-3): rows only, five bands that never
@@ -62,6 +64,7 @@ import {
   Add,
   type AppIcon,
   Camera,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -74,8 +77,10 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { dismissNotification, notify } from "@/components/app/notify";
+import { isTyping } from "@/components/app/overlays/app-keys";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
+import type { ListRowProps } from "@/components/app/overlays/list-selection";
 import { BandSheet } from "@/components/app/parts/BandSheet";
 import {
   BeerGlyph,
@@ -169,6 +174,11 @@ interface TierListViewProps {
   filter?: ListFilter;
   /** Where you are, for Nearest, Near me and the rows' distances. */
   origin?: UserLocation | null;
+  /**
+   * F-236: the place `origin` is, when it is a place picked instead of
+   * where you are ("Pick a place instead"); the footer names it.
+   */
+  originName?: string;
   order?: BoardOrder;
   /** "No … matches" offers this as its one action. */
   onClearSearch?: () => void;
@@ -176,15 +186,49 @@ interface TierListViewProps {
   onClearFilters?: () => void;
   /** An edit landed on the server (a move or a removal): Undo has work. */
   onEdited?: () => void;
-  /** Step the list's history back once — a move's or a removal's toast. */
-  onUndo?: () => void;
+  /**
+   * Step the list's history back once — a move's or a removal's toast. A
+   * removal names its own edit's `seq` (`expectedSeq`).
+   */
+  onUndo?: (seq?: number) => void;
   /** Edit order's bar, with nothing picked: Add a place (LST-39). */
   onAdd?: () => void;
   /** Edit order's bar: the page's Undo and Redo (D4), after the caption. */
   arrangeTools?: ReactNode;
   /** Edit order's bar: Done. */
   onDone?: () => void;
+  /**
+   * From `md` (Lists-desktop): the band index beside the rows in place of
+   * the scrubber, the page's toolbar in place of the edit bar, the rows'
+   * selection (J/K, the 440 pane) and ⌘-click picks for Compare.
+   */
+  desktop?: TierListDesk;
 }
+
+/** A row as drawn, with its rank on the list (FR-26). */
+export type RankedRow = { item: TierListItemDisplay; rank: number };
+
+/** What the desktop page hands the board (DSB-54, DSB-68). */
+export type TierListDesk = {
+  /** The toolbar and its notes, at the top of the rows column (Lists-desktop: inside "Ranked"). */
+  head?: ReactNode;
+  /**
+   * What stands where the rows were when nothing matches (F-266: the band
+   * index stays beside it). Left out, the board's own no-match state.
+   */
+  noMatch?: ReactNode;
+  /** The shared selection's row props (MC-sel): its ring and J/K's scroll. */
+  rowProps: (id: string) => ListRowProps;
+  /** The rows ⌘-click has picked for Compare (O-10). */
+  picks: ReadonlySet<string>;
+  /** ⌘-click (Ctrl elsewhere) on a row: pick it, or put it back. */
+  onPickRow: (id: string) => void;
+  /** The rows as drawn, in order: what J/K walks and Compare ranks. */
+  onRows: (rows: readonly RankedRow[]) => void;
+};
+
+/** Set from `md`: the rows draw the desktop's selection, hover and picks. */
+const DeskContext = createContext<TierListDesk | null>(null);
 
 /**
  * The one toast an edit raises, reused by id: a later edit replaces an
@@ -268,11 +312,12 @@ export function rowMeta(
   item: TierListItemDisplay,
   viewerIsOwner: boolean,
   meters: number | null,
+  units: Units = "km",
 ): string {
   const where =
     meters === null
       ? item.subtitle
-      : [item.facets?.kind ?? null, distanceWords(meters)]
+      : [item.facets?.kind ?? null, distanceWords(meters, units)]
           .filter((part): part is string => part !== null && part !== "")
           .join(" · ");
   const mine =
@@ -441,7 +486,12 @@ const EntryRow = memo(function EntryRow({
   onQuickLook,
 }: EntryRowProps) {
   const { RowShell } = useContext(BoardPartsContext);
+  const desk = useContext(DeskContext);
   const holdProps = useHold(() => onQuickLook(item.id));
+  // Lists-desktop: the shared selection (its ring, J/K's scroll) and ⌘-click
+  // picks for Compare, on the reading rows only; Edit order picks its own.
+  const selection = desk !== null && !canEdit ? desk.rowProps(item.id) : null;
+  const comparePicked = desk !== null && !canEdit && desk.picks.has(item.id);
 
   useEffect(() => {
     if (!selected) return;
@@ -457,6 +507,8 @@ const EntryRow = memo(function EntryRow({
     `#${rank} in ${bandWord}`,
     meta,
     item.publicRating === null ? "" : `rated ${formatScore(item.publicRating)}`,
+    // F-284: the check is a glyph; the pick is said in words too.
+    comparePicked ? "picked to compare" : "",
   ]
     .filter((part) => part !== "")
     .join(", ");
@@ -468,11 +520,20 @@ const EntryRow = memo(function EntryRow({
           layout={layout ? "position" : false}
           transition={spring.snappy}
           id={item.id}
+          ref={selection?.ref}
           data-slot="tier-list-entry"
           data-rank-index={index}
+          data-selected={selection?.["data-selected"]}
+          data-compare={comparePicked ? "" : undefined}
           aria-current={selected ? "true" : undefined}
           className={cn(
             "relative flex min-h-[64px] scroll-mt-32 items-center gap-3 bg-card pl-3 outline-none",
+            // ranked-hover: a pointer over a row gives it the raised fill.
+            desk !== null && "hover:bg-raised",
+            // pane: the selected row is ringed in ink; a Compare pick is sel.
+            selection?.["data-selected"] !== undefined &&
+              "z-[1] ring-2 ring-ink ring-inset",
+            comparePicked && "z-[1] bg-sel ring-1 ring-ink ring-inset",
             !canEdit &&
               "transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 motion-reduce:has-[a[data-slot=link]:active]:scale-100",
             // F-91: the picked row is the board's sel fill with an ink ring.
@@ -510,6 +571,32 @@ const EntryRow = memo(function EntryRow({
                     underline="none"
                     aria-label={label}
                     {...holdProps}
+                    onClick={(event) => {
+                      if (desk === null) return;
+                      // ⌘-click picks the row for Compare; a click opens it.
+                      if (event.metaKey || event.ctrlKey) {
+                        event.preventDefault();
+                        desk.onPickRow(item.id);
+                        return;
+                      }
+                      selection?.onClick();
+                    }}
+                    onKeyDown={(event) => {
+                      // F-224: Space on a focused row is the list's (open
+                      // its pane), not the link's page scroll. Enter stays
+                      // the link's: it opens the page (FR-2).
+                      if (
+                        selection === null ||
+                        event.key !== " " ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.altKey ||
+                        event.shiftKey
+                      )
+                        return;
+                      event.preventDefault();
+                      selection.onClick();
+                    }}
                   >
                     {item.name}
                   </Link>
@@ -533,11 +620,24 @@ const EntryRow = memo(function EntryRow({
                 <ReorderGlyph className="size-5" />
               </button>
             ) : (
-              <ChevronRight
-                aria-hidden
-                strokeWidth={ICON_STROKE}
-                className="mr-2 size-5 shrink-0 text-glyph"
-              />
+              <>
+                {comparePicked && (
+                  // F-284 (Lists-desktop compare): the board ticks each pick
+                  // in a filled box before the chevron.
+                  <span
+                    aria-hidden="true"
+                    data-slot="compare-check"
+                    className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-primary text-primary-foreground"
+                  >
+                    <Check className="size-3.5 stroke-[2.5]" />
+                  </span>
+                )}
+                <ChevronRight
+                  aria-hidden
+                  strokeWidth={ICON_STROKE}
+                  className="mr-2 size-5 shrink-0 text-glyph"
+                />
+              </>
             )}
           </div>
         </motion.div>
@@ -552,7 +652,7 @@ const EntryRow = memo(function EntryRow({
 
 /**
  * LST-4: a band's head — the marker, the name light and large, the count
- * right after it ("11 · #1–11"; under a filter, the count alone).
+ * right after it ("11 · #1–11"; under a filter, "4 of 11").
  */
 function BandHead({
   band,
@@ -647,7 +747,8 @@ const BandSection = memo(function BandSection({
       <BandHead
         band={band}
         label={label}
-        count={filtering ? String(shown) : `${count}${range}`}
+        // F-285: under a filter, matching of all in the band ("4 of 11").
+        count={filtering ? `${shown} of ${count}` : `${count}${range}`}
       />
       {count === 0 ? (
         <BandList band={band} itemIds={itemIds}>
@@ -686,8 +787,6 @@ const BandSection = memo(function BandSection({
     </section>
   );
 });
-
-type RankedRow = { item: TierListItemDisplay; rank: number };
 
 /** A flat run of rows (Nearest, the crowd's rating) or one city's. */
 function RowGroup({
@@ -974,6 +1073,7 @@ function QuickLook({
   onChangeBand: (id: string) => void;
 }) {
   const at = id === null ? -1 : rows.findIndex((row) => row.item.id === id);
+  const [units] = useUnits();
   const row = at < 0 ? null : (rows[at] ?? null);
   const open = row !== null;
   const Glyph = glyph;
@@ -1152,7 +1252,7 @@ function QuickLook({
                 <div className="flex items-center gap-3">
                   {meters !== null && (
                     <span className="t-body tabular min-w-0 flex-1 truncate text-ink-2">
-                      {distanceWords(meters)} away
+                      {distanceWords(meters, units)} away
                     </span>
                   )}
                   {point !== null && (
@@ -1217,6 +1317,7 @@ export function TierListView({
   query = "",
   filter = NO_FILTER,
   origin = null,
+  originName,
   order = "rank",
   onClearSearch,
   onClearFilters,
@@ -1225,6 +1326,7 @@ export function TierListView({
   onAdd,
   arrangeTools,
   onDone,
+  desktop,
 }: TierListViewProps) {
   const dndId = useId();
   const router = useRouter();
@@ -1259,6 +1361,8 @@ export function TierListView({
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const pickedIdRef = useRef(pickedId);
+  pickedIdRef.current = pickedId;
   const [bandSheetOpen, setBandSheetOpen] = useState(false);
   /** One move at a time: the next is computed from the board this one left. */
   const movingRef = useRef(false);
@@ -1486,12 +1590,15 @@ export function TierListView({
    * rank computed once by `moveEntry` and said in the toast.
    */
   const applyMove = useCallback(
-    async (id: string, move: EntryMove) => {
+    async (id: string, move: EntryMove | EdgeMove) => {
       // The owner's only. Up and down live in Edit order; a band move also
       // comes from the quick look's band chip (H5-50).
       if (!isOwner || movingRef.current) return;
       const before = bandMapRef.current;
-      const next = moveEntry(before, id, move);
+      const next =
+        move.kind === "top" || move.kind === "end"
+          ? moveToEdge(before, id, move.kind)
+          : moveEntry(before, id, move);
       if (next === null) {
         feedback("refuse");
         return;
@@ -1542,12 +1649,15 @@ export function TierListView({
       if (!isMountedRef.current) return;
       if (result.success) {
         onEditedRef.current?.();
+        // H5C-be-read-1: the removal's own seq, so Undo takes back exactly
+        // this removal; without it, the page waits for the refresh to name it.
+        const seq = result.editSeq ?? undefined;
         notify(`Removed ${name}`, {
           id: TIER_LIST_EDIT_TOAST,
           ...(onUndoRef.current === undefined
             ? {}
             : {
-                undo: () => onUndoRef.current?.(),
+                undo: () => onUndoRef.current?.(seq),
                 ...undoToastOptions("removing", name),
               }),
         });
@@ -1579,6 +1689,9 @@ export function TierListView({
   // ---------------------------------------------------------------------------
 
   const [quickLookId, setQuickLookId] = useState<string | null>(null);
+  const deskRef = useRef(desktop);
+  deskRef.current = desktop;
+  const onDesk = desktop !== undefined;
   /** The quick look's band chip opened the band sheet for this row. */
   const [lookBandId, setLookBandId] = useState<string | null>(null);
   const openBandSheetFor = useCallback(
@@ -1599,10 +1712,16 @@ export function TierListView({
   // a Near me filter (the filtered board's "Cocktail bar · 1.6 km").
   const showDistance =
     origin !== null && !canEdit && (order === "near" || filter.near !== null);
+  const [units] = useUnits();
   const metaOf = useCallback(
     (item: TierListItemDisplay) =>
-      rowMeta(item, isOwner, showDistance ? distanceFrom(item, origin) : null),
-    [isOwner, origin, showDistance],
+      rowMeta(
+        item,
+        isOwner,
+        showDistance ? distanceFrom(item, origin) : null,
+        units,
+      ),
+    [isOwner, origin, showDistance, units],
   );
 
   const sections = useMemo(() => {
@@ -1695,6 +1814,89 @@ export function TierListView({
       ?.scrollIntoView({ block: "start" });
   }, []);
 
+  // Lists-desktop: the page's selection walks the rows as drawn.
+  useEffect(() => {
+    deskRef.current?.onRows(rankedRows);
+  }, [rankedRows]);
+
+  /**
+   * DSB-68, Edit order's keys (desktop): Alt ↑/↓ move, Alt ⇧ ↑/↓ to the top
+   * or end of the band, 5…1 to that band, Delete removes, Esc is Done. They
+   * act on the picked row, else the row holding focus; never from a field
+   * or under a dialog, and never for anyone but the owner.
+   */
+  useEffect(() => {
+    if (!onDesk || !canEdit) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
+      if (isTyping(event.target)) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("[role='dialog']")) return;
+      if (event.key === "Escape") {
+        if (document.querySelector("[role='dialog']") !== null) return;
+        event.preventDefault();
+        onDone?.();
+        return;
+      }
+      const focusedId =
+        target?.closest<HTMLElement>("[data-slot='tier-list-entry']")?.id ??
+        null;
+      // F-99: J / K pick the next or previous row as drawn (the page's own
+      // J/K selection is off in Edit order), so Alt ↑/↓ have a row to move.
+      const step =
+        event.altKey || event.shiftKey
+          ? 0
+          : event.key === "j"
+            ? 1
+            : event.key === "k"
+              ? -1
+              : 0;
+      if (step !== 0) {
+        if (rankedRows.length === 0) return;
+        const from = pickedIdRef.current ?? focusedId;
+        const at = rankedRows.findIndex((row) => row.item.id === from);
+        const index =
+          at === -1
+            ? step > 0
+              ? 0
+              : rankedRows.length - 1
+            : Math.min(rankedRows.length - 1, Math.max(0, at + step));
+        const next = rankedRows[index]?.item.id;
+        if (next === undefined) return;
+        event.preventDefault();
+        setPickedId(next);
+        document
+          .getElementById(next)
+          ?.querySelector<HTMLElement>("button[aria-pressed]")
+          ?.focus({ preventScroll: true });
+        return;
+      }
+      const id = pickedIdRef.current ?? focusedId;
+      if (id === null || !itemMap.has(id)) return;
+      let move: EntryMove | EdgeMove | null = null;
+      if (event.altKey && event.key === "ArrowUp")
+        move = event.shiftKey ? { kind: "top" } : { kind: "up" };
+      else if (event.altKey && event.key === "ArrowDown")
+        move = event.shiftKey ? { kind: "end" } : { kind: "down" };
+      else if (!event.altKey && /^[1-5]$/.test(event.key))
+        move = { kind: "band", band: Number(event.key) };
+      else if (
+        !event.altKey &&
+        (event.key === "Delete" || event.key === "Backspace")
+      ) {
+        event.preventDefault();
+        void handleRemove(id);
+        return;
+      }
+      if (move === null) return;
+      event.preventDefault();
+      setPickedId(id);
+      void applyMove(id, move);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [applyMove, canEdit, handleRemove, itemMap, onDesk, onDone, rankedRows]);
+
   const layout = !reduceMotion && activeId === null;
   const activeItem = activeId ? itemMap.get(String(activeId)) : null;
   const picked = pickedId === null ? null : (itemMap.get(pickedId) ?? null);
@@ -1785,12 +1987,12 @@ export function TierListView({
       {filtering
         ? `${drawnTotal} of ${items.length} ${noun(items.length)}`
         : `${items.length} ${noun(items.length)}`}
-      {showDistance ? " · distances from you" : ""}
+      {showDistance ? ` · distances from ${originName ?? "you"}` : ""}
     </p>
   );
 
-  if (filtering && drawnTotal === 0) {
-    return (
+  const noMatch =
+    filtering && drawnTotal === 0 ? (
       <NoMatch
         query={query}
         filtered={filtered}
@@ -1798,14 +2000,16 @@ export function TierListView({
         onClearSearch={onClearSearch}
         onClearFilters={onClearFilters}
       />
-    );
-  }
+    ) : null;
+  // F-266 (FR-22): on the desk the head, and in rank order the band index, stay beside the
+  // empty state (below); on a phone the empty state is the whole board.
+  if (noMatch !== null && !onDesk) return noMatch;
 
   // ---------------------------------------------------------------------------
   // Nearest, by city, the crowd's rating: rows out of band order, ranks kept
   // ---------------------------------------------------------------------------
 
-  if (order !== "rank" && !canEdit) {
+  if (order !== "rank" && !canEdit && noMatch === null) {
     const groups =
       order === "city"
         ? Array.from(
@@ -1818,197 +2022,405 @@ export function TierListView({
         : [[undefined, rankedRows] as const];
     let offset = 0;
     return (
-      <div data-slot="tier-board" className="flex flex-col gap-4">
-        {groups.map(([title, rows]) => {
-          const indexOffset = offset;
-          offset += rows.length;
-          return (
-            <RowGroup
-              key={title ?? "all"}
-              {...(title === undefined
-                ? {}
-                : { title: title === "" ? "Somewhere else" : title })}
-              rows={rows}
-              noun={noun}
-              metaOf={metaOf}
-              viewerIsOwner={isOwner}
-              {...(selectedItemId === undefined ? {} : { selectedItemId })}
-              layout={layout}
-              onQuickLook={setQuickLookId}
-              indexOffset={indexOffset}
-            />
-          );
-        })}
-        {footer}
-        {bandSheets}
-        {quickLook}
+      <DeskContext.Provider value={desktop ?? null}>
+        <div data-slot="tier-board" className="flex flex-col gap-4">
+          {/* The desktop's toolbar stays over a Nearest or By city order,
+              so its sort, Filter and Near me can take it back to rank. */}
+          {onDesk && desktop?.head}
+          {groups.map(([title, rows]) => {
+            const indexOffset = offset;
+            offset += rows.length;
+            return (
+              <RowGroup
+                key={title ?? "all"}
+                {...(title === undefined
+                  ? {}
+                  : { title: title === "" ? "Somewhere else" : title })}
+                rows={rows}
+                noun={noun}
+                metaOf={metaOf}
+                viewerIsOwner={isOwner}
+                {...(selectedItemId === undefined ? {} : { selectedItemId })}
+                layout={layout}
+                onQuickLook={setQuickLookId}
+                indexOffset={indexOffset}
+              />
+            );
+          })}
+          {footer}
+          {bandSheets}
+          {quickLook}
+        </div>
+      </DeskContext.Provider>
+    );
+  }
+
+  // DSB-54: the band the first row on screen sits in; while dragging, the
+  // band the lifted row would land in (edit-dragging).
+  const currentBand =
+    sections.find(
+      (section) =>
+        section.shown > 0 &&
+        topIndex >= section.indexOffset &&
+        topIndex < section.indexOffset + section.shown,
+    )?.band ?? null;
+  const targetBand =
+    activeId === null ? null : findBandForItem(String(activeId));
+  const bandIndex = onDesk ? (
+    <BandIndex
+      // F-266 (FR-22): a filter keeps every band, each with "n of m".
+      sections={sections.filter(
+        (section) => isRanked(section.band) || section.ids.length > 0,
+      )}
+      filtering={filtering}
+      currentBand={targetBand ?? currentBand}
+      targeted={targetBand !== null}
+      editing={canEdit}
+      moving={canEdit && picked !== null ? picked.name : null}
+      noun={noun}
+      onBand={(band) => {
+        // In Edit order a click drops the picked row there (Doors); the
+        // index says so while a row is picked (F-97), never a bare "Jump to".
+        if (canEdit && pickedId !== null && isRanked(band)) {
+          void applyMove(pickedId, { kind: "band", band });
+          return;
+        }
+        document
+          .querySelector<HTMLElement>(
+            `[data-slot="band-bar"][data-band="${band}"]`,
+          )
+          ?.scrollIntoView({ block: "start" });
+      }}
+    />
+  ) : null;
+
+  if (noMatch !== null) {
+    return (
+      <div data-slot="tier-board" className="flex gap-6">
+        {order === "rank" ? bandIndex : null}
+        <section className="flex min-w-0 max-w-180 flex-1 flex-col gap-4">
+          {desktop?.head}
+          {desktop?.noMatch ?? noMatch}
+        </section>
       </div>
     );
   }
 
   return (
-    <BoardPartsContext.Provider value={parts}>
-      <RowGlyphContext.Provider value={glyph}>
-        <parts.Board
-          id={dndId}
-          overlay={
-            activeItem ? (
-              <DragOverlayRow
-                item={activeItem}
-                rank={rankOf(bandMap, activeItem.id) ?? 0}
-                viewerIsOwner={isOwner}
-              />
-            ) : null
-          }
-          onDragStart={handleDragStart}
-          onDragOver={handleDragOver}
-          onDragEnd={handleDragEnd}
-          onDragCancel={handleDragCancel}
-        >
-          {/* F-214: no rows as the browser's scroll anchor, so a reordered
-            row never drags the view with it; keepRowInView scrolls. */}
-          <div
-            ref={boardRef}
-            data-slot="tier-board"
-            className="flex gap-1 [overflow-anchor:none]"
+    <DeskContext.Provider value={desktop ?? null}>
+      <BoardPartsContext.Provider value={parts}>
+        <RowGlyphContext.Provider value={glyph}>
+          <parts.Board
+            id={dndId}
+            overlay={
+              activeItem ? (
+                <DragOverlayRow
+                  item={activeItem}
+                  rank={rankOf(bandMap, activeItem.id) ?? 0}
+                  viewerIsOwner={isOwner}
+                />
+              ) : null
+            }
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
           >
-            <div className="flex min-w-0 flex-1 flex-col gap-4">
-              {sections.map((section) =>
-                // Bands never collapse; under a filter, only bands with rows.
-                (!isRanked(section.band) && section.ids.length === 0) ||
-                (filtering && section.shown === 0) ? null : (
-                  <BandSection
-                    key={section.band}
-                    band={section.band}
-                    itemIds={section.ids}
-                    itemMap={itemMap}
-                    rankOffset={section.rankOffset}
-                    indexOffset={section.indexOffset}
-                    shown={section.shown}
-                    filtering={filtering}
-                    metaOf={metaOf}
-                    canEdit={canEdit}
-                    viewerIsOwner={isOwner}
-                    pickedId={pickedId}
-                    {...(selectedItemId === undefined
-                      ? {}
-                      : { selectedItemId })}
-                    layout={layout}
-                    visible={visible}
-                    onPick={handlePick}
-                    onQuickLook={setQuickLookId}
-                  />
-                ),
+            {/* F-214: no rows as the browser's scroll anchor, so a reordered
+            row never drags the view with it; keepRowInView scrolls. */}
+            <div
+              ref={boardRef}
+              data-slot="tier-board"
+              className={cn(
+                "flex gap-1 [overflow-anchor:none]",
+                onDesk && "gap-6",
               )}
-              {footer}
-            </div>
-            {/* DECISIONS 38: the scrubber on the left, never moving; under a
+            >
+              {/* Lists-desktop: the band index comes before "Ranked" in
+              reading order, as the board's outline has it. */}
+              {bandIndex}
+              <section
+                aria-label={onDesk ? "Ranked" : undefined}
+                className={cn(
+                  "flex min-w-0 flex-1 flex-col gap-4",
+                  onDesk && "max-w-180",
+                )}
+              >
+                {onDesk && desktop?.head}
+                {sections.map((section) =>
+                  // Bands never collapse; under a filter, only bands with rows.
+                  (!isRanked(section.band) && section.ids.length === 0) ||
+                  (filtering && section.shown === 0) ? null : (
+                    <BandSection
+                      key={section.band}
+                      band={section.band}
+                      itemIds={section.ids}
+                      itemMap={itemMap}
+                      rankOffset={section.rankOffset}
+                      indexOffset={section.indexOffset}
+                      shown={section.shown}
+                      filtering={filtering}
+                      metaOf={metaOf}
+                      canEdit={canEdit}
+                      viewerIsOwner={isOwner}
+                      pickedId={pickedId}
+                      {...(selectedItemId === undefined
+                        ? {}
+                        : { selectedItemId })}
+                      layout={layout}
+                      visible={visible}
+                      onPick={handlePick}
+                      onQuickLook={setQuickLookId}
+                    />
+                  ),
+                )}
+                {footer}
+              </section>
+              {/* DECISIONS 38: the scrubber on the left, never moving; under a
               filter there is too little to scrub. In reading order it follows
               the bands, as on the board; `-order-1` draws it first. */}
-            {!filtering && (
-              // F-89c (N-30): a 48 px lane down the board's whole height, and
-              // in it the short rail, held low (its bottom 166 px up).
-              <div
-                data-slot="scrubber-lane"
-                className="-order-1 w-12 shrink-0 self-stretch"
-              >
-                <div className="sticky" style={{ top: SHORT_RAIL_TOP }}>
-                  <Scrubber
-                    short
-                    bands={scrubberBands}
-                    aria-label="Move through the list"
-                    value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
-                    onValueChange={jumpTo}
-                  />
+              {!filtering && !onDesk && (
+                // F-89c (N-30): a 48 px lane down the board's whole height, and
+                // in it the short rail, held low (its bottom 166 px up).
+                <div
+                  data-slot="scrubber-lane"
+                  className="-order-1 w-12 shrink-0 self-stretch"
+                >
+                  <div className="sticky" style={{ top: SHORT_RAIL_TOP }}>
+                    <Scrubber
+                      short
+                      bands={scrubberBands}
+                      aria-label="Move through the list"
+                      value={Math.min(topIndex, Math.max(0, drawnTotal - 1))}
+                      onValueChange={jumpTo}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
+            </div>
+
+            {canEdit && !onDesk && (
+              // LST-39 / LST-40: an opaque bar. Nothing picked: the caption, Add
+              // and Done. A row picked: where it stands, and the ways to move it.
+              // F-91: the dock's treatment, flush and full width with a
+              // hairline top (Tier-list edit-order `.ebar`), not a floating bar.
+              <ActionBar
+                role="region"
+                aria-label="Rearranging"
+                data-slot="edit-bar"
+                className="sticky -bottom-4 -mx-4 -mb-4 mt-3 w-auto max-w-none flex-col items-stretch gap-2 rounded-none border-edge border-t bg-card! px-4 pt-2 pb-2.5"
+              >
+                <div className="flex min-h-11 items-center gap-1">
+                  <p
+                    className="t-cap tabular m-0 min-w-0 flex-1 truncate px-1 text-ink-2"
+                    aria-live="polite"
+                  >
+                    {picked !== null &&
+                    pickedRank !== null &&
+                    pickedBand !== null
+                      ? `#${pickedRank} · ${picked.name} · ${BAND_LABELS[pickedBand]}`
+                      : `Drag ≡ or tap a ${noun(1)} to move it`}
+                  </p>
+                  {arrangeTools}
+                </div>
+                <div className="flex items-center gap-2">
+                  {picked === null ? (
+                    onAdd !== undefined && (
+                      <Button
+                        variant="outline"
+                        className="min-w-0 flex-1"
+                        onClick={onAdd}
+                      >
+                        <Add aria-hidden strokeWidth={ICON_STROKE} />
+                        Add a {noun(1)}
+                      </Button>
+                    )
+                  ) : (
+                    <>
+                      {/* F-91: square, 52 wide, named as the board names them. */}
+                      <IconButton
+                        variant="outline"
+                        data-shape="square"
+                        className="h-11 w-13 rounded-md"
+                        aria-label="Move up one"
+                        onClick={() =>
+                          pickedId && void applyMove(pickedId, { kind: "up" })
+                        }
+                      >
+                        <ChevronUp />
+                      </IconButton>
+                      <IconButton
+                        variant="outline"
+                        data-shape="square"
+                        className="h-11 w-13 rounded-md"
+                        aria-label="Move down one"
+                        onClick={() =>
+                          pickedId && void applyMove(pickedId, { kind: "down" })
+                        }
+                      >
+                        <ChevronDown />
+                      </IconButton>
+                      <Button
+                        variant="outline"
+                        className="min-w-0 flex-1"
+                        onClick={() => setBandSheetOpen(true)}
+                      >
+                        Move to band…
+                      </Button>
+                    </>
+                  )}
+                  <Button
+                    className={cn(picked === null ? "min-w-0 flex-1" : "px-5")}
+                    onClick={onDone}
+                  >
+                    Done
+                  </Button>
+                </div>
+              </ActionBar>
             )}
-          </div>
 
-          {canEdit && (
-            // LST-39 / LST-40: an opaque bar. Nothing picked: the caption, Add
-            // and Done. A row picked: where it stands, and the ways to move it.
-            // F-91: the dock's treatment, flush and full width with a
-            // hairline top (Tier-list edit-order `.ebar`), not a floating bar.
-            <ActionBar
-              role="region"
-              aria-label="Rearranging"
-              data-slot="edit-bar"
-              className="sticky -bottom-4 -mx-4 -mb-4 mt-3 w-auto max-w-none flex-col items-stretch gap-2 rounded-none border-edge border-t bg-card! px-4 pt-2 pb-2.5"
-            >
-              <div className="flex min-h-11 items-center gap-1">
-                <p
-                  className="t-cap tabular m-0 min-w-0 flex-1 truncate px-1 text-ink-2"
-                  aria-live="polite"
-                >
-                  {picked !== null && pickedRank !== null && pickedBand !== null
-                    ? `#${pickedRank} · ${picked.name} · ${BAND_LABELS[pickedBand]}`
-                    : `Drag ≡ or tap a ${noun(1)} to move it`}
-                </p>
-                {arrangeTools}
-              </div>
-              <div className="flex items-center gap-2">
-                {picked === null ? (
-                  onAdd !== undefined && (
-                    <Button
-                      variant="outline"
-                      className="min-w-0 flex-1"
-                      onClick={onAdd}
-                    >
-                      <Add aria-hidden strokeWidth={ICON_STROKE} />
-                      Add a {noun(1)}
-                    </Button>
-                  )
-                ) : (
-                  <>
-                    {/* F-91: square, 52 wide, named as the board names them. */}
-                    <IconButton
-                      variant="outline"
-                      data-shape="square"
-                      className="h-11 w-13 rounded-md"
-                      aria-label="Move up one"
-                      onClick={() =>
-                        pickedId && void applyMove(pickedId, { kind: "up" })
-                      }
-                    >
-                      <ChevronUp />
-                    </IconButton>
-                    <IconButton
-                      variant="outline"
-                      data-shape="square"
-                      className="h-11 w-13 rounded-md"
-                      aria-label="Move down one"
-                      onClick={() =>
-                        pickedId && void applyMove(pickedId, { kind: "down" })
-                      }
-                    >
-                      <ChevronDown />
-                    </IconButton>
-                    <Button
-                      variant="outline"
-                      className="min-w-0 flex-1"
-                      onClick={() => setBandSheetOpen(true)}
-                    >
-                      Move to band…
-                    </Button>
-                  </>
-                )}
-                <Button
-                  className={cn(picked === null ? "min-w-0 flex-1" : "px-5")}
-                  onClick={onDone}
-                >
-                  Done
-                </Button>
-              </div>
-            </ActionBar>
-          )}
-
-          {bandSheets}
-          {quickLook}
-        </parts.Board>
-      </RowGlyphContext.Provider>
-    </BoardPartsContext.Provider>
+            {bandSheets}
+            {quickLook}
+          </parts.Board>
+        </RowGlyphContext.Provider>
+      </BoardPartsContext.Provider>
+    </DeskContext.Provider>
   );
+}
+
+/**
+ * DSB-54, Lists-desktop `ranked`: the sticky 168 band index beside the rows.
+ * A click jumps to the band; in Edit order it drops the picked row there,
+ * and each band names its key (5 is Outstanding). The band in view is
+ * `aria-current="location"`; while dragging, the band the row would land in.
+ */
+function BandIndex({
+  sections,
+  filtering,
+  currentBand,
+  targeted,
+  editing,
+  moving = null,
+  noun,
+  onBand,
+}: {
+  sections: readonly {
+    band: number;
+    ids: readonly string[];
+    rankOffset: number;
+    shown: number;
+  }[];
+  filtering: boolean;
+  currentBand: number | null;
+  /** `currentBand` is a drag's target, not the band in view. */
+  targeted: boolean;
+  editing: boolean;
+  /**
+   * F-97: the picked row's name in Edit order. A click then moves it, so the
+   * index says so ("Move <name> to", each band "Move <name> to <band>").
+   */
+  moving?: string | null;
+  noun: (count: number) => string;
+  onBand: (band: number) => void;
+}) {
+  return (
+    <nav
+      aria-label="Jump to a band"
+      data-slot="band-index"
+      className="sticky top-4 flex w-42 shrink-0 flex-col gap-1 self-start"
+    >
+      <p className="t-cap m-0 truncate px-3 pb-1 text-ink-2">
+        {moving !== null
+          ? `Move ${moving} to`
+          : editing
+            ? "Bands · keys"
+            : "Bands"}
+      </p>
+      {sections.map(({ band, ids, rankOffset, shown }) => {
+        const label = BAND_LABELS[band] ?? "Unrated";
+        const count = filtering ? shown : ids.length;
+        const from = rankOffset + 1;
+        const to = rankOffset + ids.length;
+        const range =
+          filtering || ids.length === 0
+            ? ""
+            : from === to
+              ? ` · #${from}`
+              : ` · #${from}–${to}`;
+        const current = band === currentBand;
+        const key = editing && isRanked(band) ? String(band) : null;
+        const verb =
+          moving !== null && isRanked(band)
+            ? `Move ${moving} to ${label}`
+            : `Jump to ${label}`;
+        return (
+          <button
+            key={band}
+            type="button"
+            data-band={band}
+            aria-current={current ? "location" : undefined}
+            aria-keyshortcuts={key ?? undefined}
+            aria-label={`${verb}, ${count} ${noun(count)}${key === null ? "" : `, key ${key}`}`}
+            onClick={() => onBand(band)}
+            className={cn(
+              "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-left outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink",
+              current && "bg-sel hover:bg-sel",
+              current && targeted && "ring-2 ring-ink ring-inset",
+            )}
+          >
+            {isRanked(band) ? (
+              <BandMarker band={band} />
+            ) : (
+              <span
+                aria-hidden
+                className="inline-block h-5 w-1.5 shrink-0 rounded-[3px] bg-raised"
+              />
+            )}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="t-body truncate font-medium text-ink">
+                {label}
+              </span>
+              <span className="t-cap tabular text-ink-2">
+                {/* F-266 (FR-22): under a filter, "4 of 11", zeros too. */}
+                {filtering ? `${shown} of ${ids.length}` : count}
+                {range}
+              </span>
+            </span>
+            {key !== null && (
+              <kbd className="t-micro tabular flex size-6 shrink-0 items-center justify-center rounded-sm border border-edge-2 text-ink-2">
+                {key}
+              </kbd>
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Alt ⇧ ↑ / ↓ in Edit order (desktop): to the top or the end of its band. */
+type EdgeMove = { kind: "top" } | { kind: "end" };
+
+/**
+ * `moveEntry`'s shape for a move to the band's top or end: one call, the
+ * band's full membership, the moved row named. Null when it is there already.
+ */
+export function moveToEdge(
+  before: BandMap,
+  id: string,
+  edge: EdgeMove["kind"],
+): ReturnType<typeof moveEntry> {
+  const band = BANDS.find((b) => (before[b] ?? []).includes(id));
+  if (band === undefined) return null;
+  const ids = (before[band] ?? []).filter((other) => other !== id);
+  const orderedIds = edge === "top" ? [id, ...ids] : [...ids, id];
+  if (orderedIds.every((other, i) => before[band]?.[i] === other)) return null;
+  const after: BandMap = {};
+  for (const b of BANDS) after[b] = [...(before[b] ?? [])];
+  after[band] = orderedIds;
+  const rank = rankOf(after, id);
+  if (rank === null) return null;
+  return { after, call: { band, orderedIds, movedId: id }, band, rank };
 }
 
 /** A row's city for "By city"; a place with none sorts last. */

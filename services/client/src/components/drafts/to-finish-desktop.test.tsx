@@ -1,0 +1,792 @@
+/**
+ * J-45 · Add-desktop `to-finish` (DSA-48, DSA-50, MC-sel): from `md` up To
+ * finish is two panes, the 720 list and the 440 pane. The keys move the
+ * selection and write nothing; every write the pane sends lands on the
+ * selected draft's own id and its own cellar, never the list's scope; the
+ * blocked Add sends nothing. The drafts are made up.
+ */
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/to-finish" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+// biome-ignore lint/suspicious/noDocumentCookie: happy-dom; lib/clock reads document.cookie.
+document.cookie = "ca-fixture-now=2026-12-07T15:00:00Z";
+
+const pushed: string[] = [];
+mock.module("next/navigation", () => ({
+  useRouter: () => ({
+    push: (href: string) => {
+      pushed.push(href);
+    },
+    replace: () => {},
+    back: () => {},
+    refresh: () => {},
+    prefetch: () => {},
+  }),
+  usePathname: () => "/to-finish",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+type Toast = { message: string; onAutoClose?: () => void; tone?: string };
+const toasts: Toast[] = [];
+mock.module("@/components/app/notify", () => ({
+  UNDO_TOAST_MS: 5000,
+  notify: (message: string, options: Omit<Toast, "message"> = {}) => {
+    toasts.push({ message, ...options });
+    return toasts.length;
+  },
+}));
+
+// A 1440 desk: every min-width query up to it matches.
+window.matchMedia = ((query: string) => {
+  const min = /min-width:\s*(\d+)px/.exec(query);
+  return {
+    matches: min !== null && 1440 >= Number(min[1]),
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  } as unknown as MediaQueryList;
+}) as typeof window.matchMedia;
+globalThis.IntersectionObserver = class {
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    this.callback(
+      [{ isIntersecting: true, target } as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver,
+    );
+  }
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+} as unknown as typeof IntersectionObserver;
+
+type Sent = { operationName: string; variables: Record<string, unknown> };
+const sent: Sent[] = [];
+let saveAnswer: "ok" | "not-found" = "ok";
+
+const WHICH_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const KIND_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const DRAFT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const FAILED_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+const candidate = (id: string, name: string) => ({
+  node: {
+    __typename: "ItemOnboardingCandidate",
+    confidence: 0.5,
+    item: {
+      __typename: "Wine",
+      id,
+      type: "WINE",
+      name,
+      vintage: null,
+      brands: { __typename: "ItemBrandConnection", edges: [] },
+      myBottles: { __typename: "CellarItemConnection", edges: [] },
+    },
+  },
+});
+
+globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+  const body = JSON.parse(String(init?.body ?? "{}")) as {
+    query?: string;
+    operationName?: string;
+    variables?: Record<string, unknown>;
+  };
+  const operationName =
+    body.operationName ??
+    /(?:mutation|query)\s+(\w+)/.exec(body.query ?? "")?.[1] ??
+    "";
+  const variables = body.variables ?? {};
+  sent.push({ operationName, variables });
+  const input = variables.input as
+    | {
+        onboardingId: string;
+        itemType?: string;
+        cellarId: string | null;
+        fields: Record<string, unknown>;
+        confirmedFields: string[];
+        vintageAnswer: string;
+      }
+    | undefined;
+  const data =
+    operationName === "SuggestNewItemDetails"
+      ? {
+          suggestNewItemDetails: {
+            __typename: "ItemDetailSuggestions",
+            abstained: false,
+            note: "An Irish stout",
+            defaults: { country: "IRELAND", beer: { style: "Dry stout" } },
+          },
+        }
+      : operationName === "SaveNeedsDetailsDraft"
+        ? {
+            saveDraft:
+              saveAnswer === "not-found"
+                ? {
+                    __typename: "NotFoundError",
+                    code: "NOT_FOUND",
+                    message: "no such onboarding",
+                    reason: null,
+                    retryAt: null,
+                  }
+                : {
+                    __typename: "ItemOnboarding",
+                    id: input?.onboardingId,
+                    itemType: input?.itemType ?? "BEER",
+                    toFinishReason: "UNFINISHED",
+                    status: "NEEDS_DETAILS",
+                    cellarId: input?.cellarId,
+                    displayName: input?.fields.name ?? null,
+                    displayMaker: null,
+                    draftFields: input?.fields,
+                    confirmedFields: input?.confirmedFields,
+                    vintageAnswer: input?.vintageAnswer,
+                    imageId: null,
+                    imageUrl: null,
+                    updatedAt: "2026-12-07T09:00:00Z",
+                  },
+          }
+        : operationName === "ConfirmNeedsDetailsDraft"
+          ? {
+              confirmItemOnboarding: {
+                __typename: "ConfirmedItemOnboarding",
+                onboardingId: variables.onboardingId,
+                itemId: "i-1",
+                itemType: "BEER",
+                cellarItemId: "ci-1",
+              },
+            }
+          : operationName === "WhichOne"
+            ? {
+                itemOnboarding: {
+                  __typename: "ItemOnboarding",
+                  id: variables.onboardingId,
+                  status: "COMPLETED",
+                  cellarId: "c-lake",
+                  itemType: "WINE",
+                  displayName: "Hillside Garnacha",
+                  displayMaker: null,
+                  imageUrl: null,
+                  candidates: {
+                    __typename: "ItemOnboardingCandidateConnection",
+                    edges: [
+                      candidate("cand-1", "First look-alike"),
+                      candidate("cand-2", "Second look-alike"),
+                    ],
+                  },
+                },
+              }
+            : operationName === "AddItemToCellarFromItem"
+              ? {
+                  addItemToCellar: {
+                    __typename: "CellarItem",
+                    id: (variables.input as { cellarItemId: string })
+                      .cellarItemId,
+                  },
+                }
+              : operationName === "ResolveOnboardingCandidate"
+                ? {
+                    resolveItemOnboardingCandidate: {
+                      __typename: "ItemOnboardingCandidateResolution",
+                      item:
+                        variables.itemId === null
+                          ? null
+                          : {
+                              __typename: "Wine",
+                              id: variables.itemId,
+                              type: "WINE",
+                              name: "First look-alike",
+                            },
+                      onboarding: {
+                        __typename: "ItemOnboarding",
+                        id: variables.onboardingId,
+                        status: "CONFIRMED",
+                        toFinishReason: null,
+                      },
+                    },
+                  }
+                : {};
+  return new Response(JSON.stringify({ data }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}) as typeof fetch;
+
+const base = {
+  displayMaker: null,
+  vintageAnswer: "UNANSWERED" as const,
+  imageUrl: null,
+  updatedAt: "2026-12-07T09:00:00Z",
+};
+const DRAFTS = [
+  {
+    ...base,
+    id: WHICH_ID,
+    itemType: "WINE" as const,
+    cellarId: "c-lake",
+    displayName: "Hillside Garnacha",
+    draftFields: { name: "Hillside Garnacha" },
+    confirmedFields: [],
+    imageId: "f-which",
+    reason: "WHICH_ONE" as const,
+  },
+  {
+    ...base,
+    id: KIND_ID,
+    itemType: "BEER" as const,
+    cellarId: "c-home",
+    displayName: "Harbour Pale",
+    draftFields: { name: "Harbour Pale" },
+    confirmedFields: ["name"],
+    imageId: null,
+    reason: "UNKNOWN_KIND" as const,
+  },
+  {
+    ...base,
+    id: DRAFT_ID,
+    itemType: "BEER" as const,
+    cellarId: "c-lake",
+    displayName: "Quayside Stout",
+    draftFields: { name: "Quayside Stout" },
+    confirmedFields: [],
+    imageId: "f-draft",
+    reason: "UNFINISHED" as const,
+  },
+  {
+    ...base,
+    id: FAILED_ID,
+    itemType: "WINE" as const,
+    cellarId: "c-home",
+    displayName: null,
+    draftFields: {},
+    confirmedFields: [],
+    imageId: "f-failed",
+    reason: "FAILED_PHOTO" as const,
+  },
+];
+
+const React = await import("react");
+const { act } = React;
+type ReactNode = import("react").ReactNode;
+const { createRoot } = await import("react-dom/client");
+const { MotionGlobalConfig } = await import("motion/react");
+MotionGlobalConfig.skipAnimations = true;
+const { Client, Provider, fetchExchange } = await import("urql");
+const { handleAppKey, usePageKeyGroups } = await import(
+  "@/components/app/overlays/app-keys"
+);
+const { LIST_SELECTION_KEYS } = await import(
+  "@/components/app/overlays/list-selection"
+);
+const { resetLayers } = await import("@/components/app/overlays/layers");
+const { NeedsDetailsScreen } = await import("./NeedsDetailsScreen");
+
+const client = new Client({
+  url: "http://localhost/api/graphql",
+  exchanges: [fetchExchange],
+  requestPolicy: "network-only",
+  preferGetMethod: false,
+});
+
+let container: HTMLElement;
+let root: ReturnType<typeof createRoot>;
+const render = async (node: ReactNode) => {
+  await act(async () =>
+    root.render(<Provider value={client}>{node}</Provider>),
+  );
+};
+const flush = async (ms = 0) => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, ms));
+  });
+};
+const click = async (el: Element | null | undefined) => {
+  assert.ok(el, "element to click exists");
+  await act(async () => {
+    (el as HTMLElement).click();
+  });
+};
+const button = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) =>
+      b.textContent?.trim() === name || b.getAttribute("aria-label") === name,
+  );
+const press = async (key: string, target: EventTarget = document.body) => {
+  await act(async () => {
+    handleAppKey(
+      {
+        key,
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+        target,
+        preventDefault: () => {},
+      },
+      { navigate: () => {}, openKeys: () => {}, focusSearch: () => false },
+      { armed: false },
+    );
+  });
+};
+const commandEnter = async () => {
+  await act(async () => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true }),
+    );
+  });
+};
+const pane = () => document.querySelector('[data-slot="desktop-pane"]');
+const paneName = () => pane()?.getAttribute("aria-label") ?? null;
+const current = () =>
+  document
+    .querySelector('[data-slot="draft-row"][aria-current="true"]')
+    ?.querySelector(".t-body")?.textContent ?? null;
+const rowNamed = (title: string) =>
+  [...document.querySelectorAll('[data-slot="draft-row"]')].find((b) =>
+    b.textContent?.includes(title),
+  );
+/** The draft writes and the bottle writes. */
+const writes = () =>
+  sent.filter((s) =>
+    /^((Save|Confirm|Discard)NeedsDetailsDraft|AddItemToCellarFromItem|ResolveOnboardingCandidate)$/.test(
+      s.operationName,
+    ),
+  );
+const typeInto = async (input: HTMLInputElement, value: string) => {
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+
+const screen = (
+  drafts = DRAFTS,
+  cellar: { id: string; name: string } | null = null,
+) => (
+  <NeedsDetailsScreen
+    cellar={cellar}
+    cellars={[
+      { id: "c-home", name: "Home Cellar" },
+      { id: "c-lake", name: "Lake House" },
+    ]}
+    count={drafts.length}
+    drafts={drafts as unknown as typeof DRAFTS}
+    endCursor={null}
+    failed={false}
+  />
+);
+
+beforeEach(() => {
+  resetLayers();
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  sent.length = 0;
+  toasts.length = 0;
+  pushed.length = 0;
+  saveAnswer = "ok";
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.innerHTML = "";
+});
+
+describe("To finish on desktop: two panes (DSA-48)", () => {
+  test("the first row is selected and the pane shows its Which one?", async () => {
+    await render(screen());
+    await flush(5);
+    assert.equal(current(), "Hillside Garnacha");
+    assert.equal(paneName(), "Which one? Hillside Garnacha");
+    assert.match(pane()?.textContent ?? "", /First look-alike/);
+    // No sheet opens over the list on desktop.
+    assert.equal(document.querySelector('[data-slot="finish-one"]'), null);
+    assert.deepEqual(writes(), []);
+  });
+
+  test("every row carries its verb, outlined; a failed one says Replace photo", async () => {
+    await render(screen());
+    const verbs = [
+      ...document.querySelectorAll('[data-slot="draft-verb"]'),
+    ].map((b) => b.textContent);
+    assert.deepEqual(verbs, ["Finish", "Finish", "Add new", "Replace photo"]);
+  });
+
+  test("J and K move the selection and the pane; nothing is written", async () => {
+    await render(screen());
+    await flush(5);
+    await press("j");
+    assert.equal(current(), "Harbour Pale");
+    assert.equal(paneName(), "New item Harbour Pale");
+    await press("j");
+    assert.equal(paneName(), "New beer Quayside Stout");
+    await press("k");
+    assert.equal(current(), "Harbour Pale");
+    const row = rowNamed("Harbour Pale")?.closest("li");
+    assert.equal(row?.getAttribute("data-selected"), "keyboard");
+    assert.deepEqual(writes(), []);
+  });
+
+  test("Escape closes the pane, then clears the selection; nothing is written", async () => {
+    await render(screen());
+    await flush(5);
+    await press("Escape");
+    assert.equal(pane(), null);
+    assert.equal(current(), "Hillside Garnacha");
+    await press("Escape");
+    assert.equal(current(), null);
+    assert.deepEqual(writes(), []);
+  });
+
+  test("a click selects the row (the ink ring) and the pane follows", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    assert.equal(current(), "Quayside Stout");
+    assert.equal(
+      rowNamed("Quayside Stout")?.closest("li")?.getAttribute("data-selected"),
+      "pointer",
+    );
+    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.deepEqual(writes(), []);
+  });
+});
+
+describe("C-add-5 (F-34): the keys open, they never file", () => {
+  test("Enter on an Add new row takes focus into the pane and files nothing; O does nothing", async () => {
+    await render(screen());
+    await flush(5);
+    await press("j");
+    await press("j");
+    assert.equal(current(), "Quayside Stout");
+    await press("Enter");
+    await flush(20);
+    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.ok(
+      pane()
+        ?.querySelector('[data-slot="to-finish-body"]')
+        ?.contains(document.activeElement),
+      "focus is in the pane's body, not its head",
+    );
+    await press("Enter");
+    await press("o");
+    await flush(20);
+    assert.deepEqual(writes(), []);
+    assert.deepEqual(toasts, []);
+    assert.deepEqual(pushed, []);
+    assert.equal(current(), "Quayside Stout");
+  });
+
+  test("the keys dialog lists the board's On To finish group, not MC-sel's", async () => {
+    let groups: readonly {
+      title: string;
+      rows: readonly { keys: string; does: string }[];
+    }[] = [];
+    function Groups() {
+      groups = usePageKeyGroups();
+      return null;
+    }
+    await render(
+      <>
+        {screen()}
+        <Groups />
+      </>,
+    );
+    await flush(5);
+    assert.equal(groups.includes(LIST_SELECTION_KEYS), false);
+    const own = groups.find((group) => group.title === "On To finish");
+    assert.ok(own, "On To finish is listed");
+    assert.deepEqual(
+      own.rows.map((row) => row.keys),
+      ["J K", "Enter", "1–6", "⌘ Enter"],
+    );
+  });
+});
+
+describe("FR-8 (F-36): the pane's slim head", () => {
+  test("no photo head and no glass discs: the title and an outlined Close", async () => {
+    await render(screen());
+    await flush(5);
+    const head = pane()?.querySelector('[data-slot="pane-head"]');
+    assert.ok(head, "the slim head is drawn");
+    assert.match(head.textContent ?? "", /Which one\? Hillside Garnacha/);
+    assert.equal(pane()?.querySelector('[data-slot="glass-disc"]'), null);
+    await click(head.querySelector('button[aria-label="Close"]'));
+    assert.equal(pane(), null);
+    assert.equal(current(), "Hillside Garnacha");
+    assert.deepEqual(writes(), []);
+  });
+});
+
+describe("F-204 (V2-fid-17): one pane layout for draft and kind", () => {
+  /** The pane's content column fills under the head, so a short body
+   *  leaves the commit bar at the pane's foot (layout: class-level). */
+  const fills = () => {
+    const cls = pane()?.className ?? "";
+    for (const part of [
+      "[&>div:last-child]:flex-1",
+      "[&>div:last-child]:min-h-0",
+    ]) {
+      assert.ok(cls.includes(part), `the content column lacks ${part}`);
+    }
+    const body = pane()?.querySelector('[data-slot="to-finish-body"]');
+    const foot = pane()?.querySelector('[data-slot="to-finish-foot"]');
+    assert.ok(body && foot, "a scrolling body and a pinned foot");
+    assert.equal(body.nextElementSibling, foot, "the foot follows the body");
+  };
+
+  test("draft: the commit is pinned at the foot; Back label and More fields sit under the name; Delete draft stays", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    fills();
+    const foot = pane()?.querySelector('[data-slot="to-finish-foot"]');
+    assert.match(foot?.textContent ?? "", /Add a bottle/);
+    const name = pane()?.querySelector("input");
+    const links = pane()?.querySelector('[data-slot="to-finish-links"]');
+    assert.ok(name && links);
+    assert.equal(
+      links.previousElementSibling?.contains(name),
+      true,
+      "the links come right after the name",
+    );
+    assert.deepEqual(
+      [...links.querySelectorAll("a")].map((a) => a.textContent),
+      ["Back label", "More fields"],
+    );
+    assert.ok(button("Delete draft"), "A150 keeps Delete draft");
+  });
+
+  test("kind: the same pinned foot", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Harbour Pale"));
+    fills();
+  });
+});
+
+describe("to-finish-kind: Add waits on the kind", () => {
+  test("Add an item is blocked with its reason, and sends nothing, clicked or on ⌘ Enter", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Harbour Pale"));
+    const add = button("Add an item");
+    assert.equal(add?.getAttribute("aria-disabled"), "true");
+    assert.match(pane()?.textContent ?? "", /Pick a kind first/);
+    await click(add);
+    await commandEnter();
+    await flush(5);
+    assert.deepEqual(writes(), []);
+  });
+
+  test("a kind on its key is saved onto the selected draft's own id, with the name typed", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Harbour Pale"));
+    const name = pane()?.querySelector("input") as HTMLInputElement;
+    await typeInto(name, "Harbour Pale Ale");
+    await press("2");
+    await flush(5);
+    const saves = writes();
+    assert.equal(saves.length, 1);
+    assert.equal(saves[0]?.operationName, "SaveNeedsDetailsDraft");
+    const input = saves[0]?.variables.input as Record<string, unknown>;
+    assert.equal(input.onboardingId, KIND_ID);
+    assert.equal(input.itemType, "WINE");
+    // Its own cellar, never another row's.
+    assert.equal(input.cellarId, "c-home");
+    assert.equal((input.fields as { name?: string }).name, "Harbour Pale Ale");
+    // The pane redraws as that kind; no sheet opens over it.
+    assert.match(paneName() ?? "", /^Harbour Pale Ale|New wine/);
+    assert.equal(document.querySelector('[data-slot="finish-one"]'), null);
+  });
+
+  test("a kind the server refuses (not yours) leaves the row asking", async () => {
+    saveAnswer = "not-found";
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Harbour Pale"));
+    await click(button("Beer"));
+    await flush(5);
+    assert.equal(paneName(), "New item Harbour Pale");
+    assert.ok(toasts.some((t) => t.tone === "error"));
+  });
+});
+
+describe("to-finish-draft: Add a bottle", () => {
+  test("files nothing until Undo runs out, then confirms the draft's own id with the name checked, and the pane moves on", async () => {
+    await render(screen(DRAFTS, { id: "c-home", name: "Home Cellar" }));
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    assert.match(pane()?.textContent ?? "", /Check this/);
+    const name = pane()?.querySelector("input") as HTMLInputElement;
+    await typeInto(name, "Quayside Oyster Stout");
+    await click(button("Add a bottle"));
+    assert.deepEqual(writes(), []);
+    assert.equal(rowNamed("Quayside Stout"), undefined);
+    await flush(5);
+    // The next row is shown.
+    assert.equal(current(), "Too blurry to read");
+    await act(async () => toasts.at(-1)?.onAutoClose?.());
+    await flush(5);
+    const confirms = writes();
+    assert.equal(confirms.length, 1);
+    assert.equal(confirms[0]?.operationName, "ConfirmNeedsDetailsDraft");
+    assert.equal(confirms[0]?.variables.onboardingId, DRAFT_ID);
+    const input = confirms[0]?.variables.input as { name: string };
+    assert.equal(input.name, "Quayside Oyster Stout");
+    // The list's scope cellar is never sent: a draft lands in its own.
+    assert.ok(!JSON.stringify(confirms[0]?.variables).includes("c-home"));
+  });
+
+  test("F-37: Suggest details asks about the draft's own onboarding id; a tapped chip lands with Add, nothing before", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    await click(button("Suggest details"));
+    await flush(10);
+    const asked = sent.filter(
+      (s) => s.operationName === "SuggestNewItemDetails",
+    );
+    assert.equal(asked.length, 1);
+    assert.equal(asked[0]?.variables.draftId, DRAFT_ID);
+    assert.equal(asked[0]?.variables.type, "BEER");
+    assert.equal(
+      (asked[0]?.variables.input as { name?: string } | undefined)?.name,
+      "Quayside Stout",
+    );
+    const chip = [
+      ...(pane()?.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="suggested-chip"]',
+      ) ?? []),
+    ].find((b) => b.textContent?.includes("Ireland"));
+    assert.ok(chip, "a Suggested chip for the country");
+    assert.equal(chip.getAttribute("aria-pressed"), "false");
+    assert.deepEqual(writes(), []);
+    await click(chip);
+    assert.equal(chip.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(writes(), []);
+    await click(button("Add a bottle"));
+    await act(async () => toasts.at(-1)?.onAutoClose?.());
+    await flush(5);
+    const confirms = writes();
+    assert.equal(confirms.length, 1);
+    const input = confirms[0]?.variables.input as {
+      country?: string;
+      attributes?: Record<string, unknown>;
+    };
+    assert.equal(input.country, "IRELAND");
+    // The style chip was not tapped, so it is not written.
+    assert.notEqual(input.attributes?.style, "Dry stout");
+  });
+
+  test("⌘ Enter is the pane's Add; with the name cleared it is refused and sends nothing", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    const name = pane()?.querySelector("input") as HTMLInputElement;
+    await typeInto(name, "  ");
+    await commandEnter();
+    await click(button("Add a bottle"));
+    await flush(5);
+    assert.ok(rowNamed("Quayside Stout"));
+    assert.deepEqual(writes(), []);
+    assert.deepEqual(toasts, []);
+  });
+});
+
+describe("Which one? in the pane", () => {
+  test("1 adds the first look-alike into the draft's own cellar, not the list's scope; the row leaves", async () => {
+    await render(screen(DRAFTS, { id: "c-home", name: "Home Cellar" }));
+    await flush(5);
+    await press("1");
+    await flush(10);
+    const adds = writes().filter(
+      (s) => s.operationName === "AddItemToCellarFromItem",
+    );
+    assert.equal(adds.length, 1);
+    assert.equal(adds[0]?.variables.cellarId, "c-lake");
+    const resolves = writes().filter(
+      (s) => s.operationName === "ResolveOnboardingCandidate",
+    );
+    assert.deepEqual(
+      resolves.map((s) => [s.variables.onboardingId, s.variables.itemId]),
+      [[WHICH_ID, "cand-1"]],
+    );
+    assert.equal(rowNamed("Hillside Garnacha"), undefined);
+    assert.equal(current(), "Harbour Pale");
+    assert.ok(toasts.some((t) => t.message === "Added First look-alike"));
+  });
+
+  test("None of these keeps the row, as a draft to finish, and adds no bottle", async () => {
+    await render(screen());
+    await flush(5);
+    await click(button("None of these"));
+    await flush(10);
+    assert.equal(
+      writes().filter((s) => s.operationName === "AddItemToCellarFromItem")
+        .length,
+      0,
+    );
+    assert.ok(rowNamed("Hillside Garnacha"));
+    assert.equal(pushed.length, 0);
+    assert.doesNotMatch(paneName() ?? "", /^Which one\?/);
+  });
+});
+
+describe("Delete draft in the pane (F-65)", () => {
+  test("takes the row now, discards nothing until Undo runs out, then only the selected draft", async () => {
+    await render(screen());
+    await flush(5);
+    // Which one? is answered, not deleted.
+    assert.equal(button("Delete draft"), undefined);
+    await click(rowNamed("Harbour Pale"));
+    await click(button("Delete draft"));
+    assert.equal(rowNamed("Harbour Pale"), undefined);
+    assert.deepEqual(writes(), []);
+    await act(async () => toasts.at(-1)?.onAutoClose?.());
+    await flush(5);
+    assert.deepEqual(
+      writes().map((s) => [s.operationName, s.variables.onboardingId]),
+      [["DiscardNeedsDetailsDraft", KIND_ID]],
+    );
+  });
+});
+
+describe("a failed read", () => {
+  test("Replace photo goes to the camera replacing this draft, and writes nothing", async () => {
+    await render(screen());
+    await click(button("Replace photo, too blurry to read"));
+    assert.deepEqual(pushed, [`/add?cellar=c-home&replaces=${FAILED_ID}`]);
+    assert.deepEqual(writes(), []);
+  });
+});
+
+describe("to-finish-empty (DSA-50)", () => {
+  test("Nothing to finish and an outlined Add an item, with no line under it", async () => {
+    await render(screen([]));
+    const text = document.body.textContent ?? "";
+    assert.match(text, /Nothing to finish/);
+    assert.doesNotMatch(text, /Everything you added has landed/);
+    const add = [...document.querySelectorAll("a")].find(
+      (a) => a.textContent?.trim() === "Add an item",
+    );
+    assert.ok(add);
+    assert.equal(add.querySelector("svg"), null);
+    assert.match(add.className, /border/);
+    assert.equal(pane(), null);
+  });
+});

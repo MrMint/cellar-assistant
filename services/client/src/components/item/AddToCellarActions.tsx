@@ -14,6 +14,7 @@ import {
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { addItemHref } from "@/components/item-api/itemTypes";
@@ -47,6 +48,9 @@ type CellarChoice = {
   /** What it holds now, when the caller read it ("29 items" on the row). */
   itemCount?: number | null;
 };
+
+/** F-202: the add's vintage strip — this vintage, another, or the NV. */
+type VintagePick = "this" | "other" | "nv";
 
 type AddToCellarActionsProps = {
   itemId: string;
@@ -134,8 +138,10 @@ export const itemsLine = (count: number | null | undefined): string | null =>
  * Cellars-Bottles `add` / `wine` / `add-busy`: the cellar is one row ("Home
  * Cellar · 29 items ›") that opens the cellar list in place; the stepper and
  * the primary use the item's noun ("Beers", "Add a beer"), a dated item its
- * vintage ("Add the 2019", with Other vintage beside it, which opens the add
- * flow for a different bottle). A busy primary reads "Adding" (D20). The
+ * vintage ("Add the 2019"), under the board's vintage strip (F-202: this
+ * vintage / Other vintage / NV), whose other picks turn the commit into
+ * "Find the …", which opens the add flow for that other wine. A busy
+ * primary reads "Adding" (D20). The
  * add ends at its toast (ITM-96): Add photo lives in the item menu.
  */
 export const AddToCellarSheet = ({
@@ -156,6 +162,7 @@ export const AddToCellarSheet = ({
   const [picking, setPicking] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [alreadyOpen, setAlreadyOpen] = useState(false);
+  const [pick, setPick] = useState<VintagePick>("this");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [, addItemToCellar] = useMutation(AddItemToCellarFromItemMutation);
@@ -193,6 +200,7 @@ export const AddToCellarSheet = ({
     setPicking(false);
     setQuantity(1);
     setAlreadyOpen(false);
+    setPick("this");
     setError(null);
     minted.current = null;
   }, [open, cellars, pageCellarId]);
@@ -328,7 +336,10 @@ export const AddToCellarSheet = ({
     });
   };
 
-  const otherVintage = () => {
+  // F-202: another vintage, or the NV, is another wine, so its commit hands
+  // over to Add rather than filing this one.
+  const elsewhere = vintage !== null && pick !== "this";
+  const findElsewhere = () => {
     setOpen(false);
     navigate.push(addItemHref(itemType, cellarId ?? undefined));
   };
@@ -385,12 +396,16 @@ export const AddToCellarSheet = ({
   }
 
   const countLine = itemsLine(chosen?.itemCount);
-  const primaryLabel = addButtonLabel({
-    type: itemType,
-    count: quantity,
-    vintage,
-    busy: pending,
-  });
+  const primaryLabel = elsewhere
+    ? pick === "nv"
+      ? "Find the NV"
+      : "Find the other vintage"
+    : addButtonLabel({
+        type: itemType,
+        count: quantity,
+        vintage,
+        busy: pending,
+      });
 
   return (
     <ResponsiveDialog
@@ -406,20 +421,20 @@ export const AddToCellarSheet = ({
               {error}
             </p>
           )}
-          <div className="flex items-center gap-3">
-            {vintage !== null && (
-              <Button
-                variant="quiet"
-                className="shrink-0"
-                disabled={pending}
-                onClick={otherVintage}
-              >
-                Other vintage
-              </Button>
-            )}
+          {/* F-258 (V3-fid-8): Cancel beside the commit, as the dialog
+              draws it; the phone's sheet keeps its one full-width commit. */}
+          <div className="flex gap-2 md:justify-end">
             <Button
-              className="min-w-0 flex-1"
-              onClick={submit}
+              variant="outline"
+              className="hidden md:inline-flex"
+              disabled={pending}
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="w-full md:w-auto"
+              onClick={elsewhere ? findElsewhere : submit}
               disabled={pending || cellarId === null}
               aria-busy={pending || undefined}
             >
@@ -457,56 +472,94 @@ export const AddToCellarSheet = ({
           {cellars.length > 1 && <HapticOverlay />}
         </button>
 
-        <div className="flex min-h-14 items-center justify-between gap-3 border-hair border-b py-1">
-          <span id={quantityId} className="t-body text-ink">
-            {stepperLabel(itemType)}
-          </span>
-          <fieldset
-            aria-labelledby={quantityId}
-            className="m-0 flex items-center gap-1 border-0 p-0"
+        {vintage !== null && (
+          // F-202 (Cellars-desktop `item-add`): the board's vintage strip
+          // above Bottles. A pick only changes the commit's words.
+          <div
+            data-slot="add-vintage"
+            className="flex flex-col gap-2 border-hair border-b py-3"
           >
-            <IconButton
-              aria-label="One fewer"
-              variant="secondary"
-              size="sm"
-              disabled={pending || quantity <= 1}
-              onClick={() => setQuantity((n) => Math.max(1, n - 1))}
-            >
-              <Decrease />
-            </IconButton>
-            <output
-              aria-live="polite"
-              className="tabular w-8 text-center t-head"
-            >
-              {quantity}
-            </output>
-            <IconButton
-              aria-label="One more"
-              variant="secondary"
-              size="sm"
-              disabled={pending || quantity >= MAX_BOTTLES_AT_ONCE}
-              onClick={() =>
-                setQuantity((n) => Math.min(MAX_BOTTLES_AT_ONCE, n + 1))
-              }
-            >
-              <Add />
-            </IconButton>
-          </fieldset>
-        </div>
+            <span className="t-cap text-ink-2" aria-hidden>
+              Vintage
+            </span>
+            <SegmentedControl<VintagePick>
+              aria-label="Vintage"
+              value={pick}
+              onValueChange={setPick}
+              options={[
+                { value: "this", label: vintage, disabled: pending },
+                { value: "other", label: "Other vintage", disabled: pending },
+                {
+                  value: "nv",
+                  label: "NV",
+                  ariaLabel: "NV, non-vintage",
+                  disabled: pending,
+                },
+              ]}
+            />
+          </div>
+        )}
 
-        <label
-          htmlFor={openId}
-          className="flex min-h-14 items-center justify-between gap-3 py-2"
-        >
-          <span className="t-body text-ink">Already open</span>
-          <Switch
-            id={openId}
-            aria-label="Already open"
-            checked={alreadyOpen}
-            disabled={pending}
-            onCheckedChange={setAlreadyOpen}
-          />
-        </label>
+        {elsewhere ? (
+          <p className="t-cap py-3 text-ink-2">
+            {pick === "nv"
+              ? "The NV is its own wine: find it in Add, or add it there."
+              : "Another vintage is its own wine: find it in Add, or add it there."}
+          </p>
+        ) : (
+          <>
+            <div className="flex min-h-14 items-center justify-between gap-3 border-hair border-b py-1">
+              <span id={quantityId} className="t-body text-ink">
+                {stepperLabel(itemType)}
+              </span>
+              <fieldset
+                aria-labelledby={quantityId}
+                className="m-0 flex items-center gap-1 border-0 p-0"
+              >
+                <IconButton
+                  aria-label="One fewer"
+                  variant="secondary"
+                  size="sm"
+                  disabled={pending || quantity <= 1}
+                  onClick={() => setQuantity((n) => Math.max(1, n - 1))}
+                >
+                  <Decrease />
+                </IconButton>
+                <output
+                  aria-live="polite"
+                  className="tabular w-8 text-center t-head"
+                >
+                  {quantity}
+                </output>
+                <IconButton
+                  aria-label="One more"
+                  variant="secondary"
+                  size="sm"
+                  disabled={pending || quantity >= MAX_BOTTLES_AT_ONCE}
+                  onClick={() =>
+                    setQuantity((n) => Math.min(MAX_BOTTLES_AT_ONCE, n + 1))
+                  }
+                >
+                  <Add />
+                </IconButton>
+              </fieldset>
+            </div>
+
+            <label
+              htmlFor={openId}
+              className="flex min-h-14 items-center justify-between gap-3 py-2"
+            >
+              <span className="t-body text-ink">Already open</span>
+              <Switch
+                id={openId}
+                aria-label="Already open"
+                checked={alreadyOpen}
+                disabled={pending}
+                onCheckedChange={setAlreadyOpen}
+              />
+            </label>
+          </>
+        )}
       </div>
     </ResponsiveDialog>
   );

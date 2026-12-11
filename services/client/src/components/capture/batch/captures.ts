@@ -1,0 +1,373 @@
+/**
+ * MC-captures (L24, G-29, G-32): a batch of label photos, read as a client
+ * fan-out. Each photo is one `startItemOnboarding` (through `CaptureDeps`),
+ * at most {@link MAX_IN_FLIGHT} at once and at most {@link MAX_BATCH} in a
+ * batch. An AI quota or a reader that does not answer stops the queue and
+ * keeps what is still waiting; `resume()` goes on from there.
+ *
+ * Framework-free: the dialog's run list (`CaptureRun`), Home's drop
+ * (`HomeDrop`) and To finish read it through `useCaptures`. The words
+ * and the order are the phone strip's (`which-one/strip.ts`, Capture-Camera
+ * § The rule for a read): Which one?, What is it?, New, Failed, Reading,
+ * Added; Add-desktop `add-run` adds "Undone".
+ */
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import type { OnboardingDefaults } from "@/components/common/OnboardingWizard/adapter";
+
+/** L24: a batch takes at most this many photos. */
+export const MAX_BATCH = 50;
+/** L24: at most this many reads run at once. */
+export const MAX_IN_FLIGHT = 3;
+
+export type CaptureStatus =
+  | "which"
+  | "what"
+  | "new"
+  | "failed"
+  | "reading"
+  | "waiting"
+  | "added"
+  | "undone";
+
+export type CaptureRow = {
+  /** Local to the run: stable from the drop to the end. */
+  readonly id: string;
+  readonly status: CaptureStatus;
+  /** The dropped file's name: the row's line until something is read. */
+  readonly fileName: string;
+  /** The photo for the thumb (an object URL), when the browser made one. */
+  readonly photo?: string;
+  /** The onboarding session the read settled in. */
+  readonly onboardingId?: string;
+  readonly itemType?: ApiItemType;
+  /** The read's (or the added item's) name. */
+  readonly name?: string;
+  readonly maker?: string;
+  /** Added: the catalogue item and the bottle filed. */
+  readonly itemId?: string;
+  readonly cellarItemId?: string;
+  /** New: what `Add new` creates. */
+  readonly defaults?: OnboardingDefaults;
+  /** Failed or waiting after a stop: what to say. */
+  readonly reason?: string;
+  /** Undo or Add new is in flight. */
+  readonly busy?: boolean;
+  /**
+   * F-178: the session this row's next read replaces (a failed read's, or
+   * one a stop cut short), discarded once the new photo is sent, as the
+   * phone's Retake does. Cleared when that read settles.
+   */
+  readonly replaces?: string;
+};
+
+/** What one photo's read came to (`settleRead`). */
+export type CaptureOutcome =
+  | {
+      readonly kind: "added";
+      readonly onboardingId: string;
+      readonly itemId: string;
+      readonly itemType: ApiItemType;
+      readonly name: string;
+      readonly cellarItemId: string;
+    }
+  | {
+      readonly kind: "which" | "what" | "new";
+      readonly onboardingId: string;
+      readonly itemType?: ApiItemType;
+      readonly name?: string;
+      readonly maker?: string;
+      readonly defaults?: OnboardingDefaults;
+    }
+  | {
+      readonly kind: "failed";
+      readonly onboardingId?: string;
+      readonly reason: string;
+    }
+  /**
+   * The quota, or no reader: stop the queue; this photo waits again. A
+   * session the read had started is `onboardingId`; resend replaces it.
+   */
+  | {
+      readonly kind: "stop";
+      readonly title: string;
+      readonly detail: string;
+      readonly onboardingId?: string;
+    };
+
+export type CaptureDeps = {
+  /** Send one photo and settle its read into `cellarId`. */
+  capture: (
+    file: File,
+    context: {
+      cellarId: string;
+      rowId: string;
+      photo?: string;
+      /** A session of this row's to discard once the photo is sent. */
+      replaces?: string;
+    },
+  ) => Promise<CaptureOutcome>;
+  /** Take back the bottle an added row filed, from the batch's cellar. */
+  undo: (bottle: { cellarId: string; cellarItemId: string }) => Promise<void>;
+  /** The thumb's URL; absent where the browser has none (tests). */
+  preview?: (file: File) => string | undefined;
+  mintId?: () => string;
+};
+
+export type CaptureSnapshot = {
+  readonly cellarId: string;
+  readonly rows: readonly CaptureRow[];
+  /** Why the queue stopped, while it is stopped. */
+  readonly stopped: { readonly title: string; readonly detail: string } | null;
+  /** Photos past {@link MAX_BATCH} that were left out. */
+  readonly leftOut: number;
+};
+
+export type CaptureQueue = {
+  readonly cellarId: string;
+  snapshot: () => CaptureSnapshot;
+  subscribe: (listener: () => void) => () => void;
+  /** More photos into the same run ("Drop more, or paste"). */
+  add: (files: readonly File[]) => void;
+  /** After a stop: send what is still waiting. */
+  resume: () => void;
+  /** Undo on an added row: the bottle comes back out. */
+  undo: (rowId: string) => Promise<void>;
+  /** Replace photo on a failed row: the new file reads in its place. */
+  replace: (rowId: string, file: File) => void;
+  /** An ask answered elsewhere (Which one?, the draft): the row's new state. */
+  settle: (rowId: string, patch: Partial<Omit<CaptureRow, "id">>) => void;
+  /** All reads have settled (none reading, none waiting to send). */
+  idle: () => Promise<void>;
+};
+
+const isImage = (file: File): boolean => file.type.startsWith("image/");
+
+export function createCaptureQueue(
+  cellarId: string,
+  deps: CaptureDeps,
+): CaptureQueue {
+  const mintId = deps.mintId ?? (() => crypto.randomUUID());
+  const files = new Map<string, File>();
+  const listeners = new Set<() => void>();
+  let idleWaiters: (() => void)[] = [];
+  let inFlight = 0;
+  let snapshot: CaptureSnapshot = {
+    cellarId,
+    rows: [],
+    stopped: null,
+    leftOut: 0,
+  };
+
+  const emit = (next: Partial<CaptureSnapshot>) => {
+    snapshot = { ...snapshot, ...next };
+    listeners.forEach((listener) => {
+      listener();
+    });
+    if (
+      inFlight === 0 &&
+      (snapshot.stopped !== null ||
+        !snapshot.rows.some((row) => row.status === "waiting"))
+    ) {
+      const waiters = idleWaiters;
+      idleWaiters = [];
+      for (const resolve of waiters) resolve();
+    }
+  };
+
+  const patchRow = (rowId: string, patch: Partial<CaptureRow>) =>
+    emit({
+      rows: snapshot.rows.map((row) =>
+        row.id === rowId ? ({ ...row, ...patch } as CaptureRow) : row,
+      ),
+    });
+
+  const run = async (row: CaptureRow) => {
+    const file = files.get(row.id);
+    if (file === undefined) return;
+    inFlight += 1;
+    patchRow(row.id, { status: "reading", reason: undefined });
+    let outcome: CaptureOutcome;
+    try {
+      outcome = await deps.capture(file, {
+        cellarId,
+        rowId: row.id,
+        ...(row.photo === undefined ? {} : { photo: row.photo }),
+        ...(row.replaces === undefined ? {} : { replaces: row.replaces }),
+      });
+    } catch {
+      outcome = { kind: "failed", reason: "Couldn't send this photo" };
+    }
+    inFlight -= 1;
+    if (outcome.kind === "stop") {
+      // L24: the photo goes back to waiting, with what is behind it.
+      snapshot = {
+        ...snapshot,
+        stopped: { title: outcome.title, detail: outcome.detail },
+      };
+      // A session it started is replaced when it is sent again (F-17).
+      const replaces = outcome.onboardingId ?? row.replaces;
+      patchRow(row.id, {
+        status: "waiting",
+        reason: outcome.title,
+        ...(replaces === undefined ? {} : { replaces }),
+      });
+      return;
+    }
+    // The send discarded the session it replaced: `replaces` clears.
+    if (outcome.kind === "failed") {
+      patchRow(row.id, {
+        status: "failed",
+        reason: outcome.reason,
+        replaces: undefined,
+        ...(outcome.onboardingId === undefined
+          ? {}
+          : { onboardingId: outcome.onboardingId }),
+      });
+    } else if (outcome.kind === "added") {
+      files.delete(row.id);
+      patchRow(row.id, {
+        status: "added",
+        replaces: undefined,
+        onboardingId: outcome.onboardingId,
+        itemId: outcome.itemId,
+        itemType: outcome.itemType,
+        name: outcome.name,
+        cellarItemId: outcome.cellarItemId,
+      });
+    } else {
+      files.delete(row.id);
+      const { kind, ...rest } = outcome;
+      patchRow(row.id, { status: kind, replaces: undefined, ...rest });
+    }
+    pump();
+  };
+
+  const pump = () => {
+    if (snapshot.stopped !== null) return;
+    let free = MAX_IN_FLIGHT - inFlight;
+    for (const row of snapshot.rows) {
+      if (free <= 0) break;
+      if (row.status !== "waiting") continue;
+      free -= 1;
+      void run(row);
+    }
+    if (inFlight === 0) emit({});
+  };
+
+  const add = (incoming: readonly File[]) => {
+    const images = incoming.filter(isImage);
+    const room = Math.max(0, MAX_BATCH - snapshot.rows.length);
+    const taken = images.slice(0, room);
+    const rows = taken.map((file): CaptureRow => {
+      const id = mintId();
+      files.set(id, file);
+      const photo = deps.preview?.(file);
+      return {
+        id,
+        status: "waiting",
+        fileName: file.name,
+        ...(photo === undefined ? {} : { photo }),
+      };
+    });
+    emit({
+      rows: [...snapshot.rows, ...rows],
+      leftOut: snapshot.leftOut + (images.length - taken.length),
+    });
+    pump();
+  };
+
+  return {
+    cellarId,
+    snapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    add,
+    resume: () => {
+      if (snapshot.stopped === null) return;
+      emit({
+        stopped: null,
+        rows: snapshot.rows.map((row) =>
+          row.status === "waiting" ? { ...row, reason: undefined } : row,
+        ),
+      });
+      pump();
+    },
+    undo: async (rowId) => {
+      const row = snapshot.rows.find((one) => one.id === rowId);
+      if (
+        row === undefined ||
+        row.status !== "added" ||
+        row.cellarItemId === undefined ||
+        row.busy === true
+      ) {
+        return;
+      }
+      patchRow(rowId, { busy: true });
+      try {
+        await deps.undo({ cellarId, cellarItemId: row.cellarItemId });
+        patchRow(rowId, { status: "undone", busy: false });
+      } catch (error) {
+        patchRow(rowId, { busy: false });
+        throw error;
+      }
+    },
+    replace: (rowId, file) => {
+      const row = snapshot.rows.find((one) => one.id === rowId);
+      if (row === undefined || row.status !== "failed" || !isImage(file)) {
+        return;
+      }
+      files.set(rowId, file);
+      const photo = deps.preview?.(file);
+      // F-18: the failed read's session goes once the new photo is sent.
+      const replaces = row.onboardingId ?? row.replaces;
+      emit({
+        rows: snapshot.rows.map((one) =>
+          one.id === rowId
+            ? {
+                id: one.id,
+                status: "waiting",
+                fileName: file.name,
+                ...(photo === undefined ? {} : { photo }),
+                ...(replaces === undefined ? {} : { replaces }),
+              }
+            : one,
+        ),
+      });
+      pump();
+    },
+    settle: (rowId, patch) => patchRow(rowId, patch),
+    idle: () =>
+      inFlight === 0 &&
+      (snapshot.stopped !== null ||
+        !snapshot.rows.some((row) => row.status === "waiting"))
+        ? Promise.resolve()
+        : new Promise((resolve) => idleWaiters.push(resolve)),
+  };
+}
+
+/** Waits on the person: an ask, a New not yet added, a failed photo. */
+export const isToFinish = (row: CaptureRow): boolean =>
+  row.status === "which" ||
+  row.status === "what" ||
+  row.status === "new" ||
+  row.status === "failed";
+
+/** `add-run`'s count: "6 photos · 2 to finish · 2 reading · 2 added". */
+export const runCountLine = (rows: readonly CaptureRow[]): string => {
+  const photos = rows.length;
+  const toFinish = rows.filter(isToFinish).length;
+  const reading = rows.filter((row) => row.status === "reading").length;
+  const waiting = rows.filter((row) => row.status === "waiting").length;
+  const added = rows.filter((row) => row.status === "added").length;
+  return [
+    `${photos} ${photos === 1 ? "photo" : "photos"}`,
+    toFinish > 0 ? `${toFinish} to finish` : null,
+    reading > 0 ? `${reading} reading` : null,
+    waiting > 0 ? `${waiting} waiting` : null,
+    added > 0 ? `${added} added` : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+};

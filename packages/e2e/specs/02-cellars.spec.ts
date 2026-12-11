@@ -28,8 +28,10 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
 
   // H5-61: New cellar opens its sheet over the index (Cellars-Shelves `add`).
   await primary.goto("/cellars");
+  // J-46 (e7574424): from md, New cellar is the desktop header's action, in
+  // the banner rather than the page's main.
   await primary
-    .getByRole("main")
+    .getByRole("banner")
     .getByRole("button", { name: "New cellar" })
     .click();
   await expect(
@@ -92,8 +94,9 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   ).toBeVisible();
   // H5-61: New cellar is a button that opens the New cellar sheet over the
   // index (Cellars-Shelves `add`), not a link to /cellars/add.
+  // J-46 (e7574424): from md it sits in the desktop header (the banner).
   const newCellar = primary
-    .getByRole("main")
+    .getByRole("banner")
     .getByRole("button", { name: "New cellar" });
   await expect(newCellar).toBeVisible();
   await newCellar.click();
@@ -147,12 +150,19 @@ test("a cellar's privacy can be changed to PRIVATE", async ({
     "PRIVATE",
   );
 
-  // The edit form opens on the stored values and saves back to /cellars.
+  // The edit form opens on the stored values; Save goes back where you came
+  // from (CEL-15, EditCellarClient's useCloseToParent): here the new
+  // cellar's shelf, where creating it landed.
   await primary.goto(`/cellars/${cellarId}/edit`);
   await expect(primary.getByLabel("Name")).toHaveValue(name);
   await primary.getByLabel("Name").fill(`${name} renamed`);
   await primary.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(primary).toHaveURL(/\/cellars$/, { timeout: 30_000 });
+  await expect(primary).toHaveURL(new RegExp(`/cellars/${cellarId}/items$`), {
+    timeout: 30_000,
+  });
+  await expect(
+    primary.getByRole("dialog", { name: "Edit cellar" }),
+  ).toHaveCount(0);
   const renamed = await api.query(
     `query Cellar($id: ID!) {
        cellar(id: $id) { __typename ... on Cellar { name privacy } }

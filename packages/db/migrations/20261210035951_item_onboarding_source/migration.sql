@@ -1,0 +1,2 @@
+ALTER TABLE "item_onboardings" ADD COLUMN "source" text DEFAULT 'capture' NOT NULL;--> statement-breakpoint
+ALTER TABLE "item_onboardings" ADD CONSTRAINT "item_onboardings_source_check" CHECK ((source = ANY (ARRAY['capture'::text, 'import'::text])));

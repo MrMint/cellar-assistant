@@ -431,6 +431,15 @@ export function searchBox(page: Page): Locator {
 }
 
 /**
+ * The desktop header's search field (#980, J-41): from `md` up it is the one
+ * search box, a `combobox` because it owns the popover (FR-4). It runs a
+ * search on Return, not on a debounce, and holds /search's words.
+ */
+export function headerSearchBox(page: Page): Locator {
+  return page.locator('[data-slot="header-search"]').getByRole("combobox");
+}
+
+/**
  * A list's Edit order (listpage #846, J-26/J-27): it lives in the Arrange
  * sheet, opened from the list's `Arrange: …` chip, not on the page.
  */

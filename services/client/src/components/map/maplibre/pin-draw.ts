@@ -7,6 +7,10 @@
  * redrawn with the photo once it has loaded (`updateImage`, same size).
  */
 
+import {
+  MAP_PHOTO_CHIP_FOOT_PX,
+  MAP_PIN_SIZE,
+} from "@cellar-assistant/contracts/map-tiles";
 import type { MapPalette } from "./palette";
 import {
   BOOKMARK_GLYPH,
@@ -17,24 +21,11 @@ import {
 
 export const PIN_PIXEL_RATIO = 2;
 
-/** CSS sizes of each mark (Map board § Components). */
-export const PIN_SIZE = {
-  /** The raised disc: 28 across, its glyph 16. */
-  disc: 28,
-  glyph: 16,
-  /** A rank chip's height; its disc is 20 across, its glyph 12. */
-  chip: 24,
-  chipDisc: 20,
-  chipGlyph: 12,
-  /** A photo pin's photo, inside a 3 px band ring. */
-  photo: 44,
-  photoRing: 3,
-  /** The rank chip under a photo. */
-  photoChip: 18,
-  cluster: 34,
-  clusterRing: 2.5,
-  badge: 14,
-} as const;
+/**
+ * CSS sizes of each mark (Map board § Components). They live in contracts
+ * (H5-197) because the tile query keeps the marks apart by the same sizes.
+ */
+export const PIN_SIZE = MAP_PIN_SIZE;
 
 type Drawn = { width: number; height: number; data: Uint8ClampedArray };
 
@@ -208,7 +199,7 @@ function drawPhoto(
   const { photo: size, photoRing: ring, photoChip: chipH } = PIN_SIZE;
   const text = rankText(image.rank);
   const chipW = text === "" ? 0 : textWidth(text, 12) + 12;
-  const foot = chipH - 6;
+  const foot = MAP_PHOTO_CHIP_FOOT_PX;
   const w = Math.max(size, chipW) + 6;
   const h = size + foot * 2 + 6;
   const { canvas, ctx } = canvasOf(w, h);
@@ -327,6 +318,58 @@ function drawPlace(
   return done(canvas, ctx);
 }
 
+/** The lit ring's stroke and its gap from the mark, CSS px. */
+const LIT_RING = 2.5;
+const LIT_MARGIN = 5;
+
+/**
+ * A mark lit (Map-desktop `pin-hover`, `plan-select`): the mark as drawn,
+ * in an ink ring that follows its shape: a rounded rect round a rank chip, a
+ * circle round a disc or a photo. The lit layer draws it a size up.
+ */
+function drawLit(
+  image: Extract<PinImage, { kind: "lit" }>,
+  palette: MapPalette,
+  photo: CanvasImageSource | null,
+): Drawn {
+  const mark = drawPin(image.mark, palette, photo);
+  const markW = mark.width / PIN_PIXEL_RATIO;
+  const markH = mark.height / PIN_PIXEL_RATIO;
+  const { canvas, ctx } = canvasOf(
+    markW + LIT_MARGIN * 2,
+    markH + LIT_MARGIN * 2,
+  );
+  ctx.putImageData(
+    new ImageData(new Uint8ClampedArray(mark.data), mark.width, mark.height),
+    LIT_MARGIN * PIN_PIXEL_RATIO,
+    LIT_MARGIN * PIN_PIXEL_RATIO,
+  );
+  ctx.strokeStyle = palette.selected;
+  ctx.lineWidth = LIT_RING;
+  // The ring's centre line, out from the mark's edge.
+  const gap = 1 + LIT_RING / 2;
+  if (image.mark.kind === "rank") {
+    // The chip sits 3 px in from its sprite's edge (`drawRank`).
+    const pad = 3;
+    roundRect(
+      ctx,
+      LIT_MARGIN + pad - gap,
+      LIT_MARGIN + pad - gap,
+      markW - pad * 2 + gap * 2,
+      markH - pad * 2 + gap * 2,
+      4 + gap,
+    );
+    ctx.stroke();
+  } else {
+    const r =
+      (image.mark.kind === "photo" ? PIN_SIZE.photo : PIN_SIZE.disc) / 2 + gap;
+    ctx.beginPath();
+    ctx.arc(LIT_MARGIN + markW / 2, LIT_MARGIN + markH / 2, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  return done(canvas, ctx);
+}
+
 /** Draws `image` in `palette`; a photo pin with its photo once it is here. */
 export function drawPin(
   image: PinImage,
@@ -334,6 +377,8 @@ export function drawPin(
   photo: CanvasImageSource | null = null,
 ): Drawn {
   switch (image.kind) {
+    case "lit":
+      return drawLit(image, palette, photo);
     case "place":
       return drawPlace(image, palette);
     case "rank":

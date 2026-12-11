@@ -1,0 +1,120 @@
+/**
+ * F-146 (header F-51): the search quick look asks DesktopPane for the bar
+ * head, "Item page ›" for a drink and "Place page ›" for a place, and the
+ * link goes to the row's page. DesktopPane is stood in so the test reads
+ * what it was asked for.
+ */
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/search?q=demo" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const pushed: string[] = [];
+const realMediaQuery = await import("@/hooks/useMediaQuery");
+mock.module("@/hooks/useMediaQuery", () => ({
+  ...realMediaQuery,
+  useMediaQuery: () => true,
+}));
+mock.module("@/components/app/useNavigate", () => ({
+  useNavigate: () => ({ push: (href: string) => pushed.push(href) }),
+}));
+mock.module("@/lib/feedback", () => ({
+  feedback: () => {},
+  HapticOverlay: () => null,
+}));
+mock.module("@/components/app/overlays/DesktopPane", () => ({
+  DesktopPane: (props: {
+    open: boolean;
+    title: string;
+    pageLink?: string;
+    onExpand?: () => void;
+  }) =>
+    !props.open ? null : (
+      <aside data-pane={props.title} data-page-link={props.pageLink ?? ""}>
+        <button type="button" onClick={props.onExpand}>
+          {props.pageLink}
+        </button>
+      </aside>
+    ),
+}));
+mock.module("@/components/item/ItemPane", () => ({
+  ItemPane: () => null,
+}));
+mock.module("@/components/map/places/PlacePane", () => ({
+  PlacePane: () => null,
+}));
+
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { SearchQuickLook } = await import("./SearchQuickLook");
+
+import type { LookRow } from "../search-quick-look";
+
+const wine: LookRow = {
+  key: "c1:b1",
+  title: "Demo Red",
+  href: "/cellars/c1/wines/b1",
+  thumb: { kind: "item", itemType: "WINE" },
+  look: { kind: "item", itemId: "w1", itemType: "WINE", cellarId: "c1" },
+};
+const bar: LookRow = {
+  key: "p1",
+  title: "Demo Bar",
+  href: "/places/p1",
+  thumb: { kind: "icon", icon: "place" },
+  look: { kind: "place", placeId: "p1" },
+};
+
+let container: HTMLElement;
+let root: ReturnType<typeof createRoot>;
+beforeEach(() => {
+  pushed.length = 0;
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.innerHTML = "";
+});
+
+const mount = (rows: LookRow[]) =>
+  act(async () => {
+    root.render(
+      <SearchQuickLook rows={rows}>
+        <ul>
+          {rows.map((row) => (
+            <li key={row.key} data-search-row={row.key}>
+              {row.title}
+            </li>
+          ))}
+        </ul>
+      </SearchQuickLook>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+
+describe("SearchQuickLook pane head (F-146)", () => {
+  test("a drink's pane has the bar head, Item page, which opens its page", async () => {
+    await mount([wine]);
+    const pane = container.querySelector("[data-pane]");
+    assert.equal(pane?.getAttribute("data-page-link"), "Item page");
+    await act(async () => {
+      pane?.querySelector("button")?.click();
+    });
+    assert.deepEqual(pushed, ["/cellars/c1/wines/b1"]);
+  });
+
+  test("a place's pane says Place page", async () => {
+    await mount([bar]);
+    assert.equal(
+      container.querySelector("[data-pane]")?.getAttribute("data-page-link"),
+      "Place page",
+    );
+  });
+});

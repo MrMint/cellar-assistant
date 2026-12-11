@@ -8,9 +8,10 @@ import {
 } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
 import { usePlaceActions } from "../actions";
+import { paneCameraFor } from "../maplibre/pane-camera";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
 import type { PlaceResult } from "../types";
-import { getDrawerOffset } from "../utils/layout";
+import { DETAIL_PANEL_WIDTH, getDrawerOffset } from "../utils/layout";
 import { useMapActions } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
 import type { ViewportInsets } from "./useViewportInsets";
@@ -76,6 +77,26 @@ export function useMapDeepLink({
       }
       mapActions.selectPlace(place as PlaceResult);
       const [lng, lat] = place.location.coordinates;
+      const map = mapRef.current?.getMap();
+      if (isDesktop && map) {
+        // F-181: the pane's rule, so In view keeps the view it is of: no
+        // move while the place is in sight, a pan at the same zoom when it
+        // is under the pane, the neighbourhood zoom only from off the map.
+        // F-244: measured on the map's own box (`paneCameraFor`).
+        const camera = paneCameraFor(map, [lng, lat], DETAIL_PANEL_WIDTH);
+        if (camera.kind === "stay") return;
+        if (camera.kind === "pan") {
+          map.panBy(camera.by, { duration: 800 });
+          return;
+        }
+        mapRef.current?.flyTo({
+          center: [lng, lat],
+          zoom: camera.zoom,
+          duration: 800,
+          offset: getDrawerOffset(isDesktop, hasSidebar, insetsRef.current),
+        });
+        return;
+      }
       mapRef.current?.flyTo({
         center: [lng, lat],
         zoom: 16,

@@ -42,6 +42,7 @@ import type {
   ItemType,
   PermissionType,
   RemovedTierListItem,
+  TierListAlsoOnDto,
   TierListDto,
   TierListEditDto,
   TierListEditHistoryDto,
@@ -156,6 +157,24 @@ const toItemRef = (
   id: entry.id,
 });
 
+const TierListAlsoOnType = builder
+  .objectRef<TierListAlsoOnDto>("TierListAlsoOn")
+  .implement({
+    description:
+      "F-7: another of the list owner's tier lists holding an entry, and the " +
+      "entry's band there.",
+    fields: (t) => ({
+      listId: t.exposeID("listId"),
+      listName: t.exposeString("listName"),
+      band: t.exposeInt("band"),
+    }),
+  });
+
+const TierListAlsoOnConnection = builder.connectionObject(
+  { type: TierListAlsoOnType, name: "TierListAlsoOnConnection" },
+  { name: "TierListAlsoOnEdge" },
+);
+
 export const TierListItemType = builder
   .objectRef<TierListItemDto>("TierListItem")
   .implement({
@@ -202,6 +221,18 @@ export const TierListItemType = builder
       }),
       createdAt: t.expose("createdAt", { type: "DateTime", nullable: true }),
       updatedAt: t.expose("updatedAt", { type: "DateTime", nullable: true }),
+      alsoOn: t.field({
+        type: TierListAlsoOnConnection,
+        description:
+          "F-7 (compare's “Also on”): the list owner's other tier lists " +
+          "holding this entry, most recently edited first. The owner's alone: " +
+          "empty for anyone else, so nobody learns what else they rank.",
+        args: t.arg.connectionArgs(),
+        resolve: async (row, args, context) =>
+          connectionFromPage(
+            offsetPage(await alsoOnOf(context, row), toPageArgs(args)),
+          ),
+      }),
     }),
   });
 
@@ -498,6 +529,33 @@ const ownerCardOf = (
 };
 
 /**
+ * F-7: one `TierListActor.alsoOn` per list per request, shared by every row's
+ * `alsoOn`. Request-scoped (L1).
+ */
+const alsoOnByRequest = new WeakMap<
+  ApiContext,
+  Map<string, Promise<readonly TierListAlsoOnDto[]>>
+>();
+
+const alsoOnOf = async (
+  context: ApiContext,
+  row: TierListItemDto,
+): Promise<readonly TierListAlsoOnDto[]> => {
+  if (context.ctx.viewerId === null) return [];
+  let byList = alsoOnByRequest.get(context);
+  if (byList === undefined) {
+    byList = new Map();
+    alsoOnByRequest.set(context, byList);
+  }
+  let pending = byList.get(row.tierListId);
+  if (pending === undefined) {
+    pending = context.actor(TierListActorDescriptor, row.tierListId).alsoOn();
+    byList.set(row.tierListId, pending);
+  }
+  return (await pending).filter((one) => one.tierListItemId === row.id);
+};
+
+/**
  * X23, after `TierListType` because it reads the list through that type's
  * loader — declared inside `TierListItem`'s own fields, the two types'
  * inference would chase each other.
@@ -785,8 +843,10 @@ const DeletedTierListType = builder
 const RemovedTierListItemType = builder
   .objectRef<RemovedTierListItem>("RemovedTierListItem")
   .implement({
-    description: "The id of a tier-list item that is gone.",
-    fields: (t) => ({ id: t.exposeID("id") }),
+    description:
+      "The id of a tier-list item that is gone, and the seq of the REMOVE " +
+      "edit that took it (H5-187), to undo it without re-reading the log.",
+    fields: (t) => ({ id: t.exposeID("id"), seq: t.exposeInt("seq") }),
   });
 
 type ReorderBandPayload = {

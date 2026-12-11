@@ -36,7 +36,7 @@ type HeaderBarProps = {
  * - **Phones:** a real Back and the page's title, from the same crumb rule
  *   (`pageHeader`): Back is in-app history, or the parent crumb on a cold
  *   deep link. A tab root (`/cellars`) draws no Back at all.
- * - **From `md`:** the breadcrumb trail above the title, as before.
+ * - **From `md`:** Back and the title too; no breadcrumb trail (A113, L5).
  * - The title is the page's h1, except on an item's or a recipe's own page,
  *   whose content already heads itself with that name.
  * - The search box and the caller's `endComponent` follow: stacked under the
@@ -96,7 +96,6 @@ export const HeaderBar = ({
           }
           parent={header.parent}
           root={header.tabRoot}
-          breadcrumbs={crumbs}
           overflow={overflow}
           className="min-w-0 flex-1"
         />

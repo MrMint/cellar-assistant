@@ -52,6 +52,8 @@ interface PlaceMenuItemsProps {
   onChanged?: () => void;
   /** The page's sample: one flat list of one-line rows (Places-Place `sample`). */
   compact?: boolean;
+  /** The menu section these lines are ("Draft"), naming their list. */
+  label?: string;
 }
 
 export function PlaceMenuItems({
@@ -64,6 +66,7 @@ export function PlaceMenuItems({
   onLoadMore,
   onChanged,
   compact = false,
+  label,
 }: PlaceMenuItemsProps) {
   if (menuItems.length === 0) {
     return (
@@ -80,7 +83,33 @@ export function PlaceMenuItems({
         place={{ id: placeId, name: placeName }}
         onChanged={onChanged}
         compact={compact}
+        label={label}
       />
+      <MenuLoadMore
+        hasMore={hasMore}
+        loadingMore={loadingMore}
+        loadMoreError={loadMoreError}
+        onLoadMore={onLoadMore}
+      />
+    </div>
+  );
+}
+
+/**
+ * The menu's tail: why more did not load, and Load more. One part, so the
+ * desktop's by-section menu (DSB-34) says what the list does (F-120).
+ */
+function MenuLoadMore({
+  hasMore,
+  loadingMore,
+  loadMoreError,
+  onLoadMore,
+}: Pick<
+  PlaceMenuItemsProps,
+  "hasMore" | "loadingMore" | "loadMoreError" | "onLoadMore"
+>) {
+  return (
+    <>
       {loadMoreError && (
         <Alert variant="destructive">
           <AlertDescription>{loadMoreError}</AlertDescription>
@@ -97,7 +126,7 @@ export function PlaceMenuItems({
           Load more
         </Button>
       )}
-    </div>
+    </>
   );
 }
 
@@ -114,6 +143,35 @@ export const menuSample = <T extends MenuItemView>(lines: readonly T[]): T[] =>
     ...lines.filter((line) => menuLineReasons(line).length > 0),
     ...lines.filter((line) => menuLineReasons(line).length === 0),
   ].slice(0, MENU_SAMPLE_LINES);
+
+/**
+ * The menu under the sections it printed (Map-desktop `page`: Draft, Bottles,
+ * Cocktails), in the menu's order; a line with no section goes under "Other",
+ * last. Pure.
+ */
+export const menuSections = <T extends MenuItemView>(
+  lines: readonly T[],
+): { key: string; label: string; lines: T[] }[] => {
+  const byLabel = new Map<string, T[]>();
+  for (const line of lines) {
+    const raw = line.menu_category?.trim() ?? "";
+    const label =
+      raw === ""
+        ? "Other"
+        : raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+    byLabel.set(label, [...(byLabel.get(label) ?? []), line]);
+  }
+  const other = byLabel.get("Other");
+  byLabel.delete("Other");
+  return [
+    ...Array.from(byLabel.entries()),
+    ...(other === undefined ? [] : ([["Other", other]] as const)),
+  ].map(([label, members], index) => ({
+    key: `s${index}`,
+    label,
+    lines: members,
+  }));
+};
 
 /**
  * Whether the page shows a Menu section at all (pure): only when there is a
@@ -149,10 +207,13 @@ export function PlaceMenuSection({
   onLoadMore,
   onChanged,
   scanOffered,
+  bySection = false,
 }: Omit<PlaceMenuItemsProps, "hasMore"> & {
   menuItemCount: number;
   hasMore?: boolean;
   scanOffered: boolean;
+  /** From md: the whole menu under its printed sections (DSB-34). */
+  bySection?: boolean;
 }) {
   const { rows, recheck } = usePlaceScanRows();
   const scan = placeScanState(rows, placeId, now());
@@ -175,64 +236,114 @@ export function PlaceMenuSection({
 
   const read = scan.kind === "read" ? scan : null;
   const shown = whole ? menuItems : menuSample(menuItems);
+  const sections = bySection ? menuSections(menuItems) : null;
 
-  const lines = hasMenu && (
-    <div className="flex flex-col gap-1">
-      {read !== null && (
-        <p className="t-cap m-0 text-ink-2">
-          From your scan
-          {read.at !== null && (
-            <>
-              {" · "}
-              <Timestamp iso={read.at} precision="date" />
-            </>
-          )}
-        </p>
-      )}
-      <PlaceMenuItems
-        placeId={placeId}
-        placeName={placeName}
-        userId={userId}
-        menuItems={shown}
-        hasMore={whole && hasMore}
-        compact={!whole}
-        loadingMore={loadingMore}
-        loadMoreError={loadMoreError}
-        onLoadMore={onLoadMore}
-        onChanged={onChanged}
-      />
-      {read !== null ? (
-        <Link
-          href={`/map/scans/${read.id}`}
-          underline="none"
-          className="t-body flex min-h-12 items-center justify-between gap-3 text-ink"
-        >
-          See the whole menu
-          <ChevronRight
-            aria-hidden
-            strokeWidth={ICON_STROKE}
-            className="size-4 text-glyph"
-          />
-        </Link>
-      ) : (
-        !whole &&
-        menuItemCount > shown.length && (
-          <button
-            type="button"
-            onClick={() => setWhole(true)}
-            className="t-body flex min-h-12 items-center justify-between gap-3 text-left text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+  const lines =
+    sections !== null && hasMenu ? (
+      // Map-desktop `page` (DSB-34): the whole menu, under the sections the
+      // menu printed (Draft, Bottles, Cocktails), with the scan's provenance.
+      <div className="flex flex-col gap-4">
+        {read !== null && (
+          <p className="t-cap m-0 text-ink-2">
+            From your scan
+            {read.at !== null && (
+              <>
+                {" · "}
+                <Timestamp iso={read.at} precision="date" />
+              </>
+            )}
+          </p>
+        )}
+        {sections.map((section) => (
+          <section
+            key={section.label}
+            aria-labelledby={`place-menu-${section.key}`}
+            data-slot="place-menu-section"
+            className="flex flex-col gap-1"
           >
-            See the whole menu
-            <ChevronRight
-              aria-hidden
-              strokeWidth={ICON_STROKE}
-              className="size-4 text-glyph"
+            <h3
+              id={`place-menu-${section.key}`}
+              className="t-cap m-0 text-ink-2"
+            >
+              {section.label}
+            </h3>
+            <PlaceMenuItems
+              placeId={placeId}
+              placeName={placeName}
+              userId={userId}
+              menuItems={section.lines}
+              compact
+              label={section.label}
+              onChanged={onChanged}
             />
-          </button>
-        )
-      )}
-    </div>
-  );
+          </section>
+        ))}
+        <MenuLoadMore
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          loadMoreError={loadMoreError}
+          onLoadMore={onLoadMore}
+        />
+      </div>
+    ) : (
+      hasMenu && (
+        <div className="flex flex-col gap-1">
+          {read !== null && (
+            <p className="t-cap m-0 text-ink-2">
+              From your scan
+              {read.at !== null && (
+                <>
+                  {" · "}
+                  <Timestamp iso={read.at} precision="date" />
+                </>
+              )}
+            </p>
+          )}
+          <PlaceMenuItems
+            placeId={placeId}
+            placeName={placeName}
+            userId={userId}
+            menuItems={shown}
+            hasMore={whole && hasMore}
+            compact={!whole}
+            loadingMore={loadingMore}
+            loadMoreError={loadMoreError}
+            onLoadMore={onLoadMore}
+            onChanged={onChanged}
+          />
+          {read !== null ? (
+            <Link
+              href={`/map/scans/${read.id}`}
+              underline="none"
+              className="t-body flex min-h-12 items-center justify-between gap-3 text-ink"
+            >
+              See the whole menu
+              <ChevronRight
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4 text-glyph"
+              />
+            </Link>
+          ) : (
+            !whole &&
+            menuItemCount > shown.length && (
+              <button
+                type="button"
+                onClick={() => setWhole(true)}
+                className="t-body flex min-h-12 items-center justify-between gap-3 text-left text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
+                See the whole menu
+                <ChevronRight
+                  aria-hidden
+                  strokeWidth={ICON_STROKE}
+                  className="size-4 text-glyph"
+                />
+              </button>
+            )
+          )}
+        </div>
+      )
+    );
 
   const idle = (start: () => void) =>
     scan.kind === "reading" ? (

@@ -130,6 +130,12 @@ interface TierListInsightsPanelProps {
   add?: { label: string; onAdd: () => void } | null;
   /** A Shape bar's door: Rankings showing only that band. */
   onShowBand?: (band: number) => void;
+  /**
+   * Where the panel sits: the Insights tab ("page", default) or the desktop
+   * list's side column ("column"), whose too-few state is the board's card
+   * with no add of its own (F-217).
+   */
+  layout?: "page" | "column";
 }
 
 export function TierListInsightsPanel({
@@ -139,6 +145,7 @@ export function TierListInsightsPanel({
   entries: pageEntries = null,
   add = null,
   onShowBand,
+  layout = "page",
 }: TierListInsightsPanelProps) {
   const router = useRouter();
   const pollCount = useRef(0);
@@ -277,7 +284,12 @@ export function TierListInsightsPanel({
 
   if (itemCount < MIN_INSIGHT_ENTRIES) {
     return (
-      <InsightsEmpty count={itemCount} noun={noun} add={isOwner ? add : null} />
+      <InsightsEmpty
+        count={itemCount}
+        noun={noun}
+        add={isOwner && layout === "page" ? add : null}
+        layout={layout}
+      />
     );
   }
 

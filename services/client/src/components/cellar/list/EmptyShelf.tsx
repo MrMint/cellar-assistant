@@ -1,8 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, Home } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { RetryButton } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import { GlyphDisc } from "./ListBody";
 
@@ -41,4 +43,13 @@ export function EmptyShelf({
       />
     </div>
   );
+}
+
+/**
+ * Cellars-desktop `shelf-error`: the shelf's own "Try again", outlined,
+ * refreshing the route in place.
+ */
+export function ShelfRetry() {
+  const router = useRouter();
+  return <RetryButton onRetry={() => router.refresh()} />;
 }

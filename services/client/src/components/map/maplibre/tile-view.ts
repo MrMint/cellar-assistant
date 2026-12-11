@@ -8,7 +8,6 @@
 
 import { mapItemTypesToCategories } from "../config/scoring";
 import type { FilterKind, PlaceKind } from "../core/map-places";
-import type { MapList } from "../hooks/useMapList";
 import type { ItemType, MapBounds, PlaceResult, VisitStatus } from "../types";
 import { kindOfCategory, passesKinds } from "./pin-art";
 import type { TileFilters } from "./tiles";
@@ -72,26 +71,6 @@ export function tileViewIn(
     if (passesKinds(feature.kind, kinds)) pointIds.add(feature.id);
   }
   return { pointIds, clustered, counts };
-}
-
-/**
- * The list as the map draws it: In view counts the tiles' points and
- * clusters in view, and lists only places drawn as points (a cluster's
- * places are counted, not listed). A search's results are the search's own.
- */
-export function reconcileList(list: MapList, view: TileView | null): MapList {
-  if (view === null || list.query !== "") return list;
-  const places = list.places.filter((place) => view.pointIds.has(place.id));
-  const points =
-    view.counts.coffee + view.counts.food + view.counts.bar + view.counts.other;
-  return {
-    ...list,
-    places,
-    counts: view.counts,
-    clustered: view.clustered,
-    inView: view.pointIds.size + view.clustered,
-    total: points + view.clustered,
-  };
 }
 
 /**

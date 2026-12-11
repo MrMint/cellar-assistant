@@ -101,6 +101,25 @@ const pickMaker = async (
   });
 };
 
+/**
+ * The maker an item page shows, on a desktop (beb28eeb, H5C-item-3): About's
+ * first fact names it, and the link under the title opens its page. The
+ * phone's "<name>, maker" row is not drawn from md.
+ */
+const expectMakerShown = async (
+  page: import("@playwright/test").Page,
+  brand: string,
+) => {
+  await expect(
+    page
+      .getByRole("region", { name: "About" })
+      .locator('[data-slot="fact-maker"]'),
+  ).toContainText(brand, { timeout: 15_000 });
+  await expect(
+    visibleOnly(page.getByRole("link", { name: brand, exact: true })).first(),
+  ).toHaveAttribute("href", /^\/makers\/[0-9a-f-]{36}$/);
+};
+
 // X09: the producer is named twice on the item page — a link in the hero and
 // the producer section's row — so a brand that must be *shown* is asserted in
 // the About card, and one that must be *gone* is counted page-wide.
@@ -109,7 +128,11 @@ test("the item page says NV, and the creator adds the maker from Edit details", 
 }) => {
   const noise = watch(primary);
   await primary.goto(`/wines/${wineId}`);
-  await expect(primary.getByRole("heading", { name: wineName })).toBeVisible();
+  // The desktop header bar titles the page too (phase 5C), so the item's
+  // own title is the one in main.
+  await expect(
+    primary.getByRole("main").getByRole("heading", { name: wineName }),
+  ).toBeVisible();
   expect(await bodyText(primary)).toMatch(/\bNV\b/);
   // F-106: no one-tap maker row on the item page.
   await expect(
@@ -117,11 +140,7 @@ test("the item page says NV, and the creator adds the maker from Edit details", 
   ).toHaveCount(0);
 
   await pickMaker(primary, "No maker", firstBrand);
-  await expect(
-    primary
-      .getByRole("region", { name: "About" })
-      .getByRole("link", { name: `${firstBrand}, maker` }),
-  ).toBeVisible({ timeout: 15_000 });
+  await expectMakerShown(primary, firstBrand);
   expect(noise.pageErrors).toEqual([]);
 });
 
@@ -129,15 +148,13 @@ test("a wrong maker is replaced from the Maker row, not added beside it", async 
   primary,
 }) => {
   await pickMaker(primary, firstBrand, secondBrand);
+  await expectMakerShown(primary, secondBrand);
+  // One brand, not two: the wrong one is gone, not demoted — no link names
+  // it and About does not mention it.
+  await expect(primary.getByRole("link", { name: firstBrand })).toHaveCount(0);
   await expect(
-    primary
-      .getByRole("region", { name: "About" })
-      .getByRole("link", { name: `${secondBrand}, maker` }),
-  ).toBeVisible({ timeout: 15_000 });
-  // One brand, not two: the wrong one is gone, not demoted.
-  await expect(
-    primary.getByRole("link", { name: `${firstBrand}, maker` }),
-  ).toHaveCount(0);
+    primary.getByRole("region", { name: "About" }),
+  ).not.toContainText(firstBrand);
 });
 
 test("the edit form: NV pressed, the maker in place, and a year round-trips", async ({

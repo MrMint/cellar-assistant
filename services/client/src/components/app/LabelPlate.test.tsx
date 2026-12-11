@@ -49,6 +49,22 @@ describe("LabelPlate (kit no-photo plate)", () => {
     }
   });
 
+  test("F-75 (H5C-cellara-2): a quarter-tile plate keeps a column a name can wrap in, not one letter wide", () => {
+    // A cellars-index mosaic cell is about 80 px wide: at 52 % with 12 px
+    // sides the paper's text column was ~18 px, and a name broke letter by
+    // letter. The board's small plate is 88 % with 6 px sides; from 160 px
+    // the paper is the board's 52 % with 12 px sides again.
+    const html = renderToStaticMarkup(<LabelPlate type="WINE" plate={full} />);
+    const classes = openTag(html, 'data-slot="label-plate-paper"');
+    const width = Number(/(?:\s|")w-\[(\d+)%\]/.exec(classes)?.[1] ?? 0);
+    const side =
+      Number(/(?:\s|")px-(\d+(?:\.\d+)?)\b/.exec(classes)?.[1] ?? 99) * 4;
+    const column = (80 * width) / 100 - 2 * side;
+    assert.ok(column >= 48, `text column at an 80 px plate is ${column} px`);
+    assert.match(classes, /@min-\[160px\]:w-\[52%\]/);
+    assert.match(classes, /@min-\[160px\]:px-3\b/);
+  });
+
   test("no border on the well (SHARED round 2)", () => {
     const html = renderToStaticMarkup(<LabelPlate type="BEER" plate={full} />);
     assert.doesNotMatch(openTag(html, 'data-slot="label-plate"'), /\bborder\b/);

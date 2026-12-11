@@ -4,8 +4,17 @@ import { useEffect, useState } from "react";
 import { IconButton } from "@/components/app/IconButton";
 import { Close } from "@/components/app/icons";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
+import { openingFocus } from "@/components/app/ResponsiveDialog";
+import { useReturnFocus } from "@/components/app/useReturnFocus";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { AddPlaceMapStrip, type StripPoint } from "./AddPlaceMapStrip";
 import { CreatePlaceForm } from "./CreatePlaceForm";
 
 interface AddPlaceSheetProps {
@@ -40,7 +49,8 @@ export function AddPlaceSheet({
 }: AddPlaceSheetProps) {
   const [element, setElement] = useState<HTMLElement | null>(null);
   // KIT § 4: Esc and Back close what is on top — this sheet, while it is up.
-  useOverlayLayer(true, onCancel, { escape: true });
+  // From md the dialog is Radix's, which owns Esc and the focus trap.
+  useOverlayLayer(!desktop, onCancel, { escape: true });
 
   useEffect(() => {
     if (!element || !onSize) return;
@@ -52,6 +62,18 @@ export function AddPlaceSheet({
     observer.observe(element);
     return () => observer.disconnect();
   }, [element, onSize, desktop]);
+
+  if (desktop) {
+    return (
+      <AddPlaceDialog
+        latitude={latitude}
+        longitude={longitude}
+        initialName={initialName}
+        onCancel={onCancel}
+        onOpenPlace={onOpenPlace}
+      />
+    );
+  }
 
   return (
     <section
@@ -100,5 +122,81 @@ export function AddPlaceSheet({
         />
       </div>
     </section>
+  );
+}
+
+/**
+ * Map-desktop `add`, `add-found`, `add-busy` (DSB-40..43): from md, Add a
+ * place is a 560 dialog over the map with its own map strip; the pin is the
+ * strip's, so the big map behind stays as it was. The form is the phone's,
+ * with its duplicate check ("Already on the map?") and its busy state.
+ */
+function AddPlaceDialog({
+  latitude,
+  longitude,
+  initialName,
+  onCancel,
+  onOpenPlace,
+}: {
+  latitude: number;
+  longitude: number;
+  initialName: string;
+  onCancel: () => void;
+  onOpenPlace: (placeId: string) => void;
+}) {
+  const [spot, setSpot] = useState<StripPoint>({ latitude, longitude });
+  // F-251 (FR-24): a raw ui/dialog, so the shared return is wired here; Esc
+  // or Cancel hands focus back to what opened it (Map options).
+  const returnFocus = useReturnFocus(true);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onCancel()}>
+      <DialogContent
+        data-slot="add-place-dialog"
+        showCloseButton={false}
+        onCloseAutoFocus={returnFocus}
+        // F-248 (F-233's rule): focus opens on the body's first control,
+        // the Name field, never on Close.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          const dialog = event.currentTarget;
+          if (dialog instanceof HTMLElement) {
+            openingFocus(dialog).focus({ preventScroll: true });
+          }
+        }}
+        className="flex max-h-[calc(100%-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-140"
+      >
+        <div className="flex shrink-0 items-center gap-2 px-5 pt-4 pb-3">
+          <DialogTitle className="t-title m-0 min-w-0 flex-1 font-normal text-ink">
+            Add a place
+          </DialogTitle>
+          <IconButton
+            // F-248: Close, not a second "Cancel" beside the footer's.
+            aria-label="Close"
+            onClick={() => {
+              feedback("tick");
+              onCancel();
+            }}
+          >
+            <Close />
+          </IconButton>
+        </div>
+        <DialogDescription className="sr-only">
+          Drag the map to move the pin, then name the place and pick its kind.
+        </DialogDescription>
+        <AddPlaceMapStrip start={spot} onMove={setSpot} />
+        {/* F-248: the body scrolls; the form pins its foot to the bottom. */}
+        <div
+          data-slot="dialog-body"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4"
+        >
+          <CreatePlaceForm
+            latitude={spot.latitude}
+            longitude={spot.longitude}
+            initialName={initialName}
+            sheet={{ onCancel, onOpenPlace }}
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

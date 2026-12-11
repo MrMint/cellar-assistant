@@ -17,6 +17,7 @@ import {
   MapBottomStack,
 } from "./core/MapBottomStack";
 import { MapErrorBanner } from "./core/MapErrorBanner";
+import { MapStatusPill } from "./core/MapStatusPill";
 
 const render = (node: React.ReactNode) =>
   stripStyleBlocks(renderToStaticMarkup(node));
@@ -55,22 +56,62 @@ describe("MapErrorBanner (D14 follow-up)", () => {
   test("stacks above the location pre-prompt instead of covering it", () => {
     const html = render(
       <MapBottomStack>
-        <MapErrorBanner message="Couldn't load places." />
+        <MapErrorBanner
+          message="Location is off for this site."
+          onDismiss={() => {}}
+        />
         <LocationPrePrompt onContinue={() => {}} onDismiss={() => {}} />
       </MapBottomStack>,
     );
     // One column: the error first, then the card, neither positioned alone.
-    assert.ok(
-      html.indexOf('role="alert"') < html.indexOf('aria-label="Location"'),
-    );
+    const alert = html.indexOf('role="alert"');
+    const card = html.indexOf('aria-label="Location"');
+    assert.ok(alert >= 0, "the dismissable error is drawn");
+    assert.ok(card >= 0, "the pre-prompt is drawn");
+    assert.ok(alert < card);
     const raw = renderToStaticMarkup(
       <LocationPrePrompt onContinue={() => {}} onDismiss={() => {}} />,
     );
     assert.doesNotMatch(raw, /position:absolute/);
   });
 
-  test("an error the map clears itself offers no dismiss button", () => {
-    const html = render(<MapErrorBanner message="Couldn't load places." />);
+  // F-241 (F-185): a failed places fetch is said once, in the list (the
+  // pill, with Try again); the stack over the map's foot draws no second one.
+  test("a places error is the list's one alert, never a second card over the map", () => {
+    const html = render(
+      <>
+        <MapStatusPill status="failed" onRetry={() => {}} />
+        <MapBottomStack>
+          <MapErrorBanner message="Couldn't load places." />
+          <LocationPrePrompt onContinue={() => {}} onDismiss={() => {}} />
+        </MapBottomStack>
+      </>,
+    );
+    assert.equal(html.match(/role="alert"/g)?.length ?? 0, 1);
+    assert.match(html, /data-slot="map-status-pill"[^>]*data-status="failed"/);
+    assert.doesNotMatch(html, /data-slot="map-error"/);
+    assert.ok(html.includes("Try again"));
     assert.doesNotMatch(html, /aria-label="Dismiss"/);
+  });
+});
+
+describe("the map's bottom cards beside the place pane (F-247)", () => {
+  test("centre over the map the pane leaves, not under the pane", () => {
+    const html = renderToStaticMarkup(
+      <MapBottomStack paneOpen>
+        <p>card</p>
+      </MapBottomStack>,
+    );
+    // The pane is 440 (w-110): the visible map's centre is half of it right.
+    assert.match(html, /left-\[calc\(50%\+220px\)\]/);
+    assert.match(html, /calc\(100%-472px\)/);
+    assert.doesNotMatch(
+      renderToStaticMarkup(
+        <MapBottomStack>
+          <p>card</p>
+        </MapBottomStack>,
+      ),
+      /220px/,
+    );
   });
 });

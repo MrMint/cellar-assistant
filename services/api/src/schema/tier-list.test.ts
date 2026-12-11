@@ -507,6 +507,50 @@ describe("TierListItem.ownerReview (X23)", () => {
     expect(itemCalls[0]?.args.at(-1)).toBe(owner);
   });
 
+  it("F-7: each row's alsoOn is its own, from one TierListActor.alsoOn call per list", async () => {
+    const { invoke, calls } = stubSidecar({
+      "TierListActor.get": () => ({ ...tierListDto, createdById: owner }),
+      "TierListActor.items": listItems,
+      "TierListActor.alsoOn": () => [
+        {
+          tierListItemId: row("WINE", wineId).id,
+          listId: "99999999-9999-4999-8999-999999999999",
+          listName: "Weeknight reds",
+          band: 5,
+        },
+      ],
+    });
+    const result = await run(
+      `{ tierList(id: "${tierListDto.id}") { ... on TierList {
+           items(first: 10) { edges { node {
+             entryType alsoOn(first: 10) { edges { node { listId listName band } } }
+           } } } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const list = result.data?.tierList as
+      | { items: { edges: { node: unknown }[] } }
+      | undefined;
+    expect(list?.items.edges.map((edge) => edge.node)).toEqual([
+      {
+        entryType: "WINE",
+        alsoOn: {
+          edges: [
+            {
+              node: {
+                listId: "99999999-9999-4999-8999-999999999999",
+                listName: "Weeknight reds",
+                band: 5,
+              },
+            },
+          ],
+        },
+      },
+      { entryType: "PLACE", alsoOn: { edges: [] } },
+    ]);
+    expect(calls.filter((call) => call.method === "alsoOn")).toHaveLength(1);
+  });
+
   it("perf-1202 B5: an anonymous viewer gets the card alone, and no owner review", async () => {
     const { invoke, calls } = stubSidecar({
       "TierListActor.get": () => ({ ...tierListDto, createdById: owner }),
@@ -880,6 +924,40 @@ describe("rewriteTierListInsights (F-86)", () => {
       testContext(invoke, viewer),
     );
     expect(result.data?.rewriteTierListInsights).toEqual({
+      __typename: "ForbiddenError",
+    });
+  });
+});
+
+describe("removeTierListItem returns its edit's seq (H5-187)", () => {
+  const ENTRY = "44444444-4444-4444-8444-444444444444";
+  const doc = `mutation {
+    removeTierListItem(tierListId: "${tierListDto.id}", tierListItemId: "${ENTRY}") {
+      __typename
+      ... on RemovedTierListItem { id seq }
+    } }`;
+
+  it("hands back the REMOVE edit's seq beside the id", async () => {
+    const { invoke } = stubSidecar({
+      "TierListActor.removeItem": () => ({ id: ENTRY, seq: 7 }),
+    });
+    const result = await run(doc, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.removeTierListItem).toEqual({
+      __typename: "RemovedTierListItem",
+      id: ENTRY,
+      seq: 7,
+    });
+  });
+
+  it("another user's list answers Forbidden, with no seq to undo", async () => {
+    const { invoke } = stubSidecar({
+      "TierListActor.removeItem": () => {
+        throw new ForbiddenError(`tier list ${tierListDto.id} is not yours`);
+      },
+    });
+    const result = await run(doc, testContext(invoke, viewer));
+    expect(result.data?.removeTierListItem).toEqual({
       __typename: "ForbiddenError",
     });
   });

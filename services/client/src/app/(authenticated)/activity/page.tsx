@@ -12,7 +12,7 @@ import {
 } from "@/components/home/queries";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getViewerId } from "@/utilities/auth-server";
-import { ActivityBar } from "./ActivityBar";
+import { ActivityBar, ActivityDesktopHeader } from "./ActivityBar";
 
 export const metadata: Metadata = { title: "Activity" };
 
@@ -55,21 +55,9 @@ export default async function ActivityPage({
 }) {
   const params = await searchParams;
   // H5-29: a grouped check-in row's day view. The day is the browser's, so
-  // the read happens on the client after mount.
+  // the read happens on the client after mount. From `md` up the day opens
+  // in the pane beside the whole list instead (Home-desktop `activity`).
   const dayView = dayViewOf(params);
-  if (dayView !== null) {
-    const viewerId = await getViewerId();
-    return (
-      <Page>
-        <ActivityBar parent="/activity" backLabel="Back to Activity" />
-        <DayActivityFeed
-          person={dayView.person}
-          day={dayView.day}
-          viewerId={viewerId}
-        />
-      </Page>
-    );
-  }
   // H5-118: `?who=you&kind=had` opens the page on those chips (Me's
   // check-ins tile), and the first page is read with them.
   const { author, chip } = activityChipsOf(params);
@@ -83,27 +71,49 @@ export default async function ActivityPage({
     }),
   ]);
   const feed = data.me?.friendsFeed;
+  const list =
+    feed === undefined ? (
+      <p className="t-body text-ink-2">
+        Your session has expired for this part of the app. Sign in again to see
+        your activity.
+      </p>
+    ) : (
+      <ActivityFeed
+        initialNodes={feed.edges.map((edge) => edge.node)}
+        initialCursor={feed.pageInfo.endCursor ?? null}
+        initialHasMore={feed.pageInfo.hasNextPage}
+        viewerId={viewerId}
+        initialAuthor={author}
+        initialChip={chip}
+        openDay={dayView}
+      />
+    );
+
+  if (dayView !== null) {
+    return (
+      <Page className="md:mx-0">
+        <ActivityDesktopHeader />
+        <div className="contents md:hidden">
+          <ActivityBar parent="/activity" backLabel="Back to Activity" />
+          <DayActivityFeed
+            person={dayView.person}
+            day={dayView.day}
+            viewerId={viewerId}
+          />
+        </div>
+        <div className="hidden md:contents">{list}</div>
+      </Page>
+    );
+  }
 
   return (
-    <Page>
+    <Page className="md:mx-0">
       {/* Shell-Home "Feed" (F-137): Back on its own row, the large title
-          under it; scrolled, the Back row pins as "‹ Activity" (F-184). */}
+          under it; scrolled, the Back row pins as "‹ Activity" (F-184).
+          From `md` the desktop header says it (Home-desktop `activity`). */}
+      <ActivityDesktopHeader />
       <ActivityBar parent="/" backLabel="Back to Home" />
-      {feed === undefined ? (
-        <p className="t-body text-ink-2">
-          Your session has expired for this part of the app. Sign in again to
-          see your activity.
-        </p>
-      ) : (
-        <ActivityFeed
-          initialNodes={feed.edges.map((edge) => edge.node)}
-          initialCursor={feed.pageInfo.endCursor ?? null}
-          initialHasMore={feed.pageInfo.hasNextPage}
-          viewerId={viewerId}
-          initialAuthor={author}
-          initialChip={chip}
-        />
-      )}
+      {list}
     </Page>
   );
 }

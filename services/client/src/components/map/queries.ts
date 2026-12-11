@@ -130,6 +130,78 @@ export const MapBrowseQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** One "In view" page: `mapInView`'s cap per call. */
+export const MAP_IN_VIEW_PAGE_SIZE = 100;
+
+/**
+ * How many "In view" pages the panel reads (F-271): the list holds every
+ * place the head counts up to MAP_FEATURE_LIMIT (500); past that, the rest
+ * are counted as clustered, as the pins hold them.
+ */
+export const MAP_IN_VIEW_MAX_PAGES = MAP_FEATURE_LIMIT / MAP_IN_VIEW_PAGE_SIZE;
+
+/**
+ * The map's "In view" rows and count (DSB-3, DSB-20; H5C-mapbe-1), from the
+ * same predicate the `/tiles/places` tiles are drawn from, so `totalCount`
+ * equals what the pins and clusters hold. Best first; the panel sorts.
+ */
+export const MapInViewQuery = graphql(
+  `
+  query MapInView(
+    $bounds: MapBoundsInput!
+    $categories: [String!]
+    $minRating: Float
+    $tierListIds: [ID!]
+    $visitStatus: VisitStatusFilter
+    $first: Int
+    $after: String
+  ) {
+    mapInView(
+      bounds: $bounds
+      categories: $categories
+      minRating: $minRating
+      tierListIds: $tierListIds
+      visitStatus: $visitStatus
+      first: $first
+      after: $after
+    ) {
+      __typename
+      ... on MapInViewConnection {
+        totalCount
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        edges {
+          node {
+            __typename
+            id
+            name
+            categories
+            primaryCategory
+            rating
+            confidence
+            isVerified
+            reviewStatus
+            ratingCount
+            myBand
+            photo {
+              url
+            }
+            location {
+              lng
+              lat
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 /** Meaning search — the old `searchPlacesHybrid`. `bounds` omitted = global. */
 export const PlaceSearchQuery = graphql(
   `
@@ -1163,37 +1235,6 @@ export const SavedPlacesQuery = graphql(
   }
 `,
   [PlaceInteractionFragment, ActorErrorFieldsFragment],
-);
-
-/**
- * H5-90 / F-148: the viewer's rank for each place asked (`MapActor.ranks`),
- * on the pins' own rule and with no cap on how many lists or entries: only
- * the ids asked are ranked, at most 200 a call (`MAP_RANKS_MAX_IDS`;
- * `usePlaceRanks` splits a longer run). A place on none of the viewer's
- * lists has no edge.
- */
-export const MapPlaceRanksQuery = graphql(
-  `
-  query MapPlaceRanks($placeIds: [ID!]!, $fromListId: ID) {
-    myPlaceRanks(placeIds: $placeIds, fromListId: $fromListId) {
-      __typename
-      ... on MapPlaceRankConnection {
-        edges {
-          node {
-            placeId
-            rank
-            band
-            listId
-            listName
-            of
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [ActorErrorFieldsFragment],
 );
 
 /**

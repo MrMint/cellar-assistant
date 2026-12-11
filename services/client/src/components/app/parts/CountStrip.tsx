@@ -57,7 +57,7 @@ export function CountStrip({
 }
 
 const segmentClass =
-  "flex h-11 min-w-0 flex-1 flex-col items-center justify-center rounded-segment outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2";
+  "flex h-11 flex-1 flex-col items-center justify-center rounded-segment px-1.5 whitespace-nowrap outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2";
 /** A selected segment: `sel` and an inset 1 px ink ring (3:1, distinct). */
 const segmentOn = "bg-sel text-ink ring-1 ring-ink ring-inset";
 
@@ -106,7 +106,9 @@ export function CountFilters<K extends string>({
   };
   const cellBody = (cell: Omit<CountCell<K>, "value">) => (
     <>
-      <span className="flex items-center gap-1">
+      {/* F-136: at least 32 wide, so with the segment's padding a cell is
+          never under the 44 target. */}
+      <span className="flex min-w-8 items-center justify-center gap-1">
         {cell.glyph !== undefined && (
           <cell.glyph aria-hidden className="size-3.5 shrink-0 text-glyph" />
         )}
@@ -139,7 +141,9 @@ export function CountFilters<K extends string>({
         </button>
       )}
       {shown.length > 0 && (
-        <div className="flex h-[46px] min-w-0 flex-1 rounded-md border border-edge-2">
+        // F-136: the segments keep their own width (label + 44 target);
+        // more cells than the row holds scroll, never squash.
+        <div className="flex h-[46px] min-w-0 flex-1 overflow-x-auto rounded-md border border-edge-2 [scrollbar-width:none]">
           {all !== undefined && (
             <button
               type="button"

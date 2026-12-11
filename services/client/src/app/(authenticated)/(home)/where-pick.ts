@@ -127,12 +127,6 @@ export const placeFactsLine = (facts: {
     .filter((part): part is string => part !== null && part !== "")
     .join(" · ");
 
-/** A place's distance in the sheet: "35 m", "1.2 km". */
-export const distanceLine = (metres: number): string =>
-  metres < 1000
-    ? `${Math.max(0, Math.round(metres))} m`
-    : `${(metres / 1000).toFixed(1)} km`;
-
 /** Add's href for "Rate a drink here" and "Scan menu" at a place. */
 export const placeAddHref = (placeId: string, mode: "bottle" | "menu") =>
   `/add?${new URLSearchParams({ mode, place: placeId }).toString()}`;

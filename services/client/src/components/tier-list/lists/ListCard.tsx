@@ -1,11 +1,17 @@
 /**
- * A list on the index (Social-Lists 01). Yours: a four-photo strip of the
- * top entries with their rank chips only when all four have a photo
- * (LST-49), the name, "Friends · 113 places", the top three names and the
- * five-band bar (LST-50); an empty list is "Only me · Empty" with no bar
- * (LST-51). Someone else's: the compact card, their avatar, "<owner> · 5
- * wines" and the bar. The whole card is the link (an overlay), and it
- * presses at .97 like every card.
+ * A list on the index. On a phone (Social-Lists 01) yours draw a four-photo
+ * strip of the top entries with their rank chips only when all four have a
+ * photo (LST-49), the name, "Friends · 113 places", the top three names and
+ * the five-band bar (LST-50); an empty list is "Only me · Empty" with no bar
+ * (LST-51); someone else's is the compact card, their avatar, "<owner> · 5
+ * wines" and the bar.
+ *
+ * From `md` (Lists-desktop `index`, DSB-45/46) every section draws one card:
+ * the light 22/26 name with its chevron, the meta line (someone else's
+ * initials before "<owner> · 6 beers"), the top three names, and the band
+ * strip at the foot of a 164 card. No photos. The whole card is the link (an
+ * overlay); it takes the `raised` fill on hover (`index-hover`) and presses
+ * at .97 like every card.
  */
 
 import Image from "next/image";
@@ -48,7 +54,7 @@ export function BandStrip({
     <div
       aria-hidden
       data-slot="band-strip"
-      className={cn("flex h-1.5 items-stretch gap-1", className)}
+      className={cn("flex h-1.5 items-stretch gap-1 md:gap-0.5", className)}
     >
       {strip.segments.map((segment) => (
         <span
@@ -56,7 +62,10 @@ export function BandStrip({
           data-band={segment.band}
           className={cn(
             "rounded-full",
-            segment.count === 0 ? "w-1 bg-edge" : BAND_FILL[segment.band],
+            // Lists-desktop draws only the bands that hold something.
+            segment.count === 0
+              ? "w-1 bg-edge md:hidden"
+              : BAND_FILL[segment.band],
           )}
           style={segment.count === 0 ? undefined : { flexGrow: segment.count }}
         />
@@ -167,7 +176,13 @@ function CardLink({
 }
 
 const CARD =
-  "relative overflow-hidden rounded-lg bg-card transition-transform duration-(--ca-dur-micro) ease-standard active:scale-97 motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-raised";
+  "relative overflow-hidden rounded-lg bg-card transition-transform duration-(--ca-dur-micro) ease-standard active:scale-97 motion-reduce:active:scale-100 [@media(hover:hover)]:hover:bg-raised md:flex md:min-h-[164px] md:flex-col md:gap-1.5 md:p-4";
+
+/** The card's name: 24/28 light on a phone, 22/26 light from `md`. */
+const TITLE = "t-title font-light md:t-section";
+
+/** The desktop card's chevron, beside the name's first line. */
+const DESK_CHEVRON = "mt-1 size-5 shrink-0 text-ink-3 md:mt-[5px] md:size-4";
 
 export function ListCard({
   list,
@@ -191,24 +206,24 @@ export function ListCard({
     return (
       <article data-slot="list-card" className={CARD}>
         {photos && (
-          <div className="grid grid-cols-4 gap-0.5" aria-hidden>
+          <div className="grid grid-cols-4 gap-0.5 md:hidden" aria-hidden>
             {top.slice(0, STRIP_PHOTOS).map((entry, index) => (
               <StripCell key={entry.id} entry={entry} rank={index + 1} />
             ))}
           </div>
         )}
-        <div className="flex flex-col gap-1 px-4 pt-3 pb-4">
-          <div className="flex items-start gap-2">
+        <div className="flex flex-col gap-1 px-4 pt-3 pb-4 md:flex-1 md:gap-1.5 md:p-0">
+          <div className="flex items-start gap-2 md:gap-3">
             <CardLink
               id={list.id}
               name={list.name}
               onNavigate={onNavigate}
-              className="t-title font-light"
+              className={TITLE}
             />
             <ChevronRight
               aria-hidden
               strokeWidth={ICON_STROKE}
-              className="mt-1 size-5 shrink-0 text-ink-3"
+              className={DESK_CHEVRON}
             />
           </div>
           <p className="t-cap tabular m-0 text-ink-2">
@@ -222,42 +237,76 @@ export function ListCard({
               {names}
             </p>
           )}
-          {!empty && <BandStrip strip={strip} className="mt-3" />}
+          {!empty && <BandStrip strip={strip} className="mt-3 md:mt-auto" />}
         </div>
       </article>
     );
   }
 
   const owner = list.createdBy?.displayName ?? "Someone";
+  const names = topNames(
+    list.top.edges.slice(0, 3).map((edge) => nameOf(edge.node)),
+  );
   return (
     <article
       data-slot="list-card"
-      className={cn(CARD, "flex min-h-11 items-center gap-4 px-4 py-4")}
+      className={cn(
+        CARD,
+        "flex min-h-11 items-center gap-4 px-4 py-4 md:items-stretch",
+      )}
     >
       <UserAvatar
         avatarUrl={list.createdBy?.avatarUrl}
         displayName={owner}
         size="lg"
+        className="md:hidden"
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <CardLink
-          id={list.id}
-          name={list.name}
-          onNavigate={onNavigate}
-          // FI3-25: the board's card names are all 24/28 light, Discover's too.
-          className="t-title font-light"
-        />
-        <p className="t-body m-0 flex min-w-0 items-center gap-2 text-ink-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-1 md:gap-1.5">
+        <div className="flex items-start gap-3">
+          <CardLink
+            id={list.id}
+            name={list.name}
+            onNavigate={onNavigate}
+            // FI3-25: the board's card names are all light, Discover's too.
+            className={TITLE}
+          />
+          <ChevronRight
+            aria-hidden
+            strokeWidth={ICON_STROKE}
+            className={cn(DESK_CHEVRON, "hidden md:block")}
+          />
+        </div>
+        <p className="t-body md:t-cap m-0 flex min-w-0 items-center gap-2 text-ink-2">
+          {/* DSB-46: their initials before the meta line, from md. */}
+          <span aria-hidden className="hidden md:inline-flex">
+            <UserAvatar
+              avatarUrl={list.createdBy?.avatarUrl}
+              displayName={owner}
+              size="sm"
+              className="size-6"
+            />
+          </span>
           <span className="truncate">
             {owner} · <span className="tabular">{count}</span>
           </span>
         </p>
-        <BandStrip strip={strip} className="mt-1 max-w-[30rem]" />
+        {names !== null && (
+          <p
+            data-slot="list-card-top"
+            className="t-cap m-0 hidden text-ink-2 md:line-clamp-2"
+          >
+            {names}
+          </p>
+        )}
+        <BandStrip
+          strip={strip}
+          className="mt-1 max-w-[30rem] md:mt-auto md:max-w-none"
+        />
       </div>
       <ChevronRight
         aria-hidden
         strokeWidth={ICON_STROKE}
-        className="size-5 shrink-0 text-ink-3"
+        className="size-5 shrink-0 text-ink-3 md:hidden"
       />
     </article>
   );

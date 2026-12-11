@@ -13,7 +13,6 @@ import { ContinueSection } from "./ContinueShelf";
 import { openBottlesFromNodes } from "./continue";
 import { ActivityLoadError, FriendsFeed } from "./FriendsFeed";
 import { HomeInbox } from "./HomeInbox";
-import { NewPersonHero } from "./HomeLayout";
 import { isNewPerson, itemCountLine } from "./landing";
 import { NearbySection } from "./NearbySection";
 import { NEAR_READ, type NearPlace, nearPlacesFromNodes } from "./near";
@@ -117,9 +116,15 @@ const requestNow = async (): Promise<number> => {
 };
 
 /** "240 items" under the greeting; "No items yet" for a new person (HOM-7, HOM-16). */
-export async function CollectionLine() {
+export async function CollectionLine({
+  inline = false,
+}: {
+  /** The desktop header's meta line, which is its own `p` already. */
+  inline?: boolean;
+}) {
   const stats = await readStats();
   if (stats === undefined) return null;
+  if (inline) return <span className="tabular">{itemCountLine(stats)}</span>;
   return (
     <p className="t-cap tabular m-0 animate-in fade-in text-ink-2 duration-(--ca-dur-medium) ease-enter">
       {itemCountLine(stats)}
@@ -128,26 +133,20 @@ export async function CollectionLine() {
 }
 
 /**
- * The new-person Home or the full one. Someone with no items yet gets the
- * hero alone (Landing first-run: one call to action, no where-block or
- * shortcuts), after any draft waiting on them; a failed read is not taken
- * for "new" and draws the full Home.
+ * The new-person Home or the full one. Someone with no items yet gets
+ * `first` (the hero after any draft waiting on them); a failed read is not
+ * taken for "new" and draws the full Home.
  */
 export async function NewPersonGate({
-  toFinish,
+  first,
   full,
 }: {
-  toFinish: ReactNode;
+  first: ReactNode;
   full: ReactNode;
 }) {
   const stats = await readStats();
   if (stats === undefined || !isNewPerson(stats)) return full;
-  return (
-    <>
-      {toFinish}
-      <NewPersonHero />
-    </>
-  );
+  return first;
 }
 
 /**

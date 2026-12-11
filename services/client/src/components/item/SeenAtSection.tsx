@@ -7,6 +7,7 @@ import { Link } from "@/components/app/Link";
 import { onDrinkLogChanged } from "@/components/drink-log/log-events";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { useUnits } from "@/components/user/units";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { cn } from "@/lib/utils";
 import type { ItemView } from "./adapter";
@@ -135,7 +136,8 @@ function ScanPrompt({ question }: { question: string }) {
 }
 
 function SeenAtItem({ row, now }: { row: SeenAtRow; now: number }) {
-  const distance = seenAtDistance(row.distanceMeters ?? null);
+  const [units] = useUnits();
+  const distance = seenAtDistance(row.distanceMeters ?? null, units);
   const menu = row.kind === "MENU";
   return (
     <li>

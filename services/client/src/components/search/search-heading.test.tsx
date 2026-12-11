@@ -16,6 +16,10 @@ describe("SearchHeading (F-103)", () => {
     assert.equal(html.match(/<h1/g)?.length, 1);
   });
 
+  test("from md the desktop header's h1 names the page, so this one steps aside", () => {
+    assert.match(html, /<h1 class="[^"]*\bmd:hidden\b[^"]*">Search<\/h1>/);
+  });
+
   test("no Close: the tab bar is the way out", () => {
     assert.doesNotMatch(html, /Close search/);
     assert.doesNotMatch(html, /<button/);

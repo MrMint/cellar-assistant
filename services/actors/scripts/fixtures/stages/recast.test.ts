@@ -7,16 +7,37 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
-import { parseStoredFailure } from "@cellar-assistant/contracts";
+import {
+  parseStoredFailure,
+  toFinishReasonOf,
+} from "@cellar-assistant/contracts";
 import { isPlaceCategory } from "@cellar-assistant/contracts/place-categories";
 import { describe, expect, it } from "vitest";
 import { MENU_SCAN, PLACES } from "../../demo-seed-data.ts";
 import { fixtureId } from "../lib/api.ts";
 import { fixtureUsers, resolveRuns } from "../registry.ts";
-import { WHICH_ONE } from "./drafts.ts";
+import { DRAFTS, RECAST_DRAFT_KEYS, WHICH_ONE } from "./drafts.ts";
 import { blankPng, RECAST, stage } from "./recast.ts";
 
 describe("stage recast", () => {
+  it("adds To finish's unknown-kind read to full, beside the Which one? read (H5C-tofinish-3)", () => {
+    const reasons = RECAST_DRAFT_KEYS.map((key) => {
+      const d = DRAFTS.find((x) => x.key === key);
+      return d !== undefined && "read" in d
+        ? toFinishReasonOf(
+            {
+              status: "NEEDS_DETAILS",
+              defaults: JSON.stringify(d.read),
+              detectedItemType: null,
+            },
+            false,
+          )
+        : null;
+    });
+    expect(reasons).toEqual(["UNKNOWN_KIND"]);
+    expect(WHICH_ONE.email).toBe("test@test.com");
+  });
+
   it("runs in full, after scale, and so in empty-cellar too", () => {
     const full = resolveRuns("full").map((r) => r.stage);
     expect(full.indexOf("recast")).toBeGreaterThan(full.indexOf("scale"));

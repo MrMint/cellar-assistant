@@ -35,6 +35,7 @@ import {
   ItemOnboardingActorDescriptor,
   itemActorId,
   ONBOARDING_CANDIDATES_MAX,
+  ONBOARDING_SOURCES,
   ONBOARDING_STATUSES,
   offsetPage,
   onboardingCandidatesOf,
@@ -53,6 +54,7 @@ import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
 import { ItemInterface, ItemTypeEnum } from "./item.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
+import { present } from "./patch.ts";
 import { Viewer } from "./viewer.ts";
 
 const OnboardingStatusEnum = builder.enumType("OnboardingStatus", {
@@ -138,6 +140,13 @@ const draftImageUrlOf = (
   }
   return loader.load(onboarding.id);
 };
+
+const ItemOnboardingSourceEnum = builder.enumType("ItemOnboardingSource", {
+  description:
+    "J-44: `item_onboardings.source` — how the session began. Lower case, " +
+    "like `CellarItemSource`, whose `import` it mirrors.",
+  values: ONBOARDING_SOURCES,
+});
 
 const VintageAnswerEnum = builder.enumType("VintageAnswer", {
   description:
@@ -334,6 +343,20 @@ export const ItemOnboardingType = builder
           onboarding.draftFields === null
             ? null
             : JSON.parse(onboarding.draftFields),
+      }),
+      source: t.field({
+        type: ItemOnboardingSourceEnum,
+        description:
+          "J-44: how the session began — `import` for a spreadsheet row " +
+          "`importCellarItems` saved as a draft (no photo), `capture` " +
+          "otherwise.",
+        resolve: (onboarding) => onboarding.source,
+      }),
+      reopenCount: t.exposeInt("reopenCount", {
+        description:
+          "H5-202: how many times `reopenDraft` has put this session back. " +
+          "Pass it to `closeItemOnboarding` so a close sent before a reopen " +
+          "cannot re-close the draft.",
       }),
     }),
   });
@@ -608,13 +631,30 @@ builder.mutationField("closeItemOnboarding", (t) =>
       "Closes a session whose bottle turned out to be an item the catalogue " +
       "already held (the quick-add, or “Is it this one? +1 bottle”): its " +
       "status becomes `MATCHED` and nothing is created. Idempotent; a " +
-      "session that already `CONFIRMED` an item of its own stays `CONFIRMED`.",
+      "session that already `CONFIRMED` an item of its own stays `CONFIRMED`. " +
+      "H5-202: with `expectedReopenCount`, a session reopened since " +
+      "(`reopenCount` moved on) is left as it is: the close is late.",
     errors: {},
-    args: { onboardingId: t.arg.id({ required: true }) },
-    resolve: (_root, args, context) =>
-      context
+    args: {
+      onboardingId: t.arg.id({ required: true }),
+      expectedReopenCount: t.arg.int({
+        required: false,
+        description:
+          "The session's `reopenCount` when you decided to close it. Omit " +
+          "to close unconditionally.",
+      }),
+    },
+    resolve: (_root, args, context) => {
+      const expected = args.expectedReopenCount;
+      if (present(expected) && expected < 0) {
+        throw new ValidationError("expectedReopenCount cannot be negative");
+      }
+      return context
         .actor(ItemOnboardingActorDescriptor, String(args.onboardingId))
-        .closeAsMatched(),
+        .closeAsMatched(
+          present(expected) ? { expectedReopenCount: expected } : {},
+        );
+    },
   }),
 );
 

@@ -1,10 +1,48 @@
 import { allAddableCellars } from "@/components/item/page-lists";
+import { ActorErrorFieldsFragment } from "@/lib/api/errors";
+import { graphql } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import type { AddableCellar } from "./CellarPicker";
 import { homeCellarIdOf } from "./home-cellar";
-import { CaptureCellarCountsQuery } from "./place/queries";
 import { CaptureCellarsQuery } from "./queries";
+
+/**
+ * The picker rows' count line (ADD-58, H5-135, "27 bottles · 5 open"):
+ * bottles still in each of the viewer's cellars, the kinds that name them,
+ * and how many are open. Read beside `CaptureCellarsQuery`, in parallel.
+ * H5-181: `openCount` is the cellar's own field, so this read no longer asks
+ * each cellar for its whole dashboard (and its year of check-ins).
+ */
+export const AddableCellarCountsQuery = graphql(
+  `
+  query AddableCellarCounts {
+    myCellars(first: 100) {
+      __typename
+      ... on CellarConnection {
+        edges {
+          node {
+            __typename
+            id
+            itemCount
+            openCount
+            itemCounts {
+              wine
+              beer
+              spirit
+              coffee
+              tea
+              sake
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
 
 /** What the count read says of one cellar: the row's meta line (H5-135). */
 export type CellarCounts = Pick<
@@ -43,15 +81,15 @@ export const nounOf = (counts: KindCounts): CellarCounts["noun"] => {
   return kinds.length === 1 ? "bottles" : "items";
 };
 
-/** One count node as the picker's row needs it. */
+/** One count node as the picker's row needs it (H5-181: `Cellar.openCount`). */
 export const countsOf = (node: {
   readonly itemCount: number;
   readonly itemCounts: KindCounts;
-  readonly dashboard: { readonly openCount: number };
+  readonly openCount: number;
 }): CellarCounts => ({
   itemCount: node.itemCount,
   noun: nounOf(node.itemCounts),
-  openCount: node.dashboard.openCount,
+  openCount: node.openCount,
 });
 
 /**
@@ -71,7 +109,7 @@ export const foreignCellarParam = (
 
 async function loadCounts(): Promise<Map<string, CellarCounts>> {
   try {
-    const data = await apiServerQuery(CaptureCellarCountsQuery, {});
+    const data = await apiServerQuery(AddableCellarCountsQuery, {});
     const result = unwrapResult(data.myCellars, "CellarConnection");
     if (!result.ok) return new Map();
     return new Map(

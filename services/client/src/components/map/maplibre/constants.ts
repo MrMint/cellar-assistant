@@ -18,6 +18,12 @@ export const LAYER_IDS = {
   SELECTED_RING: "place-selected-ring",
   PLACES: "place-pins",
   WANT_BADGES: "place-want-badges",
+  /** Hovered and picked places, lit (Map-desktop `pin-hover`, `plan-select`). */
+  PLACES_LIT: "place-pins-lit",
+  /** A plan's route and its numbered stops (Map-desktop `plan`). */
+  PLAN_LINE: "plan-line",
+  PLAN_STOPS: "plan-stops",
+  PLAN_STOP_NUMBERS: "plan-stop-numbers",
   /** A selected place the tiles do not draw (a search hit elsewhere). */
   SELECTED_PIN: "selected-pin",
   /** A search's hits on the map (Map board `search-map`). */
@@ -28,6 +34,8 @@ export const LAYER_IDS = {
 
 /** Layer IDs that respond to click/hover interactions */
 export const INTERACTIVE_LAYER_IDS = [
+  // A lit mark is on top of its own mark: the pointer finds it first.
+  LAYER_IDS.PLACES_LIT,
   LAYER_IDS.PLACES,
   // F-179: a place's name opens that place. It is on the places source
   // layer, so the click reads the same `id` its mark does. A cluster's name
@@ -43,4 +51,5 @@ export const SOURCE_IDS = {
   SELECTED_PLACE: "selected-place",
   SEARCH_HITS: "search-hits",
   USER_LOCATION: "user-location",
+  PLAN: "plan",
 } as const;

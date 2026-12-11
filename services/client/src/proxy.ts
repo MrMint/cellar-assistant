@@ -114,11 +114,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   // `/add/<type>` for a type that does not exist: decided from the URL alone.
+  // `/add/import` (J-44's type table and spreadsheet import) is a page beside
+  // the types, not one of them.
   const addType = /^\/add\/([^/]+)\/?$/.exec(path)?.[1];
   if (
     document &&
     addType !== undefined &&
     `/add/${addType}` !== UNAVAILABLE.addItem &&
+    addType !== "import" &&
     itemTypeOfSegment(addType) === null
   ) {
     return rewriteTo(request, UNAVAILABLE.addItem);

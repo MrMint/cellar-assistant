@@ -1362,6 +1362,16 @@ type Cellar {
     types: [ItemType!]
   ): CellarItemConnection!
   name: String!
+
+  """
+  H5-181: bottles open and not finished — `dashboard.openCount`'s number, without the dashboard's check-in read.
+  """
+  openCount: Int!
+
+  """
+  H5-186: where the cellar is; its point is the place's. Null when unset, or when it is somebody's unshared place you may not see.
+  """
+  place: Place
   privacy: PermissionType!
   updatedAt: DateTime!
 }
@@ -1490,6 +1500,11 @@ type CellarItem {
   """
   myLog: BottleLogSummary
   openAt: DateTime
+
+  """
+  H5-162: the cellar creator's own review of this item (score and note), so a friend's shelf can show the owner's note. Null when the owner has not reviewed it, when the cellar is not visible, or for an anonymous viewer. Never the viewer's own review unless the viewer is the owner.
+  """
+  ownerReview: ItemReview
 
   """
   F-126 (Q-23): the cellar creator's own score for this item (0.5–5), for a friend's shelf, where the tile shows the owner's rating, read-only. Null when the owner has not rated it, or for an anonymous viewer. Never the viewer's own score unless the viewer is the owner.
@@ -2126,6 +2141,9 @@ input CreateCellarInput {
   """Co-owners besides you. You are filtered out if listed."""
   coOwnerIds: [ID!]
   name: String!
+
+  """H5-186: where the cellar is. A place you may see, else NotFoundError."""
+  placeId: ID
   privacy: PermissionType
 }
 
@@ -3020,6 +3038,203 @@ enum GoogleResolvedVia {
   text_search
 }
 
+"""A catalogue item an imported row looks like."""
+type ImportCandidate {
+  itemId: ID!
+  itemType: ItemType!
+  name: String!
+
+  """How alike the names are, 0 to 1."""
+  score: Float!
+
+  """The item's vintage year; null for NV or a kind with none."""
+  vintage: Int
+}
+
+type ImportCandidateConnection {
+  edges: [ImportCandidateEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ImportCandidateEdge {
+  cursor: String!
+  node: ImportCandidate!
+}
+
+input ImportCellarItemsInput {
+  cellarId: ID!
+
+  """
+  Mint one per file: with `rowIndex` it makes each row's write idempotent, so a retry or a second click writes nothing twice.
+  """
+  importId: ID!
+  rows: [ImportWriteRow!]!
+}
+
+"""
+What the import holds: a replay reports the same, having written nothing.
+"""
+type ImportCellarItemsPayload {
+  """Bottles in the cellar."""
+  added: Int!
+
+  """
+  One per row sent, in order; pages of at most 100 (alias `offset` pages to read all of them).
+  """
+  rows(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): ImportedRowConnection!
+
+  """Drafts To finish lists."""
+  toFinish: Int!
+}
+
+union ImportCellarItemsResult = BudgetExceededError | ConflictError | ForbiddenError | ImportCellarItemsPayload | NotFoundError | ValidationError
+
+"""One imported row's verdict."""
+type ImportMatch {
+  """
+  Best first, at most three; for MATCH the first is the match. A connection like every list (§1.5), so one page of `first: 3`.
+  """
+  candidates(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): ImportCandidateConnection!
+  rowIndex: Int!
+  status: ImportMatchStatus!
+}
+
+type ImportMatchConnection {
+  edges: [ImportMatchEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ImportMatchEdge {
+  cursor: String!
+  node: ImportMatch!
+}
+
+"""
+MATCH: one catalogue item is this row — its name exactly (case and spacing aside), and its vintage where the row gave one. CHECK: look-alikes, none sure. NEW: nothing in the catalogue looks like it.
+"""
+enum ImportMatchStatus {
+  CHECK
+  MATCH
+  NEW
+}
+
+"""Every row's verdict, in the order the rows were sent, computed once."""
+type ImportMatches {
+  """
+  Pages of at most 100 over the one answer; alias `offset` pages to read all of them in one document.
+  """
+  matches(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): ImportMatchConnection!
+  totalCount: Int!
+}
+
+input ImportRowInput {
+  """The kind the file named; omit to search all six."""
+  itemType: ItemType
+  name: String!
+  quantity: Int
+
+  """The row's place in the file; unique in the call."""
+  rowIndex: Int!
+  vintage: Int
+}
+
+input ImportWriteRow {
+  """The catalogue item to add; omit to save a draft instead."""
+  itemId: ID
+  itemType: ItemType!
+  name: String!
+
+  """Bottles, 1 to 99."""
+  quantity: Int!
+  rowIndex: Int!
+  vintage: Int
+}
+
+"""What one imported row became: bottles, or a draft."""
+type ImportedRow {
+  """The row's first bottle, for a row with an `itemId`."""
+  cellarItemId: ID
+
+  """
+  The draft (an `ItemOnboarding`, source `import`), for a row with no `itemId`.
+  """
+  draftId: ID
+  rowIndex: Int!
+}
+
+type ImportedRowConnection {
+  edges: [ImportedRowEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ImportedRowEdge {
+  cursor: String!
+  node: ImportedRow!
+}
+
 """
 Whether the viewer can cover one ingredient, and with what. Computed from their own bottles and Bar pantry — never a guess.
 """
@@ -3563,6 +3778,7 @@ Whose entries `Item.checkIns` lists. ALL: yours, your companions', your friends'
 """
 enum ItemCheckInScope {
   ALL
+  FRIENDS
   MINE
 }
 
@@ -3795,6 +4011,16 @@ type ItemOnboarding {
   """
   imageUrl: String
   itemType: ItemType!
+
+  """
+  H5-202: how many times `reopenDraft` has put this session back. Pass it to `closeItemOnboarding` so a close sent before a reopen cannot re-close the draft.
+  """
+  reopenCount: Int!
+
+  """
+  J-44: how the session began — `import` for a spreadsheet row `importCellarItems` saved as a draft (no photo), `capture` otherwise.
+  """
+  source: ItemOnboardingSource!
   status: OnboardingStatus!
 
   """
@@ -3827,6 +4053,14 @@ union ItemOnboardingDefaultsResult = BudgetExceededError | ConflictError | Forbi
 type ItemOnboardingEdge {
   cursor: String!
   node: ItemOnboarding!
+}
+
+"""
+J-44: `item_onboardings.source` — how the session began. Lower case, like `CellarItemSource`, whose `import` it mirrors.
+"""
+enum ItemOnboardingSource {
+  capture
+  import
 }
 
 """A typed reference to an item: which table, and which row."""
@@ -4182,6 +4416,9 @@ type MapPlace {
 The viewer's rank for one place, on the pins' rule: the list the map came from when it is one of the viewer's own place lists holding it, else their biggest. Describes the viewer only.
 """
 type MapPlaceRank {
+  """F-5: when the place joined `listId` — the map pane's “Added” date."""
+  addedAt: DateTime
+
   """
   The band on `fromListId` when honoured, else the best band across the viewer's place lists.
   """
@@ -4636,9 +4873,15 @@ type Mutation {
   cloneTierList(name: String, sourceTierListId: ID!): CloneTierListResult!
 
   """
-  Closes a session whose bottle turned out to be an item the catalogue already held (the quick-add, or “Is it this one? +1 bottle”): its status becomes `MATCHED` and nothing is created. Idempotent; a session that already `CONFIRMED` an item of its own stays `CONFIRMED`.
+  Closes a session whose bottle turned out to be an item the catalogue already held (the quick-add, or “Is it this one? +1 bottle”): its status becomes `MATCHED` and nothing is created. Idempotent; a session that already `CONFIRMED` an item of its own stays `CONFIRMED`. H5-202: with `expectedReopenCount`, a session reopened since (`reopenCount` moved on) is left as it is: the close is late.
   """
-  closeItemOnboarding(onboardingId: ID!): CloseItemOnboardingResult!
+  closeItemOnboarding(
+    """
+    The session's `reopenCount` when you decided to close it. Omit to close unconditionally.
+    """
+    expectedReopenCount: Int
+    onboardingId: ID!
+  ): CloseItemOnboardingResult!
 
   """
   Turns an accepted proposal into an item, a brand link and a cellar item. Delivered twice, it yields one of each (§8.4).
@@ -4753,6 +4996,11 @@ type Mutation {
 
   """Your invite link, made on first use. Idempotent."""
   ensureFriendInvite: EnsureFriendInviteResult!
+
+  """
+  J-44: writes an import into one cellar — yours or one you co-own, at most 500 rows. A row with an `itemId` adds that many bottles; one without saves a draft (source `import`) to finish later. Every row is checked before any is written, so a bad row writes nothing. Safe to retry with the same `importId`: a row already written is not written again.
+  """
+  importCellarItems(input: ImportCellarItemsInput!): ImportCellarItemsResult!
 
   """
   The stored proposal, without re-running the model. A mutation only because §8.3 keeps the command vocabulary on `Mutation`; it writes nothing.
@@ -5039,7 +5287,7 @@ type Mutation {
   suggestItemDetails(input: SuggestItemDetailsInput!, itemId: ID!, type: ItemType!): SuggestItemDetailsResult!
 
   """
-  X07 “Add to catalog”: the `suggestItemDetails` pass for a draft that is not an item yet — a menu line nobody has filed. Any signed-in viewer; `draftId` is minted by the client (an id that names someone else's onboarding is not found). May abstain; writes nothing — the draft becomes an item only through `openItemDraft` then `confirmItemOnboarding`, on the person's tap.
+  X07 “Add to catalog”: the `suggestItemDetails` pass for a draft that is not an item yet — a menu line nobody has filed. Any signed-in viewer; `draftId` is minted by the client, or is one of your own onboardings' ids — a To finish row's — asked about as the kind it was opened as (an id that names someone else's onboarding is not found). May abstain; writes nothing — the draft becomes an item only through `openItemDraft` then `confirmItemOnboarding`, on the person's tap.
   """
   suggestNewItemDetails(draftId: ID!, input: SuggestItemDetailsInput!, type: ItemType!): SuggestNewItemDetailsResult!
 
@@ -6100,6 +6348,11 @@ type Query {
   ): GooglePlacesPayload!
 
   """
+  J-44: each spreadsheet row's catalogue look-alikes, for an import into this cellar. Yours or one you co-own; at most 500 rows.
+  """
+  importMatches(cellarId: ID!, rows: [ImportRowInput!]!): QueryImportMatchesResult!
+
+  """
   One item by type and id — the single field through which all six concrete types resolve. `NotFoundError` covers both 'no such item' and 'not yours to see'.
   """
   item(id: ID!, type: ItemType!): QueryItemResult!
@@ -6902,6 +7155,8 @@ union QueryFriendInvitePreviewResult = BudgetExceededError | ConflictError | For
 union QueryFriendProfileResult = BudgetExceededError | ConflictError | ForbiddenError | FriendProfile | NotFoundError | ValidationError
 
 union QueryGenericItemResult = BudgetExceededError | ConflictError | ForbiddenError | GenericItem | NotFoundError | ValidationError
+
+union QueryImportMatchesResult = BudgetExceededError | ConflictError | ForbiddenError | ImportMatches | NotFoundError | ValidationError
 
 union QueryItemOnboardingResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError
 
@@ -7895,9 +8150,12 @@ type RemovedRecipeVote {
   userId: ID!
 }
 
-"""The id of a tier-list item that is gone."""
+"""
+The id of a tier-list item that is gone, and the seq of the REMOVE edit that took it (H5-187), to undo it without re-reading the log.
+"""
 type RemovedTierListItem {
   id: ID!
+  seq: Int!
 }
 
 union ReopenDraftResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError
@@ -9758,6 +10016,28 @@ type TierList {
   updatedAt: DateTime
 }
 
+"""
+F-7: another of the list owner's tier lists holding an entry, and the entry's band there.
+"""
+type TierListAlsoOn {
+  band: Int!
+  listId: ID!
+  listName: String!
+}
+
+type TierListAlsoOnConnection {
+  edges: [TierListAlsoOnEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type TierListAlsoOnEdge {
+  cursor: String!
+  node: TierListAlsoOn!
+}
+
 type TierListConnection {
   edges: [TierListEdge!]!
   pageInfo: PageInfo!
@@ -9867,6 +10147,28 @@ enum TierListInsightsStatus {
 One ranked entry: an item or a place, at a band (0-5) and a sequential position within it.
 """
 type TierListItem {
+  """
+  F-7 (compare's “Also on”): the list owner's other tier lists holding this entry, most recently edited first. The owner's alone: empty for anyone else, so nobody learns what else they rank.
+  """
+  alsoOn(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): TierListAlsoOnConnection!
   band: Int!
   createdAt: DateTime
   entryType: TierListEntryType!
@@ -10173,6 +10475,11 @@ Only the fields you pass are written. `coOwnerIds` is the complete new set, not 
 input UpdateCellarInput {
   coOwnerIds: [ID!]
   name: String
+
+  """
+  H5-186: where the cellar is; null clears it. Any owner may set it, to a place they may see (NotFoundError otherwise).
+  """
+  placeId: ID
   privacy: PermissionType
 }
 

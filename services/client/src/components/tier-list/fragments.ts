@@ -63,6 +63,15 @@ export const TierListItemFragment = graphql(`
     entryType
     createdAt
     updatedAt
+    alsoOn(first: 20) {
+      edges {
+        node {
+          listId
+          listName
+          band
+        }
+      }
+    }
     ownerReview {
       id
       score

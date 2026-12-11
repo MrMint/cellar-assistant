@@ -1,4 +1,5 @@
 import { type Band, bandName } from "@/components/app/parts/Rank";
+import { formatDistanceIn, type Units } from "@/components/user/distance";
 import type {
   MapBounds,
   MapDataItem,
@@ -175,8 +176,9 @@ const NNBSP = " ";
  * "Here" within 25 m (CROSS-LOT "Distance under 25 m"), metres to the
  * nearest 10 under a kilometre, then km to one place under 10 km.
  */
-export function distanceWords(meters: number): string {
+export function distanceWords(meters: number, units: Units = "km"): string {
   if (meters < 25) return "Here";
+  if (units === "mi") return formatDistanceIn(meters, units);
   if (meters < 1000) return `${Math.round(meters / 10) * 10}${NNBSP}m`;
   const km = meters / 1000;
   return km < 10 ? `${km.toFixed(1)}${NNBSP}km` : `${Math.round(km)}${NNBSP}km`;
@@ -193,10 +195,11 @@ export function categoryWords(category: string | undefined): string {
 export function placeWhere(
   place: PlaceResult,
   origin: UserLocation | null | undefined,
+  units: Units = "km",
 ): string {
   const kind = categoryWords(place.primary_category);
   const meters = distanceTo(place, origin);
-  return meters === null ? kind : `${kind} · ${distanceWords(meters)}`;
+  return meters === null ? kind : `${kind} · ${distanceWords(meters, units)}`;
 }
 
 const inside = (place: PlaceResult, bounds: MapBounds): boolean => {
@@ -331,9 +334,10 @@ export function placeMeta(
   place: PlaceResult,
   origin: UserLocation | null | undefined,
   rank?: RowRank | null,
+  units: Units = "km",
 ): string {
   const band = rank?.band ? bandName(rank.band) : null;
-  return [band, placeWhere(place, origin)]
+  return [band, placeWhere(place, origin, units)]
     .filter((part): part is string => part !== null)
     .join(" · ");
 }
@@ -346,6 +350,7 @@ export function placeRowLabel(
   place: PlaceResult,
   origin: UserLocation | null | undefined,
   rank?: RowRank | null,
+  units: Units = "km",
 ): string {
   const meters = distanceTo(place, origin);
   return [
@@ -353,38 +358,50 @@ export function placeRowLabel(
     rank?.band ? bandName(rank.band) : null,
     rank ? `#${rank.rank}` : null,
     categoryWords(place.primary_category),
-    meters === null ? null : distanceWords(meters),
+    meters === null ? null : distanceWords(meters, units),
   ]
     .filter((part): part is string => part !== null)
     .join(", ");
 }
 
-/** How near "Within 2 km" reaches (Map board `search`). */
-export const NEAR_METERS = 2000;
+/**
+ * How near the first search group reaches (Map board `search`), per unit
+ * (FR-13): a clean threshold each, "Within 2 km" or "Within 1 mi".
+ */
+export const NEAR: Readonly<Record<Units, { meters: number; title: string }>> =
+  {
+    km: { meters: 2000, title: "Within 2 km" },
+    mi: { meters: 1609.344, title: "Within 1 mi" },
+  };
+
+/** The kilometre reach, kept for callers that measure in metres. */
+export const NEAR_METERS = NEAR.km.meters;
 
 export type PlaceGroup = {
-  /** "Within 2 km", "Farther away"; null for the one ungrouped run. */
+  /** "Within 2 km" (or "Within 1 mi"), "Farther away"; null for one run. */
   readonly title: string | null;
   readonly places: readonly PlaceResult[];
 };
 
 /**
- * Search results grouped by distance (PLC-16): "Within 2 km", then "Farther
- * away", each nearest first. Without a position, one run in the search's own
+ * Search results grouped by distance (PLC-16): "Within 2 km" ("Within 1 mi"
+ * in miles, FR-13), then "Farther away", each nearest first. Without a position, one run in the search's own
  * order. An empty group is left out.
  */
 export function searchGroups(
   places: readonly PlaceResult[],
   origin: UserLocation | null | undefined,
+  units: Units = "km",
 ): PlaceGroup[] {
+  const reach = NEAR[units];
   if (!origin) return places.length > 0 ? [{ title: null, places }] : [];
   const measured = places
     .map((place) => ({ place, meters: metersBetween(origin, pointOf(place)) }))
     .sort((a, b) => a.meters - b.meters);
-  const near = measured.filter((m) => m.meters <= NEAR_METERS);
-  const far = measured.filter((m) => m.meters > NEAR_METERS);
+  const near = measured.filter((m) => m.meters <= reach.meters);
+  const far = measured.filter((m) => m.meters > reach.meters);
   return [
-    { title: "Within 2 km", places: near },
+    { title: reach.title, places: near },
     { title: "Farther away", places: far },
   ]
     .filter((group) => group.places.length > 0)
@@ -397,4 +414,84 @@ export function searchGroups(
 /** Search Google Maps for what found nothing here (PLC-19). */
 export function googleMapsSearchHref(query: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+/** The panel's orders (Map-desktop `sort-open`); see `desktop/map-desk.tsx`. */
+export type PlaceOrder = "nearest" | "rank" | "name";
+
+/**
+ * The panel's rows in an order (DSB-13): Nearest (without a position, the
+ * order they came in), By rank (ranked places by rank, then the rest
+ * nearest first), or Name (A to Z, the locale's way). Never sorts in place.
+ */
+export function sortPlaces(
+  places: readonly PlaceResult[],
+  order: PlaceOrder,
+  origin: UserLocation | null | undefined,
+  ranks: ReadonlyMap<string, RowRank> = new Map(),
+): PlaceResult[] {
+  const meters = (place: PlaceResult) =>
+    distanceTo(place, origin) ?? Number.POSITIVE_INFINITY;
+  const byDistance = (a: PlaceResult, b: PlaceResult) => {
+    const d = meters(a) - meters(b);
+    return Number.isNaN(d) ? 0 : d;
+  };
+  const rows = [...places];
+  if (order === "name") {
+    return rows.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+    );
+  }
+  if (order === "rank") {
+    return rows.sort((a, b) => {
+      const ra = ranks.get(a.id)?.rank ?? Number.POSITIVE_INFINITY;
+      const rb = ranks.get(b.id)?.rank ?? Number.POSITIVE_INFINITY;
+      return ra !== rb ? ra - rb : byDistance(a, b);
+    });
+  }
+  return origin ? rows.sort(byDistance) : rows;
+}
+
+/**
+ * Search hits split by the map's view (Map-desktop `search`): "In view",
+ * then "Beyond this view". Without bounds, one run. An empty group is left
+ * out.
+ */
+export function searchViewGroups(
+  places: readonly PlaceResult[],
+  bounds: MapBounds | null | undefined,
+): PlaceGroup[] {
+  if (!bounds) return places.length > 0 ? [{ title: null, places }] : [];
+  return [
+    { title: "In view", places: places.filter((p) => inside(p, bounds)) },
+    {
+      title: "Beyond this view",
+      places: places.filter((p) => !inside(p, bounds)),
+    },
+  ].filter((group) => group.places.length > 0);
+}
+
+/**
+ * How long the map waits on a place search (H5C-mapbe-2): the api's 15 s
+ * actor budget, plus the trip.
+ */
+export const SEARCH_TIMEOUT_MS = 20_000;
+
+/** What a search that outlasted {@link SEARCH_TIMEOUT_MS} says. */
+export const SEARCH_TIMEOUT_MESSAGE = "The search took too long. Try again.";
+
+/**
+ * `work`, or a rejection with `message` after `ms` (DSB-14): a search that
+ * never answers ends in the error frame, not a spinner for good.
+ */
+export function withTimeout<T>(
+  work: Promise<T>,
+  ms: number,
+  message: string = SEARCH_TIMEOUT_MESSAGE,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }

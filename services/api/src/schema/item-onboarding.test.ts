@@ -51,6 +51,7 @@ const draft = {
   displayMaker: "Demo Bodega",
   imageId: null,
   draftFields: JSON.stringify({ name: "Demo Rioja" }),
+  reopenCount: 0,
 };
 
 const DRAFT_FIELDS = `
@@ -594,6 +595,56 @@ describe("reopenDraft (F-209)", () => {
       id: ONBOARDING_ID,
       status: "NEEDS_DETAILS",
     });
+  });
+});
+
+describe("closeItemOnboarding (H5-202)", () => {
+  it("forwards expectedReopenCount when given, and nothing when absent", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.closeAsMatched": () => ({
+        ...draft,
+        status: "NEEDS_DETAILS",
+        reopenCount: 2,
+      }),
+    });
+    const result = await run(
+      `mutation {
+         closeItemOnboarding(onboardingId: "${ONBOARDING_ID}", expectedReopenCount: 1) {
+           __typename
+           ... on ItemOnboarding { id status reopenCount }
+         }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls.map((c) => [c.actorId, c.method, c.args[1]])).toEqual([
+      [ONBOARDING_ID, "closeAsMatched", { expectedReopenCount: 1 }],
+    ]);
+    // A late close: the actor left the reopened draft as it was.
+    expect(result.data?.closeItemOnboarding).toEqual({
+      __typename: "ItemOnboarding",
+      id: ONBOARDING_ID,
+      status: "NEEDS_DETAILS",
+      reopenCount: 2,
+    });
+
+    await run(
+      `mutation { closeItemOnboarding(onboardingId: "${ONBOARDING_ID}") { __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(calls[1]?.args[1]).toEqual({});
+  });
+
+  it("refuses a negative count before it reaches the actor", async () => {
+    const { invoke, calls } = stubSidecar({});
+    const result = await run(
+      `mutation { closeItemOnboarding(onboardingId: "${ONBOARDING_ID}", expectedReopenCount: -1) { __typename } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.data?.closeItemOnboarding).toEqual({
+      __typename: "ValidationError",
+    });
+    expect(calls).toEqual([]);
   });
 });
 

@@ -94,6 +94,10 @@ import {
   cappedTotal,
   SearchActorBase,
 } from "../lib/search-actor-base.ts";
+import {
+  isStatementTimeout,
+  withStatementTimeout,
+} from "../lib/statement-timeout.ts";
 import { resolveTierListFilter } from "../lib/tier-list-visibility.ts";
 import { ownUnsharedMatching } from "../lib/unshared-places.ts";
 import { toVectorLiteral } from "../lib/vectors.ts";
@@ -147,6 +151,23 @@ const RELATIVE_CUTOFF = 0.33;
 /** `combined_score > 0.05`, expressed on the 0–100 confidence scale. */
 const ABSOLUTE_MINIMUM_SCORE = 0.05;
 
+/**
+ * DSB-14: how long one search may spend, so it answers inside the api's
+ * actor-call budget (`DEFAULT_ACTOR_TIMEOUT_MS`, 15 s) instead of the caller
+ * giving up while it runs on. An embedding that has not come back in
+ * `embedMs` is treated as unavailable (the search answers by name, D25); a
+ * search statement that outlasts `statementMs` answers "no places", uncached.
+ */
+export type PlaceSearchBudget = {
+  readonly embedMs: number;
+  readonly statementMs: number;
+};
+
+export const PLACE_SEARCH_BUDGET: PlaceSearchBudget = {
+  embedMs: 4_000,
+  statementMs: 6_000,
+};
+
 export class PlaceSearchActor
   extends SearchActorBase<PlaceSearchInput, PlaceSearchHit>
   implements PlaceSearchActorInterface
@@ -154,15 +175,18 @@ export class PlaceSearchActor
   static readonly category: ActorCategory = PlaceSearchActorDescriptor.category;
 
   readonly #embed: EmbedQuery;
+  readonly #budget: PlaceSearchBudget;
 
   constructor(
     daprClient: DaprClient,
     id: ActorId,
     db: DbOrTx = actorDb(),
     embed: EmbedQuery = daprEmbedQuery,
+    budget: PlaceSearchBudget = PLACE_SEARCH_BUDGET,
   ) {
     super(daprClient, id, db);
     this.#embed = embed;
+    this.#budget = budget;
   }
 
   protected keyFor(input: PlaceSearchInput, viewerId: string | null): string {
@@ -232,17 +256,55 @@ export class PlaceSearchActor
       query,
     );
 
-    const rows = await searchPlacesHybrid(this.db, {
-      searchQuery: query,
-      matchedCategories,
-      categoryScores,
-      bounds: input.bounds ?? null,
-      minRating: input.minRating ?? null,
-      // Semantic (L3): one row past the limit is the proof of "more".
-      resultLimit: limit + 1,
-      tierListFilter,
-      filterCategories: input.filterCategories ?? [],
-    });
+    // DSB-14: both reads under one budget; past it, "no places", uncached.
+    let read: {
+      readonly rows: Awaited<ReturnType<typeof searchPlacesHybrid>>;
+      readonly own: Awaited<ReturnType<typeof ownUnsharedMatching>>;
+    };
+    try {
+      read = await withStatementTimeout(
+        this.db,
+        this.#budget.statementMs,
+        async (tx) => ({
+          rows: await searchPlacesHybrid(tx, {
+            searchQuery: query,
+            matchedCategories,
+            categoryScores,
+            bounds: input.bounds ?? null,
+            minRating: input.minRating ?? null,
+            // Semantic (L3): one row past the limit is the proof of "more".
+            resultLimit: limit + 1,
+            tierListFilter,
+            filterCategories: input.filterCategories ?? [],
+          }),
+          // X27 / D28: the viewer's own places under review, matched on the
+          // name they gave it — `search_places_hybrid` cannot see them, and
+          // must not see anyone else's.
+          own:
+            ctx.viewerId === null
+              ? []
+              : await ownUnsharedMatching(tx, ctx.viewerId, {
+                  query,
+                  bounds: input.bounds ?? null,
+                  filterCategories: input.filterCategories ?? [],
+                  minRating: input.minRating ?? null,
+                  tierListIds:
+                    tierListFilter.kind === "filter"
+                      ? tierListFilter.ids
+                      : null,
+                  limit: limit + 1,
+                }),
+        }),
+      );
+    } catch (error) {
+      if (!isStatementTimeout(error)) throw error;
+      console.warn(
+        `[PlaceSearchActor] the search outlasted ${this.#budget.statementMs} ms; answering no places`,
+      );
+      this.doNotCache();
+      return cappedTotal([], limit);
+    }
+    const { rows, own } = read;
 
     const hits = rows.map(
       (row): PlaceSearchHit => ({
@@ -266,22 +328,9 @@ export class PlaceSearchActor
       }),
     );
 
-    // X27 / D28: the viewer's own places under review, matched on the name
-    // they gave it — `search_places_hybrid` cannot see them, and must not
-    // see anyone else's. Scored by name similarity on the same 0–1 scale as
-    // the shared hits' combined score, so an exact name ranks at the top.
-    const own =
-      ctx.viewerId === null
-        ? []
-        : await ownUnsharedMatching(this.db, ctx.viewerId, {
-            query,
-            bounds: input.bounds ?? null,
-            filterCategories: input.filterCategories ?? [],
-            minRating: input.minRating ?? null,
-            tierListIds:
-              tierListFilter.kind === "filter" ? tierListFilter.ids : null,
-            limit: limit + 1,
-          });
+    // The viewer's own places under review are scored by name similarity on
+    // the same 0–1 scale as the shared hits' combined score, so an exact name
+    // ranks at the top.
     const ownHits = own.map(
       (row): PlaceSearchHit => ({
         placeId: row.id,
@@ -334,7 +383,11 @@ export class PlaceSearchActor
     const words = kindWordCategories(query);
     let vector: readonly number[];
     try {
-      vector = await this.#embed(ctx, query);
+      vector = await withinMs(
+        this.#embed(ctx, query),
+        this.#budget.embedMs,
+        "the query embedding",
+      );
     } catch (error) {
       if (!embeddingUnavailable(error)) throw error;
       // D25 parity (X12): with no embedding there are no implied
@@ -448,4 +501,24 @@ const requireLimit = (value: number): number => {
     );
   }
   return value;
+};
+
+/**
+ * `work`, or a plain `Error` once `ms` have passed (DSB-14). A plain error is
+ * what `embeddingUnavailable` reads as "no embedding", so a slow provider
+ * degrades the search to name matching rather than stalling it.
+ */
+const withinMs = <T>(
+  work: Promise<T>,
+  ms: number,
+  what: string,
+): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${what} took longer than ${ms} ms`)),
+      ms,
+    );
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 };

@@ -29,10 +29,12 @@ mock.module("next/navigation", () => ({
 }));
 
 /** A phone: no min-width query matches; motion is not reduced. */
+// The viewport's width: a phone unless a test says desktop.
+let width = 390;
 window.matchMedia = ((query: string) => {
   const min = /min-width:\s*(\d+)px/.exec(query);
   return {
-    matches: min !== null && 390 >= Number(min[1]),
+    matches: min !== null && width >= Number(min[1]),
     media: query,
     onchange: null,
     addEventListener: () => {},
@@ -346,6 +348,7 @@ const sheet = (bottle: {
 );
 
 beforeEach(() => {
+  width = 390;
   sent.length = 0;
   changes = 0;
   closes = 0;
@@ -827,4 +830,60 @@ const followUpOnTwoLists = () => ({
       },
     },
   },
+});
+
+describe("PourSheet from md, under its Pour… button (DSA-93)", () => {
+  test("a popover of sizes; its pour logs from that bottle and no other", async () => {
+    width = 1440;
+    const anchor = document.createElement("button");
+    anchor.textContent = "Pour…";
+    document.body.appendChild(anchor);
+    await render(
+      <PourSheet
+        open
+        onOpenChange={() => {}}
+        bottle={{
+          cellarId: "c1",
+          cellarItemId: "b1",
+          percentageRemaining: 100,
+          openAt: "2026-10-01T00:00:00Z",
+          anchor,
+        }}
+        subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
+      />,
+    );
+    await flush(20);
+    assert.ok(document.querySelector('[data-slot="pour-popover"]'));
+    // No dialog, and no silhouette slider: the sizes are the control.
+    assert.equal(document.querySelector('[role="slider"]'), null);
+    assert.equal(document.querySelector('[data-slot="pour-sheet"]'), null);
+    const glass = document.querySelector('[data-preset="glass"]');
+    assert.equal(glass?.getAttribute("aria-checked"), "true");
+    assert.match(glass?.textContent ?? "", /Glass 150 ml/);
+    assert.match(document.body.textContent ?? "", /80%/);
+
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    const logs = sent.filter((op) => op.operationName === "LogDrink");
+    assert.equal(logs.length, 1);
+    assert.deepEqual(
+      (logs[0]?.variables.input as { bottle?: unknown } | undefined)?.bottle,
+      {
+        cellarId: "c1",
+        cellarItemId: "b1",
+      },
+    );
+    const levels = sent.filter((op) => op.operationName === "UpdateCellarItem");
+    assert.equal(levels.length, 1);
+    assert.equal(levels[0]?.variables.cellarId, "c1");
+    assert.equal(levels[0]?.variables.cellarItemId, "b1");
+  });
+
+  test("without its button it stays the dialog", async () => {
+    width = 1440;
+    await render(sheet({ percentageRemaining: 60, openAt: null }));
+    await flush(20);
+    assert.equal(document.querySelector('[data-slot="pour-popover"]'), null);
+    assert.ok(document.querySelector('[data-slot="pour-sheet"]'));
+  });
 });

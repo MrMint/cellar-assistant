@@ -2,6 +2,7 @@
 
 import { ChevronRight } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
+import { type Units, useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import type { DuplicatePlace } from "../actions";
 import { categoryWords, distanceWords } from "../core/map-places";
@@ -14,8 +15,11 @@ interface DuplicatePlaceCheckProps {
 }
 
 /** "Cocktail bar · 130 m from the pin", or "Here" when it is on the pin. */
-export function duplicateLine(dup: DuplicatePlace): string {
-  const distance = distanceWords(dup.distance_m);
+export function duplicateLine(
+  dup: DuplicatePlace,
+  units: Units = "km",
+): string {
+  const distance = distanceWords(dup.distance_m, units);
   return [
     categoryWords(dup.primary_category ?? undefined),
     distance === "Here" ? "At the pin" : `${distance} from the pin`,
@@ -34,6 +38,7 @@ export function DuplicatePlaceCheck({
   onSelectExisting,
   onConfirmNew,
 }: DuplicatePlaceCheckProps) {
+  const [units] = useUnits();
   if (duplicates.length === 0) return null;
 
   return (
@@ -66,7 +71,7 @@ export function DuplicatePlaceCheck({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="t-head truncate text-ink">{dup.name}</span>
                   <span className="t-cap truncate text-ink-2">
-                    {duplicateLine(dup)}
+                    {duplicateLine(dup, units)}
                   </span>
                 </span>
                 <ChevronRight aria-hidden className="size-5 text-ink-2" />

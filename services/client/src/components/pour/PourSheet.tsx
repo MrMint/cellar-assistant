@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClient, useMutation, useQuery } from "urql";
-import { ErrorIcon } from "@/components/app/icons";
+import { Check, ErrorIcon, ICON_STROKE } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
 import { type Band, bandName } from "@/components/app/parts/Rank";
@@ -10,6 +10,7 @@ import { formatKitScore } from "@/components/app/parts/Stars";
 import { RatingInput } from "@/components/app/RatingInput";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
+import { gaugeCells } from "@/components/cellar/bottle-state";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
@@ -24,7 +25,13 @@ import {
   UndoTierListEditMutation,
 } from "@/components/tier-list/queries";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { UpdateCellarItemMutation } from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import {
@@ -76,6 +83,12 @@ export type PourBottle = {
    * the bottle block's inline Finished (Cellars-Pour `rate`).
    */
   readonly start?: "rate";
+  /**
+   * The Pour… button that opened it. From `md` the pour is a popover under
+   * it (Cellars-desktop `item-pour`, DSA-93); with none, or for "How was
+   * it?", it stays the dialog.
+   */
+  readonly anchor?: HTMLElement | null;
 };
 
 export type PourSubject = {
@@ -271,10 +284,91 @@ export function PourSheet({
   const verb = pourVerb(type);
   const title = step === "pour" ? verb : "How was it?";
 
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const anchor = bottle.anchor ?? null;
+  const popover = desktop && anchor !== null && startStep === "pour";
+  const anchorRef = useMemo(() => ({ current: anchor }), [anchor]);
+
   const moveLevel = (next: number) => {
     if (crossesStop(level, next, levelStops(type, from))) feedback("detent");
     setLevel(next);
   };
+
+  const submitLabel = busy
+    ? verb === "Steep"
+      ? "Steeping"
+      : "Pouring"
+    : error !== null
+      ? "Try again"
+      : pourLabel(type, from, level);
+  const levelLine =
+    from === 0
+      ? "left · the last of it"
+      : level >= from
+        ? "left · slide the level down"
+        : `left · ${verb === "Steep" ? "steeping" : "pouring"} ${pourAmount(type, from, level)}`;
+  const levelError = error !== null && (
+    <p
+      role="alert"
+      className="t-cap m-0 flex items-center gap-1.5 text-danger"
+      data-slot="pour-level-error"
+    >
+      <ErrorIcon aria-hidden className="size-4 shrink-0" />
+      The level didn’t save.
+    </p>
+  );
+
+  if (popover) {
+    return (
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (busy) return;
+          onOpenChange(next);
+        }}
+      >
+        <PopoverAnchor virtualRef={anchorRef} />
+        <PopoverContent
+          align="end"
+          sideOffset={8}
+          aria-label={verb}
+          data-slot="pour-popover"
+          className="flex w-70 flex-col gap-3 p-4"
+          onCloseAutoFocus={(event) => {
+            // No trigger of its own: focus goes back to the Pour… button.
+            event.preventDefault();
+            anchorRef.current?.focus();
+          }}
+        >
+          <p className="m-0 flex flex-col" aria-live="polite">
+            <span className="t-title tabular font-light text-ink">
+              {level}%
+            </span>
+            <span className="t-cap text-ink-2">{levelLine}</span>
+          </p>
+          <PourCells from={from} level={level} />
+          <GlassPresets
+            type={type}
+            from={from}
+            level={level}
+            onPick={setLevel}
+            compact
+          />
+          {levelError}
+          <Button
+            className="w-full"
+            disabled={busy || !canPourTo(from, level)}
+            aria-busy={busy || undefined}
+            onClick={() => void pour()}
+            data-slot="pour-submit"
+          >
+            {busy && <Spinner aria-hidden />}
+            {submitLabel}
+          </Button>
+        </PopoverContent>
+      </Popover>
+    );
+  }
 
   return (
     <>
@@ -303,13 +397,7 @@ export function PourSheet({
               data-slot="pour-submit"
             >
               {busy && <Spinner aria-hidden />}
-              {busy
-                ? verb === "Steep"
-                  ? "Steeping"
-                  : "Pouring"
-                : error !== null
-                  ? "Try again"
-                  : pourLabel(type, from, level)}
+              {submitLabel}
             </Button>
           ) : null
         }
@@ -318,13 +406,7 @@ export function PourSheet({
           <div className="flex flex-col gap-4 pb-2" data-slot="pour-sheet">
             <p className="m-0 flex flex-col" aria-live="polite">
               <span className="t-score tabular text-ink">{level}%</span>
-              <span className="t-cap text-ink-2">
-                {from === 0
-                  ? "left · the last of it"
-                  : level >= from
-                    ? "left · slide the level down"
-                    : `left · ${verb === "Steep" ? "steeping" : "pouring"} ${pourAmount(type, from, level)}`}
-              </span>
+              <span className="t-cap text-ink-2">{levelLine}</span>
             </p>
             <PourLevel
               type={type}
@@ -339,16 +421,7 @@ export function PourSheet({
               onPick={setLevel}
             />
 
-            {error !== null && (
-              <p
-                role="alert"
-                className="t-cap m-0 flex items-center gap-1.5 text-danger"
-                data-slot="pour-level-error"
-              >
-                <ErrorIcon aria-hidden className="size-4 shrink-0" />
-                The level didn’t save.
-              </p>
-            )}
+            {levelError}
           </div>
         )}
 
@@ -387,6 +460,33 @@ export function PourSheet({
 const isBand = (band: number): band is Band =>
   band === 1 || band === 2 || band === 3 || band === 4 || band === 5;
 
+/**
+ * The popover's level (Cellars-desktop `item-pour`): the block's ten cells,
+ * what stays lit, and what this pour takes outlined in the action ink.
+ */
+function PourCells({ from, level }: { from: number; level: number }) {
+  const kept = gaugeCells(level);
+  const had = gaugeCells(from);
+  return (
+    <div aria-hidden data-slot="pour-cells" className="grid grid-cols-10 gap-1">
+      {Array.from({ length: 10 }, (_, i) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: ten fixed cells
+          key={i}
+          className={cn(
+            "h-2 rounded-xs",
+            i < kept
+              ? "bg-ink-2"
+              : i < had
+                ? "border border-act-ink"
+                : "bg-raised",
+          )}
+        />
+      ))}
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Glass presets                                                               */
 /* -------------------------------------------------------------------------- */
@@ -401,11 +501,17 @@ function GlassPresets({
   from,
   level,
   onPick,
+  compact = false,
 }: {
   type: ApiItemType;
   from: number;
   level: number;
   onPick: (level: number) => void;
+  /**
+   * The popover's rows (Cellars-desktop `item-pour`): "Glass 150 ml" with a
+   * radio mark at the right, no box around each.
+   */
+  compact?: boolean;
 }) {
   const rows = [
     ...GLASS_PRESETS[type]
@@ -431,10 +537,44 @@ function GlassPresets({
     <div
       role="radiogroup"
       aria-label="How much"
-      className="flex flex-col gap-2"
+      className={cn("flex flex-col", compact ? "gap-0" : "gap-2")}
     >
       {rows.map((row) => {
         const on = level === row.to;
+        if (compact) {
+          return (
+            // biome-ignore lint/a11y/useSemanticElements: a row that moves the level, styled as the board's option row.
+            <button
+              key={row.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              data-preset={row.id}
+              onClick={() => {
+                feedback("tick");
+                onPick(row.to);
+              }}
+              className="-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-md px-2 text-left text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 active:bg-raised"
+            >
+              <span className="t-body min-w-0 truncate">
+                {row.label} <span className="tabular">{row.amount}</span>
+              </span>
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px]",
+                  on
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-edge-2",
+                )}
+              >
+                {on && (
+                  <Check strokeWidth={ICON_STROKE + 1} className="size-3" />
+                )}
+              </span>
+            </button>
+          );
+        }
         return (
           // biome-ignore lint/a11y/useSemanticElements: a row that moves the level, styled as the board's option row.
           <button
@@ -573,7 +713,7 @@ function RateStep({
  * The band step: F2b's `BandSheet` for each of your lists the drink is on,
  * one after another, showing where it really sits (ruling 3: a list's band
  * is the list's, not the stars'). Choosing a band moves it to that band's
- * end with `reorderTierListBand` and toasts "Moved to Very Good · #27 ·
+ * end with `reorderTierListBand` and toasts "Moved to Very good · #27 ·
  * Earl Grey" with Undo through the list's own history (D4).
  */
 function BandStep({

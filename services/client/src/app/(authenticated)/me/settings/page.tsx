@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { AppBar } from "@/components/app/AppBar";
 import { Page } from "@/components/app/Page";
 import { MyProfileQuery } from "@/components/user/fragments";
 import { SettingsView } from "@/components/user/SettingsView";
 import { apiServerQuery } from "@/lib/api/urql-server";
+import { SettingsBar } from "./SettingsBar";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -20,13 +20,11 @@ export default async function SettingsPage() {
       : {
           displayName: data.me.profile.displayName,
           avatarUrl: data.me.profile.avatarUrl ?? null,
+          email: data.me.profile.email ?? null,
         };
   return (
     <Page>
-      <AppBar
-        title={<h1 className="t-head truncate text-ink">Settings</h1>}
-        parent="/me"
-      />
+      <SettingsBar />
       <SettingsView profile={profile} />
     </Page>
   );

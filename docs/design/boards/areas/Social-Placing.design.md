@@ -132,7 +132,8 @@ Generator: `.builds/boards-recast/style-explore/r6/r6-lists-build.py`, then `scr
 Copies Tier-list's marked blocks (`lp:*`, `nx`, the cast lines) through
 `scratch/r8-lists-sync.mjs`; never edit those blocks here.
 
-- **List rows** are the ranked links Tier-list draws (tile with the crown on #1, meta, crowd, chevron);
+- **List rows** are the ranked links Tier-list draws (A157, owner override, PR #941: the item's picture or the
+  kind's glyph in a 48 px well, the rank a "#n" badge on its corner, the crown on #1's top edge; meta, crowd, chevron);
   `list-pressed` draws the pressed row.
 - **Header** as Tier-list: Map, Share and Details in "…" (`list-menu`); search moved into the
   shared head and reveals on a pull.
@@ -184,7 +185,7 @@ The picker becomes a dialog from `md` up; the list keeps Tier-list's two panes.
   #9's position, as a scrolled Tier-list's is.
 - **Errors (Q-91).** One drawing for the add flow: the glyph in the 96 px disc (`add-error`,
   `place-failed`), a 20/24 light head, and outline actions.
-- **Crown (Q-108).** On the rank tile of the list's #1, as Tier-list: the placing cards, the landed
+- **Crown (Q-108).** On the list row's picture well of the list's #1 (A157), as Tier-list; the placing cards, the landed
   header and the neighbour rows draw it as the gold pill over the `#1` chip, never on the meta line
   (sweep1).
 - **Insights segment (Q-113).** Fixed width; the sort is not drawn on Insights (`insights-off`).

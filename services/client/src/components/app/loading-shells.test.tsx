@@ -85,6 +85,19 @@ describe("the route shells", () => {
     }
   });
 
+  test("To finish (Add-desktop to-finish-loading): the rows' shell, and the pane's skeleton from md up", async () => {
+    const { default: ToFinishLoading } = await import(
+      "@/app/(authenticated)/to-finish/loading"
+    );
+    const out = html(<ToFinishLoading />);
+    assert.match(out, /data-loading-shell=""/);
+    assert.doesNotMatch(out, SPINNER);
+    assert.match(
+      out,
+      /data-slot="to-finish-pane-skeleton"[^>]*class="[^"]*hidden[^"]*md:flex/,
+    );
+  });
+
   test("Capture (X06): a live Close over the camera and mode-row frames", () => {
     const out = html(<CaptureShell />);
     assert.match(out, /<button[^>]*aria-label="Close"/);
@@ -103,7 +116,11 @@ describe("the route shells", () => {
     assert.ok(soon > 0);
     assert.equal(out.match(/min-h-16 items-center/g)?.length, 3);
     const cards = out.match(/grid h-\[184px\] grid-cols-4/g)?.length;
-    assert.equal(cards, 2);
+    // Two on a phone; from md the board's eight (Cellars-desktop
+    // `index-loading`), four to a row.
+    assert.equal(cards, 8);
+    assert.equal(out.match(/hidden md:flex/g)?.length, 6);
+    assert.match(out, /lg:grid-cols-4/);
     assert.ok(soon < out.indexOf("h-[184px]"));
     // No outline on a card skeleton: containers lose theirs.
     assert.doesNotMatch(out, /rounded-lg border/);
@@ -119,7 +136,13 @@ describe("the route shells", () => {
     assert.match(out, /data-slot="cellar-shell-head"/);
     assert.match(out, /data-slot="cellar-shell-toolbar"/);
     assert.match(out, /data-slot="cellar-shell-strip"/);
-    assert.equal(out.match(/aspect-\[173\/300\]/g)?.length, 4);
+    // Four on a phone; the desktop's rows of tiles (Cellars-desktop
+    // `shelf-loading`) add eight more from `md`.
+    assert.equal(out.match(/aspect-\[173\/300\]/g)?.length, 12);
+    assert.equal(
+      out.match(/hidden aspect-\[173\/300\][^"]*md:block/g)?.length,
+      8,
+    );
   });
 
   test("Map: the canvas surface and the search pill, no full-screen message", () => {
@@ -159,6 +182,11 @@ describe("the route shells", () => {
     const out = html(<SearchLandingShell />);
     assert.match(out, />Search</);
     assert.doesNotMatch(out, /<input/);
+  });
+
+  test("Search on desktop: the drawn box is the phone's; the header holds the field (J-41)", () => {
+    const out = html(<SearchLandingShell />);
+    assert.match(out, /data-search-shell-field="" class="[^"]*md:hidden/);
   });
 
   test("Place: placeholders, then the server-read hero outside the wait", () => {

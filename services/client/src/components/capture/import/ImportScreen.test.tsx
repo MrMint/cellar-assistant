@@ -1,0 +1,815 @@
+/**
+ * J-44 · Add-desktop `import-map` and the type table, rendered: the file's
+ * rows are checked against the catalogue, a matched row adds its item, an
+ * unsure one goes to To finish as a draft (no item guessed), and the write
+ * goes only into the picked cellar — never a carried id naming someone
+ * else's. The table's Return moves to the next row.
+ */
+
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+if (typeof document === "undefined") {
+  GlobalRegistrator.register({ url: "http://localhost/" });
+}
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const replaced: string[] = [];
+let backs = 0;
+mock.module("next/navigation", () => ({
+  usePathname: () => "/add/import",
+  useRouter: () => ({ push() {}, replace() {}, back() {}, refresh() {} }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+mock.module("@/components/app/useNavigate", () => ({
+  useNavigate: () => ({
+    push() {},
+    replace: (href: string) => replaced.push(href),
+    back: () => {
+      backs += 1;
+    },
+  }),
+}));
+/** Whether in-app history has a page behind (F-206 sets it). */
+let canBack = false;
+const realHistory = await import("@/components/app/nav-history");
+mock.module("@/components/app/nav-history", () => ({
+  ...realHistory,
+  canGoBack: () => canBack,
+}));
+const { takeAddReturn } = await import("../add/cold-add");
+type Toast = { title: string; opts: Record<string, unknown> };
+const toasts: Toast[] = [];
+const realNotify = await import("@/components/app/notify");
+mock.module("@/components/app/notify", () => ({
+  ...realNotify,
+  notify: (title: string, opts: Record<string, unknown> = {}) => {
+    toasts.push({ title, opts });
+  },
+}));
+mock.module("@/hooks/useMediaQuery", () => ({
+  useMediaQuery: () => true,
+  breakpointUp: () => "(min-width: 900px)",
+}));
+
+type Vars = Record<string, unknown>;
+const queries: Vars[] = [];
+const mutations: Vars[] = [];
+/** How many import sends to refuse before answering. */
+let refuseImports = 0;
+type Row = { rowIndex: number; name: string };
+let answer: (row: Row) => { status: string; ids: string[] } = () => ({
+  status: "NEW",
+  ids: [],
+});
+
+// What the API answers, by operation kind. A test swaps `handlers.query` to
+// hold the catalogue's answer back.
+const handlers = {
+  query: async (vars: Vars): Promise<unknown> => {
+    queries.push(vars);
+    const rows = vars.rows as Row[];
+    return {
+      data: {
+        importMatches: {
+          __typename: "ImportMatches",
+          totalCount: rows.length,
+          matches: {
+            edges: rows.map((row) => {
+              const { status, ids } = answer(row);
+              return {
+                node: {
+                  rowIndex: row.rowIndex,
+                  status,
+                  candidates: {
+                    edges: ids.map((id) => ({
+                      node: {
+                        itemId: id,
+                        name: `Item ${id}`,
+                        itemType: "WINE",
+                        vintage: null,
+                        score: 1,
+                      },
+                    })),
+                  },
+                },
+              };
+            }),
+          },
+        },
+      },
+    };
+  },
+  mutation: async (vars: Vars): Promise<unknown> => {
+    mutations.push(vars);
+    if (refuseImports > 0 && vars.input !== undefined) {
+      refuseImports -= 1;
+      return { data: null, errors: [{ message: "The cellar is busy" }] };
+    }
+    if (typeof vars.cellarItemId === "string") {
+      return {
+        data: {
+          removeItemFromCellar: {
+            __typename: "RemovedCellarItem",
+            id: vars.cellarItemId,
+          },
+        },
+      };
+    }
+    const input = vars.input as {
+      rows: { rowIndex: number; itemId?: string; quantity: number }[];
+    };
+    // As the actor answers: `added` counts bottles (a row's quantity), and
+    // each row names only its first bottle (cellar-import.ts).
+    return {
+      data: {
+        importCellarItems: {
+          __typename: "ImportCellarItemsPayload",
+          added: input.rows
+            .filter((r) => r.itemId !== undefined)
+            .reduce((sum, r) => sum + r.quantity, 0),
+          toFinish: 0,
+          rows: {
+            edges: input.rows.map((r) => ({
+              node: {
+                rowIndex: r.rowIndex,
+                cellarItemId:
+                  r.itemId === undefined ? null : `ci-${r.rowIndex}`,
+                draftId: r.itemId === undefined ? `d-${r.rowIndex}` : null,
+              },
+            })),
+          },
+        },
+      },
+    };
+  },
+};
+
+const { Client, fetchExchange } = await import("@urql/core");
+// A real urql client whose fetch is the handlers above, so the screen's
+// `useQuery`/`useMutation` run exactly as they do in the app.
+const client = new Client({
+  url: "http://test.invalid/graphql",
+  preferGetMethod: false,
+  exchanges: [fetchExchange],
+  fetch: async (_url, init) => {
+    const body = JSON.parse(String(init?.body)) as {
+      query: string;
+      variables: Vars;
+    };
+    const handle = /^\s*mutation\b/.test(body.query)
+      ? handlers.mutation
+      : handlers.query;
+    return new Response(JSON.stringify(await handle(body.variables)), {
+      headers: { "content-type": "application/json" },
+    });
+  },
+});
+
+const React = await import("react");
+const { act } = React;
+const { createRoot } = await import("react-dom/client");
+const { Provider } = await import("urql");
+const { ImportScreen } = await import("./ImportScreen");
+
+const MINE = [
+  { id: "basement", name: "Basement Racks" },
+  { id: "home", name: "Home Cellar", home: true },
+];
+
+const settle = async (ms = 0) => {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+};
+
+const button = (name: RegExp) => {
+  const found = [...document.body.querySelectorAll("button")].find((b) =>
+    name.test(b.textContent ?? ""),
+  );
+  assert.ok(found, `no button ${name}`);
+  return found;
+};
+
+describe("ImportScreen", () => {
+  let host: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  beforeEach(() => {
+    replaced.length = 0;
+    backs = 0;
+    canBack = false;
+    takeAddReturn();
+    queries.length = 0;
+    mutations.length = 0;
+    toasts.length = 0;
+    refuseImports = 0;
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    document.body.innerHTML = "";
+  });
+
+  const render = (mode: "type" | "import", carried?: string) =>
+    act(() =>
+      root.render(
+        <Provider value={client as never}>
+          <ImportScreen mode={mode} cellars={MINE} carriedCellarId={carried} />
+        </Provider>,
+      ),
+    );
+
+  const load = async (text: string, name = "cellar.csv") => {
+    const input =
+      document.body.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(input);
+    const file = new File([text], name, { type: "text/csv" });
+    Object.defineProperty(input, "files", {
+      value: [file],
+      configurable: true,
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle(10);
+  };
+
+  test("a carried friend's cellar is not the target: the write goes to home", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"] }
+        : row.name === "Beta"
+          ? { status: "CHECK", ids: ["b1", "b2"] }
+          : { status: "NEW", ids: [] };
+    render("import", "friends-cellar");
+    await load("Wine,Type,Qty\nAlpha,Red,2\nBeta,Red,1\nGamma,Red,3\n");
+
+    assert.match(
+      document.body.textContent ?? "",
+      /1 match · 1 new · 1 to check/,
+    );
+    assert.match(document.body.textContent ?? "", /Into Home Cellar/);
+    assert.equal(queries[0]?.cellarId, "home");
+
+    await act(async () => {
+      button(/^Add 1 to Home Cellar$/).click();
+    });
+    await settle();
+
+    assert.equal(mutations.length, 1);
+    const input = mutations[0]?.input as {
+      cellarId: string;
+      importId: string;
+      rows: { rowIndex: number; itemId?: string; quantity: number }[];
+    };
+    assert.equal(input.cellarId, "home");
+    assert.deepEqual(
+      input.rows.map((r) => [r.rowIndex, r.itemId ?? null, r.quantity]),
+      [
+        [0, "a", 2],
+        // CHECK: a draft, never its first candidate.
+        [1, null, 1],
+        [2, null, 3],
+      ],
+    );
+    assert.deepEqual(replaced, ["/cellars/home/items?landed=ci-0"]);
+  });
+
+  test("nothing is written while the catalogue has not answered", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "basement");
+    const original = handlers.query;
+    let release: () => void = () => {};
+    handlers.query = (vars) =>
+      new Promise((resolve) => {
+        release = () => resolve(original(vars));
+      });
+    try {
+      await load("Name\nAlpha\n");
+      await act(async () => {
+        button(/^Add to Basement Racks$/).click();
+      });
+      assert.equal(mutations.length, 0);
+    } finally {
+      handlers.query = original;
+      release();
+      await settle();
+    }
+  });
+
+  test("type table: a typed name is matched, Return moves to the next row, Add writes it", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"] }
+        : { status: "NEW", ids: [] };
+    render("type", "basement");
+    const first = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="Name, row 1"]',
+    );
+    assert.ok(first);
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(first, "Alpha");
+      first.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(300);
+    assert.match(document.body.textContent ?? "", /Item a · Wine/);
+
+    await act(async () => {
+      first.focus();
+      first.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    await settle();
+    // Return took the highlighted match and went on to row 2.
+    assert.equal(
+      document.activeElement?.getAttribute("aria-label"),
+      "Name, row 2",
+    );
+
+    await act(async () => {
+      button(/^Add 1 to Basement Racks$/).click();
+    });
+    await settle();
+    const input = mutations[0]?.input as {
+      cellarId: string;
+      rows: { itemId?: string }[];
+    };
+    assert.equal(input.cellarId, "basement");
+    assert.deepEqual(
+      input.rows.map((r) => r.itemId),
+      ["a"],
+    );
+  });
+
+  test("type table: Escape closes the match list, not the dialog", async () => {
+    answer = () => ({ status: "CHECK", ids: ["b1", "b2"] });
+    render("type", "basement");
+    const first = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="Name, row 1"]',
+    );
+    assert.ok(first);
+    await act(async () => {
+      first.focus();
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(first, "Beta");
+      first.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(300);
+    assert.ok(document.body.querySelector('[role="listbox"]'));
+    assert.equal(
+      document.body.querySelectorAll('[role="option"]').length,
+      3,
+      "two matches and Add as new",
+    );
+    await act(async () => {
+      first.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await settle();
+    assert.equal(document.body.querySelector('[role="listbox"]'), null);
+    assert.ok(document.body.contains(first));
+    assert.equal(backs, 0);
+    assert.equal(replaced.length, 0);
+  });
+
+  const typeInto = async (input: HTMLInputElement, text: string) => {
+    await act(async () => {
+      input.focus();
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle(300);
+  };
+  const nameCell = (row: number) => {
+    const found = document.body.querySelector<HTMLInputElement>(
+      `input[aria-label="Name, row ${row}"]`,
+    );
+    assert.ok(found, `no name cell ${row}`);
+    return found;
+  };
+  const press = async (target: Element, key: string) => {
+    await act(async () => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+    await settle();
+  };
+  const importIds = () =>
+    mutations
+      .map((m) => (m.input as { importId?: string } | undefined)?.importId)
+      .filter((id) => id !== undefined);
+
+  test("F-28: a new cellar after a refused send starts a new import", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name\nAlpha\n");
+    refuseImports = 1;
+    await act(async () => {
+      button(/^Add 1 to Home Cellar$/).click();
+    });
+    await settle();
+    assert.match(
+      document.body.textContent ?? "",
+      /The cellar is busy|Try again|couldn/i,
+    );
+
+    const picker = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label$="change cellar"]',
+    );
+    assert.ok(picker);
+    await act(async () => {
+      picker.click();
+    });
+    await settle();
+    const basement = [
+      ...document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((o) => /Basement Racks/.test(o.textContent ?? ""));
+    assert.ok(basement);
+    await act(async () => {
+      basement.click();
+    });
+    await settle(10);
+    await act(async () => {
+      button(/^Add 1 to Basement Racks$/).click();
+    });
+    await settle();
+    const ids = importIds();
+    assert.equal(ids.length, 2);
+    assert.notEqual(ids[0], ids[1], "the second cellar gets its own import");
+  });
+
+  test("F-28: a new column map after a refused send starts a new import", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name,Notes\nAlpha,x\n");
+    refuseImports = 1;
+    await act(async () => {
+      button(/^Add 1 to Home Cellar$/).click();
+    });
+    await settle();
+    const notes = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Column 2"]',
+    );
+    assert.ok(notes);
+    await press(notes, "Enter");
+    const year = [
+      ...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+    ].find((o) => /^Year/.test(o.textContent ?? ""));
+    assert.ok(year, "the column menu opened");
+    await act(async () => {
+      year.click();
+    });
+    await settle(10);
+    await act(async () => {
+      button(/^Add 1 to Home Cellar$/).click();
+    });
+    await settle();
+    const ids = importIds();
+    assert.equal(ids.length, 2);
+    assert.notEqual(ids[0], ids[1], "the new map gets its own import");
+  });
+
+  test("F-29: every column menu is a 44 px target", async () => {
+    render("import", "home");
+    await load("Name,Notes\nAlpha,x\n");
+    const heads = [
+      ...document.body.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label^="Column "]',
+      ),
+    ];
+    assert.equal(heads.length, 2);
+    for (const head of heads) {
+      assert.match(head.className, /\bh-11\b/);
+      assert.doesNotMatch(head.className, /\bh-10\b/);
+    }
+  });
+
+  test("F-30: the toast counts what the button counted, and offers Undo", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name,Qty\nAlpha,1\nBeta,1\n");
+    await act(async () => {
+      button(/^Add 2 to Home Cellar$/).click();
+    });
+    await settle();
+    assert.equal(toasts.length, 1);
+    assert.equal(toasts[0]?.title, "Added 2 to Home Cellar");
+    const undo = toasts[0]?.opts.undo as (() => void) | undefined;
+    assert.ok(undo, "the toast offers Undo");
+    assert.equal(toasts[0]?.opts.actionLabel ?? "Undo", "Undo");
+    mutations.length = 0;
+    await act(async () => {
+      undo();
+    });
+    await settle(10);
+    assert.deepEqual(mutations.map((m) => m.cellarItemId).sort(), [
+      "ci-0",
+      "ci-1",
+    ]);
+  });
+
+  test("F-30: with more bottles than rows, the toast still counts rows and says the bottles", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name,Qty\nAlpha,2\nBeta,1\n");
+    await act(async () => {
+      button(/^Add 2 to Home Cellar$/).click();
+    });
+    await settle();
+    assert.equal(toasts[0]?.title, "Added 2 to Home Cellar");
+    assert.match(String(toasts[0]?.opts.description), /3 bottles/);
+  });
+
+  test("F-33: the file chip draws the board's document glyph", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Name\nAlpha\n");
+    assert.ok(
+      document.body.querySelector("svg.lucide-file-text"),
+      "the file chip draws the document glyph",
+    );
+  });
+
+  test("FR-12: with adds the commit counts them, as the board draws it", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"] }
+        : { status: "NEW", ids: [] };
+    render("import", "home");
+    await load("Name,Type\nAlpha,Red\nGamma,Red\n");
+    button(/^Add 1 to Home Cellar$/);
+    assert.match(document.body.textContent ?? "", /1 go to To finish/);
+  });
+
+  test("FR-12: an empty type table never says Add 0", async () => {
+    render("type", "home");
+    await settle();
+    const words = [...document.body.querySelectorAll("button")].map(
+      (b) => b.textContent ?? "",
+    );
+    assert.equal(
+      words.some((w) => /^Add 0\b/.test(w)),
+      false,
+      words.join(" | "),
+    );
+    assert.ok(words.some((w) => /^Add to Home Cellar$/.test(w)));
+  });
+
+  test("FR-12: with nothing to add the commit says where the rows go", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    render("import", "home");
+    await load("Name,Type\nGamma,Red\nDelta,Red\n");
+    button(/^Send 2 to To finish$/);
+    assert.equal(
+      [...document.body.querySelectorAll("button")].some((b) =>
+        /^Add 0\b/.test(b.textContent ?? ""),
+      ),
+      false,
+    );
+  });
+
+  test("F-134: Back with rows typed warns first, then leaves", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    render("type", "basement");
+    await typeInto(nameCell(1), "Alpha");
+    const back = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to Add"]',
+    );
+    assert.ok(back);
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    assert.equal(backs, 0);
+    assert.equal(replaced.length, 0);
+    assert.match(
+      document.body.textContent ?? "",
+      /Back again discards 1 row(?!s)/,
+    );
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    assert.equal(backs + replaced.length, 1);
+  });
+
+  test("F-134: an outside click with rows typed warns first, then leaves", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    render("type", "basement");
+    await typeInto(nameCell(1), "Alpha");
+    // A press and its click on the scrim: Radix dismisses on the click.
+    const outside = () =>
+      act(async () => {
+        const scrim =
+          document.body.querySelector('[data-slot="dialog-overlay"]') ??
+          document.body;
+        scrim.dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+        );
+        scrim.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+    // The match list is the top layer; close it first, so the press below
+    // lands on the dialog's outside.
+    if (document.body.querySelector('[role="listbox"]') !== null) {
+      await press(nameCell(1), "Escape");
+      assert.equal(document.body.querySelector('[role="listbox"]'), null);
+    }
+    await outside();
+    await settle();
+    assert.equal(backs + replaced.length, 0);
+    assert.match(
+      document.body.textContent ?? "",
+      /Close again discards 1 row(?!s)/,
+    );
+    await outside();
+    await settle();
+    assert.equal(backs + replaced.length, 1);
+  });
+
+  test("F-134: typing after the warning takes it back; Escape keeps its own two steps", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    render("type", "basement");
+    await typeInto(nameCell(1), "Alpha");
+    const back = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to Add"]',
+    );
+    assert.ok(back);
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    await press(nameCell(1), "a");
+    assert.doesNotMatch(document.body.textContent ?? "", /Back again/);
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    assert.equal(backs + replaced.length, 0, "warned again, not left");
+
+    // The match list is open: Escape closes it, then the table's own two
+    // steps (F-24) run unchanged, with no third step added here.
+    if (document.body.querySelector('[role="listbox"]') !== null) {
+      await press(nameCell(1), "Escape");
+      assert.equal(document.body.querySelector('[role="listbox"]'), null);
+    }
+    await press(nameCell(1), "Escape");
+    assert.equal(backs + replaced.length, 0);
+    assert.match(
+      document.body.textContent ?? "",
+      /Escape again discards 1 row/,
+    );
+    await press(nameCell(1), "Escape");
+    assert.equal(backs + replaced.length, 1, "two Escapes leave, not three");
+  });
+
+  test("F-134: with nothing typed, Back leaves at once", async () => {
+    render("type", "basement");
+    const back = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="Back to Add"]',
+    );
+    assert.ok(back);
+    await act(async () => {
+      back.click();
+    });
+    await settle();
+    assert.equal(backs + replaced.length, 1);
+  });
+
+  describe("F-205 (V2-fid-31): over a page, leaving closes the dialog there", () => {
+    const renderHeld = (leaves: boolean[], name?: string) =>
+      act(() =>
+        root.render(
+          <Provider value={client as never}>
+            <ImportScreen
+              mode="type"
+              cellars={MINE}
+              carriedCellarId="basement"
+              {...(name === undefined ? {} : { carriedName: name })}
+              onLeave={(toAdd) => leaves.push(toAdd)}
+            />
+          </Provider>,
+        ),
+      );
+
+    test("Back to Add asks the shell once, and steps through no history", async () => {
+      canBack = true;
+      const leaves: boolean[] = [];
+      renderHeld(leaves);
+      await settle();
+      const back = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-label="Back to Add"]',
+      );
+      assert.ok(back);
+      await act(async () => {
+        back.click();
+      });
+      await act(async () => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await settle();
+      assert.deepEqual(leaves, [true]);
+      assert.equal(backs + replaced.length, 0);
+      assert.equal(
+        takeAddReturn(),
+        null,
+        "the shell, not the URL, reopens Add",
+      );
+    });
+
+    test("Type it takes the carried name into row 1", async () => {
+      const leaves: boolean[] = [];
+      renderHeld(leaves, "Rioja Alta");
+      await settle();
+      assert.equal(nameCell(1)?.value, "Rioja Alta");
+    });
+  });
+
+  describe("F-206 (V2-b-11): leaving steps back once, to the page Add was over", () => {
+    const steps: number[] = [];
+    const realGo = window.history.go;
+    beforeEach(() => {
+      steps.length = 0;
+      canBack = true;
+      window.history.go = ((delta?: number) => {
+        steps.push(delta ?? 0);
+      }) as History["go"];
+    });
+    afterEach(() => {
+      window.history.go = realGo;
+    });
+    /** The popstate a traversal lands with; the dialog's layer hears it. */
+    const land = () =>
+      act(async () => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+
+    test("Back to Add: one traversal over the dialog's entry and the page, then Add again", async () => {
+      render("type", "basement");
+      await settle();
+      const back = document.body.querySelector<HTMLButtonElement>(
+        'button[aria-label="Back to Add"]',
+      );
+      assert.ok(back);
+      await act(async () => {
+        back.click();
+      });
+      await settle();
+      await land();
+      await land();
+      await settle();
+      assert.deepEqual(steps, [-2]);
+      assert.equal(backs + replaced.length, 0, "left again on landing");
+      assert.deepEqual(takeAddReturn(), { cellar: "basement" });
+    });
+
+    test("Esc Esc with rows typed: the same one step, and Add stays closed", async () => {
+      answer = () => ({ status: "NEW", ids: [] });
+      render("type", "basement");
+      await typeInto(nameCell(1), "Alpha");
+      if (document.body.querySelector('[role="listbox"]') !== null) {
+        await press(nameCell(1), "Escape");
+      }
+      await press(nameCell(1), "Escape");
+      await press(nameCell(1), "Escape");
+      await land();
+      await land();
+      await settle();
+      assert.deepEqual(steps, [-2]);
+      assert.equal(backs + replaced.length, 0);
+      assert.equal(takeAddReturn(), null);
+    });
+
+    test("the browser's back (the dialog's entry already popped) steps once more, once", async () => {
+      render("type", "basement");
+      await settle();
+      // The browser popped the dialog's entry: the page's own is current.
+      window.history.replaceState(null, "");
+      await land();
+      await land();
+      await settle();
+      assert.deepEqual(steps, []);
+      assert.equal(backs, 1);
+      assert.equal(takeAddReturn(), null);
+    });
+  });
+});

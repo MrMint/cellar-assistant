@@ -64,7 +64,7 @@ describe("the map's chips (PLC-4, WALK-31)", () => {
     );
     for (const name of [
       "Outstanding",
-      "Very Good",
+      "Very good",
       "Good",
       "Mediocre",
       "Bad",

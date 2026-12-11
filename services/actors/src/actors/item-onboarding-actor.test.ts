@@ -2256,6 +2256,59 @@ describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
     });
   });
 
+  it("H5-202: each real reopen bumps reopenCount; an idempotent one does not", async () => {
+    await withOnboardingDb(async (db) => {
+      const { actor, ctx } = await savedDraft(db);
+      expect((await actor.get(ctx)).reopenCount).toBe(0);
+      await actor.closeAsMatched(ctx);
+      expect((await actor.reopenDraft(ctx)).reopenCount).toBe(1);
+      expect((await actor.reopenDraft(ctx)).reopenCount).toBe(1);
+      await actor.closeAsMatched(ctx, { expectedReopenCount: 1 });
+      expect((await actor.reopenDraft(ctx)).reopenCount).toBe(2);
+    });
+  });
+
+  it("H5-202: a close sent before a reopen lands late and leaves the draft on To finish", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, onboardingId, actor, ctx } = await savedDraft(db);
+      // Tab A closes (+1) having seen count 0; Undo reopens (count 1)…
+      await actor.closeAsMatched(ctx, { expectedReopenCount: 0 });
+      await actor.reopenDraft(ctx);
+      // …then a retry of that same close arrives late.
+      const late = await actor.closeAsMatched(ctx, { expectedReopenCount: 0 });
+      expect(late.status).toBe("NEEDS_DETAILS");
+      expect(late.reopenCount).toBe(1);
+      expect((await rowOf(db, onboardingId))?.status).toBe("NEEDS_DETAILS");
+      expect((await listed(db, owner, ctx)).map((row) => row.id)).toEqual([
+        onboardingId,
+      ]);
+      // A close that saw the reopen still closes.
+      expect(
+        (await actor.closeAsMatched(ctx, { expectedReopenCount: 1 })).status,
+      ).toBe("MATCHED");
+    });
+  });
+
+  it("H5-202: a stranger can neither close nor reopen, whatever count they send", async () => {
+    await withOnboardingDb(async (db) => {
+      const { onboardingId, actor, ctx } = await savedDraft(db);
+      const stranger = userCtx(await seedUser(db), "r");
+      await expect(
+        actor.closeAsMatched(stranger, { expectedReopenCount: 0 }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await actor.closeAsMatched(ctx);
+      await expect(actor.reopenDraft(stranger)).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      const row = (
+        await db.execute<{ status: string; reopen_count: number }>(
+          sql`select status, reopen_count from public.item_onboardings where id = ${onboardingId}::uuid`,
+        )
+      ).rows[0];
+      expect(row).toEqual({ status: "MATCHED", reopen_count: 0 });
+    });
+  });
+
   it("refuses a stranger as absent, and a session that was never finished", async () => {
     await withOnboardingDb(async (db) => {
       const { onboardingId, actor, ctx } = await savedDraft(db);

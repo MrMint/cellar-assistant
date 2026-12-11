@@ -336,8 +336,28 @@ describe.skipIf(skip)("MapActor", () => {
             listId: list,
             listName: "Everywhere",
             of: 205,
+            addedAt: expect.any(String),
           },
         ]);
+      });
+    });
+
+    it("F-5: addedAt is when the place joined the list the rank is read from", async () => {
+      await withTestDb(async (db) => {
+        const s = await scenario(db, "PUBLIC");
+        await db.execute(sql`
+          update public.tier_list_items set created_at = '2026-03-04T05:06:07Z'
+          where tier_list_id = ${s.tierListId}::uuid and place_id = ${s.listed}::uuid
+        `);
+        const [rank] = await ranksOf(db, s.owner, [s.listed], s.tierListId);
+        expect(rank).toMatchObject({
+          listId: s.tierListId,
+          addedAt: "2026-03-04T05:06:07.000Z",
+        });
+        // Nobody else's list answers: the stranger reads no rank, so no date.
+        expect(await ranksOf(db, s.stranger, [s.listed], s.tierListId)).toEqual(
+          [],
+        );
       });
     });
 

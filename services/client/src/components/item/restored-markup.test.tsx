@@ -287,9 +287,8 @@ describe("ItemPageView (X09: one item page)", () => {
   test("F-120: the verdict's score is the board's 64/60 thin numeral", () => {
     const verdict = html.slice(html.indexOf('data-slot="item-verdict"'));
     const cls = verdict.slice(0, verdict.indexOf(">"));
-    assert.match(cls, /\[&amp;_\.t-score\]:text-\[64px\]/);
-    assert.match(cls, /\[&amp;_\.t-score\]:leading-\[60px\]/);
-    assert.match(cls, /\[&amp;_\.t-score\]:font-extralight/);
+    // t-display is 64/60 at 200, -0.04em (globals.css, typeScale).
+    assert.match(cls, /\[&amp;_\.t-score\]:t-display/);
   });
 
   test("fact sheet: every recorded attribute as a row, then the notes", () => {

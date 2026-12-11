@@ -140,6 +140,16 @@ describe("the store, per account (F-57's rule)", () => {
     assert.deepEqual(Array.from(store.map.keys()), ["ca.other"]);
   });
 
+  test("C-core-9: sign-out also forgets the old shared query recents", () => {
+    // `ca:recent-searches` was one list for every account on the device;
+    // nothing writes it now, but a previous account's queries sat there.
+    const store = memoryStore();
+    store.setItem("ca:recent-searches", JSON.stringify(["old query"]));
+    store.setItem("ca.other", "kept");
+    forgetSearchRecents(store);
+    assert.deepEqual(Array.from(store.map.keys()), ["ca.other"]);
+  });
+
   test("blocked storage never throws", () => {
     const broken = {
       length: 1,

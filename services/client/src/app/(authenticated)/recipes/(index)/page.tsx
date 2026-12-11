@@ -6,7 +6,10 @@ import {
   BarEntryCard,
   BarEntryCardFallback,
 } from "@/components/bar/BarEntryCard";
-import { CellarSegments } from "@/components/cellar/CellarSegments";
+import {
+  CellarSegments,
+  CellarsDesktopHeader,
+} from "@/components/cellar/CellarSegments";
 import {
   MY_RECIPES_PAGE_SIZE,
   MyRecipesQuery,
@@ -91,13 +94,19 @@ export default async function RecipesPage({
 
   return (
     <Page wide>
-      <div className="flex min-h-11 items-center justify-between gap-3">
+      {/* DSA-62: from md the title, the Cellars · Recipes pair and New
+          recipe are the desktop header's, as on the Cellars index. */}
+      <CellarsDesktopHeader
+        current="bar"
+        actions={<NewRecipeButton className="shrink-0" />}
+      />
+      <div className="flex min-h-11 items-center justify-between gap-3 md:hidden">
         <h1 className="t-title m-0 truncate text-ink">Recipes</h1>
         <NewRecipeButton className="shrink-0" />
       </div>
       {/* Recipes is a Cellars segment (RA-18 (3), IA §7; W2-12): the same
           Cellars · Recipes pair as on Cellars, so the way back is there. */}
-      <CellarSegments current="bar" />
+      <CellarSegments current="bar" className="md:hidden" />
 
       <RecipesIndexLayout>
         {result.ok ? (

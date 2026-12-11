@@ -205,7 +205,11 @@ test("I'm having this logs the drink at this place", async ({ page }) => {
   const log = page.getByRole("dialog", { name: "Check in" });
   await expect(log).toBeVisible();
   // The place is already filled in — that is the point of logging from here.
-  await expect(log.getByText(placeName)).toBeVisible();
+  // DSA-90 (0e9860d0) draws the Where picker's value twice (the phone chip and
+  // the md row), so read it through the picker's own name.
+  await expect(
+    log.getByRole("button", { name: `Where: ${placeName}`, exact: true }),
+  ).toBeVisible();
   await log.getByRole("button", { name: "Check in" }).click();
   await expect(page.getByText(`Checked in ${teaName}`)).toBeVisible({
     timeout: 20_000,

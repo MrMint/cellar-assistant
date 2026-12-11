@@ -36,6 +36,29 @@ export type MeLink = {
   description?: string;
 };
 
+/**
+ * The Friends head's "See all" (Home-desktop `me`, `.sec .all`): from `lg`
+ * only, a 44 tall link at the head's end, ink with a quiet chevron. The
+ * phone board draws none.
+ */
+export function SeeAllLink({ href }: { href: string }) {
+  return (
+    <PressLink
+      href={href}
+      underline="none"
+      data-slot="me-see-all"
+      className="-my-2.5 ml-auto hidden min-h-11 items-center gap-0.5 self-center t-body font-semibold text-ink lg:flex"
+    >
+      See all
+      <ChevronRight
+        aria-hidden
+        className="size-[18px] text-ink-3"
+        strokeWidth={ICON_STROKE}
+      />
+    </PressLink>
+  );
+}
+
 export function MeLinkRow({ label, href, icon, description }: MeLink) {
   return (
     <ListRow
@@ -63,12 +86,15 @@ export function MeSection({
   id,
   label,
   count,
+  action,
   className,
   children,
 }: {
   id: string;
   label: string;
   count?: number | null;
+  /** A link at the head's end ("See all"). */
+  action?: ReactNode;
   className?: string;
   children: ReactNode;
 }) {
@@ -92,6 +118,7 @@ export function MeSection({
             {count}
           </span>
         )}
+        {action}
       </div>
       <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-md border border-edge bg-card">
         {children}

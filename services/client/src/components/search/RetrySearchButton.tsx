@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { ICON_STROKE, Refresh } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -22,7 +23,11 @@ export function RetrySearchButton({ quiet = false }: { quiet?: boolean }) {
       aria-busy={retrying || undefined}
       onClick={() => startRetry(() => router.refresh())}
     >
-      {retrying && <Spinner aria-hidden />}
+      {retrying ? (
+        <Spinner aria-hidden />
+      ) : (
+        !quiet && <Refresh aria-hidden strokeWidth={ICON_STROKE} />
+      )}
       Try again
     </Button>
   );

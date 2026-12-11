@@ -5,6 +5,7 @@ import {
   searchPageTitle,
   searchStateFromParams,
 } from "@/components/search/adapter";
+import { SearchDesktopHeader } from "@/components/search/SearchDesktopHeader";
 import { SearchPageLayout } from "@/components/search/SearchPageLayout";
 import { SearchRecents } from "@/components/search/SearchRecents";
 import {
@@ -81,7 +82,12 @@ export default async function Search({ searchParams }: SearchPageProps) {
     <div className="mx-auto w-full max-w-[1320px] animate-in fade-in-0 duration-(--ca-dur-medium) ease-enter">
       <SearchPageLayout
         urlQuery={query}
-        header={<SearchHeading />}
+        header={
+          <>
+            <SearchHeading />
+            <SearchDesktopHeader />
+          </>
+        }
         landing={null}
         token={query === null ? token : null}
         scope={focus}

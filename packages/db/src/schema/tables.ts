@@ -219,7 +219,10 @@ export const cellars = pgTable("cellars", {
 	name: text().notNull(),
 	createdById: uuid("created_by_id").notNull().references(() => user.id, { onDelete: "restrict", onUpdate: "restrict" } ),
 	privacy: permissionType().default("PRIVATE").notNull(),
+	// H5-186: where the cellar is. The point is read from the place.
+	placeId: uuid("place_id").references(() => places.id, { onDelete: "set null", onUpdate: "restrict" } ),
 }, (table) => [
+	index("idx_cellars_place_id").using("btree", table.placeId.asc().nullsLast()).where(sql`(place_id IS NOT NULL)`),
 	index("idx_cellars_created_by_id").using("btree", table.createdById.asc().nullsLast()),
 	index("idx_cellars_privacy_public").using("btree", table.id.asc().nullsLast()).where(sql`(privacy = 'PUBLIC'::permission_type)`),
 ]);
@@ -504,10 +507,17 @@ export const itemOnboardings = pgTable("item_onboardings", {
 	displayMaker: text("display_maker"),
 	imageId: uuid("image_id").references(() => files.id, { onDelete: "set null", onUpdate: "restrict" } ),
 	draftFields: jsonb("draft_fields"),
+	// H5-202: bumped by every reopenDraft, so a close sent before a reopen is
+	// told apart from one sent after it (closeAsMatched's expectedReopenCount).
+	reopenCount: integer("reopen_count").default(0).notNull(),
+	// J-44 (MC-import): how the draft began. `import` is a spreadsheet row the
+	// catalogue did not match; every other path is `capture`.
+	source: text().default("capture").notNull(),
 }, (table) => [
 	index("idx_item_onboardings_needs_details").using("btree", table.userId.asc().nullsLast(), table.cellarId.asc().nullsLast()).where(sql`(status = 'NEEDS_DETAILS'::text)`),
 	index("idx_item_onboardings_cellar_id").using("btree", table.cellarId.asc().nullsLast()),
 	check("item_onboardings_vintage_answer_check", sql`(vintage_answer = ANY (ARRAY['VINTAGE'::text, 'NON_VINTAGE'::text, 'UNANSWERED'::text]))`),
+	check("item_onboardings_source_check", sql`(source = ANY (ARRAY['capture'::text, 'import'::text]))`),
 ]);
 
 export const itemReviews = pgTable("item_reviews", {

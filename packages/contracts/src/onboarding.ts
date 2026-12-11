@@ -134,6 +134,35 @@ export type ItemOnboardingDto = {
   readonly imageId: string | null;
   /** SV-B: the saved draft's fields, JSON (`SaveDraftFields`); `null` unsaved. */
   readonly draftFields: string | null;
+  /**
+   * H5-202: how many times `reopenDraft` has put this session back to
+   * `NEEDS_DETAILS`. A close carries the count it saw
+   * ({@link CloseAsMatchedInput}), so one sent before a reopen cannot re-close
+   * the draft the reopen put back.
+   */
+  readonly reopenCount: number;
+  /**
+   * J-44 (MC-import): how the session began. `import` is a spreadsheet row
+   * `CellarActor.importItems` could not match, saved as a draft with no
+   * photo; every other path is `capture`.
+   */
+  readonly source: OnboardingSource;
+};
+
+/** J-44: how an onboarding session began (`item_onboardings.source`). */
+export const ONBOARDING_SOURCES = ["capture", "import"] as const;
+export type OnboardingSource = (typeof ONBOARDING_SOURCES)[number];
+export const isOnboardingSource = (value: string): value is OnboardingSource =>
+  (ONBOARDING_SOURCES as readonly string[]).includes(value);
+
+/**
+ * H5-202: `closeAsMatched`'s optional guard. `expectedReopenCount` is the
+ * session's `reopenCount` as the caller saw it when it decided to close; if a
+ * `reopenDraft` has landed since, the close is late and changes nothing.
+ * Omitted, the close is unconditional (callers from before the counter).
+ */
+export type CloseAsMatchedInput = {
+  readonly expectedReopenCount?: number;
 };
 
 /**
@@ -331,6 +360,18 @@ export type OpenDraftInput = {
 };
 
 /**
+ * J-44 (MC-import): an imported row the catalogue did not match, saved as a
+ * draft with no photo, aimed at the cellar the file went into.
+ */
+export type OpenImportDraftInput = {
+  readonly cellarId: string;
+  readonly itemType: ItemType;
+  readonly name: string;
+  /** A year; kept as the draft's vintage where the kind has one. */
+  readonly vintage?: number | null;
+};
+
+/**
  * X07 "Add to catalog": the same text-only pass for an item that does not
  * exist yet — a menu line nobody has filed, drafted into a card the person
  * confirms. The type and the details the draft already holds are context;
@@ -391,6 +432,18 @@ export type ItemOnboardingActorInterface = {
    */
   openDraft(ctx: Ctx, input: OpenDraftInput): Promise<ItemOnboardingDto>;
   /**
+   * J-44 (MC-import): `openDraft` and `saveDraft` in one write — a
+   * `NEEDS_DETAILS` draft with source `import`, the row's name and vintage,
+   * aimed at `cellarId` (creator or co-owner, like `saveDraft`). Keyed by the
+   * id `CellarActor.importItems` derived for the row; idempotent: an existing
+   * draft at the id is answered as it is, finished or deleted ones included,
+   * so a replayed import writes nothing twice.
+   */
+  openImportDraft(
+    ctx: Ctx,
+    input: OpenImportDraftInput,
+  ): Promise<ItemOnboardingDto>;
+  /**
    * SV-B · MC-drafts: keep an unfinished bottle on the account. Owner only;
    * refused once the session has `CONFIRMED` or `MATCHED`. Idempotent: the
    * same input stores the same row.
@@ -404,8 +457,13 @@ export type ItemOnboardingActorInterface = {
    * Close the session as `MATCHED`: the person filed an existing catalogue
    * item instead of creating one. Idempotent, and never a downgrade — a
    * session that already `CONFIRMED` an item of its own stays `CONFIRMED`.
+   * H5-202: given `expectedReopenCount` and a session reopened since, it is a
+   * late close and returns the session unchanged.
    */
-  closeAsMatched(ctx: Ctx): Promise<ItemOnboardingDto>;
+  closeAsMatched(
+    ctx: Ctx,
+    input?: CloseAsMatchedInput,
+  ): Promise<ItemOnboardingDto>;
   /**
    * F-209: Undo on a finished To finish row. A `CONFIRMED` or `MATCHED`
    * session goes back to `NEEDS_DETAILS`, so it lists on To finish again with
@@ -413,7 +471,8 @@ export type ItemOnboardingActorInterface = {
    * (`CellarActor.removeItem`); a `CONFIRMED` session's next `confirm` mints a
    * new item id ({@link FINISHES_UNDONE_KEY}), so finishing it again creates
    * the item from the fields as they then stand. Owner only. Idempotent on a
-   * `NEEDS_DETAILS` row; any other status is a `ConflictError`.
+   * `NEEDS_DETAILS` row; any other status is a `ConflictError`. Each real
+   * reopen bumps `reopenCount` (H5-202).
    */
   reopenDraft(ctx: Ctx): Promise<ItemOnboardingDto>;
   /**
@@ -514,6 +573,7 @@ export const ItemOnboardingActorDescriptor: ActorDescriptor<
     defaults: {},
     // One insert, no model (X07).
     openDraft: {},
+    openImportDraft: {},
     // One update, no model (SV-B).
     saveDraft: {},
     // Enqueues the new item's `regenerateVector` (an embedding).

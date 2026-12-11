@@ -1,9 +1,10 @@
 /**
  * The desktop cellar, mounted (desktop-cellar-04 to -07): the keys reach the
  * list through the app element's dispatcher (`handleAppKey`), never the
- * document. Arrows select, Enter opens the pane with C2's `ItemPane`, Esc
- * closes it, Backspace clears the selection; a click on a tile opens the
- * pane instead of leaving for the page.
+ * document. Arrows select, Space opens the pane with C2's `ItemPane` and
+ * Enter the page (FR-2), Esc closes the pane, Backspace clears the
+ * selection; a click on a tile opens the pane instead of leaving for the
+ * page.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -57,15 +58,20 @@ mock.module("urql", () => ({
     variables: { itemId?: string };
     pause?: boolean;
   }) => {
-    if (opName(query) !== "CellarListMyReview" || pause)
+    const op = opName(query);
+    if ((op !== "CellarListMyReview" && op !== "CellarTableMyReview") || pause)
       return [{ data: undefined, fetching: false }, () => {}];
+    const myReview =
+      variables.itemId === "i3"
+        ? { __typename: "ItemReview", id: "r3", score: 4, text: null }
+        : null;
     return [
       {
         fetching: false,
         data: {
           item: {
             __typename: "QueryItemSuccess",
-            data: { __typename: "Beer", id: variables.itemId, myReview: null },
+            data: { __typename: "Beer", id: variables.itemId, myReview },
           },
         },
       },
@@ -80,6 +86,14 @@ mock.module("urql", () => ({
     },
   ],
   useClient: () => ({}),
+}));
+/** What the shelf hands the desktop header (F-73). */
+let headerSearch: unknown;
+mock.module("@/components/shell/DesktopHeader", () => ({
+  DesktopHeaderContent: (props: { search?: unknown }) => {
+    headerSearch = props.search;
+    return null;
+  },
 }));
 // C2's pane, as a stand-in: this test is about the list's keys, not its body.
 mock.module("@/components/item/ItemPane", () => ({
@@ -114,7 +128,7 @@ const bottle = (i: number): Bottle => ({
   photoUrl: null,
   photoPlaceholder: null,
   plate: null,
-  rating: null,
+  rating: i === 3 ? 4 : null,
   publicScore: null,
   publicCount: null,
   favorite: false,
@@ -138,7 +152,7 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <TooltipProvider>
-        <NuqsTestingAdapter>
+        <NuqsTestingAdapter hasMemory>
           <CellarList
             cellarId="c1"
             cellarName="Home"
@@ -187,10 +201,11 @@ const selected = () =>
   container.querySelector("[data-selected]")?.getAttribute("data-key") ?? null;
 const pane = () => container.querySelector('[data-slot="desktop-pane"]');
 
-describe("desktop cellar keys", () => {
-  test("arrows select, Enter opens the pane, Esc closes it, Backspace clears", async () => {
+describe("desktop cellar keys (MC-sel)", () => {
+  test("J/K and arrows select, Space opens the pane, Enter the page (FR-2), Esc closes then clears", async () => {
+    pushed.length = 0;
     assert.equal(selected(), null);
-    await press("ArrowRight");
+    await press("j");
     assert.equal(selected(), "b1");
     assert.equal(
       container.querySelector("[data-selected]")?.getAttribute("data-selected"),
@@ -203,42 +218,87 @@ describe("desktop cellar keys", () => {
     assert.equal(pane(), null, "moving only selects");
 
     await press("Enter");
-    assert.ok(pane(), "Enter opens the pane");
+    assert.deepEqual(
+      pushed,
+      ["/cellars/c1/beers/b1?from=c1&sort=a-z"],
+      "Enter opens the page, not the pane",
+    );
+    assert.equal(pane(), null);
+    pushed.length = 0;
+
+    await press(" ");
+    assert.ok(pane(), "Space opens the pane");
     assert.ok(container.querySelector('[data-testid="item-pane"]'));
     assert.equal(pane()?.getAttribute("aria-label"), "Demo Ale 1");
+    await press("j");
+    assert.equal(selected(), "b2", "J moves the pane along");
+    assert.equal(pane()?.getAttribute("aria-label"), "Demo Ale 2");
+
+    await press("Enter");
+    assert.deepEqual(pushed, ["/cellars/c1/beers/b2?from=c1&sort=a-z"]);
 
     await press("Escape");
     assert.equal(pane(), null, "Esc closes the pane");
-    assert.equal(selected(), "b1", "the selection stays");
-
-    await press("Backspace");
-    assert.equal(selected(), null);
+    assert.equal(selected(), "b2", "the selection stays");
+    await press("Escape");
+    assert.equal(selected(), null, "a second Esc clears it");
   });
 
-  test("F favourites the selected bottle, 1 to 5 rate it (F-144)", async () => {
+  test("F-277 (FR-24): focus follows J/K from a tabbed-to tile, Space on it opens the pane, Esc returns focus to the tile", async () => {
+    const tileOf = () =>
+      document.activeElement?.closest("[data-key]")?.getAttribute("data-key") ??
+      null;
+    const link = container.querySelector<HTMLAnchorElement>(
+      '[data-key="b1"] a[href]',
+    );
+    assert.ok(link);
+    await act(async () => link.focus());
+    assert.equal(selected(), "b1", "the tabbed-to tile is the ring's tile");
+    const pressOn = async (key: string) => {
+      const target = document.activeElement ?? document.body;
+      await act(async () => {
+        const event = new KeyboardEvent("keydown", {
+          key,
+          bubbles: true,
+          cancelable: true,
+        });
+        target.dispatchEvent(event);
+        if (event.defaultPrevented) return;
+        handleAppKey(
+          { key, metaKey: false, ctrlKey: false, altKey: false, target },
+          { navigate: () => {}, openKeys: () => {}, focusSearch: () => false },
+          { armed: false },
+        );
+      });
+    };
+    await pressOn("j");
+    assert.equal(selected(), "b2");
+    assert.equal(tileOf(), "b2", "focus moved with the ring");
+    await pressOn(" ");
+    assert.equal(pane()?.getAttribute("aria-label"), "Demo Ale 2");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press("Escape");
+    assert.equal(pane(), null);
+    assert.equal(tileOf(), "b2", "Esc hands focus back to the tile");
+  });
+
+  test("H favourites the selected bottle; F and 1 to 5 are gone (L5-22)", async () => {
     sent.length = 0;
-    await press("f");
+    await press("h");
     assert.deepEqual(sent, [], "nothing selected: nothing sent");
-    await press("ArrowRight");
+    await press("j");
     await press("f");
+    await press("4");
+    assert.deepEqual(sent, [], "F and 4 send nothing");
+    await press("h");
     assert.deepEqual(sent.at(-1), {
       op: "SetItemFavorite",
       vars: { itemId: "i1", type: "BEER", favorited: true },
     });
-    await press("4");
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-    const rated = sent.at(-1);
-    assert.equal(rated?.op, "AddItemReview");
-    assert.equal(rated?.vars.itemId, "i1");
-    assert.equal(
-      (rated?.vars.input as { score?: number } | undefined)?.score,
-      4,
-    );
   });
 
   test("a click on a tile opens the pane, not the page", async () => {
+    pushed.length = 0;
     const link = container.querySelector<HTMLAnchorElement>(
       '[data-key="b2"] a[data-slot="link"]',
     );
@@ -247,5 +307,362 @@ describe("desktop cellar keys", () => {
     assert.equal(selected(), "b2");
     assert.ok(pane());
     assert.deepEqual(pushed, []);
+  });
+
+  test("X ticks the selection into the bulk bar, Shift-click a run, Esc clears", async () => {
+    const bar = () =>
+      container.querySelector('[data-slot="cellar-select-bar"]');
+    assert.equal(bar(), null);
+    await press("j");
+    await press("x");
+    assert.equal(bar()?.getAttribute("aria-label"), "1 selected");
+    assert.equal(
+      container.querySelector('[data-slot="cellar-list-toolbar"]'),
+      null,
+      "the bulk bar takes the filter bar's place",
+    );
+    const link = container.querySelector<HTMLAnchorElement>(
+      '[data-key="b3"] a[data-slot="link"]',
+    );
+    assert.ok(link);
+    await act(async () => {
+      link.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, shiftKey: true, button: 0 }),
+      );
+    });
+    assert.equal(bar()?.getAttribute("aria-label"), "3 selected");
+    assert.equal(pane(), null, "ticking never opens the pane");
+    await press("Escape");
+    assert.equal(bar(), null);
+  });
+
+  test("F-262 (FR-24, walk-b N6): Esc out of select mode returns focus to Select, never <body>", async () => {
+    await press("j");
+    await press("x");
+    const all = container.querySelector<HTMLButtonElement>(
+      '[data-slot="cellar-select-all"]',
+    );
+    assert.ok(all);
+    all.focus();
+    assert.equal(document.activeElement, all);
+    await press("Escape");
+    assert.equal(
+      container.querySelector('[data-slot="cellar-select-bar"]'),
+      null,
+    );
+    const select = container.querySelector('[data-slot="cellar-select"]');
+    assert.ok(select);
+    assert.equal(document.activeElement, select, "focus is on Select");
+  });
+
+  test("F-262 (FR-24, walk-b N5): the no-match Clear search sends focus to the header's field", async () => {
+    // The header is the shell's (stubbed here): its field, as it is drawn.
+    const header = document.createElement("div");
+    header.setAttribute("data-slot", "header-search");
+    const field = document.createElement("input");
+    field.setAttribute("role", "combobox");
+    header.append(field);
+    document.body.append(header);
+    try {
+      await act(async () =>
+        root.render(
+          <TooltipProvider>
+            <NuqsTestingAdapter hasMemory searchParams="?search=zzz">
+              <CellarList
+                cellarId="c1"
+                cellarName="Home"
+                bottles={[]}
+                bottleCount={0}
+                capped={false}
+                search="zzz"
+                status="in-cellar"
+                statusCounts={{ "in-cellar": 3, finished: 0, all: 3 }}
+                needsDetails={0}
+                canEdit
+              />
+            </NuqsTestingAdapter>
+          </TooltipProvider>,
+        ),
+      );
+      const clear = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent === "Clear search",
+      );
+      assert.ok(clear, "the no-match state offers Clear search");
+      clear.focus();
+      await act(async () => clear.click());
+      assert.equal(document.activeElement, field, "focus is on the field");
+    } finally {
+      header.remove();
+    }
+  });
+
+  test("F-212 (V2-fid-19): the selection bar runs Move to, Finish, Add to a list", async () => {
+    await press("j");
+    await press("x");
+    const order = [
+      ...container.querySelectorAll(
+        '[data-slot="cellar-select-bar"] [data-slot^="cellar-select-"]',
+      ),
+    ]
+      .map((el) => el.getAttribute("data-slot"))
+      .filter((slot) =>
+        ["move", "finish", "list"].some(
+          (name) => slot === `cellar-select-${name}`,
+        ),
+      );
+    assert.deepEqual(order, [
+      "cellar-select-move",
+      "cellar-select-finish",
+      "cellar-select-list",
+    ]);
+    await press("Escape");
+  });
+
+  test("T shows the table, sortable by its heads", async () => {
+    await press("t");
+    const table = container.querySelector('[data-slot="cellar-table"]');
+    assert.ok(table, "T switches to the table");
+    const heads = [...container.querySelectorAll("th[scope=col]")].map(
+      (th) => th.textContent,
+    );
+    assert.deepEqual(heads.slice(1, 8), [
+      "Name",
+      "Kind",
+      "Vintage",
+      "Maker",
+      "Rating",
+      "Left",
+      "Added",
+    ]);
+    const nameHead = [
+      ...container.querySelectorAll("th[scope=col] button"),
+    ].find((b) => b.textContent === "Name") as HTMLButtonElement | undefined;
+    assert.ok(nameHead);
+    await act(async () => nameHead.click());
+    assert.equal(
+      nameHead.closest("th")?.getAttribute("aria-sort"),
+      "ascending",
+    );
+    await press("t");
+  });
+  test("F-143 (H5C-sel-1, FR-2): the keys dialog says Enter opens the page and Space the pane, never Enter the pane", async () => {
+    const { usePageKeyGroups } = await import(
+      "@/components/app/overlays/app-keys"
+    );
+    let groups: readonly {
+      title: string;
+      rows: readonly { keys: string; does: string }[];
+    }[] = [];
+    function Probe() {
+      groups = usePageKeyGroups();
+      return null;
+    }
+    const probe = document.createElement("div");
+    const probeRoot = createRoot(probe);
+    await act(async () => probeRoot.render(<Probe />));
+    const enter = groups.flatMap((g) =>
+      g.rows.filter((row) => row.keys === "Enter").map((row) => row.does),
+    );
+    await act(async () => probeRoot.unmount());
+    assert.ok(enter.length > 0, "Enter is listed");
+    assert.ok(
+      enter.every((does) => does === "Open the page"),
+      `Enter is listed as: ${enter.join(" / ")}`,
+    );
+  });
+
+  test("F-73 / F-211: one search field, the header's, keeps the Cellars scope and searches this cellar", async () => {
+    const config = headerSearch as {
+      scope?: string;
+      placeholder?: string;
+      onQuery?: (query: string) => void;
+    };
+    assert.equal(config.scope, "cellars");
+    assert.equal(config.placeholder, "Search Home", "the board's field");
+    assert.equal(
+      typeof config.onQuery,
+      "function",
+      "the header field searches the shelf itself",
+    );
+    assert.equal(
+      container.querySelector('[aria-label="Search this cellar"]'),
+      null,
+      "no second search field in the toolbar on desktop",
+    );
+  });
+
+  test("F-70: Move to → New cellar… opens the dialog in place, no link away", async () => {
+    pushed.length = 0;
+    await press("j");
+    await press("x");
+    const trigger = container.querySelector<HTMLButtonElement>(
+      '[data-slot="cellar-select-move"]',
+    );
+    assert.ok(trigger);
+    await act(async () => {
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    const item = document.querySelector<HTMLElement>(
+      '[data-slot="cellar-select-new-cellar"]',
+    );
+    assert.ok(item, "the menu offers New cellar…");
+    assert.equal(
+      document.querySelector('a[href="/cellars/add"]'),
+      null,
+      "no link to /cellars/add",
+    );
+    await act(async () => item.click());
+    assert.ok(
+      document.querySelector('[data-slot="new-cellar-sheet"]'),
+      "the New cellar dialog opens",
+    );
+    assert.deepEqual(pushed, [], "the shelf stays");
+    assert.equal(
+      container
+        .querySelector('[data-slot="cellar-select-bar"]')
+        ?.getAttribute("aria-label"),
+      "1 selected",
+      "the selection is kept for the move",
+    );
+  });
+
+  test("F-68: the table's Rating cell edits in place: arrows by halves, Enter saves, Esc cancels", async () => {
+    sent.length = 0;
+    await press("t");
+    const rate = (key: string) =>
+      container.querySelector<HTMLButtonElement>(
+        `[data-key="${key}"] [data-slot="cellar-table-rate"]`,
+      );
+    const editor = () =>
+      container.querySelector<HTMLElement>(
+        '[data-slot="cellar-table-rate-edit"]',
+      );
+    const key = async (target: HTMLElement, name: string) => {
+      await act(async () => {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key: name, bubbles: true }),
+        );
+      });
+    };
+    const b1 = rate("b1");
+    assert.ok(b1);
+    assert.equal(b1.getAttribute("aria-label"), "Rate Demo Ale 1");
+    await act(async () => b1.click());
+    const slider = editor();
+    assert.ok(slider, "a click opens the editor");
+    assert.equal(slider.getAttribute("aria-valuetext"), "Not rated");
+    for (let i = 0; i < 7; i += 1) await key(slider, "ArrowRight");
+    assert.equal(slider.getAttribute("aria-valuenow"), "3.5");
+    await key(slider, "ArrowLeft");
+    assert.equal(slider.getAttribute("aria-valuenow"), "3");
+    await key(slider, "Escape");
+    assert.equal(editor(), null, "Esc cancels");
+    assert.deepEqual(sent, [], "a cancel sends nothing");
+
+    const again = rate("b1");
+    assert.ok(again);
+    await act(async () => again.click());
+    const next = editor();
+    assert.ok(next);
+    for (let i = 0; i < 9; i += 1) await key(next, "ArrowUp");
+    assert.equal(next.getAttribute("aria-valuenow"), "4.5");
+    await key(next, "Enter");
+    assert.equal(editor(), null, "Enter saves and closes");
+    assert.equal(sent.at(-1)?.op, "AddItemReview");
+    assert.equal(
+      (sent.at(-1)?.vars.input as { score?: number } | undefined)?.score,
+      4.5,
+    );
+    await press("t");
+  });
+
+  test("F-72: Backspace clears a rating in the table, and Enter removes it", async () => {
+    sent.length = 0;
+    await press("t");
+    const button = container.querySelector<HTMLButtonElement>(
+      '[data-key="b3"] [data-slot="cellar-table-rate"]',
+    );
+    assert.ok(button);
+    await act(async () => button.click());
+    const slider = container.querySelector<HTMLElement>(
+      '[data-slot="cellar-table-rate-edit"]',
+    );
+    assert.ok(slider);
+    assert.equal(slider.getAttribute("aria-valuenow"), "4");
+    await act(async () => {
+      slider.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }),
+      );
+    });
+    assert.equal(slider.getAttribute("aria-valuetext"), "Not rated");
+    await act(async () => {
+      slider.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    });
+    assert.deepEqual(sent.at(-1), {
+      op: "DeleteItemReview",
+      vars: { itemId: "i3", type: "BEER", reviewId: "r3" },
+    });
+    await press("t");
+  });
+
+  test("F-209: closing the table's rating editor (Esc or Enter) returns focus to that row's rating button", async () => {
+    sent.length = 0;
+    await press("t");
+    const rate = () =>
+      container.querySelector<HTMLButtonElement>(
+        '[data-key="b1"] [data-slot="cellar-table-rate"]',
+      );
+    const editor = () =>
+      container.querySelector<HTMLElement>(
+        '[data-slot="cellar-table-rate-edit"]',
+      );
+    const key = async (target: HTMLElement, name: string) => {
+      await act(async () => {
+        target.dispatchEvent(
+          new KeyboardEvent("keydown", { key: name, bubbles: true }),
+        );
+      });
+    };
+    // A page in a background tab paints no frames, so a refocus deferred to
+    // the next animation frame never lands (V2-a-2). Focus must return with
+    // the commit that closes the editor.
+    // Frames are held back while the editor closes, then flushed.
+    const raf = window.requestAnimationFrame;
+    const held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => {
+      held.push(callback);
+      return held.length;
+    };
+    try {
+      for (const close of ["Escape", "Enter"]) {
+        await reopenAndClose(close);
+      }
+    } finally {
+      window.requestAnimationFrame = raf;
+      for (const callback of held.splice(0)) callback(0);
+    }
+    await press("t");
+    async function reopenAndClose(close: string) {
+      const open = rate();
+      assert.ok(open);
+      await act(async () => open.click());
+      const slider = editor();
+      assert.ok(slider, "the editor opens");
+      assert.equal(document.activeElement, slider, "the editor takes focus");
+      await key(slider, "ArrowRight");
+      await key(slider, close);
+      assert.equal(editor(), null, `${close} closes the editor`);
+      const back = rate();
+      assert.ok(back);
+      assert.equal(
+        document.activeElement,
+        back,
+        `after ${close}, focus is on the row's rating button, not <body>`,
+      );
+    }
   });
 });

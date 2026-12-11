@@ -1,0 +1,249 @@
+import { describe, expect, test } from "bun:test";
+import {
+  type CaptureDeps,
+  type CaptureOutcome,
+  createCaptureQueue,
+  MAX_BATCH,
+  MAX_IN_FLIGHT,
+  runCountLine,
+} from "./captures";
+
+const photo = (name: string, type = "image/jpeg") =>
+  new File(["x"], name, { type });
+
+/** A `capture` whose reads the test settles by hand, in any order. */
+const manual = () => {
+  const started: { name: string; cellarId: string; replaces?: string }[] = [];
+  const pending = new Map<string, (outcome: CaptureOutcome) => void>();
+  const undos: { cellarId: string; cellarItemId: string }[] = [];
+  let n = 0;
+  const deps: CaptureDeps = {
+    capture: (file, { cellarId, replaces }) => {
+      started.push({
+        name: file.name,
+        cellarId,
+        ...(replaces === undefined ? {} : { replaces }),
+      });
+      return new Promise((resolve) => pending.set(file.name, resolve));
+    },
+    undo: async (bottle) => {
+      undos.push(bottle);
+    },
+    mintId: () => `row-${++n}`,
+  };
+  const answer = async (name: string, outcome: CaptureOutcome) => {
+    const resolve = pending.get(name);
+    if (resolve === undefined) throw new Error(`${name} is not reading`);
+    pending.delete(name);
+    resolve(outcome);
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+  return { deps, started, undos, answer };
+};
+
+const added = (name: string): CaptureOutcome => ({
+  kind: "added",
+  onboardingId: `ob-${name}`,
+  itemId: `item-${name}`,
+  itemType: "WINE",
+  name,
+  cellarItemId: `ci-${name}`,
+});
+
+describe("createCaptureQueue", () => {
+  test("reads at most three at once, then the next as one settles", async () => {
+    const { deps, started, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add(["a", "b", "c", "d", "e"].map((name) => photo(name)));
+    expect(MAX_IN_FLIGHT).toBe(3);
+    expect(started.map((one) => one.name)).toEqual(["a", "b", "c"]);
+    expect(queue.snapshot().rows.map((row) => row.status)).toEqual([
+      "reading",
+      "reading",
+      "reading",
+      "waiting",
+      "waiting",
+    ]);
+    await answer("b", added("b"));
+    expect(started.map((one) => one.name)).toEqual(["a", "b", "c", "d"]);
+    expect(runCountLine(queue.snapshot().rows)).toBe(
+      "5 photos · 3 reading · 1 waiting · 1 added",
+    );
+  });
+
+  test("every read goes into the batch's own cellar", async () => {
+    const { deps, started } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a"), photo("b")]);
+    expect(started.every((one) => one.cellarId === "cellar-1")).toBe(true);
+  });
+
+  test("takes fifty photos a batch, and only images", () => {
+    const { deps } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    const many = Array.from({ length: MAX_BATCH + 4 }, (_, i) =>
+      photo(`p${i}`),
+    );
+    queue.add([photo("list.csv", "text/csv"), ...many]);
+    expect(queue.snapshot().rows).toHaveLength(MAX_BATCH);
+    expect(queue.snapshot().leftOut).toBe(4);
+    expect(
+      queue.snapshot().rows.some((row) => row.fileName === "list.csv"),
+    ).toBe(false);
+  });
+
+  test("a quota stop keeps what is queued, and resume sends it", async () => {
+    const { deps, started, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add(["a", "b", "c", "d", "e"].map((name) => photo(name)));
+    await answer("a", {
+      kind: "stop",
+      title: "You've used today's reads",
+      detail: "More tomorrow.",
+    });
+    // Nothing new starts while stopped; `a` waits again, behind nothing.
+    expect(started.map((one) => one.name)).toEqual(["a", "b", "c"]);
+    expect(queue.snapshot().stopped?.title).toBe("You've used today's reads");
+    await answer("b", added("b"));
+    expect(started).toHaveLength(3);
+    const waiting = queue
+      .snapshot()
+      .rows.filter((row) => row.status === "waiting")
+      .map((row) => row.fileName);
+    expect(waiting).toEqual(["a", "d", "e"]);
+
+    queue.resume();
+    expect(queue.snapshot().stopped).toBeNull();
+    expect(started.map((one) => one.name)).toEqual(["a", "b", "c", "a", "d"]);
+  });
+
+  test("a read that throws fails its row, and the queue goes on", async () => {
+    let calls = 0;
+    const queue = createCaptureQueue("cellar-1", {
+      capture: async () => {
+        calls += 1;
+        throw new Error("network");
+      },
+      undo: async () => {},
+    });
+    queue.add([photo("a"), photo("b")]);
+    await queue.idle();
+    expect(calls).toBe(2);
+    expect(queue.snapshot().rows.map((row) => row.status)).toEqual([
+      "failed",
+      "failed",
+    ]);
+  });
+
+  test("Undo takes the bottle out of the batch's cellar, once", async () => {
+    const { deps, undos, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a"), photo("b")]);
+    await answer("a", added("a"));
+    const [rowA, rowB] = queue.snapshot().rows;
+    // A row with no bottle filed has nothing to take back.
+    await queue.undo(rowB?.id ?? "");
+    expect(undos).toEqual([]);
+    await queue.undo(rowA?.id ?? "");
+    await queue.undo(rowA?.id ?? "");
+    expect(undos).toEqual([{ cellarId: "cellar-1", cellarItemId: "ci-a" }]);
+    expect(queue.snapshot().rows[0]?.status).toBe("undone");
+  });
+
+  test("two quick Undo taps take one bottle out", async () => {
+    const { deps, undos, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a")]);
+    await answer("a", added("a"));
+    const id = queue.snapshot().rows[0]?.id ?? "";
+    await Promise.all([queue.undo(id), queue.undo(id)]);
+    expect(undos).toHaveLength(1);
+  });
+
+  test("Replace photo reads a new file only in a failed row", async () => {
+    const { deps, started, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a"), photo("b")]);
+    await answer("a", { kind: "failed", reason: "Too blurry to read" });
+    await answer("b", added("b"));
+    const [rowA, rowB] = queue.snapshot().rows;
+    queue.replace(rowB?.id ?? "", photo("b2"));
+    expect(started.map((one) => one.name)).toEqual(["a", "b"]);
+    queue.replace(rowA?.id ?? "", photo("a2"));
+    expect(started.map((one) => one.name)).toEqual(["a", "b", "a2"]);
+    expect(queue.snapshot().rows[0]).toMatchObject({
+      status: "reading",
+      fileName: "a2",
+    });
+  });
+});
+
+describe("runCountLine", () => {
+  test("the board's count", () => {
+    const rows = [
+      "which",
+      "failed",
+      "reading",
+      "reading",
+      "added",
+      "added",
+    ].map((status, i) => ({
+      id: `r${i}`,
+      status: status as "which",
+      fileName: `${i}.jpg`,
+    }));
+    expect(runCountLine(rows)).toBe(
+      "6 photos · 2 to finish · 2 reading · 2 added",
+    );
+  });
+});
+
+describe("a row's earlier session goes when it is read again (F-17, F-18)", () => {
+  test("Replace photo on a failed row passes its session as replaces", async () => {
+    const { deps, started, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a")]);
+    await answer("a", {
+      kind: "failed",
+      onboardingId: "ob-a",
+      reason: "Too blurry to read",
+    });
+    queue.replace(queue.snapshot().rows[0]?.id ?? "", photo("a2"));
+    expect(started.at(-1)).toEqual({
+      name: "a2",
+      cellarId: "cellar-1",
+      replaces: "ob-a",
+    });
+    await answer("a2", added("a2"));
+    // Read once: the replaced session is not passed again.
+    expect(queue.snapshot().rows[0]?.replaces).toBeUndefined();
+  });
+
+  test("resume after a stop passes the started session as replaces", async () => {
+    const { deps, started, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a")]);
+    await answer("a", {
+      kind: "stop",
+      onboardingId: "ob-a-1",
+      title: "The label reader isn't answering",
+      detail: "Try again in a moment.",
+    });
+    queue.resume();
+    expect(started).toEqual([
+      { name: "a", cellarId: "cellar-1" },
+      { name: "a", cellarId: "cellar-1", replaces: "ob-a-1" },
+    ]);
+  });
+});
+
+describe("F-242: the doc comment names Home's live drop", () => {
+  test("it points at HomeDrop, not the deleted HomeDropZone", async () => {
+    const source = await Bun.file(
+      new URL("./captures.ts", import.meta.url).pathname,
+    ).text();
+    expect(source).not.toContain("HomeDropZone");
+    expect(source).toContain("(`HomeDrop`)");
+  });
+});

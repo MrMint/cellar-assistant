@@ -151,6 +151,23 @@ describe("LogDrinkForm", () => {
     assert.ok(button(/^When: Now$/));
   });
 
+  test("from md the pickers carry the board's rows: label left, value right", async () => {
+    await mount(answering([]));
+    const rows = [
+      ...container.querySelectorAll('[data-slot="log-pickers"] > button'),
+    ].map((row) =>
+      [...row.querySelectorAll("span.hidden")].map((span) =>
+        span.textContent?.trim(),
+      ),
+    );
+    assert.deepEqual(rows, [
+      ["With", "Just me"],
+      ["When", "Now"],
+      ["Where", "Add a place"],
+      ["Photo", "Add one"],
+    ]);
+  });
+
   test("a still note brings suggested chips; a tap makes one a tag", async () => {
     await mount(
       answering([

@@ -1,76 +1,82 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Back, ICON_STROKE } from "@/components/app/icons";
+import { ArrowUp, Expand, ICON_STROKE } from "@/components/app/icons";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
-import type { Edge, Edges } from "../core/own-places";
-
-const PLACE: Record<Edge, string> = {
-  left: "left-3 top-1/2 -translate-y-1/2",
-  right: "right-16 top-1/2 -translate-y-1/2",
-  up: "top-3 left-1/2 -translate-x-1/2",
-  down: "bottom-10 left-1/2 -translate-x-1/2",
-};
-
-const WORDS: Record<Edge, string> = {
-  left: "to the west",
-  right: "to the east",
-  up: "to the north",
-  down: "to the south",
-};
-
-function EdgeGlyph({ edge }: { edge: Edge }) {
-  const props = {
-    "aria-hidden": true,
-    strokeWidth: ICON_STROKE,
-    className: "size-4",
-  } as const;
-  if (edge === "up") return <ArrowUp {...props} />;
-  if (edge === "down") return <ArrowDown {...props} />;
-  return (
-    <Back
-      {...props}
-      className={cn("size-4", edge === "right" && "rotate-180")}
-    />
-  );
-}
+import type { OwnPoint, TownChip } from "../core/own-places";
 
 /**
- * F-34 (desktop/Places): how many of yours lie past each edge of the map,
- * "← 12" at the left and so on; a tap takes the map to that side's places.
+ * F-182 (FR-16, Map-desktop `places` and every list step): the row of town
+ * chips along the map's top edge, where the board draws it (`.m-towns`,
+ * 12 in from the map's edges). It replaced the edge arrows: their job, how
+ * many of yours lie past the frame, is the chips' counts now. A town you can
+ * see part of says how many more it holds and its chip fits them all; any
+ * other town's arrow points its way and the chip moves the map there.
+ *
+ * The chips are the phone's model (`townChips` in `core/own-places`, the one
+ * chip model both sizes share); this is the desktop's drawing of them. Each
+ * chip is a button outlined in edge-2 (3:1, H-17) with a 2 px paper rim
+ * outside it so the outline holds over any paint (A74). Nothing when no
+ * place of yours lies beyond the view.
+ *
+ * F-247: while the place pane is open it covers the map's first 440, so the
+ * row starts 12 past it, in the part of the map still in sight.
+ *
+ * F-272: the row fits the map in sight: it wraps onto a second line rather
+ * than run past the map's right edge (a hidden scroller cut the last chips).
+ * The gaps between chips pass drags through to the map.
  */
 export function EdgeCounts({
-  edges,
-  onShow,
+  towns,
+  onShowPoints,
+  paneOpen = false,
 }: {
-  edges: Edges;
-  onShow: (edge: Edge) => void;
+  towns: readonly TownChip[];
+  onShowPoints: (points: readonly OwnPoint[]) => void;
+  /** The place pane covers the map's left edge (F-247). */
+  paneOpen?: boolean;
 }) {
+  if (towns.length === 0) return null;
   return (
-    <>
-      {(Object.keys(PLACE) as Edge[]).map((edge) =>
-        edges[edge] === 0 ? null : (
-          <button
-            key={edge}
-            type="button"
-            data-slot="map-edge-count"
-            aria-label={`${edges[edge]} of your places ${WORDS[edge]}, show them`}
-            onClick={() => {
-              feedback("tick");
-              onShow(edge);
-            }}
-            className={cn(
-              "t-cap tabular absolute z-[12] inline-flex h-11 items-center gap-1.5 rounded-full border border-edge-2 bg-surface-1/90 px-3 text-ink shadow-md outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink",
-              PLACE[edge],
-            )}
-          >
-            {edge !== "right" && edge !== "down" && <EdgeGlyph edge={edge} />}
-            {edge === "down" && <EdgeGlyph edge={edge} />}
-            {edges[edge]}
-            {edge === "right" && <EdgeGlyph edge={edge} />}
-          </button>
-        ),
+    <fieldset
+      data-slot="map-towns"
+      aria-label="Places beyond this view"
+      className={cn(
+        "pointer-events-none absolute top-3 right-3 z-[12] m-0 flex min-w-0 flex-wrap content-start gap-2 border-0 p-1",
+        paneOpen ? "left-113" : "left-3",
       )}
-    </>
+    >
+      {towns.map((chip) => (
+        <button
+          key={chip.town}
+          type="button"
+          data-slot="map-town"
+          data-fit={chip.fit || undefined}
+          aria-label={chip.aria}
+          onClick={() => {
+            feedback("tick");
+            onShowPoints(chip.points);
+          }}
+          className="pointer-events-auto flex h-11 flex-none items-center gap-1.5 rounded-md border border-edge-2 bg-surface-1/90 pr-3 pl-2.5 text-ink shadow-md outline-none ring-2 ring-background backdrop-blur active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
+        >
+          {chip.fit ? (
+            <Expand
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-4 text-ink-2"
+            />
+          ) : (
+            <ArrowUp
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-4 text-ink-2"
+              style={{ transform: `rotate(${chip.turn}deg)` }}
+            />
+          )}
+          <span className="t-cap whitespace-nowrap">{chip.town}</span>
+          <span className="t-cap tabular text-ink-2">{chip.label}</span>
+        </button>
+      ))}
+    </fieldset>
   );
 }

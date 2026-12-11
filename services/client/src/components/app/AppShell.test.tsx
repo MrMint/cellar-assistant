@@ -5,11 +5,30 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import * as desktopHeader from "@/components/shell/DesktopHeader";
+import { HEADER_SEARCH_SCOPES } from "@/components/shell/DesktopHeader";
 import {
-  HEADER_SEARCH_SCOPES,
-  withRecent,
-} from "@/components/shell/DesktopHeader";
-import { contentLayout, hasDesktopHeader } from "./AppShell";
+  addModeOf,
+  contentLayout,
+  hasDesktopHeader,
+  isAddIndexRoute,
+} from "./AppShell";
+
+describe("L22: a cold /add at desktop width is the Add dialog", () => {
+  test("only /add itself, not its children", () => {
+    assert.equal(isAddIndexRoute("/add"), true);
+    assert.equal(isAddIndexRoute("/add/"), true);
+    assert.equal(isAddIndexRoute("/add/import"), false);
+    assert.equal(isAddIndexRoute("/add/wine"), false);
+    assert.equal(isAddIndexRoute("/cellars/a/items/add"), false);
+  });
+  test("?mode= carries Type it and Import, nothing else", () => {
+    assert.equal(addModeOf("type"), "type");
+    assert.equal(addModeOf("import"), "import");
+    assert.equal(addModeOf("menu"), undefined);
+    assert.equal(addModeOf(null), undefined);
+  });
+});
 
 describe("the tab bar", () => {
   test("shows on /search (the board wins)", () => {
@@ -24,12 +43,12 @@ describe("the tab bar", () => {
 });
 
 describe("the desktop header (DSA-5, DSB-1)", () => {
-  test("sits over every routed page, the map and search included", () => {
+  test("sits over every routed page, search and the map's pages included", () => {
     for (const path of [
       "/",
       "/cellars",
       "/tier-lists",
-      "/map",
+      "/map/scans",
       "/search",
       "/me",
     ]) {
@@ -41,24 +60,23 @@ describe("the desktop header (DSA-5, DSB-1)", () => {
       assert.equal(hasDesktopHeader(path), false, path);
     }
   });
-  test("its scopes are A96's kinds that /search has, All first (F-28)", () => {
+  test("is not over the map canvas, whose search is its panel's (H5C-mapa-4)", () => {
+    // Map-desktop.design.md: "Map has no 76 header across the content".
+    assert.equal(hasDesktopHeader("/map"), false);
+  });
+  test("its scopes are A96's kinds in order, All first (F-28, L4)", () => {
     assert.deepEqual(
       HEADER_SEARCH_SCOPES.map((s) => s.scope),
-      [null, "items", "places", "recipes", "brands", "bottles"],
+      [null, "items", "places", "lists", "recipes", "brands", "cellars"],
     );
     assert.deepEqual(
       HEADER_SEARCH_SCOPES.map((s) => s.label),
-      ["All", "Items", "Places", "Recipes", "Makers", "Cellars"],
+      ["All", "Items", "Places", "Lists", "Recipes", "Makers", "Cellars"],
     );
   });
-  test("a search goes to the top of Recent, once, five at most", () => {
-    assert.deepEqual(withRecent(["a", "b"], "b"), ["b", "a"]);
-    assert.deepEqual(withRecent(["1", "2", "3", "4", "5"], "6"), [
-      "6",
-      "1",
-      "2",
-      "3",
-      "4",
-    ]);
+  test("the header keeps no query-string recents (F-149, C-core-9)", () => {
+    // Recents live in search/search-recents.ts (entries, per viewer); the
+    // header's deprecated string list is gone.
+    assert.equal("withRecent" in desktopHeader, false);
   });
 });

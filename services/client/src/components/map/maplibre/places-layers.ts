@@ -29,6 +29,7 @@ import {
   clusterImageExpression,
   kindsFilter,
   labelOffsetExpression,
+  litImageExpression,
   PLACE_LABEL,
   pinImageName,
   placeImageExpression,
@@ -60,7 +61,15 @@ export type PlacesLayerOptions = {
   palette: MapPalette;
   kinds: readonly FilterKind[];
   wantToGo: ReadonlySet<string>;
+  /**
+   * Places drawn lit (Map-desktop `pin-hover`, `plan-select`): the one the
+   * pointer is on, here or on its row, and the picks.
+   */
+  lit?: readonly string[];
 };
+
+/** How much bigger a lit mark draws (Map-desktop `row-hover`: "scaled up"). */
+export const LIT_SCALE = 1.15;
 
 export type PlacesLayers = {
   placeLabels: SymbolLayerSpecification;
@@ -68,6 +77,7 @@ export type PlacesLayers = {
   clusters: SymbolLayerSpecification;
   selectedRing: CircleLayerSpecification;
   places: SymbolLayerSpecification;
+  lit: SymbolLayerSpecification;
   wantBadges: SymbolLayerSpecification;
 };
 
@@ -82,6 +92,7 @@ export const PLACES_LAYER_ORDER = [
   "clusters",
   "selectedRing",
   "places",
+  "lit",
   "wantBadges",
 ] as const satisfies readonly (keyof PlacesLayers)[];
 
@@ -89,6 +100,7 @@ export function placesLayers({
   palette,
   kinds,
   wantToGo,
+  lit = [],
 }: PlacesLayerOptions): PlacesLayers {
   const kind = kindsFilter(kinds);
   const placesFilter = (kind ?? ["boolean", true]) as FilterSpecification;
@@ -192,6 +204,24 @@ export function placesLayers({
       },
       paint: {
         "icon-opacity": placeOpacityExpression(),
+      },
+    },
+    lit: {
+      id: LAYER_IDS.PLACES_LIT,
+      type: "symbol",
+      source,
+      "source-layer": PLACES_TILE_LAYERS.places,
+      filter: [
+        "all",
+        placesFilter,
+        ["in", ["get", "id"], ["literal", [...lit]]],
+      ] as FilterSpecification,
+      layout: {
+        "icon-image": litImageExpression(),
+        "icon-size": LIT_SCALE,
+        "icon-allow-overlap": true,
+        // Lit over its own mark, and over its neighbours' names.
+        "icon-ignore-placement": true,
       },
     },
     wantBadges: {

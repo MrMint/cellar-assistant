@@ -2935,15 +2935,21 @@
       "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": ["storage ca-where-last-cellar = {cellar:me/Home Cellar}"]
     },
     {
       "board": "Home-desktop",
       "step": "home-hover",
-      "route": null,
+      "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "hover ~Maya",
+        "wait 300"
+      ]
     },
     {
       "board": "Home-desktop",
@@ -2951,7 +2957,12 @@
       "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "press j",
+        "wait 400"
+      ]
     },
     {
       "board": "Home-desktop",
@@ -2959,7 +2970,13 @@
       "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "cookie user_location = 43.0783,-89.3814",
+        "press y",
+        "wait 400"
+      ]
     },
     {
       "board": "Home-desktop",
@@ -2967,7 +2984,11 @@
       "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "scroll See all activity"
+      ]
     },
     {
       "board": "Home-desktop",
@@ -2975,7 +2996,8 @@
       "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": ["cookie user_location = 43.0762,-89.3849"]
     },
     {
       "board": "Home-desktop",
@@ -2983,7 +3005,11 @@
       "route": "/",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "drag 1"
+      ]
     },
     {
       "board": "Home-desktop",
@@ -3021,7 +3047,7 @@
     {
       "board": "Home-desktop",
       "step": "me-signout",
-      "route": "/me/settings",
+      "route": "/me",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "home"
@@ -3070,17 +3096,18 @@
     {
       "board": "Home-desktop",
       "step": "activity",
-      "route": null,
+      "route": "/activity",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "home"
+      "owner": "home",
+      "setup": ["press j", "press Enter", "wait 600"]
     },
     {
       "board": "Home-desktop",
       "step": "activity-empty",
-      "route": null,
+      "route": "/activity?who=friends",
       "viewport": "desktop",
-      "fixture": "full",
+      "fixture": "friends-quiet",
       "owner": "home"
     },
     {
@@ -3110,18 +3137,28 @@
     {
       "board": "Map-desktop",
       "step": "row-hover",
-      "route": null,
+      "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "until Lucky Penny Lounge",
+        "hover ~Lucky Penny Lounge",
+        "wait 300"
+      ]
     },
     {
       "board": "Map-desktop",
       "step": "pin-hover",
-      "route": null,
+      "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "until Atwood Supper Club",
+        "hover ~Atwood Supper Club",
+        "wait 300"
+      ]
     },
     {
       "board": "Map-desktop",
@@ -3147,7 +3184,8 @@
       "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": ["press s", "wait 400"]
     },
     {
       "board": "Map-desktop",
@@ -3190,7 +3228,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": ["network offline"]
+      "setup": ["until Badger Lantern Pub", "network offline", "wait 600"]
     },
     {
       "board": "Map-desktop",
@@ -3214,7 +3252,13 @@
       "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "until Badger Lantern Pub",
+        "press t",
+        "until Added",
+        "wait 300"
+      ]
     },
     {
       "board": "Map-desktop",
@@ -3222,7 +3266,14 @@
       "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "until Badger Lantern Pub",
+        "pick ~Badger Lantern Pub",
+        "pick ~Cardinal Bar & Grill",
+        "pick ~Copper Still Cocktail Room",
+        "wait 400"
+      ]
     },
     {
       "board": "Map-desktop",
@@ -3230,7 +3281,15 @@
       "route": "/map",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "until Badger Lantern Pub",
+        "pick ~Badger Lantern Pub",
+        "pick ~Cardinal Bar & Grill",
+        "pick ~Copper Still Cocktail Room",
+        "tap Plan a route",
+        "wait 600"
+      ]
     },
     {
       "board": "Map-desktop",
@@ -3275,15 +3334,26 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "map-desktop",
-      "setup": ["fill Name = Copper Still", "until Already on the map?"]
+      "setup": [
+        "geolocation 43.0762,-89.3849",
+        "fill Name = Copper Still",
+        "until Already on the map?"
+      ]
     },
     {
       "board": "Map-desktop",
       "step": "add-busy",
-      "route": null,
+      "route": "/map?add=1",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "map-desktop"
+      "owner": "map-desktop",
+      "setup": [
+        "fill Name = Night Heron Mezcaleria",
+        "tap Bar",
+        "api hold writes",
+        "tap Add here",
+        "wait 400"
+      ]
     },
     {
       "board": "Lists-desktop",
@@ -3393,7 +3463,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop",
-      "setup": ["tap ~Arrange"]
+      "setup": ["tap By rank"]
     },
     {
       "board": "Lists-desktop",
@@ -3402,7 +3472,8 @@
       "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": ["tap More for this list", "wait 400"]
     },
     {
       "board": "Lists-desktop",
@@ -3411,7 +3482,8 @@
       "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": ["tap Filter", "tap ~Cocktail bar", "wait 400"]
     },
     {
       "board": "Lists-desktop",
@@ -3420,7 +3492,8 @@
       "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": ["tap Filter", "tap ~Restaurant", "tap ~Outstanding", "wait 400"]
     },
     {
       "board": "Lists-desktop",
@@ -3429,7 +3502,17 @@
       "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": [
+        "press j",
+        "press j",
+        "press j",
+        "press j",
+        "press j",
+        "press Space",
+        "wait 600"
+      ],
+      "writes": true
     },
     {
       "board": "Lists-desktop",
@@ -3466,7 +3549,12 @@
       "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": [
+        "pick ~Saint Agnes Cocktail Club",
+        "pick ~North Loop Brewing",
+        "wait 600"
+      ]
     },
     {
       "board": "Lists-desktop",
@@ -3476,7 +3564,14 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "lists-desktop",
-      "setup": ["tap Edit order", "tap Add entry"]
+      "setup": [
+        "geolocation 43.0747,-89.3870",
+        "tap Add a place",
+        "fill Search places = Copper Still",
+        "until option:~Copper Still",
+        "tap option:~Copper Still",
+        "wait 400"
+      ]
     },
     {
       "board": "Lists-desktop",
@@ -3485,7 +3580,17 @@
       "route": "/tier-lists/{tierList:Every place}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "lists-desktop"
+      "owner": "lists-desktop",
+      "setup": [
+        "geolocation 43.0747,-89.3870",
+        "tap Add a place",
+        "fill Search places = Copper Still",
+        "until option:~Copper Still",
+        "tap option:~Copper Still",
+        "tap /^Add 1 place/",
+        "tap /^Outstanding/",
+        "until Which do you like more?"
+      ]
     },
     {
       "board": "Lists-desktop",
@@ -3500,18 +3605,24 @@
     {
       "board": "Add-desktop",
       "step": "add",
-      "route": "/add",
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": ["press n", "until Use the webcam"]
     },
     {
       "board": "Add-desktop",
       "step": "add-drag",
-      "route": "/add",
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": [
+        "press n",
+        "until Use the webcam",
+        "drag 6 onto ~Drop label photos"
+      ]
     },
     {
       "board": "Add-desktop",
@@ -3532,34 +3643,43 @@
     {
       "board": "Add-desktop",
       "step": "add-webcam",
-      "route": "/add",
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": [
+        "press n",
+        "until Use the webcam",
+        "tap Use the webcam",
+        "wait 600"
+      ]
     },
     {
       "board": "Add-desktop",
       "step": "add-menu",
-      "route": "/add?mode=menu",
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": ["press n", "until Use the webcam", "tap Menu", "wait 400"]
     },
     {
       "board": "Add-desktop",
       "step": "add-recipe",
-      "route": "/add?mode=recipe",
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": ["press n", "until Use the webcam", "tap Recipe", "wait 400"]
     },
     {
       "board": "Add-desktop",
       "step": "add-offline",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": ["press n", "until Use the webcam", "network offline"]
     },
     {
       "board": "Add-desktop",
@@ -3591,7 +3711,8 @@
       "route": "/to-finish",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": ["tap ~California Square", "wait 600"]
     },
     {
       "board": "Add-desktop",
@@ -3599,15 +3720,17 @@
       "route": "/to-finish",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "add"
+      "owner": "add",
+      "setup": ["tap ~Unlabelled amber bottle", "wait 600"]
     },
     {
       "board": "Add-desktop",
       "step": "to-finish-empty",
       "route": "/to-finish",
       "viewport": "desktop",
-      "fixture": "first-run",
-      "owner": "add"
+      "fixture": "full",
+      "owner": "add",
+      "user": "newcomer"
     },
     {
       "board": "Add-desktop",
@@ -3653,7 +3776,7 @@
     {
       "board": "Add-desktop",
       "step": "type-table",
-      "route": null,
+      "route": "/add/import?mode=type&cellar={cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3661,7 +3784,7 @@
     {
       "board": "Add-desktop",
       "step": "import-map",
-      "route": null,
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
       "owner": "add"
@@ -3746,7 +3869,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": ["press j", "press Enter", "wait 600"]
+      "setup": ["press j", "press Space", "wait 600"]
     },
     {
       "board": "Cellars-desktop",
@@ -3787,7 +3910,18 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "press j",
+        "press x",
+        "press j",
+        "press x",
+        "press j",
+        "press x",
+        "press j",
+        "press x",
+        "wait 300"
+      ]
     },
     {
       "board": "Cellars-desktop",
@@ -3795,7 +3929,19 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "press j",
+        "press x",
+        "press j",
+        "press x",
+        "press j",
+        "press x",
+        "press j",
+        "press x",
+        "tap Move to…",
+        "wait 400"
+      ]
     },
     {
       "board": "Cellars-desktop",
@@ -3803,7 +3949,21 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": [
+        "press j",
+        "press x",
+        "press j",
+        "press x",
+        "press j",
+        "press x",
+        "press j",
+        "press x",
+        "tap Move to…",
+        "tap ~Basement Racks",
+        "until ~Moved 4"
+      ],
+      "writes": true
     },
     {
       "board": "Cellars-desktop",
@@ -3811,7 +3971,8 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": ["press t", "wait 600"]
     },
     {
       "board": "Cellars-desktop",
@@ -3819,7 +3980,8 @@
       "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": ["press t", "tap /^Rate /", "wait 400"]
     },
     {
       "board": "Cellars-desktop",
@@ -3845,7 +4007,8 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": ["tap /Dates, price, where it lives/", "wait 600"]
     },
     {
       "board": "Cellars-desktop",
@@ -3854,7 +4017,7 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "cellars-desktop",
-      "setup": ["tap More actions", "tap Add another bottle"]
+      "setup": ["tap button:~More", "tap ~Add another", "wait 600"]
     },
     {
       "board": "Cellars-desktop",
@@ -3880,7 +4043,8 @@
       "route": "/cellars/{cellar:me/Home Cellar}/wines/{item:Ridge Lytton Springs}",
       "viewport": "desktop",
       "fixture": "full",
-      "owner": "cellars-desktop"
+      "owner": "cellars-desktop",
+      "setup": ["tap ~Your rank:", "wait 600"]
     },
     {
       "board": "Cellars-desktop",

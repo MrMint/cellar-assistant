@@ -4,10 +4,10 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import * as wherePick from "./where-pick";
 import {
   cellarCountLine,
   cellarsAtoZ,
-  distanceLine,
   PICK_TTL_MS,
   parseWherePick,
   placeAddHref,
@@ -165,8 +165,6 @@ describe("the sheet's words", () => {
       line(3, "bottles", ["Sam", "Alex", "Kim"]),
       "3 bottles · With Sam and 2 more",
     );
-    assert.equal(distanceLine(35.4), "35 m");
-    assert.equal(distanceLine(1240), "1.2 km");
   });
 
   test("the place block's line: kind, city, rank (FI1-1)", () => {
@@ -183,5 +181,11 @@ describe("the sheet's words", () => {
   test("Rate a drink here and Scan menu open Add at the place", () => {
     assert.equal(placeAddHref("p 1", "bottle"), "/add?mode=bottle&place=p+1");
     assert.equal(placeAddHref("p1", "menu"), "/add?mode=menu&place=p1");
+  });
+});
+
+describe("where-pick keeps no dead formatter (F-177)", () => {
+  test("distanceLine is gone: WhereBlock writes distances through the Units formatters", () => {
+    assert.equal("distanceLine" in wherePick, false);
   });
 });

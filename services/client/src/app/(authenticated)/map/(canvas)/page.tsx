@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { MapShell } from "@/components/map/core/MapShell";
 import { MapWrapper } from "@/components/map/core/MapWrapper";
+import { MapDeskProvider } from "@/components/map/desktop/map-desk";
 import { getGeolocationFromCookie } from "@/lib/geo-cookie/server";
 import { getServerUser } from "@/utilities/auth-server";
 
@@ -25,7 +26,11 @@ export default async function MapPage() {
       {/* X21: the canvas has no visible headline; its h1 is for assistive tech. */}
       <h1 className="sr-only">Map</h1>
       <Suspense fallback={<MapShell />}>
-        <MapWrapper userId={user.id} cachedLocation={cachedLocation} />
+        {/* The panel, the pins and the pane share hover, picks and order
+            (DSB-24, map-desk). */}
+        <MapDeskProvider>
+          <MapWrapper userId={user.id} cachedLocation={cachedLocation} />
+        </MapDeskProvider>
       </Suspense>
     </div>
   );

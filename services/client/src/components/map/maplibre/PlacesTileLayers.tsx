@@ -24,6 +24,18 @@ import {
 const optimised = (url: string): string =>
   `/_next/image?url=${encodeURIComponent(url)}&w=200&q=75`;
 
+const NONE_LIT: readonly string[] = [];
+
+/** The photo pin inside `image`, plain or lit; null for any other mark. */
+const photoPinOf = (
+  image: PinImage,
+): Extract<PinImage, { kind: "photo" }> | null =>
+  image.kind === "photo"
+    ? image
+    : image.kind === "lit" && image.mark.kind === "photo"
+      ? image.mark
+      : null;
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -45,10 +57,13 @@ export function PlacesTileLayers({
   wantToGo,
   palette,
   selectedId,
+  lit = NONE_LIT,
   bounds,
   photoUrls,
   onView,
 }: {
+  /** Places drawn lit: the hovered one and the picks (Map-desktop). */
+  lit?: readonly string[];
   filters: TileFilters;
   kinds: readonly FilterKind[];
   wantToGo: ReadonlySet<string>;
@@ -70,8 +85,8 @@ export function PlacesTileLayers({
   const sourceKey = source.tiles?.[0] ?? "";
 
   const layers = useMemo(
-    () => placesLayers({ palette, kinds, wantToGo }),
-    [palette, kinds, wantToGo],
+    () => placesLayers({ palette, kinds, wantToGo, lit }),
+    [palette, kinds, wantToGo, lit],
   );
 
   // The sprites: drawn when MapLibre asks for a name it lacks, redrawn in
@@ -87,8 +102,9 @@ export function PlacesTileLayers({
   const loaded = useRef(new Map<string, HTMLImageElement>());
   const drawPhoto = useCallback(
     (map: MaplibreMap, id: string, image: PinImage) => {
-      if (image.kind !== "photo" || loaded.current.has(image.placeId)) return;
-      const url = photoUrlsRef.current.get(image.placeId);
+      const pin = photoPinOf(image);
+      if (pin === null || loaded.current.has(pin.placeId)) return;
+      const url = photoUrlsRef.current.get(pin.placeId);
       if (!url) return;
       let pending = photos.current.get(url);
       if (!pending) {
@@ -97,7 +113,7 @@ export function PlacesTileLayers({
       }
       void pending.then((img) => {
         if (!img || !map.hasImage(id)) return;
-        loaded.current.set(image.placeId, img);
+        loaded.current.set(pin.placeId, img);
         map.updateImage(id, drawPin(image, paletteRef.current, img));
       });
     },
@@ -112,10 +128,8 @@ export function PlacesTileLayers({
     map.setMissingStyleImageResolver((id) => {
       const image = parsePinImage(id);
       if (!image || map.hasImage(id)) return;
-      const photo =
-        image.kind === "photo"
-          ? (loaded.current.get(image.placeId) ?? null)
-          : null;
+      const pin = photoPinOf(image);
+      const photo = pin ? (loaded.current.get(pin.placeId) ?? null) : null;
       map.addImage(id, drawPin(image, paletteRef.current, photo), {
         pixelRatio: PIN_PIXEL_RATIO,
       });
@@ -131,7 +145,7 @@ export function PlacesTileLayers({
   useEffect(() => {
     if (!map) return;
     for (const { id, image } of stylePinImages(map)) {
-      if (image.kind === "photo") drawPhoto(map, id, image);
+      if (photoPinOf(image)) drawPhoto(map, id, image);
     }
   }, [map, photoUrls, drawPhoto]);
 
@@ -139,10 +153,8 @@ export function PlacesTileLayers({
   useEffect(() => {
     if (!map) return;
     for (const { id, image } of stylePinImages(map)) {
-      const photo =
-        image.kind === "photo"
-          ? (loaded.current.get(image.placeId) ?? null)
-          : null;
+      const pin = photoPinOf(image);
+      const photo = pin ? (loaded.current.get(pin.placeId) ?? null) : null;
       map.updateImage(id, drawPin(image, palette, photo));
     }
   }, [map, palette]);

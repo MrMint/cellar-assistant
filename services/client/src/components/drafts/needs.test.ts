@@ -291,6 +291,27 @@ describe("finishPlan", () => {
     assert.equal(hasEdits({ vintage: "NV" }), true);
   });
 
+  test("F-37: tapped suggestions are written and confirmed; the vintage never is", () => {
+    const plan = finishPlan(GARNACHA, {
+      suggested: {
+        country: "FRANCE",
+        "attributes.style": "RED",
+        "attributes.vintage": "2019-01-01",
+        brandName: " ",
+      },
+    });
+    assert.equal(plan.save.fields.country, "FRANCE");
+    assert.equal(plan.save.fields.brandName, "Demo Valley Cellars");
+    assert.equal(plan.save.fields.attributes?.style, "RED");
+    assert.equal(plan.save.fields.attributes?.vintage, undefined);
+    assert.ok(plan.save.confirmedFields.includes("country"));
+    assert.ok(plan.save.confirmedFields.includes("style"));
+    assert.equal(plan.save.confirmedFields.includes("vintage"), false);
+    assert.deepEqual(plan.needs, ["vintage"]);
+    assert.equal(hasEdits({ suggested: { country: "FRANCE" } }), true);
+    assert.equal(hasEdits({ suggested: {} }), false);
+  });
+
   test("an accepted name is marked confirmed", () => {
     const plan = finishPlan(COFFEE, { name: "Morning Field" });
     assert.deepEqual(plan.save.confirmedFields, ["name"]);

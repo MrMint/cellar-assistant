@@ -373,7 +373,17 @@ export const FriendsClient = () => {
               {incoming.map((row) => (
                 <li key={row.id}>
                   <PersonRow
-                    name={row.user.displayName}
+                    // F-225: the name opens their profile, as a friend's does.
+                    name={
+                      <Link
+                        href={`/users/${row.user.id}`}
+                        overlay
+                        underline="none"
+                        className="text-ink"
+                      >
+                        {row.user.displayName}
+                      </Link>
+                    }
                     displayName={row.user.displayName}
                     avatarUrl={row.user.avatarUrl}
                     status="Wants to be friends"
@@ -513,12 +523,7 @@ export const FriendsClient = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
-        <AppBar
-          title="Friends"
-          parent="/me"
-          breadcrumbs={[{ label: "Me", href: "/me" }, { label: "Friends" }]}
-          className="min-w-0 flex-1"
-        />
+        <AppBar title="Friends" parent="/me" className="min-w-0 flex-1" />
         <InviteFriendButton variant="outline" className="shrink-0" />
       </div>
       {/* One tree on both sides of the breakpoint: `desktop` is false on the

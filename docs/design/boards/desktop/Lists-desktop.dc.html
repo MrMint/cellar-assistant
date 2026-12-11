@@ -170,8 +170,8 @@ kbd.kc{font-family:inherit}
 .bh .bm{width:4px;height:20px;border-radius:2px;flex:none}
 .bh h2{font-size:24px;line-height:28px;font-weight:300}
 .panel{margin-top:8px;background:var(--card);border-radius:var(--r-l);overflow:hidden}
-.row{position:relative;height:60px;display:flex;align-items:center;gap:12px;padding:0 16px 0 10px;color:var(--ink)}
-.row+.row::before{content:"";position:absolute;left:62px;right:0;top:0;height:1px;background:var(--edge)}
+.row{position:relative;height:64px;display:flex;align-items:center;gap:12px;padding:0 16px 0 10px;color:var(--ink)}
+.row+.row::before{content:"";position:absolute;left:70px;right:0;top:0;height:1px;background:var(--edge)}
 .rtile{width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-s);color:var(--on-k);font-size:15px;line-height:18px;font-weight:600;font-variant-numeric:tabular-nums}
 .rtile{position:relative}
 .rtile .rcrown{position:absolute;top:-9px;left:50%;width:26px;height:16px;margin-left:-13px;border-radius:8px;background:var(--card);color:var(--gold);display:flex;align-items:center;justify-content:center}
@@ -191,9 +191,9 @@ kbd.kc{font-family:inherit}
 .row.hole{background:transparent;box-shadow:inset 0 0 0 1px var(--dash)}
 .row.hole>*{visibility:hidden}
 .panel:has(.row.hole){background:var(--card)}
-.row.ins{margin-bottom:60px}
-.row.ins::after{content:"";position:absolute;left:6px;right:6px;top:calc(100% + 4px);height:52px;border-radius:var(--r-l);background:var(--sel);box-shadow:inset 0 0 0 2px var(--ink);z-index:2}
-.ghostrow{position:absolute;left:34px;width:700px;height:60px;display:flex;align-items:center;gap:12px;padding:0 16px 0 10px;background:var(--raised);border-radius:var(--r-l);box-shadow:var(--sh-pop),inset 0 0 0 1px var(--ink-3);transform:rotate(-.6deg);z-index:4}
+.row.ins{margin-bottom:64px}
+.row.ins::after{content:"";position:absolute;left:6px;right:6px;top:calc(100% + 4px);height:56px;border-radius:var(--r-l);background:var(--sel);box-shadow:inset 0 0 0 2px var(--ink);z-index:2}
+.ghostrow{position:absolute;left:34px;width:700px;height:64px;display:flex;align-items:center;gap:12px;padding:0 16px 0 10px;background:var(--raised);border-radius:var(--r-l);box-shadow:var(--sh-pop),inset 0 0 0 1px var(--ink-3);transform:rotate(-.6deg);z-index:4}
 .ghostrow .lab{height:28px;display:inline-flex;align-items:center;padding:0 8px;border-radius:var(--r-m);background:var(--bg);color:var(--ink)}
 .chkb{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
 .chkb.on{background:var(--act);box-shadow:inset 0 0 0 1px var(--act-ink);color:var(--on-act)}
@@ -319,6 +319,20 @@ kbd.kc{font-family:inherit}
 .ptr{position:absolute;z-index:20;width:22px;height:24px;pointer-events:none}
 .ptr path{fill:var(--cur-fill);stroke:var(--cur-ink);stroke-width:1.2;stroke-linejoin:round}
 .tip{position:absolute;z-index:16;height:28px;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:var(--r-m);background:var(--toast);color:var(--toast-ink);box-shadow:inset 0 0 0 1px var(--toast-edge)}
+/* ==== board941 (A157, owner override PR #941): a ranked row leads with the item's picture ==== */
+/* 48 px well, the photo or the kind's glyph on raised; the rank is a "#n" badge on its bottom-right corner
+   in the band fill with a 2 px card-coloured outline (Unrated: raised, edge-2 ring); the owner's #1 crown
+   sits centred on the well's top edge, inside the 64 px row. The pane and Compare keep their .rtile. */
+.rpic{position:relative;width:48px;height:48px;flex:none}
+.rwell{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:var(--r-s);background:var(--raised);color:var(--glyph)}
+.rwell .ic{width:24px;height:24px;stroke-width:1.5}
+.rpcrown{position:absolute;top:-8px;left:50%;width:16px;height:16px;margin-left:-8px;color:var(--gold);filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+.rpcrown .ic{width:16px;height:16px}
+.rbadge{position:absolute;right:-6px;bottom:-6px;height:20px;min-width:20px;padding:0 4px;display:flex;align-items:center;justify-content:center;border-radius:2px;font-size:11px;line-height:14px;font-weight:600;letter-spacing:.01em;font-variant-numeric:tabular-nums;background:var(--raised);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--edge-2);outline:2px solid var(--card)}
+.rbadge.k5{background:var(--k5)}.rbadge.k4{background:var(--k4)}.rbadge.k3{background:var(--k3)}.rbadge.k2{background:var(--k2)}.rbadge.k1{background:var(--k1)}
+.rbadge.k5,.rbadge.k4,.rbadge.k3,.rbadge.k2,.rbadge.k1{color:var(--on-k);box-shadow:inset 0 0 0 1px var(--k-edge)}
+.row.hov .rbadge,.row.sel .rbadge,.ghostrow .rbadge{outline-color:var(--raised)}
+.row.hov .rwell,.row.sel .rwell,.ghostrow .rwell{background:var(--sel)}
 </style>
 </helmet>
 
@@ -404,13 +418,13 @@ kbd.kc{font-family:inherit}
 <div class="lscroll">
 <sc-if value="{{lv.rows}}" hint-placeholder-val="{{true}}"><div class="lin" style="margin-top: {{lv.pre}}" role="{{lv.role}}">
 <sc-for list="{{lv.secs}}" as="s" hint-placeholder-count="5"><section class="bsec" aria-label="{{s.word}}"><div class="bh"><span class="bm {{s.k}}"></span><h2>{{s.word}}</h2><span class="t-cap sub num">{{s.cap}}</span></div>
-<div class="panel"><sc-for list="{{s.rows}}" as="r" hint-placeholder-count="4"><sc-if value="{{r.link}}" hint-placeholder-val="{{true}}"><a class="row {{r.cls}}" href="#" aria-label="{{r.aria}}"><span class="rtile {{r.k}} {{r.d3}}">{{r.rank}}<sc-if value="{{r.crown}}" hint-placeholder-val="{{false}}"><span class="rcrown" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1">{{r.meta}}</span></span><sc-if value="{{r.chk}}" hint-placeholder-val="{{false}}"><span class="chkb on" aria-hidden="true"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if><sc-if value="{{r.edit}}" hint-placeholder-val="{{false}}"><div class="row {{r.cls}}" role="listitem" aria-roledescription="sortable" tabindex="0" aria-label="{{r.aria}}"><span class="rtile {{r.k}} {{r.d3}}">{{r.rank}}<sc-if value="{{r.crown}}" hint-placeholder-val="{{false}}"><span class="rcrown" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if></span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1">{{r.meta}}</span></span><span class="grip" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg></span></div></sc-if></sc-for></div></section></sc-for>
+<div class="panel"><sc-for list="{{s.rows}}" as="r" hint-placeholder-count="4"><sc-if value="{{r.link}}" hint-placeholder-val="{{true}}"><a class="row {{r.cls}}" href="#" aria-label="{{r.aria}}"><span class="rpic" aria-hidden="true"><span class="rwell"><svg class="ic" viewBox="0 0 24 24"><path d="{{r.g}}"></path></svg></span><sc-if value="{{r.crown}}" hint-placeholder-val="{{false}}"><span class="rpcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if><span class="rbadge {{r.k}}">{{r.rank}}</span></span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1">{{r.meta}}</span></span><sc-if value="{{r.chk}}" hint-placeholder-val="{{false}}"><span class="chkb on" aria-hidden="true"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span></sc-if><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></a></sc-if><sc-if value="{{r.edit}}" hint-placeholder-val="{{false}}"><div class="row {{r.cls}}" role="listitem" aria-roledescription="sortable" tabindex="0" aria-label="{{r.aria}}"><span class="rpic" aria-hidden="true"><span class="rwell"><svg class="ic" viewBox="0 0 24 24"><path d="{{r.g}}"></path></svg></span><sc-if value="{{r.crown}}" hint-placeholder-val="{{false}}"><span class="rpcrown"><svg class="ic" viewBox="0 0 24 24"><path class="fillc" d="M4 8.5l4.2 3.6L12 5.5l3.8 6.6L20 8.5 18.6 17H5.4z"></path><path d="M5.5 20h13"></path></svg></span></sc-if><span class="rbadge {{r.k}}">{{r.rank}}</span></span><span class="rtx"><span class="rn line1">{{r.name}}</span><span class="rm t-cap line1">{{r.meta}}</span></span><span class="grip" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg></span></div></sc-if></sc-for></div></section></sc-for>
 </div></sc-if>
 <sc-if value="{{lv.skel}}" hint-placeholder-val="{{false}}"><div class="lin" role="status" aria-label="Loading the list"><section class="bsec"><div class="bh"><span class="sk" style="width: 160px; height: 18px"></span></div><div class="panel"><sc-for list="{{lv.sk}}" as="k" hint-placeholder-count="10"><div class="row"><span class="sk" style="width: 40px; height: 40px"></span><span class="rtx" style="gap: 6px"><span class="sk" style="width: {{k.w}}; height: 14px"></span><span class="sk" style="width: 120px; height: 10px"></span></span></div></sc-for></div></section></div></sc-if>
 <sc-if value="{{lv.error}}" hint-placeholder-val="{{false}}"><div class="empty" role="alert"><span class="disc" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.5a10 10 0 0 1 4.6-2.6M19 12.5a10 10 0 0 0-3.6-2.2M2 8.8a15 15 0 0 1 3.9-2.5M22 8.8A15 15 0 0 0 10.7 5M12 20h.01"></path></svg></span><p class="eh">Couldn’t load this list</p><span class="t-cap sub">You’re offline</span><button class="btn ghost t-head">Try again</button></div></sc-if>
 <sc-if value="{{lv.empty}}" hint-placeholder-val="{{false}}"><div class="empty"><span class="disc" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><p class="eh">Nothing ranked yet</p><button class="btn solid t-head" aria-keyshortcuts="A"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add a place</button></div></sc-if>
 <sc-if value="{{lv.none}}" hint-placeholder-val="{{false}}"><div class="empty"><span class="disc" aria-hidden="true"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg></span><p class="eh">No places match</p><button class="btn ghost t-head">Clear filters</button></div></sc-if>
-<sc-if value="{{lv.drag}}" hint-placeholder-val="{{false}}"><div class="ghostrow" style="top: {{lv.dragY}}px" aria-hidden="true"><span class="rtile k5">#8</span><span class="rtx"><span class="rn line1">Badger Lantern Pub</span><span class="rm t-cap line1">Pub · Madison</span></span><span class="lab t-cap num">#13 · Very Good</span><span class="grip" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg></span></div></sc-if>
+<sc-if value="{{lv.drag}}" hint-placeholder-val="{{false}}"><div class="ghostrow" style="top: {{lv.dragY}}px" aria-hidden="true"><span class="rpic"><span class="rwell"><svg class="ic" viewBox="0 0 24 24"><path d="{{lv.dragG}}"></path></svg></span><span class="rbadge k5">#8</span></span><span class="rtx"><span class="rn line1">Badger Lantern Pub</span><span class="rm t-cap line1">Pub · Madison</span></span><span class="lab t-cap num">#13 · Very Good</span><span class="grip" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--ink-2)"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width: 3"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"></path></svg></span></div></sc-if>
 </div>
 </section>
 <sc-if value="{{sd.show}}" hint-placeholder-val="{{true}}"><aside class="side" aria-label="{{sd.label}}">
@@ -534,13 +548,16 @@ const WORD = { 5: 'Outstanding', 4: 'Very Good', 3: 'Good', 2: 'Mediocre', 1: 'B
 const ORDER = [5, 4, 3, 2, 1];
 const GL = { cup: 'M5 9h11v4.5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v3M12 3.5v3', wine: 'M8 3h8l-.5 5a3.5 3.5 0 0 1-7 0zM12 11.5V20M8.5 20h7', beer: 'M6 8h9v12H6zM15 11h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2M6 8a2.5 2.5 0 0 1 4.5-1.5A2.5 2.5 0 0 1 15 8', shop: 'M5 8h14l-1 12H6zM9 8V6.5a3 3 0 0 1 6 0V8', fork: 'M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1.5-3 4-3 7h3v11' };
 const KIND_GL = { 'Coffee shop': 'cup', 'Cocktail bar': 'wine', 'Wine bar': 'wine', 'Brewery': 'beer', 'Beer bar': 'beer', 'Liquor store': 'shop', 'Izakaya': 'fork', 'Restaurant': 'fork' };
+// a ranked row's glyph well (A157): the same kind-to-glyph mapping as Tier-list's rows, pin when none
+const ROW_GL = { 'Coffee shop': 'cup', 'Cocktail bar': 'wine', 'Wine bar': 'wine', 'Brewery': 'beer', 'Pub': 'beer', 'Beer bar': 'beer', 'Beer garden': 'beer', 'Liquor store': 'shop', 'Restaurant': 'fork' };
+const ROW_PIN = 'M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z';
 const PIN_GL = { top: 'M12 20V10M18 20V4M6 20v-4', heart: 'M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z', bookmark: 'M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' };
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = (iso) => MON[Number(iso.slice(5, 7)) - 1] + ' ' + Number(iso.slice(8, 10));
 // NEEDS SEED · distances from the desktop's position: the cast has none for NEARBY, so the dialog draws none.
 const NEAR_FROM = 'Madison';
-// Row geometry (the pre-scrolled steps): a band section is 28 top + 40 head + 8 gap, rows are 60.
-const ROW = 60;
+// Row geometry (the pre-scrolled steps): a band section is 28 top + 40 head + 8 gap, rows are 64 (A157).
+const ROW = 64;
 const SEC_TOP = 28;
 const SEC_HEAD = 48;
 
@@ -560,7 +577,7 @@ class Component extends DCLogic {
         if (o.filter && !o.filter(p)) return;
         const r = '#' + rank;
         const cls = [o.hover === p.id ? 'hov' : '', o.ring && o.ring.indexOf(p.id) >= 0 ? 'ring' : '', o.kbd === p.id ? 'kbd' : '', o.sel && o.sel.indexOf(p.id) >= 0 ? 'sel' : '', o.hole === p.id ? 'hole' : '', o.ins === p.id ? 'ins' : ''].filter(Boolean).join(' ');
-        rows.push({ rank: r, d3: rank > 99 ? 'd3' : '', k: 'k' + b, name: p.name, meta: p.kind + ' · ' + p.city, crown: rank === 1, cls, chk: !!(o.sel && o.sel.indexOf(p.id) >= 0),
+        rows.push({ rank: r, d3: rank > 99 ? 'd3' : '', k: 'k' + b, g: GL[ROW_GL[p.kind]] || ROW_PIN, name: p.name, meta: p.kind + ' · ' + p.city, crown: rank === 1, cls, chk: !!(o.sel && o.sel.indexOf(p.id) >= 0),
           link: !o.edit, edit: !!o.edit, aria: r + ' ' + p.name + ', ' + WORD[b] + ', ' + p.kind + ', ' + p.city });
       });
       const n = all.length;
@@ -665,10 +682,10 @@ class Component extends DCLogic {
       pre: '-' + pre + 'px', role: edit ? 'list' : 'none', secs,
       sk: ['52%', '40%', '61%', '47%', '35%', '58%', '44%', '50%', '38%', '55%', '42%'].map((w) => ({ w })),
       sk5: ['90%', '72%', '100%', '60%', '66%'].map((w) => ({ w })),
-      drag: s === 'edit-dragging', dragY: 0
+      drag: s === 'edit-dragging', dragY: 0, dragG: GL[ROW_GL.Pub]
     };
     if (s === 'edit-dragging') {
-      // the insertion line sits under #13: Outstanding rows 60..720, Very Good rows from 796 (12 + 48 + 11 rows, then 28 + 48)
+      // the insertion line sits under #13: Outstanding rows 60..764, Very Good rows from 840 (12 + 48 + 11 rows, then 28 + 48)
       const ins = 12 + SEC_HEAD + 11 * ROW + SEC_TOP + SEC_HEAD + 2 * ROW;
       v.lv.dragY = ins - pre + 28;
     }

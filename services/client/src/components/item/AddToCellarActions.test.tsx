@@ -25,11 +25,28 @@ window.matchMedia = ((query: string) => ({
 })) as unknown as typeof window.matchMedia;
 
 const mutations: string[] = [];
+/** F-202: the item's vintage as `ItemSummary` reads it (null: none). */
+let summaryVintage: string | null = null;
+const pushed: string[] = [];
 // The real module under the stand-ins, so any other import still resolves.
 const realUrql = await import("urql");
 mock.module("urql", () => ({
   ...realUrql,
-  useQuery: () => [{ data: undefined, fetching: false }, () => {}],
+  useQuery: () => [
+    {
+      data:
+        summaryVintage === null
+          ? undefined
+          : {
+              item: {
+                __typename: "QueryItemSuccess",
+                data: { __typename: "Wine", id: "w1", vintage: summaryVintage },
+              },
+            },
+      fetching: false,
+    },
+    () => {},
+  ],
   useMutation: (doc: { definitions: { name?: { value: string } }[] }) => [
     { fetching: false },
     async () => {
@@ -40,7 +57,11 @@ mock.module("urql", () => ({
   useClient: () => ({}),
 }));
 mock.module("next/navigation", () => ({
-  useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
+  useRouter: () => ({
+    refresh: () => {},
+    push: (href: string) => pushed.push(href),
+    replace: () => {},
+  }),
   usePathname: () => "/beers/b1",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -53,6 +74,8 @@ let host: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   mutations.length = 0;
+  pushed.length = 0;
+  summaryVintage = null;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -106,5 +129,128 @@ describe("the add sheet with no cellar (F-125)", () => {
     const text = dialog()?.textContent ?? "";
     assert.match(text, /Finding your cellars/);
     assert.doesNotMatch(text, /No cellar yet/);
+  });
+});
+
+/**
+ * F-202 (V2-fid-20, Cellars-desktop `item-add`): a dated item's add draws the
+ * board's vintage strip above Bottles — this vintage, Other vintage, NV —
+ * and no "Other vintage" button beside the commit. Picking a segment never
+ * leaves the dialog; only the commit does, and its words say where it goes.
+ */
+describe("the add sheet's vintage strip (F-202)", () => {
+  const cellars = [{ id: "home", name: "Home Cellar", itemCount: 29 }];
+  const sheet = async () => {
+    await act(async () => {
+      root.render(
+        <AddToCellarSheet
+          open
+          onOpenChange={() => {}}
+          itemId="w1"
+          itemType="WINE"
+          cellars={cellars}
+          cellarId="home"
+        />,
+      );
+    });
+  };
+  const radios = () => [
+    ...(dialog()?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
+  ];
+  const buttons = () => [
+    ...(dialog()?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+  ];
+  const named = (name: string) =>
+    buttons().find((b) => b.textContent?.trim() === name);
+
+  test("a dated item: 2019 / Other vintage / NV above Bottles, 2019 picked", async () => {
+    summaryVintage = "2019-01-01";
+    await sheet();
+    const group = dialog()?.querySelector('[role="radiogroup"]');
+    assert.equal(group?.getAttribute("aria-label"), "Vintage");
+    assert.deepEqual(
+      radios().map((r) => r.textContent?.trim()),
+      ["2019", "Other vintage", "NV"],
+    );
+    assert.equal(radios()[0]?.getAttribute("aria-checked"), "true");
+    // Above the stepper, in the board's order.
+    const text = dialog()?.textContent ?? "";
+    assert.ok(text.indexOf("Vintage") < text.indexOf("Bottles"));
+    // The commit stands alone: no Other vintage button in the footer.
+    const plain = buttons().filter(
+      (b) =>
+        b.getAttribute("role") !== "radio" &&
+        b.textContent?.trim() === "Other vintage",
+    );
+    assert.equal(plain.length, 0);
+    assert.ok(named("Add the 2019"));
+  });
+
+  test("F-258 (V3-fid-8): Cancel sits beside the commit, and closes without adding", async () => {
+    summaryVintage = "2019-01-01";
+    const changes: boolean[] = [];
+    await act(async () => {
+      root.render(
+        <AddToCellarSheet
+          open
+          onOpenChange={(next) => changes.push(next)}
+          itemId="w1"
+          itemType="WINE"
+          cellars={cellars}
+          cellarId="home"
+        />,
+      );
+    });
+    const cancel = named("Cancel");
+    const commit = named("Add the 2019");
+    assert.ok(cancel, "a Cancel in the footer");
+    assert.ok(commit);
+    assert.equal(cancel.parentElement, commit.parentElement, "side by side");
+    assert.ok(
+      cancel.compareDocumentPosition(commit) & Node.DOCUMENT_POSITION_FOLLOWING,
+      "Cancel, then the commit",
+    );
+    await act(async () => cancel.click());
+    assert.deepEqual(changes, [false]);
+    assert.deepEqual(pushed, [], "nothing added, nowhere sent");
+  });
+
+  test("Other vintage changes the commit, not the page; the commit opens Add", async () => {
+    summaryVintage = "2019-01-01";
+    await sheet();
+    await act(async () => {
+      radios()[1]?.click();
+    });
+    assert.deepEqual(pushed, [], "picking a segment never navigates");
+    assert.equal(radios()[1]?.getAttribute("aria-checked"), "true");
+    assert.equal(named("Add the 2019"), undefined);
+    const commit = named("Find the other vintage");
+    assert.ok(commit, "the commit says where it goes");
+    await act(async () => commit.click());
+    assert.deepEqual(pushed, ["/cellars/home/wines/add"]);
+    assert.deepEqual(mutations, []);
+  });
+
+  test("NV: the commit finds the non-vintage wine", async () => {
+    summaryVintage = "2019-01-01";
+    await sheet();
+    await act(async () => {
+      radios()[2]?.click();
+    });
+    assert.deepEqual(pushed, []);
+    assert.ok(named("Find the NV"));
+  });
+
+  test("F-243: the NV segment is read as 'NV, non-vintage'", async () => {
+    summaryVintage = "2019-01-01";
+    await sheet();
+    assert.equal(radios()[2]?.getAttribute("aria-label"), "NV, non-vintage");
+    assert.equal(radios()[2]?.textContent?.trim(), "NV");
+  });
+
+  test("an undated item draws no strip", async () => {
+    await sheet();
+    assert.equal(radios().length, 0);
+    assert.ok(named("Add a bottle"));
   });
 });

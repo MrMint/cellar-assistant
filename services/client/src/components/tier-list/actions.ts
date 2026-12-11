@@ -422,8 +422,10 @@ export function useTierListActions() {
         response.data?.removeTierListItem ?? undefined,
         "RemovedTierListItem",
       );
+      // H5C-be-read-1: the removal's own edit, so its toast's Undo names
+      // exactly it (`expectedSeq`), never a newer edit from another tab.
       return result.ok
-        ? { success: true }
+        ? { success: true, editSeq: result.data.seq }
         : { success: false, error: result.error.message };
     },
     [removeItem],

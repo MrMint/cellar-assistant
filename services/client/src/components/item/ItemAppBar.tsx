@@ -1,11 +1,11 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { type ComponentProps, forwardRef, useEffect, useState } from "react";
 import { AppBar, type AppBarAction } from "@/components/app/AppBar";
-import { More, ShareOut } from "@/components/app/icons";
+import { ChevronLeft, More, ShareOut } from "@/components/app/icons";
+import { canGoBack } from "@/components/app/nav-history";
+import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { generateBreadcrumbs } from "@/components/common/breadcrumbs";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { ItemShareSheet } from "./ItemShare";
@@ -15,7 +15,7 @@ export type ItemAppBarProps = {
   parent: string;
   /** A visible title (the edit page); the item page leaves it to the hero. */
   title?: string;
-  /** For the desktop breadcrumbs, as `ServerBreadcrumbs` took them. */
+  /** The cellar the page is in: Back's name over a photo. */
   cellarName?: string;
   itemName?: string;
   /** Share this item (the edit page): opens the share sheet with its QR. */
@@ -89,7 +89,6 @@ export function ItemAppBar({
   onMore,
   bare = false,
 }: ItemAppBarProps) {
-  const pathname = usePathname();
   const desktop = useMediaQuery(breakpointUp("md"));
   const [sharing, setSharing] = useState(false);
   const floating = onMore !== undefined && !desktop;
@@ -121,7 +120,6 @@ export function ItemAppBar({
         floating && cellarName !== undefined ? `Back to ${cellarName}` : "Back"
       }
       tone={floating ? "photo" : "page"}
-      breadcrumbs={generateBreadcrumbs(pathname ?? "", cellarName, itemName)}
       actions={[action]}
       className={
         floating
@@ -184,3 +182,65 @@ export function ItemAppBar({
     </>
   );
 }
+
+/**
+ * F-128 (W-b-16, FR-10): the desktop header's Back and More are one control
+ * style: worded, 44 tall, a 6 px pill with the secondary's 1 px edge-2
+ * outline (3:1), ink. A glyph is never a control's only label (§ 3.4), so
+ * neither is a bare disc. The place page's "‹ Map" and ⋯ take the same.
+ */
+export const HEADER_CONTROL =
+  "t-head inline-flex h-11 shrink-0 items-center rounded-md border border-edge-2 bg-transparent text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring active:bg-raised";
+
+/**
+ * DSA-86 (Cellars-desktop `item`): the desktop header's Back, a chevron and
+ * "Back", named for where it goes ("Back to Home Cellar"); the title beside
+ * it is the cellar. History Back when there is a page behind this one, else
+ * the page's parent (a cold deep link). No breadcrumb trail (L5, A113).
+ */
+export function ItemDesktopBack({
+  parent,
+  label = "Back",
+}: {
+  parent: string;
+  label?: string;
+}) {
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className={cn(HEADER_CONTROL, "-ml-1 gap-1 pr-3 pl-2")}
+      onClick={() => {
+        if (canGoBack()) navigate.back();
+        else navigate.push(parent);
+      }}
+    >
+      <ChevronLeft aria-hidden className="size-5" />
+      Back
+    </button>
+  );
+}
+
+/**
+ * DSA-89: the desktop header's menu button, drawn outlined with its word,
+ * "··· More" (Cellars-desktop `item`), not a bare disc. The popover's
+ * trigger, so it forwards its ref and props.
+ */
+export const ItemMoreButton = forwardRef<
+  HTMLButtonElement,
+  ComponentProps<"button">
+>(function ItemMoreButton({ className, ...props }, ref) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      aria-haspopup="menu"
+      {...props}
+      className={cn(HEADER_CONTROL, "gap-2 px-4", className)}
+    >
+      <More aria-hidden className="size-5" />
+      More
+    </button>
+  );
+});

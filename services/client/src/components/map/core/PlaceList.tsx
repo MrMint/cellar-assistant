@@ -12,6 +12,7 @@ import { pressFeedback } from "@/components/app/overlays/press";
 import { PlaceRow } from "@/components/app/parts/PlaceRow";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUnits } from "@/components/user/units";
 import { cn } from "@/lib/utils";
 import type { PlaceResult, UserLocation } from "../types";
 import {
@@ -126,6 +127,7 @@ export function PlaceList({
   className?: string;
 }) {
   const indexOf = new Map(places.map((place, index) => [place.id, index]));
+  const [units] = useUnits();
   const searching = query !== "";
 
   if (places.length === 0 && (searching || clustered === 0)) {
@@ -223,7 +225,7 @@ export function PlaceList({
   }
 
   const groups: PlaceGroup[] = searching
-    ? searchGroups(places, origin)
+    ? searchGroups(places, origin, units)
     : [{ title: null, places }];
 
   const rows = (run: readonly PlaceResult[]) => (
@@ -237,7 +239,7 @@ export function PlaceList({
             <PlaceRow
               className={cn(selected && "bg-sel")}
               glyph={placeGlyph(place)}
-              where={placeMeta(place, origin, rank)}
+              where={placeMeta(place, origin, rank, units)}
               rank={
                 rank?.band
                   ? { rank: rank.rank, band: rank.band, crown: rank.rank === 1 }
@@ -248,7 +250,7 @@ export function PlaceList({
                   type="button"
                   data-slot="map-list-open"
                   aria-haspopup="dialog"
-                  aria-label={placeRowLabel(place, origin, rank)}
+                  aria-label={placeRowLabel(place, origin, rank, units)}
                   aria-current={selected ? "true" : undefined}
                   onClick={() => onOpen(index)}
                   {...pressFeedback()}

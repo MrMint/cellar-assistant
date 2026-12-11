@@ -29,9 +29,9 @@ export type BandSheetProps = {
 
 /**
  * The band sheet (CROSS-LOT: Social-Lists 23): the subject as its title,
- * "#27 · Very Good · Cafe List" under it, five band rows (marker, name, count,
+ * "#27 · Very good · Cafe List" under it, five band rows (marker, name, count,
  * a check on the current one), then "Exact position…" and "Remove from list".
- * Choosing ticks and closes; the caller raises "Moved to Very Good · #27 ·
+ * Choosing ticks and closes; the caller raises "Moved to Very good · #27 ·
  * <subject>" with Undo.
  */
 export function BandSheet(props: BandSheetProps) {
@@ -64,7 +64,7 @@ export const bandCount = (
 
 /**
  * The sheet's body, apart from the sheet so its markup renders on its own.
- * Each band row is named "Very Good, 4 items" (and ", <subject> is here" on
+ * Each band row is named "Very good, 4 items" (and ", <subject> is here" on
  * the current one), as the board names it (A5).
  */
 export function BandSheetContent({

@@ -3,8 +3,6 @@
 import { IconButton } from "@/components/app/IconButton";
 import { Close, ErrorIcon, ICON_STROKE } from "@/components/app/icons";
 import { feedback } from "@/lib/feedback";
-import { useRefreshPlaces } from "../state/MapMachineProvider";
-import { MapStatusPill } from "./MapStatusPill";
 
 interface MapErrorBannerProps {
   /**
@@ -18,17 +16,17 @@ interface MapErrorBannerProps {
 }
 
 /**
- * The map's error, placed by `MapBottomStack` (and over the phone's dock).
- * A failed places fetch (no `onDismiss`) is the board's pill, "Couldn't load
- * places" with Try again (PLC-10, STATES-2, MC-error); on a phone the dock
- * draws that pill at the top of the map instead. Anything else is the
- * one-line card with Dismiss.
+ * The map's error, placed by `MapBottomStack` (and over the phone's dock):
+ * the one-line card with Dismiss, for an error the app can dismiss.
+ *
+ * A failed places fetch (no `onDismiss`) draws nothing here (F-185,
+ * V2-fid-5): the list says it once, with Try again — desktop's list column
+ * ("Couldn't load places", MapPanel) and, on a phone, the dock's pill at the
+ * top of the map (`MapStatusPill`, PLC-10, STATES-2, MC-error). A second
+ * card over the map's foot doubled it.
  */
 export function MapErrorBanner({ message, onDismiss }: MapErrorBannerProps) {
-  const refreshPlaces = useRefreshPlaces();
-  if (!onDismiss) {
-    return <MapStatusPill status="failed" onRetry={refreshPlaces} />;
-  }
+  if (!onDismiss) return null;
   return (
     <div
       role="alert"

@@ -96,7 +96,7 @@ const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     id: "tough-crowd",
     label: "Tough Crowd",
-    description: "More items in Bad/Mediocre than Outstanding/Very Good",
+    description: "More items in Bad/Mediocre than Outstanding/Very good",
     icon: "thumbs-down",
     check: (items) => {
       const low = items.filter((i) => i.band <= 2 && i.band > 0).length;

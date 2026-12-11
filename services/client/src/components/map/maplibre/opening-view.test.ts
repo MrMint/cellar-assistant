@@ -4,7 +4,12 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { holdLocationFlight, openingView } from "./opening-view";
+import {
+  holdLocationFlight,
+  listViewReady,
+  type OpeningFit,
+  openingView,
+} from "./opening-view";
 
 describe("openingView", () => {
   test("your places win over your location", () => {
@@ -40,5 +45,33 @@ describe("holdLocationFlight", () => {
       holdLocationFlight({ listLink: true, ownLoaded: true, ownCount: 0 }),
       true,
     );
+  });
+});
+
+describe("listViewReady (F-281)", () => {
+  const start = { north: 1, south: 0, east: 1, west: 0 };
+  const fitted = { north: 2, south: -1, east: 2, west: -1 };
+  test("while your places are unknown or the fit is flying, the list waits", () => {
+    assert.equal(listViewReady({ kind: "deciding" }, start), false);
+    assert.equal(listViewReady({ kind: "flying" }, start), false);
+  });
+  test("landed, the view the map had before the fit is not the list's", () => {
+    const fit: OpeningFit = { kind: "landed", from: start };
+    assert.equal(listViewReady(fit, start), false);
+    assert.equal(listViewReady(fit, fitted), true);
+  });
+  test("landed before any view was reported, the first view is the fitted one", () => {
+    assert.equal(
+      listViewReady({ kind: "landed", from: undefined }, undefined),
+      false,
+    );
+    assert.equal(
+      listViewReady({ kind: "landed", from: undefined }, fitted),
+      true,
+    );
+  });
+  test("no fit (a place link, no places of yours) or the wait ran out: ready on a view", () => {
+    assert.equal(listViewReady({ kind: "done" }, start), true);
+    assert.equal(listViewReady({ kind: "done" }, undefined), false);
   });
 });

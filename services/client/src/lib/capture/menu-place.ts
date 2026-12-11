@@ -1,3 +1,4 @@
+import { formatDistanceIn, type Units } from "@/components/user/distance";
 /**
  * Where a menu photographed from the capture surface is filed (X06: "menu
  * scans from anywhere").
@@ -94,8 +95,9 @@ export const menuPlaceHint = ({
 });
 
 /** "40 m", "350 m", "1.2 km", "12 km". */
-export const formatDistance = (meters: number): string => {
+export const formatDistance = (meters: number, units: Units = "km"): string => {
   if (!Number.isFinite(meters) || meters < 0) return "";
+  if (units === "mi") return formatDistanceIn(meters, units);
   if (meters < 1000) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
   const km = meters / 1000;
   return km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km)} km`;

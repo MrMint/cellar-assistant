@@ -9,7 +9,18 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
-GlobalRegistrator.register({ url: "http://localhost/me/settings" });
+// A phone by default (390 wide); the computer's copy is tested by resizing.
+GlobalRegistrator.register({
+  url: "http://localhost/me/settings",
+  width: 390,
+  height: 844,
+});
+const setViewport = (width: number, height: number) =>
+  (
+    window as unknown as {
+      happyDOM: { setViewport: (v: { width: number; height: number }) => void };
+    }
+  ).happyDOM.setViewport({ width, height });
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -35,6 +46,7 @@ const { Client, Provider } = await import("urql");
 const { fetchExchange } = await import("@urql/core");
 const { SettingsView } = await import("./SettingsView");
 const { feedbackSettings } = await import("@/lib/feedback/settings");
+const { readUnits } = await import("./units");
 
 /** Every operation the page sent: its name and variables. */
 let sent: { name: string; variables: Record<string, unknown> }[] = [];
@@ -133,6 +145,11 @@ beforeEach(async () => {
   root = createRoot(container);
   sent = [];
   privacy = "FRIENDS";
+  setViewport(390, 844);
+  await mount();
+});
+
+const mount = async () => {
   await act(async () => {
     root.render(
       <Provider value={client()}>
@@ -141,7 +158,15 @@ beforeEach(async () => {
     );
   });
   await settle();
-});
+};
+
+/** Draws the page again at a computer's size (Home-desktop, 1440×900). */
+const remountAsComputer = async () => {
+  await act(async () => root.unmount());
+  setViewport(1440, 900);
+  root = createRoot(container);
+  await mount();
+};
 
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -171,6 +196,34 @@ describe("Appearance (MC-theme)", () => {
   });
 });
 
+describe("Settings in a computer's words (DSA-27)", () => {
+  test("on a phone: Phone follows the system, and Sounds follow the silent switch", () => {
+    radio("Appearance", "Phone");
+    assert.ok(container.textContent?.includes("silent switch"));
+  });
+
+  test("on a computer: no Phone label, System in its place, writing the same choice", async () => {
+    await remountAsComputer();
+    const names = [
+      ...container.querySelectorAll<HTMLElement>(
+        '[aria-label="Appearance"] [role="radio"]',
+      ),
+    ].map((el) => el.textContent?.trim());
+    assert.deepEqual(names, ["Dark", "Light", "System"]);
+    await press(radio("Appearance", "Dark"));
+    assert.match(document.cookie, /(?:^|; )theme=dark(?:;|$)/);
+    await press(radio("Appearance", "System"));
+    assert.match(document.cookie, /(?:^|; )theme=phone(?:;|$)/);
+  });
+
+  test("on a computer: no iPhone silent-switch line under Sounds", async () => {
+    await remountAsComputer();
+    assert.ok(container.querySelector("#settings-sounds"));
+    assert.ok(!container.textContent?.includes("iPhone"));
+    assert.ok(!container.textContent?.includes("silent switch"));
+  });
+});
+
 describe("Sound and haptics (MC-feedback)", () => {
   test("the Sounds switch turns sounds off on this device, and only sounds", async () => {
     const sounds = container.querySelector<HTMLElement>("#settings-sounds");
@@ -190,12 +243,26 @@ describe("Sound and haptics (MC-feedback)", () => {
   });
 });
 
+describe("Units (FR-1)", () => {
+  test("distances in kilometers until chosen; Miles writes this device's units", async () => {
+    assert.equal(
+      radio("Units", "Kilometers").getAttribute("aria-checked"),
+      "true",
+    );
+    await press(radio("Units", "Miles"));
+    assert.equal(readUnits(), "mi");
+    assert.equal(radio("Units", "Miles").getAttribute("aria-checked"), "true");
+    await press(radio("Units", "Kilometers"));
+    assert.equal(readUnits(), "km");
+  });
+});
+
 describe("rows", () => {
   test("Edit profile and Use my location are there; Install stays, with how-to words, where the browser cannot install", () => {
     const text = container.textContent ?? "";
     for (const label of [
       "Edit profile",
-      "Name and picture",
+      "Name, photo, email",
       "Use my location",
     ]) {
       assert.ok(text.includes(label), label);

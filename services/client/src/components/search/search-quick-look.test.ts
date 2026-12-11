@@ -4,7 +4,7 @@
  * Esc Close, O Open the page).
  */
 import { describe, expect, test } from "vitest";
-import { lookOrder, stepKey } from "./search-quick-look";
+import { lookOrder } from "./search-quick-look";
 import type { SearchRow, SectionModel } from "./universal-search";
 
 const row = (key: string, extra: Partial<SearchRow> = {}): SearchRow => ({
@@ -39,14 +39,11 @@ describe("lookOrder: the rows J and K move through", () => {
     section("people", [row("u1", { href: undefined }), row("u2")]),
   ];
 
-  test("every section's desktop preview (six), in order, linked rows only", () => {
+  test("every section's preview (three, the board's), in order, linked rows only", () => {
     expect(lookOrder(sections, null).map((r) => r.key)).toEqual([
       "i1",
       "i2",
       "i3",
-      "i4",
-      "i5",
-      "i6",
       "u2",
     ]);
   });
@@ -63,23 +60,5 @@ describe("lookOrder: the rows J and K move through", () => {
       thumb: { kind: "icon", icon: "brand" },
       look: { kind: "item", itemId: "i1", itemType: "WINE" },
     });
-  });
-});
-
-describe("stepKey: next and previous, stopping at the ends", () => {
-  const keys = ["a", "b", "c"];
-  test("nothing selected: J takes the first, K the last", () => {
-    expect(stepKey(keys, null, 1)).toBe("a");
-    expect(stepKey(keys, null, -1)).toBe("c");
-  });
-  test("moves one, and holds at either end", () => {
-    expect(stepKey(keys, "a", 1)).toBe("b");
-    expect(stepKey(keys, "b", -1)).toBe("a");
-    expect(stepKey(keys, "c", 1)).toBe("c");
-    expect(stepKey(keys, "a", -1)).toBe("a");
-  });
-  test("a key no longer listed starts again; no rows, nothing", () => {
-    expect(stepKey(keys, "gone", 1)).toBe("a");
-    expect(stepKey([], null, 1)).toBeNull();
   });
 });

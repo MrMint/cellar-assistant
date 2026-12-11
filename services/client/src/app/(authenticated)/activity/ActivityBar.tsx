@@ -1,6 +1,9 @@
 "use client";
 
 import { AppBar } from "@/components/app/AppBar";
+import { ChevronLeft } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
+import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { useScrolledPast } from "@/components/shell/scrolled-past";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +31,8 @@ export function ActivityBar({
         parent={parent}
         backLabel={backLabel}
         sticky
+        // F-198: AppBar pins a sticky bar at the scroller's edge (F-238).
+        className="md:hidden"
         title={
           <span
             aria-hidden
@@ -47,10 +52,32 @@ export function ActivityBar({
         data-slot="app-bar-large-title"
         // The sticky bar's pb-2 and the Page's gap-6, less the 4 px the
         // boards draw between Back and the title.
-        className="t-large m-0 -mt-7 text-ink"
+        className="t-large m-0 -mt-7 text-ink md:hidden"
       >
         Activity
       </h1>
     </>
+  );
+}
+
+/**
+ * `/activity` from `md` up (Home-desktop `activity`): Back to Home and
+ * "Activity" in the desktop header; the phone's bar and large title hide.
+ */
+export function ActivityDesktopHeader() {
+  return (
+    <DesktopHeaderContent
+      back={
+        <Link
+          href="/"
+          aria-label="Back to Home"
+          underline="none"
+          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+        >
+          <ChevronLeft aria-hidden className="size-6" />
+        </Link>
+      }
+      title="Activity"
+    />
   );
 }

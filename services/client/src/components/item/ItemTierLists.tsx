@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
-import { useClient, useQuery } from "urql";
+import { useQuery } from "urql";
 import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
@@ -11,17 +11,17 @@ import {
   planBandChange,
   planRemove,
 } from "@/components/map/places/place-entry-edit";
-import { removedEditSeq } from "@/components/pour/pour-plan";
-import { PourTierListHistoryQuery } from "@/components/pour/queries";
 import { useTierListActions } from "@/components/tier-list/actions";
 import { bandMapOf, rankOf } from "@/components/tier-list/adapter";
 import { ListRanksQuery } from "@/components/tier-list/lists/queries";
 import { UnratedBandSheet } from "@/components/tier-list/UnratedBandSheet";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { BandPopover } from "./BandPopover";
 import { useRefreshAfterWrite } from "./parts/pane-refresh";
 
 export type ItemTierListEntry = {
@@ -245,9 +245,12 @@ function RankRow({
     query: ListRanksQuery,
     variables: { id: list.id },
   });
+  // F-81 (C-core-5): removal goes through the shared action, which turns a
+  // transport failure into words (`transportError`) and returns the
+  // removal's own edit seq for Undo (H5-187).
   const { reorderBandAction, removeItemFromTierListAction, undoAction } =
     useTierListActions();
-  const client = useClient();
+  const desktop = useMediaQuery(breakpointUp("md"));
 
   const read = unwrapResult(data?.tierList, "TierList");
   const rows = read.ok ? read.data.items.edges.map((edge) => edge.node) : [];
@@ -289,41 +292,14 @@ function RankRow({
       return;
     }
     setMode(null);
-    // F-198 (Cellars-Pour `band-removed`): "Removed from Wine shelf · Undo".
-    // The removal's payload carries no `seq`, so read the list's top edit and
-    // offer Undo only when it is this removal (D4: an Undo names its edit).
-    const seq = removedEditSeq(await topEdit(), entityId);
+    // F-198 (Cellars-Pour `band-removed`): "Removed from Wine shelf · Undo",
+    // by the seq the removal itself returned (H5-187).
+    const seq = result.editSeq;
     notify(`Removed from ${list.name}`, {
-      ...(seq === null
-        ? {}
-        : {
-            undo: () => void undoRemoval(seq),
-            actionAriaLabel: `Undo removing ${subject} from ${list.name}`,
-          }),
+      undo: seq == null ? undefined : () => void undoRemoval(seq),
+      actionAriaLabel: `Undo removing ${subject} from ${list.name}`,
     });
     refreshAfterWrite();
-  };
-
-  /** The row's item or place id: what the list's history names. */
-  const entityId = (() => {
-    const row = rows.find((candidate) => candidate.id === entry.id);
-    return row?.item?.id ?? row?.place?.id ?? "";
-  })();
-
-  const topEdit = async () => {
-    const history = unwrapResult(
-      (
-        await client
-          .query(
-            PourTierListHistoryQuery,
-            { tierListId: list.id },
-            { requestPolicy: "network-only" },
-          )
-          .toPromise()
-      ).data?.tierList,
-      "TierList",
-    );
-    return history.ok ? history.data.editHistory?.undo : null;
   };
 
   const undoRemoval = async (seq: number) => {
@@ -343,41 +319,65 @@ function RankRow({
   const label = `Your rank: ${rank === null ? "" : `#${rank} `}on ${list.name}, ${word}. Change band or remove`;
   const sheetOpen = (open: boolean) => setMode(open ? "band" : null);
 
+  const row = (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={desktop ? mode === "band" : undefined}
+      aria-label={label}
+      data-slot="rank-row"
+      onClick={() => {
+        feedback("tick");
+        setMode(mode === "band" && desktop ? null : "band");
+      }}
+      className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised"
+    >
+      <span
+        aria-hidden
+        data-band={band ?? 0}
+        className={cn(
+          "t-head tabular flex size-10 shrink-0 items-center justify-center rounded-sm",
+          band === null
+            ? "bg-raised text-ink-2"
+            : cn(
+                BAND_FILL[band],
+                "text-on-band ring-1 ring-band-edge ring-inset",
+              ),
+        )}
+      >
+        {rank === null ? "–" : `#${rank}`}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-px">
+        <span className="t-head truncate">{word}</span>
+        <span className="t-cap tabular truncate text-ink-2">
+          {`of ${total} · ${list.name}`}
+        </span>
+      </span>
+    </button>
+  );
+
+  // DSA-95: from `md` the band is a popover under the row (Cellars-desktop
+  // `item-band`), and Remove from list acts at once with Undo.
+  if (desktop) {
+    return (
+      <BandPopover
+        open={mode === "band"}
+        onOpenChange={sheetOpen}
+        trigger={row}
+        subject={subject}
+        listName={list.name}
+        band={band}
+        counts={counts}
+        onChoose={(next) => void choose(next)}
+        onExactPosition={() => navigate.push(`/tier-lists/${list.id}`)}
+        onRemove={() => void remove()}
+      />
+    );
+  }
+
   return (
     <>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-label={label}
-        data-slot="rank-row"
-        onClick={() => {
-          feedback("tick");
-          setMode("band");
-        }}
-        className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised"
-      >
-        <span
-          aria-hidden
-          data-band={band ?? 0}
-          className={cn(
-            "t-head tabular flex size-10 shrink-0 items-center justify-center rounded-sm",
-            band === null
-              ? "bg-raised text-ink-2"
-              : cn(
-                  BAND_FILL[band],
-                  "text-on-band ring-1 ring-band-edge ring-inset",
-                ),
-          )}
-        >
-          {rank === null ? "–" : `#${rank}`}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-px">
-          <span className="t-head truncate">{word}</span>
-          <span className="t-cap tabular truncate text-ink-2">
-            {`of ${total} · ${list.name}`}
-          </span>
-        </span>
-      </button>
+      {row}
       {band !== null ? (
         <BandSheet
           open={mode === "band"}

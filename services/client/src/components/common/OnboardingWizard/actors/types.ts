@@ -146,6 +146,8 @@ export interface DefaultValuesResult {
    * (`detectedItemType` null): `What is it?` (ADD-43).
    */
   unknownKind?: boolean;
+  /** The session's `reopenCount` as the read returned it (H5-202). */
+  reopenCount?: number;
   /**
    * Decisions G: the first look-alike, in the duplicate check's order, with
    * how likely it is the same item. With one at p ≥ 0.9 that is not an exact
@@ -176,6 +178,12 @@ export type UploadItemImageResult = {
 export type CloseOnboardingInput = {
   urqlClient: Client;
   itemOnboardingId: string;
+  /**
+   * H5-202 (H5C-be-mig-1): the session's `reopenCount` when this page
+   * decided to close it: 0 for a session the wizard started, the draft's
+   * own count when it was resumed. A session reopened since is left open.
+   */
+  expectedReopenCount?: number;
 };
 
 /**

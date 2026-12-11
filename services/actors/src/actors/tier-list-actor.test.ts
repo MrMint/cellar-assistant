@@ -1150,7 +1150,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
 
         expect(
           await actor.removeItem(userCtx(owner, "r2"), a.id.toUpperCase()),
-        ).toEqual({ id: a.id });
+        ).toMatchObject({ id: a.id });
         const left = (await actor.items(userCtx(owner, "r3"), page)).entries
           .map((e) => e.node)
           .sort((x, y) => x.position - y.position)
@@ -2384,6 +2384,38 @@ describe.skipIf(skip)("TierListActor edit history (D4)", () => {
     });
   });
 
+  it("H5-187: removeItem returns its edit's seq, which undo takes as is", async () => {
+    await withTestDb(async (db) => {
+      const { actor, wines, ctx } = await setup(db);
+      const rows = [];
+      for (const wineId of wines) {
+        rows.push(
+          await actor.addItem(ctx, { entry: { type: "WINE", id: wineId } }),
+        );
+      }
+      const middle = rows[1];
+      if (middle === undefined) throw new Error("fixture");
+      const before = await board(actor, ctx);
+
+      // The wrong user cannot remove, and so writes no edit to undo.
+      const stranger = await seedUser(db);
+      const lastBefore = (await actor.editHistory(ctx))?.undo?.seq;
+      await expect(
+        actor.removeItem(userCtx(stranger, "r"), middle.id),
+      ).rejects.toThrow();
+      expect((await actor.editHistory(ctx))?.undo?.seq).toBe(lastBefore);
+
+      const removed = await actor.removeItem(ctx, middle.id);
+      expect(removed.id).toBe(middle.id);
+      const top = (await actor.editHistory(ctx))?.undo;
+      expect(top).toMatchObject({ kind: "REMOVE" });
+      expect(removed.seq).toBe(top?.seq);
+
+      await actor.undo(ctx, removed.seq);
+      expect(await board(actor, ctx)).toEqual(before);
+    });
+  });
+
   it("undoes an add, and a cross-band move back into both bands", async () => {
     await withTestDb(async (db) => {
       const { actor, wines, ctx } = await setup(db);
@@ -2777,6 +2809,57 @@ describe.skipIf(skip)("TierListActor positioned add (M7)", () => {
         ).rejects.toBeInstanceOf(ForbiddenError);
         expect(await board(actor, ownerCtx)).toEqual(before);
         expect(await historyRows(db, id)).toHaveLength(1);
+      });
+    });
+  });
+
+  describe("alsoOn (F-7, compare's Also on)", () => {
+    it("names the owner's other lists holding each entry, and nobody else's, to the owner only", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const stranger = await seedUser(db);
+        const wine = await seedWine(db, owner, "Shared Wine");
+        const alone = await seedWine(db, owner, "Alone Wine");
+        const here = await seedTierList(db, {
+          createdById: owner,
+          privacy: "PUBLIC",
+          name: "Here",
+        });
+        const other = await seedTierList(db, {
+          createdById: owner,
+          name: "Weeknight reds",
+        });
+        const theirs = await seedTierList(db, {
+          createdById: stranger,
+          privacy: "PUBLIC",
+          name: "Theirs",
+        });
+        const add = async (
+          listId: string,
+          who: string,
+          id: string,
+          band: number,
+        ) =>
+          (await activate(newTierListActor(listId, db))).addItem(
+            userCtx(who, `f7-${listId}-${id}`),
+            { entry: { type: "WINE", id }, band },
+          );
+        const row = await add(here, owner, wine, 3);
+        await add(here, owner, alone, 2);
+        await add(other, owner, wine, 5);
+        await add(theirs, stranger, wine, 1);
+        const actor = await activate(newTierListActor(here, db));
+
+        expect(await actor.alsoOn(userCtx(owner, "f7"))).toEqual([
+          {
+            tierListItemId: row.id,
+            listId: other,
+            listName: "Weeknight reds",
+            band: 5,
+          },
+        ]);
+        // The list is public, but what else its owner ranks is not.
+        expect(await actor.alsoOn(userCtx(stranger, "f7"))).toEqual([]);
       });
     });
   });

@@ -24,13 +24,13 @@ function ShellDisc({ children }: { children: ReactNode }) {
  * `ItemPageView`, in its shape (Cellars-Pour): Back and ⋯ discs, the 72×96
  * plate beside the name and meta line (CEL-67), the verdict's head and
  * stars row with the heart at its end, the bottle block, Your rank and Your
- * log. From `md` the bar is plain. The name is the server's to say, so it
+ * log. From `md` the header is the shell's and the body two columns. The name is the server's to say, so it
  * is a block.
  */
 export function ItemPageShell() {
   return (
     <LoadingShell label="the drink">
-      <Page className="gap-6">
+      <Page className="gap-6 md:max-w-[1168px]">
         {/* The bar: two discs on a phone, plain from md. */}
         <div className="absolute inset-x-0 top-0 z-10 flex min-h-11 items-center justify-between px-2 pt-[calc(env(safe-area-inset-top)+6px)] md:hidden">
           <ShellDisc>
@@ -40,40 +40,40 @@ export function ItemPageShell() {
             <More aria-hidden className="size-5" />
           </ShellDisc>
         </div>
-        <div className="hidden min-h-11 items-center justify-between md:flex">
-          <span className="-ml-3 flex size-11 items-center justify-center text-ink-2">
-            <ChevronLeft aria-hidden className="size-5" />
-          </span>
-          <span className="flex size-11 items-center justify-center text-ink-3">
-            <More aria-hidden className="size-5" />
-          </span>
-        </div>
-        <ShellBlocks className="flex flex-col gap-6 pt-12 md:pt-0">
-          <div className="flex items-center gap-4">
-            <Skeleton className="h-24 w-[72px] shrink-0 rounded-lg" />
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <Skeleton className="h-9 w-4/5" />
-              <Skeleton className="h-4 w-1/2" />
+        {/* From `md` the desktop header is the shell's (Back and More come
+            with the page, Cellars-desktop `item-loading`), and the body is
+            the board's two columns (DSA-86). */}
+        <ShellBlocks className="flex flex-col gap-6 pt-12 md:grid md:grid-cols-[minmax(0,400px)_minmax(0,720px)] md:items-start md:justify-between md:gap-x-12 md:pt-0">
+          <div data-slot="item-shell-left" className="flex flex-col gap-6">
+            <div className="flex items-center gap-4">
+              <Skeleton className="h-24 w-[72px] shrink-0 rounded-lg" />
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <Skeleton className="h-9 w-4/5" />
+                <Skeleton className="h-4 w-1/2" />
+              </div>
             </div>
-          </div>
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-3 w-[72px]" />
-              <Skeleton className="h-3 w-20" />
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-3 w-[72px]" />
+                <Skeleton className="h-3 w-20" />
+              </div>
+              <div className="flex h-11 items-center justify-between">
+                <Skeleton className="h-10 w-56" />
+                <Skeleton className="size-11 shrink-0 rounded-full" />
+              </div>
             </div>
-            <div className="flex h-11 items-center justify-between">
-              <Skeleton className="h-10 w-56" />
-              <Skeleton className="size-11 shrink-0 rounded-full" />
+            <Skeleton className="h-36 w-full rounded-lg" />
+          </div>
+          <div data-slot="item-shell-right" className="flex flex-col gap-6">
+            <Skeleton className="hidden h-28 w-full rounded-lg md:block" />
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-6 w-28" />
+              <Skeleton className="h-16 w-full rounded-lg" />
             </div>
-          </div>
-          <Skeleton className="h-36 w-full rounded-lg" />
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-6 w-28" />
-            <Skeleton className="h-16 w-full rounded-lg" />
-          </div>
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-6 w-24" />
-            <ShellRows count={2} />
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-6 w-24" />
+              <ShellRows count={2} />
+            </div>
           </div>
         </ShellBlocks>
       </Page>

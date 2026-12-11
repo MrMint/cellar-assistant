@@ -274,6 +274,19 @@ export type WhereCellar = {
   readonly with: readonly string[];
   /** The viewer's home cellar (`writableCellars` says which). */
   readonly home: boolean;
+  /**
+   * Where the cellar is (`Cellar.place`, H5-186): Home's "Near <cellar>"
+   * reads around it when you share no location (F-59). Null when unset or
+   * not yours to see; absent where nothing read it.
+   */
+  readonly place?: WhereCellarPlace | null;
+};
+
+/** A cellar's place, as Near reads it. */
+export type WhereCellarPlace = {
+  readonly id: string;
+  readonly name: string;
+  readonly location: { readonly lat: number; readonly lng: number };
 };
 
 export type WhereCellarNode = {
@@ -294,6 +307,7 @@ export type WhereCellarNode = {
     readonly id: string;
     readonly displayName: string;
   }[];
+  readonly place?: WhereCellarPlace | null;
 };
 
 const BAGGED = new Set(["coffee", "tea"]);
@@ -346,6 +360,7 @@ export const writableCellars = (
       noun: cellarNoun(node.itemCounts),
       with: others,
       home: node.id === homeId,
+      place: node.place ?? null,
     };
   });
 };
@@ -387,6 +402,14 @@ export const WhereCellarsQuery = graphql(
                   id
                   displayName
                 }
+              }
+            }
+            place {
+              id
+              name
+              location {
+                lat
+                lng
               }
             }
           }

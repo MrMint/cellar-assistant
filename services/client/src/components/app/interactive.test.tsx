@@ -37,6 +37,18 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+// The header search asks the deployment what it can do (F-275): here it can
+// search by image and read a label, so the foot offers Photo and Scan. No
+// urql Provider is mounted, so the hook is answered directly.
+const realCapabilities = await import("@/lib/ai/capabilities");
+mock.module("@/lib/ai/capabilities", () => ({
+  ...realCapabilities,
+  useAiCapabilities: () =>
+    ({ imageSearch: true, labelRead: true }) as Partial<
+      import("@/lib/ai/capabilities").AiCapabilities
+    > as import("@/lib/ai/capabilities").AiCapabilities,
+}));
+
 /** matchMedia that answers `matches` for min-width queries at or below `width`. */
 let viewportWidth = 390;
 window.matchMedia = ((query: string) => {
@@ -1389,13 +1401,47 @@ describe("notify + Toaster", () => {
 });
 
 describe("F-28: the header's search popover (Home-desktop search-pop)", () => {
-  test("A96's kinds, then Recent with Clear, then Photo and Scan", async () => {
+  test("no kinds before a query; Recent is what you opened; Photo and Scan", async () => {
+    // Recent is per account: this case signs a viewer in, and every other
+    // case keeps the real session hook.
+    const auth = await import("@/lib/api/auth-client");
+    const realUseSession = auth.useSession;
+    let viewer: string | null = "viewer-1";
+    mock.module("@/lib/api/auth-client", () => ({
+      ...auth,
+      useSession: () =>
+        viewer === null
+          ? realUseSession()
+          : {
+              session: { user: { id: viewer } },
+              status: "ready",
+              refresh: async () => {},
+              signOut: async () => {},
+            },
+    }));
     const { DesktopHeader, DesktopHeaderProvider } = await import(
       "@/components/shell/DesktopHeader"
     );
     window.localStorage.setItem(
-      "ca:recent-searches",
-      JSON.stringify(["mezcal", "rioja"]),
+      "ca.search.recents:viewer-1",
+      JSON.stringify([
+        {
+          key: "places:p1",
+          section: "places",
+          title: "Copper Still",
+          line: "Place · Cocktail bar",
+          href: "/places/p1",
+          thumb: { kind: "icon", icon: "place" },
+        },
+        {
+          key: "items:i1",
+          section: "items",
+          title: "Ridge Lytton Springs",
+          line: "Item · Red wine",
+          href: "/wines/i1",
+          thumb: { kind: "item", itemType: "WINE" },
+        },
+      ]),
     );
     pathname = "/";
     const scroller = { current: null };
@@ -1411,17 +1457,22 @@ describe("F-28: the header's search popover (Home-desktop search-pop)", () => {
     await act(async () => field.focus());
     const pop = container.querySelector('[data-slot="header-search-popover"]');
     assert.ok(pop);
-    assert.deepEqual(
-      [...pop.querySelectorAll("fieldset button")].map((b) => b.textContent),
-      ["All", "Items", "Places", "Recipes", "Makers", "Cellars"],
+    assert.equal(
+      pop.querySelector("fieldset"),
+      null,
+      "no kind chips before a query (round (c))",
     );
     const recent = pop.querySelector('section[aria-label="Recent"]');
     assert.deepEqual(
       [...(recent?.querySelectorAll("li") ?? [])].map((li) => li.textContent),
-      ["mezcal", "rioja"],
+      [
+        "Copper StillPlace · Cocktail bar",
+        "Ridge Lytton SpringsItem · Red wine",
+      ],
     );
     assert.match(recent?.textContent ?? "", /Clear/);
     assert.match(pop.textContent ?? "", /Photo.*Scan/);
+    viewer = null;
     window.localStorage.clear();
   });
 });

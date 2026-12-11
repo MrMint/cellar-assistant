@@ -130,16 +130,16 @@ describe("TierListView (rows and scrubber)", () => {
     // Bands never collapse: the empty ones say so (J-26, light band titles).
     for (const label of [
       "Outstanding",
-      "Very Good",
+      "Very good",
       "Good",
       "Mediocre",
       "Bad",
     ]) {
       assert.match(html, new RegExp(`<h3[^>]*font-light[^>]*>${label}</h3>`));
     }
-    assert.match(html, />Nothing in Very Good yet</);
+    assert.match(html, />Nothing in Very good yet</);
     // A band's region is named by the band alone (the board outline).
-    assert.match(html, /<section aria-label="Very Good"/);
+    assert.match(html, /<section aria-label="Very good"/);
     // Unrated: drawn because something sits in it; one rank is not a range.
     assert.match(html, /<h3[^>]*>Unrated<\/h3>/);
     assert.match(html, /<section aria-label="Unrated"/);
@@ -365,7 +365,7 @@ describe("Add entry rows (X23, X16)", () => {
     );
     assert.match(
       html,
-      /^<button type="button" role="checkbox" aria-checked="false" data-slot="add-entry-candidate"[^>]*>[\s\S]*>Barolo<[\s\S]*Nebbiolo · 2016[\s\S]*data-slot="band-marker"[\s\S]*>Very Good<\/span><\/span><span aria-hidden="true" data-slot="candidate-check"[\s\S]*<\/button>$/,
+      /^<button type="button" role="checkbox" aria-checked="false" data-slot="add-entry-candidate"[^>]*>[\s\S]*>Barolo<[\s\S]*Nebbiolo · 2016[\s\S]*data-slot="band-marker"[\s\S]*>Very good<\/span><\/span><span aria-hidden="true" data-slot="candidate-check"[\s\S]*<\/button>$/,
     );
     assert.doesNotMatch(html, /disabled=""/);
     const unrated = render(

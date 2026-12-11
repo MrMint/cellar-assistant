@@ -1,0 +1,135 @@
+/**
+ * DSA-56: reading a spreadsheet in the browser (L7) and mapping its
+ * columns. CSV and TSV, quoted fields, at most 500 rows.
+ */
+import { describe, expect, it } from "bun:test";
+import {
+  assignField,
+  bottlesOf,
+  guessMap,
+  kindOf,
+  rowsOf,
+  yearOf,
+} from "./columns";
+import { MAX_IMPORT_ROWS, parseDelimited, parseSheet } from "./parse";
+
+describe("parseDelimited", () => {
+  it("reads quoted fields with commas, quotes and line breaks", () => {
+    expect(
+      parseDelimited('a,"b, c","say ""hi""","two\nlines"\r\nx,y,z,w', ","),
+    ).toEqual([
+      ["a", "b, c", 'say "hi"', "two\nlines"],
+      ["x", "y", "z", "w"],
+    ]);
+  });
+});
+
+describe("parseSheet", () => {
+  it("takes a TSV by its name and pads short rows", () => {
+    const outcome = parseSheet("Wine\tQty\nA\t2\nB\n\n", "list.tsv");
+    expect(outcome).toEqual({
+      ok: true,
+      sheet: {
+        headers: ["Wine", "Qty"],
+        rows: [
+          ["A", "2"],
+          ["B", ""],
+        ],
+        over: 0,
+      },
+    });
+  });
+
+  it("detects tabs in a file with no telling name", () => {
+    const outcome = parseSheet("﻿Name\tYear\nA\t2019", "paste.txt");
+    expect(outcome.ok && outcome.sheet.headers).toEqual(["Name", "Year"]);
+  });
+
+  it("stops at 500 rows and says how many more there were", () => {
+    const body = Array.from({ length: 503 }, (_, i) => `w${i}`).join("\n");
+    const outcome = parseSheet(`Name\n${body}`, "big.csv");
+    expect(outcome.ok && outcome.sheet.rows.length).toBe(MAX_IMPORT_ROWS);
+    expect(outcome.ok && outcome.sheet.over).toBe(3);
+  });
+
+  it("calls a header with no rows empty", () => {
+    expect(parseSheet("Name,Year\n", "a.csv")).toEqual({
+      ok: false,
+      reason: "empty",
+    });
+  });
+});
+
+describe("column map", () => {
+  it("guesses each field once from the headers", () => {
+    expect(guessMap(["Wine", "Producer", "Vintage", "Type", "Qty"])).toEqual([
+      "name",
+      "maker",
+      "year",
+      "kind",
+      "bottles",
+    ]);
+    expect(guessMap(["Notes", "Price"])).toEqual(["name", "skip"]);
+  });
+
+  it("moving a field to another column skips the old one", () => {
+    expect(assignField(["name", "maker", "skip"], 2, "name")).toEqual([
+      "skip",
+      "maker",
+      "name",
+    ]);
+    expect(assignField(["name", "maker"], 1, "skip")).toEqual(["name", "skip"]);
+  });
+});
+
+describe("cells", () => {
+  it("reads a kind from the file's words", () => {
+    expect(kindOf("Oolong")).toBe("TEA");
+    expect(kindOf("Scotch")).toBe("SPIRIT");
+    expect(kindOf("Doppelbock")).toBe("BEER");
+    expect(kindOf("Junmai Ginjo")).toBe("SAKE");
+    expect(kindOf("Red")).toBe("WINE");
+    expect(kindOf("wine")).toBe("WINE");
+    expect(kindOf("")).toBeNull();
+    expect(kindOf("Something")).toBeNull();
+  });
+
+  it("reads a year and a bottle count", () => {
+    expect(yearOf("2016")).toBe(2016);
+    expect(yearOf("NV")).toBeNull();
+    expect(bottlesOf("6")).toBe(6);
+    expect(bottlesOf("")).toBe(1);
+    expect(bottlesOf("0")).toBe(1);
+    expect(bottlesOf("240")).toBe(99);
+  });
+
+  it("drops rows with no name and keeps each row's place in the file", () => {
+    const sheet = {
+      headers: ["Wine", "Type", "Qty"],
+      rows: [
+        ["A", "Red", "2"],
+        ["", "Red", "1"],
+        ["C", "", ""],
+      ],
+      over: 0,
+    };
+    expect(rowsOf(sheet, ["name", "kind", "bottles"])).toEqual([
+      {
+        rowIndex: 0,
+        name: "A",
+        maker: "",
+        itemType: "WINE",
+        vintage: null,
+        quantity: 2,
+      },
+      {
+        rowIndex: 2,
+        name: "C",
+        maker: "",
+        itemType: null,
+        vintage: null,
+        quantity: 1,
+      },
+    ]);
+  });
+});

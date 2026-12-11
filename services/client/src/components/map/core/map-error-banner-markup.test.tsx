@@ -7,13 +7,22 @@ import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { stripStyleBlocks } from "@/test-support/markup";
 import { MapErrorBanner } from "./MapErrorBanner";
+import { MapStatusPill } from "./MapStatusPill";
 
 const render = (node: React.ReactNode) =>
   stripStyleBlocks(renderToStaticMarkup(node));
 
 describe("MapErrorBanner, a failed places fetch (STATES-2)", () => {
-  test("is the pill with Try again, never the transport's words", () => {
+  test("draws nothing over the map: the list shows the failure once (F-185)", () => {
+    // Desktop's list column and the phone dock's top pill each already say
+    // "Couldn't load places" with Try again; a second card over the map's
+    // foot doubled it (V2-fid-5).
     const html = render(<MapErrorBanner message="[Network] Failed to fetch" />);
+    assert.equal(html, "");
+  });
+
+  test("the list's pill is the board's, never the transport's words", () => {
+    const html = render(<MapStatusPill status="failed" onRetry={() => {}} />);
     assert.match(html, /role="alert"/);
     assert.match(html, /data-slot="map-status-pill"/);
     assert.ok(html.includes("Couldn&#x27;t load places"));

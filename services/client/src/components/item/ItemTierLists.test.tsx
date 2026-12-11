@@ -42,8 +42,15 @@ const ranks = (id: string) => ({
     },
   },
 });
-/** The list's top edit after a removal: F-198's Undo names it. */
-let topEdit: { seq: number; kind: string; entryId: string } | null = null;
+/**
+ * The removal's own result (H5-187, H5C-be-read-1): its `seq` is the edit
+ * F-198's Undo names. Null: the removal failed with a NotFoundError.
+ */
+let removedSeq: number | null = 9;
+/** F-81: the removal never reached the server. */
+let removeTransportDown = false;
+/** The list's top edit, which the page must no longer read (H5-187). */
+let topEditReads = 0;
 mock.module("urql", () => ({
   ...realUrql,
   useQuery: ({
@@ -70,18 +77,36 @@ mock.module("urql", () => ({
     },
     () => {},
   ],
-  useMutation: () => [{ fetching: false }, async () => ({})],
+  useMutation: () => [
+    { fetching: false },
+    async (variables: { tierListId: string; id: string }) => {
+      // F-81 (C-core-5): the page removes through the shared action, so a
+      // raw mutation from it is a duplicate write path.
+      actions.push(`raw remove ${variables.id} ${variables.tierListId}`);
+      return {
+        data: {
+          removeTierListItem:
+            removedSeq === null
+              ? {
+                  __typename: "NotFoundError",
+                  code: "NOT_FOUND",
+                  message: "Not on this list",
+                }
+              : {
+                  __typename: "RemovedTierListItem",
+                  id: variables.id,
+                  seq: removedSeq,
+                },
+        },
+      };
+    },
+  ],
   useClient: () => ({
     query: () => ({
-      toPromise: async () => ({
-        data: {
-          tierList: {
-            __typename: "TierList",
-            id: "l-small",
-            editHistory: { undo: topEdit },
-          },
-        },
-      }),
+      toPromise: async () => {
+        topEditReads += 1;
+        return { data: undefined };
+      },
     }),
   }),
 }));
@@ -89,9 +114,16 @@ const actions: string[] = [];
 mock.module("@/components/tier-list/actions", () => ({
   useTierListActions: () => ({
     reorderBandAction: async () => ({ success: true }),
+    // As `useTierListActions` returns it: the removal's own edit seq, the
+    // server's refusal as its message, a transport failure as its line.
     removeItemFromTierListAction: async (id: string, listId: string) => {
       actions.push(`remove ${id} ${listId}`);
-      return { success: true };
+      if (removeTransportDown) {
+        return { success: false, error: "Couldn't reach Cellar. Try again." };
+      }
+      return removedSeq === null
+        ? { success: false, error: "Not on this list" }
+        : { success: true, editSeq: removedSeq };
     },
     undoAction: async (listId: string, seq: number) => {
       actions.push(`undo ${listId} #${seq}`);
@@ -203,10 +235,11 @@ describe("F-198: Remove from list's toast carries Undo (band-removed)", () => {
     const remove = buttonNamed("Remove from list");
     assert.ok(remove, "no Remove from list in the band sheet");
     await act(async () => remove.click());
+    // A phone confirms in a sheet; from `md` (happy-dom's 1024 wide window)
+    // the band popover removes at once, with Undo (DSA-95).
     const confirm = buttonNamed("Remove");
-    assert.ok(confirm, "no Remove in the confirm sheet");
     await act(async () => {
-      confirm.click();
+      confirm?.click();
       await new Promise((r) => setTimeout(r, 0));
     });
   };
@@ -216,9 +249,12 @@ describe("F-198: Remove from list's toast carries Undo (band-removed)", () => {
   });
 
   test("the toast's Undo takes back this removal, by its seq", async () => {
-    topEdit = { seq: 9, kind: "REMOVE", entryId: "i-1" };
+    removedSeq = 9;
+    topEditReads = 0;
     await removeFromList();
     assert.deepEqual(actions, ["remove e-small l-small"]);
+    // The seq comes back with the removal: no second read of the history.
+    assert.equal(topEditReads, 0);
     const toast = toasts.at(-1);
     assert.equal(toast?.message, "Removed from Small shelf");
     assert.ok(toast?.options?.undo, "no Undo on the removal's toast");
@@ -233,10 +269,35 @@ describe("F-198: Remove from list's toast carries Undo (band-removed)", () => {
     assert.deepEqual(actions.slice(1), ["undo l-small #9"]);
   });
 
-  test("no Undo when the list's top edit is not this removal", async () => {
-    topEdit = { seq: 10, kind: "REMOVE", entryId: "someone-else" };
+  test("a removal the server refused says so, with no Undo", async () => {
+    removedSeq = null;
     await removeFromList();
-    assert.equal(toasts.at(-1)?.message, "Removed from Small shelf");
+    assert.equal(toasts.at(-1)?.message, "Not on this list");
+    assert.equal(toasts.at(-1)?.options?.undo, undefined);
+    removedSeq = 9;
+  });
+
+  test("F-83 (W-b-14): the band popover opens on the checked band, not the first", async () => {
+    await act(async () => {
+      root.render(<ItemTierLists entries={entries} itemName="Stout" />);
+    });
+    const row = document.querySelector<HTMLElement>('[data-slot="rank-row"]');
+    assert.ok(row, "no rank row");
+    await act(async () => {
+      row.click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    const focused = document.activeElement as HTMLElement | null;
+    assert.equal(focused?.getAttribute("role"), "radio");
+    assert.equal(focused?.getAttribute("aria-checked"), "true");
+  });
+
+  test("F-81: a removal that never reached the server says so in words, with no Undo", async () => {
+    removeTransportDown = true;
+    await removeFromList();
+    removeTransportDown = false;
+    assert.deepEqual(actions, ["remove e-small l-small"]);
+    assert.equal(toasts.at(-1)?.message, "Couldn't reach Cellar. Try again.");
     assert.equal(toasts.at(-1)?.options?.undo, undefined);
   });
 });

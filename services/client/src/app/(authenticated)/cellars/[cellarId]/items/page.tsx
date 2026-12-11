@@ -12,7 +12,7 @@ import {
   GetCellarInfoQuery,
 } from "@/components/cellar/fragments";
 import { CellarList } from "@/components/cellar/list/CellarList";
-import { EmptyShelf } from "@/components/cellar/list/EmptyShelf";
+import { EmptyShelf, ShelfRetry } from "@/components/cellar/list/EmptyShelf";
 import {
   loadNeedsDetailsCount,
   loadWholeCellar,
@@ -117,13 +117,18 @@ export default async function CellarItemsPage({
       />
     );
   }
+  const cellar = readFragment(CellarInfoFragment, result.data);
   if (whole !== null && !whole.ok) {
+    // Cellars-desktop `shelf-error`: the cellar's name, an outlined retry.
     return (
-      <ErrorState title="Can't load the bottles" reason={whole.error.message} />
+      <ErrorState
+        title={`Couldn’t load ${cellar.name}`}
+        reason={whole.error.message}
+        action={<ShelfRetry />}
+      />
     );
   }
 
-  const cellar = readFragment(CellarInfoFragment, result.data);
   const canAdd = canAddToCellar(cellar, viewerId);
   const inCellar = cellar.itemCounts.total;
   const statusCounts: Record<CellarStatus, number> = {

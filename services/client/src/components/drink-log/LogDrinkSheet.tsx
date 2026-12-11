@@ -7,6 +7,7 @@ import { IconButton } from "@/components/app/IconButton";
 import {
   Add,
   Camera,
+  ChevronRight,
   Close,
   ICON_STROKE,
   People,
@@ -282,18 +283,22 @@ export function LogDrinkSheet({
       dismissible={!saving}
       title={isNew ? "Check in" : "Edit check-in"}
       description={subject.itemName}
+      // DSA-90: from `md` the board's 560 dialog (Cellars-desktop
+      // item-checkin), its buttons at the right, Cancel outlined (FR-1).
+      className="md:max-w-[560px]"
       footer={
         // CROSS-LOT form-sheet footer: the quiet way out left, primary right.
-        <div className="flex w-full items-center gap-3">
+        <div className="flex w-full items-center gap-3 md:justify-end">
           <Button
             variant="quiet"
+            className="md:border md:border-edge-2"
             disabled={saving}
             onClick={() => onOpenChange(false)}
           >
             Cancel
           </Button>
           <Button
-            className="min-w-0 flex-1"
+            className="min-w-0 flex-1 md:flex-none"
             disabled={saving || whenProblem !== null}
             aria-busy={saving || undefined}
             onClick={() => void save()}
@@ -395,7 +400,13 @@ export function LogDrinkForm({
         logId={logId}
       />
 
-      <div className="grid grid-cols-2 gap-3" data-slot="log-pickers">
+      {/* A phone's four chips two by two; from md the board's rows (With,
+          When, Where, Photo) between rules (Cellars-desktop `item-checkin`,
+          DSA-90). */}
+      <div
+        className="grid grid-cols-2 gap-3 md:flex md:flex-col md:gap-0 md:border-rule md:border-t"
+        data-slot="log-pickers"
+      >
         {allowCompanions && (
           <PickerButton
             picker="who"
@@ -404,6 +415,13 @@ export function LogDrinkForm({
             icon={<People aria-hidden strokeWidth={ICON_STROKE} />}
             set={companions > 0}
             label="Who"
+            row={{
+              label: "With",
+              value:
+                companions === 0
+                  ? "Just me"
+                  : `${companions} ${companions === 1 ? "friend" : "friends"}`,
+            }}
           >
             {companions === 0 ? "Just me" : `With ${companions}`}
           </PickerButton>
@@ -415,6 +433,7 @@ export function LogDrinkForm({
           icon={<Schedule aria-hidden strokeWidth={ICON_STROKE} />}
           set={draft.drankAt !== null}
           label="When"
+          row={{ label: "When", value: whenLabel(draft.drankAt, now) }}
         >
           {whenLabel(draft.drankAt, now)}
         </PickerButton>
@@ -425,6 +444,7 @@ export function LogDrinkForm({
           icon={<Place aria-hidden strokeWidth={ICON_STROKE} />}
           set={draft.place !== null}
           label="Where"
+          row={{ label: "Where", value: draft.place?.name ?? "Add a place" }}
         >
           {draft.place?.name ?? "Where"}
         </PickerButton>
@@ -435,6 +455,10 @@ export function LogDrinkForm({
           icon={<Camera aria-hidden strokeWidth={ICON_STROKE} />}
           set={draft.photoFileId !== null}
           label="Photo"
+          row={{
+            label: "Photo",
+            value: draft.photoFileId === null ? "Add one" : "1 photo",
+          }}
         >
           {draft.photoFileId === null ? "Photo" : "1 photo"}
         </PickerButton>
@@ -497,6 +521,7 @@ function PickerButton({
   icon,
   set,
   label,
+  row,
   children,
 }: {
   picker: Picker;
@@ -505,6 +530,8 @@ function PickerButton({
   icon: ReactNode;
   set: boolean;
   label: string;
+  /** From md: the row's label at the left and its value at the right. */
+  row: { label: string; value: string };
   children: string;
 }) {
   return (
@@ -516,10 +543,29 @@ function PickerButton({
       className={cn(
         "min-w-0 justify-start",
         (set || shown === picker) && "border-edge-2 bg-sel text-ink",
+        // The board's row: no box, a rule under it, the value at the right.
+        "md:h-auto md:min-h-13 md:rounded-none md:border-0 md:border-rule md:border-b md:bg-transparent md:px-0 md:text-ink md:hover:bg-transparent",
       )}
     >
       {icon}
-      <span className="min-w-0 truncate">{children}</span>
+      <span className="min-w-0 truncate md:hidden">{children}</span>
+      <span aria-hidden className="t-body hidden flex-1 text-left md:inline">
+        {row.label}
+      </span>
+      <span
+        aria-hidden
+        className="t-cap hidden min-w-0 truncate text-ink-2 md:inline"
+      >
+        {row.value}
+      </span>
+      <ChevronRight
+        aria-hidden
+        strokeWidth={ICON_STROKE}
+        className={cn(
+          "hidden text-ink-3 md:block",
+          shown === picker && "rotate-90",
+        )}
+      />
     </Button>
   );
 }
@@ -603,6 +649,10 @@ function NoteAndTags({
   // flavours are chips with "Add flavor" as the last one.
   return (
     <section className="flex flex-col gap-3">
+      {/* The board's "Note" over the field, from md (DSA-90). */}
+      <span aria-hidden className="t-cap -mb-1.5 hidden text-ink-2 md:block">
+        Note
+      </span>
       <Textarea
         aria-label="Tasting note"
         value={draft.note}

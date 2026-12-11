@@ -162,6 +162,23 @@ const save = async () => {
   });
 };
 
+describe("ProfileEditor email (FR-1)", () => {
+  test("the sign-in email is shown, read only: no field that could send it", async () => {
+    await act(async () =>
+      root.render(
+        <Provider value={client()}>
+          <ProfileEditor profile={{ ...profile, email: "old@example.test" }} />
+        </Provider>,
+      ),
+    );
+    const row = document.querySelector('[data-slot="profile-email"]');
+    assert.ok(row, "no email row");
+    assert.ok(row.textContent?.includes("Email"));
+    assert.ok(row.textContent?.includes("old@example.test"));
+    assert.equal(row.querySelector("input"), null);
+  });
+});
+
 describe("ProfileEditor save (F-131)", () => {
   test("a refused name says so in a toast, not only in the form", async () => {
     refuseName = 1;

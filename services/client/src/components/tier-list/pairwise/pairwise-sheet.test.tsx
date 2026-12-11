@@ -39,7 +39,7 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-/** The board: four in Very Good (band 4), nothing above or below. */
+/** The board: four in Very good (band 4), nothing above or below. */
 const BOARD = ["Eagle Rare", "Weller", "Buffalo Trace", "Old Forester"];
 /**
  * Per-test knobs: a long board served over two pages (CR-1), an add that
@@ -296,12 +296,12 @@ describe("pairwise placement (L09)", () => {
     // n = 4: the middle first — index 2, Buffalo Trace, #3 on the board.
     assert.equal(
       choices[1]?.getAttribute("aria-label"),
-      "Buffalo Trace, Very Good number 3",
+      "Buffalo Trace, Very good number 3",
     );
     assert.ok(document.body.textContent?.includes("1 of 3"));
     assert.ok(
       document.body.textContent?.includes(
-        "Skip, put it at the end of Very Good",
+        "Skip, put it at the end of Very good",
       ),
     );
 
@@ -310,7 +310,7 @@ describe("pairwise placement (L09)", () => {
     assert.equal(document.activeElement, document.querySelector("h2"));
     assert.equal(adds().length, 0);
     // Next: Weller (index 1). Worse than it — so between Weller and Buffalo.
-    assert.ok(buttonNamed(/^Weller, Very Good number 2$/));
+    assert.ok(buttonNamed(/^Weller, Very good number 2$/));
     await click(buttonNamed(/^Weller/));
 
     assert.equal(adds().length, 1);
@@ -324,14 +324,14 @@ describe("pairwise placement (L09)", () => {
     });
     const result = document.querySelector('[data-slot="pairwise-result"]');
     assert.ok(result?.textContent?.includes("#3"));
-    assert.ok(result?.textContent?.includes("Blanton's goes in Very Good"));
+    assert.ok(result?.textContent?.includes("Blanton's goes in Very good"));
     assert.ok(
       result?.textContent?.includes("Above Buffalo Trace, below Weller."),
     );
     assert.ok(result?.textContent?.includes("2 taps, no scores stored."));
     assert.match(
       document.querySelector('[role="status"]')?.textContent ?? "",
-      /Blanton's goes in Very Good, number 3/,
+      /Blanton's goes in Very good, number 3/,
     );
     assert.equal(document.activeElement?.tagName, "H2");
     assert.equal(refreshes, 1);
@@ -370,15 +370,15 @@ describe("pairwise placement (L09)", () => {
     await click(buttonNamed(/^Weller/));
     const result = document.querySelector('[data-slot="pairwise-result"]');
     const current = result?.querySelector('[aria-current="true"]');
-    assert.match(current?.textContent ?? "", /^#3, Very GoodBlanton's$/);
+    assert.match(current?.textContent ?? "", /^#3, Very goodBlanton's$/);
     // The neighbours either side, with their ranks after the add.
     const rows = [...(result?.querySelectorAll("li") ?? [])].map(
       (li) => li.textContent,
     );
     assert.deepEqual(rows, [
-      "#2, Very GoodWeller",
-      "#3, Very GoodBlanton's",
-      "#4, Very GoodBuffalo Trace",
+      "#2, Very goodWeller",
+      "#3, Very goodBlanton's",
+      "#4, Very goodBuffalo Trace",
     ]);
     assert.match(
       document.querySelector('[role="status"]')?.textContent ?? "",
@@ -391,19 +391,19 @@ describe("pairwise placement (L09)", () => {
     await render({ myScore: null });
     assert.ok(document.querySelector('[data-slot="pairwise-band"]'));
     assert.equal(adds().length, 0);
-    await click(buttonNamed(/^Very Good/));
+    await click(buttonNamed(/^Very good/));
     assert.ok(document.querySelector('[data-slot="pairwise-question"]'));
-    assert.ok(buttonNamed(/^Buffalo Trace, Very Good number 3$/));
+    assert.ok(buttonNamed(/^Buffalo Trace, Very good number 3$/));
     await click(buttonNamed(/Back to bands$/));
     assert.ok(document.querySelector('[data-slot="pairwise-band"]'));
   });
 
   test("Skip puts it at the end of its band, and Done closes", async () => {
     await render();
-    await click(buttonNamed(/^Skip, put it at the end of Very Good$/));
+    await click(buttonNamed(/^Skip, put it at the end of Very good$/));
     assert.equal(sentPosition(), BOARD.length);
     assert.ok(
-      document.body.textContent?.includes("Put at the end of Very Good."),
+      document.body.textContent?.includes("Put at the end of Very good."),
     );
     await click(buttonNamed(/^Done$/));
     assert.equal(done, 1);
@@ -448,7 +448,7 @@ describe("pairwise placement (L09)", () => {
     );
     assert.ok(document.querySelector('[data-slot="pairwise-question"]'));
     // 130 in the band: the middle of the whole board, not of page 1 twice.
-    assert.ok(buttonNamed(/^Bottle 65, Very Good number 66$/));
+    assert.ok(buttonNamed(/^Bottle 65, Very good number 66$/));
   });
 
   test("an empty band saves nothing until asked (W-1)", async () => {

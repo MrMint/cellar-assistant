@@ -13,6 +13,7 @@ import { ChevronRight, Home, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import { useNavigate } from "@/components/app/useNavigate";
 import { LEVEL_FILL } from "@/components/cellar/BottleCard";
 import {
   type BlockBottle,
@@ -39,7 +40,7 @@ import {
 import { unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 import { AddToCellarSheet } from "./AddToCellarActions";
-import { ThisBottleSheet } from "./BottleFreshnessFields";
+import { bottleHref } from "./adapter";
 import { useFinishToast } from "./FinishBottleDialogs";
 import { HeldBackNote } from "./HeldBackNote";
 import { useItemActions } from "./ItemActions";
@@ -47,6 +48,7 @@ import type { YourBottle } from "./item-page-model";
 import { LoadingButton } from "./LoadingButton";
 import { openBottle } from "./parts/item-writes";
 import { useRefreshAfterWrite } from "./parts/pane-refresh";
+import { ThisBottleDialog } from "./ThisBottleDialog";
 import { useFinishBottle } from "./useFinishBottle";
 
 export type YourBottlesProps = {
@@ -65,6 +67,21 @@ export type YourBottlesProps = {
   addableCellars?: readonly { id: string; name: string }[];
   /** The cellar the page is in: the add sheet opens on it (H5-41). */
   cellarId?: string | null;
+  /**
+   * F-201: the search pane draws Check in in its lead, under the title, so
+   * the block leaves its own out (one Check in per pane).
+   */
+  hideCheckIn?: boolean;
+  /**
+   * F-267 (Home-desktop `search`): the search pane's lead reads "In your
+   * cellars" and its rows first, then the bottle state.
+   */
+  cellarsFirst?: boolean;
+  /**
+   * F-270 (Cellars-desktop `shelf-pane`): in a desktop pane, Check in and
+   * the lead bottle's act (Pour…) sit side by side under the level.
+   */
+  paired?: boolean;
 };
 
 /** A bottle's level as a small upright bottle — dashed once it is finished.
@@ -309,7 +326,12 @@ export function YourBottles({
   total,
   addableCellars = [],
   cellarId = null,
+  selectedId = null,
+  hideCheckIn = false,
+  cellarsFirst = false,
+  paired = false,
 }: YourBottlesProps) {
+  const navigate = useNavigate();
   const actions = useItemActions();
   // F-156: `changed()` refreshes the page; in the desktop pane this re-reads
   // the pane's own query too.
@@ -482,6 +504,7 @@ export function YourBottles({
           className="relative z-10 shrink-0"
           loading={busy}
           disabled={openingId !== null}
+          data-item-key="p"
           onClick={() => onOpenOne(first)}
         >
           {busy ? "Opening" : "Open one"}
@@ -494,12 +517,15 @@ export function YourBottles({
           variant="outline"
           className="relative z-10 shrink-0"
           aria-haspopup="dialog"
-          onClick={() =>
+          data-item-key="p"
+          onClick={(event) =>
             actions?.pour({
               cellarId: first.cellarId,
               cellarItemId: first.id,
               openAt: first.openAt,
               percentageRemaining: first.percentageRemaining,
+              // From md the pour is a popover under this button (DSA-93).
+              anchor: event.currentTarget,
             })
           }
         >
@@ -522,13 +548,34 @@ export function YourBottles({
     );
   };
 
-  return (
-    <section
-      id="your-bottles"
-      data-slot="your-bottles"
-      aria-label="In your cellar"
-      className="flex flex-col gap-4 rounded-lg bg-card px-4 py-4"
-    >
+  const checkIn =
+    block.asking || hideCheckIn ? null : (
+      <Button
+        className="shrink-0"
+        aria-haspopup="dialog"
+        data-item-key="c"
+        onClick={() =>
+          actions?.logDrink(
+            lead === null
+              ? null
+              : { cellarId: lead.cellarId, cellarItemId: lead.id },
+          )
+        }
+      >
+        <Pour aria-hidden />
+        Check in
+      </Button>
+    );
+  // F-270 (Cellars-desktop `shelf-pane`): in a pane the lead bottle's act
+  // (Pour…, Open one) sits beside Check in under the level, not in its row.
+  const pairedRow = paired
+    ? (block.rows.find((row) => row.bottles[0]?.id === lead?.id) ?? null)
+    : null;
+  const pairedAct =
+    pairedRow === null || block.asking ? null : actFor(pairedRow);
+
+  const state = (
+    <>
       <div className="flex min-h-11 items-center gap-3">
         <p
           data-slot="bottle-status"
@@ -537,22 +584,7 @@ export function YourBottles({
         >
           {block.status}
         </p>
-        {!block.asking && (
-          <Button
-            className="shrink-0"
-            aria-haspopup="dialog"
-            onClick={() =>
-              actions?.logDrink(
-                lead === null
-                  ? null
-                  : { cellarId: lead.cellarId, cellarItemId: lead.id },
-              )
-            }
-          >
-            <Pour aria-hidden />
-            Check in
-          </Button>
-        )}
+        {!paired && checkIn}
       </div>
 
       {block.asking && lead !== null && (
@@ -566,109 +598,145 @@ export function YourBottles({
       {block.level !== null && !block.asking && (
         <LevelCells level={block.level} />
       )}
-
-      {bottles.length === 0 ? (
-        <div data-slot="your-bottles-empty" className="flex">
-          {/* With no cellar the sheet is the door to one (F-125). */}
-          <Button
-            variant="outline"
-            aria-haspopup="dialog"
-            onClick={() => setAdding(true)}
-          >
-            Add a {noun.one}
-          </Button>
-        </div>
-      ) : (
-        <div className="-mx-4 flex flex-col">
-          <ul className="flex flex-col">
-            {block.rows.map((row) => {
-              const first = row.bottles[0];
-              if (first === undefined) return null;
-              return (
-                <li
-                  key={first.id}
-                  data-slot="your-bottle"
-                  data-kind={row.kind}
-                  className="relative flex min-h-16 items-center gap-3 px-4 py-2 has-[>button:first-child:active]:bg-raised"
-                >
-                  <BottleRowButton
-                    title={row.title}
-                    text={rowText(row, byId.get(first.id), {
-                      here:
-                        row.kind === "open" ||
-                        (row.kind === "sealed" && !hasOpenRow),
-                      severalCellars,
-                    })}
-                    onOpen={() => {
-                      setSheetFor(first);
-                      setSheetOpen(true);
-                    }}
-                    glyph={
-                      <span
-                        aria-hidden
-                        className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised"
-                      >
-                        <TypeGlyph
-                          type={itemType}
-                          className={cn(
-                            "size-5 text-ink-2",
-                            row.kind === "finished" && "text-ink-3",
-                          )}
-                        />
-                      </span>
-                    }
-                  />
-                  {actFor(row)}
-                </li>
-              );
-            })}
-          </ul>
-          {block.cellars.length > 0 && (
-            <ul className="mx-4 flex flex-col border-hair border-t pt-2">
-              {block.cellars.map((cellar) => (
-                <li key={cellar.id}>
-                  <Link
-                    href={`/cellars/${cellar.id}`}
-                    underline="none"
-                    data-slot="bottle-cellar"
-                    className="-mx-4 flex min-h-14 items-center gap-3 px-4 py-2 text-ink active:bg-raised"
-                  >
-                    <span
-                      aria-hidden
-                      className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised text-ink-2"
-                    >
-                      <Home className="size-5" />
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="t-body truncate">{cellar.name}</span>
-                      <span className="t-cap tabular text-ink-2">
-                        {cellar.count}
-                      </span>
-                    </span>
-                    <ChevronRight aria-hidden className="size-5 text-ink-3" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          <HeldBackNote
-            shown={bottles.length}
-            total={total}
-            noun={noun.many}
-            order="first"
-          />
+      {paired && (checkIn !== null || pairedAct !== null) && (
+        <div data-slot="bottle-acts" className="flex flex-wrap gap-3">
+          {checkIn}
+          {pairedAct}
         </div>
       )}
+    </>
+  );
+
+  const rows =
+    bottles.length === 0 ? (
+      <div data-slot="your-bottles-empty" className="flex">
+        {/* With no cellar the sheet is the door to one (F-125). */}
+        <Button
+          variant="outline"
+          aria-haspopup="dialog"
+          onClick={() => setAdding(true)}
+        >
+          Add a {noun.one}
+        </Button>
+      </div>
+    ) : (
+      <div className="-mx-4 flex flex-col">
+        <ul className="flex flex-col">
+          {block.rows.map((row) => {
+            const first = row.bottles[0];
+            if (first === undefined) return null;
+            return (
+              <li
+                key={first.id}
+                data-slot="your-bottle"
+                data-kind={row.kind}
+                className="relative flex min-h-16 items-center gap-3 px-4 py-2 has-[>button:first-child:active]:bg-raised"
+              >
+                <BottleRowButton
+                  title={row.title}
+                  text={rowText(row, byId.get(first.id), {
+                    here:
+                      row.kind === "open" ||
+                      (row.kind === "sealed" && !hasOpenRow),
+                    severalCellars,
+                  })}
+                  onOpen={() => {
+                    setSheetFor(first);
+                    setSheetOpen(true);
+                  }}
+                  glyph={
+                    <span
+                      aria-hidden
+                      className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised"
+                    >
+                      <TypeGlyph
+                        type={itemType}
+                        className={cn(
+                          "size-5 text-ink-2",
+                          row.kind === "finished" && "text-ink-3",
+                        )}
+                      />
+                    </span>
+                  }
+                />
+                {row === pairedRow && pairedAct !== null ? null : actFor(row)}
+              </li>
+            );
+          })}
+        </ul>
+        {block.cellars.length > 0 && (
+          <ul className="mx-4 flex flex-col border-hair border-t pt-2">
+            {block.cellars.map((cellar) => (
+              <li key={cellar.id}>
+                <Link
+                  href={`/cellars/${cellar.id}`}
+                  underline="none"
+                  data-slot="bottle-cellar"
+                  className="-mx-4 flex min-h-14 items-center gap-3 px-4 py-2 text-ink active:bg-raised"
+                >
+                  <span
+                    aria-hidden
+                    className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised text-ink-2"
+                  >
+                    <Home className="size-5" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="t-body truncate">{cellar.name}</span>
+                    <span className="t-cap tabular text-ink-2">
+                      {cellar.count}
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden className="size-5 text-ink-3" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        <HeldBackNote
+          shown={bottles.length}
+          total={total}
+          noun={noun.many}
+          order="first"
+        />
+      </div>
+    );
+
+  return (
+    <section
+      id="your-bottles"
+      data-slot="your-bottles"
+      aria-label="In your cellar"
+      className="flex flex-col gap-4 rounded-lg bg-card px-4 py-4"
+    >
+      {cellarsFirst ? (
+        <>
+          <h3 className="t-head m-0 text-ink">In your cellars</h3>
+          {rows}
+          {state}
+        </>
+      ) : (
+        <>
+          {state}
+          {rows}
+        </>
+      )}
       {sheetFor !== null && (
-        <ThisBottleSheet
+        <ThisBottleDialog
           key={sheetFor.id}
           open={sheetOpen}
           onOpenChange={setSheetOpen}
-          cellarId={sheetFor.cellarId}
-          cellarItemId={sheetFor.id}
-          cellarName={sheetFor.cellarName}
+          bottle={sheetFor}
           itemType={itemType}
+          cellars={addableCellars}
           onSaved={changed}
+          onMoved={(to) => {
+            // The bottle's URL names its cellar: follow it there.
+            if (sheetFor.id === selectedId) {
+              navigate.replace(bottleHref(to, itemType, sheetFor.id));
+            } else {
+              changed();
+            }
+          }}
         />
       )}
       <AddToCellarSheet

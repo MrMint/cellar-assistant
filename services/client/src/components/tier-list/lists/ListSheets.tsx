@@ -84,13 +84,21 @@ export function NewListSheet({
       onOpenChange={close}
       title="New list"
       description={draft !== null ? "Your draft" : undefined}
+      // Lists-desktop `new-list` (DSB-52, RA-20): a 560 form dialog.
+      className="md:max-w-[560px]"
     >
       {open && (
         <TierListForm
           // A draft read after mount re-seeds the form once.
           key={draft === null ? "blank" : "draft"}
           onSubmitted={onSubmitted}
-          onCancel={() => close(false)}
+          // F-223 (V2-b-8): Cancel is a discard, so the next New list opens
+          // blank. A dismissal (Esc, outside, a swipe) keeps the draft.
+          onCancel={() => {
+            clearDraft(draftStorage());
+            latest.current = null;
+            onOpenChange(false);
+          }}
           onValuesChange={(values) => {
             latest.current = values;
           }}

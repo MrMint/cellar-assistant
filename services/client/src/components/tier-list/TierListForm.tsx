@@ -11,6 +11,12 @@
  * footer is the settled form-sheet footer: quiet Cancel left, the primary
  * right. Picking a kind names an unnamed list ("My beers") until you type a
  * name of your own.
+ *
+ * From `md` (Lists-desktop `new-list`, DSB-52/53) it sits in the 560
+ * dialog: the Kind chips wrap rather than scroll, Who can see it is the
+ * segmented control with its line beneath (A131), and the footer is ruled
+ * off with the ⌘↩ keycap on the left, Cancel and Create list on the right.
+ * ⌘↩ (Ctrl↩ off a Mac) creates from anywhere in the form, once.
  */
 
 import { isNil, isNotNil } from "ramda";
@@ -22,7 +28,8 @@ import {
   useWatch,
 } from "react-hook-form";
 import { useQuery } from "urql";
-import { FilterChip } from "@/components/app/FilterChip";
+import { FilterChip, FilterChipRadioGroup } from "@/components/app/FilterChip";
+import { Kbd } from "@/components/app/overlays/Kbd";
 import { FieldError, FormField } from "@/components/app/parts/Field";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { Button } from "@/components/ui/button";
@@ -39,6 +46,7 @@ import {
   fromRatingsLine,
   LIST_KINDS,
   PRIVACY_OPTIONS,
+  privacyLine,
 } from "./lists/model";
 import type { NewListDraft } from "./lists/new-list-draft";
 import { TierListTemplatesQuery } from "./queries";
@@ -185,13 +193,32 @@ export function TierListForm({
     });
   }, [isEditing, values, fromRatings]);
   const startsFromRatings = !isEditing && fromRatings && ratedCount > 0;
+  const privacy = useWatch({ control, name: "privacy" });
 
+  // One write per submit: a second Enter or ⌘↩ while the first is on its
+  // way would otherwise make a second list (`isSubmitting` lags a render).
+  const inFlight = useRef(false);
   const onSubmit: SubmitHandler<IFormInput> = async ({
     name,
     description,
     privacy,
     list_type,
   }) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      await save({ name, description, privacy, list_type });
+    } finally {
+      inFlight.current = false;
+    }
+  };
+
+  const save = async ({
+    name,
+    description,
+    privacy,
+    list_type,
+  }: IFormInput) => {
     let result: TierListResult;
 
     if (isNil(id)) {
@@ -224,6 +251,12 @@ export function TierListForm({
   return (
     <form
       onSubmit={handleSubmit(onSubmit)}
+      onKeyDown={(event) => {
+        // ⌘↩ / Ctrl↩: Create list (or Save) from any field.
+        if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+        event.preventDefault();
+        void handleSubmit(onSubmit)();
+      }}
       noValidate
       className="flex w-full max-w-[600px] flex-col gap-5"
     >
@@ -236,14 +269,31 @@ export function TierListForm({
             name="list_type"
             control={control}
             render={({ field: { onChange, value } }) => (
-              <fieldset
+              // F-154 (F-106): one radio group, as SegmentedControl is; the
+              // arrows move focus, Space or Enter picks.
+              <FilterChipRadioGroup
                 aria-labelledby={`${fieldId}-kind`}
                 data-vaul-no-drag=""
-                className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 pt-0 pb-1 [scrollbar-width:none]"
+                // F-223: focus arriving from outside the group (the dialog's
+                // opening focus takes the first chip, tabindex -1 or not)
+                // lands on the checked chip, the group's one tab stop.
+                onFocus={(event) => {
+                  const group = event.currentTarget;
+                  const from = event.relatedTarget;
+                  if (from instanceof Node && group.contains(from)) return;
+                  const target = event.target;
+                  if (target.getAttribute("aria-checked") !== "false") return;
+                  group
+                    .querySelector<HTMLElement>('[aria-checked="true"]')
+                    ?.focus({ preventScroll: true });
+                }}
+                // A phone scrolls the chips; the 560 dialog wraps them.
+                className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 pt-0 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0"
               >
                 {LIST_KINDS.map((kind) => (
                   <FilterChip
                     key={kind.value}
+                    role="radio"
                     selected={value === kind.value}
                     disabled={isSubmitting}
                     onClick={() => {
@@ -261,7 +311,7 @@ export function TierListForm({
                     {kind.label}
                   </FilterChip>
                 ))}
-              </fieldset>
+              </FilterChipRadioGroup>
             )}
           />
         </div>
@@ -300,6 +350,7 @@ export function TierListForm({
               id={`${fieldId}-description`}
               type="text"
               autoComplete="off"
+              placeholder="Optional"
               disabled={isSubmitting}
               {...field}
             />
@@ -323,12 +374,16 @@ export function TierListForm({
             />
           )}
         />
+        <span className="t-cap text-ink-2">{privacyLine(privacy)}</span>
       </div>
 
-      {!isEditing && ratedCount > 0 && (
+      {/* F-218: drawn under who can see it for every kind (Lists-desktop
+          `new-list`); a kind with nothing rated is off and disabled. */}
+      {!isEditing && (
         <label
           htmlFor={`${fieldId}-from-ratings`}
-          className="flex min-h-14 items-center justify-between gap-3 rounded-lg border border-edge bg-card px-4 py-2"
+          // Lists-desktop draws the switch as a plain row in the dialog.
+          className="flex min-h-14 items-center justify-between gap-3 rounded-lg border border-edge bg-card px-4 py-2 md:border-0 md:bg-transparent md:px-0"
         >
           <span className="flex min-w-0 flex-col">
             <span className="t-body text-ink">From my ratings</span>
@@ -338,9 +393,9 @@ export function TierListForm({
           </span>
           <Switch
             id={`${fieldId}-from-ratings`}
-            checked={fromRatings}
+            checked={fromRatings && ratedCount > 0}
             onCheckedChange={setFromRatings}
-            disabled={isSubmitting}
+            disabled={isSubmitting || ratedCount === 0}
           />
         </label>
       )}
@@ -349,23 +404,33 @@ export function TierListForm({
         <FieldError>{errors.root.message}</FieldError>
       )}
 
-      <div className="flex items-center justify-between gap-3 pt-1">
+      <div className="flex items-center justify-between gap-3 pt-1 md:-mx-6 md:mt-1 md:justify-end md:gap-2 md:border-edge md:border-t md:px-6 md:pt-4">
+        {/* The 560 dialog's keycap: ⌘↩ creates (DSB-53). */}
+        <span
+          aria-hidden
+          data-slot="submit-keys"
+          className="mr-auto hidden md:inline-flex"
+        >
+          <Kbd keys="⌘ ↩" />
+        </span>
         {onCancel !== undefined ? (
           <Button
             type="button"
             variant="quiet-muted"
             disabled={isSubmitting}
             onClick={onCancel}
+            className="md:order-none"
           >
             Cancel
           </Button>
         ) : (
-          <span />
+          <span className="md:hidden" />
         )}
         <Button
           type="submit"
           disabled={isSubmitting}
           aria-busy={isSubmitting || undefined}
+          aria-keyshortcuts="Meta+Enter Control+Enter"
           className="h-11 px-6"
         >
           {isSubmitting && <Spinner aria-hidden />}

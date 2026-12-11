@@ -93,6 +93,16 @@ export type CellarDto = {
    * (decision D13).
    */
   readonly finishedCount: number;
+  /**
+   * H5-181: bottles open and not finished — the same number as
+   * `CellarDashboardDto.openCount`, without the dashboard's check-in read.
+   */
+  readonly openCount: number;
+  /**
+   * H5-186: where the cellar is, a `places.id`; the point is read from the
+   * place. `null` when unset, and when the viewer may not see that place.
+   */
+  readonly placeId: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 };
@@ -200,6 +210,8 @@ export type CreateCellarInput = {
   readonly privacy?: PermissionType;
   /** Co-owners besides the creator. The creator is filtered out if present. */
   readonly coOwnerIds?: readonly string[];
+  /** H5-186: the cellar's place; one the creator may see, else NotFound. */
+  readonly placeId?: string;
 };
 
 /**
@@ -213,6 +225,11 @@ export type UpdateCellarInput = {
   readonly name?: string;
   readonly privacy?: PermissionType;
   readonly coOwnerIds?: readonly string[];
+  /**
+   * H5-186: the cellar's place; `null` clears it. Any owner may set it, and
+   * only to a place they may see (NotFound otherwise).
+   */
+  readonly placeId?: string | null;
 };
 
 export type AddCellarItemInput = {
@@ -552,6 +569,83 @@ export type DeletedCellar = { readonly id: string };
 export type RemovedCellarItem = { readonly id: string };
 
 /* -------------------------------------------------------------------------- */
+/* J-44 · MC-import: a spreadsheet into one cellar                             */
+/* -------------------------------------------------------------------------- */
+
+/** L7: at most this many rows a call, to either import method. */
+export const IMPORT_ROWS_MAX = 500;
+/** Bottles one imported row may add: a case or a few, not a warehouse. */
+export const IMPORT_QUANTITY_MAX = 99;
+/** MC-import: at most this many candidates a row. */
+export const IMPORT_CANDIDATES_MAX = 3;
+
+/** One parsed spreadsheet row to match. */
+export type ImportRowInput = {
+  readonly rowIndex: number;
+  readonly name: string;
+  /** The kind the file named; `null` searches all six. */
+  readonly itemType?: ItemType | null;
+  readonly vintage?: number | null;
+  readonly quantity?: number | null;
+};
+
+/**
+ * `MATCH`: one catalogue item is this row (its name, and its vintage where
+ * the kind has one). `CHECK`: look-alikes, none sure. `NEW`: nothing alike.
+ */
+export const IMPORT_MATCH_STATUSES = ["MATCH", "NEW", "CHECK"] as const;
+export type ImportMatchStatus = (typeof IMPORT_MATCH_STATUSES)[number];
+
+export type ImportCandidateDto = {
+  readonly itemId: string;
+  readonly name: string;
+  readonly itemType: ItemType;
+  /** The item's vintage year, when it has one. */
+  readonly vintage: number | null;
+  /** 0..1, best first. */
+  readonly score: number;
+};
+
+export type ImportMatchDto = {
+  readonly rowIndex: number;
+  readonly status: ImportMatchStatus;
+  /** At most {@link IMPORT_CANDIDATES_MAX}, best first; a `MATCH` is the first. */
+  readonly candidates: readonly ImportCandidateDto[];
+};
+
+/** One row to write: an `itemId` adds that item; none saves a draft. */
+export type ImportWriteRow = {
+  readonly rowIndex: number;
+  readonly itemId?: string | null;
+  readonly itemType: ItemType;
+  readonly name: string;
+  readonly vintage?: number | null;
+  readonly quantity: number;
+};
+
+export type ImportCellarItemsInput = {
+  /** The client's id for this file; with `rowIndex`, the idempotency key. */
+  readonly importId: string;
+  readonly rows: readonly ImportWriteRow[];
+};
+
+export type ImportedRowDto = {
+  readonly rowIndex: number;
+  /** The row's first bottle, for a matched row. */
+  readonly cellarItemId: string | null;
+  /** The draft (`ItemOnboarding` id, source `import`), for an unmatched row. */
+  readonly draftId: string | null;
+};
+
+export type ImportCellarItemsResultDto = {
+  /** Bottles the call's rows hold in the cellar (a replay counts them, writes none). */
+  readonly added: number;
+  /** Drafts the call's rows hold, each listed in To finish. */
+  readonly toFinish: number;
+  readonly rows: readonly ImportedRowDto[];
+};
+
+/* -------------------------------------------------------------------------- */
 /* The actor                                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -584,6 +678,26 @@ export type CellarActorInterface = {
    * one cellar item" (§6 B2), prepaid.
    */
   addItem(ctx: Ctx, input: AddCellarItemInput): Promise<CellarItemDto>;
+  /**
+   * J-44 (MC-import): each row's catalogue look-alikes, through the same
+   * name-and-vintage lookup "Which one?" uses (no model call). Creator or
+   * co-owner of the cellar; at most {@link IMPORT_ROWS_MAX} rows.
+   */
+  importMatches(
+    ctx: Ctx,
+    rows: readonly ImportRowInput[],
+  ): Promise<readonly ImportMatchDto[]>;
+  /**
+   * J-44 (MC-import): a matched row becomes `quantity` bottles (source
+   * `import`); an unmatched one a draft with source `import`, aimed at this
+   * cellar. Creator or co-owner; at most {@link IMPORT_ROWS_MAX} rows; every
+   * id is derived from (cellar, importId, rowIndex), so a replay writes
+   * nothing twice.
+   */
+  importItems(
+    ctx: Ctx,
+    input: ImportCellarItemsInput,
+  ): Promise<ImportCellarItemsResultDto>;
   updateItem(
     ctx: Ctx,
     cellarItemId: string,
@@ -733,6 +847,9 @@ export const CellarActorDescriptor: ActorDescriptor<
     // only when that argument is given (`MODEL_BACKED_FIELDS`).
     items: { modelBacked: true },
     addItem: {},
+    // Up to 500 rows of name look-ups, or of writes: more than one click's.
+    importMatches: { timeoutMs: 60_000 },
+    importItems: { timeoutMs: 60_000 },
     updateItem: {},
     removeItem: {},
     restoreItem: {},

@@ -161,6 +161,7 @@ import type {
   RemovedTierListItem,
   SharedTierListDto,
   TierListActorInterface,
+  TierListAlsoOnDto,
   TierListDto,
   TierListEditDto,
   TierListEditHistoryDto,
@@ -1114,6 +1115,44 @@ export class TierListActor
   }
 
   /**
+   * F-7: compare's "Also on" — each entry's place on the owner's other
+   * lists. Creator only (`[]` for anyone else who may see the list): it reads
+   * lists of theirs the viewer may not be shown.
+   */
+  async alsoOn(ctx: Ctx): Promise<readonly TierListAlsoOnDto[]> {
+    const aggregate = this.requireAggregate();
+    await this.requireVisible(ctx, aggregate);
+    const owner = aggregate.tierList.createdById;
+    if (!isOwner(ctx, owner) || aggregate.items.length === 0) return [];
+    const entryKey = (alias: string) =>
+      sql`coalesce(${sql.identifier(alias)}.place_id, ${ITEMS.idExpr(alias)})`;
+    const { rows } = await this.db.execute<{
+      row_id: string;
+      list_id: string;
+      list_name: string;
+      band: number;
+    }>(sql`
+      select here.id::text as row_id, tl.id::text as list_id,
+             tl.name as list_name, other.band::int as band
+      from public.tier_list_items here
+      join public.tier_list_items other
+        on other.type = here.type
+       and ${entryKey("other")} = ${entryKey("here")}
+       and other.tier_list_id <> here.tier_list_id
+      join public.tier_lists tl on tl.id = other.tier_list_id
+      where here.tier_list_id = ${this.key}::uuid
+        and tl.created_by_id = ${owner}::uuid
+      order by here.id, tl.content_updated_at desc, tl.id
+    `);
+    return rows.map((row) => ({
+      tierListItemId: row.row_id,
+      listId: row.list_id,
+      listName: row.list_name,
+      band: Number(row.band),
+    }));
+  }
+
+  /**
    * X16: "Try this next" for the viewer — anyone who may see the list and is
    * signed in; seeded from what they may see of it. See `tryNextFor`.
    */
@@ -1186,19 +1225,21 @@ export class TierListActor
       .sort((a, b) => a.position - b.position)
       .map((row) => row.id);
 
+    let seq = -1;
     await this.#recordedTx(async (tx) => {
       await tx
         .delete(tierListItems)
         .where(eq(tierListItems.id, tierListItemId));
       await this.#writePositions(tx, item.band, remaining);
-      await this.#record(tx, ctx, {
+      seq = await this.#record(tx, ctx, {
         kind: "REMOVE",
         rows: [snapshotOf(item)],
       });
       await this.#bumpContentAndEnqueueInsights(tx, ctx);
     });
     await this.reload();
-    return { id: tierListItemId };
+    // H5-187: the edit's own seq, so Undo needs no second read of the log.
+    return { id: tierListItemId, seq };
   }
 
   /**
@@ -1584,9 +1625,9 @@ export class TierListActor
     }
   }
 
-  /** Appends one edit to the log, at the next `seq`. */
-  async #record(tx: DbOrTx, ctx: Ctx, change: EditChange): Promise<void> {
-    await this.#insertHistory(tx, ctx, {
+  /** Appends one edit to the log, at the next `seq`, and returns that seq. */
+  async #record(tx: DbOrTx, ctx: Ctx, change: EditChange): Promise<number> {
+    return await this.#insertHistory(tx, ctx, {
       kind: change.kind,
       targetSeq: null,
       change,
@@ -1601,16 +1642,18 @@ export class TierListActor
       targetSeq: number | null;
       change: EditChange | Record<string, never>;
     },
-  ): Promise<void> {
+  ): Promise<number> {
     const { lastSeq } = historyStacks(this.requireAggregate().history);
+    const seq = lastSeq + 1;
     await tx.insert(tierListHistory).values({
       tierListId: this.key,
-      seq: lastSeq + 1,
+      seq,
       kind: row.kind,
       targetSeq: row.targetSeq,
       change: row.change,
       userId: ctx.viewerId,
     });
+    return seq;
   }
 
   async #historyRows(seqs: readonly number[]): Promise<

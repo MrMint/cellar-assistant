@@ -508,4 +508,41 @@ describe("the place page's parts (J-36)", () => {
     );
     assert.equal(html, "");
   });
+
+  test("F-120 (DSB-34): the desktop menu by section still says when more failed to load", () => {
+    const line = (id: string) => ({
+      id,
+      menu_item_name: `Line ${id}`,
+      menu_item_description: null,
+      menu_item_price: 9,
+      menu_category: "Draft",
+      detected_item_type: "beer",
+      confidence_score: null,
+      is_available: true,
+      created_at: null,
+      extracted_attributes: null,
+      matched_item: null,
+      search_name: null,
+      can_correct_match: false,
+      for_you: null,
+    });
+    const html = render(
+      <PlaceMenuSection
+        placeId="p1"
+        placeName="Copper Lantern"
+        menuItems={[line("a"), line("b")]}
+        menuItemCount={40}
+        hasMore
+        onLoadMore={() => {}}
+        loadMoreError="Couldn't load more of the menu"
+        scanOffered={false}
+        bySection
+      />,
+    );
+    assert.match(html, /data-slot="place-menu-section"/);
+    assert.match(html, /Couldn(&#x27;|')t load more of the menu/);
+    assert.match(html, /Load more/);
+    // H5C-mapb-3: each section's list is named by the section.
+    assert.match(html, /<ul[^>]*aria-label="Draft"/);
+  });
 });

@@ -14,6 +14,7 @@ import {
   useInstallOffer,
 } from "@/components/pwa/install-offer";
 import { Switch } from "@/components/ui/switch";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { unwrapResult } from "@/lib/api/result";
 import {
   readCapturePrefs,
@@ -33,12 +34,31 @@ import {
   usageLine,
 } from "./me-hub-data";
 import type { EditableProfile } from "./ProfileEditor";
+import { type Units, useUnits } from "./units";
 
 const APPEARANCE = [
   { value: "dark", label: "Dark" },
   { value: "light", label: "Light" },
   { value: "phone", label: "Phone" },
 ] as const satisfies readonly { value: ThemeChoice; label: string }[];
+
+/**
+ * The same choices in a computer's words (DSA-27): "phone" follows the
+ * system's theme, which on a computer is the system, not a phone.
+ */
+const APPEARANCE_DESKTOP = [
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+  { value: "phone", label: "System" },
+] as const satisfies readonly { value: ThemeChoice; label: string }[];
+
+/** Sounds' line on a phone; a computer has no silent switch (DSA-27). */
+export const SOUNDS_PHONE_LINE = "Follow the iPhone's silent switch";
+
+const UNITS = [
+  { value: "km", label: "Kilometers" },
+  { value: "mi", label: "Miles" },
+] as const satisfies readonly { value: Units; label: string }[];
 
 const HAPTICS = [
   { value: "on", label: "On" },
@@ -344,8 +364,11 @@ function UsageRow({
 export function SettingsView({ profile }: { profile: EditableProfile | null }) {
   const [theme, setTheme] = useThemeChoice();
   const sound = useFeedbackSettings();
+  const [units, setUnits] = useUnits();
   const install = useInstallOffer();
   const [editing, setEditing] = useState(false);
+  // From `md` the copy is a computer's (DSA-27); the server draws the phone's.
+  const desktop = useMediaQuery(breakpointUp("md"));
   const [settingsRead] = useQuery({ query: SettingsQuery });
   const settings = settingsFromResult(settingsRead.data);
   // Where the browser can't install the app the row stays, with how to do it
@@ -378,7 +401,7 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
           </span>
           <SegmentedControl
             aria-label="Appearance"
-            options={APPEARANCE}
+            options={desktop ? APPEARANCE_DESKTOP : APPEARANCE}
             value={theme}
             cue="detent"
             onValueChange={setTheme}
@@ -389,7 +412,7 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
           <SwitchRow
             id="settings-sounds"
             label="Sounds"
-            subtitle="Follow the iPhone's silent switch"
+            subtitle={desktop ? undefined : SOUNDS_PHONE_LINE}
             checked={sound.sounds}
             onCheckedChange={(sounds) => sound.set({ sounds })}
           />
@@ -401,6 +424,19 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
             options={HAPTICS}
             value={sound.haptics ? "on" : "off"}
             onValueChange={(value) => sound.set({ haptics: value === "on" })}
+          />
+        </Block>
+        <Block>
+          <span className="flex flex-col">
+            <span className="t-body text-ink">Units</span>
+            <span className="t-cap text-ink-2">For distances to places</span>
+          </span>
+          <SegmentedControl
+            aria-label="Units"
+            options={UNITS}
+            value={units}
+            cue="detent"
+            onValueChange={setUnits}
           />
         </Block>
         <div className="flex flex-col">

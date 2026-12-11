@@ -51,6 +51,7 @@ import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { KIND_ICON } from "@/components/capture/NewPlaceSheet";
 import { NEW_PLACE_KINDS } from "@/components/capture/new-place";
+import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -236,6 +237,70 @@ export function pinLineWords({
   return address || "No address here";
 }
 
+/**
+ * F-184 / F-282: the address block's visibility. With More details open it
+ * shows everywhere. Closed, it stays folded and the pin line says the
+ * address (Map-desktop `add`: one line and More details), except while an
+ * address the pin found is being added: from `md` the fields show, as the
+ * board's `add-busy` draws.
+ */
+export function addressBlockClass({
+  detailsOpen,
+  known,
+  busy,
+}: {
+  detailsOpen: boolean;
+  known: boolean;
+  busy: boolean;
+}): string {
+  if (detailsOpen) return "";
+  return known && busy ? "hidden md:flex" : "hidden";
+}
+
+/**
+ * F-292: the pin line and More details row. While the pin's address is
+ * added the block above shows its fields from `md`, and the board's
+ * `add-busy` draws them with no toggle, so the row goes from `md`; the
+ * phone sheet keeps its line and toggle.
+ */
+export function detailsRowClass({
+  inlineAddress,
+}: {
+  inlineAddress: boolean;
+}): string {
+  return cn("flex min-h-11 items-center gap-2", inlineAddress && "md:hidden");
+}
+
+/**
+ * F-291: what a failed Add here (or resubmit) says. A request that got no
+ * answer is said in words — offline, that it needs a connection and that
+ * the details are kept; online, to check the connection — never the
+ * transport's text. Any other refusal keeps the action's own sentence.
+ */
+export function placeSaveFailureWords({
+  error,
+  unreachable,
+  offline,
+  editing,
+}: {
+  error?: string;
+  unreachable?: boolean;
+  offline: boolean;
+  editing: boolean;
+}): string {
+  if (unreachable && offline) {
+    return editing
+      ? "You're offline. Sending it for review needs a connection; your changes are kept."
+      : "You're offline. Adding a place needs a connection; what you typed is kept.";
+  }
+  if (unreachable) {
+    return editing
+      ? "Couldn't send it for review. Check your connection and try again."
+      : "Couldn't add the place. Check your connection and try again.";
+  }
+  return error ?? "Something went wrong.";
+}
+
 // =============================================================================
 // Component
 // =============================================================================
@@ -266,7 +331,12 @@ export function CreatePlaceForm({
     reverseGeocodeAction,
   } = usePlaceActions();
   const [isPending, startTransition] = useTransition();
-  const [serverError, setServerError] = useState<string | null>(null);
+  /** F-291: the last failed save, worded at render (offline or not). */
+  const [serverError, setServerError] = useState<{
+    error?: string;
+    unreachable?: boolean;
+  } | null>(null);
+  const offline = useConnectionLost();
   const [duplicates, setDuplicates] = useState<DuplicatePlace[]>([]);
   const [duplicatesConfirmed, setDuplicatesConfirmed] = useState(false);
   /** F-200: the debounced duplicate check is pending or in flight. */
@@ -552,7 +622,10 @@ export function CreatePlaceForm({
           });
           navigate.push(`/places/${edit.placeId}`);
         } else {
-          setServerError(result.error ?? "Something went wrong.");
+          setServerError({
+            error: result.error,
+            unreachable: result.unreachable,
+          });
         }
         return;
       }
@@ -570,7 +643,10 @@ export function CreatePlaceForm({
         });
         openPlace(result.placeId);
       } else {
-        setServerError(result.error ?? "Something went wrong.");
+        setServerError({
+          error: result.error,
+          unreachable: result.unreachable,
+        });
         if (result.duplicates?.length) {
           setDuplicates(result.duplicates);
           setDuplicatesConfirmed(false);
@@ -605,6 +681,8 @@ export function CreatePlaceForm({
     .join(", ");
   const pinLine = pinLineWords({ loading: addressLoading, editing, address });
   const detailsId = `${fieldId}-details`;
+  /** F-184 / F-282: adding, from md the pin's address shows as fields. */
+  const inlineAddress = !detailsOpen && address !== "" && loading;
   // A field "More details" holds is wrong: open it so the error shows.
   const onInvalid = (invalid: Partial<Record<keyof FormFields, unknown>>) => {
     if (Object.keys(invalid).some((name) => name !== "name")) {
@@ -652,7 +730,13 @@ export function CreatePlaceForm({
         {/* Server error */}
         {serverError && (
           <Alert variant="destructive">
-            <AlertDescription>{serverError}</AlertDescription>
+            <AlertDescription>
+              {placeSaveFailureWords({
+                ...serverError,
+                offline,
+                editing,
+              })}
+            </AlertDescription>
           </Alert>
         )}
 
@@ -722,7 +806,8 @@ export function CreatePlaceForm({
 
         {/* The six kinds; the rest are under More details. */}
         <div className="flex flex-col gap-1">
-          <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0">
+          {/* F-184: one row of chips from md (the dialog), the phone's 3x2. */}
+          <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0 md:flex md:flex-wrap">
             <legend className="sr-only">Kind</legend>
             {NEW_PLACE_KINDS.map((kind) => {
               const on = categoriesValue.some(
@@ -736,7 +821,7 @@ export function CreatePlaceForm({
                   aria-pressed={on}
                   onClick={() => pickKind(kind.category)}
                   className={cn(
-                    "t-body flex h-11 items-center justify-center gap-2 rounded-md border transition-[color,background-color,border-color,transform] active:scale-97 motion-reduce:active:scale-100 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
+                    "t-body flex h-11 items-center justify-center gap-2 rounded-md border md:flex-auto md:gap-1 md:px-2 md:t-cap transition-[color,background-color,border-color,transform] active:scale-97 motion-reduce:active:scale-100 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
                     on
                       ? "border-edge-2 bg-sel text-ink"
                       : "border-edge text-ink-2",
@@ -744,7 +829,10 @@ export function CreatePlaceForm({
                 >
                   <Glyph
                     aria-hidden
-                    className={cn("size-5", on ? "text-ink" : "text-glyph")}
+                    className={cn(
+                      "size-5 md:size-4",
+                      on ? "text-ink" : "text-glyph",
+                    )}
                   />
                   {kind.label}
                 </button>
@@ -776,9 +864,10 @@ export function CreatePlaceForm({
         </div>
 
         {/* The pin's address, and More details */}
-        <div className="flex min-h-11 items-center gap-2">
+        <div className={detailsRowClass({ inlineAddress })}>
           <Place aria-hidden className="size-5 shrink-0 text-glyph" />
-          {/* PLC-59: the whole address, up to two lines, never cut short. */}
+          {/* PLC-59: the whole address, up to two lines, never cut short.
+              F-184: from md the address block says it, so the line goes. */}
           <span
             data-slot="pin-line"
             className="t-body line-clamp-2 min-w-0 flex-1 break-words text-ink-2"
@@ -789,7 +878,7 @@ export function CreatePlaceForm({
             type="button"
             variant="quiet"
             aria-expanded={detailsOpen}
-            aria-controls={detailsId}
+            aria-controls={`${detailsId} ${detailsId}-more`}
             onClick={() => setDetailsOpen((open) => !open)}
           >
             {detailsOpen ? "Fewer details" : "More details"}
@@ -862,8 +951,21 @@ export function CreatePlaceForm({
               </Field>
             )}
           />
+        </div>
 
-          {/* Address */}
+        {/* Address (F-184, F-282): its own block, so from md an address the pin
+            found shows as fields while it is added (add-busy). */}
+        <div
+          data-slot="place-address"
+          className={cn(
+            "flex flex-col gap-4",
+            addressBlockClass({
+              detailsOpen,
+              known: address !== "",
+              busy: loading,
+            }),
+          )}
+        >
           <h2 className="t-head m-0 text-ink">Address</h2>
           {pinAddressNotFound(addressLoading, pinDraft) && (
             <p className="t-cap m-0 text-ink-2">
@@ -949,7 +1051,13 @@ export function CreatePlaceForm({
                 },
               }}
               render={({ field }) => (
-                <AIDraftField source="pin" drafted={fromPin("country_code")}>
+                <AIDraftField
+                  source="pin"
+                  drafted={fromPin("country_code")}
+                  // V3-fid-11: the found address is the board's four fields;
+                  // the country waits under More details.
+                  className={cn(inlineAddress && "md:hidden")}
+                >
                   <Field data-invalid={!!errors.country_code || undefined}>
                     <FieldLabel htmlFor={idOf("country_code")}>
                       Country code
@@ -977,7 +1085,13 @@ export function CreatePlaceForm({
               )}
             />
           </div>
+        </div>
 
+        <div
+          id={`${detailsId}-more`}
+          hidden={!detailsOpen}
+          className="flex flex-col gap-4"
+        >
           {/* Contact */}
           <h2 className="t-head m-0 text-ink">Contact</h2>
 
@@ -1094,7 +1208,13 @@ export function CreatePlaceForm({
 
         {/* Why Add is waiting, then Add here */}
         {(checking || awaitingChoice || (!ready && !editing)) && (
-          <p data-slot="add-hint" className="t-body m-0 text-center text-ink-2">
+          <p
+            data-slot="add-hint"
+            className={cn(
+              "t-body m-0 text-center text-ink-2",
+              sheet && "md:text-right",
+            )}
+          >
             {awaitingChoice
               ? "Open it, or say it’s new"
               : checking
@@ -1104,35 +1224,64 @@ export function CreatePlaceForm({
                   : "Pick a kind to add it"}
           </p>
         )}
-        <Button
-          type="submit"
-          // create-busy: "Adding" at full strength, never dimmed; a second
-          // tap while it saves does nothing.
-          disabled={checking || awaitingChoice}
-          aria-disabled={(!ready && !loading) || undefined}
-          aria-busy={loading || undefined}
-          onClick={(event) => {
-            if (loading) event.preventDefault();
-          }}
-          size="lg"
-          // The board's off primary (B1): a `raised` fill with ink-2 words,
-          // not the teal at 40 %.
+        {/* F-184 (Map-desktop add): in the dialog, Cancel then the commit,
+            right-aligned; a phone's sheet keeps one full-width commit (its
+            own close leaves). F-248: pinned to the dialog's foot while its
+            body scrolls, so both show at 1440x900 whatever the form holds. */}
+        <div
+          data-slot="create-place-foot"
           className={cn(
-            "w-full",
-            !ready &&
-              !loading &&
-              "bg-raised text-ink-2 aria-disabled:opacity-100",
+            "flex gap-2",
+            sheet &&
+              "md:sticky md:bottom-0 md:z-10 md:-mx-5 md:justify-end md:bg-surface-1 md:px-5 md:py-4",
           )}
         >
-          {loading && <Spinner aria-hidden />}
-          {loading
-            ? editing
-              ? "Sending"
-              : "Adding"
-            : editing
-              ? "Send for review"
-              : "Add here"}
-        </Button>
+          {sheet && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              data-slot="create-place-cancel"
+              className="hidden md:inline-flex"
+              onClick={() => {
+                feedback("press");
+                sheet.onCancel();
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+          <Button
+            type="submit"
+            // create-busy: "Adding" at full strength, never dimmed; a second
+            // tap while it saves does nothing.
+            disabled={checking || awaitingChoice}
+            aria-disabled={(!ready && !loading) || undefined}
+            aria-busy={loading || undefined}
+            onClick={(event) => {
+              if (loading) event.preventDefault();
+            }}
+            size="lg"
+            // The board's off primary (B1): a `raised` fill with ink-2 words,
+            // not the teal at 40 %.
+            className={cn(
+              "w-full",
+              sheet && "md:w-auto",
+              !ready &&
+                !loading &&
+                "bg-raised text-ink-2 aria-disabled:opacity-100",
+            )}
+          >
+            {loading && <Spinner aria-hidden />}
+            {loading
+              ? editing
+                ? "Sending"
+                : "Adding"
+              : editing
+                ? "Send for review"
+                : "Add here"}
+          </Button>
+        </div>
       </div>
     </form>
   );

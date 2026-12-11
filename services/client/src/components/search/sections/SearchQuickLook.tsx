@@ -7,13 +7,11 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
-  useMemo,
   useRef,
-  useState,
 } from "react";
 import { Place } from "@/components/app/icons";
-import { useAppKey } from "@/components/app/overlays/app-keys";
 import { DesktopPane } from "@/components/app/overlays/DesktopPane";
+import { useListSelection } from "@/components/app/overlays/list-selection";
 import { itemTypeTokens, TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -21,7 +19,7 @@ import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
-import { type LookRow, stepKey } from "../search-quick-look";
+import type { LookRow } from "../search-quick-look";
 
 // The pane bodies load when a pane first opens: a phone never needs them.
 const ItemPane = lazy(() =>
@@ -61,27 +59,6 @@ function PanePhoto({ row }: { row: LookRow }) {
   );
 }
 
-type Move = 1 | -1;
-
-/** The results' keys on the app element, live while the desktop shows. */
-function ResultKeys({
-  onMove,
-  onEnter,
-  onOpenPage,
-}: {
-  onMove: (by: Move) => boolean;
-  onEnter: () => boolean;
-  onOpenPage: () => boolean;
-}) {
-  useAppKey("j", () => onMove(1));
-  useAppKey("ArrowDown", () => onMove(1));
-  useAppKey("k", () => onMove(-1));
-  useAppKey("ArrowUp", () => onMove(-1));
-  useAppKey("Enter", onEnter);
-  useAppKey("o", onOpenPage);
-  return null;
-}
-
 /** Whether a click is a plain one the pane may take over (no new tab). */
 const plainClick = (event: MouseEvent) =>
   event.button === 0 &&
@@ -90,13 +67,25 @@ const plainClick = (event: MouseEvent) =>
   !event.shiftKey &&
   !event.altKey;
 
+const rowKeyOf = (target: EventTarget | null): string | null => {
+  if (!(target instanceof Element)) return null;
+  // A row's own control (Add friend, Accept) keeps its click.
+  if (target.closest("button") !== null) return null;
+  return (
+    target.closest("[data-search-row]")?.getAttribute("data-search-row") ?? null
+  );
+};
+
 /**
- * The desktop quick look on search results (F-42; Recipes-Search desktop,
- * KIT § 3): from `md` up, J and K (or ↓ ↑) move a selection through the
- * results, Enter opens the selected drink or place in F2a's `DesktopPane`
- * beside them (a plain click on its row does too), Esc closes it, and O
- * opens the page. A row with no pane body (a recipe, a brand, a person)
- * opens its page on Enter. On a phone the rows are plain links.
+ * The results' list and preview (Home-desktop `search`, DSA-30; MC-sel):
+ * from `md` up the first result arrives selected and shown in the 440 pane
+ * beside the one column of results. J and K move the selection and the pane
+ * follows; Enter opens the pane, or the page when the pane is already on it;
+ * O opens the page; Esc closes the pane, then clears the selection
+ * (`useListSelection`). A plain click on a drink's or a place's row shows it
+ * in the pane, a double-click goes to its page. A row with no pane body (a
+ * recipe, a list, a maker) closes the pane when the selection reaches it,
+ * and Enter or a click goes to its page. On a phone the rows are plain links.
  */
 export function SearchQuickLook({
   rows,
@@ -109,21 +98,42 @@ export function SearchQuickLook({
   const desktop = useMediaQuery(breakpointUp("md"));
   const navigate = useNavigate();
   const box = useRef<HTMLDivElement>(null);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [paneOpen, setPaneOpen] = useState(false);
+  // Whether the pane was open before this open: J onto a row with no pane
+  // closes it, Enter or a click on one goes to its page.
+  const paneWasOpen = useRef(false);
 
-  const byKey = useMemo(
-    () => new Map(rows.map((row) => [row.key, row])),
-    [rows],
-  );
-  const keys = useMemo(() => rows.map((row) => row.key), [rows]);
-  // A new search keeps nothing selected that is no longer on the page.
-  const selected = picked !== null && byKey.has(picked) ? picked : null;
-  const selectedRow = selected === null ? undefined : byKey.get(selected);
+  const selection = useListSelection<LookRow>({
+    items: rows,
+    getId: (row) => row.key,
+    enabled: desktop,
+    onOpen: (row) => {
+      if (row.look !== undefined) return;
+      selectionRef.current?.closePane();
+      if (!paneWasOpen.current) navigate.push(row.href);
+    },
+    onOpenPage: (row) => navigate.push(row.href),
+  });
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  paneWasOpen.current = selection.paneOpen;
+
+  const { selectedId, selected: selectedRow, openPane, select } = selection;
   const paneRow =
-    desktop && paneOpen && selectedRow?.look !== undefined
+    desktop && selection.paneOpen && selectedRow?.look !== undefined
       ? selectedRow
       : undefined;
+
+  // Board `search`: a new set of results arrives with its first row
+  // selected, and shown in the pane when it has one.
+  const first = rows[0];
+  const firstKey = first?.key ?? null;
+  const firstHasPane = first?.look !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new first row, or the width, re-selects.
+  useEffect(() => {
+    if (!desktop || firstKey === null) return;
+    if (firstHasPane) openPane(firstKey);
+    else select(firstKey);
+  }, [desktop, firstKey]);
 
   // The selection is drawn on the row the server rendered.
   useEffect(() => {
@@ -131,102 +141,89 @@ export function SearchQuickLook({
     if (root === null) return;
     root.querySelectorAll("[data-search-selected]").forEach((element) => {
       element.removeAttribute("data-search-selected");
+      element.removeAttribute("aria-selected");
     });
-    if (!desktop || selected === null) return;
+    if (!desktop || selectedId === null) return;
     const element = root.querySelector(
-      `[data-search-row="${CSS.escape(selected)}"]`,
+      `[data-search-row="${CSS.escape(selectedId)}"]`,
     );
     if (element === null) return;
     element.setAttribute("data-search-selected", "");
     element.scrollIntoView?.({ block: "nearest" });
-  }, [desktop, selected]);
-
-  const move = (by: Move) => {
-    const next = stepKey(keys, selected, by);
-    if (next === null) return false;
-    if (next !== selected) feedback("tick");
-    setPicked(next);
-    // The pane follows the selection, and closes on a row it can't show.
-    if (paneOpen && byKey.get(next)?.look === undefined) setPaneOpen(false);
-    return true;
-  };
-
-  const enter = () => {
-    if (selectedRow === undefined) return false;
-    feedback("press");
-    if (selectedRow.look === undefined) navigate.push(selectedRow.href);
-    else setPaneOpen(true);
-    return true;
-  };
-
-  const openPage = () => {
-    if (selectedRow === undefined) return false;
-    feedback("press");
-    navigate.push(selectedRow.href);
-    return true;
-  };
+  }, [desktop, selectedId]);
 
   const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
     if (!desktop || !plainClick(event)) return;
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    // A row's own control (Add friend, Accept) keeps its click.
-    if (target.closest("button") !== null) return;
-    const key = target
-      .closest("[data-search-row]")
-      ?.getAttribute("data-search-row");
-    const row = key == null ? undefined : byKey.get(key);
+    const key = rowKeyOf(event.target);
+    const row = rows.find((candidate) => candidate.key === key);
     if (row?.look === undefined) return;
     event.preventDefault();
     feedback("press");
-    setPicked(row.key);
-    setPaneOpen(true);
+    openPane(row.key);
   };
 
+  const onDoubleClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    if (!desktop) return;
+    const key = rowKeyOf(event.target);
+    const row = rows.find((candidate) => candidate.key === key);
+    if (row === undefined) return;
+    event.preventDefault();
+    navigate.push(row.href);
+  };
+
+  const at = paneRow === undefined ? -1 : rows.indexOf(paneRow);
+
   return (
-    <div className="flex items-start gap-4">
+    <div className="flex items-start gap-10">
       <div
         ref={box}
         onClickCapture={onClickCapture}
+        onDoubleClickCapture={onDoubleClickCapture}
         className={cn(
-          "min-w-0 flex-1",
-          "[&_[data-search-selected]]:outline-2 [&_[data-search-selected]]:outline-offset-2 [&_[data-search-selected]]:outline-act-ink",
+          "min-w-0 flex-1 md:max-w-180",
+          "[&_[data-search-selected]]:outline-2 [&_[data-search-selected]]:-outline-offset-2 [&_[data-search-selected]]:outline-act-ink",
         )}
       >
         {children}
       </div>
       {desktop && (
-        <ResultKeys onMove={move} onEnter={enter} onOpenPage={openPage} />
-      )}
-      {paneRow?.look !== undefined && (
-        <div className="sticky top-0 h-dvh shrink-0">
+        // Home-desktop `search`: the pane runs from under the header to the
+        // bottom, flush right, beside the 720 column.
+        <div className="fixed top-19 right-0 bottom-0 z-10 empty:hidden">
           <DesktopPane
-            open
-            onClose={() => setPaneOpen(false)}
-            title={paneRow.title}
-            photo={<PanePhoto row={paneRow} />}
-            onPrevious={
-              keys.indexOf(paneRow.key) > 0 ? () => void move(-1) : undefined
+            open={paneRow !== undefined}
+            onClose={selection.closePane}
+            title={paneRow?.title ?? ""}
+            photo={paneRow === undefined ? null : <PanePhoto row={paneRow} />}
+            // F-146: the board's bar head, "Item page ›" and ×, the photo
+            // below with no discs.
+            pageLink={
+              paneRow?.look?.kind === "place" ? "Place page" : "Item page"
             }
+            onPrevious={at > 0 ? selection.previous : undefined}
             onNext={
-              keys.indexOf(paneRow.key) < keys.length - 1
-                ? () => void move(1)
-                : undefined
+              at >= 0 && at < rows.length - 1 ? selection.next : undefined
             }
-            onExpand={() => navigate.push(paneRow.href)}
+            onExpand={
+              paneRow === undefined
+                ? undefined
+                : () => navigate.push(paneRow.href)
+            }
           >
-            <Suspense fallback={null}>
-              {paneRow.look.kind === "item" ? (
-                <ItemPane
-                  key={paneRow.key}
-                  itemId={paneRow.look.itemId}
-                  itemType={paneRow.look.itemType}
-                  cellarId={paneRow.look.cellarId}
-                />
-              ) : (
-                <PlacePane key={paneRow.key} placeId={paneRow.look.placeId} />
-              )}
-            </Suspense>
+            {paneRow?.look !== undefined && (
+              <Suspense fallback={null}>
+                {paneRow.look.kind === "item" ? (
+                  <ItemPane
+                    key={paneRow.key}
+                    itemId={paneRow.look.itemId}
+                    itemType={paneRow.look.itemType}
+                    cellarId={paneRow.look.cellarId}
+                  />
+                ) : (
+                  <PlacePane key={paneRow.key} placeId={paneRow.look.placeId} />
+                )}
+              </Suspense>
+            )}
           </DesktopPane>
         </div>
       )}

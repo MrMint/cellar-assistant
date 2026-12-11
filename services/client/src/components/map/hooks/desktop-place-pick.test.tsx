@@ -192,4 +192,42 @@ describe("a desktop pick opens the place pane (FS-2)", () => {
     assert.equal(selected, null);
     assert.equal(urlPlaceId(), null, "?placeId= outlived the pane");
   });
+
+  test("F-139: the first open survives the search params reading none for a beat", async () => {
+    // Reproduced on base f9718582 at 1440: the first open from closed read
+    // ?placeId= as none → id → none → id (nuqs's shallow write lands in the
+    // address bar; Next's useSearchParams catches up ~750 ms later), and the
+    // "none" between was taken for Back: the pane unmounted 7 ms after it
+    // mounted. The address bar held the place the whole time.
+    await act(async () => {
+      // biome-ignore lint/suspicious/noExplicitAny: the stand-in Place
+      selection?.handleSelectPlace(place as any);
+      await wait(FLUSH_MS * 4);
+    });
+    assert.equal(urlPlaceId(), place.id);
+    await act(async () => {
+      statePlaceId = null; // the router's stale read
+      notifyUrl();
+    });
+    await act(async () => {
+      statePlaceId = place.id; // it catches up
+      notifyUrl();
+      await wait(FLUSH_MS);
+    });
+    assert.equal(selected?.id, place.id, "the pane closed on a stale read");
+  });
+
+  test("Back, which empties the address bar, still closes it", async () => {
+    await act(async () => {
+      // biome-ignore lint/suspicious/noExplicitAny: the stand-in Place
+      selection?.handleSelectPlace(place as any);
+      await wait(FLUSH_MS * 4);
+    });
+    await act(async () => {
+      window.history.replaceState(window.history.state, "", "/map");
+      statePlaceId = null;
+      notifyUrl();
+    });
+    assert.equal(selected, null, "Back left the pane open");
+  });
 });

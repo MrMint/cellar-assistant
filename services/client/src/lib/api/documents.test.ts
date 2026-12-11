@@ -63,6 +63,9 @@ import * as drinkSoon from "@/app/(authenticated)/cellars/(list)/drink-soon";
 import * as cellarEditQuery from "@/app/(authenticated)/cellars/[cellarId]/edit/query";
 import * as barQueries from "@/components/bar/queries";
 import * as brandQueries from "@/components/brand/queries";
+import * as addableCellars from "@/components/capture/addable-cellars";
+import * as captureBatchQueries from "@/components/capture/batch/queries";
+import * as captureImportQueries from "@/components/capture/import/queries";
 import * as capturePlaceQueries from "@/components/capture/place/queries";
 import * as captureQueries from "@/components/capture/queries";
 import * as captureWhere from "@/components/capture/where";
@@ -83,6 +86,7 @@ import * as itemTierLists from "@/components/item/ItemTierLists";
 import * as itemSeenAt from "@/components/item/seen-at";
 import * as makeBrewQueries from "@/components/make/brew-queries";
 import * as mapOwnPlaces from "@/components/map/hooks/useOwnPlaces";
+import * as mapPlaceRanks from "@/components/map/hooks/usePlaceRanks";
 import * as placeListOwners from "@/components/map/places/own-list-entries";
 import * as mapQueries from "@/components/map/queries";
 import * as scanHeaderRename from "@/components/map/scanning/header-rename";
@@ -126,9 +130,15 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "app/(authenticated)/cellars/(list)/drink-soon.ts": drinkSoon,
   "components/bar/queries.ts": barQueries,
   "components/brand/queries.ts": brandQueries,
+  "components/capture/addable-cellars.ts": addableCellars,
+  "components/capture/batch/queries.ts": captureBatchQueries,
+  "components/capture/import/queries.ts": captureImportQueries,
   "components/capture/place/queries.ts": capturePlaceQueries,
   "components/capture/queries.ts": captureQueries,
   "components/capture/where.ts": captureWhere,
+  "components/cellar/CellarForm.tsx": await import(
+    "@/components/cellar/CellarForm"
+  ),
   "components/cellar/fragments.ts": cellarFragments,
   "components/cellar/list/rate.ts": cellarListRate,
   "components/common/OnboardingWizard/queries.ts": onboardingQueries,
@@ -147,6 +157,7 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "components/make/brew-queries.ts": makeBrewQueries,
   "components/map/queries.ts": mapQueries,
   "components/map/hooks/useOwnPlaces.ts": mapOwnPlaces,
+  "components/map/hooks/usePlaceRanks.ts": mapPlaceRanks,
   "components/map/places/own-list-entries.ts": placeListOwners,
   "components/map/scanning/header-rename.ts": scanHeaderRename,
   "components/menu-lines/queries.ts": menuLinesQueries,

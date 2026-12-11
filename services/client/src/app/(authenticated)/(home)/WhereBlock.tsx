@@ -9,10 +9,18 @@ import {
   ChevronRight,
   Home,
   ICON_STROKE,
+  Lists,
   Place,
+  Scan,
   Search,
+  Star,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import {
+  type KeyGroup,
+  useAppKey,
+  usePageKeys,
+} from "@/components/app/overlays/app-keys";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { WhereNearbyPlacesQuery } from "@/components/capture/place/queries";
 import {
@@ -25,8 +33,15 @@ import {
 } from "@/components/capture/where";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { useHasMounted } from "@/components/search/useHasMounted";
+import { AddToTierListModal } from "@/components/tier-list/AddToTierListModal";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  formatDistanceIn,
+  type Units,
+  useUnits,
+} from "@/components/user/units";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { now } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import {
@@ -34,10 +49,10 @@ import {
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
+import { WherePopover } from "./WherePopover";
 import {
   cellarCountLine,
   cellarsAtoZ,
-  distanceLine,
   placeAddHref,
   placeFactsLine,
   type WhereCellar,
@@ -78,6 +93,18 @@ const EYEBROW = "t-micro m-0 text-ink-2";
 const NAME = "t-screen min-w-0 text-ink";
 
 /**
+ * The picked cellar's trigger ("You're at Home Cellar ▾"): a control, so a
+ * 1 px edge-2 outline at 3:1 on every width (F-151, W-a-9; the desktop
+ * popover's anchor draws the same, F-61).
+ */
+export const WHERE_TRIGGER =
+  "flex min-h-11 max-w-full items-center gap-2 self-start rounded-md border border-edge-2 px-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel";
+
+/** A "Near you" row's distance, in this device's units (F-158, FR-1). */
+export const whereSheetDistance = (metres: number, units: Units): string =>
+  formatDistanceIn(Math.max(0, metres), units);
+
+/**
  * Home's where-block (HOM-3, Landing `home`, `bar`, `off`): "You're at" and
  * where that is, read from MC-where (`useWhere()`) and the sheet's last pick.
  *
@@ -99,11 +126,35 @@ export function WhereBlock() {
   // Settled once mounted and the viewer's cellars have answered.
   const mounted = useHasMounted() && read !== null;
   const [open, setOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const state = whereState({ where, pick, cellars });
+  // Home-desktop `home-where`: from `md` the popover, not the sheet.
+  const desktop = useMediaQuery(breakpointUp("md"));
 
   const openSheet = () => {
     feedback("press");
     setOpen(true);
+  };
+  // Home-desktop § Keys: Y opens the where popover.
+  useAppKey("y", () => {
+    if (!desktop || !mounted) return false;
+    setOpen(true);
+  });
+  usePageKeys(desktop ? HOME_WHERE_KEYS : null);
+  const selected = !mounted
+    ? null
+    : state.kind === "cellar"
+      ? state.cellar.id
+      : state.kind === "place"
+        ? state.place.id
+        : null;
+  const onPickCellar = (cellar: WhereCellar) => {
+    pickCellar(cellar);
+    setOpen(false);
+  };
+  const onPickPlace = (place: WherePlace) => {
+    pickPlace(place);
+    setOpen(false);
   };
   // MC-where keeps the pick, so ＋ files where the person said (H5-81).
   const pickCellar = (cellar: WhereCellar) => {
@@ -118,12 +169,8 @@ export function WhereBlock() {
     });
   };
 
-  return (
-    <section
-      aria-label="Where you are"
-      data-slot="home-where"
-      className="flex flex-col gap-1"
-    >
+  const block = (
+    <div className="flex flex-col gap-1">
       {!mounted ? (
         <>
           <p className={EYEBROW}>You're at</p>
@@ -137,7 +184,7 @@ export function WhereBlock() {
             aria-haspopup="dialog"
             aria-label={`You're at ${state.cellar.name}. Change`}
             onClick={openSheet}
-            className="-mx-1 flex min-h-11 max-w-full items-center gap-2 self-start rounded-md px-1 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-sel"
+            className={WHERE_TRIGGER}
           >
             {state.cellar.home ? (
               <Home
@@ -194,12 +241,15 @@ export function WhereBlock() {
               className="size-5 shrink-0 text-ink-3"
             />
           </Link>
-          <div className="mt-2 grid grid-cols-2 gap-2">
+          {/* Landing `bar`, Home-desktop `home-bar`: Rate a drink here (the
+              one solid), Scan menu, Add to a list. */}
+          <div className="mt-2 grid grid-cols-2 gap-2 md:flex md:flex-wrap">
             <Button asChild>
               <Link
                 href={placeAddHref(state.place.id, "bottle")}
                 underline="none"
               >
+                <Star aria-hidden strokeWidth={ICON_STROKE} />
                 Rate a drink here
               </Link>
             </Button>
@@ -208,10 +258,30 @@ export function WhereBlock() {
                 href={placeAddHref(state.place.id, "menu")}
                 underline="none"
               >
+                <Scan aria-hidden strokeWidth={ICON_STROKE} />
                 Scan menu
               </Link>
             </Button>
+            <Button
+              variant="outline"
+              aria-haspopup="dialog"
+              className="col-span-2"
+              onClick={() => {
+                feedback("press");
+                setListOpen(true);
+              }}
+            >
+              <Lists aria-hidden strokeWidth={ICON_STROKE} />
+              Add to a list
+            </Button>
           </div>
+          <AddToTierListModal
+            open={listOpen}
+            onClose={() => setListOpen(false)}
+            entityId={state.place.id}
+            entityType="place"
+            entityName={state.place.name}
+          />
         </>
       ) : (
         <>
@@ -219,7 +289,7 @@ export function WhereBlock() {
           <h2 className={cn(NAME, "m-0")}>Where are you?</h2>
           <div
             className={cn(
-              "mt-2 grid gap-2",
+              "mt-2 grid gap-2 md:flex md:flex-wrap",
               state.fallback === null ? "grid-cols-1" : "grid-cols-2",
             )}
           >
@@ -230,6 +300,11 @@ export function WhereBlock() {
                   if (state.fallback !== null) pickCellar(state.fallback);
                 }}
               >
+                <Home
+                  aria-hidden
+                  strokeWidth={ICON_STROKE}
+                  className="max-md:hidden"
+                />
                 <span className="truncate">At {state.fallback.name}</span>
               </Button>
             )}
@@ -238,36 +313,58 @@ export function WhereBlock() {
               aria-haspopup="dialog"
               onClick={openSheet}
             >
+              <Place
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="max-md:hidden"
+              />
               Pick a place
             </Button>
           </div>
         </>
       )}
-      <WhereSheet
-        open={open}
-        onOpenChange={setOpen}
-        cellars={cellars}
-        selected={
-          !mounted
-            ? null
-            : state.kind === "cellar"
-              ? state.cellar.id
-              : state.kind === "place"
-                ? state.place.id
-                : null
-        }
-        onPickCellar={(cellar) => {
-          pickCellar(cellar);
-          setOpen(false);
-        }}
-        onPickPlace={(place) => {
-          pickPlace(place);
-          setOpen(false);
-        }}
-      />
+    </div>
+  );
+
+  return (
+    <section
+      aria-label="Where you are"
+      data-slot="home-where"
+      className="flex flex-col gap-1"
+    >
+      {desktop ? (
+        <WherePopover
+          open={open}
+          onOpenChange={setOpen}
+          anchor={block}
+          cellars={cellars}
+          selected={selected}
+          location={open ? readLocation() : null}
+          onPickCellar={onPickCellar}
+          onPickPlace={onPickPlace}
+        />
+      ) : (
+        <>
+          {block}
+          <WhereSheet
+            open={open}
+            onOpenChange={setOpen}
+            cellars={cellars}
+            selected={selected}
+            onPickCellar={onPickCellar}
+            onPickPlace={onPickPlace}
+          />
+        </>
+      )}
     </section>
   );
 }
+
+/** Home's own key beside Activity's (Home-desktop § Keys). */
+export const HOME_WHERE_KEYS: KeyGroup = {
+  title: "On Home",
+  rows: [{ keys: "Y", does: "Where you are" }],
+};
 
 // --- the where sheet -------------------------------------------------------
 
@@ -336,6 +433,7 @@ export function WhereSheet({
   onPickPlace: (place: WherePlace) => void;
 }) {
   const location = open ? readLocation() : null;
+  const [units] = useUnits();
   const [{ data }] = useQuery({
     query: WhereNearbyPlacesQuery,
     variables: {
@@ -452,7 +550,7 @@ export function WhereSheet({
                         {place.name}
                       </span>
                       <span className="t-cap tabular text-ink-2">
-                        {distanceLine(place.distanceMeters)}
+                        {whereSheetDistance(place.distanceMeters, units)}
                       </span>
                     </span>
                     <Radio on={on} />

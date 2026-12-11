@@ -17,7 +17,6 @@ import {
   Photo,
   Search,
 } from "@/components/app/icons";
-import { useAppKey } from "@/components/app/overlays/app-keys";
 import {
   onOverlayEntry,
   useOverlayLayer,
@@ -245,9 +244,8 @@ export const ClientSearchInterface = ({
     }
   };
 
-  // `/` focuses the field (desk-01's key hint): the shell's key, on the app
-  // element; this screen's handler wins while it is mounted.
-  useAppKey("/", () => inputRef.current?.focus());
+  // No `/` of its own (J-41): from `md` the header's field is the search
+  // box, and `/` opens its popover on this page as everywhere else.
 
   const handleClear = () => {
     feedback("tick");
@@ -267,9 +265,14 @@ export const ClientSearchInterface = ({
 
   return (
     <div className="flex flex-col gap-2">
+      {/* From md the header's field holds the words (J-41, Home-desktop
+          `search`); a barcode or photo search keeps its token here. */}
       <div
         data-search-field
-        className="flex min-h-11 items-stretch overflow-hidden rounded-md border border-edge bg-card transition-[border-color,box-shadow] duration-(--ca-dur-short) ease-standard focus-within:border-act-ink focus-within:ring-1 focus-within:ring-act-ink"
+        className={cn(
+          "flex min-h-11 items-stretch overflow-hidden rounded-md border border-edge bg-card transition-[border-color,box-shadow] duration-(--ca-dur-short) ease-standard focus-within:border-act-ink focus-within:ring-1 focus-within:ring-act-ink",
+          !showToken && "md:hidden",
+        )}
       >
         <span className="flex w-10 shrink-0 items-center justify-end pr-1 text-glyph">
           <Search aria-hidden strokeWidth={ICON_STROKE} className="size-5" />
@@ -328,14 +331,6 @@ export const ClientSearchInterface = ({
             <Close aria-hidden strokeWidth={ICON_STROKE} className="size-5" />
           </button>
         )}
-        <span
-          aria-hidden
-          className="hidden w-8 shrink-0 items-center justify-center md:flex"
-        >
-          <kbd className="t-micro rounded-sm border border-edge px-1.5 text-ink-2">
-            /
-          </kbd>
-        </span>
         {/* Shell-Home "Search": Scan and Photo sit in the empty field; with
             words in it, Clear takes their place ("Search results"). */}
         {!canClear && (

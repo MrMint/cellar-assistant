@@ -102,7 +102,7 @@ export function ItemHero({
             <MorphTitle>
               <h1
                 data-slot="item-title"
-                className="min-w-0 break-words font-light text-[34px] text-ink leading-[38px] tracking-[-0.025em]"
+                className="t-large min-w-0 break-words text-ink"
               >
                 {name}
               </h1>

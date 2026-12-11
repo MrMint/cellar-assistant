@@ -57,10 +57,12 @@ test("creates a tier list", async ({ api, primary }) => {
   await primary.goto("/tier-lists/add");
   await primary.getByLabel("Name").fill(listName);
   // The form's default kind is Places; this list ranks wines.
-  await primary
-    .getByRole("group", { name: "Kind" })
-    .getByRole("button", { name: "Wines" })
-    .click();
+  // F-154: Kind is a radio group, as SegmentedControl is.
+  const wines = primary
+    .getByRole("radiogroup", { name: "Kind" })
+    .getByRole("radio", { name: "Wines" });
+  await wines.click();
+  await expect(wines).toHaveAttribute("aria-checked", "true");
   // X16: offered only to an account that has rated a wine; this spec wants
   // its list empty.
   const fromRatings = primary.getByRole("switch", {
