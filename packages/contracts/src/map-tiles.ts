@@ -40,6 +40,63 @@ export const CLUSTER_RADIUS_PX = 40;
  * this one. One past `CLUSTER_MAX_ZOOM`, where every place is a point.
  */
 export const PLACES_TILE_MAX_ZOOM = CLUSTER_MAX_ZOOM + 1;
+/*
+ * mapperf fix round, rulings L17/L18 (lead's stub: fix-index and fix-tiles build
+ * against these; the old CLUSTER_MAX_ZOOM / CLUSTER_RADIUS_PX above go once
+ * both have switched).
+ */
+
+/** L17: clusters at this zoom and below; from z13 every place is a point. */
+export const MARKS_CLUSTER_MAX_ZOOM = 12;
+
+/**
+ * L17: the cluster radius at zoom `z`, CSS px on a `MAP_TILE_PX` tile. Few, big
+ * clusters zoomed out ("zoom in or search"), thinning toward z12; 0 from z13.
+ */
+export function clusterRadiusPxAt(z: number): number {
+  if (z > MARKS_CLUSTER_MAX_ZOOM) return 0;
+  if (z <= 8) return 120;
+  if (z <= 10) return 90;
+  return 70;
+}
+
+/**
+ * L18: the kinds a cluster counts, in this order (`map_clusters.kinds[i]`
+ * counts places of `MAP_KINDS[i]`; a last slot counts the rest). The mapping
+ * from a place's categories to a kind moves here from the client's
+ * `kindOfCategory` (fix-tiles), so the index, the tiles and the pins agree.
+ */
+export const MAP_KINDS = ["food", "bar", "coffee", "shop", "hotel"] as const;
+export type MapKind = (typeof MAP_KINDS)[number];
+
+/** L18: a kind leads a cluster's label when its share there is at least this many times its share of all places. */
+export const KIND_LEAD_FACTOR = 2;
+
+/** L18: a cluster this size or bigger carries no place name, only its count (and `lead` / `area`). */
+export const CLUSTER_NAMED_MAX = 19;
+
+/**
+ * L17/L18: a cluster feature's properties from the fix round. `name` only when
+ * `count <= CLUSTER_NAMED_MAX` (the best place: the viewer's ranked or listed
+ * place first, then rated, then nearest the mark). `lead` per KIND_LEAD_FACTOR.
+ * `area` when nearly all its places share a district the data names.
+ */
+export type ClusterMarkProps = {
+  readonly id: string;
+  readonly count: number;
+  readonly name?: string;
+  readonly lead?: MapKind;
+  readonly area?: string;
+  readonly band?: number;
+  readonly rank?: number;
+};
+
+/**
+ * L17: a point's draw priority, lower first: 0 the viewer's ranked or listed
+ * place, 1 rated, 2 the rest. Within a priority: rating, then rating count.
+ */
+export type PointPriority = 0 | 1 | 2;
+
 /** Deepest zoom a tile request may name. */
 export const TILE_MAX_ZOOM = 22;
 
