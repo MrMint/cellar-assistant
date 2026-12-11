@@ -5,10 +5,24 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
+import { DOTS_LAYER } from "@cellar-assistant/contracts/map-tiles";
+import { kindColor, kindColorLight } from "@/lib/tokens";
+import {
+  INTERACTIVE_LAYER_IDS,
+  LAYER_IDS,
+  NEAREST_PLACE_LAYER_IDS,
+} from "./constants";
+import { DOT_TAP_PX } from "./mark-size";
 import { mapPalette } from "./palette";
-import { parsePinImage, REJECTED_OPACITY } from "./pin-art";
-import { LABEL_FONT, PLACES_LAYER_ORDER, placesLayers } from "./places-layers";
+import { CLUSTER_LABEL, parsePinImage, REJECTED_OPACITY } from "./pin-art";
+import {
+  LABEL_FONT,
+  nearestWithin,
+  PINS_FIRST_ZOOM,
+  PLACES_LAYER_ORDER,
+  type PlacesLayers,
+  placesLayers,
+} from "./places-layers";
 import { evaluateStyle } from "./style-eval";
 import { PLACES_TILE_LAYERS, PLACES_TILE_SOURCE_ID } from "./tiles";
 
@@ -21,9 +35,11 @@ const passes = (filter: unknown, props: Props): boolean =>
   filter === undefined || evaluateStyle(filter, props) === true;
 
 const layers = (
-  kinds: readonly ("coffee" | "food" | "bar")[] = [],
+  kinds: readonly ("coffee" | "food" | "bar" | "beer" | "wine")[] = [],
   wantToGo: ReadonlySet<string> = new Set(),
-) => placesLayers({ palette: mapPalette("dark"), kinds, wantToGo });
+  kindsOnServer = false,
+) =>
+  placesLayers({ palette: mapPalette("dark"), kinds, wantToGo, kindsOnServer });
 
 const bar = {
   id: "a",
@@ -32,7 +48,20 @@ const bar = {
   ratingCount: 0,
   mine: false,
   reviewStatus: "approved",
+  prio: 2,
 };
+
+/** Your place: on a list, band 0 (FR-2). */
+const mine = { ...bar, id: "m", band: 0, rank: 4, prio: 0 };
+
+const img = (layer: keyof PlacesLayers, props: Props) =>
+  parsePinImage(
+    String(evaluate(layers()[layer].layout?.["icon-image"], props)),
+  );
+
+/** Placement order: MapLibre places the top layer first. */
+const placedBefore = (a: keyof PlacesLayers, b: keyof PlacesLayers) =>
+  PLACES_LAYER_ORDER.indexOf(a) > PLACES_LAYER_ORDER.indexOf(b);
 
 describe("the places layers read the places tiles", () => {
   test("every layer is on the tile source, on the right source layer (H-38)", () => {
@@ -42,6 +71,12 @@ describe("the places layers read the places tiles", () => {
     }
     assert.equal(all.clusters["source-layer"], PLACES_TILE_LAYERS.clusters);
     assert.equal(all.places["source-layer"], PLACES_TILE_LAYERS.places);
+    assert.equal(all.dots["source-layer"], DOTS_LAYER);
+    assert.deepEqual(
+      [...PLACES_LAYER_ORDER].sort(),
+      Object.keys(all).sort(),
+      "every layer is mounted",
+    );
   });
 
   test("H5-127: labels ask the glyph server for a stack it serves", () => {
@@ -62,217 +97,318 @@ describe("the places layers read the places tiles", () => {
   });
 });
 
-describe("a mark's picture (PLC-6, WALK-28, RA-9)", () => {
-  const image = (props: Props) =>
-    parsePinImage(
-      String(evaluate(layers().places.layout?.["icon-image"], props)),
-    );
-
-  test("an unranked place is the neutral disc with its kind's glyph", () => {
-    assert.deepEqual(image(bar), { kind: "place", glyph: "cocktail" });
-    assert.deepEqual(image({ ...bar, kind: "coffee_shop" }), {
-      kind: "place",
-      glyph: "coffee",
-    });
-    assert.deepEqual(image({ ...bar, kind: "tea_house" }), {
-      kind: "place",
-      glyph: "tea",
-    });
-    assert.deepEqual(image({ ...bar, kind: "whiskey_bar" }), {
-      kind: "place",
-      glyph: "spirit",
-    });
+describe("F-14 · L17: marks by zoom", () => {
+  test("to z16 a pin draws only where it and its name both fit", () => {
+    const { places } = layers();
+    assert.equal(places.maxzoom, PINS_FIRST_ZOOM);
+    assert.equal(places.layout?.["icon-allow-overlap"], false);
+    assert.equal(places.layout?.["text-allow-overlap"], false);
+    assert.equal(places.layout?.["icon-optional"], false);
+    assert.equal(places.layout?.["text-optional"], false);
   });
 
-  test("band 0 is not ranked: no band colour", () => {
-    assert.equal(image({ ...bar, band: 0 })?.kind, "place");
+  test("from z16 a pin draws wherever it fits; its name where it can", () => {
+    const { placesFull } = layers();
+    assert.equal(placesFull.minzoom, PINS_FIRST_ZOOM);
+    assert.equal(placesFull.layout?.["icon-allow-overlap"], false);
+    assert.equal(placesFull.layout?.["icon-optional"], false);
+    assert.equal(placesFull.layout?.["text-optional"], true);
   });
 
-  test("a ranked place is its rank chip in the band's colour", () => {
-    assert.deepEqual(image({ ...bar, band: 4 }), {
+  test("your places are always drawn, never only a dot", () => {
+    const all = layers();
+    assert.equal(all.mine.layout?.["icon-allow-overlap"], true);
+    assert.equal(passes(all.mine.filter, mine), true);
+    assert.equal(passes(all.mine.filter, bar), false);
+    for (const key of ["places", "placesFull", "placeDots"] as const) {
+      assert.equal(passes(all[key].filter, mine), false, key);
+      assert.equal(passes(all[key].filter, bar), true, key);
+    }
+    // A tile from before #1092 (no prio): a list place is still yours.
+    const { prio: _, ...old } = mine;
+    assert.equal(passes(all.mine.filter, old), true);
+  });
+
+  test("clusters are always drawn, in the collision index", () => {
+    const { clusters } = layers();
+    assert.equal(clusters.layout?.["icon-allow-overlap"], true);
+    assert.equal(clusters.layout?.["icon-ignore-placement"], false);
+  });
+});
+
+describe("F-15 · FR-2: band 0 is a list place", () => {
+  test("it draws your place's ring and its rank", () => {
+    assert.deepEqual(img("mine", mine), {
       kind: "rank",
-      band: 4,
-      glyph: "cocktail",
-      rank: null,
+      band: 0,
+      glyph: "bar",
+      rank: 4,
     });
-    assert.deepEqual(image({ ...bar, band: 5, rank: 10 }), {
+    assert.deepEqual(img("mine", { ...mine, band: 5, rank: 1 }), {
       kind: "rank",
       band: 5,
-      glyph: "cocktail",
-      rank: 10,
+      glyph: "bar",
+      rank: 1,
     });
   });
 
-  test("a ranked place with a photo is the photo pin; unranked keeps the disc", () => {
-    assert.deepEqual(image({ ...bar, band: 3, photoId: "f1", rank: 47 }), {
-      kind: "photo",
-      band: 3,
-      glyph: "cocktail",
-      placeId: "a",
-      rank: 47,
+  test("a place on no list is a pin of its kind", () => {
+    assert.deepEqual(img("places", bar), { kind: "place", glyph: "bar" });
+    assert.deepEqual(img("places", { ...bar, kind: "hotel" }), {
+      kind: "place",
+      glyph: "hotel",
     });
-    assert.equal(image({ ...bar, photoId: "f1" })?.kind, "place");
+  });
+});
+
+describe("F-16 · F-27: who wins the space", () => {
+  test("your places, then their names, then clusters, then their words, then the rest", () => {
+    assert.ok(placedBefore("mine", "placeLabels"));
+    assert.ok(placedBefore("placeLabels", "clusters"));
+    assert.ok(placedBefore("clusters", "clusterLabels"));
+    assert.ok(placedBefore("clusterLabels", "places"));
+    assert.ok(placedBefore("clusterLabels", "placesFull"));
+    // The dots are under every mark.
+    assert.equal(PLACES_LAYER_ORDER[0], "dots");
+    assert.equal(PLACES_LAYER_ORDER[1], "placeDots");
   });
 
-  test("a cluster is a count disc, neutral until the tile names its band", () => {
-    const cluster = layers().clusters;
-    const name = (props: Props) =>
-      parsePinImage(String(evaluate(cluster.layout?.["icon-image"], props)));
-    assert.deepEqual(name({ id: "c", count: 7 }), {
+  test("prio is the sort key, 0 first, for pins and their names", () => {
+    for (const key of ["places", "placesFull"] as const) {
+      const sortKey = layers()[key].layout?.["symbol-sort-key"];
+      const of = (props: Props) => Number(evaluate(sortKey, props));
+      assert.ok(
+        of({ ...bar, prio: 0 }) < of({ ...bar, prio: 1, rating: 2 }),
+        key,
+      );
+      assert.ok(
+        of({ ...bar, prio: 1, rating: 2 }) < of({ ...bar, prio: 2 }),
+        key,
+      );
+      assert.ok(
+        of({ ...bar, prio: 1, rating: 4.5 }) <
+          of({ ...bar, prio: 1, rating: 3 }),
+        key,
+      );
+      // Old tiles: a rated place outranks an unrated one.
+      assert.ok(
+        of({ ...bar, prio: undefined as never, rating: 4 }) < of(bar),
+        key,
+      );
+    }
+  });
+
+  test("where your places crowd, the better rank draws on top; its name is placed first", () => {
+    const all = layers();
+    const draw = (p: Props) =>
+      Number(evaluate(all.mine.layout?.["symbol-sort-key"], p));
+    const place = (p: Props) =>
+      Number(evaluate(all.placeLabels.layout?.["symbol-sort-key"], p));
+    const best = { ...mine, band: 5, rank: 1 };
+    const next = { ...mine, band: 5, rank: 2 };
+    const low = { ...mine, band: 1, rank: 1 };
+    assert.ok(draw(best) > draw(next) && draw(next) > draw(low));
+    assert.ok(place(best) < place(next) && place(next) < place(low));
+  });
+
+  test("a cluster holding a list place keeps its label; then the bigger", () => {
+    const all = layers();
+    for (const key of ["clusters", "clusterLabels"] as const) {
+      const of = (p: Props) =>
+        Number(evaluate(all[key].layout?.["symbol-sort-key"], p));
+      assert.ok(
+        of({ count: 3, band: 0, rank: 2 }) < of({ count: 900_000 }),
+        key,
+      );
+      assert.ok(of({ count: 900 }) < of({ count: 30 }), key);
+    }
+  });
+});
+
+describe("F-25 · L18/L19: kind colour, neutral clusters", () => {
+  test("a pin and a dot take their kind's colour, in each theme", () => {
+    for (const [theme, colours] of [
+      ["dark", kindColor],
+      ["light", kindColorLight],
+    ] as const) {
+      const all = placesLayers({
+        palette: mapPalette(theme),
+        kinds: [],
+        wantToGo: new Set(),
+      });
+      const dot = (p: Props) =>
+        evaluate(all.placeDots.paint?.["circle-color"], p);
+      assert.equal(dot({ ...bar, kind: "cafe" }), colours.coffee, theme);
+      assert.equal(dot({ ...bar, kind: "brewery" }), colours.beer, theme);
+      assert.equal(dot({ ...bar, kind: "casino" }), colours.other, theme);
+      const slot = (k: number | undefined) =>
+        evaluate(
+          all.dots.paint?.["circle-color"],
+          k === undefined ? {} : { k },
+        );
+      assert.equal(slot(0), colours.food, theme);
+      assert.equal(slot(4), colours.coffee, theme);
+      assert.equal(slot(6), colours.hotel, theme);
+      assert.equal(slot(7), colours.other, theme);
+      // Before fix-wire's per-kind dots land, an untagged dot is other.
+      assert.equal(slot(undefined), colours.other, theme);
+      // The dots' halo is the map's paper.
+      assert.equal(
+        all.dots.paint?.["circle-stroke-color"],
+        mapPalette(theme).rim,
+      );
+    }
+  });
+
+  test("a cluster is neutral: its picture is its count alone", () => {
+    assert.deepEqual(img("clusters", { count: 83, band: 4, rank: 2 }), {
       kind: "cluster",
-      band: null,
-      count: 7,
+      count: 83,
     });
-    assert.deepEqual(name({ id: "c", count: 7, band: 5 }), {
+    assert.deepEqual(img("clusters", { count: 1_200_000 }), {
       kind: "cluster",
-      band: 5,
-      count: 7,
+      count: 1_200_000,
     });
   });
 
-  test("a cluster's count is in its disc, so touching discs never mix digits (F-144's '83')", () => {
-    const cluster = layers().clusters;
-    const sprite = String(
-      evaluate(cluster.layout?.["icon-image"], { id: "c", count: 28 }),
+  test("a cluster's words (L18): its best place up to 19, else area and lead", () => {
+    const words = (p: Props) => JSON.stringify(evaluate(CLUSTER_LABEL, p));
+    assert.match(
+      words({ count: 13, name: "Saint Agnes", rank: 2 }),
+      /Saint Agnes.*#2 · \+12 more/,
     );
-    const other = String(
-      evaluate(cluster.layout?.["icon-image"], { id: "d", count: 3 }),
+    assert.match(
+      words({ count: 400, area: "Shibuya", lead: "coffee" }),
+      /Shibuya.*mostly coffee/,
     );
-    assert.notEqual(sprite, other);
-    // The text beside it is the name label, never the bare count.
     assert.equal(
-      String(
-        evaluate(layers().clusterLabels.layout?.["text-field"], {
-          id: "c",
-          count: 28,
-        }),
+      evaluate(CLUSTER_LABEL, { count: 400, area: "Shibuya" }),
+      "Shibuya",
+    );
+    assert.equal(
+      evaluate(CLUSTER_LABEL, { count: 400, lead: "bar" }),
+      "mostly bars",
+    );
+    assert.equal(evaluate(CLUSTER_LABEL, { count: 400 }), "");
+  });
+});
+
+describe("F-26: dots", () => {
+  test("a named place's dot is under its pin, so it shows when the pin does not fit", () => {
+    const all = layers();
+    assert.equal(all.placeDots.type, "circle");
+    assert.ok(
+      PLACES_LAYER_ORDER.indexOf("placeDots") <
+        PLACES_LAYER_ORDER.indexOf("places"),
+    );
+  });
+
+  test("a dot is not a button; a tap opens the nearest place within 22 px", () => {
+    for (const id of [LAYER_IDS.DOTS, LAYER_IDS.PLACE_DOTS]) {
+      assert.equal(
+        (INTERACTIVE_LAYER_IDS as readonly string[]).includes(id),
+        false,
+        id,
+      );
+    }
+    assert.ok(
+      (NEAREST_PLACE_LAYER_IDS as readonly string[]).includes(
+        LAYER_IDS.PLACE_DOTS,
       ),
-      "",
     );
-  });
-
-  test("a cluster is named for its best place, its rank and how many more (F-144)", () => {
-    const label = (props: Props) =>
-      String(evaluate(layers().clusterLabels.layout?.["text-field"], props));
+    assert.equal(DOT_TAP_PX, 22);
+    const at = { x: 100, y: 100 };
+    const points = [
+      { id: "far", x: 121, y: 108 },
+      { id: "near", x: 110, y: 104 },
+      { id: "out", x: 100, y: 123 },
+    ];
+    assert.equal(nearestWithin(points, at, (p) => p, DOT_TAP_PX)?.id, "near");
     assert.equal(
-      label({ id: "c", count: 13, name: "Saint Agnes", rank: 2, band: 5 }),
-      "Saint Agnes\n#2 · +12 more",
-    );
-    assert.equal(
-      label({ id: "c", count: 9, name: "Corkscrew" }),
-      "Corkscrew\n+8 more",
+      nearestWithin([points[2]], at, (p) => p ?? null, DOT_TAP_PX),
+      null,
     );
   });
 });
 
 describe("a mark's label (PLC-17)", () => {
   test("is the place's name only, whatever its review status", () => {
-    const label = layers().placeLabels.layout?.["text-field"];
-    for (const reviewStatus of ["approved", "pending", "rejected"]) {
-      assert.equal(
-        String(evaluate(label, { ...bar, reviewStatus })),
-        "Copper Lantern",
-      );
-    }
-  });
-
-  test("a mark is always drawn; only its name gives way", () => {
-    const all = layers();
-    for (const marks of [all.places, all.clusters]) {
-      const layout = marks.layout ?? {};
-      assert.equal(layout["icon-allow-overlap"], true, marks.id);
-      // In the collision index, so names collide against it.
-      assert.notEqual(layout["icon-ignore-placement"], true, marks.id);
-    }
-    for (const names of [all.placeLabels, all.clusterLabels]) {
-      const layout = names.layout ?? {};
-      assert.notEqual(layout["text-allow-overlap"], true, names.id);
-      assert.notEqual(layout["text-ignore-placement"], true, names.id);
-    }
-  });
-
-  test("F-179: the names are text-only layers, under every mark", () => {
-    const all = layers();
-    // A mark's layer draws no name, so no name is placed before a mark.
-    for (const marks of [all.places, all.clusters]) {
-      assert.equal(marks.layout?.["text-field"], undefined, marks.id);
-    }
-    for (const names of [all.placeLabels, all.clusterLabels]) {
-      assert.equal(names.layout?.["icon-image"], undefined, names.id);
-    }
-    // MapLibre places the top layer first: every mark sits above every name.
-    const at = (key: (typeof PLACES_LAYER_ORDER)[number]) =>
-      PLACES_LAYER_ORDER.indexOf(key);
-    for (const mark of ["clusters", "places", "wantBadges"] as const) {
-      assert.ok(at(mark) > at("placeLabels"), mark);
-      assert.ok(at(mark) > at("clusterLabels"), mark);
-    }
-    assert.deepEqual(
-      [...PLACES_LAYER_ORDER].sort(),
-      Object.keys(all).sort(),
-      "every layer is mounted",
+    const { places } = layers();
+    assert.equal(
+      evaluate(places.layout?.["text-field"], {
+        ...bar,
+        reviewStatus: "pending",
+      }),
+      "Copper Lantern",
     );
   });
 
-  test("F-179: a tap on a name opens the place it names; on a mark, the mark's", () => {
-    const all = layers();
-    // The name is a place's own feature: the click reads the same `id`.
-    assert.equal(all.placeLabels["source-layer"], PLACES_TILE_LAYERS.places);
-    assert.deepEqual(all.placeLabels.filter, all.places.filter);
-    assert.ok(
-      (INTERACTIVE_LAYER_IDS as readonly string[]).includes(all.placeLabels.id),
-    );
-    // Where a mark and a name meet, the mark is on top: the click's first
-    // feature is the mark (interactive layers are returned top-down).
-    assert.ok(
-      INTERACTIVE_LAYER_IDS.includes(LAYER_IDS.PLACES) &&
-        PLACES_LAYER_ORDER.indexOf("places") >
-          PLACES_LAYER_ORDER.indexOf("placeLabels"),
-    );
-    // A cluster's name is not a target: its id is a grid cell, no place.
-    assert.ok(
-      !(INTERACTIVE_LAYER_IDS as readonly string[]).includes(
-        all.clusterLabels.id,
-      ),
+  test("a tap on a name opens the place it names", () => {
+    assert.ok(INTERACTIVE_LAYER_IDS.includes(LAYER_IDS.PLACE_LABELS));
+    assert.ok(INTERACTIVE_LAYER_IDS.includes(LAYER_IDS.PLACES));
+    assert.ok(INTERACTIVE_LAYER_IDS.includes(LAYER_IDS.PLACES_FULL));
+    assert.ok(INTERACTIVE_LAYER_IDS.includes(LAYER_IDS.MINE));
+    assert.equal(
+      INTERACTIVE_LAYER_IDS.includes(LAYER_IDS.CLUSTER_LABELS as never),
+      false,
     );
   });
 
   test("a rejected place is dimmed (X27); a pending one is not", () => {
-    const opacity = layers().places.paint?.["icon-opacity"];
+    const { places } = layers();
+    const opacity = (p: Props) => evaluate(places.paint?.["icon-opacity"], p);
     assert.equal(
-      evaluate(opacity, { ...bar, reviewStatus: "rejected" }),
+      opacity({ ...bar, reviewStatus: "rejected" }),
       REJECTED_OPACITY,
     );
-    assert.equal(evaluate(opacity, { ...bar, reviewStatus: "pending" }), 1);
+    assert.equal(opacity({ ...bar, reviewStatus: "pending" }), 1);
   });
 });
 
-describe("the kind chips and the want-to-try badge", () => {
+describe("the kind chips (H-1, FR-8) and the want-to-try badge", () => {
+  const cafe = { ...bar, id: "c", kind: "cafe" };
+  const pub = { ...bar, id: "p", kind: "beer_bar" };
+
   test("no chips: every place", () => {
-    assert.equal(passes(layers().places.filter, bar), true);
+    for (const p of [bar, cafe, pub, mine]) {
+      assert.equal(
+        passes(layers().places.filter, p) || passes(layers().mine.filter, p),
+        true,
+      );
+    }
   });
 
-  test("a chip keeps its kind's places, by the list's own rule", () => {
-    const coffee = layers(["coffee"]).places.filter;
-    assert.equal(passes(coffee, { ...bar, kind: "cafe" }), true);
-    assert.equal(passes(coffee, bar), false);
-    const food = layers(["food"]).places.filter;
-    assert.equal(passes(food, { ...bar, kind: "ramen_restaurant" }), true);
-    assert.equal(passes(food, { ...bar, kind: "diner" }), true);
-    assert.equal(passes(food, bar), false);
-    const both = layers(["bar", "coffee"]).places.filter;
-    assert.equal(passes(both, bar), true);
-    assert.equal(passes(both, { ...bar, kind: "cafe" }), true);
+  test("a chip keeps its kind's places, by the primary category's kind", () => {
+    const all = layers(["coffee"]);
+    assert.equal(passes(all.places.filter, cafe), true);
+    assert.equal(passes(all.places.filter, bar), false);
+    assert.equal(passes(all.placeDots.filter, bar), false);
+    assert.equal(passes(all.dots.filter, { k: 4 }), true);
+    assert.equal(passes(all.dots.filter, { k: 0 }), false);
+    // Beer is its own slot now (FR-8): a beer bar is not a Bar pin.
+    assert.equal(passes(layers(["bar"]).places.filter, pub), false);
+    assert.equal(passes(layers(["beer"]).places.filter, pub), true);
   });
 
-  test("the badge shows on a saved place only (X08)", () => {
-    const badges = layers([], new Set(["a"])).wantBadges.filter;
-    assert.equal(passes(badges, bar), true);
-    assert.equal(passes(badges, { ...bar, id: "b" }), false);
+  test("with the chips on the request, the layers filter nothing", () => {
+    const all = layers(["coffee"], new Set(), true);
+    for (const key of ["places", "placesFull", "placeDots", "mine"] as const) {
+      assert.equal(
+        passes(all[key].filter, key === "mine" ? mine : bar),
+        true,
+        key,
+      );
+    }
+    assert.equal(passes(all.dots.filter, { k: 0 }), true);
   });
 
-  test("the badge follows the chips too", () => {
-    const badges = layers(["coffee"], new Set(["a"])).wantBadges.filter;
-    assert.equal(passes(badges, bar), false);
+  test("the badge shows on a saved place only (X08), and follows the chips", () => {
+    const saved = new Set(["a"]);
+    assert.equal(passes(layers([], saved).wantBadges.filter, bar), true);
+    assert.equal(passes(layers([], saved).wantBadges.filter, cafe), false);
+    assert.equal(
+      passes(layers(["coffee"], saved).wantBadges.filter, bar),
+      false,
+    );
   });
 });

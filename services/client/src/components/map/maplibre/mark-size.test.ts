@@ -1,181 +1,253 @@
 /**
- * A name is drawn only if its box, grown by `text-padding`, clears its own
- * mark's sprite, grown by `icon-padding` (MapLibre's collision index). These
- * tests derive that from the sprite sizes `pin-draw.ts` draws at, for every
- * mark and anchor, so a sprite change cannot silently hide every name again
- * (mapperf plan § Why: 1.5 em beside a 34 px sprite drew 0 names at z17).
+ * The marks' sizes (Map board § mapperf, "Sizes"; F-14, F-17, F-25): every
+ * mark's button is at least 44 × 44, your place's sprite takes in its chip
+ * with the disc still on its point, a cluster's count never clips, and a
+ * name's box clears its own mark's sprite for every anchor (MapLibre drops a
+ * name that touches its own mark: mapperf plan § Why).
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  abbreviateCount,
+  CHIP_LEFT_PX,
+  CHIP_TOP_PX,
+  CLUSTER_RING_PX,
+  chipWidthFor,
+  clusterCountPx,
+  clusterDiameter,
+  clusterExtent,
   clusterLabelOffsets,
-  clusterSprite,
+  clusterSide,
+  type Extent,
+  iconOffsetOf,
   LABEL_ANCHORS,
   LABEL_PADDING_PX,
   LABEL_TEXT_PX,
   type LabelAnchor,
   labelAnchorOffsets,
+  MARK_HIT_PX,
   MARK_PADDING_PX,
-  photoSprite,
-  photoSpriteBound,
-  placeLabelOffsetExpression,
-  placeSprite,
+  mineExtentFor,
+  mineIconOffsetExpression,
+  mineLabelOffsetExpression,
+  pinExtent,
   RANK_DIGIT_STEPS,
-  rankSprite,
-  rankSpriteBound,
+  RANK_TEXT_PX,
   rankTextBound,
-  type SpriteSize,
+  sizeOf,
 } from "./mark-size";
 import { mapPalette } from "./palette";
 import { placesLayers } from "./places-layers";
 import { evaluateStyle } from "./style-eval";
 
-type Offsets = readonly (LabelAnchor | readonly [number, number])[];
+type Offsets = (LabelAnchor | [number, number])[];
 
+/** The anchor's offset in px. */
 const offsetOf = (offsets: Offsets, anchor: LabelAnchor): [number, number] => {
   const i = offsets.indexOf(anchor);
   const value = offsets[i + 1];
-  assert.ok(Array.isArray(value), `no offset for ${anchor}`);
-  return value as [number, number];
+  assert.ok(Array.isArray(value), anchor);
+  return [value[0] * LABEL_TEXT_PX, value[1] * LABEL_TEXT_PX];
 };
 
 /**
- * The gap, px, between a name's padded box and its mark's padded box on the
- * anchor's axis: negative means the name overlaps its own mark and is never
- * drawn.
+ * True when a name of `w` × `h` px, at `anchor` with `offsets`, keeps its
+ * padded box off the padded sprite `e` (point at 0, 0; y down).
  */
-function clearance(
-  sprite: SpriteSize,
+function clears(
+  e: Extent,
   offsets: Offsets,
   anchor: LabelAnchor,
-): number {
-  const [x, y] = offsetOf(offsets, anchor);
-  const horizontal = anchor === "left" || anchor === "right";
-  const nameEdge = Math.abs(horizontal ? x : y) * LABEL_TEXT_PX;
-  const half = (horizontal ? sprite.width : sprite.height) / 2;
-  return nameEdge - LABEL_PADDING_PX - (half + MARK_PADDING_PX);
+  w = 60,
+  h = 15,
+) {
+  const [ox, oy] = offsetOf(offsets, anchor);
+  const box =
+    anchor === "left"
+      ? { x0: ox, x1: ox + w, y0: oy - h / 2, y1: oy + h / 2 }
+      : anchor === "right"
+        ? { x0: ox - w, x1: ox, y0: oy - h / 2, y1: oy + h / 2 }
+        : anchor === "top"
+          ? { x0: ox - w / 2, x1: ox + w / 2, y0: oy, y1: oy + h }
+          : { x0: ox - w / 2, x1: ox + w / 2, y0: oy - h, y1: oy };
+  const p = LABEL_PADDING_PX + MARK_PADDING_PX;
+  const sprite = { x0: -e.left, x1: e.right, y0: -e.up, y1: e.down };
+  return (
+    box.x0 - p >= sprite.x1 ||
+    box.x1 + p <= sprite.x0 ||
+    box.y0 - p >= sprite.y1 ||
+    box.y1 + p <= sprite.y0
+  );
 }
 
-const assertClears = (sprite: SpriteSize, offsets: Offsets, what: string) => {
-  for (const anchor of LABEL_ANCHORS) {
-    const gap = clearance(sprite, offsets, anchor);
-    assert.ok(
-      gap > 0,
-      `${what}: a name at "${anchor}" overlaps its own mark by ${-gap} px`,
-    );
-  }
-};
-
-describe("label offsets clear their own mark", () => {
-  test("the checker catches the measured fault: 1.5 em beside a plain pin", () => {
-    const old = LABEL_ANCHORS.flatMap((a) => [
-      a,
-      a === "left" || a === "right" ? [1.5, 0] : [0, 1.5],
-    ]) as Offsets;
-    assert.ok(clearance(placeSprite(), old, "left") <= 0);
+describe("every mark is a 44 px button (F-17)", () => {
+  test("a pin's sprite is the 44 box, centred", () => {
+    assert.deepEqual(sizeOf(pinExtent()), { width: 44, height: 44 });
+    assert.deepEqual(iconOffsetOf(pinExtent()), [0, 0]);
   });
 
-  test("plain pin, cluster", () => {
-    assertClears(placeSprite(), labelAnchorOffsets(placeSprite()), "pin");
-    assertClears(
-      clusterSprite(),
-      labelAnchorOffsets(clusterSprite()),
-      "cluster",
-    );
+  test("your place's sprite holds the 44 disc box and its chip", () => {
+    for (const digits of RANK_DIGIT_STEPS) {
+      const e = mineExtentFor(digits);
+      for (const side of [e.left, e.right, e.up, e.down]) {
+        assert.ok(side >= MARK_HIT_PX / 2, `${digits} digits`);
+      }
+      if (digits === 0) continue;
+      const chip = chipWidthFor(rankTextBound(digits));
+      assert.ok(chip >= 16);
+      assert.ok(e.right >= CHIP_LEFT_PX + chip, `${digits}: chip in`);
+      assert.ok(e.up >= CHIP_TOP_PX, `${digits}: chip top in`);
+    }
   });
 
-  for (const digits of [0, 1, 2, 3, 4, 5]) {
-    test(`rank chip and photo pin, ${digits}-digit rank`, () => {
-      assertClears(
-        rankSpriteBound(digits),
-        labelAnchorOffsets(rankSpriteBound(digits)),
-        "rank",
+  test("icon-offset puts your place's disc on its point", () => {
+    for (const digits of RANK_DIGIT_STEPS) {
+      const e = mineExtentFor(digits);
+      const [ox, oy] = iconOffsetOf(e);
+      const { width, height } = sizeOf(e);
+      // MapLibre centres the sprite on point + offset; the disc is left, up in.
+      assert.equal(ox - width / 2 + e.left, 0);
+      assert.equal(oy - height / 2 + e.up, 0);
+      const rank = digits === 0 ? {} : { rank: 10 ** (digits - 1), band: 3 };
+      assert.deepEqual(
+        evaluateStyle(mineIconOffsetExpression(), rank),
+        iconOffsetOf(e),
       );
-      assertClears(
-        photoSpriteBound(digits),
-        labelAnchorOffsets(photoSpriteBound(digits)),
-        "photo",
-      );
-    });
-  }
+    }
+  });
 
-  test("the bound covers a chip as wide as Inter draws its digits", () => {
-    // Inter SemiBold's figures and "#" are under 0.65 em.
-    for (const digits of [1, 2, 3, 4]) {
-      const drawn = Math.ceil((digits + 1) * 0.65 * 13);
-      assert.ok(rankTextBound(digits, 13) >= drawn);
-      assert.ok(
-        rankSprite(rankTextBound(digits, 13)).width >= rankSprite(drawn).width,
-      );
-      assert.ok(
-        photoSprite(rankTextBound(digits, 12)).width >=
-          photoSprite(drawn).width,
-      );
+  test("a cluster is never under 44, at most 80 + its rim", () => {
+    for (const n of [2, 5, 19, 20, 100, 1000, 274_000, 1_200_000, 7_173_575]) {
+      assert.ok(clusterSide(n) >= 44, String(n));
+      assert.ok(clusterDiameter(n) <= 80, String(n));
+    }
+    assert.equal(clusterDiameter(1000), 55);
+    assert.equal(clusterDiameter(1_200_000), 80);
+  });
+});
+
+describe("a cluster's count never clips (W-P5)", () => {
+  test("abbreviated as the board writes it", () => {
+    const cases: [number, string][] = [
+      [7, "7"],
+      [999, "999"],
+      [1000, "1k"],
+      [1240, "1.2k"],
+      [9999, "9.9k"],
+      [27_400, "27k"],
+      [274_000, "274k"],
+      [999_999, "999k"],
+      [1_000_000, "1M"],
+      [1_200_000, "1.2M"],
+      [7_173_575, "7.1M"],
+    ];
+    for (const [n, text] of cases) assert.equal(abbreviateCount(n), text);
+  });
+
+  test("the count fits inside the ring at every size", () => {
+    // Inter semibold: digits, "k", "M" and "." at most 0.72 em.
+    for (let n = 2; n <= 10_000_000; n = Math.ceil(n * 1.07)) {
+      const d = clusterDiameter(n);
+      const text = abbreviateCount(n);
+      const width = text.length * 0.72 * clusterCountPx(d);
+      assert.ok(width <= d - CLUSTER_RING_PX * 2 - 4, `${n}: ${text} in ${d}`);
     }
   });
 });
 
-describe("the layers use the derived offsets", () => {
-  const layers = placesLayers({
-    palette: mapPalette("dark"),
-    kinds: [],
-    wantToGo: new Set(),
+describe("a name clears its own mark (mapperf plan § Why)", () => {
+  test("the checker catches a name inside its mark", () => {
+    const tight: Offsets = [
+      "left",
+      [1, 0],
+      "right",
+      [-1, 0],
+      "top",
+      [0, 1],
+      "bottom",
+      [0, -1],
+    ];
+    assert.equal(clears(pinExtent(), tight, "left"), false);
   });
-  const placeOffsets = (props: Record<string, unknown>) =>
-    evaluateStyle(
-      layers.placeLabels.layout?.["text-variable-anchor-offset"],
-      props,
-    ) as Offsets;
 
-  test("a plain place, a ranked place, a photo pin", () => {
-    assertClears(placeSprite(), placeOffsets({ name: "A" }), "pin layer");
-    for (const rank of [1, 12, 123, 4567, 98765]) {
-      const digits = String(rank).length;
-      assertClears(
-        rankSpriteBound(digits),
-        placeOffsets({ band: 3, rank }),
-        `rank #${rank}`,
-      );
-      assertClears(
-        photoSpriteBound(digits),
-        placeOffsets({ band: 3, rank, photoId: "p" }),
-        `photo #${rank}`,
+  test("a pin, your place at every rank width, and every cluster size", () => {
+    const marks: [string, Extent][] = [
+      ["pin", pinExtent()],
+      ...RANK_DIGIT_STEPS.map((d): [string, Extent] => [
+        `mine ${d}`,
+        mineExtentFor(d),
+      ]),
+      ...[2, 20, 100, 5000, 1_200_000].map((n): [string, Extent] => [
+        `cluster ${n}`,
+        clusterExtent(n),
+      ]),
+    ];
+    for (const [name, e] of marks) {
+      const offsets = labelAnchorOffsets(e);
+      for (const anchor of LABEL_ANCHORS) {
+        assert.ok(clears(e, offsets, anchor), `${name} ${anchor}`);
+        // A5 / A167: 5 px clear of the box, no further.
+        const [ox, oy] = offsetOf(offsets, anchor);
+        const reach = Math.max(Math.abs(ox), Math.abs(oy));
+        const side =
+          anchor === "left"
+            ? e.right
+            : anchor === "right"
+              ? e.left
+              : anchor === "top"
+                ? e.down
+                : e.up;
+        assert.ok(reach - side <= 6, `${name} ${anchor} near`);
+      }
+    }
+  });
+
+  test("the style picks the offsets for the mark it draws", () => {
+    for (const digits of RANK_DIGIT_STEPS.slice(1)) {
+      assert.deepEqual(
+        evaluateStyle(mineLabelOffsetExpression(), {
+          band: 2,
+          rank: 10 ** (digits - 1),
+        }),
+        labelAnchorOffsets(mineExtentFor(digits)),
       );
     }
-    assertClears(
-      rankSpriteBound(0),
-      placeOffsets({ band: 2 }),
-      "rank, no number",
-    );
+    for (const n of [1, 2, 19, 20, 21, 22, 50, 999, 12_000, 1_200_000]) {
+      assert.deepEqual(
+        evaluateStyle(clusterLabelOffsets(), { count: n }),
+        labelAnchorOffsets(clusterExtent(n)),
+        String(n),
+      );
+    }
   });
 
-  test("a cluster", () => {
-    assertClears(
-      clusterSprite(),
-      evaluateStyle(clusterLabelOffsets(), {}) as Offsets,
-      "cluster layer",
-    );
-    assert.deepEqual(
-      layers.clusterLabels.layout?.["text-variable-anchor-offset"],
-      clusterLabelOffsets(),
-    );
-  });
-
-  test("the marks pad their collision boxes by the padding the offsets assume", () => {
-    assert.deepEqual(layers.places.layout?.["icon-padding"], [MARK_PADDING_PX]);
-    assert.deepEqual(layers.clusters.layout?.["icon-padding"], [
-      MARK_PADDING_PX,
-    ]);
-    assert.equal(layers.placeLabels.layout?.["text-padding"], LABEL_PADDING_PX);
-    assert.equal(
-      layers.clusterLabels.layout?.["text-padding"],
-      LABEL_PADDING_PX,
-    );
-    assert.equal(layers.placeLabels.layout?.["text-size"], LABEL_TEXT_PX);
-  });
-
-  test("every rank-digit step is sized", () => {
-    assert.ok(RANK_DIGIT_STEPS.length >= 4);
-    assert.ok(placeLabelOffsetExpression());
+  test("the layers pad by what the offsets assume", () => {
+    const layers = placesLayers({
+      palette: mapPalette("dark"),
+      kinds: [],
+      wantToGo: new Set(),
+    });
+    for (const layer of [
+      layers.places,
+      layers.placesFull,
+      layers.mine,
+      layers.clusters,
+    ]) {
+      assert.deepEqual(
+        layer.layout?.["icon-padding"],
+        [MARK_PADDING_PX],
+        layer.id,
+      );
+    }
+    for (const layer of [
+      layers.places,
+      layers.placesFull,
+      layers.placeLabels,
+      layers.clusterLabels,
+    ]) {
+      assert.equal(layer.layout?.["text-padding"], LABEL_PADDING_PX, layer.id);
+      assert.equal(layer.layout?.["text-size"], LABEL_TEXT_PX, layer.id);
+    }
+    assert.ok(RANK_TEXT_PX === 11);
   });
 });
