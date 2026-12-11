@@ -1,0 +1,142 @@
+{
+  "$comment": "The routes `qa` runs over (src/qa-routes.ts has the grammar). Derived from services/client/src/app. Sheet openers and taps write nothing (qa also drops every GraphQL mutation). Id routes take placeholders from a fixture's cast (--cast), the names the boards' fixtures use; without a cast they are skipped.",
+  "as": "test",
+  "routes": [
+    { "name": "sign-in", "path": "/sign-in", "as": "anon" },
+    { "name": "sign-up", "path": "/sign-up", "as": "anon" },
+    { "name": "share-unavailable", "path": "/share/unavailable", "as": "anon" },
+    {
+      "name": "invite-unavailable",
+      "path": "/invite/unavailable",
+      "as": "anon"
+    },
+    {
+      "name": "home",
+      "path": "/",
+      "taps": [
+        {
+          "name": "Friends' activity: You",
+          "selector": "role=button[name=\"You\"]"
+        }
+      ],
+      "sheets": [
+        {
+          "name": "Where are you?",
+          "opener": "button[aria-haspopup=dialog][aria-label^=\"You're at \"]"
+        },
+        {
+          "name": "Keys",
+          "opener": "role=button[name=\"Keys\"]",
+          "only": "desk"
+        }
+      ]
+    },
+    {
+      "name": "activity",
+      "path": "/activity",
+      "taps": [{ "name": "Rated", "selector": "role=button[name=\"Rated\"]" }]
+    },
+    {
+      "name": "cellars",
+      "path": "/cellars",
+      "sheets": [
+        { "name": "New cellar", "opener": "role=button[name=\"New cellar\"]" }
+      ]
+    },
+    { "name": "drink-soon", "path": "/cellars/drink-soon" },
+    {
+      "name": "rankings",
+      "path": "/rankings",
+      "taps": [
+        {
+          "name": "Whose scores: Friends",
+          "selector": "role=radiogroup[name=\"Whose scores\"] >> role=radio[name=\"Friends\"]"
+        }
+      ]
+    },
+    {
+      "name": "tier-lists",
+      "path": "/tier-lists",
+      "sheets": [
+        { "name": "New list", "opener": "role=button[name=\"New list\"]" }
+      ]
+    },
+    { "name": "search", "path": "/search" },
+    {
+      "name": "map",
+      "path": "/map",
+      "taps": [
+        {
+          "name": "Filter places: Coffee",
+          "selector": "[aria-label=\"Filter places\"] >> role=button[name=\"Coffee\"]"
+        }
+      ],
+      "sheets": [
+        { "name": "Map options", "opener": "[aria-label=\"Map options\"]" }
+      ]
+    },
+    { "name": "scans", "path": "/map/scans" },
+    {
+      "name": "add",
+      "path": "/add",
+      "note": "phone shows the camera (Chromium's fake device is not wired here); desk shows the add dialog"
+    },
+    { "name": "me", "path": "/me" },
+    {
+      "name": "settings",
+      "path": "/me/settings",
+      "sheets": [
+        { "name": "Edit profile", "opener": "role=button[name=/Edit profile/]" }
+      ]
+    },
+    { "name": "stamps", "path": "/me/stamps" },
+    { "name": "recipes", "path": "/recipes" },
+    { "name": "bar", "path": "/recipes/bar" },
+    {
+      "name": "friends",
+      "path": "/friends",
+      "note": "the Invite sheet is not listed: opening it ensures an invite (a write)"
+    },
+    { "name": "makers", "path": "/makers" },
+    { "name": "brands", "path": "/brands" },
+    { "name": "favorites", "path": "/favorites" },
+    { "name": "want-to-try", "path": "/want-to-try" },
+    { "name": "to-finish", "path": "/to-finish" },
+    { "name": "needs-details", "path": "/needs-details" },
+    { "name": "discoveries", "path": "/discoveries" },
+    { "name": "taste-profile", "path": "/taste-profile" },
+    { "name": "recap", "path": "/recap" },
+    { "name": "users", "path": "/users" },
+    {
+      "name": "cellar",
+      "path": "/cellars/{cellar:me/Home Cellar}",
+      "as": "me"
+    },
+    {
+      "name": "cellar-items",
+      "path": "/cellars/{cellar:me/Home Cellar}/items",
+      "as": "me"
+    },
+    {
+      "name": "wine",
+      "path": "/wines/{item:Ridge Lytton Springs}",
+      "as": "me"
+    },
+    { "name": "beer", "path": "/beers/{item:Pliny the Elder}", "as": "me" },
+    {
+      "name": "tier-list",
+      "path": "/tier-lists/{tierList:Every place}",
+      "as": "me"
+    },
+    {
+      "name": "place",
+      "path": "/places/{place:Lakeside Tap House}",
+      "as": "me"
+    },
+    {
+      "name": "recipe",
+      "path": "/recipes/{recipe:Espresso Martini}",
+      "as": "me"
+    }
+  ]
+}
