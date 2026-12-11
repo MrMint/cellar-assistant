@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.9.0](https://github.com/MrMint/cellar-assistant/compare/v1.8.1...v1.9.0) (2026-12-11)
+
+
+### Features
+
+* **board-harness:** QA checks from Fettle (a11y, sheet, vitals) and a primary-flows Walk ([#1048](https://github.com/MrMint/cellar-assistant/issues/1048)) ([a194cb1](https://github.com/MrMint/cellar-assistant/commit/a194cb1939d13518c97e8410d996bb273e5b0194))
+
+
+### Bug Fixes
+
+* qa-fix, four rounds of fixes from the Fettle QA checks (71 defects) ([#1084](https://github.com/MrMint/cellar-assistant/issues/1084)) ([917a734](https://github.com/MrMint/cellar-assistant/commit/917a734ec3ba634fe9519068cb13679825a5ceef))
+
+
+### Performance Improvements
+
+* **map:** the map is fast again at prod scale, and draws places by kind (mapperf) ([#1096](https://github.com/MrMint/cellar-assistant/issues/1096)) ([339cd3a](https://github.com/MrMint/cellar-assistant/commit/339cd3a4092d6592370504de375c0f3f353fb03e))
+
 ## [1.8.1](https://github.com/MrMint/cellar-assistant/compare/v1.8.0...v1.8.1) (2026-12-11)
 
 
