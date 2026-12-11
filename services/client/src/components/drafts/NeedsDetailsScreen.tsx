@@ -96,6 +96,17 @@ type Reading = { readonly id: string; readonly photo: string | null };
 
 const SAVE_TOAST = "to-finish-save";
 
+/**
+ * F-7 (WALK-B-1): the context of a write sent when an Undo runs out. It may
+ * be sent as the page goes (`pagehide`, a reload, a link away), and the
+ * browser cancels a plain fetch with the page, so the draft came back. A
+ * `keepalive` request outlives the page. Same-origin, cookie-authed, so the
+ * client's own `fetchOptions` (POST) are all it replaces.
+ */
+const OUTLIVES_PAGE = {
+  fetchOptions: { method: "POST", keepalive: true },
+} as const;
+
 const rowId = (row: Row): string => row.draft.id;
 
 const rowWith = (draft: Draft, imageUrl?: string | null): Row => ({
@@ -345,7 +356,7 @@ export function NeedsDetailsScreen({
       pending.current.delete(id);
       const { plan } = entry;
       if (plan === null) {
-        void runDiscard({ onboardingId: id }).then((result) => {
+        void runDiscard({ onboardingId: id }, OUTLIVES_PAGE).then((result) => {
           const discarded = unwrapResult(
             result.data?.discardDraft,
             "ItemOnboarding",
@@ -360,10 +371,13 @@ export function NeedsDetailsScreen({
         });
         return;
       }
-      void runConfirm({
-        onboardingId: id,
-        input: confirmInput(plan),
-      }).then((result) => {
+      void runConfirm(
+        {
+          onboardingId: id,
+          input: confirmInput(plan),
+        },
+        OUTLIVES_PAGE,
+      ).then((result) => {
         const filed = unwrapResult(
           result.data?.confirmItemOnboarding,
           "ConfirmedItemOnboarding",
