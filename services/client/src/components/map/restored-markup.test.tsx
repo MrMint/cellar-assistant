@@ -246,7 +246,7 @@ describe("create place (restored)", () => {
       );
     }
     // The pin's line while its address loads, and the details folded away.
-    assert.match(html, /Loading address\.\.\./);
+    assert.match(html, /Loading address…/);
     assert.match(html, /aria-expanded="false"[^>]*>More details</);
     assert.match(html, /<div id="[^"]+-details" hidden=""/);
     assert.match(html, />Add here</);

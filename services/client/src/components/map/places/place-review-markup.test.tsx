@@ -188,7 +188,8 @@ describe("the map drawer", () => {
     assert.match(html, /data-testid="drawer-review-note"/);
     assert.match(
       html,
-      /Only you can see this place until it&#x27;s been checked/,
+      // F-57: the one wording for a place under review.
+      /Only you see it until it’s checked\./,
     );
     assert.match(html, /Edit or delete/);
   });

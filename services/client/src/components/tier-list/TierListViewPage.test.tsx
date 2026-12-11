@@ -1214,7 +1214,7 @@ describe("fix-final5 (F-284, F-285)", () => {
 });
 
 describe("the phone's list header (F-49)", () => {
-  test("Back on its row, the large title under it, never an h1 beside Back", async () => {
+  test("the title beside Back is AppBar's t-screen, never a large title", async () => {
     const desk = window.matchMedia;
     window.matchMedia = ((query: string) => ({
       ...desk(query),
@@ -1222,16 +1222,13 @@ describe("the phone's list header (F-49)", () => {
     })) as typeof window.matchMedia;
     try {
       await render();
-      const bars = [...document.querySelectorAll('[data-slot="app-bar"]')];
-      assert.ok(bars.length > 0, "the phone draws AppBar");
-      for (const bar of bars) {
-        assert.equal(bar.querySelector("h1"), null, "an h1 inside the bar");
-        assert.equal(bar.querySelector(".t-large"), null);
-      }
       const h1s = document.querySelectorAll("h1");
       assert.equal(h1s.length, 1);
-      assert.ok(h1s[0]?.classList.contains("t-large"));
-      assert.equal(h1s[0]?.textContent, data.name);
+      const h1 = h1s[0];
+      assert.equal(h1?.textContent, data.name);
+      assert.ok(h1?.closest('[data-slot="app-bar"]'), "in the bar's row");
+      assert.ok(h1?.classList.contains("t-screen"));
+      assert.ok(!h1?.classList.contains("t-large"));
     } finally {
       window.matchMedia = desk;
     }
