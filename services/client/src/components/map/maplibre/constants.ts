@@ -51,16 +51,21 @@ export const INTERACTIVE_LAYER_IDS = [
   // F-179: a place's name opens that place. It is on the places source
   // layer, so the click reads the same `id` its mark does. A cluster's name
   // is not a target: the cluster's id is a cell, not a place. A dot is not a
-  // target either (F-26): a tap that finds nothing opens the nearest named
-  // place within `DOT_TAP_PX` (`nearestPlaceLayers`).
+  // target either (F-26): a tap that finds nothing opens the nearest place
+  // within `DOT_TAP_PX`, named or not (`NEAREST_PLACE_LAYER_IDS`, C2-9).
   LAYER_IDS.PLACE_LABELS,
   LAYER_IDS.CLUSTERS,
   LAYER_IDS.SELECTED_PIN,
   LAYER_IDS.SEARCH_HITS,
 ] as const;
 
-/** The layers a tap that hit no mark searches for the nearest place (F-26). */
+/**
+ * The layers a tap that hit no mark searches for the nearest place (F-26).
+ * C2-9: the `dots` layer too, so a tap on an unnamed place opens that place,
+ * never a named one beside it.
+ */
 export const NEAREST_PLACE_LAYER_IDS = [
+  LAYER_IDS.DOTS,
   LAYER_IDS.PLACE_DOTS,
   LAYER_IDS.PLACES,
   LAYER_IDS.PLACES_FULL,

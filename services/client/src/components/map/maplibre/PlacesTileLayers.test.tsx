@@ -158,7 +158,13 @@ describe("PlacesTileLayers' on-screen tiles (C2-3)", () => {
     const view = placesTileViewOf(current.state.camera, 9);
     notePlacesTile(tileUrl(9, view.x0, view.y0), true);
     assert.equal(placesTileFilterTimedOut(), true);
-    current.state.camera = { west: -40, east: -38, north: 1, south: -1, zoom: 9 };
+    current.state.camera = {
+      west: -40,
+      east: -38,
+      north: 1,
+      south: -1,
+      zoom: 9,
+    };
     await act(async () => {
       for (const l of current.state.moveend) l();
     });

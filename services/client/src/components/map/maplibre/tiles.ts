@@ -312,10 +312,11 @@ const tileOfUrl = (
 const computeShown = (): boolean => {
   const view = onScreen;
   if (view === null) return false;
-  for (const tile of timedOut.values()) {
-    if (inTileView(tile, view)) return true;
-  }
-  return false;
+  let any = false;
+  timedOut.forEach((tile) => {
+    if (inTileView(tile, view)) any = true;
+  });
+  return any;
 };
 
 const publish = (): void => {
@@ -338,7 +339,12 @@ export const notePlacesTile = (url: string, filterTimeout: boolean): void => {
   const tile = tileOfUrl(url);
   if (tile === null) return;
   if (filterTimeout) {
-    timedOut.set(tile.key, { z: tile.z, x: tile.x, y: tile.y, query: tile.query });
+    timedOut.set(tile.key, {
+      z: tile.z,
+      x: tile.x,
+      y: tile.y,
+      query: tile.query,
+    });
   } else {
     timedOut.delete(tile.key);
   }

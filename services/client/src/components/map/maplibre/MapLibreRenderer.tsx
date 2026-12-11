@@ -94,7 +94,7 @@ import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
 import { paneCameraFor } from "./pane-camera";
-import { nearestWithin } from "./places-layers";
+import { DOT_MATCH_PX, nearestTapTarget, placeAtDot } from "./places-layers";
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
 import { placeFromTile, type TileView, tileFiltersFor } from "./tile-view";
@@ -530,13 +530,15 @@ export function MapLibreRenderer({
     mapRef.current?.flyTo({ ...camera, duration: 600 });
   }, [deskPaneOpen]);
 
-  // F-26: a tap that hits no mark opens the nearest named place within
-  // DOT_TAP_PX (a dot is not a button; the In view list is the keyboard way).
+  // F-26: a tap that hits no mark opens the nearest place within DOT_TAP_PX
+  // (a dot is not a button; the In view list is the keyboard way). C2-9: an
+  // unnamed dot counts too, so the place under the finger opens, never a
+  // named one beside it.
   const nearestPlaceAt = useCallback((e: MapLayerMouseEvent) => {
     const map = mapRef.current?.getMap();
-    if (!map) return undefined;
+    if (!map) return null;
     const layers = NEAREST_PLACE_LAYER_IDS.filter((id) => map.getLayer(id));
-    if (layers.length === 0) return undefined;
+    if (layers.length === 0) return null;
     const { x, y } = e.point;
     const r = DOT_TAP_PX;
     const near = map.queryRenderedFeatures(
@@ -546,28 +548,63 @@ export function MapLibreRenderer({
       ],
       { layers: [...layers] },
     );
-    return (
-      nearestWithin(
-        near,
-        e.point,
-        (f) => {
-          if (f.geometry.type !== "Point") return null;
-          const [lng, lat] = f.geometry.coordinates;
-          return lng === undefined || lat === undefined
-            ? null
-            : map.project([lng, lat]);
-        },
-        r,
-      ) ?? undefined
+    return nearestTapTarget(
+      near,
+      e.point,
+      ([lng, lat]) => map.project([lng, lat]),
+      r,
+      LAYER_IDS.DOTS,
     );
   }, []);
+
+  // C2-9: the place a tapped unnamed dot stands for: In view's row drawn at
+  // it, else the first page of a box a dot-match wide around it.
+  const { places: listPlaces, placesIn } = list;
+  const placeAtTappedDot = useCallback(
+    async (dot: { lng: number; lat: number }) => {
+      const map = mapRef.current?.getMap();
+      if (!map) return null;
+      const project = ([lng, lat]: readonly [number, number]) =>
+        map.project([lng, lat]);
+      const at = map.project([dot.lng, dot.lat]);
+      const listed = placeAtDot(listPlaces, at, project);
+      if (listed) return listed;
+      const r = DOT_MATCH_PX;
+      const ne = map.unproject([at.x + r, at.y - r]);
+      const sw = map.unproject([at.x - r, at.y + r]);
+      const found = await placesIn({
+        north: ne.lat,
+        east: ne.lng,
+        south: sw.lat,
+        west: sw.lng,
+      });
+      return placeAtDot(found, at, project);
+    },
+    [listPlaces, placesIn],
+  );
 
   const handleClick = useCallback(
     (e: MapLayerMouseEvent) => {
       // Suppress place selection during pin placement mode
       if (isPlacing) return;
 
-      const feature = e.features?.[0] ?? nearestPlaceAt(e);
+      const hit = e.features?.[0];
+      const target = hit ? null : nearestPlaceAt(e);
+      if (target?.kind === "dot") {
+        const desktopPick =
+          isDesktop && (e.originalEvent.metaKey || e.originalEvent.ctrlKey);
+        void placeAtTappedDot(target).then((place) => {
+          if (!place) return;
+          if (desktopPick) {
+            seenRef.current.set(place.id, place);
+            if (!desk.togglePick(place.id)) refusePick();
+            return;
+          }
+          openPlace(place);
+        });
+        return;
+      }
+      const feature = hit ?? target?.feature;
 
       if (!feature) {
         if (mapUI.isDrawerOpen) {
@@ -618,6 +655,7 @@ export function MapLibreRenderer({
     [
       isPlacing,
       nearestPlaceAt,
+      placeAtTappedDot,
       mapUI.isDrawerOpen,
       mapUI.selectedPlace,
       handleCloseDrawer,

@@ -14,7 +14,9 @@
  * MapLibre places symbols from the top layer down, and draws them bottom up,
  * so `PLACES_LAYER_ORDER` is both: what wins the space sits on top.
  */
+
 import { DOTS_LAYER } from "@cellar-assistant/contracts/map-tiles";
+import type * as GeoJSON from "geojson";
 import type {
   CircleLayerSpecification,
   ExpressionSpecification,
@@ -376,6 +378,84 @@ export function placesLayers({
 }
 
 type ScreenPoint = { readonly x: number; readonly y: number };
+
+/** A rendered feature as a tap reads it: its layer, and a point or points. */
+export type TapFeature = {
+  readonly layer: { readonly id: string };
+  readonly geometry: GeoJSON.Geometry;
+};
+
+/**
+ * C2-9: what a tap that hit no mark lands on, nearest first within `radius`
+ * px: a named place's feature (it carries the place's `id`), or one of the
+ * `dots` layer's unnamed places, which a tile sends as a MultiPoint per kind
+ * with no ids, so only its point is known (the caller looks the place up).
+ */
+export type TapTarget<F extends TapFeature> =
+  | { readonly kind: "feature"; readonly feature: F }
+  | { readonly kind: "dot"; readonly lng: number; readonly lat: number };
+
+export function nearestTapTarget<F extends TapFeature>(
+  features: readonly F[],
+  at: ScreenPoint,
+  project: (lngLat: readonly [number, number]) => ScreenPoint,
+  radius: number,
+  dotsLayerId: string,
+): TapTarget<F> | null {
+  const candidates: { target: TapTarget<F>; lngLat: [number, number] }[] = [];
+  for (const feature of features) {
+    const g = feature.geometry;
+    if (feature.layer.id === dotsLayerId && g.type === "MultiPoint") {
+      for (const [lng, lat] of g.coordinates) {
+        if (lng === undefined || lat === undefined) continue;
+        candidates.push({
+          target: { kind: "dot", lng, lat },
+          lngLat: [lng, lat],
+        });
+      }
+    } else if (feature.layer.id !== dotsLayerId && g.type === "Point") {
+      const [lng, lat] = g.coordinates;
+      if (lng === undefined || lat === undefined) continue;
+      candidates.push({
+        target: { kind: "feature", feature },
+        lngLat: [lng, lat],
+      });
+    }
+  }
+  return (
+    nearestWithin(candidates, at, (c) => project(c.lngLat), radius)?.target ??
+    null
+  );
+}
+
+/**
+ * C2-9: the place a tapped dot stands for, among `places` (In view's, or a
+ * small `mapInView` box's): the one drawn within `radius` px of the dot.
+ * Tile points are quantised, so equal coordinates cannot be asked for.
+ */
+export function placeAtDot<
+  P extends { location: { coordinates: readonly number[] } },
+>(
+  places: readonly P[],
+  dot: ScreenPoint,
+  project: (lngLat: readonly [number, number]) => ScreenPoint,
+  radius = DOT_MATCH_PX,
+): P | null {
+  return nearestWithin(
+    places,
+    dot,
+    (place) => {
+      const [lng, lat] = place.location.coordinates;
+      return lng === undefined || lat === undefined
+        ? null
+        : project([lng, lat]);
+    },
+    radius,
+  );
+}
+
+/** How far a listed place may sit from the dot drawn for it, in px. */
+export const DOT_MATCH_PX = 3;
 
 /**
  * F-26: a dot is not a button, so a tap that finds no mark opens the
