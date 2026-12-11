@@ -34,7 +34,13 @@ describe("Switch hit area (F-31)", () => {
       const h = step(cls, size, "h");
       const w = step(cls, size, "w");
       assert.ok(h > 0 && w > 0, cls);
-      assert.ok(h + 2 * inset(cls, size) >= 44, `${size} height: ${cls}`);
-      assert.ok(w + 2 * inset(cls, size) >= 44, `${size} width: ${cls}`);
+      // F-74 (QACHECK-2): the ::after is inset from the padding box, inside
+      // the 1 px border, so the border comes off both sides first (the lane
+      // measured 62 x 42 for 52 x 32 with -inset-1.5).
+      const border = /(?:^|\s)border(?:\s|$)/.test(cls) ? 1 : 0;
+      assert.equal(border, 1, cls);
+      const hit = (px: number) => px - 2 * border + 2 * inset(cls, size);
+      assert.ok(hit(h) >= 44, `${size} height ${hit(h)}: ${cls}`);
+      assert.ok(hit(w) >= 44, `${size} width ${hit(w)}: ${cls}`);
     });
 });
