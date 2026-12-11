@@ -348,6 +348,18 @@ const isolatedDatabase = async (tag: string) => {
 };
 
 /**
+ * The harness's rollback transaction, at repeatable read: other files commit
+ * places while this one runs (measured in the full suite: a place committed
+ * between a rebuild and its check read as 75 points against 74 leaves), and
+ * the invariants are about one snapshot of `map_points`.
+ */
+const inSnapshot = <T>(fn: (db: DbOrTx) => Promise<T>): Promise<T> =>
+  withTestDb(async (db) => {
+    await db.execute(sql`set transaction isolation level repeatable read`);
+    return fn(db);
+  });
+
+/**
  * Each database test builds and rebuilds an index: under a loaded machine
  * (measured: load average 54 on 14 cores) that passes vitest's 5 s default.
  */
@@ -359,7 +371,7 @@ describe.skipIf(skip)("the cluster index in the database", () => {
   it(
     "builds an exact index, clamping places beyond the Mercator range",
     async () => {
-      await withTestDb(async (db) => {
+      await inSnapshot(async (db) => {
         await seedWorld(db);
         const result = await rebuildMapIndex(db, { writeRows: 7 });
         const { places, marks } = await expectExact(db);
@@ -379,7 +391,7 @@ describe.skipIf(skip)("the cluster index in the database", () => {
   it(
     "is deterministic: two builds of the same places write identical rows",
     async () => {
-      await withTestDb(async (db) => {
+      await inSnapshot(async (db) => {
         await seedWorld(db);
         await rebuildMapIndex(db);
         const first = await readIndex(db);
@@ -394,7 +406,7 @@ describe.skipIf(skip)("the cluster index in the database", () => {
   it(
     "stays exact through insert, move, delete, approve, deactivate and rename",
     async () => {
-      await withTestDb(async (db) => {
+      await inSnapshot(async (db) => {
         const ids = await seedWorld(db);
         const pending = await seedPlace(db, {
           name: "Waiting",
@@ -474,7 +486,7 @@ describe.skipIf(skip)("the cluster index in the database", () => {
   it(
     "does nothing before the first build",
     async () => {
-      await withTestDb(async (db) => {
+      await inSnapshot(async (db) => {
         const id = await seedPlace(db, { name: "Early", lng: 1, lat: 1 });
         await applyPlacesChanged(db, [id]);
         expect((await readIndex(db)).marks).toEqual([]);
@@ -486,7 +498,7 @@ describe.skipIf(skip)("the cluster index in the database", () => {
   it(
     "serves the old index until the swap, and carries changes made during the build",
     async () => {
-      await withTestDb(async (db) => {
+      await inSnapshot(async (db) => {
         await seedWorld(db);
         await rebuildMapIndex(db);
         const old = await readIndex(db);
