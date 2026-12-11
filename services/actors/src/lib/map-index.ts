@@ -251,26 +251,33 @@ export const clusterLevel = (
   while (merged) {
     merged = false;
     const grid = new Grid(marks, mx, my, alive, r);
-    for (let a = 0; a < marks; a += 1) {
-      let again = alive(a);
+    // One visitor for the whole pass (not a closure per mark): at zoom 17
+    // that is millions of short-lived functions the collector lags behind.
+    let a = 0;
+    let ax = 0;
+    let ay = 0;
+    let again = false;
+    const absorb = (b: number) => {
+      if (b === a || !alive(b) || !alive(a)) return;
+      const dx = mx(b) - ax;
+      const dy = my(b) - ay;
+      if (dx * dx + dy * dy >= r2) return;
+      const w = Math.min(a, b);
+      const l = Math.max(a, b);
+      sx[w] = (sx[w] ?? 0) + (sx[l] ?? 0);
+      sy[w] = (sy[w] ?? 0) + (sy[l] ?? 0);
+      mn[w] = (mn[w] ?? 0) + (mn[l] ?? 0);
+      alias[l] = w;
+      merged = true;
+      if (w === a) again = true;
+    };
+    for (a = 0; a < marks; a += 1) {
+      again = alive(a);
       while (again) {
         again = false;
-        const ax = mx(a);
-        const ay = my(a);
-        grid.near(ax, ay, (b) => {
-          if (b === a || !alive(b) || !alive(a)) return;
-          const dx = mx(b) - ax;
-          const dy = my(b) - ay;
-          if (dx * dx + dy * dy >= r2) return;
-          const w = Math.min(a, b);
-          const l = Math.max(a, b);
-          sx[w] = (sx[w] ?? 0) + (sx[l] ?? 0);
-          sy[w] = (sy[w] ?? 0) + (sy[l] ?? 0);
-          mn[w] = (mn[w] ?? 0) + (mn[l] ?? 0);
-          alias[l] = w;
-          merged = true;
-          if (w === a) again = true;
-        });
+        ax = mx(a);
+        ay = my(a);
+        grid.near(ax, ay, absorb);
       }
     }
   }
@@ -444,6 +451,14 @@ export const claimMapIndexBuild = async (
 /* The build                                                                   */
 /* -------------------------------------------------------------------------- */
 
+/** A forced collection where the runtime offers one (Bun); a no-op elsewhere. */
+const collect = (): void => {
+  (globalThis as { Bun?: { gc(force: boolean): void } }).Bun?.gc(true);
+};
+
+/** Write batches between collections: about half a million rows of strings. */
+const COLLECT_EVERY = 25;
+
 const HEX = Array.from({ length: 256 }, (_, i) =>
   i.toString(16).padStart(2, "0"),
 );
@@ -586,6 +601,7 @@ const writeMarks = async (
                   ${arrayLiteral(best)}::uuid[], ${arrayLiteral(parents)}::bigint[],
                   ${arrayLiteral(txs)}::int[], ${arrayLiteral(tys)}::int[])
         as u(id, x, y, n, best_id, parent_id, tx, ty)`);
+    if ((start / writeRows) % COLLECT_EVERY === COLLECT_EVERY - 1) collect();
   }
 };
 
@@ -613,6 +629,7 @@ const writeLeaves = async (
       insert into ${tables.leaf} (place_id, leaf_id, x, y)
       select * from unnest(${arrayLiteral(ids)}::uuid[], ${arrayLiteral(leaves)}::bigint[],
                            ${arrayLiteral(xs)}::float8[], ${arrayLiteral(ys)}::float8[])`);
+    if ((start / writeRows) % COLLECT_EVERY === COLLECT_EVERY - 1) collect();
   }
 };
 
@@ -651,6 +668,8 @@ export type RebuildOptions = {
   readonly writeRows?: number;
   /** Runs after the shadow is complete and before the swap (tests). */
   readonly onBeforeSwap?: () => Promise<void>;
+  /** Called after each phase ("load", "z17" … "z0", "written"), for measuring. */
+  readonly onPhase?: (phase: string) => void;
 };
 
 export type RebuildResult = {
@@ -661,6 +680,17 @@ export type RebuildResult = {
   readonly clamped: number;
   /** Marks per zoom, 0..17. */
   readonly perZoom: readonly number[];
+};
+
+/**
+ * Ends a phase: hands back what the build no longer holds (each zoom's arrays,
+ * and the strings of every row written) before the next one allocates, so the
+ * host's peak is one phase's working set rather than the sum of the garbage.
+ * Bun exposes a synchronous collection; under Node it is a no-op.
+ */
+const phase = (opts: RebuildOptions, name: string): void => {
+  collect();
+  opts.onPhase?.(name);
 };
 
 export class BuildSupersededError extends Error {}
@@ -702,6 +732,7 @@ const buildAndSwap = async (
     sql`truncate public.map_clusters_next, public.map_place_leaf_next`,
   );
   const places = await loadPlaces(db, opts.fetchRows ?? FETCH_ROWS);
+  phase(opts, "load");
 
   const perZoom = new Array<number>(CLUSTER_MAX_ZOOM + 1).fill(0);
   let marks = 0;
@@ -721,12 +752,14 @@ const buildAndSwap = async (
       );
     }
     perZoom[step.z] = step.marks.count;
+    phase(opts, `z${step.z}`);
     marks += step.marks.count;
     last = step.marks;
   }
   if (last !== null) {
     await writeMarks(db, SHADOW, 0, last, null, places.ids, writeRows);
   }
+  phase(opts, "written");
 
   await opts.onBeforeSwap?.();
 
