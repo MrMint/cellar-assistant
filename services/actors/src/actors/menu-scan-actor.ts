@@ -77,6 +77,7 @@ import type {
   CreateMenuScanInput,
   Ctx,
   DeadDeliveryNotice,
+  DeleteMenuScanResult,
   MatchMenuScanResult,
   MatchSuggestionDto,
   MatchSuggestionTarget,
@@ -754,6 +755,65 @@ export class MenuScanActor
   }
 
   /**
+   * Delete scan (F-47, FR-2): the owner removes a scan in any state — read,
+   * failed, or stuck reading. The row goes, and with it its lines
+   * (`place_menu_items.menu_scan_id` is `ON DELETE CASCADE`) and their
+   * suggestions and recipe links (both cascade from the line). The photos go
+   * through `FileActor.delete` on the outbox, in the same transaction, and
+   * only a file this viewer uploaded: a scan names its images by id, and the
+   * delete must not reach a file that is somebody else's.
+   *
+   * A read still in flight finds no row: `process` reloads, and its writes
+   * are `update … where id`, which touch nothing.
+   *
+   * Idempotent, and no oracle: a scan already gone and one that is not the
+   * caller's are both `{ deleted: false }`.
+   */
+  async delete(ctx: Ctx): Promise<DeleteMenuScanResult> {
+    const viewerId = ctx.viewerId;
+    if (viewerId === null) {
+      throw new ForbiddenError("sign in to delete a menu scan");
+    }
+    const aggregate = this.aggregate;
+    if (aggregate === null || !this.canSee(ctx, aggregate)) {
+      return { menuScanId: this.key, deleted: false };
+    }
+    const imageIds = [
+      aggregate.row.originalImageId,
+      aggregate.row.processedImageId,
+    ].filter((id): id is string => id !== null);
+
+    const deleted = await this.tx(async (tx) => {
+      const gone = await tx
+        .delete(menuScans)
+        .where(eq(menuScans.id, this.key))
+        .returning({ id: menuScans.id });
+      if (gone.length === 0) return false;
+      if (imageIds.length > 0) {
+        const { rows: mine } = await tx.execute<{ id: string }>(sql`
+          select f.id from public.files f
+          where f.id in (${sql.join(
+            imageIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+            and f.uploaded_by = ${viewerId}::uuid
+        `);
+        for (const file of mine) {
+          await enqueueOutbox(
+            tx,
+            OUTBOX_TARGETS["FileActor.delete"],
+            { targetId: file.id },
+            { attributeTo: ctx },
+          );
+        }
+      }
+      return true;
+    });
+    this.setAggregate(null);
+    return { menuScanId: this.key, deleted };
+  }
+
+  /**
    * Extract the menu, file it against the place, and schedule the match.
    *
    * §8.4: idempotent on `menu_scans.processing_status`. A redelivery that
@@ -1271,9 +1331,13 @@ export class MenuScanActor
     await this.requireVisible(ctx, aggregate);
 
     const suggestionId = requireUuid(input.suggestionId, "suggestionId");
-    if (input.action !== "ACCEPT" && input.action !== "REJECT") {
+    if (
+      input.action !== "ACCEPT" &&
+      input.action !== "REJECT" &&
+      input.action !== "RESET"
+    ) {
       throw new ValidationError(
-        `action must be ACCEPT or REJECT, got ${String(input.action)}`,
+        `action must be ACCEPT, REJECT or RESET, got ${String(input.action)}`,
       );
     }
 
@@ -1289,6 +1353,8 @@ export class MenuScanActor
         `suggestion ${suggestionId} is not on menu scan ${this.key}`,
       );
     }
+
+    if (input.action === "RESET") return this.#resetSuggestion(ctx, row);
 
     const accept = input.action === "ACCEPT";
     const already = accept ? row.accepted === true : row.rejected === true;
@@ -1363,6 +1429,67 @@ export class MenuScanActor
       throw new ConflictError(`suggestion ${suggestionId} vanished mid-turn`);
     }
     return { suggestion: suggestionRowToDto(updated), propagated: propagates };
+  }
+
+  /**
+   * Undo (F-11, FR-2): the suggestion is open again. A rejection only
+   * flipped the suggestion's own flags; an acceptance also reached the line,
+   * so it is taken back the same way it went — an item's match cleared by
+   * `PlaceActor.verifyMenuItemMatch` with `match: null`, a recipe's link
+   * removed by `PlaceActor.unlinkMenuItemRecipe`. Both hops are outbox rows
+   * after the acceptance's own, so they land in order. A suggestion with no
+   * decision is returned as it is.
+   */
+  async #resetSuggestion(
+    ctx: Ctx,
+    row: SuggestionJoinRow,
+  ): Promise<ActOnSuggestionResult> {
+    if (row.accepted !== true && row.rejected !== true) {
+      return { suggestion: suggestionRowToDto(row), propagated: false };
+    }
+    const wasAccepted = row.accepted === true;
+    const target = targetOf(row);
+    await this.tx(async (tx) => {
+      await tx
+        .update(itemMatchSuggestions)
+        .set({ accepted: null, rejected: null, actedBy: null, actedAt: null })
+        .where(eq(itemMatchSuggestions.id, row.id));
+      if (wasAccepted && target.kind === "ITEM") {
+        await enqueueOutbox(
+          tx,
+          OUTBOX_TARGETS["PlaceActor.verifyMenuItemMatch"],
+          {
+            targetId: row.place_id,
+            payload: { menuItemId: row.place_menu_item_id, match: null },
+          },
+          { attributeTo: ctx },
+        );
+      }
+      if (wasAccepted && target.kind === "RECIPE") {
+        await enqueueOutbox(
+          tx,
+          OUTBOX_TARGETS["PlaceActor.unlinkMenuItemRecipe"],
+          {
+            targetId: row.place_id,
+            payload: {
+              menuItemId: row.place_menu_item_id,
+              recipeId: target.recipeId,
+            },
+          },
+          { attributeTo: ctx },
+        );
+      }
+    });
+    return {
+      suggestion: suggestionRowToDto({
+        ...row,
+        accepted: null,
+        rejected: null,
+        acted_by: null,
+        acted_at: null,
+      }),
+      propagated: wasAccepted,
+    };
   }
 }
 

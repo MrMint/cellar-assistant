@@ -384,7 +384,13 @@ export type RecordSuggestionsResult = {
   readonly itemsMatched: number;
 };
 
-export const SUGGESTION_ACTIONS = ["ACCEPT", "REJECT"] as const;
+/**
+ * `RESET` (F-11, FR-2) is the Undo of either: the suggestion is open again,
+ * and an accepted match comes off its line (an item's through
+ * `PlaceActor.verifyMenuItemMatch` with `match: null`, a recipe's through
+ * `PlaceActor.unlinkMenuItemRecipe`).
+ */
+export const SUGGESTION_ACTIONS = ["ACCEPT", "REJECT", "RESET"] as const;
 export type SuggestionAction = (typeof SUGGESTION_ACTIONS)[number];
 
 export type ActOnSuggestionInput = {
@@ -400,11 +406,17 @@ export type ActOnSuggestionResult = {
    * item of any type (`place_menu_items` has a column per type), or
    * `linkMenuItemRecipe` for a recipe (B8c).
    *
-   * False for a rejection and for a repeat of an action already taken. (Also
+   * False for a rejection and for a repeat of an action already taken. For a
+   * `RESET`, true when clearing an accepted item match went out the same way. (Also
    * for a `SAKE` or `TEA` until `place_menu_items` gained their columns in
    * `20260928043553_place_menu_items_sake_tea_matches`.)
    */
   readonly propagated: boolean;
+};
+
+export type DeleteMenuScanResult = {
+  readonly menuScanId: string;
+  readonly deleted: boolean;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -432,6 +444,14 @@ export type MenuScanActorInterface = {
    * idempotent on a scan already failed; a read scan is a `ConflictError`.
    */
   stop(ctx: Ctx): Promise<MenuScanDto>;
+  /**
+   * Delete scan (F-47, FR-2): the owner removes a scan, in any state. Its
+   * lines and their suggestions go with it (`place_menu_items.menu_scan_id`
+   * cascades). Scan owner only; idempotent — a scan already gone is
+   * `{ deleted: false }`, and so is one that is not the caller's, so the
+   * answer is no oracle for somebody else's ids.
+   */
+  delete(ctx: Ctx): Promise<DeleteMenuScanResult>;
   actOnSuggestion(
     ctx: Ctx,
     input: ActOnSuggestionInput,
@@ -484,6 +504,7 @@ export const MenuScanActorDescriptor: ActorDescriptor<
     // Enqueues menu extraction, then match verification.
     create: { modelBacked: true },
     stop: {},
+    delete: {},
     actOnSuggestion: {},
   },
   internalMethods: {

@@ -1972,3 +1972,242 @@ describe.skipIf(skip)("MenuScanActor.stop (H5-86)", () => {
     });
   });
 });
+
+describe.skipIf(skip)(
+  "MenuScanActor.actOnSuggestion RESET (F-11, FR-2)",
+  () => {
+    afterAll(closeTestDb);
+
+    const suggest = async (
+      db: DbOrTx,
+      owner: string,
+      target:
+        | { kind: "ITEM"; item: Awaited<ReturnType<typeof seedWine>> }
+        | { kind: "RECIPE"; recipeId: string },
+    ) => {
+      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const scanId = await seedScan(db, { userId: owner, placeId });
+      const menuItemId = await seedMenuItem(db, {
+        placeId,
+        menuScanId: scanId,
+        name: "Line",
+        ...(target.kind === "RECIPE" ? { scanItemType: "cocktail" } : {}),
+      });
+      const actor = await activate(newScanActor(scanId, db));
+      await actor.recordSuggestions(testDelivery("seed"), {
+        placeMenuItemIds: [menuItemId],
+        suggestions: [
+          { placeMenuItemId: menuItemId, target, confidenceScore: 0.8 },
+        ],
+      });
+      const page = await actor.suggestions(
+        userCtx(owner, "r-page"),
+        pageArgs({ first: 10 }),
+      );
+      return {
+        actor,
+        placeId,
+        menuItemId,
+        suggestionId: page.entries[0]?.node.id as string,
+      };
+    };
+
+    it("Undo of Not this: the suggestion is open again, and nothing is enqueued", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const wine = await seedWine(db, owner, "Reset Red");
+        const s = await suggest(db, owner, { kind: "ITEM", item: wine });
+        await s.actor.actOnSuggestion(userCtx(owner, "r1"), {
+          suggestionId: s.suggestionId,
+          action: "REJECT",
+        });
+        const reset = await s.actor.actOnSuggestion(userCtx(owner, "r2"), {
+          suggestionId: s.suggestionId,
+          action: "RESET",
+        });
+        expect(reset.suggestion.accepted).toBeNull();
+        expect(reset.suggestion.rejected).toBeNull();
+        expect(reset.propagated).toBe(false);
+        expect(await outboxRows(db, s.placeId)).toEqual([]);
+        // Open again: it can be decided afresh.
+        const accepted = await s.actor.actOnSuggestion(userCtx(owner, "r3"), {
+          suggestionId: s.suggestionId,
+          action: "ACCEPT",
+        });
+        expect(accepted.propagated).toBe(true);
+      });
+    });
+
+    it("Undo of That's it on an item: the line's match is cleared after the acceptance lands", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const wine = await seedWine(db, owner, "Reset White");
+        const s = await suggest(db, owner, { kind: "ITEM", item: wine });
+        await s.actor.actOnSuggestion(userCtx(owner, "r1"), {
+          suggestionId: s.suggestionId,
+          action: "ACCEPT",
+        });
+        const reset = await s.actor.actOnSuggestion(userCtx(owner, "r2"), {
+          suggestionId: s.suggestionId,
+          action: "RESET",
+        });
+        expect(reset.suggestion.accepted).toBeNull();
+        expect(reset.propagated).toBe(true);
+        expect(await outboxRows(db, s.placeId)).toEqual([
+          {
+            targetActor: "PlaceActor",
+            method: "verifyMenuItemMatch",
+            payload: {
+              menuItemId: s.menuItemId,
+              match: { type: "wine", id: wine.id },
+            },
+          },
+          {
+            targetActor: "PlaceActor",
+            method: "verifyMenuItemMatch",
+            payload: { menuItemId: s.menuItemId, match: null },
+          },
+        ]);
+        // A reset of an open suggestion changes nothing.
+        const again = await s.actor.actOnSuggestion(userCtx(owner, "r3"), {
+          suggestionId: s.suggestionId,
+          action: "RESET",
+        });
+        expect(again.propagated).toBe(false);
+        expect(await outboxRows(db, s.placeId)).toHaveLength(2);
+      });
+    });
+
+    it("Undo of That's it on a cocktail: the recipe link is removed by PlaceActor", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const recipeId = await seedRecipe(db, { name: "Reset Negroni" });
+        const s = await suggest(db, owner, { kind: "RECIPE", recipeId });
+        await s.actor.actOnSuggestion(userCtx(owner, "r1"), {
+          suggestionId: s.suggestionId,
+          action: "ACCEPT",
+        });
+        await s.actor.actOnSuggestion(userCtx(owner, "r2"), {
+          suggestionId: s.suggestionId,
+          action: "RESET",
+        });
+        expect((await outboxRows(db, s.placeId)).map((r) => r.method)).toEqual([
+          "linkMenuItemRecipe",
+          "unlinkMenuItemRecipe",
+        ]);
+      });
+    });
+
+    it("a stranger cannot reset somebody's suggestion", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const stranger = await seedUser(db);
+        const wine = await seedWine(db, owner, "Reset Rose");
+        const s = await suggest(db, owner, { kind: "ITEM", item: wine });
+        await expect(
+          s.actor.actOnSuggestion(userCtx(stranger, "r1"), {
+            suggestionId: s.suggestionId,
+            action: "RESET",
+          }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+      });
+    });
+  },
+);
+
+describe.skipIf(skip)("MenuScanActor.delete (F-47, FR-2)", () => {
+  afterAll(closeTestDb);
+
+  const ownedFile = async (db: DbOrTx, uploadedBy: string) => {
+    const [row] = await db
+      .insert(files)
+      .values({
+        key: `menus/${crypto.randomUUID()}.jpg`,
+        verifiedAt: new Date(),
+        uploadedBy,
+      })
+      .returning({ id: files.id });
+    return row?.id as string;
+  };
+
+  const scanWith = async (
+    db: DbOrTx,
+    userId: string,
+    imageId: string,
+    status = "processing",
+  ) => {
+    const id = crypto.randomUUID();
+    await db.execute(sql`
+      insert into public.menu_scans
+        (id, user_id, original_image_id, processing_status)
+      values (${id}::uuid, ${userId}::uuid, ${imageId}::uuid, ${status})
+    `);
+    return id;
+  };
+
+  const exists = async (db: DbOrTx, scanId: string) =>
+    (
+      await db
+        .select({ id: menuScans.id })
+        .from(menuScans)
+        .where(eq(menuScans.id, scanId))
+    ).length === 1;
+
+  it("the owner deletes a stuck scan: the row and its lines go, and its photo is queued for deletion", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const imageId = await ownedFile(db, owner);
+      const scanId = await scanWith(db, owner, imageId);
+      const lineId = await seedMenuItem(db, {
+        placeId,
+        menuScanId: scanId,
+        name: "Gone",
+      });
+      const actor = await activate(newScanActor(scanId, db));
+
+      const result = await actor.delete(userCtx(owner, "r1"));
+      expect(result).toEqual({ menuScanId: scanId, deleted: true });
+      expect(await exists(db, scanId)).toBe(false);
+      const { rows } = await db.execute<{ n: number }>(
+        sql`select count(*)::int as n from public.place_menu_items where id = ${lineId}::uuid`,
+      );
+      expect(rows[0]?.n).toBe(0);
+      expect(await outboxRows(db, imageId)).toEqual([
+        { targetActor: "FileActor", method: "delete", payload: {} },
+      ]);
+      // Idempotent.
+      const again = await actor.delete(userCtx(owner, "r2"));
+      expect(again.deleted).toBe(false);
+    });
+  });
+
+  it("a stranger and an anonymous caller delete nothing", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const stranger = await seedUser(db);
+      const scanId = await scanWith(db, owner, await ownedFile(db, owner));
+      const actor = await activate(newScanActor(scanId, db));
+      expect(await actor.delete(userCtx(stranger, "r1"))).toEqual({
+        menuScanId: scanId,
+        deleted: false,
+      });
+      await expect(actor.delete(anonymousCtx("r2"))).rejects.toBeInstanceOf(
+        ForbiddenError,
+      );
+      expect(await exists(db, scanId)).toBe(true);
+    });
+  });
+
+  it("a photo somebody else uploaded is never queued for deletion", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const other = await seedUser(db);
+      const theirs = await ownedFile(db, other);
+      const scanId = await scanWith(db, owner, theirs, "completed");
+      const actor = await activate(newScanActor(scanId, db));
+      expect((await actor.delete(userCtx(owner, "r1"))).deleted).toBe(true);
+      expect(await outboxRows(db, theirs)).toEqual([]);
+    });
+  });
+});
