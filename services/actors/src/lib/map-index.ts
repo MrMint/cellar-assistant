@@ -55,6 +55,7 @@ import {
 } from "@cellar-assistant/contracts";
 import { type SQL, sql } from "@cellar-assistant/db/orm";
 import type { DbOrTx } from "./db.ts";
+import { withStatementTimeout } from "./statement-timeout.ts";
 
 /** Deepest clustered zoom; above it every place is its own mark. */
 export const CLUSTER_MAX_ZOOM = 17; // mapperf: from contracts once tile merges
@@ -474,12 +475,19 @@ type LoadedPlaces = {
 
 const FETCH_ROWS = 50_000;
 
+/**
+ * How long one statement of the load may run. The first `fetch` sorts all of
+ * `map_points` (tens of seconds for prod's 7.17M), far past the pool's 30 s;
+ * bounded still, so a runaway build fails rather than hangs.
+ */
+export const LOAD_STATEMENT_TIMEOUT_MS = 15 * 60 * 1000;
+
 /** `map_points` in tie-break order, through a cursor, into typed arrays. */
 const loadPlaces = async (
   db: DbOrTx,
   fetchRows: number,
 ): Promise<LoadedPlaces> =>
-  db.transaction(async (tx) => {
+  withStatementTimeout(db, LOAD_STATEMENT_TIMEOUT_MS, async (tx) => {
     await tx.execute(sql`declare map_index_places no scroll cursor for
       select mp.id::text as id,
              ST_X(mp.location::geometry) as lng,
