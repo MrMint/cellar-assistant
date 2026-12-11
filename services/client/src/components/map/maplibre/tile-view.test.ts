@@ -234,6 +234,12 @@ describe("tileFiltersFor", () => {
       tierListIds: [],
     }).categories;
     assert.ok(both && both.length > 0);
-    assert.ok(both.every((c) => ["brewery", "brewpub", "beer_bar", "beer_garden", "taproom"].includes(c)));
+    assert.ok(
+      both.every((c) =>
+        ["brewery", "brewpub", "beer_bar", "beer_garden", "taproom"].includes(
+          c,
+        ),
+      ),
+    );
   });
 });
