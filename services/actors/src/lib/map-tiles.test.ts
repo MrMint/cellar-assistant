@@ -1987,6 +1987,55 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
       });
     });
 
+    it("C2-11: a filtered tile's statements share one budget; each under it, together past it, it answers filterTimeout", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedTile(db);
+        const dialect = new PgDialect();
+        // Each statement but the budget's own set_config first sleeps 400 ms
+        // in Postgres: well under a 5 s statement timeout, and the tile's
+        // statements together well past a 1 s budget.
+        const slow = <T extends object>(handle: T): T =>
+          new Proxy(handle, {
+            get(target, key) {
+              const value = Reflect.get(target, key, target);
+              if (typeof value !== "function") return value;
+              if (key === "execute") {
+                return async (query: SQL) => {
+                  if (!dialect.sqlToQuery(query).sql.includes("set_config")) {
+                    await value.call(target, sql`select pg_sleep(0.4)`);
+                  }
+                  return value.call(target, query);
+                };
+              }
+              if (key === "transaction") {
+                return (run: (tx: object) => unknown, ...rest: unknown[]) =>
+                  value.call(target, (tx: object) => run(slow(tx)), ...rest);
+              }
+              return value.bind(target);
+            },
+          });
+        const actor = await actorFor(viewer, slow(db));
+        const at10 = { z: Z, x: TX, y: TY };
+        const budget = MapActor.filteredTileBudgetMs;
+        MapActor.filteredTileBudgetMs = 1_000;
+        try {
+          const started = performance.now();
+          await expect(
+            actor.tile(userCtx(viewer), { ...at10, kinds: ["wine"] }),
+          ).resolves.toEqual({ bytes: "", empty: true, filterTimeout: true });
+          // The budget, plus at most the one statement it cut short.
+          expect(performance.now() - started).toBeLessThan(1_600);
+          // An unfiltered tile keeps the per-statement timeout only.
+          const plain = await actor.tile(userCtx(viewer), at10);
+          expect(plain.filterTimeout).toBeUndefined();
+          expect(plain.empty).toBe(false);
+        } finally {
+          MapActor.filteredTileBudgetMs = budget;
+        }
+      });
+    }, 30_000);
+
     it("FR-8: a kind that is not one is refused", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);

@@ -136,11 +136,56 @@ import { ViewActorBase } from "../lib/view-actor-base.ts";
  */
 export const MAP_STATEMENT_TIMEOUT_MS = 5_000;
 
+/**
+ * C2-11 (FR-8): a filtered tile's whole budget, not each statement's. A tile
+ * runs several statements (the gate, the read, the encode), so a per-statement
+ * timeout let one run well past 5 s and still answer a full tile.
+ */
+export const MAP_FILTERED_TILE_BUDGET_MS = MAP_STATEMENT_TIMEOUT_MS;
+
+const tileTimeout = (ms: number) =>
+  new BudgetExceededError(
+    `the filtered tile took longer than ${ms / 1000} s`,
+    "STATEMENT_TIMEOUT",
+  );
+
+/**
+ * `tx`, with every `execute` from the moment `armed()` turns true held to
+ * what is left of `ms` from now: each statement's `statement_timeout` is set to
+ * the time left (one `set_config` round trip before it), and a statement due
+ * after the deadline is refused without being sent. Every read a tile makes
+ * goes through `execute` (`lib/map-tiles.ts`, `lib/map-points-sql.ts`).
+ */
+const withinBudget = (tx: Tx, ms: number, armed: () => boolean): Tx => {
+  const deadline = performance.now() + ms;
+  const execute: Tx["execute"] = (async (
+    query: Parameters<Tx["execute"]>[0],
+  ) => {
+    if (!armed()) return tx.execute(query);
+    const left = Math.ceil(deadline - performance.now());
+    if (left <= 0) throw tileTimeout(ms);
+    await tx.execute(
+      sql`select set_config('statement_timeout', ${String(left)}, true)`,
+    );
+    return tx.execute(query);
+  }) as Tx["execute"];
+  return new Proxy(tx, {
+    get(target, prop) {
+      if (prop === "execute") return execute;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+};
+
 export class MapActor
   extends ViewActorBase<MapBrowseInput, MapEntry>
   implements MapActorInterface
 {
   static readonly category: ActorCategory = MapActorDescriptor.category;
+
+  /** {@link MAP_FILTERED_TILE_BUDGET_MS}; a test may lower it. */
+  static filteredTileBudgetMs = MAP_FILTERED_TILE_BUDGET_MS;
 
   /**
    * `run` inside a transaction whose statements time out at
@@ -189,7 +234,10 @@ export class MapActor
     let filtered = false;
     try {
       // One transaction for the gate and the draw: a tile is the hot path.
-      const bytes = await this.#read(async (tx) => {
+      // A filtered tile's statements share one budget, counted from here.
+      const budget = MapActor.filteredTileBudgetMs;
+      const bytes = await this.#read(async (raw) => {
+        const tx = withinBudget(raw, budget, () => filtered);
         const filters = await this.#authorizeTiles(ctx, args, "tile", tx);
         requireTile(args);
         if (filters === null) return Buffer.alloc(0);
