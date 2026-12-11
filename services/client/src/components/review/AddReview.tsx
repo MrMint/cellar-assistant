@@ -227,7 +227,7 @@ export const AddReview = ({
             data-item-key="r"
             onClick={openEditor}
             aria-label={editing ? "Change your rating" : "Rate it"}
-            className="-mx-1 inline-flex min-h-11 items-center rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+            className="-mx-1 inline-flex min-h-11 items-center rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
             <Stars value={myReview?.score ?? null} size="lg" />
           </button>
@@ -252,7 +252,7 @@ export const AddReview = ({
             onClick={openEditor}
             aria-label="Edit your note"
             data-slot="review-note"
-            className="-mx-1 block min-h-11 rounded-md px-1 pt-1 pb-0.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised"
+            className="-mx-1 block min-h-11 rounded-md px-1 pt-1 pb-0.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
           >
             <span className="t-quote line-clamp-4 whitespace-pre-line">
               “{note}”

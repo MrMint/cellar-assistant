@@ -319,7 +319,7 @@ export function BrandPicker({
             feedback("tick");
             clear();
           }}
-          className="t-body min-h-11 self-start rounded-md border border-edge-2 px-3 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2"
+          className="t-body min-h-11 self-start rounded-md border border-edge-2 px-3 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2"
         >
           Clear search
         </button>

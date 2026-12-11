@@ -29,7 +29,7 @@ export function DoneButton({
         onClick();
       }}
       className={cn(
-        "t-head flex h-11 w-16 items-center justify-center rounded-lg border border-edge-2 text-ink outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100",
+        "t-head flex h-11 w-16 items-center justify-center rounded-lg border border-edge-2 text-ink outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100",
         className,
       )}
     >

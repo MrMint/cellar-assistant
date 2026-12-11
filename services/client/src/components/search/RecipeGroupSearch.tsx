@@ -387,7 +387,7 @@ export const RecipeGroupSearch = ({
                     setKindsOpen(false);
                     handleUpdateFilters({ category: option.value });
                   }}
-                  className="t-body flex min-h-12 w-full items-center gap-3 rounded-md px-2 text-left text-ink outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink"
+                  className="t-body flex min-h-12 w-full items-center gap-3 rounded-md px-2 text-left text-ink outline-none active:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                 >
                   <span className="min-w-0 flex-1">{option.label}</span>
                   {on && <Check aria-hidden className="size-5 text-act-ink" />}

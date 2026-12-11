@@ -28,7 +28,7 @@ function ControlButton({
       aria-label={label}
       aria-keyshortcuts={shortcut}
       onClick={onClick}
-      className="flex size-11 items-center justify-center outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-accent"
+      className="flex size-11 items-center justify-center outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-accent"
     >
       {children}
     </button>

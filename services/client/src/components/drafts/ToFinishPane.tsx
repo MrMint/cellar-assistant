@@ -604,7 +604,7 @@ function Suggestions({
                 disabled={disabled}
                 onClick={() => toggle(proposal)}
                 className={cn(
-                  "t-cap relative inline-flex h-9 items-center gap-1.5 rounded-md border border-edge-2 border-dashed px-3 text-ink outline-none transition-colors after:absolute after:-inset-1 hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink disabled:opacity-50",
+                  "t-cap relative inline-flex h-9 items-center gap-1.5 rounded-md border border-edge-2 border-dashed px-3 text-ink outline-none transition-colors after:absolute after:-inset-1 hover:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink disabled:opacity-50",
                   on && "border-solid bg-raised",
                 )}
               >
@@ -702,7 +702,7 @@ function KindPane({
               aria-keyshortcuts={String(index + 1)}
               disabled={saving}
               onClick={() => pick(kind)}
-              className="t-head flex h-12 items-center justify-center gap-2 rounded-md border border-edge bg-transparent text-ink outline-none transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised disabled:opacity-50"
+              className="t-head flex h-12 items-center justify-center gap-2 rounded-md border border-edge bg-transparent text-ink outline-none transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised disabled:opacity-50"
             >
               <TypeGlyph type={kind} className="size-4 text-glyph" />
               {itemTypeLabel(kind)}

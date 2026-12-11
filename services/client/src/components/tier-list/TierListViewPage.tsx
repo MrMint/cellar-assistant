@@ -353,11 +353,11 @@ export const PRIVACY_WORDS: Readonly<Record<string, string>> = {
  * the selected one is the `sel` fill with an ink outline, never teal.
  */
 const TRIGGER =
-  "t-head h-11 flex-1 rounded-segment text-ink-3 outline-none focus-visible:outline-2 focus-visible:outline-act-ink aria-pressed:bg-sel aria-pressed:text-ink aria-pressed:inset-ring aria-pressed:inset-ring-ink";
+  "t-head h-11 flex-1 rounded-segment text-ink-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink aria-pressed:bg-sel aria-pressed:text-ink aria-pressed:inset-ring aria-pressed:inset-ring-ink";
 
 /** A sheet row: 56 tall, its divider inset at the text (A123). */
 const SHEET_ROW =
-  "flex min-h-14 w-full items-center gap-4 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink";
+  "flex min-h-14 w-full items-center gap-4 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink";
 
 /** How many chips a Filter group shows before "N more" (A134). */
 const GROUP_CHIPS = 6;

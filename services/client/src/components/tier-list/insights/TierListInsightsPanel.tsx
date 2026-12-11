@@ -313,7 +313,7 @@ export function TierListInsightsPanel({
             <Link
               href="/me/settings"
               underline="none"
-              className="t-head -mr-2 flex min-h-11 items-center gap-1 rounded-sm px-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:bg-raised"
+              className="t-head -mr-2 flex min-h-11 items-center gap-1 rounded-sm px-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
             >
               Settings
               <ChevronRight

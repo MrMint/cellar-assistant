@@ -774,7 +774,7 @@ export function NeedsDetailsScreen({
               <Link
                 href={parent}
                 aria-label={cellar === null ? "Home" : cellar.name}
-                className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+                className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
               >
                 <ChevronLeft aria-hidden className="size-6" />
               </Link>

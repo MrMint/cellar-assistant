@@ -50,7 +50,7 @@ export function TypePicker({
           value={type}
           data-slot="type-option"
           className={cn(
-            "group t-body relative inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-edge px-3.5 text-ink-2 outline-none transition-[color,background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
+            "group t-body relative inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-edge px-3.5 text-ink-2 outline-none transition-[color,background-color,transform] duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
             "data-[state=on]:border-edge-2 data-[state=on]:bg-sel data-[state=on]:text-ink",
           )}
         >

@@ -95,7 +95,7 @@ export function YourFlavor({ byType }: { byType: readonly TypeLean[] }) {
               onClick={() => pick(lean.type)}
               onKeyDown={(event) => onKey(event, at)}
               className={cn(
-                "t-head flex h-11 min-w-0 flex-1 items-center justify-center rounded-xs text-ink-2 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised",
+                "t-head flex h-11 min-w-0 flex-1 items-center justify-center rounded-xs text-ink-2 outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-raised",
                 on && "bg-sel text-ink inset-ring inset-ring-ink",
               )}
             >

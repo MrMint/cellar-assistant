@@ -185,7 +185,7 @@ export function CapturePhotoPreview({
               feedback("press");
               onRetake();
             }}
-            className="t-head inline-flex min-h-11 items-center rounded-lg bg-glass px-4 text-on-glass outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-act-on-glass active:scale-97 motion-reduce:active:scale-100"
+            className="t-head inline-flex min-h-11 items-center rounded-lg bg-glass px-4 text-on-glass outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-on-glass active:scale-97 motion-reduce:active:scale-100"
           >
             Retake
           </button>

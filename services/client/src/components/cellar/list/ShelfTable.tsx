@@ -253,7 +253,7 @@ export function ShelfTable({
                       onSort(nextTableSort(sort, column));
                     }}
                     className={cn(
-                      "t-cap -ml-1.5 flex h-11 items-center gap-1 rounded-md px-1.5 outline-none focus-visible:outline-2 focus-visible:outline-act-ink",
+                      "t-cap -ml-1.5 flex h-11 items-center gap-1 rounded-md px-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
                       on ? "font-semibold text-ink" : "text-ink-2",
                     )}
                   >
@@ -522,7 +522,7 @@ function RatingCell({
           onEdit?.(bottle);
           setDraft(bottle.rating);
         }}
-        className="-ml-2 flex h-11 items-center rounded-md px-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink"
+        className="-ml-2 flex h-11 items-center rounded-md px-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
       >
         <RatingRead value={bottle.rating} tone="owner" />
       </button>

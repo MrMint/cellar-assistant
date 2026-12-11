@@ -83,7 +83,7 @@ export const whereOptions = <P extends { readonly id: string }>({
 };
 
 const ROW =
-  "flex min-h-13 w-full min-w-0 items-center gap-3 px-2 py-1.5 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-sel [@media(hover:hover)]:hover:bg-raised";
+  "flex min-h-13 w-full min-w-0 items-center gap-3 px-2 py-1.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-sel [@media(hover:hover)]:hover:bg-raised";
 
 /**
  * The block's own trigger (You're at <cellar> ⌄) is a control, so it keeps

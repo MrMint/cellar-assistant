@@ -488,7 +488,7 @@ export function CoOwnersField({
         onClick={() => {
           if (!disabled) onOpen();
         }}
-        className="flex h-11 w-full items-center gap-2 rounded-md border border-edge-2 bg-card pr-2.5 pl-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised aria-disabled:opacity-40 md:h-12 md:gap-2.5 md:rounded-none md:border-x-0 md:bg-transparent md:px-0.5 md:hover:bg-raised"
+        className="flex h-11 w-full items-center gap-2 rounded-md border border-edge-2 bg-card pr-2.5 pl-3 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised aria-disabled:opacity-40 md:h-12 md:gap-2.5 md:rounded-none md:border-x-0 md:bg-transparent md:px-0.5 md:hover:bg-raised"
       >
         <Person
           aria-hidden
@@ -623,7 +623,7 @@ export function LocationField({
                       onChange({ id: hit.id, name: hit.name });
                       setText("");
                     }}
-                    className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-sel"
+                    className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-sel"
                   >
                     <Place aria-hidden className="size-4 shrink-0 text-ink-3" />
                     <span className="flex min-w-0 flex-col">

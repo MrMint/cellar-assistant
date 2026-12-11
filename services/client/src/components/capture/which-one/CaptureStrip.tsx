@@ -78,7 +78,7 @@ export function CaptureStrip({
             if (asks) onFinish(last);
             else onOpenPhotos();
           }}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
         >
           <span
             aria-hidden
@@ -151,7 +151,7 @@ export function CaptureStrip({
               if (line.action === "undo") onUndo(last);
               else onFinish(last);
             }}
-            className="t-head min-h-11 shrink-0 rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+            className="t-head min-h-11 shrink-0 rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
           >
             {line.action === "undo" ? "Undo" : "Finish"}
           </button>
@@ -176,7 +176,7 @@ export function CaptureStrip({
           feedback("press");
           onOpenPhotos();
         }}
-        className="flex min-h-11 items-center gap-1 pr-2 outline-none focus-visible:outline-2 focus-visible:outline-act-ink active:opacity-60"
+        className="flex min-h-11 items-center gap-1 pr-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
       >
         <span aria-hidden className="flex min-w-0 flex-1 gap-1 overflow-hidden">
           {stripOrder(entries).map((entry) => (

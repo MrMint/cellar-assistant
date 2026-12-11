@@ -13,7 +13,7 @@ export const POUR_LEVEL_CLASSES = {
   track: "relative h-3 grow overflow-hidden rounded-full bg-sel",
   range: "absolute h-full bg-ink-2",
   thumb:
-    "block size-6 rounded-full bg-on-glass shadow-[0_0_0_1px_var(--color-edge-2),0_1px_4px_var(--color-scrim-pk)] outline-none focus-visible:outline-2 focus-visible:outline-act-ink focus-visible:outline-offset-2",
+    "block size-6 rounded-full bg-on-glass shadow-[0_0_0_1px_var(--color-edge-2),0_1px_4px_var(--color-scrim-pk)] outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2",
 } as const;
 
 export type PourLevelProps = {

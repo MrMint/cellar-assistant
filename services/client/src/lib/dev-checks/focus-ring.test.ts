@@ -11,12 +11,12 @@
  *
  * The first block proves that against Tailwind's own output, rendered into
  * happy-dom and focused. The second holds every class string in `FILES` to
- * the rule. `FILES` is the FOCUS stream's set; the later sweep widens it.
+ * the rule. `FILES` is every non-test source file under `src/`.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -29,31 +29,24 @@ if (typeof document === "undefined")
 const require = createRequire(import.meta.url);
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
 
-/** The client's own files this check covers (relative to `src/`). */
-export const FILES: readonly string[] = [
-  "components/ui/button-variants.ts",
-  "components/ui/switch.tsx",
-  "components/app/Link.tsx",
-  "components/app/FilterChip.tsx",
-  "components/app/SegmentedControl.tsx",
-  "components/app/SortChip.tsx",
-  "components/app/AIDraftField.tsx",
-  "components/app/Page.tsx",
-  "components/app/parts/Scrubber.tsx",
-  "components/app/parts/Chart.tsx",
-  "components/app/parts/CountStrip.tsx",
-  "components/app/parts/Heart.tsx",
-  "components/drafts/ToFinishRow.tsx",
-  "components/taste/profile/ProfileSections.tsx",
-  "app/(authenticated)/cellars/(list)/DrinkSoonPanel.tsx",
-  "components/user/MeHub.tsx",
-  "components/home/HomeLayout.tsx",
-  "components/shell/DesktopHeader.tsx",
-  "components/item/parts/ItemTop.tsx",
-  "components/map/desktop/MapPanel.tsx",
-  "components/map/desktop/PlaceTable.tsx",
-  "components/ranking/RankingsClient.tsx",
-];
+/** Files left unchanged on purpose: offset- or colour-only rings. None today. */
+const EXCEPTIONS: readonly string[] = [];
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walk(path, out);
+    else if (/\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+      out.push(path);
+  }
+  return out;
+}
+
+/** Every non-test `.ts`/`.tsx` under `src/` (relative to `src/`), minus `EXCEPTIONS`. */
+export const FILES: readonly string[] = walk(SRC)
+  .map((p) => relative(SRC, p))
+  .filter((f) => !EXCEPTIONS.includes(f))
+  .sort();
 
 async function cssFor(classes: readonly string[]): Promise<string> {
   const tw = await compile(`@import "tailwindcss/utilities";`, {

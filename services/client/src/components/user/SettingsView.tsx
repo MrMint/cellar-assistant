@@ -131,7 +131,7 @@ function DoorRow({
       onPointerDown={() => feedback("press", { phase: "down" })}
       onPointerUp={() => feedback("press", { phase: "up" })}
       onClick={onPress}
-      className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-raised"
+      className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-raised"
     >
       {leading}
       <span className="flex min-w-0 flex-1 flex-col">

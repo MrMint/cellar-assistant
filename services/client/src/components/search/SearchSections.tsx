@@ -146,7 +146,7 @@ function SectionHeader({
 
 const QUIET_LINK =
   // FR-1 / F-183: a worded control keeps a 3:1 edge-2 outline.
-  "t-head relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-act-ink";
+  "t-head relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink";
 
 /**
  * One section: its first three rows at every width (Home-desktop `search`
