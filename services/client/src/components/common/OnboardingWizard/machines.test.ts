@@ -954,3 +954,67 @@ describe("resuming a saved draft (F-59)", () => {
     assert.equal(read[0]?.resumed ?? false, false);
   });
 });
+
+describe("the router's answer reaches the label read (F-6, FR-3)", () => {
+  const reads = async (
+    ...shots: { routedItemType?: ApiItemType | null }[]
+  ): Promise<FetchDefaultsInput[]> => {
+    const read: FetchDefaultsInput[] = [];
+    const machine = OnboardingMachine.provide({
+      actors: {
+        fetchDefaults: fromPromise(
+          async ({
+            input,
+          }: {
+            input: FetchDefaultsInput;
+          }): Promise<DefaultValuesResult> => {
+            read.push(input);
+            return {
+              defaults: labelRead,
+              itemOnboardingId: "onb",
+              confidence: 1,
+            };
+          },
+        ),
+        searchCatalog: fromPromise(async (): Promise<CatalogMatch | null> => {
+          return null;
+        }),
+      },
+    });
+    for (const shot of shots) {
+      const actor = createActor(machine, {
+        input: {
+          urqlClient: {} as Client,
+          navigate: { push: () => {} },
+          cellarId: "c",
+          itemType: "WINE",
+        },
+      });
+      actor.start();
+      actor.send({
+        type: "COMPLETE",
+        frontLabel: "data:x",
+        frontLabelFileId: "routed-file",
+        ...shot,
+      });
+      await settled(actor);
+      actor.stop();
+    }
+    return read;
+  };
+
+  test("a routed label's kind, or the router's unsure null, goes to the read", async () => {
+    const [sure, unsure] = await reads(
+      { routedItemType: "BEER" },
+      { routedItemType: null },
+    );
+    assert.equal(sure?.routedItemType, "BEER");
+    assert.equal(unsure?.routedItemType, null);
+  });
+
+  test("a shot no router saw sends no answer, so the read asks", async () => {
+    const [unrouted] = await reads({});
+    assert.ok(unrouted !== undefined);
+    assert.equal("routedItemType" in unrouted, false);
+  });
+});

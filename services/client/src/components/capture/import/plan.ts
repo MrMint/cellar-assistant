@@ -139,6 +139,60 @@ export function chunk<T>(list: readonly T[], size = IMPORT_PAGE): T[][] {
   return out;
 }
 
+/**
+ * F-39: the actor's per-call bottle cap, `IMPORT_BOTTLES_MAX` in
+ * `@cellar-assistant/contracts` (`cellars.ts`). Mirrored, not imported: the
+ * package root pulls `node:crypto` into the client bundle and `cellars.ts`
+ * has no subpath export. `plan.test.ts` keeps the two equal.
+ */
+export const IMPORT_BOTTLES_MAX = 1_000;
+
+const bottlesIn = (rows: readonly WriteRow[]): number =>
+  rows.reduce((sum, row) => sum + row.quantity, 0);
+
+/**
+ * F-39: the pages one import is sent as. A page holds at most
+ * {@link IMPORT_PAGE} rows and at most {@link IMPORT_BOTTLES_MAX} bottles,
+ * the actor's per-call cap, so no call is refused for its size. A row holds
+ * at most 99 bottles, so a single row always fits a page.
+ */
+export function pagesOf(rows: readonly WriteRow[]): WriteRow[][] {
+  const pages: WriteRow[][] = [];
+  let page: WriteRow[] = [];
+  let bottles = 0;
+  for (const row of rows) {
+    if (
+      page.length > 0 &&
+      (page.length >= IMPORT_PAGE ||
+        bottles + row.quantity > IMPORT_BOTTLES_MAX)
+    ) {
+      pages.push(page);
+      page = [];
+      bottles = 0;
+    }
+    page.push(row);
+    bottles += row.quantity;
+  }
+  if (page.length > 0) pages.push(page);
+  return pages;
+}
+
+const count = new Intl.NumberFormat("en-US");
+
+/**
+ * F-39: said before the person sends a sheet over the per-call cap, so a
+ * stop part-way (one send refused) is not a surprise. Null at or under it.
+ */
+export function capWarning(rows: readonly WriteRow[]): string | null {
+  const bottles = bottlesIn(rows);
+  if (bottles <= IMPORT_BOTTLES_MAX) return null;
+  return (
+    `${count.format(bottles)} bottles is more than ` +
+    `${count.format(IMPORT_BOTTLES_MAX)} in one go, so they go in as ` +
+    `${pagesOf(rows).length} sends`
+  );
+}
+
 export type ImportSend = (variables: {
   input: { cellarId: string; importId: string; rows: WriteRow[] };
 }) => Promise<
@@ -174,7 +228,7 @@ export async function runImport({
   let added = 0;
   let toFinish = 0;
   const cellarItemIds: string[] = [];
-  for (const page of chunk(rows)) {
+  for (const page of pagesOf(rows)) {
     const result = await send({ input: { cellarId, importId, rows: page } });
     if (!result.ok) return { ok: false, message: result.message, added };
     added += result.added;
