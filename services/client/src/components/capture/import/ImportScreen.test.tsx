@@ -132,7 +132,7 @@ const handlers = {
           added: input.rows
             .filter((r) => r.itemId !== undefined)
             .reduce((sum, r) => sum + r.quantity, 0),
-          toFinish: 0,
+          toFinish: input.rows.filter((r) => r.itemId === undefined).length,
           rows: {
             edges: input.rows.map((r) => ({
               node: {
@@ -674,6 +674,51 @@ describe("ImportScreen", () => {
         mutations.map((m) => m.cellarItemId),
         ["ci-0"],
       );
+    } finally {
+      handlers.mutation = real;
+    }
+  });
+
+  test("F-75: a resent row the cellar holds a bottle for, now unmatched, is said not added, not kept in To finish", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"] }
+        : { status: "NEW", ids: [] };
+    // The actor's answer to a replay whose row 1 was sent matched before:
+    // its bottle is held, so it opens no draft and names neither.
+    const real = handlers.mutation;
+    handlers.mutation = async (vars) => {
+      mutations.push(vars);
+      return {
+        data: {
+          importCellarItems: {
+            __typename: "ImportCellarItemsPayload",
+            added: 1,
+            toFinish: 0,
+            rows: {
+              edges: [
+                { node: { rowIndex: 0, cellarItemId: "ci-0", draftId: null } },
+                { node: { rowIndex: 1, cellarItemId: null, draftId: null } },
+              ],
+            },
+          },
+        },
+      };
+    };
+    try {
+      render("import", "home");
+      await load("Name,Type\nAlpha,Red\nGamma,Red\n");
+      await act(async () => {
+        button(/^Add 1 to Home Cellar$/).click();
+      });
+      await settle();
+      assert.equal(toasts[0]?.title, "Added 1 to Home Cellar");
+      const description = String(toasts[0]?.opts.description);
+      assert.match(
+        description,
+        /1 row wasn’t added: this sheet was already sent\. Add it by hand\./,
+      );
+      assert.doesNotMatch(description, /To finish/);
     } finally {
       handlers.mutation = real;
     }

@@ -1,8 +1,8 @@
 /**
  * F-62 (FR-10): what a replayed import page answers. The database half (a
  * real replay after a part-way failure) is in `cellar-actor-import.test.ts`;
- * this pins `heldImportResult`'s arithmetic over a stub that answers which
- * bottle ids are held.
+ * this pins `heldImportResult`'s per-row verdicts over a stub that answers
+ * which bottles are held and which item each holds.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -11,6 +11,7 @@ import {
   importCellarItemId,
 } from "./cellar-import.ts";
 import type { DbOrTx } from "./db.ts";
+import { ARCS } from "./item-arcs.ts";
 
 const CELLAR = "11111111-1111-4111-8111-111111111111";
 const IMPORT = "22222222-2222-4222-8222-222222222222";
@@ -20,18 +21,41 @@ const BEER = "44444444-4444-4444-8444-444444444444";
 const id = (row: number, n: number) =>
   importCellarItemId(CELLAR, IMPORT, row, n);
 
-/** A `tx` whose one select answers `held`, whatever it is asked. */
-const holding = (held: readonly string[]): DbOrTx =>
+type Held = { readonly id: string; readonly item: "WINE" | "BEER" };
+
+/**
+ * A `tx` whose select answers the `held` bottles among the ids it is asked
+ * for, each naming its item as `cellar_items` does (one arc property set).
+ */
+const holding = (held: readonly Held[]): DbOrTx =>
   ({
     select: () => ({
       from: () => ({
-        where: async () => held.map((value) => ({ id: value })),
+        where: async () =>
+          held.map(({ id, item }) => ({
+            id,
+            ...ARCS.cellarItems.assign({
+              type: item,
+              id: item === "WINE" ? WINE : BEER,
+            }),
+          })),
       }),
     }),
   }) as unknown as DbOrTx;
 
-/** Row 0: wine x2; row 1: beer x1 (picked after a failure); row 2: a draft. */
+const wine = (row: number, n: number): Held => ({
+  id: id(row, n),
+  item: "WINE",
+});
+const beer = (row: number, n: number): Held => ({
+  id: id(row, n),
+  item: "BEER",
+});
+
+/** Row 0: wine x2; row 1: beer x1; row 2: a draft. */
 const plan: ImportPlan = {
+  cellarId: CELLAR,
+  importId: IMPORT,
   bottles: [
     { id: id(0, 0), rowIndex: 0, item: { type: "WINE", id: WINE } },
     { id: id(0, 1), rowIndex: 0, item: { type: "WINE", id: WINE } },
@@ -48,16 +72,24 @@ const plan: ImportPlan = {
   },
 };
 
-describe("heldImportResult (F-62)", () => {
-  it("counts only held bottles, and names a bottle only for a row that holds one", async () => {
-    // The first try wrote row 0 as x1; row 1 was a draft that failed to open.
-    const result = await heldImportResult(holding([id(0, 0)]), plan);
+const notAdded = (rowIndex: number) => ({
+  rowIndex,
+  cellarItemId: null,
+  draftId: null,
+});
+
+describe("heldImportResult (F-62, F-75)", () => {
+  it("names no bottle for a row the first try never wrote (picked after a failure)", async () => {
+    const result = await heldImportResult(
+      holding([wine(0, 0), wine(0, 1)]),
+      plan,
+    );
     expect(result).toEqual({
-      added: 1,
+      added: 2,
       toFinish: 1,
       rows: [
         { rowIndex: 0, cellarItemId: id(0, 0), draftId: null },
-        { rowIndex: 1, cellarItemId: null, draftId: null },
+        notAdded(1),
         { rowIndex: 2, cellarItemId: null, draftId: "d-2" },
       ],
     });
@@ -65,7 +97,7 @@ describe("heldImportResult (F-62)", () => {
 
   it("names a row's first held bottle when an earlier one was removed", async () => {
     const result = await heldImportResult(
-      holding([id(0, 1).toUpperCase(), id(1, 0)]),
+      holding([{ id: id(0, 1).toUpperCase(), item: "WINE" }, beer(1, 0)]),
       plan,
     );
     expect(result.added).toBe(2);
@@ -76,8 +108,51 @@ describe("heldImportResult (F-62)", () => {
     ]);
   });
 
-  it("answers the plan unchanged when every bottle is held", async () => {
-    const all = plan.bottles.map((bottle) => bottle.id);
-    expect(await heldImportResult(holding(all), plan)).toEqual(plan.result);
+  it("answers the plan unchanged when every bottle is held as sent", async () => {
+    expect(
+      await heldImportResult(
+        holding([wine(0, 0), wine(0, 1), beer(1, 0)]),
+        plan,
+      ),
+    ).toEqual(plan.result);
+  });
+
+  it("F-75: a quantity raised after the first try is not added", async () => {
+    // The first try wrote row 0 as x1; the page now sends x2.
+    const result = await heldImportResult(
+      holding([wine(0, 0), beer(1, 0)]),
+      plan,
+    );
+    expect(result.added).toBe(1);
+    expect(result.rows[0]).toEqual(notAdded(0));
+  });
+
+  it("F-75: a quantity lowered after the first try is not added", async () => {
+    const result = await heldImportResult(
+      holding([wine(0, 0), wine(0, 1), wine(0, 2), beer(1, 0)]),
+      plan,
+    );
+    expect(result.added).toBe(1);
+    expect(result.rows[0]).toEqual(notAdded(0));
+  });
+
+  it("F-75: a row whose match changed after the first try is not added", async () => {
+    // Row 1 was sent as the wine; it now sends the beer.
+    const result = await heldImportResult(
+      holding([wine(0, 0), wine(0, 1), { id: id(1, 0), item: "WINE" }]),
+      plan,
+    );
+    expect(result.added).toBe(2);
+    expect(result.rows[1]).toEqual(notAdded(1));
+  });
+
+  it("F-75: a row unmatched after its bottle was written opens no draft", async () => {
+    // Row 2 was sent matched; it now sends no match.
+    const result = await heldImportResult(
+      holding([wine(0, 0), wine(0, 1), beer(1, 0), wine(2, 0)]),
+      plan,
+    );
+    expect(result.toFinish).toBe(0);
+    expect(result.rows[2]).toEqual(notAdded(2));
   });
 });

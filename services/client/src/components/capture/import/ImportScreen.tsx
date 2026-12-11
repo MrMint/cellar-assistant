@@ -202,21 +202,24 @@ export function ImportScreen({
       return;
     }
     // F-30: the toast counts rows, names the bottles when a row brought more
-    // than one, and takes them back on Undo. F-62 (FR-10): it counts what
-    // landed, not what the button asked for. A resend of a page the cellar
-    // already took writes nothing new, and the API then names only the rows
-    // whose bottles it holds, so a row edited after a failed send is said to
-    // be missing rather than claimed.
-    const { adds, drafts } = plan;
+    // than one, and takes them back on Undo. F-62, F-75 (FR-10): it counts
+    // what landed, not what the button asked for. A resend of a page the
+    // cellar already took writes nothing new, and the API then names a bottle
+    // only for a row held as sent, and a draft only for a row it kept as one.
+    // A row edited after a failed send (a match picked, changed or cleared, a
+    // quantity changed) is said to be missing rather than claimed.
+    const { adds } = plan;
     const bottles = outcome.added;
     const ids = outcome.cellarItemIds;
     const landed = ids.length;
-    const missing = Math.max(0, adds - landed);
+    const drafts = Math.min(plan.drafts, outcome.toFinish);
+    const missing =
+      Math.max(0, adds - landed) + Math.max(0, plan.drafts - drafts);
     const description = [
       landed > 0 && bottles !== landed
         ? plural(bottles, "bottle", "bottles")
         : null,
-      adds > 0 && drafts > 0 ? `${drafts} kept in To finish` : null,
+      landed > 0 && drafts > 0 ? `${drafts} kept in To finish` : null,
       missing > 0 ? missingRowsLine(missing) : null,
     ]
       .filter((part) => part !== null)
@@ -228,9 +231,9 @@ export function ImportScreen({
     notify(
       landed > 0
         ? `Added ${landed} to ${cellar.name}`
-        : adds > 0
-          ? `Nothing added to ${cellar.name}`
-          : `${drafts} in To finish`,
+        : drafts > 0
+          ? `${drafts} in To finish`
+          : `Nothing added to ${cellar.name}`,
       {
         ...(description === "" ? {} : { description }),
         ...(undoable
