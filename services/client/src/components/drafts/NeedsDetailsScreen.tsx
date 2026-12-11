@@ -64,6 +64,7 @@ import {
   type FinishPlan,
   finishPlan,
   type MenuMatch,
+  menuMatchAria,
   menuMatchHref,
   menuMatchTitle,
   orderRows,
@@ -848,7 +849,10 @@ export function NeedsDetailsScreen({
                         href={menuMatchHref(match)}
                         underline="none"
                         data-slot="draft-row"
-                        aria-label={`${menuMatchTitle(match)}, Confirm`}
+                        aria-label={menuMatchAria(
+                          match,
+                          whenLabel(match.latestAt, now),
+                        )}
                         onClick={() => feedback("press")}
                         className={cn(ROW_BODY, "pr-3")}
                       >
@@ -1219,7 +1223,11 @@ function RowBody({
       data-slot="draft-row"
       aria-haspopup={failed || desktop ? undefined : "dialog"}
       aria-current={desktop && selected ? "true" : undefined}
-      aria-label={rowAria(row, whenLabel(row.draft.updatedAt, now))}
+      aria-label={rowAria(
+        row,
+        whenLabel(row.draft.updatedAt, now),
+        verbInBody ? row.verb : undefined,
+      )}
       onClick={onOpen}
       className={className}
     >

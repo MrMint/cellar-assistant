@@ -233,6 +233,13 @@ export const rowAria = (
     readonly status: string;
   },
   when?: string,
+  /**
+   * F-73 (QACHECK-1): the verb drawn inside the row's own button ("Finish",
+   * "Retake"), so the name ends with it as the screen does and "click
+   * Finish" in voice control matches. Omit it where the verb is a separate
+   * button (desktop, "Add new").
+   */
+  verb?: string,
 ): string => {
   if (when === undefined) {
     switch (row.kind) {
@@ -247,7 +254,8 @@ export const rowAria = (
   const seen = [row.title, row.detail ?? "", row.status, when]
     .filter((part) => part !== "")
     .join(", ");
-  return row.kind === "failed" ? `${seen}. Retake` : seen;
+  if (row.kind === "failed") return `${seen}. Retake`;
+  return verb === undefined || verb === "" ? seen : `${seen}, ${verb}`;
 };
 
 /** The verb's accessible name (`finVm`'s `actAria`). */
@@ -358,6 +366,16 @@ export const menuMatchTitle = (match: MenuMatch): string => {
   const place = match.placeName?.trim() ?? "";
   return place === "" ? what : `${what} · ${place}`;
 };
+
+/**
+ * F-73 (QACHECK-1): the menu-match row's name is its visible text in order:
+ * the title, "Menu" and its day (`whenLabel`, "" before the browser knows
+ * it), then the verb, "Confirm".
+ */
+export const menuMatchAria = (match: MenuMatch, when: string): string =>
+  [menuMatchTitle(match), "Menu", when, "Confirm"]
+    .filter((part) => part !== "")
+    .join(", ");
 
 /** The scan's own page, where its matches are confirmed. */
 export const menuMatchHref = (match: MenuMatch): string =>
