@@ -841,6 +841,8 @@ export function MapLibreRenderer({
     () =>
       tileFiltersFor({
         itemTypes: mapFilters.selectedItemTypes,
+        // F-18 (FR-5): the kind chips filter clusters too, on the server.
+        kinds: list.kinds,
         minRating: mapFilters.minRating,
         visitStatuses: mapFilters.visitStatuses,
         tierListIds: listTierKey === "" ? [] : listTierKey.split(","),
@@ -848,6 +850,7 @@ export function MapLibreRenderer({
       }),
     [
       mapFilters.selectedItemTypes,
+      list.kinds,
       mapFilters.minRating,
       mapFilters.visitStatuses,
       listTierKey,

@@ -6,6 +6,7 @@
  * count is the one `mapInView.totalCount` gives for the same box.
  */
 
+import { combineCategories, kindCategories } from "../config/kind-categories";
 import { mapItemTypesToCategories } from "../config/scoring";
 import type { FilterKind, PlaceKind } from "../core/map-places";
 import type { ItemType, MapBounds, PlaceResult, VisitStatus } from "../types";
@@ -78,16 +79,20 @@ export function tileViewIn(
  * gets in `actions.ts`): item types as categories, the minimum rating, the
  * lists, and one visit status. On a `/map?list=<id>` link, `fromListId`
  * names that list (FR-16, C-3): with Near on the list filter goes, and the
- * pins still rank on the list the card ranks on.
+ * pins still rank on the list the card ranks on. The kind chips narrow the
+ * categories on the server too (FR-5, F-18), so clusters filter with pins.
  */
 export function tileFiltersFor({
   itemTypes,
+  kinds = [],
   minRating,
   visitStatuses,
   tierListIds,
   fromListId = null,
 }: {
   itemTypes: readonly ItemType[];
+  /** The kind chips (Coffee, Food, …); none is every kind. */
+  kinds?: readonly FilterKind[];
   minRating: number | undefined;
   visitStatuses: readonly VisitStatus[];
   tierListIds: readonly string[];
@@ -95,7 +100,11 @@ export function tileFiltersFor({
 }): TileFilters {
   const only = visitStatuses.length === 1 ? visitStatuses[0] : undefined;
   return {
-    categories: mapItemTypesToCategories([...itemTypes]) ?? null,
+    categories:
+      combineCategories(
+        mapItemTypesToCategories([...itemTypes]),
+        kindCategories(kinds),
+      ) ?? null,
     minRating: minRating ?? null,
     tierListIds: tierListIds.length > 0 ? tierListIds : null,
     visitStatus: only === "visited" || only === "unvisited" ? only : null,
