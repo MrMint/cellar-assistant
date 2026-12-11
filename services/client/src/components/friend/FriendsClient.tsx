@@ -133,6 +133,27 @@ function ListFailure({
  * compare open beside it; J/K or the arrows move the cursor ring through the
  * friends, Enter opens the full page.
  */
+/**
+ * Where a person found by search stands with you (F-14): a friend, asked
+ * (an outgoing request, or one sent from this search), or neither. Only
+ * "none" offers Add.
+ */
+export const searchRelation =
+  ({
+    friends,
+    outgoing,
+    sentTo,
+  }: {
+    friends: readonly string[];
+    outgoing: readonly string[];
+    sentTo: ReadonlySet<string>;
+  }) =>
+  (userId: string): "friend" | "requested" | "none" => {
+    if (friends.includes(userId)) return "friend";
+    if (sentTo.has(userId) || outgoing.includes(userId)) return "requested";
+    return "none";
+  };
+
 export const FriendsClient = () => {
   const navigate = useNavigate();
   const desktop = useMediaQuery(breakpointUp("md"));
@@ -141,6 +162,9 @@ export const FriendsClient = () => {
   const [chosen, setChosen] = useState<string | null>(null);
   // Requests declined or canceled whose Undo toast is still up (F-91).
   const [setAside, setSetAside] = useState<ReadonlySet<string>>(new Set());
+  // People asked from search this visit (F-14): their row says Requested
+  // before the outgoing list's refresh lands.
+  const [sentTo, setSentTo] = useState<ReadonlySet<string>>(new Set());
   const { hold: holdWrite } = useUndoableWrite();
 
   const friendsList = useAllFriends();
@@ -245,17 +269,28 @@ export const FriendsClient = () => {
       notify("Couldn't accept that request", { tone: "error" });
     });
 
+  const markSent = (userId: string, on: boolean) =>
+    setSentTo((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(userId);
+      else next.delete(userId);
+      return next;
+    });
+
   const handleSendRequest = (userId: string, name: string) =>
     withPending(userId, async () => {
       const result = await sendFriendRequest({ userId });
       const payload = result.data?.sendFriendRequest;
       if (payload?.__typename === "FriendRequest") {
         const requestId = payload.id;
+        markSent(userId, true);
         refreshLists();
         reexecuteSearch({ requestPolicy: "network-only" });
         notify(`Request sent to ${name}`, {
-          undo: () =>
-            void handleReject(requestId, "Couldn't cancel the request"),
+          undo: () => {
+            markSent(userId, false);
+            void handleReject(requestId, "Couldn't cancel the request");
+          },
         });
         return;
       }
@@ -306,6 +341,11 @@ export const FriendsClient = () => {
     searchData?.userSearch.__typename === "UserSearchConnection"
       ? searchData.userSearch.edges.map((edge) => edge.node)
       : [];
+  const relation = searchRelation({
+    friends: friendRows.map((row) => row.user.id),
+    outgoing: outgoing.map((row) => row.user.id),
+    sentTo,
+  });
 
   const loaded =
     !friendsList.loading && !incomingList.loading && !outgoingList.loading;
@@ -335,17 +375,28 @@ export const FriendsClient = () => {
                 displayName={person.displayName}
                 avatarUrl={person.avatarUrl}
                 actions={
-                  <Button
-                    variant="outline"
-                    disabled={pendingIds.has(person.userId)}
-                    aria-busy={pendingIds.has(person.userId) || undefined}
-                    aria-label={`Add ${person.displayName}`}
-                    onClick={() =>
-                      void handleSendRequest(person.userId, person.displayName)
-                    }
-                  >
-                    Add
-                  </Button>
+                  relation(person.userId) === "none" ? (
+                    <Button
+                      variant="outline"
+                      disabled={pendingIds.has(person.userId)}
+                      aria-busy={pendingIds.has(person.userId) || undefined}
+                      aria-label={`Add ${person.displayName}`}
+                      onClick={() =>
+                        void handleSendRequest(
+                          person.userId,
+                          person.displayName,
+                        )
+                      }
+                    >
+                      Add
+                    </Button>
+                  ) : (
+                    <span className="t-cap px-2 text-ink-2">
+                      {relation(person.userId) === "friend"
+                        ? "Friend"
+                        : "Requested"}
+                    </span>
+                  )
                 }
               />
             </li>

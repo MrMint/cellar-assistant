@@ -102,6 +102,7 @@ describe("loading boundaries", () => {
     "kit",
     "map/scans",
     "recipes/ai-generator",
+    "top-rated",
     "users",
   ]);
 
