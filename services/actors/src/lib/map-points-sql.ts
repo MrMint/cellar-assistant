@@ -4,12 +4,18 @@
  * (`map-tiles.ts`), "In view" (`map-in-view.ts`) and the towns. Moved out of
  * `map-tiles.ts` unchanged (mapperf seam); the tile stream owns it.
  */
-import type { VisitStatusFilter } from "@cellar-assistant/contracts";
+import {
+  MAP_KIND_CATEGORIES,
+  type MapKind,
+  type VisitStatusFilter,
+} from "@cellar-assistant/contracts";
 import { type SQL, sql } from "@cellar-assistant/db/orm";
 import type { TierListFilter } from "./tier-list-visibility.ts";
 
 export type MapPointFilters = {
   readonly categories: readonly string[];
+  /** FR-8: the kind chips; a place passes by its primary category's kind. */
+  readonly kinds: readonly MapKind[];
   readonly minRating: number | null;
   /** Already through `resolveTierListFilter` — never a raw client array. */
   readonly tierListFilter: TierListFilter;
@@ -27,6 +33,9 @@ export type Box = {
 
 /** EPSG:3857's half-width in metres. */
 export const MERCATOR_R = 20037508.342789244;
+
+/** How far inside the world square's east and north edges a clamped place sits, in metres. */
+const SQUARE_INSET_M = 0.001;
 
 /**
  * The bands a 4326 envelope is cut along (spec-gap 1): longitude, so no piece
@@ -54,6 +63,18 @@ export const uuidArray = (ids: readonly string[]) =>
   sql`${`{${ids.join(",")}}`}::uuid[]`;
 
 /**
+ * FR-8: a row `src` whose primary category (`src.kind`) is of one of `kinds`,
+ * by `mapKindOf`: the kind's categories, and for food any `_restaurant` one
+ * (no other kind holds one).
+ */
+export const kindsSql = (kinds: readonly MapKind[]): SQL => {
+  const cats = textArray(kinds.flatMap((kind) => MAP_KIND_CATEGORIES[kind]));
+  return kinds.includes("food")
+    ? sql`(src.kind = any(${cats}) or src.kind like '%\_restaurant')`
+    : sql`src.kind = any(${cats})`;
+};
+
+/**
  * The filters' predicates over a row `src` with `id`, `kind`, `categories` and
  * `rating`: the same for the tiles, In view and the towns, so a place is in one
  * exactly when it is in the others.
@@ -67,6 +88,7 @@ export const filterClauses = (
     const cats = textArray(filters.categories);
     where.push(sql`(src.kind = any(${cats}) or src.categories && ${cats})`);
   }
+  if (filters.kinds.length > 0) where.push(kindsSql(filters.kinds));
   if (filters.minRating !== null) {
     where.push(sql`src.rating >= ${filters.minRating}::float8`);
   }
@@ -112,7 +134,12 @@ export const pointsNearSql = (box: Box, column: SQL): SQL => {
   const lat = (v: SQL) =>
     box.srid === 4326
       ? sql`greatest(-90::float8, least(90::float8, (${v})::float8))`
-      : sql`degrees(atan(sinh((${v})::float8 * pi() / ${MERCATOR_R}::float8)))`;
+      : // F-8 (C-2): EPSG:3857 stops at ±85.05°. A box that reaches its
+        // top or bottom edge reaches the pole, so a place beyond 85.05° is
+        // offered to the box that draws it at the edge (see `point` below).
+        sql`(case when (${v})::float8 >= ${MERCATOR_R}::float8 then 90::float8
+                  when (${v})::float8 <= -${MERCATOR_R}::float8 then -90::float8
+                  else degrees(atan(sinh((${v})::float8 * pi() / ${MERCATOR_R}::float8))) end)`;
   const [west, east, south, north] = [
     lon(box.xmin),
     lon(box.xmax),
@@ -197,16 +224,24 @@ export const pointsSql = (
         join public.map_points mp on mp.id = listed.id`
       : sql`public.map_points mp`;
 
-  const point =
+  // In EPSG:3857 a place is clamped into the world square, as the index
+  // clamps it (`WEB_MERCATOR_MAX_LAT`), just inside the half-open east and
+  // north edges: a place above 85.05° (or at 180°) draws on the edge tile
+  // rather than on none (F-8, C-2).
+  const inSquare = (v: SQL) =>
+    sql`greatest(-${MERCATOR_R}::float8, least(${MERCATOR_R - SQUARE_INSET_M}::float8, ${v}))`;
+  const point = (axis: "x" | "y") =>
     box.srid === 4326
-      ? sql`s.location::geometry`
-      : sql`ST_Transform(s.location::geometry, 3857)`;
+      ? sql`${sql.raw(axis === "x" ? "ST_X" : "ST_Y")}(s.location::geometry)`
+      : inSquare(
+          sql`${sql.raw(axis === "x" ? "ST_X" : "ST_Y")}(ST_Transform(s.location::geometry, 3857))`,
+        );
 
   return sql`(
     select src.* from (
       select s.id, s.name, s.kind, s.categories, s.rating, s.rating_count,
              s.created_by, s.review_status, s.unshared,
-             ST_X(${point}) as x, ST_Y(${point}) as y
+             ${point("x")} as x, ${point("y")} as y
       from (
         select mp.id, mp.name, mp.location, mp.kind, mp.categories,
                mp.rating, mp.rating_count, mp.created_by,

@@ -12,7 +12,10 @@
  * server list cannot express).
  */
 
-import { MAP_KIND_CATEGORIES } from "@cellar-assistant/contracts/map-tiles";
+import {
+  MAP_KIND_CATEGORIES,
+  type MapKind,
+} from "@cellar-assistant/contracts/map-tiles";
 import { type FilterKind, filterKindOfCategory } from "../core/map-places";
 import { KNOWN_CATEGORIES } from "../maplibre/pin-art";
 import type { PlaceCategory } from "../types";
@@ -30,6 +33,17 @@ export const RESTAURANT_SUBTYPES = MAP_KIND_CATEGORIES.food.filter((c) =>
 const ALL: readonly string[] = Array.from(
   new Set([...KNOWN_CATEGORIES, ...Object.values(MAP_KIND_CATEGORIES).flat()]),
 );
+
+/**
+ * FR-8: the chips as the tile request's `kinds=` (every chip is a
+ * `MapKind`), sorted; undefined for no chips. The server then matches a
+ * place by its primary category's kind, and at z ≤ 12 reads the counts from
+ * the index rather than every place.
+ */
+export function chipKinds(kinds: readonly FilterKind[]): MapKind[] | undefined {
+  if (kinds.length === 0) return undefined;
+  return Array.from(new Set<MapKind>(kinds)).sort();
+}
 
 /** The categories a set of chips holds, sorted; undefined for no chips. */
 export function kindCategories(

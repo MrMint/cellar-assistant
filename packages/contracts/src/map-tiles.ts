@@ -23,6 +23,20 @@ export const TILE_CACHE_CONTROL = "private, max-age=60";
 /** The two layers a places tile carries. */
 export const PLACES_LAYER = "places";
 export const CLUSTERS_LAYER = "clusters";
+/**
+ * L17/FR-6: from z13, the places a tile does not name, as one MultiPoint
+ * feature with no properties (plain neutral dots, L18). Every place in the
+ * tile is in `places` or here, exactly once.
+ */
+export const DOTS_LAYER = "dots";
+/**
+ * FR-6: from z13 a tile names at most this many places (the `places` layer,
+ * best {@link PointPriority} first), plus every one of the viewer's own; the
+ * rest are {@link DOTS_LAYER}. Measured 2026-12-11 on 7.17M places: the
+ * densest Tokyo z13 tile (14,047 places) is 660 KB gzipped with every place
+ * named, 39 KB with 250 named and the rest as dots.
+ */
+export const TILE_NAMED_POINTS_MAX = 250;
 /** MVT extent: tile-local coordinates run 0..TILE_EXTENT. */
 export const TILE_EXTENT = 4096;
 /**
@@ -293,6 +307,12 @@ export const MAP_PIN_REACH_PX = MAP_PIN_SIZE.photo / 2 + MAP_PHOTO_CHIP_FOOT_PX;
 export type MapFilters = {
   /** `places.categories` values, already mapped from item types by the client. */
   readonly categories?: readonly string[] | null;
+  /**
+   * FR-8: the kind chips, as {@link MAP_KINDS}. A place passes by its primary
+   * category's kind (`mapKindOf`), the kind its pin shows. At z ≤ 12 alone,
+   * a tile reads them from the index's `kinds` counts.
+   */
+  readonly kinds?: readonly MapKind[] | null;
   readonly minRating?: number | null;
   /** As the client supplied them; reduced by the privacy gate (L31). */
   readonly tierListIds?: readonly string[] | null;
@@ -317,7 +337,16 @@ export type PlacesTileDto = {
   /** The MVT bytes, base64 (actor invocation carries JSON). */
   readonly bytes: string;
   readonly empty: boolean;
+  /**
+   * FR-8: a filtered tile whose read ran past the statement timeout is empty
+   * rather than an error; the tile route answers it with
+   * {@link MAP_FILTER_TIMEOUT_HEADER}, and the client says "zoom in".
+   */
+  readonly filterTimeout?: boolean;
 };
+
+/** FR-8: the header on a filtered tile that timed out (empty, never a 503). */
+export const MAP_FILTER_TIMEOUT_HEADER = "x-map-filter-timeout";
 
 export type MapInViewInput = {
   readonly bounds: MapBounds;
@@ -480,6 +509,13 @@ export const parsePlacesTileRequest = (
   if (malformedTierListId(tierListIds) !== null) {
     return { error: "tierListIds must be uuids" };
   }
+  const kinds = list(query.get("kinds"));
+  const unknownKind = kinds?.find(
+    (kind) => !(MAP_KINDS as readonly string[]).includes(kind),
+  );
+  if (unknownKind !== undefined) {
+    return { error: `kinds must be among ${MAP_KINDS.join(", ")}` };
+  }
   const from = query.get("fromListId")?.trim() ?? "";
   if (from !== "" && !UUID_PATTERN.test(from)) {
     return { error: "fromListId must be a uuid" };
@@ -493,6 +529,10 @@ export const parsePlacesTileRequest = (
     tierListIds,
     visitStatus,
     ...(from !== "" ? { fromListId: from } : {}),
+    // Only when sent, so a request without chips parses as it always has.
+    ...(kinds === null
+      ? {}
+      : { kinds: Array.from(new Set(kinds as MapKind[])).sort() }),
   };
 };
 

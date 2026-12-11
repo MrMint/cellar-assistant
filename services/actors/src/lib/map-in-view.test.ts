@@ -104,6 +104,7 @@ const reference = async (
     },
     {
       categories: [],
+      kinds: [],
       minRating,
       tierListFilter: { kind: "none" },
       visitStatus: null,

@@ -158,6 +158,10 @@ export const inViewHash = (
         viewerId,
         [bounds.west, bounds.south, bounds.east, bounds.north],
         [...filters.categories].sort(),
+        // FR-8: kept only when set, so a cursor from before kinds still reads.
+        ...(filters.kinds.length > 0
+          ? [{ kinds: [...filters.kinds].sort() }]
+          : []),
         filters.minRating,
         filters.tierListFilter.kind === "filter"
           ? [...filters.tierListFilter.ids].sort()
@@ -268,6 +272,7 @@ const ownSql = (
 /** Whether the fast path covers these filters: none but a minimum rating. */
 const unfiltered = (filters: MapPointFilters): boolean =>
   filters.categories.length === 0 &&
+  filters.kinds.length === 0 &&
   filters.tierListFilter.kind === "none" &&
   filters.visitStatus === null;
 

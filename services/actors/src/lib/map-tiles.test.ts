@@ -18,10 +18,13 @@ import type {
 } from "@cellar-assistant/contracts";
 import {
   CLUSTER_MAX_ZOOM,
+  CLUSTER_NAMED_MAX,
+  clusterRadiusPxAt,
   ForbiddenError,
   MARKS_CLUSTER_MAX_ZOOM,
   mapTileActorId,
   pageArgs,
+  TILE_NAMED_POINTS_MAX,
   tileBounds,
   ValidationError,
 } from "@cellar-assistant/contracts";
@@ -30,7 +33,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, describe, expect, it } from "vitest";
 import { MapActor } from "../actors/map-actor.ts";
 import type { DbOrTx } from "./db.ts";
-import { clusterLive, placeTownPoints } from "./map-tiles.ts";
+import { compareOrder, placeTownPoints } from "./map-tiles.ts";
 import {
   seedFriendship,
   seedPlace,
@@ -57,6 +60,22 @@ type Feature = {
   readonly props: Record<string, string | number | boolean>;
   /** Tile-local coordinates of the first point. */
   readonly point: readonly [number, number];
+  /** Every point of the feature (a MultiPoint has several). */
+  readonly points: readonly (readonly [number, number])[];
+};
+
+/** A point geometry's points: one MoveTo of `count`, then cumulative deltas. */
+const pointsOf = (geometry: readonly number[]): [number, number][] => {
+  const count = (geometry[0] ?? 0) >> 3;
+  const out: [number, number][] = [];
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < count; i += 1) {
+    x += zigzag(geometry[1 + 2 * i] ?? 0);
+    y += zigzag(geometry[2 + 2 * i] ?? 0);
+    out.push([x, y]);
+  }
+  return out;
 };
 
 class Reader {
@@ -163,6 +182,7 @@ const decodeTile = (base64: string): Map<string, Feature[]> => {
       return {
         props,
         point: [zigzag(geometry[1] ?? 0), zigzag(geometry[2] ?? 0)],
+        points: pointsOf(geometry),
       };
     });
     layers.set(name, [...(layers.get(name) ?? []), ...features]);
@@ -195,6 +215,31 @@ const at = (box: MapBounds, fx: number, fy: number) => ({
 const actorFor = (viewerId: string, db: DbOrTx) =>
   activate(createActor(MapActor, viewerId, db));
 
+type Rows = { readonly rows: readonly unknown[] };
+
+/**
+ * `handle` with each `execute`, through any transaction it opens, run by
+ * `around` (to count the rows a read returns, or to fail one).
+ */
+const spying = <T extends object>(
+  handle: T,
+  around: (query: SQL, run: () => Promise<Rows>) => Promise<Rows>,
+): T =>
+  new Proxy(handle, {
+    get(target, key) {
+      const value = Reflect.get(target, key, target);
+      if (typeof value !== "function") return value;
+      if (key === "execute") {
+        return (query: SQL) => around(query, () => value.call(target, query));
+      }
+      if (key === "transaction") {
+        return (run: (tx: object) => unknown, ...rest: unknown[]) =>
+          value.call(target, (tx: object) => run(spying(tx, around)), ...rest);
+      }
+      return value.bind(target);
+    },
+  });
+
 /** Whether a feature's centre is in its tile, not its buffer. */
 const inside = (feature: Feature): boolean =>
   feature.point[0] >= 0 &&
@@ -220,12 +265,19 @@ const tileOf = async (
   const all = {
     places: layers.get("places") ?? [],
     clusters: layers.get("clusters") ?? [],
+    dots: layers.get("dots") ?? [],
   };
   const places = all.places.filter(inside);
   const clusters = all.clusters.filter(inside);
+  // L17 / FR-6: from z13, the places a tile does not name are dots.
+  const dots = all.dots.flatMap((f) =>
+    f.points.filter((p) => inside({ ...f, point: p })),
+  );
   const drawn =
-    places.length + clusters.reduce((sum, c) => sum + Number(c.props.count), 0);
-  return { dto, places, clusters, drawn, all };
+    places.length +
+    dots.length +
+    clusters.reduce((sum, c) => sum + Number(c.props.count), 0);
+  return { dto, places, clusters, dots, drawn, all };
 };
 
 const inViewOf = async (
@@ -421,8 +473,8 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
   });
 
   describe("marks keep a radius apart (mapperf P2, L11)", () => {
-    // 40 CSS px of a 512 px tile, in tile units (4096 across).
-    const RADIUS = 40 * (4096 / 512);
+    // L17: the zoom's radius in CSS px of a 512 px tile, in tile units (4096 across).
+    const RADIUS = clusterRadiusPxAt(Z) * (4096 / 512);
     type Placed = { id: string; count: number; x: number; y: number };
     /** A tile's marks, buffer included, at world positions in z-tile units. */
     const placed = (
@@ -470,8 +522,8 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         for (const fx of [0.245, 0.246, 0.254, 0.255]) {
           await seedAt(db, BOX, fx);
         }
-        // ~0.13 of a 512 px tile, about 67 px from the group.
-        await seedAt(db, BOX, 0.38);
+        // ~0.22 of a 512 px tile, about 113 px from the group (radius 90 at z10).
+        await seedAt(db, BOX, 0.47);
         const tile = await tileOf(db, viewer);
         expect(tile.clusters.map((c) => c.props.count)).toEqual([4]);
         expect(tile.places).toHaveLength(1);
@@ -736,9 +788,15 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         const { clusters } = await tileOf(db, viewer);
         const groupA = clusters.find((c) => c.props.count === 5)?.props;
         expect(groupA).toMatchObject({ band: 5, name: "Group A 3", rank: 1 });
-        // No place of Group B is ranked: the best by rating, then name.
+        // No place of Group B is ranked: the best by rating, then rating
+        // count, then id, never the name (F-9, C-6).
+        const byId = (from: number, to: number, label: string) => {
+          const group = ids.slice(from, to);
+          const first = [...group].sort()[0] ?? "";
+          return `${label} ${group.indexOf(first)}`;
+        };
         const groupB = clusters.find((c) => c.props.count === 3)?.props;
-        expect(groupB?.name).toBe("Group B 0");
+        expect(groupB?.name).toBe(byId(5, 8, "Group B"));
         expect(groupB?.band).toBeUndefined();
         expect(groupB?.rank).toBeUndefined();
         // Someone else sees the same cluster named by rating, without a band.
@@ -746,7 +804,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         const theirs = (await tileOf(db, stranger)).clusters.find(
           (c) => c.props.count === 5,
         )?.props;
-        expect(theirs?.name).toBe("Group A 0");
+        expect(theirs?.name).toBe(byId(0, 5, "Group A"));
         expect(theirs?.band).toBeUndefined();
       });
     });
@@ -944,6 +1002,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         const { viewer, list } = await seedList(db);
         const filters = {
           categories: ["brewery"],
+          kinds: [],
           minRating: null,
           tierListFilter: { kind: "filter", ids: [list] },
           visitStatus: null,
@@ -1076,13 +1135,20 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         n: number;
         best: string;
         parent: number | null;
+        /** Places per MAP_KINDS slot, the rest last (L18). */
+        kinds?: readonly number[];
+        area?: string;
       },
     ) => {
       const w = (2 * R) / 2 ** m.z;
+      const kinds = sql.raw(
+        `'{${(m.kinds ?? [0, 0, 0, 0, 0, 0, 0, m.n]).join(",")}}'::integer[]`,
+      );
       await db.execute(sql`
-        insert into public.map_clusters (z, id, x, y, n, best_id, parent_id, tx, ty)
+        insert into public.map_clusters (z, id, x, y, n, best_id, parent_id, tx, ty, kinds, area)
         values (${m.z}, ${m.id}, ${m.x}, ${m.y}, ${m.n}, ${m.best}::uuid,
-                ${m.parent}, ${Math.floor((m.x + R) / w)}, ${Math.floor((R - m.y) / w)})
+                ${m.parent}, ${Math.floor((m.x + R) / w)}, ${Math.floor((R - m.y) / w)},
+                ${kinds}, ${m.area ?? null})
       `);
     };
     /** A place's chain of lone marks from the index's deepest zoom up to `parent` at Z. */
@@ -1184,6 +1250,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
             ratingCount: 0,
             mine: false,
             reviewStatus: "approved",
+            prio: 1,
           },
         ]);
         expect(ids).toHaveLength(3);
@@ -1260,6 +1327,99 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         expect(filtered.drawn).toBe(3);
         const rated = await tileOf(db, viewer, { minRating: 3.95 });
         expect(rated.drawn).toBe(1);
+      });
+    });
+
+    describe("kind chips and the mark's kinds (FR-8, L18)", () => {
+      // MAP_KINDS: food, bar, beer, wine, coffee, shop, hotel, then the rest.
+      // The cluster is 5 wine and 2 food (n 7); the lone pin is a brewery.
+      const seedKinds = async (db: DbOrTx) => {
+        const seeded = await seedIndexed(db);
+        await db.execute(sql`
+          update public.map_clusters set kinds = '{2,0,0,5,0,0,0,0}', area = 'Old Town'
+          where z = ${Z} and id = 1`);
+        await db.execute(sql`
+          update public.map_clusters set kinds = '{0,0,1,0,0,0,0,0}'
+          where z = ${Z} and id = 2`);
+        // The world is mostly food, so 5 of 7 wine is "mostly wine".
+        await db.execute(sql`
+          update public.map_clusters set kinds = '{100,0,1,5,0,0,0,0}', n = 106
+          where z = 0 and id = 1`);
+        return seeded;
+      };
+
+      it("a chip-filtered mark is the index's mark, its count summed over the chosen kinds", async () => {
+        await withTestDb(async (db) => {
+          const { viewer, loneId } = await seedKinds(db);
+          const wine = await tileOf(db, viewer, { kinds: ["wine"] });
+          // From the index (live would count the 3 places), named by its best
+          // place, which is a wine bar.
+          expect(wine.clusters.map((c) => c.props)).toEqual([
+            { id: `${Z}/1`, count: 5, name: "Indexed 0", area: "Old Town" },
+          ]);
+          expect(wine.places).toEqual([]);
+          const both = await tileOf(db, viewer, { kinds: ["food", "wine"] });
+          expect(both.clusters.map((c) => c.props.count)).toEqual([7]);
+          // The best place is not food: the food count stands, unnamed.
+          const food = await tileOf(db, viewer, { kinds: ["food"] });
+          expect(food.clusters.map((c) => c.props)).toEqual([
+            { id: `${Z}/1`, count: 2, area: "Old Town" },
+          ]);
+          expect(food.places).toEqual([]);
+          // A mark with none of the chosen kinds is not drawn.
+          const beer = await tileOf(db, viewer, { kinds: ["beer"] });
+          expect(beer.clusters).toEqual([]);
+          expect(beer.places.map((p) => p.props.id)).toEqual([loneId]);
+          const coffee = await tileOf(db, viewer, { kinds: ["coffee"] });
+          expect(coffee.drawn).toBe(0);
+        });
+      });
+
+      it("an unfiltered cluster says what it mostly is, against the world's shares, and its area", async () => {
+        await withTestDb(async (db) => {
+          const { viewer } = await seedKinds(db);
+          const tile = await tileOf(db, viewer);
+          expect(tile.clusters.map((c) => c.props)).toEqual([
+            {
+              id: `${Z}/1`,
+              count: 7,
+              name: "Indexed 0",
+              lead: "wine",
+              area: "Old Town",
+            },
+          ]);
+          // A chip already says the kind: no lead on a filtered mark.
+          const wine = await tileOf(db, viewer, { kinds: ["wine", "food"] });
+          expect(wine.clusters[0]?.props.lead).toBeUndefined();
+        });
+      });
+
+      it("ranked and own places pass the chips by their primary kind", async () => {
+        await withTestDb(async (db) => {
+          const { viewer, ids, loneId } = await seedKinds(db);
+          const list = await seedTierList(db, { createdById: viewer });
+          await seedTierListPlace(db, list, ids[1] ?? "", 5, 0);
+          await seedTierListPlace(db, list, loneId, 3, 0);
+          const mine = await seedPlace(db, {
+            name: "Mine coffee",
+            ...at(BOX, 0.1, 0.9),
+            reviewStatus: "pending",
+            createdBy: viewer,
+            primaryCategory: "cafe",
+          });
+          const food = await tileOf(db, viewer, { kinds: ["food"] });
+          // The wine bar's band does not reach a food-only mark.
+          expect(food.clusters[0]?.props.band).toBeUndefined();
+          expect(food.places.map((p) => p.props.id)).toEqual([]);
+          const coffee = await tileOf(db, viewer, { kinds: ["coffee"] });
+          expect(coffee.places.map((p) => p.props.id)).toEqual([mine]);
+          const wine = await tileOf(db, viewer, { kinds: ["wine"] });
+          expect(wine.clusters[0]?.props).toMatchObject({
+            count: 5,
+            name: "Indexed 1",
+            band: 5,
+          });
+        });
       });
     });
 
@@ -1349,6 +1509,338 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
     });
   });
 
+  describe("L17 marks by zoom (mapperf fix-tiles)", () => {
+    const Z13 = MARKS_CLUSTER_MAX_ZOOM + 1;
+    /** The z-tile under fractions (fx, fy) of the fixture's z10 tile. */
+    const tileUnder = (z: number, fx: number, fy: number) => {
+      const scale = 2 ** (z - Z);
+      return {
+        z,
+        x: TX * scale + Math.floor(fx * scale),
+        y: TY * scale + Math.floor(fy * scale),
+      };
+    };
+    /** `n` unrated bars on a grid inside `box`, in one statement. */
+    const seedMany = async (
+      db: DbOrTx,
+      box: MapBounds,
+      n: number,
+      category = "bar",
+    ): Promise<void> => {
+      const side = Math.ceil(Math.sqrt(n));
+      await db.execute(sql`
+        insert into public.places
+          (id, name, location, categories, confidence, is_active, source, review_status)
+        select gen_random_uuid(), 'Dense ' || i,
+               st_setsrid(st_makepoint(
+                 ${box.west}::float8 + (${box.east}::float8 - ${box.west}::float8) * (0.05 + 0.9 * ((i % ${side}) + 0.5) / ${side}),
+                 ${box.north}::float8 - (${box.north}::float8 - ${box.south}::float8) * (0.05 + 0.9 * ((i / ${side}) + 0.5) / ${side})
+               ), 4326)::geography,
+               array[${category}]::text[], 0.9, true, 'user', 'approved'
+        from generate_series(0, ${n - 1}) as i
+      `);
+    };
+
+    it("F-5: from z13 every place in the tile is a point, named or a dot, never a cluster", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const t = tileUnder(Z13, 0.5, 0.5);
+        const box = tileBounds(t.z, t.x, t.y);
+        await seedMany(db, box, TILE_NAMED_POINTS_MAX + 40);
+        const rated = await seedPlace(db, {
+          name: "Rated",
+          ...at(box, 0.31, 0.37),
+          rating: 4.1,
+        });
+        const listed = await seedPlace(db, {
+          name: "Listed",
+          ...at(box, 0.33, 0.41),
+        });
+        const list = await seedTierList(db, { createdById: viewer });
+        await seedTierListPlace(db, list, listed, 0, 0);
+        const total = TILE_NAMED_POINTS_MAX + 42;
+
+        const tile = await tileOf(db, viewer, t);
+        expect(tile.clusters).toHaveLength(0);
+        expect(tile.drawn).toBe(total);
+        expect(tile.places).toHaveLength(TILE_NAMED_POINTS_MAX);
+        expect(tile.dots).toHaveLength(total - TILE_NAMED_POINTS_MAX);
+        expect((await inViewOf(db, viewer, box)).total).toBe(total);
+        // Priority first: your places, then rated, then the rest.
+        const prios = tile.places.map((p) => Number(p.props.prio));
+        expect(prios.slice(0, 2)).toEqual([0, 1]);
+        expect([...prios].sort()).toEqual(prios);
+        const mine = tile.places.find((p) => p.props.id === listed)?.props;
+        expect(mine).toMatchObject({
+          name: "Listed",
+          prio: 0,
+          band: 0,
+          rank: 1,
+        });
+        expect(tile.places.find((p) => p.props.id === rated)?.props.prio).toBe(
+          1,
+        );
+        // The dots carry nothing but where they are.
+        expect(tile.all.dots).toHaveLength(1);
+        expect(tile.all.dots[0]?.props).toEqual({});
+      });
+    });
+
+    it("F-5: the viewer's places are always named, past the cap", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const t = tileUnder(Z13, 0.5, 0.5);
+        const box = tileBounds(t.z, t.x, t.y);
+        await seedMany(db, box, TILE_NAMED_POINTS_MAX + 5);
+        const list = await seedTierList(db, { createdById: viewer });
+        const yours: string[] = [];
+        for (let i = 0; i < 3; i += 1) {
+          const id = await seedPlace(db, {
+            name: `Yours ${i}`,
+            ...at(box, 0.2 + 0.1 * i, 0.8),
+            createdBy: viewer,
+          });
+          yours.push(id);
+        }
+        await seedTierListPlace(db, list, yours[0] ?? "", 2, 0);
+        const own = await seedPlace(db, {
+          name: "Yours pending",
+          ...at(box, 0.7, 0.8),
+          createdBy: viewer,
+          reviewStatus: "pending",
+        });
+        const tile = await tileOf(db, viewer, t);
+        const named = new Set(tile.places.map((p) => String(p.props.id)));
+        for (const id of [...yours, own]) expect(named.has(id)).toBe(true);
+        expect(tile.places.length).toBeGreaterThanOrEqual(
+          TILE_NAMED_POINTS_MAX,
+        );
+        expect(tile.drawn).toBe(TILE_NAMED_POINTS_MAX + 9);
+        // Nobody else sees the pending one, and the rest is the same count.
+        const stranger = await seedUser(db);
+        expect((await tileOf(db, stranger, t)).drawn).toBe(
+          TILE_NAMED_POINTS_MAX + 8,
+        );
+      });
+    });
+
+    it("F-5: a z18 tile where places stand is never empty", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const t = tileUnder(18, 0.4, 0.6);
+        const box = tileBounds(t.z, t.x, t.y);
+        for (const [fx, fy] of [
+          [0.1, 0.1],
+          [0.5, 0.5],
+          [0.9, 0.95],
+        ] as const) {
+          await seedPlace(db, { name: `Street ${fx}`, ...at(box, fx, fy) });
+        }
+        const tile = await tileOf(db, viewer, t);
+        expect(tile.places).toHaveLength(3);
+        expect(tile.drawn).toBe(3);
+        expect((await inViewOf(db, viewer, box)).total).toBe(3);
+      });
+    });
+
+    it("F-7 / FR-2: a ranked place in band 0 carries its rank, as a point and in a cluster", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids } = await seedTile(db);
+        const list = await seedTierList(db, { createdById: viewer });
+        await seedTierListPlace(db, list, ids[1] ?? "", 0, 0);
+        await seedTierListPlace(db, list, ids[8] ?? "", 0, 1);
+        const z10 = await tileOf(db, viewer);
+        const groupA = z10.clusters.find((c) => c.props.count === 5)?.props;
+        expect(groupA).toMatchObject({ band: 0, rank: 1, name: "Group A 1" });
+        const single = z10.places.find((p) => p.props.id === ids[8])?.props;
+        expect(single).toMatchObject({ band: 0, rank: 2, prio: 0 });
+        const z13 = await tileOf(db, viewer, tileUnder(Z13, 0.2, 0.2));
+        const pin = z13.places.find((p) => p.props.id === ids[1])?.props;
+        expect(pin).toMatchObject({ band: 0, rank: 1, prio: 0 });
+      });
+    });
+
+    it(`F-24: a cluster names its best place only up to ${CLUSTER_NAMED_MAX} places`, async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const tight = (fx: number, fy: number) => {
+          const b = tileBounds(Z, TX, TY);
+          const c = at(b, fx, fy);
+          const d = 0.001 * (b.east - b.west);
+          return {
+            west: c.lng - d,
+            east: c.lng + d,
+            north: c.lat + d,
+            south: c.lat - d,
+          };
+        };
+        await seedMany(db, tight(0.25, 0.25), CLUSTER_NAMED_MAX);
+        await seedMany(db, tight(0.75, 0.75), CLUSTER_NAMED_MAX + 1);
+        const tile = await tileOf(db, viewer);
+        const byCount = new Map(
+          tile.clusters.map((c) => [Number(c.props.count), c.props]),
+        );
+        expect(byCount.get(CLUSTER_NAMED_MAX)?.name).toMatch(/^Dense /);
+        expect(byCount.get(CLUSTER_NAMED_MAX + 1)).toBeDefined();
+        expect(byCount.get(CLUSTER_NAMED_MAX + 1)?.name).toBeUndefined();
+        expect(tile.drawn).toBe(2 * CLUSTER_NAMED_MAX + 1);
+      });
+    });
+
+    it("F-8 / C-2: a place above 85.05° draws on the edge tile, filtered or not", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedPlace(db, {
+          name: "Far north",
+          lng: 10.5,
+          lat: 86.2,
+          primaryCategory: "cafe",
+        });
+        const top = (z: number) => ({
+          z,
+          x: Math.floor(((10.5 + 180) / 360) * 2 ** z),
+          y: 0,
+        });
+        for (const z of [3, 9, Z13, 16]) {
+          for (const filters of [{}, { categories: ["cafe"] }]) {
+            const tile = await tileOf(db, viewer, { ...top(z), ...filters });
+            expect(tile.drawn, `z${z} ${JSON.stringify(filters)}`).toBe(1);
+          }
+        }
+      });
+    });
+
+    it("FR-8: the kind chips match a place by its primary category's kind, on tiles and In view", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const t = tileUnder(Z13, 0.5, 0.5);
+        const box = tileBounds(t.z, t.x, t.y);
+        const cafe = await seedPlace(db, {
+          name: "Cafe",
+          ...at(box, 0.2, 0.2),
+          primaryCategory: "cafe",
+        });
+        // A bar that also lists cafe: Bar by its primary category, not Coffee.
+        await seedPlace(db, {
+          name: "Bar with coffee",
+          ...at(box, 0.4, 0.4),
+          primaryCategory: "pub",
+          extraCategories: ["cafe"],
+        });
+        const ramen = await seedPlace(db, {
+          name: "Ramen",
+          ...at(box, 0.6, 0.6),
+          primaryCategory: "ramen_restaurant",
+        });
+        const brewery = await seedPlace(db, {
+          name: "Brewery",
+          ...at(box, 0.8, 0.8),
+          primaryCategory: "brewery",
+        });
+        const ids = async (kinds: string[]) =>
+          (await tileOf(db, viewer, { ...t, kinds: kinds as never })).places
+            .map((p) => String(p.props.id))
+            .sort();
+        expect(await ids(["coffee"])).toEqual([cafe]);
+        expect(await ids(["food"])).toEqual([ramen]);
+        // Beer is its own slot: Bar no longer holds the brewery.
+        expect(await ids(["beer"])).toEqual([brewery]);
+        expect((await ids(["bar"])).length).toBe(1);
+        expect(await ids(["coffee", "food"])).toEqual([cafe, ramen].sort());
+        const view = await inViewOf(db, viewer, box, {
+          kinds: ["coffee"] as never,
+        });
+        expect(view.total).toBe(1);
+        // The categories filter keeps its any-category rule.
+        expect(
+          (await tileOf(db, viewer, { ...t, categories: ["cafe"] })).drawn,
+        ).toBe(2);
+      });
+    });
+
+    it("FR-8: a filtered tile that times out is empty and says so; an unfiltered one is still an error", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedTile(db);
+        const dialect = new PgDialect();
+        const timingOut = spying(db, async (query, run) => {
+          if (dialect.sqlToQuery(query).sql.includes("map_points")) {
+            throw Object.assign(new Error("canceling statement"), {
+              code: "57014",
+            });
+          }
+          return run();
+        });
+        const actor = await actorFor(viewer, timingOut);
+        const at10 = { z: Z, x: TX, y: TY };
+        await expect(
+          actor.tile(userCtx(viewer), { ...at10, kinds: ["bar"] }),
+        ).resolves.toEqual({ bytes: "", empty: true, filterTimeout: true });
+        await expect(
+          actor.tile(userCtx(viewer), { ...at10, categories: ["bar"] }),
+        ).resolves.toMatchObject({ filterTimeout: true });
+        await expect(actor.tile(userCtx(viewer), at10)).rejects.toMatchObject({
+          reason: "STATEMENT_TIMEOUT",
+        });
+      });
+    });
+
+    it("FR-8: a kind that is not one is refused", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const actor = await actorFor(viewer, db);
+        await expect(
+          actor.tile(userCtx(viewer), {
+            z: Z,
+            x: TX,
+            y: TY,
+            kinds: ["tea"] as never,
+          }),
+        ).rejects.toBeInstanceOf(ValidationError);
+      });
+    });
+
+    it("F-6 / FR-4: a filtered tile reads cells from the database, not every place", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const b = tileBounds(Z, TX, TY);
+        const c = at(b, 0.5, 0.5);
+        const d = 0.02 * (b.east - b.west);
+        await seedMany(
+          db,
+          {
+            west: c.lng - d,
+            east: c.lng + d,
+            north: c.lat + d,
+            south: c.lat - d,
+          },
+          400,
+          "cafe",
+        );
+        const rowsRead: number[] = [];
+        const counting = spying(db, async (_query, run) => {
+          const result = await run();
+          rowsRead.push(result.rows.length);
+          return result;
+        });
+        const actor = await actorFor(viewer, counting);
+        const dto = await actor.tile(userCtx(viewer), {
+          z: Z,
+          x: TX,
+          y: TY,
+          categories: ["cafe"],
+        });
+        const clusters = decodeTile(dto.bytes).get("clusters") ?? [];
+        expect(
+          clusters.reduce((sum, f) => sum + Number(f.props.count), 0),
+        ).toBe(400);
+        // 400 places in a box a twenty-fifth of the tile wide: a few cells.
+        expect(rowsRead.length).toBeGreaterThan(1);
+        expect(Math.max(...rowsRead)).toBeLessThan(40);
+      });
+    });
+  });
+
   describe("tile shards (L4)", () => {
     it("a tile is drawn on any of the viewer's shards; other reads stay on their own id", async () => {
       await withTestDb(async (db) => {
@@ -1368,73 +1860,24 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
   });
 });
 
-describe("the live clustering rule (L15)", () => {
-  const R = 20037508.342789244;
-  /** supercluster's world units (0..1) → px at zoom z on 512 px tiles. */
-  const px = (z: number) => 512 * 2 ** z;
-  const project = ([lng, lat]: number[]) => {
-    const sin = Math.sin(((lat ?? 0) * Math.PI) / 180);
-    return {
-      x: (lng ?? 0) / 360 + 0.5,
-      y: 0.5 - (0.25 * Math.log((1 + sin) / (1 - sin))) / Math.PI,
+describe("the tie-break (F-9, C-6)", () => {
+  it("breaks ties by id, never by the name's JS order", () => {
+    const banana = {
+      id: "00000000-0000-4000-8000-000000000001",
+      name: "banana",
+      rating: null,
+      ratingCount: 0,
     };
-  };
-  // A fixed scatter around Chicago, dense enough to chain clusters.
-  let seed = 11;
-  const rand = () => {
-    seed = (seed * 48271) % 2147483647;
-    return seed / 2147483647;
-  };
-  const points = Array.from({ length: 800 }, () => ({
-    x: -87.63 * (R / 180) + (rand() - 0.5) * 60_000,
-    y: 5_142_000 + (rand() - 0.5) * 60_000 * rand(),
-    band: null,
-    rank: null,
-  }));
-
-  it("keeps the seeds a radius apart at every zoom, and counts every point once", () => {
-    for (const z of [8, 10, 12, 14]) {
-      const index = clusterLive(points, z, () => false);
-      const marks = index.getClusters([-180, -85, 180, 85], z);
-      expect(
-        marks.reduce(
-          (sum, m) =>
-            sum +
-            ("cluster" in m.properties && m.properties.cluster
-              ? m.properties.point_count
-              : 1),
-          0,
-        ),
-      ).toBe(points.length);
-      // The seeds at z are the items of z + 1 that started a mark: a cluster
-      // formed at z (its id's origin zoom is z + 1) was started by its
-      // first-visited child, the one holding its best point (lowest `o`); a
-      // mark left alone at z (a point, or a cluster from a deeper zoom) is
-      // its own seed.
-      const seeds = marks.map((m) => {
-        const props = m.properties;
-        const formedHere =
-          "cluster" in props &&
-          props.cluster &&
-          (props.cluster_id - points.length) % 32 === z + 1;
-        if (!formedHere || !("cluster_id" in props)) {
-          return project(m.geometry.coordinates);
-        }
-        const children = index.getChildren(props.cluster_id);
-        const first = children.reduce((best, c) =>
-          c.properties.o < best.properties.o ? c : best,
-        );
-        expect(first.properties.o).toBe(props.o);
-        return project(first.geometry.coordinates);
-      });
-      for (const [i, a] of seeds.entries()) {
-        for (const b of seeds.slice(i + 1)) {
-          expect(
-            Math.hypot(a.x - b.x, a.y - b.y) * px(z),
-            // supercluster stores float32 coordinates: 2^-23 of the world.
-          ).toBeGreaterThanOrEqual(40 - 2 ** -23 * px(z));
-        }
-      }
-    }
+    const apple = {
+      id: "ffffffff-0000-4000-8000-000000000001",
+      name: "Apple",
+      rating: null,
+      ratingCount: 0,
+    };
+    expect(compareOrder(banana, apple)).toBeLessThan(0);
+    expect(compareOrder(apple, banana)).toBeGreaterThan(0);
+    // Rating, then rating count, still come first.
+    expect(compareOrder({ ...apple, rating: 3 }, banana)).toBeLessThan(0);
+    expect(compareOrder({ ...apple, ratingCount: 2 }, banana)).toBeLessThan(0);
   });
 });
