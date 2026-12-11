@@ -3203,6 +3203,56 @@ describe.skipIf(skip)("ItemOnboardingActor duplicate check (dupbe, P8)", () => {
     });
   });
 
+  it("F-65: a decider that outlasts start's remaining budget is abandoned, and the read still lands", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, tripel, blond, dubbel, photo, read } = await setUp(db);
+      // Retries past the budget: never answers within the test.
+      const slow = decider(() => new Promise<never>(() => undefined));
+      const actor = await activate(
+        new ItemOnboardingActor(
+          daprClient(),
+          new ActorId(randomUUID()),
+          db,
+          provider(read),
+          async (_ctx, code) => ({ code }),
+          async () => {
+            throw new Error("no BrandRegistryActor in this test");
+          },
+          dbVerifyFile(db),
+          undefined,
+          undefined,
+          () => slow,
+          loader,
+          () => 200,
+          () => 100,
+        ),
+      );
+      const original = console.error;
+      const logged: unknown[][] = [];
+      console.error = (...args: unknown[]) => {
+        logged.push(args);
+      };
+      const began = Date.now();
+      let dto: Awaited<ReturnType<ItemOnboardingActor["start"]>>;
+      try {
+        dto = await startBeer(actor, owner, photo);
+      } finally {
+        console.error = original;
+      }
+      // 200 ms for the read plus 100 held back: well short of a retry chain.
+      expect(Date.now() - began).toBeLessThan(2_000);
+      expect(slow.requests).toHaveLength(1);
+      expect(dto.status).toBe("COMPLETED");
+      expect(
+        onboardingCandidatesOf(dto.defaults)
+          .map((c) => c.item.id)
+          .sort(),
+      ).toEqual([tripel, blond, dubbel].sort());
+      expect(duplicateCheckedOf(dto.defaults)).toBe(false);
+      expect(String(logged[0]?.[0])).toContain("duplicate_decision failed");
+    });
+  });
+
   it("asks nothing without a front-label photo", async () => {
     await withOnboardingDb(async (db) => {
       const { owner, read } = await setUp(db);
