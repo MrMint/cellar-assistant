@@ -55,6 +55,7 @@ import { EmptyState } from "@/components/app/EmptyState";
 import { AI, Check, ErrorIcon, NoResults } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { Page } from "@/components/app/Page";
 import { CountFilters } from "@/components/app/parts/CountStrip";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -415,7 +416,10 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
     }
     setConfirmDelete(false);
     notify("Scan deleted");
-    navigate.replace(scan.place ? `/places/${scan.place.id}` : "/");
+    // The sheet's layer takes its Back entry off as it closes; leave once
+    // that pop has landed, or it would undo the navigation.
+    const away = scan.place ? `/places/${scan.place.id}` : "/";
+    afterHistorySettles(() => navigate.replace(away));
   };
   const phase = scanPhase(scanProgress);
 
