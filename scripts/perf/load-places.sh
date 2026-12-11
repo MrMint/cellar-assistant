@@ -142,7 +142,7 @@ rebuild_index() {
 
 # Free bytes on the Docker VM's disk, where Postgres keeps its data.
 free_bytes() {
-  "$DOCKER" exec "$container" df -P -B1 /var/lib/postgresql/data | awk 'NR == 2 { print $4 }'
+  "$DOCKER" exec "$container" sh -c 'df -P -B1 "$PGDATA"' | awk 'NR == 2 { print $4 }'
 }
 need_free() {
   local have
