@@ -84,6 +84,35 @@ const ToFinishReasonEnum = builder.enumType("ToFinishReason", {
 });
 
 /**
+ * F-79 (WALK-A-R2-1): why a failed label read failed, which the onboarding
+ * actor keeps on the `FAILED` row's `defaults` under `readFailure`.
+ */
+const READ_FAILURES = ["PHOTO", "READER"] as const;
+type ReadFailure = (typeof READ_FAILURES)[number];
+
+const ReadFailureEnum = builder.enumType("ReadFailure", {
+  description:
+    "F-79: why a label read failed. `PHOTO`: the photo held nothing to " +
+    "read, or could not be used — a sharper photo may read. `READER`: the " +
+    "reader failed or could not be reached; the photo was not the problem.",
+  values: READ_FAILURES,
+});
+
+export const readFailureOf = (
+  onboarding: Pick<ItemOnboardingDto, "status" | "defaults">,
+): ReadFailure | null => {
+  if (onboarding.status !== "FAILED" || onboarding.defaults === null) {
+    return null;
+  }
+  const stored: unknown = JSON.parse(onboarding.defaults);
+  const value =
+    typeof stored === "object" && stored !== null && !Array.isArray(stored)
+      ? (stored as Record<string, unknown>).readFailure
+      : undefined;
+  return READ_FAILURES.find((failure) => failure === value) ?? null;
+};
+
+/**
  * `ItemOnboarding.toFinishReason`. A row from `toFinish` carries its reason.
  * Any other `NEEDS_DETAILS` row's follows from the row alone; a `FAILED` one
  * with a photo needs the viewer's other rows (L26), so it asks the viewer's
@@ -291,6 +320,14 @@ export const ItemOnboardingType = builder
           "when it is not on it.",
         resolve: (onboarding, _args, context) =>
           toFinishReasonField(onboarding, context),
+      }),
+      readFailure: t.field({
+        type: ReadFailureEnum,
+        nullable: true,
+        description:
+          "F-79: why the label read failed, on a `FAILED` session; null on " +
+          "any other, and on a failed session stored before this was kept.",
+        resolve: (onboarding) => readFailureOf(onboarding),
       }),
       aiModel: t.exposeString("aiModel", { nullable: true }),
       confidence: t.exposeFloat("confidence", {

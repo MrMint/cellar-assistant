@@ -78,6 +78,7 @@ import {
   ItemOnboardingActor,
   labelReadDeadlineMs,
   pickCandidates,
+  readFailureOf,
   rerankCandidates,
   sameVintage,
 } from "./item-onboarding-actor.ts";
@@ -473,11 +474,40 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
           actor.start(userCtx(user, "r"), { itemType: "WINE" }),
         ).rejects.toThrow(ConflictError);
 
-        const rows = await db.execute<{ status: string }>(
-          sql`select status from public.item_onboardings where id = ${id}::uuid`,
+        const rows = await db.execute<{ status: string; defaults: unknown }>(
+          sql`select status, defaults from public.item_onboardings where id = ${id}::uuid`,
         );
         expect(rows.rows[0]?.status).toBe("FAILED");
+        // F-79: the reader failed, not the photo; To finish says so.
+        expect(rows.rows[0]?.defaults).toEqual({ readFailure: "READER" });
+
+        // F-79: saving the failed read as a draft is not a read: the reason
+        // goes, so the row does not ask "What is it?" (`hasRead`).
+        const saved = await actor.saveDraft(userCtx(user, "r"), {
+          fields: { name: "Typed by hand" },
+          confirmedFields: ["name"],
+          vintageAnswer: "UNANSWERED",
+        });
+        expect(saved.status).toBe("NEEDS_DETAILS");
+        expect(saved.defaults).toBeNull();
       });
+    });
+
+    it("F-79: a failed read names the photo only when the photo was the problem", () => {
+      expect(
+        readFailureOf(new ConflictError("nothing on it", "NOTHING_READ")),
+      ).toBe("PHOTO");
+      expect(readFailureOf(new ValidationError("not an image"))).toBe("PHOTO");
+      expect(
+        readFailureOf(new ValidationError("a menu", "LOOKS_LIKE_MENU")),
+      ).toBe("READER");
+      expect(
+        readFailureOf(new ConflictError("no provider", "AI_UNCONFIGURED")),
+      ).toBe("READER");
+      expect(readFailureOf(new Error("fetch failed"))).toBe("READER");
+      expect(
+        readFailureOf(new Error("the label read took longer than 30 ms")),
+      ).toBe("READER");
     });
 
     it("F-36: a read past its deadline fails, and stays FAILED when it finishes late", async () => {

@@ -34,6 +34,19 @@ export type ToFinishReason =
   | "WHICH_ONE"
   | "UNFINISHED";
 
+/** F-79: `PHOTO`, nothing on it to read; `READER`, the reader failed. */
+export type ReadFailure = "PHOTO" | "READER";
+
+/**
+ * F-79 (WALK-A-R2-1): a failed row says why, worded as the camera does
+ * (`unreadableReason`): "Too blurry to read" only when the photo was the
+ * problem; a reader that failed or could not be reached, or a read stored
+ * before the reason was kept, is "Couldn't read the label", so nobody is
+ * told to retake a photo that was fine.
+ */
+export const failedTitle = (failure: ReadFailure | null | undefined): string =>
+  failure === "PHOTO" ? "Too blurry to read" : "Couldn't read the label";
+
 export type VintageAnswer = "VINTAGE" | "NON_VINTAGE" | "UNANSWERED";
 
 /** `SaveDraftInput.fields`: `ConfirmItemOnboardingInput`'s item fields. */
@@ -58,6 +71,8 @@ export type Draft = {
   readonly imageId: string | null;
   /** MC-tofinish: why the row blocks landing (H-14). */
   readonly reason?: ToFinishReason | null;
+  /** F-79: why a failed read failed (`ItemOnboarding.readFailure`). */
+  readonly readFailure?: ReadFailure | null;
   /** When the draft last changed (ISO): the status line's "when". */
   readonly updatedAt?: string | null;
 };
@@ -421,7 +436,7 @@ export const rowOf = (draft: Draft): DraftRow => {
   const style = fields.attributes?.[spec.style.key];
   const title =
     kind === "failed"
-      ? "Too blurry to read"
+      ? failedTitle(draft.readFailure)
       : (name ?? maker ?? newTitle(draft.itemType));
   return {
     draft,

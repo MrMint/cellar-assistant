@@ -149,11 +149,38 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
   });
 
   test("a failed photo is titled by what went wrong, and retakes", () => {
-    const row = rowOf({ ...ROSE, reason: "FAILED_PHOTO" });
+    const row = rowOf({
+      ...ROSE,
+      reason: "FAILED_PHOTO",
+      readFailure: "PHOTO",
+    });
     assert.equal(row.title, "Too blurry to read");
     assert.equal(row.status, "Failed");
     assert.equal(row.verb, "Retake");
     assert.equal(row.detail, "");
+  });
+
+  test("F-79: a reader that failed is not a blurry photo", () => {
+    // WALK-A-R2-1: the reader was unreachable; the camera said "Couldn't
+    // read the label", and To finish must not blame the photo.
+    const reader = rowOf({
+      ...ROSE,
+      reason: "FAILED_PHOTO",
+      readFailure: "READER",
+    });
+    assert.equal(reader.title, "Couldn't read the label");
+    assert.equal(reader.verb, "Retake");
+    // A failure stored before the reason was kept says no more than it knows.
+    for (const readFailure of [null, undefined]) {
+      assert.equal(
+        rowOf({ ...ROSE, reason: "FAILED_PHOTO", readFailure }).title,
+        "Couldn't read the label",
+      );
+    }
+    assert.equal(
+      rowAria(reader, "Today"),
+      "Couldn't read the label, Failed, Today. Retake",
+    );
   });
 
   test("the meta line is style · maker; a name read but unconfirmed is in question", () => {
@@ -238,7 +265,11 @@ describe("a row's name carries what the row shows (F-30)", () => {
       rowAria(what, "Yesterday"),
       `Dockside Rosé, ${detail(what)}What is it?, Yesterday`,
     );
-    const failed = rowOf({ ...ROSE, reason: "FAILED_PHOTO" });
+    const failed = rowOf({
+      ...ROSE,
+      reason: "FAILED_PHOTO",
+      readFailure: "PHOTO",
+    });
     assert.equal(
       rowAria(failed, "Today"),
       `Too blurry to read, ${detail(failed)}Failed, Today. Retake`,
@@ -303,7 +334,7 @@ describe("a row's name carries what the row shows (F-30)", () => {
       "Morning Field, New",
     );
     assert.equal(
-      rowAria(rowOf({ ...ROSE, reason: "FAILED_PHOTO" })),
+      rowAria(rowOf({ ...ROSE, reason: "FAILED_PHOTO", readFailure: "PHOTO" })),
       "Too blurry to read. Retake",
     );
     assert.equal(

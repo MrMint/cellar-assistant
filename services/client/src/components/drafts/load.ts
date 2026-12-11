@@ -101,6 +101,7 @@ export async function loadNeedsDetails(
       imageId: node.imageId ?? null,
       imageUrl: node.imageUrl ?? null,
       reason: node.toFinishReason ?? null,
+      readFailure: node.readFailure ?? null,
       updatedAt: node.updatedAt,
     })),
     menuMatches,

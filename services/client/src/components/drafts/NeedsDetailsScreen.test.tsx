@@ -216,9 +216,11 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                         toFinish: {
                           __typename: "ToFinishConnection",
                           // The first page's last draft again, then one new one.
-                          edges: [MORE_DUPLICATE, MORE_NEW].map((node) => ({
-                            node: { __typename: "ItemOnboarding", ...node },
-                          })),
+                          edges: (moreNodes ?? [MORE_DUPLICATE, MORE_NEW]).map(
+                            (node) => ({
+                              node: { __typename: "ItemOnboarding", ...node },
+                            }),
+                          ),
                           pageInfo: { hasNextPage: false, endCursor: null },
                         },
                       }
@@ -290,6 +292,9 @@ const MORE_NEW = {
   imageId: "f-more",
   imageUrl: "https://files.example/f-more.jpg",
 };
+
+/** F-79: a test's own Show more page; null is the default two. */
+let moreNodes: readonly Record<string, unknown>[] | null = null;
 
 const DRAFTS = [
   {
@@ -489,6 +494,7 @@ describe("NeedsDetailsScreen", () => {
           {
             ...DRAFTS[1],
             reason: "FAILED_PHOTO",
+            readFailure: "PHOTO",
             imageId: "f-failed",
           } as (typeof DRAFTS)[number],
           DRAFTS[2] as (typeof DRAFTS)[number],
@@ -1188,5 +1194,48 @@ describe("ToFinishRow (MC-tofinish-row)", () => {
       document.querySelector('[data-slot="to-finish-tile"]')?.className ?? "",
       /\bgroup-active:bg-sel\b/,
     );
+  });
+});
+
+describe("Show more keeps why a read failed (F-79, WALK-A-R2-1)", () => {
+  afterEach(() => {
+    moreNodes = null;
+  });
+
+  test("a later page's failed rows say the reader failed, or the photo", async () => {
+    moreNodes = [
+      {
+        ...MORE_NEW,
+        id: "77777777-7777-4777-8777-777777777771",
+        status: "FAILED",
+        toFinishReason: "FAILED_PHOTO",
+        readFailure: "READER",
+      },
+      {
+        ...MORE_NEW,
+        id: "77777777-7777-4777-8777-777777777772",
+        status: "FAILED",
+        toFinishReason: "FAILED_PHOTO",
+        readFailure: "PHOTO",
+      },
+    ];
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        count={4}
+        drafts={DRAFTS}
+        endCursor="cursor-1"
+        failed={false}
+      />,
+    );
+    await click(
+      [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Show more",
+      ),
+    );
+    await flush(30);
+    const titles = rowTitles();
+    assert.ok(titles.includes("Couldn't read the label"), titles.join(" | "));
+    assert.ok(titles.includes("Too blurry to read"), titles.join(" | "));
   });
 });

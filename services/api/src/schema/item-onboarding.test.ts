@@ -433,6 +433,49 @@ describe("ItemOnboarding.toFinishReason (MC-tofinish)", () => {
   });
 });
 
+describe("ItemOnboarding.readFailure (F-79)", () => {
+  const failureOf = async (row: Record<string, unknown>) => {
+    const { invoke } = stubSidecar({
+      "ItemOnboardingActor.get": () => ({ ...draft, ...row }),
+    });
+    const result = await run(
+      `{ itemOnboarding(id: "${ONBOARDING_ID}") {
+           ... on ItemOnboarding { readFailure } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    return (result.data?.itemOnboarding as { readFailure: unknown } | undefined)
+      ?.readFailure;
+  };
+
+  it("answers why a failed read failed, as the actor kept it", async () => {
+    for (const failure of ["PHOTO", "READER"]) {
+      expect(
+        await failureOf({
+          status: "FAILED",
+          defaults: JSON.stringify({ readFailure: failure }),
+        }),
+      ).toBe(failure);
+    }
+  });
+
+  it("is null on a failed read stored before it was kept, and off FAILED", async () => {
+    expect(await failureOf({ status: "FAILED", defaults: null })).toBeNull();
+    expect(
+      await failureOf({
+        status: "FAILED",
+        defaults: JSON.stringify({ readFailure: "SOMETHING" }),
+      }),
+    ).toBeNull();
+    expect(
+      await failureOf({
+        status: "NEEDS_DETAILS",
+        defaults: JSON.stringify({ readFailure: "READER" }),
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("Viewer.unconfirmedBottleCount (F-76)", () => {
   it("asks the viewer's DraftsCollectionActor", async () => {
     const { invoke, calls } = stubSidecar({
