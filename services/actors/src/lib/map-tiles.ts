@@ -27,22 +27,22 @@
  *
  * That function samples the viewport and scales its cluster counts by an
  * estimate (`scale_factor`), so a bubble's number is not the number of places
- * behind it (DSB-14's "counts that match clusters"). Here a tile at
- * `CLUSTER_MAX_ZOOM` or below is cut into an 8 × 8 grid; a cell holding two or
- * more places is one cluster whose `count` is exactly how many it holds, and
- * a cell holding one draws that place. Every place belongs to one tile and
- * one cell, so the counts add up across tiles too. The viewer's own places
- * under review cluster like any other (F-210): drawn apart from the grid,
- * they sat on the discs and hid their counts.
+ * behind it (DSB-14's "counts that match clusters"). Here clustering is
+ * supercluster's rule (mapperf P2, L15): greedy, best place first, a radius
+ * of `CLUSTER_RADIUS_PX` at the tile's zoom, a cluster at its members' mean,
+ * and `count` exactly how many places it holds. Unfiltered tiles at
+ * `CLUSTER_MAX_ZOOM` or below read that rule precomputed for the whole world
+ * (`map_clusters`, `map_place_leaf`); filtered tiles, deeper tiles and an
+ * index not yet built run the same rule live over the tile and a buffer.
+ * The viewer's own places under review cluster like any other (F-210).
  *
- * Marks don't overlap (F-207): a disc sits at its places' mean but held a
- * disc's radius inside its cell, so two discs never touch, and a cell's lone
- * place that a disc would cover is counted in the nearest such disc instead
- * of drawn as a pin. That disc may be in the next tile, so a clustered tile
- * reads a two-cell ring around itself and both tiles reach the same answer.
- * Each place is still drawn exactly once, as a pin or in one disc's count;
- * a tile's marks can then count a place just over its edge, while "In view"
- * counts each place in the box it stands in.
+ * Marks keep apart (F-207): seeds are never nearer than the radius, so marks
+ * rarely touch, and a pin a disc would cover is counted in it instead. A mark
+ * belongs to the tile holding its centre and is drawn whole by any tile it
+ * reaches, so neighbouring tiles agree. Each place is still drawn exactly
+ * once, as a pin or in one disc's count; a tile's marks can then count a
+ * place just over its edge, while "In view" counts each place in the box it
+ * stands in.
  */
 import type {
   Ctx,
