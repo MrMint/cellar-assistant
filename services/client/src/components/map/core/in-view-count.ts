@@ -7,9 +7,13 @@
  */
 export const IN_VIEW_COUNT_CAP = 10_000;
 
+/** "9999" → "9,999": fixed, so the server and the phone write it alike. */
+const grouped = (count: number): string =>
+  String(Math.trunc(count)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
 /** The count as the head writes it: "9,999", or "10,000+" at the cap. */
 export function inViewCountText(count: number): string {
   return count >= IN_VIEW_COUNT_CAP
-    ? `${IN_VIEW_COUNT_CAP.toLocaleString("en-US")}+`
-    : count.toLocaleString("en-US");
+    ? `${grouped(IN_VIEW_COUNT_CAP)}+`
+    : grouped(count);
 }
