@@ -484,10 +484,18 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
       await withOnboardingDb(async (db) => {
         const user = await seedUser(db);
         const id = randomUUID();
-        let finished = false;
+        // The read finishes only when the test lets it, after the deadline.
+        let release = (): void => undefined;
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let finished: () => void = () => undefined;
+        const done = new Promise<void>((resolve) => {
+          finished = resolve;
+        });
         const slow: ItemDefaultsProvider = async () => {
-          await new Promise((resolve) => setTimeout(resolve, 150));
-          finished = true;
+          await released;
+          finished();
           return fakeDefaults;
         };
         const actor = await activate(
@@ -511,8 +519,10 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
         await expect(
           actor.start(userCtx(user, "r"), { itemType: "WINE" }),
         ).rejects.toThrow("the label read took longer than 30 ms");
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        expect(finished).toBe(true);
+        release();
+        await done;
+        // A turn for anything the late read would have chained after itself.
+        await new Promise((resolve) => setTimeout(resolve, 50));
         const rows = await db.execute<{ status: string }>(
           sql`select status from public.item_onboardings where id = ${id}::uuid`,
         );
