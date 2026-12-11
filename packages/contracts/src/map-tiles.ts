@@ -27,12 +27,19 @@ export const CLUSTERS_LAYER = "clusters";
 export const TILE_EXTENT = 4096;
 /**
  * Clusters are drawn at this zoom and below; above it every place is its own
- * point. 13 is about a neighbourhood on a phone (a 512 px tile spans ~3.6 km
- * at Madison's latitude), where pins stop overlapping enough to need bubbles.
+ * point (mapperf P1/L11). The cluster index (`map_clusters`) holds z 0..17.
  */
-export const CLUSTER_MAX_ZOOM = 13;
-/** A cluster cell is this many tile units square: 8 × 8 cells per tile. */
-export const CLUSTER_CELL = 512;
+export const CLUSTER_MAX_ZOOM = 17;
+/**
+ * supercluster's rule: two marks nearer than this many CSS px, on a tile drawn
+ * `MAP_TILE_PX` across, are one cluster. The index and the live path share it.
+ */
+export const CLUSTER_RADIUS_PX = 40;
+/**
+ * The deepest zoom the client asks the api for; past it MapLibre over-zooms
+ * this one. One past `CLUSTER_MAX_ZOOM`, where every place is a point.
+ */
+export const PLACES_TILE_MAX_ZOOM = CLUSTER_MAX_ZOOM + 1;
 /** Deepest zoom a tile request may name. */
 export const TILE_MAX_ZOOM = 22;
 

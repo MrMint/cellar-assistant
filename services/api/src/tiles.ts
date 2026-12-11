@@ -6,15 +6,17 @@
  * verified by the same context factory `/graphql` uses (a bearer header,
  * never a cookie: the browser reaches this through the Next route
  * `/api/tiles/...`, which turns the session cookie into the bearer), the
- * actor is addressed by the viewer's own id and nothing else, and the bytes go
+ * actor is one of the viewer's own tile shards (`mapTileActorId`, mapperf L4,
+ * so one viewer's tiles do not queue behind each other), and the bytes go
  * back with `Cache-Control: private, max-age=60`, because a tile holds the
- * viewer's own places and bands. An empty tile is a 204.
+ * viewer's own places and bands. An empty tile is a 204. A read that ran
+ * past the actor's statement timeout (L5) is a 503 with `retry-after: 5`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   isTileRequestError,
   MapActorDescriptor,
-  mapActorId,
+  mapTileActorId,
   PLACES_TILE_PATH,
   parsePlacesTileRequest,
   TILE_CACHE_CONTROL,
@@ -55,6 +57,9 @@ const ACTOR_STATUS: Record<string, number> = {
   BUDGET_EXCEEDED: 429,
 };
 
+/** `retry-after` on a timed-out tile (L5): the statement timeout, rounded up. */
+const TILE_RETRY_AFTER_S = 5;
+
 /** One tile request → one response. Never throws. */
 export const servePlacesTile = async (
   request: Request,
@@ -92,9 +97,12 @@ export const servePlacesTile = async (
   if (viewerId === null) return plain(401, "sign in to browse the map");
 
   try {
-    // Keyed by the viewer and by nothing else (§2.4, §7).
+    // Keyed by the viewer and the tile's shard, nothing else (§2.4, §7, L4).
     const tile = await context
-      .actor(MapActorDescriptor, mapActorId(viewerId))
+      .actor(
+        MapActorDescriptor,
+        mapTileActorId(viewerId, args.z, args.x, args.y),
+      )
       .tile(args);
     const headers = {
       "cache-control": TILE_CACHE_CONTROL,
@@ -113,6 +121,13 @@ export const servePlacesTile = async (
   } catch (error) {
     const actorError = asActorError(error);
     if (actorError !== null) {
+      // L5: the read was cancelled at its statement timeout. Not the
+      // viewer's fault and not a budget they spent: the server is busy.
+      if (actorError.reason === "STATEMENT_TIMEOUT") {
+        return plain(503, "the tile took too long to draw", {
+          "retry-after": String(TILE_RETRY_AFTER_S),
+        });
+      }
       return plain(ACTOR_STATUS[actorError.code] ?? 500, actorError.message);
     }
     reportMasked({

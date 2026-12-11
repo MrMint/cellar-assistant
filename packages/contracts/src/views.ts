@@ -169,7 +169,8 @@ export type MapActorInterface = {
   all(ctx: Ctx, input: MapBrowseInput): Promise<readonly MapEntry[]>;
   /**
    * MC-tiles: one vector tile of the places the viewer may see, clustered at
-   * `CLUSTER_MAX_ZOOM` and below. Cluster counts are exact.
+   * `CLUSTER_MAX_ZOOM` and below. Cluster counts are exact. Called on
+   * `mapTileActorId(viewer, z, x, y)`, never the viewer's own id (L4).
    */
   tile(ctx: Ctx, args: PlacesTileArgs): Promise<PlacesTileDto>;
   /**
@@ -296,7 +297,8 @@ export const RankingsActorDescriptor: ActorDescriptor<RankingsActorInterface> =
 /* -------------------------------------------------------------------------- */
 
 /**
- * A view actor's id **is** the viewer id (§1.1 "keyed by: viewer id").
+ * A view actor's id **is** the viewer id (§1.1 "keyed by: viewer id"), except
+ * a map tile's, which adds a shard ({@link mapTileActorId}, mapperf L4).
  *
  * Trivial, and deliberately still a function: `services/api` must not concatenate
  * an actor id by hand, and having one builder is what lets the actor assert
@@ -305,6 +307,40 @@ export const RankingsActorDescriptor: ActorDescriptor<RankingsActorInterface> =
  * non-nullable — the refusal happens in the resolver, before addressing.
  */
 export const mapActorId = (viewerId: string): string => viewerId;
+
+/**
+ * mapperf L4: how many `MapActor`s one viewer's tiles spread over. A map view
+ * asks for its tiles six or so at a time; with one actor per viewer they
+ * queued behind each other (Dapr turns are not reentrant).
+ */
+export const MAP_TILE_SHARDS = 8;
+
+/**
+ * The `MapActor` a tile is drawn by: the viewer's id plus a shard taken from
+ * the tile's position, `(x mod 4) + 4 · (y mod 2)`, so any 4 × 2 block of
+ * neighbouring tiles (a phone's screen is at most 2 × 3) lands on eight
+ * different actors (spec-gap 12; a hash collides 92 % of the time for six).
+ * `inView`, `towns`, `ranks`, `browse` and `all` stay on {@link mapActorId}.
+ */
+export const mapTileActorId = (
+  viewerId: string,
+  _z: number,
+  x: number,
+  y: number,
+): string => `${viewerId}:t${(x % 4) + 4 * (y % 2)}`;
+
+/**
+ * Whether `key` is one of `viewerId`'s `MapActor` ids: their own
+ * ({@link mapActorId}) or one of their tile shards ({@link mapTileActorId}).
+ * The actor refuses any caller for whom this is false.
+ */
+export const isMapActorIdOf = (viewerId: string, key: string): boolean => {
+  if (key === mapActorId(viewerId)) return true;
+  const prefix = `${viewerId}:t`;
+  if (!key.startsWith(prefix)) return false;
+  const shard = key.slice(prefix.length);
+  return /^\d$/.test(shard) && Number(shard) < MAP_TILE_SHARDS;
+};
 export const rankingsActorId = (viewerId: string): string => viewerId;
 
 /* -------------------------------------------------------------------------- */

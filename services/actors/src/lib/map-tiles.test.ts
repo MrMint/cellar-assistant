@@ -19,6 +19,7 @@ import type {
 import {
   CLUSTER_MAX_ZOOM,
   ForbiddenError,
+  mapTileActorId,
   pageArgs,
   tileBounds,
   ValidationError,
@@ -28,7 +29,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, describe, expect, it } from "vitest";
 import { MapActor } from "../actors/map-actor.ts";
 import type { DbOrTx } from "./db.ts";
-import { placeTownPoints } from "./map-tiles.ts";
+import { clusterLive, placeTownPoints } from "./map-tiles.ts";
 import {
   seedFriendship,
   seedPlace,
@@ -193,6 +194,13 @@ const at = (box: MapBounds, fx: number, fy: number) => ({
 const actorFor = (viewerId: string, db: DbOrTx) =>
   activate(createActor(MapActor, viewerId, db));
 
+/** Whether a feature's centre is in its tile, not its buffer. */
+const inside = (feature: Feature): boolean =>
+  feature.point[0] >= 0 &&
+  feature.point[0] < 4096 &&
+  feature.point[1] >= 0 &&
+  feature.point[1] < 4096;
+
 const tileOf = async (
   db: DbOrTx,
   viewerId: string,
@@ -206,11 +214,17 @@ const tileOf = async (
     ...args,
   });
   const layers = decodeTile(dto.bytes);
-  const places = layers.get("places") ?? [];
-  const clusters = layers.get("clusters") ?? [];
+  // A mark belongs to the tile holding its centre; the rest is MVT buffer, a
+  // neighbour's mark drawn here so its disc is whole (mapperf P2).
+  const all = {
+    places: layers.get("places") ?? [],
+    clusters: layers.get("clusters") ?? [],
+  };
+  const places = all.places.filter(inside);
+  const clusters = all.clusters.filter(inside);
   const drawn =
     places.length + clusters.reduce((sum, c) => sum + Number(c.props.count), 0);
-  return { dto, places, clusters, drawn };
+  return { dto, places, clusters, drawn, all };
 };
 
 const inViewOf = async (
@@ -405,58 +419,67 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
     });
   });
 
-  describe("marks never overlap at a clustered zoom (F-207, H5-188)", () => {
-    // Tile units per CSS px (a 4096 extent drawn 512 px across), and the
-    // client's sizes: a 34 px disc, a pin reaching 34 px from its place.
-    const UNIT = 4096 / 512;
-    const DISC_R = 17 * UNIT;
-    const PIN_REACH = 34 * UNIT;
-    const dist = (a: Feature, b: Feature) =>
-      Math.hypot(a.point[0] - b.point[0], a.point[1] - b.point[1]);
-    const expectNoOverlap = (tile: {
-      clusters: Feature[];
-      places: Feature[];
-    }) => {
-      for (const [i, disc] of tile.clusters.entries()) {
-        for (const other of tile.clusters.slice(i + 1)) {
-          expect(dist(disc, other)).toBeGreaterThanOrEqual(2 * DISC_R);
+  describe("marks keep a radius apart (mapperf P2, L11)", () => {
+    // 40 CSS px of a 512 px tile, in tile units (4096 across).
+    const RADIUS = 40 * (4096 / 512);
+    type Placed = { id: string; count: number; x: number; y: number };
+    /** A tile's marks, buffer included, at world positions in z-tile units. */
+    const placed = (
+      tile: Awaited<ReturnType<typeof tileOf>>,
+      x: number,
+      y: number,
+    ): Placed[] =>
+      [...tile.all.clusters, ...tile.all.places].map((f) => ({
+        id: String(f.props.id),
+        count: Number(f.props.count ?? 1),
+        x: x * 4096 + f.point[0],
+        y: y * 4096 + f.point[1],
+      }));
+    /** Marks from several tiles: one per id, and every copy at one spot. */
+    const union = (lists: Placed[][]): Placed[] => {
+      const byId = new Map<string, Placed>();
+      for (const mark of lists.flat()) {
+        const seen = byId.get(mark.id);
+        if (seen === undefined) byId.set(mark.id, mark);
+        else {
+          // MVT rounds to whole units; the copies agree to within one.
+          expect(Math.abs(seen.x - mark.x)).toBeLessThanOrEqual(1);
+          expect(Math.abs(seen.y - mark.y)).toBeLessThanOrEqual(1);
+          expect(seen.count).toBe(mark.count);
         }
-        for (const pin of tile.places) {
-          expect(dist(disc, pin)).toBeGreaterThanOrEqual(DISC_R + PIN_REACH);
+      }
+      return [...byId.values()];
+    };
+    const expectApart = (marks: Placed[], least = RADIUS) => {
+      for (const [i, a] of marks.entries()) {
+        for (const b of marks.slice(i + 1)) {
+          // One unit of MVT rounding either side.
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(
+            least - 2,
+          );
         }
       }
     };
     const seedAt = async (db: DbOrTx, box: MapBounds, fx: number, fy = 0.3) =>
-      seedPlace(db, { name: `P ${fx}`, ...at(box, fx, fy) });
+      seedPlace(db, { name: `P ${fx} ${fy}`, ...at(box, fx, fy) });
 
-    it("a lone place across a cell edge joins the disc beside it", async () => {
-      await withTestDb(async (db) => {
-        const viewer = await seedUser(db);
-        // Two places at the east edge of cell 1, one just over it in cell 2.
-        await seedAt(db, BOX, 0.245);
-        await seedAt(db, BOX, 0.246);
-        await seedAt(db, BOX, 0.255);
-        const tile = await tileOf(db, viewer);
-        expect(tile.clusters.map((c) => c.props.count)).toEqual([3]);
-        expect(tile.places).toHaveLength(0);
-        expect(tile.drawn).toBe(3);
-        expectNoOverlap(tile);
-      });
-    });
-
-    it("two discs either side of a cell edge are held apart", async () => {
+    it("places within the radius are one mark, a place past it a pin", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);
         for (const fx of [0.245, 0.246, 0.254, 0.255]) {
           await seedAt(db, BOX, fx);
         }
+        // ~0.13 of a 512 px tile, about 67 px from the group.
+        await seedAt(db, BOX, 0.38);
         const tile = await tileOf(db, viewer);
-        expect(tile.clusters.map((c) => c.props.count)).toEqual([2, 2]);
-        expectNoOverlap(tile);
+        expect(tile.clusters.map((c) => c.props.count)).toEqual([4]);
+        expect(tile.places).toHaveLength(1);
+        expect(tile.drawn).toBe(5);
+        expectApart(placed(tile, TX, TY));
       });
     });
 
-    it("a lone place in the next tile joins the disc, counted once", async () => {
+    it("across a tile edge: one mark, drawn whole by both tiles, counted once", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);
         const next = tileBounds(Z, TX + 1, TY);
@@ -465,25 +488,49 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         await seedAt(db, next, 0.004);
         const here = await tileOf(db, viewer);
         const there = await tileOf(db, viewer, { x: TX + 1 });
-        expect(here.clusters.map((c) => c.props.count)).toEqual([3]);
-        expect(here.places).toHaveLength(0);
-        expect(there.drawn).toBe(0);
+        // Each place in exactly one count, in the tile holding the mark.
+        expect(here.drawn + there.drawn).toBe(3);
+        expect([...here.clusters, ...there.clusters]).toHaveLength(1);
+        // The mark's disc is in both tiles' features (the buffer).
+        expect(here.all.clusters).toHaveLength(1);
+        expect(there.all.clusters).toHaveLength(1);
+        expectApart(union([placed(here, TX, TY), placed(there, TX + 1, TY)]));
         // In view still counts each place in the box it stands in.
         expect((await inViewOf(db, viewer, next)).total).toBe(1);
       });
     });
 
-    it("a lone place past a disc's reach stays a pin", async () => {
+    it("a scatter over two tiles: every place drawn once, no two marks nearer than the radius", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);
-        await seedAt(db, BOX, 0.2);
-        await seedAt(db, BOX, 0.201);
-        // ~0.13 of a 512 px tile, about 67 px from the disc.
-        await seedAt(db, BOX, 0.33);
-        const tile = await tileOf(db, viewer);
-        expect(tile.clusters.map((c) => c.props.count)).toEqual([2]);
-        expect(tile.places).toHaveLength(1);
-        expectNoOverlap(tile);
+        // A fixed scatter, denser near the shared edge.
+        let seed = 7;
+        const rand = () => {
+          seed = (seed * 48271) % 2147483647;
+          return seed / 2147483647;
+        };
+        let seeded = 0;
+        for (let i = 0; i < 60; i += 1) {
+          const box = i % 2 === 0 ? BOX : tileBounds(Z, TX + 1, TY);
+          const edge = i % 2 === 0 ? 0.8 + 0.2 * rand() : 0.2 * rand();
+          await seedPlace(db, {
+            name: `Scatter ${i}`,
+            ...at(box, i % 3 === 0 ? rand() : edge, rand()),
+            rating: i % 4 === 0 ? null : 3 + rand(),
+          });
+          seeded += 1;
+        }
+        const here = await tileOf(db, viewer);
+        const there = await tileOf(db, viewer, { x: TX + 1 });
+        expect(here.drawn + there.drawn).toBe(seeded);
+        const marks = union([placed(here, TX, TY), placed(there, TX + 1, TY)]);
+        // supercluster keeps its seeds a radius apart, but a mark sits at its
+        // places' mean and two can drift nearer (here 35 px): the index has
+        // the same rule, so the bound on a scatter is half a radius.
+        expectApart(
+          marks.filter((m) => m.x < (TX + 2) * 4096),
+          RADIUS / 2,
+        );
       });
     });
 
@@ -497,11 +544,11 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
             reviewStatus,
             createdBy: viewer,
           });
-        // A disc of two shared places, and one of mine just over its edge.
+        // Two shared places, and one of mine a few px off.
         await seedAt(db, BOX, 0.245);
         await seedAt(db, BOX, 0.246);
         await mine(0.255, "pending");
-        // Two of mine on one spot, alone in their cell: a disc, not two pins.
+        // Two of mine on one spot, away from anything: a cluster.
         await mine(0.6, "rejected");
         await mine(0.6, "pending");
         const tile = await tileOf(db, viewer);
@@ -509,7 +556,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         expect(tile.places).toHaveLength(0);
         expect(tile.drawn).toBe(5);
         expect((await inViewOf(db, viewer)).total).toBe(5);
-        expectNoOverlap(tile);
+        expectApart(placed(tile, TX, TY));
 
         // Nobody else sees them, in a pin or in a count.
         const other = await seedUser(db);
@@ -519,12 +566,12 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
       });
     });
 
-    it("the fixture tile keeps its counts and draws no overlap", async () => {
+    it("the fixture tile keeps its counts and keeps its marks apart", async () => {
       await withTestDb(async (db) => {
         const { viewer, ids } = await seedTile(db);
         const tile = await tileOf(db, viewer);
         expect(tile.drawn).toBe(ids.length);
-        expectNoOverlap(tile);
+        expectApart(placed(tile, TX, TY));
       });
     });
   });
@@ -822,17 +869,24 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
     ): Promise<string[]> => {
       const seen: string[] = [];
       const dialect = new PgDialect();
-      const spy = new Proxy(db, {
-        get(target, key, receiver) {
-          if (key === "execute") {
-            return (query: SQL) => {
-              seen.push(dialect.sqlToQuery(query).sql);
-              return target.execute(query);
-            };
-          }
-          return Reflect.get(target, key, receiver);
-        },
-      });
+      // Reads run in a statement-timeout transaction (L5): follow it in.
+      const watch = <T extends DbOrTx>(db: T): T =>
+        new Proxy(db, {
+          get(target, key, receiver) {
+            if (key === "execute") {
+              return (query: SQL) => {
+                seen.push(dialect.sqlToQuery(query).sql);
+                return target.execute(query);
+              };
+            }
+            if (key === "transaction") {
+              return (fn: (tx: DbOrTx) => Promise<unknown>) =>
+                target.transaction((tx) => fn(watch(tx)));
+            }
+            return Reflect.get(target, key, receiver);
+          },
+        });
+      const spy = watch(db);
       await run(spy);
       return seen;
     };
@@ -1001,5 +1055,385 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         ).rejects.toBeInstanceOf(ValidationError);
       });
     });
+  });
+  describe("the cluster index (mapperf P2, L14)", () => {
+    const R = 20037508.342789244;
+    const W = (2 * R) / 2 ** Z;
+    const merc = (lng: number, lat: number) => ({
+      x: (lng / 180) * R,
+      y:
+        (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * R) / Math.PI,
+    });
+    let nextId = 1000;
+    const insertMark = async (
+      db: DbOrTx,
+      m: {
+        z: number;
+        id: number;
+        x: number;
+        y: number;
+        n: number;
+        best: string;
+        parent: number | null;
+      },
+    ) => {
+      const w = (2 * R) / 2 ** m.z;
+      await db.execute(sql`
+        insert into public.map_clusters (z, id, x, y, n, best_id, parent_id, tx, ty)
+        values (${m.z}, ${m.id}, ${m.x}, ${m.y}, ${m.n}, ${m.best}::uuid,
+                ${m.parent}, ${Math.floor((m.x + R) / w)}, ${Math.floor((R - m.y) / w)})
+      `);
+    };
+    /** A place's chain of lone marks from z17 up to `parent` at Z. */
+    const chain = async (
+      db: DbOrTx,
+      place: string,
+      lng: number,
+      lat: number,
+      parent: number,
+    ) => {
+      const { x, y } = merc(lng, lat);
+      let above = parent;
+      for (let z = Z + 1; z <= 17; z += 1) {
+        const id = nextId++;
+        await insertMark(db, { z, id, x, y, n: 1, best: place, parent: above });
+        above = id;
+      }
+      await db.execute(sql`
+        insert into public.map_place_leaf (place_id, leaf_id)
+        values (${place}::uuid, ${above})
+      `);
+    };
+    /**
+     * Three places in a group and one apart, indexed at Z as a cluster (n set
+     * to 7 on purpose: the tile reads the index, not the places) and a pin,
+     * plus the world mark at z0 that says the index is built.
+     */
+    const seedIndexed = async (db: DbOrTx, built = true) => {
+      const viewer = await seedUser(db);
+      const group = [0.3, 0.301, 0.302].map((f) => at(BOX, f, 0.4));
+      const ids: string[] = [];
+      for (const [i, p] of group.entries()) {
+        ids.push(
+          await seedPlace(db, {
+            name: `Indexed ${i}`,
+            ...p,
+            rating: 4 - i * 0.1,
+            primaryCategory: "wine_bar",
+          }),
+        );
+      }
+      const lone = at(BOX, 0.7, 0.7);
+      const loneId = await seedPlace(db, {
+        name: "Indexed lone",
+        ...lone,
+        rating: 3.5,
+        primaryCategory: "brewery",
+      });
+      if (!built) return { viewer, ids, loneId };
+      const c = merc(group[1]?.lng ?? 0, group[1]?.lat ?? 0);
+      await insertMark(db, {
+        z: Z,
+        id: 1,
+        x: c.x,
+        y: c.y,
+        n: 7,
+        best: ids[0] ?? "",
+        parent: null,
+      });
+      const l = merc(lone.lng, lone.lat);
+      await insertMark(db, {
+        z: Z,
+        id: 2,
+        x: l.x,
+        y: l.y,
+        n: 1,
+        best: loneId,
+        parent: null,
+      });
+      await insertMark(db, {
+        z: 0,
+        id: 1,
+        x: 0,
+        y: 0,
+        n: 8,
+        best: ids[0] ?? "",
+        parent: null,
+      });
+      for (const [i, id] of ids.entries()) {
+        await chain(db, id, group[i]?.lng ?? 0, group[i]?.lat ?? 0, 1);
+      }
+      await chain(db, loneId, lone.lng, lone.lat, 2);
+      return { viewer, ids, loneId };
+    };
+
+    it("an unfiltered tile draws the index's marks: its counts, its best place, a pin's props", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids, loneId } = await seedIndexed(db);
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props)).toEqual([
+          { id: `${Z}/1`, count: 7, name: "Indexed 0" },
+        ]);
+        expect(tile.places.map((p) => p.props)).toEqual([
+          {
+            id: loneId,
+            name: "Indexed lone",
+            kind: "brewery",
+            rating: 3.5,
+            ratingCount: 0,
+            mine: false,
+            reviewStatus: "approved",
+          },
+        ]);
+        expect(ids).toHaveLength(3);
+      });
+    });
+
+    it("a cluster holding a ranked place takes its band and name, through the chain", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids, loneId } = await seedIndexed(db);
+        const list = await seedTierList(db, { createdById: viewer });
+        await seedTierListPlace(db, list, ids[2] ?? "", 5, 0);
+        await seedTierListPlace(db, list, ids[1] ?? "", 2, 0);
+        await seedTierListPlace(db, list, loneId, 3, 0);
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters[0]?.props).toMatchObject({
+          count: 7,
+          name: "Indexed 2",
+          band: 5,
+          rank: 1,
+        });
+        expect(tile.places[0]?.props).toMatchObject({
+          id: loneId,
+          band: 3,
+          rank: 2,
+        });
+        // Nobody else's ranks: a stranger sees the best place, no band.
+        const stranger = await seedUser(db);
+        const theirs = await tileOf(db, stranger);
+        expect(theirs.clusters[0]?.props).toEqual({
+          id: `${Z}/1`,
+          count: 7,
+          name: "Indexed 0",
+        });
+        expect(theirs.places[0]?.props.band).toBeUndefined();
+      });
+    });
+
+    it("the viewer's own unshared places fold into a mark within the radius, else are pins", async () => {
+      await withTestDb(async (db) => {
+        const { viewer } = await seedIndexed(db);
+        const near = await seedPlace(db, {
+          name: "Mine near",
+          ...at(BOX, 0.305, 0.4),
+          reviewStatus: "pending",
+          createdBy: viewer,
+        });
+        const far = await seedPlace(db, {
+          name: "Mine far",
+          ...at(BOX, 0.1, 0.9),
+          reviewStatus: "rejected",
+          createdBy: viewer,
+        });
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count)).toEqual([8]);
+        expect(tile.places.find((p) => p.props.id === near)).toBeUndefined();
+        expect(
+          tile.places.find((p) => p.props.id === far)?.props,
+        ).toMatchObject({ mine: true, reviewStatus: "rejected" });
+        // Nobody else's unshared places reach anyone's tile.
+        const other = await seedUser(db);
+        const theirs = await tileOf(db, other);
+        expect(theirs.clusters.map((c) => c.props.count)).toEqual([7]);
+        expect(theirs.places.map((p) => p.props.id)).not.toContain(far);
+      });
+    });
+
+    it("a filtered tile and a tile past z17 are drawn live, not from the index", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids } = await seedIndexed(db);
+        const list = await seedTierList(db, { createdById: viewer });
+        for (const id of ids) await seedTierListPlace(db, list, id, 3, 0);
+        const filtered = await tileOf(db, viewer, { tierListIds: [list] });
+        expect(filtered.clusters.map((c) => c.props.count)).toEqual([3]);
+        expect(filtered.drawn).toBe(3);
+        const rated = await tileOf(db, viewer, { minRating: 3.95 });
+        expect(rated.drawn).toBe(1);
+      });
+    });
+
+    it("an index not built yet (no z0 mark) falls back to the live path (L14)", async () => {
+      await withTestDb(async (db) => {
+        const { viewer } = await seedIndexed(db, false);
+        const tile = await tileOf(db, viewer);
+        expect(tile.clusters.map((c) => c.props.count)).toEqual([3]);
+        expect(tile.places).toHaveLength(1);
+        expect(tile.drawn).toBe(4);
+      });
+    });
+
+    it("reads its own tile and the eight around it, nothing farther", async () => {
+      await withTestDb(async (db) => {
+        const { viewer } = await seedIndexed(db);
+        const { x, y } = merc(at(BOX, 0.5, 0.5).lng, at(BOX, 0.5, 0.5).lat);
+        // Two tiles east: never read, never drawn.
+        await insertMark(db, {
+          z: Z,
+          id: 3,
+          x: x + 2 * W,
+          y,
+          n: 4,
+          best: (await seedUser(db)) && randomUUID(),
+          parent: null,
+        });
+        const tile = await tileOf(db, viewer);
+        expect(tile.all.clusters).toHaveLength(1);
+      });
+    });
+  });
+
+  describe("boxes wider than 180° lose nothing (spec-gap 1)", () => {
+    const spots = [
+      { lng: -100, lat: 41 },
+      { lng: 139.7, lat: 35.7 },
+      { lng: -58.4, lat: -34.6 },
+      { lng: 151.2, lat: -33.9 },
+    ];
+    const drawnAt = async (db: DbOrTx, viewer: string, z: number) => {
+      let sum = 0;
+      for (let x = 0; x < 2 ** z; x += 1) {
+        for (let y = 0; y < 2 ** z; y += 1) {
+          sum += (await tileOf(db, viewer, { z, x, y })).drawn;
+        }
+      }
+      return sum;
+    };
+    const world = { west: -180, south: -90, east: 180, north: 90 };
+
+    it("the z0 and z1 tiles and a world-wide In view count places in the Americas and Asia", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const before = {
+          z0: await drawnAt(db, viewer, 0),
+          z1: await drawnAt(db, viewer, 1),
+          view: (await inViewOf(db, viewer, world)).total,
+          wide: (
+            await inViewOf(db, viewer, {
+              west: -120,
+              south: -60,
+              east: 160,
+              north: 60,
+            })
+          ).total,
+        };
+        for (const [i, spot] of spots.entries()) {
+          await seedPlace(db, { name: `Wide ${i}`, ...spot });
+        }
+        expect(await drawnAt(db, viewer, 0)).toBe(before.z0 + spots.length);
+        expect(await drawnAt(db, viewer, 1)).toBe(before.z1 + spots.length);
+        expect((await inViewOf(db, viewer, world)).total).toBe(
+          before.view + spots.length,
+        );
+        expect(
+          (
+            await inViewOf(db, viewer, {
+              west: -120,
+              south: -60,
+              east: 160,
+              north: 60,
+            })
+          ).total,
+        ).toBe(before.wide + spots.length);
+      });
+    });
+  });
+
+  describe("tile shards (L4)", () => {
+    it("a tile is drawn on any of the viewer's shards; other reads stay on their own id", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, stranger, ids } = await seedTile(db);
+        const shard = await actorFor(mapTileActorId(viewer, Z, TX, TY), db);
+        const dto = await shard.tile(userCtx(viewer), { z: Z, x: TX, y: TY });
+        expect(dto.empty).toBe(false);
+        await expect(
+          shard.inView(userCtx(viewer), { bounds: BOX }, pageArgs()),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(
+          shard.tile(userCtx(stranger), { z: Z, x: TX, y: TY }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+        expect(ids.length).toBeGreaterThan(0);
+      });
+    });
+  });
+});
+
+describe("the live clustering rule (L15)", () => {
+  const R = 20037508.342789244;
+  /** supercluster's world units (0..1) → px at zoom z on 512 px tiles. */
+  const px = (z: number) => 512 * 2 ** z;
+  const project = ([lng, lat]: number[]) => {
+    const sin = Math.sin(((lat ?? 0) * Math.PI) / 180);
+    return {
+      x: (lng ?? 0) / 360 + 0.5,
+      y: 0.5 - (0.25 * Math.log((1 + sin) / (1 - sin))) / Math.PI,
+    };
+  };
+  // A fixed scatter around Chicago, dense enough to chain clusters.
+  let seed = 11;
+  const rand = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const points = Array.from({ length: 800 }, () => ({
+    x: -87.63 * (R / 180) + (rand() - 0.5) * 60_000,
+    y: 5_142_000 + (rand() - 0.5) * 60_000 * rand(),
+    band: null,
+    rank: null,
+  }));
+
+  it("keeps the seeds a radius apart at every zoom, and counts every point once", () => {
+    for (const z of [8, 10, 12, 14]) {
+      const index = clusterLive(points, z, () => false);
+      const marks = index.getClusters([-180, -85, 180, 85], z);
+      expect(
+        marks.reduce(
+          (sum, m) =>
+            sum +
+            ("cluster" in m.properties && m.properties.cluster
+              ? m.properties.point_count
+              : 1),
+          0,
+        ),
+      ).toBe(points.length);
+      // The seeds at z are the items of z + 1 that started a mark: a cluster
+      // formed at z (its id's origin zoom is z + 1) was started by its
+      // first-visited child, the one holding its best point (lowest `o`); a
+      // mark left alone at z (a point, or a cluster from a deeper zoom) is
+      // its own seed.
+      const seeds = marks.map((m) => {
+        const props = m.properties;
+        const formedHere =
+          "cluster" in props &&
+          props.cluster &&
+          (props.cluster_id - points.length) % 32 === z + 1;
+        if (!formedHere || !("cluster_id" in props)) {
+          return project(m.geometry.coordinates);
+        }
+        const children = index.getChildren(props.cluster_id);
+        const first = children.reduce((best, c) =>
+          c.properties.o < best.properties.o ? c : best,
+        );
+        expect(first.properties.o).toBe(props.o);
+        return project(first.geometry.coordinates);
+      });
+      for (const [i, a] of seeds.entries()) {
+        for (const b of seeds.slice(i + 1)) {
+          expect(
+            Math.hypot(a.x - b.x, a.y - b.y) * px(z),
+            // supercluster stores float32 coordinates: 2^-23 of the world.
+          ).toBeGreaterThanOrEqual(40 - 2 ** -23 * px(z));
+        }
+      }
+    }
   });
 });

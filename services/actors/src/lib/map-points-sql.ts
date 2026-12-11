@@ -25,6 +25,25 @@ export type Box = {
   readonly ymax: SQL;
 };
 
+/** EPSG:3857's half-width in metres. */
+export const MERCATOR_R = 20037508.342789244;
+
+/**
+ * The bands a 4326 envelope is cut along (spec-gap 1): longitude, so no piece
+ * is 180° wide, and latitude at the equator, so no meridian edge runs pole to
+ * pole (PostGIS refuses an antipodal edge).
+ */
+const LON_QUADRANTS = [
+  [-180, -90],
+  [-90, 0],
+  [0, 90],
+  [90, 180],
+] as const;
+const LAT_HALVES = [
+  [-90, 0],
+  [0, 90],
+] as const;
+
 const quote = (value: string): string =>
   `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
@@ -73,6 +92,50 @@ export const filterClauses = (
 };
 
 /**
+ * Whether `column` (a geography) may lie in `box`, for the gist index on
+ * `places.location`. A superset of the box: the exact half-open test is the
+ * caller's.
+ */
+export const pointsNearSql = (box: Box, column: SQL): SQL => {
+  // The 4326 envelopes the gist index on `places.location` can use. A
+  // geography box is read the short way round, so one wider than 180° of
+  // longitude matches nothing it should (spec-gap 1: the z0 and z1 tiles, a
+  // world-wide In view), and one from pole to pole has an antipodal edge
+  // PostGIS refuses. So the box is cut at longitudes −90, 0 and 90 and at the
+  // equator into at most eight pieces, OR'ed (a BitmapOr of index scans); a
+  // piece the box does not reach folds away at plan time. There is no
+  // whole-world read on the hot path: the towns drive from the lists (L8).
+  const lon = (v: SQL) =>
+    box.srid === 4326
+      ? sql`greatest(-180::float8, least(180::float8, (${v})::float8))`
+      : sql`greatest(-180::float8, least(180::float8, (${v})::float8 * 180 / ${MERCATOR_R}::float8))`;
+  const lat = (v: SQL) =>
+    box.srid === 4326
+      ? sql`greatest(-90::float8, least(90::float8, (${v})::float8))`
+      : sql`degrees(atan(sinh((${v})::float8 * pi() / ${MERCATOR_R}::float8)))`;
+  const [west, east, south, north] = [
+    lon(box.xmin),
+    lon(box.xmax),
+    lat(box.ymin),
+    lat(box.ymax),
+  ];
+  const pieces = LON_QUADRANTS.flatMap(([l, r]) =>
+    LAT_HALVES.map(
+      ([b, t]) => sql`(${west} < ${sql.raw(String(r))}
+        and ${east} > ${sql.raw(String(l))}
+        and ${south} < ${sql.raw(String(t))}
+        and ${north} > ${sql.raw(String(b))}
+        and ${column} && ST_MakeEnvelope(
+          greatest(${west}, ${sql.raw(String(l))}),
+          greatest(${south}, ${sql.raw(String(b))}),
+          least(${east}, ${sql.raw(String(r))}),
+          least(${north}, ${sql.raw(String(t))}), 4326)::geography)`,
+    ),
+  );
+  return sql`(${sql.join(pieces, sql` or `)})`;
+};
+
+/**
  * Every place the viewer may see in `box` under `filters`, as a subquery with
  * `id`, `name`, `kind`, `rating`, `rating_count`, `created_by`,
  * `review_status`, `unshared`, `x`, `y` (the point in the box's SRID).
@@ -88,12 +151,7 @@ export const pointsSql = (
   if (filters.tierListFilter.kind === "empty") return null;
   if (filters.visitStatus !== null && viewerId === null) return null;
 
-  // The 4326 envelope the gist index on `places.location` can use. For a
-  // 3857 box it is the transformed tile, which holds every point the exact
-  // test below keeps. There is no whole-world read: the towns drive from the
-  // lists instead (placeTownPoints, L8).
-  const envelope = sql`ST_Transform(ST_MakeEnvelope(${box.xmin}, ${box.ymin}, ${box.xmax}, ${box.ymax}, ${sql.raw(String(box.srid))}), 4326)::geography`;
-  const near = (column: SQL) => sql`${column} && ${envelope}`;
+  const near = (column: SQL) => pointsNearSql(box, column);
 
   const own =
     viewerId === null
@@ -120,6 +178,25 @@ export const pointsSql = (
     ...filterClauses(viewerId, filters),
   ];
 
+  // A tier-list filter names a few hundred places at most: read those by
+  // primary key rather than every point in the box and then the list (a
+  // 6-place list over Tokyo at z4 scanned 700k points, > 60 s). The list
+  // predicate in `where` still decides; this only picks the driving set.
+  // Nor is the gist test applied to them: the exact box test below decides,
+  // and offered the index the planner probed it once per listed place
+  // (8k rows each, 2 s cold, Tokyo z14) instead of reading six by key.
+  const listDriven = filters.tierListFilter.kind === "filter";
+  const shared =
+    filters.tierListFilter.kind === "filter"
+      ? sql`(
+          select distinct tli.place_id as id
+          from public.tier_list_items tli
+          where tli.tier_list_id = any(${uuidArray(filters.tierListFilter.ids)})
+            and tli.place_id is not null
+        ) listed
+        join public.map_points mp on mp.id = listed.id`
+      : sql`public.map_points mp`;
+
   const point =
     box.srid === 4326
       ? sql`s.location::geometry`
@@ -134,8 +211,8 @@ export const pointsSql = (
         select mp.id, mp.name, mp.location, mp.kind, mp.categories,
                mp.rating, mp.rating_count, mp.created_by,
                'approved'::text as review_status, false as unshared
-        from public.map_points mp
-        where ${near(sql`mp.location`)}
+        from ${shared}
+        where ${listDriven ? sql`true` : near(sql`mp.location`)}
         ${own}
       ) s
     ) src
