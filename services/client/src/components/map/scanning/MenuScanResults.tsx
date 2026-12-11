@@ -166,6 +166,42 @@ function ScanBar({
 }
 
 /**
+ * F-11, F-76 (FR-2): a menu line's Undo puts it back on its question. A
+ * refused reset (the choice's last hop still being saved, a dropped
+ * connection) keeps the line as it was and offers Undo again in a toast, so
+ * "try again" is a tap rather than a dead end.
+ */
+export async function undoLineChoice({
+  reset,
+  revert,
+  done,
+  retry,
+  say = notify,
+}: {
+  /** Sends the reset; answers the refusal's words, or `null` once it held. */
+  reset: () => Promise<string | null>;
+  /** Shows the line's choice again. */
+  revert: () => void;
+  done: () => void;
+  /** Undo once more. */
+  retry: () => void;
+  say?: typeof notify;
+}): Promise<void> {
+  const failure = await reset();
+  if (failure === null) {
+    done();
+    return;
+  }
+  revert();
+  say("Couldn’t undo that", {
+    tone: "error",
+    description: failure,
+    actionLabel: "Try again",
+    undo: retry,
+  });
+}
+
+/**
  * A scan that could not be read (Places-Menus `failed`, PLC-47): one short
  * line, Retake as the one solid button (the capture's menu mode, on this
  * place when it has one) and the way back as text. No pipeline or support
@@ -478,28 +514,30 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
   const undoSuggestion = async (
     suggestion: SuggestionView,
     was: PendingDecision,
-  ) => {
+  ): Promise<void> => {
     decide(suggestion.id, "RESET");
     setActionError(null);
-    const response = await actOnSuggestion({
-      menuScanId: scan.id,
-      input: { suggestionId: suggestion.id, action: "RESET" },
+    await undoLineChoice({
+      reset: async () => {
+        const response = await actOnSuggestion({
+          menuScanId: scan.id,
+          input: { suggestionId: suggestion.id, action: "RESET" },
+        });
+        if (response.error) {
+          return failureFromTransport(response.error).message;
+        }
+        const r = unwrapResult(
+          response.data?.actOnMenuScanSuggestion,
+          "MatchSuggestionActionPayload",
+        );
+        return r.ok ? null : r.error.message;
+      },
+      revert: () => decide(suggestion.id, was),
+      done: refresh,
+      retry: () => {
+        void undoSuggestion(suggestion, was);
+      },
     });
-    const failure = response.error
-      ? failureFromTransport(response.error).message
-      : (() => {
-          const r = unwrapResult(
-            response.data?.actOnMenuScanSuggestion,
-            "MatchSuggestionActionPayload",
-          );
-          return r.ok ? null : r.error.message;
-        })();
-    if (failure !== null) {
-      decide(suggestion.id, was);
-      setActionError(failure);
-      return;
-    }
-    refresh();
   };
 
   /**

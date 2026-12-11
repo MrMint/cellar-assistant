@@ -13,7 +13,7 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { ScanStuck } = await import("./MenuScanResults");
+const { ScanStuck, undoLineChoice } = await import("./MenuScanResults");
 
 describe("ScanStuck (F-5)", () => {
   test("names the failure, and offers Retry and Delete", () => {
@@ -26,5 +26,44 @@ describe("ScanStuck (F-5)", () => {
     assert.match(retry, /href="\/add\?mode=menu&amp;place=p1"/);
     const del = /<button[^>]*>Delete scan<\/button>/.exec(html)?.[0] ?? "";
     assert.match(del, /data-variant="outline"/);
+  });
+});
+
+describe("undoLineChoice (F-76)", () => {
+  type Said = { message: string; opts: Record<string, unknown> };
+  const run = async (answer: string | null) => {
+    const said: Said[] = [];
+    const calls: string[] = [];
+    await undoLineChoice({
+      reset: async () => answer,
+      revert: () => calls.push("revert"),
+      done: () => calls.push("done"),
+      retry: () => calls.push("retry"),
+      say: ((message: string, opts: Record<string, unknown> = {}) => {
+        said.push({ message, opts });
+        return 1;
+      }) as never,
+    });
+    return { said, calls };
+  };
+
+  test("a refused reset keeps the choice and offers Undo again, in the refusal's words", async () => {
+    const words =
+      "This line’s last choice is still being saved. Try again in a moment.";
+    const { said, calls } = await run(words);
+    assert.deepEqual(calls, ["revert"]);
+    assert.equal(said.length, 1);
+    assert.equal(said[0]?.opts.description, words);
+    assert.equal(said[0]?.opts.actionLabel, "Try again");
+    const again = said[0]?.opts.undo as (() => void) | undefined;
+    assert.ok(again, "the toast offers the Undo again");
+    again();
+    assert.deepEqual(calls, ["revert", "retry"]);
+  });
+
+  test("a reset that holds says nothing more and re-reads", async () => {
+    const { said, calls } = await run(null);
+    assert.deepEqual(calls, ["done"]);
+    assert.equal(said.length, 0);
   });
 });

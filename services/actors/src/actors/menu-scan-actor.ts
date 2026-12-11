@@ -1597,9 +1597,9 @@ const supersedeQueuedLineHop = async (
     select id from public.outbox where ${scope} and status = 'delivering'
   `);
   if (delivering.length > 0) {
+    // F-76: the words reach the person as they are, so they name no id.
     throw new ConflictError(
-      `menu line ${row.place_menu_item_id}'s last choice is still being ` +
-        "saved; try again in a moment",
+      "This line’s last choice is still being saved. Try again in a moment.",
     );
   }
 };

@@ -46,6 +46,7 @@ import {
 } from "./catalog-look-alikes.ts";
 import type { DbOrTx } from "./db.ts";
 import { derivedUuid } from "./derived-uuid.ts";
+import { ARCS } from "./item-arcs.ts";
 import { ITEM_TABLES } from "./item-bindings.ts";
 import { requireUuid } from "./uuid.ts";
 
@@ -346,6 +347,9 @@ export type ImportBottle = {
 };
 
 export type ImportPlan = {
+  /** The cellar and the (lower-cased) import the ids are derived from. */
+  readonly cellarId: string;
+  readonly importId: string;
   /** The bottles to insert, `quantity` per matched row. */
   readonly bottles: readonly ImportBottle[];
   /** What the call answers; each `draftId` is for `ItemOnboardingActor`. */
@@ -413,6 +417,8 @@ export const planImportRows = async (
     }
   }
   return {
+    cellarId: input.cellarId,
+    importId,
     bottles,
     result: { added: bottles.length, toFinish, rows: out },
   };
@@ -454,46 +460,100 @@ export const importWrittenBefore = async (
   return opened.length > 0;
 };
 
+/** Bottle ids read a query on a replay: far under Postgres' 65,535 binds. */
+const HELD_READ_BATCH = 5_000;
+
 /**
- * F-62 (FR-10): what a replayed page answers. The replay rule stays per page
- * (F-38), so a row edited after a failed try (a match picked, a quantity
- * raised) is not written; the answer then says what the cellar holds rather
- * than what the page asked for. `added` counts the page's bottles still held
- * anywhere (a move keeps the id, F-3), and a matched row names its first held
- * bottle or none, so the client can say which rows did not go in.
+ * F-62, F-75 (FR-10): what a replayed page answers. The replay rule stays per
+ * page (F-38), so a row edited after a failed try is not written; the answer
+ * says, per row, what the cellar holds of it rather than what the page asked.
+ *
+ * Each row's held bottles are read at every index a row may have (a quantity
+ * is at most `IMPORT_QUANTITY_MAX`), anywhere (a move keeps the id, F-3). A
+ * matched row landed when what is held is what it sends: every held bottle
+ * is its item, and the held run ends at its quantity (a lower one means the
+ * earlier try sent fewer, a higher one more). It then names its first held
+ * bottle and counts them. A row whose held bottles differ (another item, a
+ * raised or lowered quantity) names none, and so does an unmatched row with
+ * a bottle held from an earlier try: it was already sent, and opening its
+ * draft as well would be a write a replay does not make. The client names
+ * every row that names nothing as not added.
  */
 export const heldImportResult = async (
   tx: DbOrTx,
   plan: ImportPlan,
 ): Promise<ImportCellarItemsResultDto> => {
-  const bottleIds = plan.bottles.map((bottle) => bottle.id);
-  const held =
-    bottleIds.length === 0
-      ? new Set<string>()
-      : new Set(
-          (
-            await tx
-              .select({ id: cellarItems.id })
-              .from(cellarItems)
-              .where(inArray(cellarItems.id, bottleIds))
-          ).map((row) => String(row.id).toLowerCase()),
-        );
-  const firstHeld = new Map<number, string>();
-  let added = 0;
-  for (const bottle of plan.bottles) {
-    if (!held.has(bottle.id.toLowerCase())) continue;
-    added += 1;
-    if (!firstHeld.has(bottle.rowIndex)) {
-      firstHeld.set(bottle.rowIndex, bottle.id);
+  const indexOf = new Map<string, { rowIndex: number; n: number }>();
+  for (const row of plan.result.rows) {
+    for (let n = 0; n < IMPORT_QUANTITY_MAX; n += 1) {
+      indexOf.set(
+        importCellarItemId(plan.cellarId, plan.importId, row.rowIndex, n),
+        { rowIndex: row.rowIndex, n },
+      );
     }
   }
-  return {
-    ...plan.result,
-    added,
-    rows: plan.result.rows.map((row) =>
-      row.cellarItemId === null
-        ? row
-        : { ...row, cellarItemId: firstHeld.get(row.rowIndex) ?? null },
-    ),
-  };
+  const ITEMS = ARCS.cellarItems;
+  const ids = [...indexOf.keys()];
+  const heldByRow = new Map<
+    number,
+    { id: string; n: number; item: string | null }[]
+  >();
+  for (let i = 0; i < ids.length; i += HELD_READ_BATCH) {
+    const read = await tx
+      .select({
+        id: cellarItems.id,
+        ...Object.fromEntries(
+          ITEM_TYPES.map((type) => [
+            ITEMS.properties[type],
+            ITEMS.columns[type],
+          ]),
+        ),
+      })
+      .from(cellarItems)
+      .where(inArray(cellarItems.id, ids.slice(i, i + HELD_READ_BATCH)));
+    for (const row of read) {
+      const id = String(row.id).toLowerCase();
+      const at = indexOf.get(id);
+      if (at === undefined) continue;
+      const ref = ITEMS.refOf(row);
+      const held = heldByRow.get(at.rowIndex) ?? [];
+      held.push({
+        id,
+        n: at.n,
+        item: ref === null ? null : `${ref.type}:${ref.id.toLowerCase()}`,
+      });
+      heldByRow.set(at.rowIndex, held);
+    }
+  }
+  const sent = new Map<number, { item: string; quantity: number }>();
+  for (const bottle of plan.bottles) {
+    const was = sent.get(bottle.rowIndex);
+    sent.set(bottle.rowIndex, {
+      item: `${bottle.item.type}:${bottle.item.id.toLowerCase()}`,
+      quantity: (was?.quantity ?? 0) + 1,
+    });
+  }
+  let added = 0;
+  let toFinish = 0;
+  const rows = plan.result.rows.map((row): ImportedRowDto => {
+    const held = (heldByRow.get(row.rowIndex) ?? []).sort((a, b) => a.n - b.n);
+    const asSent = sent.get(row.rowIndex);
+    if (asSent === undefined) {
+      // Unmatched now: a draft, unless the row was sent matched before.
+      if (held.length > 0 || row.draftId === null) {
+        return { ...row, cellarItemId: null, draftId: null };
+      }
+      toFinish += 1;
+      return row;
+    }
+    const last = held.at(-1);
+    const landed =
+      last !== undefined &&
+      last.n + 1 === asSent.quantity &&
+      held.every((bottle) => bottle.item === asSent.item);
+    if (!landed) return { ...row, cellarItemId: null, draftId: null };
+    added += held.length;
+    return { ...row, cellarItemId: held[0]?.id ?? null };
+  });
+  return { added, toFinish, rows };
 };

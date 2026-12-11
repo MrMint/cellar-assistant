@@ -232,7 +232,8 @@ export async function runImport({
     const result = await send({ input: { cellarId, importId, rows: page } });
     if (!result.ok) return { ok: false, message: result.message, added };
     added += result.added;
-    toFinish = result.toFinish;
+    // Each page answers its own rows' drafts (F-75 reads the total).
+    toFinish += result.toFinish;
     cellarItemIds.push(...result.cellarItemIds);
   }
   return { ok: true, added, toFinish, cellarItemIds };

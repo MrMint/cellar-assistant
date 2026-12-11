@@ -206,6 +206,30 @@ describe("runImport", () => {
     expect(outcome.ok).toBe(false);
   });
 
+  it("F-75: counts every page's drafts, not the last page's", async () => {
+    const send: ImportSend = ({ input }) =>
+      Promise.resolve({
+        ok: true,
+        added: 0,
+        toFinish: input.rows.length,
+        cellarItemIds: [],
+      });
+    const rows = Array.from({ length: 150 }, (_, i) => ({
+      rowIndex: i,
+      itemType: "WINE" as const,
+      name: `n${i}`,
+      vintage: null,
+      quantity: 1,
+    }));
+    const outcome = await runImport({
+      cellarId: "c",
+      importId: "i",
+      rows,
+      send,
+    });
+    expect(outcome).toMatchObject({ ok: true, toFinish: 150 });
+  });
+
   it("chunks at 100", () => {
     expect(chunk([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
   });

@@ -2144,12 +2144,17 @@ describe.skipIf(skip)(
           .update(outbox)
           .set({ status: "delivering" })
           .where(eq(outbox.targetId, s.placeId));
-        await expect(
-          s.actor.actOnSuggestion(userCtx(owner, "r2"), {
-            suggestionId: s.suggestionId,
-            action: "RESET",
-          }),
-        ).rejects.toBeInstanceOf(ConflictError);
+        const refused = s.actor.actOnSuggestion(userCtx(owner, "r2"), {
+          suggestionId: s.suggestionId,
+          action: "RESET",
+        });
+        await expect(refused).rejects.toBeInstanceOf(ConflictError);
+        // F-76: the refusal reaches the person verbatim, so it names no id.
+        const message = await refused.catch((error: Error) => error.message);
+        expect(message).toBe(
+          "This line’s last choice is still being saved. Try again in a moment.",
+        );
+        expect(message).not.toContain(s.menuItemId);
         expect(await outboxRows(db, s.placeId)).toHaveLength(1);
         const page = await s.actor.suggestions(
           userCtx(owner, "r3"),

@@ -528,8 +528,17 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           importId,
           rows,
         });
-        // F-62 (FR-10): the answer counts what is held, not what was asked.
-        expect(again).toEqual({ ...first, added: 1 });
+        // F-62, F-75 (FR-10): the answer says what is held, per row. Row 0
+        // holds one of the two it sends, which reads as a quantity raised
+        // since the first try, so it is not called added.
+        expect(again).toEqual({
+          ...first,
+          added: 0,
+          rows: [
+            { rowIndex: 0, cellarItemId: null, draftId: null },
+            first.rows[1],
+          ],
+        });
         expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 1 });
 
         // Every bottle removed: the import's draft still says it was written.
@@ -599,18 +608,102 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           ],
         });
         // The page is a replay (F-38 keeps it per page): nothing new lands,
-        // and the answer names only what the cellar holds.
+        // and no row is called added: row 0 holds one of the two it now
+        // sends (F-75), row 1 holds none.
         expect(await written(db, cellarId)).toEqual({ bottles: 1, drafts: 0 });
+        expect(again).toEqual({
+          added: 0,
+          toFinish: 0,
+          rows: [
+            { rowIndex: 0, cellarItemId: null, draftId: null },
+            { rowIndex: 1, cellarItemId: null, draftId: null },
+          ],
+        });
+      });
+    });
+
+    it("F-75: a resend after a row's match changed or was cleared calls neither added, and opens no draft", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const wine = await seedWine(
+          db,
+          owner,
+          "Quillmarsh Ridge Syrah",
+          "2020-01-01",
+        );
+        const other = await seedWine(
+          db,
+          owner,
+          "Larkfield Gamay",
+          "2021-01-01",
+        );
+        const porter = await seedBeer(db, owner, "Kept Porter");
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ctx = userCtx(owner, "f75");
+        const importId = randomUUID();
+        // The bottles commit; the API's answer never reaches the person.
+        await actor.importItems(ctx, {
+          importId,
+          rows: [
+            {
+              rowIndex: 0,
+              itemId: wine,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 1,
+            },
+            {
+              rowIndex: 1,
+              itemId: wine,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 1,
+            },
+            {
+              rowIndex: 2,
+              itemId: porter,
+              itemType: "BEER",
+              name: "P",
+              quantity: 1,
+            },
+          ],
+        });
+        expect(await written(db, cellarId)).toEqual({ bottles: 3, drafts: 0 });
+
+        // Row 0 now names another wine, row 1 is cleared, row 2 is as sent.
+        const again = await importAsTheApiDoes(db, actor, ctx, {
+          importId,
+          rows: [
+            {
+              rowIndex: 0,
+              itemId: other,
+              itemType: "WINE",
+              name: "Q",
+              quantity: 1,
+            },
+            { rowIndex: 1, itemType: "WINE", name: "Q", quantity: 1 },
+            {
+              rowIndex: 2,
+              itemId: porter,
+              itemType: "BEER",
+              name: "P",
+              quantity: 1,
+            },
+          ],
+        });
+        expect(await written(db, cellarId)).toEqual({ bottles: 3, drafts: 0 });
         expect(again).toEqual({
           added: 1,
           toFinish: 0,
           rows: [
+            { rowIndex: 0, cellarItemId: null, draftId: null },
+            { rowIndex: 1, cellarItemId: null, draftId: null },
             {
-              rowIndex: 0,
-              cellarItemId: importCellarItemId(cellarId, importId, 0, 0),
+              rowIndex: 2,
+              cellarItemId: importCellarItemId(cellarId, importId, 2, 0),
               draftId: null,
             },
-            { rowIndex: 1, cellarItemId: null, draftId: null },
           ],
         });
       });
