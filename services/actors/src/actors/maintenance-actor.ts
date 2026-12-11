@@ -150,7 +150,7 @@ import { type Event, emit } from "../lib/telemetry.ts";
 import { THUMBHASH_PREFIX } from "../lib/thumbhash-format.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { MaintenanceActorDescriptor } from "./maintenance-actor-descriptor.ts";
-import { armMapIndexRetry } from "./map-index-actor.ts";
+import { mapIndexRetryDue } from "./map-index-actor.ts";
 
 export {
   MAINTENANCE_ACTOR_TYPE,
@@ -702,7 +702,15 @@ export class MaintenanceActor
           // due now, with backoff, or when the dead claim goes stale. Runs at
           // boot too (the reminder is due 30 s after it), which is how a host
           // that died mid-build gets its build back.
-          mapIndexRetry: await armMapIndexRetry(tx),
+          mapIndexRetry: await (async () => {
+            const delayMs = await mapIndexRetryDue(tx);
+            return delayMs === null
+              ? null
+              : enqueueOutbox(tx, OUTBOX_TARGETS["MapIndexActor.rebuild"], {
+                  targetId: MAP_INDEX_ACTOR_ID,
+                  delayMs,
+                });
+          })(),
         };
       });
       const started = [

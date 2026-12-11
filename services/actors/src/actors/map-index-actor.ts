@@ -36,7 +36,7 @@
  * build running arms a check-back for the moment it would be stale. The
  * watchdog (`MaintenanceActor`, at boot and hourly) arms the same thing, so a
  * host that died mid-build has its build taken over within minutes of coming
- * back. All three go through {@link armMapIndexRetry}.
+ * back. All three ask {@link mapIndexRetryDue} when.
  */
 import {
   type ActorCategory,
@@ -117,11 +117,12 @@ export const mapIndexRetryDelay = (
 };
 
 /**
- * Arms the rebuild {@link mapIndexRetryDelay} asks for, unless one is already
- * due by then (the nightly row counts when it is). Returns the new row's id,
- * or null when none was needed.
+ * The delay of the rebuild {@link mapIndexRetryDelay} asks for, or null when
+ * none is needed or one is already due by then (the nightly row counts when
+ * it is). The caller enqueues it: the actor for itself, the watchdog for the
+ * singleton, each a site the outbox allow-list declares.
  */
-export const armMapIndexRetry = async (db: DbOrTx): Promise<string | null> => {
+export const mapIndexRetryDue = async (db: DbOrTx): Promise<number | null> => {
   const delay = mapIndexRetryDelay(await readMapIndexState(db), Date.now());
   if (delay === null) return null;
   const target = OUTBOX_TARGETS["MapIndexActor.rebuild"];
@@ -133,11 +134,7 @@ export const armMapIndexRetry = async (db: DbOrTx): Promise<string | null> => {
         and status in ('pending', 'delivering')
         and run_after <= now() + make_interval(secs => ${(delay + STALE_SLACK_MS) / 1000})
     ) as due`);
-  if (rows[0]?.due === true) return null;
-  return enqueueOutbox(db, target, {
-    targetId: MAP_INDEX_ACTOR_ID,
-    delayMs: delay,
-  });
+  return rows[0]?.due === true ? null : delay;
 };
 
 const privilegedOnly = (method: string) =>
@@ -204,7 +201,7 @@ export class MapIndexActor extends ActorBase implements MapIndexActorInterface {
     });
     if (claimed === null) {
       // A first build that may die: check back when its claim would be stale.
-      await armMapIndexRetry(this.db);
+      await this.armRetry(this.db);
       const state = await readMapIndexState(this.db);
       return { status: "running", buildId: state.buildId ?? "" };
     }
@@ -244,11 +241,21 @@ export class MapIndexActor extends ActorBase implements MapIndexActorInterface {
           attributes: { "job.id": claimed, "job.kind": "map_index_rebuild" },
         });
         // The failure is counted (rebuildMapIndex); retry with backoff.
-        await armMapIndexRetry(db).catch(() => null);
+        await this.armRetry(db).catch(() => null);
         throw error;
       }
     });
     return { status: "started", buildId: claimed };
+  }
+
+  /** Enqueues the retry {@link mapIndexRetryDue} asks for, if any (F-2). */
+  private async armRetry(db: DbOrTx): Promise<void> {
+    const delayMs = await mapIndexRetryDue(db);
+    if (delayMs === null) return;
+    await enqueueOutbox(db, OUTBOX_TARGETS["MapIndexActor.rebuild"], {
+      targetId: this.key,
+      delayMs,
+    });
   }
 
   async status(ctx: Ctx): Promise<MapIndexStatus> {
