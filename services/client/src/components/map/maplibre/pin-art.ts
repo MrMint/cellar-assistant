@@ -16,12 +16,12 @@
  * missing. This module holds the glyphs, the names and the expressions; it
  * touches no DOM, so it is tested in node.
  */
+import { mapKindOf } from "@cellar-assistant/contracts/map-tiles";
 import type { ExpressionSpecification } from "maplibre-gl";
 import {
   type FilterKind,
   filterKindOfCategory,
   type PlaceKind,
-  placeKind,
 } from "../core/map-places";
 import { categoryToIcon } from "./utils/geoJsonTransform";
 
@@ -190,13 +190,18 @@ export function glyphExpression(): ExpressionSpecification {
 /* Kinds (the kind chips)                                                      */
 /* -------------------------------------------------------------------------- */
 
-/** A category's kind, by the same rule the list uses (`placeKind`). */
+/**
+ * A category's kind, by the mapping the index and the tiles share
+ * (`mapKindOf`, F-24); shop and hotel are not chips, so they count as other.
+ */
 export const kindOfCategory = (
   category: string | null | undefined,
-): PlaceKind =>
-  category
-    ? placeKind({ primary_category: category, categories: [] })
+): PlaceKind => {
+  const kind = mapKindOf(category);
+  return kind === "coffee" || kind === "food" || kind === "bar"
+    ? kind
     : "other";
+};
 
 /** True when a place of primary category `category` passes the kind chips. */
 export const passesKinds = (
