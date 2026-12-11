@@ -4,6 +4,9 @@
  * the shared predicate (`pointsSql`, the tiles' own) holds, in the list's order,
  * through either plan (≤ the cap: the band index; past it: the order index).
  */
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { Ctx, MapBounds, MapFilters } from "@cellar-assistant/contracts";
 import { pageArgs, ValidationError } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
@@ -327,4 +330,72 @@ describe.skipIf(skip)("In view (mapperf P3)", () => {
       ).toContain("places_in_view_band_idx");
     });
   }, 60_000);
+});
+
+/** A migration's statements, as db:migrate splits them. */
+const migrationStatements = (name: string): string[] =>
+  readFileSync(
+    fileURLToPath(
+      new URL(
+        `../../../../packages/db/migrations/${name}/migration.sql`,
+        import.meta.url,
+      ),
+    ),
+    "utf8",
+  )
+    .split("--> statement-breakpoint")
+    .map((statement) => statement.trim())
+    .filter((statement) => statement !== "");
+
+describe("C-3 (F-13): an INVALID pre-built index is rebuilt, not skipped", () => {
+  it.skipIf(skip)(
+    "drops the INVALID index and builds it valid",
+    async () => {
+      await withTestDb(async (db) => {
+        const valid = async () =>
+          Object.fromEntries(
+            (
+              await db.execute<{ relname: string; indisvalid: boolean }>(
+                sql`select c.relname, i.indisvalid from pg_index i
+                    join pg_class c on c.oid = i.indexrelid
+                   where c.relname in ('places_in_view_band_idx', 'places_in_view_order_idx')`,
+              )
+            ).rows.map((row) => [row.relname, row.indisvalid]),
+          );
+        // What a cancelled CREATE INDEX CONCURRENTLY leaves: the name, INVALID.
+        await db.execute(
+          sql`update pg_index set indisvalid = false
+             where indexrelid = 'places_in_view_band_idx'::regclass`,
+        );
+        // The In view migration's IF NOT EXISTS skips it (the defect).
+        for (const statement of migrationStatements(
+          "20261211040000_map_in_view",
+        )) {
+          await db.execute(sql.raw(statement));
+        }
+        expect(await valid()).toEqual({
+          places_in_view_band_idx: false,
+          places_in_view_order_idx: true,
+        });
+        // The guard drops it and builds it again, and leaves the valid one.
+        const order = await db.execute<{ oid: number }>(
+          sql`select 'places_in_view_order_idx'::regclass::oid as oid`,
+        );
+        for (const statement of migrationStatements(
+          "20261211050000_map_in_view_guard",
+        )) {
+          await db.execute(sql.raw(statement));
+        }
+        expect(await valid()).toEqual({
+          places_in_view_band_idx: true,
+          places_in_view_order_idx: true,
+        });
+        const orderAfter = await db.execute<{ oid: number }>(
+          sql`select 'places_in_view_order_idx'::regclass::oid as oid`,
+        );
+        expect(orderAfter.rows[0]?.oid).toBe(order.rows[0]?.oid);
+      });
+    },
+    60_000,
+  );
 });
