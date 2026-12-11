@@ -48,6 +48,8 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  CLUSTER_MAX_ZOOM,
+  CLUSTER_RADIUS_PX,
   MAP_TILE_PX,
   project3857,
   tileOf3857,
@@ -57,10 +59,9 @@ import { type SQL, sql } from "@cellar-assistant/db/orm";
 import type { DbOrTx } from "./db.ts";
 import { withStatementTimeout } from "./statement-timeout.ts";
 
-/** Deepest clustered zoom; above it every place is its own mark. */
-export const CLUSTER_MAX_ZOOM = 17; // mapperf: from contracts once tile merges
-/** Two marks fold when their centres are nearer than this on a 512-px tile. */
-export const CLUSTER_RADIUS_PX = 40; // mapperf: from contracts once tile merges
+// The rule's constants live in contracts (`map-tiles.ts`); re-exported here
+// for this module's callers.
+export { CLUSTER_MAX_ZOOM, CLUSTER_RADIUS_PX };
 
 const R = WEB_MERCATOR_HALF_WORLD;
 
