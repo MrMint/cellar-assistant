@@ -519,9 +519,9 @@ describe("NeedsDetailsScreen", () => {
       (el) => el.getAttribute("aria-label"),
     );
     assert.deepEqual(names, [
-      "Hillside Garnacha, Demo Valley Cellars, Which one?, Today",
+      "Hillside Garnacha, Demo Valley Cellars, Which one?, Today, Finish",
       "Morning Field, Medium · Demo Roasters, New, Today",
-      "Amber bottle, Demo Valley Cellars, What is it?, Today",
+      "Amber bottle, Demo Valley Cellars, What is it?, Today, Finish",
       "Too blurry to read, Failed, Today. Retake",
     ]);
 
@@ -625,7 +625,7 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(scan?.getAttribute("href"), "/map/scans/s-1");
     assert.equal(
       scan?.getAttribute("aria-label"),
-      "2 menu matches to confirm · Demo Bar, Confirm",
+      "2 menu matches to confirm · Demo Bar, Menu, Today, Confirm",
     );
     assert.match(scan?.textContent ?? "", /Confirm/);
     assert.match(document.body.textContent ?? "", /3 to finish/);
@@ -1154,12 +1154,12 @@ describe("ToFinishRow (MC-tofinish-row)", () => {
   test("FR-7, W1-9: the sub line and the name carry the breakdown", async () => {
     await render(<ToFinishRow count={4} reading={1} menuMatches={2} />);
     assert.equal(sub(), "Reading 1 label · 2 menu matches");
-    assert.equal(name(), "4 to finish, reading 1 label, 2 menu matches");
+    assert.equal(name(), "4 to finish Reading 1 label · 2 menu matches");
     await act(async () =>
       root.render(<ToFinishRow count={3} menuMatches={1} />),
     );
     assert.equal(sub(), "1 menu match");
-    assert.equal(name(), "3 to finish, 1 menu match");
+    assert.equal(name(), "3 to finish 1 menu match");
   });
 
   test("HOM-12: reading spins in the tile and says who needs you", async () => {
@@ -1167,7 +1167,7 @@ describe("ToFinishRow (MC-tofinish-row)", () => {
       <ToFinishRow count={4} state="reading" reading={4} needYou={2} />,
     );
     assert.equal(sub(), "Reading 4 now · 2 need you");
-    assert.equal(name(), "4 to finish, reading 4 now, 2 need you");
+    assert.equal(name(), "4 to finish Reading 4 now · 2 need you");
     assert.ok(
       document.querySelector('[data-slot="to-finish-tile"] [role="status"]') ??
         document.querySelector('[data-slot="to-finish-tile"] svg'),
@@ -1177,7 +1177,7 @@ describe("ToFinishRow (MC-tofinish-row)", () => {
   test("FI1-8: offline, it waits for a connection", async () => {
     await render(<ToFinishRow count={4} state="offline" reading={1} />);
     assert.equal(sub(), "Waits for a connection");
-    assert.equal(name(), "4 to finish, waits for a connection");
+    assert.equal(name(), "4 to finish Waits for a connection");
   });
 
   test("HOM-10: pressed, the row takes raised and the tile sel", async () => {

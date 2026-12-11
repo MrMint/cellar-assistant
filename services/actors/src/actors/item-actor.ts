@@ -408,8 +408,9 @@ export class ItemActor
    * F-148 (H-102): the reviews this activation deleted in the last
    * {@link REVIEW_RESTORE_WINDOW_MS}, by id — who wrote each and when, so an
    * Undo of "Remove my rating" (`addReview` with the same `reviewId`, by the
-   * same viewer) puts back the review it removed, `createdAt` included, and
-   * Recap does not count it as new. Nothing a caller sends can set a
+   * same viewer) puts back the review it removed, `createdAt` and
+   * `updatedAt` included (F-68: the rating's shown day is `updatedAt`, so
+   * Undo must not stamp it today), and Recap does not count it as new. Nothing a caller sends can set a
    * `createdAt`: only a tombstone this actor wrote can, and only for its own
    * author. In memory on purpose — a restore after the activation is gone (or
    * the window has passed) is an ordinary new review, which is what every
@@ -417,7 +418,12 @@ export class ItemActor
    */
   readonly #removedReviews = new Map<
     string,
-    { readonly userId: string; readonly createdAt: Date; readonly at: number }
+    {
+      readonly userId: string;
+      readonly createdAt: Date;
+      readonly updatedAt: Date;
+      readonly at: number;
+    }
   >();
 
   constructor(
@@ -1396,7 +1402,12 @@ export class ItemActor
           userId,
           score,
           text: parseReviewText(input.text),
-          ...(restored === null ? {} : { createdAt: restored }),
+          ...(restored === null
+            ? {}
+            : {
+                createdAt: restored.createdAt,
+                updatedAt: restored.updatedAt,
+              }),
           ...REVIEWS.values(aggregate.ref),
         })
         .onConflictDoNothing({ target: itemReviews.id });
@@ -1467,6 +1478,7 @@ export class ItemActor
     this.#removedReviews.set(reviewId, {
       userId: row.userId,
       createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
       at: Date.now(),
     });
     await this.reload();
@@ -1474,11 +1486,14 @@ export class ItemActor
   }
 
   /**
-   * F-148: the original `createdAt` of `reviewId` if this activation deleted
+   * F-148, F-68: the original `createdAt` and `updatedAt` of `reviewId` if this activation deleted
    * it within the window and `userId` wrote it — consumed, so it restores
    * once — else `null`. Someone else re-using the id gets a fresh stamp.
    */
-  #takeRemovedReview(reviewId: string, userId: string): Date | null {
+  #takeRemovedReview(
+    reviewId: string,
+    userId: string,
+  ): { readonly createdAt: Date; readonly updatedAt: Date } | null {
     const now = Date.now();
     for (const [id, entry] of this.#removedReviews) {
       if (now - entry.at > REVIEW_RESTORE_WINDOW_MS) {
@@ -1488,7 +1503,7 @@ export class ItemActor
     const entry = this.#removedReviews.get(reviewId);
     if (entry === undefined || entry.userId !== userId) return null;
     this.#removedReviews.delete(reviewId);
-    return entry.createdAt;
+    return { createdAt: entry.createdAt, updatedAt: entry.updatedAt };
   }
 
   /* ---------------------------------------------------------------------- */

@@ -18,6 +18,7 @@ import {
   hasEdits,
   kindOf,
   kindSpec,
+  menuMatchAria,
   menuMatchHref,
   menuMatchTitle,
   needsOf,
@@ -241,6 +242,35 @@ describe("a row's name carries what the row shows (F-30)", () => {
     assert.equal(
       rowAria(failed, "Today"),
       `Too blurry to read, ${detail(failed)}Failed, Today. Retake`,
+    );
+  });
+
+  test("F-73: a verb drawn inside the row ends its name", () => {
+    const typed = rowOf({ ...ROSE, reason: "UNFINISHED" });
+    const name = rowAria(typed, "4 days ago", typed.verb);
+    assert.ok(name.startsWith(rowAria(typed, "4 days ago")), name);
+    assert.ok(name.endsWith(`, ${typed.verb}`), name);
+    const failed = rowOf({ ...ROSE, reason: "FAILED_PHOTO" });
+    assert.equal(
+      rowAria(failed, "Today", failed.verb),
+      rowAria(failed, "Today"),
+    );
+  });
+
+  test("F-73: the menu-match row's name keeps Menu and its day, then Confirm", () => {
+    const match = {
+      menuScanId: "s1",
+      placeName: "Lakeside Tap House",
+      count: 2,
+      latestAt: "2026-11-17T12:00:00Z",
+    };
+    assert.equal(
+      menuMatchAria(match, "Nov 17"),
+      "2 menu matches to confirm · Lakeside Tap House, Menu, Nov 17, Confirm",
+    );
+    assert.equal(
+      menuMatchAria(match, ""),
+      "2 menu matches to confirm · Lakeside Tap House, Menu, Confirm",
     );
   });
 

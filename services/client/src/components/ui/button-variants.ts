@@ -53,14 +53,14 @@ export const buttonVariants = cva(
       },
       size: {
         default: "h-11 px-4 py-0 has-[>svg]:px-3",
-        xs: "t-micro relative h-6 after:absolute after:-inset-2.5 min-w-0 gap-1 rounded-sm px-2 has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "t-cap relative h-9 after:absolute after:-inset-1 gap-1.5 px-3 font-semibold has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-4",
+        xs: "t-micro relative h-6 after:absolute after:-inset-3 min-w-0 gap-1 rounded-sm px-2 has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "t-cap relative h-9 after:absolute after:-inset-1.5 gap-1.5 px-3 font-semibold has-[>svg]:px-2.5 [&_svg:not([class*='size-'])]:size-4",
         lg: "h-12 px-6 has-[>svg]:px-5",
         icon: "size-11",
         "icon-xs":
-          "relative size-6 min-w-0 rounded-sm after:absolute after:-inset-2.5 [&_svg:not([class*='size-'])]:size-3",
+          "relative size-6 min-w-0 rounded-sm after:absolute after:-inset-3 [&_svg:not([class*='size-'])]:size-3",
         "icon-sm":
-          "relative size-9 min-w-0 after:absolute after:-inset-1 [&_svg:not([class*='size-'])]:size-4",
+          "relative size-9 min-w-0 after:absolute after:-inset-1.5 [&_svg:not([class*='size-'])]:size-4",
         "icon-lg": "size-12",
       },
     },
