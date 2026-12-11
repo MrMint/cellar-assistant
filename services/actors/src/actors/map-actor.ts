@@ -102,10 +102,10 @@ import {
 } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
 import { requireSignedIn } from "../lib/guards.ts";
+import { placesInView } from "../lib/map-in-view.ts";
 import {
   type MapPointFilters,
   placeRanksFor,
-  placesInView,
   placesTile,
   placeTownPoints,
 } from "../lib/map-tiles.ts";

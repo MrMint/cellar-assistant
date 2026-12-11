@@ -46,18 +46,14 @@
  */
 import type {
   Ctx,
-  MapBounds,
-  MapPlace,
   MapPlaceRank,
   MapTownPoint,
-  PlaceReviewStatus,
   VisitStatusFilter,
 } from "@cellar-assistant/contracts";
 import {
   CLUSTER_CELL,
   CLUSTER_MAX_ZOOM,
   CLUSTERS_LAYER,
-  isPlaceReviewStatus,
   MAP_DISC_RADIUS_PX,
   MAP_PIN_REACH_PX,
   MAP_TILE_PX,
@@ -77,7 +73,7 @@ export type MapPointFilters = {
 };
 
 /** A box in some SRID, half-open on its east and north edges. */
-type Box = {
+export type Box = {
   readonly srid: 4326 | 3857;
   readonly xmin: SQL;
   readonly ymin: SQL;
@@ -140,7 +136,7 @@ const filterClauses = (
  * Returns `null` when the answer is empty without asking (a denied tier-list
  * filter, a visit filter with no viewer).
  */
-const pointsSql = (
+export const pointsSql = (
   viewerId: string | null,
   box: Box,
   filters: MapPointFilters,
@@ -204,7 +200,7 @@ const pointsSql = (
 };
 
 /** The viewer's best band for a place, across the tier lists they created. */
-const bandSql = (viewerId: string | null, placeId: SQL): SQL =>
+export const bandSql = (viewerId: string | null, placeId: SQL): SQL =>
   viewerId === null
     ? sql`null::int`
     : sql`(
@@ -326,7 +322,7 @@ export const placeRanksFor = async (
 };
 
 /** `map_points.photo_id`'s rule, for a place that may be the viewer's own. */
-const photoSql = (placeId: SQL): SQL => sql`(
+export const photoSql = (placeId: SQL): SQL => sql`(
   select pgp.storage_file_id
   from public.place_google_photos pgp
   where pgp.place_id = ${placeId} and pgp.storage_file_id is not null
@@ -522,92 +518,6 @@ export const placesTile = async (
   const bytes = rows[0]?.bytes ?? null;
   return bytes === null ? Buffer.alloc(0) : Buffer.from(bytes);
 };
-
-/* -------------------------------------------------------------------------- */
-/* In view                                                                     */
-/* -------------------------------------------------------------------------- */
-
-type InViewRow = {
-  readonly id: string;
-  readonly name: string;
-  readonly lng: number | string;
-  readonly lat: number | string;
-  readonly kind: string | null;
-  readonly categories: readonly string[] | null;
-  readonly rating: number | string | null;
-  readonly confidence: number | string | null;
-  readonly is_verified: boolean | null;
-  readonly review_status: string;
-  readonly rating_count: number;
-  readonly band: number | null;
-  readonly photo_id: string | null;
-};
-
-const toNumber = (value: number | string | null): number | null =>
-  value === null ? null : Number(value);
-
-/**
- * The "In view" rows for `bounds`, best first (rating, then how many ratings
- * it stands on, then name), and the total.
- */
-export const placesInView = async (
-  db: DbOrTx,
-  ctx: Ctx,
-  bounds: MapBounds,
-  filters: MapPointFilters,
-  window: { readonly offset: number; readonly limit: number },
-): Promise<{ readonly total: number; readonly rows: readonly MapPlace[] }> => {
-  const box: Box = {
-    srid: 4326,
-    xmin: sql`${bounds.west}::float8`,
-    ymin: sql`${bounds.south}::float8`,
-    xmax: sql`${bounds.east}::float8`,
-    ymax: sql`${bounds.north}::float8`,
-  };
-  const points = pointsSql(ctx.viewerId, box, filters);
-  if (points === null) return { total: 0, rows: [] };
-
-  const counted = await db.execute<{ total: number }>(
-    sql`select count(*)::int as total from ${points} pts`,
-  );
-  const total = Number(counted.rows[0]?.total ?? 0);
-  if (total === 0 || window.offset >= total) return { total, rows: [] };
-
-  const { rows } = await db.execute<InViewRow>(sql`
-    select pts.id, pts.name, pts.x as lng, pts.y as lat, pts.kind,
-           pts.categories, pts.rating, p.confidence, p.is_verified,
-           pts.review_status, pts.rating_count,
-           ${bandSql(ctx.viewerId, sql`pts.id`)} as band,
-           ${photoSql(sql`pts.id`)} as photo_id
-    from ${points} pts
-    join public.places p on p.id = pts.id
-    order by pts.rating desc nulls last, pts.rating_count desc, pts.name, pts.id
-    limit ${window.limit} offset ${window.offset}
-  `);
-  return {
-    total,
-    rows: rows.map(
-      (row): MapPlace => ({
-        kind: "place",
-        placeId: row.id,
-        name: row.name,
-        location: { lng: Number(row.lng), lat: Number(row.lat) },
-        primaryCategory: row.kind,
-        categories: row.categories ?? [],
-        rating: toNumber(row.rating),
-        confidence: toNumber(row.confidence),
-        isVerified: row.is_verified,
-        reviewStatus: reviewStatusOf(row.review_status),
-        ratingCount: row.rating_count,
-        myBand: row.band,
-        photoFileId: row.photo_id,
-      }),
-    ),
-  };
-};
-
-const reviewStatusOf = (value: string): PlaceReviewStatus =>
-  isPlaceReviewStatus(value) ? value : "pending";
 
 /* -------------------------------------------------------------------------- */
 /* Towns                                                                       */
