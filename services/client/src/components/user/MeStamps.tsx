@@ -10,7 +10,11 @@
  * Both reads are the browser's, after mount (plan L38): the page's frame is
  * on the server, and a failed read leaves its block out rather than erroring.
  */
-import { BREADTH_STAMP_KINDS } from "@cellar-assistant/contracts/recap";
+import {
+  BREADTH_STAMP_KINDS,
+  BREADTH_STAMP_TIERS,
+  type BreadthStampKind,
+} from "@cellar-assistant/contracts/recap";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "urql";
 import { RecapStamp } from "@/components/recap/RecapStamp";
@@ -19,6 +23,7 @@ import {
   BreadthStampsQuery,
   stampsFromResult,
 } from "@/components/recap/recap-data";
+import { stampNoun } from "@/lib/stamps/stamps";
 import { computePalatePassport } from "@/components/tier-list/insights/computeInsightsStats";
 import type { TierListInsightsItem } from "@/components/tier-list/types";
 import { MePassport } from "./MePassport";
@@ -39,6 +44,39 @@ function MeStampsLoaded() {
       stamps={stampsFromResult(stampsRead.data)}
       passport={passportItemsFromResult(passportRead.data)}
     />
+  );
+}
+
+/** The kinds not stamped yet, in `BREADTH_STAMP_KINDS` order (F-52). */
+export const lockedKinds = (
+  stamps: readonly BreadthStampData[],
+): BreadthStampKind[] =>
+  BREADTH_STAMP_KINDS.filter(
+    (kind) => !stamps.some((stamp) => stamp.kind === kind),
+  );
+
+/**
+ * A stamp not earned yet (F-52): a dashed ring with the first tier, and
+ * what earns it under it ("3 recipes made"), so "3 of 4" names the fourth.
+ * Muted ink, never gold; the same size as an earned small stamp.
+ */
+function LockedStamp({ kind }: { kind: BreadthStampKind }) {
+  const first = BREADTH_STAMP_TIERS[kind][0] ?? 1;
+  const noun = stampNoun(kind, first);
+  return (
+    <span
+      role="img"
+      aria-label={`Not yet: ${first} ${noun}`}
+      data-slot="me-stamp-locked"
+      className="flex flex-1 flex-col items-center gap-2"
+    >
+      <span className="flex size-[60px] shrink-0 -rotate-[8deg] items-center justify-center rounded-full border-2 border-dashed border-ink-3 text-ink-2">
+        <span className="t-head tabular leading-none">{first}</span>
+      </span>
+      <span className="t-cap line-clamp-2 w-full break-words text-center text-ink-2">
+        {noun}
+      </span>
+    </span>
   );
 }
 
@@ -89,6 +127,11 @@ export function MeStampsView({
                     className="flex w-full min-w-0 justify-center"
                   >
                     <RecapStamp stamp={stamp} size="sm" />
+                  </li>
+                ))}
+                {lockedKinds(stamps).map((kind) => (
+                  <li key={kind} className="flex w-full min-w-0 justify-center">
+                    <LockedStamp kind={kind} />
                   </li>
                 ))}
               </ul>
