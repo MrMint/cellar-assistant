@@ -427,6 +427,8 @@ export const ClientSearchInterface = ({
           mode={sheet}
           onModeChange={setSheet}
           photoOffered={photoOffered}
+          // F-64: the sheet names Add before a photo goes there (X06).
+          photoTo={photoSearchOffered ? "search" : "add"}
           onBarcode={handleBarcode}
           onPhoto={handlePhoto}
           onClose={closeSheet}

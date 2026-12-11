@@ -393,7 +393,9 @@ export const addAnotherHref = (cellarId?: string): string =>
 /**
  * F-6 (FR-3): the photo router's answer a strip photo carries into its read,
  * as `startItemOnboarding`'s `routedItemType`. A label the router routed
- * carries its kind (null when it named none); a photo it could not tell is
+ * carries the router's own kind (`routedType`), null when it named none:
+ * never the camera's kind (F-60), which would turn its doubt into a sure
+ * answer and throw away a read of another kind. A photo it could not tell is
  * null, since it asked and was unsure. Either way the router already charged
  * the type question, so the read reuses the answer. A kind the person picked,
  * or a photo no router saw, carries nothing: the read asks then.
@@ -401,10 +403,10 @@ export const addAnotherHref = (cellarId?: string): string =>
 export const routedAnswerOf = (entry: {
   routed?: boolean;
   routerAsk?: boolean;
-  itemType?: ApiItemType;
+  routedType?: ApiItemType | null;
 }): { routedItemType?: ApiItemType | null } =>
   entry.routed === true
-    ? { routedItemType: entry.itemType ?? null }
+    ? { routedItemType: entry.routedType ?? null }
     : entry.routerAsk === true
       ? { routedItemType: null }
       : {};
