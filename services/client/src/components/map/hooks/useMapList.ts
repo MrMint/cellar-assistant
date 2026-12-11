@@ -93,6 +93,13 @@ export type MapList = {
   setGlobalSearch: (global: boolean) => void;
   /** F-191: the list a `/map?list=` link opened, named; else null. */
   listName: string | null;
+  /**
+   * F-77 (FR-11): the map shows only places you've been (`?visitStatuses=
+   * visited`, Me's places link). The filter row lights a Visited chip.
+   * Optional so a list built by hand (tests, fixtures) reads as no filter.
+   */
+  visited?: boolean;
+  clearVisited?: () => void;
   /** Your places (the list's, on a list link) wherever they are (F-33). */
   own: { points: OwnPoint[]; loaded: boolean };
   /** Yours outside the view, and past which edge (F-33, F-34). */
@@ -114,6 +121,13 @@ export type MapList = {
  * both on the client and live in the URL (`kinds`); "Mine" is the owner's
  * place lists (`tierLists`, or a list's `/map?list=<id>` link, L40).
  */
+/**
+ * F-77: the visit filter the map applies is "visited" alone (`tileFiltersFor`
+ * reads one status; both is no filter), so that is when the chip is lit.
+ */
+export const visitedOnly = (statuses: readonly string[]): boolean =>
+  statuses.length === 1 && statuses[0] === "visited";
+
 export function useMapList({
   bounds,
   origin,
@@ -350,6 +364,8 @@ export function useMapList({
     globalSearch: params.globalSearch,
     setGlobalSearch: params.setGlobalSearch,
     listName: chip?.name ?? null,
+    visited: visitedOnly(params.visitStatuses),
+    clearVisited: () => params.setVisitStatuses([]),
     own,
     beyond,
     towns,

@@ -192,6 +192,38 @@ describe("before the first answer (F-180)", () => {
   });
 });
 
+describe("the Visited filter (F-77, FR-11)", () => {
+  test("is a lit chip; an empty view says so, and Clear Visited clears it", async () => {
+    let cleared = 0;
+    await mount(
+      listOf({
+        visited: true,
+        clearVisited: () => {
+          cleared += 1;
+        },
+      }),
+    );
+    const chip = [
+      ...container.querySelectorAll('[data-slot="filter-chip"]'),
+    ].find((el) => el.textContent === "Visited");
+    assert.equal(chip?.getAttribute("aria-pressed"), "true");
+    assert.match(text(), /No visited places in view/);
+    assert.doesNotMatch(text(), /No places in view/);
+    const clear = [...container.querySelectorAll("button")].find(
+      (el) => el.textContent === "Clear Visited",
+    );
+    await act(async () => clear?.click());
+    await act(async () => (chip as HTMLElement | undefined)?.click());
+    assert.equal(cleared, 2);
+  });
+
+  test("off, no Visited chip and the plain empty state", async () => {
+    await mount(listOf());
+    assert.doesNotMatch(text(), /Visited/);
+    assert.match(text(), /No places in view/);
+  });
+});
+
 describe("an empty list's map (F-186)", () => {
   const bar = {
     id: "11111111-1111-4111-8111-111111111111",

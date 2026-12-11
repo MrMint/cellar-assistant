@@ -84,53 +84,65 @@ export function AgreeWithFriends({
   );
 }
 
+/**
+ * F-83: the name starts with what the row shows ("Test Two, 30 of 38 …"), so
+ * voice control and axe's label-content-name-mismatch both find the visible
+ * run in it. The avatar sits outside the link: its initials are text, and
+ * inside the link they would come before the name. The link's `::after`
+ * covers the whole row, so the avatar still opens the compare.
+ */
+export function friendRowLabel(friend: FriendAgreement): string {
+  const grid = agreementBar(friend.counts);
+  return grid === null
+    ? `${friend.name}, not enough in common yet (${friend.counts.shared} of ${AGREEMENT_MIN_SHARED}), compare`
+    : `${friend.name}, ${grid.line} agree, compare`;
+}
+
 function FriendRow({ friend }: { friend: FriendAgreement }) {
   const grid = agreementBar(friend.counts);
-  const label =
-    grid === null
-      ? `Compare with ${friend.name}, not enough in common yet`
-      : `Compare with ${friend.name}, you agree on ${grid.line}`;
   return (
-    <Link
-      href={`/users/${friend.userId}#compare`}
-      underline="none"
-      aria-label={label}
-      onClick={() => feedback("tick")}
-      className="flex min-h-16 items-center gap-3 px-4 py-2 text-ink-1 not-first:border-hair not-first:border-t active:bg-raised"
-    >
+    <div className="relative flex min-h-16 items-center gap-3 px-4 py-2 text-ink-1 not-first:border-hair not-first:border-t has-[a:active]:bg-raised">
       <UserAvatar
         aria-hidden
         avatarUrl={friend.avatarUrl}
         displayName={friend.name}
       />
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="t-body truncate">{friend.name}</span>
-        {grid === null ? (
-          <span className="t-cap text-ink-2">
-            Not enough in common yet ({friend.counts.shared} of{" "}
-            {AGREEMENT_MIN_SHARED})
-          </span>
-        ) : (
-          <span
-            aria-hidden
-            data-slot="agreement-bar"
-            className="relative block h-2 w-full rounded-[2px] border border-glyph"
-          >
+      <Link
+        href={`/users/${friend.userId}#compare`}
+        underline="none"
+        aria-label={friendRowLabel(friend)}
+        onClick={() => feedback("tick")}
+        className="flex min-w-0 flex-1 items-center gap-3 self-stretch text-ink-1 after:absolute after:inset-0"
+      >
+        <span className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+          <span className="t-body truncate">{friend.name}</span>{" "}
+          {grid === null ? (
+            <span className="t-cap text-ink-2">
+              Not enough in common yet ({friend.counts.shared} of{" "}
+              {AGREEMENT_MIN_SHARED})
+            </span>
+          ) : (
             <span
-              className="absolute inset-y-0 left-0 rounded-[2px] bg-ink-2"
-              style={{ width: `${Math.round(grid.fraction * 100)}%` }}
-            />
-          </span>
+              aria-hidden
+              data-slot="agreement-bar"
+              className="relative block h-2 w-full rounded-[2px] border border-glyph"
+            >
+              <span
+                className="absolute inset-y-0 left-0 rounded-[2px] bg-ink-2"
+                style={{ width: `${Math.round(grid.fraction * 100)}%` }}
+              />
+            </span>
+          )}
+        </span>{" "}
+        {grid !== null && (
+          <span className="t-cap tabular text-ink-2">{grid.line}</span>
         )}
-      </span>
-      {grid !== null && (
-        <span className="t-cap tabular text-ink-2">{grid.line}</span>
-      )}
-      <ChevronRight
-        aria-hidden
-        strokeWidth={ICON_STROKE}
-        className="size-5 shrink-0 text-glyph"
-      />
-    </Link>
+        <ChevronRight
+          aria-hidden
+          strokeWidth={ICON_STROKE}
+          className="size-5 shrink-0 text-glyph"
+        />
+      </Link>
+    </div>
   );
 }

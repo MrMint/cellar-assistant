@@ -30,11 +30,13 @@ import { MapActor } from "../actors/map-actor.ts";
 import type { DbOrTx } from "./db.ts";
 import { placeTownPoints } from "./map-tiles.ts";
 import {
+  seedCheckIn,
   seedFriendship,
   seedPlace,
   seedTierList,
   seedTierListPlace,
   seedVisit,
+  seedWine,
 } from "./search-testing.ts";
 import {
   activate,
@@ -785,6 +787,38 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
           visitStatus: "unvisited",
         });
         expect(visited.drawn).toBe(2);
+        expect(unvisited.total).toBe(ids.length - 2);
+      });
+    });
+
+    it("F-77 (FR-11): visited includes the places you checked in at, on both reads", async () => {
+      await withTestDb(async (db) => {
+        const { viewer, ids } = await seedTile(db);
+        await seedVisit(db, viewer, ids[0] ?? "", true);
+        // ids[1] is only on a check-in, as test2's five places were.
+        const wine = await seedWine(db, viewer);
+        const checkIn = await seedCheckIn(db, { userId: viewer, item: wine });
+        await db.execute(
+          sql`update public.check_ins set place_id = ${ids[1] ?? ""}::uuid where id = ${checkIn}::uuid`,
+        );
+        // A stranger's check-in is not the viewer's.
+        const stranger = await seedUser(db);
+        const theirs = await seedCheckIn(db, {
+          userId: stranger,
+          item: await seedWine(db, stranger, "Their wine"),
+        });
+        await db.execute(
+          sql`update public.check_ins set place_id = ${ids[2] ?? ""}::uuid where id = ${theirs}::uuid`,
+        );
+
+        const tile = await tileOf(db, viewer, { visitStatus: "visited" });
+        const view = await inViewOf(db, viewer, BOX, {
+          visitStatus: "visited",
+        });
+        const unvisited = await inViewOf(db, viewer, BOX, {
+          visitStatus: "unvisited",
+        });
+        expect([tile.drawn, view.total]).toEqual([2, 2]);
         expect(unvisited.total).toBe(ids.length - 2);
       });
     });
