@@ -29,7 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
-import { inViewCountText } from "../core/in-view-count";
+import { inViewCountText, inViewRestWords } from "../core/in-view-count";
 import { MapOfflineEmpty } from "../core/MapOfflineEmpty";
 import { MapOptions } from "../core/MapOptions";
 import { MapSearchRow } from "../core/MapSearchRow";
@@ -286,12 +286,19 @@ export function MapPanel({
   // its end; no cap at 500 rows while the server names a next page.
   const scroller = useRef<HTMLDivElement | null>(null);
   const endMark = useEndReached<HTMLDivElement>(
-    !searching && !fromCache && list.hasMore && !list.loadingMore
+    !hidden && !searching && !fromCache && list.hasMore && !list.loadingMore
       ? list.loadMore
       : undefined,
     scroller,
     "0px 0px 800px 0px",
   );
+
+  // W2-D3 (FR-3): once the list holds every row it will, its foot counts
+  // the places in view it does not list ("more than" past the cap).
+  const rest =
+    searching || fromCache || loading || list.failed || list.hasMore
+      ? null
+      : inViewRestWords(list.inView, rows.length);
 
   const picking = desk.picks.length > 0;
   const count = fromCache ? rows.length : list.inView;
@@ -661,6 +668,11 @@ export function MapPanel({
           >
             {list.loadingMore ? "Loading more places…" : null}
           </div>
+        )}
+        {rest !== null && (
+          <p data-slot="map-list-rest" className="t-cap m-0 px-4 py-3 text-ink-2">
+            {rest}
+          </p>
         )}
       </div>
       {!listMap && <PickBar />}

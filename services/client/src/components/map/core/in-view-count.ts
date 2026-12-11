@@ -7,6 +7,15 @@
  */
 export const IN_VIEW_COUNT_CAP = 10_000;
 
+/**
+ * W2-D3 (FR-3): the most rows "In view" lists. Past it no later page is read
+ * and the list's foot counts the rest. It sits under the count's cap, so past
+ * that cap the rest is always "more than" a positive number: paging on to
+ * 21,179 unvirtualised rows took the desktop tab's heap to 525 MB, and no one
+ * reads past a few hundred rows; zooming in lists the rest.
+ */
+export const IN_VIEW_LIST_CAP = 5_000;
+
 /** "9999" → "9,999": fixed, so the server and the phone write it alike. */
 const grouped = (count: number): string =>
   String(Math.trunc(count)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -33,4 +42,18 @@ export function inViewRemainderText(total: number, listed: number): string {
     return `more than ${grouped(Math.max(0, IN_VIEW_COUNT_CAP - listed))}`;
   }
   return grouped(Math.max(0, total - listed));
+}
+
+/**
+ * W2-D3: the desktop list's foot once it holds every row it will (the
+ * server's last page, or `IN_VIEW_LIST_CAP`): the places in view it does not
+ * list, as `inViewRemainderText` says them, or null when it lists them all.
+ */
+export function inViewRestWords(total: number, listed: number): string | null {
+  if (total <= listed) return null;
+  const count = inViewRemainderText(total, listed);
+  const capped = count.startsWith("more than");
+  const places = !capped && total - listed === 1 ? "place" : "places";
+  const words = `${count} ${capped ? "other" : "more"} ${places} in view. Zoom in to list them.`;
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

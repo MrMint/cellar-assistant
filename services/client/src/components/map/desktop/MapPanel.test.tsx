@@ -366,3 +366,22 @@ describe("rows name the place pane only while it is mounted (F-35)", () => {
     assert.deepEqual(controls(), ["place-pane", "place-pane"]);
   });
 });
+
+describe("the list's foot past what it lists (W2-D3, FR-3)", () => {
+  test("past the cap with no page to read, the foot says more than", async () => {
+    await mount(listOf({ places: two, inView: 10_001, hasMore: false }));
+    const foot = container.querySelector('[data-slot="map-list-rest"]');
+    assert.equal(
+      foot?.textContent,
+      "More than 9,998 other places in view. Zoom in to list them.",
+    );
+  });
+  test("while a later page can still be read, no foot", async () => {
+    await mount(listOf({ places: two, inView: 10_001, hasMore: true }));
+    assert.equal(container.querySelector('[data-slot="map-list-rest"]'), null);
+  });
+  test("every place listed, no foot", async () => {
+    await mount(listOf({ places: two }));
+    assert.equal(container.querySelector('[data-slot="map-list-rest"]'), null);
+  });
+});
