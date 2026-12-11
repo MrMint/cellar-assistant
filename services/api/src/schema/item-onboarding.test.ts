@@ -453,24 +453,24 @@ describe("ItemOnboarding.readFailure (F-79)", () => {
       expect(
         await failureOf({
           status: "FAILED",
-          defaults: JSON.stringify({ readFailure: failure }),
+          readFailure: failure,
         }),
       ).toBe(failure);
     }
   });
 
   it("is null on a failed read stored before it was kept, and off FAILED", async () => {
-    expect(await failureOf({ status: "FAILED", defaults: null })).toBeNull();
+    expect(await failureOf({ status: "FAILED", readFailure: null })).toBeNull();
     expect(
       await failureOf({
         status: "FAILED",
-        defaults: JSON.stringify({ readFailure: "SOMETHING" }),
+        readFailure: "SOMETHING",
       }),
     ).toBeNull();
     expect(
       await failureOf({
         status: "NEEDS_DETAILS",
-        defaults: JSON.stringify({ readFailure: "READER" }),
+        readFailure: "READER",
       }),
     ).toBeNull();
   });

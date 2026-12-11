@@ -119,6 +119,12 @@ export type ItemOnboardingDto = {
   readonly aiModel: string | null;
   readonly confidence: number | null;
   readonly lastReprocessResult: string | null;
+  /**
+   * F-79 / F-84 (FR-12): why the label read failed, on a `FAILED` session —
+   * `PHOTO` (nothing to read, or unusable) or `READER` (the reader's own
+   * failure); `null` otherwise. Kept in its own column, never in `defaults`.
+   */
+  readonly readFailure: "PHOTO" | "READER" | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   /** SV-B: the cellar a saved draft is aimed at; `null` for none. */

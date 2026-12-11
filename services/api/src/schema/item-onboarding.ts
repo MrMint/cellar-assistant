@@ -85,7 +85,8 @@ const ToFinishReasonEnum = builder.enumType("ToFinishReason", {
 
 /**
  * F-79 (WALK-A-R2-1): why a failed label read failed, which the onboarding
- * actor keeps on the `FAILED` row's `defaults` under `readFailure`.
+ * actor keeps in the `FAILED` row's own `read_failure` column (F-84, FR-12:
+ * never in `defaults`).
  */
 const READ_FAILURES = ["PHOTO", "READER"] as const;
 type ReadFailure = (typeof READ_FAILURES)[number];
@@ -99,18 +100,12 @@ const ReadFailureEnum = builder.enumType("ReadFailure", {
 });
 
 export const readFailureOf = (
-  onboarding: Pick<ItemOnboardingDto, "status" | "defaults">,
-): ReadFailure | null => {
-  if (onboarding.status !== "FAILED" || onboarding.defaults === null) {
-    return null;
-  }
-  const stored: unknown = JSON.parse(onboarding.defaults);
-  const value =
-    typeof stored === "object" && stored !== null && !Array.isArray(stored)
-      ? (stored as Record<string, unknown>).readFailure
-      : undefined;
-  return READ_FAILURES.find((failure) => failure === value) ?? null;
-};
+  onboarding: Pick<ItemOnboardingDto, "status" | "readFailure">,
+): ReadFailure | null =>
+  onboarding.status === "FAILED"
+    ? (READ_FAILURES.find((failure) => failure === onboarding.readFailure) ??
+      null)
+    : null;
 
 /**
  * `ItemOnboarding.toFinishReason`. A row from `toFinish` carries its reason.
