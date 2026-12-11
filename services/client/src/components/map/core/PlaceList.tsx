@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits } from "@/components/user/units";
 import { cn } from "@/lib/utils";
 import type { PlaceResult, UserLocation } from "../types";
+import { inViewCountText } from "./in-view-count";
 import {
   googleMapsSearchHref,
   type PlaceGroup,
@@ -63,7 +64,7 @@ function Heading({
   return (
     <div className="flex min-h-11 items-center gap-2">
       <H className="t-title m-0 font-light text-ink">{title}</H>
-      <span className="t-cap tabular text-ink-2">{count}</span>
+      <span className="t-cap tabular text-ink-2">{inViewCountText(count)}</span>
       {action !== undefined && <span className="ml-auto">{action}</span>}
     </div>
   );

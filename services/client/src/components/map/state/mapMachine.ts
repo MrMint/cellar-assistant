@@ -126,6 +126,21 @@ const fetchPlacesService = fromPromise(
       client,
     } = input;
 
+    // A plain browse asks nothing here (mapperf P5): the tiles draw the
+    // places and "In view" (`mapInView`, `useMapList`) lists them, so the
+    // old `mapBrowse` chain over the same box (up to five pages, a photo
+    // read per place) only doubled each settled gesture's requests.
+    if (!(isSemanticSearch && searchQuery.trim().length > 0)) {
+      return {
+        places: [],
+        mapItems: [],
+        semanticResults: undefined,
+        searchedQuery: null,
+        isSemanticSearch: false,
+        geocodeResult: undefined,
+      };
+    }
+
     try {
       const searchParams: MapSearchParams = {
         bounds,
@@ -482,6 +497,8 @@ export const mapMachine = createMachine(
       input: {
         userId: string;
         client: Client;
+        /** The app's theme when the map mounts (defaults to dark). */
+        isDarkMode?: boolean;
       };
       context: MapContext;
       events: MapEvent;
@@ -495,8 +512,10 @@ export const mapMachine = createMachine(
       hasInitialized: false,
       currentZoom: 12,
       // N22 / D21: the basemap is dark by default, like the rest of the app;
-      // the map controls still offer the light one.
-      isDarkMode: true,
+      // the map controls still offer the light one. It starts in the app's
+      // theme when the provider knows it, so a light page loads one style,
+      // not dark-matter and then positron (mapperf P5, cold open).
+      isDarkMode: input.isDarkMode ?? true,
       isDesktop: false,
       bounds: undefined,
       userLocation: undefined,
