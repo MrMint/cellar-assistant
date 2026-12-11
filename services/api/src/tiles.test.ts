@@ -6,6 +6,7 @@
 import { type AddressInfo, connect } from "node:net";
 import {
   BudgetExceededError,
+  MAP_FILTER_TIMEOUT_HEADER,
   mapTileActorId,
   PLACES_TILE_PATH,
   TILE_CACHE_CONTROL,
@@ -31,7 +32,11 @@ const BYTES = Buffer.from([0x1a, 0x02, 0x08, 0x01]);
 const request = (path: string, init: RequestInit = {}) =>
   new Request(`http://api.test${PLACES_TILE_PATH}/${path}`, init);
 
-const withTile = (tile: { bytes: string; empty: boolean }) => {
+const withTile = (tile: {
+  bytes: string;
+  empty: boolean;
+  filterTimeout?: boolean;
+}) => {
   const sidecar = stubSidecar({ "MapActor.tile": () => tile });
   const context = async (): Promise<ApiContext> =>
     testContext(sidecar.invoke, viewer);
@@ -62,6 +67,31 @@ describe("the places tile route", () => {
     const response = await servePlacesTile(request("3/1/2.mvt"), deps);
     expect(response.status).toBe(204);
     expect(response.headers.get("cache-control")).toBe(TILE_CACHE_CONTROL);
+  });
+
+  it("answers a filter timeout 200, empty, with the timeout header and no-store (F-29, FR-8)", async () => {
+    const { deps } = withTile({ bytes: "", empty: true, filterTimeout: true });
+    const response = await servePlacesTile(
+      request("5/9/12.mvt?categories=cafe&minRating=4"),
+      deps,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get(MAP_FILTER_TIMEOUT_HEADER)).toBe("1");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect((await response.arrayBuffer()).byteLength).toBe(0);
+  });
+
+  it("sends no timeout header on an ordinary tile (F-29)", async () => {
+    const empty = await servePlacesTile(
+      request("3/1/2.mvt"),
+      withTile({ bytes: "", empty: true }).deps,
+    );
+    const full = await servePlacesTile(
+      request("3/1/2.mvt"),
+      withTile({ bytes: BYTES.toString("base64"), empty: false }).deps,
+    );
+    expect(empty.headers.get(MAP_FILTER_TIMEOUT_HEADER)).toBeNull();
+    expect(full.headers.get(MAP_FILTER_TIMEOUT_HEADER)).toBeNull();
   });
 
   it("parses the filters out of the query string", async () => {

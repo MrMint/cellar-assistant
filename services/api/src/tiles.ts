@@ -9,12 +9,16 @@
  * actor is one of the viewer's own tile shards (`mapTileActorId`, mapperf L4,
  * so one viewer's tiles do not queue behind each other), and the bytes go
  * back with `Cache-Control: private, max-age=60`, because a tile holds the
- * viewer's own places and bands. An empty tile is a 204. A read that ran
- * past the actor's statement timeout (L5) is a 503 with `retry-after: 5`.
+ * viewer's own places and bands. An empty tile is a 204. A filtered read
+ * that ran past the actor's statement timeout comes back as an empty tile
+ * with `filterTimeout` (FR-8): a 200 with no body, `x-map-filter-timeout: 1`
+ * and `no-store`, so the client says "zoom in" and asks again next time.
+ * Any other timeout (L5) is a 503 with `retry-after: 5`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   isTileRequestError,
+  MAP_FILTER_TIMEOUT_HEADER,
   MapActorDescriptor,
   mapTileActorId,
   PLACES_TILE_PATH,
@@ -108,6 +112,19 @@ export const servePlacesTile = async (
       "cache-control": TILE_CACHE_CONTROL,
       vary: "authorization",
     };
+    if (tile.filterTimeout === true) {
+      // FR-8: empty on purpose, never a 503, and never cached.
+      return new Response(null, {
+        status: 200,
+        headers: {
+          "cache-control": "no-store",
+          vary: "authorization",
+          "content-type": TILE_CONTENT_TYPE,
+          "content-length": "0",
+          [MAP_FILTER_TIMEOUT_HEADER]: "1",
+        },
+      });
+    }
     if (tile.empty) return new Response(null, { status: 204, headers });
     const bytes = Buffer.from(tile.bytes, "base64");
     return new Response(request.method === "HEAD" ? null : bytes, {

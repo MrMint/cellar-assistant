@@ -1638,6 +1638,30 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
       });
     });
 
+    it("F-28: places that share a spot are each a dot, never merged", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const t = tileUnder(Z13, 0.5, 0.5);
+        const box = tileBounds(t.z, t.x, t.y);
+        await seedMany(db, box, TILE_NAMED_POINTS_MAX);
+        await db.execute(
+          sql`update public.places set rating = 4 where name like 'Dense %'`,
+        );
+        for (let i = 0; i < 9; i += 1) {
+          await seedPlace(db, {
+            name: `Same spot ${i}`,
+            ...at(box, 0.42, 0.58),
+            primaryCategory: "cafe",
+          });
+        }
+        const tile = await tileOf(db, viewer, t);
+        expect(tile.places).toHaveLength(TILE_NAMED_POINTS_MAX);
+        expect(tile.dots).toHaveLength(9);
+        expect(tile.drawn).toBe(TILE_NAMED_POINTS_MAX + 9);
+        expect(new Set(tile.dots.map((p) => p.join(","))).size).toBe(1);
+      });
+    });
+
     it("F-28: the dots' SQL slot is mapKindSlotOf, for every category", async () => {
       await withTestDb(async (db) => {
         const cats = [

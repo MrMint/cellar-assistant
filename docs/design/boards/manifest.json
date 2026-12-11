@@ -2469,7 +2469,7 @@
     {
       "board": "Map",
       "step": "zoomed-out",
-      "route": null,
+      "route": "/map?lat=42.48&lng=-88.51&z=7",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2477,7 +2477,7 @@
     {
       "board": "Map",
       "step": "street",
-      "route": null,
+      "route": "/map?lat=43.0747&lng=-89.387&z=16",
       "viewport": "phone",
       "fixture": "full",
       "owner": "places"
@@ -2494,18 +2494,20 @@
     {
       "board": "Map",
       "step": "coffee-out",
-      "route": null,
+      "route": "/map?lat=42.48&lng=-88.51&z=7",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "places"
+      "owner": "places",
+      "setup": ["tap Coffee", "wait 800"]
     },
     {
       "board": "Map",
       "step": "too-many",
-      "route": null,
+      "route": "/map?lat=42.48&lng=-88.51&z=7",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "places"
+      "owner": "places",
+      "setup": ["tap Mine", "wait 800"]
     },
     {
       "board": "Places-Place",
