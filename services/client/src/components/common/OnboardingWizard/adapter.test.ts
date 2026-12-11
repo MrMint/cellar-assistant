@@ -367,3 +367,28 @@ describe("per-field confidence (X05: Sure · Likely · Check this)", () => {
     assert.deepEqual(emptyDefaults().confidences, {});
   });
 });
+
+describe("routedAnswerOf: the router's answer a strip photo carries (F-6)", () => {
+  test("a routed label carries its kind, or null when the router named none", async () => {
+    const { routedAnswerOf } = await import("./adapter");
+    assert.deepEqual(routedAnswerOf({ routed: true, itemType: "BEER" }), {
+      routedItemType: "BEER",
+    });
+    assert.deepEqual(routedAnswerOf({ routed: true }), {
+      routedItemType: null,
+    });
+  });
+
+  test("a photo the router could not tell is null: it asked and was unsure", async () => {
+    const { routedAnswerOf } = await import("./adapter");
+    assert.deepEqual(routedAnswerOf({ routerAsk: true }), {
+      routedItemType: null,
+    });
+  });
+
+  test("a kind the person picked, or a handed-over photo, carries nothing", async () => {
+    const { routedAnswerOf } = await import("./adapter");
+    assert.deepEqual(routedAnswerOf({ routed: false, itemType: "SAKE" }), {});
+    assert.deepEqual(routedAnswerOf({ itemType: "WINE" }), {});
+  });
+});

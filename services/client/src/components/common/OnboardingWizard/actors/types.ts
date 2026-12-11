@@ -69,6 +69,13 @@ export type FetchDefaultsInput = {
   frontLabelFileId?: string;
   backLabelFileId?: string;
   /**
+   * F-6 (FR-3): the photo router's kind for this front label, or null when
+   * it asked and was unsure; absent when no router saw the photo. Sent as
+   * `routedItemType`, so the read does not ask (and charge) the type
+   * question a second time.
+   */
+  routedItemType?: ApiItemType | null;
+  /**
    * X05: track the read in `captureDrafts` under the session id, so it
    * survives leaving the page ("Keep going in the background") and a return
    * adopts it instead of asking again.
