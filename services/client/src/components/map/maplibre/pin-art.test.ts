@@ -72,7 +72,11 @@ describe("glyphs and kinds", () => {
     ]) {
       const kind = mapKindOf(category);
       const want =
-        kind === "coffee" || kind === "food" || kind === "bar" ? kind : "other";
+        kind === "beer" || kind === "wine"
+          ? "bar"
+          : kind === "coffee" || kind === "food" || kind === "bar"
+            ? kind
+            : "other";
       assert.equal(kindOfCategory(category), want, category);
     }
   });

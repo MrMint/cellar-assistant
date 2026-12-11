@@ -66,16 +66,26 @@ export function clusterRadiusPxAt(z: number): number {
  * from a place's categories to a kind moves here from the client's
  * `kindOfCategory` (fix-tiles), so the index, the tiles and the pins agree.
  */
-export const MAP_KINDS = ["food", "bar", "coffee", "shop", "hotel"] as const;
+export const MAP_KINDS = [
+  "food",
+  "bar",
+  "beer",
+  "wine",
+  "coffee",
+  "shop",
+  "hotel",
+] as const;
 export type MapKind = (typeof MAP_KINDS)[number];
 
 /**
- * F-24: every category the map knows, under its kind. The one mapping the
- * index (`map_clusters.kinds`), the tiles (a cluster's `lead`) and the client
- * (pins, chips, counts) share. Moved from the client's `core/map-places.ts`
- * (Coffee / Bar / Food, unchanged) and `config/kind-categories.ts` (the
- * `_restaurant` subtypes), plus shop and hotel, which the client had as
- * "other". The categories are prod's (7,173,575 Overture places,
+ * F-24 / FR-8: every category the map knows, under its kind. The one
+ * mapping the index (`map_clusters.kinds`), the tiles (a cluster's `lead`,
+ * the kind chips' counts) and the client (pins, chips, counts) share. Moved
+ * from the client's `core/map-places.ts` (Coffee / Bar / Food, and the Beer
+ * and Wine chips' bars, which it took out of Bar) and
+ * `config/kind-categories.ts` (the `_restaurant` subtypes), plus shop and
+ * hotel, which the client had as "other". The slots are disjoint and cover
+ * every chip (FR-8). The categories are prod's (7,173,575 Overture places,
  * 2026-12-10); `casino` and `music_venue` stay in the rest.
  */
 export const MAP_KIND_CATEGORIES = {
@@ -98,20 +108,11 @@ export const MAP_KIND_CATEGORIES = {
   ],
   bar: [
     "bar",
-    "wine_bar",
     "cocktail_bar",
     "pub",
-    "brewery",
-    "brewpub",
-    "beer_bar",
-    "beer_garden",
-    "taproom",
     "lounge",
     "sports_bar",
     "gastropub",
-    "winery",
-    "wine_tasting_room",
-    "vineyard",
     "distillery",
     "night_club",
     "speakeasy",
@@ -120,6 +121,8 @@ export const MAP_KIND_CATEGORIES = {
     "izakaya",
     "whiskey_bar",
   ],
+  beer: ["beer_bar", "beer_garden", "brewery", "brewpub", "taproom"],
+  wine: ["wine_bar", "winery", "wine_tasting_room", "vineyard"],
   coffee: [
     "coffee_shop",
     "cafe",

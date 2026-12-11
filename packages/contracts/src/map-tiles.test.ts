@@ -52,6 +52,9 @@ describe("the kind mapping (F-24, L18)", () => {
     expect(mapKindOf("korean_restaurant")).toBe("food");
     expect(mapKindOf("cafe")).toBe("coffee");
     expect(mapKindOf("whiskey_bar")).toBe("bar");
+    expect(mapKindOf("brewery")).toBe("beer");
+    expect(mapKindOf("winery")).toBe("wine");
+    expect(MAP_KINDS).toHaveLength(7); // FR-8: + the rest slot = 8
     expect(mapKindOf("supermarket")).toBe("shop");
     expect(mapKindOf("resort")).toBe("hotel");
     expect(mapKindOf("casino")).toBeNull();
@@ -61,15 +64,18 @@ describe("the kind mapping (F-24, L18)", () => {
   });
 
   it("leads a cluster with a kind at twice its share of all places", () => {
-    // all: food 40%, bar 10%, coffee 10%, shop 20%, hotel 10%, rest 10%.
-    const all = [40, 10, 10, 20, 10, 10];
-    expect(clusterLeadOf([2, 1, 5, 1, 0, 1], all)).toBe("coffee"); // 50% vs 10%
-    expect(clusterLeadOf([4, 1, 1, 2, 1, 1], all)).toBeUndefined(); // as everywhere
-    expect(clusterLeadOf([0, 3, 3, 0, 0, 4], all)).toBe("bar"); // ties: MAP_KINDS order
-    expect(clusterLeadOf([0, 0, 0, 0, 0, 0], all)).toBeUndefined();
-    expect(
-      clusterLeadOf([1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]),
-    ).toBeUndefined();
+    // all: food 40%, bar 10%, beer 0%, wine 0%, coffee 10%, shop 20%,
+    // hotel 10%, rest 10%.
+    const all = [40, 10, 0, 0, 10, 20, 10, 10];
+    // 50% vs 10%:
+    expect(clusterLeadOf([2, 1, 0, 0, 5, 1, 0, 1], all)).toBe("coffee");
+    // As everywhere:
+    expect(clusterLeadOf([4, 1, 0, 0, 1, 2, 1, 1], all)).toBeUndefined();
+    // Ties: MAP_KINDS order.
+    expect(clusterLeadOf([0, 3, 0, 0, 3, 0, 0, 4], all)).toBe("bar");
+    const none = [0, 0, 0, 0, 0, 0, 0, 0];
+    expect(clusterLeadOf(none, all)).toBeUndefined();
+    expect(clusterLeadOf([1, 0, 0, 0, 0, 0, 0, 0], none)).toBeUndefined();
   });
 
   it("orders points: your places, then rated, then the rest (L17)", () => {
