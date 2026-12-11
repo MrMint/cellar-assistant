@@ -96,8 +96,6 @@ import {
   MAP_TOWNS_MAX_LISTS,
   MapActorDescriptor,
   malformedTierListId,
-  offsetCursor,
-  parseOffsetCursor,
   searchHash,
   TILE_MAX_ZOOM,
   ValidationError,
@@ -105,7 +103,7 @@ import {
 import { sql } from "@cellar-assistant/db/orm";
 import type { DbOrTx, Tx } from "../lib/db.ts";
 import { requireSignedIn } from "../lib/guards.ts";
-import { placesInView } from "../lib/map-in-view.ts";
+import { parseInViewCursor, placesInView } from "../lib/map-in-view.ts";
 import {
   type MapPointFilters,
   placeRanksFor,
@@ -208,26 +206,18 @@ export class MapActor
   ): Promise<MapInViewPage> {
     const filters = await this.#authorizeTiles(ctx, input.filters ?? {});
     requireBounds(input.bounds);
-    const offset =
-      page.offset ??
-      (page.after === null ? 0 : parseOffsetCursor(page.after) + 1);
+    // mapperf (spec-gap 15): keyset pages; the cursor carries the box's count.
+    if (page.offset !== undefined) {
+      throw new ValidationError("In view pages by cursor, not by offset");
+    }
+    const after = page.after === null ? null : parseInViewCursor(page.after);
     if (filters === null) return { ...emptyPage<MapPlace>(), total: 0 };
-    const { total, rows } = await this.#read((tx) =>
+    return this.#read((tx) =>
       placesInView(tx, ctx, input.bounds, filters, {
-        offset,
-        limit: page.first,
+        first: page.first,
+        after,
       }),
     );
-    return {
-      entries: rows.map((node, index) => ({
-        cursor: offsetCursor(offset + index),
-        node,
-      })),
-      hasNextPage: offset + rows.length < total,
-      hasPreviousPage: offset > 0,
-      totalCount: total,
-      total,
-    };
   }
 
   /**

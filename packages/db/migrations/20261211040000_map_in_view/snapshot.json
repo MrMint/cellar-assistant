@@ -1,0 +1,148 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a6dfef25-3cc3-485e-92c7-6f0c301d6f29",
+  "prevIds": [
+    "9532d3ef-0b73-42d8-a862-17afe98fd1a4"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "places",
+        "places_in_view_band_idx"
+      ],
+      "writes": [
+        "s|idx|public.places_in_view_band_idx",
+        "n|idx|public.places_in_view_band_idx",
+        "e|idx|public.places_in_view_band_idx",
+        "n|rel|public.places_in_view_band_idx"
+      ],
+      "reads": [
+        "n|tbl|public.places",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "places",
+        "places_in_view_order_idx"
+      ],
+      "writes": [
+        "s|idx|public.places_in_view_order_idx",
+        "n|idx|public.places_in_view_order_idx",
+        "e|idx|public.places_in_view_order_idx",
+        "n|rel|public.places_in_view_order_idx"
+      ],
+      "reads": [
+        "n|tbl|public.places",
+        "n|sch|public",
+        "n|col|public.places.name",
+        "n|col|public.places.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "places",
+        "name": "places_in_view_band_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "(floor(st_y((location)::geometry) * (10)::double precision))::integer",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "st_x((location)::geometry)",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "st_y((location)::geometry)",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "((is_active = true) AND (review_status = 'approved'::text) AND (location IS NOT NULL))",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "places",
+        "name": "places_in_view_order_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "COALESCE((- rating), (99)::numeric)",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(- COALESCE(review_count, 0))",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "st_x((location)::geometry)",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "st_y((location)::geometry)",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "((is_active = true) AND (review_status = 'approved'::text) AND (location IS NOT NULL))",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}
