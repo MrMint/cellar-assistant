@@ -12,27 +12,23 @@
  * server list cannot express).
  */
 
+import { MAP_KIND_CATEGORIES } from "@cellar-assistant/contracts/map-tiles";
 import { type FilterKind, filterKindOfCategory } from "../core/map-places";
 import { KNOWN_CATEGORIES } from "../maplibre/pin-art";
 import type { PlaceCategory } from "../types";
 
 /**
- * The `_restaurant` categories in `PlaceCategory`. Measured on prod-size
- * data (7,173,575 places, 2026-12-11): these seven are every distinct
- * `primary_category` ending in `_restaurant`.
+ * The `_restaurant` categories in `PlaceCategory`, from the shared kind table
+ * (`MAP_KIND_CATEGORIES.food`, F-24). Measured on prod-size data (7,173,575
+ * places, 2026-12-11): these seven are every distinct `primary_category`
+ * ending in `_restaurant`.
  */
-export const RESTAURANT_SUBTYPES = [
-  "chinese_restaurant",
-  "french_restaurant",
-  "italian_restaurant",
-  "japanese_restaurant",
-  "mexican_restaurant",
-  "sushi_restaurant",
-  "thai_restaurant",
-] as const satisfies readonly PlaceCategory[];
+export const RESTAURANT_SUBTYPES = MAP_KIND_CATEGORIES.food.filter((c) =>
+  c.endsWith("_restaurant"),
+) as readonly PlaceCategory[];
 
 const ALL: readonly string[] = Array.from(
-  new Set([...KNOWN_CATEGORIES, ...RESTAURANT_SUBTYPES]),
+  new Set([...KNOWN_CATEGORIES, ...Object.values(MAP_KIND_CATEGORIES).flat()]),
 );
 
 /** The categories a set of chips holds, sorted; undefined for no chips. */

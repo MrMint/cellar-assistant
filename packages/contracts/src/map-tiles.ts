@@ -69,8 +69,137 @@ export function clusterRadiusPxAt(z: number): number {
 export const MAP_KINDS = ["food", "bar", "coffee", "shop", "hotel"] as const;
 export type MapKind = (typeof MAP_KINDS)[number];
 
+/**
+ * F-24: every category the map knows, under its kind. The one mapping the
+ * index (`map_clusters.kinds`), the tiles (a cluster's `lead`) and the client
+ * (pins, chips, counts) share. Moved from the client's `core/map-places.ts`
+ * (Coffee / Bar / Food, unchanged) and `config/kind-categories.ts` (the
+ * `_restaurant` subtypes), plus shop and hotel, which the client had as
+ * "other". The categories are prod's (7,173,575 Overture places,
+ * 2026-12-10); `casino` and `music_venue` stay in the rest.
+ */
+export const MAP_KIND_CATEGORIES = {
+  food: [
+    "restaurant",
+    "steakhouse",
+    "food",
+    "diner",
+    "pizzeria",
+    "bistro",
+    "brasserie",
+    "deli",
+    "chinese_restaurant",
+    "french_restaurant",
+    "italian_restaurant",
+    "japanese_restaurant",
+    "mexican_restaurant",
+    "sushi_restaurant",
+    "thai_restaurant",
+  ],
+  bar: [
+    "bar",
+    "wine_bar",
+    "cocktail_bar",
+    "pub",
+    "brewery",
+    "brewpub",
+    "beer_bar",
+    "beer_garden",
+    "taproom",
+    "lounge",
+    "sports_bar",
+    "gastropub",
+    "winery",
+    "wine_tasting_room",
+    "vineyard",
+    "distillery",
+    "night_club",
+    "speakeasy",
+    "tapas_bar",
+    "sake_bar",
+    "izakaya",
+    "whiskey_bar",
+  ],
+  coffee: [
+    "coffee_shop",
+    "cafe",
+    "coffee_roastery",
+    "coffee_roaster",
+    "tea_house",
+    "bubble_tea",
+    "bakery",
+    "espresso_bar",
+  ],
+  shop: [
+    "grocery_store",
+    "supermarket",
+    "specialty_grocery_store",
+    "organic_grocery_store",
+    "liquor_store",
+    "beverage_store",
+    "beer_wine_and_spirits",
+    "wine_shop",
+    "wine_wholesaler",
+    "specialty_store",
+    "tea_shop",
+  ],
+  hotel: ["hotel", "resort"],
+} as const satisfies Readonly<Record<MapKind, readonly string[]>>;
+
+const KIND_OF_CATEGORY: ReadonlyMap<string, MapKind> = new Map(
+  MAP_KINDS.flatMap((kind) =>
+    MAP_KIND_CATEGORIES[kind].map((category) => [category, kind] as const),
+  ),
+);
+
+/**
+ * F-24: a category's kind, or null for the rest. Any `_restaurant` category
+ * is food, named in {@link MAP_KIND_CATEGORIES} or not.
+ */
+export function mapKindOf(category: string | null | undefined): MapKind | null {
+  if (!category) return null;
+  const kind = KIND_OF_CATEGORY.get(category);
+  if (kind !== undefined) return kind;
+  return category.endsWith("_restaurant") ? "food" : null;
+}
+
+/** A category's slot in `map_clusters.kinds`: its kind's index in {@link MAP_KINDS}, else the last (the rest). */
+export function mapKindSlotOf(category: string | null | undefined): number {
+  const kind = mapKindOf(category);
+  return kind === null ? MAP_KINDS.length : MAP_KINDS.indexOf(kind);
+}
+
 /** L18: a kind leads a cluster's label when its share there is at least this many times its share of all places. */
 export const KIND_LEAD_FACTOR = 2;
+
+/**
+ * L18: the kind that leads a cluster's label ("mostly coffee"), from its
+ * `kinds` counts and the same counts over every place (`all`), both in
+ * {@link MAP_KINDS} order with the rest last. A kind leads when its share of
+ * the cluster is at least {@link KIND_LEAD_FACTOR} times its share of all
+ * places; of several, the one with the biggest share of the cluster, then
+ * the first in `MAP_KINDS`. Undefined when none does, or either is empty.
+ */
+export function clusterLeadOf(
+  kinds: readonly number[],
+  all: readonly number[],
+): MapKind | undefined {
+  const total = kinds.reduce((sum, n) => sum + n, 0);
+  const allTotal = all.reduce((sum, n) => sum + n, 0);
+  if (total <= 0 || allTotal <= 0) return undefined;
+  let lead: MapKind | undefined;
+  let leadShare = 0;
+  MAP_KINDS.forEach((kind, i) => {
+    const share = (kinds[i] ?? 0) / total;
+    const allShare = (all[i] ?? 0) / allTotal;
+    if (share <= 0 || allShare <= 0) return;
+    if (share >= KIND_LEAD_FACTOR * allShare && share > leadShare) {
+      lead = kind;
+      leadShare = share;
+    }
+  });
+  return lead;
+}
 
 /** L18: a cluster this size or bigger carries no place name, only its count (and `lead` / `area`). */
 export const CLUSTER_NAMED_MAX = 19;
@@ -96,6 +225,20 @@ export type ClusterMarkProps = {
  * place, 1 rated, 2 the rest. Within a priority: rating, then rating count.
  */
 export type PointPriority = 0 | 1 | 2;
+
+/**
+ * A point's {@link PointPriority}: 0 when the place is on one of the viewer's
+ * place lists (ranked, band 0 included) or is the viewer's own, 1 when rated,
+ * else 2.
+ */
+export function pointPriorityOf(place: {
+  readonly listed: boolean;
+  readonly mine: boolean;
+  readonly rating: number | null;
+}): PointPriority {
+  if (place.listed || place.mine) return 0;
+  return place.rating === null ? 2 : 1;
+}
 
 /** Deepest zoom a tile request may name. */
 export const TILE_MAX_ZOOM = 22;
@@ -242,7 +385,10 @@ export type MapPlaceRank = {
  * are absent for a place on none of the viewer's lists. `mine` is a place the viewer
  * created. `reviewStatus` is `approved` except on the viewer's own places
  * under review, which are always points, never folded into a cluster. A null
- * property is absent from the feature (MVT has no null).
+ * property is absent from the feature (MVT has no null). `prio` is the
+ * point's {@link PointPriority} (L17: the order pins and names draw in).
+ * From z13 every place in the tile is a point (L17); band 0 carries its rank
+ * like any other band (FR-2).
  */
 export type PlacePointProps = {
   readonly id: string;
@@ -255,22 +401,18 @@ export type PlacePointProps = {
   readonly photoId?: string;
   readonly mine: boolean;
   readonly reviewStatus: string;
+  readonly prio: PointPriority;
 };
 
 /**
- * A `clusters` feature's properties. `id` is unique across tiles. `name` is
- * the cluster's best place (the Map board's rule 4): the viewer's best band,
- * then best rank, then rating. `band` is the best band among the places it
- * holds and `rank` that best place's rank, both absent when none of them is
- * on the viewer's lists.
+ * A `clusters` feature's properties (z ≤ `MARKS_CLUSTER_MAX_ZOOM`): the
+ * fix round's {@link ClusterMarkProps}. `id` is unique across tiles. `name`
+ * only up to `CLUSTER_NAMED_MAX` places: the viewer's best-ranked place, else
+ * the best place. `band` is the best band among the places it holds and
+ * `rank` that best place's rank, both absent when none of them is on the
+ * viewer's lists; band 0 carries its rank too (FR-2).
  */
-export type ClusterProps = {
-  readonly id: string;
-  readonly count: number;
-  readonly name: string;
-  readonly band?: number;
-  readonly rank?: number;
-};
+export type ClusterProps = ClusterMarkProps;
 
 /* -------------------------------------------------------------------------- */
 /* The request                                                                 */
