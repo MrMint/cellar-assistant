@@ -685,7 +685,7 @@ type LiveRow = {
 };
 
 /** What each supercluster point and cluster carries: indices into the rows. */
-type LiveProps = {
+export type LiveProps = {
   /** The best place by the order (its index, rows being sorted). */
   o: number;
   /** The best ranked place's index, or -1. */
@@ -701,6 +701,58 @@ const xOf = (lng: number): number => (lng / 180) * MERCATOR_R;
 const yOf = (lat: number): number =>
   (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * MERCATOR_R) /
   Math.PI;
+
+/** A point for {@link clusterLive}, in EPSG:3857. */
+export type LivePoint = {
+  readonly x: number;
+  readonly y: number;
+  readonly band: number | null;
+  readonly rank: number | null;
+};
+
+/**
+ * supercluster over `points`, which are already in the index's order (best
+ * first): 40 px on 512 px tiles, z17 down to `z` (L15: the npm algorithm, no
+ * settle pass). Each mark carries `o`, its best point's index (the seed's, as
+ * the seed is visited first), `b`, its best band, and `k`, the index of its
+ * best ranked point by `rankedBetter`, or -1.
+ */
+export const clusterLive = (
+  points: readonly LivePoint[],
+  z: number,
+  rankedBetter: (a: number, b: number) => boolean,
+): Supercluster<LiveProps, LiveProps> => {
+  const index = new Supercluster<LiveProps, LiveProps>({
+    radius: CLUSTER_RADIUS_PX,
+    extent: MAP_TILE_PX,
+    minZoom: z,
+    maxZoom: CLUSTER_MAX_ZOOM,
+    minPoints: 2,
+    map: (props) => ({ o: props.o, k: props.k, b: props.b }),
+    reduce: (acc, props) => {
+      if (props.o < acc.o) acc.o = props.o;
+      if (props.b > acc.b) acc.b = props.b;
+      if (props.k >= 0 && (acc.k < 0 || rankedBetter(props.k, acc.k))) {
+        acc.k = props.k;
+      }
+    },
+  });
+  index.load(
+    points.map((point, i) => ({
+      type: "Feature" as const,
+      properties: {
+        o: i,
+        k: point.band !== null && point.rank !== null ? i : -1,
+        b: point.band ?? -1,
+      },
+      geometry: {
+        type: "Point" as const,
+        coordinates: [lngOf(point.x), latOf(point.y)],
+      },
+    })),
+  );
+  return index;
+};
 
 /**
  * The filtered points in the tile and two radii around it, clustered here on
@@ -779,41 +831,16 @@ const liveMarks = async (
       rank: row.rank,
     };
   };
-  const index = new Supercluster<LiveProps, LiveProps>({
-    radius: CLUSTER_RADIUS_PX,
-    extent: MAP_TILE_PX,
-    minZoom: z,
-    maxZoom: CLUSTER_MAX_ZOOM,
-    minPoints: 2,
-    map: (props) => ({ o: props.o, k: props.k, b: props.b }),
-    reduce: (acc, props) => {
-      if (props.o < acc.o) acc.o = props.o;
-      if (props.b > acc.b) acc.b = props.b;
-      if (props.k >= 0) {
-        const mine = rankedAt(props.k);
-        const theirs = acc.k >= 0 ? rankedAt(acc.k) : null;
-        if (
-          mine !== null &&
-          (theirs === null || compareRanked(mine, theirs) < 0)
-        ) {
-          acc.k = props.k;
-        }
-      }
+  const index = clusterLive(
+    rows.map((row) => ({ x: row.x, y: row.y, band: row.band, rank: row.rank })),
+    z,
+    (a, b) => {
+      const mine = rankedAt(a);
+      const theirs = rankedAt(b);
+      return (
+        mine !== null && (theirs === null || compareRanked(mine, theirs) < 0)
+      );
     },
-  });
-  index.load(
-    rows.map((row, i) => ({
-      type: "Feature" as const,
-      properties: {
-        o: i,
-        k: row.band !== null && row.rank !== null ? i : -1,
-        b: row.band ?? -1,
-      },
-      geometry: {
-        type: "Point" as const,
-        coordinates: [lngOf(row.x), latOf(row.y)],
-      },
-    })),
   );
   const marks: Mark[] = [];
   const features = index.getClusters(

@@ -297,7 +297,8 @@ export const RankingsActorDescriptor: ActorDescriptor<RankingsActorInterface> =
 /* -------------------------------------------------------------------------- */
 
 /**
- * A view actor's id **is** the viewer id (§1.1 "keyed by: viewer id").
+ * A view actor's id **is** the viewer id (§1.1 "keyed by: viewer id"), except
+ * a map tile's, which adds a shard ({@link mapTileActorId}, mapperf L4).
  *
  * Trivial, and deliberately still a function: `services/api` must not concatenate
  * an actor id by hand, and having one builder is what lets the actor assert

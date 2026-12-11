@@ -29,7 +29,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, describe, expect, it } from "vitest";
 import { MapActor } from "../actors/map-actor.ts";
 import type { DbOrTx } from "./db.ts";
-import { placeTownPoints } from "./map-tiles.ts";
+import { clusterLive, placeTownPoints } from "./map-tiles.ts";
 import {
   seedFriendship,
   seedPlace,
@@ -1364,5 +1364,76 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         expect(ids.length).toBeGreaterThan(0);
       });
     });
+  });
+});
+
+describe("the live clustering rule (L15)", () => {
+  const R = 20037508.342789244;
+  /** supercluster's world units (0..1) → px at zoom z on 512 px tiles. */
+  const px = (z: number) => 512 * 2 ** z;
+  const project = ([lng, lat]: number[]) => {
+    const sin = Math.sin(((lat ?? 0) * Math.PI) / 180);
+    return {
+      x: (lng ?? 0) / 360 + 0.5,
+      y: 0.5 - (0.25 * Math.log((1 + sin) / (1 - sin))) / Math.PI,
+    };
+  };
+  // A fixed scatter around Chicago, dense enough to chain clusters.
+  let seed = 11;
+  const rand = () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  const points = Array.from({ length: 800 }, () => ({
+    x: -87.63 * (R / 180) + (rand() - 0.5) * 60_000,
+    y: 5_142_000 + (rand() - 0.5) * 60_000 * rand(),
+    band: null,
+    rank: null,
+  }));
+
+  it("keeps the seeds a radius apart at every zoom, and counts every point once", () => {
+    for (const z of [8, 10, 12, 14]) {
+      const index = clusterLive(points, z, () => false);
+      const marks = index.getClusters([-180, -85, 180, 85], z);
+      expect(
+        marks.reduce(
+          (sum, m) =>
+            sum +
+            ("cluster" in m.properties && m.properties.cluster
+              ? m.properties.point_count
+              : 1),
+          0,
+        ),
+      ).toBe(points.length);
+      // The seeds at z are the items of z + 1 that started a mark: a cluster
+      // formed at z (its id's origin zoom is z + 1) was started by its
+      // first-visited child, the one holding its best point (lowest `o`); a
+      // mark left alone at z (a point, or a cluster from a deeper zoom) is
+      // its own seed.
+      const seeds = marks.map((m) => {
+        const props = m.properties;
+        const formedHere =
+          "cluster" in props &&
+          props.cluster &&
+          (props.cluster_id - points.length) % 32 === z + 1;
+        if (!formedHere || !("cluster_id" in props)) {
+          return project(m.geometry.coordinates);
+        }
+        const children = index.getChildren(props.cluster_id);
+        const first = children.reduce((best, c) =>
+          c.properties.o < best.properties.o ? c : best,
+        );
+        expect(first.properties.o).toBe(props.o);
+        return project(first.geometry.coordinates);
+      });
+      for (const [i, a] of seeds.entries()) {
+        for (const b of seeds.slice(i + 1)) {
+          expect(
+            Math.hypot(a.x - b.x, a.y - b.y) * px(z),
+            // supercluster stores float32 coordinates: 2^-23 of the world.
+          ).toBeGreaterThanOrEqual(40 - 2 ** -23 * px(z));
+        }
+      }
+    }
   });
 });

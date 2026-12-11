@@ -100,10 +100,11 @@ export const pointsNearSql = (box: Box, column: SQL): SQL => {
   // The 4326 envelopes the gist index on `places.location` can use. A
   // geography box is read the short way round, so one wider than 180° of
   // longitude matches nothing it should (spec-gap 1: the z0 and z1 tiles, a
-  // world-wide In view). The box is cut at longitudes −90, 0 and 90 into at
-  // most four pieces, each under 180° wide, and at the equator, OR'ed (a BitmapOr of index
-  // scans); a piece the box does not reach folds away at plan time. There is
-  // no whole-world read: the towns drive from the lists instead (L8).
+  // world-wide In view), and one from pole to pole has an antipodal edge
+  // PostGIS refuses. So the box is cut at longitudes −90, 0 and 90 and at the
+  // equator into at most eight pieces, OR'ed (a BitmapOr of index scans); a
+  // piece the box does not reach folds away at plan time. There is no
+  // whole-world read on the hot path: the towns drive from the lists (L8).
   const lon = (v: SQL) =>
     box.srid === 4326
       ? sql`greatest(-180::float8, least(180::float8, (${v})::float8))`
