@@ -21,7 +21,9 @@ import {
 import { MaintenanceActor } from "./maintenance-actor.ts";
 import {
   MapIndexActor,
+  mapIndexRetryDelay,
   PLACES_CHANGED_SLICE,
+  READY_RETRY_ATTEMPTS,
   RETRY_BASE_MS,
   RETRY_MAX_MS,
   retryDelayMs,
@@ -29,6 +31,43 @@ import {
 } from "./map-index-actor.ts";
 
 const { skip } = await resolveTestDatabase();
+
+describe("C2-5: retries after failed builds while the old index serves", () => {
+  const state = (status: "empty" | "ready", failures: number) => ({
+    status,
+    buildId: null,
+    startedAt: null,
+    builtAt: status === "ready" ? new Date(0) : null,
+    marks: null,
+    ms: null,
+    places: null,
+    clamped: null,
+    heartbeatAt: null,
+    failures,
+  });
+  const now = Date.now();
+
+  it("back off, and stop after a few, leaving the nightly chain", () => {
+    const ready = Array.from({ length: 12 }, (_, i) =>
+      mapIndexRetryDelay(state("ready", i + 1), now),
+    );
+    expect(ready.slice(0, READY_RETRY_ATTEMPTS)).toEqual(
+      Array.from({ length: READY_RETRY_ATTEMPTS }, (_, i) =>
+        retryDelayMs(i + 1),
+      ),
+    );
+    expect(ready.slice(READY_RETRY_ATTEMPTS)).toEqual(
+      new Array(12 - READY_RETRY_ATTEMPTS).fill(null),
+    );
+    // A ready index with no failure needs nothing sooner than the nightly.
+    expect(mapIndexRetryDelay(state("ready", 0), now)).toBeNull();
+  });
+
+  it("while an empty index keeps retrying at the capped backoff (FR-7)", () => {
+    expect(mapIndexRetryDelay(state("empty", 50), now)).toBe(RETRY_MAX_MS);
+    expect(mapIndexRetryDelay(state("empty", 0), now)).toBe(0);
+  });
+});
 
 const daprClient = () =>
   new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
