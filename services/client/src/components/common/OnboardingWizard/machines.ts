@@ -207,6 +207,12 @@ export const OnboardingMachine = createMachine(
         frontLabel?: string;
         backLabel?: string;
         frontLabelFileId?: string;
+        /**
+         * F-6 (FR-3): the photo router's kind for this shot, or null when it
+         * asked and was unsure; absent when no router saw it. The read reuses
+         * it rather than asking (and charging) the type question again.
+         */
+        routedItemType?: ApiItemType | null;
         backLabelFileId?: string;
         displayImageDataUrl?: string;
         /**
@@ -302,6 +308,8 @@ export const OnboardingMachine = createMachine(
              * the read takes that file and nothing is sent twice.
              */
             frontLabelFileId?: string;
+            /** F-6: the router's answer for this shot (`routedItemType`). */
+            routedItemType?: ApiItemType | null;
           }
         | { type: "SET_TYPE"; itemType: ApiItemType }
         | { type: "SET_CELLAR"; cellarId: string | null }
@@ -452,6 +460,7 @@ export const OnboardingMachine = createMachine(
                   declinedItemIds: ({ event }) => event.declinedItemIds ?? [],
                   defaults: undefined,
                   catalogMatch: undefined,
+                  routedItemType: ({ event }) => event.routedItemType,
                 }),
                 "startImageSearch",
               ],
@@ -468,6 +477,7 @@ export const OnboardingMachine = createMachine(
                   declinedItemIds: ({ event }) => event.declinedItemIds ?? [],
                   defaults: undefined,
                   catalogMatch: undefined,
+                  routedItemType: ({ event }) => event.routedItemType,
                 }),
               ],
               target: "upload",
@@ -560,6 +570,7 @@ export const OnboardingMachine = createMachine(
               frontLabel,
               resumed,
               cellarId,
+              routedItemType,
             },
           }) => ({
             urqlClient,
@@ -569,6 +580,7 @@ export const OnboardingMachine = createMachine(
             backLabelFileId,
             frontLabelFileId,
             resumed,
+            ...(routedItemType === undefined ? {} : { routedItemType }),
             draft:
               draft === undefined
                 ? undefined

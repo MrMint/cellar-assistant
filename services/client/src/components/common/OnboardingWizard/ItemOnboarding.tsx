@@ -93,6 +93,7 @@ import {
   emptyDefaults,
   finishedHref,
   type OnboardingDefaults,
+  routedAnswerOf,
 } from "./adapter";
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { catalogMatchSummary } from "./catalog-match";
@@ -1048,6 +1049,8 @@ const ItemOnboardingRun = ({
       type: "COMPLETE",
       frontLabel: photo,
       ...(fileId === undefined ? {} : { frontLabelFileId: fileId }),
+      // F-6: the router already asked the type question for this photo.
+      ...routedAnswerOf(routedNext),
     });
     onShotSent?.();
   }, [routedNext, atCamera, onTakeRouted, send, onShotSent]);

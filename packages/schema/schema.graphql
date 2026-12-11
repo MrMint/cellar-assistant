@@ -9235,6 +9235,11 @@ input StartItemOnboardingInput {
   """
   frontLabelImageId: ID
   itemType: ItemType!
+
+  """
+  F-6: the photo router's kind for this front label, or null when the router asked and was not sure. Present means the router already asked (and charged) the type question, so the label read reuses its answer. Leave it out when no router ran, as for a kind the person picked.
+  """
+  routedItemType: ItemType
 }
 
 union StartItemOnboardingResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError
