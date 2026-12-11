@@ -82,12 +82,30 @@ export function pageTheme(page: Page): Promise<string | null> {
     .catch(() => null);
 }
 
+/**
+ * Where a page opened at `requested` (a path) went instead, when the app sent it on: the landed
+ * path, search and hash, or null when it stayed (a trailing slash and a hash alone do not count).
+ * A route that redirects is its target's page, so its rows would be its target's again.
+ */
+export function landedElsewhere(
+  requested: string,
+  landed: string,
+): string | null {
+  const at = (u: URL) => `${u.pathname.replace(/(.)\/$/, "$1")}${u.search}`;
+  const asked = new URL(requested, "http://qa.invalid");
+  const got = new URL(landed, "http://qa.invalid");
+  return at(asked) === at(got)
+    ? null
+    : `${got.pathname}${got.search}${got.hash}`;
+}
+
 /** What the kit puts on `window.__qa`. */
 export interface QaKit {
   selectorOf(el: Element): string;
   describe(el: Element): string;
   tabbables(root?: ParentNode): HTMLElement[];
   paintOf(el: Element): string;
+  ancestorPaint(el: Element): string;
   visible(el: Element): boolean;
 }
 
@@ -99,6 +117,8 @@ declare global {
 
 /** Plain JavaScript run in the page: defines `window.__qa`. */
 function kit(): void {
+  /** How many ancestors a focus ring may be drawn on (a field inside a span inside its wrapper). */
+  const ANCESTORS = 3;
   const unique = (sel: string) => {
     try {
       return document.querySelectorAll(sel).length === 1;
@@ -175,16 +195,15 @@ function kit(): void {
     });
   const clear = (c: string) =>
     /^transparent$|rgba\([^)]*,\s*0\)$|\/\s*0\)$/.test(c.trim());
-  /** The node's OWN focus paint: a visible outline, its box-shadow, its background and border colours. */
-  const paintOf = (el: Element): string => {
-    const cs = getComputedStyle(el);
+  /** One box's paint: a visible outline, its box-shadow, its background and border colours. */
+  const boxPaint = (cs: CSSStyleDeclaration) => {
     const outline =
       cs.outlineStyle !== "none" &&
       Number.parseFloat(cs.outlineWidth) > 0 &&
       !clear(cs.outlineColor)
         ? `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor} ${cs.outlineOffset}`
         : "none";
-    return JSON.stringify({
+    return {
       outline,
       shadow: cs.boxShadow,
       background: cs.backgroundColor,
@@ -194,9 +213,43 @@ function kit(): void {
         cs.borderBottomColor,
         cs.borderLeftColor,
       ].join(" "),
-    });
+    };
   };
-  window.__qa = { selectorOf, describe, tabbables, paintOf, visible };
+  /** A pseudo-element's paint, or null when it has no content (no box). */
+  const pseudoPaint = (el: Element, which: "::before" | "::after") => {
+    const cs = getComputedStyle(el, which);
+    return cs.content === "none" || cs.content === "normal"
+      ? null
+      : boxPaint(cs);
+  };
+  /**
+   * The node's focus paint: its own box and its ::before and ::after (a stretched link rings its
+   * ::after, Tailwind's `focus-visible:after:outline-2`).
+   */
+  const paintOf = (el: Element): string =>
+    JSON.stringify({
+      ...boxPaint(getComputedStyle(el)),
+      before: pseudoPaint(el, "::before"),
+      after: pseudoPaint(el, "::after"),
+    });
+  /** The paint of the node's nearest ANCESTORS ancestors (a field's wrapper rings on :focus-within). */
+  const ancestorPaint = (el: Element): string => {
+    const out: string[] = [];
+    let a = el.parentElement;
+    for (let i = 0; i < ANCESTORS && a !== null && a !== document.body; i++) {
+      out.push(paintOf(a));
+      a = a.parentElement;
+    }
+    return JSON.stringify(out);
+  };
+  window.__qa = {
+    selectorOf,
+    describe,
+    tabbables,
+    paintOf,
+    ancestorPaint,
+    visible,
+  };
 }
 
 /** Installs the kit (idempotent). */

@@ -154,17 +154,25 @@ node src/qa.ts a11y --base-url http://localhost:3003 --route home,cellars --only
 ```
 
 - **a11y:** axe-core 4.14.1 (WCAG 2.0 and 2.1 A and AA, plus 2.2 AA). It also runs a Tab walk.
-  A stop fails as `focus-not-painted` when the focused node paints the same as at rest: its own
-  outline, box-shadow, background and border, read after the motion settles. `:focus-visible`
-  matching is not enough. `focus-lost` is a stop on `<body>` that is not the browser's wrap
-  (between the last tabbable and the first). On phone, `touch-target` is a control whose hit area
-  is under 44×44, probed with `elementFromPoint`, so a pseudo-element that extends the hit area
-  counts.
-- **sheet:** for each `sheets` opener on a route, the dialog must arrive and its entrance settle
+  A stop fails as `focus-not-painted` when the focused node paints the same as at rest: its
+  outline, box-shadow, background and border, and those of its `::before` and `::after` (a
+  stretched link's ring), read after the motion settles, and its three nearest ancestors paint the
+  same with focus on and off (a `:focus-within` wrapper's ring). `:focus-visible` matching is not
+  enough. `focus-lost` is a stop on `<body>` that is not the browser's wrap (between the last
+  tabbable and the first). On phone, `touch-target` is a control whose hit area is under 44×44:
+  the control and every label that activates it, probed from the middle of the area it hits, so a
+  stretched `::after` covering a row counts. Chrome from elsewhere drawn over it (a tab bar, a
+  sheet at its peek) is looked through. axe's `label-content-name-mismatch` is dropped where the
+  name holds all the text that is not `aria-hidden`.
+- **A route the app redirects** (`/discoveries`, `/needs-details`, `/brands`) is a note naming its
+  target, once, and is not checked again as that target.
+- **sheet:** for each `sheets` opener on a route (an opener may be a list; the first the page shows
+  is tapped, for a control whose label follows state), the dialog must arrive and its entrance settle
   within 600 ms (vaul's 500 ms settle plus slack). Focus must move inside, Tab and Shift+Tab must
   stay inside, Escape must close it, and focus must return to the opener.
 - **vitals:** a cold load per route and viewport, in one theme. It reads TTFB, FCP, LCP, CLS,
-  long tasks and TBT, and each `taps` entry timed to its next paint. Phone runs at CPU ×4 on Fast
+  long tasks and TBT, and each `taps` entry timed to its next paint (a tap with `only` at that
+  viewport alone). Phone runs at CPU ×4 on Fast
   4G. Each figure is judged against `vitals-budget.json`. A route with no budget is listed, and
   fails only with `--strict`.
 
@@ -189,8 +197,8 @@ emulated scheme, and the report notes when it did.
   safe-area insets, standalone display mode or haptics. Use the iOS Simulator for those.
 - **Tab on WebKit** skips links unless Safari's "press Tab to highlight each item" is on, so the
   walk is Chromium's.
-- **A ring drawn by a wrapper or a pseudo-element** reads as `focus-not-painted`, because only the
-  focused node's own paint is judged. Check the row's shot before filing it.
+- **A ring drawn further than three ancestors up, or by a sibling,** reads as `focus-not-painted`.
+  Check the row's shot before filing it.
 - **Screen readers.** axe checks names and roles, not what VoiceOver or TalkBack says.
 - **Field numbers.** Vitals are lab numbers from one machine. A dev server measures the compiler,
   so judge `bun run dev:client` or the shared lane's image.

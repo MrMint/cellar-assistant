@@ -254,7 +254,8 @@ export interface MeasureOptions {
   throttle?: boolean;
   /** How long after network idle the numbers are read (LCP and CLS settle). */
   afterMs?: number;
-  taps?: readonly { name: string; selector: string }[];
+  /** A tap with `only` is measured at that viewport alone. */
+  taps?: readonly { name: string; selector: string; only?: Viewport }[];
 }
 
 /** One cold load of `path` (and each tap after a reload), in a fresh context. Throws when the load fails. */
@@ -317,7 +318,10 @@ export async function measureRoute(
       taps: [],
       shot: await page.screenshot().catch(() => undefined),
     };
-    for (const [i, tap] of (o.taps ?? []).entries()) {
+    const taps = (o.taps ?? []).filter(
+      (t) => t.only === undefined || t.only === o.viewport,
+    );
+    for (const [i, tap] of taps.entries()) {
       if (i > 0) {
         await page
           .reload({ waitUntil: "load", timeout: 180_000 })

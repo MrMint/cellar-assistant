@@ -6,8 +6,10 @@
 //                   "path": "/",          may hold placeholders, e.g. /wines/{item:Ridge Lytton Springs}
 //                   "as": "anon",         optional, overrides the file's
 //                   "only": "phone",      optional: one viewport
-//                   "taps": [ { "name": "Friends", "selector": "<Playwright selector>" } ],     vitals
+//                   "taps": [ { "name": "Friends", "selector": "<Playwright selector>", "only": "phone" } ],  vitals
 //                   "sheets": [ { "name": "New cellar", "opener": "<Playwright selector>", "only": "desk" } ],  sheet
+//                                 (an opener may be a list: the first the page shows is tapped,
+//                                  for a control whose state varies, e.g. "You're at …" or "Pick a place")
 //                   "note": "…" } ] }
 //
 // A route whose path needs a cast it was not given, or names something the cast lacks, is skipped
@@ -20,10 +22,11 @@ import { SEEDED_EMAILS } from "./session.ts";
 export interface QaTap {
   readonly name: string;
   readonly selector: string;
+  readonly only?: Viewport;
 }
 export interface QaSheet {
   readonly name: string;
-  readonly opener: string;
+  readonly opener: string | readonly string[];
   readonly only?: Viewport;
 }
 export interface QaRoute {
@@ -81,13 +84,23 @@ export function parseRoutes(text: string, file: string): QaRoute[] {
         const x = t as Record<string, unknown>;
         if (typeof x?.name !== "string" || typeof x?.selector !== "string")
           problems.push(`${at}.taps[${j}]: needs "name" and "selector"`);
+        if (x?.only !== undefined && !isViewport(x.only))
+          problems.push(`${at}.taps[${j}]: "only" is phone or desk`);
       });
     if (!Array.isArray(sheets)) problems.push(`${at}: "sheets" must be a list`);
     else
       sheets.forEach((s, j) => {
         const x = s as Record<string, unknown>;
-        if (typeof x?.name !== "string" || typeof x?.opener !== "string")
-          problems.push(`${at}.sheets[${j}]: needs "name" and "opener"`);
+        const opener = x?.opener;
+        const openerOk =
+          typeof opener === "string" ||
+          (Array.isArray(opener) &&
+            opener.length > 0 &&
+            opener.every((o) => typeof o === "string"));
+        if (typeof x?.name !== "string" || !openerOk)
+          problems.push(
+            `${at}.sheets[${j}]: needs "name" and "opener" (a selector or a list of them)`,
+          );
         if (x?.only !== undefined && !isViewport(x.only))
           problems.push(`${at}.sheets[${j}]: "only" is phone or desk`);
       });

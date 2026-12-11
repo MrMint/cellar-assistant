@@ -1,5 +1,5 @@
 {
-  "$comment": "The routes `qa` runs over (src/qa-routes.ts has the grammar). Derived from services/client/src/app. Sheet openers and taps write nothing (qa also drops every GraphQL mutation). Id routes take placeholders from a fixture's cast (--cast), the names the boards' fixtures use; without a cast they are skipped.",
+  "$comment": "The routes `qa` runs over (src/qa-routes.ts has the grammar). Derived from services/client/src/app. Sheet openers and taps write nothing (qa also drops every GraphQL mutation). A route the app redirects (e.g. /discoveries, /needs-details, /brands) is noted once with its target and not checked again as that target. Id routes take placeholders from a fixture's cast (--cast), the names the boards' fixtures use; without a cast they are skipped.",
   "as": "test",
   "routes": [
     { "name": "sign-in", "path": "/sign-in", "as": "anon" },
@@ -16,13 +16,18 @@
       "taps": [
         {
           "name": "Friends' activity: You",
-          "selector": "role=button[name=\"You\"]"
+          "selector": "role=button[name=\"You\"]",
+          "only": "phone"
         }
       ],
       "sheets": [
         {
           "name": "Where are you?",
-          "opener": "button[aria-haspopup=dialog][aria-label^=\"You're at \"]"
+          "opener": [
+            "button[aria-haspopup=dialog][aria-label^=\"You're at \"]",
+            "role=button[name=\"Not here?\"]",
+            "role=button[name=\"Pick a place\"]"
+          ]
         },
         {
           "name": "Keys",

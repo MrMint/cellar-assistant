@@ -30,6 +30,7 @@ import { type Cast, parseCast } from "./cast.ts";
 import { closePage, firstLine, firstPaint, redact, settle } from "./lib.ts";
 import {
   blockWrites,
+  landedElsewhere,
   newQaContext,
   pageTheme,
   THEME_NAMES,
@@ -139,6 +140,26 @@ interface Flags {
 }
 
 class Usage extends Error {}
+
+/** A route the app sent elsewhere: noted once, with its target, and not checked as the target. */
+class Redirected extends Error {
+  readonly target: string;
+  constructor(target: string) {
+    super(`redirects to ${target}`);
+    this.target = target;
+  }
+}
+
+/** The note for a route that redirects (a Set, so every viewport, theme and tool says it once). */
+function redirectNote(run: Run, route: QaRoute, path: string, target: string) {
+  const to = new URL(target, "http://qa.invalid").pathname;
+  const named = run.routes.find(
+    (r) => new URL(r.path, "http://qa.invalid").pathname === to,
+  )?.route.name;
+  run.notes.add(
+    `${route.name}: ${path} redirects to ${target}${named === undefined ? "" : ` (route "${named}")`}; not checked, its target's rows stand for it`,
+  );
+}
 
 interface Run {
   tool: Tool;
@@ -262,6 +283,11 @@ async function open(
     await closePage(page);
     throw new Error(`landed on ${landed}: the session was refused`);
   }
+  const elsewhere = landedElsewhere(path, page.url());
+  if (elsewhere !== null) {
+    await closePage(page);
+    throw new Redirected(elsewhere);
+  }
   const shown = (await pageTheme(page)) ?? theme;
   if (shown !== theme)
     run.notes.add(
@@ -327,6 +353,10 @@ async function eachPage(
               run.checked++;
               console.log(`   ${label}: ${fs.length} finding(s)`);
             } catch (error) {
+              if (error instanceof Redirected) {
+                redirectNote(run, route, path, error.target);
+                continue;
+              }
               const e = redact(firstLine(error));
               run.errors.push({ route: route.name, viewport, theme, error: e });
               console.error(`   ✗ ${label}: ${e}`);
@@ -448,6 +478,11 @@ async function vitalsRun(
         const m = medianOf(all);
         if (route.as !== "anon" && /^\/sign-in\b/.test(m.landed))
           throw new Error(`landed on ${m.landed}: the session was refused`);
+        const elsewhere = landedElsewhere(path, m.landed);
+        if (elsewhere !== null) {
+          redirectNote(run, route, path, elsewhere);
+          continue;
+        }
         const { shot, ...rest } = m;
         measures.push({ route: route.name, viewport, runs, ...rest });
         const judged = judgeVitals(route.name, viewport, theme, m, budget, {

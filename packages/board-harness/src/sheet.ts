@@ -163,10 +163,13 @@ function sheetGone(): boolean {
   );
 }
 
-/** Opens the sheet behind `opener` (a Playwright selector) and checks it (see the header). */
+/**
+ * Opens the sheet behind `opener` (a Playwright selector, or a list of them, of which the first the
+ * page shows is tapped) and checks it (see the header).
+ */
 export async function checkSheet(
   page: Page,
-  opener: string,
+  openers: string | readonly string[],
   {
     where,
     budgetMs = SHEET_ENTRANCE_BUDGET_MS,
@@ -174,6 +177,15 @@ export async function checkSheet(
   }: { where: Where; budgetMs?: number; arriveMs?: number },
 ): Promise<SheetResult> {
   const findings: Finding[] = [];
+  const list = typeof openers === "string" ? [openers] : [...openers];
+  let shown = null as string | null;
+  for (const o of list) {
+    if ((await page.locator(o).filter({ visible: true }).count()) > 0) {
+      shown = o;
+      break;
+    }
+  }
+  const opener = shown ?? list.join(" | ");
   const find = (severity: Severity, rule: string, what: string) =>
     findings.push({
       ...where,

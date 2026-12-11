@@ -6,16 +6,21 @@
 //   focus     a Tab walk from the top of the page, up to `tabs` stops, ending when focus comes back
 //             to the first. Each stop is read once the page's motion has finished (a stop read
 //             mid-transition saw a ring that was still fading in as no ring). A stop is judged by
-//             the focused node's OWN paint: its outline (a visible one), box-shadow, background and
-//             border colours, against the same node's paint at rest, read before the walk with
-//             nothing focused. Equal is `focus-not-painted`: `:focus-visible` matching proves
-//             nothing if it paints nothing. A node that paints nothing itself (no box, hidden, its
+//             the focused node's paint: its outline (a visible one), box-shadow, background and
+//             border colours, and the same of its ::before and ::after (a stretched link rings its
+//             ::after), against the same node's paint at rest, read before the walk with nothing
+//             focused. When those are equal, its nearest three ancestors are compared focused and
+//             with focus taken off (a field's wrapper rings on :focus-within). Equal again is
+//             `focus-not-painted`: `:focus-visible` matching proves nothing if it paints nothing.
+//             A node that paints nothing itself (no box, hidden, its
 //             own opacity 0) is `focus-hidden`; an ancestor's opacity is not asked, since a sheet
 //             fading in holds its controls at an ancestor's 0 for its first frames. A <body> stop
 //             between the document's last tabbable and its first is the browser's own wrap, not a
 //             loss (markWraps); any other <body> stop is `focus-lost`.
-//   targets   phone only: each visible control under 44×44 (AGENTS.md § Layout), its hit area
-//             probed with elementFromPoint so a pseudo-element that extends it counts. Under 24 px
+//   targets   phone only: each visible control under 44×44 (AGENTS.md § Layout), judged by its hit
+//             area: the control and every label that activates it, probed with elementFromPoint so
+//             a pseudo-element that extends it counts, from the middle of the area it hits (a
+//             title link on a row's top line whose ::after covers the row reaches 44). Under 24 px
 //             (WCAG 2.2's 2.5.8 floor) is major, under 44 minor. A link inside running text is
 //             WCAG's inline exception and is not judged.
 import { readFileSync } from "node:fs";
@@ -77,27 +82,60 @@ export async function runAxe(page: Page): Promise<AxeViolation[]> {
           impact?: string | null;
           help: string;
           helpUrl: string;
-          nodes: { target: unknown[]; html: string; failureSummary?: string }[];
+          nodes: {
+            target: unknown[];
+            html: string;
+            failureSummary?: string;
+            element?: Element;
+          }[];
         }[];
       }>;
       const a = (window as unknown as { axe: { run: Run } }).axe;
       const r = await a.run(document, {
         runOnly: { type: "tag", values: tags },
         resultTypes: ["violations"],
+        elementRef: true,
       });
-      return r.violations.map((v) => ({
-        id: v.id,
-        impact: v.impact ?? null,
-        help: v.help,
-        helpUrl: v.helpUrl,
-        nodes: v.nodes.map((n) => ({
-          target: n.target
-            .map((t) => (Array.isArray(t) ? t.join(" ") : String(t)))
-            .join(" "),
-          html: n.html.slice(0, 200),
-          summary: (n.failureSummary ?? "").slice(0, 400),
-        })),
-      }));
+      // The node's text a sighted person reads: aria-hidden and hidden subtrees left out.
+      const seenText = (n: Node): string => {
+        if (n.nodeType === Node.TEXT_NODE) return n.textContent ?? "";
+        if (!(n instanceof Element)) return "";
+        if (
+          n.getAttribute("aria-hidden") === "true" ||
+          (n instanceof HTMLElement && n.hidden)
+        )
+          return "";
+        return [...n.childNodes].map(seenText).join(" ");
+      };
+      const norm = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
+      // axe's experimental label-content-name-mismatch counts aria-hidden text as visible (an
+      // avatar initial beside "Me"): a node whose name holds all its unhidden text is not a miss.
+      const falseMismatch = (el: Element | undefined) => {
+        const name = el?.getAttribute("aria-label");
+        if (el === undefined || name == null) return false;
+        const text = norm(seenText(el));
+        return text === "" || norm(name).includes(text);
+      };
+      return r.violations
+        .map((v) =>
+          v.id === "label-content-name-mismatch"
+            ? { ...v, nodes: v.nodes.filter((n) => !falseMismatch(n.element)) }
+            : v,
+        )
+        .filter((v) => v.nodes.length > 0)
+        .map((v) => ({
+          id: v.id,
+          impact: v.impact ?? null,
+          help: v.help,
+          helpUrl: v.helpUrl,
+          nodes: v.nodes.map((n) => ({
+            target: n.target
+              .map((t) => (Array.isArray(t) ? t.join(" ") : String(t)))
+              .join(" "),
+            html: n.html.slice(0, 200),
+            summary: (n.failureSummary ?? "").slice(0, 400),
+          })),
+        }));
     },
     [...AXE_TAGS],
   );
@@ -202,6 +240,7 @@ function focusNow() {
     id: el.dataset.qaId,
     rest: el.dataset.qaRest ?? null,
     paint: qa.paintOf(el),
+    up: qa.ancestorPaint(el),
     painted:
       r.width > 0 &&
       r.height > 0 &&
@@ -212,17 +251,22 @@ function focusNow() {
   } as const;
 }
 
-/** Plain JavaScript run in the page: the paint of the node with `data-qa-id=id` with focus taken off it, then focus put back. */
-function paintUnfocused(id: string): string | null {
+/**
+ * Plain JavaScript run in the page: the paint of the node with `data-qa-id=id`, and of its
+ * ancestors, with focus taken off it, then focus put back. Transitions are off for the read (on the
+ * node, its pseudo-elements and its ancestors), so the style is resolved at once, not mid-fade.
+ */
+function paintUnfocused(id: string): { self: string; up: string } | null {
   const qa = window.__qa;
   const el = document.querySelector<HTMLElement>(`[data-qa-id="${id}"]`);
   if (qa === undefined || el === null) return null;
+  const still = document.createElement("style");
+  still.textContent =
+    "*,*::before,*::after{transition:none!important;animation-play-state:paused!important}";
+  document.head.append(still);
   el.blur();
-  // Transitions are skipped for this read: the style is resolved at once, not mid-fade.
-  const was = el.style.transition;
-  el.style.transition = "none";
-  const out = qa.paintOf(el);
-  el.style.transition = was;
+  const out = { self: qa.paintOf(el), up: qa.ancestorPaint(el) };
+  still.remove();
   el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
   return out;
 }
@@ -269,8 +313,19 @@ export async function tabWalk(
       });
       break;
     }
-    const rest = f.rest ?? (await page.evaluate(paintUnfocused, f.id));
-    if (f.rest === null) await waitForMotion(page, settleMs);
+    // The node's own paint (with its pseudo-elements) against its paint at rest; when that shows
+    // nothing, its nearest ancestors focused against the same ancestors with focus taken off (a
+    // field's wrapper rings on :focus-within). The ancestors are read blurred, not at rest, so a
+    // header that gains a background on scroll is not taken for a ring.
+    let rest = f.rest;
+    let ringDrawn: boolean | null = null;
+    if (rest === null || rest === f.paint) {
+      const off = await page.evaluate(paintUnfocused, f.id);
+      await waitForMotion(page, settleMs);
+      rest ??= off?.self ?? null;
+      if (rest !== null)
+        ringDrawn = rest !== f.paint || (off !== null && off.up !== f.up);
+    } else ringDrawn = true;
     stops.push({
       n: i,
       what: f.what,
@@ -278,7 +333,7 @@ export async function tabWalk(
       atBody: false,
       lost: !f.painted,
       painted: f.painted,
-      ringDrawn: rest === null ? null : rest !== f.paint,
+      ringDrawn,
       first: f.first,
       last: f.last,
     });
@@ -352,48 +407,148 @@ function smallTargets({ px, floor }: { px: number; floor: number }): Target[] {
       continue;
     // A control inside another is the outer one's target.
     if (raw.parentElement?.closest(CONTROLS) != null) continue;
-    let el: HTMLElement = raw;
-    const input = raw as HTMLInputElement;
-    if (raw.tagName === "INPUT" && input.labels && input.labels.length > 0) {
-      el = input.labels[0] as HTMLElement;
-    }
-    if (seen.has(el)) continue;
-    seen.add(el);
-    const r = el.getBoundingClientRect();
-    // A visually hidden input (sr-only) is pressed through its label, judged there.
-    if (r.width <= 1 || r.height <= 1) continue;
-    if (r.width >= px && r.height >= px) continue;
+    // The hit area is the control and every label that activates it (a <label for> or a wrapping
+    // label, for an input, a button or a switch): pressing any of them presses the control.
+    const labels = [
+      ...((raw as HTMLInputElement | HTMLButtonElement).labels ?? []),
+    ] as HTMLElement[];
+    const parts = [raw, ...labels].filter((e) => {
+      const r = e.getBoundingClientRect();
+      // A visually hidden input (sr-only) is pressed through its label, judged there.
+      return r.width > 1 && r.height > 1;
+    });
+    if (parts.length === 0 || parts.some((e) => seen.has(e))) continue;
+    for (const e of parts) seen.add(e);
+    const boxes = parts.map((e) => e.getBoundingClientRect());
+    if (boxes.some((r) => r.width >= px && r.height >= px)) continue;
     // WCAG 2.5.8's inline exception: a link in a sentence.
     if (
-      el.tagName === "A" &&
-      getComputedStyle(el).display === "inline" &&
-      (el.parentElement?.innerText.trim().length ?? 0) >
-        el.innerText.trim().length + 2
+      raw.tagName === "A" &&
+      getComputedStyle(raw).display === "inline" &&
+      (raw.parentElement?.innerText.trim().length ?? 0) >
+        raw.innerText.trim().length + 2
     )
       continue;
-    el.scrollIntoView({ block: "center", inline: "center" });
-    const b = el.getBoundingClientRect();
-    const cx = b.left + b.width / 2;
-    const cy = b.top + b.height / 2;
-    const hits = (x: number, y: number) => {
-      const h = document.elementFromPoint(x, y);
-      return h !== null && (h === el || el.contains(h) || h === raw);
+    raw.scrollIntoView({ block: "center", inline: "center" });
+    // Where the hit area can reach: each part's box with a target's width around it, and, for a
+    // part with a positioned ::before or ::after, that pseudo-element's containing block (a
+    // stretched link's ::after covers its row, which can sit well off the link's own box).
+    let top = Number.POSITIVE_INFINITY;
+    let left = Number.POSITIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+    const grow = (r: DOMRect, by: number) => {
+      top = Math.min(top, r.top - by);
+      left = Math.min(left, r.left - by);
+      bottom = Math.max(bottom, r.bottom + by);
+      right = Math.max(right, r.right + by);
     };
-    const reaches = (half: number) =>
-      hits(cx - half, cy) &&
-      hits(cx + half, cy) &&
-      hits(cx, cy - half) &&
-      hits(cx, cy + half);
-    const probed = hits(cx, cy);
+    // The subtrees a probe answers to: a part's containing block, or its parent. Anything drawn
+    // over them from elsewhere (a tab bar, a sheet's header, a sticky footer the row has scrolled
+    // under) is the page's chrome at this scroll position, not the control's size, so a probe
+    // looks through it.
+    const scopes: Element[] = [];
+    // Each part's box and each of its positioned pseudo-elements' boxes (Chrome resolves their
+    // inset and size), for a point no probe can see.
+    const areas: {
+      left: number;
+      top: number;
+      right: number;
+      bottom: number;
+    }[] = [];
+    for (const e of parts) {
+      const box = e.getBoundingClientRect();
+      grow(box, px);
+      areas.push(box);
+      const pseudos = (["::before", "::after"] as const)
+        .map((w) => getComputedStyle(e, w))
+        .filter(
+          (cs) =>
+            cs.content !== "none" &&
+            cs.content !== "normal" &&
+            cs.position === "absolute",
+        );
+      let scope: Element = e.parentElement ?? e;
+      if (pseudos.length > 0)
+        for (let c: Element | null = e; c !== null; c = c.parentElement) {
+          const cs = getComputedStyle(c);
+          if (cs.position !== "static" || cs.transform !== "none") {
+            const cb = c.getBoundingClientRect();
+            grow(cb, 0);
+            if (c !== e) scope = c;
+            for (const ps of pseudos) {
+              const l = cb.left + c.clientLeft + Number.parseFloat(ps.left);
+              const t = cb.top + c.clientTop + Number.parseFloat(ps.top);
+              const w = Number.parseFloat(ps.width);
+              const h = Number.parseFloat(ps.height);
+              if ([l, t, w, h].every(Number.isFinite))
+                areas.push({ left: l, top: t, right: l + w, bottom: t + h });
+            }
+            break;
+          }
+        }
+      scopes.push(scope);
+    }
+    // The topmost element of the control's own subtrees at a point; where none is (the row is
+    // clipped by a sheet resting at its peek, or covered), the boxes decide.
+    const hits = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
+      const h = document
+        .elementsFromPoint(x, y)
+        .find((t) => scopes.some((s) => s === t || s.contains(t)));
+      if (h === undefined)
+        return areas.some(
+          (a) => x >= a.left && x < a.right && y >= a.top && y < a.bottom,
+        );
+      return parts.some((e) => e === h || e.contains(h));
+    };
+    // From each part's centre: the hit area's extent down a vertical line, then across a
+    // horizontal one through the middle of that, then the probe from the middle of both. The best
+    // part wins.
+    const extent = (from: number, to: number, at: (v: number) => boolean) => {
+      let lo = Number.POSITIVE_INFINITY;
+      let hi = Number.NEGATIVE_INFINITY;
+      for (let v = Math.ceil(from); v <= to; v += 2)
+        if (at(v)) {
+          lo = Math.min(lo, v);
+          hi = Math.max(hi, v);
+        }
+      return lo > hi ? null : { lo, hi };
+    };
+    let best = { w: 0, h: 0, reaches44: false, reaches24: false };
+    for (const b of boxes) {
+      const x0 = b.left + b.width / 2;
+      const ys = extent(top, bottom, (y) => hits(x0, y));
+      const cy = ys === null ? b.top + b.height / 2 : (ys.lo + ys.hi) / 2;
+      const xs = extent(left, right, (x) => hits(x, cy));
+      const cx = xs === null ? x0 : (xs.lo + xs.hi) / 2;
+      const reaches = (half: number) =>
+        hits(cx, cy) &&
+        hits(cx - half, cy) &&
+        hits(cx + half, cy) &&
+        hits(cx, cy - half) &&
+        hits(cx, cy + half);
+      const w = xs === null ? b.width : Math.max(b.width, xs.hi - xs.lo + 1);
+      const h = ys === null ? b.height : Math.max(b.height, ys.hi - ys.lo + 1);
+      const r44 = reaches(px / 2 - 0.5);
+      const r24 =
+        (b.width >= floor && b.height >= floor) || reaches(floor / 2 - 0.5);
+      if (
+        Number(r44) * 2 + Number(r24) >
+          Number(best.reaches44) * 2 + Number(best.reaches24) ||
+        (r44 === best.reaches44 &&
+          r24 === best.reaches24 &&
+          w * h > best.w * best.h)
+      )
+        best = { w, h, reaches44: r44, reaches24: r24 };
+    }
     out.push({
       selector: qa.selectorOf(raw),
       what: qa.describe(raw),
-      width: Math.round(r.width),
-      height: Math.round(r.height),
-      reaches44: probed && reaches(px / 2 - 0.5),
-      reaches24:
-        (r.width >= floor && r.height >= floor) ||
-        (probed && reaches(floor / 2 - 0.5)),
+      width: Math.round(best.w),
+      height: Math.round(best.h),
+      reaches44: best.reaches44,
+      reaches24: best.reaches24,
     });
   }
   window.scrollTo(0, 0);

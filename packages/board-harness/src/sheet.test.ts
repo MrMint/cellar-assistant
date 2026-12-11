@@ -101,6 +101,16 @@ describe("checkSheet", () => {
     await p.close();
   });
 
+  it("opens through whichever of several openers the page shows (a state that varies)", async () => {
+    const p = await page(sheetPage(true));
+    const r = await checkSheet(p, ["#youre-at", "#open"], { where });
+    assert.deepEqual(
+      r.findings.map((f) => `${f.rule}: ${f.what}`),
+      [],
+    );
+    await p.close();
+  });
+
   it("names an opener the page does not show", async () => {
     const p = await page(`<p>nothing</p>`);
     const r = await checkSheet(p, "#open", { where });

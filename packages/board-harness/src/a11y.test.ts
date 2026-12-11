@@ -101,6 +101,42 @@ describe("focus paint", () => {
     await p.close();
   });
 
+  it("reads a ring painted on the control's ::after as painted (a stretched link)", async () => {
+    // Tailwind's `focus-visible:after:outline-2`: the ring is the pseudo-element's, not the node's.
+    const p = await page(`<style>
+      .row{position:relative;width:300px;height:56px}
+      .row a{outline:none}
+      .row a::after{content:"";position:absolute;inset:0;outline:0 solid transparent}
+      .row a:focus-visible::after{outline:2px solid rgb(0, 160, 160)}</style>
+      <div class="row"><a id="a" href="#x">Ridge</a></div>`);
+    const fs = await checkA11yPage(p, where, { tabs: 3, touch: false });
+    assert.deepEqual(rules(fs.filter((x) => x.rule.startsWith("focus"))), []);
+    await p.close();
+  });
+
+  it("reads a ring drawn by a :focus-within wrapper as painted (a search field)", async () => {
+    const p = await page(`<style>
+      .wrap{width:300px;height:44px;border:1px solid rgb(80,80,80);display:flex}
+      .wrap:focus-within{outline:2px solid rgb(0, 160, 160)}
+      .wrap input{outline:none;border:0;background:transparent;flex:1}</style>
+      <div class="wrap"><span><input id="q" aria-label="Search"></span></div>`);
+    const fs = await checkA11yPage(p, where, { tabs: 3, touch: false });
+    assert.deepEqual(rules(fs.filter((x) => x.rule.startsWith("focus"))), []);
+    await p.close();
+  });
+
+  it("still names a control whose wrapper and pseudo-elements paint nothing on focus", async () => {
+    const p = await page(`<style>
+      a{outline:none}
+      a::after{content:"";position:absolute;inset:0}</style>
+      <div style="position:relative;width:300px;height:56px"><span><a id="a" href="#x">Ridge</a></span></div>`);
+    const fs = await checkA11yPage(p, where, { tabs: 3, touch: false });
+    assert.deepEqual(rules(fs.filter((x) => x.rule.startsWith("focus"))), [
+      "focus-not-painted",
+    ]);
+    await p.close();
+  });
+
   it("reads a body stop between the last and the first control as the wrap", async () => {
     const p = await page(`<button>One</button><button>Two</button>`);
     const stops = await tabWalk(p, { tabs: 4 });
@@ -183,6 +219,101 @@ describe("touch targets", () => {
     assert.deepEqual(
       fs.filter((x) => x.rule === "touch-target").map((x) => x.what),
       [],
+    );
+    await p.close();
+  });
+
+  const targets = async (body: string) => {
+    const p = await page(body, vp);
+    const fs = await checkA11yPage(p, phone, { tabs: 0, touch: true });
+    await p.close();
+    return fs.filter((x) => x.rule === "touch-target").map((x) => x.what);
+  };
+
+  it("passes a title link on a row's top line whose ::after stretches over the row", async () => {
+    // The rankings row: a 20 px tall title at the top of a 56 px row; the link's ::after covers the row.
+    assert.deepEqual(
+      await targets(`<style>.row{position:relative;width:343px;height:56px;margin:200px 16px}
+        .row a{display:block;width:120px;height:20px;line-height:20px}
+        .row a::after{content:"";position:absolute;inset:0}</style>
+        <div class="row"><a href="#x">Ridge Lytton Springs</a><p style="margin:0">Zinfandel</p></div>`),
+      [],
+    );
+  });
+
+  it("looks through chrome from elsewhere drawn over a stretched row (a tab bar it scrolled under)", async () => {
+    // /map phone: the list cannot scroll its last rows to the middle, and the tab bar covers them.
+    assert.deepEqual(
+      await targets(`<style>.row{position:relative;width:343px;height:56px;margin:780px 16px 0}
+        .row button{display:block;width:150px;height:22px;padding:0;border:0}
+        .row button::after{content:"";position:absolute;inset:0}
+        nav{position:fixed;left:0;right:0;bottom:0;height:64px;background:#111}</style>
+        <div class="row"><button>Copper Still</button><p style="margin:0">Cocktail bar</p></div>
+        <nav aria-label="Tabs"></nav>`),
+      [],
+    );
+  });
+
+  it("judges a stretched row a sheet clips at its peek by the row's boxes", async () => {
+    // /map phone: the place list sits in a sheet resting at its peek, which clips the row.
+    assert.deepEqual(
+      await targets(`<style>.peek{height:30px;overflow:hidden;margin:300px 0 0}
+        .row{position:relative;width:343px;height:56px;margin:0 16px}
+        .row button{display:block;width:150px;height:22px;padding:0;border:0}
+        .row button::after{content:"";position:absolute;inset:0}</style>
+        <div class="peek"><div class="row"><button>Copper Still</button><p style="margin:0">Cocktail bar</p></div></div>`),
+      [],
+    );
+  });
+
+  it("passes a switch whose <label for> makes the whole row its target", async () => {
+    assert.deepEqual(
+      await targets(`<div style="display:flex;width:343px;margin:200px 16px">
+        <label for="sw" style="flex:1;min-height:48px;display:flex;align-items:center">Sound and haptics</label>
+        <button id="sw" role="switch" aria-checked="false" style="width:36px;height:20px;padding:0"></button></div>`),
+      [],
+    );
+  });
+
+  it("measures a labelled input by the input, not by its label's text", async () => {
+    // /sign-in: "Email" is 36×19 of text above a 343×44 field.
+    assert.deepEqual(
+      await targets(`<div style="margin:16px"><label for="e">Email</label>
+        <input id="e" type="email" style="display:block;box-sizing:border-box;width:343px;height:44px"></div>`),
+      [],
+    );
+  });
+
+  it("still names a small control whose ::after covers only itself", async () => {
+    const what =
+      await targets(`<style>.x{position:relative;display:block;width:120px;height:20px;margin:200px 16px}
+      .x::after{content:"";position:absolute;inset:0}</style><a class="x" href="#x">Ridge</a>`);
+    assert.equal(what.length, 1, what.join(", "));
+    assert.match(what[0] ?? "", /120×20/);
+  });
+});
+
+describe("axe name mismatch", () => {
+  it("drops label-content-name-mismatch when the only unmatched text is aria-hidden", async () => {
+    const p = await page(
+      `<a href="#me" aria-label="Me" style="display:block;width:64px"><span aria-hidden="true">T</span><span aria-hidden="true">Me</span></a>`,
+    );
+    const fs = await checkA11yPage(p, where, { tabs: 0, touch: false });
+    assert.deepEqual(
+      rules(fs).filter((r) => r === "axe/label-content-name-mismatch"),
+      [],
+    );
+    await p.close();
+  });
+
+  it("keeps it when visible text is missing from the name", async () => {
+    const p = await page(
+      `<a href="#r" aria-label="Ridge Lytton Springs, New" style="display:block">Ridge Lytton Springs<span>New · 4 days ago</span></a>`,
+    );
+    const fs = await checkA11yPage(p, where, { tabs: 0, touch: false });
+    assert.ok(
+      rules(fs).includes("axe/label-content-name-mismatch"),
+      rules(fs).join(", "),
     );
     await p.close();
   });

@@ -6,6 +6,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
 import { type Browser, chromium } from "playwright";
+import { landedElsewhere } from "./qa-page.ts";
+import { parseRoutes } from "./qa-routes.ts";
 import { judgeVitals, measureRoute, parseBudget } from "./vitals.ts";
 
 let browser: Browser;
@@ -43,7 +45,16 @@ const PAGES: Record<string, string> = {
 before(async () => {
   browser = await chromium.launch();
   server = createServer((req, res) => {
-    const body = PAGES[req.url ?? ""];
+    // A retired route: the server sends it on (Next's redirect() in a page), or the page does.
+    if (req.url === "/retired") {
+      res.writeHead(307, { location: "/calm" });
+      res.end();
+      return;
+    }
+    const body =
+      req.url === "/moved"
+        ? html(`<script>location.replace("/calm#waiting")</script>`)
+        : PAGES[req.url ?? ""];
     res.writeHead(body === undefined ? 404 : 200, {
       "content-type": "text/html",
     });
@@ -131,6 +142,62 @@ describe("vitals", () => {
       strict.findings.map((f) => [f.rule, f.severity]),
       [["vitals/no-budget", "major"]],
     );
+  });
+
+  it("measures only the taps meant for the viewport", async () => {
+    const m = await measureRoute(browser, {
+      ...opts,
+      base,
+      path: "/tap",
+      taps: [{ name: "Busy", selector: "#t", only: "phone" }],
+    });
+    assert.deepEqual(m.taps, []);
+  });
+
+  it("reads a tap's and a sheet opener's viewport, and a list of openers, from the routes file", () => {
+    const [r] = parseRoutes(
+      JSON.stringify({
+        routes: [
+          {
+            name: "home",
+            path: "/",
+            taps: [{ name: "You", selector: "#y", only: "phone" }],
+            sheets: [{ name: "Where", opener: ["#a", "#b"] }],
+          },
+        ],
+      }),
+      "routes",
+    );
+    assert.equal(r?.taps[0]?.only, "phone");
+    assert.deepEqual(r?.sheets[0]?.opener, ["#a", "#b"]);
+    assert.throws(
+      () =>
+        parseRoutes(
+          JSON.stringify({
+            routes: [
+              {
+                name: "x",
+                path: "/",
+                taps: [{ name: "t", selector: "#t", only: "tablet" }],
+              },
+            ],
+          }),
+          "routes",
+        ),
+      /taps\[0\]: "only" is phone or desk/,
+    );
+  });
+
+  it("names where a redirected route landed, and nothing for one that stays", async () => {
+    const m = await measureRoute(browser, { ...opts, base, path: "/retired" });
+    assert.equal(landedElsewhere("/retired", m.landed), "/calm");
+    const page = await browser.newPage();
+    await page.goto(`${base}/moved`);
+    await page.waitForURL(/calm/);
+    assert.equal(landedElsewhere("/moved", page.url()), "/calm#waiting");
+    assert.equal(landedElsewhere("/calm/", `${base}/calm`), null);
+    assert.equal(landedElsewhere("/calm?x=1", `${base}/calm?x=1#top`), null);
+    await page.close();
   });
 
   it("refuses a budget with an unknown metric", () => {
