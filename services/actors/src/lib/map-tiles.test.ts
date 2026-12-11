@@ -20,8 +20,12 @@ import {
   CLUSTER_MAX_ZOOM,
   CLUSTER_NAMED_MAX,
   clusterRadiusPxAt,
+  DOTS_KIND_PROP,
   ForbiddenError,
+  MAP_KIND_CATEGORIES,
+  MAP_KINDS,
   MARKS_CLUSTER_MAX_ZOOM,
+  mapKindSlotOf,
   mapTileActorId,
   pageArgs,
   TILE_NAMED_POINTS_MAX,
@@ -33,7 +37,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, describe, expect, it } from "vitest";
 import { MapActor } from "../actors/map-actor.ts";
 import type { DbOrTx } from "./db.ts";
-import { compareOrder, placeTownPoints } from "./map-tiles.ts";
+import { compareOrder, kindSlotSql, placeTownPoints } from "./map-tiles.ts";
 import {
   seedFriendship,
   seedPlace,
@@ -1580,9 +1584,77 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         expect(tile.places.find((p) => p.props.id === rated)?.props.prio).toBe(
           1,
         );
-        // The dots carry nothing but where they are.
+        // L19: one MultiPoint per kind slot, carrying only its slot; these
+        // are all bars.
         expect(tile.all.dots).toHaveLength(1);
-        expect(tile.all.dots[0]?.props).toEqual({});
+        expect(tile.all.dots[0]?.props).toEqual({
+          [DOTS_KIND_PROP]: MAP_KINDS.indexOf("bar"),
+        });
+      });
+    });
+
+    it("F-28: the dots are one MultiPoint per kind slot, by primary category", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const t = tileUnder(Z13, 0.5, 0.5);
+        const box = tileBounds(t.z, t.x, t.y);
+        // Rated places fill the names, so every seeded place below is a dot.
+        await seedMany(db, box, TILE_NAMED_POINTS_MAX);
+        await db.execute(
+          sql`update public.places set rating = 4 where name like 'Dense %'`,
+        );
+        const seeds: [string, number][] = [
+          ["coffee_shop", 12],
+          ["sushi_restaurant", 7],
+          ["peruvian_restaurant", 3], // food by its `_restaurant` suffix
+          ["brewery", 5],
+          ["hotel", 4],
+          ["casino", 6], // the rest
+        ];
+        for (const [primary, n] of seeds) {
+          await seedMany(db, box, n, primary);
+        }
+        const tile = await tileOf(db, viewer, t);
+        expect(tile.places).toHaveLength(TILE_NAMED_POINTS_MAX);
+        const bySlot = new Map(
+          tile.all.dots.map((f) => [
+            Number(f.props[DOTS_KIND_PROP]),
+            f.points.length,
+          ]),
+        );
+        const slot = (k: (typeof MAP_KINDS)[number]) => MAP_KINDS.indexOf(k);
+        expect(Object.fromEntries(bySlot)).toEqual({
+          [slot("food")]: 10,
+          [slot("beer")]: 5,
+          [slot("coffee")]: 12,
+          [slot("hotel")]: 4,
+          [MAP_KINDS.length]: 6,
+        });
+        // Each slot once, and each feature carries only its slot.
+        expect(tile.all.dots).toHaveLength(bySlot.size);
+        for (const f of tile.all.dots) {
+          expect(Object.keys(f.props)).toEqual([DOTS_KIND_PROP]);
+        }
+      });
+    });
+
+    it("F-28: the dots' SQL slot is mapKindSlotOf, for every category", async () => {
+      await withTestDb(async (db) => {
+        const cats = [
+          ...Object.values(MAP_KIND_CATEGORIES).flat(),
+          "peruvian_restaurant",
+          "restaurantish",
+          "xrestaurant",
+          "casino",
+          "music_venue",
+        ];
+        const { rows } = await db.execute<{ c: string; slot: number }>(sql`
+          select c, ${kindSlotSql(sql`c`)} as slot
+          from unnest(${`{${cats.join(",")}}`}::text[]) as c
+        `);
+        expect(
+          Object.fromEntries(rows.map((r) => [r.c, Number(r.slot)])),
+        ).toEqual(Object.fromEntries(cats.map((c) => [c, mapKindSlotOf(c)])));
       });
     });
 
