@@ -348,8 +348,7 @@ straight after the index build, which had just written `map_clusters`, so even i
 are not cold from disk. The table splits each tile's **first read in the run** from its
 **repeats**; a repeat, or another city's tile at a low zoom (Milwaukee's z3 tiles are Chicago's), is
 **warm**. Every figure in the per-zoom and per-city tables mixes the two, as a person's session
-does. The fully cold figures (a freshly restarted Postgres and actor host, one city at a time)
-are still to be taken. They are not in this section yet.
+does. The fully cold figures are in "Cold and warm, measured" below.
 
 **Summary.** In view and towns meet their budgets with room: first page p95 102 ms, later pages
 88 ms, towns 11 ms. There are no 5xx, timeouts or errors anywhere. 35 of the 39 city × zoom tile
@@ -383,6 +382,43 @@ as L5 means them to, and are slow at low zoom. 13 tiles (Chicago, Milwaukee and 
 Tokyo z4) hit the 5 s statement timeout and answered **503 with `retry-after`**. 9 filtered In-view
 calls at z3 answered `BudgetExceededError` / `STATEMENT_TIMEOUT` ("the map read took longer than
 5 s"). A filtered low-zoom gesture took up to 9.1 s.
+
+### Cold and warm, measured
+
+Four more runs on the same stack and data, 2026-12-10 23:41–23:54 CST, load average 3.8–10 on 14
+cores. "Restarted" means `bun run dev:down` then `dev:up`: both the Postgres container and the actor
+host start fresh, so shared buffers and every actor are cold. The Docker VM's OS page cache
+**survives** a container restart, so a page read in a run minutes earlier can still be warm. Every
+row says which it was.
+
+| run | what was cold | Chicago z12, phone | Tokyo z14, phone | budgets |
+| --- | --- | --- | --- | --- |
+| run 1, right after the index build (23:32) | actors; Postgres had just written the index | 13–46 ms (**warm**: Chicago z9/z10 had read the region) | first reads 1,576–2,165 ms | 35 / 39 tiles, phone gesture p95 430 ms |
+| run 2, repeat of run 1 (23:41) | nothing: **warm** throughout | 30–56 ms | 63–340 ms (each tile's second read overall) | 37 / 39 tiles (Chicago z10 169 ms, Tokyo z14 340 ms); phone gesture passes |
+| restarted, Chicago z12 alone (23:51) | Postgres + actors; OS cache not dropped | **cold:** tiles 90–138 ms, gesture 139 ms | – | Chicago z12 passes |
+| restarted, Tokyo z14 alone (23:52) | Postgres + actors; OS cache not dropped | – | **cold:** tiles 289–1,788 ms, gesture 1,788 ms; z15 73–111 ms | **Tokyo z14 fails** |
+| restarted, full unfiltered sweep (23:53) | Postgres + actors; OS cache **warm** from the four runs before | – | first reads ≤ 120 ms (OS-warm) | 38 / 39 tiles (Tokyo z9, max 213 ms); phone gesture, In view and towns pass |
+
+What this says:
+
+- **Tokyo z14 is the one real gap.** Cold, it takes 289–1,788 ms. On its second read overall
+  (run 2), its phone tiles still took 63–340 ms. Only a read seconds after the same tile
+  (26–46 ms, the desktop repeats in the isolated run) is clearly fast. Each tile is about 5 KB, so
+  the cost is in reading the dense z14 index rows, not in the tile's size. The index stream saw the same 1.6–2.4 s on its provisional index. That figure
+  breaches both the 150 ms tile p95 and the 300 ms phone-gesture budget. It shows up once per
+  region per cache lifetime, which is exactly what someone opening the map on Tokyo would hit.
+- **Chicago z12 cold now meets the budget:** 90–138 ms per tile, against 1.6–2.4 s on the
+  provisional index.
+- **Warm, everything but Tokyo z14 is inside budget:** in-run tile repeats ≤ 91 ms at every zoom,
+  In view first page p95 66 ms, towns 7 ms. Run 2 also had Chicago z10 at 169 ms on one read.
+- **Not measured:** OS-cold reads (dropping the VM's page cache affects every stack on the
+  machine, so it wasn't done), and anything under heavy load. Every run here had load 4–10 on 14
+  cores; Before ran at 45–50.
+
+Raw runs (every request) are `harness-after-c43c5026-run{1,2}.json.gz` and
+`harness-cold-*.json.gz` in the build's notes folder.
+
+### Run 1 in full
 
 #### Unfiltered (budgeted)
 
