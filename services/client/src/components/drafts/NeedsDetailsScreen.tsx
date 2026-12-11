@@ -502,7 +502,12 @@ export function NeedsDetailsScreen({
       back = true;
       putBack(entry);
     };
-    const sent = runDiscard({ onboardingId: id }).then((result) => {
+    // `keepalive`: a reload right after the tap must not cancel it; the
+    // request is already out, and the browser lets it outlive the page.
+    const sent = runDiscard(
+      { onboardingId: id },
+      { fetchOptions: { keepalive: true } },
+    ).then((result) => {
       const discarded = unwrapResult(
         result.data?.discardDraft,
         "ItemOnboarding",

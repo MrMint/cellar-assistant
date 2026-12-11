@@ -232,8 +232,13 @@ describe("F-7: two drafts deleted back to back", () => {
     assert.deepEqual(discarded(), [FIRST]);
     await deleteDraft("Second Red");
     assert.deepEqual(discarded(), [FIRST, SECOND]);
-    // Through urql, not a beacon or a keepalive left for the page to finish.
-    assert.ok(sent.every((s) => !s.keepalive));
+    // Sent through urql at the tap, as keepalive so a reload right after
+    // cannot cancel it.
+    assert.ok(
+      sent
+        .filter((s) => s.operationName === "DiscardNeedsDetailsDraft")
+        .every((s) => s.keepalive),
+    );
     assert.deepEqual(
       toasts.map((t) => t.message),
       ["Draft deleted", "Draft deleted"],
