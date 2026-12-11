@@ -227,7 +227,9 @@ export const notePlacesTile = (url: string, filterTimeout: boolean): void => {
     });
   }
   if (before > 0 !== timedOut.size > 0) {
-    listeners.forEach((listener) => listener());
+    listeners.forEach((listener) => {
+      listener();
+    });
   }
 };
 
@@ -243,7 +245,10 @@ const subscribeTimeouts = (listener: () => void): (() => void) => {
 export const resetPlacesTileTimeouts = (): void => {
   const had = timedOut.size > 0;
   timedOut.clear();
-  if (had) listeners.forEach((listener) => listener());
+  if (had)
+    listeners.forEach((listener) => {
+      listener();
+    });
 };
 
 /**
