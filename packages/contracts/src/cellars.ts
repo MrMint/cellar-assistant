@@ -576,6 +576,14 @@ export type RemovedCellarItem = { readonly id: string };
 export const IMPORT_ROWS_MAX = 500;
 /** Bottles one imported row may add: a case or a few, not a warehouse. */
 export const IMPORT_QUANTITY_MAX = 99;
+/**
+ * F-39: bottles one `importItems` call may add, all rows together. Rows are
+ * bounded by {@link IMPORT_ROWS_MAX} and each by {@link IMPORT_QUANTITY_MAX},
+ * but 500 × 99 is 49,500 bottles in one actor turn, every one of them loaded
+ * into the cellar's aggregate after. A thousand is a large cellar's sheet; a
+ * bigger one goes in as more than one import.
+ */
+export const IMPORT_BOTTLES_MAX = 1_000;
 /** MC-import: at most this many candidates a row. */
 export const IMPORT_CANDIDATES_MAX = 3;
 
@@ -690,9 +698,11 @@ export type CellarActorInterface = {
   /**
    * J-44 (MC-import): a matched row becomes `quantity` bottles (source
    * `import`); an unmatched one a draft with source `import`, aimed at this
-   * cellar. Creator or co-owner; at most {@link IMPORT_ROWS_MAX} rows; every
-   * id is derived from (cellar, importId, rowIndex), so a replay writes
-   * nothing twice.
+   * cellar. Creator or co-owner; at most {@link IMPORT_ROWS_MAX} rows and
+   * {@link IMPORT_BOTTLES_MAX} bottles; every id is derived from (cellar,
+   * importId, rowIndex), so a replay writes nothing twice. An importId's
+   * bottles are written once, by the first call that writes any (F-38): a
+   * replay brings back no bottle removed since.
    */
   importItems(
     ctx: Ctx,

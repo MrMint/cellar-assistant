@@ -15,6 +15,7 @@
 import { randomUUID } from "node:crypto";
 import type { Ctx } from "@cellar-assistant/contracts";
 import {
+  actorMethodTimeout,
   adminCtx,
   CATALOG_CANDIDATES_KEY,
   ConflictError,
@@ -23,6 +24,7 @@ import {
   draftImageBatchActorId,
   duplicateCheckedOf,
   ForbiddenError,
+  ItemOnboardingActorDescriptor,
   isSureMatch,
   NotFoundError,
   onboardingCandidatesOf,
@@ -36,6 +38,7 @@ import { asc, eq, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it } from "vitest";
+import { aiDecisionTimeoutMs } from "../lib/ai/config.ts";
 import type {
   DecisionRequest,
   DecisionResponse,
@@ -73,6 +76,7 @@ import {
   CANDIDATE_SPREAD,
   DUPLICATE_NONE,
   ItemOnboardingActor,
+  labelReadDeadlineMs,
   pickCandidates,
   rerankCandidates,
   sameVintage,
@@ -473,6 +477,113 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
           sql`select status from public.item_onboardings where id = ${id}::uuid`,
         );
         expect(rows.rows[0]?.status).toBe("FAILED");
+      });
+    });
+
+    it("F-36: a read past its deadline fails, and stays FAILED when it finishes late", async () => {
+      await withOnboardingDb(async (db) => {
+        const user = await seedUser(db);
+        const id = randomUUID();
+        // The read finishes only when the test lets it, after the deadline.
+        let release = (): void => undefined;
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let finished: () => void = () => undefined;
+        const done = new Promise<void>((resolve) => {
+          finished = resolve;
+        });
+        const slow: ItemDefaultsProvider = async () => {
+          await released;
+          finished();
+          return fakeDefaults;
+        };
+        const actor = await activate(
+          new ItemOnboardingActor(
+            daprClient(),
+            new ActorId(id),
+            db,
+            slow,
+            async (_ctx, code) => ({ code }),
+            async () => {
+              throw new Error("no BrandRegistryActor in this test");
+            },
+            dbVerifyFile(db),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            (method) => (method === "start" ? 30 : 0),
+          ),
+        );
+        await expect(
+          actor.start(userCtx(user, "r"), { itemType: "WINE" }),
+        ).rejects.toThrow("the label read took longer than 30 ms");
+        release();
+        await done;
+        // A turn for anything the late read would have chained after itself.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const rows = await db.execute<{ status: string }>(
+          sql`select status from public.item_onboardings where id = ${id}::uuid`,
+        );
+        expect(rows.rows).toEqual([{ status: "FAILED" }]);
+      });
+    });
+
+    it("the read's deadline leaves the duplicate check its time inside start's timeout", () => {
+      expect(labelReadDeadlineMs("start")).toBeLessThan(
+        actorMethodTimeout(ItemOnboardingActorDescriptor, "start") -
+          aiDecisionTimeoutMs(),
+      );
+      expect(labelReadDeadlineMs("rereadLabel")).toBeLessThan(
+        actorMethodTimeout(ItemOnboardingActorDescriptor, "rereadLabel"),
+      );
+    });
+
+    it("F-6: hands the router's answer to the read with a front label, and only then", async () => {
+      await withOnboardingDb(async (db) => {
+        const user = await seedUser(db);
+        const front = await seedVerifiedFile(db, user);
+        const ai = recordingProvider();
+        await (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
+          userCtx(user, "r"),
+          {
+            itemType: "WINE",
+            frontLabelImageId: front,
+            routedItemType: "WINE",
+          },
+        );
+        await (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
+          userCtx(user, "r"),
+          {
+            itemType: "WINE",
+            frontLabelImageId: front,
+            routedItemType: null,
+          },
+        );
+        await (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
+          userCtx(user, "r"),
+          {
+            itemType: "WINE",
+            barcode: "0123456789012",
+            routedItemType: "WINE",
+          },
+        );
+        expect(ai.seen.map((r) => r.routedItemType)).toEqual([
+          "WINE",
+          null,
+          undefined,
+        ]);
+        await expect(
+          (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
+            userCtx(user, "r"),
+            {
+              itemType: "WINE",
+              frontLabelImageId: front,
+              routedItemType: "COCKTAIL" as never,
+            },
+          ),
+        ).rejects.toThrow(ValidationError);
       });
     });
 

@@ -252,6 +252,49 @@ describe("decisionItemDefaults: (a) type first", () => {
   });
 });
 
+describe("decisionItemDefaults: F-6, the router's answer reused (FR-3)", () => {
+  it("a routed sure type is not asked again: one photo_decision per photo", async () => {
+    const t = build({});
+    const result = await t.provider(ctx, {
+      ...request("WINE"),
+      routedItemType: "WINE",
+    });
+    expect(t.photo.requests).toHaveLength(0);
+    expect(t.reads()).toBe(1);
+    expect(result.detectedItemType).toBe("WINE");
+    expect(JSON.parse(result.raw)).toMatchObject({ labelItemType: "WINE" });
+  });
+
+  it("a routed other type returns at once, as an asked one does", async () => {
+    const t = build({});
+    const result = await t.provider(ctx, {
+      ...request("WINE"),
+      routedItemType: "BEER",
+    });
+    expect(t.photo.requests).toHaveLength(0);
+    expect(t.reads()).toBe(0);
+    expect(result.defaults).toEqual({});
+    expect(result.detectedItemType).toBe("BEER");
+  });
+
+  it("a router that was not sure (null) is not asked again either", async () => {
+    const t = build({});
+    const result = await t.provider(ctx, {
+      ...request("WINE"),
+      routedItemType: null,
+    });
+    expect(t.photo.requests).toHaveLength(0);
+    expect(t.reads()).toBe(1);
+    expect(result.detectedItemType).toBeNull();
+  });
+
+  it("with no router answer the read asks, once", async () => {
+    const t = build({});
+    await t.provider(ctx, request("WINE"));
+    expect(t.photo.requests).toHaveLength(1);
+  });
+});
+
 describe("decisionItemDefaults: (b, c) the merge", () => {
   it("asks one choice per closed field over its values plus NOT_DETERMINABLE, both labels at medium", async () => {
     const t = build({});
