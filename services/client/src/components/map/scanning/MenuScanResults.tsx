@@ -41,7 +41,6 @@
  * detection confidence is no longer printed under every line.
  */
 
-import { useRouter } from "next/navigation";
 import {
   type ReactNode,
   useCallback,
@@ -58,6 +57,7 @@ import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { Page } from "@/components/app/Page";
 import { CountFilters } from "@/components/app/parts/CountStrip";
+import { useNavigate } from "@/components/app/useNavigate";
 import { Timestamp } from "@/components/common/Timestamp";
 import { MenuLineList } from "@/components/menu-lines/MenuLineList";
 import { MenuLineNote } from "@/components/menu-lines/MenuLineRow";
@@ -243,7 +243,7 @@ export function ScanStuck({
 }
 
 export function MenuScanResults({ scanId }: MenuScanResultsProps) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [{ data, fetching, error: transportError }, reexecute] = useQuery({
     query: ScanResultsQuery,
     variables: {
@@ -415,7 +415,7 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
     }
     setConfirmDelete(false);
     notify("Scan deleted");
-    router.replace(scan.place ? `/places/${scan.place.id}` : "/");
+    navigate.replace(scan.place ? `/places/${scan.place.id}` : "/");
   };
   const phase = scanPhase(scanProgress);
 
