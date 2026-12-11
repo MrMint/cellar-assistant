@@ -44,6 +44,10 @@ const ALLOWED: Readonly<Record<string, Use>> = {
     calledFrom: "actors/map-actor.ts",
     why: "MapActor's clustered map viewport query (hand_written_sql_lane)",
   },
+  map_kind_slot: {
+    calledByFunction: "search_places_adaptive_cluster",
+    why: "the SQL mirror of contracts' mapKindSlotOf, for mapBrowse's kind chips (FR-8, 20261211191000_map_browse_kinds)",
+  },
   find_duplicate_places: {
     calledFrom: "actors/duplicate-place-search-actor.ts",
     why: "DuplicatePlaceSearchActor's near-duplicate check before a place is created",
