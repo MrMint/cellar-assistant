@@ -96,5 +96,7 @@ describe("TierListViewPage title morph (H-7)", () => {
       /<header data-slot="app-bar"[^>]*><div[^>]*>(?:(?!<\/header>).)*aria-label="Back to Lists"(?:(?!<\/header>).)*<h1\b/s,
     );
     assert.equal(html.match(/<h1\b/g)?.length, 1, "one h1: the list's name");
+    // F-49: in AppBar's own title style (t-screen), not a large title.
+    assert.match(html, /<h1 class="t-screen\b[^"]*">Best Bars<\/h1>/);
   });
 });

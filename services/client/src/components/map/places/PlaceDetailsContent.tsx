@@ -58,7 +58,11 @@ import {
 } from "./PlaceActionButtons";
 import { PlaceMenuItems } from "./PlaceMenuItems";
 import { PlaceReviewBadge } from "./PlaceReviewBadge";
-import { isUnshared, type ReviewStatus } from "./place-review";
+import {
+  isUnshared,
+  type ReviewStatus,
+  UNDER_REVIEW_LINE,
+} from "./place-review";
 import {
   formatCategoryName,
   formatTimeString,
@@ -402,7 +406,7 @@ export function PlaceDetailsContent({
           data-testid="drawer-review-note"
         >
           {place.review_status === "PENDING"
-            ? "Only you can see this place until it's been checked. "
+            ? `${UNDER_REVIEW_LINE} `
             : "Only you can see this place. "}
           <Link href={`/places/${place.id}`} underline="always">
             {place.review_status === "PENDING" ? "Edit or delete" : "See why"}

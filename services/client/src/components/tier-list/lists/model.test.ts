@@ -164,13 +164,13 @@ describe("F-181: bandCounts (F-85), exact past any page of entries", () => {
 describe("list card meta (LST-50, LST-51)", () => {
   test("privacy word, then the count in the list's noun", () => {
     assert.equal(cardMeta("FRIENDS", "place", 113), "Friends · 113 places");
-    assert.equal(cardMeta("PUBLIC", "beer", 1), "Everyone · 1 beer");
+    assert.equal(cardMeta("PUBLIC", "beer", 1), "Public · 1 beer");
   });
   test("an empty list reads Empty, never 0", () => {
-    assert.equal(cardMeta("PRIVATE", "wine", 0), "Only me · Empty");
+    assert.equal(cardMeta("PRIVATE", "wine", 0), "Private · Empty");
   });
   test("an unknown privacy reads as the safest word", () => {
-    assert.equal(cardMeta("WHATEVER", "wine", 2), "Only me · 2 wines");
+    assert.equal(cardMeta("WHATEVER", "wine", 2), "Private · 2 wines");
   });
   test("top three names, best first, blanks skipped", () => {
     assert.equal(topNames(["A", "", "B", "C", "D"]), "A · B · C");

@@ -99,7 +99,7 @@ describe("rows", () => {
         id: "t1",
         name: "Reds",
         href: "/tier-lists/t1",
-        description: "9 entries · Friends only",
+        description: "9 entries · Friends",
       },
     );
     assert.equal(
@@ -285,7 +285,7 @@ describe("listPageResult / cellarPageResult (leftovers 6)", () => {
     if (!next.ok) return;
     assert.deepEqual(
       next.data.rows.map((row) => [row.id, row.href, row.description]),
-      [["t20", "/tier-lists/t20", "Friends only"]],
+      [["t20", "/tier-lists/t20", "Friends"]],
     );
     assert.equal(next.data.endCursor, "t:20");
     assert.equal(next.data.hasNextPage, false);

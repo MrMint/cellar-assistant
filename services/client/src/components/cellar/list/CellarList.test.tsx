@@ -327,3 +327,17 @@ describe("Added today's badge (F-45)", () => {
     assert.doesNotMatch(tiles[1] ?? "", /New/);
   });
 });
+
+describe("the cellar's phone header (F-49)", () => {
+  test("Back is AppBar's, named for Cellars, not a hand-made link", () => {
+    const html = render(<CellarList {...props()} />);
+    const top = html.slice(html.indexOf('data-slot="cellar-list-top"'));
+    assert.doesNotMatch(top, /<a\b[^>]*aria-label="Cellars"/);
+    assert.match(
+      top,
+      /<header data-slot="app-bar"[\s\S]*?<button[^>]*aria-label="Back to Cellars"/,
+    );
+    assert.match(top, /<h1 class="[^"]*\bt-screen\b[^"]*">Home<\/h1>/);
+    assert.match(top, /data-slot="cellar-list-count"/);
+  });
+});

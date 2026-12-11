@@ -766,7 +766,7 @@ describe("The place pane and the meta line (F-93, F-96)", () => {
       document
         .querySelector('[data-slot="test-header"]')
         ?.getAttribute("data-meta"),
-      "Only me · 3 wines · Updated Nov 30",
+      "Private · 3 wines · Updated Nov 30",
     );
   });
 
@@ -1210,5 +1210,27 @@ describe("fix-final5 (F-284, F-285)", () => {
     ].map((el) => el.textContent ?? "");
     assert.ok(heads.length > 0, "band heads are drawn");
     for (const head of heads) assert.match(head, /^\d+ of \d+$/);
+  });
+});
+
+describe("the phone's list header (F-49)", () => {
+  test("the title beside Back is AppBar's t-screen, never a large title", async () => {
+    const desk = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...desk(query),
+      matches: false,
+    })) as typeof window.matchMedia;
+    try {
+      await render();
+      const h1s = document.querySelectorAll("h1");
+      assert.equal(h1s.length, 1);
+      const h1 = h1s[0];
+      assert.equal(h1?.textContent, data.name);
+      assert.ok(h1?.closest('[data-slot="app-bar"]'), "in the bar's row");
+      assert.ok(h1?.classList.contains("t-screen"));
+      assert.ok(!h1?.classList.contains("t-large"));
+    } finally {
+      window.matchMedia = desk;
+    }
   });
 });

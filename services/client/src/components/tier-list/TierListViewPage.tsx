@@ -341,11 +341,11 @@ const LOCATION_HELP_STEPS = [
   "Come back and tap Near me",
 ] as const;
 
-/** LST-10: who sees the list, in the Lists index's words. */
+/** LST-10: who sees the list, in Settings' words (FR-7). */
 export const PRIVACY_WORDS: Readonly<Record<string, string>> = {
-  PRIVATE: "Only me",
+  PRIVATE: "Private",
   FRIENDS: "Friends",
-  PUBLIC: "Everyone",
+  PUBLIC: "Public",
 };
 
 /**
@@ -2117,18 +2117,20 @@ export function TierListViewPage({
         </a>
       </div>
       {/* W-10: Back, like every other pushed page, named for where it goes
-          (H5-32/H5-64), with the title beside it (FI3-20a): the large title
-          is the page's h1 (and the morph target) and wraps, never cut. */}
+          (H5-32/H5-64), with the title beside it (FI3-20a): the title is the
+          page's h1 (and the morph target) and wraps, never cut. */}
       <AppBar
         parent="/tier-lists"
         backLabel="Back to Lists"
         title={
           <div className="flex min-w-0 flex-col gap-1">
-            {/* B05: the target of TierListCard's title morph (H-7). */}
+            {/* B05: the target of TierListCard's title morph (H-7). F-49:
+                AppBar's own title style (t-screen), as every pushed page;
+                it wraps rather than truncating. */}
             <MorphTitle>
               <h1
                 ref={titleRef}
-                className="t-large m-0 min-w-0 break-words text-ink"
+                className="t-screen m-0 min-w-0 break-words text-ink"
               >
                 {data.name}
               </h1>
