@@ -30,7 +30,7 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { files, menuScans, outbox, places } from "@cellar-assistant/db";
-import { eq, sql } from "@cellar-assistant/db/orm";
+import { and, eq, sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it } from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
@@ -2038,7 +2038,7 @@ describe.skipIf(skip)(
       });
     });
 
-    it("Undo of That's it on an item: the line's match is cleared after the acceptance lands", async () => {
+    it("Undo of That's it on an item: the acceptance's queued hop is dropped and the clear is queued (F-66)", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
         const wine = await seedWine(db, owner, "Reset White");
@@ -2053,15 +2053,9 @@ describe.skipIf(skip)(
         });
         expect(reset.suggestion.accepted).toBeNull();
         expect(reset.propagated).toBe(true);
+        // F-66: the acceptance had not run, so it can no longer land after
+        // the clear (a retried row lands behind later rows).
         expect(await outboxRows(db, s.placeId)).toEqual([
-          {
-            targetActor: "PlaceActor",
-            method: "verifyMenuItemMatch",
-            payload: {
-              menuItemId: s.menuItemId,
-              match: { type: "wine", id: wine.id },
-            },
-          },
           {
             targetActor: "PlaceActor",
             method: "verifyMenuItemMatch",
@@ -2074,7 +2068,7 @@ describe.skipIf(skip)(
           action: "RESET",
         });
         expect(again.propagated).toBe(false);
-        expect(await outboxRows(db, s.placeId)).toHaveLength(2);
+        expect(await outboxRows(db, s.placeId)).toHaveLength(1);
       });
     });
 
@@ -2092,9 +2086,76 @@ describe.skipIf(skip)(
           action: "RESET",
         });
         expect((await outboxRows(db, s.placeId)).map((r) => r.method)).toEqual([
-          "linkMenuItemRecipe",
           "unlinkMenuItemRecipe",
         ]);
+      });
+    });
+
+    it("F-66: an acceptance whose hop already ran is undone by the clear alone, and a re-accept drops the queued clear", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const wine = await seedWine(db, owner, "Reset Again");
+        const s = await suggest(db, owner, { kind: "ITEM", item: wine });
+        await s.actor.actOnSuggestion(userCtx(owner, "r1"), {
+          suggestionId: s.suggestionId,
+          action: "ACCEPT",
+        });
+        // The acceptance's hop was delivered.
+        await db
+          .update(outbox)
+          .set({ status: "delivered" })
+          .where(eq(outbox.targetId, s.placeId));
+        await s.actor.actOnSuggestion(userCtx(owner, "r2"), {
+          suggestionId: s.suggestionId,
+          action: "RESET",
+        });
+        await s.actor.actOnSuggestion(userCtx(owner, "r3"), {
+          suggestionId: s.suggestionId,
+          action: "ACCEPT",
+        });
+        const pending = await db
+          .select({ payload: outbox.payload })
+          .from(outbox)
+          .where(
+            and(eq(outbox.targetId, s.placeId), eq(outbox.status, "pending")),
+          );
+        // Only the latest choice is queued: the clear never lands after it.
+        expect(pending).toEqual([
+          {
+            payload: {
+              menuItemId: s.menuItemId,
+              match: { type: "wine", id: wine.id },
+            },
+          },
+        ]);
+      });
+    });
+
+    it("F-66: Undo while the acceptance is being delivered is refused as retryable, and writes nothing", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const wine = await seedWine(db, owner, "Reset Busy");
+        const s = await suggest(db, owner, { kind: "ITEM", item: wine });
+        await s.actor.actOnSuggestion(userCtx(owner, "r1"), {
+          suggestionId: s.suggestionId,
+          action: "ACCEPT",
+        });
+        await db
+          .update(outbox)
+          .set({ status: "delivering" })
+          .where(eq(outbox.targetId, s.placeId));
+        await expect(
+          s.actor.actOnSuggestion(userCtx(owner, "r2"), {
+            suggestionId: s.suggestionId,
+            action: "RESET",
+          }),
+        ).rejects.toBeInstanceOf(ConflictError);
+        expect(await outboxRows(db, s.placeId)).toHaveLength(1);
+        const page = await s.actor.suggestions(
+          userCtx(owner, "r3"),
+          pageArgs({ first: 10 }),
+        );
+        expect(page.entries[0]?.node.accepted).toBe(true);
       });
     });
 
@@ -2208,6 +2269,61 @@ describe.skipIf(skip)("MenuScanActor.delete (F-47, FR-2)", () => {
       const actor = await activate(newScanActor(scanId, db));
       expect((await actor.delete(userCtx(owner, "r1"))).deleted).toBe(true);
       expect(await outboxRows(db, theirs)).toEqual([]);
+    });
+  });
+
+  it("F-67: a delete while the model reads stays deleted: the read files no menu and queues no match", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const scanId = await seedScan(db, { userId: owner, placeId });
+      const deleter = await activate(newScanActor(scanId, db));
+      const actor = await activate(
+        newScanActor(scanId, db, async () => {
+          await deleter.delete(userCtx(owner, "r-delete"));
+          return extraction();
+        }),
+      );
+      const mark = await outboxHighWater(db);
+
+      const result = await actor.process(testDelivery("row-1"), {});
+      expect(result.status).toBe("failed");
+      expect(result.reason).toMatch(/deleted/);
+      expect(await exists(db, scanId)).toBe(false);
+      const queued = (await outboxSince(db, mark)).filter(
+        (row) => row.targetActor !== "FileActor",
+      );
+      expect(queued).toEqual([]);
+    });
+  });
+
+  it("F-67: a delete while a failing read retries asks for no retry", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const scanId = await seedScan(db, { userId: owner });
+      const deleter = await activate(newScanActor(scanId, db));
+      const actor = await activate(
+        newScanActor(scanId, db, async () => {
+          await deleter.delete(userCtx(owner, "r-delete"));
+          throw new ConflictError("the model was unavailable");
+        }),
+      );
+      const result = await actor.process(testDelivery("row-1"), {});
+      expect(result.status).toBe("failed");
+      expect(await exists(db, scanId)).toBe(false);
+    });
+  });
+
+  it("F-67: process and match delivered after the delete are done, not retried", async () => {
+    await withTestDb(async (db) => {
+      const gone = crypto.randomUUID();
+      const actor = await activate(newScanActor(gone, db));
+      const processed = await actor.process(testDelivery("row-1"), {});
+      expect(processed.status).toBe("failed");
+      expect(processed.alreadyProcessed).toBe(true);
+      const matched = await actor.match(testDelivery("row-2"), {});
+      expect(matched.started).toBe(false);
+      expect(matched.jobId).toBeNull();
     });
   });
 });

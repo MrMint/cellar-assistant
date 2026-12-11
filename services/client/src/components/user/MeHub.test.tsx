@@ -20,11 +20,11 @@ const html = renderToStaticMarkup(
 );
 
 describe("Me hub numbers (F-10, F-31)", () => {
-  test("the places number opens the map, never /places", () => {
-    assert.equal(TILE_HREF.places, "/map");
+  test("the places number opens the map on the places you have been, never /places (F-70)", () => {
+    assert.equal(TILE_HREF.places, "/map?visitStatuses=visited");
     assert.match(
       html,
-      /<a\b[^>]*href="\/map"[^>]*data-count="places"|<a\b[^>]*data-count="places"[^>]*href="\/map"/,
+      /<a\b[^>]*href="\/map\?visitStatuses=visited"[^>]*data-count="places"|<a\b[^>]*data-count="places"[^>]*href="\/map\?visitStatuses=visited"/,
     );
     assert.doesNotMatch(html, /href="\/places"/);
   });

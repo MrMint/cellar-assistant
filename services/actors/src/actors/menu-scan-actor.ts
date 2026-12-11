@@ -134,7 +134,7 @@ import {
   requireVerifiedFile,
   type VerifyFile,
 } from "../lib/file-verification.ts";
-import { requireSystem } from "../lib/guards.ts";
+import { requirePrivileged, requireSystem } from "../lib/guards.ts";
 import { ARCS, type ArcSqlRow } from "../lib/item-arcs.ts";
 import type {
   ExtractedMenuLine,
@@ -763,8 +763,11 @@ export class MenuScanActor
    * only a file this viewer uploaded: a scan names its images by id, and the
    * delete must not reach a file that is somebody else's.
    *
-   * A read still in flight finds no row: `process` reloads, and its writes
-   * are `update … where id`, which touch nothing.
+   * A read still in flight finds no row, and stops there (F-67, CODE-6):
+   * `process` answers a missing scan as deleted at its start, after its
+   * failure and at its commit, so nothing is filed against the gone scan and
+   * no `addMenuFromScan` or `match` row is queued for it. `match` answers a
+   * missing scan as done.
    *
    * Idempotent, and no oracle: a scan already gone and one that is not the
    * caller's are both `{ deleted: false }`.
@@ -841,10 +844,11 @@ export class MenuScanActor
     ctx: Ctx,
     _input: Record<string, unknown> = {},
   ): Promise<ProcessMenuScanResult> {
-    const aggregate = this.requirePrivilegedAggregate(
-      ctx,
-      deliveredOnly("process"),
-    );
+    requirePrivileged(ctx, deliveredOnly("process"));
+    // F-67: a scan its owner deleted stays deleted. A retried delivery that
+    // finds no row is done, not a NOT_FOUND to retry ten times to `dead`.
+    const aggregate = this.aggregate;
+    if (aggregate === null) return this.#deletedResult();
 
     if (aggregate.row.processingStatus === "completed") {
       return {
@@ -931,6 +935,8 @@ export class MenuScanActor
           .where(and(eq(menuScans.id, this.key), this.#notStopped()));
       });
       await this.reload();
+      // Deleted while it read (F-67): nothing to retry.
+      if (this.aggregate === null) return this.#deletedResult();
       // Stopped while it read: the stop stands, and nothing is retried.
       if (this.aggregate?.row.processingError === MENU_SCAN_STOPPED) {
         return this.#stoppedResult(this.aggregate.row);
@@ -947,13 +953,16 @@ export class MenuScanActor
     // Stopped while the model read (H5-86): the stop stands; nothing is
     // filed or matched. The row is read under its lock, so a stop that
     // commits first is seen here and one that comes later conflicts.
-    const stoppedMeanwhile = await this.tx(async (tx) => {
+    // Deleted while the model read (F-67, CODE-6): the row is gone, so the
+    // update would touch nothing, and nothing may be queued for it either.
+    const outcome = await this.tx(async (tx) => {
       const [current] = await tx
         .select({ error: menuScans.processingError })
         .from(menuScans)
         .where(eq(menuScans.id, this.key))
         .for("update");
-      if (current?.error === MENU_SCAN_STOPPED) return true;
+      if (current === undefined) return "deleted" as const;
+      if (current.error === MENU_SCAN_STOPPED) return "stopped" as const;
       await tx
         .update(menuScans)
         .set({
@@ -996,10 +1005,13 @@ export class MenuScanActor
           { attributeTo: ctx },
         );
       }
-      return false;
+      return "filed" as const;
     });
     await this.reload();
-    if (stoppedMeanwhile && this.aggregate != null) {
+    if (outcome === "deleted" || this.aggregate === null) {
+      return this.#deletedResult();
+    }
+    if (outcome === "stopped") {
       return this.#stoppedResult(this.aggregate.row);
     }
 
@@ -1032,6 +1044,18 @@ export class MenuScanActor
   /** Not stopped by its owner: a `processing_error` other than the stop's. */
   #notStopped() {
     return sql`${menuScans.processingError} is distinct from ${MENU_SCAN_STOPPED}`;
+  }
+
+  /** `process` on a scan its owner deleted: nothing to do (F-67). */
+  #deletedResult(): ProcessMenuScanResult {
+    return {
+      menuScanId: this.key,
+      status: "failed",
+      alreadyProcessed: true,
+      itemsDetected: 0,
+      placeId: null,
+      reason: "its owner deleted this scan",
+    };
   }
 
   /** `process` on a scan its owner stopped: nothing to do (H5-86). */
@@ -1129,10 +1153,17 @@ export class MenuScanActor
     ctx: Ctx,
     _input: Record<string, unknown> = {},
   ): Promise<MatchMenuScanResult> {
-    const aggregate = this.requirePrivilegedAggregate(
-      ctx,
-      deliveredOnly("match"),
-    );
+    requirePrivileged(ctx, deliveredOnly("match"));
+    const aggregate = this.aggregate;
+    if (aggregate === null) {
+      // F-67: deleted after its read queued this. Done, not retried.
+      return {
+        menuScanId: this.key,
+        jobId: null,
+        started: false,
+        reason: "its owner deleted this scan",
+      };
+    }
 
     if (aggregate.row.processingStatus !== "completed") {
       // Not an error the outbox should swallow: `process` may still be in
@@ -1378,6 +1409,8 @@ export class MenuScanActor
         })
         .where(eq(itemMatchSuggestions.id, suggestionId));
 
+      if (propagates) await supersedeQueuedLineHop(tx, row, target);
+
       if (propagates && target.kind === "ITEM") {
         await enqueueOutbox(
           tx,
@@ -1436,9 +1469,14 @@ export class MenuScanActor
    * flipped the suggestion's own flags; an acceptance also reached the line,
    * so it is taken back the same way it went — an item's match cleared by
    * `PlaceActor.verifyMenuItemMatch` with `match: null`, a recipe's link
-   * removed by `PlaceActor.unlinkMenuItemRecipe`. Both hops are outbox rows
-   * after the acceptance's own, so they land in order. A suggestion with no
-   * decision is returned as it is.
+   * removed by `PlaceActor.unlinkMenuItemRecipe`.
+   *
+   * Not by order (F-66, CODE-5): the outbox orders first attempts only, so an
+   * acceptance whose hop failed once would land after the clear. The reset
+   * drops that still-queued hop in its own transaction instead
+   * (`supersedeQueuedLineHop`), so whatever reaches the place is the last
+   * thing the person chose. A suggestion with no decision is returned as it
+   * is.
    */
   async #resetSuggestion(
     ctx: Ctx,
@@ -1454,6 +1492,7 @@ export class MenuScanActor
         .update(itemMatchSuggestions)
         .set({ accepted: null, rejected: null, actedBy: null, actedAt: null })
         .where(eq(itemMatchSuggestions.id, row.id));
+      if (wasAccepted) await supersedeQueuedLineHop(tx, row, target);
       if (wasAccepted && target.kind === "ITEM") {
         await enqueueOutbox(
           tx,
@@ -1507,6 +1546,63 @@ const columnsFor = (
   ...SUGGESTED.assign(target.kind === "ITEM" ? target.item : null),
   suggestedRecipeId: target.kind === "RECIPE" ? target.recipeId : null,
 });
+
+/**
+ * F-66 (CODE-5): drops the place hop an earlier choice on this line queued
+ * and that has not run yet, so a new choice never depends on outbox order.
+ *
+ * An item's match is one value per line, so every queued
+ * `verifyMenuItemMatch` for the line goes: the new hop carries the latest
+ * choice. A recipe link is one row per recipe, so only that recipe's queued
+ * link or unlink goes. The outbox orders first attempts only (`lib/outbox.ts`
+ * § Ordering): a hop that failed once is rescheduled behind rows enqueued
+ * after it, which is how an undone acceptance used to land after its clear.
+ * A hop being delivered right now cannot be dropped, and it may yet fail and
+ * be rescheduled, so the choice is refused as retryable instead
+ * (`ConflictError`); it is a window of one delivery. Same shape as
+ * `PlaceActor`'s `cancelQueuedFileDelete` (H5-140).
+ */
+const supersedeQueuedLineHop = async (
+  tx: DbOrTx,
+  row: SuggestionJoinRow,
+  target: MatchSuggestionTarget,
+): Promise<void> => {
+  const hops =
+    target.kind === "ITEM"
+      ? [OUTBOX_TARGETS["PlaceActor.verifyMenuItemMatch"]]
+      : [
+          OUTBOX_TARGETS["PlaceActor.linkMenuItemRecipe"],
+          OUTBOX_TARGETS["PlaceActor.unlinkMenuItemRecipe"],
+        ];
+  const actor = hops[0]?.actorType ?? "PlaceActor";
+  const methods = sql.join(
+    hops.map((hop) => sql`${hop.method}`),
+    sql`, `,
+  );
+  const sameRecipe =
+    target.kind === "RECIPE"
+      ? sql`and payload->>'recipeId' = ${target.recipeId}`
+      : sql``;
+  const scope = sql`
+    target_actor = ${actor}
+    and target_id = ${row.place_id}
+    and method in (${methods})
+    and payload->>'menuItemId' = ${row.place_menu_item_id}
+    ${sameRecipe}
+  `;
+  await tx.execute(sql`
+    delete from public.outbox where ${scope} and status = 'pending'
+  `);
+  const { rows: delivering } = await tx.execute<{ id: string }>(sql`
+    select id from public.outbox where ${scope} and status = 'delivering'
+  `);
+  if (delivering.length > 0) {
+    throw new ConflictError(
+      `menu line ${row.place_menu_item_id}'s last choice is still being ` +
+        "saved; try again in a moment",
+    );
+  }
+};
 
 /**
  * `menu_scans.original_image_id` and the two place columns are real foreign
