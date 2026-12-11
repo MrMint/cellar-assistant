@@ -74,3 +74,31 @@ describe("the map's chips (PLC-4, WALK-31)", () => {
     assert.doesNotMatch(out, /aria-pressed="true"/);
   });
 });
+
+describe("desktop's chip rows are one row (W2-D8)", () => {
+  const rowOf = (out: string, slot: string) =>
+    new RegExp(`data-slot="${slot}"[^>]*class="([^"]*)"`).exec(out)?.[1] ?? "";
+  test("the kind chips scroll sideways, never wrap", () => {
+    const out = renderToStaticMarkup(
+      <PlaceFilters
+        variant="desktop"
+        kinds={[]}
+        mine={false}
+        mineAvailable
+        onKindsChange={() => {}}
+        onMineChange={() => {}}
+      />,
+    );
+    const cls = rowOf(out, "map-filters");
+    assert.doesNotMatch(cls, /flex-wrap/);
+    assert.match(cls, /overflow-x-auto/);
+  });
+  test("a list's band chips too", () => {
+    const out = renderToStaticMarkup(
+      <BandFilters bands={[]} onBandsChange={() => {}} wrap />,
+    );
+    const cls = rowOf(out, "map-band-filters");
+    assert.doesNotMatch(cls, /flex-wrap/);
+    assert.match(cls, /overflow-x-auto/);
+  });
+});

@@ -429,6 +429,24 @@ export function nearestTapTarget<F extends TapFeature>(
 }
 
 /**
+ * W2-D9: what a tap opens. A mark it hit opens; so does a place's name, but
+ * a name is wide and sits beside its pin, so it never takes a tap from a
+ * mark nearer the finger: on a name, the nearest mark within the tap radius
+ * wins (`nearest`, from `nearestTapTarget`), and the name opens its place
+ * only when no mark is that near. With nothing hit, the nearest mark opens.
+ * `nearest` is read only when it is asked for, as it queries the map.
+ */
+export function resolveTap<F extends TapFeature>(
+  hit: F | undefined,
+  nearest: () => TapTarget<F> | null,
+  labelsLayerId: string,
+): TapTarget<F> | null {
+  if (hit === undefined) return nearest();
+  if (hit.layer.id !== labelsLayerId) return { kind: "feature", feature: hit };
+  return nearest() ?? { kind: "feature", feature: hit };
+}
+
+/**
  * C2-9: the place a tapped dot stands for, among `places` (In view's, or a
  * small `mapInView` box's): the one drawn within `radius` px of the dot.
  * Tile points are quantised, so equal coordinates cannot be asked for.

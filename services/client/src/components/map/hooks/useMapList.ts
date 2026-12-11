@@ -14,7 +14,7 @@ import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import type { Band } from "@/components/app/parts/Rank";
 import { unwrapResult } from "@/lib/api/result";
 import { type MapEntryNode, mapItemsFromBrowse } from "../adapter";
-import { IN_VIEW_COUNT_CAP } from "../core/in-view-count";
+import { IN_VIEW_COUNT_CAP, IN_VIEW_LIST_CAP } from "../core/in-view-count";
 import {
   type FilterKind,
   kindCounts,
@@ -326,7 +326,12 @@ export function useMapList({
           ? answered
             ? [...(semanticResults ?? [])]
             : []
-          : placesInView(inView?.places ?? [], bounds, origin),
+          : placesInView(
+              inView?.places ?? [],
+              // W2-D4: the box asked for, so a world view keeps every row.
+              bounds === null ? null : worldBox(bounds),
+              origin,
+            ),
     [viewReady, query, answered, semanticResults, inView, bounds, origin],
   );
   const baseIds = useMemo(() => base.map((place) => place.id), [base]);
@@ -353,19 +358,12 @@ export function useMapList({
     [base, kinds, bar, bands, ranks],
   );
   const counts = useMemo(() => kindCounts(base), [base]);
-  // The places in view past the panel's page of rows: counted, not listed,
-  // as the clusters on the map hold them.
-  // Past the cap the total is a lower bound (10,001 is "more than 10,000"):
-  // keep the shown rows plus `clustered` past the cap, so the list's head and
-  // foot say "more than" (C-1) and never an exact remainder.
-  const clustered =
-    query !== "" || inView === null
-      ? 0
-      : inView.total > IN_VIEW_COUNT_CAP
-        ? Math.max(0, inView.total - places.length)
-        : Math.max(0, inView.total - base.length);
-  const filtered = kinds.length > 0 || (bar !== null && bands.length > 0);
-
+  const { clustered, inView: inViewCount } = inViewCounts({
+    total: query !== "" ? null : (inView?.total ?? null),
+    held: base.length,
+    shown: places.length,
+    bandsFiltered: bar !== null && bands.length > 0,
+  });
   const towns = useMemo(
     () =>
       bounds === null
@@ -393,9 +391,7 @@ export function useMapList({
     clustered,
     pointsOnly,
     viewKey: inViewPaused ? null : inViewKey(inViewVariables),
-    // With a chip lit the rows are what is counted; else every place the
-    // tiles draw in view.
-    inView: filtered ? places.length : places.length + clustered,
+    inView: inViewCount,
     total: base.length + clustered,
     bounds,
     title: query !== "" ? "Places" : "In view",
@@ -406,7 +402,9 @@ export function useMapList({
     retry,
     loadMore: query === "" ? more.loadMore : undefined,
     loadingMore: query === "" && more.loading,
-    hasMore: query === "" && more.hasMore,
+    // W2-D3 (FR-3): the list holds at most IN_VIEW_LIST_CAP rows; past them
+    // its foot counts the rest ("more than"), and no later page is read.
+    hasMore: query === "" && listReadsOn(more.hasMore, base.length),
     ranks,
     listId: params.list,
     bar,
@@ -525,8 +523,70 @@ export function inViewFrom(
   };
 }
 
+/** W2-D3 (FR-3): a later page is read only under `IN_VIEW_LIST_CAP` rows. */
+export const listReadsOn = (serverHasMore: boolean, held: number): boolean =>
+  serverHasMore && held < IN_VIEW_LIST_CAP;
+
+/**
+ * What "In view" counts, from the server's total for the box and the rows.
+ * The kind chips filter on the server (`kinds`, FR-5), so with a chip lit
+ * `total` is already the chip's count, and the places not yet listed are
+ * counted as without one (W2-D1: counting only the rows loaded read "100"
+ * for 767 coffee places in view). Only the band chips of a list's map filter
+ * on the client, and then the rows held are what is counted.
+ * Past the cap the total is a lower bound (10,001 is "more than 10,000"):
+ * keep the shown rows plus `clustered` past the cap, so the list's head and
+ * foot say "more than" (C-1) and never an exact remainder.
+ */
+export function inViewCounts({
+  total,
+  held,
+  shown,
+  bandsFiltered,
+}: {
+  /** The server's count for the box; null while searching or unanswered. */
+  total: number | null;
+  /** The rows the pages hold. */
+  held: number;
+  /** The rows the list shows, after the client's own filters. */
+  shown: number;
+  bandsFiltered: boolean;
+}): { clustered: number; inView: number } {
+  if (total === null) return { clustered: 0, inView: shown };
+  const clustered =
+    total > IN_VIEW_COUNT_CAP
+      ? Math.max(0, total - shown)
+      : Math.max(0, total - held);
+  return { clustered, inView: bandsFiltered ? shown : shown + clustered };
+}
+
 /** How many places a tapped dot's box asks for (C2-9). */
 export const DOT_LOOKUP_PAGE = 20;
+
+/**
+ * W2-D4: the map's bounds as `mapInView` takes them, inside WGS-84. Zoomed
+ * out past one world (a list's opening view at z0.97 on a desktop) MapLibre's
+ * bounds run past ±180°, which the actor refuses (`ValidationError`), so In
+ * view read "Couldn't load places" and Try again sent the same box. A box
+ * wider than the world asks for all of it; a box panned a world over comes
+ * back to [-180, 180] by its centre; a box over the antimeridian keeps the
+ * side its centre is on.
+ */
+export function worldBox(bounds: MapBounds): MapBounds {
+  const south = Math.max(-90, Math.min(90, bounds.south));
+  const north = Math.max(-90, Math.min(90, bounds.north));
+  if (bounds.east - bounds.west >= 360) {
+    return { west: -180, east: 180, south, north };
+  }
+  const centre = (bounds.west + bounds.east) / 2;
+  const shift = 360 * Math.floor((centre + 180) / 360);
+  return {
+    west: Math.max(-180, bounds.west - shift),
+    east: Math.min(180, bounds.east - shift),
+    south,
+    north,
+  };
+}
 
 /** Never fetched with: the query is paused until the map has bounds. */
 const NO_BOUNDS: MapBounds = { north: 0, south: 0, east: 0, west: 0 };
@@ -540,7 +600,7 @@ export function inViewVariablesFor(
   filters: ReturnType<typeof tileFiltersFor>,
 ) {
   return {
-    bounds: bounds ?? NO_BOUNDS,
+    bounds: bounds === null ? NO_BOUNDS : worldBox(bounds),
     categories: filters.categories ? [...filters.categories] : null,
     kinds: filters.kinds ? [...filters.kinds] : null,
     minRating: filters.minRating ?? null,

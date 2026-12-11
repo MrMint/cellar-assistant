@@ -24,6 +24,7 @@ import {
   type PlacesLayers,
   placeAtDot,
   placesLayers,
+  resolveTap,
 } from "./places-layers";
 import { evaluateStyle } from "./style-eval";
 import { PLACES_TILE_LAYERS, PLACES_TILE_SOURCE_ID } from "./tiles";
@@ -493,3 +494,56 @@ describe("a tap on an unnamed dot (C2-9)", () => {
     );
   });
 });
+
+describe("W2-D9: a name never takes a tap from a nearer mark", () => {
+  const LABELS = LAYER_IDS.PLACE_LABELS;
+  const label = {
+    layer: { id: LABELS },
+    geometry: { type: "Point", coordinates: [0, 0] },
+  } as const;
+  const pin = {
+    layer: { id: LAYER_IDS.PLACES },
+    geometry: { type: "Point", coordinates: [1, 1] },
+  } as const;
+  const dot = { kind: "dot", lng: 2, lat: 2 } as const;
+
+  test("a tap on a name beside a dot opens the dot", () => {
+    assert.deepEqual(
+      resolveTap<typeof label>(label, () => dot, LABELS),
+      dot,
+    );
+  });
+  test("a tap on a name with no mark near opens the name's place", () => {
+    assert.deepEqual(
+      resolveTap(label, () => null, LABELS),
+      {
+        kind: "feature",
+        feature: label,
+      },
+    );
+  });
+  test("a mark hit opens, and the map is not searched", () => {
+    let searched = false;
+    const target = resolveTap<TapLike>(
+      pin,
+      () => {
+        searched = true;
+        return dot;
+      },
+      LABELS,
+    );
+    assert.deepEqual(target, { kind: "feature", feature: pin });
+    assert.equal(searched, false);
+  });
+  test("nothing hit: the nearest mark", () => {
+    assert.deepEqual(
+      resolveTap<TapLike>(undefined, () => dot, LABELS),
+      dot,
+    );
+  });
+});
+
+type TapLike = {
+  readonly layer: { readonly id: string };
+  readonly geometry: GeoJSON.Geometry;
+};

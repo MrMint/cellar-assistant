@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { TownChip } from "../core/own-places";
-import { EdgeCounts } from "./EdgeCounts";
+import { coveringTowns, EdgeCounts, MINE_REACH_PX } from "./EdgeCounts";
 
 const chip = (town: string, count: number, fit = false): TownChip => ({
   town,
@@ -121,5 +121,27 @@ describe("EdgeCounts (town chips, F-182)", () => {
     assert.equal(buttons.length, 4);
     for (const m of buttons)
       assert.match(m[1] ?? "", /\bpointer-events-auto\b/);
+  });
+});
+
+describe("W2-D7: a town chip never hides one of your places", () => {
+  // Chicago z15 at 1440: the town row at y 12–64, Moxy (#1) at y 61.
+  const chips = [
+    { town: "Chicago", box: { left: 500, top: 16, right: 620, bottom: 60 } },
+    { town: "Milwaukee", box: { left: 628, top: 16, right: 760, bottom: 60 } },
+  ];
+  test("the chip over your place is the covering one", () => {
+    const covering = coveringTowns(chips, [{ x: 560, y: 61 }]);
+    assert.deepEqual([...covering], ["Chicago"]);
+  });
+  test("a place clear of the row covers nothing", () => {
+    assert.equal(coveringTowns(chips, [{ x: 560, y: 120 }]).size, 0);
+  });
+  test("a place's pin reaches past its point", () => {
+    assert.ok(MINE_REACH_PX >= 20);
+    assert.equal(
+      coveringTowns(chips, [{ x: 560, y: 60 + MINE_REACH_PX - 1 }]).size,
+      1,
+    );
   });
 });

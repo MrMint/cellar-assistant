@@ -1,5 +1,6 @@
 "use client";
 
+import type { WheelEvent } from "react";
 import { FilterChip } from "@/components/app/FilterChip";
 import { Check, Lists } from "@/components/app/icons";
 import { BeerGlyph, WineGlyph } from "@/components/app/parts/glyphs";
@@ -31,8 +32,19 @@ const FILTER_GLYPH = {
 const ROW =
   "flex min-w-0 gap-2 overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]";
 
-/** Desktop's band chips wrap onto a second line (Map-desktop `list-map`). */
-const WRAP = "flex min-w-0 flex-wrap gap-2";
+/**
+ * W2-D8 (the owner's ask): desktop's rows are one row too. Wrapped, the
+ * panel's six kind chips took two rows (96 px) at 1440, as did a list's band
+ * chips; at 44 px targets they need about 580 px and the panel's row has
+ * 367. So they scroll sideways under the edge fade, as the phone's and the
+ * town chips do, and a mouse wheel scrolls them as well as a trackpad.
+ */
+export const onWheelSideways = (event: WheelEvent<HTMLElement>) => {
+  const row = event.currentTarget;
+  if (row.scrollWidth <= row.clientWidth) return;
+  if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  row.scrollLeft += event.deltaY;
+};
 
 /**
  * The map's filter row (Map board; desktop/Places): "Mine" (the owner's own
@@ -87,7 +99,8 @@ export function PlaceFilters({
     <fieldset
       aria-label="Filter places"
       data-slot="map-filters"
-      className={cn(variant === "desktop" ? WRAP : ROW, className)}
+      className={cn(ROW, className)}
+      onWheel={variant === "desktop" ? onWheelSideways : undefined}
     >
       {visited && (
         <FilterChip
@@ -155,7 +168,10 @@ export function BandFilters({
 }: {
   bands: readonly Band[];
   onBandsChange: (bands: Band[]) => void;
-  /** Wrap onto a second line instead of scrolling sideways (desktop). */
+  /**
+   * @deprecated W2-D8: every row is one row now; desktop passes it to
+   * scroll with a mouse wheel too.
+   */
   wrap?: boolean;
   className?: string;
 }) {
@@ -163,7 +179,8 @@ export function BandFilters({
     <fieldset
       aria-label="Bands"
       data-slot="map-band-filters"
-      className={cn(wrap ? WRAP : ROW, className)}
+      className={cn(ROW, className)}
+      onWheel={wrap ? onWheelSideways : undefined}
     >
       {BANDS.map(({ band, name }) => (
         <FilterChip
