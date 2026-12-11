@@ -8,9 +8,11 @@ describe("In view's count (L10)", () => {
     assert.equal(inViewCountText(446), "446");
     assert.equal(inViewCountText(9_999), "9,999");
   });
-  test("10,000+ at and past the cap", () => {
+  test("exact at the cap, 10,000+ only past it", () => {
     assert.equal(IN_VIEW_COUNT_CAP, 10_000);
-    assert.equal(inViewCountText(10_000), "10,000+");
+    assert.equal(inViewCountText(9_999), "9,999");
+    assert.equal(inViewCountText(10_000), "10,000");
+    assert.equal(inViewCountText(10_001), "10,000+");
     assert.equal(inViewCountText(123_456), "10,000+");
   });
 });

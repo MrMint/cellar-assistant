@@ -371,7 +371,7 @@ function useInViewPage(
   previous: InViewPageState,
   first: InViewPageState,
 ) {
-  const after = nextInViewCursor(previous, first);
+  const after = nextInViewCursor(previous, first, variables);
   const [result] = useQuery({
     query: MapInViewQuery,
     variables: { ...variables, after },
