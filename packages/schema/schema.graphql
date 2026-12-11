@@ -4988,7 +4988,7 @@ type Mutation {
   detachItemImage(imageId: ID!, itemId: ID!, type: ItemType!): DetachItemImageResult!
 
   """
-  H-133 (F-65): delete a saved draft. Its status becomes `DISCARDED`: nothing is created, and it leaves `needsDetails`, `needsDetailsCount` and every other draft count. Yours alone: someone else's is a `NotFoundError`. A filed session (`CONFIRMED`, `MATCHED`) is a `ConflictError`. Idempotent; `saveDraft` and `confirmItemOnboarding` refuse a discarded draft.
+  H-133 (F-65): delete a saved draft. Its status becomes `DISCARDED`: nothing is created, and it leaves `needsDetails`, `needsDetailsCount` and every other draft count. Yours alone: someone else's is a `NotFoundError`. A filed session (`CONFIRMED`, `MATCHED`) is a `ConflictError`. Idempotent; `saveDraft` and `confirmItemOnboarding` refuse a discarded draft, and `reopenDraft` (Undo) puts it back.
   """
   discardDraft(onboardingId: ID!): DiscardDraftResult!
 
@@ -5115,7 +5115,7 @@ type Mutation {
   removeTierListItem(tierListId: ID!, tierListItemId: ID!): RemoveTierListItemResult!
 
   """
-  F-209: Undo on a finished To finish row. Take the bottle out first (`removeItemFromCellar`); this puts a `CONFIRMED` or `MATCHED` session back to `NEEDS_DETAILS` with its read and draft fields as they were, so it lists on `toFinish` again. Finishing it again creates a new item from the fields as they then stand. Yours alone: someone else's is a `NotFoundError`. Idempotent on `NEEDS_DETAILS`; any other status is a `ConflictError`.
+  F-209: Undo on a finished To finish row. Take the bottle out first (`removeItemFromCellar`); this puts a `CONFIRMED` or `MATCHED` session back to `NEEDS_DETAILS` with its read and draft fields as they were, so it lists on `toFinish` again. Finishing it again creates a new item from the fields as they then stand. Yours alone: someone else's is a `NotFoundError`. F-7: Undo on a deleted draft too: a `DISCARDED` session goes back to `NEEDS_DETAILS` with its fields as they were. Idempotent on `NEEDS_DETAILS`; any other status is a `ConflictError`.
   """
   reopenDraft(onboardingId: ID!): ReopenDraftResult!
 
