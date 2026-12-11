@@ -192,12 +192,14 @@ export function glyphExpression(): ExpressionSpecification {
 
 /**
  * A category's kind, by the mapping the index and the tiles share
- * (`mapKindOf`, F-24); shop and hotel are not chips, so they count as other.
+ * (`mapKindOf`, F-24): the Beer and Wine slots are bars here, and shop and
+ * hotel, which are not chips, count as other.
  */
 export const kindOfCategory = (
   category: string | null | undefined,
 ): PlaceKind => {
   const kind = mapKindOf(category);
+  if (kind === "beer" || kind === "wine") return "bar";
   return kind === "coffee" || kind === "food" || kind === "bar"
     ? kind
     : "other";
