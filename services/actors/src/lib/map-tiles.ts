@@ -942,18 +942,28 @@ const liveMarks = async (
       from pts
       left join ranks rk on rk.place_id = pts.id
     ),
+    -- One window pass per cell: its count, its centroid sums and its best
+    -- place, with no join back to rows (a CTE the planner sizes at a row
+    -- or two, so a join nested-looped cells × rows: 5 s at Tokyo z9).
     cells as (
-      select count(*)::int as n, sum(rw.x) as sx, sum(rw.y) as sy,
-             (array_agg(rw.id order by ${orderSql("rw")}))[1] as best_id
-      from rows rw
-      where not rw.whole
-      group by rw.cx, rw.cy
+      select * from (
+        select rw.*,
+               row_number() over best as k,
+               count(*) over cell as n,
+               sum(rw.x) over cell as sx,
+               sum(rw.y) over cell as sy
+        from rows rw
+        where not rw.whole
+        window cell as (partition by rw.cx, rw.cy),
+               best as (partition by rw.cx, rw.cy order by ${orderSql("rw")})
+      ) t
+      where t.k = 1
     ),
     items as (
-      select c.n, c.sx, c.sy, b.id as best_id, b.name, b.kind, b.rating,
-             b.rating_count, b.mine, b.review_status, b.x, b.y,
+      select c.n::int, c.sx, c.sy, c.id as best_id, c.name, c.kind, c.rating,
+             c.rating_count, c.mine, c.review_status, c.x, c.y,
              null::int as rank, null::int as band
-      from cells c join rows b on b.id = c.best_id
+      from cells c
       union all
       select 1, w.x, w.y, w.id, w.name, w.kind, w.rating, w.rating_count,
              w.mine, w.review_status, w.x, w.y, w.rank, w.band
