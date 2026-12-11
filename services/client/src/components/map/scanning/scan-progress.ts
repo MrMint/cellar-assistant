@@ -84,12 +84,44 @@ export const pollDelayMs = (attempt: number): number =>
  */
 export const POLL_GIVE_UP_MS = 3 * 60_000;
 
+/**
+ * F-5 (FR-2): a scan still reading this long after it was taken has stuck —
+ * the model is unreachable, say, while the outbox keeps retrying for ~17
+ * minutes — and the page says "Couldn't read this menu" with Retry and
+ * Delete instead of a spinner. Measured from the scan's own `scannedAt`
+ * (stamped at upload), so a reload does not restart the clock the way the
+ * poll's give-up does.
+ */
+export const STUCK_READING_MS = 2 * 60_000;
+
+/** Whether a scan is still reading after {@link STUCK_READING_MS}. */
+export const isStuckReading = (
+  scan: {
+    readonly processingStatus: ScanProcessingStatus;
+    readonly scannedAt: string | null | undefined;
+  },
+  nowMs: number,
+): boolean => {
+  if (
+    scan.processingStatus !== "pending" &&
+    scan.processingStatus !== "processing"
+  ) {
+    return false;
+  }
+  const taken = scan.scannedAt ? Date.parse(scan.scannedAt) : Number.NaN;
+  return Number.isFinite(taken) && nowMs - taken > STUCK_READING_MS;
+};
+
 /* -------------------------------------------------------------------------- */
 /* One line's match, and the headline                                          */
 /* -------------------------------------------------------------------------- */
 
-/** A decision the viewer has made and the server has not confirmed yet. */
-export type PendingDecision = "ACCEPT" | "REJECT";
+/**
+ * A decision the viewer has made and the server has not confirmed yet.
+ * `RESET` is an Undo (F-11): the suggestion is open again, whatever the
+ * server last said about it.
+ */
+export type PendingDecision = "ACCEPT" | "REJECT" | "RESET";
 
 export type LineMatch =
   | {
@@ -115,7 +147,10 @@ export type LineMatch =
  *    by `matched_item` alone re-rendered an accepted line as "not yet
  *    matched". The acceptance *is* the match;
  * 3. the first suggestion still awaiting a decision, skipping any the viewer
- *    has just rejected, so the next candidate shows straight away;
+ *    has just rejected, so the next candidate shows straight away. One the
+ *    viewer has just undone (`RESET`) is awaiting a decision again, even
+ *    while the line still carries the match its acceptance gave it — the
+ *    clearing is an outbox hop behind;
  * 4. otherwise, the line is new to the catalog.
  */
 export const lineMatch = (
@@ -126,7 +161,15 @@ export const lineMatch = (
     matched: NonNullable<MenuItemView["matched_item"]>,
   ) => string | null = () => null,
 ): LineMatch => {
-  if (item.matched_item) {
+  const mine = suggestions.filter((s) => s.place_menu_item_id === item.id);
+  const undone = (s: SuggestionView) => decisions.get(s.id) === "RESET";
+  const matchUndone = mine.some(
+    (s) =>
+      undone(s) &&
+      s.suggested !== null &&
+      s.suggested.id === item.matched_item?.id,
+  );
+  if (item.matched_item && !matchUndone) {
     return {
       kind: "matched",
       name: item.matched_item.name,
@@ -134,10 +177,9 @@ export const lineMatch = (
       optimistic: false,
     };
   }
-  const mine = suggestions.filter((s) => s.place_menu_item_id === item.id);
   const accepted = mine.find(
     (s) =>
-      (s.accepted === true && decisions.get(s.id) !== "REJECT") ||
+      (s.accepted === true && decisions.get(s.id) !== "REJECT" && !undone(s)) ||
       (s.pending && decisions.get(s.id) === "ACCEPT"),
   );
   if (accepted) {
@@ -148,7 +190,9 @@ export const lineMatch = (
       optimistic: accepted.accepted !== true,
     };
   }
-  const open = mine.find((s) => s.pending && !decisions.has(s.id));
+  const open = mine.find(
+    (s) => undone(s) || (s.pending && !decisions.has(s.id)),
+  );
   if (open) return { kind: "suggested", suggestion: open };
   return { kind: "new" };
 };
