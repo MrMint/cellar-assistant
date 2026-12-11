@@ -23,9 +23,9 @@ import {
   BreadthStampsQuery,
   stampsFromResult,
 } from "@/components/recap/recap-data";
-import { stampNoun } from "@/lib/stamps/stamps";
 import { computePalatePassport } from "@/components/tier-list/insights/computeInsightsStats";
 import type { TierListInsightsItem } from "@/components/tier-list/types";
+import { stampNoun } from "@/lib/stamps/stamps";
 import { MePassport } from "./MePassport";
 import { MePassportQuery, passportItemsFromResult } from "./me-hub-data";
 
