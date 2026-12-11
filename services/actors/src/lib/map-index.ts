@@ -240,6 +240,9 @@ export const clusterLevel = (
       grid.near(px, py, claim);
     }
   }
+  // The claim's grid is garbage now; collect it before the repair's own grid
+  // is built, or at zoom 17 both are live at the peak.
+  if (count > COLLECT_ABOVE) collect();
 
   // Repair: merge marks the means left nearer than the radius. A mark's index
   // is its rank (it was made by its best item), so the lower index wins.
@@ -305,21 +308,23 @@ export const clusterLevel = (
   for (let i = 0; i < count; i += 1) {
     parent[i] = index[root(parent[i] ?? 0)] ?? 0;
   }
-  const out: Level = {
-    count: kept,
-    sx: new Float64Array(kept),
-    sy: new Float64Array(kept),
-    n: new Int32Array(kept),
-    best: new Int32Array(kept),
-  };
+  // Compact in place (a survivor's new index is never above its old one),
+  // and hand out views: a copy would hold both sets at the peak.
   for (let m = 0; m < marks; m += 1) {
     if (!alive(m)) continue;
     const k = index[m] ?? 0;
-    out.sx[k] = sx[m] ?? 0;
-    out.sy[k] = sy[m] ?? 0;
-    out.n[k] = mn[m] ?? 0;
-    out.best[k] = mb[m] ?? 0;
+    sx[k] = sx[m] ?? 0;
+    sy[k] = sy[m] ?? 0;
+    mn[k] = mn[m] ?? 0;
+    mb[k] = mb[m] ?? 0;
   }
+  const out: Level = {
+    count: kept,
+    sx: sx.subarray(0, kept),
+    sy: sy.subarray(0, kept),
+    n: mn.subarray(0, kept),
+    best: mb.subarray(0, kept),
+  };
   return { marks: out, parent };
 };
 
@@ -452,9 +457,12 @@ export const claimMapIndexBuild = async (
 /* -------------------------------------------------------------------------- */
 
 /** A forced collection where the runtime offers one (Bun); a no-op elsewhere. */
-const collect = (): void => {
+/** Below this many items a forced collection costs more than it frees. */
+const COLLECT_ABOVE = 1_000_000;
+
+function collect(): void {
   (globalThis as { Bun?: { gc(force: boolean): void } }).Bun?.gc(true);
-};
+}
 
 /** Write batches between collections: about half a million rows of strings. */
 const COLLECT_EVERY = 25;
@@ -509,7 +517,12 @@ const loadPlaces = async (
              ST_Y(mp.location::geometry) as lat
       from public.map_points mp
       order by ${clusterOrderFor("mp")}`);
-    let capacity = 1 << 16;
+    // Sized from a count, not by doubling: doubling holds the old and the new
+    // arrays at once and leaves up to half the last one unused for the build.
+    const counted = await tx.execute<{ n: number }>(
+      sql`select count(*)::int as n from public.map_points`,
+    );
+    let capacity = Math.max(1 << 16, (counted.rows[0]?.n ?? 0) + 1024);
     let x = new Float64Array(capacity);
     let y = new Float64Array(capacity);
     let ids = new Uint8Array(capacity * 16);
