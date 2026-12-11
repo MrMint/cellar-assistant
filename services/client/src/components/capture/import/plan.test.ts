@@ -244,6 +244,11 @@ describe("the per-call bottle cap (F-39)", () => {
     expect(outcome).toMatchObject({ ok: true, added: 2_400 });
   });
 
+  it("mirrors the actor's cap", async () => {
+    const contracts = await import("@cellar-assistant/contracts");
+    expect(plan.IMPORT_BOTTLES_MAX).toBe(contracts.IMPORT_BOTTLES_MAX);
+  });
+
   it("warns before sending a sheet over the cap, and not at it", () => {
     expect(plan.capWarning(rowsOf(40, 25))).toBeNull();
     expect(plan.capWarning(rowsOf(41, 25))).toBe(

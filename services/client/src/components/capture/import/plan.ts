@@ -6,7 +6,6 @@
  * item silently. A draft needs a kind (`ImportWriteRow.itemType`); a row
  * with none is held back and said, not guessed.
  */
-import { IMPORT_BOTTLES_MAX } from "@cellar-assistant/contracts";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { ImportRow } from "./columns";
 
@@ -140,7 +139,13 @@ export function chunk<T>(list: readonly T[], size = IMPORT_PAGE): T[][] {
   return out;
 }
 
-export { IMPORT_BOTTLES_MAX };
+/**
+ * F-39: the actor's per-call bottle cap, `IMPORT_BOTTLES_MAX` in
+ * `@cellar-assistant/contracts` (`cellars.ts`). Mirrored, not imported: the
+ * package root pulls `node:crypto` into the client bundle and `cellars.ts`
+ * has no subpath export. `plan.test.ts` keeps the two equal.
+ */
+export const IMPORT_BOTTLES_MAX = 1_000;
 
 const bottlesIn = (rows: readonly WriteRow[]): number =>
   rows.reduce((sum, row) => sum + row.quantity, 0);
