@@ -32,6 +32,9 @@ function Switch({
       className={cn(
         "peer group/switch relative inline-flex shrink-0 items-center rounded-lg border outline-none transition-colors duration-(--ca-dur-short) ease-linear focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40",
         "data-[size=default]:h-8 data-[size=default]:w-13 data-[size=sm]:h-5 data-[size=sm]:w-9",
+        // F-31 (QACHECK-4): the drawn 52 x 32 (36 x 20) keeps its size and
+        // gains a transparent hit area of at least 44 x 44.
+        "after:absolute data-[size=default]:after:-inset-1.5 data-[size=sm]:after:-inset-3",
         "data-[state=checked]:border-act data-[state=checked]:bg-act data-[state=unchecked]:border-edge-2 data-[state=unchecked]:bg-sel",
         className,
       )}
