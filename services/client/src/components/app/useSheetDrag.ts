@@ -117,9 +117,26 @@ export function useSheetDrag({
       };
     };
 
+    // F-86: vaul ends a drag on any `pointerout` inside the sheet, whichever
+    // pointer it came from, and resets the sheet. Mid-drag a second pointer
+    // (the mouse left where the touch began, or a trackpad on a phone) goes
+    // "out" as the sheet moves from under it, and the drag was dropped. While
+    // a gesture is live, another pointer's `pointerout` stops at the sheet.
+    const onForeignOut = (event: PointerEvent) => {
+      if (gesture !== null && event.pointerId !== gesture.pointerId) {
+        event.stopPropagation();
+      }
+    };
+    const guard = (on: boolean) => {
+      if (node === null) return;
+      if (on) node.addEventListener("pointerout", onForeignOut, true);
+      else node.removeEventListener("pointerout", onForeignOut, true);
+    };
+
     const onDown = (event: PointerEvent) => {
       if (node === null || !event.isPrimary || event.button > 0) return;
       if (!(event.target instanceof Element)) return;
+      guard(true);
       settle?.stop();
       settle = null;
       setBand(0);
@@ -178,6 +195,7 @@ export function useSheetDrag({
       const g = gesture;
       if (g === null || event.pointerId !== g.pointerId) return;
       gesture = null;
+      guard(false);
       cancelAnimationFrame(frame);
       g.samples.push({ t: event.timeStamp, y: event.clientY });
 
@@ -232,6 +250,7 @@ export function useSheetDrag({
       cancelAnimationFrame(attach);
       cancelAnimationFrame(frame);
       settle?.stop();
+      guard(false);
       if (node !== null) {
         node.removeEventListener("pointerdown", onDown);
         node.removeEventListener("pointermove", onMove);
