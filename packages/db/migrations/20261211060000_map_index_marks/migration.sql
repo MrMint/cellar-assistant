@@ -18,7 +18,11 @@
 -- 3. `area`: the district a mark's places share, when at least 90% of them
 --    share one the data names (places.locality, e.g. a Tokyo ward); null
 --    otherwise.
--- 4. map_index_state gains `heartbeat_at` (a running build stamps it every
+-- 4. map_place_leaf (and _next) gain the place's kind slot as indexed
+--    (0..5, the same slots as `kinds`), so an incremental update knows which
+--    slot to take a place out of after its row has changed or gone, and can
+--    tell a change of kind from a re-delivery.
+-- 5. map_index_state gains `heartbeat_at` (a running build stamps it every
 --    few seconds; a claim whose heartbeat is older than the stale window is
 --    taken to have died, F-4) and `failures` (consecutive failed builds, the
 --    retry's backoff exponent, F-2; reset by a successful swap).
@@ -51,6 +55,14 @@ alter table public.map_clusters_next
   add column kinds integer[] not null default '{0,0,0,0,0,0}',
   add column area text,
   add constraint map_clusters_next_kinds_check check (cardinality(kinds) = 6);
+
+alter table public.map_place_leaf
+  add column kind smallint not null default 5,
+  add constraint map_place_leaf_kind_check check (kind between 0 and 5);
+
+alter table public.map_place_leaf_next
+  add column kind smallint not null default 5,
+  add constraint map_place_leaf_next_kind_check check (kind between 0 and 5);
 
 alter table public.map_index_state
   add column heartbeat_at timestamptz,
