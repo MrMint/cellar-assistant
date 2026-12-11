@@ -257,6 +257,7 @@ import {
   isMenuItemType,
   isPlaceBrandRelationship,
   isPlaceReviewStatus,
+  MAP_INDEX_ACTOR_ID,
   NotFoundError,
   OVERTURE_RELOAD_MAX_BATCH_SIZE,
   offsetPage,
@@ -1575,7 +1576,12 @@ export class PlaceActor
           },
           setWhere: OVERTURE_ROW_CHANGED,
         })
-        .returning({ overtureId: places.overtureId });
+        .returning({ overtureId: places.overtureId, id: places.id });
+      // mapperf (L2): one message for the page, naming only rows it wrote.
+      await queuePlacesChanged(
+        tx,
+        written.map((row) => row.id),
+      );
 
       const inserted = rows.length - before.length;
       const updated = written.length - inserted;
@@ -2033,13 +2039,18 @@ export class PlaceActor
           this.key,
         );
         if (blocking === undefined) {
-          return land(
-            {
-              reviewStatus: "approved",
-              rejectionReason: null,
-              confidence: confidenceFromReview(review).toFixed(2),
-            },
-            { placeId: this.key, status: "approved", reason: "approved" },
+          return queueMapIndexIf(
+            tx,
+            this.key,
+            "approved",
+            land(
+              {
+                reviewStatus: "approved",
+                rejectionReason: null,
+                confidence: confidenceFromReview(review).toFixed(2),
+              },
+              { placeId: this.key, status: "approved", reason: "approved" },
+            ),
           );
         }
         return land(
@@ -2994,7 +3005,37 @@ const storedPhotoRefs = (value: unknown): readonly GooglePhotoRef[] =>
 /* Input normalisation — shared with `PlaceCreationActor`                      */
 /* -------------------------------------------------------------------------- */
 
-export const PLACE_NAME_MIN = 2;
+export /**
+ * mapperf (P1, L2): tells `MapIndexActor` which places a write touched, in the
+ * write's own transaction, so the cluster index follows every committed change
+ * that can move the shared map. Only writes that can change `map_points` or a
+ * mark call it (an approval, an Overture page); a write to an unshared place or
+ * to a column no mark reads (`recordAccess`) does not.
+ */
+const queuePlacesChanged = async (
+  tx: DbOrTx,
+  ids: readonly string[],
+): Promise<void> => {
+  if (ids.length === 0) return;
+  await enqueueOutbox(tx, OUTBOX_TARGETS["MapIndexActor.placesChanged"], {
+    targetId: MAP_INDEX_ACTOR_ID,
+    payload: { ids: [...ids] },
+  });
+};
+
+/** `landing`, then {@link queuePlacesChanged} for `placeId` if it landed as `status`. */
+const queueMapIndexIf = async <T extends { readonly status: string }>(
+  tx: DbOrTx,
+  placeId: string,
+  status: T["status"],
+  landing: Promise<T>,
+): Promise<T> => {
+  const landed = await landing;
+  if (landed.status === status) await queuePlacesChanged(tx, [placeId]);
+  return landed;
+};
+
+const PLACE_NAME_MIN = 2;
 export const PLACE_NAME_MAX = 200;
 export const PLACE_DESCRIPTION_MAX = 1000;
 
