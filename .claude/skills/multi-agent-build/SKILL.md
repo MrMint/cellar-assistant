@@ -215,7 +215,8 @@ When the last wave has merged, start every lens at once, each with a disjoint sc
 | Lens | Agent | Job |
 |---|---|---|
 | Code | `reviewer` | The integration diff against `plan.md`, the rulings and AGENTS.md |
-| Walk, split by route group if large | `verifier` | Each part's job end to end as a person, against the integration branch's stack (its worktree's `dev:bootstrap`, or `stack:up` on 3003), plus copy and consistency across screens |
+| Walk, split by route group if large | `verifier` | Each part's job end to end as a person, and every [primary flow](../../../docs/product/primary-flows.md) the build touches, from each of its ways in, against the integration branch's stack (its worktree's `dev:bootstrap`, or `stack:up` on 3003), plus copy and consistency across screens |
+| QA checks | `verifier` | `qa a11y`, `qa sheet` and `qa vitals` from `packages/board-harness` over the routes the build touches (`qa-routes.json`), phone and desk, both themes; confirms each row by eye before it becomes a finding ([README](../../../packages/board-harness/README.md) § QA checks) |
 | Fidelity, when the build has board steps | `verifier` | Shoots every manifest step the build touches (`board-shot boards`, `routes`, `pairs`) on the integration branch and confirms each pair by eye, both themes; a divergence no ruling or amendment explains is a defect ([boards.md](boards.md) § The Fidelity lens) |
 | Hand-off check | `surveyor`, one per slice of HANDOFFS.md | Marks each `H-` row confirmed (still needed on the integration branch) or refuted |
 | Suites | the lead | `bun run test` and `bun run test:e2e` on the integration branch, in the background, with the tree state recorded beside the counts (AGENTS.md § Testing and validation) |
@@ -223,6 +224,11 @@ When the last wave has merged, start every lens at once, each with a disjoint sc
 In Fettle's R10, the Code lens found two of the four blockers for $11, and the hand-off check
 refuted 79 of 154 rows before any bucket was sized for them. Each lens writes rows with a severity
 (blocker, major, minor), a file or route, and the part it breaks.
+
+**Every lens agent is fresh.** It has never seen the build and gets the plan, the rulings and the
+running app, never a stream's notes alone. In Fettle's demo-video rounds, builders missed 9 to 21
+real faults per cut that a fresh pass found, and every parity miss passed QA that read the
+builder's account of the work instead of the work.
 
 ### 6. Triage and fix
 
@@ -244,7 +250,8 @@ round, because its cache is cold.
 **A fixed row stays fixed.** A fix brief carries every earlier `F-` row on the files it owns, not
 only this round's (`@include FIX.md § Defects › …`), and its pre-PR check re-tests them through
 `@tests`. The re-verifier re-checks the neighbouring rows on every file a fix touched, not only the
-row it fixed. **A fix bucket runs the pre-PR check once, at the end.** In
+row it fixed, and is itself a fresh agent: after a fix round, run the lenses whose rows were fixed
+again, because fixes break things. **A fix bucket runs the pre-PR check once, at the end.** In
 Fettle's R10, buckets ran their check 5.4 times each, and a check was running for 57% of their wall
 time.
 
