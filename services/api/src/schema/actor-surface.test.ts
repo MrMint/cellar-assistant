@@ -137,6 +137,12 @@ const NO_SURFACE: Readonly<Record<string, string>> = {
     "configured one; it is the re-embed step after the switch to " +
     "gemini-embedding-2 (every migrated vector's model is NULL). Like " +
     "`PlaceRefreshJobActor`, it wants an operator console, not a public field.",
+  MapIndexActor:
+    "mapperf: the writer of the derived cluster index. `placesChanged` is " +
+    "delivered only by the outbox rows `PlaceActor` writes, `rebuild` by its " +
+    "own nightly chain and `MaintenanceActor`'s watchdog; both are " +
+    "`system`-only. Clients see the index through the map's tile fields, " +
+    "which read its tables, not through this actor.",
 };
 
 /* -------------------------------------------------------------------------- */
