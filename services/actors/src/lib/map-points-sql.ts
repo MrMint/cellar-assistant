@@ -178,6 +178,21 @@ export const pointsSql = (
     ...filterClauses(viewerId, filters),
   ];
 
+  // A tier-list filter names a few hundred places at most: read those by
+  // primary key rather than every point in the box and then the list (a
+  // 6-place list over Tokyo at z4 scanned 700k points, > 60 s). The list
+  // predicate in `where` still decides; this only picks the driving set.
+  const shared =
+    filters.tierListFilter.kind === "filter"
+      ? sql`(
+          select distinct tli.place_id as id
+          from public.tier_list_items tli
+          where tli.tier_list_id = any(${uuidArray(filters.tierListFilter.ids)})
+            and tli.place_id is not null
+        ) listed
+        join public.map_points mp on mp.id = listed.id`
+      : sql`public.map_points mp`;
+
   const point =
     box.srid === 4326
       ? sql`s.location::geometry`
@@ -192,7 +207,7 @@ export const pointsSql = (
         select mp.id, mp.name, mp.location, mp.kind, mp.categories,
                mp.rating, mp.rating_count, mp.created_by,
                'approved'::text as review_status, false as unshared
-        from public.map_points mp
+        from ${shared}
         where ${near(sql`mp.location`)}
         ${own}
       ) s
