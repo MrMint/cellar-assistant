@@ -1198,7 +1198,7 @@ export function AddedToday({
           >
             <ListTile
               bottle={{ ...bottle, note: null }}
-              badge="New"
+              badge={bottle.open ? undefined : "New"}
               anchor={false}
               onPeek={onPeek}
               onOpen={onOpen}

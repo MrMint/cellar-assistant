@@ -171,7 +171,15 @@ export function WhatCanIMake({ data }: { data: WhatCanIMakeData }) {
                 <Button variant="outline" onClick={() => setSection("away")}>
                   One bottle away
                 </Button>
-              ) : undefined
+              ) : (
+                // Nothing on either side: the pantry is the one thing that
+                // widens what the bar can make (F-56).
+                <Button variant="outline" asChild>
+                  <Link href="/recipes/bar/pantry" underline="none">
+                    Stock pantry
+                  </Link>
+                </Button>
+              )
             }
           />
         ) : (

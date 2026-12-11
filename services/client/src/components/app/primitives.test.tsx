@@ -136,14 +136,19 @@ describe("AppShell: the content area per route", () => {
       tabBar: true,
     });
   });
-  test("map routes are edge to edge; only the canvas clips", () => {
+  test("the canvas and create-place are edge to edge, a scan's page has the gutter (F-9); only the canvas clips", () => {
     assert.deepEqual(contentLayout("/map"), {
       padded: false,
       scrolls: false,
       tabBar: true,
     });
-    assert.deepEqual(contentLayout("/map/scans/s1"), {
+    assert.deepEqual(contentLayout("/map/create-place"), {
       padded: false,
+      scrolls: true,
+      tabBar: true,
+    });
+    assert.deepEqual(contentLayout("/map/scans/s1"), {
+      padded: true,
       scrolls: true,
       tabBar: true,
     });

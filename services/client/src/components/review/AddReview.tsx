@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useMutation } from "urql";
+import { notify } from "@/components/app/notify";
 import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { RatingInput } from "@/components/app/RatingInput";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { focusStars } from "@/components/item/parts/ItemPageKeys";
+import { removeMyRating } from "@/components/item/parts/item-writes";
 import { useRefreshAfterWrite } from "@/components/item/parts/pane-refresh";
 import { Button } from "@/components/ui/button";
 import { type FragmentOf, readFragment } from "@/lib/api/graphql";
@@ -73,6 +75,10 @@ export const AddReview = ({
   } | null>(null);
   const myReview =
     saved !== null && saved.over === given ? saved.review : given;
+  // The `myReview` the page holds now, for an Undo that lands after the
+  // refresh has replaced the one the remove was made over (F-43).
+  const latestGiven = useRef(given);
+  latestGiven.current = given;
   const [isPending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   // F-82: the editor opens only from a press or R, and focus follows it to
@@ -151,20 +157,40 @@ export const AddReview = ({
     });
   };
 
+  // F-43 (FR-5): Remove rating is reversible, so it gets an Undo toast
+  // rather than a confirm. Undo writes the same review back (same id, score
+  // and note: `removeMyRating`), the way ⋯'s Remove rating does.
   const handleDelete = () => {
     if (myReview === null) return;
+    const removed = myReview;
     startTransition(async () => {
       setError(null);
-      const result = unwrapResult(
-        (await deleteReview({ itemId, type, reviewId: myReview.id })).data
-          ?.deleteItemReview,
-        "DeletedItemReview",
+      const result = await removeMyRating(
+        { deleteReview, addReview },
+        // The editor offers Remove rating whether or not a bottle is owned;
+        // that rule is only for ⋯'s offer.
+        { itemId, type, myReview: removed, ownsBottle: false },
       );
       if (!result.ok) {
-        setError(result.error.message);
+        setError(result.message);
         return;
       }
       finish(null);
+      notify("Rating removed", {
+        undo: () => {
+          void result.undo().then((undone) => {
+            if (!undone.ok) {
+              notify("Couldn’t bring your rating back", {
+                tone: "error",
+                description: undone.message,
+              });
+              return;
+            }
+            setSaved({ over: latestGiven.current, review: removed });
+            refreshAfterWrite();
+          });
+        },
+      });
     });
   };
 
@@ -215,11 +241,9 @@ export const AddReview = ({
             stars, and the quote itself opens the editor; "Add a note" is
             drawn only while there is none. */}
         {note === "" ? (
-          <Button
-            variant="quiet"
-            className="-ml-2.5 self-start"
-            onClick={openEditor}
-          >
+          // F-48: the quiet button draws an outline (FR-1), so it starts on
+          // the gutter like the stars, not pulled 10 px into it.
+          <Button variant="quiet" className="self-start" onClick={openEditor}>
             Add a note
           </Button>
         ) : (

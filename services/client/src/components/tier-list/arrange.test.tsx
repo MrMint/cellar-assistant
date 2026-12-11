@@ -576,7 +576,7 @@ describe("Share and Details open L2's sheets (F-22 / H-33)", () => {
       [...el.querySelectorAll("h2")].some((h) => h.textContent === title),
     );
 
-  const more = () => click(button("More for this list: map, share, details"));
+  const more = () => click(button(/^More for this list: /));
 
   test("Share opens the share sheet, not a copied link", async () => {
     await render({ ...data, privacy: "FRIENDS" });

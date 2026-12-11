@@ -221,9 +221,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
-const { TierListViewPage, updatedWords, withPanePlace } = await import(
-  "./TierListViewPage"
-);
+const { TierListViewPage, moreLabel, updatedWords, withPanePlace } =
+  await import("./TierListViewPage");
 
 /** F-91: the place list's TASTED suggestion, a place visited, not ranked. */
 const tasted = {
@@ -542,6 +541,23 @@ describe("Lists-desktop page (J-48, lista)", () => {
     assert.equal(hasButton("Edit order"), false);
     assert.equal(hasButton(/^Add a /), false);
   });
+
+  test("F-58: the ⋯ label names only what the sheet holds", () => {
+    // A beer or wine list's sheet has no Show on the map.
+    assert.equal(
+      moreLabel({ map: false, share: true, details: true }),
+      "More for this list: share, details",
+    );
+    assert.equal(
+      moreLabel({ map: true, share: true, details: true }),
+      "More for this list: map, share, details",
+    );
+    // A friend's list: no Details.
+    assert.equal(
+      moreLabel({ map: false, share: true, details: false }),
+      "More for this list: share",
+    );
+  });
 });
 
 const wait = (ms: number) =>
@@ -752,6 +768,28 @@ describe("The place pane and the meta line (F-93, F-96)", () => {
         ?.getAttribute("data-meta"),
       "Only me · 3 wines · Updated Nov 30",
     );
+  });
+
+  test("F-41: once mounted, Updated is the viewer's own day, not UTC's", () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Chicago";
+    try {
+      // 7 pm in Chicago on Dec 10 is 01:00 UTC on Dec 11.
+      const evening = ["2026-12-11T01:00:00Z"];
+      const now = new Date("2026-12-11T02:00:00Z");
+      // The server render and hydration: UTC parts, the same everywhere.
+      assert.equal(updatedWords(evening, now), "Updated Dec 11");
+      // After mount: the day the viewer made the edit.
+      assert.equal(updatedWords(evening, now, true), "Updated Dec 10");
+      // New Year's Eve evening is still last year where the viewer is.
+      assert.equal(
+        updatedWords(["2027-01-01T01:00:00Z"], now, true),
+        "Updated Dec 31",
+      );
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 });
 
