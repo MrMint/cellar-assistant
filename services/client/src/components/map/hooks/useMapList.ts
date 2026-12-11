@@ -326,7 +326,12 @@ export function useMapList({
           ? answered
             ? [...(semanticResults ?? [])]
             : []
-          : placesInView(inView?.places ?? [], bounds, origin),
+          : placesInView(
+              inView?.places ?? [],
+              // W2-D4: the box asked for, so a world view keeps every row.
+              bounds === null ? null : worldBox(bounds),
+              origin,
+            ),
     [viewReady, query, answered, semanticResults, inView, bounds, origin],
   );
   const baseIds = useMemo(() => base.map((place) => place.id), [base]);
@@ -558,6 +563,31 @@ export function inViewCounts({
 /** How many places a tapped dot's box asks for (C2-9). */
 export const DOT_LOOKUP_PAGE = 20;
 
+/**
+ * W2-D4: the map's bounds as `mapInView` takes them, inside WGS-84. Zoomed
+ * out past one world (a list's opening view at z0.97 on a desktop) MapLibre's
+ * bounds run past ±180°, which the actor refuses (`ValidationError`), so In
+ * view read "Couldn't load places" and Try again sent the same box. A box
+ * wider than the world asks for all of it; a box panned a world over comes
+ * back to [-180, 180] by its centre; a box over the antimeridian keeps the
+ * side its centre is on.
+ */
+export function worldBox(bounds: MapBounds): MapBounds {
+  const south = Math.max(-90, Math.min(90, bounds.south));
+  const north = Math.max(-90, Math.min(90, bounds.north));
+  if (bounds.east - bounds.west >= 360) {
+    return { west: -180, east: 180, south, north };
+  }
+  const centre = (bounds.west + bounds.east) / 2;
+  const shift = 360 * Math.floor((centre + 180) / 360);
+  return {
+    west: Math.max(-180, bounds.west - shift),
+    east: Math.min(180, bounds.east - shift),
+    south,
+    north,
+  };
+}
+
 /** Never fetched with: the query is paused until the map has bounds. */
 const NO_BOUNDS: MapBounds = { north: 0, south: 0, east: 0, west: 0 };
 
@@ -570,7 +600,7 @@ export function inViewVariablesFor(
   filters: ReturnType<typeof tileFiltersFor>,
 ) {
   return {
-    bounds: bounds ?? NO_BOUNDS,
+    bounds: bounds === null ? NO_BOUNDS : worldBox(bounds),
     categories: filters.categories ? [...filters.categories] : null,
     kinds: filters.kinds ? [...filters.kinds] : null,
     minRating: filters.minRating ?? null,

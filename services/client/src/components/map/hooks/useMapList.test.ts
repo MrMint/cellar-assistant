@@ -5,7 +5,12 @@
 import { describe, expect, it } from "bun:test";
 import { tileFiltersFor } from "../maplibre/tile-view";
 import { IN_VIEW_LIST_CAP } from "../core/in-view-count";
-import { inViewCounts, inViewVariablesFor, listReadsOn } from "./useMapList";
+import {
+  inViewCounts,
+  inViewVariablesFor,
+  listReadsOn,
+  worldBox,
+} from "./useMapList";
 
 const box = { north: 43.1, south: 43.0, east: -89.3, west: -89.5 };
 const filtersWith = (kinds: ("coffee" | "food" | "bar" | "beer" | "wine")[]) =>
@@ -68,5 +73,37 @@ describe("the list's cap (W2-D3, FR-3)", () => {
   it("stops at the cap though the server names a next page", () => {
     expect(listReadsOn(true, IN_VIEW_LIST_CAP)).toBe(false);
     expect(listReadsOn(true, 21_179)).toBe(false);
+  });
+});
+
+describe("In view's box inside WGS-84 (W2-D4)", () => {
+  const inLimits = (b: { west: number; east: number; south: number; north: number }) =>
+    b.west >= -180 && b.east <= 180 && b.south >= -90 && b.north <= 90 && b.west < b.east;
+  it("a list's world view at z0.97, wider than the world, asks for all of it", () => {
+    const vars = inViewVariablesFor(
+      { west: -262.4, east: 151.8, south: -88.6, north: 88.9 },
+      filtersWith([]),
+    );
+    expect(inLimits(vars.bounds)).toBe(true);
+    expect(vars.bounds).toEqual({ west: -180, east: 180, south: -88.6, north: 88.9 });
+  });
+  it("a box over the antimeridian keeps its centre's side", () => {
+    expect(worldBox({ west: 150, east: 200, south: 0, north: 10 })).toEqual({
+      west: 150,
+      east: 180,
+      south: 0,
+      north: 10,
+    });
+  });
+  it("a box panned a world over comes back", () => {
+    expect(worldBox({ west: 350, east: 370, south: 0, north: 10 })).toEqual({
+      west: -10,
+      east: 10,
+      south: 0,
+      north: 10,
+    });
+  });
+  it("an ordinary box is unchanged", () => {
+    expect(worldBox(box)).toEqual(box);
   });
 });
