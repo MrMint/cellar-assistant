@@ -195,11 +195,20 @@ export function useMapList({
     () =>
       tileFiltersFor({
         itemTypes: selectedItemTypes,
+        // F-18 (FR-5): the kind chips, as the tiles get them, so In view
+        // counts and lists what the filtered pins and clusters hold.
+        kinds: params.kinds,
         minRating,
         visitStatuses,
         tierListIds: machineTierListIds,
       }),
-    [selectedItemTypes, minRating, visitStatuses, machineTierListIds],
+    [
+      selectedItemTypes,
+      params.kinds,
+      minRating,
+      visitStatuses,
+      machineTierListIds,
+    ],
   );
   const inViewVariables = useMemo(
     () => ({
