@@ -413,6 +413,25 @@ describe("run against a fake API", () => {
     }
   });
 
+  it("marks a tile's first request in the run apart from its repeats", async () => {
+    const tok = jwt(Math.floor(Date.now() / 1000) + 900);
+    const { server, api } = await serve(() => tok);
+    try {
+      // The same sequence twice: every tile of the second is a repeat.
+      const r = await run({
+        api,
+        token: tok,
+        scenario: { ...scenario, zooms: [12, 12] },
+      });
+      const tiles = r.records.filter((x) => x.kind === "tile");
+      assert.equal(tiles.length, 18);
+      assert.ok(tiles.slice(0, 9).every((x) => x.firstRead === true));
+      assert.ok(tiles.slice(9).every((x) => x.firstRead === false));
+    } finally {
+      server.close();
+    }
+  });
+
   it("stops at the first 401 rather than report void numbers", async () => {
     const tok = jwt(Math.floor(Date.now() / 1000) + 900);
     let accepted = tok;

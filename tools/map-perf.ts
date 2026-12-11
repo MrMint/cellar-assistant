@@ -263,6 +263,13 @@ export type RequestRecord = {
   status: number;
   cls: StatusClass;
   tile?: string;
+  /**
+   * A tile's first request in this run (its URL, filter included, not asked before). The
+   * actors hold no tile cache, but a repeat, or a neighbouring city's tile at a low zoom, finds
+   * Postgres's buffers and the OS page cache warm. A first read is cold only when the run starts on
+   * a freshly restarted stack.
+   */
+  firstRead?: boolean;
   detail?: string;
 };
 export type GestureRecord = {
@@ -394,6 +401,35 @@ export const renderReport = (
     );
 
     const tiles = rs.filter((r) => r.kind === "tile");
+    const split = (rows: RequestRecord[]) => {
+      const s = stat(rows);
+      return s.n === 0
+        ? ["0", "–", "–", "–"]
+        : [String(s.n), fmt(s.p50), fmt(s.p95), fmt(s.max)];
+    };
+    parts.push(
+      "Tiles by tile zoom, first read in this run vs repeat (a repeat finds Postgres's pages warm):",
+      table(
+        [
+          "tile z",
+          "first reads",
+          "p50",
+          "p95",
+          "max",
+          "repeats",
+          "p50",
+          "p95",
+          "max",
+        ],
+        [...groupBy(tiles, (r) => String(tileZoomOf(r)))]
+          .sort((a, b) => Number(a[0]) - Number(b[0]))
+          .map(([z, rows]) => [
+            z,
+            ...split(rows.filter((r) => r.firstRead === true)),
+            ...split(rows.filter((r) => r.firstRead !== true)),
+          ]),
+      ),
+    );
     parts.push(
       "Tiles by tile zoom (all cities, both viewports):",
       table(
@@ -748,6 +784,7 @@ export const run = async (opts: RunOptions) => {
   const { api, scenario: sc } = opts;
   const log = opts.log ?? (() => {});
   const records: RequestRecord[] = [];
+  const requested = new Set<string>();
   const gestures: GestureRecord[] = [];
   let token = opts.token;
   const auth = { authorization: `Bearer ${token}` };
@@ -833,10 +870,14 @@ export const run = async (opts: RunOptions) => {
             );
             const gestureMs = performance.now() - t0;
             for (const { r, t } of answered) {
+              const url = `${tileKey(t)}${q}`;
+              const firstRead = !requested.has(url);
+              requested.add(url);
               records.push({
                 ...base,
                 kind: "tile",
                 tile: tileKey(t),
+                firstRead,
                 ms: r.ms,
                 bytes: r.bytes,
                 status: r.status,
