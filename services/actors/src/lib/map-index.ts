@@ -65,7 +65,7 @@ import {
   WEB_MERCATOR_HALF_WORLD,
 } from "@cellar-assistant/contracts";
 import { type SQL, sql } from "@cellar-assistant/db/orm";
-import type { DbOrTx } from "./db.ts";
+import type { DbOrTx, Tx } from "./db.ts";
 import { withStatementTimeout } from "./statement-timeout.ts";
 
 /**
@@ -834,6 +834,12 @@ export type RebuildOptions = {
   readonly replayRows?: number;
   /** Runs after the shadow is complete and before the swap (tests). */
   readonly onBeforeSwap?: () => Promise<void>;
+  /** How long the pre-swap replay may run ({@link REPLAY_DEADLINE_MS}). */
+  readonly replayDeadlineMs?: number;
+  /** Runs after each replay, before the swap takes the lock (tests). */
+  readonly onBeforeSwapLock?: () => Promise<void>;
+  /** Called in the swap's transaction with the ids it applies (measuring). */
+  readonly onSwap?: (leftover: number) => void;
   /** Called after each phase ("load", "z12" … "z0", "written"), for measuring. */
   readonly onPhase?: (phase: string) => void;
 };
@@ -903,22 +909,40 @@ export const rebuildMapIndex = async (
  */
 export const REPLAY_ROWS = 250;
 
-/** Replay batches before the swap takes whatever is left, however many. */
-const REPLAY_ROUNDS = 40;
+/**
+ * How long the replay before the swap may run (C2-4). Each batch releases the
+ * lock, so `placesChanged` turns interleave; past this, writes are arriving
+ * faster than the replay drains them, and the build fails
+ * ({@link MapIndexReplayBehindError}) to retry with backoff (F-2) rather than
+ * swap with more than a batch left to apply under the lock.
+ */
+export const REPLAY_DEADLINE_MS = 5 * 60_000;
+
+/** The replay before the swap did not get down to one batch in time (C2-4). */
+export class MapIndexReplayBehindError extends Error {
+  override readonly name = "MapIndexReplayBehindError";
+}
 
 /**
  * Re-applies the ids `placesChanged` recorded during the build to the shadow,
  * {@link REPLAY_ROWS} a transaction, each under {@link lockMapIndex}, until
- * fewer than a batch are left for the swap's own transaction (F-3). A batch's
- * ids leave `map_index_pending` with it; one changed again later is recorded
- * again and replayed again, which is harmless (applying is idempotent).
+ * no more than a batch is left for the swap's own transaction (F-3), or the
+ * deadline passes ({@link MapIndexReplayBehindError}). A batch's ids leave
+ * `map_index_pending` with it; one changed again later is recorded again and
+ * replayed again, which is harmless (applying is idempotent).
  */
 export const replayPending = async (
   db: DbOrTx,
   buildId: string,
   rows: number,
+  deadline: number = Date.now() + REPLAY_DEADLINE_MS,
 ): Promise<void> => {
-  for (let round = 0; round < REPLAY_ROUNDS; round += 1) {
+  for (;;) {
+    if (Date.now() > deadline) {
+      throw new MapIndexReplayBehindError(
+        `map index build ${buildId}: more than ${rows} changed places still to replay at the deadline`,
+      );
+    }
     const more = await db.transaction(async (tx) => {
       await lockMapIndex(tx);
       const state = await readMapIndexState(tx);
@@ -1006,27 +1030,10 @@ const buildAndSwap = async (
   phase(opts, "written");
 
   await opts.onBeforeSwap?.();
-  await replayPending(db, buildId, opts.replayRows ?? REPLAY_ROWS);
+  const replayRows = opts.replayRows ?? REPLAY_ROWS;
+  const deadline = Date.now() + (opts.replayDeadlineMs ?? REPLAY_DEADLINE_MS);
 
-  const ms = Date.now() - started;
-  await db.transaction(async (tx) => {
-    await lockMapIndex(tx);
-    const state = await readMapIndexState(tx);
-    if (state.buildId !== buildId) {
-      throw new BuildSupersededError(
-        `map index build ${buildId} was superseded by ${state.buildId ?? "none"}`,
-      );
-    }
-    const { rows } = await tx.execute<{ place_id: string }>(
-      sql`select place_id::text as place_id from public.map_index_pending order by place_id`,
-    );
-    if (rows.length > 0) {
-      await applyTo(
-        tx,
-        SHADOW,
-        rows.map((row) => row.place_id),
-      );
-    }
+  const swap = async (tx: Tx, ms: number): Promise<void> => {
     await swapTables(tx);
     await tx.execute(
       sql`truncate public.map_clusters_next, public.map_place_leaf_next`,
@@ -1037,7 +1044,42 @@ const buildAndSwap = async (
           heartbeat_at = null, failures = 0,
           marks = ${marks}, ms = ${ms}, places = ${places.count}, clamped = ${places.clamped}
       where id = 1`);
-  });
+  };
+
+  // C2-4: the swap applies at most one batch under the lock. Ids recorded
+  // between the last replay batch and the swap's lock can push it past one;
+  // then it commits nothing, lets the lock go, and replays again.
+  let ms = 0;
+  for (;;) {
+    await replayPending(db, buildId, replayRows, deadline);
+    await opts.onBeforeSwapLock?.();
+    ms = Date.now() - started;
+    const swapped = await db.transaction(async (tx) => {
+      await lockMapIndex(tx);
+      const state = await readMapIndexState(tx);
+      if (state.buildId !== buildId) {
+        throw new BuildSupersededError(
+          `map index build ${buildId} was superseded by ${state.buildId ?? "none"}`,
+        );
+      }
+      const { rows } = await tx.execute<{ place_id: string }>(
+        sql`select place_id::text as place_id from public.map_index_pending
+          order by place_id limit ${replayRows + 1}`,
+      );
+      if (rows.length > replayRows) return false;
+      opts.onSwap?.(rows.length);
+      if (rows.length > 0) {
+        await applyTo(
+          tx,
+          SHADOW,
+          rows.map((row) => row.place_id),
+        );
+      }
+      await swap(tx, ms);
+      return true;
+    });
+    if (swapped) break;
+  }
   return { marks, ms, places: places.count, clamped: places.clamped, perZoom };
 };
 
