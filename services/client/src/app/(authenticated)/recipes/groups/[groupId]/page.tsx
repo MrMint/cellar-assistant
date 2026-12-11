@@ -12,8 +12,8 @@ import {
   RecipeInfoCard,
 } from "@/components/recipe/RecipePageParts";
 import { RecipeReadError } from "@/components/recipe/RecipeReadError";
-import { Button } from "@/components/ui/button";
 import { versionsLine } from "@/components/recipe/recipe-meta";
+import { Button } from "@/components/ui/button";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 

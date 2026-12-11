@@ -12,6 +12,7 @@ import {
   useState,
   useTransition,
 } from "react";
+import { AppBar } from "@/components/app/AppBar";
 import {
   ChevronLeft,
   ChevronRight,
@@ -20,7 +21,6 @@ import {
   ListView,
   ShareOut,
 } from "@/components/app/icons";
-import { AppBar } from "@/components/app/AppBar";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import {

@@ -55,12 +55,15 @@ export const reviewBadge = (
  * `rejected`, PLC-43): who sees it while pending; the reviewer's short reason
  * when not approved. Fix it and the ⋯ menu say the rest.
  */
+/** F-57: the one wording for who sees a place under review. */
+export const UNDER_REVIEW_LINE = "Only you see it until it’s checked.";
+
 export const reviewExplanation = (
   status: "PENDING" | "REJECTED",
   rejectionReason: string | null | undefined,
 ): string =>
   status === "PENDING"
-    ? "Only you see it until it’s checked."
+    ? UNDER_REVIEW_LINE
     : rejectionReason?.trim() || "We couldn’t confirm this place.";
 
 /* -------------------------------------------------------------------------- */

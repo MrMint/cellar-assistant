@@ -40,6 +40,11 @@ describe("the create sheet's copy (F-181)", () => {
     assert.equal(line, "No address here");
   });
 
+  test("F-57: loading the address ends in the one-character ellipsis", () => {
+    const line = pinLineWords({ loading: true, editing: false, address: "" });
+    assert.equal(line, "Loading address\u2026");
+  });
+
   test("a pin with an address reads the address alone", () => {
     const line = pinLineWords({
       loading: false,

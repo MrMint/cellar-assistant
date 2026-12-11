@@ -766,7 +766,7 @@ describe("The place pane and the meta line (F-93, F-96)", () => {
       document
         .querySelector('[data-slot="test-header"]')
         ?.getAttribute("data-meta"),
-      "Only me · 3 wines · Updated Nov 30",
+      "Private · 3 wines · Updated Nov 30",
     );
   });
 

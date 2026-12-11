@@ -340,7 +340,7 @@ describe("TierListViewPage (header, tabs and dock — J-26)", () => {
     assert.doesNotMatch(html, /Near me/);
     assert.doesNotMatch(html, /tierLists=/);
     assert.doesNotMatch(html, /\/edit"/);
-    assert.match(html, />Only me · 12 wines</);
+    assert.match(html, />Private · 12 wines</);
     assert.match(html, /aria-label="Filter"/);
   });
 });

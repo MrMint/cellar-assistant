@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
   isReviewStatus,
@@ -8,8 +10,21 @@ import {
   reviewExplanation,
   reviewVerdictNotice,
   shouldPollReview,
+  UNDER_REVIEW_LINE,
   visibleSuggestions,
 } from "./place-review";
+
+describe("one wording for a place under review (F-57)", () => {
+  test("the line is the canonical one, and every surface reads it", () => {
+    assert.equal(UNDER_REVIEW_LINE, "Only you see it until it\u2019s checked.");
+    assert.equal(reviewExplanation("PENDING", null), UNDER_REVIEW_LINE);
+    for (const file of ["PlaceDetailsContent.tsx", "CreatePlaceForm.tsx"]) {
+      const source = readFileSync(join(import.meta.dirname, file), "utf8");
+      assert.ok(source.includes("UNDER_REVIEW_LINE"), file);
+      assert.doesNotMatch(source, /Only you can see (it|this place) until/);
+    }
+  });
+});
 
 describe("review status (X27 / D28)", () => {
   test("only the two creator-only states are unshared", () => {

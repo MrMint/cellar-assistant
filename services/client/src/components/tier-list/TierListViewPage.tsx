@@ -341,11 +341,11 @@ const LOCATION_HELP_STEPS = [
   "Come back and tap Near me",
 ] as const;
 
-/** LST-10: who sees the list, in the Lists index's words. */
+/** LST-10: who sees the list, in Settings' words (FR-7). */
 export const PRIVACY_WORDS: Readonly<Record<string, string>> = {
-  PRIVATE: "Only me",
+  PRIVATE: "Private",
   FRIENDS: "Friends",
-  PUBLIC: "Everyone",
+  PUBLIC: "Public",
 };
 
 /**
