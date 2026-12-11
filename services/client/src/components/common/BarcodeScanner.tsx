@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { IconButton } from "@/components/app/IconButton";
 import { Close } from "@/components/app/icons";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
@@ -27,6 +28,9 @@ const TITLES: Readonly<Record<ScanMode, string>> = {
  *
  * Barcode mode reads codes off the live picture; Photo mode searches with
  * the shutter's photo. `photoOffered` false hides Photo (N07, D25).
+ *
+ * F-2: the sheet portals to `<body>`. Search hosts it inside its sticky
+ * `z-20` header, a stacking context, where `z-50` lost to the tab bar.
  */
 export const BarcodeScanner = ({
   mode,
@@ -44,13 +48,19 @@ export const BarcodeScanner = ({
   onClose: () => void;
 }) => {
   const root = useRef<HTMLDivElement>(null);
+  // The portal target exists only in the browser: mount first, then portal.
+  const [body, setBody] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    root.current?.focus();
+    setBody(document.body);
   }, []);
+  useEffect(() => {
+    if (body !== null) root.current?.focus();
+  }, [body]);
 
   const modes: ScanMode[] = photoOffered ? ["barcode", "photo"] : ["barcode"];
 
-  return (
+  if (body === null) return null;
+  return createPortal(
     <div
       ref={root}
       role="dialog"
@@ -132,6 +142,7 @@ export const BarcodeScanner = ({
           />
         </CameraStreamPool>
       </div>
-    </div>
+    </div>,
+    body,
   );
 };

@@ -3,7 +3,8 @@
  * for a read, as the phone's camera run applies it in `ItemOnboarding`):
  *
  * - a spent allowance or no reader stops the queue (L24);
- * - a photo with nothing on it fails ("Too blurry to read");
+ * - a photo with nothing on it fails ("Too blurry to read"), and a read
+ *   that failed any other way fails too ("Couldn't read the label");
  * - two or more look-alikes ask `Which one?` (the session lists on To
  *   finish by itself);
  * - no kind named asks `What is it?`, saved as a draft so it waits in To
@@ -76,6 +77,12 @@ export async function settleRead(
   }
   if (outcome?.kind === "looks-like-menu") {
     return { kind: "failed", onboardingId, reason: outcome.title };
+  }
+  // F-3: any other failure (the reader unreachable, no answer) read
+  // nothing. Say so, rather than ask "What is it?" in the picked kind as
+  // though the label had been read.
+  if (outcome !== undefined) {
+    return { kind: "failed", onboardingId, reason: "Couldn't read the label" };
   }
   const { defaults } = read;
   const read_ = {

@@ -106,7 +106,8 @@ type DraftInput = {
  *   can leave the page without losing it, and `resumeId` reopens the draft
  *   on the same session — no second model call.
  * - The type and the cellar can change before the bottle is filed
- *   (`SET_TYPE` while framing, `SET_CELLAR` until it is filed), because they
+ *   (`SET_TYPE` while framing, and on a typed draft's form; `SET_CELLAR`
+ *   until it is filed), because they
  *   are defaults (last used), not route facts, on the generic add page.
  * - The ending is a success sheet (`finalPrompt`): Snap another · Open it
  *   now (N21). "Open it now" shows the bottle's page, where opening it is
@@ -120,6 +121,19 @@ const shotHere = (context: {
   frontLabel?: string;
   resumed: boolean;
 }): boolean => context.frontLabel !== undefined && !context.resumed;
+
+/**
+ * F-4: a draft nothing was read into ("Type it": no label photo, stored or
+ * taken), so its kind is the person's choice, not a read's answer.
+ */
+export const typedDraft = (context: {
+  frontLabel?: string;
+  frontLabelFileId?: string;
+  cellarItemId?: string;
+}): boolean =>
+  context.frontLabel === undefined &&
+  context.frontLabelFileId === undefined &&
+  context.cellarItemId === undefined;
 
 /** ADD-44: the photo itself could not be read ("Too blurry to read"). */
 export const unreadable = (outcome: AiOutcome | undefined): boolean =>
@@ -768,6 +782,11 @@ export const OnboardingMachine = createMachine(
       form: {
         initial: "idle",
         on: {
+          // F-4: a typed draft keeps its kind open on the form.
+          SET_TYPE: {
+            guard: ({ context }) => typedDraft(context),
+            actions: assign({ itemType: ({ event }) => event.itemType }),
+          },
           // N19: "Is it this one? +1 bottle" — the person tapped it.
           USE_MATCH: [
             {
