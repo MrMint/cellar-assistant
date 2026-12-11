@@ -21,6 +21,7 @@ import {
   type RequestRecord,
   run,
   type Scenario,
+  screenSizes,
   tileCover,
   tileKey,
   tileQuery,
@@ -234,7 +235,7 @@ describe("stats, classes and verdicts", () => {
     );
   });
 
-  it("fails a slow tile, a slow max, a 503 and a slow gesture; ignores filtered requests", () => {
+  it("fails a slow tile, a slow max, a 503 and a slow gesture; L1 ignores filtered requests", () => {
     const v = verdicts(
       [
         rec({ ms: 600 }),
@@ -249,7 +250,54 @@ describe("stats, classes and verdicts", () => {
     assert.ok(failed.some((b) => b.includes("Tokyo z12")));
     assert.ok(failed.some((b) => b.startsWith("phone gesture")));
     assert.ok(failed.some((b) => b.startsWith("zero 5xx")));
-    assert.ok(!failed.some((b) => b.includes("z9")));
+    assert.ok(!failed.some((b) => b.startsWith("tile") && b.includes("z9")));
+  });
+
+  it("FR-4: a filtered tile is held to 800 ms to z12 and 300 ms from z13, and never a 503", () => {
+    const v = verdicts(
+      [
+        rec({ filter: "coffee chip", tile: "9/1/1", ms: 700 }),
+        rec({ filter: "coffee chip", tile: "12/1/1", ms: 900 }),
+        rec({ filter: "coffee chip", tile: "13/1/1", ms: 290 }),
+        rec({ filter: "coffee chip", tile: "14/1/1", ms: 310 }),
+        rec({
+          filter: "drinks",
+          tile: "6/1/1",
+          ms: 10,
+          cls: "timeout503",
+          status: 503,
+        }),
+      ],
+      [],
+    );
+    const fr4 = (k: string) =>
+      v.find((x) => x.budget.startsWith("FR-4") && x.budget.endsWith(k));
+    assert.equal(fr4("coffee chip · Tokyo z9")?.ok, true);
+    assert.equal(fr4("coffee chip · Tokyo z12")?.ok, false);
+    assert.equal(fr4("coffee chip · Tokyo z13")?.ok, true);
+    assert.equal(fr4("coffee chip · Tokyo z14")?.ok, false);
+    assert.equal(fr4("drinks · Tokyo z6")?.ok, false);
+    assert.match(fr4("drinks · Tokyo z6")?.detail ?? "", /503 1/);
+  });
+
+  it("FR-6: sums a cold open's tiles from z13 per screen, gzipped, and budgets the phone's", () => {
+    const records = [
+      rec({ tile: "13/1/1", bytes: 400_000, gzBytes: 150 * 1024 }),
+      rec({ tile: "13/1/2", bytes: 400_000, gzBytes: 120 * 1024 }),
+      rec({ tile: "13/1/3", gesture: "pan", gzBytes: 999 * 1024 }),
+      rec({ tile: "12/1/1", gzBytes: 999 * 1024 }),
+      rec({ tile: "13/1/1", viewport: "desktop", gzBytes: 300 * 1024 }),
+    ];
+    const s = screenSizes(records);
+    const phone13 = s.find((x) => x.viewport === "phone" && x.zoom === 13);
+    assert.equal(phone13?.tiles, 2);
+    assert.equal(phone13?.gzBytes, 270 * 1024);
+    assert.equal(s.length, 2);
+    const fr6 = verdicts(records, []).filter((x) =>
+      x.budget.startsWith("FR-6"),
+    );
+    assert.equal(fr6.length, 1, "desktop screens are reported, not budgeted");
+    assert.equal(fr6[0]?.ok, false);
   });
 });
 
@@ -291,6 +339,7 @@ describe("CLI and wire format", () => {
       tileQuery({ name: "x", categories: ["pub", "bar"], minRating: 4 }),
       "?categories=bar%2Cpub&minRating=4",
     );
+    assert.equal(tileQuery({ name: "c", kinds: ["coffee"] }), "?kinds=coffee");
   });
 
   it("pool keeps at most `limit` in flight and keeps order", async () => {

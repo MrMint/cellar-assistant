@@ -14,8 +14,9 @@
 //
 // It prints markdown tables: tiles per zoom, per city and zoom, gesture wall times, In view and
 // towns, status classes (a 503 with `retry-after` is the L5 statement timeout, reported apart
-// from every other 5xx), and the L1 verdicts. `--check` exits 1 on any L1 breach; `--json`
-// writes every request.
+// from every other 5xx), phone and desktop screen sizes from z13, and the verdicts: L1 on the
+// unfiltered requests, FR-4 on the filtered tiles, FR-6 on phone screens from z13. `--check`
+// exits 1 on any breach; `--json` writes every request.
 //
 // Token: `--token`, or MAP_PERF_TOKEN, or minted from the seeded account through `--auth`
 // (better-auth's sign-in, then /api/auth/token). Better-auth checks the origin: it defaults to
@@ -28,6 +29,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import {
   MAP_TILE_PX,
   PLACES_TILE_MAX_ZOOM,
@@ -46,7 +48,15 @@ export const BUDGET = {
   inViewFirstP95Ms: 300,
   inViewLaterP95Ms: 150,
   townsP95Ms: 100,
+  /** FR-4: a filtered tile's p95 at tile z3–12, and from z13; and never a 503. */
+  filteredTileLowP95Ms: 800,
+  filteredTileHighP95Ms: 300,
+  /** FR-6: one phone screen's tiles from z13, gzipped. */
+  phoneScreenGzKb: 250,
 } as const;
+
+/** FR-6's zooms: a tile from z13 carries every place in it. */
+export const RAW_POINT_ZOOM = 13;
 
 // ---- tile cover ---------------------------------------------------------------------------------
 
@@ -260,6 +270,8 @@ export type RequestRecord = {
   filter: string;
   ms: number;
   bytes: number;
+  /** A tile body's size gzipped (level 6), the wire size behind a compressing proxy. */
+  gzBytes?: number;
   status: number;
   cls: StatusClass;
   tile?: string;
@@ -305,7 +317,10 @@ const groupBy = <T>(
 
 const tileZoomOf = (r: RequestRecord) => Number((r.tile ?? "").split("/")[0]);
 
-/** The L1 verdicts for a run. Only unfiltered requests are budgeted. */
+/**
+ * A run's verdicts: L1 on the unfiltered requests, FR-4 on every filtered tile, FR-6 on each
+ * unfiltered phone screen from z13.
+ */
 export const verdicts = (
   records: readonly RequestRecord[],
   gestures: readonly GestureRecord[],
@@ -366,7 +381,79 @@ export const verdicts = (
             .filter(Boolean)
             .join(", "),
   });
+  // FR-4: filtered tiles, per filter set, city and tile zoom.
+  const filtered = records.filter(
+    (r) => r.filter !== UNFILTERED && r.kind === "tile",
+  );
+  for (const [k, rows] of [
+    ...groupBy(filtered, (r) => `${r.filter} · ${r.city} z${tileZoomOf(r)}`),
+  ].sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true }))) {
+    const z = tileZoomOf(rows[0] as RequestRecord);
+    const limit =
+      z >= RAW_POINT_ZOOM
+        ? BUDGET.filteredTileHighP95Ms
+        : BUDGET.filteredTileLowP95Ms;
+    const s = stat(rows);
+    const t503 = rows.filter((r) => r.cls === "timeout503").length;
+    out.push({
+      budget: `FR-4 filtered tile p95 ≤ ${limit} ms, no 503 · ${k}`,
+      ok: s.p95 <= limit && t503 === 0,
+      detail: `n ${s.n}, p95 ${fmt(s.p95)}, max ${fmt(s.max)}${t503 > 0 ? `, 503 ${t503}` : ""}`,
+    });
+  }
+  // FR-6: a phone screen from z13 (its cold open's tiles), gzipped.
+  for (const s of screenSizes(records).filter(
+    (s) => s.viewport === "phone" && s.filter === UNFILTERED,
+  )) {
+    out.push({
+      budget: `FR-6 phone screen ≤ ${BUDGET.phoneScreenGzKb} KB gzipped · ${s.city} z${s.zoom}`,
+      ok: s.gzBytes / 1024 <= BUDGET.phoneScreenGzKb,
+      detail: `${s.tiles} tiles, ${kb(s.gzBytes)} KB gzipped (${kb(s.bytes)} KB raw)`,
+    });
+  }
   return out;
+};
+
+export type ScreenSize = {
+  filter: string;
+  city: string;
+  viewport: string;
+  zoom: number;
+  tiles: number;
+  bytes: number;
+  gzBytes: number;
+};
+
+/**
+ * One screen's tile weight from z13 (FR-6): the tiles a cold open fetches, raw and gzipped.
+ */
+export const screenSizes = (
+  records: readonly RequestRecord[],
+): ScreenSize[] => {
+  const rows = records.filter(
+    (r) =>
+      r.kind === "tile" &&
+      r.gesture === "cold open" &&
+      r.cls === "ok" &&
+      tileZoomOf(r) >= RAW_POINT_ZOOM,
+  );
+  return [
+    ...groupBy(
+      rows,
+      (r) => `${r.filter}|${r.city}|${r.viewport}|${tileZoomOf(r)}`,
+    ),
+  ].map(([, rs]) => {
+    const r = rs[0] as RequestRecord;
+    return {
+      filter: r.filter,
+      city: r.city,
+      viewport: r.viewport,
+      zoom: tileZoomOf(r),
+      tiles: rs.length,
+      bytes: rs.reduce((s, x) => s + x.bytes, 0),
+      gzBytes: rs.reduce((s, x) => s + (x.gzBytes ?? x.bytes), 0),
+    };
+  });
 };
 
 const table = (head: string[], rows: string[][]): string =>
@@ -397,7 +484,7 @@ export const renderReport = (
     const gs = gestures.filter((g) => g.filter === filter);
     const budgeted = filter === UNFILTERED;
     parts.push(
-      `### ${budgeted ? "Unfiltered (budgeted)" : `Filtered: ${filter} (not budgeted)`}`,
+      `### ${budgeted ? "Unfiltered (budgeted)" : `Filtered: ${filter} (tiles budgeted by FR-4)`}`,
     );
 
     const tiles = rs.filter((r) => r.kind === "tile");
@@ -558,9 +645,35 @@ export const renderReport = (
       );
     }
   }
+  const screens = screenSizes(records);
+  if (screens.length > 0) {
+    parts.push(
+      "### Screen size from z13 (a cold open's tiles; gzipped is the wire size behind compression)",
+      table(
+        [
+          "filter",
+          "city",
+          "viewport",
+          "tile z",
+          "tiles",
+          "KB raw",
+          "KB gzipped",
+        ],
+        screens.map((s) => [
+          s.filter,
+          s.city,
+          s.viewport,
+          String(s.zoom),
+          String(s.tiles),
+          kb(s.bytes),
+          kb(s.gzBytes),
+        ]),
+      ),
+    );
+  }
   const v = verdicts(records, gestures);
   parts.push(
-    "### L1 verdicts",
+    "### Verdicts (L1, FR-4, FR-6)",
     table(
       ["budget", "", "measured"],
       v.map((x) => [x.budget, x.ok ? "pass" : "**FAIL**", x.detail]),
@@ -583,6 +696,8 @@ export type Scenario = {
   filters: {
     name: string;
     categories?: string[];
+    /** FR-8 kind chips (`MAP_KINDS`): tiles' `kinds=`, In view's `kinds`. */
+    kinds?: string[];
     minRating?: number;
     visitStatus?: "visited" | "unvisited";
     tierListIds?: string[];
@@ -597,6 +712,8 @@ export const tileQuery = (f: FilterSet | null): string => {
   const p = new URLSearchParams();
   const categories = [...(f.categories ?? [])].sort();
   if (categories.length > 0) p.set("categories", categories.join(","));
+  const kinds = [...(f.kinds ?? [])].sort();
+  if (kinds.length > 0) p.set("kinds", kinds.join(","));
   if (f.minRating !== undefined) p.set("minRating", String(f.minRating));
   const lists = [...(f.tierListIds ?? [])].sort();
   if (lists.length > 0) p.set("tierListIds", lists.join(","));
@@ -606,8 +723,8 @@ export const tileQuery = (f: FilterSet | null): string => {
 };
 
 /** The client's `MapInView` document (`components/map/queries.ts`), selection for selection. */
-export const IN_VIEW_QUERY = `query MapInView($bounds: MapBoundsInput!, $categories: [String!], $minRating: Float, $tierListIds: [ID!], $visitStatus: VisitStatusFilter, $first: Int, $after: String) {
-  mapInView(bounds: $bounds, categories: $categories, minRating: $minRating, tierListIds: $tierListIds, visitStatus: $visitStatus, first: $first, after: $after) {
+export const IN_VIEW_QUERY = `query MapInView($bounds: MapBoundsInput!, $categories: [String!], $kinds: [String!], $minRating: Float, $tierListIds: [ID!], $visitStatus: VisitStatusFilter, $first: Int, $after: String) {
+  mapInView(bounds: $bounds, categories: $categories, kinds: $kinds, minRating: $minRating, tierListIds: $tierListIds, visitStatus: $visitStatus, first: $first, after: $after) {
     __typename
     ... on MapInViewConnection {
       totalCount
@@ -637,6 +754,7 @@ const LISTS_QUERY = `query MapPerfLists($after: String) {
 type Timed = {
   ms: number;
   bytes: number;
+  gzBytes?: number;
   status: number;
   cls: StatusClass;
   detail?: string;
@@ -659,6 +777,8 @@ const timedFetch = async (
     const ms = performance.now() - t0;
     const cls = classifyHttp(res.status, res.headers.get("retry-after"));
     const out: Timed = { ms, bytes: buf.byteLength, status: res.status, cls };
+    if (parse === "bytes" && cls === "ok")
+      out.gzBytes = gzipSync(buf).byteLength;
     if (cls !== "ok")
       out.detail = new TextDecoder()
         .decode(buf.slice(0, 160))
@@ -842,6 +962,7 @@ export const run = async (opts: RunOptions) => {
     const q = tileQuery(f);
     const vars = {
       categories: f?.categories ?? null,
+      kinds: f?.kinds ?? null,
       minRating: f?.minRating ?? null,
       tierListIds: f?.tierListIds ?? null,
       visitStatus: f?.visitStatus?.toUpperCase() ?? null,
@@ -880,6 +1001,7 @@ export const run = async (opts: RunOptions) => {
                 firstRead,
                 ms: r.ms,
                 bytes: r.bytes,
+                gzBytes: r.gzBytes,
                 status: r.status,
                 cls: r.cls,
                 detail: r.detail,
