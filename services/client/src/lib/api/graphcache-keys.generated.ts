@@ -70,6 +70,7 @@ export const KEYLESS_TYPES = [
   "ConfirmedItemOnboarding",
   "ConflictError",
   "CreatePlacePayload",
+  "DeleteMenuScanPayload",
   "DeletedDrinkLogPayload",
   "DeletedPlace",
   "DrinkSoonBottle",

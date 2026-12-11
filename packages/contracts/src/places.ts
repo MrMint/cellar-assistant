@@ -520,6 +520,14 @@ export type LinkMenuItemRecipeInput = {
   readonly recipeId: string;
 };
 
+/** The pair to unlink (F-11): the Undo of an accepted cocktail match. */
+export type UnlinkMenuItemRecipeInput = LinkMenuItemRecipeInput;
+
+export type UnlinkMenuItemRecipeResult = {
+  /** False when the pair was not linked (a redelivery, or never accepted). */
+  readonly removed: boolean;
+};
+
 export type LinkMenuItemRecipeResult = {
   readonly link: MenuItemRecipeDto;
   /**
@@ -667,6 +675,16 @@ export type PlaceActorInterface = {
     input: LinkMenuItemRecipeInput,
   ): Promise<LinkMenuItemRecipeResult>;
 
+  /**
+   * The Undo of `linkMenuItemRecipe` (F-11, FR-2): `MenuScanActor` resets an
+   * accepted cocktail suggestion and enqueues this. `system` only, for the
+   * same reason as the link; idempotent (a pair not linked is `removed: false`).
+   */
+  unlinkMenuItemRecipe(
+    ctx: Ctx,
+    input: UnlinkMenuItemRecipeInput,
+  ): Promise<UnlinkMenuItemRecipeResult>;
+
   /** Idempotent on `place_brands_place_id_brand_id_key`. */
   linkBrand(ctx: Ctx, input: LinkBrandInput): Promise<PlaceBrandDto>;
 
@@ -807,6 +825,7 @@ export const PlaceActorDescriptor: ActorDescriptor<
     addMenuFromScan: {},
     verifyMenuItemMatch: {},
     linkMenuItemRecipe: {},
+    unlinkMenuItemRecipe: {},
     linkBrand: {},
     recordAccess: {},
     // X27. Each resubmission queues a review, which is a model call.
