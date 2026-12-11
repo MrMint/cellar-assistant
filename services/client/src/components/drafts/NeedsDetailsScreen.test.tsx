@@ -524,6 +524,23 @@ describe("NeedsDetailsScreen", () => {
       "Amber bottle, Demo Valley Cellars, What is it?, Today, Finish",
       "Too blurry to read, Failed, Today. Retake",
     ]);
+    // F-82: axe's label-content-name-mismatch joins a row's text nodes with
+    // nothing, so the spans need a space between them ("…GarnachaDemo" is
+    // one token the name never holds). The visible text, tokenised, starts
+    // the name.
+    const words = (text: string | null | undefined) =>
+      (text ?? "")
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter((t) => t !== "");
+    for (const row of document.querySelectorAll('[data-slot="draft-row"]')) {
+      const shown = words(row.textContent);
+      assert.deepEqual(
+        words(row.getAttribute("aria-label")).slice(0, shown.length),
+        shown,
+        `row text "${row.textContent}" is not the start of its name`,
+      );
+    }
 
     // W1-6 (F-5): Retake goes to the camera, into the draft's own cellar.
     // No sheet opens. F-178: nothing is dropped on the tap; the camera is

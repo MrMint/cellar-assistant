@@ -1190,9 +1190,13 @@ function RowBody({
         sizes="56px"
       />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="t-body line-clamp-2 text-ink">{row.title}</span>
+        {/* F-82: spaces between the spans, so the row's text reads "title New
+            · 5 days ago", not "titleNew", for axe and voice control alike. */}
+        <span className="t-body line-clamp-2 text-ink">{row.title}</span>{" "}
         {row.detail !== "" && (
-          <span className="t-cap truncate text-ink-2">{row.detail}</span>
+          <>
+            <span className="t-cap truncate text-ink-2">{row.detail}</span>{" "}
+          </>
         )}
         <span
           data-slot="draft-status"
@@ -1204,7 +1208,7 @@ function RowBody({
           {failed && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
           {statusLine(row.status, whenLabel(row.draft.updatedAt, now))}
         </span>
-      </span>
+      </span>{" "}
       {verbInBody && (
         <span aria-hidden className={VERB}>
           {row.verb}
