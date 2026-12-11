@@ -61,6 +61,7 @@ const run = ({
   reopenCount = undefined as number | undefined,
   topCandidate = undefined as TopCandidate | undefined,
   duplicateChecked = undefined as boolean | undefined,
+  typed = false,
 }) => {
   const filed: InsertCellarItemInput[] = [];
   const closed: CloseOnboardingInput[] = [];
@@ -90,7 +91,10 @@ const run = ({
       ),
       uploadFiles: fromPromise(async ({ input }) => {
         uploaded.push(input);
-        return { frontLabelFileId: "front" };
+        // No photo, no file: "Type it" uploads nothing.
+        return input.frontLabel === undefined
+          ? {}
+          : { frontLabelFileId: "front" };
       }),
       fetchDefaults: fromPromise(
         async ({
@@ -157,11 +161,15 @@ const run = ({
   });
   actor.start();
   if (resumeId === undefined) {
-    actor.send({
-      type: "COMPLETE",
-      frontLabel: "data:image/jpeg;base64,AA==",
-      declinedItemIds: ["declined"],
-    });
+    actor.send(
+      typed
+        ? { type: "COMPLETE" }
+        : {
+            type: "COMPLETE",
+            frontLabel: "data:image/jpeg;base64,AA==",
+            declinedItemIds: ["declined"],
+          },
+    );
   }
   return {
     actor,
@@ -309,6 +317,26 @@ describe("the kind follows the shot (F-227)", () => {
   test("a read that names no kind keeps the picked one", async () => {
     const { actor } = run({ confidence: 0.5 });
     await settled(actor);
+    assert.equal(actor.getSnapshot().context.itemType, "WINE");
+  });
+});
+
+describe("a typed draft's kind is the person's to choose (F-4)", () => {
+  test("Type it: the form takes a new kind", async () => {
+    const { actor } = run({ typed: true, confidence: 0 });
+    const state = await settled(actor);
+    assert.ok(state.matches("form"));
+    assert.equal(state.context.itemType, "WINE");
+    actor.send({ type: "SET_TYPE", itemType: "BEER" });
+    assert.equal(actor.getSnapshot().context.itemType, "BEER");
+    assert.ok(actor.getSnapshot().matches("form"));
+  });
+
+  test("a label read keeps the kind it was read as", async () => {
+    const { actor } = run({ confidence: 0 });
+    const state = await settled(actor);
+    assert.ok(state.matches("form"));
+    actor.send({ type: "SET_TYPE", itemType: "BEER" });
     assert.equal(actor.getSnapshot().context.itemType, "WINE");
   });
 });
