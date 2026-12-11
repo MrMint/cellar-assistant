@@ -11,13 +11,26 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AgreeWithFriends, type FriendAgreement } from "./AgreeWithFriends";
 import { BuiltFrom } from "./ProfileSections";
 
+// One pass over every entity, so a decoded "&" is never decoded again.
+const ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&quot;": '"',
+  "&#x27;": "'",
+  "&lt;": "<",
+  "&gt;": ">",
+};
 const decode = (text: string): string =>
-  text
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
+  text.replace(/&(?:amp|quot|#x27|lt|gt);/g, (e) => ENTITIES[e] ?? e);
+
+/** Visible text: everything outside tags, removed until none is left. */
+const stripTags = (html: string): string => {
+  let out = html;
+  for (let prev = ""; prev !== out; ) {
+    prev = out;
+    out = out.replace(/<[^<>]*>/g, "");
+  }
+  return out.replace(/[<>]/g, "");
+};
 
 const tokens = (text: string): string[] =>
   decode(text)
@@ -29,7 +42,7 @@ const tokens = (text: string): string[] =>
 const links = (markup: string): { name: string; visible: string }[] =>
   [...markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map((m) => ({
     name: /aria-label="([^"]*)"/.exec(m[1] ?? "")?.[1] ?? "",
-    visible: (m[2] ?? "").replace(/<[^>]*>/g, ""),
+    visible: stripTags(m[2] ?? ""),
   }));
 
 const assertNamesStartWithVisible = (markup: string, expected: number) => {
