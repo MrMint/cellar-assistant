@@ -65,8 +65,14 @@ import {
   type PlaceDetailsDrawerRef,
 } from "../places/PlaceDetailsDrawer";
 import { PlanPanel } from "../places/PlanPanel";
+import { writeCamera } from "../state/map-camera";
 import type { PlaceResult } from "../types";
-import { DETAIL_PANEL_WIDTH, getDrawerOffset } from "../utils/layout";
+import {
+  chromePadding,
+  DETAIL_PANEL_WIDTH,
+  deskFitPadding,
+  getDrawerOffset,
+} from "../utils/layout";
 import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
@@ -263,7 +269,16 @@ export function MapLibreRenderer({
   }, []);
 
   // Initial flight + view state
-  const { initialViewState, isLocationReady } = useMapInitialFlight({
+  // F-19: one kept camera per map: the plain map, or a list's link.
+  const cameraKey = searchParams.list ?? "";
+  const cameraKeyRef = useRef(cameraKey);
+  cameraKeyRef.current = cameraKey;
+  const {
+    initialViewState,
+    isLocationReady,
+    restored: cameraRestored,
+  } = useMapInitialFlight({
+    cameraKey,
     mapRef,
     mapReady,
     userLocation,
@@ -420,6 +435,18 @@ export function MapLibreRenderer({
       west: b.getWest(),
     });
     mapActions.setZoom(map.getZoom());
+    // F-19: where the map came to rest, so Back from a place opens here.
+    const center = map.getCenter();
+    writeCamera(
+      {
+        longitude: center.lng,
+        latitude: center.lat,
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      },
+      cameraKeyRef.current,
+    );
     // FS-1: the sheet's pin follows the map; the form re-drafts from it
     // (its lookups cost quota, so once the map has rested, not per nudge).
     if (isPlacingRef.current) {
@@ -629,10 +656,11 @@ export function MapLibreRenderer({
   useEffect(() => {
     const map = mapRef.current?.getMap();
     if (!map || !mapReady) return;
-    const padding = mapPaddingFor(
-      isDesktop,
-      isPlacing && !isDesktop ? sheetPx : 0,
-    );
+    // F-20 (W-D7): on desktop the town chips' row is off the camera too.
+    const padding = chromePadding({
+      desktop: isDesktop,
+      placing: mapPaddingFor(isDesktop, isPlacing && !isDesktop ? sheetPx : 0),
+    });
     const now = map.getPadding();
     if (
       now.top === padding.top &&
@@ -723,8 +751,9 @@ export function MapLibreRenderer({
           duration: 600,
           maxZoom: 15,
           // The phone's dock rests over the map's lower part.
+          // F-21 (W-D8): on desktop, room at the sides for a name.
           padding: isDesktop
-            ? 72
+            ? deskFitPadding()
             : {
                 top: 72,
                 left: 40,
@@ -752,7 +781,8 @@ export function MapLibreRenderer({
       ownCount: own.points.length,
     });
     const map = mapRef.current?.getMap();
-    if (view !== "own" || !map) {
+    // F-19: a kept camera is where the person left the map; no fit moves it.
+    if (view !== "own" || !map || cameraRestored) {
       setOpeningFit({ kind: "done" });
       return;
     }
@@ -767,7 +797,7 @@ export function MapLibreRenderer({
     map.once("moveend", () =>
       setOpeningFit(unlessDone({ kind: "landed", from: boundsRef.current })),
     );
-  }, [mapReady, own, openedOnPlace, showPoints]);
+  }, [mapReady, own, openedOnPlace, showPoints, cameraRestored]);
   // F-281: never a skeleton for good: places that never come (offline, a
   // failed read) or a fit whose move never ends lets the list ask anyway.
   useEffect(() => {
@@ -965,7 +995,12 @@ export function MapLibreRenderer({
         <MapGL
           ref={mapRef}
           workerUrl={MAPLIBRE_WORKER_URL}
-          initialViewState={initialViewState}
+          // F-19/F-20: the first frame has the chrome's padding, so a kept
+          // camera's centre (read with it) lands where it was left.
+          initialViewState={{
+            ...initialViewState,
+            padding: chromePadding({ desktop: isDesktop }),
+          }}
           mapStyle={mapStyle}
           onLoad={handleMapLoad}
           onMoveEnd={handleMoveEnd}
