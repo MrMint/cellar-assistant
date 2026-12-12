@@ -324,6 +324,47 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
     });
   });
 
+  it("create and edit refuse a point outside the place's stated country (place-country.ts)", async () => {
+    await withTestDb(async (db) => {
+      const creator = await seedUser(db);
+      const ctx = userCtx(creator, "r");
+      // Erie, PA, with latitude and longitude swapped: a point in Antarctica.
+      const swapped = { lng: 42.128226, lat: -80.105079 };
+      const refused = crypto.randomUUID();
+      await expect(
+        (await placeActor(db, refused)).create(userCtx(creator, "r-c"), {
+          name: fixtureName(),
+          categories: ["wine_bar"],
+          location: swapped,
+          countryCode: "us",
+          createdById: creator,
+        }),
+      ).rejects.toThrow(/in Antarctica, not US/);
+      expect(
+        await db.select().from(places).where(eq(places.id, refused)),
+      ).toEqual([]);
+
+      const id = await createPlace(db, creator);
+      await expect(
+        (await placeActor(db, id)).editUnshared(ctx, {
+          name: fixtureName(),
+          categories: ["bar"],
+          location: { lng: 76.898213, lat: 40.315403 },
+          countryCode: "US",
+        }),
+      ).rejects.toThrow(/outside US/);
+
+      // The same point with no stated country, or the right one, is fine.
+      const edited = await (await placeActor(db, id)).editUnshared(ctx, {
+        name: fixtureName(),
+        categories: ["bar"],
+        location: { lng: -76.898213, lat: 40.315403 },
+        countryCode: "US",
+      });
+      expect(edited.countryCode).toBe("US");
+    });
+  });
+
   it("edit: moving onto one of the creator's own places is a duplicate; onto a stranger's pending place it is not", async () => {
     await withTestDb(async (db) => {
       const creator = await seedUser(db);

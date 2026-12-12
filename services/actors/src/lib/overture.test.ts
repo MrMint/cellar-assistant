@@ -200,6 +200,28 @@ describe("normalizeOvertureRow (C4b)", () => {
     ["a non-numeric latitude", { latitude: "n/a" }, "not a number"],
     ["a latitude past the pole", { latitude: "91" }, "out of range"],
     ["a longitude past the meridian", { longitude: "181" }, "out of range"],
+    // place-country.ts: rows production held — an Erie, PA hotel with its
+    // latitude and longitude swapped, a Harrisburg motel with its longitude's
+    // sign flipped, and a Turin restaurant in Antarctica.
+    [
+      "a US place with latitude and longitude swapped",
+      { latitude: "-80.105079", longitude: "42.128226" },
+      "in Antarctica, not US",
+    ],
+    [
+      "a US place with its longitude's sign flipped",
+      { latitude: "40.315403", longitude: "76.898213" },
+      "outside US",
+    ],
+    [
+      "an Italian place in Antarctica",
+      {
+        latitude: "-79.120159",
+        longitude: "-52.2593236",
+        address_country: "IT",
+      },
+      "in Antarctica, not IT",
+    ],
   ])("rejects %s rather than coercing it", (_what, patch, reason) => {
     const result = normalizeOvertureRow({ ...goodRow, ...patch });
     expect(result.ok).toBe(false);

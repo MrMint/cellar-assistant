@@ -55,6 +55,7 @@ import {
   ConflictError,
   OvertureReloadJobActorDescriptor,
   PlaceActorDescriptor,
+  placeOutsideCountry,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import type { FetchLike, ServiceAccountKey } from "./google-service-account.ts";
@@ -189,6 +190,10 @@ export const normalizeOvertureRow = (raw: OvertureSourceRow): NormalizedRow => {
     country !== null && /^[A-Za-z]{2}$/.test(country)
       ? country.toUpperCase()
       : null;
+  // A point outside its own address's country: swapped or sign-flipped
+  // coordinates, or a place filed under the wrong country (place-country.ts).
+  const outside = placeOutsideCountry(countryCode, { lng, lat });
+  if (outside !== null) return reject(outside);
 
   return {
     ok: true,

@@ -266,6 +266,7 @@ import {
   PLACE_BULK_ACTOR_ID,
   PLACE_USER_PHOTOS_MAX,
   PlaceActorDescriptor,
+  placeOutsideCountry,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
@@ -1139,6 +1140,7 @@ export class PlaceActor
       );
     }
     const countryCode = normalizeCountryCode(input.countryCode ?? null);
+    requireInsideCountry(countryCode, input.location);
     const confidence = normalizeConfidence(input.confidence ?? null);
 
     try {
@@ -3117,6 +3119,19 @@ export const normalizeCountryCode = (value: string | null): string | null => {
   return upper;
 };
 
+/**
+ * A place's point must lie in the country its address states
+ * (`placeOutsideCountry`, contracts): refuses a point in Antarctica, and a US
+ * place outside the United States, the two kinds production held hundreds of.
+ */
+export const requireInsideCountry = (
+  countryCode: string | null,
+  location: LngLat,
+): void => {
+  const outside = placeOutsideCountry(countryCode, location);
+  if (outside !== null) throw new ValidationError(outside);
+};
+
 /** `places.confidence` is `numeric(3,2)`; the review clamps to `0.1..0.9`. */
 export const normalizeConfidence = (value: number | null): number | null => {
   if (value === null) return null;
@@ -3172,6 +3187,9 @@ export const normalizeCreateInput = (
     );
   }
 
+  const countryCode = normalizeCountryCode(input.countryCode ?? null);
+  requireInsideCountry(countryCode, input.location);
+
   return {
     name: requirePlaceName(input.name),
     categories: requireCategories(input.categories),
@@ -3180,7 +3198,7 @@ export const normalizeCreateInput = (
     locality: trimOrNull(input.locality),
     region: trimOrNull(input.region),
     postcode: trimOrNull(input.postcode),
-    countryCode: normalizeCountryCode(input.countryCode ?? null),
+    countryCode,
     phone: trimOrNull(input.phone),
     website: normalizeWebsite(input.website),
     email: trimOrNull(input.email),
