@@ -195,21 +195,38 @@ export function mapKindSlotOf(category: string | null | undefined): number {
   return kind === null ? MAP_KINDS.length : MAP_KINDS.indexOf(kind);
 }
 
-/** L20: a kind leads a cluster's label when it is at least this share of the cluster's places. */
+/** L20: a kind leads a cluster's label only when it is at least this share of the cluster's places. */
 export const KIND_LEAD_SHARE = 0.5;
 
+/** L21: and only when its share there is at least this many times its share of all places. */
+export const KIND_LEAD_FACTOR = 2;
+
 /**
- * L20: the kind that leads a cluster's label ("mostly coffee"), from its
- * `kinds` counts in {@link MAP_KINDS} order with the rest last. A kind leads
- * when it is at least {@link KIND_LEAD_SHARE} of the cluster's places (all
- * slots, the rest included, make the whole); the rest slot never leads. At
- * an exact half each, the first in `MAP_KINDS`. Undefined when none does, or
- * the counts are empty.
+ * L20/L21: the kind that leads a cluster's label ("mostly coffee"), from its
+ * `kinds` counts and the same counts over every place (`all`), both in
+ * {@link MAP_KINDS} order with the rest last. A kind leads only when it is
+ * both a majority, at least {@link KIND_LEAD_SHARE} of the cluster's places
+ * (all slots, the rest included, make the whole), and unusual, its share of
+ * the cluster at least {@link KIND_LEAD_FACTOR} times its share of all
+ * places. The rest slot never leads. At an exact half each, the first in
+ * `MAP_KINDS`. Undefined when none does, or either is empty.
  */
-export function clusterLeadOf(kinds: readonly number[]): MapKind | undefined {
+export function clusterLeadOf(
+  kinds: readonly number[],
+  all: readonly number[],
+): MapKind | undefined {
   const total = kinds.reduce((sum, n) => sum + n, 0);
-  if (total <= 0) return undefined;
-  return MAP_KINDS.find((_, i) => (kinds[i] ?? 0) / total >= KIND_LEAD_SHARE);
+  const allTotal = all.reduce((sum, n) => sum + n, 0);
+  if (total <= 0 || allTotal <= 0) return undefined;
+  return MAP_KINDS.find((_, i) => {
+    const share = (kinds[i] ?? 0) / total;
+    const allShare = (all[i] ?? 0) / allTotal;
+    return (
+      share >= KIND_LEAD_SHARE &&
+      allShare > 0 &&
+      share >= KIND_LEAD_FACTOR * allShare
+    );
+  });
 }
 
 /**
@@ -229,7 +246,7 @@ export const CLUSTER_NAMED_MAX = 19;
 /**
  * L17/L18: a cluster feature's properties from the fix round. `name` only when
  * `count <= CLUSTER_NAMED_MAX` (the best place: the viewer's ranked or listed
- * place first, then rated, then nearest the mark). `lead` per KIND_LEAD_SHARE.
+ * place first, then rated, then nearest the mark). `lead` per KIND_LEAD_SHARE and KIND_LEAD_FACTOR.
  * `area` when nearly all its places share a district the data names and the
  * tile's clusters do not all carry the same one (L20).
  */

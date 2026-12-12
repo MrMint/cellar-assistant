@@ -1381,9 +1381,10 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         await db.execute(sql`
           update public.map_clusters set kinds = '{0,0,1,0,0,0,0,0}'
           where z = ${Z} and id = 2`);
-        // 5 of 7 wine is "mostly wine" (L20: at least half).
+        // The world is mostly food (100 of 110). 5 of 7 wine is "mostly
+        // wine": a majority (L20) and far above wine's 5% of all (L21).
         await db.execute(sql`
-          update public.map_clusters set kinds = '{100,0,1,5,0,0,0,0}', n = 106
+          update public.map_clusters set kinds = '{100,0,1,5,4,0,0,0}', n = 110
           where z = 0 and id = 1`);
         return seeded;
       };
@@ -1416,7 +1417,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         });
       });
 
-      it("an unfiltered cluster says what it mostly is (L20)", async () => {
+      it("an unfiltered cluster says what it mostly is (L20, L21)", async () => {
         await withTestDb(async (db) => {
           const { viewer } = await seedKinds(db);
           const tile = await tileOf(db, viewer);
@@ -1429,7 +1430,7 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
         });
       });
 
-      it("L20: a kind leads only at half the cluster or more", async () => {
+      it("L20/L21: a kind leads only as a majority, and an unusual one", async () => {
         await withTestDb(async (db) => {
           const { viewer } = await seedKinds(db);
           const leadAt = async (kinds: string) => {
@@ -1438,10 +1439,12 @@ describe.skipIf(skip)("map tiles (MC-tiles)", () => {
               where z = ${Z} and id = 1`);
             return (await tileOf(db, viewer)).clusters[0]?.props.lead;
           };
-          // 40% beer, the rest spread: no lead.
+          // 90% food in a world that is 91% food: a majority, not unusual.
+          expect(await leadAt("{9,0,0,0,0,0,0,1}")).toBeUndefined();
+          // 60% coffee against the world's 4%:
+          expect(await leadAt("{2,1,0,0,6,0,0,1}")).toBe("coffee");
+          // 40% beer, unusual but no majority:
           expect(await leadAt("{1,2,4,1,1,0,0,1}")).toBeUndefined();
-          // 60% beer:
-          expect(await leadAt("{1,1,6,1,0,0,0,1}")).toBe("beer");
           // The rest slot never leads.
           expect(await leadAt("{0,0,0,0,0,0,0,10}")).toBeUndefined();
         });
