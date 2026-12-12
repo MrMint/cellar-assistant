@@ -29,6 +29,7 @@ export * from "./onboarding.ts";
 export * from "./page.ts";
 export * from "./place-card.ts";
 export * from "./place-categories.ts";
+export * from "./place-country.ts";
 export * from "./places.ts";
 export * from "./proxy.ts";
 export * from "./quantity.ts";
