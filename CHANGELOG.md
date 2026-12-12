@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.9.1](https://github.com/MrMint/cellar-assistant/compare/v1.9.0...v1.9.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **map:** cluster labels only when they say something (L20) ([#1102](https://github.com/MrMint/cellar-assistant/issues/1102)) ([241a3f8](https://github.com/MrMint/cellar-assistant/commit/241a3f868f017a346ef90d7d74b0f467df0f1159))
+* **map:** cluster lead kind must be a majority and unusual (L21) ([#1104](https://github.com/MrMint/cellar-assistant/issues/1104)) ([f47f026](https://github.com/MrMint/cellar-assistant/commit/f47f02690ede7e93fa4044b350791e1a6c1b1a03))
+* **map:** In view counts, a capped list, the world view, taps, and chrome that never covers (mapperf fix3-desk) ([#1103](https://github.com/MrMint/cellar-assistant/issues/1103)) ([2dbd40d](https://github.com/MrMint/cellar-assistant/commit/2dbd40d75ee0167b269b417748b9b33639b5dd02))
+* **map:** open on you when located, not fitted to all your places (L22) ([#1105](https://github.com/MrMint/cellar-assistant/issues/1105)) ([4ed2235](https://github.com/MrMint/cellar-assistant/commit/4ed22357084e47daed8d8fa303fb4d4b51894078))
+* **map:** the In view guard refuses instead of blocking reads; kinds on mapBrowse; per-tile filter budget; bounded index swap (mapperf fix2-server) ([#1099](https://github.com/MrMint/cellar-assistant/issues/1099)) ([ae05be1](https://github.com/MrMint/cellar-assistant/commit/ae05be16a450eb0e8b7b096fb6419a471bc603ff))
+* **map:** zoom-in notice, dot taps, Back camera, desktop board routes (mapperf fix2-client) ([#1098](https://github.com/MrMint/cellar-assistant/issues/1098)) ([2c39c4e](https://github.com/MrMint/cellar-assistant/commit/2c39c4e25ad261312f6496461d7053361c61a8c7))
+* **map:** zoom-in wins the pill, no cluster words from z13, a move scrolls In view to its top (W2-P1, W2-P3, W2-P4) ([#1101](https://github.com/MrMint/cellar-assistant/issues/1101)) ([d502f23](https://github.com/MrMint/cellar-assistant/commit/d502f2350dbca9af9266e517c0dcdb2232dd2c8e))
+* **places:** swap back reversed coordinates, refuse points outside their country ([#1106](https://github.com/MrMint/cellar-assistant/issues/1106)) ([0e0ee83](https://github.com/MrMint/cellar-assistant/commit/0e0ee83ce85d6bd87b981e1ef23209da34f12b5a))
+
 ## [1.9.0](https://github.com/MrMint/cellar-assistant/compare/v1.8.1...v1.9.0) (2026-12-11)
 
 
