@@ -20,7 +20,7 @@
     "@pothos/plugin-relay": "4.9.0",
     "dataloader": "2.2.3",
     "graphql": "catalog:",
-    "graphql-yoga": "6.1.1",
+    "graphql-yoga": "6.2.0",
     "jose": "catalog:"
   },
   "devDependencies": {
