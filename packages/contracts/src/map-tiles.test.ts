@@ -65,18 +65,25 @@ describe("the kind mapping (F-24, L18)", () => {
     expect(mapKindSlotOf("casino")).toBe(MAP_KINDS.length);
   });
 
-  it("leads a cluster with a kind that is at least half of it (L20)", () => {
+  it("leads a cluster with a kind that is a majority and unusual (L20, L21)", () => {
     // MAP_KINDS: food, bar, beer, wine, coffee, shop, hotel, then the rest.
-    // 40% beer: no lead, however rare beer is elsewhere.
-    expect(clusterLeadOf([3, 2, 4, 0, 0, 0, 0, 1])).toBeUndefined();
-    // 60% beer:
-    expect(clusterLeadOf([2, 1, 6, 0, 0, 0, 0, 1])).toBe("beer");
+    // A food-heavy world: food 60%, bar 10%, beer 5%, coffee 5%, rest 20%.
+    const all = [60, 10, 5, 0, 5, 0, 0, 20];
+    // 90% food: a majority, but not unusual (90% < 2 × 60%).
+    expect(clusterLeadOf([9, 0, 0, 0, 0, 0, 0, 1], all)).toBeUndefined();
+    // 60% coffee: a majority and 12× the world's 5%.
+    expect(clusterLeadOf([2, 1, 0, 0, 6, 0, 0, 1], all)).toBe("coffee");
+    // 40% beer: unusual (8×), but no majority.
+    expect(clusterLeadOf([3, 2, 4, 0, 0, 0, 0, 1], all)).toBeUndefined();
     // Exactly half leads; at half each, MAP_KINDS order.
-    expect(clusterLeadOf([0, 0, 0, 0, 5, 0, 0, 5])).toBe("coffee");
-    expect(clusterLeadOf([0, 3, 0, 0, 3, 0, 0, 0])).toBe("bar");
+    expect(clusterLeadOf([0, 5, 0, 0, 5, 0, 0, 0], all)).toBe("bar");
+    // A kind the world has none of cannot be measured against it.
+    expect(clusterLeadOf([0, 0, 0, 6, 0, 0, 0, 4], all)).toBeUndefined();
     // The rest slot never leads, but counts toward the whole.
-    expect(clusterLeadOf([1, 0, 0, 0, 0, 0, 0, 9])).toBeUndefined();
-    expect(clusterLeadOf([0, 0, 0, 0, 0, 0, 0, 0])).toBeUndefined();
+    expect(clusterLeadOf([0, 0, 0, 0, 1, 0, 0, 9], all)).toBeUndefined();
+    const none = [0, 0, 0, 0, 0, 0, 0, 0];
+    expect(clusterLeadOf(none, all)).toBeUndefined();
+    expect(clusterLeadOf([0, 0, 0, 0, 6, 0, 0, 4], none)).toBeUndefined();
   });
 
   it("keeps a tile's cluster areas only where they differ (L20)", () => {

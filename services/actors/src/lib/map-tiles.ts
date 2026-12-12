@@ -564,6 +564,8 @@ type IndexRead = {
     rating_count: number | null;
     mine: boolean | null;
   }[];
+  /** `kinds` summed over every place (the z0 marks), for a mark's `lead` (L21). */
+  all_kinds: number[] | null;
   own: {
     id: string;
     x: number;
@@ -689,6 +691,13 @@ const indexMarks = async (
     )
     select
       exists (select 1 from public.map_clusters where z = 0) as ready,
+      (select json_agg(t.s order by t.i) from (
+         select k.i, sum(k.v)::float8 as s
+         from public.map_clusters c0,
+              unnest(c0.kinds) with ordinality as k(v, i)
+         where c0.z = 0
+         group by k.i
+       ) t) as all_kinds,
       (select coalesce(json_agg(json_build_object(
           'id', m.id::text, 'x', m.x, 'y', m.y, 'n', m.n,
           'best_id', m.best_id, 'name', p.name, 'kind', p.primary_category,
@@ -840,11 +849,15 @@ const overlay = (
           : null,
       ranked: null,
       band: null,
-      // L20: "mostly coffee" when coffee is at least half the mark, only
-      // unfiltered (a chip already says the kind).
+      // L20/L21: "mostly coffee" when coffee is at least half the mark and
+      // twice its share of all places, only unfiltered (a chip already says
+      // the kind).
       lead:
-        kinds.length === 0 && m.n > 1 && m.kinds !== null
-          ? (clusterLeadOf(m.kinds) ?? null)
+        kinds.length === 0 &&
+        m.n > 1 &&
+        m.kinds !== null &&
+        read.all_kinds !== null
+          ? (clusterLeadOf(m.kinds, read.all_kinds) ?? null)
           : null,
       area: m.area,
     });
