@@ -194,6 +194,8 @@ export function MapLibreRenderer({
   // when the map opens, but only after our own one-line reason.
   const geolocation = useGeolocation();
   const { location: userLocation, loading: locationLoading } = geolocation;
+  // L22: a fix, or the cached one the map mounts on, means the map opens on you.
+  const located = userLocation !== null || cachedLocation != null;
   const showLocationPrePrompt = locationPrePromptVisible(geolocation);
   const origin = useMemo(
     () =>
@@ -295,6 +297,7 @@ export function MapLibreRenderer({
     // F-191: a list's link opens on the list, not on you.
     suppressFlight: holdLocationFlight({
       listLink: searchParams.list !== null,
+      located,
       ownLoaded: list.own.loaded || ownWaitOver,
       ownCount: list.own.points.length,
     }),
@@ -862,9 +865,9 @@ export function MapLibreRenderer({
     [isDesktop, mapHeight],
   );
 
-  // O-6, W-13 (F-33, F-191): the first view, once your places are known, is
-  // fitted to them (a list's link: the list's), located or not; with none,
-  // the map stays on you. A place link wins.
+  // O-6, W-13 (F-33, F-191), L22: located, the first view stays on you; not
+  // located, once your places are known it is fitted to them; a list's link
+  // is fitted to the list's places, and a place link wins.
   const firstViewDoneRef = useRef(false);
   const { own } = list;
   const openedOnList = searchParams.list !== null;
@@ -874,6 +877,8 @@ export function MapLibreRenderer({
     firstViewDoneRef.current = true;
     const view = openingView({
       placeLink: openedOnPlace,
+      listLink: openedOnList,
+      located,
       ownCount: own.points.length,
     });
     const map = mapRef.current?.getMap();
@@ -893,7 +898,15 @@ export function MapLibreRenderer({
     map.once("moveend", () =>
       setOpeningFit(unlessDone({ kind: "landed", from: boundsRef.current })),
     );
-  }, [mapReady, own, openedOnPlace, showPoints, cameraRestored]);
+  }, [
+    mapReady,
+    own,
+    openedOnPlace,
+    openedOnList,
+    located,
+    showPoints,
+    cameraRestored,
+  ]);
   // F-281: never a skeleton for good: places that never come (offline, a
   // failed read) or a fit whose move never ends lets the list ask anyway.
   useEffect(() => {

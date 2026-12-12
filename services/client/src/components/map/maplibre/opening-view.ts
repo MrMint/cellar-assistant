@@ -1,37 +1,50 @@
 /**
- * Where the map opens (O-6, W-13): fitted to your own places, located or
- * not (a list's link: to the list's places). With none, it opens on you, so
- * the first view is never an empty patch with your places off screen. A
- * place's link opens on the place (the deep link moves the map).
+ * Where the map opens (O-6, W-13, L22). Located (a fix, or the cached one),
+ * it opens on you: your places elsewhere are a tap away (Mine, the edge
+ * counts), and fitting them all pulled a phone out to a country or the
+ * world. Not located, it opens fitted to your places, so the first view is
+ * never an empty patch; with none, on you or the fallback. A list's link
+ * opens fitted to the list's places, and a place's link on the place (the
+ * deep link moves the map).
  */
 export type OpeningView = "place" | "own" | "you";
 
 export function openingView({
   placeLink,
+  listLink,
+  located,
   ownCount,
 }: {
   placeLink: boolean;
+  listLink: boolean;
+  located: boolean;
   ownCount: number;
 }): OpeningView {
   if (placeLink) return "place";
+  if (located && !listLink) return "you";
   return ownCount > 0 ? "own" : "you";
 }
 
 /**
- * Whether the flight to your location waits or stays off: until your places
- * are known (they decide the view) and whenever there are some, or a list's
- * link opened the map.
+ * Whether the flight to your location waits or stays off. A list's link
+ * never flies to you. Located (L22), it never waits: the map opens on you.
+ * Not located yet, it waits until your places are known (they decide the
+ * view) and stays off whenever there are some.
  */
 export function holdLocationFlight({
   listLink,
+  located,
   ownLoaded,
   ownCount,
 }: {
   listLink: boolean;
+  located: boolean;
   ownLoaded: boolean;
   ownCount: number;
 }): boolean {
-  return listLink || !ownLoaded || ownCount > 0;
+  if (listLink) return true;
+  if (located) return false;
+  return !ownLoaded || ownCount > 0;
 }
 
 /**
