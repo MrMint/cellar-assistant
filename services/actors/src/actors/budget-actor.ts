@@ -399,7 +399,7 @@ export const GENERATIVE_SEAMS = [
 export type GenerativeSeam = (typeof GENERATIVE_SEAMS)[number];
 
 /**
- * The decision seams: closed questions to `gemini-decision-1` through the
+ * The decision seams: closed questions to `gemini-decision-2` through the
  * `Decider` (`lib/ai/decider-types.ts`), installed from `DECISION_SEAMS` in
  * `lib/ai/decision-install.ts` rather than from `SEAMS`. Each is its own meter
  * so a decision call never spends a generative seam's allowance, and the
@@ -562,7 +562,7 @@ export const MODEL_SPENDERS: Readonly<Record<ModelSeam, ModelSpender>> = {
     maxMonthlyRequests: 20_000,
     defaultMonthlyBudgetCents: 200,
   },
-  // L28: the decision seams. `gemini-decision-1` bills input only, at $0.10
+  // L28: the decision seams. `gemini-decision-2` bills input only, at $0.10
   // per million — a label photo at `medium` is ~2,900 tokens, about $0.0003 —
   // so $5 is ~17,000 calls and the money binds before the request cap does.
   // `flavour_profile_decision` gets $2: its one big caller is the backfill,
@@ -695,6 +695,7 @@ export const MODEL_RATES: Readonly<Record<string, ModelRate>> = {
   // billed — an answer is probabilities, not text (aistudio.google.com/docs/
   // decisions-api, read 2026-12-07).
   "gemini-decision-1": { input: perMillionDollars(0.1), output: 0 },
+  "gemini-decision-2": { input: perMillionDollars(0.1), output: 0 },
   // Introductory pricing through 2026-12-31 is half of this; see §1 above.
   "gemini-3.8-flash": {
     input: perMillionDollars(1.5),

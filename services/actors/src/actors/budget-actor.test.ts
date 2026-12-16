@@ -2843,4 +2843,11 @@ describe("the decision seams (decisions build A.4, L18, L28)", () => {
       output: 0,
     });
   });
+
+  it("prices gemini-decision-2 the same as decision-1", () => {
+    expect(MODEL_RATES["gemini-decision-2"]).toEqual({
+      input: 10_000_000,
+      output: 0,
+    });
+  });
 });

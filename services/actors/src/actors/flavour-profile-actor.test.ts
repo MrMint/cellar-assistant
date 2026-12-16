@@ -6,7 +6,7 @@
  *
  *  - a fake decider's answers become the stored profile, one `score`
  *    question per axis of the item's type;
- *  - an axis whose top level is below the 0.4 floor (L47) is stored `null`;
+ *  - an axis whose top level is below the 0.5 floor (L47, re-tuned for decision-2) is stored `null`;
  *  - a row at the current lexicon version is skipped with no model call, and
  *    the upsert cannot rewrite one even when a racing delivery wrote it first;
  *  - unconfigured (no `GOOGLE_AI_API_KEY`) writes nothing and throws nothing;
@@ -250,8 +250,8 @@ describe("flavourQuestions / estimateProfileUsd (pure)", () => {
     }
   });
 
-  it("names the floor once, at 0.4 (L47)", () => {
-    expect(FLAVOUR_NULL_FLOOR).toBe(0.4);
+  it("names the floor once, at 0.5 (L47, re-tuned for decision-2)", () => {
+    expect(FLAVOUR_NULL_FLOOR).toBe(0.5);
   });
 
   it("costs a fraction of a cent, more with a photo", () => {
@@ -284,7 +284,7 @@ describe.skipIf(skip)("FlavourProfileActor (decisions build, part F)", () => {
     });
   });
 
-  it("computes from a fake decider: one score per axis, the argmax and its p, nulls below 0.4", async () => {
+  it("computes from a fake decider: one score per axis, the argmax and its p, nulls below 0.5", async () => {
     await withTestDb(async (db) => {
       const user = await seedUser(db);
       const ref = await seedItem(db, user, "BEER", "Guinness Draught");
@@ -293,8 +293,8 @@ describe.skipIf(skip)("FlavourProfileActor (decisions build, part F)", () => {
         axis === first?.id
           ? scored(4, 0.9)
           : axis === second?.id
-            ? scored(1, 0.39)
-            : scored(2, 0.4),
+            ? scored(1, 0.49)
+            : scored(2, 0.5),
       );
       const actor = await profileActor(db, ref, fake.decider);
       const outcome = await actor.compute(SYSTEM, { reason: "create" });
@@ -318,10 +318,10 @@ describe.skipIf(skip)("FlavourProfileActor (decisions build, part F)", () => {
       expect(row?.model).toBe("fake-decision-1");
       expect(row?.axes).toMatchObject({
         [first?.id ?? ""]: { level: 4, p: 0.9 },
-        // 0.39 < 0.4: not known well enough.
-        [second?.id ?? ""]: { level: null, p: 0.39 },
+        // 0.49 < 0.5: not known well enough.
+        [second?.id ?? ""]: { level: null, p: 0.49 },
         // Exactly the floor is kept.
-        [rest[0]?.id ?? ""]: { level: 2, p: 0.4 },
+        [rest[0]?.id ?? ""]: { level: 2, p: 0.5 },
       });
 
       // The read: in lexicon order, level only.

@@ -100,7 +100,7 @@ const REQUEST: DecisionRequest = {
 const OK = {
   status: 200,
   body: {
-    model: "gemini-decision-1",
+    model: "gemini-decision-2",
     answers: {
       is_wine: { type: "noul", noul: 0.93, confidence: 0.93 },
       country: {
@@ -130,7 +130,7 @@ describe("the request", () => {
     expect(call?.url).not.toContain(KEY);
     expect(call?.headers["x-goog-api-key"]).toBe(KEY);
     expect(call?.body).toEqual({
-      model: "gemini-decision-1",
+      model: "gemini-decision-2",
       input: [
         { type: "text", text: "A bottle of Rioja." },
         {
@@ -228,7 +228,7 @@ describe("the answer", () => {
     const { fetch } = transport(OK);
     const response = await decider(fetch).decide(REQUEST);
     expect(response).toEqual({
-      model: "gemini-decision-1",
+      model: "gemini-decision-2",
       inputTokens: 412,
       answers: {
         is_wine: {

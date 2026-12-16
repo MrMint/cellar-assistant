@@ -613,7 +613,7 @@ export const meteredDeciderFor = (
 };
 
 /** The model every decision reservation is priced against. */
-const DECISION_MODEL = "gemini-decision-1";
+const DECISION_MODEL = "gemini-decision-2";
 
 /**
  * What the provider says it was billed, split into the two sides that are

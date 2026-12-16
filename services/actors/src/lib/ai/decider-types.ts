@@ -1,5 +1,5 @@
 /**
- * The `Decider` seam: closed questions to `gemini-decision-1`, answered with
+ * The `Decider` seam: closed questions to `gemini-decision-2`, answered with
  * probabilities and never with text (decisions build, § Model contract).
  *
  * A generative seam asks a model to *write* — JSON, a sentence — and then has

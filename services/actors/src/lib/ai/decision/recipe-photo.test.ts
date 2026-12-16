@@ -77,7 +77,7 @@ const harness = (
     name: "gemini-decisions",
     decide: async (request) => {
       requests.push(request);
-      return { answers, inputTokens: 10, model: "gemini-decision-1" };
+      return { answers, inputTokens: 10, model: "gemini-decision-2" };
     },
   };
   const extract =

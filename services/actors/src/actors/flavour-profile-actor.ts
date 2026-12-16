@@ -95,8 +95,14 @@ import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
  * style-direction check could not even be computed; at 0.4 all four
  * coherence checks pass — direction right, IBU ρ 0.92 over 18 beers, repeats
  * agree on 100% of axes, and fictional items are null on 89.5% of axes.
+ *
+ * Re-tuned to 0.5 for `gemini-decision-2` (2026-12-15, same README): its
+ * probabilities use the whole 0–1 range, and at 0.4 it filled 27% of an
+ * invented tea's axes (20% of a fictional drink's). At 0.5 every P11 check
+ * passes on both beer/spirit/coffee and tea, invented items stay 97% null,
+ * and real catalogue items are null on 28% of axes (decision-1 at 0.4: 22%).
  */
-export const FLAVOUR_NULL_FLOOR = 0.4;
+export const FLAVOUR_NULL_FLOOR = 0.5;
 
 /** The decision's image budget: a front label read at low resolution. */
 const LABEL_RESOLUTION = "low" as const;
@@ -418,7 +424,7 @@ export class FlavourProfileActor
 /* -------------------------------------------------------------------------- */
 
 /**
- * `gemini-decision-1` bills input only, $0.10 per million tokens
+ * `gemini-decision-2` bills input only, $0.10 per million tokens
  * (`AI_MODEL_PRICES`, `budget-actor.ts`). An item's text is a few hundred
  * characters; the questions are what `flavourQuestions` sends.
  */

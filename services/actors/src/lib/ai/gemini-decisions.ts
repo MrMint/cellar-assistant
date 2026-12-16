@@ -1,5 +1,5 @@
 /**
- * `gemini-decision-1` over Google's Decisions API — the one `Decider`.
+ * `gemini-decision-2` over Google's Decisions API — the one `Decider`.
  *
  * `POST {GOOGLE_AI_BASE}/v1beta/decisions` with `{ model, input, questions }`,
  * every key snake_case, authenticated with an AI Studio key in the
@@ -50,7 +50,7 @@ import type { FetchLike } from "./types.ts";
 /** L42: the base URL lives here; `google-ai.ts` is not touched. */
 export const GOOGLE_AI_BASE = "https://generativelanguage.googleapis.com";
 
-export const DECISION_MODEL = "gemini-decision-1";
+export const DECISION_MODEL = "gemini-decision-2";
 
 export const DECISIONS_URL = `${GOOGLE_AI_BASE}/v1beta/decisions`;
 

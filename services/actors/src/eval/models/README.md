@@ -506,3 +506,30 @@ p5 (flavour tags) and p6 (place review) produced no rows on either model: p3 and
 `--record` / `--generate` sets rebuilt, and p5's yes/no questions now fail the provider's "noul
 needs criteria" check. `decision-bakeoff.ts` had failed since the provider started refusing
 camelCase question keys; its keys are now snake_case (`questionKey`).
+
+### Re-tune for the swap (same day)
+
+Floors swept offline over the rows above (`--from`, no calls):
+
+| Floor | Decision-2 evidence | Now |
+|---|---|---|
+| `FLAVOUR_NULL_FLOOR` | 0.4: invented teas 72.9% blank, fictional drinks 80.3%. 0.5: every check passes for drinks and tea, invented 97% blank, real items 28% null. 0.55 and up: the direction checks lose their data | **0.4 → 0.5** |
+| `FIELD_FLOOR` (labels, Suggest details) | the extra omissions are `NOT_DETERMINABLE` choices, not probabilities under the floor: omitted is 14.8% at every τ | 0.5 (kept) |
+| `TYPE_FLOOR`, `ROUTER_FLOOR` | type 64/64 at 0.9; router at 0.9 answers 73% with 2 wrong, 0.95 the same 2 wrong on fewer | 0.9 (kept) |
+| `DUPLICATE_SURE` | 0.9: 89 of 98 answered, none wrong | 0.9 (kept) |
+| `RECIPE_FIELD_FLOOR`, `FLAVOUR_TAG_FLOOR`, menu match, place review | recipe 99.4% at 0.5. p3, p5 and p6 could not run: they score only rows the Vertex baseline also answered, and the project hit its Vertex spend cap mid-run | 0.5 (kept); re-run when Vertex is back |
+
+`p5-flavour-tags.ts` now asks production's own `flavourTagQuestion` (its copy had
+no criteria, which the provider refuses).
+
+**"Will I like this?" again** (`decision-taste.ts --no-llm`, the owner's 192 rated
+items exported read-only today, five folds):
+
+| Policy | Mean abs error | Spearman | Pairs in order |
+|---|---|---|---|
+| mean of the same style | 0.71 | 0.28 | 62.8% |
+| decision-1 | 0.73 | 0.38 | 64.0% |
+| decision-2 | **0.67** | **0.44** | **67.7%** |
+
+Decision-2 is the first policy clearly ahead of the style average (+5 points of pairs
+in order), which reopens menu "for you" ranking, left out on decision-1's 64%.

@@ -38,7 +38,7 @@ const decider: Decider = {
   decide: async () => ({
     answers: {},
     inputTokens: 10,
-    model: "gemini-decision-1",
+    model: "gemini-decision-2",
   }),
 };
 

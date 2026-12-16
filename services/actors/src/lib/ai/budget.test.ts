@@ -642,7 +642,7 @@ describe("meteredDeciderFor", () => {
       is_wine: { type: "noul", value: true, probability: 0.9, confidence: 0.9 },
     },
     inputTokens: 321,
-    model: "gemini-decision-1",
+    model: "gemini-decision-2",
   };
 
   const fakeDecider = (
@@ -700,7 +700,7 @@ describe("meteredDeciderFor", () => {
     expect(reserved).toMatchObject({
       seam: "label_decision",
       provider: "gemini-decisions",
-      model: "gemini-decision-1",
+      model: "gemini-decision-2",
       outputTokens: 0,
       entityType: "item_onboarding",
       metadata: { requestId: "r-1", questions: 2, images: 2 },
@@ -730,7 +730,7 @@ describe("meteredDeciderFor", () => {
         usageId: "u-1",
         seam: "label_decision",
         provider: "gemini-decisions",
-        model: "gemini-decision-1",
+        model: "gemini-decision-2",
         inputTokens: 321,
         outputTokens: 0,
       },
