@@ -109,6 +109,8 @@ export type GeminiDecisionsConfig = {
   readonly maxAttempts?: number;
   /** Injected by tests; the backoff between attempts. */
   readonly sleep?: (ms: number) => Promise<void>;
+  /** The decision model; default `DECISION_MODEL`. The evals pass another. */
+  readonly model?: string;
 };
 
 const QUESTION_KEY = /^[a-z][a-z0-9_]*$/;
@@ -152,6 +154,7 @@ const wireBlock = (block: DecisionBlock): WireBlock =>
  */
 export const decisionRequestBody = (
   request: Pick<DecisionRequest, "input" | "questions">,
+  model: string = DECISION_MODEL,
 ): { readonly body: WireBody; readonly idMaps: IdMaps } => {
   const questions: Record<string, WireQuestion> = {};
   const idMaps = new Map<string, ReadonlyMap<string, string>>();
@@ -209,7 +212,7 @@ export const decisionRequestBody = (
   }
   return {
     body: {
-      model: DECISION_MODEL,
+      model,
       input: request.input.map(wireBlock),
       questions,
     },
@@ -345,7 +348,7 @@ export const createGeminiDecider = (
   return {
     name: "gemini-decisions",
     async decide(request: DecisionRequest): Promise<DecisionResponse> {
-      const { body, idMaps } = decisionRequestBody(request);
+      const { body, idMaps } = decisionRequestBody(request, config.model);
       for (let n = 1; ; n++) {
         // `postJson` keeps only the class of a failed status; 402 and the
         // retry decision need the number itself, so the transport records it.
