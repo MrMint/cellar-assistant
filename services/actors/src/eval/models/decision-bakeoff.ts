@@ -37,6 +37,10 @@ import {
 } from "./decisions.ts";
 import { photos, vocabulary } from "./label-bakeoff.ts";
 
+/** The provider takes question keys as `[a-z][a-z0-9_]*`: `brandName` → `brand_name`. */
+export const questionKey = (prefix: "c" | "v", field: string): string =>
+  `${prefix}_${field.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
+
 const ROOT = join(import.meta.dirname, "../../..");
 const PHOTOS = join(ROOT, "scripts/fixtures/photos");
 
@@ -111,7 +115,7 @@ export const questionsFor = (
     if (bad.length > 0) {
       throw new Error(`${attribute.column}: option ids refused: ${bad}`);
     }
-    q[`c_${attribute.field}`] = {
+    q[questionKey("c", attribute.field)] = {
       type: "choice",
       instructions:
         `Which ${human(attribute.field)} is this ${noun}, judging from its ` +
@@ -126,7 +130,7 @@ export const questionsFor = (
   for (const [field, value] of firstRead === null
     ? []
     : readFields(type, firstRead)) {
-    q[`v_${field}`] = {
+    q[questionKey("v", field)] = {
       type: "noul",
       instructions:
         `Is "${shown(field, value)}" right for this ${noun}'s ` +

@@ -1,5 +1,5 @@
 /**
- * `gemini-decision-1` over Google's Decisions API — the one `Decider`.
+ * `gemini-decision-2` over Google's Decisions API — the one `Decider`.
  *
  * `POST {GOOGLE_AI_BASE}/v1beta/decisions` with `{ model, input, questions }`,
  * every key snake_case, authenticated with an AI Studio key in the
@@ -50,7 +50,7 @@ import type { FetchLike } from "./types.ts";
 /** L42: the base URL lives here; `google-ai.ts` is not touched. */
 export const GOOGLE_AI_BASE = "https://generativelanguage.googleapis.com";
 
-export const DECISION_MODEL = "gemini-decision-1";
+export const DECISION_MODEL = "gemini-decision-2";
 
 export const DECISIONS_URL = `${GOOGLE_AI_BASE}/v1beta/decisions`;
 
@@ -109,6 +109,8 @@ export type GeminiDecisionsConfig = {
   readonly maxAttempts?: number;
   /** Injected by tests; the backoff between attempts. */
   readonly sleep?: (ms: number) => Promise<void>;
+  /** The decision model; default `DECISION_MODEL`. The evals pass another. */
+  readonly model?: string;
 };
 
 const QUESTION_KEY = /^[a-z][a-z0-9_]*$/;
@@ -152,6 +154,7 @@ const wireBlock = (block: DecisionBlock): WireBlock =>
  */
 export const decisionRequestBody = (
   request: Pick<DecisionRequest, "input" | "questions">,
+  model: string = DECISION_MODEL,
 ): { readonly body: WireBody; readonly idMaps: IdMaps } => {
   const questions: Record<string, WireQuestion> = {};
   const idMaps = new Map<string, ReadonlyMap<string, string>>();
@@ -209,7 +212,7 @@ export const decisionRequestBody = (
   }
   return {
     body: {
-      model: DECISION_MODEL,
+      model,
       input: request.input.map(wireBlock),
       questions,
     },
@@ -345,7 +348,7 @@ export const createGeminiDecider = (
   return {
     name: "gemini-decisions",
     async decide(request: DecisionRequest): Promise<DecisionResponse> {
-      const { body, idMaps } = decisionRequestBody(request);
+      const { body, idMaps } = decisionRequestBody(request, config.model);
       for (let n = 1; ; n++) {
         // `postJson` keeps only the class of a failed status; 402 and the
         // retry decision need the number itself, so the transport records it.

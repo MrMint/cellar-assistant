@@ -384,7 +384,7 @@ export const installAI = (options: InstallOptions = {}): InstallResult => {
     ? installFixtureDeciders(options.budget)
     : installDeciders(decider, options.budget);
   if (decider !== null) {
-    console.log("[ai] decider gemini-decision-1 installed (GOOGLE_AI_API_KEY)");
+    console.log("[ai] decider gemini-decision-2 installed (GOOGLE_AI_API_KEY)");
   } else if (fixture) {
     console.log(
       "[ai] fixture decider installed (AI_PROVIDER=fixture, no decider key)",

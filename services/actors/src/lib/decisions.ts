@@ -23,7 +23,7 @@ export const unconfiguredDecider =
     decide: async () => {
       throw new ConflictError(
         `no decider is configured, so ${seam} cannot be asked — ` +
-          "GOOGLE_AI_API_KEY is unset, and `gemini-decision-1` runs only on an " +
+          "GOOGLE_AI_API_KEY is unset, and `gemini-decision-2` runs only on an " +
           "AI Studio key. See services/actors/README.md.",
         "AI_UNCONFIGURED",
       );

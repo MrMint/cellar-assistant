@@ -26,7 +26,7 @@ import { LABELLED } from "../../../scripts/fixtures/corpus/labelled.ts";
 import { voteLabelReads } from "../../lib/ai/label-vote.ts";
 import { CONSTRAINED_ITEM_ATTRIBUTES } from "../../lib/ai/vocabulary.ts";
 import { filled, get, same } from "./consensus.ts";
-import { NOT_DETERMINABLE } from "./decision-bakeoff.ts";
+import { NOT_DETERMINABLE, questionKey } from "./decision-bakeoff.ts";
 import type { Answer } from "./decisions.ts";
 
 type ReadRow = {
@@ -145,7 +145,7 @@ const main = () => {
       const a = reads.get(key)?.[0]?.answer ?? {};
       const v = get(a, type, f);
       if (!filled(v)) return null;
-      const p = noul(decisions.get(key)?.answers?.[`v_${f}`]);
+      const p = noul(decisions.get(key)?.answers?.[questionKey("v", f)]);
       return { value: v, flagged: p === undefined || p < tau };
     };
     policies.push([`verify ${tau}`, verify]);
@@ -156,7 +156,7 @@ const main = () => {
       (key, type, f) => {
         const single = policies[0]?.[1];
         if (!constrained(type).has(f)) return single?.(key, type, f) ?? null;
-        const c = decisions.get(key)?.answers?.[`c_${f}`];
+        const c = decisions.get(key)?.answers?.[questionKey("c", f)];
         if (c?.type !== "choice" || c.choice === NOT_DETERMINABLE) return null;
         return { value: c.choice, flagged: c.confidence < tau };
       },
@@ -165,7 +165,7 @@ const main = () => {
       `hybrid ${tau}`,
       (key, type, f) => {
         if (!constrained(type).has(f)) return verify(key, type, f);
-        const c = decisions.get(key)?.answers?.[`c_${f}`];
+        const c = decisions.get(key)?.answers?.[questionKey("c", f)];
         if (c?.type !== "choice" || c.choice === NOT_DETERMINABLE) return null;
         return { value: c.choice, flagged: c.confidence < tau };
       },
@@ -244,10 +244,10 @@ const main = () => {
     const type = row?.type ?? "WINE";
     const first = reads.get(key)?.[0]?.answer ?? {};
     for (const [f, want] of truthChecks(key)) {
-      const p = noul(row?.answers?.[`v_${f}`]);
+      const p = noul(row?.answers?.[questionKey("v", f)]);
       const v = get(first, type, f);
       if (p !== undefined && filled(v)) verifyPairs.push([p, same(f, v, want)]);
-      const c = row?.answers?.[`c_${f}`];
+      const c = row?.answers?.[questionKey("c", f)];
       if (c?.type === "choice") {
         if (c.choice === NOT_DETERMINABLE) notDeterminable++;
         else choicePairs.push([c.confidence, same(f, c.choice, want)]);

@@ -47,7 +47,7 @@ const fakeDecider = (
       for (const key of Object.keys(request.questions)) {
         answers[key] = noul(p[key] ?? 0.02);
       }
-      return { answers, inputTokens: 100, model: "gemini-decision-1" };
+      return { answers, inputTokens: 100, model: "gemini-decision-2" };
     },
   };
   return { requests, suggest: decisionFlavourTags(() => decider) };

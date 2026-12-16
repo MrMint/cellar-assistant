@@ -477,3 +477,59 @@ The actor's question frame (`flavourQuestions`) is unchanged: it renders
 rather than single words, so the UI's axis names would need their own short
 label (for example the v1 words) if the lexicon's `label` doubles as the
 display name. Run cost for the probe: $0.0220.
+
+## 2026-12-15: `gemini-decision-2` against `gemini-decision-1`
+
+Launch day. Every decision probe was run on both models the same afternoon, decision calls only (no
+Vertex baselines; p10's extraction has no `--no-baseline` and ran anyway, $1.74). Decision spend
+was about $0.12 for both models together. Pick the model with `DECISION_MODEL=gemini-decision-2 bun …`.
+Google's migration guide says decision-2 is **not a drop-in swap for thresholds**: noul now spans
+the full [0, 1] range instead of [0.01, 0.99], and score confidence is "spread-aware".
+
+| Probe (production floor) | decision-1 | decision-2 |
+|---|---|---|
+| item type from photo (`TYPE_FLOOR` 0.9) | 64/64 | 64/64 |
+| scan router, kind (`ROUTER_FLOOR` 0.9) | 61% answered, 92.3% right, 3 wrong | 73% answered, 95.7% right, 2 wrong |
+| label closed fields, hybrid (`FIELD_FLOOR` 0.5) | 88.9% right, 0.9% wrong, 3.7% omitted | 84.3% right, 0% wrong, 14.8% omitted |
+| Suggest details (0.7) | 74% right, 1% wrong | 74% right, 0% wrong |
+| duplicate check, at 0.9 | 64/98 answered, 100% right | 89/98 answered, 100% right |
+| recipe closed fields | 99.1% | 99.4% |
+| flavour profile (`FLAVOUR_NULL_FLOOR` 0.4) | check 1 fails (2 group means null); real items 70% null | all four checks pass; real items 28% null; fictional still 97% null |
+| tea profile (0.4) | passes; invented teas 98.6% blank | **fails**: invented teas 72.9% blank |
+| photo p50 (type / router / duplicate) | 332 / 221 / 360 ms | 659 / 467 / 640 ms |
+
+Read: decision-2 is more decisive where it is right (duplicates, router, flavour profiles) and more
+willing to abstain on label fields; it answers invented teas it should leave blank at the current
+0.4 null floor, so that floor needs re-tuning before a swap. Photo latency was about double on
+launch day, against Google's "120–170 ms" claim; measure again before trusting it. p3 (menu match),
+p5 (flavour tags) and p6 (place review) produced no rows on either model: p3 and p5 need their
+`--record` / `--generate` sets rebuilt, and p5's yes/no questions now fail the provider's "noul
+needs criteria" check. `decision-bakeoff.ts` had failed since the provider started refusing
+camelCase question keys; its keys are now snake_case (`questionKey`).
+
+### Re-tune for the swap (same day)
+
+Floors swept offline over the rows above (`--from`, no calls):
+
+| Floor | Decision-2 evidence | Now |
+|---|---|---|
+| `FLAVOUR_NULL_FLOOR` | 0.4: invented teas 72.9% blank, fictional drinks 80.3%. 0.5: every check passes for drinks and tea, invented 97% blank, real items 28% null. 0.55 and up: the direction checks lose their data | **0.4 → 0.5** |
+| `FIELD_FLOOR` (labels, Suggest details) | the extra omissions are `NOT_DETERMINABLE` choices, not probabilities under the floor: omitted is 14.8% at every τ | 0.5 (kept) |
+| `TYPE_FLOOR`, `ROUTER_FLOOR` | type 64/64 at 0.9; router at 0.9 answers 73% with 2 wrong, 0.95 the same 2 wrong on fewer | 0.9 (kept) |
+| `DUPLICATE_SURE` | 0.9: 89 of 98 answered, none wrong | 0.9 (kept) |
+| `RECIPE_FIELD_FLOOR`, `FLAVOUR_TAG_FLOOR`, menu match, place review | recipe 99.4% at 0.5. p3, p5 and p6 could not run: they score only rows the Vertex baseline also answered, and the project hit its Vertex spend cap mid-run | 0.5 (kept); re-run when Vertex is back |
+
+`p5-flavour-tags.ts` now asks production's own `flavourTagQuestion` (its copy had
+no criteria, which the provider refuses).
+
+**"Will I like this?" again** (`decision-taste.ts --no-llm`, the owner's 192 rated
+items exported read-only today, five folds):
+
+| Policy | Mean abs error | Spearman | Pairs in order |
+|---|---|---|---|
+| mean of the same style | 0.71 | 0.28 | 62.8% |
+| decision-1 | 0.73 | 0.38 | 64.0% |
+| decision-2 | **0.67** | **0.44** | **67.7%** |
+
+Decision-2 is the first policy clearly ahead of the style average (+5 points of pairs
+in order), which reopens menu "for you" ranking, left out on decision-1's 64%.

@@ -2,7 +2,7 @@
  * The decision-backed `item_defaults` seam (decisions build, part D.2).
  *
  * It wraps today's generative label read (`providerItemDefaults`, three reads
- * and a vote) and adds two calls to `gemini-decision-1`:
+ * and a vote) and adds two calls to `gemini-decision-2`:
  *
  * 1. **Type first** (`photo_decision`, front label at `low`): one `choice` over
  *    the six item types plus `NONE`. Another type at p ≥ 0.9 returns at once

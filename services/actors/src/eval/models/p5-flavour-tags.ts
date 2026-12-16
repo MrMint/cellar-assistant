@@ -33,6 +33,10 @@ import {
   type ItemType,
 } from "@cellar-assistant/contracts";
 import {
+  flavourQuestionKey,
+  flavourTagQuestion,
+} from "../../lib/ai/decision/flavour-tags.ts";
+import {
   buildFlavourTagsPrompt,
   FLAVOUR_TAGS_SCHEMA,
 } from "../../lib/ai/prompts.ts";
@@ -158,16 +162,25 @@ const generateSet = async (seed: number, maxUsd: number, dryRun: boolean) => {
   console.log(`${out.length} notes → ${SET} (${usd(budget.spent)} on Vertex)`);
 };
 
-/** One yes/no per tag the type allows; keys are `t_<id>`. */
+/** One yes/no per tag the type allows, production's own question; keys are `t_<id>`. */
 export const questionsFor = (type: ItemType): Record<string, Question> =>
   Object.fromEntries(
-    tagsFor(type).map((t) => [
-      `t_${t.id}`,
-      {
-        type: "noul" as const,
-        instructions: `Does the note itself say the drink tasted, smelled or felt "${t.label.toLowerCase()}" (or an obvious form of that word)? Only what the note says, not what this drink usually tastes like.`,
-      },
-    ]),
+    tagsFor(type).map((t) => {
+      const q = flavourTagQuestion(t);
+      if (q.type !== "noul")
+        throw new Error("flavour tag question is not noul");
+      return [
+        flavourQuestionKey(t),
+        {
+          type: "noul" as const,
+          instructions: q.instructions,
+          criteria: {
+            true_description: q.whenTrue,
+            false_description: q.whenFalse,
+          },
+        },
+      ];
+    }),
   );
 
 const stem = (w: string) => w.toLowerCase().slice(0, 4);

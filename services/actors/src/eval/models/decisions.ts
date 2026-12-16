@@ -22,11 +22,13 @@ import type {
 } from "../../lib/ai/decider-types.ts";
 import {
   createGeminiDecider,
-  DECISION_MODEL,
   DecisionBlockedError,
+  DECISION_MODEL as PRODUCTION_DECISION_MODEL,
 } from "../../lib/ai/gemini-decisions.ts";
 
-export { DECISION_MODEL };
+/** `DECISION_MODEL=gemini-decision-2 bun …` runs a probe on another model. */
+export const DECISION_MODEL =
+  process.env.DECISION_MODEL ?? PRODUCTION_DECISION_MODEL;
 /** USD per million input tokens, paid tier; output is never billed. */
 export const DECISION_USD_PER_MTOK = 0.1;
 
@@ -178,6 +180,7 @@ export const decide = async (
   }
   const decider = createGeminiDecider({
     apiKey: key,
+    model: DECISION_MODEL,
     timeoutMs: 120_000,
     // The probes fan out; give a rate limit room to clear.
     maxAttempts: 6,
