@@ -77,12 +77,12 @@ lives under `services/*` or `packages/*`.
 | Requirement | Version | Notes |
 |---|---|---|
 | Node | **26.14.0** | Pinned in `.nvmrc`; `engines` enforces `>=26.14.0 <27`. |
-| Bun | **1.4.5** | Pinned in `packageManager`. Not npm, not pnpm, not yarn. |
+| Bun | **1.5.0** | Pinned in `packageManager`. Not npm, not pnpm, not yarn. |
 | Docker | any recent | Runs Postgres, MinIO, Grafana and the Dapr control plane. |
 | Dapr CLI | 1.18.4 binaries | `dapr init --slim --runtime-version 1.18.4` — installs `daprd`, `placement` and `scheduler` to `~/.dapr/bin` and starts nothing. |
 
 Homebrew's `bun` formula lags behind real releases. Use `bun upgrade`, and
-check `bun --version` reports `1.4.5` before assuming a problem is something
+check `bun --version` reports `1.5.0` before assuming a problem is something
 else.
 
 ### Install and start

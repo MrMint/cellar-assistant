@@ -56,7 +56,7 @@ WORKDIR /workspace
 # @parcel/watcher and @swc/core. Bun will NOT fail the install the way pnpm did
 # if that ruling goes missing — it skips the script in silence — which is what
 # scripts/check-blocked-builds.mjs exists to catch in CI.
-COPY --from=oven/bun:1.4.5 /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 /usr/local/bin/bun /usr/local/bin/bun
 
 # ---- deps: install with the workspace visible, production deps only -------
 FROM base AS deps

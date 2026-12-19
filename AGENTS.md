@@ -1,6 +1,6 @@
 # Repository guide for coding agents
 
-This is a bun workspace (bun 1.4.5 — pnpm is gone). **The root is not a
+This is a bun workspace (bun 1.5.0 — pnpm is gone). **The root is not a
 package** — it carries orchestration scripts, the one `bun.lock` and the
 toolchain config, and no application code. Everything that builds or runs
 lives in `services/*` or `packages/*`.
@@ -116,7 +116,7 @@ want to know *why* a line says what it says; don't work through it by hand.
   `packages/db/baseline/test-db.sh`. `bun run dev:seed` and `bun run dev:bootstrap` resolve a
   satisfying Node out of fnm/nvm/volta/asdf themselves, without touching your machine-wide
   default.
-- Bun 1.4.5 is pinned via `packageManager` in the root `package.json`; check `bun --version`
+- Bun 1.5.0 is pinned via `packageManager` in the root `package.json`; check `bun --version`
   against it before assuming a version mismatch is something else (see "Bun, not pnpm" above for
   why Homebrew alone won't keep it current).
 - Dapr runtime binaries, for the per-worktree dev lane below:

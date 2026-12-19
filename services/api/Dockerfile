@@ -53,7 +53,7 @@ WORKDIR /workspace
 # services/actors' otherwise-identical stage once lost its corepack pin,
 # silently fetched a floating package manager and could not build
 # protobufjs/esbuild.
-COPY --from=oven/bun:1.4.5 /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 /usr/local/bin/bun /usr/local/bin/bun
 
 # ---- deps: install with the workspace visible, production deps only -------
 FROM base AS deps

@@ -130,7 +130,7 @@ concurrency:
 # "Check the pinned tool versions" step below asserts both against package.json
 # rather than leaving a comment asking someone to remember.
 env:
-  BUN_VERSION: "1.4.5"
+  BUN_VERSION: "1.5.0"
   BIOME_VERSION: "2.6.10"
 
 jobs:
