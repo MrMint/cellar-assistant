@@ -192,6 +192,11 @@ arrowParens = "always"
 bracketSpacing = true
 quoteProps = "as-needed"
 endOfLine = "lf"
+bracketSameLine = false
+objectWrap = "preserve"
+# Biome never formatted the code inside a tagged template (gql.tada's
+# graphql`…`, css`…`); bun fmt would reflow every embedded GraphQL document.
+embeddedLanguageFormatting = "off"
 ignorePatterns = [
   # Extensions Biome did not format (its includes were js, jsx, ts, tsx,
   # json, jsonc and css).
