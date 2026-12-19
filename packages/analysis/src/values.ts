@@ -214,7 +214,7 @@ export const enclosingName = (node: ts.Node): string => {
     }
     return name;
   };
-  for (let current = node.parent; current !== undefined; ) {
+  for (let current = node.parent; current !== undefined;) {
     if (
       ts.isMethodDeclaration(current) ||
       ts.isGetAccessorDeclaration(current) ||
@@ -249,7 +249,7 @@ export const enclosingName = (node: ts.Node): string => {
  * a type node that holds a *value* — and is not a type position.
  */
 export const inTypePosition = (node: ts.Node): boolean => {
-  for (let current = node.parent; current !== undefined; ) {
+  for (let current = node.parent; current !== undefined;) {
     if (ts.isTypeNode(current) && !ts.isExpressionWithTypeArguments(current)) {
       return true;
     }

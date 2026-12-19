@@ -435,9 +435,8 @@ describe("Me's Stamps page (HOM-35, LST-22)", async () => {
 // H-121 / F-93: the invite sheet (share-pages.test.tsx is another stream's;
 // this bucket owns InviteFriendsCard but not that file, FR-19).
 describe("InviteSheet content (H-121, F-93)", async () => {
-  const { InviteSheetContent, inviteMailto } = await import(
-    "../share/InviteFriendsCard"
-  );
+  const { InviteSheetContent, inviteMailto } =
+    await import("../share/InviteFriendsCard");
   const url = "https://cellar.example/invite/tok";
   const sheet = (canShare: boolean) =>
     render(

@@ -84,13 +84,7 @@ export const BAND_TONES: Record<
 
 /** Entity types that can be added to a tier list (matches tier_lists.list_type). */
 export type TierListEntityType =
-  | "place"
-  | "wine"
-  | "beer"
-  | "spirit"
-  | "coffee"
-  | "sake"
-  | "tea";
+  "place" | "wine" | "beer" | "spirit" | "coffee" | "sake" | "tea";
 
 export const TIER_LIST_ENTITY_TYPES: readonly TierListEntityType[] = [
   "place",

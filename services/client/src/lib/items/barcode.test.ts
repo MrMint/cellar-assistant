@@ -332,9 +332,8 @@ describe("barcodes are displayed in their label form", () => {
   test("displayBarcode is packages/contracts' own function, not a copy", async () => {
     // A copy would be one more hand-kept mirror of the canonical rules; the
     // round-trip property is proven once, in packages/contracts.
-    const contracts = await import(
-      "../../../../../packages/contracts/src/barcodes.ts"
-    );
+    const contracts =
+      await import("../../../../../packages/contracts/src/barcodes.ts");
     assert.equal(displayBarcode, contracts.displayBarcode);
   });
 

@@ -200,8 +200,7 @@ function observe(): void {
 function read() {
   const v = window.__vitals;
   const nav = performance.getEntriesByType("navigation")[0] as
-    | PerformanceNavigationTiming
-    | undefined;
+    PerformanceNavigationTiming | undefined;
   const fcp =
     performance.getEntriesByName("first-contentful-paint")[0]?.startTime ??
     null;

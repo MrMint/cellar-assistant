@@ -115,11 +115,7 @@ export type JobRow = typeof jobs.$inferSelect;
 
 /** `jobs.status`, per the table's check constraint. */
 export type JobStatus =
-  | "pending"
-  | "running"
-  | "completed"
-  | "failed"
-  | "cancelled";
+  "pending" | "running" | "completed" | "failed" | "cancelled";
 
 const TERMINAL: ReadonlySet<string> = new Set([
   "completed",

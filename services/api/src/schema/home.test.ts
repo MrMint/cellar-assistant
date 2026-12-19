@@ -172,8 +172,7 @@ describe("Viewer.drinkSoon (ux-c L02)", () => {
     });
     expect(calls[0]?.args[2]).toBe("MINE");
     const me = result.data?.me as
-      | { drinkSoon: { edges: { node: Record<string, unknown> }[] } }
-      | undefined;
+      { drinkSoon: { edges: { node: Record<string, unknown> }[] } } | undefined;
     const nodes = me?.drinkSoon.edges.map((edge) => edge.node) ?? [];
     expect(nodes.map((node) => (node.bottle as { id: string }).id)).toEqual([
       bottle.id,
@@ -265,8 +264,7 @@ describe("Viewer.aiJobs (X10 job tray)", () => {
       method: "list",
     });
     const me = result.data?.me as
-      | { aiJobs: { edges: { node: Record<string, unknown> }[] } }
-      | undefined;
+      { aiJobs: { edges: { node: Record<string, unknown> }[] } } | undefined;
     const jobs = me?.aiJobs.edges.map((edge) => edge.node) ?? [];
     expect(jobs.map((j) => [j.kind, j.status])).toEqual([
       ["MENU_SCAN", "RUNNING"],

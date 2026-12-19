@@ -120,9 +120,8 @@ mock.module("./useMapSearchParams", () => ({
 const React = await import("react");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { useOverlayLayer, resetLayers } = await import(
-  "@/components/app/overlays/layers"
-);
+const { useOverlayLayer, resetLayers } =
+  await import("@/components/app/overlays/layers");
 const { useMapPlaceSelection } = await import("./useMapPlaceSelection");
 
 type Selection = ReturnType<typeof useMapPlaceSelection>;

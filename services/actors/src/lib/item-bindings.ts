@@ -82,9 +82,7 @@ export type ItemRow = { [T in ItemType]: ItemRowOf<T> }[ItemType];
 
 /** What Drizzle hands back for a kind: `numeric` and `date` are strings. */
 type StorageOf<Kind extends ItemAttributeKind> = Kind extends
-  | "text"
-  | "date"
-  | "decimal"
+  "text" | "date" | "decimal"
   ? string
   : Kind extends "boolean"
     ? boolean

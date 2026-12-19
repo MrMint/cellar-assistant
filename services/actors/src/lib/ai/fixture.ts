@@ -224,8 +224,7 @@ const redirectsKind = (answer: Answer, asked: string | null): boolean => {
 
 const offeredKeys = (schema: JsonSchema | undefined): readonly string[] => {
   const accepted = propertiesOf(schema).acceptedKey as
-    | { enum?: unknown }
-    | undefined;
+    { enum?: unknown } | undefined;
   return Array.isArray(accepted?.enum)
     ? accepted.enum.filter((k): k is string => typeof k === "string")
     : [];
@@ -310,11 +309,9 @@ export const createFixtureProvider = (
     if (photo !== undefined) {
       served.set(photo, (earlier ?? new Map()).set(seam, answer));
     }
-    if (
-      !(
-        seam === "label" && redirectsKind(answer, requestedKind(request.schema))
-      )
-    ) {
+    if (!(
+      seam === "label" && redirectsKind(answer, requestedKind(request.schema))
+    )) {
       cursor.next.set(seam, at + 1);
     }
     return answer;

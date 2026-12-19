@@ -351,10 +351,9 @@ describe.skipIf(skip)("RecapActor", () => {
       const year = await actor.recap(userCtx(owner), { period: "2026" });
       expect(year.totals).toEqual({ checkIns: 3, ratings: 3, bottlesAdded: 3 });
       // The co-owner's own recap counts their own additions and nothing of the owner's.
-      const theirsRecap = await (await recapOf(coOwner, db)).recap(
-        userCtx(coOwner),
-        { period: "2026-10" },
-      );
+      const theirsRecap = await (
+        await recapOf(coOwner, db)
+      ).recap(userCtx(coOwner), { period: "2026-10" });
       expect(theirsRecap.totals).toEqual({
         checkIns: 1,
         ratings: 1,

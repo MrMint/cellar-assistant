@@ -64,12 +64,7 @@ export const hardConstraintPaths = (
 
 /** Why the camera is not showing a picture. */
 export type CameraFailure =
-  | "blocked"
-  | "missing"
-  | "busy"
-  | "unsupported"
-  | "timeout"
-  | "unknown";
+  "blocked" | "missing" | "busy" | "unsupported" | "timeout" | "unknown";
 
 export type CameraStatus =
   | { kind: "starting" }

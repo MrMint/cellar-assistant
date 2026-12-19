@@ -69,8 +69,7 @@ const forgetBrowserState = (): void => {
  */
 export async function purgeUserCaches(
   storage:
-    | Pick<CacheStorage, "keys" | "delete">
-    | undefined = globalThis.caches,
+    Pick<CacheStorage, "keys" | "delete"> | undefined = globalThis.caches,
 ): Promise<string[]> {
   forgetBrowserState();
   if (storage === undefined) return [];

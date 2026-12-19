@@ -53,10 +53,7 @@ import express, { type Express, type RequestHandler } from "express";
 export const NON_CANONICAL_PATH_BODY = { code: "NON_CANONICAL_PATH" } as const;
 
 export type NonCanonical =
-  | "empty-segment"
-  | "dot-segment"
-  | "backslash"
-  | "malformed-encoding";
+  "empty-segment" | "dot-segment" | "backslash" | "malformed-encoding";
 
 /**
  * Why `path` (a request's pathname, still percent-encoded, no query) is not

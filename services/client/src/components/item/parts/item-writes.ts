@@ -27,8 +27,7 @@ type Exec<TDoc> = (
 type Failed = { ok: false; message: string };
 export type WriteResult = { ok: true } | Failed;
 export type UndoableResult =
-  | { ok: true; undo: () => Promise<WriteResult> }
-  | Failed;
+  { ok: true; undo: () => Promise<WriteResult> } | Failed;
 
 const refused = (message: string): Failed => ({ ok: false, message });
 

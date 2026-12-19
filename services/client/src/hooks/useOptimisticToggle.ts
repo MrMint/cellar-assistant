@@ -11,8 +11,7 @@ import {
 
 /** What a toggle's write reports: the state the server now holds, or why not. */
 export type ToggleCommitResult =
-  | { ok: true; value?: boolean }
-  | { ok: false; message: string };
+  { ok: true; value?: boolean } | { ok: false; message: string };
 
 export type OptimisticToggle = {
   /** What to draw: the tapped state at once, the server's once it answers. */

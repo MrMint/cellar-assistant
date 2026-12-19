@@ -278,8 +278,7 @@ export async function buildTokens(
     "utf8",
   );
   const cues = literalOf(cuesSrc, "CUES") as
-    | Record<string, { sound: { name: string } | null }>
-    | undefined;
+    Record<string, { sound: { name: string } | null }> | undefined;
   if (cues === undefined)
     throw new Error("board-tokens: no CUES literal in lib/feedback/index.ts");
 

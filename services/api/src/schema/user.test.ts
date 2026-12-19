@@ -193,8 +193,7 @@ describe("profile picture (SV-D, MC-avatar)", () => {
     const fileCalls = calls.filter((c) => c.actorType === "FileActor");
     expect(fileCalls).toHaveLength(1);
     const asked = fileCalls[0]?.args.at(-1) as
-      | { fileIds: string[] }
-      | undefined;
+      { fileIds: string[] } | undefined;
     expect([...(asked?.fileIds ?? [])].sort()).toEqual(
       [pictureOf(BOB), pictureOf(CAROL)].sort(),
     );

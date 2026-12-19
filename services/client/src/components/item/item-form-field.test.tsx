@@ -24,9 +24,8 @@ mock.module("@/components/item-api/useReferenceOptions", () => ({
 const { ItemFormField } = await import("./ItemFormField");
 const { openTag } = await import("@/test-support/markup");
 const { formLayout } = await import("./itemFormLayout");
-const { emptyFormValues } = await import(
-  "@/components/common/OnboardingWizard/adapter"
-);
+const { emptyFormValues } =
+  await import("@/components/common/OnboardingWizard/adapter");
 type Values = ReturnType<typeof emptyFormValues>;
 
 const layout = formLayout("WINE", "create");

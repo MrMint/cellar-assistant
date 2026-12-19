@@ -238,13 +238,11 @@ export const loadSeenAt = async (
     .limit(SIGHTINGS_READ);
 
   const sightings: SeenAtSighting[] = [
-    ...menuRows.map(
-      (row): SeenAtSighting => ({
-        kind: "menu",
-        placeId: row.placeId,
-        at: row.at,
-      }),
-    ),
+    ...menuRows.map((row): SeenAtSighting => ({
+      kind: "menu",
+      placeId: row.placeId,
+      at: row.at,
+    })),
     ...logRows.flatMap((row): SeenAtSighting[] =>
       row.placeId === null
         ? []

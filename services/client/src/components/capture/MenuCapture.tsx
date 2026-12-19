@@ -54,9 +54,7 @@ const NEARBY_LIMIT = 8;
 type Chosen = Pick<KnownPlace, "id" | "name">;
 
 type Sending =
-  | { kind: "idle" }
-  | { kind: "sending" }
-  | { kind: "failed"; reason: string };
+  { kind: "idle" } | { kind: "sending" } | { kind: "failed"; reason: string };
 
 export type MenuCaptureProps = {
   /** Before the title: the surface's Close. */

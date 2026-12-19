@@ -492,8 +492,7 @@ describe("TierListItem.ownerReview (X23)", () => {
     const result = await run(DOC, testContext(invoke, viewer));
     expect(result.errors).toBeUndefined();
     const list = result.data?.tierList as
-      | { items: { edges: { node: unknown }[] } }
-      | undefined;
+      { items: { edges: { node: unknown }[] } } | undefined;
     expect(list?.items.edges.map((edge) => edge.node)).toEqual([
       {
         entryType: "WINE",
@@ -529,8 +528,7 @@ describe("TierListItem.ownerReview (X23)", () => {
     );
     expect(result.errors).toBeUndefined();
     const list = result.data?.tierList as
-      | { items: { edges: { node: unknown }[] } }
-      | undefined;
+      { items: { edges: { node: unknown }[] } } | undefined;
     expect(list?.items.edges.map((edge) => edge.node)).toEqual([
       {
         entryType: "WINE",
@@ -559,8 +557,7 @@ describe("TierListItem.ownerReview (X23)", () => {
     });
     const result = await run(DOC, testContext(invoke));
     const list = result.data?.tierList as
-      | { items: { edges: { node: unknown }[] } }
-      | undefined;
+      { items: { edges: { node: unknown }[] } } | undefined;
     expect(list?.items.edges.map((edge) => edge.node)).toEqual([
       {
         entryType: "WINE",
@@ -588,8 +585,7 @@ describe("TierListItem.ownerReview (X23)", () => {
     );
     expect(result.errors).toBeUndefined();
     const list = result.data?.tierList as
-      | { items: { edges: { node: unknown }[] } }
-      | undefined;
+      { items: { edges: { node: unknown }[] } } | undefined;
     expect(list?.items.edges.map((edge) => edge.node)).toEqual([
       { entryType: "PLACE" },
     ]);
@@ -633,8 +629,7 @@ describe("TierListItem.ownerReview (X23)", () => {
     );
     expect(result.errors).toBeUndefined();
     const list = result.data?.tierList as
-      | { items: { edges: { node: unknown }[] } }
-      | undefined;
+      { items: { edges: { node: unknown }[] } } | undefined;
     const edges = list?.items.edges.map((edge) => edge.node);
     expect(edges).toEqual([
       { entryType: "WINE", ownerReview: { score: 2.5, userId: owner } },

@@ -51,8 +51,7 @@ test("the search box keeps focus and every keystroke across the debounced naviga
 
   const state = await page.evaluate(() => {
     const active = document.activeElement as
-      | (HTMLInputElement & { __e2eSearchBox?: true })
-      | null;
+      (HTMLInputElement & { __e2eSearchBox?: true }) | null;
     return {
       sameElement: active?.__e2eSearchBox === true,
       focusedTag: active?.tagName ?? null,

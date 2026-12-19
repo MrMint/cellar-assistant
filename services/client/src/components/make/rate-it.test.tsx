@@ -154,8 +154,7 @@ describe("Made it: Rate it in place (F-120)", () => {
     assert.match(bodies[1]?.query ?? "", /updateRecipeReview/);
     assert.equal(bodies[1]?.variables.reviewId, input.reviewId);
     const second = bodies[1]?.variables.input as
-      | Record<string, unknown>
-      | undefined;
+      Record<string, unknown> | undefined;
     assert.equal(second?.score, 5);
   });
 

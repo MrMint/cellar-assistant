@@ -114,8 +114,7 @@ describe("Item.seenAt (L10)", () => {
     });
     const result = await run(QUERY, testContext(invoke, null));
     const item = result.data?.item as
-      | { data?: { seenAt?: unknown } }
-      | undefined;
+      { data?: { seenAt?: unknown } } | undefined;
     if (item?.data !== undefined)
       expect(item.data.seenAt).toEqual({ totalCount: 0, edges: [] });
     expect(calls.some((c) => c.method === "seenAt")).toBe(false);

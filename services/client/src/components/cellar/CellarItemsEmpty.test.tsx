@@ -11,9 +11,8 @@ import { nextImageModule } from "../../test-support/next-image";
 
 mock.module("next/image", () => nextImageModule("art"));
 
-const { CellarItemsEmpty, cellarItemsEmptyCopy } = await import(
-  "./CellarItemsEmpty"
-);
+const { CellarItemsEmpty, cellarItemsEmptyCopy } =
+  await import("./CellarItemsEmpty");
 
 describe("cellarItemsEmptyCopy", () => {
   const base = { search: "", types: [], canAdd: true } as const;

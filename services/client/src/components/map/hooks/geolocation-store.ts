@@ -27,11 +27,7 @@
  */
 
 export type GeoPermission =
-  | "unknown"
-  | "granted"
-  | "prompt"
-  | "denied"
-  | "unsupported";
+  "unknown" | "granted" | "prompt" | "denied" | "unsupported";
 
 export interface GeolocationState {
   /**

@@ -40,9 +40,8 @@ mock.module("@/components/map/hooks/useGeolocation", () => ({
 
 const { ClientSearchInterface } = await import("./ClientSearchInterface");
 const { NearbyPlaces } = await import("./NearbyPlaces");
-const { SearchNearbyPlacesQuery, NEARBY_PLACES_LIMIT } = await import(
-  "./queries"
-);
+const { SearchNearbyPlacesQuery, NEARBY_PLACES_LIMIT } =
+  await import("./queries");
 const { Greeting, greetingText } = await import("./Greeting");
 const { SearchResultGrid } = await import("./SearchResultGrid");
 

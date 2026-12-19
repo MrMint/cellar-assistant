@@ -255,8 +255,7 @@ export const cellarPage = (
 /** `FriendTierListsPage`'s answer → the next page, or its refusal. */
 export const listPageResult = (
   answer:
-    | ResultOf<typeof FriendTierListsPageQuery>["friendProfile"]
-    | undefined,
+    ResultOf<typeof FriendTierListsPageQuery>["friendProfile"] | undefined,
 ): ApiResult<Page<ProfileListRow>> => {
   const result = unwrapResult(answer, "FriendProfile");
   return result.ok

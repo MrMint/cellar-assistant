@@ -1401,10 +1401,12 @@ describe.skipIf(skip)("FileActor concealment", () => {
     id: string = freshId(),
   ): Promise<string> => {
     const uploader = await seedUser(db);
-    await (await activate(newFileActor(id, db))).createUploadTarget(
-      userCtx(uploader, "r-uploader"),
-      { kind: "item-image", contentType: "image/jpeg" },
-    );
+    await (
+      await activate(newFileActor(id, db))
+    ).createUploadTarget(userCtx(uploader, "r-uploader"), {
+      kind: "item-image",
+      contentType: "image/jpeg",
+    });
     return id;
   };
 

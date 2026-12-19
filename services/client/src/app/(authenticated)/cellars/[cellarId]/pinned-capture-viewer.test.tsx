@@ -57,9 +57,8 @@ mock.module(
   () => ({ NotYoursOverCellar: () => null }),
 );
 
-const { PinnedCellarCapture } = await import(
-  "@/components/capture/PinnedCellarCapture"
-);
+const { PinnedCellarCapture } =
+  await import("@/components/capture/PinnedCellarCapture");
 
 describe("PinnedCellarCapture viewer (F-4)", () => {
   test("reads the viewer from the token, not a Viewer query", async () => {

@@ -23,9 +23,8 @@ const { renderToString } = await import("react-dom/server");
 const { HapticOverlay } = await import("./HapticSwitch");
 const { HAPTICS_KEY } = await import("./settings");
 const { setFeedbackSettings } = await import("./settings");
-const { FeedbackProvider } = await import(
-  "@/components/providers/FeedbackProvider"
-);
+const { FeedbackProvider } =
+  await import("@/components/providers/FeedbackProvider");
 
 const proto = Object.getPrototypeOf(navigator) as object;
 const vibrate = Object.getOwnPropertyDescriptor(proto, "vibrate");

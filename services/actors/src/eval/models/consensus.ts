@@ -168,8 +168,7 @@ const main = () => {
           const vals = reads.map((r) => get(r.answer ?? {}, r.type, f));
           const own = (
             reads[0]?.answer?.fieldConfidence as
-              | Record<string, unknown>
-              | undefined
+              Record<string, unknown> | undefined
           )?.[f];
           const d = decide(policy, f, vals, own);
           if (d === null) t.omit++;

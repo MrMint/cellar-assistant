@@ -123,8 +123,7 @@ describe("Query.mapInView", () => {
       });
       expect(calls).toHaveLength(0);
       const data = result.data?.[field] as
-        | { __typename?: string; message?: string }
-        | undefined;
+        { __typename?: string; message?: string } | undefined;
       expect(result.errors ?? data?.__typename).toBeDefined();
       expect(
         `${data?.__typename ?? ""} ${data?.message ?? ""} ${result.errors?.[0]?.message ?? ""}`,
@@ -216,8 +215,7 @@ describe("Query.myPlaceRanks (H5-90 / F-148)", () => {
     });
     expect(calls).toHaveLength(0);
     const data = result.data?.myPlaceRanks as
-      | { __typename?: string; message?: string }
-      | undefined;
+      { __typename?: string; message?: string } | undefined;
     expect(
       `${data?.__typename ?? ""} ${data?.message ?? ""} ${result.errors?.[0]?.message ?? ""}`,
     ).toMatch(/at most 200/);
@@ -236,8 +234,7 @@ describe("Query.myPlaceRanks (H5-90 / F-148)", () => {
       });
       expect(calls).toHaveLength(0);
       const data = result.data?.myPlaceRanks as
-        | { __typename?: string }
-        | undefined;
+        { __typename?: string } | undefined;
       expect(result.errors ?? data?.__typename).toBeDefined();
       expect(data?.__typename ?? "error").not.toBe("MapPlaceRankConnection");
     }
@@ -307,8 +304,7 @@ describe("Query.mapTownPoints (H5-156 / F-144)", () => {
       });
       expect(calls).toHaveLength(0);
       const data = result.data?.mapTownPoints as
-        | { __typename?: string }
-        | undefined;
+        { __typename?: string } | undefined;
       expect(result.errors ?? data?.__typename).toBeDefined();
       expect(data?.__typename ?? "error").not.toBe("MapTownPointConnection");
     }

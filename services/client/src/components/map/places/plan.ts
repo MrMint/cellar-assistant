@@ -97,8 +97,7 @@ const MONTHS = [
 export const PLAN_LIST_PRIVACY = "PRIVATE" as const;
 
 type Outcome =
-  | { success: true; tierListId?: string }
-  | { success: false; error: string };
+  { success: true; tierListId?: string } | { success: false; error: string };
 
 /** The writes Save as list makes (`useTierListActions`). */
 export type PlanListActions = {

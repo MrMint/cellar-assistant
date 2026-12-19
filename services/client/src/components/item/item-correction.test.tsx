@@ -50,9 +50,8 @@ const { createRoot } = await import("react-dom/client");
 const { createClient, fetchExchange, Provider } = await import("urql");
 const { ItemForm } = await import("./ItemForm");
 const { useBrandChange } = await import("./brand-change");
-const { correctionOutcome, correctionSummary } = await import(
-  "./ItemCorrectionPanel"
-);
+const { correctionOutcome, correctionSummary } =
+  await import("./ItemCorrectionPanel");
 
 const CAPABILITIES = {
   semanticSearch: true,

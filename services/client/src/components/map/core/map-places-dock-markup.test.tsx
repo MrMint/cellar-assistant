@@ -192,9 +192,8 @@ describe("the dock as the Toaster's bottom bar (F-70, Places-Place gone)", () =>
     try {
       const { createRoot } = await import("react-dom/client");
       const { act } = await import("react");
-      const { BOTTOM_BAR_ATTRIBUTE } = await import(
-        "@/components/app/toastLayer"
-      );
+      const { BOTTOM_BAR_ATTRIBUTE } =
+        await import("@/components/app/toastLayer");
       (
         globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
       ).IS_REACT_ACT_ENVIRONMENT = true;

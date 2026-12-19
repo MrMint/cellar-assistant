@@ -192,10 +192,7 @@ export const methodAllowlist = (
   );
 
 export type Refusal =
-  | "undeclared-method"
-  | "unknown-actor-type"
-  | "timer"
-  | "malformed-route";
+  "undeclared-method" | "unknown-actor-type" | "timer" | "malformed-route";
 
 /**
  * The SDK's actor routes, exactly as `HTTPServerActor.init` spells them

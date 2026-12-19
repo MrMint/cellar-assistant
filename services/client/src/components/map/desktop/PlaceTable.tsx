@@ -19,12 +19,7 @@ import type { PlaceResult, UserLocation } from "../types";
 
 /** The table's sortable columns (Map-desktop `table`). */
 export type TableColumn =
-  | "rank"
-  | "name"
-  | "kind"
-  | "band"
-  | "distance"
-  | "added";
+  "rank" | "name" | "kind" | "band" | "distance" | "added";
 export type TableSort = { column: TableColumn; direction: "asc" | "desc" };
 
 const COLUMNS: readonly { column: TableColumn; label: string; end?: true }[] = [

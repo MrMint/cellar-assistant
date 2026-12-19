@@ -697,23 +697,29 @@ const main = async (): Promise<void> => {
     }
   }, 1_000);
 
-  const jwksTimer = setInterval(() => {
-    void jwksOnce();
-  }, Math.max(1, options.jwksSeconds) * 1_000);
+  const jwksTimer = setInterval(
+    () => {
+      void jwksOnce();
+    },
+    Math.max(1, options.jwksSeconds) * 1_000,
+  );
 
   let lastReminderLagMs: number | null = null;
   let probing = false;
-  const probeTimer = setInterval(() => {
-    if (probing) return;
-    probing = true;
-    void probeReminder()
-      .then((lag) => {
-        lastReminderLagMs = lag;
-      })
-      .finally(() => {
-        probing = false;
-      });
-  }, Math.max(5, options.probeSeconds) * 1_000);
+  const probeTimer = setInterval(
+    () => {
+      if (probing) return;
+      probing = true;
+      void probeReminder()
+        .then((lag) => {
+          lastReminderLagMs = lag;
+        })
+        .finally(() => {
+          probing = false;
+        });
+    },
+    Math.max(5, options.probeSeconds) * 1_000,
+  );
 
   const tick = (): void => {
     const now = Date.now();

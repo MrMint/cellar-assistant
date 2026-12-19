@@ -131,18 +131,16 @@ export class DuplicatePlaceSearchActor
       resultLimit,
     });
 
-    const shared = rows.map(
-      (row): DuplicatePlaceHit => ({
-        placeId: row.id,
-        name: row.name,
-        primaryCategory: row.primary_category,
-        location: decodePoint(row.location),
-        streetAddress: row.street_address,
-        locality: row.locality,
-        similarity: Number(row.similarity),
-        distanceMeters: Number(row.distance_m),
-      }),
-    );
+    const shared = rows.map((row): DuplicatePlaceHit => ({
+      placeId: row.id,
+      name: row.name,
+      primaryCategory: row.primary_category,
+      location: decodePoint(row.location),
+      streetAddress: row.street_address,
+      locality: row.locality,
+      similarity: Number(row.similarity),
+      distanceMeters: Number(row.distance_m),
+    }));
     if (ctx.viewerId === null) return shared;
 
     // X27: the SQL answers with shared places only. The viewer's own places
@@ -157,18 +155,16 @@ export class DuplicatePlaceSearchActor
     });
     if (own.length === 0) return shared;
     const details = await this.#detailsOf(own.map((hit) => hit.placeId));
-    const ownHits = own.map(
-      (hit): DuplicatePlaceHit => ({
-        placeId: hit.placeId,
-        name: hit.name,
-        primaryCategory: details.get(hit.placeId)?.primaryCategory ?? null,
-        location: details.get(hit.placeId)?.location ?? null,
-        streetAddress: details.get(hit.placeId)?.streetAddress ?? null,
-        locality: details.get(hit.placeId)?.locality ?? null,
-        similarity: hit.similarity,
-        distanceMeters: hit.distanceMeters,
-      }),
-    );
+    const ownHits = own.map((hit): DuplicatePlaceHit => ({
+      placeId: hit.placeId,
+      name: hit.name,
+      primaryCategory: details.get(hit.placeId)?.primaryCategory ?? null,
+      location: details.get(hit.placeId)?.location ?? null,
+      streetAddress: details.get(hit.placeId)?.streetAddress ?? null,
+      locality: details.get(hit.placeId)?.locality ?? null,
+      similarity: hit.similarity,
+      distanceMeters: hit.distanceMeters,
+    }));
     return [...ownHits, ...shared]
       .sort(
         (a, b) =>

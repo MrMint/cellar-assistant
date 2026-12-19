@@ -128,8 +128,7 @@ describe("ollama", () => {
       images: [png],
     });
     const body = calls[0]?.body as
-      | { messages: { images: string[] }[] }
-      | undefined;
+      { messages: { images: string[] }[] } | undefined;
     // Bare base64, no `data:` prefix and no media type — `/api/chat` sniffs
     // the bytes itself, unlike the OpenAI-compatible and Gemini paths.
     expect(body?.messages[0]?.images).toEqual([

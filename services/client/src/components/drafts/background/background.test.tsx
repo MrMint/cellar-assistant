@@ -36,9 +36,8 @@ window.matchMedia = ((query: string) =>
     dispatchEvent: () => false,
   }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
-const { backgroundJobs, jobTitle, pillLine, readyDetailLine } = await import(
-  "./jobs"
-);
+const { backgroundJobs, jobTitle, pillLine, readyDetailLine } =
+  await import("./jobs");
 type AiJob = import("@/components/home/ai-jobs").AiJob;
 
 const NOW = Date.parse("2026-11-27T12:00:00Z");

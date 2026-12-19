@@ -376,12 +376,7 @@ export function MenuLineDraftSheet({
             match: {
               id: itemId,
               type: type.toLowerCase() as
-                | "wine"
-                | "beer"
-                | "spirit"
-                | "coffee"
-                | "sake"
-                | "tea",
+                "wine" | "beer" | "spirit" | "coffee" | "sake" | "tea",
             },
           })
         ).data?.verifyMenuItemMatch,

@@ -440,18 +440,16 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
           ): node is MapPlace & { location: { lng: number; lat: number } } =>
             !isMapCluster(node) && node.location !== null,
         )
-        .map(
-          (node): NearbyPlace => ({
-            distanceMeters: distanceMeters({ lng, lat }, node.location),
-            place: { id: node.placeId },
-            band:
-              node.myBand === undefined ||
-              node.myBand === null ||
-              node.myBand <= 0
-                ? null
-                : node.myBand,
-          }),
-        )
+        .map((node): NearbyPlace => ({
+          distanceMeters: distanceMeters({ lng, lat }, node.location),
+          place: { id: node.placeId },
+          band:
+            node.myBand === undefined ||
+            node.myBand === null ||
+            node.myBand <= 0
+              ? null
+              : node.myBand,
+        }))
         .sort((a, b) => a.distanceMeters - b.distanceMeters)
         .slice(0, limit);
       return connectionFromPage(offsetPage(nearby, toPageArgs(args)));

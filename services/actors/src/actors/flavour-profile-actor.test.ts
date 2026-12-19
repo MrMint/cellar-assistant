@@ -343,10 +343,14 @@ describe.skipIf(skip)("FlavourProfileActor (decisions build, part F)", () => {
       const fake = fakeDecider((axis) =>
         axis === "grassy" ? scored(4, 0.7) : scored(1, 0.6),
       );
-      await (await profileActor(db, tea, fake.decider)).compute(SYSTEM, {
+      await (
+        await profileActor(db, tea, fake.decider)
+      ).compute(SYSTEM, {
         reason: "create",
       });
-      await (await profileActor(db, beer, fake.decider)).compute(SYSTEM, {
+      await (
+        await profileActor(db, beer, fake.decider)
+      ).compute(SYSTEM, {
         reason: "create",
       });
       expect(fake.requests).toHaveLength(2);
@@ -382,9 +386,9 @@ describe.skipIf(skip)("FlavourProfileActor (decisions build, part F)", () => {
       });
       // The read shows the axis ids; the app labels them with the short words.
       expect(
-        await (await profileActor(db, tea, fake.decider)).profile(
-          userCtx(user, "r"),
-        ),
+        await (
+          await profileActor(db, tea, fake.decider)
+        ).profile(userCtx(user, "r")),
       ).toEqual({
         lexiconVersion: 2,
         axes: FLAVOUR_AXES.TEA.map((axis) => ({
@@ -512,7 +516,9 @@ describe.skipIf(skip)("FlavourProfileActor (decisions build, part F)", () => {
       // Same uuid, other type: the key's type decides the column.
       const spirit = await seedItem(db, user, "SPIRIT");
       const fake = fakeDecider();
-      await (await profileActor(db, mine, fake.decider)).compute(SYSTEM, {
+      await (
+        await profileActor(db, mine, fake.decider)
+      ).compute(SYSTEM, {
         reason: "create",
       });
       expect(await rowsFor(db, mine)).toHaveLength(1);

@@ -310,9 +310,10 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
         key: string,
         viewer: string | null,
       ): Promise<string> =>
-        await (viewer === null
-          ? target.get(anonymousCtx("r-anon"))
-          : target.get(userCtx(viewer, `r-${viewer}`))
+        await (
+          viewer === null
+            ? target.get(anonymousCtx("r-anon"))
+            : target.get(userCtx(viewer, `r-${viewer}`))
         ).then(
           () => "resolved",
           (error: Error) =>

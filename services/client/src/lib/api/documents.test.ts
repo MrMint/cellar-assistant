@@ -136,9 +136,8 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "components/capture/place/queries.ts": capturePlaceQueries,
   "components/capture/queries.ts": captureQueries,
   "components/capture/where.ts": captureWhere,
-  "components/cellar/CellarForm.tsx": await import(
-    "@/components/cellar/CellarForm"
-  ),
+  "components/cellar/CellarForm.tsx":
+    await import("@/components/cellar/CellarForm"),
   "components/cellar/fragments.ts": cellarFragments,
   "components/cellar/list/rate.ts": cellarListRate,
   "components/common/OnboardingWizard/queries.ts": onboardingQueries,
@@ -177,9 +176,8 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "components/taste/queries.ts": tasteQueries,
   "components/tier-list/fragments.ts": tierListFragments,
   "components/tier-list/queries.ts": tierListQueries,
-  "components/tier-list/lists/queries.ts": await import(
-    "@/components/tier-list/lists/queries"
-  ),
+  "components/tier-list/lists/queries.ts":
+    await import("@/components/tier-list/lists/queries"),
   "components/user/fragments.ts": userFragments,
   "components/want-to-try/queries.ts": wantToTryQueries,
   "components/user/me-hub-data.ts": meHubData,
@@ -190,12 +188,10 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "lib/api/item-correction.ts": itemCorrection,
   "lib/api/items.ts": items,
   "lib/api/recipe-photos.ts": recipePhotos,
-  "components/tier-list/TierListView.tsx": await import(
-    "@/components/tier-list/TierListView"
-  ),
-  "components/tier-list/actions.ts": await import(
-    "@/components/tier-list/actions"
-  ),
+  "components/tier-list/TierListView.tsx":
+    await import("@/components/tier-list/TierListView"),
+  "components/tier-list/actions.ts":
+    await import("@/components/tier-list/actions"),
 };
 
 const isDocument = (value: unknown): value is DocumentNode =>

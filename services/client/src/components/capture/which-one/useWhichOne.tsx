@@ -117,9 +117,7 @@ export function useWhichOne({
       : "Which one?";
   const shownPhoto = photo ?? onboarding?.imageUrl ?? undefined;
   const readKind = (onboarding?.itemType ?? read?.itemType) as
-    | ApiItemType
-    | null
-    | undefined;
+    ApiItemType | null | undefined;
   const sub = whichOneSub({
     kind: readKind == null ? undefined : itemTypeLabel(readKind),
     maker: onboarding?.displayMaker || read?.maker,

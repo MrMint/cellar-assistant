@@ -45,9 +45,8 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
-const { MenuLineDraftSheet, draftEntries } = await import(
-  "./MenuLineDraftSheet"
-);
+const { MenuLineDraftSheet, draftEntries } =
+  await import("./MenuLineDraftSheet");
 const { menuItemFrom } = await import("@/components/map/adapter");
 const { formLayout } = await import("@/components/item/itemFormLayout");
 

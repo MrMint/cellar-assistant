@@ -192,11 +192,7 @@ export const JWKS_PLUGIN_OPTIONS = {
  * rather than being quietly folded into `active`.
  */
 export type JwkState =
-  | "active"
-  | "standby"
-  | "retiring"
-  | "superseded"
-  | "unpublished";
+  "active" | "standby" | "retiring" | "superseded" | "unpublished";
 
 export type JwkRecord = {
   id: string;

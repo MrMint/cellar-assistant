@@ -16,9 +16,8 @@ if (typeof window === "undefined") {
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
-const { onOverlayEntry, resetLayers, useOverlayLayer } = await import(
-  "@/components/app/overlays/layers"
-);
+const { onOverlayEntry, resetLayers, useOverlayLayer } =
+  await import("@/components/app/overlays/layers");
 const { landOnCreatedList } = await import("./land-on-list");
 
 function Sheet({ open }: { open: boolean }) {

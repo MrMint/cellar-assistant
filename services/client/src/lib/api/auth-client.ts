@@ -30,8 +30,7 @@ import type {
 import { AUTH_BASE_PATH, authEndpoint } from "./endpoints.ts";
 
 export type AuthResult<T> =
-  | { data: T; error: null }
-  | { data: null; error: AuthErrorBody };
+  { data: T; error: null } | { data: null; error: AuthErrorBody };
 
 const call = async <T>(
   path: string,

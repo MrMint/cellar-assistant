@@ -7,8 +7,7 @@ import type { RecipeVoteType } from "./adapter";
  * that puts it back where it was — never the other button's vote.
  */
 export type VoteWrite =
-  | { kind: "vote"; voteType: RecipeVoteType }
-  | { kind: "remove" };
+  { kind: "vote"; voteType: RecipeVoteType } | { kind: "remove" };
 
 /** A tap on Up or Down: the same button again takes the vote back. */
 export const voteWrite = (

@@ -54,7 +54,7 @@
   --ca-route-to: 0;
   animation:
     var(--ca-dur-medium) var(--ca-ease-enter) var(--ca-dur-micro) both
-    ca-route-fade-in,
+      ca-route-fade-in,
     var(--ca-dur-long) var(--ca-ease-standard) both ca-route-slide;
 }
 ::view-transition-old(.nav-back) {
@@ -69,7 +69,7 @@
   --ca-route-to: 0;
   animation:
     var(--ca-dur-short) var(--ca-ease-enter) var(--ca-dur-micro) both
-    ca-route-fade-in,
+      ca-route-fade-in,
     var(--ca-route-back) var(--ca-ease-exit) both ca-route-slide;
 }
 

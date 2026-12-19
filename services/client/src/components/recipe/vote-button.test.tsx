@@ -41,9 +41,8 @@ mock.module("@/components/recipe/RecipePage", () => ({
   RecipePage: ({ aside }: { aside?: ReactNode }) => <div>{aside}</div>,
 }));
 
-const { default: RecipeGroupPage } = await import(
-  "@/app/(authenticated)/recipes/groups/[groupId]/page"
-);
+const { default: RecipeGroupPage } =
+  await import("@/app/(authenticated)/recipes/groups/[groupId]/page");
 
 const render = async () =>
   renderToStaticMarkup(

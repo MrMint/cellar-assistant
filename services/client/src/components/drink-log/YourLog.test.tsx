@@ -26,13 +26,11 @@ const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, createRequest, ssrExchange } = await import("urql");
 const { YourLog } = await import("./YourLog");
-const { ItemFriendsCheckInsQuery } = await import(
-  "@/components/item/fragments"
-);
+const { ItemFriendsCheckInsQuery } =
+  await import("@/components/item/fragments");
 const { ItemDrinkLogQuery } = await import("./queries");
-const { useOverlayLayer, resetLayers } = await import(
-  "@/components/app/overlays/layers"
-);
+const { useOverlayLayer, resetLayers } =
+  await import("@/components/app/overlays/layers");
 
 const entry = (over: Record<string, unknown>) => ({
   __typename: "ItemCheckIn",

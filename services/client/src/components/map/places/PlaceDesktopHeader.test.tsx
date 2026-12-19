@@ -54,7 +54,7 @@ const classesOf = (html: string) =>
 /** Drops tags until none are left, so a tag split by another cannot survive. */
 const stripTags = (html: string): string => {
   let out = html;
-  for (let prev = ""; prev !== out; ) {
+  for (let prev = ""; prev !== out;) {
     prev = out;
     out = out.replace(/<[^>]*>/g, "");
   }
