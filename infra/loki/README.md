@@ -43,8 +43,12 @@ D=~/.local/lib/cellar-pull-deploy/pull-deploy.sh
    new releases never replace `D` on their own, so a commit cannot change the
    code that judges it.
 
-   **Bun 1.5 / compiled images:** reinstall `D` from a bun 1.5 sha *before*
-   the bun 1.5 release reaches the branch Loki deploys. A deployer installed
+   **Bun 1.5 / compiled images:** reinstall `D` *before* the bun 1.5
+   release reaches the branch Loki deploys, from a sha whose
+   `scripts/deploy/pull-deploy.sh` has the image probe: after extracting, check
+   `grep -qF '[ -x /app/migrate ]' "$t/scripts/deploy/pull-deploy.sh"` before
+   running the installer (earlier commits on the bun 1.5 branch call
+   `/app/migrate` alone, and break a pre-bun 1.5 deploy or rollback). A deployer installed
    earlier migrates with `node /workspace/…/cli.ts`, which the compiled actors
    image no longer has, so its first bun 1.5 deploy fails at migrate (the old
    stack keeps serving; reinstall, then `"$D" --force`). The new deployer runs

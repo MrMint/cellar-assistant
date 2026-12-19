@@ -466,9 +466,10 @@ do_guard() {
 #
 # An actors image from before bun 1.5 has no /app/migrate: it runs the same
 # cli.ts from source under node. Which shape the image is is decided inside the
-# container on every run, not by this script's version, so an old deployer and a
-# new image, a new deployer and a `--sha` rollback to an old image, and the
-# window before Loki's deployer is reinstalled all migrate
+# container on every run, so this deployer migrates both a compiled image and a
+# `--sha` rollback to an old one. A deployer installed before this probe existed
+# does NOT: it runs the node command, which a compiled image lacks, so Loki's
+# deployer must be reinstalled before the first compiled release reaches it
 # (docs/architecture/deploy-loki.md, "Bun 1.5 / compiled images"). The
 # arguments (`--status` or none) follow the script as "$@".
 # shellcheck disable=SC2016

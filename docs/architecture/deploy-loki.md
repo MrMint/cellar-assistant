@@ -778,8 +778,11 @@ is a compiled binary with `/app/migrate` and no `/workspace` source tree. A
 deployer installed before that release migrates with
 `node /workspace/packages/db/src/migrate/cli.ts`, which does not exist in the
 new image, so its first bun 1.5 deploy fails at step 5 (the old stack keeps
-serving). **Reinstall the deployer from a bun 1.5 sha before that release
-reaches the branch Loki deploys** (`infra/loki/README.md`, "First install":
+serving). **Reinstall the deployer, before that release reaches the branch Loki
+deploys, from a sha whose `pull-deploy.sh` has the image probe** (check with
+`grep -qF '[ -x /app/migrate ]' scripts/deploy/pull-deploy.sh` in the extracted tree before running the installer: commits on the bun 1.5
+branch before the probe landed have `/app/migrate` alone, and would break the
+next deploy or `--sha` rollback of a pre-bun 1.5 image with exit 127) (`infra/loki/README.md`, "First install":
 re-running the installer is the update). The reinstalled deployer probes the
 image on every run (`[ -x /app/migrate ]`, else the node command), so a
 `--sha` rollback to a pre-bun 1.5 release still migrates.
