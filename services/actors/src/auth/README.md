@@ -212,9 +212,12 @@ check, inside their own write, that the key is still in the state they read.
 ```sh
 # Run with the actor host's own environment — minting a key encrypts its
 # private half under BETTER_AUTH_SECRET.
-R="node services/actors/src/auth/rotate-jwks.ts"
-# …or inside the actor container, whose working directory is services/actors:
-#   R="docker exec cellar-stack-actors-1 node src/auth/rotate-jwks.ts"
+# Production: the compiled tool inside the actors image (no source ships there).
+R="docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml --env-file infra/.env.prod exec actors /app/rotate-jwks"
+# Per-worktree lane, from a checkout (`bun run dev:env` prints the variables):
+#   R="bun services/actors/src/auth/rotate-jwks.ts"
+# Shared dev lane, whose actor container runs the mounted source:
+#   R="docker exec cellar-stack-actors-1 bun src/auth/rotate-jwks.ts"
 
 $R status     # what each key is, and whether promote is safe yet
 $R publish    # mint a standby: at /jwks immediately, signs nothing

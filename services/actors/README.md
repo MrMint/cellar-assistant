@@ -517,25 +517,47 @@ kind for ever, so re-selecting from the start would return the same first
 batch every time.) No re-embed is needed: neither `kind` nor `role` is in the
 embedding text.
 
-## The runtime, and how to change your mind about it
+## The runtime: source in dev, a compiled binary in production
 
-The host runs on **bun** (`start`), and there is a first-class way back to Node
-24 (`start:node`). Three strings decide which interpreter serves, and all three
-have to agree:
+Development runs the TypeScript source on **bun** (`start`, `bun src/index.ts`):
+`dapr.template.yaml`'s actors `command:` for the host-run lane and the dev
+compose file's bind mount for the shared lane (bun15, L5).
 
-| where | bun | node |
+Production runs `bun compile` output (AOT). `Dockerfile` compiles in a build
+stage and the runtime stage holds only the binaries, on `node:26-bookworm-slim`
+(node stays for the deploy guard and the healthchecks, not for the service):
+
+| in the image | compiled from | run by |
 |---|---|---|
-| `package.json` | `start` | `start:node` |
-| `Dockerfile` | `CMD ["bun", "src/index.ts"]` | `docker run … <image> node src/index.ts` |
-| `dapr.template.yaml` (host-run lane) | `command: ["bun", …]` | `scripts/soak/run-soak.sh node` |
+| `/app/server` (`CMD`) | `src/index.ts` | compose |
+| `/app/migrate` | `packages/db/src/migrate/cli.ts` | `pull-deploy.sh`'s migrate step |
+| `/app/operator` | `scripts/operator.ts` | the runbook (`deploy-loki.md` §4.3) |
+| `/app/rotate-jwks` | `src/auth/rotate-jwks.ts` | `src/auth/README.md` |
+| `/app/migrations` | `packages/db/migrations` | `MIGRATIONS_DIR`, read by `/app/migrate` and the boot preflight |
+| `/app/sharp/lib` | sharp's libvips | `LD_LIBRARY_PATH`; the addon itself is embedded in `/app/server` |
 
-The production image ships **both** interpreters deliberately — the base stays
-`node:24-bookworm-slim` with the bun binary copied in — so rolling back is a
-`CMD` override rather than a rebuild. `src/lib/runtime.test.ts` asserts the two
-package scripts still say what they say here.
+There is no Node path for the host any more (`start:node` is gone): the image
+has no source to give `node`, and a rollback is the previous image, which
+`pull-deploy.sh` keeps. `src/lib/runtime.test.ts` asserts the `start` script
+and the image's compiled `CMD` and tools.
 
-Why the evidence supports that, and what it does not cover, is
-`docs/architecture/findings/bun-actor-host.md`.
+Things a compiled host does differently from `bun src/index.ts`, each proved by
+a boot against a real database and sidecar (bun15 compile-actors PR):
+
+- It loads **no `.env`** (the AOT default); production passes its environment
+  explicitly anyway.
+- `import.meta.url` is inside the binary (`/$bunfs/…`), so a path built from it
+  does not reach the disk. Unset `MIGRATIONS_DIR` and the preflight fails with
+  `ENOENT … scandir '/$bunfs/…/packages/db/migrations'`, which is why the image
+  sets it. `lib/ai/fixture.ts`'s scenario file is the other such path; the
+  fixture provider is local-only and refuses production. Key files
+  (`GOOGLE_APPLICATION_CREDENTIALS`, the Overture key) are absolute paths from
+  the environment and read as before. JSON imports are embedded.
+- `NODE_ENV` is inlined as `"production"` into bundled dependencies whatever
+  the environment says, so compare it with JIT only under `NODE_ENV=production`.
+
+Why the evidence supports bun at all, and the JIT-against-compiled numbers, are
+in `docs/architecture/findings/bun-actor-host.md`.
 
 ### Is it actually working? (`scripts/runtime-acceptance.sh`)
 
