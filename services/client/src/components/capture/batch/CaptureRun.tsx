@@ -320,7 +320,8 @@ export function CaptureRun({
         );
       case "reading":
         return <Spinner aria-hidden className="mr-3 size-4 text-ink-2" />;
-      default:
+      case "undone":
+      case "waiting":
         return null;
     }
   };

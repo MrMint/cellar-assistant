@@ -506,7 +506,7 @@ export class ItemActor
       .select()
       .from(table)
       .where(eq(table.id, ref.id));
-    return (row as ItemRow | undefined) ?? null;
+    return row ?? null;
   }
 
   /* ---------------------------------------------------------------------- */

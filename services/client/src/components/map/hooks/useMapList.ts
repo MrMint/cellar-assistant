@@ -263,7 +263,7 @@ export function useMapList({
           })
           .subscribe((answer) => {
             queueMicrotask(() => subscription.unsubscribe());
-            resolve(answer as InViewPageState);
+            resolve(answer);
           });
       });
       return (
@@ -380,7 +380,7 @@ export function useMapList({
 
   const { setSearch: setSearchParam, setTierLists } = params;
   const clearSearch = useCallback(() => {
-    setSearchParam("");
+    void setSearchParam("");
     setResetKey((key) => key + 1);
   }, [setSearchParam]);
 
@@ -411,19 +411,19 @@ export function useMapList({
     bands,
     setBands,
     kinds,
-    setKinds: params.setKinds,
+    setKinds: (value) => void params.setKinds(value),
     mine: params.tierLists.length > 0,
     mineAvailable: allTierListIds.length > 0 || params.tierLists.length > 0,
-    setMine: (on) => setTierLists(on ? allTierListIds : []),
+    setMine: (on) => void setTierLists(on ? allTierListIds : []),
     search: params.search,
-    setSearch: setSearchParam,
+    setSearch: (value) => void setSearchParam(value),
     resetKey,
     clearSearch,
     globalSearch: params.globalSearch,
-    setGlobalSearch: params.setGlobalSearch,
+    setGlobalSearch: (value) => void params.setGlobalSearch(value),
     listName: chip?.name ?? null,
     visited: visitedOnly(params.visitStatuses),
-    clearVisited: () => params.setVisitStatuses([]),
+    clearVisited: () => void params.setVisitStatuses([]),
     own,
     beyond,
     towns,
@@ -462,7 +462,7 @@ function useInViewMore(
               .subscribe((result) => {
                 // A cache answer can come before `subscribe` returns.
                 queueMicrotask(() => subscription.unsubscribe());
-                resolve(result as InViewPageState);
+                resolve(result);
               });
             // Tearing the operation down aborts its fetch (urql's fetch
             // exchange), so the old box's request stops on the wire.

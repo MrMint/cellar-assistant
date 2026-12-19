@@ -637,7 +637,10 @@ async function boardsCommand(
               frameOutline(L, s),
               JSON.stringify(entry.outline ?? [], null, 1),
             );
-            writeFileSync(frameText(L, s), String(entry.text ?? ""));
+            writeFileSync(
+              frameText(L, s),
+              typeof entry.text === "string" ? entry.text : "",
+            );
           }
           r.frames[theme] = png;
           console.log(`   ${s.label} ${theme}: unchanged → ${png}`);

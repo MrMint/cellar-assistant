@@ -253,7 +253,7 @@ export const seededVector = (seed: string, dimensions: number): number[] => {
       i + 1 < digest.length && values.length < dimensions;
       i += 2
     ) {
-      values.push(((digest.readUInt16BE(i) / 0xffff) * 2 - 1) as number);
+      values.push((digest.readUInt16BE(i) / 0xffff) * 2 - 1);
     }
   }
   const norm = Math.hypot(...values) || 1;

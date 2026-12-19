@@ -168,7 +168,7 @@ export const InstallPwaDialog = () => {
   }, [candidate, saved, offer.kind]);
 
   useEffect(() => {
-    navigator.storage?.persist();
+    void navigator.storage?.persist();
   }, []);
 
   const later = () => {

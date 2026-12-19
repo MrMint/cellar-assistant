@@ -226,7 +226,8 @@ export const verbOf = (
       return "Retake";
     case "new":
       return needs.length === 0 && read ? "Add new" : "Finish";
-    default:
+    case "what":
+    case "which":
       return "Finish";
   }
 };
@@ -262,7 +263,8 @@ export const rowAria = (
         return `${row.title}. Retake`;
       case "which":
         return `${row.title}, which one is it`;
-      default:
+      case "new":
+      case "what":
         return `${row.title}, ${row.status}`;
     }
   }
@@ -284,7 +286,8 @@ export const verbAria = (row: {
       return "Retake this photo";
     case "which":
       return "Finish: say which one it is";
-    default:
+    case "new":
+    case "what":
       return row.verb === "Add new"
         ? `Add new · ${row.title}`
         : `Finish ${row.title}`;

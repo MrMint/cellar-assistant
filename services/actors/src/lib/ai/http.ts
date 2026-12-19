@@ -59,8 +59,7 @@ import type { FetchLike, ProviderName } from "./types.ts";
 export const isTransientStatus = (status: number): boolean =>
   status >= 500 || status === 408 || status === 429 || status < 400;
 
-export const defaultFetch: FetchLike = (input, init) =>
-  fetch(input, init) as unknown as ReturnType<FetchLike>;
+export const defaultFetch: FetchLike = (input, init) => fetch(input, init);
 
 export type PostJsonOptions = {
   readonly url: string;

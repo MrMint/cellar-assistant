@@ -256,7 +256,10 @@ export function finishToastCopy(
       return "Putting it back…";
     case "undoFailed":
       return `Couldn't undo: ${state.error}`;
-    default:
+    case "idle":
+    case "confirming":
+    case "finishing":
+    case "restoring":
       return null;
   }
 }

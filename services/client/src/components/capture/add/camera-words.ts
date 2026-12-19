@@ -74,7 +74,7 @@ export const failureWords = (reason: CameraFailure): NoFeedWords => {
         main: { word: "Try again", does: "retry", look: "outline" },
         second: { word: "Use a photo", does: "library" },
       };
-    default:
+    case "unknown":
       return {
         glyph: "camera-off",
         title: "Camera didn’t start",

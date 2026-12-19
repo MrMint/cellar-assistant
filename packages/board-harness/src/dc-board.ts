@@ -237,7 +237,7 @@ export function propsFor(board: Board, ask: RenderAsk = {}): Scope {
   const out: Scope = {};
   for (const [k, v] of Object.entries(board.props)) {
     if (k[0] !== "$" && v && typeof v === "object" && "default" in v)
-      out[k] = (v as { default: unknown }).default;
+      out[k] = v.default;
   }
   const prop = stateProp(board.props, ask);
   return {

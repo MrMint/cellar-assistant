@@ -205,7 +205,7 @@ const logSubject = (
     kind: "item",
     title: vintage === undefined ? name : `${vintage} ${name}`,
     href: itemHref(item.type, item.id),
-    itemType: ITEM_TYPES.has(item.type) ? (item.type as ApiItemType) : null,
+    itemType: ITEM_TYPES.has(item.type) ? item.type : null,
   };
 };
 
@@ -213,7 +213,7 @@ export const logRow = (entry: LogEntry): ProfileLogRow => {
   const place = entry.place;
   return {
     id: entry.id,
-    createdAt: entry.createdAt as string,
+    createdAt: entry.createdAt,
     ...logSubject(entry),
     score: entry.score,
     note: entry.note === null || entry.note.trim() === "" ? null : entry.note,
@@ -287,7 +287,7 @@ export const friendProfileView = (profile: Profile): FriendProfileView => ({
   userId: profile.id,
   name: profile.user.displayName,
   avatarUrl: profile.user.avatarUrl ?? null,
-  sinceLine: friendsSinceLine(profile.since as string),
+  sinceLine: friendsSinceLine(profile.since),
   tierLists: listPage(profile.tierLists),
   cellars: cellarPage(profile.cellars),
   logs: logPage(profile.checkIns),

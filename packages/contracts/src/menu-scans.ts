@@ -202,7 +202,7 @@ export const deriveMatchStatus = (
     case "failed":
     case "cancelled":
       return "failed";
-    default:
+    case null:
       break;
   }
   if (facts.matchQueued) return "queued";

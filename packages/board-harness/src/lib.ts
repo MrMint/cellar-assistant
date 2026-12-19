@@ -59,7 +59,9 @@ function motionSettled(
 export async function waitForMotion(page: Page, capMs: number): Promise<void> {
   // Sent as an expression, so the page's CSP never sees an eval of a function object.
   await page
-    .evaluate(`(${motionSettled})(${isClock}, ${Number(capMs)})`)
+    .evaluate(
+      `(${motionSettled.toString()})(${isClock.toString()}, ${Number(capMs)})`,
+    )
     .catch(() => {});
 }
 
@@ -205,7 +207,7 @@ export async function closePage(
   const closed = () =>
     new Promise<boolean>((done) => {
       const timer = setTimeout(() => done(false), waitMs);
-      page
+      void page
         .close()
         .catch(() => {})
         .then(() => {

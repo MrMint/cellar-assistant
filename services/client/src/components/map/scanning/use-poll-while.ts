@@ -38,11 +38,18 @@ export function usePollWhile(
         setGaveUp(true);
         return;
       }
-      await pollRef.current();
+      try {
+        await pollRef.current();
+      } catch {
+        // A failed poll is one with no answer: the next runs on schedule,
+        // and the give-up clock still ends the loop. Without this, one
+        // rejection ended the loop here, with no give-up ever shown.
+      }
       attempt += 1;
-      if (!cancelled) timer = setTimeout(tick, pollDelayMs(attempt));
+      if (!cancelled)
+        timer = setTimeout(() => void tick(), pollDelayMs(attempt));
     };
-    timer = setTimeout(tick, pollDelayMs(attempt));
+    timer = setTimeout(() => void tick(), pollDelayMs(attempt));
     return () => {
       cancelled = true;
       if (timer !== undefined) clearTimeout(timer);

@@ -257,10 +257,10 @@ export const parseCommand = (argv: readonly string[]): OperatorCall => {
       };
       return { ...call(MAINTENANCE, "acknowledgeDeadLetters"), payload };
     }
+    case undefined:
+      throw new UsageError("no command");
     default:
-      throw new UsageError(
-        command === undefined ? "no command" : `unknown command ${command}`,
-      );
+      throw new UsageError(`unknown command ${command}`);
   }
 };
 

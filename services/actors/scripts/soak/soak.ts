@@ -610,7 +610,10 @@ const readHostSample = (): HostSample => {
           tlsSockets: asNumber(record.tlsSockets),
           handles: asNumber(record.handles),
           runtime: typeof record.runtime === "string" ? record.runtime : null,
-          pid: record.pid === undefined ? null : String(record.pid),
+          pid:
+            typeof record.pid === "number" || typeof record.pid === "string"
+              ? String(record.pid)
+              : null,
           source: "instrument",
         };
       }

@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 import {
   filterCount,
   type ListFilter,
-  type NearRadius,
   NO_FILTER,
   nearRadiiFor,
   toggleFacet,
@@ -160,7 +159,7 @@ export function ListFilterPanel({
                     onClick={() => {
                       onFilterChange(
                         group.key === "near"
-                          ? toggleNear(filter, Number(chip.value) as NearRadius)
+                          ? toggleNear(filter, Number(chip.value))
                           : toggleFacet(filter, group.key, chip.value),
                       );
                       // F-266: Near me before your point is known asks for

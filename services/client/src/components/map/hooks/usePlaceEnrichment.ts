@@ -104,7 +104,7 @@ export function usePlaceEnrichment({
     if (last !== undefined && Date.now() - last < REQUEST_TTL_MS) return;
     rememberRequest(placeId);
     let cancelled = false;
-    enrichPlaceAction({ placeId }).then((result) => {
+    void enrichPlaceAction({ placeId }).then((result) => {
       if (cancelled) return;
       setAsk({ placeId, ask: askFromStatus(result.status, Date.now()) });
       if (result.status === "QUEUED") {

@@ -96,7 +96,7 @@ export const seedCatalog = async (
     const table = ITEM_TABLES[entry.type];
     const [row] = await db.select().from(table).where(eq(table.id, ref.id));
     if (row === undefined) throw new Error(`item ${entry.key} was not written`);
-    items.push({ entry, ref, row: row as ItemRow, brands });
+    items.push({ entry, ref, row: row, brands });
     keyOf.set(ref.id, entry.key);
   }
   return { items, keyOf };

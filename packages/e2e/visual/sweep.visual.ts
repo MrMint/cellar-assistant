@@ -71,7 +71,7 @@ async function runAxe(page: Page, include?: string): Promise<AxeSummary> {
   const result = await builder.analyze();
   const counts = { critical: 0, serious: 0, moderate: 0, minor: 0 };
   const violations = result.violations.map((v) => {
-    const impact = (v.impact ?? "minor") as keyof typeof counts;
+    const impact = v.impact ?? "minor";
     counts[impact] += v.nodes.length;
     return {
       id: v.id,
@@ -98,7 +98,7 @@ const probeLayout = (page: Page) =>
     const label = (el: Element) =>
       (
         el.getAttribute("aria-label") ??
-        (el as HTMLElement).innerText ??
+        (el as HTMLElement).textContent ??
         el.tagName
       )
         .trim()

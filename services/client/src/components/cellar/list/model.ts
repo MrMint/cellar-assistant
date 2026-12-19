@@ -208,7 +208,10 @@ export const sortBottles = (
       // CEL-26: the server read the shelf by its latest check-in
       // (ACTIVITY_DESC, never-logged last); keep that order.
       return list;
-    default:
+    case "a-z":
+    case "maker":
+    case "shelves":
+    case "style":
       return list.sort(byName);
   }
 };

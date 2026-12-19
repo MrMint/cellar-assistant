@@ -388,6 +388,7 @@ export async function fillDate(
 ): Promise<void> {
   const input = page.getByLabel(label);
   await input.evaluate((node, value) => {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- the setter is only ever invoked as setter.call(node, value), with `this` bound explicitly
     const setter = Object.getOwnPropertyDescriptor(
       window.HTMLInputElement.prototype,
       "value",

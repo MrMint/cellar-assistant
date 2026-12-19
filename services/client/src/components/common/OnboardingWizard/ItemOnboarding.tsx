@@ -577,9 +577,9 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       <CaptureStrip
         entries={entries}
         onOpenPhotos={() => setPhotosOpen(true)}
-        onFinish={(entry) => finishEntry(entry as VisitEntry)}
-        onAddNew={(entry) => void addNewEntry(entry as VisitEntry)}
-        onUndo={(entry) => void undoEntry(entry as VisitEntry)}
+        onFinish={(entry) => finishEntry(entry)}
+        onAddNew={(entry) => void addNewEntry(entry)}
+        onUndo={(entry) => void undoEntry(entry)}
       />
     );
   return (
@@ -626,10 +626,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         entries={entries}
         onFinish={(entry) => {
           setPhotosOpen(false);
-          finishEntry(entry as VisitEntry);
+          finishEntry(entry);
         }}
-        onAddNew={(entry) => void addNewEntry(entry as VisitEntry)}
-        onUndo={(entry) => void undoEntry(entry as VisitEntry)}
+        onAddNew={(entry) => void addNewEntry(entry)}
+        onUndo={(entry) => void undoEntry(entry)}
         onRetake={(entry) => {
           replaceEntry(entry.id, () => null);
           setPhotosOpen(false);

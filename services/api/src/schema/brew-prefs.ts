@@ -134,7 +134,7 @@ builder.mutationField("setBrewPrefs", (t) =>
     },
     resolve: async (_root, args, context): Promise<BrewPrefsResult> => {
       const item = {
-        type: args.itemType as ItemType,
+        type: args.itemType,
         id: String(args.itemId),
       };
       const input: SetBrewPrefsInput = {

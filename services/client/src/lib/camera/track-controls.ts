@@ -67,7 +67,7 @@ export function readTrackControls(
   let caps: ImageCaptureCapabilities | undefined;
   let settings: Record<string, unknown> | undefined;
   try {
-    caps = track?.getCapabilities?.() as ImageCaptureCapabilities | undefined;
+    caps = track?.getCapabilities?.();
     settings = track?.getSettings?.() as Record<string, unknown> | undefined;
   } catch {
     if (caps === undefined) return NONE;

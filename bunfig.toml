@@ -158,7 +158,7 @@ typeAware = true
 "@typescript-eslint/await-thenable" = "error"
 "@typescript-eslint/only-throw-error" = "error"
 "@typescript-eslint/prefer-promise-reject-errors" = "error"
-"@typescript-eslint/switch-exhaustiveness-check" = "error"
+"@typescript-eslint/switch-exhaustiveness-check" = ["error", { considerDefaultExhaustiveForUnions = true }]
 "@typescript-eslint/no-base-to-string" = "error"
 "@typescript-eslint/restrict-template-expressions" = ["error", { allowNever = true }]
 "@typescript-eslint/no-unnecessary-type-assertion" = "error"

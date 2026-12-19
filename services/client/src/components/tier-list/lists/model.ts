@@ -209,7 +209,7 @@ export const privacyLine = (privacy: string): string => {
       return "Friends can open the link";
     case "PUBLIC":
       return "Anyone with the link can open it";
-    default:
+    case "PRIVATE":
       return "Only you can open the link";
   }
 };

@@ -13,7 +13,7 @@ import { typeWords } from "@/components/drink-log/type-words";
 import { Button } from "@/components/ui/button";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { unwrapResult } from "@/lib/api/result";
-import { type BottleRestoreRow, restoreBottleVariables } from "./adapter";
+import { restoreBottleVariables } from "./adapter";
 import { FinishBottleDialogs } from "./FinishBottleDialogs";
 import { deleteBottleWarning } from "./finish-bottle";
 import { BottleForRestoreQuery, RestoreCellarItemMutation } from "./fragments";
@@ -164,11 +164,7 @@ export function DeleteBottleDialog({
   /** The whole bottle, for its Undo; null when it was not read. */
   const restoreFromRead = () => {
     const cellar = unwrapResult(bottleRead.data?.cellar, "Cellar");
-    return cellar.ok
-      ? restoreBottleVariables(
-          cellar.data.item as BottleRestoreRow | null | undefined,
-        )
-      : null;
+    return cellar.ok ? restoreBottleVariables(cellar.data.item) : null;
   };
 
   return (
