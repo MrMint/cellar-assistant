@@ -81,9 +81,8 @@ mock.module("./AddPhoto", () => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { ItemImageWithCaptureClient } = await import(
-  "./ItemImageWithCaptureClient"
-);
+const { ItemImageWithCaptureClient } =
+  await import("./ItemImageWithCaptureClient");
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;

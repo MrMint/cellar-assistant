@@ -211,10 +211,7 @@ export const vectorIsFresh = (
  * different embedding (a model change, a legacy row, a changed image set).
  */
 export type VectorRegeneration =
-  | "fresh"
-  | "first vector"
-  | "changed"
-  | "embedding changed";
+  "fresh" | "first vector" | "changed" | "embedding changed";
 
 /**
  * The order `regenerateVector` runs in, shared by `ItemActor` and

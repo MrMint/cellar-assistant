@@ -195,8 +195,7 @@ const db: Db = createDb(DATABASE_URL);
 
 const one = async <T>(query: ReturnType<typeof sql>): Promise<T | undefined> =>
   ((await db.execute<Record<string, unknown>>(query)).rows[0] as
-    | T
-    | undefined) ?? undefined;
+    T | undefined) ?? undefined;
 const exists = async (query: ReturnType<typeof sql>): Promise<boolean> =>
   (await one(query)) !== undefined;
 
@@ -213,8 +212,7 @@ const need = (m: Map<string, string>, key: string, what: string): string => {
   if (v === undefined) throw new Error(`no ${what} id for ${key}`);
   return v;
 };
-const userId = (k: DemoUserKey): string =>
-  need(ids.user as Map<string, string>, k, "user");
+const userId = (k: DemoUserKey): string => need(ids.user, k, "user");
 const itemId = (k: string): string => need(ids.item, k, "item");
 
 /* -------------------------------------------------------------------------- */

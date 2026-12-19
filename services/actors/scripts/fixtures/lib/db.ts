@@ -33,8 +33,7 @@ export async function one<T>(
 ): Promise<T | undefined> {
   return (
     ((await db().execute<Record<string, unknown>>(query)).rows[0] as
-      | T
-      | undefined) ?? undefined
+      T | undefined) ?? undefined
   );
 }
 

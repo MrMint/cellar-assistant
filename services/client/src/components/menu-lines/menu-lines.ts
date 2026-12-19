@@ -25,14 +25,7 @@ import type { MenuItemView } from "@/components/map/adapter";
 import { menuLineText } from "@/utilities/menu-line-text";
 
 export type MenuGroupKey =
-  | "WINE"
-  | "BEER"
-  | "SPIRIT"
-  | "COCKTAIL"
-  | "SAKE"
-  | "COFFEE"
-  | "TEA"
-  | "OTHER";
+  "WINE" | "BEER" | "SPIRIT" | "COCKTAIL" | "SAKE" | "COFFEE" | "TEA" | "OTHER";
 
 /** The kit's kind order (Beer, Wine, Spirit, Coffee, Tea, Sake), cocktails after spirits. */
 export const MENU_GROUP_ORDER: readonly MenuGroupKey[] = [
@@ -152,11 +145,7 @@ export const friendsLovedText = (
 };
 
 export type MenuLineReasonKind =
-  | "cellar"
-  | "yourScore"
-  | "friends"
-  | "like"
-  | "wantToTry";
+  "cellar" | "yourScore" | "friends" | "like" | "wantToTry";
 
 export type MenuLineReason = {
   readonly kind: MenuLineReasonKind;

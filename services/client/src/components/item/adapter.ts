@@ -764,7 +764,7 @@ export const itemViewFromFragment = (
     ItemAttributesFragment,
     item,
   ) as unknown as ItemAttributesSource;
-  const type = core.type as ApiItemType;
+  const type = core.type;
   const image = item.images.edges[0]?.node ?? null;
   const tea = teaTextCards(type, attributes);
   const brands = item.brands.edges.map((edge) =>
@@ -825,8 +825,8 @@ export const yourBottlesFromFragment = (
       id: node.id,
       cellarId: node.cellarId,
       cellarName: node.cellar?.name ?? null,
-      openAt: (node.openAt as string | null) ?? null,
-      emptyAt: (node.emptyAt as string | null) ?? null,
+      openAt: node.openAt ?? null,
+      emptyAt: node.emptyAt ?? null,
       percentageRemaining: node.percentageRemaining,
       levelBeforeEmpty: node.levelBeforeEmpty ?? null,
       createdAt: (node.createdAt as string | null) ?? null,

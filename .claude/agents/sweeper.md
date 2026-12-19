@@ -21,7 +21,7 @@ pattern, the files or the directory), the files you may change, and the check th
 2. **Dry-run it first** and read its summary, not the files: the counts per file, and every place it
    didn't match where the spec says it should.
 3. Run it for real, then run the check your prompt names (a grep for the old values, a typecheck, a
-   test). Pipe output through `tail` or a filter. Run `bunx biome format --write` on the files you
+   test). Pipe output through `tail` or a filter. Run `bun fmt --no-script` on the files you
    changed.
 4. **List what needs judgement, but don't decide it.** A match the spec doesn't settle (an ambiguous
    name, a value that might be computed, a line the change would break) goes in your hand-back with

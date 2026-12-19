@@ -141,8 +141,8 @@ class Clock {
   /** The next timer due at or before `until`, taken off the clock (an interval is put back). */
   next(until: number): (() => void) | null {
     let best:
-      | [number, { at: number; fn: () => void; every: number | null }]
-      | null = null;
+      [number, { at: number; fn: () => void; every: number | null }] | null =
+      null;
     for (const entry of this.timers)
       if (best === null || entry[1].at < best[1].at) best = entry;
     if (best === null || best[1].at > until) return null;
@@ -237,7 +237,7 @@ export function propsFor(board: Board, ask: RenderAsk = {}): Scope {
   const out: Scope = {};
   for (const [k, v] of Object.entries(board.props)) {
     if (k[0] !== "$" && v && typeof v === "object" && "default" in v)
-      out[k] = (v as { default: unknown }).default;
+      out[k] = v.default;
   }
   const prop = stateProp(board.props, ask);
   return {

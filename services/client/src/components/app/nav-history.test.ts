@@ -287,9 +287,8 @@ describe("a list's map lights Lists (H5-93)", () => {
   });
 
   test("the bar reads it: opened from Home, a list's map still lights Lists", async () => {
-    const { useLitTab, setDocumentRecordedForTests } = await import(
-      "./nav-history"
-    );
+    const { useLitTab, setDocumentRecordedForTests } =
+      await import("./nav-history");
     sessionStorage.clear();
     sessionStorage.setItem("ca:nav-stack", JSON.stringify(["/"]));
     setDocumentRecordedForTests(true);

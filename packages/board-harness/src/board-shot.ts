@@ -471,8 +471,7 @@ interface Loaded {
   plan: PlanStep[];
   /** Fixture name → its users; undefined when no list was read. */
   fixtures:
-    | Map<string, readonly { key: string; email?: string }[] | null>
-    | undefined;
+    Map<string, readonly { key: string; email?: string }[] | null> | undefined;
   /** Why the fixtures were not checked, when they were not. */
   fixturesUnchecked: string | null;
 }
@@ -637,7 +636,10 @@ async function boardsCommand(
               frameOutline(L, s),
               JSON.stringify(entry.outline ?? [], null, 1),
             );
-            writeFileSync(frameText(L, s), String(entry.text ?? ""));
+            writeFileSync(
+              frameText(L, s),
+              typeof entry.text === "string" ? entry.text : "",
+            );
           }
           r.frames[theme] = png;
           console.log(`   ${s.label} ${theme}: unchanged → ${png}`);

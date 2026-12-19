@@ -820,7 +820,7 @@ export function MapLibreRenderer({
       mapActions.refreshPlaces();
       // The sheet's layer takes its Back entry off as it closes: the place's
       // `?placeId=` lands on the map's own entry once that pop has.
-      afterHistorySettles(() => setPlaceId(placeId, { history: "push" }));
+      afterHistorySettles(() => void setPlaceId(placeId, { history: "push" }));
     },
     [mapActions, setPlaceId],
   );

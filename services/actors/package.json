@@ -7,10 +7,11 @@
     "build": "echo 'no build step: consumed as TypeScript source'",
     "test": "bun run --bun vitest run",
     "eval:retrieval": "bun run --bun vitest run src/eval/retrieval",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
+    "typecheck": "bun check --no-script && bun check --no-script -p tsconfig.scripts.json",
+    "typecheck:tsc": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
+    "lint:types": "bun lint --no-script --quiet --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.tsx' .",
     "lint": "biome lint .",
     "start": "bun src/index.ts",
-    "start:node": "node src/index.ts",
     "db:seed": "node scripts/seed.ts",
     "flavour:backfill": "bun scripts/flavour-backfill.ts"
   },

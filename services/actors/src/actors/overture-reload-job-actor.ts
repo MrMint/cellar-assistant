@@ -223,10 +223,7 @@ export class OvertureReloadJobActor
     _ctx: Ctx,
     payload: OvertureReloadJobPayload,
   ): void {
-    assertNoCallerSuppliedUser(
-      payload as Record<string, unknown>,
-      "an Overture reload job's payload",
-    );
+    assertNoCallerSuppliedUser(payload, "an Overture reload job's payload");
     // Validate here, where a human is watching, rather than three batches in.
     reloadBatchSize(payload.batchSize);
     maxRejectedOf(payload.maxRejected);
@@ -255,10 +252,7 @@ export class OvertureReloadJobActor
       payload,
     }: BatchInput<OvertureReloadCursor, OvertureReloadJobPayload>,
   ): Promise<BatchOutcome<OvertureReloadCursor>> {
-    assertNoCallerSuppliedUser(
-      payload as Record<string, unknown>,
-      "an Overture reload job's payload",
-    );
+    assertNoCallerSuppliedUser(payload, "an Overture reload job's payload");
     const source = this.#requireSource();
     const previous = cursor ?? EMPTY_CURSOR;
     const batchSize = reloadBatchSize(payload.batchSize);

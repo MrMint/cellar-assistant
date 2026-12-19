@@ -14,9 +14,8 @@ mock.module("@/lib/api/urql-server", () => ({
 }));
 
 const { CellarSegments } = await import("@/components/cellar/CellarSegments");
-const { default: RecipesPage } = await import(
-  "@/app/(authenticated)/recipes/(index)/page"
-);
+const { default: RecipesPage } =
+  await import("@/app/(authenticated)/recipes/(index)/page");
 
 /** Every element in a (not yet rendered) server tree. */
 function* elements(node: ReactNode): Generator<ReactElement> {

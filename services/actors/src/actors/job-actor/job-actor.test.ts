@@ -518,7 +518,9 @@ describe.skipIf(skip)("JobActor (§2.6)", () => {
   it("refuses to run a job belonging to another kind", async () => {
     await withTestDb(async (db) => {
       const id = randomUUID();
-      await (await jobActor(db, id)).start(userCtx(OWNER, "req"), {
+      await (
+        await jobActor(db, id)
+      ).start(userCtx(OWNER, "req"), {
         batches: 1,
       });
 
@@ -552,7 +554,9 @@ describe.skipIf(skip)("JobActor (§2.6)", () => {
   it("says absent, wrong-kind and not-yours in one indistinguishable way", async () => {
     await withTestDb(async (db) => {
       const ownedId = randomUUID();
-      await (await jobActor(db, ownedId)).start(userCtx(OWNER, "req"), {
+      await (
+        await jobActor(db, ownedId)
+      ).start(userCtx(OWNER, "req"), {
         batches: 1,
       });
 
@@ -576,10 +580,9 @@ describe.skipIf(skip)("JobActor (§2.6)", () => {
       // 2 · a real row of another subclass's kind, read by its own owner, so
       //     only the kind check can refuse.
       const otherKindId = randomUUID();
-      await (await activate(createActor(OtherJobActor, otherKindId, db))).start(
-        userCtx(OWNER, "req"),
-        { batches: 1 },
-      );
+      await (
+        await activate(createActor(OtherJobActor, otherKindId, db))
+      ).start(userCtx(OWNER, "req"), { batches: 1 });
       const wrongKind = await jobActor(db, otherKindId);
       // 3 · the right row, the right kind, the wrong viewer.
       const notYours = await jobActor(db, ownedId);
@@ -625,7 +628,9 @@ describe.skipIf(skip)("JobActor concealment", () => {
   it.each(CALLS)("%s", async (_method, code, call) => {
     await withTestDb(async (db) => {
       const real = randomUUID();
-      await (await jobActor(db, real)).start(userCtx(OWNER, "r-owner"), {
+      await (
+        await jobActor(db, real)
+      ).start(userCtx(OWNER, "r-owner"), {
         batches: 2,
       });
       const absent = randomUUID();

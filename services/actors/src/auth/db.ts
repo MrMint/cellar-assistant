@@ -24,5 +24,5 @@ export const makeAuthDb = (
   connectionString: string,
 ): { pool: Pool; db: Db } => {
   const db = createDb(connectionString);
-  return { pool: db.$client as Pool, db };
+  return { pool: db.$client, db };
 };

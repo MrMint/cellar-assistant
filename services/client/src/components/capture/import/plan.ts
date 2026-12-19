@@ -28,8 +28,7 @@ export type RowMatch = {
 
 /** The type table's pick for a row: one of its matches, or "Add as new". */
 export type RowChoice =
-  | { kind: "item"; itemId: string; itemType: ApiItemType }
-  | { kind: "new" };
+  { kind: "item"; itemId: string; itemType: ApiItemType } | { kind: "new" };
 
 export type RowOutcome =
   | { kind: "add"; itemId: string; itemType: ApiItemType }

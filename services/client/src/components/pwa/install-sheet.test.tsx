@@ -46,15 +46,12 @@ mock.module("@/components/app/notify", () => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { InstallPwaDialog } = await import(
-  "@/components/common/InstallPwaDialog"
-);
-const { openInstallSheet, resetInstallOfferForTests } = await import(
-  "./install-offer"
-);
-const { PWA_DISMISS_KEY, PWA_DISMISS_PERMANENT_KEY } = await import(
-  "./install-prompt"
-);
+const { InstallPwaDialog } =
+  await import("@/components/common/InstallPwaDialog");
+const { openInstallSheet, resetInstallOfferForTests } =
+  await import("./install-offer");
+const { PWA_DISMISS_KEY, PWA_DISMISS_PERMANENT_KEY } =
+  await import("./install-prompt");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;

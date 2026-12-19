@@ -18,9 +18,8 @@ GlobalRegistrator.register({ url: "http://localhost/cellars/add" });
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { resetLayers, useOverlayLayer } = await import(
-  "@/components/app/overlays/layers"
-);
+const { resetLayers, useOverlayLayer } =
+  await import("@/components/app/overlays/layers");
 
 /** History index at each `router.replace`, and its href. */
 const replaced: { href: string; at: number }[] = [];

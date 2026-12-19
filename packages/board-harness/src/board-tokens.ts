@@ -55,35 +55,28 @@ export const DEFAULT_CLIENT = resolve(
   "../../../services/client",
 );
 
-/** The repo root: Biome's config and binary are here. */
+/** The repo root: `bunfig.toml`, whose `[fmt]` section formats the module, is here. */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
-/** This package's root: its own Biome is here under a filtered install. */
-const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-
 /**
- * `text` as Biome formats a file at `path`, so the generated module lands
+ * `text` as `bun fmt` formats a file at `path`, so the generated module lands
  * formatted and `bun run format:check` stays clean without a hand step (F-14).
+ * It runs from the repo root, so the root `bunfig.toml`'s `[fmt]` applies even
+ * when `path` is outside the repo (a design-pass boards folder; measured with
+ * bun 1.5.0). `bun fmt` is built into bun, so a `--filter` install needs
+ * nothing extra; under node (`node --test`) it is the `bun` on PATH.
  */
 export function formatModule(text: string, path: string): string {
-  // This package's own Biome first: CI installs it with `--filter`, which
-  // leaves the root's devDependencies out. The root's serves a full install.
-  const candidates = [
-    join(PACKAGE_ROOT, "node_modules", ".bin", "biome"),
-    join(REPO_ROOT, "node_modules", ".bin", "biome"),
-  ];
-  const biome = candidates.find((c) => existsSync(c));
-  if (biome === undefined)
-    throw new Error(
-      `board-tokens: no Biome at ${candidates.join(" or ")}; run bun install`,
-    );
-  const run = spawnSync(biome, ["format", `--stdin-file-path=${path}`], {
-    cwd: REPO_ROOT,
-    input: text,
-    encoding: "utf8",
-  });
+  const bun = process.versions.bun === undefined ? "bun" : process.execPath;
+  const run = spawnSync(
+    bun,
+    ["fmt", "--no-script", `--stdin-filepath=${path}`],
+    { cwd: REPO_ROOT, input: text, encoding: "utf8" },
+  );
   if (run.status !== 0)
-    throw new Error(`board-tokens: biome format failed: ${run.stderr}`);
+    throw new Error(
+      `board-tokens: bun fmt failed: ${run.error?.message ?? run.stderr}`,
+    );
   return run.stdout;
 }
 
@@ -285,8 +278,7 @@ export async function buildTokens(
     "utf8",
   );
   const cues = literalOf(cuesSrc, "CUES") as
-    | Record<string, { sound: { name: string } | null }>
-    | undefined;
+    Record<string, { sound: { name: string } | null }> | undefined;
   if (cues === undefined)
     throw new Error("board-tokens: no CUES literal in lib/feedback/index.ts");
 

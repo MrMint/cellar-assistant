@@ -3,10 +3,10 @@
  * alert runbook names, invoked through the actor host's own Dapr sidecar with
  * a `system` ctx.
  *
- *   bun scripts/operator.ts drain
- *   bun scripts/operator.ts report
- *   bun scripts/operator.ts ack --by <who> [--note <why>] [--ids <id,id,…>]
- *                               [--target-actor <Type>] [--method <m>] [--before <ISO-8601>]
+ *   /app/server operator drain
+ *   /app/server operator report
+ *   /app/server operator ack --by <who> [--note <why>] [--ids <id,id,…>]
+ *                                      [--target-actor <Type>] [--method <m>] [--before <ISO-8601>]
  *
  * | command  | invokes                                   | what for |
  * |----------|-------------------------------------------|----------|
@@ -15,11 +15,12 @@
  * | `ack`    | `MaintenanceActor.acknowledgeDeadLetters`  | record a triage decision so the dead-letter alarm stops paging for those rows (only rows already `dead`; `--by` is required and stored) |
  * | `backfill-recipes` | `MaintenanceActor.backfillRecipeMeta` | X14: enqueue the per-recipe ingredient kind/role backfill and the per-group `base_spirit` backfill for cocktails (up to `--limit` each, default 500); prints what it scheduled and the cursors to continue from. Run it again with `--after-recipe <nextAfterRecipe> --after-group <nextAfterGroup>` until both print `null` |
  * | `backfill-placeholders` | `MaintenanceActor.backfillImagePlaceholders` | enqueue a ThumbHash (`ItemActor.generatePlaceholder`) for up to `--limit` item images (default 500) with none — every photo since the 2026-10 migration, and the legacy plaiceholder data URLs before it; prints how many and the cursor. Run it again with `--after <nextAfter>` until that prints `null` |
+ * | `presign-check` | nothing (no sidecar call) | print the origin the files bucket's URLs are signed for and one presigned PUT URL (`--key`, default `deploy-check.txt`, valid `--ttl-seconds`, default 300) — the deploy check in deploy-loki.md |
  * | `reembed`| `VectorReembedJobActor(<id>).start`, then `progress` until terminal | re-embed every vector another embedding model made — run after a switch of embedding model, as after `gemini-embedding-2` — and every item vector made from an older `embeddingTextFor` format (N08's backfill: `--tables item_vectors`) |
  *
- *   bun scripts/operator.ts reembed [--batch-size N] [--max-vectors N]
- *                                   [--tables item_vectors,recipe_vectors]
- *                                   [--poll-seconds 5] [--job-id <uuid>]
+ *   /app/server operator reembed [--batch-size N] [--max-vectors N]
+ *                                          [--tables item_vectors,recipe_vectors]
+ *                                          [--poll-seconds 5] [--job-id <uuid>]
  *
  * `reembed` starts a job under a fresh id (printed first) and polls it every
  * `--poll-seconds`, printing a line whenever its progress changes — status,
@@ -52,10 +53,16 @@
  * Wherever the actor host's sidecar is reachable, which is usually **inside
  * the actors container** — neither compose file publishes `actors-dapr`'s port:
  *
- *   docker exec cellar-stack-actors-1 bun scripts/operator.ts drain           # shared lane
+ *   docker exec cellar-stack-actors-1 bun scripts/operator.ts drain   # shared lane (source)
  *   docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml \
  *     --env-file infra/.env.prod \
- *     exec actors bun scripts/operator.ts ack --by jared --note "INC-12: requeued"   # production
+ *     exec actors /app/server operator ack --by jared --note "INC-12: requeued"   # production
+ *
+ * Production runs this file as `/app/server operator`, compiled into the
+ * actors image's one binary by `bun compile` (`src/main.ts` dispatches the
+ * subcommand; services/actors/Dockerfile); the image holds no
+ * source and no `bun`. From a checkout, or on the shared lane whose container
+ * runs the mounted source, it is `bun scripts/operator.ts <command>`.
  *
  * (`--env-file` is not optional there: the production overlay's `:?`
  * variables come from `infra/.env.prod`, and without it compose refuses to
@@ -114,6 +121,11 @@ import {
   type VectorReembedProgress,
   type VectorTable,
 } from "@cellar-assistant/contracts";
+import {
+  filesS3Config,
+  presignedPutUrl,
+  signedOrigin,
+} from "../src/lib/s3-presign.ts";
 
 /** `OutboxActor`'s and `MaintenanceActor`'s type and singleton id. `operator.test.ts` holds these to the actors' own constants. */
 export const OUTBOX = { type: "OutboxActor", id: "singleton" } as const;
@@ -142,15 +154,66 @@ const DRAIN_TIMEOUT_MS = 610_000;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 const USAGE = [
-  "usage: bun scripts/operator.ts drain",
-  "       bun scripts/operator.ts report",
-  "       bun scripts/operator.ts ack --by <who> [--note <why>] [--ids <id,…>]",
-  "                                   [--target-actor <Type>] [--method <m>] [--before <ISO-8601>]",
-  "       bun scripts/operator.ts backfill-recipes [--limit N] [--after-recipe <id>] [--after-group <id>]",
-  "       bun scripts/operator.ts backfill-placeholders [--limit N] [--after <id>]",
-  "       bun scripts/operator.ts reembed [--batch-size N] [--max-vectors N]",
-  "                                   [--tables item_vectors,recipe_vectors] [--poll-seconds 5] [--job-id <uuid>]",
+  "usage: /app/server operator drain",
+  "       /app/server operator report",
+  "       /app/server operator ack --by <who> [--note <why>] [--ids <id,…>]",
+  "                                          [--target-actor <Type>] [--method <m>] [--before <ISO-8601>]",
+  "       /app/server operator backfill-recipes [--limit N] [--after-recipe <id>] [--after-group <id>]",
+  "       /app/server operator backfill-placeholders [--limit N] [--after <id>]",
+  "       /app/server operator reembed [--batch-size N] [--max-vectors N]",
+  "                                          [--tables item_vectors,recipe_vectors] [--poll-seconds 5] [--job-id <uuid>]",
+  "       /app/server operator presign-check [--key <object key>] [--ttl-seconds N]",
+  "  (from a checkout: bun scripts/operator.ts <command>)",
 ].join("\n");
+
+/** What `presign-check`'s command line asks for. */
+export type PresignCheckCommand = {
+  readonly key: string;
+  readonly ttlSeconds: number;
+};
+
+/** `presign-check`'s flags (after the command word). Throws {@link UsageError}. */
+export const parsePresignCheck = (
+  argv: readonly string[],
+): PresignCheckCommand => {
+  let key = "deploy-check.txt";
+  let ttlSeconds = 300;
+  for (let i = 0; i < argv.length; i += 2) {
+    const flag = argv[i] ?? "";
+    const value = argv[i + 1];
+    if (value === undefined || value.startsWith("--")) {
+      throw new UsageError(
+        `expected --flag value, got ${JSON.stringify(flag)}`,
+      );
+    }
+    if (flag === "--key" && value !== "") {
+      key = value;
+    } else if (flag === "--ttl-seconds" && /^[1-9]\d*$/.test(value)) {
+      ttlSeconds = Number(value);
+    } else {
+      throw new UsageError(
+        `presign-check takes --key <key> and --ttl-seconds <N>, got ${flag} ${JSON.stringify(value)}`,
+      );
+    }
+  }
+  return { key, ttlSeconds };
+};
+
+/**
+ * Print the origin the files bucket's URLs are signed for, then one presigned
+ * PUT URL for `key`. No sidecar call: it signs with the container's own
+ * `FILES_S3_*` environment, exactly as `FileActor` does.
+ */
+export const runPresignCheck = async (
+  command: PresignCheckCommand,
+  environment: NodeJS.ProcessEnv,
+  out: (line: string) => void,
+): Promise<number> => {
+  const config = filesS3Config(environment);
+  out(`signed origin: ${signedOrigin(config)}`);
+  out(await presignedPutUrl(config, command.key, command.ttlSeconds));
+  return 0;
+};
 
 /** The command line, as the call it asks for. Throws {@link UsageError}. */
 export const parseCommand = (argv: readonly string[]): OperatorCall => {
@@ -257,10 +320,10 @@ export const parseCommand = (argv: readonly string[]): OperatorCall => {
       };
       return { ...call(MAINTENANCE, "acknowledgeDeadLetters"), payload };
     }
+    case undefined:
+      throw new UsageError("no command");
     default:
-      throw new UsageError(
-        command === undefined ? "no command" : `unknown command ${command}`,
-      );
+      throw new UsageError(`unknown command ${command}`);
   }
 };
 
@@ -540,8 +603,11 @@ export const runOperator = async (
   const err = options.err ?? ((line) => console.error(line));
   let request: OperatorCall | undefined;
   let reembed: ReembedCommand | undefined;
+  let presign: PresignCheckCommand | undefined;
   try {
-    if (argv[0] === "reembed") {
+    if (argv[0] === "presign-check") {
+      presign = parsePresignCheck(argv.slice(1));
+    } else if (argv[0] === "reembed") {
       reembed = parseReembed(argv.slice(1), options.newId);
     } else {
       request = parseCommand(argv);
@@ -553,6 +619,14 @@ export const runOperator = async (
     return 2;
   }
   const environment = options.environment ?? process.env;
+  if (presign !== undefined) {
+    try {
+      return await runPresignCheck(presign, environment, out);
+    } catch (error) {
+      err(failure("presign-check", error));
+      return 1;
+    }
+  }
   const token =
     "token" in options ? options.token : resolveDaprApiToken(environment);
   const invoke = options.invoke ?? invokeActorOverSidecar;
@@ -600,6 +674,10 @@ export const runOperator = async (
 };
 
 const isEntryPoint = (): boolean => {
+  // From a checkout (`bun scripts/operator.ts …`). In the image this file is
+  // not the entry point: `/app/server operator` (src/main.ts) imports it and
+  // calls runOperatorCli itself.
+  if (import.meta.main === true) return true;
   const script = process.argv[1];
   if (script === undefined) return false;
   try {
@@ -609,12 +687,17 @@ const isEntryPoint = (): boolean => {
   }
 };
 
+/**
+ * The command as a process runs it: {@link runOperator}, with an unexpected
+ * throw printed and turned into status 1. The caller exits with the result:
+ * this file's own entry point below, or `/app/server operator` in the image.
+ */
+export const runOperatorCli = (argv: readonly string[]): Promise<number> =>
+  runOperator(argv).catch((error: unknown) => {
+    console.error(`operator: ${String(error)}`);
+    return 1;
+  });
+
 if (isEntryPoint()) {
-  runOperator(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (error: unknown) => {
-      console.error(`operator: ${String(error)}`);
-      process.exit(1);
-    },
-  );
+  void runOperatorCli(process.argv.slice(2)).then((code) => process.exit(code));
 }

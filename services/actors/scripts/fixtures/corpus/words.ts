@@ -15,14 +15,7 @@
 /* Wine */
 
 export type WineLang =
-  | "fr"
-  | "champagne"
-  | "es"
-  | "ar"
-  | "it"
-  | "de"
-  | "en"
-  | "lb";
+  "fr" | "champagne" | "es" | "ar" | "it" | "de" | "en" | "lb";
 
 /** Per language: producer forms (`{}` is the family name), family names, cuvées. */
 export const WINE_LANGS: Record<

@@ -64,7 +64,9 @@ export const describe = (r: Rated): string => {
     `${r.name}${r.brands?.length ? ` (${r.brands.join(", ")})` : ""}`,
     `${pretty(r.type)}${kind ? `, ${kind}` : ""}`,
     r.country ? pretty(r.country) : null,
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- attrs hold the fixture's attribute values, JSON scalars by the fixture schema; String() never meets an object
     a.region ? String(a.region) : null,
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string, @typescript-eslint/restrict-template-expressions -- attrs hold the fixture's attribute values, JSON scalars by the fixture schema; String() never meets an object
     a.abv ? `${a.abv}% ABV` : null,
     a.process ? `${pretty(a.process)} process` : null,
   ];
@@ -89,7 +91,7 @@ const mean = (xs: number[]) =>
 const ranks = (xs: number[]): number[] => {
   const order = xs.map((x, i) => [x, i] as const).sort((a, b) => a[0] - b[0]);
   const r = new Array<number>(xs.length);
-  for (let i = 0; i < order.length; ) {
+  for (let i = 0; i < order.length;) {
     let j = i;
     while (j + 1 < order.length && order[j + 1]?.[0] === order[i]?.[0]) j++;
     for (let k = i; k <= j; k++) r[order[k]?.[1] ?? 0] = (i + j) / 2;
@@ -151,6 +153,7 @@ const main = async () => {
     for (const t of test) foldOf.set(t.id, f);
     const m = mean(train.map((r) => r.score));
     const styleKey = (r: Rated) =>
+      // eslint-disable-next-line @typescript-eslint/no-base-to-string -- attrs hold the fixture's attribute values, JSON scalars by the fixture schema; String() never meets an object
       `${r.type}|${String(r.attrs.style ?? r.attrs.spiritType ?? r.attrs.roastLevel ?? "")}`;
     const by = (key: (r: Rated) => string) => {
       const g = new Map<string, number[]>();

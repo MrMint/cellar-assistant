@@ -725,8 +725,7 @@ const internalProxyActorType = (
   const imported = module.imports.get(name);
   if (imported?.from !== "@cellar-assistant/contracts") return undefined;
   const value = contractValue(imported.name) as
-    | { actorType?: unknown }
-    | undefined;
+    { actorType?: unknown } | undefined;
   return typeof value?.actorType === "string" ? value.actorType : undefined;
 };
 
@@ -1292,8 +1291,7 @@ const descriptorType = (
   const imported = module.imports.get(name);
   if (imported?.from !== "@cellar-assistant/contracts") return undefined;
   const value = contractValue(imported.name) as
-    | { actorType?: unknown }
-    | undefined;
+    { actorType?: unknown } | undefined;
   return typeof value?.actorType === "string" ? value.actorType : undefined;
 };
 

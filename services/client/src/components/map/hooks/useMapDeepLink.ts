@@ -10,7 +10,6 @@ import type { MapRef } from "react-map-gl/maplibre";
 import { usePlaceActions } from "../actions";
 import { paneCameraFor } from "../maplibre/pane-camera";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
-import type { PlaceResult } from "../types";
 import { DETAIL_PANEL_WIDTH, getDrawerOffset } from "../utils/layout";
 import { useMapActions } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
@@ -70,12 +69,12 @@ export function useMapDeepLink({
 
     // True deep link — fetch and fly
     let cancelled = false;
-    fetchPlaceByIdAction(placeId).then((place) => {
+    void fetchPlaceByIdAction(placeId).then((place) => {
       if (cancelled || !place) return;
       if (!isDesktop) {
         detailDrawerRef.current?.setMiddle();
       }
-      mapActions.selectPlace(place as PlaceResult);
+      mapActions.selectPlace(place);
       const [lng, lat] = place.location.coordinates;
       const map = mapRef.current?.getMap();
       if (isDesktop && map) {

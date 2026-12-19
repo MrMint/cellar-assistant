@@ -89,9 +89,7 @@ export function saveScroll(
 
 /** What a location change does to the scroller. */
 export type ScrollAction =
-  | { kind: "restore"; top: number }
-  | { kind: "top" }
-  | { kind: "keep" };
+  { kind: "restore"; top: number } | { kind: "top" } | { kind: "keep" };
 
 export function scrollActionFor(
   navigation: NavigationType | null,

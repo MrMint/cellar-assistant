@@ -32,7 +32,9 @@
   "scripts": {
     "build": "echo 'no build step: consumed as TypeScript source'",
     "test": "bun run --bun vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check --no-script",
+    "typecheck:tsc": "tsc --noEmit",
+    "lint:types": "bun lint --no-script --quiet --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.tsx' .",
     "lint": "biome lint ."
   },
   "devDependencies": {

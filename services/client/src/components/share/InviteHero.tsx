@@ -2,10 +2,7 @@ import { Check, ICON_STROKE } from "@/components/app/icons";
 import { UserAvatar } from "@/components/app/UserAvatar";
 
 export type InviteStatus =
-  | "SIGNED_OUT"
-  | "OWN_INVITE"
-  | "ALREADY_FRIENDS"
-  | "CAN_ACCEPT";
+  "SIGNED_OUT" | "OWN_INVITE" | "ALREADY_FRIENDS" | "CAN_ACCEPT";
 
 /** What an invite page shows: the API's status, or the one it just made. */
 export type InviteState = InviteStatus | "ACCEPTED";

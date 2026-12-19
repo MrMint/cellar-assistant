@@ -28,9 +28,7 @@ import { inTypePosition, resolveAlias } from "./values.ts";
 export type ExportTarget = { readonly module: string; readonly name: string };
 
 export type CallLike =
-  | ts.CallExpression
-  | ts.NewExpression
-  | ts.TaggedTemplateExpression;
+  ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression;
 
 export type CallSite = {
   /** The export name of the target called. */

@@ -34,9 +34,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, createRequest, ssrExchange } = await import("urql");
 const { AddEntryModal } = await import("./AddEntryModal");
-const { SUGGESTIONS_PAGE_SIZE, TierListAddSuggestionsQuery } = await import(
-  "./queries"
-);
+const { SUGGESTIONS_PAGE_SIZE, TierListAddSuggestionsQuery } =
+  await import("./queries");
 
 const wine = (id: string, name: string) => ({
   __typename: "Wine",

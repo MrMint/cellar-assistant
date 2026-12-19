@@ -24,15 +24,12 @@ import {
 
 /** `count` entries in `band`, named `<prefix>0..`, top first. */
 const bandOf = (band: number, count: number, prefix = `b${band}-`) =>
-  Array.from(
-    { length: count },
-    (_, position): PlacementEntry => ({
-      id: `${prefix}${position}`,
-      name: `${prefix}${position}`,
-      band,
-      position,
-    }),
-  );
+  Array.from({ length: count }, (_, position): PlacementEntry => ({
+    id: `${prefix}${position}`,
+    name: `${prefix}${position}`,
+    band,
+    position,
+  }));
 
 /**
  * A person who knows exactly where the new entry belongs: it is better than

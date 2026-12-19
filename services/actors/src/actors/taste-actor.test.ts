@@ -451,9 +451,9 @@ describe.skipIf(skip)("TasteActor", () => {
             throw new Error("unknown model seam taste_phrase");
           },
         ] satisfies TastePhraser[]) {
-          const profile = await (await newActor(viewer, db, phraser)).profile(
-            userCtx(viewer),
-          );
+          const profile = await (
+            await newActor(viewer, db, phraser)
+          ).profile(userCtx(viewer));
           expect(profile.line).toBe(plain);
           expect(profile.linePhrasedByAi).toBe(false);
         }
@@ -517,9 +517,9 @@ describe.skipIf(skip)("TasteActor", () => {
           false,
         );
         for (const { phraser } of [abstaining, refused]) {
-          const profile = await (await newActor(viewer, db, phraser)).profile(
-            userCtx(viewer),
-          );
+          const profile = await (
+            await newActor(viewer, db, phraser)
+          ).profile(userCtx(viewer));
           expect(profile.line).toBe(PLAIN_TEN);
           expect(profile.linePhrasedByAi).toBe(false);
         }
@@ -558,9 +558,9 @@ describe.skipIf(skip)("TasteActor", () => {
         // Rated, but no profile: does not count toward the gate.
         await seedItemReview(db, viewer, await wineOf(db, viewer, "Syrah"), 5);
         const phraser = vi.fn<TastePhraser>(async () => null);
-        const profile = await (await newActor(viewer, db, phraser)).profile(
-          userCtx(viewer),
-        );
+        const profile = await (
+          await newActor(viewer, db, phraser)
+        ).profile(userCtx(viewer));
         expect(profile.flavour?.byType).toEqual([
           {
             type: "WINE",
@@ -580,9 +580,9 @@ describe.skipIf(skip)("TasteActor", () => {
           await ratedWithProfile(db, viewer, 5, 4);
           await ratedWithProfile(db, viewer, 1, 0);
         }
-        const profile = await (await newActor(viewer, db)).profile(
-          userCtx(viewer),
-        );
+        const profile = await (
+          await newActor(viewer, db)
+        ).profile(userCtx(viewer));
         expect(profile.flavour?.byType).toEqual([
           {
             type: "WINE",
@@ -601,9 +601,9 @@ describe.skipIf(skip)("TasteActor", () => {
           await ratedWithProfile(db, viewer, 5, 4);
           await ratedWithProfile(db, viewer, 1, 0, FLAVOUR_LEXICON_VERSION - 1);
         }
-        const profile = await (await newActor(viewer, db)).profile(
-          userCtx(viewer),
-        );
+        const profile = await (
+          await newActor(viewer, db)
+        ).profile(userCtx(viewer));
         expect(profile.flavour?.byType).toEqual([
           { type: "WINE", items: 4, rated: 8, axes: [] },
         ]);
@@ -614,9 +614,9 @@ describe.skipIf(skip)("TasteActor", () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);
         await seedItemReview(db, viewer, await wineOf(db, viewer, "Syrah"), 5);
-        const profile = await (await newActor(viewer, db)).profile(
-          userCtx(viewer),
-        );
+        const profile = await (
+          await newActor(viewer, db)
+        ).profile(userCtx(viewer));
         expect(profile.flavour).toBeNull();
       });
     });
@@ -937,12 +937,11 @@ describe.skipIf(skip)("TasteActor", () => {
         await db.execute(
           sql`update public.check_ins set score = 1 where id = ${logId}::uuid`,
         );
-        const rows = await (await newActor(viewer, db)).compare(
-          userCtx(viewer),
-          {
-            userId: friend,
-          },
-        );
+        const rows = await (
+          await newActor(viewer, db)
+        ).compare(userCtx(viewer), {
+          userId: friend,
+        });
         expect(rows.map((row) => row.name).sort()).toEqual(
           refs.map((_, i) => `Shared ${i}`),
         );

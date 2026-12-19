@@ -1838,7 +1838,9 @@ describe.skipIf(skip)("per-user caps: enforcement (W4 security F4)", () => {
       const service = fixtureService();
       // `setBudget` reloads the aggregate, which re-reads the environment —
       // so configure first, then activate under the override.
-      await (await activate(newBudgetActor(db))).setBudget(admin, {
+      await (
+        await activate(newBudgetActor(db))
+      ).setBudget(admin, {
         kind: { service, endpoint: "call" },
         monthlyBudgetCents: 1000,
         freeTierMonthlyRequests: 0,
@@ -1885,7 +1887,9 @@ describe.skipIf(skip)("per-user caps: enforcement (W4 security F4)", () => {
       const service = fixtureService();
       // `setBudget` reloads the aggregate, which re-reads the environment —
       // so configure first, then activate under the override.
-      await (await activate(newBudgetActor(db))).setBudget(admin, {
+      await (
+        await activate(newBudgetActor(db))
+      ).setBudget(admin, {
         kind: { service, endpoint: "call" },
         monthlyBudgetCents: 1000,
         freeTierMonthlyRequests: 0,

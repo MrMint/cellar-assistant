@@ -239,13 +239,7 @@ export const stat = (rows: readonly { ms: number; bytes?: number }[]): Stat => {
  * request timeout; `gqlError` a GraphQL `errors` array; `actorError` a typed error result.
  */
 export type StatusClass =
-  | "ok"
-  | "timeout503"
-  | "5xx"
-  | "4xx"
-  | "network"
-  | "gqlError"
-  | "actorError";
+  "ok" | "timeout503" | "5xx" | "4xx" | "network" | "gqlError" | "actorError";
 
 export const classifyHttp = (
   status: number,

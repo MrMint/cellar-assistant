@@ -494,9 +494,7 @@ export function rankOf(map: BandMap, id: string): number | null {
 const MOVE_BANDS = [5, 4, 3, 2, 1] as const;
 
 export type EntryMove =
-  | { kind: "up" }
-  | { kind: "down" }
-  | { kind: "band"; band: number };
+  { kind: "up" } | { kind: "down" } | { kind: "band"; band: number };
 
 /**
  * One Arrange move (SPEC 16) as the board it leaves and the one call it
@@ -616,13 +614,7 @@ export const entryTypeOf = (
   entityType: TierListEntityType,
 ): "BEER" | "COFFEE" | "PLACE" | "SAKE" | "SPIRIT" | "TEA" | "WINE" =>
   entityType.toUpperCase() as
-    | "BEER"
-    | "COFFEE"
-    | "PLACE"
-    | "SAKE"
-    | "SPIRIT"
-    | "TEA"
-    | "WINE";
+    "BEER" | "COFFEE" | "PLACE" | "SAKE" | "SPIRIT" | "TEA" | "WINE";
 
 /**
  * The board href a picker candidate would get once added — `entryHref`'s
@@ -685,13 +677,7 @@ export const itemTypeOfList = (listType: string): ApiItemType | null => {
 
 /** A Filter sheet group; `band` is the entry's own band. */
 export type FacetKey =
-  | "kind"
-  | "city"
-  | "state"
-  | "style"
-  | "country"
-  | "maker"
-  | "band";
+  "kind" | "city" | "state" | "style" | "country" | "maker" | "band";
 
 export const FACET_TITLES: Readonly<Record<FacetKey, string>> = {
   kind: "Place type",

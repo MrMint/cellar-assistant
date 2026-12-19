@@ -26,8 +26,12 @@ export function useAnimatedPlaceholder({
   // hydration only because it is read in the effect below, never in render.
   const prefersReducedMotion = useReducedMotion() ?? false;
 
-  const animState = useRef({
-    phase: "typing" as Phase,
+  const animState = useRef<{
+    phase: Phase;
+    exampleIndex: number;
+    charIndex: number;
+  }>({
+    phase: "typing",
     exampleIndex: 0,
     charIndex: 0,
   });

@@ -217,9 +217,8 @@ const { CaptureSurface } = await import("./CaptureSurface");
 const { MenuCapture, MENU_SCOPE_CLASS } = await import("./MenuCapture");
 const { RecipeCapture } = await import("./RecipeCapture");
 const { photoHandoff } = await import("@/lib/capture/photo-handoff");
-const { CAPTURE_PREFS_KEY, readCapturePrefs } = await import(
-  "@/lib/capture/capture-prefs"
-);
+const { CAPTURE_PREFS_KEY, readCapturePrefs } =
+  await import("@/lib/capture/capture-prefs");
 
 const PHOTO = "data:image/jpeg;base64,/9j/AA==";
 

@@ -709,9 +709,8 @@ describe("TabBar", () => {
   });
 
   test("Me is the avatar, named with its friend-request badge", async () => {
-    const { ShellViewerContext, pendingRequests } = await import(
-      "./overlays/ShellViewer"
-    );
+    const { ShellViewerContext, pendingRequests } =
+      await import("./overlays/ShellViewer");
     const { MeAvatar } = await import("./TabBar");
     const requests = pendingRequests({
       myFriendRequests: {
@@ -1419,9 +1418,8 @@ describe("F-28: the header's search popover (Home-desktop search-pop)", () => {
               signOut: async () => {},
             },
     }));
-    const { DesktopHeader, DesktopHeaderProvider } = await import(
-      "@/components/shell/DesktopHeader"
-    );
+    const { DesktopHeader, DesktopHeaderProvider } =
+      await import("@/components/shell/DesktopHeader");
     window.localStorage.setItem(
       "ca.search.recents:viewer-1",
       JSON.stringify([

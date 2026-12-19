@@ -6,13 +6,19 @@
  * `AUTH_DATABASE_URL` and `BETTER_AUTH_SECRET` through `readAuthConfig()`,
  * because minting a key means encrypting its private half under that secret:
  *
- *     # per-worktree lane: `bun run dev:env` prints the variables
- *     node services/actors/src/auth/rotate-jwks.ts status
+ *     # production: the `rotate-jwks` subcommand of the actors image's one
+ *     # binary, /app/server (src/main.ts, services/actors/Dockerfile), run in
+ *     # the container that already has the environment
+ *     docker compose -f infra/docker-compose.yml \
+ *       -f infra/docker-compose.prod.yml --env-file infra/.env.prod \
+ *       exec actors /app/server rotate-jwks status
  *
- *     # shared lane, inside the container that already has the environment;
- *     # its working directory is /workspace/services/actors (Dockerfile
- *     # WORKDIR, compose working_dir) — there is no /app in either image
- *     docker exec cellar-stack-actors-1 node src/auth/rotate-jwks.ts status
+ *     # per-worktree lane: `bun run dev:env` prints the variables
+ *     bun services/actors/src/auth/rotate-jwks.ts status
+ *
+ *     # shared dev lane, whose container runs the mounted source from
+ *     # /workspace/services/actors (compose working_dir)
+ *     docker exec cellar-stack-actors-1 bun src/auth/rotate-jwks.ts status
  *
  * A normal rotation is three commands and a wait:
  *
@@ -22,9 +28,12 @@
  *     …wait 30 minutes…     # the old key verifies out its grace period
  *     rotate-jwks retire     # delete rows /jwks no longer serves
  *
- * Node 24 is required (`.nvmrc`); this is a `.ts` file run directly, so it
- * relies on native type stripping.
+ * From a checkout it runs as TypeScript source under bun (or Node 26's type
+ * stripping); in the image it is the `rotate-jwks` subcommand of the
+ * `bun compile` binary `/app/server`.
  */
+import { realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { createAuth } from "./auth.ts";
 import { readAuthConfig } from "./config.ts";
 import {
@@ -38,7 +47,8 @@ import {
   TOKEN_TTL_SECONDS,
 } from "./jwks-rotation.ts";
 
-const USAGE = `rotate-jwks <command>
+const USAGE = `usage: /app/server rotate-jwks <command>
+       (from a checkout: bun src/auth/rotate-jwks.ts <command>)
 
   status                 what each key is, and whether promote is safe now
   publish                mint a standby key: published at /jwks, signs nothing
@@ -187,11 +197,32 @@ const main = async (argv: readonly string[]): Promise<number> => {
   }
 };
 
-main(process.argv.slice(2))
-  .then((code) => {
-    process.exitCode = code;
-  })
-  .catch((error: unknown) => {
+/**
+ * The command as a process runs it: {@link main}, with a throw printed and
+ * turned into status 1. The caller sets the exit status from the result: this
+ * file's own entry point below, or `/app/server rotate-jwks` in the image
+ * (`src/main.ts`).
+ */
+export const runRotateJwksCli = (argv: readonly string[]): Promise<number> =>
+  main(argv).catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : error);
-    process.exitCode = 1;
+    return 1;
   });
+
+/** Run from a checkout (`bun src/auth/rotate-jwks.ts …`), not imported? */
+const isEntryPoint = (): boolean => {
+  if (import.meta.main === true) return true;
+  const script = process.argv[1];
+  if (script === undefined) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(script)).href;
+  } catch {
+    return false;
+  }
+};
+
+if (isEntryPoint()) {
+  void runRotateJwksCli(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
+}

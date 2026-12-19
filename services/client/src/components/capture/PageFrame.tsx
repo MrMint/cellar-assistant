@@ -120,7 +120,7 @@ export function PageFrame({
     const by = delta[event.key];
     if (by === undefined) return;
     event.preventDefault();
-    const at = corners[index] as Point;
+    const at = corners[index];
     move(index, { x: at.x + by.x, y: at.y + by.y });
   };
 

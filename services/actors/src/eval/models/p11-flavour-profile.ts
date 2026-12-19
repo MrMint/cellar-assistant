@@ -160,7 +160,7 @@ const spearman = (xs: readonly number[], ys: readonly number[]): number => {
   const rank = (v: readonly number[]) => {
     const order = v.map((x, i) => [x, i] as const).sort((a, b) => a[0] - b[0]);
     const r = new Array<number>(v.length);
-    for (let i = 0; i < order.length; ) {
+    for (let i = 0; i < order.length;) {
       let j = i;
       while (j + 1 < order.length && order[j + 1]?.[0] === order[i]?.[0]) j++;
       for (let k = i; k <= j; k++) r[order[k]?.[1] ?? 0] = (i + j) / 2;
@@ -284,6 +284,7 @@ export const report = (rows: readonly Row[], floor: number, spent: number) => {
   const style = (pred: (i: DemoItem) => boolean) =>
     ITEMS.filter(pred).map((i) => i.key);
   const s = (i: DemoItem, v: string) =>
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- attrs hold the fixture's attribute values, JSON scalars by the fixture schema; String() never meets an object
     String(i.attrs.style ?? i.attrs.spiritType ?? i.attrs.roastLevel ?? "") ===
     v;
   const checks: [string, string[], string[], string][] = [

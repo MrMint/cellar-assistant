@@ -20,9 +20,8 @@ mock.module("next/navigation", () => ({
 }));
 
 const copy = await import("./copy");
-const { IngredientAvailabilityTag, MakeabilitySummary } = await import(
-  "./Availability"
-);
+const { IngredientAvailabilityTag, MakeabilitySummary } =
+  await import("./Availability");
 const { WhatCanIMake, nextBottles } = await import("./WhatCanIMake");
 const { PantryEditor, pantrySections } = await import("./PantryEditor");
 

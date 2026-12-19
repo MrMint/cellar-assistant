@@ -5,7 +5,6 @@ import {
   type Control,
   type FieldPath,
   type FieldValues,
-  type UseControllerProps,
   useController,
 } from "react-hook-form";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -61,7 +60,7 @@ export function EnumSelect<
   } = useController({
     name,
     control,
-    rules: rules as UseControllerProps<TFieldValues, TName>["rules"],
+    rules: rules,
   });
 
   if (error) {
@@ -117,7 +116,7 @@ export function EnumSelect<
       </FieldLabel>
       <Select
         name={fieldName}
-        value={held && known ? (value as string) : ""}
+        value={held && known ? value : ""}
         disabled={unavailable}
         onValueChange={(next) => {
           // Radix reports "" only from its hidden native select (no option

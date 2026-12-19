@@ -13,9 +13,8 @@ GlobalRegistrator.register({ url: "http://localhost/cellars" });
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { isStalePointerLock, ModalPointerGuard } = await import(
-  "./ModalPointerGuard"
-);
+const { isStalePointerLock, ModalPointerGuard } =
+  await import("./ModalPointerGuard");
 
 const frames = () =>
   new Promise<void>((resolve) =>

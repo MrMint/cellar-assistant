@@ -28,7 +28,7 @@ export async function anonymousApiQuery<
     makeApiServerClient(),
     "query",
     document,
-    variables as Record<string, unknown>,
+    variables,
     null,
   );
 }

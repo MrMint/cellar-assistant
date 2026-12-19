@@ -2561,10 +2561,12 @@ describe.skipIf(skip)("TierListActor edit history (D4)", () => {
       const { id, actor, wines, ctx } = await setup(db);
       await actor.addItem(ctx, { entry: { type: "WINE", id: wines[0] ?? "" } });
       const refused = await db
-        .execute(sql`
+        .execute(
+          sql`
           update public.tier_list_history set kind = 'MOVE'
           where tier_list_id = ${id}::uuid
-        `)
+        `,
+        )
         .then(
           () => null,
           (error: unknown) => error,

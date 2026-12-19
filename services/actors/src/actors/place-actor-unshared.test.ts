@@ -82,7 +82,9 @@ const createPlace = async (
   location = SAN_FRANCISCO,
 ): Promise<string> => {
   const id = crypto.randomUUID();
-  await (await placeActor(db, id)).create(userCtx(creator, "r-create"), {
+  await (
+    await placeActor(db, id)
+  ).create(userCtx(creator, "r-create"), {
     name: fixtureName(),
     categories: ["wine_bar"],
     location,
@@ -199,9 +201,9 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       const id = await createPlace(db, creator);
       const mine = await (await placeActor(db, id)).get(userCtx(creator, "r"));
       expect(mine.reviewStatus).toBe("pending");
-      const repaired = await (await placeActor(db, id)).get(
-        adminCtx(admin, "r-admin"),
-      );
+      const repaired = await (
+        await placeActor(db, id)
+      ).get(adminCtx(admin, "r-admin"));
       expect(repaired.id).toBe(id);
     });
   });
@@ -216,9 +218,9 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
         suggestedCategories: ["cocktail_bar"],
         suggestedDescription: "A suggestion.",
       });
-      const theirs = await (await placeActor(db, id)).get(
-        userCtx(stranger, "r"),
-      );
+      const theirs = await (
+        await placeActor(db, id)
+      ).get(userCtx(stranger, "r"));
       expect(theirs.reviewStatus).toBe("approved");
       expect(theirs.suggestedCategories).toEqual([]);
       expect(theirs.suggestedDescription).toBeNull();
@@ -258,16 +260,15 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       const before = await reviewRows(db, id);
 
       const name = fixtureName();
-      const edited = await (await placeActor(db, id)).editUnshared(
-        userCtx(creator, "r-edit"),
-        {
-          name,
-          categories: ["cocktail_bar"],
-          location: SAN_FRANCISCO,
-          streetAddress: "1 Market St",
-          website: "example.com",
-        },
-      );
+      const edited = await (
+        await placeActor(db, id)
+      ).editUnshared(userCtx(creator, "r-edit"), {
+        name,
+        categories: ["cocktail_bar"],
+        location: SAN_FRANCISCO,
+        streetAddress: "1 Market St",
+        website: "example.com",
+      });
       expect(edited).toMatchObject({
         name,
         categories: ["cocktail_bar"],
@@ -355,7 +356,9 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       ).rejects.toThrow(/outside US/);
 
       // The same point with no stated country, or the right one, is fine.
-      const edited = await (await placeActor(db, id)).editUnshared(ctx, {
+      const edited = await (
+        await placeActor(db, id)
+      ).editUnshared(ctx, {
         name: fixtureName(),
         categories: ["bar"],
         location: { lng: -76.898213, lat: 40.315403 },
@@ -396,14 +399,13 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
         }),
       ).rejects.toThrow(new RegExp(`it is place ${mine}`));
 
-      const edited = await (await placeActor(db, moving)).editUnshared(
-        userCtx(creator, "r2"),
-        {
-          name: theirRow?.name ?? "",
-          categories: ["bar"],
-          location: SAN_FRANCISCO,
-        },
-      );
+      const edited = await (
+        await placeActor(db, moving)
+      ).editUnshared(userCtx(creator, "r2"), {
+        name: theirRow?.name ?? "",
+        categories: ["bar"],
+        location: SAN_FRANCISCO,
+      });
       expect(edited.reviewStatus).toBe("pending");
     });
   });
@@ -593,7 +595,9 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       });
       const ctx = userCtx(creator, "r");
 
-      const after = await (await placeActor(db, id)).acceptSuggestion(ctx, {
+      const after = await (
+        await placeActor(db, id)
+      ).acceptSuggestion(ctx, {
         category: "cocktail_bar",
       });
       expect(after.categories).toEqual(["wine_bar", "cocktail_bar"]);
@@ -616,7 +620,9 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
         reviewStatus: "approved",
         suggestedDescription: "A snug natural-wine bar.",
       });
-      const filled = await (await placeActor(db, empty)).acceptSuggestion(ctx, {
+      const filled = await (
+        await placeActor(db, empty)
+      ).acceptSuggestion(ctx, {
         description: true,
       });
       expect(filled.description).toBe("A snug natural-wine bar.");
@@ -630,7 +636,9 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
         description: "Ours.",
         suggestedDescription: "Theirs.",
       });
-      const kept = await (await placeActor(db, own)).acceptSuggestion(ctx, {
+      const kept = await (
+        await placeActor(db, own)
+      ).acceptSuggestion(ctx, {
         description: true,
       });
       expect(kept.description).toBe("Ours.");
@@ -669,15 +677,14 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       const creator = await seedUser(db);
       const other = await seedUser(db);
       const id = await createPlace(db, creator);
-      const again = await (await placeActor(db, id)).create(
-        userCtx(creator, "r"),
-        {
-          name: fixtureName(),
-          categories: ["bar"],
-          location: SAN_FRANCISCO,
-          createdById: creator,
-        },
-      );
+      const again = await (
+        await placeActor(db, id)
+      ).create(userCtx(creator, "r"), {
+        name: fixtureName(),
+        categories: ["bar"],
+        location: SAN_FRANCISCO,
+        createdById: creator,
+      });
       expect(again.id).toBe(id);
       await expect(
         (await placeActor(db, id)).create(userCtx(other, "r"), {
@@ -710,13 +717,12 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       }
       // The delivery itself is fine with a missing place.
       expect(
-        await (await placeActor(db, crypto.randomUUID())).applyReview(
-          systemCtx("outbox:x"),
-          {
-            submittedAt: new Date().toISOString(),
-            review: { approved: true, confidenceAdjustment: 0, flags: [] },
-          },
-        ),
+        await (
+          await placeActor(db, crypto.randomUUID())
+        ).applyReview(systemCtx("outbox:x"), {
+          submittedAt: new Date().toISOString(),
+          review: { approved: true, confidenceAdjustment: 0, flags: [] },
+        }),
       ).toMatchObject({ status: "skipped", reason: "gone" });
     });
   });

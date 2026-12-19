@@ -116,7 +116,7 @@ export function compareOutlines(
       );
   const matchedBoard = new Set<number>();
   const matchedRoute = new Set<number>();
-  for (let i = 0, j = 0; i < n && j < m; ) {
+  for (let i = 0, j = 0; i < n && j < m;) {
     if (same(i, j) && at(i, j) === at(i + 1, j + 1) + weight(i)) {
       matchedBoard.add(i);
       matchedRoute.add(j);

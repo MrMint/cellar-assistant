@@ -31,6 +31,7 @@ type Row = {
 };
 
 export const norm = (s: unknown): string =>
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- answer and truth fields are JSON scalars (the structured-output schema and the truth file allow nothing else), so String() never meets an object
   String(s ?? "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -167,8 +168,7 @@ const main = () => {
           const vals = reads.map((r) => get(r.answer ?? {}, r.type, f));
           const own = (
             reads[0]?.answer?.fieldConfidence as
-              | Record<string, unknown>
-              | undefined
+              Record<string, unknown> | undefined
           )?.[f];
           const d = decide(policy, f, vals, own);
           if (d === null) t.omit++;

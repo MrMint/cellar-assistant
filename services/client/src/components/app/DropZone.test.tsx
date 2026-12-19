@@ -15,9 +15,8 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
-const { DropZone, acceptsFile, acceptsType, acceptedDragCount } = await import(
-  "./DropZone"
-);
+const { DropZone, acceptsFile, acceptsType, acceptedDragCount } =
+  await import("./DropZone");
 
 const IMAGES = ["image/*"];
 const SHEETS = [".csv", ".tsv", "text/csv"];

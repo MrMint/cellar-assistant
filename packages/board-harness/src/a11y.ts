@@ -267,7 +267,7 @@ function paintUnfocused(id: string): { self: string; up: string } | null {
   el.blur();
   const out = { self: qa.paintOf(el), up: qa.ancestorPaint(el) };
   still.remove();
-  el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+  el.focus({ preventScroll: true, focusVisible: true });
   return out;
 }
 
@@ -425,7 +425,10 @@ function smallTargets({ px, floor }: { px: number; floor: number }): Target[] {
     if (
       raw.tagName === "A" &&
       getComputedStyle(raw).display === "inline" &&
+      // innerText, not textContent: hidden text is no sentence to sit in (F-6).
+      // biome-ignore lint/performance/useDomNodeTextContent: rendered text is the point here
       (raw.parentElement?.innerText.trim().length ?? 0) >
+        // biome-ignore lint/performance/useDomNodeTextContent: rendered text is the point here
         raw.innerText.trim().length + 2
     )
       continue;

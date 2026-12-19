@@ -242,8 +242,7 @@ export function PourSheet({
       setError(logged.error);
       return;
     }
-    const at = readFragment(DrinkLogEntryFragment, logged.data.entry)
-      .createdAt as string;
+    const at = readFragment(DrinkLogEntryFragment, logged.data.entry).createdAt;
 
     // The last of it writes 0% too: the bottle block then asks "Finished
     // it?" in the card (FI2-7), never this sheet.

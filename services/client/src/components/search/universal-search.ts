@@ -401,10 +401,7 @@ export const SearchCellarsSectionQuery = graphql(
 /* -------------------------------------------------------------------------- */
 
 export type PersonRelation =
-  | "FRIEND"
-  | "REQUEST_RECEIVED"
-  | "REQUEST_SENT"
-  | "NONE";
+  "FRIEND" | "REQUEST_RECEIVED" | "REQUEST_SENT" | "NONE";
 
 /** What sits at the start of a row. */
 export type RowThumb =
@@ -907,18 +904,16 @@ export const listRows = (
   const rows = matchNames(
     found.edges.map(({ node }) => node),
     term,
-  ).map(
-    (list): SearchRow => ({
-      key: list.id,
-      title: list.name,
-      description:
-        list.listType === "place"
-          ? plural(list.itemCount, "place", "places")
-          : plural(list.itemCount, "item", "items"),
-      href: `/tier-lists/${list.id}`,
-      thumb: { kind: "icon", icon: "list" },
-    }),
-  );
+  ).map((list): SearchRow => ({
+    key: list.id,
+    title: list.name,
+    description:
+      list.listType === "place"
+        ? plural(list.itemCount, "place", "places")
+        : plural(list.itemCount, "item", "items"),
+    href: `/tier-lists/${list.id}`,
+    thumb: { kind: "icon", icon: "list" },
+  }));
   return { rows, total: rows.length, totalIsLowerBound: false };
 };
 
@@ -932,24 +927,20 @@ export const cellarRows = (
   const rows = matchNames(
     found.edges.map(({ node }) => node),
     term,
-  ).map(
-    (cellar): SearchRow => ({
-      key: cellar.id,
-      title: cellar.name,
-      // CEL-18: a cellar's count is its bottles still in it.
-      description: plural(cellar.itemCount, "bottle", "bottles"),
-      href: `/cellars/${cellar.id}`,
-      thumb: { kind: "icon", icon: "cellar" },
-    }),
-  );
+  ).map((cellar): SearchRow => ({
+    key: cellar.id,
+    title: cellar.name,
+    // CEL-18: a cellar's count is its bottles still in it.
+    description: plural(cellar.itemCount, "bottle", "bottles"),
+    href: `/cellars/${cellar.id}`,
+    thumb: { kind: "icon", icon: "cellar" },
+  }));
   return { rows, total: rows.length, totalIsLowerBound: false };
 };
 
 const makeabilityLine = (
   makeability:
-    | { status: string; missing: readonly string[] }
-    | null
-    | undefined,
+    { status: string; missing: readonly string[] } | null | undefined,
 ): string | null => {
   if (makeability == null) return null;
   switch (makeability.status) {
@@ -1066,22 +1057,20 @@ export const brandRows = (
 ): SectionRows => {
   const hits = data?.brandSearch;
   if (hits?.__typename !== "BrandSearchConnection") return NO_ROWS;
-  const rows = hits.edges.map(
-    ({ node: { brand } }): SearchRow => ({
-      key: brand.id,
-      title: brand.name,
-      description: joinLine([
-        brand.brandType === null ? null : formatBrandType(brand.brandType),
-        // In the kind's word, like /makers (W-12); a maker with none shows
-        // its kind alone.
-        (brand.itemCount ?? 0) <= 0
-          ? null
-          : kindCount(brand.itemCount ?? 0, brand.firstItemType ?? null),
-      ]),
-      href: `/makers/${brand.id}`,
-      thumb: { kind: "icon", icon: "brand" },
-    }),
-  );
+  const rows = hits.edges.map(({ node: { brand } }): SearchRow => ({
+    key: brand.id,
+    title: brand.name,
+    description: joinLine([
+      brand.brandType === null ? null : formatBrandType(brand.brandType),
+      // In the kind's word, like /makers (W-12); a maker with none shows
+      // its kind alone.
+      (brand.itemCount ?? 0) <= 0
+        ? null
+        : kindCount(brand.itemCount ?? 0, brand.firstItemType ?? null),
+    ]),
+    href: `/makers/${brand.id}`,
+    thumb: { kind: "icon", icon: "brand" },
+  }));
   return withTotal(rows, hits);
 };
 

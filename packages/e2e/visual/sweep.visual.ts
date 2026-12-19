@@ -71,7 +71,7 @@ async function runAxe(page: Page, include?: string): Promise<AxeSummary> {
   const result = await builder.analyze();
   const counts = { critical: 0, serious: 0, moderate: 0, minor: 0 };
   const violations = result.violations.map((v) => {
-    const impact = (v.impact ?? "minor") as keyof typeof counts;
+    const impact = v.impact ?? "minor";
     counts[impact] += v.nodes.length;
     return {
       id: v.id,
@@ -98,6 +98,8 @@ const probeLayout = (page: Page) =>
     const label = (el: Element) =>
       (
         el.getAttribute("aria-label") ??
+        // innerText: the label a person reads, without hidden text (F-6).
+        // biome-ignore lint/performance/useDomNodeTextContent: rendered text is the point here
         (el as HTMLElement).innerText ??
         el.tagName
       )

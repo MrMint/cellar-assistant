@@ -41,13 +41,11 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider } = await import("urql");
-const { handleAppKey, usePageKeyGroups } = await import(
-  "@/components/app/overlays/app-keys"
-);
+const { handleAppKey, usePageKeyGroups } =
+  await import("@/components/app/overlays/app-keys");
 const { resetLayers } = await import("@/components/app/overlays/layers");
-const { ActivityFeed, FriendsFeed, saveSelectedRow, stepChip } = await import(
-  "./FriendsFeed"
-);
+const { ActivityFeed, FriendsFeed, saveSelectedRow, stepChip } =
+  await import("./FriendsFeed");
 const { groupRows, feedEntriesFromNodes } = await import("./feed");
 type FeedNode = import("./feed").FeedNode;
 

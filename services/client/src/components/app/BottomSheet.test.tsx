@@ -25,9 +25,8 @@ window.matchMedia = ((query: string) => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { BottomSheet, openingFocus, SHEET_FOCUS_SLOTS } = await import(
-  "./BottomSheet"
-);
+const { BottomSheet, openingFocus, SHEET_FOCUS_SLOTS } =
+  await import("./BottomSheet");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;

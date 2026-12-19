@@ -514,9 +514,8 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
   });
 
   test("each row says why: ended, ends, your date (or how long it has been open, off the index)", async () => {
-    const { soonRowsFromNodes } = await import(
-      "@/app/(authenticated)/cellars/(list)/drink-soon"
-    );
+    const { soonRowsFromNodes } =
+      await import("@/app/(authenticated)/cellars/(list)/drink-soon");
     const rows = soonRowsFromNodes(
       [
         node("a"),
@@ -565,12 +564,10 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
   });
 
   test("the panel: three rows, links with a chevron and no action; See all with how many", async () => {
-    const { soonRowsFromNodes } = await import(
-      "@/app/(authenticated)/cellars/(list)/drink-soon"
-    );
-    const { DrinkSoonPanel } = await import(
-      "@/app/(authenticated)/cellars/(list)/DrinkSoonPanel"
-    );
+    const { soonRowsFromNodes } =
+      await import("@/app/(authenticated)/cellars/(list)/drink-soon");
+    const { DrinkSoonPanel } =
+      await import("@/app/(authenticated)/cellars/(list)/DrinkSoonPanel");
     const rows = soonRowsFromNodes(
       [node("a"), node("b"), node("c")] as never,
       "2026-12-08",
@@ -590,12 +587,10 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
   });
 
   test("F-79 (C-core-10): the row title and a cellar card's name take their size from a t-* utility", async () => {
-    const { soonRowsFromNodes } = await import(
-      "@/app/(authenticated)/cellars/(list)/drink-soon"
-    );
-    const { DrinkSoonPanel } = await import(
-      "@/app/(authenticated)/cellars/(list)/DrinkSoonPanel"
-    );
+    const { soonRowsFromNodes } =
+      await import("@/app/(authenticated)/cellars/(list)/drink-soon");
+    const { DrinkSoonPanel } =
+      await import("@/app/(authenticated)/cellars/(list)/DrinkSoonPanel");
     const rows = soonRowsFromNodes([node("a")] as never, "2026-12-08");
     const panel = render(<DrinkSoonPanel rows={rows} total={1} />);
     const title = /<span class="([^"]*)">Bottle a<\/span>/.exec(panel)?.[1];
@@ -621,12 +616,10 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
   });
 
   test("nothing due: no panel; all of it shown: no See all", async () => {
-    const { soonRowsFromNodes } = await import(
-      "@/app/(authenticated)/cellars/(list)/drink-soon"
-    );
-    const { DrinkSoonPanel } = await import(
-      "@/app/(authenticated)/cellars/(list)/DrinkSoonPanel"
-    );
+    const { soonRowsFromNodes } =
+      await import("@/app/(authenticated)/cellars/(list)/drink-soon");
+    const { DrinkSoonPanel } =
+      await import("@/app/(authenticated)/cellars/(list)/DrinkSoonPanel");
     assert.equal(render(<DrinkSoonPanel rows={[]} total={0} />), "");
     const rows = soonRowsFromNodes([node("a")] as never, "2026-12-08");
     assert.doesNotMatch(

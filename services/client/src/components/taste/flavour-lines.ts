@@ -86,8 +86,7 @@ export type ItemFlavourRow =
 export const itemFlavourRows = (
   type: ApiItemType,
   axes:
-    | readonly { readonly axis: string; readonly level: number | null }[]
-    | null,
+    readonly { readonly axis: string; readonly level: number | null }[] | null,
 ): ItemFlavourRow[] | null => {
   if (axes === null) return null;
   const levels = new Map(axes.map((a) => [a.axis, a.level]));

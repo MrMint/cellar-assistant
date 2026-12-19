@@ -458,18 +458,34 @@ do_guard() {
 }
 
 # Expanded inside the container, where DATABASE_URL lives — never here.
+# `/app/server migrate` is db:migrate (packages/db/src/migrate/cli.ts), compiled
+# into the actors image's one binary as a subcommand (services/actors/src/main.ts),
+# reading the migrations the image ships at /app/migrations
+# (MIGRATIONS_DIR) — the same directory the host's boot preflight compares the
+# ledger with. Exit statuses as cli.ts: 0 up to date, 3 `--status` found
+# pending, 1 refused or failed, 2 usage.
+#
+# An actors image from before bun 1.5 has no /app/server: it runs the same
+# cli.ts from source under node. Which shape the image is is decided inside the
+# container on every run (`[ -x /app/server ]`), so this deployer migrates both
+# a compiled image and a
+# `--sha` rollback to an old one. A deployer installed before this probe existed
+# does NOT: it runs the node command, which a compiled image lacks, so Loki's
+# deployer must be reinstalled before the first compiled release reaches it
+# (docs/architecture/deploy-loki.md, "Bun 1.5 / compiled images"). The
+# arguments (`--status` or none) follow the script as "$@".
 # shellcheck disable=SC2016
-MIGRATE_CMD='MIGRATE_DATABASE_URL="$DATABASE_URL" exec node /workspace/packages/db/src/migrate/cli.ts'
+MIGRATE_CMD='if [ -x /app/server ]; then set -- /app/server migrate "$@"; else set -- node /workspace/packages/db/src/migrate/cli.ts "$@"; fi; MIGRATE_DATABASE_URL="$DATABASE_URL" exec "$@"'
 do_migrate() {
   compose_in "$NEW_DIR" "$NEXT_ENV" up -d --wait --wait-timeout 180 postgres || return 1
   local rc=0
-  compose_in "$NEW_DIR" "$NEXT_ENV" run --rm --no-deps -T actors sh -c "$MIGRATE_CMD --status" || rc=$?
+  compose_in "$NEW_DIR" "$NEXT_ENV" run --rm --no-deps -T actors sh -c "$MIGRATE_CMD" migrate --status || rc=$?
   case "$rc" in
     0) echo "migrations: up to date" ;;
     3) echo "migrations: pending — applying" ;;
     *) echo "migrations: --status failed (exit $rc)"; return 1 ;;
   esac
-  compose_in "$NEW_DIR" "$NEXT_ENV" run --rm --no-deps -T actors sh -c "$MIGRATE_CMD" || return 1
+  compose_in "$NEW_DIR" "$NEXT_ENV" run --rm --no-deps -T actors sh -c "$MIGRATE_CMD" migrate || return 1
 }
 
 do_up() { compose_in "$1" "$2" up -d --remove-orphans --wait --wait-timeout 300; }

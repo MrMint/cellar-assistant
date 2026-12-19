@@ -29,10 +29,7 @@ export type Need = "name" | "style" | "vintage";
 
 /** MC-tofinish: why a row blocks landing (`ItemOnboarding.toFinishReason`). */
 export type ToFinishReason =
-  | "FAILED_PHOTO"
-  | "UNKNOWN_KIND"
-  | "WHICH_ONE"
-  | "UNFINISHED";
+  "FAILED_PHOTO" | "UNKNOWN_KIND" | "WHICH_ONE" | "UNFINISHED";
 
 /** F-79: `PHOTO`, nothing on it to read; `READER`, the reader failed. */
 export type ReadFailure = "PHOTO" | "READER";
@@ -226,7 +223,8 @@ export const verbOf = (
       return "Retake";
     case "new":
       return needs.length === 0 && read ? "Add new" : "Finish";
-    default:
+    case "what":
+    case "which":
       return "Finish";
   }
 };
@@ -262,7 +260,8 @@ export const rowAria = (
         return `${row.title}. Retake`;
       case "which":
         return `${row.title}, which one is it`;
-      default:
+      case "new":
+      case "what":
         return `${row.title}, ${row.status}`;
     }
   }
@@ -284,7 +283,8 @@ export const verbAria = (row: {
       return "Retake this photo";
     case "which":
       return "Finish: say which one it is";
-    default:
+    case "new":
+    case "what":
       return row.verb === "Add new"
         ? `Add new · ${row.title}`
         : `Finish ${row.title}`;

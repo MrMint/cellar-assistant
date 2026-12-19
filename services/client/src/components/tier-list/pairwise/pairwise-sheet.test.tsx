@@ -95,8 +95,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
   const input = variables.input as
-    | { band?: number; position?: number; entry?: { id: string } }
-    | undefined;
+    { band?: number; position?: number; entry?: { id: string } } | undefined;
   if (operationName === "GetTierList" && longBoard) {
     const second = variables.after === "c100";
     if (second) await new Promise((r) => setTimeout(r, 5));

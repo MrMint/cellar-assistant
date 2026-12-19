@@ -19,9 +19,8 @@ mock.module("next/navigation", () => ({
   }),
 }));
 
-const { PaneRefreshProvider, useRefreshAfterWrite, paneQuery } = await import(
-  "./pane-refresh"
-);
+const { PaneRefreshProvider, useRefreshAfterWrite, paneQuery } =
+  await import("./pane-refresh");
 
 const callWith = (node: (refresh: () => void) => void, pane?: () => void) => {
   function Probe() {

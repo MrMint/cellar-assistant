@@ -446,9 +446,8 @@ describe("desktop cellar keys (MC-sel)", () => {
     await press("t");
   });
   test("F-143 (H5C-sel-1, FR-2): the keys dialog says Enter opens the page and Space the pane, never Enter the pane", async () => {
-    const { usePageKeyGroups } = await import(
-      "@/components/app/overlays/app-keys"
-    );
+    const { usePageKeyGroups } =
+      await import("@/components/app/overlays/app-keys");
     let groups: readonly {
       title: string;
       rows: readonly { keys: string; does: string }[];

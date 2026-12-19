@@ -10,50 +10,38 @@
 # `bun install --frozen-lockfile --filter "./services/api..."` — which also
 # runs from the repo root.
 #
-# Runtime is `bun src/index.ts` (see services/api/package.json's "start"
-# script). There is deliberately no `tsc` / bundle stage: both runtimes execute
-# the TypeScript source directly — Bun transpiles it, Node 26 type-strips it —
-# and type *checking* is a CI concern (stack-ci.yaml), not a runtime one.
+# ## Production runs a compiled binary (bun15, L4)
 #
-# ## Phase 5a: why the base image is still node:26-bookworm-slim
+# The `build` stage runs `bun compile ./src/index.ts` — ahead-of-time, to
+# machine code (L6: AOT, the default; never `--no-aot`) — and the `runtime`
+# stage holds that one file at `/app/server` and nothing else of ours: no
+# `bun`, no TypeScript source, no `node_modules` (the model contract's
+# MC-image). AOT compiles natively wherever the image is built — linux/arm64 on
+# a Mac, linux/amd64 on CI and Loki — so nothing cross-compiles.
 #
-# The obvious move when a service starts running on Bun is to rebase onto
-# `oven/bun:1.4.2-slim`, which is smaller (275MB vs 351MB + a 79MB bun binary
-# ≈ 430MB here). It was rejected, for three reasons in order of weight:
+# The dev lane does not change (L5): infra/docker-compose.yml still mounts the
+# tree and runs `bun src/index.ts`. There is no `node src/index.ts` lane any
+# more; the A/B against the JIT is the bun15 measurement, not a runtime switch.
 #
-#  1. **`node` in the oven/bun images is a symlink to bun.** Measured:
-#     `/usr/local/bun-node-fallback-bin/node -> /usr/local/bin/bun`, and
-#     `node -e 'process.versions'` inside it reports `bun: 1.4.2` with a
-#     synthetic `node: 26.3.0`. So on that base the `start:node` escape hatch
-#     below would *look* like it worked while running Bun — the same silent
-#     revert `services/api/src/runtime.test.ts` exists to catch in the test
-#     lane. An A/B you cannot trust is worse than no A/B.
-#  2. **OS patches and the runtime version stay on separate axes.**
-#     node:26-bookworm-slim is a Docker Official Image rebuilt on Debian
-#     security updates independently of anything this repo pins; oven/bun is a
-#     vendor image whose OS refresh rides bun's release cadence. Keeping the OS
-#     on the DOI and pinning only the bun *binary* means a Debian CVE is fixed
-#     by a base rebuild without touching the bun pin, and a bun CVE by bumping
-#     one tag.
-#  3. It would change the distro mid-migration: oven/bun:1.4.2-slim is Debian
-#     13 (trixie), this is Debian 12 (bookworm). Not a variable worth moving in
-#     the same commit as the runtime.
+# ## Why the runtime base is still node:26-bookworm-slim
 #
-# The image needs nothing else — no compiler, no native rebuild step — so the
-# ~79MB is the whole cost of keeping both runtimes present.
+# `node` stays for tooling only: the production healthcheck is `node -e
+# fetch(…)` (infra/docker-compose.prod.yml) — neither curl nor wget is in this
+# base. The build stage is bookworm too, so the binary links against the same
+# glibc it runs on; never an oven/bun (trixie) base. Both are pinned by digest
+# (L21); the bun binary is copied out of the digest-pinned official image.
+#
+# The release version (`api.version` on `api.boot`) is a static JSON import of
+# the root package.json in src/events.ts (MC-version), so the bundler embeds it
+# and the runtime stage needs no package.json.
 
-FROM node:26-bookworm-slim AS base
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 WORKDIR /workspace
-# Bun is now the package manager AND the runtime, so the binary belongs in
-# `base` — both the `deps` stage and the runtime stage inherit it. (It used to
-# sit in `deps` alone, precisely so the runtime image had no bun in it.)
 # Corepack cannot pin bun, so the version is pinned by copying the single
 # static binary out of the official image; keep it equal to the root
-# package.json's `packageManager`. That pin is not a reproducibility nit —
-# services/actors' otherwise-identical stage once lost its corepack pin,
-# silently fetched a floating package manager and could not build
-# protobufjs/esbuild.
-COPY --from=oven/bun:1.4.5 /usr/local/bin/bun /usr/local/bin/bun
+# package.json's `packageManager`. Only the build stages inherit it: `runtime`
+# starts again from the node base, so it carries no bun.
+COPY --from=oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a9049cee5d8eed8 /usr/local/bin/bun /usr/local/bin/bun
 
 # ---- deps: install with the workspace visible, production deps only -------
 FROM base AS deps
@@ -84,44 +72,32 @@ COPY packages/schema/package.json ./packages/schema/
 COPY packages/e2e/package.json ./packages/e2e/
 
 # `--filter "./services/api..."` installs only this app's own dependency
-# closure plus its workspace-linked packages; bun supports the same `./path...`
-# closure syntax pnpm did. The layout is also the same shape: bun defaults to
-# its ISOLATED linker for a workspace, so services/api/node_modules is a
-# directory of symlinks into the virtual store at /workspace/node_modules/.bun
-# and both directories have to reach the runtime stage together.
-#
-# `--production` is bun's spelling of pnpm's `--prod`.
+# closure plus its workspace-linked packages. `--production` keeps dev
+# dependencies out of what the compiler can see, so nothing test-only can be
+# bundled into the binary by accident.
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --frozen-lockfile --production --filter "./services/api..."
 
-# ---- runtime ----------------------------------------------------------------
-FROM base AS runtime
-ENV NODE_ENV=production
-COPY --from=deps /workspace/node_modules ./node_modules
-COPY --from=deps /workspace/services/api/node_modules ./services/api/node_modules
+# ---- build: compile the entry point to one executable ----------------------
+FROM deps AS build
+COPY tsconfig.base.json ./
 COPY packages/contracts ./packages/contracts
 COPY services/api ./services/api
-# The release version. release-please bumps the ROOT manifest, not
-# services/api's (which stays 0.0.0), and `api.boot` reads it from
-# /workspace/package.json — `new URL("../../../package.json", …)` from
-# services/api/src/events.ts. Without this line the image reported
-# `api.version: unknown`. Nothing else reads it at runtime: bun resolves
-# modules through the node_modules copied above, not the workspace globs.
-COPY package.json ./package.json
-
 WORKDIR /workspace/services/api
-# services/api/package.json's "start" script; no build output to point at.
+# `bun compile` is `bun build --compile --aot`. It resolves every import at
+# build time, so a module missing from this stage fails here, not at boot. A
+# binary built with --aot loads no .env and no bunfig.toml at run time.
+RUN bun compile ./src/index.ts --outfile /out/server
+
+# ---- runtime ----------------------------------------------------------------
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /out/server /app/server
 ENV APP_PORT=3001
 ENV APP_HOST=0.0.0.0
 EXPOSE 3001
 USER node
-# Phase 5a. The Node path is still in the image and still one line away:
-#
-#     docker run ... <image> node src/index.ts      # or: bun run start:node
-#
-# and in compose, `command: ["node", "src/index.ts"]`. That is the A/B lane —
-# keep it working. Because `node` here is the real Node 26 (see the base-image
-# note at the top of this file), `process.versions.bun` is `undefined` on that
-# path and defined on this one, which is how you check which you got rather
-# than trusting the command line.
-CMD ["bun", "src/index.ts"]
+# infra/docker-compose.prod.yml sets the same working_dir and command
+# explicitly (L14), and scripts/deploy/check-prod-config.mjs refuses any other.
+CMD ["/app/server"]

@@ -240,7 +240,7 @@ export function VirtualGrid<T>({
   useEffect(() => {
     if (!hasMore || isLoadingMore || !onLoadMore) return;
     if (lastVirtualIndex >= loadedRows.length - 5) {
-      onLoadMore();
+      void onLoadMore();
     }
   }, [lastVirtualIndex, loadedRows.length, hasMore, isLoadingMore, onLoadMore]);
 

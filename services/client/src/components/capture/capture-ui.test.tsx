@@ -153,9 +153,8 @@ const { Client, Provider, fetchExchange } = await import("urql");
 const { SuccessSheet } = await import("./SuccessSheet");
 const { TypePicker } = await import("./TypePicker");
 const { CellarPicker } = await import("./CellarPicker");
-const { AddToCellarActions } = await import(
-  "@/components/item/AddToCellarActions"
-);
+const { AddToCellarActions } =
+  await import("@/components/item/AddToCellarActions");
 const { Toaster } = await import("@/components/app/Toaster");
 const { CAPTURE_PREFS_KEY } = await import("@/lib/capture/capture-prefs");
 

@@ -189,10 +189,9 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
       const { reviewer, seen } = answering(
         verdict({ confidenceAdjustment: 0.3 }),
       );
-      const outcome = await (await reviewActor(db, id, reviewer)).review(
-        SYSTEM,
-        { submittedAt },
-      );
+      const outcome = await (
+        await reviewActor(db, id, reviewer)
+      ).review(SYSTEM, { submittedAt });
       expect(outcome).toMatchObject({ placeId: id, status: "approved" });
       expect(seen).toHaveLength(1);
 
@@ -201,9 +200,9 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
       expect(Number(row?.confidence)).toBe(0.8);
       expect(row?.reviewedAt).not.toBeNull();
 
-      const seenByStranger = await (await placeActor(db, id)).get(
-        userCtx(stranger, "r1"),
-      );
+      const seenByStranger = await (
+        await placeActor(db, id)
+      ).get(userCtx(stranger, "r1"));
       expect(seenByStranger.reviewStatus).toBe("approved");
     });
   });
@@ -232,15 +231,14 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
         const { reviewer } = answering(
           verdict({ approved: false, rejectionReason: reason }),
         );
-        const outcome = await (await reviewActor(db, id, reviewer)).review(
-          SYSTEM,
-          { submittedAt },
-        );
+        const outcome = await (
+          await reviewActor(db, id, reviewer)
+        ).review(SYSTEM, { submittedAt });
         expect(outcome.status).toBe("rejected");
 
-        const mine = await (await placeActor(db, id)).get(
-          userCtx(creator, "r-mine"),
-        );
+        const mine = await (
+          await placeActor(db, id)
+        ).get(userCtx(creator, "r-mine"));
         expect(mine.reviewStatus).toBe("rejected");
         expect(mine.rejectionReason).toBe(expected);
         await expect(
@@ -288,7 +286,9 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
     await withTestDb(async (db) => {
       const creator = await seedUser(db);
       const { id, submittedAt } = await createPending(db, creator);
-      const outcome = await (await placeActor(db, id)).applyReview(SYSTEM, {
+      const outcome = await (
+        await placeActor(db, id)
+      ).applyReview(SYSTEM, {
         submittedAt,
         // A malformed answer that slipped past a seam: truthy, not `true`.
         review: { ...verdict(), approved: "yes" as unknown as boolean },
@@ -318,7 +318,9 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
           enrichedDescription: "  A snug natural-wine bar.  ",
         }),
       );
-      await (await reviewActor(db, id, reviewer)).review(SYSTEM, {
+      await (
+        await reviewActor(db, id, reviewer)
+      ).review(SYSTEM, {
         submittedAt,
       });
 
@@ -330,9 +332,9 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
       expect(mine.description).toBeNull();
 
       // The place is shared now, but the suggestions are not.
-      const theirs = await (await placeActor(db, id)).get(
-        userCtx(stranger, "r"),
-      );
+      const theirs = await (
+        await placeActor(db, id)
+      ).get(userCtx(stranger, "r"));
       expect(theirs.suggestedCategories).toEqual([]);
       expect(theirs.suggestedDescription).toBeNull();
     });
@@ -347,7 +349,9 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
       const { reviewer } = answering(
         verdict({ enrichedDescription: "Something the model prefers." }),
       );
-      await (await reviewActor(db, id, reviewer)).review(SYSTEM, {
+      await (
+        await reviewActor(db, id, reviewer)
+      ).review(SYSTEM, {
         submittedAt,
       });
       const row = await rowOf(db, id);
@@ -362,15 +366,16 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
 
       const decided = await createPending(db, creator);
       const first = answering(verdict());
-      await (await reviewActor(db, decided.id, first.reviewer)).review(SYSTEM, {
+      await (
+        await reviewActor(db, decided.id, first.reviewer)
+      ).review(SYSTEM, {
         submittedAt: decided.submittedAt,
       });
       const again = answering(verdict({ approved: false }));
       expect(
-        await (await reviewActor(db, decided.id, again.reviewer)).review(
-          SYSTEM,
-          { submittedAt: decided.submittedAt },
-        ),
+        await (
+          await reviewActor(db, decided.id, again.reviewer)
+        ).review(SYSTEM, { submittedAt: decided.submittedAt }),
       ).toMatchObject({ status: "skipped", reason: "decided" });
       expect(again.seen).toEqual([]);
       expect((await rowOf(db, decided.id))?.reviewStatus).toBe("approved");
@@ -380,20 +385,18 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
       });
       const staleReviewer = answering(verdict());
       expect(
-        await (await reviewActor(db, stale.id, staleReviewer.reviewer)).review(
-          SYSTEM,
-          { submittedAt: new Date(0).toISOString() },
-        ),
+        await (
+          await reviewActor(db, stale.id, staleReviewer.reviewer)
+        ).review(SYSTEM, { submittedAt: new Date(0).toISOString() }),
       ).toMatchObject({ status: "skipped", reason: "stale" });
       expect(staleReviewer.seen).toEqual([]);
 
       const gone = crypto.randomUUID();
       const goneReviewer = answering(verdict());
       expect(
-        await (await reviewActor(db, gone, goneReviewer.reviewer)).review(
-          SYSTEM,
-          { submittedAt: new Date().toISOString() },
-        ),
+        await (
+          await reviewActor(db, gone, goneReviewer.reviewer)
+        ).review(SYSTEM, { submittedAt: new Date().toISOString() }),
       ).toMatchObject({ status: "skipped", reason: "gone" });
       expect(goneReviewer.seen).toEqual([]);
     });
@@ -416,14 +419,13 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
 
       // …when the creator edits it.
-      await (await placeActor(db, id)).editUnshared(
-        userCtx(creator, "r-edit"),
-        {
-          name: fixtureName(),
-          categories: ["bar"],
-          location: SAN_FRANCISCO,
-        },
-      );
+      await (
+        await placeActor(db, id)
+      ).editUnshared(userCtx(creator, "r-edit"), {
+        name: fixtureName(),
+        categories: ["bar"],
+        location: SAN_FRANCISCO,
+      });
       release(verdict());
       expect(await pending).toMatchObject({
         status: "skipped",
@@ -477,10 +479,9 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
         .returning({ id: places.id });
 
       const { reviewer } = answering(verdict());
-      const outcome = await (await reviewActor(db, id, reviewer)).review(
-        SYSTEM,
-        { submittedAt },
-      );
+      const outcome = await (
+        await reviewActor(db, id, reviewer)
+      ).review(SYSTEM, { submittedAt });
       expect(outcome).toMatchObject({
         status: "rejected",
         reason: "duplicate",
@@ -508,7 +509,9 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
         const creator = await seedUser(db);
         const name = fixtureName();
         const { id, submittedAt } = await createPending(db, creator, { name });
-        const outcome = await (await reviewActor(db, id)).review(SYSTEM, {
+        const outcome = await (
+          await reviewActor(db, id)
+        ).review(SYSTEM, {
           submittedAt,
         });
         expect(seen).toEqual([name]);
@@ -525,10 +528,9 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
       const admin = await seedUser(db);
       const { id, submittedAt } = await createPending(db, creator);
       const { reviewer } = answering(verdict());
-      const outcome = await (await reviewActor(db, id, reviewer)).review(
-        adminCtx(admin, "r-admin"),
-        { submittedAt },
-      );
+      const outcome = await (
+        await reviewActor(db, id, reviewer)
+      ).review(adminCtx(admin, "r-admin"), { submittedAt });
       expect(outcome.status).toBe("approved");
     });
   });

@@ -161,7 +161,6 @@ const tea = (
   attrs: { category, region, harvestYear, form: "loose_leaf" },
 });
 
-// biome-ignore format: one row per item reads as a table
 /**
  * An item with its description: the boards draw these three (Cellar-flow, Cellars-Bottles,
  * Cellars-Pour; phase 5A seed, CEL-68 / ITM-6), so the seed carries them.
@@ -171,6 +170,8 @@ const described = (item: DemoItem, description: string): DemoItem => ({
   description,
 });
 
+// one row per item reads as a table
+// prettier-ignore
 export const ITEMS: readonly DemoItem[] = [
   // Wine
   described(
@@ -905,7 +906,8 @@ const b = (
   ...extra,
 });
 
-// biome-ignore format: one row per bottle reads as a table
+// one row per bottle reads as a table
+// prettier-ignore
 export const BOTTLES: readonly DemoBottle[] = [
   // Home Cellar — wine, mostly sealed; a few open (Drink soon on Home).
   b("home", "w_ridge", 420, { price: 48, location: "Rack A, row 2" }),
@@ -994,7 +996,8 @@ export type DemoPlace = {
   readonly underReview?: boolean;
 };
 
-// biome-ignore format: one row per place reads as a table
+// one row per place reads as a table
+// prettier-ignore
 export const PLACES: readonly DemoPlace[] = [
   { key: "copper", name: "Copper Still Cocktail Room", categories: ["cocktail_bar"], lat: 43.0762, lng: -89.3849, street: "118 King St", postcode: "53703", description: "Low-lit bar off the Square; stirred drinks and a deep amaro shelf." },
   { key: "lakeside", name: "Lakeside Tap House", categories: ["beer_bar"], lat: 43.0731, lng: -89.391, street: "402 W Gorman St", postcode: "53703", description: "Thirty taps, a patio over the water, and a Belgian bottle list." },

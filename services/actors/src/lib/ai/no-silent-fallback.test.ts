@@ -444,7 +444,7 @@ const isVoidLike = (
  * exactly what would let a fabricated answer slip in unannounced.
  */
 const inVoidFunction = (checker: ts.TypeChecker, node: ts.Node): boolean => {
-  for (let current = node.parent; current !== undefined; ) {
+  for (let current = node.parent; current !== undefined;) {
     if (ts.isFunctionLike(current)) return isVoidLike(checker, current.type);
     current = current.parent;
   }

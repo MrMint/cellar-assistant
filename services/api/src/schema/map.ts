@@ -57,7 +57,6 @@
 import type {
   FileDto,
   MapCluster,
-  MapEntry,
   MapKind,
   MapPlace,
   MapPlaceRank,
@@ -206,8 +205,7 @@ const MapEntryUnion = builder.unionType("MapEntry", {
     "A marker or a cluster bubble. Which one you get is the SQL's adaptive " +
     "decision, taken from the viewport's area and density — the same viewport " +
     "returns places when zoomed in and clusters when zoomed out.",
-  resolveType: (entry) =>
-    isMapCluster(entry as MapEntry) ? "MapCluster" : "MapPlace",
+  resolveType: (entry) => (isMapCluster(entry) ? "MapCluster" : "MapPlace"),
 });
 
 const MapEntryConnection = builder.connectionObject(

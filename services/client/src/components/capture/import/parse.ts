@@ -26,8 +26,7 @@ export type Sheet = {
 };
 
 export type ParseOutcome =
-  | { ok: true; sheet: Sheet }
-  | { ok: false; reason: "empty" | "format" };
+  { ok: true; sheet: Sheet } | { ok: false; reason: "empty" | "format" };
 
 /** Tab when the name says so, or when the first line has more tabs than commas. */
 export const delimiterFor = (text: string, fileName: string): "," | "\t" => {

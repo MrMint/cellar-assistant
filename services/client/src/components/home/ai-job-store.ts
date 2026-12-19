@@ -26,23 +26,23 @@ export type AiJobKick = { readonly fresh: boolean };
 
 export type AiJobStore = {
   /** The latest jobs anyone has read, or null before the first. */
-  getSnapshot(): readonly AiJob[] | null;
-  subscribe(listener: Listener): () => void;
+  getSnapshot: () => readonly AiJob[] | null;
+  subscribe: (listener: Listener) => () => void;
   /** New jobs from a poll or a page's server read. */
-  publish(jobs: readonly AiJob[]): void;
+  publish: (jobs: readonly AiJob[]) => void;
   /** Something started AI work: poll until it settles. */
-  kick(options?: { fresh?: boolean }): void;
+  kick: (options?: { fresh?: boolean }) => void;
   /**
    * The watcher's side of {@link kick}: `onKick` runs for every kick from
    * now on, and once at once if one arrived before anyone was listening.
    */
-  listen(onKick: (kick: AiJobKick) => void): () => void;
+  listen: (onKick: (kick: AiJobKick) => void) => () => void;
   /**
    * Forget everything: the jobs and any held kick. The watcher calls it when
    * the signed-in shell goes away (sign-out), so the next person to sign in
    * on this tab never sees — even for a frame — the last one's AI work.
    */
-  reset(): void;
+  reset: () => void;
 };
 
 export const createAiJobStore = (): AiJobStore => {

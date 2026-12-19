@@ -26,7 +26,10 @@ below.
 `src/lib/runtime.test.ts` (actors) and `src/runtime.test.ts` (api) assert from
 inside a worker that `process.versions.bun` is set. They exist because dropping
 `--bun` from a test script is otherwise invisible: identical counts, just twice
-as slow.
+as slow. The api's also holds the production image to its shape (the build
+stage compiles, the runtime stage runs `/app/server` and nothing else) and
+compiles the entry point to check that the binary and `bun src/index.ts`
+report the same release version.
 
 One environmental caveat, now with a reproducible instance on the development
 machine these numbers come from: its non-interactive shells default to Node
@@ -82,13 +85,29 @@ written down rather than left to be rediscovered.
    *failed* and advised `fnm use` to a Bun user. Both now check
    `process.versions.bun` first.
 9. **In the `oven/bun` images, `node` is a symlink to bun.** `node -e` there
-   prints `{"bun":"1.4.2","node":"26.3.0"}`. Every image here therefore keeps a
-   `node:24-bookworm-slim` base and copies the bun binary in, so the Node
-   fallback is genuine. Verified in the dev image: real Node v24.20.0 with a V8
-   version alongside bun 1.4.2.
+   prints `{"bun":"1.4.2","node":"26.3.0"}`. The production images therefore
+   sit on `node:26-bookworm-slim` (pinned by digest), never an `oven/bun`
+   (trixie) base: since bun15 they run a `bun compile` binary, `/app/server`,
+   and `node` stays in them for tooling only — both prod healthchecks are
+   `node -e fetch(…)` and the deploy guard runs `check-prod-config.mjs` under
+   the actors image's `node`. The runtime stage has no `bun`, no source and no
+   `node_modules` (actors keeps sharp's files); `scripts/ci/image-smoke.sh`
+   checks all of that. The build stage is bookworm too, with the bun binary
+   copied from the digest-pinned `oven/bun` image, so AOT links against the
+   glibc it runs on.
 10. **Bun auto-loads `.env` from the process cwd**; Node does not. So
     `services/api/.env` is now live configuration. `.gitignore` was widened to
     cover every `.env` — before that, three service-level ones were committable.
+    A compiled (AOT) binary loads no `.env` and no `bunfig.toml` at all, and
+    `bun compile` inlines `process.env.NODE_ENV` as `"production"` inside
+    bundled dependencies whatever the run-time value (the app's own reads see
+    the real environment). Compare JIT against compiled only with
+    `NODE_ENV=production` on both sides. And a file read by path relative to
+    `import.meta.url` points into the binary's virtual filesystem, not the
+    repo: the api's release version read `package.json` that way and would
+    have reported `unknown`; it is a static `with { type: "json" }` import now,
+    which the bundler embeds (`services/api/src/runtime.test.ts` compiles the
+    entry point and checks the version).
 
 ### Tests
 
@@ -127,7 +146,12 @@ written down rather than left to be rediscovered.
 
 15. **Compose `command:` overrides the image `CMD`.** Both compose files pinned
     `["node", "src/index.ts"]`, so shipping bun images without editing them would
-    have deployed a bun image running Node, with every gate green.
+    have deployed a bun image running Node, with every gate green. The same
+    trap the other way round: the prod overlay must *set* `working_dir: /app`
+    and `command: ["/app/server"]` for api and actors, not delete them, or the
+    base file's dev `bun src/index.ts` returns and fails in an image with no
+    bun. `check-prod-config.mjs` refuses any other value, and
+    `prod-config-selftest.sh` §9 feeds it each way back.
 
 ### CI
 
@@ -286,7 +310,9 @@ Expect a sixth instance.
 
 Measured during the move; the reasons still bind:
 
-- **Installs, every test suite and all three service runtimes are bun.** The actor host was the
+- **Installs, every test suite and all three service runtimes are bun.** In production the api
+  and actors images run the compiled `/app/server` as PID 1 (`bun compile`, bun15); no image
+  runs `node src/index.ts`. The actor host was the
   one with real risk, and the risk turned out not to reach us — see
   [`findings/bun-actor-host.md`](./findings/bun-actor-host.md). Short version: the `node:http2`
   retention bug needs gRPC over TLS, and this app talks plaintext HTTP/1.1 to a localhost
@@ -300,15 +326,14 @@ Measured during the move; the reasons still bind:
 
 ## Rollback
 
-Every image ships **both** interpreters, so reverting any one service is one word
-and no rebuild:
+Production runs compiled binaries (bun15), so there is no interpreter switch
+inside an image any more: no `node src/index.ts` path, no `bun` in the runtime
+stage. Rolling a service back means deploying an earlier image — an earlier
+commit through the normal deploy — not editing one word of compose.
 
-- compose: `command: ["bun", …]` → `["node", …]` in
-  `infra/docker-compose.yml` / `.prod.yml`
-- scripts: `start:node`, `dev:node`, `build:node`, `start:node` are first-class
-  and documented in each package
-- host-run lane: `dapr.template.yaml`'s two `command:` entries
-- soak A/B: `services/actors/scripts/soak/run-soak.sh node`
+The dev lanes are unchanged and still run the TypeScript source on bun:
+`infra/docker-compose.yml` mounts the tree and runs `bun src/index.ts`, and
+`dapr.template.yaml`'s `command:` entries do the same for the host-run lane.
 
 One thing here never moved and is not meant to: **`packages/e2e` stays on Node
 deliberately.** Playwright spawns worker processes and a browser driver and is

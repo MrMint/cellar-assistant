@@ -253,7 +253,9 @@ describe.skipIf(skip)("BarActor (X14)", () => {
         { generic: "Lemon twist" },
       ]);
 
-      const answer = await (await barOf(me, db)).whatCanIMake(userCtx(me), {
+      const answer = await (
+        await barOf(me, db)
+      ).whatCanIMake(userCtx(me), {
         limit: 50,
       });
       const makeNow = answer.makeNow.map((m) => m.recipeId);
@@ -309,7 +311,9 @@ describe.skipIf(skip)("BarActor (X14)", () => {
           created_by_id = ${me}::uuid
         where id = ${mine}::uuid
       `);
-      const answer = await (await barOf(me, db)).whatCanIMake(userCtx(me), {
+      const answer = await (
+        await barOf(me, db)
+      ).whatCanIMake(userCtx(me), {
         limit: 50,
       });
       const makeNow = answer.makeNow.map((m) => m.recipeId);

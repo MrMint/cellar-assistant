@@ -156,10 +156,9 @@ export const verifiedViewerId = async (
  * on `(authenticated)`, which must decide before rendering. A 429 or 5xx
  * throws rather than reading as signed out (`fetchSession`).
  */
-export const getServerSession = cache(
-  async (): Promise<AuthSession | null> =>
-    fetchSession({
-      authOrigin: authOrigin(),
-      cookieHeader: await serverAuthCookieHeader(),
-    }),
+export const getServerSession = cache(async (): Promise<AuthSession | null> =>
+  fetchSession({
+    authOrigin: authOrigin(),
+    cookieHeader: await serverAuthCookieHeader(),
+  }),
 );

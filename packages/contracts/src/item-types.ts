@@ -76,12 +76,7 @@ import type { ItemType } from "./items.ts";
 import type { ReferenceKind } from "./reference.ts";
 
 export type ItemAttributeKind =
-  | "text"
-  | "date"
-  | "year"
-  | "integer"
-  | "decimal"
-  | "boolean";
+  "text" | "date" | "year" | "integer" | "decimal" | "boolean";
 
 export type ItemVocabularySpec =
   /** A reference table — `referenceData(kind)` serves its rows. */
@@ -627,8 +622,7 @@ export type ItemAttributeSpecOf<
 
 /** What a kind looks like on the wire. */
 export type ItemAttributeWire<Kind extends ItemAttributeKind> = Kind extends
-  | "text"
-  | "date"
+  "text" | "date"
   ? string
   : Kind extends "boolean"
     ? boolean

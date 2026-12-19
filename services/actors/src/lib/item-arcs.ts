@@ -150,7 +150,7 @@ export const itemArc = <TTable extends Table>(
     if (column === undefined) {
       throw new Error(`${name} has no ${property} column for its ${type} arc`);
     }
-    properties[type] = property as PropertyOf<TTable>;
+    properties[type] = property;
     // It is one of `table`'s own columns — read from `getTableColumns(table)`
     // by the property just checked — so it has that table's column type.
     columns[type] = column as ColumnOf<TTable>;

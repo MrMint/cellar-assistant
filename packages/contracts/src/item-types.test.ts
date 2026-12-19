@@ -231,8 +231,7 @@ type AttributesOf<D> = Simplify<Omit<D, keyof GoldenCore | "type">>;
 /** Every `embedding` entry names a core field or one of the type's attributes. */
 type EmbeddingIsKnown<T extends ItemType> =
   (typeof ITEM_TYPE_SPECS)[T]["embedding"][number] extends
-    | (typeof ITEM_CORE_EMBEDDED_FIELDS)[number]
-    | ItemAttributeKey<T>
+    (typeof ITEM_CORE_EMBEDDED_FIELDS)[number] | ItemAttributeKey<T>
     ? true
     : false;
 

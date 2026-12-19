@@ -110,9 +110,7 @@ export const AddPhotoModal = ({
 
 /** Where the save stands: nothing yet, saving, or refused with its words. */
 type SaveState =
-  | { kind: "idle" }
-  | { kind: "saving" }
-  | { kind: "failed"; message: string };
+  { kind: "idle" } | { kind: "saving" } | { kind: "failed"; message: string };
 
 /**
  * The camera itself, apart from the dialog around it, so a static render

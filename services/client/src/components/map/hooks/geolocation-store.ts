@@ -27,11 +27,7 @@
  */
 
 export type GeoPermission =
-  | "unknown"
-  | "granted"
-  | "prompt"
-  | "denied"
-  | "unsupported";
+  "unknown" | "granted" | "prompt" | "denied" | "unsupported";
 
 export interface GeolocationState {
   /**
@@ -115,12 +111,12 @@ export function normalizePermission(state: string | undefined): GeoPermission {
 }
 
 export interface GeolocationStore {
-  subscribe(listener: () => void): () => void;
-  getSnapshot(): GeolocationState;
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => GeolocationState;
   /** Raise the browser's prompt (or just start watching, if already allowed). */
-  request(): void;
+  request: () => void;
   /** "Not now": hide the explanation for the rest of the session. */
-  dismiss(): void;
+  dismiss: () => void;
 }
 
 export function createGeolocationStore(

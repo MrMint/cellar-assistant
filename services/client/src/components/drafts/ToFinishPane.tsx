@@ -56,7 +56,8 @@ export const paneHeading = (row: DraftRow): string => {
     case "failed":
       // F-79: the row's own reason ("Couldn't read the label" or blurry).
       return row.title;
-    default:
+    case "new":
+    case "what":
       return row.draft.reason === "UNKNOWN_KIND"
         ? "New item"
         : row.nameInQuestion
@@ -283,8 +284,9 @@ function usePaneKeys({
 }) {
   const latest = useRef({ digit, primary });
   latest.current = { digit, primary };
+  // biome-ignore-start lint/correctness/useHookAtTopLevel: a fixed list, the same six calls every render.
   for (const key of ["1", "2", "3", "4", "5", "6"]) {
-    // biome-ignore lint/correctness/useHookAtTopLevel: a fixed list, the same six calls every render.
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- a fixed list of six keys, so the same six calls run in the same order every render
     useAppKey(key, () => {
       const run = latest.current.digit;
       // Only while nothing sits above the pane (it is the one layer).
@@ -292,6 +294,7 @@ function usePaneKeys({
       run(Number(key) - 1);
     });
   }
+  // biome-ignore-end lint/correctness/useHookAtTopLevel: the six digit keys end here.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const run = latest.current.primary;
@@ -496,8 +499,7 @@ function DraftPane({
 }
 
 type SuggestStatus =
-  | { state: "idle" | "working" }
-  | { state: "done" | "failed"; message: string };
+  { state: "idle" | "working" } | { state: "done" | "failed"; message: string };
 
 /**
  * F-37 (DSA-48): Suggest details, on the draft's own onboarding id (#985),

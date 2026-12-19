@@ -23,7 +23,7 @@ If anything looks wrong, `bun run dev:doctor` names every known silent failure
 mode, and `bun run dev:doctor --fix` repairs the ones it can.
 
 Two prerequisites are exact, not approximate: **Node 26.14.0** (`.nvmrc`) and
-**Bun 1.4.5** (`packageManager`). A mismatched Node is the single most common
+**Bun 1.5.0** (`packageManager`). A mismatched Node is the single most common
 cause of a red test suite that looks like real failures — some tests run
 TypeScript through Node's native type stripping and fail as ordinary assertion
 errors under an older runtime. Check `node -v` and `bun --version` before you
@@ -45,8 +45,10 @@ Run these before pushing. CI runs the same things, so a local failure is a
 guaranteed red build:
 
 ```bash
-bun run typecheck   # tsc across the graph; GraphQL codegen runs first
-bun run check       # Biome lint + format
+bun run typecheck   # `bun check` across the graph; GraphQL codegen runs first
+                    # (`bun run typecheck:tsc` in a package is the tsc fallback)
+bun run lint:types  # bun's typed lint rules (bunfig.toml [lint]) across the graph
+bun run check       # Biome lint + import order, then bun fmt --check
 bun run test        # unit + integration suites
 ```
 
@@ -76,8 +78,9 @@ The authoritative developer guide is [`AGENTS.md`](AGENTS.md). It is written
 for both humans and coding agents, and it records the traps that have already
 cost real time. Read it before a first substantial change. The short version:
 
-- **Formatting and linting is Biome.** Not ESLint, not Prettier — there is no
-  config for either.
+- **Formatting is `bun fmt`, linting is Biome.** `bun run format` formats
+  (settings and scope in `bunfig.toml`'s `[fmt]`); Biome's formatter is off.
+  Not ESLint, not Prettier — there is no config for either.
 - **Avoid non-null assertions (`!`).** Use `??` instead.
 - **Use `satisfies`** to type-check without widening.
 - **UI is shadcn/ui (Radix) + Tailwind CSS v4 + `motion`.** Use the app

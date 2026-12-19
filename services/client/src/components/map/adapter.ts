@@ -671,12 +671,7 @@ export type ScanStatus = "pending" | "processing" | "completed" | "failed";
 
 /** `MenuScan.matchStatus` (N06a); see `scanning/scan-progress.ts`. */
 export type ScanMatchStatus =
-  | "waiting"
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed"
-  | "skipped";
+  "waiting" | "queued" | "running" | "completed" | "failed" | "skipped";
 
 /** The old `MenuScanStatus`. */
 export type MenuScanStatusView = {
@@ -840,11 +835,7 @@ export function googlePrefillFields(
 
 /** The address fields the dropped pin's reverse geocode can fill. */
 export type PinAddressField =
-  | "street_address"
-  | "locality"
-  | "region"
-  | "postcode"
-  | "country_code";
+  "street_address" | "locality" | "region" | "postcode" | "country_code";
 
 /**
  * What the pin's reverse geocode drafts into the create-place form — only the

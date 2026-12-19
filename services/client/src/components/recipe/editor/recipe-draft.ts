@@ -31,22 +31,10 @@ export type RecipePrivacy = (typeof RECIPE_PRIVACIES)[number];
 
 /** The six item types an ingredient can name, plus a generic ingredient. */
 export type IngredientRefType =
-  | "WINE"
-  | "BEER"
-  | "SPIRIT"
-  | "COFFEE"
-  | "SAKE"
-  | "TEA"
-  | "GENERIC";
+  "WINE" | "BEER" | "SPIRIT" | "COFFEE" | "SAKE" | "TEA" | "GENERIC";
 
 export type GenericItemKind =
-  | "beer"
-  | "coffee"
-  | "ingredient"
-  | "sake"
-  | "spirit"
-  | "tea"
-  | "wine";
+  "beer" | "coffee" | "ingredient" | "sake" | "spirit" | "tea" | "wine";
 
 /** A catalog item the line is matched to, and whether the person agreed. */
 export type IngredientMatch = {

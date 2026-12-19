@@ -18,9 +18,8 @@ const ORIGIN = "https://cellar.example";
 
 const previous = process.env.NODE_ENV;
 process.env.NODE_ENV = "production";
-const { runtimeCaching, MAP_TILES_CACHE, WASM_CACHE } = await import(
-  "./runtime-caching"
-);
+const { runtimeCaching, MAP_TILES_CACHE, WASM_CACHE } =
+  await import("./runtime-caching");
 process.env.NODE_ENV = previous;
 
 const route = (

@@ -24,6 +24,9 @@
 #   lock       a second run while one is deploying exits 75 and does nothing
 #   sha        --sha deploys an older commit on the branch; a commit not on
 #              the branch is refused; --skip-ci without --sha is a usage error
+#   shapes     migrate runs `/app/server migrate` in a compiled (bun 1.5) actors image
+#              and `node /workspace/…/cli.ts` in an older one (the --sha
+#              rollback), for both --status and apply
 #   prune      old release trees and their images go; the running one and the
 #              one it replaced never do
 #   nonff      a force-pushed branch that is not a fast-forward is refused
@@ -88,8 +91,16 @@ case "$args" in
     echo "sha256:new$RANDOM" > "$FAKE_STATE/pgid" ;;
   "build "*) fail_if build ;;
   "run --rm -i --network none"*) cat > /dev/null; fail_if guard ;;
-  *"cli.ts --status"*) exit 3 ;;
-  *"cli.ts"*) fail_if migrate ;;
+  *"run --rm --no-deps -T actors sh -c "*)
+    # Run the deployer's MIGRATE_CMD for real, in a fake image root: its
+    # absolute paths move under $FAKE_STATE/image-$FAKE_IMAGE, which holds
+    # either a compiled /app/server (bun15) or only the source cli.ts (before).
+    while [ "$#" -gt 0 ] && [ "$1" != "-c" ]; do shift; done
+    shift; script="$1"; shift
+    root="$FAKE_STATE/image-${FAKE_IMAGE:-compiled}"
+    script="${script//\/app\//$root/app/}"
+    script="${script//\/workspace\//$root/workspace/}"
+    PATH="$FAKE_STATE/image-bin:$PATH" exec sh -c "$script" "$@" ;;
   *"up -d --remove-orphans"*) if bad; then fail_if up; fi ;;
   *"exec -T api"*) if bad; then fail_if health; fi ;;
 esac
@@ -103,6 +114,34 @@ echo "curl $sha" >> "${FAKE_CALLS:-/dev/null}"
 cat "$FAKE_STATE/checks/$sha.json" 2> /dev/null || exit 22
 EOF
 chmod +x "$H/bin/docker" "$H/bin/curl"
+
+# The two actors image shapes the migrate step must run in. Each migrate logs
+# which one ran: `migrate[compiled]` is `/app/server migrate`, `migrate[node]` is
+# `node /workspace/packages/db/src/migrate/cli.ts`. --status says pending (3).
+mkdir -p "$FAKE_STATE/image-compiled/app" "$FAKE_STATE/image-source/workspace/packages/db/src/migrate" \
+  "$FAKE_STATE/image-bin"
+cat > "$FAKE_STATE/image-migrate" <<'EOF'
+#!/usr/bin/env bash
+printf 'migrate[%s] args=[%s] | API_IMAGE=%s\n' "$KIND" "$*" "${API_IMAGE:-}" >> "$FAKE_CALLS"
+[ "${1:-}" = --status ] && exit 3
+case ",${FAKE_FAIL:-}," in *",migrate,"*) exit 1 ;; esac
+exit 0
+EOF
+# The compiled image's one binary: `migrate` is a subcommand, and anything
+# else would boot the host, which a migrate step must never do.
+cat > "$FAKE_STATE/image-compiled/app/server" <<EOF
+#!/usr/bin/env bash
+if [ "\${1:-}" != migrate ]; then echo "server[host] args=[\$*]" >> "\$FAKE_CALLS"; exit 1; fi
+shift; KIND=compiled exec "$FAKE_STATE/image-migrate" "\$@"
+EOF
+echo "// cli.ts" > "$FAKE_STATE/image-source/workspace/packages/db/src/migrate/cli.ts"
+# `node` exists in both images, but only the source one has a cli.ts to run.
+cat > "$FAKE_STATE/image-bin/node" <<EOF
+#!/usr/bin/env bash
+[ -f "\$1" ] || { echo "node: cannot find module \$1" >&2; exit 1; }
+shift; KIND=node exec "$FAKE_STATE/image-migrate" "\$@"
+EOF
+chmod +x "$FAKE_STATE/image-migrate" "$FAKE_STATE/image-compiled/app/server" "$FAKE_STATE/image-bin/node"
 
 green() { echo '{"total_count":2,"check_runs":[{"name":"lint","status":"completed","conclusion":"success"},{"name":"images (api)","status":"completed","conclusion":"skipped"}]}' > "$FAKE_STATE/checks/$1.json"; }
 pending() { echo '{"total_count":2,"check_runs":[{"name":"lint","status":"completed","conclusion":"success"},{"name":"test (actors)","status":"in_progress","conclusion":null}]}' > "$FAKE_STATE/checks/$1.json"; }
@@ -149,7 +188,7 @@ git -C "$O" archive "$C1" | (mkdir -p "$D/src" && tar -x -C "$D/src")
 
 export PULL_DEPLOY_CONFIG="$H/no-config" PULL_DEPLOY_HOME="$D" PULL_DEPLOY_REPO_URL="$O" \
   PULL_DEPLOY_BRANCH=main NGINX_PROXY_VHOST_DIR="$H/vhost" PATH="$H/bin:$PATH"
-unset FAKE_FAIL FAKE_BAD FAKE_SLEEP_BUILD
+unset FAKE_FAIL FAKE_BAD FAKE_SLEEP_BUILD FAKE_IMAGE
 
 RC=0
 run() { : > "$FAKE_CALLS"; RC=0; "$PD" "$@" > "$H/out" 2>&1 || RC=$?; }
@@ -216,13 +255,14 @@ check "order: §4.1 sequence" in_order "$FAKE_CALLS" \
   "edge install | API_IMAGE=cellar-prod-api:$S2 env=$D/env/.env.prod project=cellar-prod" \
   "-f $D/releases/$C2/infra/docker-compose.prod.yml --env-file $D/env/.env.prod up --dry-run -d --remove-orphans | API_IMAGE=cellar-prod-api:$S2" \
   "up -d --wait --wait-timeout 180 postgres | API_IMAGE=cellar-prod-api:$S2" \
-  "cli.ts --status | API_IMAGE=cellar-prod-api:$S2" \
-  "cli.ts | API_IMAGE=cellar-prod-api:$S2" \
+  "migrate[compiled] args=[--status] | API_IMAGE=cellar-prod-api:$S2" \
+  "migrate[compiled] args=[] | API_IMAGE=cellar-prod-api:$S2" \
   "up -d --remove-orphans --wait --wait-timeout 300 | API_IMAGE=cellar-prod-api:$S2" \
   "edge attach | API_IMAGE=cellar-prod-api:$S2" \
   "edge verify | API_IMAGE=cellar-prod-api:$S2 env=$D/env/.env.prod project=cellar-prod insecure=1" \
   "exec -T api" \
   "exec -T actors"
+check "shapes: a compiled image migrates through \`/app/server migrate\`, never the host" lacks "$FAKE_CALLS" "server[host]"
 # The guard is a pipeline, so its three processes start in any order — but all
 # of them between the smoke test and the edge install.
 check "order: guard renders dev between smoke and edge install" in_order "$FAKE_CALLS" \
@@ -253,7 +293,7 @@ check "migrate: exit 1" eq "$RC" 1
 check "migrate: attempt failed at migrate" eq "$(jq -r '.result + "/" + .step' "$D/state/last-attempt.json")" failed/migrate
 check "migrate: never ran up --remove-orphans" lacks "$FAKE_CALLS" "up -d --remove-orphans"
 check "migrate: previous postgres re-applied with the previous release" in_order "$FAKE_CALLS" \
-  "cli.ts | API_IMAGE=cellar-prod-api:$S3" \
+  "migrate[compiled] args=[] | API_IMAGE=cellar-prod-api:$S3" \
   "docker tag sha256:" \
   "-f $D/releases/$C2/infra/docker-compose.yml -f $D/releases/$C2/infra/docker-compose.prod.yml --env-file $D/env/.env.prod up -d --wait --wait-timeout 180 postgres | API_IMAGE=cellar-prod-api:$S2" \
   "edge install | API_IMAGE=cellar-prod-api:$S2"
@@ -296,12 +336,18 @@ check "sha: a commit not on the branch is refused" eq "$RC/$(st .check.outcome)"
 check "sha: refused without a docker call" no_docker
 # With two kept, the oldest tree that is neither running nor being replaced goes.
 touch -t 202001010000 "$D/releases/$C3"
-PULL_DEPLOY_KEEP_RELEASES=2 run --sha "${C2:0:12}"
+# C2 stands in for a release from before bun 1.5: its actors image has no
+# /app/server, only the source cli.ts under node (FR-1).
+FAKE_IMAGE=source PULL_DEPLOY_KEEP_RELEASES=2 run --sha "${C2:0:12}"
 check "sha: an older commit on the branch deploys (rollback)" eq "$RC/$(deployed)" "0/$C2"
 check "prune: the oldest spare tree and its images are removed" eq "$(test -e "$D/releases/$C3" && echo kept || echo pruned)" pruned
 check "prune: its images too" has "$FAKE_CALLS" "docker image rm cellar-prod-api:$S3 cellar-prod-actors:$S3 cellar-prod-postgres:$S3"
 check "prune: the running and replaced trees are kept" eq "$(test -d "$D/releases/$C2" && test -d "$D/releases/$C4" && echo yes)" yes
 check "sha: it re-used the existing release tree" has "$FAKE_CALLS" "-f $D/releases/$C2/infra/docker-compose.yml"
+check "shapes: a pre-bun15 image migrates with node cli.ts, status then apply" in_order "$FAKE_CALLS" \
+  "migrate[node] args=[--status] | API_IMAGE=cellar-prod-api:$S2" \
+  "migrate[node] args=[] | API_IMAGE=cellar-prod-api:$S2"
+check "shapes: a pre-bun15 image never runs /app/server migrate" lacks "$FAKE_CALLS" "migrate[compiled]"
 run --sha "$C2"
 check "sha: the deployed commit again is a noop without --force" eq "$RC/$(st .check.outcome)" "0/noop"
 check "sha: noop made no docker call" no_docker

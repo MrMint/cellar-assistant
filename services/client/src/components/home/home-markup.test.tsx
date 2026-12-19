@@ -46,9 +46,8 @@ const { ActivityFeed, ActivityLoadError, ActivityLoading, FriendsFeed } =
   await import("./FriendsFeed");
 const { NearbySection, HOME_LOCATION_COPY } = await import("./NearbySection");
 const { TodayHeader } = await import("./TodayHeader");
-const { HomeColumns, HomeSlot, NewPersonHero, ShortcutChips } = await import(
-  "./HomeLayout"
-);
+const { HomeColumns, HomeSlot, NewPersonHero, ShortcutChips } =
+  await import("./HomeLayout");
 const { TodayShell } = await import("./TodayShell");
 const { WhereBlock } = await import("@/app/(authenticated)/(home)/WhereBlock");
 
@@ -887,12 +886,10 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
   });
 
   test("the where popover's rows: Your cellar for the home cellar; Y is Home's key", async () => {
-    const { whereCellarLine } = await import(
-      "@/app/(authenticated)/(home)/WherePopover"
-    );
-    const { HOME_WHERE_KEYS } = await import(
-      "@/app/(authenticated)/(home)/WhereBlock"
-    );
+    const { whereCellarLine } =
+      await import("@/app/(authenticated)/(home)/WherePopover");
+    const { HOME_WHERE_KEYS } =
+      await import("@/app/(authenticated)/(home)/WhereBlock");
     const cellar = {
       id: "c1",
       name: "Home Cellar",

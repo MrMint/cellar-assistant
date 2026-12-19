@@ -13,10 +13,16 @@
 //              no file committed or staged since the base imports (relative, `@/` or
 //              `@cellar-assistant/*`) a file that is untracked or modified-but-uncommitted: CI
 //              checks out only what was committed (see resolveImport for the resolution);
-//   typecheck  `turbo run typecheck --filter=...[<base>]`: changed packages and their dependents;
-//   biome      `biome check` on the changed files biome covers;
+//   typecheck  `turbo run typecheck --filter=...[<base>]`: changed packages and their dependents
+//              (`bun check`; each package keeps `typecheck:tsc` as the fallback);
+//   lint:types `turbo run lint:types --filter=...[<base>]`: bun's typed lint rules (bunfig.toml
+//              [lint]) on the same packages;
+//   biome      `biome check` on the changed files biome covers: lint and import order (biome.json
+//              turns Biome's formatter off);
+//   fmt        `bun fmt --check` on the changed files that still exist; bunfig.toml's [fmt]
+//              ignorePatterns decide which of them are in scope;
 //   tests      the brief's `tests`, each run in its package (`bun run test <files>`; a file outside
-//              every package runs under `node --test`), then `node --test 'tools/*.test.ts'` when tools/
+//              every package runs under `node --test`, a `.sh` harness under `bash`), then `node --test 'tools/*.test.ts'` when tools/
 //              changed, then `turbo run test --filter=...[<base>] --filter=!@cellar-assistant/e2e`;
 //   boards     only when the brief's check.json names `boards` (a manifest, from `@boards`); else
 //              skipped, and it says so. It never shoots: it reads board-shot's report
@@ -359,6 +365,16 @@ export const typecheckCmds = (base: string): Cmd[] => [
   },
 ];
 
+/** Bun's typed lint (`bun lint`, the rules Biome has no equivalent for) on the same packages
+ * typecheck covers: a type change in a package can float a promise in a dependent. */
+export const lintTypesCmds = (base: string): Cmd[] => [
+  {
+    cmd: "bunx",
+    args: ["turbo", "run", "lint:types", `--filter=...[${base}]`],
+    cwd: ".",
+  },
+];
+
 export function biomeCmds(
   changed: string[],
   exists: (f: string) => boolean,
@@ -374,6 +390,34 @@ export function biomeCmds(
   ];
 }
 
+/**
+ * `bun fmt --check` on the changed files that still exist. The scope lives in bunfig.toml's
+ * `[fmt]` `ignorePatterns`, which bun fmt applies to named files too, so no extension filter here;
+ * `-u` skips a file no parser takes (`.gitignore`, `.sh`). No files means no command: a bare
+ * `bun fmt --check` would check the whole repo.
+ */
+export function fmtCmds(
+  changed: string[],
+  exists: (f: string) => boolean,
+): Cmd[] {
+  const files = changed.filter((f) => exists(f));
+  if (files.length === 0) return [];
+  return [
+    {
+      cmd: "bun",
+      args: [
+        "fmt",
+        "--no-script",
+        "--check",
+        "--no-error-on-unmatched-pattern",
+        "-u",
+        ...files,
+      ],
+      cwd: ".",
+    },
+  ];
+}
+
 export function testCmds(
   tests: string[],
   packages: readonly Package[],
@@ -382,7 +426,12 @@ export function testCmds(
 ): Cmd[] {
   const byDir = new Map<string, string[]>();
   const loose: string[] = [];
+  const shell: string[] = [];
   for (const t of tests) {
+    if (t.endsWith(".sh")) {
+      shell.push(t);
+      continue;
+    }
     const p = ownerOf(t, packages);
     if (!p) {
       loose.push(t);
@@ -399,6 +448,8 @@ export function testCmds(
   }));
   if (loose.length)
     cmds.push({ cmd: "node", args: ["--test", ...loose], cwd: "." });
+  // A shell harness (scripts/deploy/test/*.sh) is a program, not a node test file: run it.
+  for (const t of shell) cmds.push({ cmd: "bash", args: [t], cwd: "." });
   if (
     changed.some((f) => f.startsWith("tools/")) &&
     !loose.some((f) => f.startsWith("tools"))
@@ -866,11 +917,13 @@ function main(): void {
   runStep("typecheck", typecheckCmds(base), "nothing to typecheck", (s) =>
     typecheckHint(s, existsSync(NEXT_ENV)),
   );
+  runStep("lint:types", lintTypesCmds(base), "nothing to lint");
   runStep(
     "biome",
     biomeCmds(changed, existsSync),
     "no changed file biome covers",
   );
+  runStep("fmt", fmtCmds(changed, existsSync), "no changed file to format");
   runStep(
     "tests",
     testCmds(check?.tests ?? [], packages, base, changed),

@@ -56,7 +56,6 @@ import type {
   MenuItemType,
   Page,
   PlaceBrandDto,
-  PlaceBrandRelationship,
   PlaceCardDto,
   PlaceCardRank,
   PlaceDto,
@@ -1440,7 +1439,7 @@ builder.mutationField("linkPlaceBrand", (t) =>
     resolve: (_root, args, context) =>
       context.actor(PlaceActorDescriptor, String(args.placeId)).linkBrand({
         brandId: String(args.input.brandId),
-        relationshipType: args.input.relationshipType as PlaceBrandRelationship,
+        relationshipType: args.input.relationshipType,
       }),
   }),
 );

@@ -194,17 +194,13 @@ services:
     # See note 1 at the top of this file: without this the base's workspace bind
     # mount would shadow the image.
     volumes: !reset []
-    # `bun src/index.ts` from /workspace/services/actors, both baked into
-    # services/actors/Dockerfile. Dropping the base's working_dir/command override
-    # would also work; keeping them explicit means this file says what runs.
-    #
-    # This line is load-bearing in a way that is easy to miss: it OVERRIDES the
-    # image's `CMD`, so while it said `node` the bun image ran Node. The image
-    # ships both interpreters on a `node:26-bookworm-slim` base precisely so
-    # reverting this one word is the complete rollback — no rebuild, no redeploy
-    # of a different tag.
-    working_dir: /workspace/services/actors
-    command: ["bun", "src/index.ts"]
+    # The compiled binary the image's CMD names (bun15, L14). Set explicitly,
+    # never dropped: the base file's dev `working_dir`/`command` (the mounted
+    # tree, `bun src/index.ts`) would otherwise come back, and the image has
+    # neither bun nor source. scripts/deploy/check-prod-config.mjs refuses any
+    # other value for either key.
+    working_dir: /app
+    command: ["/app/server"]
     # NOT PUBLISHED, ON PURPOSE — not even on loopback. Port 3002 carries the
     # Dapr actor host: `DaprServer` registers `/actors/*` on the same Express
     # app as better-auth, and an actor method there trusts the ctx it is
@@ -341,8 +337,9 @@ services:
   api:
     image: ${API_IMAGE:?API_IMAGE is required, e.g. cellar-prod-api:abc12345}
     volumes: !reset []
-    working_dir: /workspace/services/api
-    command: ["bun", "src/index.ts"]
+    # The compiled binary, as for actors above (L14; check-prod-config.mjs).
+    working_dir: /app
+    command: ["/app/server"]
     ports: !override
       # Loopback only, for a local `curl 127.0.0.1:$API_PORT/healthz` during a
       # deploy; nginx-proxy reaches the container directly on the `bridge`

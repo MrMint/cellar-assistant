@@ -47,12 +47,7 @@ type MatchRef = { readonly id: string; readonly type: string };
 const matchInput = (match: MatchRef) => ({
   id: match.id,
   type: match.type.toLowerCase() as
-    | "wine"
-    | "beer"
-    | "spirit"
-    | "coffee"
-    | "sake"
-    | "tea",
+    "wine" | "beer" | "spirit" | "coffee" | "sake" | "tea",
 });
 
 /**
@@ -193,7 +188,7 @@ function Candidates({
               key={candidate.id}
               className="relative flex min-h-11 items-center gap-3 px-4 py-2"
             >
-              <TypeGlyph type={candidate.type as ApiItemType} />
+              <TypeGlyph type={candidate.type} />
               <span className="t-body min-w-0 flex-1 truncate text-ink">
                 {href !== null && !canCorrect ? (
                   <Link href={href} overlay underline="none">

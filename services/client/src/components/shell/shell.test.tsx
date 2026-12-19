@@ -18,9 +18,8 @@ const { LoadingShell } = await import("@/components/app/LoadingShell");
 const { OfflineStrip } = await import("@/components/app/overlays/OfflineStrip");
 const { describeLoadFailure, LoadError, LoadErrorRow, StalledLoad } =
   await import("./ShellMessage");
-const { describeBoundaryError, errorReference, NOT_FOUND_COPY } = await import(
-  "./shell-copy"
-);
+const { describeBoundaryError, errorReference, NOT_FOUND_COPY } =
+  await import("./shell-copy");
 
 const render = (node: React.ReactNode) =>
   stripStyleBlocks(renderToStaticMarkup(node)).replaceAll("&#x27;", "'");

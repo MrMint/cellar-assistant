@@ -19,9 +19,8 @@ const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, createRequest, ssrExchange } = await import("urql");
 const { BrandPicker } = await import("./BrandPicker");
-const { BRAND_PICKER_LIMIT, BrandPickerSearchQuery } = await import(
-  "@/components/common/OnboardingWizard/queries"
-);
+const { BRAND_PICKER_LIMIT, BrandPickerSearchQuery } =
+  await import("@/components/common/OnboardingWizard/queries");
 
 const DEBOUNCE_MS = 300;
 

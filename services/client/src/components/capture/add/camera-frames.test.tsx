@@ -61,9 +61,8 @@ const { CaptureCamera } = await import("../CaptureCamera");
 const { CaptureHeader } = await import("../CaptureChrome");
 const { CaptureStrip } = await import("../which-one/CaptureStrip");
 const { DoneButton } = await import("./DoneButton");
-const { CameraHelpSteps } = await import(
-  "@/components/app/overlays/PermissionRequest"
-);
+const { CameraHelpSteps } =
+  await import("@/components/app/overlays/PermissionRequest");
 type StripEntry = import("../which-one/strip").StripEntry;
 
 let container: HTMLElement;

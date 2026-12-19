@@ -54,9 +54,8 @@ const { KeysList } = await import("./KeysDialog");
 const { ShareSheetBody } = await import("./ShareSheet");
 const { notify, pauseToasts, dismissNotification } = await import("../notify");
 const { tallSheetOpen } = await import("../Toaster");
-const { SHEET_INSET_PROPERTY, SHEET_OPEN_ATTRIBUTE } = await import(
-  "../BottomSheet"
-);
+const { SHEET_INSET_PROPERTY, SHEET_OPEN_ATTRIBUTE } =
+  await import("../BottomSheet");
 
 describe("QR code", () => {
   const url = "https://cellar.example/lists/demo-reds";
@@ -546,9 +545,8 @@ describe("fix-b29: desktop pane and kit parts", () => {
 
 describe("F-34: the map's attribution on a phone", () => {
   test("sits at the bottom left on the dock's edge, clear of Me's avatar and the list's bar (F-67)", async () => {
-    const { ATTRIBUTION_POSITION } = await import(
-      "@/components/map/maplibre/MapLibreRenderer"
-    );
+    const { ATTRIBUTION_POSITION } =
+      await import("@/components/map/maplibre/MapLibreRenderer");
     // Me sits in the drawer's search row (PLC-5), never over the map's
     // corners, so the attribution only has to clear the dock.
     assert.equal(ATTRIBUTION_POSITION.phone, "bottom-left");
@@ -558,9 +556,8 @@ describe("F-34: the map's attribution on a phone", () => {
 
 describe("RSH-12: the camera is off", () => {
   test("the photo library leads, and How to turn it on opens the three steps", async () => {
-    const { PermissionRequest, PERMISSION_WORDS } = await import(
-      "./PermissionRequest"
-    );
+    const { PermissionRequest, PERMISSION_WORDS } =
+      await import("./PermissionRequest");
     const off = PERMISSION_WORDS.camera.off;
     assert.equal(off.body, "Choose one from your photos.");
     assert.equal(off.action, "From photos");

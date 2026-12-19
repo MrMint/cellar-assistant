@@ -141,3 +141,101 @@ minimumReleaseAgeExcludes = []
 #    would run either way; the other two are not. It stays listed anyway, so
 #    the ruling is this repo's and not Bun's to change. Re-measure by running
 #    `bun run check:builds` after a clean install; do not reason about it.
+
+# ---------------------------------------------------------------------------
+# bun lint (Bun 1.5). Biome stays this repo's linter for everything it covers;
+# bun lint runs ONLY the typed rules Biome has no equivalent for, as errors,
+# through `bun run lint:types` (each package's `lint:types`, via Turbo, because
+# typed rules need that package's tsconfig and the root has none). Measured
+# 2026-12-19: the whole graph lints in ~1.5 s. Test files are out of scope:
+# node:test's describe/it return promises by design.
+[lint]
+typeAware = true
+
+[lint.rules]
+"@typescript-eslint/no-floating-promises" = "error"
+"@typescript-eslint/no-misused-promises" = "error"
+"@typescript-eslint/await-thenable" = "error"
+"@typescript-eslint/only-throw-error" = "error"
+"@typescript-eslint/prefer-promise-reject-errors" = "error"
+"@typescript-eslint/switch-exhaustiveness-check" = ["error", { considerDefaultExhaustiveForUnions = true }]
+"@typescript-eslint/no-base-to-string" = "error"
+"@typescript-eslint/restrict-template-expressions" = ["error", { allowNever = true }]
+"@typescript-eslint/no-unnecessary-type-assertion" = "error"
+
+# ---------------------------------------------------------------------------
+# bun fmt (Bun 1.5) is this repo's formatter; Biome is the linter only
+# (biome.json sets `formatter.enabled = false`). `bun run format` writes,
+# `bun run format:check` checks; both pass `--no-script`.
+#
+# Settings: Biome's formatter was 2 spaces, width 80, double quotes,
+# semicolons always, trailing commas all (none in JSON), arrow parentheses
+# always. Each key below is that setting; most are bun fmt's defaults too,
+# written out so the match is visible here rather than implied.
+#
+# Scope (plan ruling L20): exactly what Biome formatted, minus generated
+# files. bun fmt has no allowlist, so the scope is the .gitignore plus the
+# denylist in ignorePatterns: every extension Biome never formatted, then
+# the paths Biome's `files.includes` excluded, then generated files and
+# frozen docs. Keep ignores here, never in a script's arguments, so every
+# caller (format, format:check, check, the editor, the pre-PR check)
+# formats the same set.
+[fmt]
+printWidth = 80
+tabWidth = 2
+useTabs = false
+semi = true
+singleQuote = false
+jsxSingleQuote = false
+trailingComma = "all"
+arrowParens = "always"
+bracketSpacing = true
+quoteProps = "as-needed"
+endOfLine = "lf"
+bracketSameLine = false
+objectWrap = "preserve"
+# Biome never formatted the code inside a tagged template (gql.tada's
+# graphql`…`, css`…`); bun fmt would reflow every embedded GraphQL document.
+embeddedLanguageFormatting = "off"
+ignorePatterns = [
+  # Extensions Biome did not format (its includes were js, jsx, ts, tsx,
+  # json, jsonc and css).
+  "*.md",
+  "*.mdx",
+  "*.markdown",
+  "*.yaml",
+  "*.yml",
+  "*.html",
+  "*.htm",
+  "*.vue",
+  "*.svelte",
+  "*.astro",
+  "*.toml",
+  "*.graphql",
+  "*.gql",
+  "*.sql",
+  "*.mjs",
+  "*.cjs",
+  "*.mts",
+  "*.cts",
+  "*.json5",
+  "*.scss",
+  "*.sass",
+  "*.less",
+  "*.hbs",
+  "*.handlebars",
+  # What Biome's files.includes excluded.
+  "node_modules/",
+  ".next/",
+  "dist/",
+  "build/",
+  "packages/db/src/schema/tables.ts",
+  "packages/db/src/schema/relations.ts",
+  "wisconsin-places.json",
+  "packages/e2e/artifacts/",
+  # Generated files and frozen docs (L20).
+  "graphql-env.d.ts",
+  "packages/db/migrations/",
+  "docs/archive/",
+  "CHANGELOG.md",
+]

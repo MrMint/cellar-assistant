@@ -21,12 +21,10 @@ mock.module("@/utilities/auth-server", () => ({
 }));
 
 const { GET } = await import("./route.ts");
-const { countFrom, healthzUrl, timeSequential, MAX_COUNT } = await import(
-  "./timing.ts"
-);
-const { parseServerTiming, timedFetch } = await import(
-  "@/lib/api/urql-server-client"
-);
+const { countFrom, healthzUrl, timeSequential, MAX_COUNT } =
+  await import("./timing.ts");
+const { parseServerTiming, timedFetch } =
+  await import("@/lib/api/urql-server-client");
 
 let fetched: string[] = [];
 let fetchSpy: ReturnType<typeof spyOn> | undefined;

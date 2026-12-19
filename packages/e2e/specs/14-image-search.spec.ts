@@ -53,8 +53,7 @@ const imageSearchAnswer = async (
     { id: imageFileId },
   );
   return data.data?.itemSearch as
-    | { __typename: string; reason?: string | null; code?: string }
-    | undefined;
+    { __typename: string; reason?: string | null; code?: string } | undefined;
 };
 
 test("the Photo button photographs, uploads and searches — and says so honestly", async ({

@@ -146,6 +146,11 @@ actor turn and measured end to end.
 
 ## 3b. The production image, built and exercised
 
+**Superseded by §6 (bun15):** the image now ships `bun compile` binaries and
+no source, so neither interpreter below serves the host and there is no
+in-image Node rollback; a rollback is the previous image. Kept as the record
+of the JIT image.
+
 `docker build -f services/actors/Dockerfile --target runtime .` — 1.45 GB,
 `CMD ["bun","src/index.ts"]`, `USER node`, workdir `/workspace/services/actors`.
 Both interpreters are present, and both resolve the full workspace import graph
@@ -166,8 +171,11 @@ node src/index.ts`.
 
 ## 4. What changed
 
+(As of 2026-09-13. bun15 removed `start:node` and the Node arm; see §6.)
+
 - `services/actors/package.json` — `start` is now `bun src/index.ts`;
   `start:node` keeps `node src/index.ts` as a first-class, documented path.
+  (Superseded: bun15 removed `start:node`; there is no Node lane any more.)
 - `services/actors/Dockerfile` — the bun binary moves from the `deps` stage to
   `base`, so the **runtime** image has both interpreters, and `CMD` becomes
   `["bun", "src/index.ts"]`. The base image stays `node:24-bookworm-slim`
@@ -269,3 +277,75 @@ set of runs afterwards. A 24-hour window is the same command with a bigger
 number, and a future session can pick it up from the files with no context from
 this one.
 
+
+---
+
+## 6. Compiled: production runs `bun compile` output (bun15, 2026-12-19)
+
+Bun 1.5's `bun compile` (`bun build --compile --aot`) turns `src/index.ts` and
+its whole import graph into one executable. The actors image builds one, of
+the dispatcher `src/main.ts`: `/app/server` is the host, and its tools are
+subcommands — `/app/server migrate` (`packages/db/src/migrate/cli.ts`),
+`/app/server operator` and `/app/server rotate-jwks` — each dynamic-imported
+only when named, so a tool runs none of the host's boot. The runtime stage
+holds that binary, the migrations at `/app/migrations`
+(`MIGRATIONS_DIR`) and sharp's libvips at `/app/sharp/lib`
+(`LD_LIBRARY_PATH`). No source, no `node_modules`, no `bun`. `start:node` and
+the Node arm are gone: a rollback is the previous image.
+
+One binary, not one per tool, because every `bun compile` output embeds the
+whole Bun runtime. Measured on an arm64 Mac (OrbStack, `docker images`), the
+first cut with four binaries (server 121 MB, rotate-jwks 81, operator 78,
+migrate 73) made the image 958 MB against 770 MB for the source image before
+bun15; the one-binary image is 591 MB (its `/app` layer 147 MB against
+389 MB), and its compile step peaked at 748 MB (`memory.peak`) against 741 MB
+for the four.
+
+### JIT against compiled
+
+Mac-native (Apple Silicon, 14 cores), bun 1.5.0, this worktree's host-run stack (Dapr 1.19.3, own Postgres/placement/scheduler), 2026-12-19 16:52–17:20Z, arms interleaved jit 1 → compiled 1 → jit 2 → compiled 2. Both arms: `NODE_ENV=production`, fresh `DAPR_API_TOKEN`/`APP_API_TOKEN`/`MINIO_ROOT_PASSWORD`/`AUTH_PROXY_SECRET`, `BETTER_AUTH_URL`/`AUTH_ISSUER` https, `AUTH_PASSWORD_MODE=signin-only`. JIT = `bun src/index.ts`; compiled = `bun compile src/index.ts` (actors from this branch, api from its base source). Load = `soak.ts` actor traffic for 120 s plus `ab -c 8` of one authenticated api query (`me` + `barPantry`, Bearer JWT from a real sign-in) for the same window. RSS from `ps` (1 s sampling under load), CPU = `ps` cumulative user+sys. MB = MiB.
+
+| | actors JIT (r1 / r2) | actors compiled (r1 / r2) | api JIT (r1 / r2) | api compiled (r1 / r2) |
+|---|---|---|---|---|
+| time to ready (ms) | 742 / 1006 | 852 / 823 | 1595 / 1591 | 1696 / 1692 |
+| RSS at boot (MB) | 160.5 / 168.3 | 100.7 / 101.0 | 99.8 / 100.4 | 42.8 / 43.1 |
+| RSS after 5 min idle (MB) | 199.7 / 207.4 | 136.1 / 136.6 | 102.6 / 103.2 | 45.7 / 45.9 |
+| peak RSS under load (MB) | 262.1 / 273.8 | 155.4 / 156.0 | 239.2 / 240.3 | 98.5 / 98.1 |
+| CPU s, boot + idle | 2.26 / 2.82 | 1.44 / 1.38 | 0.42 / 0.44 | 0.10 / 0.11 |
+| CPU s, end of load | 38.62 / 39.28 | 37.93 / 37.55 | 173.59 / 173.97 | 169.86 / 169.79 |
+| api query rps (`ab -c 8`), failed | 5992 / 6114, 0 | 5974 / 6052, 0 | (same runs) | |
+| actor soak p99, errors | 12 / 10 ms, 0 | 7 / 6 ms, 0 | | |
+| binary size | — (source + node_modules) | 114.2 MB (Mac), 126.8 MB (linux) | — | 71.4 MB (Mac) |
+| load avg (1 min) start → end | 4.25→11.46 / 11.75→13.61 | 11.46→11.75 / 13.61→12.27 | (same runs) | |
+
+AOT build, linux/arm64 in the build stage, each in its own container (cgroup `memory.peak`): server 1.05 s / 690.5 MB, migrate 300 ms / 238.4 MB, operator 397 ms / 292.6 MB, rotate-jwks 494 ms / 370.8 MB; the whole step (four compiles) 741.4 MB. Mac-native server: 1.75 s wall, 1,038 MB max RSS (`/usr/bin/time -l`).
+
+The compiled host holds about 39% less RSS at boot and 42% less at peak, the
+api about 57% and 59% less; throughput and CPU under load are the same within
+run-to-run noise, and boot CPU is about half. Time to ready is the same
+within noise (the 1 s JIT arm was the one started under a load average of
+11.75). Neither arm failed a request.
+
+### What a compiled binary does differently, each proved
+
+- **Paths from `import.meta.url` do not reach the disk.** It is
+  `file:///$bunfs/root/…`. With `MIGRATIONS_DIR` unset the compiled host's
+  boot preflight fails `ENOENT … scandir '/$bunfs/_.._/_.._/packages/db/migrations'`;
+  with it pointing at a directory holding one extra migration it refuses
+  (`missing: 29991231000000_bench_not_applied`); with the real directory it
+  listens. `packages/db/src/migrate/ledger.ts` reads `MIGRATIONS_DIR` first.
+  The only other such read in the host is `lib/ai/fixture.ts`'s scenario
+  file, under `AI_PROVIDER=fixture`, which is local-only.
+- **No `.env` is loaded.** Production passes its environment explicitly.
+- **`NODE_ENV` is inlined** into bundled dependencies as `"production"`, so a
+  JIT arm compared under `development` measures a different program; both arms
+  above ran under `production`.
+- **sharp's addon is embedded** and extracted at run time to
+  `/tmp/.bun-<uid>-*/`; libvips is found through `LD_LIBRARY_PATH`. In the
+  linux image `FileActor.placeholder` encoded a real 64×48 PNG from MinIO
+  (`th:UMgCBYB4…`), with `libvips-cpp.so.8.18.8` mapped from `/app/sharp/lib`.
+- **The tools run in the image** against a real database: `/app/server migrate
+  --status` exits 0 up to date and 3 with a pending migration, `/app/server migrate`
+  applies (0 here), `/app/server rotate-jwks status` lists the keys, `/app/server operator
+  presign-check` signs, and `check-prod-config.mjs` still runs under the
+  image's `node` (exit 0 on rendered dev + prod configs).

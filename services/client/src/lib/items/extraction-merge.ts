@@ -66,13 +66,7 @@ export type ExtractionField = {
   readonly key: string;
   readonly label: string;
   readonly kind:
-    | "text"
-    | "number"
-    | "date"
-    | "year"
-    | "boolean"
-    | "reference"
-    | "static";
+    "text" | "number" | "date" | "year" | "boolean" | "reference" | "static";
   /**
    * For `kind: "static"` — the key into `STATIC_OPTIONS`. Carried here only so
    * that {@link MergeInput.allowedValues} can look the picker's list up; this
