@@ -14,7 +14,8 @@ const asText = (value: unknown): string =>
     ? ""
     : typeof value === "string"
       ? value
-      : String(value);
+      : // eslint-disable-next-line @typescript-eslint/no-base-to-string -- test-only evaluator; the places layers' expressions only hand it numbers and booleans here, which String() writes as MapLibre's to-string does
+        String(value);
 
 export function evaluateStyle(
   spec: unknown,
