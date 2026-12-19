@@ -176,6 +176,13 @@ describe("the compiled /app/server dispatcher", () => {
     expect(operator.status).toBe(2);
     expect(operator.err).toContain("usage: /app/server operator drain");
     expect(operator.all).not.toMatch(HOST);
+    // Only the dispatcher's call ran: had operator.ts's own entry guard also
+    // fired inside the binary, it would read ["operator", "--help"] from argv,
+    // reject "operator" as a command and print usage a second time, which in
+    // production means `/app/server operator drain` exits 2 part-way through.
+    expect(operator.err).toContain("operator: unknown command --help");
+    expect(operator.err).not.toContain("unknown command operator");
+    expect(operator.err.split("usage: /app/server operator drain").length - 1).toBe(1);
 
     const rotate = run(["rotate-jwks", "--help"]);
     expect(rotate.status).toBe(0);
