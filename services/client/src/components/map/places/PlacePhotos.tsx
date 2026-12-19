@@ -1,7 +1,8 @@
 "use client";
 
+import type { ResultOf } from "gql.tada";
 import { useState } from "react";
-import { useClient, useMutation } from "urql";
+import { type OperationResult, useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
 import { AddPhotoModal } from "@/components/item/AddPhoto";
 import { uploadFile } from "@/lib/api/files";
@@ -45,6 +46,25 @@ export function placeHeroPhoto({
 }
 
 /**
+ * The attached photo from `addPlacePhoto`'s answer, or an Error carrying the
+ * server's words: the add dialog and Undo's toast read `.message` off an
+ * Error, so a refusal must be one.
+ */
+export const attachedPhoto = (
+  response: Pick<
+    OperationResult<ResultOf<typeof AddPlacePhotoMutation>>,
+    "data" | "error"
+  >,
+) => {
+  if (response.error) {
+    throw new Error(failureFromTransport(response.error).message);
+  }
+  const result = unwrapResult(response.data?.addPlacePhoto, "PlaceUserPhoto");
+  if (!result.ok) throw new Error(result.error.message);
+  return result.data;
+};
+
+/**
  * Add a photo and remove your own (F-75, H5-86). Add uploads as
  * `place-photo`, verifies it, then attaches it; a failure throws, so the
  * dialog shows it and stays open. Remove toasts "Photo removed" with Undo,
@@ -63,13 +83,8 @@ export function usePlacePhotos({
   const [, removePhoto] = useMutation(RemovePlacePhotoMutation);
   const [adding, setAdding] = useState(false);
 
-  const attach = async (fileId: string) => {
-    const response = await addPhoto({ placeId, fileId });
-    if (response.error) throw failureFromTransport(response.error);
-    const result = unwrapResult(response.data?.addPlacePhoto, "PlaceUserPhoto");
-    if (!result.ok) throw result.error;
-    return result.data;
-  };
+  const attach = async (fileId: string) =>
+    attachedPhoto(await addPhoto({ placeId, fileId }));
 
   const add = async (file: File) => {
     const fileId = await uploadFile(client, file, "place-photo", {

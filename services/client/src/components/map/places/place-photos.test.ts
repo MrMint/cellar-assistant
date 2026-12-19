@@ -7,12 +7,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { print } from "graphql";
+import { CombinedError } from "urql";
 import {
   AddPlacePhotoMutation,
   PlaceDetailsQuery,
   RemovePlacePhotoMutation,
 } from "../queries";
-import { placeHeroPhoto } from "./PlacePhotos";
+import { attachedPhoto, placeHeroPhoto } from "./PlacePhotos";
 import { actionSlotOne } from "./PlaceSections";
 
 const google = (url: string | null) => ({
@@ -107,6 +108,42 @@ describe("the place photo operations (F-75)", () => {
     assert.match(
       print(RemovePlacePhotoMutation),
       /removePlacePhoto\(placeId: \$placeId, photoId: \$photoId\)/,
+    );
+  });
+});
+
+describe("a refused attach (H5-86)", () => {
+  // Before: `attach` threw the ApiFailure object itself, which is not an
+  // Error, so the dialog's `cause instanceof Error` dropped the server's
+  // words for "Couldn’t add the photo." and Undo's toast had no description.
+  test("a transport error throws an Error with the server's words", () => {
+    assert.throws(
+      () =>
+        attachedPhoto({
+          error: new CombinedError({
+            graphQLErrors: [{ message: "That upload is not yours" }],
+          }),
+        }),
+      (error: unknown) =>
+        error instanceof Error && error.message === "That upload is not yours",
+    );
+  });
+
+  test("a typed refusal throws an Error with its message", () => {
+    assert.throws(
+      () =>
+        attachedPhoto({
+          data: {
+            addPlacePhoto: {
+              __typename: "ForbiddenError",
+              code: "FORBIDDEN",
+              message: "You can't add photos to this place",
+            },
+          } as never,
+        }),
+      (error: unknown) =>
+        error instanceof Error &&
+        error.message === "You can't add photos to this place",
     );
   });
 });
