@@ -192,7 +192,10 @@ describe("api.version is the root package.json's version (MC-version)", () => {
       { cwd: apiDir, encoding: "utf8" },
     );
     if (result.status !== 0) {
-      throw new Error(`bun compile failed:\n${result.stdout}${result.stderr}`);
+      throw new Error(
+        `bun compile failed under bun ${process.versions.bun} (it needs the ` +
+          `pinned 1.5.0 or later; 1.4 has no \`compile\`):\n${result.stdout}${result.stderr}`,
+      );
     }
   }, 120_000);
 
