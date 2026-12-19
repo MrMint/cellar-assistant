@@ -291,12 +291,10 @@ const { createRoot } = await import("react-dom/client");
 const { MotionGlobalConfig } = await import("motion/react");
 MotionGlobalConfig.skipAnimations = true;
 const { Client, Provider, fetchExchange } = await import("urql");
-const { handleAppKey, usePageKeyGroups } = await import(
-  "@/components/app/overlays/app-keys"
-);
-const { LIST_SELECTION_KEYS } = await import(
-  "@/components/app/overlays/list-selection"
-);
+const { handleAppKey, usePageKeyGroups } =
+  await import("@/components/app/overlays/app-keys");
+const { LIST_SELECTION_KEYS } =
+  await import("@/components/app/overlays/list-selection");
 const { resetLayers } = await import("@/components/app/overlays/layers");
 const { NeedsDetailsScreen } = await import("./NeedsDetailsScreen");
 

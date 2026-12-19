@@ -73,9 +73,8 @@ describe("useScrolledPast (FI1-11)", () => {
 
 describe("Home's compact bar (FI1-11, H5-117)", () => {
   test("unseen and inert under the header; 'Home' and Me once it has gone", async () => {
-    const { HomeCompactBar } = await import(
-      "@/app/(authenticated)/(home)/HomeCompactBar"
-    );
+    const { HomeCompactBar } =
+      await import("@/app/(authenticated)/(home)/HomeCompactBar");
     const HOME_HEAD_ID = "home-head";
     const still = renderToStaticMarkup(
       <HomeCompactBar headId={HOME_HEAD_ID} />,

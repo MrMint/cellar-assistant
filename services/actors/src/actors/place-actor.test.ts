@@ -2586,10 +2586,9 @@ describe.skipIf(skip)("PlaceActor user photos (F-75)", () => {
       const first = await seedPlace(db, { name: "First" });
       const second = await seedPlace(db, { name: "Second" });
       const fileId = await seedUpload(db, owner);
-      await (await activate(newPlaceActor(first, db))).addUserPhoto(
-        userCtx(owner, "r1"),
-        { fileId },
-      );
+      await (
+        await activate(newPlaceActor(first, db))
+      ).addUserPhoto(userCtx(owner, "r1"), { fileId });
       await expect(
         (await activate(newPlaceActor(second, db))).addUserPhoto(
           userCtx(owner, "r2"),
@@ -2787,9 +2786,9 @@ describe.skipIf(skip)(
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);
         const placeId = await seedPlace(db);
-        await (await activate(newPlaceActor(placeId, db))).recordAccess(
-          userCtx(viewer, "r"),
-        );
+        await (
+          await activate(newPlaceActor(placeId, db))
+        ).recordAccess(userCtx(viewer, "r"));
         expect(await mapIndexMessages(db)).toEqual([]);
       });
     });

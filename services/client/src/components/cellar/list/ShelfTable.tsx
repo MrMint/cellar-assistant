@@ -46,13 +46,7 @@ import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
  */
 
 export type TableColumn =
-  | "name"
-  | "kind"
-  | "vintage"
-  | "maker"
-  | "rating"
-  | "left"
-  | "added";
+  "name" | "kind" | "vintage" | "maker" | "rating" | "left" | "added";
 export type TableSort = { column: TableColumn; direction: "asc" | "desc" };
 
 const COLUMNS: readonly { column: TableColumn; label: string }[] = [

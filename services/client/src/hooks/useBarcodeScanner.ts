@@ -469,8 +469,7 @@ export const useBarcodeScanner = ({
         const found = readTrackControls(
           videoTrack,
           navigator.mediaDevices.getSupportedConstraints?.() as
-            | Record<string, boolean | undefined>
-            | undefined,
+            Record<string, boolean | undefined> | undefined,
         );
         setControls(found);
         setTorchSupported(found.torch);

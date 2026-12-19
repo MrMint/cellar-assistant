@@ -283,8 +283,7 @@ describe("the scripted scenarios", () => {
 
   it("other-vintage: a sure Norton read at a vintage the catalogue lacks (F-8, FR-1)", async () => {
     const s = FIXTURE_ANSWERS.scenarios["other-vintage"] as
-      | { label?: { name?: string; wine?: { vintage?: string } } }
-      | undefined;
+      { label?: { name?: string; wine?: { vintage?: string } } } | undefined;
     expect(s?.label?.name).toBe("Norton Reserva Malbec");
     const vintage = Number(s?.label?.wine?.vintage?.slice(0, 4));
     const corpus = readFileSync(

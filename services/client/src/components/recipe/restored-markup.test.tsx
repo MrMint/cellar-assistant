@@ -438,9 +438,8 @@ describe("RecipeDetails for its author (X15)", () => {
 
 describe("RecipesIndexLayout (FS-4)", () => {
   test("two columns from lg: mine on the left, the grid section on the right", async () => {
-    const { RecipesIndexLayout, RecipesMine } = await import(
-      "./RecipesIndexLayout"
-    );
+    const { RecipesIndexLayout, RecipesMine } =
+      await import("./RecipesIndexLayout");
     const html = renderToStaticMarkup(
       <RecipesIndexLayout>
         <RecipesMine>x</RecipesMine>

@@ -241,11 +241,12 @@ async function shoot(run: Run, page: Page, fs: Finding[]): Promise<Finding[]> {
       f.tool === "a11y" && f.selector !== ""
         ? page.locator(f.selector).first()
         : null;
-    const ok = await (el === null
-      ? page.screenshot({ path: file })
-      : el
-          .screenshot({ path: file, timeout: 2_000 })
-          .catch(() => page.screenshot({ path: file }))
+    const ok = await (
+      el === null
+        ? page.screenshot({ path: file })
+        : el
+            .screenshot({ path: file, timeout: 2_000 })
+            .catch(() => page.screenshot({ path: file }))
     ).then(
       () => true,
       () => false,

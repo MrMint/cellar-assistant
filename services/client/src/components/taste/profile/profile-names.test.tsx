@@ -25,7 +25,7 @@ const decode = (text: string): string =>
 /** Visible text: everything outside tags, removed until none is left. */
 const stripTags = (html: string): string => {
   let out = html;
-  for (let prev = ""; prev !== out; ) {
+  for (let prev = ""; prev !== out;) {
     prev = out;
     out = out.replace(/<[^<>]*>/g, "");
   }

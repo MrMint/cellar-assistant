@@ -50,8 +50,7 @@ export type ApiFailure = {
 };
 
 export type ApiResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: ApiFailure };
+  { ok: true; data: T } | { ok: false; error: ApiFailure };
 
 const UNREACHABLE: ApiFailure = {
   __typename: "TransportError",

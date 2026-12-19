@@ -229,13 +229,7 @@ export type AttributeField<K extends string = string> = {
    * form value is `"true"`, `"false"` or `""` for "not recorded".
    */
   kind:
-    | "text"
-    | "number"
-    | "date"
-    | "year"
-    | "boolean"
-    | "reference"
-    | "static";
+    "text" | "number" | "date" | "year" | "boolean" | "reference" | "static";
   /** For `kind: "reference"`. */
   reference?: ReferenceSource;
   /** For `kind: "static"`. */

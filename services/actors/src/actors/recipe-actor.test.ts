@@ -318,7 +318,9 @@ describe.skipIf(skip)("RecipeActor", () => {
         const hidden = await actor
           .get(userCtx(friend, "r"))
           .catch((error: unknown) => error);
-        const missing = await (await activate(newRecipeActor(randomUUID(), db)))
+        const missing = await (
+          await activate(newRecipeActor(randomUUID(), db))
+        )
           .get(userCtx(friend, "r"))
           .catch((error: unknown) => error);
         expect(hidden).toBeInstanceOf(NotFoundError);
@@ -1718,9 +1720,9 @@ describe.skipIf(skip)("RecipeActor", () => {
         });
         const loose = await seedRecipe(db, { createdById: owner });
 
-        await (await activate(newRecipeActor(grouped, db))).delete(
-          userCtx(owner, "r"),
-        );
+        await (
+          await activate(newRecipeActor(grouped, db))
+        ).delete(userCtx(owner, "r"));
         // §8.5 has no RecipeActor → RecipeGroupActor edge, so this is an
         // outbox row and not a synchronous call. The static call-graph test
         // below is the other half of that claim.
@@ -1731,9 +1733,9 @@ describe.skipIf(skip)("RecipeActor", () => {
           },
         ]);
 
-        await (await activate(newRecipeActor(loose, db))).delete(
-          userCtx(owner, "r"),
-        );
+        await (
+          await activate(newRecipeActor(loose, db))
+        ).delete(userCtx(owner, "r"));
         // An ungrouped recipe has no group to tell. No row, not a row with a
         // null target.
         expect(await outboxRowsFor(db, loose)).toEqual([]);

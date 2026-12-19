@@ -21,16 +21,7 @@ import type { Page } from "@playwright/test";
  */
 
 export type Slice =
-  | "S1"
-  | "S2"
-  | "S3"
-  | "S4"
-  | "S5"
-  | "S6"
-  | "S7"
-  | "S8"
-  | "S9"
-  | "S10";
+  "S1" | "S2" | "S3" | "S4" | "S5" | "S6" | "S7" | "S8" | "S9" | "S10";
 
 /** Who the route is viewed as: the demo account, its friend, or nobody. */
 export type Viewer = "demo" | "friend" | "anon";

@@ -131,11 +131,7 @@ const isActorMethodRequest = (req: Request): boolean =>
 
 /** Which of the SDK's actor routes a request hit. */
 export type ActorRouteKind =
-  | "method"
-  | "reminder"
-  | "timer"
-  | "deactivate"
-  | "other";
+  "method" | "reminder" | "timer" | "deactivate" | "other";
 
 export type ActorRoute = {
   readonly kind: ActorRouteKind;

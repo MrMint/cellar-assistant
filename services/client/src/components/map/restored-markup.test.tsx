@@ -23,9 +23,8 @@ mock.module("next/navigation", () => ({
 const { PlaceMenuItems } = await import("./places/PlaceMenuItems");
 const { GoogleAttribution } = await import("./places/GoogleAttribution");
 const { DuplicatePlaceCheck } = await import("./places/DuplicatePlaceCheck");
-const { GooglePlaceSuggestions } = await import(
-  "./places/GooglePlaceSuggestions"
-);
+const { GooglePlaceSuggestions } =
+  await import("./places/GooglePlaceSuggestions");
 const { PlaceDetailsContent } = await import("./places/PlaceDetailsContent");
 const { CreatePlaceForm } = await import("./places/CreatePlaceForm");
 const { CategoryMultiSelect } = await import("./places/CategoryMultiSelect");

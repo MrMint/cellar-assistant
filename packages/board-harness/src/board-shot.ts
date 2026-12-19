@@ -471,8 +471,7 @@ interface Loaded {
   plan: PlanStep[];
   /** Fixture name → its users; undefined when no list was read. */
   fixtures:
-    | Map<string, readonly { key: string; email?: string }[] | null>
-    | undefined;
+    Map<string, readonly { key: string; email?: string }[] | null> | undefined;
   /** Why the fixtures were not checked, when they were not. */
   fixturesUnchecked: string | null;
 }

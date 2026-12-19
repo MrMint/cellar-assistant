@@ -45,9 +45,8 @@ after(() => backSpy.mockRestore());
 
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
-const { AppRouterContext } = await import(
-  "next/dist/shared/lib/app-router-context.shared-runtime"
-);
+const { AppRouterContext } =
+  await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { resetLayers } = await import("@/components/app/overlays/layers");
 const { RecipeDetails } = await import("./RecipeDetails");
 

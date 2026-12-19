@@ -66,9 +66,8 @@ if (!("fonts" in document)) {
 const root = document.documentElement as unknown as Record<string, unknown>;
 if (typeof root.getAnimations !== "function") root.getAnimations = () => [];
 
-const { NextImageConfig, nextImageModule } = await import(
-  "../../test-support/next-image"
-);
+const { NextImageConfig, nextImageModule } =
+  await import("../../test-support/next-image");
 mock.module("next/image", () => nextImageModule("art"));
 // The heart needs an urql client; it is beside the point here.
 mock.module("@/components/item/LoveButton", () => ({
@@ -79,9 +78,8 @@ const React = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { BottleCard } = await import("@/components/cellar/BottleCard");
 const { ItemHero } = await import("@/components/item/ItemHero");
-const { armMorph, MorphTitle, RouteTransition } = await import(
-  "./RouteTransition"
-);
+const { armMorph, MorphTitle, RouteTransition } =
+  await import("./RouteTransition");
 
 const HREF = "/cellars/c1/wines/b1";
 const cell = {

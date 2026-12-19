@@ -882,8 +882,10 @@ export const rebuildMapIndex = async (
   }
   // The heartbeat (F-4): a failed stamp is ignored, the next one retries.
   const beat = setInterval(() => {
-    db.execute(sql`update public.map_index_state set heartbeat_at = clock_timestamp()
-      where id = 1 and build_id = ${buildId}::uuid`).catch(() => undefined);
+    db.execute(
+      sql`update public.map_index_state set heartbeat_at = clock_timestamp()
+      where id = 1 and build_id = ${buildId}::uuid`,
+    ).catch(() => undefined);
   }, opts.heartbeatMs ?? BUILD_HEARTBEAT_MS);
   (beat as { unref?: () => void }).unref?.();
   try {

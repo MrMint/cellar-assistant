@@ -50,9 +50,8 @@ const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { MakeMode } = await import("./MakeMode");
 const { recordNavigation } = await import("@/components/app/nav-history");
-const { contentLayout, isFullScreenRoute } = await import(
-  "@/components/app/AppShell"
-);
+const { contentLayout, isFullScreenRoute } =
+  await import("@/components/app/AppShell");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;

@@ -27,8 +27,7 @@ export type DecisionImage = {
 };
 
 export type DecisionBlock =
-  | { readonly kind: "text"; readonly text: string }
-  | DecisionImage;
+  { readonly kind: "text"; readonly text: string } | DecisionImage;
 
 export type DecisionQuestion =
   | {

@@ -54,9 +54,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { handleAppKey } = await import("@/components/app/overlays/app-keys");
 const { MapPanel } = await import("./MapPanel");
-const { MapDeskProvider, useMapDesk, PICK_REFUSED, refusePick } = await import(
-  "./map-desk"
-);
+const { MapDeskProvider, useMapDesk, PICK_REFUSED, refusePick } =
+  await import("./map-desk");
 type MapDesk = ReturnType<typeof useMapDesk>;
 type MapList = import("../hooks/useMapList").MapList;
 type PlaceResult = import("../types").PlaceResult;

@@ -24,13 +24,11 @@ mock.module("next/navigation", () => ({
 }));
 
 const { LISTS_INDEX_KEYS, stepListCard } = await import("../TierListsPage");
-const { FilterChip, FilterChipRadioGroup } = await import(
-  "@/components/app/FilterChip"
-);
+const { FilterChip, FilterChipRadioGroup } =
+  await import("@/components/app/FilterChip");
 const { LIST_KINDS } = await import("./model");
-const { SECTION_TITLES } = await import(
-  "@/components/common/CollectionSection"
-);
+const { SECTION_TITLES } =
+  await import("@/components/common/CollectionSection");
 
 const cards = (count: number) => {
   document.body.innerHTML = Array.from(

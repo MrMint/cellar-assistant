@@ -92,16 +92,14 @@ export function usePlaceScanRows(): {
   const rows = useMemo(() => {
     const read = unwrapResult(data?.myMenuScans, "MenuScanConnection");
     if (!read.ok) return [];
-    return read.data.edges.map(
-      ({ node }): PlaceScanRow => ({
-        id: node.id,
-        placeId: node.place?.id ?? null,
-        processingStatus: node.processingStatus,
-        scannedAt: node.scannedAt ?? null,
-        processedAt: node.processedAt ?? null,
-        stopped: node.stopped,
-      }),
-    );
+    return read.data.edges.map(({ node }): PlaceScanRow => ({
+      id: node.id,
+      placeId: node.place?.id ?? null,
+      processingStatus: node.processingStatus,
+      scannedAt: node.scannedAt ?? null,
+      processedAt: node.processedAt ?? null,
+      stopped: node.stopped,
+    }));
   }, [data]);
   const recheck = useCallback(
     () => reexecute({ requestPolicy: "network-only" }),

@@ -128,10 +128,11 @@ describe.skipIf(skip)("ItemActor — image vectors (G32)", () => {
         key: "ollama:nomic-embed-text@768/RETRIEVAL_DOCUMENT",
         acceptsImages: false,
       });
-      const older = await (await actorFor(db, wine)).attachImage(
-        userCtx(user, "r"),
-        { fileId: await seedVerifiedFile(db, user) },
-      );
+      const older = await (
+        await actorFor(db, wine)
+      ).attachImage(userCtx(user, "r"), {
+        fileId: await seedVerifiedFile(db, user),
+      });
       expect(await pending(db, wine)).toEqual([]);
       // One test transaction is one `now()`: make the first photo older, as a
       // separate request would have, so the next one is the item's newest
@@ -142,10 +143,11 @@ describe.skipIf(skip)("ItemActor — image vectors (G32)", () => {
       `);
 
       setEmbeddingModel({ key: MODEL, acceptsImages: true });
-      const image = await (await actorFor(db, wine)).attachImage(
-        userCtx(user, "r"),
-        { fileId: await seedVerifiedFile(db, user) },
-      );
+      const image = await (
+        await actorFor(db, wine)
+      ).attachImage(userCtx(user, "r"), {
+        fileId: await seedVerifiedFile(db, user),
+      });
       const rows = await pending(db, wine);
       expect(rows).toEqual(
         expect.arrayContaining([
@@ -172,10 +174,9 @@ describe.skipIf(skip)("ItemActor — image vectors (G32)", () => {
         return { vector: unitVector(3), model: IMAGE_MODEL };
       };
 
-      const first = await (await actorFor(db, wine, embedImage)).embedImage(
-        system(),
-        { imageId: image.imageId },
-      );
+      const first = await (
+        await actorFor(db, wine, embedImage)
+      ).embedImage(system(), { imageId: image.imageId });
       expect(first).toEqual({
         imageId: image.imageId,
         skipped: false,
@@ -185,10 +186,9 @@ describe.skipIf(skip)("ItemActor — image vectors (G32)", () => {
         { embedding_model: IMAGE_MODEL },
       ]);
 
-      const again = await (await actorFor(db, wine, embedImage)).embedImage(
-        system(),
-        { imageId: image.imageId },
-      );
+      const again = await (
+        await actorFor(db, wine, embedImage)
+      ).embedImage(system(), { imageId: image.imageId });
       expect(again).toMatchObject({ skipped: true, reason: "vector is fresh" });
       expect(asked).toEqual([`system:document:${image.fileId}`]);
     });
@@ -266,10 +266,9 @@ describe.skipIf(skip)("ItemActor — image vectors (G32)", () => {
       const wine = await seedWine(db, user, "Detached Wine");
       const image = await seedItemImage(db, wine, user);
       await seedItemImageVector(db, image.imageId, unitVector(1), IMAGE_MODEL);
-      await (await actorFor(db, wine)).detachImage(
-        userCtx(user, "r"),
-        image.imageId,
-      );
+      await (
+        await actorFor(db, wine)
+      ).detachImage(userCtx(user, "r"), image.imageId);
       expect(await imageVectors(db, image.imageId)).toEqual([]);
     });
   });

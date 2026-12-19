@@ -458,13 +458,11 @@ describe("matching (N19)", () => {
     const machine = OnboardingMachine.provide({
       actors: {
         uploadFiles: fromPromise(async () => ({ frontLabelFileId: "f" })),
-        fetchDefaults: fromPromise(
-          async (): Promise<DefaultValuesResult> => ({
-            defaults: labelRead,
-            itemOnboardingId: "onb",
-            confidence: 1,
-          }),
-        ),
+        fetchDefaults: fromPromise(async (): Promise<DefaultValuesResult> => ({
+          defaults: labelRead,
+          itemOnboardingId: "onb",
+          confidence: 1,
+        })),
         searchCatalog: fromPromise(async (): Promise<CatalogMatch | null> => {
           throw new Error("network");
         }),
@@ -489,13 +487,11 @@ describe("matching (N19)", () => {
       delays: { catalogMatchTimeout: 20 },
       actors: {
         uploadFiles: fromPromise(async () => ({ frontLabelFileId: "f" })),
-        fetchDefaults: fromPromise(
-          async (): Promise<DefaultValuesResult> => ({
-            defaults: labelRead,
-            itemOnboardingId: "onb",
-            confidence: 1,
-          }),
-        ),
+        fetchDefaults: fromPromise(async (): Promise<DefaultValuesResult> => ({
+          defaults: labelRead,
+          itemOnboardingId: "onb",
+          confidence: 1,
+        })),
         searchCatalog: fromPromise(
           () => new Promise<CatalogMatch | null>(() => {}),
         ),

@@ -18,14 +18,12 @@ mock.module("next/navigation", () => ({
 }));
 
 const { PlaceReviewBadge } = await import("./PlaceReviewBadge");
-const { PlaceReviewPanel, PlaceSuggestions } = await import(
-  "./PlaceReviewPanel"
-);
+const { PlaceReviewPanel, PlaceSuggestions } =
+  await import("./PlaceReviewPanel");
 const { PlaceDetailsContent } = await import("./PlaceDetailsContent");
 const { CreatePlaceForm } = await import("./CreatePlaceForm");
-const { PlaceActionsRow, PlaceRankBlock, PlaceWhereCard } = await import(
-  "./PlaceSections"
-);
+const { PlaceActionsRow, PlaceRankBlock, PlaceWhereCard } =
+  await import("./PlaceSections");
 const { PlaceHero } = await import("./PlaceHero");
 const { PlaceMenuSection } = await import("./PlaceMenuItems");
 

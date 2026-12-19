@@ -137,9 +137,7 @@ export function stepSeq(
  */
 export function addedEditSeq(
   undo:
-    | { seq: number; kind: string; entryId?: string | null }
-    | null
-    | undefined,
+    { seq: number; kind: string; entryId?: string | null } | null | undefined,
   entityId: string,
 ): number | null {
   if (undo === null || undo === undefined || undo.kind !== "ADD") return null;

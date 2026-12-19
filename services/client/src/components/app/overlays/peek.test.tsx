@@ -36,9 +36,8 @@ const React = await import("react");
 const { act, useState } = React;
 type ReactNode = import("react").ReactNode;
 const { createRoot } = await import("react-dom/client");
-const { QuickLook, counterLabel, quickLookRelease } = await import(
-  "./QuickLook"
-);
+const { QuickLook, counterLabel, quickLookRelease } =
+  await import("./QuickLook");
 const { DesktopPane } = await import("./DesktopPane");
 const { useHoldToPeek } = await import("./useHoldToPeek");
 const { closeTopOnEscape, openLayers, resetLayers } = await import("./layers");

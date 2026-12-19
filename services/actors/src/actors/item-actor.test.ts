@@ -1809,7 +1809,9 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
           // requests would have.
           let minutesAgo = 60;
           const attach = async (isPublic: boolean) => {
-            const image = await (await actor()).attachImage(as, {
+            const image = await (
+              await actor()
+            ).attachImage(as, {
               fileId: await seedFile(db, user, true),
               isPublic,
             });

@@ -475,7 +475,7 @@ const keySites = (
   return calls.map(({ call }) => {
     let method: string | null = null;
     let owner: string | null = null;
-    for (let node: ts.Node = call; node.parent !== undefined; ) {
+    for (let node: ts.Node = call; node.parent !== undefined;) {
       node = node.parent;
       if (
         method === null &&

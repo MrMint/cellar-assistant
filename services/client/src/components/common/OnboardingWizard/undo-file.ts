@@ -58,8 +58,7 @@ export const filedBottleOf = (context: {
 export const undoLanding = (
   filed: FiledBottle,
 ):
-  | { readonly to: "camera" }
-  | { readonly to: "href"; readonly href: string } =>
+  { readonly to: "camera" } | { readonly to: "href"; readonly href: string } =>
   filed.draftId === undefined
     ? { to: "camera" }
     : { to: "href", href: "/to-finish" };

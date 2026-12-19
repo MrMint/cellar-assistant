@@ -47,12 +47,7 @@ type MatchRef = { readonly id: string; readonly type: string };
 const matchInput = (match: MatchRef) => ({
   id: match.id,
   type: match.type.toLowerCase() as
-    | "wine"
-    | "beer"
-    | "spirit"
-    | "coffee"
-    | "sake"
-    | "tea",
+    "wine" | "beer" | "spirit" | "coffee" | "sake" | "tea",
 });
 
 /**

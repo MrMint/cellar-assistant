@@ -125,12 +125,7 @@ export type SakeDto = ItemDtoOf<"SAKE">;
 export type TeaDto = ItemDtoOf<"TEA">;
 
 export type ItemDto =
-  | WineDto
-  | BeerDto
-  | SpiritDto
-  | CoffeeDto
-  | SakeDto
-  | TeaDto;
+  WineDto | BeerDto | SpiritDto | CoffeeDto | SakeDto | TeaDto;
 
 /* -------------------------------------------------------------------------- */
 /* The seventh key namespace: `generic_items`                                  */
@@ -310,7 +305,9 @@ export type TeaAttributesInput = ItemAttributesInputOf<"TEA">;
 
 /** `{ wine?: WineAttributesInput | null, … }`, keyed by each spec's `bag`. */
 export type ItemAttributesInput = {
-  readonly [T in ItemType as ItemAttributeBag<T>]?: ItemAttributesInputOf<T> | null;
+  readonly [
+    T in ItemType as ItemAttributeBag<T>
+  ]?: ItemAttributesInputOf<T> | null;
 };
 
 export type CreateItemInput = ItemAttributesInput & {

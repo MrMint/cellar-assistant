@@ -100,9 +100,8 @@ mock.module("./RecipeCapture", () => ({ RecipeCapture: stub("recipe") }));
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
-const { AddDialog, defaultAddCellar, imageFiles, importHref } = await import(
-  "./AddDialog"
-);
+const { AddDialog, defaultAddCellar, imageFiles, importHref } =
+  await import("./AddDialog");
 
 ({ onOverlayEntry } = await import("@/components/app/overlays/layers"));
 const { resetLayers } = await import("@/components/app/overlays/layers");

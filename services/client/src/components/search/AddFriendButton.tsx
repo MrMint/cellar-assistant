@@ -11,11 +11,7 @@ import { unwrapResult } from "@/lib/api/result";
 
 /** What an answer to `sendFriendRequest` leaves the row saying. */
 export type AddFriendOutcome =
-  | "sent"
-  | "already-sent"
-  | "already-received"
-  | "already-friends"
-  | "failed";
+  "sent" | "already-sent" | "already-received" | "already-friends" | "failed";
 
 /**
  * `sendFriendRequest`'s answer → what the row should now say. Asked twice,

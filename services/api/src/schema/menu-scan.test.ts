@@ -184,8 +184,7 @@ describe("Query.menuScan", () => {
       expect(wire).not.toContain(secret);
     }
     const scan = result.data?.menuScan as
-      | { processingError: string | null }
-      | undefined;
+      { processingError: string | null } | undefined;
     expect(USER_FACING_FAILURES).toContain(scan?.processingError);
   });
 

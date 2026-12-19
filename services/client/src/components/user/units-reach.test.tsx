@@ -27,18 +27,15 @@ const { writeUnits } = await import("./units");
 const { formatMetres } = await import("@/components/home/landing");
 const { nearRowWords } = await import("@/components/home/near");
 const { distanceLabel } = await import("@/components/search/universal-search");
-const { distanceWords, placeMeta, placeRowLabel } = await import(
-  "@/components/map/core/map-places"
-);
+const { distanceWords, placeMeta, placeRowLabel } =
+  await import("@/components/map/core/map-places");
 const { seenAtDistance } = await import("@/components/item/seen-at");
 const { formatDistance } = await import("@/lib/capture/menu-place");
-const { distanceFromYou, nearbyLine } = await import(
-  "@/components/capture/place/place-words"
-);
+const { distanceFromYou, nearbyLine } =
+  await import("@/components/capture/place/place-words");
 const { fromYouWords } = await import("@/components/map/core/PlaceQuickLook");
-const { duplicateLine, DuplicatePlaceCheck } = await import(
-  "@/components/map/places/DuplicatePlaceCheck"
-);
+const { duplicateLine, DuplicatePlaceCheck } =
+  await import("@/components/map/places/DuplicatePlaceCheck");
 type DuplicatePlace = Parameters<typeof duplicateLine>[0];
 type PlaceResult = Parameters<typeof placeMeta>[0];
 
@@ -162,9 +159,8 @@ describe("a screen redraws in miles when Settings chooses them (F-158)", () => {
 
   test("search's place rows, built on the server, write the device's units", async () => {
     const { placeRows } = await import("@/components/search/universal-search");
-    const { ResultRow } = await import(
-      "@/components/search/sections/ResultRow"
-    );
+    const { ResultRow } =
+      await import("@/components/search/sections/ResultRow");
     const rows = placeRows(
       {
         placeSearch: {

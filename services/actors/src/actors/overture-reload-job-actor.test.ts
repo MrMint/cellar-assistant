@@ -341,14 +341,18 @@ describe.skipIf(skip)("OvertureReloadJobActor (C4b)", () => {
       const source = fakeSource(keys.map((k) => row(k)));
 
       const first = randomUUID();
-      await (await jobActor(db, first, source)).start(adminCtx(admin, "a"), {
+      await (
+        await jobActor(db, first, source)
+      ).start(adminCtx(admin, "a"), {
         batchSize: 2,
       });
       await runToCompletion(db, first, source);
       const before = await placeRows(db, keys);
 
       const second = randomUUID();
-      await (await jobActor(db, second, source)).start(adminCtx(admin, "b"), {
+      await (
+        await jobActor(db, second, source)
+      ).start(adminCtx(admin, "b"), {
         batchSize: 2,
       });
       await runToCompletion(db, second, source);
@@ -431,7 +435,9 @@ describe.skipIf(skip)("OvertureReloadJobActor (C4b)", () => {
       const source = fakeSource(keys.map((k) => row(k)));
       const jobId = randomUUID();
 
-      await (await jobActor(db, jobId, source)).start(adminCtx(admin, "req"), {
+      await (
+        await jobActor(db, jobId, source)
+      ).start(adminCtx(admin, "req"), {
         batchSize: 2,
       });
       // Every batch runs on a brand-new activation, which is what a restarted
@@ -510,7 +516,9 @@ describe.skipIf(skip)("OvertureReloadJobActor (C4b)", () => {
       ]);
       const jobId = randomUUID();
 
-      await (await jobActor(db, jobId, source)).start(adminCtx(admin, "req"), {
+      await (
+        await jobActor(db, jobId, source)
+      ).start(adminCtx(admin, "req"), {
         batchSize: 2,
       });
       await runToCompletion(db, jobId, source);
@@ -543,7 +551,9 @@ describe.skipIf(skip)("OvertureReloadJobActor (C4b)", () => {
       ]);
       const jobId = randomUUID();
 
-      await (await jobActor(db, jobId, source)).start(adminCtx(admin, "req"), {
+      await (
+        await jobActor(db, jobId, source)
+      ).start(adminCtx(admin, "req"), {
         batchSize: 2,
       });
       await runToCompletion(db, jobId, source);
@@ -564,7 +574,9 @@ describe.skipIf(skip)("OvertureReloadJobActor (C4b)", () => {
       const source = fakeSource(keys.map((k) => row(k, { name: null })));
       const jobId = randomUUID();
 
-      await (await jobActor(db, jobId, source)).start(adminCtx(admin, "req"), {
+      await (
+        await jobActor(db, jobId, source)
+      ).start(adminCtx(admin, "req"), {
         batchSize: 2,
         maxRejected: 1,
       });
@@ -626,10 +638,9 @@ describe.skipIf(skip)("OvertureReloadJobActor (C4b)", () => {
 
       const source = fakeSource([row(key, { name: "Overture Name" })]);
       const jobId = randomUUID();
-      await (await jobActor(db, jobId, source)).start(
-        adminCtx(admin, "req"),
-        {},
-      );
+      await (
+        await jobActor(db, jobId, source)
+      ).start(adminCtx(admin, "req"), {});
       await runToCompletion(db, jobId, source);
 
       const [after] = await db
@@ -657,10 +668,9 @@ describe.skipIf(skip)("OvertureReloadJobActor (C4b)", () => {
       const source = fakeSource([row(key)]);
       const jobId = randomUUID();
 
-      await (await jobActor(db, jobId, source)).start(
-        adminCtx(admin, "req"),
-        {},
-      );
+      await (
+        await jobActor(db, jobId, source)
+      ).start(adminCtx(admin, "req"), {});
       await runToCompletion(db, jobId, source);
 
       const [created] = await db
@@ -676,10 +686,9 @@ describe.skipIf(skip)("OvertureReloadJobActor (C4b)", () => {
         .where(eq(places.overtureId, key));
       const renamed = fakeSource([row(key, { name: "Changed" })]);
       const second = randomUUID();
-      await (await jobActor(db, second, renamed)).start(
-        adminCtx(admin, "b"),
-        {},
-      );
+      await (
+        await jobActor(db, second, renamed)
+      ).start(adminCtx(admin, "b"), {});
       await runToCompletion(db, second, renamed);
 
       const [after] = await db

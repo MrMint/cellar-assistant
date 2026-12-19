@@ -134,9 +134,8 @@ const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TierListViewPage } = await import("./TierListViewPage");
 const { KEEP_IN_VIEW_GAP, MOVE_TOAST_PX } = await import("./keep-in-view");
-const { TierListInsightsPanel } = await import(
-  "./insights/TierListInsightsPanel"
-);
+const { TierListInsightsPanel } =
+  await import("./insights/TierListInsightsPanel");
 
 const client = new Client({
   url: "http://test.invalid/graphql",
@@ -961,8 +960,7 @@ describe("Quick look (F-151 / F-152 / F-155)", () => {
     const veryGood = [
       ...(bands?.querySelectorAll('[role="radio"]') ?? []),
     ].find((el) => el.textContent?.includes("Very good")) as
-      | HTMLElement
-      | undefined;
+      HTMLElement | undefined;
     assert.ok(veryGood);
     await click(veryGood as HTMLElement);
     assert.deepEqual(calls, ["reorder tl-1 4 row-1", "refresh"]);

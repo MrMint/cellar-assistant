@@ -67,9 +67,8 @@ mock.module("next/navigation", () => ({
 
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { resetLayers, useOverlayLayer } = await import(
-  "@/components/app/overlays/layers"
-);
+const { resetLayers, useOverlayLayer } =
+  await import("@/components/app/overlays/layers");
 const {
   NewCellarSheet,
   cellarCountLine,
@@ -190,9 +189,8 @@ describe("New cellar (H5-125)", () => {
 
 describe("New cellar's type (F-76, H5C-cellara-3)", () => {
   test("the title at the board's 24/28 light; labels t-head on a phone, the dialog's 13 px ink-2 from md", async () => {
-    const { CELLAR_FORM_TITLE, CELLAR_FIELD_LABEL } = await import(
-      "./CellarForm"
-    );
+    const { CELLAR_FORM_TITLE, CELLAR_FIELD_LABEL } =
+      await import("./CellarForm");
     const title = CELLAR_FORM_TITLE.split(" ");
     assert.ok(title.includes("t-title") && title.includes("font-light"));
     assert.ok(!title.includes("t-large"), "not the page's large title");

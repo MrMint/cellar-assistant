@@ -86,23 +86,12 @@ const NONE = "none";
 const FLOORS = [0, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95];
 
 type Scanned =
-  | "wine"
-  | "beer"
-  | "spirit"
-  | "coffee"
-  | "sake"
-  | "tea"
-  | "cocktail";
+  "wine" | "beer" | "spirit" | "coffee" | "sake" | "tea" | "cocktail";
 
 type Line = {
   id: string;
   kind:
-    | "abbrev"
-    | "vintage"
-    | "othervintage"
-    | "sibling"
-    | "absent"
-    | "cocktail";
+    "abbrev" | "vintage" | "othervintage" | "sibling" | "absent" | "cocktail";
   type: Scanned;
   name: string;
   description: string | null;

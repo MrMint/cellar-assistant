@@ -136,8 +136,7 @@ export const CameraCapture = ({
       const aim = readTrackControls(
         videoTrack,
         navigator.mediaDevices.getSupportedConstraints?.() as
-          | Record<string, boolean | undefined>
-          | undefined,
+          Record<string, boolean | undefined> | undefined,
       ).focus;
       if (aim === null) return;
 

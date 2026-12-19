@@ -14,7 +14,10 @@
 //              `@cellar-assistant/*`) a file that is untracked or modified-but-uncommitted: CI
 //              checks out only what was committed (see resolveImport for the resolution);
 //   typecheck  `turbo run typecheck --filter=...[<base>]`: changed packages and their dependents;
-//   biome      `biome check` on the changed files biome covers;
+//   biome      `biome check` on the changed files biome covers: lint and import order (biome.json
+//              turns Biome's formatter off);
+//   fmt        `bun fmt --check` on the changed files that still exist; bunfig.toml's [fmt]
+//              ignorePatterns decide which of them are in scope;
 //   tests      the brief's `tests`, each run in its package (`bun run test <files>`; a file outside
 //              every package runs under `node --test`), then `node --test 'tools/*.test.ts'` when tools/
 //              changed, then `turbo run test --filter=...[<base>] --filter=!@cellar-assistant/e2e`;
@@ -369,6 +372,34 @@ export function biomeCmds(
     {
       cmd: "bunx",
       args: ["biome", "check", "--no-errors-on-unmatched", ...files],
+      cwd: ".",
+    },
+  ];
+}
+
+/**
+ * `bun fmt --check` on the changed files that still exist. The scope lives in bunfig.toml's
+ * `[fmt]` `ignorePatterns`, which bun fmt applies to named files too, so no extension filter here;
+ * `-u` skips a file no parser takes (`.gitignore`, `.sh`). No files means no command: a bare
+ * `bun fmt --check` would check the whole repo.
+ */
+export function fmtCmds(
+  changed: string[],
+  exists: (f: string) => boolean,
+): Cmd[] {
+  const files = changed.filter((f) => exists(f));
+  if (files.length === 0) return [];
+  return [
+    {
+      cmd: "bun",
+      args: [
+        "fmt",
+        "--no-script",
+        "--check",
+        "--no-error-on-unmatched-pattern",
+        "-u",
+        ...files,
+      ],
       cwd: ".",
     },
   ];
@@ -871,6 +902,7 @@ function main(): void {
     biomeCmds(changed, existsSync),
     "no changed file biome covers",
   );
+  runStep("fmt", fmtCmds(changed, existsSync), "no changed file to format");
   runStep(
     "tests",
     testCmds(check?.tests ?? [], packages, base, changed),

@@ -157,7 +157,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
       await withTestDb(async (db) => {
         const { drinker, friendOfDrinker, stranger, wine } = await scenario(db);
         const id = randomUUID();
-        await (await actorFor(db, id)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
           item: wine,
         });
         const missing = randomUUID();
@@ -189,7 +191,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
           privacy: "PRIVATE",
         });
         const cellarItemId = await seedCellarItem(db, cellarId, drinker, wine);
-        const logged = await (await actorFor(db)).log(userCtx(drinker, "r"), {
+        const logged = await (
+          await actorFor(db)
+        ).log(userCtx(drinker, "r"), {
           bottle: { cellarId, cellarItemId },
         });
         expect(logged.entry.item).toEqual(wine);
@@ -288,7 +292,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
             placeId: theirs,
           }),
         ).rejects.toBeInstanceOf(NotFoundError);
-        const logged = await (await actorFor(db)).log(userCtx(drinker, "r"), {
+        const logged = await (
+          await actorFor(db)
+        ).log(userCtx(drinker, "r"), {
           item: wine,
         });
         await expect(
@@ -310,10 +316,14 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
           createdBy: drinker,
         });
         const id = randomUUID();
-        const logged = await (await actorFor(db, id)).log(
-          userCtx(drinker, "r"),
-          { item: wine, note: "here", placeId: mine, companionIds: [friend] },
-        );
+        const logged = await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
+          item: wine,
+          note: "here",
+          placeId: mine,
+          companionIds: [friend],
+        });
         expect(logged.entry.placeId).toBe(mine);
         expect(
           (await (await actorFor(db, id)).get(userCtx(drinker, "r"))).placeId,
@@ -321,9 +331,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
 
         // The friend sees the log's details — but not a place they may not see,
         // on the logger's row or on their own companion row.
-        const asFriend = await (await actorFor(db, id)).get(
-          userCtx(friend, "r"),
-        );
+        const asFriend = await (
+          await actorFor(db, id)
+        ).get(userCtx(friend, "r"));
         expect(asFriend.note).toBe("here");
         expect(asFriend.placeId).toBeNull();
         const companionRow = logged.rows[1]?.id ?? "";
@@ -340,23 +350,22 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
       await withTestDb(async (db) => {
         const { drinker, friend, wine } = await scenario(db);
         const id = randomUUID();
-        const logged = await (await actorFor(db, id)).log(
-          userCtx(drinker, "r"),
-          {
-            item: wine,
-            score: 3,
-            note: "corked",
-            tags: ["musty"],
-            companionIds: [friend, friend.toUpperCase(), drinker],
-          },
-        );
+        const logged = await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
+          item: wine,
+          score: 3,
+          note: "corked",
+          tags: ["musty"],
+          companionIds: [friend, friend.toUpperCase(), drinker],
+        });
         expect(logged.rows.map((row) => row.userId)).toEqual([drinker, friend]);
         expect(logged.entry.companionIds).toEqual([friend]);
 
         const companionRow = logged.rows[1];
-        const theirs = await (await actorFor(db, companionRow?.id ?? "")).get(
-          userCtx(friend, "r"),
-        );
+        const theirs = await (
+          await actorFor(db, companionRow?.id ?? "")
+        ).get(userCtx(friend, "r"));
         expect(theirs).toMatchObject({
           userId: friend,
           createdById: drinker,
@@ -390,7 +399,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
       await withTestDb(async (db) => {
         const { drinker, friend, wine } = await scenario(db);
         const ctx = userCtx(drinker, "r");
-        const logged = await (await actorFor(db)).log(ctx, {
+        const logged = await (
+          await actorFor(db)
+        ).log(ctx, {
           item: wine,
           includeSelf: false,
           companionIds: [friend],
@@ -421,7 +432,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
         await seedFriendship(db, drinker, companionOnly);
         const stranger = await seedUser(db);
         const id = randomUUID();
-        await (await actorFor(db, id)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
           item: wine,
           companionIds: [friend, companionOnly],
         });
@@ -463,7 +476,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
           item: wine,
         });
         const id = randomUUID();
-        await (await actorFor(db, id)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
           bottle: { cellarId, cellarItemId: bottle.id },
           note: "first glass",
         });
@@ -488,15 +503,20 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
     it("only the drinker edits; the writer of a companion row may not", async () => {
       await withTestDb(async (db) => {
         const { drinker, friend, stranger, wine } = await scenario(db);
-        const logged = await (await actorFor(db)).log(userCtx(drinker, "r"), {
+        const logged = await (
+          await actorFor(db)
+        ).log(userCtx(drinker, "r"), {
           item: wine,
           companionIds: [friend],
         });
         const friendRow = logged.rows[1]?.id ?? "";
-        const updated = await (await actorFor(db, friendRow)).update(
-          userCtx(friend, "r"),
-          { score: 5, note: "lovely", tags: ["Plum"] },
-        );
+        const updated = await (
+          await actorFor(db, friendRow)
+        ).update(userCtx(friend, "r"), {
+          score: 5,
+          note: "lovely",
+          tags: ["Plum"],
+        });
         expect(updated).toMatchObject({
           score: 5,
           note: "lovely",
@@ -513,10 +533,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
           }),
         ).rejects.toBeInstanceOf(NotFoundError);
 
-        const cleared = await (await actorFor(db, friendRow)).update(
-          userCtx(friend, "r"),
-          { score: null, note: null, tags: [] },
-        );
+        const cleared = await (
+          await actorFor(db, friendRow)
+        ).update(userCtx(friend, "r"), { score: null, note: null, tags: [] });
         expect(cleared).toMatchObject({ score: null, note: null, tags: [] });
       });
     });
@@ -525,13 +544,12 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
       await withTestDb(async (db) => {
         const { drinker, friend, wine } = await scenario(db);
         const id = randomUUID();
-        const logged = await (await actorFor(db, id)).log(
-          userCtx(drinker, "r"),
-          { item: wine, companionIds: [friend] },
-        );
-        const removed = await (await actorFor(db, id)).remove(
-          userCtx(drinker, "r"),
-        );
+        const logged = await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), { item: wine, companionIds: [friend] });
+        const removed = await (
+          await actorFor(db, id)
+        ).remove(userCtx(drinker, "r"));
         expect(removed.ids).toEqual(logged.rows.map((row) => row.id));
         const left = await db
           .select()
@@ -545,15 +563,19 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
       await withTestDb(async (db) => {
         const { drinker, friend, friendOfDrinker, wine } = await scenario(db);
         const id = randomUUID();
-        const logged = await (await actorFor(db, id)).log(
-          userCtx(drinker, "r"),
-          { item: wine, companionIds: [friend, friendOfDrinker] },
-        );
+        const logged = await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
+          item: wine,
+          companionIds: [friend, friendOfDrinker],
+        });
         const rowOf = (userId: string) =>
           logged.rows.find((row) => row.userId === userId)?.id ?? "";
         const friendRow = rowOf(friend);
         const otherRow = rowOf(friendOfDrinker);
-        await (await actorFor(db, friendRow)).update(userCtx(friend, "r"), {
+        await (
+          await actorFor(db, friendRow)
+        ).update(userCtx(friend, "r"), {
           note: "mine now",
         });
 
@@ -562,9 +584,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
           (await actorFor(db, friendRow)).remove(userCtx(drinker, "r")),
         ).rejects.toBeInstanceOf(ForbiddenError);
         // …and removing the occasion leaves it, taking only the untouched one.
-        const removed = await (await actorFor(db, id)).remove(
-          userCtx(drinker, "r"),
-        );
+        const removed = await (
+          await actorFor(db, id)
+        ).remove(userCtx(drinker, "r"));
         expect(removed.ids).toEqual([id, otherRow]);
         const left = await db
           .select({ id: checkIns.id, note: checkIns.note })
@@ -578,10 +600,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
       await withTestDb(async (db) => {
         const { drinker, friend, stranger, wine } = await scenario(db);
         const id = randomUUID();
-        const logged = await (await actorFor(db, id)).log(
-          userCtx(drinker, "r"),
-          { item: wine, companionIds: [friend] },
-        );
+        const logged = await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), { item: wine, companionIds: [friend] });
         const friendRow = logged.rows[1]?.id ?? "";
         await expect(
           (await actorFor(db, friendRow)).remove(userCtx(stranger, "r")),
@@ -607,11 +628,15 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
         values (${drinker}::uuid, ${wine.id}::uuid, 4.5)
       `);
       const id = randomUUID();
-      await (await actorFor(db, id)).log(userCtx(drinker, "r"), {
+      await (
+        await actorFor(db, id)
+      ).log(userCtx(drinker, "r"), {
         item: wine,
         score: 2,
       });
-      await (await actorFor(db, id)).update(userCtx(drinker, "r"), {
+      await (
+        await actorFor(db, id)
+      ).update(userCtx(drinker, "r"), {
         score: 1,
       });
       const reviews = await db
@@ -635,10 +660,13 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
           };
         });
         const id = randomUUID();
-        const answer = await (await actorFor(db, id)).suggestFlavourTags(
-          userCtx(drinker, "r"),
-          { note: " dark cherry ", itemType: "WINE", existing: ["smoky"] },
-        );
+        const answer = await (
+          await actorFor(db, id)
+        ).suggestFlavourTags(userCtx(drinker, "r"), {
+          note: " dark cherry ",
+          itemType: "WINE",
+          existing: ["smoky"],
+        });
         expect(answer.tags.map((tag) => tag.tag)).toEqual(["cherry"]);
         expect(asked).toEqual([
           { note: "dark cherry", itemType: "WINE", existing: ["smoky"] },
@@ -691,10 +719,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
           createdById: author,
         });
         const id = randomUUID();
-        const logged = await (await actorFor(db, id)).log(
-          userCtx(drinker, "r"),
-          { recipeId },
-        );
+        const logged = await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), { recipeId });
         expect(logged.entry.item).toBeNull();
         expect(logged.entry.recipe).toEqual({ id: recipeId });
         expect(logged.cellarItemId).toBeNull();
@@ -707,9 +734,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
         expect(
           await (await actorFor(db, id)).remove(userCtx(drinker, "r")),
         ).toEqual({ ids: [id] });
-        const restored = await (await actorFor(db, id)).restore(
-          userCtx(drinker, "r"),
-        );
+        const restored = await (
+          await actorFor(db, id)
+        ).restore(userCtx(drinker, "r"));
         expect(restored.ids).toEqual([id]);
       });
     });
@@ -766,16 +793,20 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
         });
         const openLog = randomUUID();
         const secretLog = randomUUID();
-        await (await actorFor(db, openLog)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, openLog)
+        ).log(userCtx(drinker, "r"), {
           recipeId: open,
         });
-        await (await actorFor(db, secretLog)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, secretLog)
+        ).log(userCtx(drinker, "r"), {
           recipeId: secret,
         });
 
-        const seen = await (await actorFor(db, openLog)).get(
-          userCtx(friend, "r"),
-        );
+        const seen = await (
+          await actorFor(db, openLog)
+        ).get(userCtx(friend, "r"));
         expect(seen.recipe).toEqual({ id: open });
         // The drinker sees their own log on their own private recipe.
         expect(
@@ -821,10 +852,12 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
 
         // On a recipe the friend may see: both rows, and the friend sees theirs.
         const openLog = randomUUID();
-        const logged = await (await actorFor(db, openLog)).log(
-          userCtx(drinker, "r"),
-          { recipeId: open, companionIds: [friend] },
-        );
+        const logged = await (
+          await actorFor(db, openLog)
+        ).log(userCtx(drinker, "r"), {
+          recipeId: open,
+          companionIds: [friend],
+        });
         expect(logged.entry.recipe).toEqual({ id: open });
 
         // On a private one: refused, and nothing is written.
@@ -843,7 +876,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
 
         // Nor can they be added after the fact.
         const alone = randomUUID();
-        await (await actorFor(db, alone)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, alone)
+        ).log(userCtx(drinker, "r"), {
           recipeId: secret,
         });
         await expect(
@@ -867,7 +902,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
           createdById: drinker,
         });
         const id = randomUUID();
-        await (await actorFor(db, id)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
           recipeId,
         });
         await db.execute(
@@ -902,7 +939,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
       await withTestDb(async (db) => {
         const { drinker, wine } = await scenario(db);
         const id = randomUUID();
-        await (await actorFor(db, id)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
           item: wine,
           score: 3,
         });
@@ -930,7 +969,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
           createdById: drinker,
         });
         const id = randomUUID();
-        await (await actorFor(db, id)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
           item: wine,
         });
         await expect(
@@ -947,7 +988,9 @@ describe.skipIf(skip)("CheckInActor (X02)", () => {
       await withTestDb(async (db) => {
         const { drinker, wine } = await scenario(db);
         const id = randomUUID();
-        await (await actorFor(db, id)).log(userCtx(drinker, "r"), {
+        await (
+          await actorFor(db, id)
+        ).log(userCtx(drinker, "r"), {
           item: wine,
         });
         await (await actorFor(db, id)).remove(userCtx(drinker, "r"));

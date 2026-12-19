@@ -59,8 +59,7 @@ export const nextToSend = <T extends StripEntry>(
 ): (T & Waiting) | undefined =>
   online
     ? (entries.find((entry) => entry.status === "waiting") as
-        | (T & Waiting)
-        | undefined)
+        (T & Waiting) | undefined)
     : undefined;
 
 /**

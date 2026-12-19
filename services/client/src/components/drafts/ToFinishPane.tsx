@@ -499,8 +499,7 @@ function DraftPane({
 }
 
 type SuggestStatus =
-  | { state: "idle" | "working" }
-  | { state: "done" | "failed"; message: string };
+  { state: "idle" | "working" } | { state: "done" | "failed"; message: string };
 
 /**
  * F-37 (DSA-48): Suggest details, on the draft's own onboarding id (#985),

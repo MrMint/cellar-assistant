@@ -75,9 +75,8 @@ const { createRoot } = await import("react-dom/client");
 const { NO_FILTER } = await import("../adapter");
 const { ListSortPopover } = await import("./ListSortPopover");
 const { ListMenu } = await import("./ListMenu");
-const { ListFilterPanel, ListFilterNoMatch } = await import(
-  "./ListFilterPanel"
-);
+const { ListFilterPanel, ListFilterNoMatch } =
+  await import("./ListFilterPanel");
 const { ComparePane } = await import("./ComparePane");
 const { closeTopOnEscape } = await import("@/components/app/overlays/layers");
 const { ListInsightsColumn } = await import("./ListInsightsColumn");

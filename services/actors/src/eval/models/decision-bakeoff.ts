@@ -165,9 +165,7 @@ const main = async () => {
   const out = arg("out") ?? "decisions.jsonl";
   const concurrency = Number(arg("concurrency") ?? "4");
   const resolution = (arg("resolution") ?? "medium") as
-    | "low"
-    | "medium"
-    | "high";
+    "low" | "medium" | "high";
   const dryRun = process.argv.includes("--dry-run");
 
   // The first read of each photo is the one the `v_` questions check.

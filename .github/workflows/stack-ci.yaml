@@ -33,6 +33,7 @@ name: stack-ci
 #   biome.json, .gitignore
 #                     the lint job; biome.json sets `vcs.useIgnoreFile`, so
 #                     the root .gitignore decides which files biome checks
+#                     (bun fmt reads .gitignore too, and bunfig.toml's [fmt])
 #   .dockerignore, services/client/Dockerfile{,.dockerignore},
 #   services/client/package.json, packages/e2e/package.json
 #                     services/api/src/dockerfile-workspaces.test.ts holds
@@ -454,12 +455,20 @@ jobs:
             process.exit(drifted);
           '
 
-      # Formatting + lint + import sorting, scoped to the new stack. `bunx`
-      # fetches the pinned binary and needs no install step of its own, which is
-      # why there is no bun cache step in this job either — one ~20 MB download
-      # is cheaper than reserving and restoring a cache entry for it.
+      # Lint + import sorting, scoped to the new stack (biome.json turns
+      # Biome's formatter off; `bun fmt` below formats). `bunx` fetches the
+      # pinned binary and needs no install step of its own, which is why there
+      # is no bun cache step in this job either — one ~20 MB download is
+      # cheaper than reserving and restoring a cache entry for it.
       - name: Biome check
         run: bunx @biomejs/biome@${{ env.BIOME_VERSION }} check services packages
+
+      # The formatter: `bun run format:check`'s command, over the whole repo.
+      # bunfig.toml's [fmt] ignorePatterns set the scope, so CI and a local
+      # `bun run check` check the same files. Built into bun: no install.
+      - name: Format check
+        if: ${{ !cancelled() }}
+        run: bun fmt --no-script --check
 
   compose:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft

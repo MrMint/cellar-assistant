@@ -18,9 +18,8 @@ mock.module("next/navigation", () => ({
 }));
 
 const { SearchSections } = await import("./SearchSections");
-const { ADD_FRIEND_SETTLED, addFriendOutcome } = await import(
-  "./AddFriendButton"
-);
+const { ADD_FRIEND_SETTLED, addFriendOutcome } =
+  await import("./AddFriendButton");
 const { textOf } = await import("@/test-support/markup");
 
 type Model = import("./universal-search").SectionModel;

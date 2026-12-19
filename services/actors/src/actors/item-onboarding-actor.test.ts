@@ -433,10 +433,9 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
         const user = await seedUser(db);
         const ai = provider() as ItemDefaultsProvider & { calls: number };
         const confirmed = randomUUID();
-        await (await activate(newOnboardingActor(confirmed, db, ai))).start(
-          userCtx(user, "r"),
-          { itemType: "WINE" },
-        );
+        await (
+          await activate(newOnboardingActor(confirmed, db, ai))
+        ).start(userCtx(user, "r"), { itemType: "WINE" });
         await db.execute(
           sql`update public.item_onboardings set status = 'CONFIRMED' where id = ${confirmed}::uuid`,
         );
@@ -586,30 +585,27 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
         const user = await seedUser(db);
         const front = await seedVerifiedFile(db, user);
         const ai = recordingProvider();
-        await (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
-          userCtx(user, "r"),
-          {
-            itemType: "WINE",
-            frontLabelImageId: front,
-            routedItemType: "WINE",
-          },
-        );
-        await (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
-          userCtx(user, "r"),
-          {
-            itemType: "WINE",
-            frontLabelImageId: front,
-            routedItemType: null,
-          },
-        );
-        await (await activate(newOnboardingActor(randomUUID(), db, ai))).start(
-          userCtx(user, "r"),
-          {
-            itemType: "WINE",
-            barcode: "0123456789012",
-            routedItemType: "WINE",
-          },
-        );
+        await (
+          await activate(newOnboardingActor(randomUUID(), db, ai))
+        ).start(userCtx(user, "r"), {
+          itemType: "WINE",
+          frontLabelImageId: front,
+          routedItemType: "WINE",
+        });
+        await (
+          await activate(newOnboardingActor(randomUUID(), db, ai))
+        ).start(userCtx(user, "r"), {
+          itemType: "WINE",
+          frontLabelImageId: front,
+          routedItemType: null,
+        });
+        await (
+          await activate(newOnboardingActor(randomUUID(), db, ai))
+        ).start(userCtx(user, "r"), {
+          itemType: "WINE",
+          barcode: "0123456789012",
+          routedItemType: "WINE",
+        });
         expect(ai.seen.map((r) => r.routedItemType)).toEqual([
           "WINE",
           null,
@@ -1055,10 +1051,9 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
       await withOnboardingDb(async (db) => {
         const owner = await seedUser(db);
         const id = randomUUID();
-        await (await activate(newOnboardingActor(id, db, provider()))).start(
-          userCtx(owner, "r"),
-          { itemType: "WINE" },
-        );
+        await (
+          await activate(newOnboardingActor(id, db, provider()))
+        ).start(userCtx(owner, "r"), { itemType: "WINE" });
         await db.execute(
           sql`update public.item_onboardings set status = 'CONFIRMED' where id = ${id}::uuid`,
         );
@@ -1767,10 +1762,9 @@ describe.skipIf(skip)("ItemOnboardingActor concealment", () => {
       const owner = await seedUser(db);
       const stranger = userCtx(await seedUser(db), "r-stranger");
       const real = randomUUID();
-      await (await activate(newOnboardingActor(real, db, provider()))).start(
-        userCtx(owner, "r-owner"),
-        { itemType: "WINE" },
-      );
+      await (
+        await activate(newOnboardingActor(real, db, provider()))
+      ).start(userCtx(owner, "r-owner"), { itemType: "WINE" });
       const absent = randomUUID();
 
       const hidden = await refusalOf(

@@ -72,9 +72,8 @@ mock.module("@/components/app/notify", () => ({
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { DeleteCellarButton } = await import("./DeleteCellarButton");
-const { CellarForm, EditCellarBody } = await import(
-  "@/components/cellar/CellarForm"
-);
+const { CellarForm, EditCellarBody } =
+  await import("@/components/cellar/CellarForm");
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;

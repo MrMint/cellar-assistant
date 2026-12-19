@@ -17,9 +17,8 @@ GlobalRegistrator.register({ url: "http://localhost/map" });
 const React = await import("react");
 const { act, useState } = React;
 const { createRoot } = await import("react-dom/client");
-const { closeTopOnEscape, resetLayers, useOverlayLayer } = await import(
-  "@/components/app/overlays/layers"
-);
+const { closeTopOnEscape, resetLayers, useOverlayLayer } =
+  await import("@/components/app/overlays/layers");
 const { useEscapeOnTop } = await import("./useEscapeOnTop");
 
 let container: HTMLElement;

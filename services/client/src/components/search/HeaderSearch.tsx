@@ -145,9 +145,10 @@ export function HeaderSearch({
   const shown = typing ? [] : recents;
   const options: readonly Option[] = [
     ...(typing
-      ? HEADER_SEARCH_SCOPES.map(
-          (item): Option => ({ kind: "chip", scope: item.scope }),
-        )
+      ? HEADER_SEARCH_SCOPES.map((item): Option => ({
+          kind: "chip",
+          scope: item.scope,
+        }))
       : shown.map((_, index): Option => ({ kind: "recent", index }))),
     ...(photoOffered ? [PHOTO] : []),
     SCAN,

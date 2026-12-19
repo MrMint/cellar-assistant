@@ -166,10 +166,9 @@ describe.skipIf(skip)("ItemActor — image placeholders", () => {
         values (${fileId}::uuid, ${`item-image/${fileId}`}, ${user}::uuid, now())
       `);
 
-      const image = await (await actorFor(db, wine)).attachImage(
-        userCtx(user, "r"),
-        { fileId },
-      );
+      const image = await (
+        await actorFor(db, wine)
+      ).attachImage(userCtx(user, "r"), { fileId });
       const rows = await db
         .select({ payload: outbox.payload })
         .from(outbox)
@@ -201,7 +200,9 @@ describe.skipIf(skip)("ItemActor — image placeholders", () => {
       };
 
       expect(
-        await (await actorFor(db, wine, loader)).generatePlaceholder(system(), {
+        await (
+          await actorFor(db, wine, loader)
+        ).generatePlaceholder(system(), {
           imageId,
         }),
       ).toMatchObject({ imageId, skipped: false, reason: "legacy replaced" });
@@ -211,7 +212,9 @@ describe.skipIf(skip)("ItemActor — image placeholders", () => {
 
       // A redelivery: fresh, so no second download.
       expect(
-        await (await actorFor(db, wine)).generatePlaceholder(system(), {
+        await (
+          await actorFor(db, wine)
+        ).generatePlaceholder(system(), {
           imageId,
         }),
       ).toMatchObject({ skipped: true, reason: "placeholder is fresh" });
@@ -236,7 +239,9 @@ describe.skipIf(skip)("ItemActor — image placeholders", () => {
       expect(await placeholderOf(db, imageId)).toBeNull();
 
       expect(
-        await (await actorFor(db, wine)).generatePlaceholder(system(), {
+        await (
+          await actorFor(db, wine)
+        ).generatePlaceholder(system(), {
           imageId: randomUUID(),
         }),
       ).toMatchObject({ skipped: true, reason: "image is not on this item" });

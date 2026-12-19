@@ -23,12 +23,10 @@ const { TogglePop } = await import("./TogglePop");
 const { CellarsShell } = await import("@/components/cellar/CellarsShell");
 const { CellarHomeShell } = await import("@/components/cellar/CellarHomeShell");
 const { MapShell } = await import("@/components/map/core/MapShell");
-const { PlaceDetailsShell } = await import(
-  "@/components/map/places/PlaceDetailsShell"
-);
-const { SearchLandingShell } = await import(
-  "@/components/search/SearchLandingShell"
-);
+const { PlaceDetailsShell } =
+  await import("@/components/map/places/PlaceDetailsShell");
+const { SearchLandingShell } =
+  await import("@/components/search/SearchLandingShell");
 const { MeHubShell } = await import("@/components/user/MeHub");
 const { CaptureShell } = await import("@/components/capture/CaptureShell");
 
@@ -86,9 +84,8 @@ describe("the route shells", () => {
   });
 
   test("To finish (Add-desktop to-finish-loading): the rows' shell, and the pane's skeleton from md up", async () => {
-    const { default: ToFinishLoading } = await import(
-      "@/app/(authenticated)/to-finish/loading"
-    );
+    const { default: ToFinishLoading } =
+      await import("@/app/(authenticated)/to-finish/loading");
     const out = html(<ToFinishLoading />);
     assert.match(out, /data-loading-shell=""/);
     assert.doesNotMatch(out, SPINNER);

@@ -30,8 +30,7 @@ export type AppBarAction = {
   label: string;
   icon: AppIcon;
 } & (
-  | { href: string; onSelect?: never }
-  | { onSelect: () => void; href?: never }
+  { href: string; onSelect?: never } | { onSelect: () => void; href?: never }
 );
 
 export type AppBarOverflowItem = {

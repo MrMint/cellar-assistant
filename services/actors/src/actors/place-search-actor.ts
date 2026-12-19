@@ -306,51 +306,47 @@ export class PlaceSearchActor
     }
     const { rows, own } = read;
 
-    const hits = rows.map(
-      (row): PlaceSearchHit => ({
-        placeId: row.id,
-        name: row.name,
-        location: decodePoint(row.location),
-        primaryCategory: row.primary_category,
-        categories: row.categories ?? [],
-        rating: num(row.rating),
-        priceLevel: row.price_level,
-        streetAddress: row.street_address,
-        locality: row.locality,
-        region: row.region,
-        isVerified: row.is_verified,
-        textRank: Number(row.text_rank),
-        trigramSimilarity: Number(row.trigram_similarity),
-        categoryScore: Number(row.category_score),
-        combinedScore: Number(row.combined_score),
-        // `search_places_hybrid` returns shared places only (X27).
-        reviewStatus: "approved",
-      }),
-    );
+    const hits = rows.map((row): PlaceSearchHit => ({
+      placeId: row.id,
+      name: row.name,
+      location: decodePoint(row.location),
+      primaryCategory: row.primary_category,
+      categories: row.categories ?? [],
+      rating: num(row.rating),
+      priceLevel: row.price_level,
+      streetAddress: row.street_address,
+      locality: row.locality,
+      region: row.region,
+      isVerified: row.is_verified,
+      textRank: Number(row.text_rank),
+      trigramSimilarity: Number(row.trigram_similarity),
+      categoryScore: Number(row.category_score),
+      combinedScore: Number(row.combined_score),
+      // `search_places_hybrid` returns shared places only (X27).
+      reviewStatus: "approved",
+    }));
 
     // The viewer's own places under review are scored by name similarity on
     // the same 0–1 scale as the shared hits' combined score, so an exact name
     // ranks at the top.
-    const ownHits = own.map(
-      (row): PlaceSearchHit => ({
-        placeId: row.id,
-        name: row.name,
-        location: row.location,
-        primaryCategory: row.primaryCategory,
-        categories: row.categories,
-        rating: row.rating,
-        priceLevel: row.priceLevel,
-        streetAddress: row.streetAddress,
-        locality: row.locality,
-        region: row.region,
-        isVerified: row.isVerified,
-        textRank: 0,
-        trigramSimilarity: row.similarity,
-        categoryScore: 0,
-        combinedScore: row.similarity,
-        reviewStatus: row.reviewStatus,
-      }),
-    );
+    const ownHits = own.map((row): PlaceSearchHit => ({
+      placeId: row.id,
+      name: row.name,
+      location: row.location,
+      primaryCategory: row.primaryCategory,
+      categories: row.categories,
+      rating: row.rating,
+      priceLevel: row.priceLevel,
+      streetAddress: row.streetAddress,
+      locality: row.locality,
+      region: row.region,
+      isVerified: row.isVerified,
+      textRank: 0,
+      trigramSimilarity: row.similarity,
+      categoryScore: 0,
+      combinedScore: row.similarity,
+      reviewStatus: row.reviewStatus,
+    }));
     const merged = [...ownHits, ...hits]
       .sort((a, b) => b.combinedScore - a.combinedScore)
       .slice(0, limit + 1);

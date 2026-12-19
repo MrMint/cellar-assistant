@@ -43,9 +43,8 @@ const { act, useState } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider } = await import("urql");
 const { fetchExchange } = await import("@urql/core");
-const { WherePopover, whereOptions } = await import(
-  "@/app/(authenticated)/(home)/WherePopover"
-);
+const { WherePopover, whereOptions } =
+  await import("@/app/(authenticated)/(home)/WherePopover");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;

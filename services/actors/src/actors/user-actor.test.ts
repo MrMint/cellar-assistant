@@ -278,14 +278,12 @@ const firstPage: PageArgs = pageArgs({ first: 20 });
 
 /** The whole two-sided handshake, for tests whose subject is what comes after. */
 const befriend = async (db: DbOrTx, a: string, b: string): Promise<void> => {
-  const request = await (await userActor(a, db)).sendFriendRequest(
-    userCtx(a, "r"),
-    b,
-  );
-  await (await userActor(b, db)).acceptFriendRequest(
-    userCtx(b, "r"),
-    request.id,
-  );
+  const request = await (
+    await userActor(a, db)
+  ).sendFriendRequest(userCtx(a, "r"), b);
+  await (
+    await userActor(b, db)
+  ).acceptFriendRequest(userCtx(b, "r"), request.id);
   await (await drainer(db)).drain(systemCtx("drain"));
 };
 
@@ -359,9 +357,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       await withUserDb(async (db) => {
         const viewer = await seedPerson(db, "Viewer");
         const other = await seedPerson(db, "Other");
-        const profile = await (await userActor(other, db)).getProfile(
-          userCtx(viewer, "r"),
-        );
+        const profile = await (
+          await userActor(other, db)
+        ).getProfile(userCtx(viewer, "r"));
         expect(profile).toMatchObject({ id: other, displayName: "Other" });
       });
     });
@@ -394,10 +392,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
 
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r1"),
-          bob,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r1"), bob);
         expect(request).toMatchObject({
           requesterId: alice,
           recipientId: bob,
@@ -406,10 +403,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         });
 
         // --- step 1: the recipient's actor, and ONLY its own row -----------
-        const accepted = await (await userActor(bob, db)).acceptFriendRequest(
-          userCtx(bob, "r2"),
-          request.id,
-        );
+        const accepted = await (
+          await userActor(bob, db)
+        ).acceptFriendRequest(userCtx(bob, "r2"), request.id);
 
         expect(accepted.friendRowInserted).toBe(true);
         expect(await friendPairs(db, [alice, bob])).toEqual(["u2→u1"]);
@@ -457,18 +453,16 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         // Both actors now agree, which is what every visibility rule reads.
         expect(
           nodes(
-            await (await userActor(alice, db)).friends(
-              userCtx(alice, "r"),
-              firstPage,
-            ),
+            await (
+              await userActor(alice, db)
+            ).friends(userCtx(alice, "r"), firstPage),
           ),
         ).toMatchObject([{ profile: { id: bob, displayName: "Bob" } }]);
         expect(
           nodes(
-            await (await userActor(bob, db)).friends(
-              userCtx(bob, "r"),
-              firstPage,
-            ),
+            await (
+              await userActor(bob, db)
+            ).friends(userCtx(bob, "r"), firstPage),
           ),
         ).toMatchObject([{ profile: { id: alice, displayName: "Alice" } }]);
       });
@@ -479,14 +473,12 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
 
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r1"),
-          bob,
-        );
-        const accepted = await (await userActor(bob, db)).acceptFriendRequest(
-          userCtx(bob, "r2"),
-          request.id,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r1"), bob);
+        const accepted = await (
+          await userActor(bob, db)
+        ).acceptFriendRequest(userCtx(bob, "r2"), request.id);
 
         const first = await drainer(db);
         await first.drain(systemCtx("drain-1"));
@@ -526,14 +518,12 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r1"),
-          bob,
-        );
-        const accepted = await (await userActor(bob, db)).acceptFriendRequest(
-          userCtx(bob, "r2"),
-          request.id,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r1"), bob);
+        const accepted = await (
+          await userActor(bob, db)
+        ).acceptFriendRequest(userCtx(bob, "r2"), request.id);
 
         class FailsOnce extends RoutingOutboxActor {
           failuresLeft = 1;
@@ -664,10 +654,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
 
         const message = async (id: string, secret: string) => {
           try {
-            await (await userActor(id, db)).previewFriendInvite(
-              anonymousCtx("r"),
-              secret,
-            );
+            await (
+              await userActor(id, db)
+            ).previewFriendInvite(anonymousCtx("r"), secret);
           } catch (error) {
             expect(error).toBeInstanceOf(NotFoundError);
             return (error as Error).message.replaceAll(id, "<id>");
@@ -687,21 +676,19 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
-        const { token } = await (await userActor(alice, db)).ensureFriendInvite(
-          userCtx(alice, "r"),
-        );
+        const { token } = await (
+          await userActor(alice, db)
+        ).ensureFriendInvite(userCtx(alice, "r"));
         // Bob had already asked; the invite settles that too.
-        await (await userActor(bob, db)).sendFriendRequest(
-          userCtx(bob, "r"),
-          alice,
-        );
+        await (
+          await userActor(bob, db)
+        ).sendFriendRequest(userCtx(bob, "r"), alice);
 
         const input = parseInviteToken(token);
         if (input === null) throw new Error("bad token");
-        const accepted = await (await userActor(bob, db)).acceptFriendInvite(
-          userCtx(bob, "r"),
-          input,
-        );
+        const accepted = await (
+          await userActor(bob, db)
+        ).acceptFriendInvite(userCtx(bob, "r"), input);
         expect(accepted).toEqual({ friendId: alice, becameFriends: true });
         expect(await friendPairs(db, [alice, bob])).toEqual(["u2→u1"]);
         expect(
@@ -716,10 +703,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         expect(await friendPairs(db, [alice, bob])).toEqual(["u1→u2", "u2→u1"]);
 
         // Idempotent: a second accept writes nothing.
-        const again = await (await userActor(bob, db)).acceptFriendInvite(
-          userCtx(bob, "r2"),
-          input,
-        );
+        const again = await (
+          await userActor(bob, db)
+        ).acceptFriendInvite(userCtx(bob, "r2"), input);
         expect(again).toEqual({ friendId: alice, becameFriends: false });
         expect(
           (
@@ -744,18 +730,17 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
         await befriend(db, alice, bob);
-        const { token } = await (await userActor(alice, db)).ensureFriendInvite(
-          userCtx(alice, "r"),
-        );
+        const { token } = await (
+          await userActor(alice, db)
+        ).ensureFriendInvite(userCtx(alice, "r"));
         const input = parseInviteToken(token);
         if (input === null) throw new Error("bad token");
         // Bob's activation, loaded while they are friends.
         const bobs = await userActor(bob, db);
 
-        await (await userActor(alice, db)).removeFriend(
-          userCtx(alice, "r"),
-          bob,
-        );
+        await (
+          await userActor(alice, db)
+        ).removeFriend(userCtx(alice, "r"), bob);
         expect(await friendPairs(db, [alice, bob])).toEqual([]);
 
         // No drain: the removal's mirror has not reached Bob's activation.
@@ -839,10 +824,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         ).rejects.toThrow(ConflictError);
 
         // (3) a recipient who already has a pending request from me.
-        await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r"),
-          carol,
-        );
+        await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r"), carol);
         await expect(
           (await userActor(alice, db)).sendFriendRequest(
             userCtx(alice, "r"),
@@ -918,15 +902,13 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r"),
-          bob,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r"), bob);
 
-        const deleted = await (await userActor(alice, db)).rejectFriendRequest(
-          userCtx(alice, "r"),
-          request.id,
-        );
+        const deleted = await (
+          await userActor(alice, db)
+        ).rejectFriendRequest(userCtx(alice, "r"), request.id);
 
         expect(deleted).toBe(true);
         expect(await db.select().from(friendRequests)).toEqual([]);
@@ -945,10 +927,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r"),
-          bob,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r"), bob);
 
         const deletedHere = await (
           await userActor(bob, db)
@@ -1082,17 +1063,15 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         // Bob can read Alice's friend list while they are friends.
         expect(
           nodes(
-            await (await userActor(alice, db)).friends(
-              userCtx(bob, "r-bob"),
-              firstPage,
-            ),
+            await (
+              await userActor(alice, db)
+            ).friends(userCtx(bob, "r-bob"), firstPage),
           ),
         ).toHaveLength(2);
 
-        await (await userActor(alice, db)).removeFriend(
-          userCtx(alice, "r"),
-          bob,
-        );
+        await (
+          await userActor(alice, db)
+        ).removeFriend(userCtx(alice, "r"), bob);
 
         // No drain. A fresh activation, so nothing is answering from a cache
         // this call happens to have invalidated.
@@ -1127,10 +1106,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
         await befriend(db, alice, bob);
-        await (await userActor(alice, db)).removeFriend(
-          userCtx(alice, "r"),
-          bob,
-        );
+        await (
+          await userActor(alice, db)
+        ).removeFriend(userCtx(alice, "r"), bob);
         await db
           .update(outbox)
           .set({ createdAt: sql`now() - interval '1 minute'` })
@@ -1141,14 +1119,12 @@ describe.skipIf(skip)("UserActor (B4)", () => {
             ),
           );
 
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r2"),
-          bob,
-        );
-        await (await userActor(bob, db)).acceptFriendRequest(
-          userCtx(bob, "r2"),
-          request.id,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r2"), bob);
+        await (
+          await userActor(bob, db)
+        ).acceptFriendRequest(userCtx(bob, "r2"), request.id);
         expect(await friendPairs(db, [alice, bob])).toEqual(["u2→u1"]);
 
         // Delivers the late removal (seq first), then confirmFriendship.
@@ -1167,10 +1143,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
         await befriend(db, alice, bob);
-        await (await userActor(alice, db)).removeFriend(
-          userCtx(alice, "r"),
-          bob,
-        );
+        await (
+          await userActor(alice, db)
+        ).removeFriend(userCtx(alice, "r"), bob);
         // A legacy half-state: Bob's row survived, from before the removal.
         await db.insert(friends).values({
           userId: bob,
@@ -1222,10 +1197,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
         const carol = await seedPerson(db, "Carol");
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r"),
-          bob,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r"), bob);
 
         await expect(
           (await userActor(carol, db)).acceptFriendRequest(
@@ -1245,10 +1219,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r"),
-          bob,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r"), bob);
 
         await expect(
           (await userActor(alice, db)).acceptFriendRequest(
@@ -1266,10 +1239,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
         const carol = await seedPerson(db, "Carol");
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r"),
-          bob,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r"), bob);
 
         await expect(
           (await userActor(carol, db)).rejectFriendRequest(
@@ -1366,10 +1338,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
           userCtx(alice, "r"),
           bob,
         );
-        await (await userActor(bob, db)).acceptFriendRequest(
-          userCtx(bob, "r"),
-          request.id,
-        );
+        await (
+          await userActor(bob, db)
+        ).acceptFriendRequest(userCtx(bob, "r"), request.id);
         expect(await friendPairs(db, [alice, bob])).toEqual(["u2→u1"]);
 
         // Same activation, no reload() in the test.
@@ -1386,10 +1357,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
-        const request = await (await userActor(bob, db)).sendFriendRequest(
-          userCtx(bob, "r"),
-          alice,
-        );
+        const request = await (
+          await userActor(bob, db)
+        ).sendFriendRequest(userCtx(bob, "r"), alice);
 
         // ONE activation, started while Bob's request is open.
         const alices = await userActor(alice, db);
@@ -1406,10 +1376,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         // Bob cancels his own row. `friend_requests.user_id` is Bob, so this is
         // a write by another actor KEY — Alice has nothing to invalidate on.
         expect(
-          await (await userActor(bob, db)).rejectFriendRequest(
-            userCtx(bob, "r"),
-            request.id,
-          ),
+          await (
+            await userActor(bob, db)
+          ).rejectFriendRequest(userCtx(bob, "r"), request.id),
         ).toBe(true);
         expect(await db.select().from(friendRequests)).toEqual([]);
 
@@ -1449,21 +1418,18 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       const carol = await seedPerson(db, "Carol");
       const dave = await seedPerson(db, "Dave");
       await befriend(db, alice, bob);
-      await (await userActor(alice, db)).sendFriendRequest(
-        userCtx(alice, "r"),
-        carol,
-      );
-      await (await userActor(dave, db)).sendFriendRequest(
-        userCtx(dave, "r"),
-        alice,
-      );
+      await (
+        await userActor(alice, db)
+      ).sendFriendRequest(userCtx(alice, "r"), carol);
+      await (
+        await userActor(dave, db)
+      ).sendFriendRequest(userCtx(dave, "r"), alice);
 
       const rejection = async (target: string) => {
         try {
-          await (await userActor(alice, db)).sendFriendRequest(
-            userCtx(alice, "r"),
-            target,
-          );
+          await (
+            await userActor(alice, db)
+          ).sendFriendRequest(userCtx(alice, "r"), target);
         } catch (error) {
           const typed = error as ActorError;
           return { code: typed.code, reason: typed.reason };
@@ -1753,10 +1719,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         const bob = await seedPerson(db, "Bob");
         const carol = await seedPerson(db, "Carol");
         await befriend(db, alice, bob);
-        await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r"),
-          carol,
-        );
+        await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r"), carol);
 
         const actor = await userActor(alice, db);
         expect(
@@ -1779,11 +1744,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         // Carol sees the same row as INCOMING on her own actor.
         expect(
           nodes(
-            await (await userActor(carol, db)).friendRequests(
-              userCtx(carol, "r"),
-              "INCOMING",
-              firstPage,
-            ),
+            await (
+              await userActor(carol, db)
+            ).friendRequests(userCtx(carol, "r"), "INCOMING", firstPage),
           ),
         ).toMatchObject([{ requesterId: alice, direction: "INCOMING" }]);
       });
@@ -1799,14 +1762,12 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r"),
-          bob,
-        );
-        await (await userActor(bob, db)).acceptFriendRequest(
-          userCtx(bob, "r"),
-          request.id,
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r"), bob);
+        await (
+          await userActor(bob, db)
+        ).acceptFriendRequest(userCtx(bob, "r"), request.id);
         // Deliberately no drain: only `friends(bob, alice)` exists.
         expect(await friendPairs(db, [alice, bob])).toEqual(["u2→u1"]);
 
@@ -1984,11 +1945,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
 
         // Fresh, not cached: Bob's un-favourite shows up on Alice's very
         // next call, though her activation never reloaded.
-        await (await userActor(bob, db)).setFavorite(
-          userCtx(bob, "r"),
-          { type: "TEA", id: popular },
-          false,
-        );
+        await (
+          await userActor(bob, db)
+        ).setFavorite(userCtx(bob, "r"), { type: "TEA", id: popular }, false);
         expect(
           await actor.favoriteCounts(userCtx(alice, "r"), [
             { type: "TEA", id: popular },
@@ -2099,10 +2058,9 @@ describe.skipIf(skip)("UserActor (B4)", () => {
         await befriend(db, alice, bob);
 
         expect(
-          await (await userActor(alice, db)).removeFriend(
-            userCtx(alice, "r"),
-            bob.toUpperCase(),
-          ),
+          await (
+            await userActor(alice, db)
+          ).removeFriend(userCtx(alice, "r"), bob.toUpperCase()),
         ).toBe(true);
         expect(await friendPairs(db, [alice, bob])).toEqual([]);
         // `targetId` is an actor key: it has to be the lowercase one, or the
@@ -2124,14 +2082,12 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");
         const bob = await seedPerson(db, "Bob");
-        const request = await (await userActor(alice, db)).sendFriendRequest(
-          userCtx(alice, "r"),
-          bob,
-        );
-        const accepted = await (await userActor(bob, db)).acceptFriendRequest(
-          userCtx(bob, "r"),
-          request.id.toUpperCase(),
-        );
+        const request = await (
+          await userActor(alice, db)
+        ).sendFriendRequest(userCtx(alice, "r"), bob);
+        const accepted = await (
+          await userActor(bob, db)
+        ).acceptFriendRequest(userCtx(bob, "r"), request.id.toUpperCase());
         expect(accepted).toMatchObject({
           requestId: request.id,
           friendId: alice,
@@ -2547,10 +2503,12 @@ describe.skipIf(skip)("UserActor (B4)", () => {
           .set({ reviewStatus: "pending", createdBy: alice })
           .where(eq(places.id, placeId));
 
-        const saved = await (await userActor(alice, db)).recordPlaceInteraction(
-          userCtx(alice, "r"),
-          { placeId, wantToVisit: true },
-        );
+        const saved = await (
+          await userActor(alice, db)
+        ).recordPlaceInteraction(userCtx(alice, "r"), {
+          placeId,
+          wantToVisit: true,
+        });
         expect(saved.wantToVisit).toBe(true);
 
         const bobs = await userActor(bob, db);

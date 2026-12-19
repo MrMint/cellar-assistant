@@ -29,10 +29,7 @@ export type Need = "name" | "style" | "vintage";
 
 /** MC-tofinish: why a row blocks landing (`ItemOnboarding.toFinishReason`). */
 export type ToFinishReason =
-  | "FAILED_PHOTO"
-  | "UNKNOWN_KIND"
-  | "WHICH_ONE"
-  | "UNFINISHED";
+  "FAILED_PHOTO" | "UNKNOWN_KIND" | "WHICH_ONE" | "UNFINISHED";
 
 /** F-79: `PHOTO`, nothing on it to read; `READER`, the reader failed. */
 export type ReadFailure = "PHOTO" | "READER";

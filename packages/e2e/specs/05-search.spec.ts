@@ -654,8 +654,7 @@ test("a text search has a Makers section, its rows into /makers (D1, D10, L19)",
      } }`,
   );
   const brand = data.brands.edges?.[0]?.node as
-    | { id: string; name: string }
-    | undefined;
+    { id: string; name: string } | undefined;
   test.skip(brand === undefined, "no brands on this stack to search for");
   if (brand === undefined) return;
 

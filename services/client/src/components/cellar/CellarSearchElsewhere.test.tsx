@@ -14,9 +14,8 @@ mock.module("@/lib/api/urql-server", () => ({
   apiServerQuery: async () => answer,
 }));
 
-const { CellarSearchElsewhere, ElsewhereMeta } = await import(
-  "./CellarSearchElsewhere"
-);
+const { CellarSearchElsewhere, ElsewhereMeta } =
+  await import("./CellarSearchElsewhere");
 
 describe("CellarSearchElsewhere rows (FI2-23 3, H5-160)", () => {
   test("each cellar's rows sit on a filled card, not an outlined one", async () => {

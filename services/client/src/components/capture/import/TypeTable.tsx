@@ -666,5 +666,4 @@ export function TypeTable({
 }
 
 type Option =
-  | { kind: "item"; candidate: Candidate }
-  | { kind: "new"; name: string };
+  { kind: "item"; candidate: Candidate } | { kind: "new"; name: string };

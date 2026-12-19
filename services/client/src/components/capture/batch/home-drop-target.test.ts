@@ -11,9 +11,8 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { HOME_DROP_FROM, dropCellar, shownDropCellar } = await import(
-  "@/app/(authenticated)/(home)/HomeDrop"
-);
+const { HOME_DROP_FROM, dropCellar, shownDropCellar } =
+  await import("@/app/(authenticated)/(home)/HomeDrop");
 
 const cellar = (id: string, home = false) => ({
   id,

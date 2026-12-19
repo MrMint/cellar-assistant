@@ -44,12 +44,10 @@ after(() => backSpy.mockRestore());
 
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
-const { AppRouterContext } = await import(
-  "next/dist/shared/lib/app-router-context.shared-runtime"
-);
-const { onOverlayEntry, resetLayers } = await import(
-  "@/components/app/overlays/layers"
-);
+const { AppRouterContext } =
+  await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const { onOverlayEntry, resetLayers } =
+  await import("@/components/app/overlays/layers");
 const { useState } = await import("react");
 const { PlaceDeleteSheet } = await import("./PlaceReviewPanel");
 
