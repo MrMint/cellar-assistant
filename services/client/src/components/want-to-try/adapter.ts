@@ -166,7 +166,7 @@ export const wantToTryRowFromEntry = (entry: Entry): WantToTryRow | null => {
       imageUrl: item.images.edges[0]?.node.file?.url ?? null,
       imagePlaceholder: item.images.edges[0]?.node.placeholder ?? null,
       itemType: item.type,
-      savedAt: entry.savedAt as string,
+      savedAt: entry.savedAt,
     };
   }
   if (entry.kind === "RECIPE") {
@@ -181,7 +181,7 @@ export const wantToTryRowFromEntry = (entry: Entry): WantToTryRow | null => {
       imageUrl: recipe.imageUrl ?? null,
       imagePlaceholder: null,
       itemType: null,
-      savedAt: entry.savedAt as string,
+      savedAt: entry.savedAt,
     };
   }
   const place = entry.place;
@@ -198,7 +198,7 @@ export const wantToTryRowFromEntry = (entry: Entry): WantToTryRow | null => {
     imageUrl: null,
     imagePlaceholder: null,
     itemType: null,
-    savedAt: entry.savedAt as string,
+    savedAt: entry.savedAt,
   };
 };
 

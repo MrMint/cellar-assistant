@@ -138,9 +138,7 @@ const all = (
 ): FilterSpecification => {
   const kept = tests.filter((t): t is ExpressionSpecification => t !== null);
   if (kept.length === 0) return ["boolean", true] as FilterSpecification;
-  return (
-    kept.length === 1 ? kept[0] : ["all", ...kept]
-  ) as FilterSpecification;
+  return kept.length === 1 ? kept[0] : ["all", ...kept];
 };
 
 /** Your place's disc is put back on its point; a K3 pin is centred. */

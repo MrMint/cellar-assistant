@@ -101,8 +101,8 @@ const isEntry = (value: unknown): value is RecentEntry => {
     typeof entry.line === "string" &&
     isText(entry.href) &&
     // Only the app's own paths: a stored value never sends you off-site.
-    (entry.href as string).startsWith("/") &&
-    !(entry.href as string).startsWith("//") &&
+    entry.href.startsWith("/") &&
+    !entry.href.startsWith("//") &&
     typeof thumb === "object" &&
     thumb !== null &&
     ((thumb.kind === "item" && isText(thumb.itemType)) ||

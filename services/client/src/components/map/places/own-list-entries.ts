@@ -100,5 +100,5 @@ export const reportedFirst = <T extends PlaceListEntry>(
   if (listId === null) return own;
   const at = own.findIndex((entry) => entry.tier_list?.id === listId);
   if (at <= 0) return own;
-  return [own[at] as T, ...own.slice(0, at), ...own.slice(at + 1)];
+  return [own[at], ...own.slice(0, at), ...own.slice(at + 1)];
 };

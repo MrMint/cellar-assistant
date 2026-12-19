@@ -105,9 +105,7 @@ export async function CellarItemPage({
     type,
     id,
     bottle:
-      bottle === null
-        ? null
-        : { id: bottle.id, itemType: bottle.item.type as ApiItemType },
+      bottle === null ? null : { id: bottle.id, itemType: bottle.item.type },
     bottleForId,
   });
   if (target !== null) redirect(target);
@@ -127,12 +125,12 @@ export async function CellarItemPage({
         id: bottle.id,
         cellarId,
         cellarName: cellar.name,
-        openAt: (bottle.openAt as string | null) ?? null,
-        emptyAt: (bottle.emptyAt as string | null) ?? null,
+        openAt: bottle.openAt ?? null,
+        emptyAt: bottle.emptyAt ?? null,
         percentageRemaining: bottle.percentageRemaining,
         // H5-40/H5-44: the delete sheet's "Sealed · <date>", the row's
         // "Added <date> · <place>".
-        createdAt: (bottle.createdAt as string | null) ?? null,
+        createdAt: bottle.createdAt ?? null,
         location: bottle.location ?? null,
         isOwner: isCellarOwner(cellar, viewerId),
         // F-208: a visitor's card counts the sealed ones ("2 sealed").

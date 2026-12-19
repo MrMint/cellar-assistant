@@ -414,7 +414,7 @@ export const editLayout = (
   (surface === "page" ? PAGE_ORDER : SHEET_ORDER)[type].map((row) =>
     isPair(row)
       ? [slotOf(type, row[0]), slotOf(type, row[1])]
-      : [slotOf(type, row as EditSpec)],
+      : [slotOf(type, row)],
   );
 
 /** The fields of an edit layout, in order, without the Maker row. */

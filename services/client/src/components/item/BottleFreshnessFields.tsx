@@ -3,7 +3,6 @@
 import { type ReactNode, useState } from "react";
 import { useMutation } from "urql";
 import { CalendarDays, ICON_STROKE } from "@/components/app/icons";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { typeWords } from "@/components/drink-log/type-words";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,7 +30,7 @@ type BottleItem = NonNullable<
 /** The item's keys into the shelf-life table (D29), per type. */
 export const freshnessItemOf = (item: BottleItem): FreshnessItem | null => {
   if (item === null || item === undefined) return null;
-  const type = item.type as ApiItemType;
+  const type = item.type;
   switch (item.__typename) {
     case "Wine":
       return {

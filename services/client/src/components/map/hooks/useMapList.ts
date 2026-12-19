@@ -263,7 +263,7 @@ export function useMapList({
           })
           .subscribe((answer) => {
             queueMicrotask(() => subscription.unsubscribe());
-            resolve(answer as InViewPageState);
+            resolve(answer);
           });
       });
       return (
@@ -462,7 +462,7 @@ function useInViewMore(
               .subscribe((result) => {
                 // A cache answer can come before `subscribe` returns.
                 queueMicrotask(() => subscription.unsubscribe());
-                resolve(result as InViewPageState);
+                resolve(result);
               });
             // Tearing the operation down aborts its fetch (urql's fetch
             // exchange), so the old box's request stops on the wire.

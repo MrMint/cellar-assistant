@@ -23,7 +23,7 @@ const isLexicalState = (value: unknown): value is LexicalRoot =>
   typeof value === "object" &&
   value !== null &&
   "root" in value &&
-  typeof (value as { root: unknown }).root === "object" &&
+  typeof value.root === "object" &&
   (value as { root: { type?: unknown } | null }).root?.type === "root";
 
 const paragraph = (line: string) => ({
@@ -88,7 +88,7 @@ export const richTextFromReviewText = (text: unknown): string | null => {
   if (isLexicalState(text)) return JSON.stringify(text);
 
   if (typeof text === "object" && "body" in text) {
-    const body = (text as { body: unknown }).body;
+    const body = text.body;
     return typeof body === "string" ? richTextFromReviewText(body) : null;
   }
 

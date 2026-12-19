@@ -142,7 +142,7 @@ export const tokenExpiryMs = (token: string): number | undefined => {
     );
     const exp =
       typeof claims === "object" && claims !== null && "exp" in claims
-        ? (claims as { exp: unknown }).exp
+        ? claims.exp
         : undefined;
     return typeof exp === "number" && Number.isFinite(exp)
       ? exp * 1000

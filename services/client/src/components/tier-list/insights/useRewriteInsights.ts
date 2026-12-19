@@ -36,7 +36,7 @@ export const rewriteResultOf = (response: Response): RewriteInsightsResult => {
     "TierList",
   );
   return result.ok
-    ? { success: true, status: result.data.insightsStatus as InsightsStatus }
+    ? { success: true, status: result.data.insightsStatus }
     : { success: false, failure: result.error };
 };
 

@@ -145,7 +145,7 @@ function toSupportedCountryCode(value: string): CountryCode | undefined {
   const normalized = value.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(normalized)) return undefined;
   if (!isSupportedCountry(normalized)) return undefined;
-  return normalized as CountryCode;
+  return normalized;
 }
 
 // =============================================================================
