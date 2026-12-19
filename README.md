@@ -190,7 +190,8 @@ per-checkout `dev:up` stack is not a drop-in target.
 Before opening a pull request:
 
 ```bash
-bun run typecheck   # tsc across the graph; schema codegen runs first
+bun run typecheck   # `bun check` across the graph; schema codegen runs first
+bun run lint:types  # bun's typed lint rules (bunfig.toml [lint]) across the graph
 bun run check       # Biome lint, then bun fmt --check
 ```
 
@@ -211,7 +212,8 @@ than as an environment error.
 |---|---|
 | `bun run dev` | Next dev server (you start this; nothing else does) |
 | `bun run build` | production build of every package, via Turbo |
-| `bun run typecheck` | `tsc --noEmit` across the graph |
+| `bun run typecheck` | `bun check` (the TS 7 checker) across the graph; `bun run typecheck:tsc` in a package runs `tsc --noEmit` as the fallback |
+| `bun run lint:types` | `bun lint`'s typed rules (floating promises, exhaustive switches, …) across the graph |
 | `bun run test` | unit + integration suites |
 | `bun run test:e2e` | Playwright suite |
 | `bun run lint` / `lint:fix` | Biome lint |

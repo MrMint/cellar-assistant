@@ -260,11 +260,15 @@ jobs:
       # `services/api/src/limits.ts` for `queryCostRule`, and its own imports
       # (`@cellar-assistant/contracts`, `graphql`) resolve from services/api.
       # Without it they die "Cannot find module" (MEASURED on PR #696).
+      # `@cellar-assistant/e2e` is here for its typecheck and typed lint steps
+      # below: `@playwright/test`, `@axe-core/playwright` and its tsconfig's
+      # `@types/node`. No browser is downloaded; that is `playwright install`.
       - name: Install
         run: |
           bun install --frozen-lockfile \
             --filter "@cellar-assistant/client..." \
             --filter @cellar-assistant/api \
+            --filter @cellar-assistant/e2e \
             --filter cellar-assistant
 
       # Right after Install rather than at job end, so a red typecheck or test
@@ -306,6 +310,22 @@ jobs:
         working-directory: services/client
         run: bun run lint:types
 
+      # packages/e2e is excluded from stack-ci.yaml, so its typecheck and typed
+      # lint run here (the Install step above includes it for that; the npm
+      # package only — Playwright's browsers are never downloaded in this job).
+      # A floating promise in a spec is exactly the bug typed lint catches and
+      # a passing Playwright run hides. Both fail on their own error, so each
+      # runs even when the client's step before it failed.
+      - name: e2e typecheck
+        if: ${{ !cancelled() }}
+        working-directory: packages/e2e
+        run: bun run typecheck
+
+      - name: e2e typed lint
+        if: ${{ !cancelled() }}
+        working-directory: packages/e2e
+        run: bun run lint:types
+
       # `stack-ci.yaml`'s lint job runs `biome check services packages`, which
       # now covers services/client but still not packages/e2e's own sources in a
       # job that installs Playwright. Biome's own `files.includes` still applies,
@@ -328,8 +348,7 @@ jobs:
       # 16px gutter, "above the tab bar", the 640x480 camera's constraint
       # check) are pure functions with their own `node --test` suite. It
       # imports nothing but `node:test` and the rules file, so it needs no
-      # install and runs here even though this job does not install
-      # packages/e2e — and the Playwright suite that applies the rules is not
+      # install of its own — and the Playwright suite that applies the rules is not
       # run by CI at all, so this is the only thing keeping them honest.
       - name: e2e rule unit tests
         if: ${{ !cancelled() }}

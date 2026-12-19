@@ -45,7 +45,9 @@ Run these before pushing. CI runs the same things, so a local failure is a
 guaranteed red build:
 
 ```bash
-bun run typecheck   # tsc across the graph; GraphQL codegen runs first
+bun run typecheck   # `bun check` across the graph; GraphQL codegen runs first
+                    # (`bun run typecheck:tsc` in a package is the tsc fallback)
+bun run lint:types  # bun's typed lint rules (bunfig.toml [lint]) across the graph
 bun run check       # Biome lint + import order, then bun fmt --check
 bun run test        # unit + integration suites
 ```
