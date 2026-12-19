@@ -135,7 +135,6 @@ export const aiOutcome = (
   const instead =
     options.fallback === undefined ? "" : ` You can ${options.fallback}.`;
 
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- reason is the API's whole failure-reason enum; this switch maps only the AI reasons and breaks to the code switch below for every other one
   switch (failure.reason) {
     case "AI_UNCONFIGURED":
     case "IMAGE_SEARCH_UNAVAILABLE":
@@ -208,7 +207,6 @@ export const aiOutcome = (
       break;
   }
 
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- code is the API's nullable error code; every code but the two named ones, null and codes the server adds, is retryable
   switch (failure.code) {
     case "BUDGET_EXCEEDED":
       // An older API, or a budget refusal with no reason: service-wide is the

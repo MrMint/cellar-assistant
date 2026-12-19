@@ -209,7 +209,6 @@ export const isWatchedAt = (job: AiJob, pathname: string): boolean => {
   }
   const href = aiJobHref(job);
   if (href !== null && pathname === href.split("?")[0]) return true;
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- job.kind is the API's AI job kind; only menu scans and recipe photos have a screen that watches them, so TIER_LIST_INSIGHTS and any kind the server adds are not watched
   switch (job.kind) {
     case "MENU_SCAN":
       return job.placeId !== null && pathname === `/places/${job.placeId}`;

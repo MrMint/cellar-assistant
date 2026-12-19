@@ -59,7 +59,6 @@ export const MENU_GROUP_LABEL: Readonly<Record<MenuGroupKey, string>> = {
 
 /** One of the six item types, upper-cased; null for anything else. */
 const itemTypeOf = (type: string | null | undefined): ApiItemType | null => {
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- type is free text from a menu read; undefined and anything that is not one of the six item types map to null, as the doc comment says
   switch (type?.toUpperCase()) {
     case "WINE":
       return "WINE";

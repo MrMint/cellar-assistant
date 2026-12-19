@@ -287,7 +287,6 @@ async function filesRestore(dir: string): Promise<void> {
 
 async function main(argv: string[]): Promise<void> {
   const [cmd, a, b] = argv;
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- `default` answers a missing command the same as an unknown one
   switch (cmd) {
     case "list":
       return list(argv.includes("--json"));

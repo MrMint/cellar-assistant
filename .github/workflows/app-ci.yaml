@@ -300,6 +300,12 @@ jobs:
         working-directory: services/client
         run: bun run typecheck
 
+      # Bun 1.5's typed lint rules that Biome has no equivalent for
+      # (bunfig.toml [lint]); Biome stays the linter for everything else.
+      - name: Typed lint
+        working-directory: services/client
+        run: bun run lint:types
+
       # `stack-ci.yaml`'s lint job runs `biome check services packages`, which
       # now covers services/client but still not packages/e2e's own sources in a
       # job that installs Playwright. Biome's own `files.includes` still applies,

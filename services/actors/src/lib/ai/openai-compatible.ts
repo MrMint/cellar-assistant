@@ -106,7 +106,6 @@ export const toOpenAISchema = (schema: JsonSchema): Record<string, unknown> => {
   const typeOf = (name: string): string | string[] =>
     nullable ? [name, "null"] : name;
 
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- `default` is the untyped node (type undefined), and also catches any type the JsonSchema union does not list
   switch (schema.type) {
     case "object": {
       const properties: Record<string, unknown> = {};

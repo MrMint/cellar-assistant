@@ -92,7 +92,6 @@ const errorName = (error: unknown): string | undefined => {
 export const describeCameraError = (
   error: unknown,
 ): { reason: CameraFailure; message: string } => {
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- errorName is undefined for a throw that is not an Error; that and every DOMException name not listed map to reason "unknown"
   switch (errorName(error)) {
     case "NotAllowedError":
     case "SecurityError":
