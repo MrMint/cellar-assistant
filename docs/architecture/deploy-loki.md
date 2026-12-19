@@ -463,14 +463,14 @@ Two properties of the deployed embedding path worth knowing before something fai
 - **Changing the embedding model invalidates every stored vector.** Two models are two spaces.
   Every `item_vectors` / `recipe_vectors` row records the model that made it (`embedding_model`),
   and `VectorReembedJobActor` re-embeds every row another model made:
-  `$C exec actors /app/operator reembed` (§4.2). So is a NULL `embedding_model`, which every
+  `$C exec actors /app/server operator reembed` (§4.2). So is a NULL `embedding_model`, which every
   vector imported in the 2026-10 migration has — so §4.2 is a step of the first deploy, not an option.
 - **Changing the embedded text invalidates item vectors too.** Every `item_vectors` row also
   records which `embeddingTextFor` format and text made it (`embedding_text`, `v<format>:<digest>`;
   N08, `20261008030906_item_vectors_embedding_text`), and the same job re-embeds every item row
   whose `embedding_text` is NULL or of an older format, whatever model made it. So the deploy that
   first carries that migration — and any later one that bumps `EMBEDDING_TEXT_VERSION` — is
-  followed by `$C exec actors /app/operator reembed --tables item_vectors` (§4.2). Until it has run,
+  followed by `$C exec actors /app/server operator reembed --tables item_vectors` (§4.2). Until it has run,
   search keeps ranking the old vectors: nothing breaks, they are just embedded from the old text
   (no brand, codes instead of words).
 
@@ -722,7 +722,7 @@ output goes to that attempt's own log:
    under the running app on every deploy.
 5. **Migrate.** `up -d --wait postgres`, then a one-shot container of the *new*
    actors image runs `db:migrate --status` (logged: pending or up to date) and
-   then `db:migrate` (`/app/migrate`, `packages/db/src/migrate/cli.ts` compiled
+   then `db:migrate` (`/app/server migrate`, `packages/db/src/migrate/cli.ts` compiled
    into the image) against the DATABASE_URL the overlay gives the actor host.
    The image carries the migrations at `/app/migrations` (`MIGRATIONS_DIR`),
    the directory the actor host's boot preflight reads too, so the migrations
@@ -731,7 +731,7 @@ output goes to that attempt's own log:
    takes an advisory lock, runs each migration in its own transaction, refuses
    a checksum mismatch or a half-present adoption, and re-reads the ledger
    afterwards; any of those is a non-zero exit. An actors image built before
-   bun 1.5 has no `/app/migrate`; there the same step runs
+   bun 1.5 has no `/app/server`; there the same step runs
    `node /workspace/packages/db/src/migrate/cli.ts`. The deployer decides which
    inside the container on every run, so it migrates either image shape (see
    "Bun 1.5 / compiled images" below).
@@ -774,17 +774,18 @@ fix forward with a new commit, or `pull-deploy.sh --force` once the cause is
 gone (`infra/loki/README.md`).
 
 **Bun 1.5 / compiled images.** From the bun 1.5 release on, the actors image
-is a compiled binary with `/app/migrate` and no `/workspace` source tree. A
+is one compiled binary, `/app/server`, whose `migrate` subcommand is db:migrate,
+and has no `/workspace` source tree. A
 deployer installed before that release migrates with
 `node /workspace/packages/db/src/migrate/cli.ts`, which does not exist in the
 new image, so its first bun 1.5 deploy fails at step 5 (the old stack keeps
 serving). **Reinstall the deployer, before that release reaches the branch Loki
 deploys, from a sha whose `pull-deploy.sh` has the image probe** (check with
-`grep -qF '[ -x /app/migrate ]' scripts/deploy/pull-deploy.sh` in the extracted tree before running the installer: commits on the bun 1.5
-branch before the probe landed have `/app/migrate` alone, and would break the
-next deploy or `--sha` rollback of a pre-bun 1.5 image with exit 127) (`infra/loki/README.md`, "First install":
+`grep -qF '[ -x /app/server ]' scripts/deploy/pull-deploy.sh` in the extracted tree before running the installer: commits on the bun 1.5
+branch before this probe run or probe for a separate `/app/migrate`, which no
+shipped image has, and would fail the deploy or a `--sha` rollback at migrate) (`infra/loki/README.md`, "First install":
 re-running the installer is the update). The reinstalled deployer probes the
-image on every run (`[ -x /app/migrate ]`, else the node command), so a
+image on every run (`[ -x /app/server ]`, else the node command), so a
 `--sha` rollback to a pre-bun 1.5 release still migrates.
 
 The same, by hand (the first deploy, or a step `pull-deploy.sh` cannot do for
@@ -793,7 +794,7 @@ carries the images and fingerprints, and must come after the env file (before
 the first `pull-deploy.sh` deploy it does not exist yet — drop that flag, and
 the images come from `.env.prod`):
 
-For an actors image from before bun 1.5, replace `exec /app/migrate` below
+For an actors image from before bun 1.5, replace `exec /app/server migrate` below
 with `exec node /workspace/packages/db/src/migrate/cli.ts`.
 
 ```bash
@@ -803,14 +804,14 @@ export COMPOSE_ENV_FILE=$HOME/cellar-prod/env/.env.prod COMPOSE_PROJECT=cellar-p
 
 # What is pending? Read-only; exit 3 means "pending", 0 "up to date".
 $C run --rm --no-deps -T actors \
-  sh -c 'MIGRATE_DATABASE_URL="$DATABASE_URL" exec /app/migrate --status'
+  sh -c 'MIGRATE_DATABASE_URL="$DATABASE_URL" exec /app/server migrate --status'
 
 # Apply — ACTORS_IMAGE must already name the image you are about to deploy,
 # since its migrations are the ones that run.
 scripts/deploy/edge.sh install
 $C up -d --wait postgres
 $C run --rm --no-deps -T actors \
-  sh -c 'MIGRATE_DATABASE_URL="$DATABASE_URL" exec /app/migrate'
+  sh -c 'MIGRATE_DATABASE_URL="$DATABASE_URL" exec /app/server migrate'
 $C up -d --remove-orphans --wait
 scripts/deploy/edge.sh attach
 scripts/deploy/edge.sh verify
@@ -882,8 +883,8 @@ or live search is refused for the rest of the month once the job has spent it.
 **Run it**, canary first — ten vectors, then the rest:
 
 ```bash
-$C exec actors /app/operator reembed --max-vectors 10
-$C exec actors /app/operator reembed
+$C exec actors /app/server operator reembed --max-vectors 10
+$C exec actors /app/server operator reembed
 ```
 
 `scripts/operator.ts reembed` (`6f0a8e86`) starts `VectorReembedJobActor` under a fresh job id
@@ -960,7 +961,7 @@ read one: a row that fails the same way twice is a bug in its item, not a reason
 
 ### 4.3 The operator commands
 
-`/app/operator` (`services/actors/scripts/operator.ts`, compiled into the actors image) is how
+`/app/server operator` (`services/actors/scripts/operator.ts`, compiled into the actors image) is how
 the on-call operator reaches the privileged outbox and job methods — through the actor host's own
 Dapr sidecar, with a `system` ctx, inside the actors container (neither compose file publishes
 `actors-dapr`'s port). The production image holds the compiled tools and no source or `bun`
@@ -971,13 +972,13 @@ stop) and 4 (rows failed), §4.2.
 ```bash
 C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml --env-file infra/.env.prod"
 
-$C exec actors /app/operator drain    # OutboxActor.drain: one drain turn now
-$C exec actors /app/operator report   # MaintenanceActor.reportDeadLetters: the dead-letter report now
+$C exec actors /app/server operator drain    # OutboxActor.drain: one drain turn now
+$C exec actors /app/server operator report   # MaintenanceActor.reportDeadLetters: the dead-letter report now
 # MaintenanceActor.acknowledgeDeadLetters: record a triage decision so the dead-letter
 # alarm stops paging for those rows (only rows already `dead`; --by is stored)
-$C exec actors /app/operator ack --by <you> --note "<why>" \
+$C exec actors /app/server operator ack --by <you> --note "<why>" \
   [--ids <id,…> | --target-actor <Type> --method <m>] [--before <ISO-8601>]
-$C exec actors /app/operator reembed [--max-vectors N] …   # §4.2
+$C exec actors /app/server operator reembed [--max-vectors N] …   # §4.2
 ```
 
 `--env-file infra/.env.prod` is not optional even for `exec`: without it the production overlay
@@ -1114,7 +1115,7 @@ is minted per object. Sign one and follow it:
 ```bash
 # On Loki. Prints a URL whose authority must be exactly https://files.example.com
 docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml \
-  --env-file infra/.env.prod exec actors /app/operator presign-check
+  --env-file infra/.env.prod exec actors /app/server operator presign-check
 ```
 
 Then, from off the LAN, `curl -X PUT --data hello "<that url>"` must return 200 —

@@ -27,9 +27,12 @@
  * thing to do; `node ./node_modules/.bin/vitest run` does it, and this one test
  * is expected to fail there. Nothing else in the suite depends on the runtime.
  */
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 it("executes on the Bun runtime, in the worker that imports the tests", () => {
   expect(
@@ -84,16 +87,109 @@ it("runs the source on bun in dev, and the compiled binary in the image", async 
   expect(instructions, "the image runs the compiled host").toMatch(
     /^CMD \["\/app\/server"\]$/m,
   );
-  expect(instructions, "/app/server is compiled from src/index.ts").toMatch(
-    /bun compile services\/actors\/src\/index\.ts --outfile \/out\/server/,
+  expect(
+    instructions,
+    "/app/server is compiled from src/main.ts, the dispatcher",
+  ).toMatch(
+    /bun compile services\/actors\/src\/main\.ts --outfile \/out\/server/,
   );
-  for (const tool of ["migrate", "operator", "rotate-jwks"]) {
-    expect(instructions, `the image ships /app/${tool}`).toMatch(
-      new RegExp(`bun compile \\S+ --outfile /out/${tool}\\b`),
-    );
-  }
+  expect(
+    instructions.match(/\bbun compile\b/g),
+    "one binary: each `bun compile` output embeds the whole runtime (F-12)",
+  ).toHaveLength(1);
   expect(instructions).toMatch(/^ENV MIGRATIONS_DIR=\/app\/migrations$/m);
   // The runtime stage has no bun binary to run source with.
   const runtime = instructions.slice(instructions.lastIndexOf("\nFROM "));
   expect(runtime).not.toMatch(/\/usr\/local\/bin\/bun|COPY services\//);
+});
+
+/**
+ * `/app/server` is one binary with the tools as subcommands (FR-6), and the
+ * dispatcher (`src/main.ts`) must keep them apart: a tool runs none of the
+ * host's boot, and the host runs no tool's `main`. Proved on a real
+ * `bun compile` of the entry, because how a bundled module sees
+ * `import.meta.main` / `import.meta.url` is exactly what decides whether a
+ * tool's own entry guard fires inside the binary.
+ */
+describe("the compiled /app/server dispatcher", () => {
+  const actorsRoot = fileURLToPath(new URL("../../", import.meta.url));
+  const migrationsDir = fileURLToPath(
+    new URL("../../../../packages/db/migrations", import.meta.url),
+  );
+  let dir = "";
+  let server = "";
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "actors-main-"));
+    server = join(dir, "server");
+    const built = spawnSync(
+      process.execPath,
+      ["compile", "src/main.ts", "--outfile", server],
+      { cwd: actorsRoot, encoding: "utf8" },
+    );
+    expect(built.status, `bun compile failed:\n${built.stderr}`).toBe(0);
+  }, 180_000);
+
+  afterAll(() => {
+    if (dir !== "") rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Run the binary in an empty directory with no inherited environment. */
+  const run = (args: readonly string[], env: Record<string, string> = {}) => {
+    const result = spawnSync(server, args, {
+      cwd: dir,
+      encoding: "utf8",
+      env: { PATH: "/usr/bin:/bin", ...env },
+      timeout: 30_000,
+    });
+    return {
+      status: result.status,
+      out: result.stdout,
+      err: result.stderr,
+      all: `${result.stdout}${result.stderr}`,
+    };
+  };
+
+  /** What the host prints when it boots, and what each tool prints. */
+  const HOST = /readAuthConfig|\[process\.fatal\]|\[auth\]|bootPreflight/;
+  const TOOL_OUTPUT = /db:migrate|usage: |rotate-jwks|operator:/;
+
+  it("`migrate` with no database fails with migrate's own error and none of the host's boot", () => {
+    const result = run(
+      ["migrate", "--status", "--url", "postgres://nobody:x@127.0.0.1:1/none"],
+      { MIGRATIONS_DIR: migrationsDir },
+    );
+    expect(result.err).toMatch(/^db:migrate: FAILED: ECONNREFUSED\b/m);
+    expect(result.status).toBe(1);
+    expect(result.all).not.toMatch(HOST);
+  });
+
+  it("`migrate` with no arguments is migrate's usage error, status 2", () => {
+    const result = run(["migrate"]);
+    expect(result.status).toBe(2);
+    expect(result.err).toContain("in the actors image: /app/server migrate");
+    expect(result.all).not.toMatch(HOST);
+  });
+
+  it("`operator` and `rotate-jwks` print usage in the subcommand form", () => {
+    const operator = run(["operator", "--help"]);
+    expect(operator.status).toBe(2);
+    expect(operator.err).toContain("usage: /app/server operator drain");
+    expect(operator.all).not.toMatch(HOST);
+
+    const rotate = run(["rotate-jwks", "--help"]);
+    expect(rotate.status).toBe(0);
+    expect(rotate.out).toMatch(/^usage: \/app\/server rotate-jwks <command>/);
+    expect(rotate.all).not.toMatch(HOST);
+  });
+
+  it("no subcommand (or an unknown one) boots the host, and runs no tool", () => {
+    for (const args of [[], ["serve"]]) {
+      const result = run(args);
+      // No configuration: the host's own boot refuses, exactly as before.
+      expect(result.status, result.all).toBe(1);
+      expect(result.err).toMatch(/readAuthConfig/);
+      expect(result.all).not.toMatch(TOOL_OUTPUT);
+    }
+  });
 });

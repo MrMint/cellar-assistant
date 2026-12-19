@@ -46,13 +46,14 @@ D=~/.local/lib/cellar-pull-deploy/pull-deploy.sh
    **Bun 1.5 / compiled images:** reinstall `D` *before* the bun 1.5
    release reaches the branch Loki deploys, from a sha whose
    `scripts/deploy/pull-deploy.sh` has the image probe: after extracting, check
-   `grep -qF '[ -x /app/migrate ]' "$t/scripts/deploy/pull-deploy.sh"` before
-   running the installer (earlier commits on the bun 1.5 branch call
-   `/app/migrate` alone, and break a pre-bun 1.5 deploy or rollback). A deployer installed
+   `grep -qF '[ -x /app/server ]' "$t/scripts/deploy/pull-deploy.sh"` before
+   running the installer (earlier commits on the bun 1.5 branch run or probe
+   for a separate `/app/migrate`, which no shipped image has, and break the
+   deploy or a rollback). A deployer installed
    earlier migrates with `node /workspace/…/cli.ts`, which the compiled actors
    image no longer has, so its first bun 1.5 deploy fails at migrate (the old
    stack keeps serving; reinstall, then `"$D" --force`). The new deployer runs
-   `/app/migrate` when the image has it and the node command otherwise, so a
+   `/app/server migrate` when the image has `/app/server` and the node command otherwise, so a
    `--sha` rollback to an older release still migrates
    (`docs/architecture/deploy-loki.md`, "Bun 1.5 / compiled images").
 
