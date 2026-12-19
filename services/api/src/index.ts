@@ -1,39 +1,35 @@
 /**
- * The API process. **Phase 5a: this runs on Bun.**
+ * The API process. **It runs on Bun: the source in dev, a compiled binary in
+ * production.**
  *
- * `package.json`'s `start` is `bun src/index.ts`; `start:node` is
- * `node src/index.ts` and is kept working on purpose, so a latency or memory
- * change can be attributed to the runtime without reverting a commit. Both
- * execute this TypeScript directly — Bun transpiles, Node 24 type-strips — and
- * neither needs a build step. The Node lane is present inside the production
- * image too (`services/api/Dockerfile`).
+ * `package.json`'s `start` is `bun src/index.ts`, which is what the dev lanes
+ * run (the dev compose file and `dapr run`). The production image compiles
+ * this file with `bun compile` (ahead of time, to machine code) and runs the
+ * result as `/app/server` (`services/api/Dockerfile`). There is no Node lane
+ * any more; `runtime.test.ts` fails if one comes back.
  *
  * Which one you actually got is `process.versions.bun`: a string under Bun,
  * `undefined` under Node. Do **not** read `process.versions.node` to decide —
- * Bun reports a synthetic Node version there (26.3.0 under bun 1.4.2), so a
- * Node-version check passes under Bun for a reason that has nothing to do with
- * Node. The `api.boot` event below records the runtime for that reason.
+ * Bun reports a synthetic Node version there. The `api.boot` event below
+ * records the runtime for that reason.
  *
- * Two differences between the runtimes that this service is exposed to, both
- * checked when it moved:
+ * Three things this service is exposed to on Bun:
  *
- *   - **Bun auto-loads `.env`.** Measured under bun 1.4.2: it reads `.env`
- *     from the process working directory **only** — it does *not* walk up to
- *     the workspace root, so a repo-root `.env` is invisible here — while Node
- *     24 reads none without `--env-file`. So `services/api/.env` is now live
- *     configuration that used to be inert. It does not exist and should not:
- *     a `DATABASE_URL` in it would stop this process booting via
- *     `assertNoDatabaseCredentials()` (the assertion working, but a new way to
- *     trip it), and anything else in it would apply on the Bun lane and not
- *     the Node one, which would make the A/B lie. A real environment variable
- *     still wins over the file (measured), so compose and the dapr
- *     run-template keep the last word where they set a value at all.
+ *   - **Bun auto-loads `.env`** from the working directory when it runs the
+ *     source, so `services/api/.env` would be live configuration in dev. It
+ *     does not exist and should not: a `DATABASE_URL` in it would stop this
+ *     process booting via `assertNoDatabaseCredentials()`. A real environment
+ *     variable still wins over the file. The compiled binary loads no `.env`
+ *     at all (an AOT build's default); production passes its environment
+ *     explicitly.
+ *   - **`bun compile` inlines `process.env.NODE_ENV` as `"production"` in
+ *     bundled dependencies,** whatever the run-time value. This file's own
+ *     reads still see the real environment. Compare JIT against compiled only
+ *     with `NODE_ENV=production` on both sides.
  *   - **`node:http` is an emulation, not the native server.** `createServer`
- *     (in `yoga.ts`) is Bun's Node-compat layer rather than `Bun.serve`. That is
- *     deliberate: it keeps one code path for both runtimes, keeps `/healthz`
- *     ahead of Yoga, and keeps this file runnable under Node. Yoga's
- *     `req`/`res` adapter is the part that has to hold, and it does (see the
- *     four probes in the phase-5a report).
+ *     (in `yoga.ts`) is Bun's Node-compat layer rather than `Bun.serve`. That
+ *     keeps `/healthz` ahead of Yoga in one code path; Yoga's `req`/`res`
+ *     adapter is the part that has to hold, and it does.
  */
 import type { AddressInfo } from "node:net";
 import {

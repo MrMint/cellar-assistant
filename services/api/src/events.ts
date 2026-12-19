@@ -43,7 +43,9 @@
  * `telemetry.suppressed` carrying the count. Add that event's
  * `telemetry_suppressed` values when you need true totals.
  */
-import { readFileSync } from "node:fs";
+// MC-version: a static JSON import, so `bun compile` embeds the release version
+// in the binary; nothing reads package.json by path at run time.
+import rootManifest from "../../../package.json" with { type: "json" };
 import type { API_EVENTS, ApiEventName } from "./events-catalog.ts";
 import { emit, type Severity } from "./telemetry.ts";
 
@@ -229,21 +231,14 @@ const emitThrottled = <N extends ApiEventName>(
  * The release version, from the repo root's `package.json`. release-please
  * bumps that one; `services/api/package.json` stays at `0.0.0`.
  *
- * The production image copies the root manifest to `/workspace/package.json`
- * for exactly this read (`services/api/Dockerfile`, runtime stage); before it
- * did, this was `unknown` there. `unknown` now means the file is missing or
- * its `version` is not a plain name.
+ * Read through the static import at the top of this file (MC-version), so the
+ * bundler embeds it: `bun src/index.ts`, the tests and the compiled
+ * `/app/server` binary all report the same value, and the production image
+ * needs no `package.json` beside the binary. `unknown` means its `version` is
+ * not a plain name.
  */
-const releaseVersion = (): string => {
-  try {
-    const manifest = JSON.parse(
-      readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
-    ) as { version?: unknown };
-    return boundedName(manifest.version);
-  } catch {
-    return "unknown";
-  }
-};
+const releaseVersion = (): string =>
+  boundedName((rootManifest as { version?: unknown }).version);
 
 export type BootSummary = {
   readonly url: string;
