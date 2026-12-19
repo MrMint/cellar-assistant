@@ -414,7 +414,7 @@ export function CreatePlaceForm({
     let cancelled = false;
 
     setAddressLoading(true);
-    reverseGeocodeAction(latitude, longitude)
+    void reverseGeocodeAction(latitude, longitude)
       .then((result) => {
         if (cancelled) return;
         const draft = pinAddressDraft(result);
@@ -471,7 +471,7 @@ export function CreatePlaceForm({
     }
 
     setChecking(true);
-    duplicateCheckTimer.current = setTimeout(async () => {
+    const check = async () => {
       try {
         const { duplicates: checked } = await checkDuplicatePlacesAction(
           trimmed,
@@ -492,7 +492,8 @@ export function CreatePlaceForm({
       } finally {
         setChecking(false);
       }
-    }, 500);
+    };
+    duplicateCheckTimer.current = setTimeout(() => void check(), 500);
 
     return () => {
       if (duplicateCheckTimer.current) {

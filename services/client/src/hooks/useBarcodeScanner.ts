@@ -277,7 +277,7 @@ export const useBarcodeScanner = ({
       setIsReady(true);
     };
 
-    setup();
+    void setup();
 
     return () => {
       cancelled = true;
@@ -412,7 +412,7 @@ export const useBarcodeScanner = ({
   }, [onDetect, stopScanning, keepStream, region, scheduleNext]);
 
   // Update the ref with the latest detectBarcodes function
-  detectBarcodesRef.current = detectBarcodes;
+  detectBarcodesRef.current = () => void detectBarcodes();
 
   // Memoize constraints to prevent re-initialization
   const stableConstraints = useMemo(
@@ -450,7 +450,7 @@ export const useBarcodeScanner = ({
         await new Promise<void>((resolve) => {
           if (videoRef.current) {
             videoRef.current.onloadedmetadata = () => {
-              videoRef.current?.play();
+              void videoRef.current?.play();
               resolve();
             };
           } else {

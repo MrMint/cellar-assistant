@@ -69,7 +69,7 @@ export function useMapDeepLink({
 
     // True deep link — fetch and fly
     let cancelled = false;
-    fetchPlaceByIdAction(placeId).then((place) => {
+    void fetchPlaceByIdAction(placeId).then((place) => {
       if (cancelled || !place) return;
       if (!isDesktop) {
         detailDrawerRef.current?.setMiddle();
