@@ -310,7 +310,9 @@ Expect a sixth instance.
 
 Measured during the move; the reasons still bind:
 
-- **Installs, every test suite and all three service runtimes are bun.** The actor host was the
+- **Installs, every test suite and all three service runtimes are bun.** In production the api
+  and actors images run the compiled `/app/server` as PID 1 (`bun compile`, bun15); no image
+  runs `node src/index.ts`. The actor host was the
   one with real risk, and the risk turned out not to reach us — see
   [`findings/bun-actor-host.md`](./findings/bun-actor-host.md). Short version: the `node:http2`
   retention bug needs gRPC over TLS, and this app talks plaintext HTTP/1.1 to a localhost

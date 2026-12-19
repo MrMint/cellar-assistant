@@ -18,8 +18,8 @@
 #   1. The image config: CMD ["/app/server"], WORKDIR /app, USER node,
 #      NODE_ENV=production.
 #   2. The runtime stage carries no `bun`, no /workspace (no service source),
-#      and no node_modules beyond the files `sharp` needs (actors only, under
-#      /app/node_modules/@img). The node base's own npm/corepack, in
+#      and no node_modules (actors carries sharp's files as plain files under
+#      /app/sharp; /app/node_modules/@img is tolerated). The node base's own npm/corepack, in
 #      /usr/local/lib/node_modules, are the base's and are not counted.
 #   3. `/app/server`, run with no network and no configuration, exits non-zero
 #      at the app's own config check — the stack names a `config.ts` frame — and
@@ -29,8 +29,9 @@
 #   4. actors only (L15): /app/migrations is non-empty; `/app/migrate --status`
 #      against an unreachable database fails with a CONNECTION error, not a
 #      missing directory; `/app/operator --help` and `/app/rotate-jwks --help`
-#      run (exit 0, or their own usage error); and the store has no Next.js or
-#      React in it.
+#      run (exit 0, or their own usage error); `/app/migrate` with no url is a
+#      usage error (exit 2); sharp's libvips is at /app/sharp/lib; and the
+#      image has no Next.js or React in it.
 #
 # Every check runs inside the image, as its own USER and WORKDIR, with
 # `--network none`.
@@ -89,7 +90,7 @@ if [ -n "$shape" ]; then
   echo "$shape" >&2
   fail "the runtime stage must hold no bun, no /workspace and no node_modules beyond /app/node_modules/@img, and must hold an executable /app/server"
 fi
-echo "   no bun, no /workspace, no node_modules beyond sharp's files"
+echo "   no bun, no /workspace, no node_modules of ours"
 
 echo "== $app: /app/server stops at its config check"
 out="$(run_binary /app/server)"
@@ -108,6 +109,16 @@ if [ "$app" = actors ]; then
   count="$(in_image 'ls -1 /app/migrations 2>/dev/null | wc -l' | tr -d ' ')"
   [ "${count:-0}" -gt 0 ] || fail "/app/migrations is missing or empty"
   echo "   $count entries"
+
+  echo "== actors: sharp's libvips ships"
+  vips="$(in_image 'ls /app/sharp/lib/libvips-cpp.so.* 2>/dev/null | head -1')"
+  [ -n "$vips" ] || fail "/app/sharp/lib/libvips-cpp.so.* is missing; sharp cannot load"
+  echo "   $vips"
+
+  echo "== actors: /app/migrate with no url is a usage error"
+  out="$(run_binary /app/migrate)"
+  [ "$(tail -1 <<<"$out")" = "EXIT 2" ] || fail "/app/migrate with no url did not exit 2 (usage); got $(tail -1 <<<"$out")"
+  echo "   exit 2"
 
   echo "== actors: /app/migrate --status fails on the connection, not the directory"
   out="$(run_binary /app/migrate --status --url postgres://smoke:smoke@127.0.0.1:1/smoke)"
