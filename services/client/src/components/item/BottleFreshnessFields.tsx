@@ -31,6 +31,7 @@ type BottleItem = NonNullable<
 export const freshnessItemOf = (item: BottleItem): FreshnessItem | null => {
   if (item === null || item === undefined) return null;
   const type = item.type;
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- __typename comes from the API; Coffee, and any item type added later, has no style or form key in the shelf-life table, which is what the default returns
   switch (item.__typename) {
     case "Wine":
       return {

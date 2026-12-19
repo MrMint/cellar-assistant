@@ -56,7 +56,8 @@ export const paneHeading = (row: DraftRow): string => {
     case "failed":
       // F-79: the row's own reason ("Couldn't read the label" or blurry).
       return row.title;
-    default:
+    case "new":
+    case "what":
       return row.draft.reason === "UNKNOWN_KIND"
         ? "New item"
         : row.nameInQuestion

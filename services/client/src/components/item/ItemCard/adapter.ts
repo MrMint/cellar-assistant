@@ -130,6 +130,7 @@ export const plateStyleFields = (
   type: ApiItemType,
   source: StyleSource,
 ): PlateStyleFields | null => {
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- the type is the API's item type; SAKE, COFFEE and any type added later have one vessel and no style fields (the doc comment above), which is the default's null
   switch (type) {
     case "WINE":
       return {

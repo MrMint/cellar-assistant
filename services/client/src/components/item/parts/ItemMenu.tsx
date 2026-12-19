@@ -327,7 +327,13 @@ export function ItemMenu({
       case "removeRating":
         void removeRating();
         return;
-      default:
+      case "add":
+      case "delete":
+      case "edit":
+      case "list":
+      case "move":
+      case "photo":
+      case "share":
         setSheet(action);
     }
   };
