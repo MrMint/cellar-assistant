@@ -84,7 +84,7 @@ export function useMapPlaceSelection({
       }
       detailDrawerRef.current?.setMiddle();
       mapActions.selectPlace(place);
-      setPlaceIdRef.current(place.id, {
+      void setPlaceIdRef.current(place.id, {
         history: isDrawerOpenRef.current ? "replace" : "push",
       });
     },
@@ -100,10 +100,10 @@ export function useMapPlaceSelection({
       // The pane's layer takes its entry back off as it closes; clear the
       // URL on the page's own entry once that pop has landed, or the pop
       // would bring `?placeId=` back (F-136's rule).
-      afterHistorySettles(() => setPlaceIdRef.current(null));
+      afterHistorySettles(() => void setPlaceIdRef.current(null));
       return;
     }
-    setPlaceIdRef.current(null);
+    void setPlaceIdRef.current(null);
   }, [mapActions, isDesktop]);
 
   // Sync: browser back removes placeId → close drawer

@@ -85,7 +85,12 @@ export const tableSortOf = (arrangement: Arrangement): TableSort | null => {
       return { column: "rating", direction: "desc" };
     case "least-left":
       return { column: "left", direction: "asc" };
-    default:
+    case "a-z":
+    case "activity":
+    case "maker":
+    case "shelves":
+    case "style":
+    case "unrated":
       return null;
   }
 };

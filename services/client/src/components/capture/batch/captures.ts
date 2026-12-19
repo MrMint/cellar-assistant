@@ -177,7 +177,7 @@ export function createCaptureQueue(
   const patchRow = (rowId: string, patch: Partial<CaptureRow>) =>
     emit({
       rows: snapshot.rows.map((row) =>
-        row.id === rowId ? ({ ...row, ...patch } as CaptureRow) : row,
+        row.id === rowId ? { ...row, ...patch } : row,
       ),
     });
 

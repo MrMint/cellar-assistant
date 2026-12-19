@@ -42,6 +42,7 @@ export function PlaceCategoryGlyph({
   className?: string;
 }) {
   const classes = cn("size-6 shrink-0", className);
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- category is a free string from the place record; undefined and every unlisted category get the generic place glyph
   switch (category) {
     case "restaurant":
       return (

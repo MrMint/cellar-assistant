@@ -55,6 +55,7 @@ export const RATE_LIMIT_MAX_WAIT_MS = 10_000;
 const sleep = (ms: number, signal: AbortSignal | null | undefined) =>
   new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- rejects with the signal's own reason, as fetch does on abort, so the caller sees the same AbortError (or the reason passed to abort())
       reject(signal.reason);
       return;
     }
@@ -63,6 +64,7 @@ const sleep = (ms: number, signal: AbortSignal | null | undefined) =>
       "abort",
       () => {
         clearTimeout(timer);
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- rejects with the signal's own reason, as fetch does on abort, so the caller sees the same AbortError (or the reason passed to abort())
         reject(signal.reason);
       },
       { once: true },

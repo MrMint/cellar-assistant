@@ -406,22 +406,21 @@ export function YourBottles({
       return;
     }
     changed();
-    notify(putBackMessage(level), {
-      undo: async () => {
-        const undone = unwrapResult(
-          (
-            await emptyItem({
-              cellarId: bottle.cellarId,
-              cellarItemId: bottle.id,
-            })
-          ).data?.emptyCellarItem,
-          "CellarItem",
-        );
-        changed();
-        if (!undone.ok) failed("Couldn’t undo that", undone.error.message);
-        else notify("Change undone");
-      },
-    });
+    const undoPutBack = async () => {
+      const undone = unwrapResult(
+        (
+          await emptyItem({
+            cellarId: bottle.cellarId,
+            cellarItemId: bottle.id,
+          })
+        ).data?.emptyCellarItem,
+        "CellarItem",
+      );
+      changed();
+      if (!undone.ok) failed("Couldn’t undo that", undone.error.message);
+      else notify("Change undone");
+    };
+    notify(putBackMessage(level), { undo: () => void undoPutBack() });
   };
 
   /** Not yet on "Finished it?": it keeps a drop, with Undo (Cellars-Pour). */
@@ -437,15 +436,14 @@ export function YourBottles({
       return;
     }
     changed();
-    notify("Kept · a drop left", {
-      undo: async () => {
-        const undone = await setLevel(bottle, { percentageRemaining: before });
-        setNotYetId(null);
-        changed();
-        if (!undone.ok) failed("Couldn’t undo that", undone.error.message);
-        else notify("Change undone");
-      },
-    });
+    const undoNotYet = async () => {
+      const undone = await setLevel(bottle, { percentageRemaining: before });
+      setNotYetId(null);
+      changed();
+      if (!undone.ok) failed("Couldn’t undo that", undone.error.message);
+      else notify("Change undone");
+    };
+    notify("Kept · a drop left", { undo: () => void undoNotYet() });
   };
 
   /** Finished in the block: on to "How was it?" in the Pour sheet. */

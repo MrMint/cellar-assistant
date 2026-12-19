@@ -1773,7 +1773,7 @@ export function TierListView({
           (a, b) =>
             cityOf(a.item).localeCompare(cityOf(b.item)) || a.rank - b.rank,
         );
-      default:
+      case "rank":
         return rows;
     }
   }, [bandMap, canEdit, itemMap, order, origin, visible]);

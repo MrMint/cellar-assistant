@@ -30,6 +30,7 @@ export const addFriendOutcome = (
     | { readonly ok: false; readonly reason: string | null },
 ): AddFriendOutcome => {
   if (result.ok) return "sent";
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- reason is the API's nullable failure reason, typed string; null and every reason but the three friend ones read as "failed"
   switch (result.reason) {
     case "FRIEND_REQUEST_ALREADY_SENT":
       return "already-sent";

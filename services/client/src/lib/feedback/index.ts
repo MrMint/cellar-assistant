@@ -104,7 +104,8 @@ function playCue(cue: Cue, phase: SoundPhase): void {
       playSound(sound.name, "down", { volume });
       playSound(sound.name, "up", { volume, delayS: COMMIT_UP_DELAY_S });
       return;
-    default:
+    case "down":
+    case "up":
       if (phase === "down") playSound(sound.name, sound.play, { volume });
   }
 }

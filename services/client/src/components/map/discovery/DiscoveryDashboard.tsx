@@ -16,7 +16,6 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { ITEM_TYPES_IN_ORDER, TypeGlyph } from "@/components/app/TypeChip";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Timestamp } from "@/components/common/Timestamp";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -483,9 +482,7 @@ function CountPill({ children }: { children: number }) {
 /** A suggestion line's type in its own hue; anything else is a plate. */
 function ItemGlyph({ type }: { type?: string }) {
   const key = type?.toUpperCase();
-  const known = ITEM_TYPES_IN_ORDER.find((t) => t === key) as
-    | ApiItemType
-    | undefined;
+  const known = ITEM_TYPES_IN_ORDER.find((t) => t === key);
   return known ? (
     <TypeGlyph type={known} className="mt-0.5 size-5" />
   ) : (

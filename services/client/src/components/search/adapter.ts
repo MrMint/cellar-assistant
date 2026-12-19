@@ -341,7 +341,7 @@ export const activityEntryFromNode = (
   };
   const own = viewerId !== null && user.userId === viewerId;
   const save = own ? null : activitySave(node);
-  const base = { timestamp: node.occurredAt as string, ...user, save };
+  const base = { timestamp: node.occurredAt, ...user, save };
 
   if (node.kind === "TIER_LISTED") {
     const list = node.tierListItem?.tierList;
@@ -455,7 +455,7 @@ const activitySave = (node: ActivityNode): ActivitySave | null => {
     return {
       target: {
         kind: "ITEM",
-        itemType: type as ApiItemType,
+        itemType: type,
         itemId: node.item.id,
       },
       saved: node.item.isWantToTry === true,

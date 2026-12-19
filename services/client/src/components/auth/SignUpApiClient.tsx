@@ -25,6 +25,7 @@ import {
   AuthPanel,
   WordDivider,
 } from "./AuthCard";
+import { formText } from "./form-text";
 import { SocialButtons, useSocialSignIn } from "./SocialButtons";
 import { useLanding } from "./useLanding";
 
@@ -130,14 +131,14 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
       event.preventDefault();
       setLocalError(null);
       const form = new FormData(event.currentTarget);
-      const password = String(form.get("password") ?? "");
+      const password = formText(form, "password");
       if (password.length < MIN_PASSWORD_LENGTH) {
         feedback("refuse");
         setLocalError(`Needs ${MIN_PASSWORD_LENGTH} or more characters`);
         return;
       }
-      const email = String(form.get("email") ?? "");
-      const name = String(form.get("name") ?? "").trim();
+      const email = formText(form, "email");
+      const name = formText(form, "name").trim();
       if (EMAIL_SHAPED.test(name)) {
         feedback("refuse");
         setLocalError("Friends see your name, so it can't be an email");

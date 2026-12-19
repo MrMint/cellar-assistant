@@ -54,10 +54,7 @@ export const findPage = async (photo: string): Promise<Quad | null> => {
     const gray = new Float32Array(dw * dh);
     for (let index = 0; index < gray.length; index += 1) {
       const o = index * 4;
-      gray[index] =
-        0.299 * (data[o] as number) +
-        0.587 * (data[o + 1] as number) +
-        0.114 * (data[o + 2] as number);
+      gray[index] = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
     }
     const found = detectPageQuad(gray, dw, dh);
     return found === null ? null : scaleQuad(found.quad, 1 / dw, 1 / dh);
