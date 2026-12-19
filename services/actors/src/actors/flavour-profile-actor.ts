@@ -77,11 +77,7 @@ import { actorDb } from "../lib/db.ts";
 import { getFlavourProfileDecider } from "../lib/decisions.ts";
 import { requirePrivileged, requireSignedIn } from "../lib/guards.ts";
 import { ARCS } from "../lib/item-arcs.ts";
-import {
-  embeddingTextFor,
-  ITEM_TABLES,
-  type ItemRow,
-} from "../lib/item-bindings.ts";
+import { embeddingTextFor, ITEM_TABLES } from "../lib/item-bindings.ts";
 import { enqueueOutboxOnce } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 
@@ -393,7 +389,7 @@ export class FlavourProfileActor
       });
 
     const blocks: DecisionBlock[] = [
-      { kind: "text", text: embeddingTextFor(ref, row as ItemRow, brands) },
+      { kind: "text", text: embeddingTextFor(ref, row, brands) },
     ];
     const fileId = images[0]?.fileId;
     if (fileId !== undefined) {

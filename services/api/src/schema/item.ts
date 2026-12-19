@@ -26,7 +26,6 @@ import type {
   DeletedItemReview,
   DetachedItemImage,
   GenericItemDto,
-  GenericItemKind,
   ItemBrandDto,
   ItemCardDto,
   ItemCheckInDto,
@@ -1127,7 +1126,7 @@ const UPDATE_GENERIC_ITEM = {
   name: "keep",
   category: "keep",
   subcategory: "clearable",
-  kind: { policy: "keep", map: (kind) => kind as GenericItemKind },
+  kind: { policy: "keep", map: (kind) => kind },
   description: "clearable",
   // Forwarded as null; ItemActor.updateGeneric reads it as `?? true`, so null
   // resets the flag to its default rather than storing NULL (see the SDL).
@@ -1463,7 +1462,7 @@ builder.mutationField("createGenericItem", (t) =>
           name: args.input.name,
           category: args.input.category,
           subcategory: args.input.subcategory ?? null,
-          kind: args.input.kind as GenericItemKind,
+          kind: args.input.kind,
           description: args.input.description ?? null,
           isSubstitutable: args.input.isSubstitutable ?? null,
         } satisfies CreateGenericItemInputType),

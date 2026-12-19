@@ -475,7 +475,7 @@ const instructionRowToDto = (
   recipeId: row.recipeId,
   stepNumber: row.stepNumber,
   instructionText: row.instructionText,
-  instructionType: row.instructionType as InstructionType | null,
+  instructionType: row.instructionType,
   equipmentNeeded: row.equipmentNeeded,
   timeMinutes: row.timeMinutes,
   createdAt: iso(row.createdAt),
@@ -1225,7 +1225,7 @@ export class RecipeActor
         aggregate.instructions.map((row) => ({
           stepNumber: row.stepNumber,
           instructionText: row.instructionText,
-          instructionType: row.instructionType as InstructionType | null,
+          instructionType: row.instructionType,
         })),
       ) !== instructionSignature(values);
 

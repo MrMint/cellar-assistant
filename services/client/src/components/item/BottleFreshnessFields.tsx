@@ -3,7 +3,6 @@
 import { type ReactNode, useState } from "react";
 import { useMutation } from "urql";
 import { CalendarDays, ICON_STROKE } from "@/components/app/icons";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { typeWords } from "@/components/drink-log/type-words";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,7 +30,8 @@ type BottleItem = NonNullable<
 /** The item's keys into the shelf-life table (D29), per type. */
 export const freshnessItemOf = (item: BottleItem): FreshnessItem | null => {
   if (item === null || item === undefined) return null;
-  const type = item.type as ApiItemType;
+  const type = item.type;
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- __typename comes from the API; Coffee, and any item type added later, has no style or form key in the shelf-life table, which is what the default returns
   switch (item.__typename) {
     case "Wine":
       return {

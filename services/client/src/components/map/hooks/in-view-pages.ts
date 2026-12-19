@@ -111,7 +111,7 @@ export function joinInViewPages<TField extends InViewField>(
     edges.push(...next.edges);
     previous = page;
   }
-  return { ...field, edges } as TField;
+  return { ...field, edges };
 }
 
 /**

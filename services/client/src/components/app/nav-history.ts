@@ -268,7 +268,7 @@ export function useLitTab(pathname: string): TabKey | undefined {
       listMapTab(pathname, window.location.search) ?? litTabFor(pathname) ?? "",
     () => litTab(pathname) ?? "",
   );
-  return key === "" ? undefined : (key as TabKey);
+  return key === "" ? undefined : key;
 }
 
 /**

@@ -65,7 +65,7 @@ export function AiJobWatcher() {
       if (!running) return;
       if (Date.now() - startedAt > WATCH_LIMIT_MS) return stop();
       if (typeof document !== "undefined" && document.hidden) {
-        timer = setTimeout(tick, POLL_MS);
+        timer = setTimeout(() => void tick(), POLL_MS);
         return;
       }
       const response = await client
@@ -75,7 +75,7 @@ export function AiJobWatcher() {
       if (!running) return;
       const nodes = response?.data?.me?.aiJobs.edges ?? null;
       if (nodes === null) {
-        timer = setTimeout(tick, POLL_MS);
+        timer = setTimeout(() => void tick(), POLL_MS);
         return;
       }
       const jobs: AiJob[] = nodes.map((edge) =>
@@ -87,7 +87,7 @@ export function AiJobWatcher() {
       aiJobStore.publish(jobs);
       for (const job of settled) announce(job, pathRef.current, navigate.push);
       if (settled.length > 0 && pathRef.current === "/") router.refresh();
-      if (anyRunning(jobs)) timer = setTimeout(tick, POLL_MS);
+      if (anyRunning(jobs)) timer = setTimeout(() => void tick(), POLL_MS);
       else stop();
     };
 
@@ -98,7 +98,7 @@ export function AiJobWatcher() {
       before = null;
       // A fresh kick (Home's server read just published these jobs): the
       // first poll waits one interval instead of re-reading them now.
-      if (fresh) timer = setTimeout(tick, POLL_MS);
+      if (fresh) timer = setTimeout(() => void tick(), POLL_MS);
       else void tick();
     };
 

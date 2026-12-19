@@ -288,10 +288,7 @@ export function WhichOneBody({
                   className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-raised text-ink-2"
                 >
                   {row.photo === undefined ? (
-                    <TypeGlyph
-                      type={row.item.type as ApiItemType}
-                      className="size-5"
-                    />
+                    <TypeGlyph type={row.item.type} className="size-5" />
                   ) : (
                     // biome-ignore lint/performance/noImgElement: the catalogue photo's presigned URL.
                     <img

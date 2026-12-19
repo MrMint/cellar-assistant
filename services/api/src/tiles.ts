@@ -84,9 +84,7 @@ export const servePlacesTile = async (
     context = await deps.context(request);
   } catch (error) {
     if (error instanceof GraphQLError) {
-      const http = error.extensions.http as
-        | { status?: number; headers?: Record<string, string> }
-        | undefined;
+      const http = error.extensions.http;
       return plain(http?.status ?? 401, error.message, http?.headers ?? {});
     }
     reportMasked({

@@ -29,7 +29,6 @@ import { randomUUID } from "node:crypto";
 import type {
   FlavourTagSuggestionDto,
   ItemCheckInDto,
-  ItemType,
   LogDrinkInput as LogDrinkInputType,
   LoggedDrinkDto,
   RemovedCheckIns,
@@ -200,7 +199,7 @@ const toLogInput = (
   ...(present(input.item)
     ? {
         item: {
-          type: input.item.type as ItemType,
+          type: input.item.type,
           id: String(input.item.id),
         },
       }

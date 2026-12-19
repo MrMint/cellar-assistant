@@ -470,7 +470,7 @@ export function CaptureCamera({
         aria-pressed={torchEnabled}
         onClick={() => {
           feedback("toggle");
-          toggleTorch();
+          void toggleTorch();
         }}
         className={cn(
           "flex size-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",

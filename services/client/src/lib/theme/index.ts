@@ -92,8 +92,8 @@ function prePaint(dark: string, lite: string): void {
       );
       const c = m ? m[1] : "phone";
       const t = c === "phone" ? (q.matches ? "light" : "dark") : c;
-      d.setAttribute("data-theme-choice", c as string);
-      d.setAttribute("data-theme", t as string);
+      d.setAttribute("data-theme-choice", c);
+      d.setAttribute("data-theme", t);
       const metas = document.querySelectorAll('meta[name="theme-color"]');
       for (let i = 0; i < metas.length; i++)
         metas[i]?.setAttribute("content", t === "light" ? lite : dark);

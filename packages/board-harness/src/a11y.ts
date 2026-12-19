@@ -267,7 +267,7 @@ function paintUnfocused(id: string): { self: string; up: string } | null {
   el.blur();
   const out = { self: qa.paintOf(el), up: qa.ancestorPaint(el) };
   still.remove();
-  el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+  el.focus({ preventScroll: true, focusVisible: true });
   return out;
 }
 
@@ -425,8 +425,8 @@ function smallTargets({ px, floor }: { px: number; floor: number }): Target[] {
     if (
       raw.tagName === "A" &&
       getComputedStyle(raw).display === "inline" &&
-      (raw.parentElement?.innerText.trim().length ?? 0) >
-        raw.innerText.trim().length + 2
+      (raw.parentElement?.textContent.trim().length ?? 0) >
+        raw.textContent.trim().length + 2
     )
       continue;
     raw.scrollIntoView({ block: "center", inline: "center" });

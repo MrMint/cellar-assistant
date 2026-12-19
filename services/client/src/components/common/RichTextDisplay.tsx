@@ -70,7 +70,7 @@ const rootOf = (text: string): StateNode => {
 
 const renderText = (node: StateNode, key: number): ReactNode => {
   const format = typeof node.format === "number" ? node.format : 0;
-  let out: ReactNode = String(node.text ?? "");
+  let out: ReactNode = typeof node.text === "string" ? node.text : "";
   const decoration = cn(
     format & UNDERLINE && "underline",
     format & STRIKETHROUGH && "line-through",

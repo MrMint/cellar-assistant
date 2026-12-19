@@ -47,8 +47,8 @@ const cross = (o: Point, a: Point, b: Point): number =>
 export const polygonArea = (points: readonly Point[]): number => {
   let sum = 0;
   for (let index = 0; index < points.length; index += 1) {
-    const a = points[index] as Point;
-    const b = points[(index + 1) % points.length] as Point;
+    const a = points[index];
+    const b = points[(index + 1) % points.length];
     sum += a.x * b.y - b.x * a.y;
   }
   return Math.abs(sum) / 2;
@@ -70,11 +70,11 @@ export const orderQuad = (points: readonly Point[]): Quad => {
   );
   let lead = 0;
   for (let index = 1; index < 4; index += 1) {
-    const p = around[index] as Point;
-    const best = around[lead] as Point;
+    const p = around[index];
+    const best = around[lead];
     if (p.x + p.y < best.x + best.y) lead = index;
   }
-  const at = (offset: number) => around[(lead + offset) % 4] as Point;
+  const at = (offset: number) => around[(lead + offset) % 4];
   return [at(0), at(1), at(2), at(3)];
 };
 
@@ -83,9 +83,9 @@ export const isConvexQuad = (quad: Quad): boolean => {
   let sign = 0;
   for (let index = 0; index < 4; index += 1) {
     const turn = cross(
-      quad[index] as Point,
-      quad[(index + 1) % 4] as Point,
-      quad[(index + 2) % 4] as Point,
+      quad[index],
+      quad[(index + 1) % 4],
+      quad[(index + 2) % 4],
     );
     if (turn === 0) return false;
     const next = Math.sign(turn);
@@ -99,9 +99,9 @@ export const isConvexQuad = (quad: Quad): boolean => {
 export const smallestAngle = (quad: Quad): number => {
   let smallest = 180;
   for (let index = 0; index < 4; index += 1) {
-    const prev = quad[(index + 3) % 4] as Point;
-    const here = quad[index] as Point;
-    const next = quad[(index + 1) % 4] as Point;
+    const prev = quad[(index + 3) % 4];
+    const here = quad[index];
+    const next = quad[(index + 1) % 4];
     const ax = prev.x - here.x;
     const ay = prev.y - here.y;
     const bx = next.x - here.x;
@@ -120,32 +120,29 @@ export const smallestAngle = (quad: Quad): number => {
  */
 const solve = (a: number[][], b: number[]): number[] | null => {
   const n = b.length;
-  const m = a.map((row, index) => [...row, b[index] as number]);
+  const m = a.map((row, index) => [...row, b[index]]);
   for (let col = 0; col < n; col += 1) {
     let pivot = col;
     for (let row = col + 1; row < n; row += 1) {
-      if (
-        Math.abs((m[row] as number[])[col] as number) >
-        Math.abs((m[pivot] as number[])[col] as number)
-      ) {
+      if (Math.abs(m[row][col]) > Math.abs(m[pivot][col])) {
         pivot = row;
       }
     }
-    const pivotRow = m[pivot] as number[];
-    if (Math.abs(pivotRow[col] as number) < 1e-12) return null;
-    m[pivot] = m[col] as number[];
+    const pivotRow = m[pivot];
+    if (Math.abs(pivotRow[col]) < 1e-12) return null;
+    m[pivot] = m[col];
     m[col] = pivotRow;
     for (let row = 0; row < n; row += 1) {
       if (row === col) continue;
-      const target = m[row] as number[];
-      const factor = (target[col] as number) / (pivotRow[col] as number);
+      const target = m[row];
+      const factor = target[col] / pivotRow[col];
       if (factor === 0) continue;
       for (let k = col; k <= n; k += 1) {
-        target[k] = (target[k] as number) - factor * (pivotRow[k] as number);
+        target[k] = target[k] - factor * pivotRow[k];
       }
     }
   }
-  return m.map((row, index) => (row[n] as number) / (row[index] as number));
+  return m.map((row, index) => row[n] / row[index]);
 };
 
 /**
@@ -156,8 +153,8 @@ export const homography = (from: Quad, to: Quad): Homography | null => {
   const a: number[][] = [];
   const b: number[] = [];
   for (let index = 0; index < 4; index += 1) {
-    const { x, y } = from[index] as Point;
-    const { x: u, y: v } = to[index] as Point;
+    const { x, y } = from[index];
+    const { x: u, y: v } = to[index];
     a.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
     b.push(u);
     a.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
@@ -219,21 +216,19 @@ export const pageAspect = (
   const m3 = m(bl);
   const m4 = m(br);
   const crossV = (a: number[], b: number[]) => [
-    (a[1] as number) * (b[2] as number) - (a[2] as number) * (b[1] as number),
-    (a[2] as number) * (b[0] as number) - (a[0] as number) * (b[2] as number),
-    (a[0] as number) * (b[1] as number) - (a[1] as number) * (b[0] as number),
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
   ];
   const dot = (a: number[], b: number[]) =>
-    (a[0] as number) * (b[0] as number) +
-    (a[1] as number) * (b[1] as number) +
-    (a[2] as number) * (b[2] as number);
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const d2 = dot(crossV(m2, m4), m3);
   const d3 = dot(crossV(m3, m4), m2);
   if (d2 === 0 || d3 === 0) return null;
   const k2 = dot(crossV(m1, m4), m3) / d2;
   const k3 = dot(crossV(m1, m4), m2) / d3;
-  const n2 = m2.map((v, i) => k2 * v - (m1[i] as number));
-  const n3 = m3.map((v, i) => k3 * v - (m1[i] as number));
+  const n2 = m2.map((v, i) => k2 * v - m1[i]);
+  const n3 = m3.map((v, i) => k3 * v - m1[i]);
   const [n2x, n2y, n2z] = n2 as [number, number, number];
   const [n3x, n3y, n3z] = n3 as [number, number, number];
   // The focal length is solvable only when both pairs of opposite edges
@@ -329,10 +324,8 @@ export const warpPerspective = (
       const i11 = (y1 * sw + x1) * 4;
       const o = (y * width + x) * 4;
       for (let c = 0; c < 4; c += 1) {
-        const top =
-          (data[i00 + c] as number) * (1 - fx) + (data[i10 + c] as number) * fx;
-        const bottom =
-          (data[i01 + c] as number) * (1 - fx) + (data[i11 + c] as number) * fx;
+        const top = data[i00 + c] * (1 - fx) + data[i10 + c] * fx;
+        const bottom = data[i01 + c] * (1 - fx) + data[i11 + c] * fx;
         out[o + c] = top * (1 - fy) + bottom * fy;
       }
       nx += back[0];
@@ -389,7 +382,7 @@ const blur = (gray: Float32Array, width: number, height: number) => {
           for (let dx = -1; dx <= 1; dx += 1) {
             const xx = x + dx;
             if (xx < 0 || xx >= width) continue;
-            sum += src[yy * width + xx] as number;
+            sum += src[yy * width + xx];
             count += 1;
           }
         }
@@ -405,22 +398,22 @@ const blur = (gray: Float32Array, width: number, height: number) => {
 export const otsuThreshold = (gray: ArrayLike<number>): number => {
   const histogram = new Array<number>(256).fill(0);
   for (let index = 0; index < gray.length; index += 1) {
-    const bin = Math.min(255, Math.max(0, Math.round(gray[index] as number)));
-    histogram[bin] = (histogram[bin] as number) + 1;
+    const bin = Math.min(255, Math.max(0, Math.round(gray[index])));
+    histogram[bin] = histogram[bin] + 1;
   }
   const total = gray.length;
   let sumAll = 0;
-  for (let t = 0; t < 256; t += 1) sumAll += t * (histogram[t] as number);
+  for (let t = 0; t < 256; t += 1) sumAll += t * histogram[t];
   let sumBelow = 0;
   let weightBelow = 0;
   let best = 0;
   let threshold = 127;
   for (let t = 0; t < 256; t += 1) {
-    weightBelow += histogram[t] as number;
+    weightBelow += histogram[t];
     if (weightBelow === 0) continue;
     const weightAbove = total - weightBelow;
     if (weightAbove === 0) break;
-    sumBelow += t * (histogram[t] as number);
+    sumBelow += t * histogram[t];
     const meanBelow = sumBelow / weightBelow;
     const meanAbove = (sumAll - sumBelow) / weightAbove;
     const between = weightBelow * weightAbove * (meanBelow - meanAbove) ** 2;
@@ -455,7 +448,7 @@ const fillHoles = (mask: Uint8Array, width: number, height: number) => {
     seed(y * width + width - 1);
   }
   while (top > 0) {
-    const at = stack[--top] as number;
+    const at = stack[--top];
     const x = at % width;
     if (x > 0) seed(at - 1);
     if (x < width - 1) seed(at + 1);
@@ -487,7 +480,7 @@ const largestComponent = (
     const rowMin = new Map<number, number>();
     const rowMax = new Map<number, number>();
     while (top > 0) {
-      const at = stack[--top] as number;
+      const at = stack[--top];
       count += 1;
       const x = at % width;
       const y = (at - x) / width;
@@ -528,11 +521,7 @@ export const convexHull = (points: readonly Point[]): Point[] => {
   for (const p of sorted) {
     while (
       lower.length >= 2 &&
-      cross(
-        lower[lower.length - 2] as Point,
-        lower[lower.length - 1] as Point,
-        p,
-      ) <= 0
+      cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0
     ) {
       lower.pop();
     }
@@ -540,14 +529,10 @@ export const convexHull = (points: readonly Point[]): Point[] => {
   }
   const upper: Point[] = [];
   for (let index = sorted.length - 1; index >= 0; index -= 1) {
-    const p = sorted[index] as Point;
+    const p = sorted[index];
     while (
       upper.length >= 2 &&
-      cross(
-        upper[upper.length - 2] as Point,
-        upper[upper.length - 1] as Point,
-        p,
-      ) <= 0
+      cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0
     ) {
       upper.pop();
     }
@@ -569,9 +554,9 @@ export const largestQuadInHull = (hull: readonly Point[]): Quad | null => {
     const turn = vertices.map((p, index) =>
       Math.abs(
         cross(
-          vertices[(index + vertices.length - 1) % vertices.length] as Point,
+          vertices[(index + vertices.length - 1) % vertices.length],
           p,
-          vertices[(index + 1) % vertices.length] as Point,
+          vertices[(index + 1) % vertices.length],
         ),
       ),
     );
@@ -630,7 +615,7 @@ export const detectPageQuad = (
   for (const bright of [true, false]) {
     const mask = new Uint8Array(frameArea);
     for (let index = 0; index < frameArea; index += 1) {
-      const above = (smooth[index] as number) > threshold;
+      const above = smooth[index] > threshold;
       mask[index] = above === bright ? 1 : 0;
     }
     fillHoles(mask, width, height);

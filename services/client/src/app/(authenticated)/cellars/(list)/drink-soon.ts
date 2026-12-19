@@ -134,7 +134,7 @@ const metaLine = (
       : `${open} · keeps ${formatSpan({ minDays: from, maxDays: until, label: "" })}`;
   }
   if (node.reason !== "SEALED") return null;
-  const date = node.window?.until as string | null | undefined;
+  const date = node.window?.until;
   if (date === null || date === undefined) return null;
   if (node.window?.untilSource === "USER") {
     return `Sealed · your date: drink by ${monthYear(date, today)}`;

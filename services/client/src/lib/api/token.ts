@@ -145,7 +145,7 @@ export const fetchApiToken = async ({
   const body: unknown = await response.json();
   const token =
     typeof body === "object" && body !== null && "token" in body
-      ? (body as { token: unknown }).token
+      ? body.token
       : undefined;
 
   // A 200 with no token means the contract moved under us; that is a fault,

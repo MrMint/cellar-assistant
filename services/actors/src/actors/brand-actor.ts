@@ -96,7 +96,7 @@ export const brandRowToDto = (row: BrandRow): BrandDto => ({
   name: row.name,
   description: row.description,
   logoUrl: row.logoUrl,
-  brandType: row.brandType as BrandType | null,
+  brandType: row.brandType,
   parentBrandId: row.parentBrandId,
   createdAt: (row.createdAt ?? new Date(0)).toISOString(),
   updatedAt: (row.updatedAt ?? new Date(0)).toISOString(),

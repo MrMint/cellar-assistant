@@ -112,7 +112,7 @@ export const sidecarTargetsOf = (
       continue;
     }
     // `internal(ctx)` returns the client; the hop is the call of *that*.
-    const hop = callOf(site.call as ts.Expression);
+    const hop = callOf(site.call);
     const descriptor =
       hop !== undefined && "arguments" in hop ? hop.arguments?.[0] : undefined;
     if (hop === undefined) {

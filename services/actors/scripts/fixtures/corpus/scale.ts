@@ -751,7 +751,7 @@ const buildTierLists = (
 const buildMoves = (lists: readonly ScaleTierList[]): ScaleMove[] => {
   const all = [
     ...DEMO_TIER_LISTS.map((t) => ({
-      owner: t.owner as UserKey,
+      owner: t.owner,
       name: t.name,
       entries: t.entries ?? [],
     })),

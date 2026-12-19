@@ -91,14 +91,14 @@ export function useMapSearchParams() {
   );
 
   const clearAllFilters = useCallback(() => {
-    setSearch(null);
-    setItemTypes(null);
-    setMinRating(null);
-    setVisitStatuses(null);
-    setTierLists(null);
-    setList(null);
-    setKinds(null);
-    setGlobalSearchRaw(null);
+    void setSearch(null);
+    void setItemTypes(null);
+    void setMinRating(null);
+    void setVisitStatuses(null);
+    void setTierLists(null);
+    void setList(null);
+    void setKinds(null);
+    void setGlobalSearchRaw(null);
   }, [
     setSearch,
     setItemTypes,
@@ -135,7 +135,7 @@ export function useMapSearchParams() {
       setVisitStatuses(value.length > 0 ? value : null),
     // The filter's own choice replaces a list link's (L40): one param holds it.
     setTierLists: (value: string[]) => {
-      setList(null);
+      void setList(null);
       return setTierLists(value.length > 0 ? value : null);
     },
     setPlaceId: (

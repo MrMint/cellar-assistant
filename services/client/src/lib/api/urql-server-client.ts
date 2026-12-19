@@ -99,7 +99,7 @@ export const timedFetch =
 export const makeApiServerClient = (url = graphqlApiUrl()): Client =>
   createClient({
     url,
-    fetch: timedFetch() as typeof fetch,
+    fetch: timedFetch(),
     // The document cache, not graphcache: a server client lives for one
     // request, so there is no normalised store worth maintaining.
     exchanges: [cacheExchange, fetchExchange],

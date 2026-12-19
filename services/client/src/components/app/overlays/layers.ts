@@ -103,7 +103,9 @@ const pathnameOf = (url: string | URL | null | undefined): string | null => {
 const wrapPush = (): void => {
   const history = window.history;
   if (history.pushState === wrappedPush) return;
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- the original is kept to wrap it, and the wrapper calls it with .call(history, ...), which binds this
   const push = history.pushState;
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- the original is kept to wrap it, and the wrapper calls it with .call(history, ...), which binds this
   const replace = history.replaceState;
   wrappedPush = function pushState(
     this: History,

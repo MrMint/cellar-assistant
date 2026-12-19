@@ -566,9 +566,7 @@ export const ItemForm = ({
           <div className="flex flex-col gap-4">
             {rows.map((row) =>
               row.length === 1 ? (
-                <Fragment key={slotPath(row[0] as EditSlot)}>
-                  {slot(row[0] as EditSlot)}
-                </Fragment>
+                <Fragment key={slotPath(row[0])}>{slot(row[0])}</Fragment>
               ) : (
                 // Two fields side by side (Vintage · Strength, Variety ·
                 // Region), each half the row.

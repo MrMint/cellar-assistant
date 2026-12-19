@@ -403,7 +403,7 @@ export function parseManifest(
       bad("no route (write null for a step no route can show)");
     else if (route !== null) {
       if (typeof route !== "string" || !route.startsWith("/"))
-        bad(`a route starts with /, not "${String(route)}"`);
+        bad(`a route starts with /, not ${JSON.stringify(route)}`);
       else {
         const p = placeholderProblem(route);
         if (p !== null) bad(p);
@@ -416,7 +416,9 @@ export function parseManifest(
       raw.theme !== "dark" &&
       raw.theme !== "light"
     )
-      bad(`theme is dark or light, or left out, not "${String(raw.theme)}"`);
+      bad(
+        `theme is dark or light, or left out, not ${JSON.stringify(raw.theme)}`,
+      );
     if (
       raw.prop !== undefined &&
       (typeof raw.prop !== "string" || raw.prop === "")

@@ -226,10 +226,7 @@ export class VectorReembedJobActor
     _ctx: Ctx,
     payload: VectorReembedJobPayload,
   ): void {
-    assertNoCallerSuppliedUser(
-      payload as Record<string, unknown>,
-      "a vector re-embed job's payload",
-    );
+    assertNoCallerSuppliedUser(payload, "a vector re-embed job's payload");
     reembedBatchSize(payload.batchSize);
     reembedTables(payload.tables);
     if (

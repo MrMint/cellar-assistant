@@ -1015,9 +1015,9 @@ export function NeedsDetailsScreen({
               const target = rows.find((r) => r.draft.id === row.draft.id);
               if (target !== undefined) void pickKind(target, kind, name);
             }}
-            onRetake={(row) => retake(row as Row)}
-            onAdded={(row, name) => whichAdded(row as Row, name)}
-            onNoneOfThese={(row) => whichNone(row as Row)}
+            onRetake={(row) => retake(row)}
+            onAdded={(row, name) => whichAdded(row, name)}
+            onNoneOfThese={(row) => whichNone(row)}
             onDelete={(row) => {
               const target = rows.find((r) => r.draft.id === row.draft.id);
               if (target !== undefined) discard(target);

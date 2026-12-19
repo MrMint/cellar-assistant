@@ -44,7 +44,7 @@ export async function apiServerQuery<
     getApiClient(),
     "query",
     document,
-    (variables ?? {}) as Record<string, unknown>,
+    variables ?? {},
     await getApiToken(),
   );
 }
@@ -61,7 +61,7 @@ export async function apiServerMutation<
     getApiClient(),
     "mutation",
     document,
-    (variables ?? {}) as Record<string, unknown>,
+    variables ?? {},
     await getApiToken(),
   );
 }

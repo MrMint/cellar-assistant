@@ -166,7 +166,7 @@ export const resolveTestDatabase = async (): Promise<{
 export const withTestDb = async <T>(
   fn: (db: DbOrTx) => Promise<T>,
 ): Promise<T> => {
-  const rollback = Symbol("harness rollback");
+  const rollback = new Error("harness rollback");
   let result: T | undefined;
   let captured = false;
   try {

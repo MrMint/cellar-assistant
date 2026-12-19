@@ -31,6 +31,7 @@ import {
   AuthPanel,
   WordDivider,
 } from "./AuthCard";
+import { formText } from "./form-text";
 import {
   FORMER_PASSWORD_USER_NOTE,
   SocialButtons,
@@ -84,8 +85,8 @@ export function SignInApiClient({
       // the spinner never drops before the next page commits (X01).
       await run(
         {
-          email: String(form.get("email") ?? ""),
-          password: String(form.get("password") ?? ""),
+          email: formText(form, "email"),
+          password: formText(form, "password"),
           rememberMe: true,
         },
         land,

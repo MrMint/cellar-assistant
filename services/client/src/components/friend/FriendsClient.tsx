@@ -19,7 +19,7 @@ import type { ResultOf } from "@/lib/api/graphql";
 import type { ApiFailure } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
-import { type FriendActivity, friendActivityLine } from "./activity-line";
+import { friendActivityLine } from "./activity-line";
 import { FriendPane } from "./FriendPane";
 import {
   AcceptFriendRequestMutation,
@@ -52,6 +52,7 @@ export const classifySendFriendRequestError = (
   | "pending-outgoing"
   | "pending-incoming"
   | "other" => {
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- reason is the API's whole failure-reason enum; only the four friend reasons have their own word, and every other reason (including ones the server adds) is "other"
   switch (reason) {
     case "CANNOT_FRIEND_SELF":
       return "self";
@@ -512,10 +513,8 @@ export const FriendsClient = () => {
                       displayName={row.user.displayName}
                       avatarUrl={row.user.avatarUrl}
                       status={
-                        friendActivityLine(
-                          (row.latestActivity as FriendActivity | null) ?? null,
-                          now,
-                        ) ?? friendsSinceLine(row.since as string)
+                        friendActivityLine(row.latestActivity ?? null, now) ??
+                        friendsSinceLine(row.since)
                       }
                       chevron
                     />

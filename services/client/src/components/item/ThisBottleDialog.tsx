@@ -122,12 +122,12 @@ export function ThisBottleDialog({
       : (() => {
           const f = readFragment(BottleFreshnessFragment, node);
           return {
-            openAt: (f.openAt as string | null) ?? null,
-            emptyAt: (f.emptyAt as string | null) ?? null,
-            packagedOn: (f.packagedOn as string | null) ?? null,
-            acquiredOn: (f.acquiredOn as string | null) ?? null,
-            drinkFrom: (f.drinkFrom as string | null) ?? null,
-            drinkUntil: (f.drinkUntil as string | null) ?? null,
+            openAt: f.openAt ?? null,
+            emptyAt: f.emptyAt ?? null,
+            packagedOn: f.packagedOn ?? null,
+            acquiredOn: f.acquiredOn ?? null,
+            drinkFrom: f.drinkFrom ?? null,
+            drinkUntil: f.drinkUntil ?? null,
             priceAmount: f.priceAmount ?? null,
             priceCurrency: f.priceCurrency ?? null,
             location: f.location ?? null,

@@ -67,7 +67,7 @@ const human = (field: string): string =>
 
 const shown = (field: string, value: unknown): string => {
   if (field === "vintage") return String(value).slice(0, 4);
-  if (field === "alcoholContentPercentage") return `${value}% ABV`;
+  if (field === "alcoholContentPercentage") return `${String(value)}% ABV`;
   return String(value);
 };
 
@@ -113,7 +113,9 @@ export const questionsFor = (
     const values = allowedValues(attribute, vocab);
     const bad = values.filter((v) => !OPTION_ID.test(v));
     if (bad.length > 0) {
-      throw new Error(`${attribute.column}: option ids refused: ${bad}`);
+      throw new Error(
+        `${attribute.column}: option ids refused: ${bad.join(",")}`,
+      );
     }
     q[questionKey("c", attribute.field)] = {
       type: "choice",

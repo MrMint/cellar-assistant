@@ -5,7 +5,6 @@
  */
 import { useMemo } from "react";
 import { type CombinedError, useMutation, useQuery } from "urql";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { unwrapResult } from "@/lib/api/result";
 import type { ImportRow } from "./columns";
 import { MAX_IMPORT_ROWS } from "./parse";
@@ -57,7 +56,7 @@ function usePage(cellarId: string | null, rows: PageInput | undefined) {
         candidates: node.candidates.edges.map(({ node: c }) => ({
           itemId: c.itemId,
           name: c.name,
-          itemType: c.itemType as ApiItemType,
+          itemType: c.itemType,
           vintage: c.vintage ?? null,
           score: c.score,
         })),

@@ -346,6 +346,7 @@ const routedItemTypeOf = (value: unknown): ItemType | null => {
   if (value === null) return null;
   if (typeof value === "string" && isItemType(value)) return value;
   throw new ValidationError(
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- error text only: any value is refused here, and an object naming itself "[object Object]" still names the field at fault
     `routedItemType "${String(value)}" is not an item type`,
   );
 };
@@ -2077,7 +2078,11 @@ export class ItemOnboardingActor
     const deliveryId =
       input.idempotencyKey === undefined
         ? randomUUID()
-        : requireUuid(String(input.idempotencyKey), "idempotencyKey");
+        : requireUuid(
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a non-string stringifies to text requireUuid refuses, which is the ValidationError this caller should get
+            String(input.idempotencyKey),
+            "idempotencyKey",
+          );
     const previous = aggregate.row.lastReprocessResult as {
       deliveryId?: unknown;
     } | null;
@@ -2112,7 +2117,10 @@ export class ItemOnboardingActor
               status: "failed",
               reason,
               at: new Date().toISOString(),
-              reprocessRequestedBy: String(input.requestedBy ?? "system"),
+              reprocessRequestedBy:
+                typeof input.requestedBy === "string"
+                  ? input.requestedBy
+                  : "system",
             },
             updatedAt: new Date(),
           })

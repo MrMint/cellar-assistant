@@ -224,9 +224,11 @@ export const loadSeenAt = async (
       placeId: placeMenuItems.placeId,
       at: sql<Date | null>`coalesce(${menuScans.scannedAt}, ${placeMenuItems.createdAt})`.mapWith(
         (value: unknown) =>
-          value === null || value === undefined
-            ? null
-            : new Date(String(value)),
+          value instanceof Date
+            ? value
+            : typeof value === "string"
+              ? new Date(value)
+              : null,
       ),
     })
     .from(placeMenuItems)

@@ -89,11 +89,14 @@ const composedItemCard =
     if (get === undefined) throw new Error("no stub for ItemActor.card");
     const [item, score, myReview, images, brands] = await Promise.all([
       get(actorId, ctx),
-      handlers["ItemActor.score"]?.(actorId, ctx) ?? {
-        average: null,
-        count: 0,
-      },
-      handlers["ItemActor.myReview"]?.(actorId, ctx) ?? null,
+      // A stub may answer with a value or a promise; Promise.resolve takes both.
+      Promise.resolve(
+        handlers["ItemActor.score"]?.(actorId, ctx) ?? {
+          average: null,
+          count: 0,
+        },
+      ),
+      Promise.resolve(handlers["ItemActor.myReview"]?.(actorId, ctx) ?? null),
       cappedFrom(handlers["ItemActor.images"], actorId, ctx),
       cappedFrom(handlers["ItemActor.brands"], actorId, ctx),
     ]);

@@ -77,7 +77,7 @@ export function GooglePlaceSearch({
     }
 
     debounceRef.current = setTimeout(() => {
-      fetchSuggestions(inputValue);
+      void fetchSuggestions(inputValue);
     }, 300);
 
     return () => {

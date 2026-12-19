@@ -79,7 +79,7 @@ export const friendCheckIns = (
         name,
         initials: initialsOf(name),
         score: entry.score,
-        createdAt: entry.createdAt as string,
+        createdAt: entry.createdAt,
         withYou: viewerId !== null && entry.companionIds.includes(viewerId),
         placeName: place === null ? null : (place.displayName ?? place.name),
       },
@@ -116,7 +116,7 @@ export const drinkLogRow = (
   const place = entry.place;
   return {
     id: entry.id,
-    createdAt: entry.createdAt as string,
+    createdAt: entry.createdAt,
     score: entry.score,
     note: entry.note,
     tags: entry.tags,
@@ -133,7 +133,7 @@ export const drinkLogRow = (
       tags: entry.tags,
       place,
       photo: entry.photo,
-      createdAt: entry.createdAt as string,
+      createdAt: entry.createdAt,
       companionIds: entry.companionIds,
     }),
   };

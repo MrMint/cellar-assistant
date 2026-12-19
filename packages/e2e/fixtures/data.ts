@@ -218,7 +218,7 @@ export async function eventually<T>(
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
   throw new Error(
-    `timed out after ${timeoutMs}ms waiting for ${what}${last ? `; last error: ${last}` : ""}`,
+    `timed out after ${timeoutMs}ms waiting for ${what}${last ? `; last error: ${last instanceof Error ? String(last) : JSON.stringify(last)}` : ""}`,
   );
 }
 

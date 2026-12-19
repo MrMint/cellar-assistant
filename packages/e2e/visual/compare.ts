@@ -338,13 +338,14 @@ ${slices
       <style>figure{margin:0}figcaption{padding:2px 0}figure div{display:flex;gap:2px}img{width:${before === null ? 240 : 200}px;display:block}</style></body></html>`);
     await page.evaluate(() =>
       Promise.all(
-        [...document.images].map((i) =>
-          i.complete
-            ? null
-            : new Promise((r) => {
+        [...document.images]
+          .filter((i) => !i.complete)
+          .map(
+            (i) =>
+              new Promise((r) => {
                 i.onload = i.onerror = r;
               }),
-        ),
+          ),
       ),
     );
     await page.screenshot({
