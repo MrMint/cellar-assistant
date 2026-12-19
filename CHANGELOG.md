@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.11.0](https://github.com/MrMint/cellar-assistant/compare/v1.10.0...v1.11.0) (2026-12-19)
+
+
+### Features
+
+* move to Bun 1.5 — bun check, typed lint, compiled images, bun fmt ([#1118](https://github.com/MrMint/cellar-assistant/issues/1118)) ([43523d8](https://github.com/MrMint/cellar-assistant/commit/43523d8fbf2d56243fe06e22823f0914266c212c))
+
 ## [1.10.0](https://github.com/MrMint/cellar-assistant/compare/v1.9.1...v1.10.0) (2026-12-16)
 
 
