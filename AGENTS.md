@@ -208,6 +208,7 @@ Seed test data: `bun run db:seed` — creates `test@test.com` / `test2@test.com`
 ```bash
 bun run typecheck        # `bun check` (TS 7 checker) across the graph, via Turbo — schema codegen runs first;
                          # each package keeps `typecheck:tsc` (the TS 6 compiler) as the fallback
+bun run lint:types        # `bun lint`'s typed rules (bunfig.toml [lint]) across the graph, via Turbo
 bun run lint              # Biome lint
 bun run lint:fix          # Biome lint --write
 bun run format            # bun fmt (writes)

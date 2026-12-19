@@ -13,7 +13,10 @@
 //              no file committed or staged since the base imports (relative, `@/` or
 //              `@cellar-assistant/*`) a file that is untracked or modified-but-uncommitted: CI
 //              checks out only what was committed (see resolveImport for the resolution);
-//   typecheck  `turbo run typecheck --filter=...[<base>]`: changed packages and their dependents;
+//   typecheck  `turbo run typecheck --filter=...[<base>]`: changed packages and their dependents
+//              (`bun check`; each package keeps `typecheck:tsc` as the fallback);
+//   lint:types `turbo run lint:types --filter=...[<base>]`: bun's typed lint rules (bunfig.toml
+//              [lint]) on the same packages;
 //   biome      `biome check` on the changed files biome covers: lint and import order (biome.json
 //              turns Biome's formatter off);
 //   fmt        `bun fmt --check` on the changed files that still exist; bunfig.toml's [fmt]
@@ -358,6 +361,16 @@ export const typecheckCmds = (base: string): Cmd[] => [
   {
     cmd: "bunx",
     args: ["turbo", "run", "typecheck", `--filter=...[${base}]`],
+    cwd: ".",
+  },
+];
+
+/** Bun's typed lint (`bun lint`, the rules Biome has no equivalent for) on the same packages
+ * typecheck covers: a type change in a package can float a promise in a dependent. */
+export const lintTypesCmds = (base: string): Cmd[] => [
+  {
+    cmd: "bunx",
+    args: ["turbo", "run", "lint:types", `--filter=...[${base}]`],
     cwd: ".",
   },
 ];
@@ -897,6 +910,7 @@ function main(): void {
   runStep("typecheck", typecheckCmds(base), "nothing to typecheck", (s) =>
     typecheckHint(s, existsSync(NEXT_ENV)),
   );
+  runStep("lint:types", lintTypesCmds(base), "nothing to lint");
   runStep(
     "biome",
     biomeCmds(changed, existsSync),

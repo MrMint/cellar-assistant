@@ -22,7 +22,9 @@ import {
   changedFiles,
   checkPathOf,
   commandStep,
+  fmtCmds,
   harnessCli,
+  lintTypesCmds,
   NEXT_ENV_HINT,
   ownsStep,
   parseArgs,
@@ -109,6 +111,33 @@ describe("commands", () => {
     assert.equal(
       show(typecheckCmds("origin/main")[0]),
       "bunx turbo run typecheck --filter=...[origin/main]",
+    );
+  });
+  it("typed-lints the same packages typecheck covers", () => {
+    assert.equal(
+      show(lintTypesCmds("origin/claude/bun15")[0]),
+      "bunx turbo run lint:types --filter=...[origin/claude/bun15]",
+    );
+  });
+  it("bun fmt checks every changed file that still exists, any extension", () => {
+    const cmds = fmtCmds(
+      ["a.ts", "b.md", "gone.ts", ".gitignore"],
+      (f) => f !== "gone.ts",
+    );
+    assert.equal(cmds.length, 1);
+    assert.equal(
+      show(cmds[0]),
+      "bun fmt --no-script --check --no-error-on-unmatched-pattern -u a.ts b.md .gitignore",
+    );
+  });
+  it("bun fmt runs nothing when no changed file exists, never the whole repo", () => {
+    assert.deepEqual(
+      fmtCmds([], () => true),
+      [],
+    );
+    assert.deepEqual(
+      fmtCmds(["gone.ts"], () => false),
+      [],
     );
   });
   it("biome checks the files it covers that still exist", () => {
