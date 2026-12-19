@@ -458,8 +458,13 @@ do_guard() {
 }
 
 # Expanded inside the container, where DATABASE_URL lives — never here.
+# `/app/migrate` is db:migrate (packages/db/src/migrate/cli.ts) compiled into the
+# actors image, reading the migrations the image ships at /app/migrations
+# (MIGRATIONS_DIR) — the same directory the host's boot preflight compares the
+# ledger with. Exit statuses as cli.ts: 0 up to date, 3 `--status` found
+# pending, 1 refused or failed, 2 usage.
 # shellcheck disable=SC2016
-MIGRATE_CMD='MIGRATE_DATABASE_URL="$DATABASE_URL" exec node /workspace/packages/db/src/migrate/cli.ts'
+MIGRATE_CMD='MIGRATE_DATABASE_URL="$DATABASE_URL" exec /app/migrate'
 do_migrate() {
   compose_in "$NEW_DIR" "$NEXT_ENV" up -d --wait --wait-timeout 180 postgres || return 1
   local rc=0

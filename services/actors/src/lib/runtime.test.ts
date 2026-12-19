@@ -27,6 +27,8 @@
  * thing to do; `node ./node_modules/.bin/vitest run` does it, and this one test
  * is expected to fail there. Nothing else in the suite depends on the runtime.
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 it("executes on the Bun runtime, in the worker that imports the tests", () => {
@@ -40,22 +42,19 @@ it("executes on the Bun runtime, in the worker that imports the tests", () => {
 });
 
 /**
- * Phase 5b: the *host* runs on Bun too, not just the suite.
+ * What starts the long-lived process, asserted because nothing imports it:
+ * the strings live in `package.json`'s `start` (dev: `dapr.template.yaml` and
+ * the dev compose run the TypeScript source with bun, L5) and in
+ * `services/actors/Dockerfile` (production: a `bun compile` binary, L4).
  *
- * This asserts the decision rather than the behaviour, because the behaviour is
- * unreachable from a unit test — what starts the long-lived process is a string
- * in three places (`package.json`'s `start`, `services/actors/Dockerfile`'s
- * `CMD`, and `dapr.template.yaml`'s actors `command`) and none of them is
- * imported by anything. A silent revert of any one of them is exactly the
- * failure `runtime.test.ts` above exists to catch for the test runner.
- *
- * `start:node` is asserted as well, and that is the more important half. The
- * evidence for running this service on Bun is empirical (see
- * `docs/architecture/findings/bun-actor-host.md`), and empirical conclusions
- * expire. The Node path is the rollback; a rollback that quietly disappears is
- * not a rollback.
+ * bun15 removed the Node path. The image holds no `bun`, no source and no
+ * `node_modules`, so `node src/index.ts` could not run in it, and `start:node`
+ * would be a rollback that does not exist; a rollback is the previous image.
+ * `node` stays in the image for tooling only (the deploy guard, healthchecks).
+ * The measurements behind running compiled are in
+ * `docs/architecture/findings/bun-actor-host.md`.
  */
-it("starts the host on bun, and keeps a documented node path", async () => {
+it("runs the source on bun in dev, and the compiled binary in the image", async () => {
   const manifest = await import("../../package.json", {
     with: { type: "json" },
   });
@@ -64,11 +63,37 @@ it("starts the host on bun, and keeps a documented node path", async () => {
 
   expect(
     scripts.start,
-    "services/actors' `start` script must run the host on bun (phase 5b)",
+    "services/actors' `start` script runs the source on bun (dev lane, L5)",
   ).toBe("bun src/index.ts");
   expect(
-    scripts["start:node"],
-    "`start:node` is the documented rollback to Node 26 type stripping; " +
-      "deleting it removes the only supported way back",
-  ).toBe("node src/index.ts");
+    Object.values(scripts).filter((script) =>
+      /\bnode src\/index\.ts\b/.test(script),
+    ),
+    "no script may run the host on Node any more; production runs /app/server",
+  ).toEqual([]);
+  expect(scripts).not.toHaveProperty("start:node");
+
+  const dockerfile = readFileSync(
+    fileURLToPath(new URL("../../Dockerfile", import.meta.url)),
+    "utf8",
+  );
+  const instructions = dockerfile
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n");
+  expect(instructions, "the image runs the compiled host").toMatch(
+    /^CMD \["\/app\/server"\]$/m,
+  );
+  expect(instructions, "/app/server is compiled from src/index.ts").toMatch(
+    /bun compile services\/actors\/src\/index\.ts --outfile \/out\/server/,
+  );
+  for (const tool of ["migrate", "operator", "rotate-jwks"]) {
+    expect(instructions, `the image ships /app/${tool}`).toMatch(
+      new RegExp(`bun compile \\S+ --outfile /out/${tool}\\b`),
+    );
+  }
+  expect(instructions).toMatch(/^ENV MIGRATIONS_DIR=\/app\/migrations$/m);
+  // The runtime stage has no bun binary to run source with.
+  const runtime = instructions.slice(instructions.lastIndexOf("\nFROM "));
+  expect(runtime).not.toMatch(/\/usr\/local\/bin\/bun|COPY services\//);
 });

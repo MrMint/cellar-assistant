@@ -167,24 +167,22 @@ head_ "0. which interpreter is serving"
 # hosts, so asking the app the same question is asking the sidecar's source of
 # truth. The interpreter is read off the process, because a host that answers
 # correctly under the wrong runtime is a void experiment.
-host_pids="$(pgrep -f 'src/index.ts' 2>/dev/null | tr '\n' ' ')"
+# The process holding this stack's app port is the host, whatever it runs:
+# `bun src/index.ts`, or a `bun compile` binary whose command line names no
+# source file at all (another worktree's host listens on another port).
 serving=""
-for p in $host_pids; do
-  cmd="$(ps -o command= -p "$p" 2>/dev/null)"
-  # Only the process holding this stack's app port is ours; another worktree's
-  # host matches the same pgrep pattern.
-  if lsof -nP -p "$p" -iTCP:"$ACTORS_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
-    serving="$cmd"
-    HOST_PID="$p"
-    break
-  fi
-done
+HOST_PID="$(lsof -nP -t -iTCP:"$ACTORS_PORT" -sTCP:LISTEN 2>/dev/null | head -1)"
+if [ -n "$HOST_PID" ]; then
+  serving="$(ps -o command= -p "$HOST_PID" 2>/dev/null)"
+fi
 if [ -n "$serving" ]; then
   printf '  host pid %s: %s\n' "$HOST_PID" "$serving"
   case "$serving" in
-    *bun*) RUNTIME_UNDER_TEST=bun ;;
-    *node*) RUNTIME_UNDER_TEST=node ;;
-    *) RUNTIME_UNDER_TEST=unknown ;;
+    *bun\ *|*/bun) RUNTIME_UNDER_TEST=bun ;;
+    *node\ *|*/node) RUNTIME_UNDER_TEST=node ;;
+    # Anything else that listens is a compiled host: its command is the
+    # binary's own path (run-soak.sh's `compiled` arm, or /app/server).
+    *) RUNTIME_UNDER_TEST=compiled ;;
   esac
   ok "serving on $ACTORS_PORT under: $RUNTIME_UNDER_TEST"
 else
