@@ -463,9 +463,12 @@ export class AiJobsCollectionActor
             retryAt: status.retryAt,
           });
         }
-        default:
-          return [];
+        case "IDLE":
+        case "NOT_ENOUGH_ENTRIES":
+        case "UNAVAILABLE":
+          break;
       }
+      return [];
     });
   }
 }

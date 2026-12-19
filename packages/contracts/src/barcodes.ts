@@ -107,6 +107,7 @@ export const expandUpcE = (upcE: string): string | null => {
   const [d1, d2, d3, d4, d5, d6] = upcE.slice(1, 7).split("");
   const check = upcE.slice(7);
   let body: string;
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- d6 is never undefined (the regex above fixes the length); `default` is the 5-9 arm
   switch (d6) {
     case "0":
     case "1":

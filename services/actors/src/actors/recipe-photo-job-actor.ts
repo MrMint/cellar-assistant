@@ -322,10 +322,7 @@ export class RecipePhotoJobActor
     ctx: Ctx,
     payload: RecipePhotoJobPayload,
   ): Promise<void> {
-    assertNoCallerSuppliedUser(
-      payload as Record<string, unknown>,
-      "a recipe-photo job's payload",
-    );
+    assertNoCallerSuppliedUser(payload, "a recipe-photo job's payload");
     requireUuid(this.key, "jobId");
     // X15's Paste: a job reads either a photo or pasted text, never both and
     // never neither. Text needs no file check — there is no file.
@@ -391,10 +388,7 @@ export class RecipePhotoJobActor
     ctx: Ctx,
     { cursor, payload }: BatchInput<RecipePhotoCursor, RecipePhotoJobPayload>,
   ): Promise<BatchOutcome<RecipePhotoCursor>> {
-    assertNoCallerSuppliedUser(
-      payload as Record<string, unknown>,
-      "a recipe-photo job's payload",
-    );
+    assertNoCallerSuppliedUser(payload, "a recipe-photo job's payload");
     const owner = this.#ownerContext(ctx);
     const state: RecipePhotoCursor = cursor ?? {
       stage: "extract",

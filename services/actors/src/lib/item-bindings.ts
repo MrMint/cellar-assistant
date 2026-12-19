@@ -160,6 +160,13 @@ export const boundProperty = (type: ItemType, key: string): string => {
 const dateOf = (value: string | Date): string =>
   value instanceof Date ? value.toISOString().slice(0, 10) : value;
 
+/**
+ * A scalar attribute value as text. Every value that reaches here is a column
+ * of an item row (text, numeric, `date` read as `YYYY-MM-DD`, integer,
+ * boolean) or its wire form (string, number, boolean): never an object.
+ */
+const scalarText = (value: unknown): string => String(value);
+
 /** Row → wire, per kind. `date` stays `YYYY-MM-DD`; `numeric` becomes a number. */
 const decode = (kind: ItemAttributeKind, value: unknown): unknown => {
   if (value === null || value === undefined) return null;
@@ -179,7 +186,7 @@ const decode = (kind: ItemAttributeKind, value: unknown): unknown => {
 /** Wire → row, per kind. Drizzle models `numeric` as a string. */
 const encode = (kind: ItemAttributeKind, value: unknown): unknown => {
   if (value === null || value === undefined) return null;
-  return kind === "decimal" ? String(value) : value;
+  return kind === "decimal" ? scalarText(value) : value;
 };
 
 const iso = (value: Date | null): string =>
@@ -213,7 +220,7 @@ export const itemRowToDto = <T extends ItemType>(
 
 /** The same, for a caller holding a union row and a runtime type. */
 export const anyItemRowToDto = (type: ItemType, row: ItemRow): ItemDto =>
-  itemRowToDto(type, row as ItemRowOf<typeof type>) as ItemDto;
+  itemRowToDto(type, row) as ItemDto;
 
 /**
  * Wire attribute bag → row properties. Absent keys are left out; `null` is
@@ -297,7 +304,7 @@ export const itemInsertValues = <T extends ItemType>(
       bag as Readonly<Record<string, unknown>> | null | undefined,
       () => true,
     ),
-  } as ItemInsertOf<T>;
+  };
 };
 
 /**
@@ -403,25 +410,29 @@ const renderEmbeddedValue = (
       ? NON_VINTAGE
       : null;
   }
-  if (field === "name" || field === "description") return String(value);
-  if (field === "country") return humanizeCode(String(value));
+  if (field === "name" || field === "description") return scalarText(value);
+  if (field === "country") return humanizeCode(scalarText(value));
   const spec = itemAttributeSpec(type, field);
-  if (spec === undefined) return String(value);
-  if (spec.vocabulary !== null) return humanizeCode(String(value));
+  if (spec === undefined) return scalarText(value);
+  if (spec.vocabulary !== null) return humanizeCode(scalarText(value));
   switch (spec.kind) {
     case "date":
       // `wines.vintage` is a calendar date by schema and a year by meaning:
       // every vintage is stored as `YYYY-01-01`.
-      return String(value).slice(0, 4);
+      return scalarText(value).slice(0, 4);
     case "boolean":
       return value === true ? "yes" : "no";
     case "decimal": {
       const number = Number(value);
-      const shown = Number.isFinite(number) ? String(number) : String(value);
+      const shown = Number.isFinite(number)
+        ? String(number)
+        : scalarText(value);
       return PERCENT_FIELDS.has(field) ? `${shown}%` : shown;
     }
-    default:
-      return String(value);
+    case "integer":
+    case "text":
+    case "year":
+      return scalarText(value);
   }
 };
 

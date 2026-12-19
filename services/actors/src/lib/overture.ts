@@ -594,8 +594,7 @@ export type InstallOvertureOptions = {
   readonly fetchImpl?: FetchLike;
 };
 
-const defaultFetch: FetchLike = (input, init) =>
-  fetch(input, init as RequestInit) as unknown as ReturnType<FetchLike>;
+const defaultFetch: FetchLike = (input, init) => fetch(input, init);
 
 /**
  * Boot: install the real BigQuery source, or refuse to pretend.

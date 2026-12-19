@@ -1454,7 +1454,7 @@ export class CellarActor
       from public.cellar_items where cellar_id = ${this.key}::uuid
     `);
     this.#probedAt = now;
-    const fresh = result.rows[0] as { n: number; at: number } | undefined;
+    const fresh = result.rows[0];
     const cachedAt = aggregate.items.reduce(
       (latest, row) => Math.max(latest, row.updatedAt.getTime()),
       0,

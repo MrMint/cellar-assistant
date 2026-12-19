@@ -279,10 +279,10 @@ export const shapeActorErrors = (req: Request, res: Response): void => {
   if (!isActorMethodRequest(req)) return;
   const original = res.send.bind(res);
   res.send = ((body: unknown) => {
-    if (!(body instanceof Error)) return original(body as never);
+    if (!(body instanceof Error)) return original(body);
     // Restore first: `res.json` below routes back through `res.send`, and the
     // string it passes must reach Express, not this wrapper.
-    res.send = original as Response["send"];
+    res.send = original;
 
     if (isActorError(body)) {
       // 200 + header: Dapr's own signal for an application-level actor error.

@@ -114,7 +114,7 @@ export const readRecapLogs = async (
   return result.rows.map((row) => ({
     itemType:
       row.item_type !== null && isItemType(row.item_type)
-        ? (row.item_type as ItemType)
+        ? row.item_type
         : null,
     itemId: row.item_id,
     recipeId: row.recipe_id,

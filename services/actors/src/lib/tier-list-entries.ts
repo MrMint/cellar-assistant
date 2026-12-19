@@ -265,7 +265,7 @@ const resolvePlaces = async (
     );
 
   return rows.map((row) => ({
-    ref: { type: "PLACE" as TierListEntryType, id: row.id },
+    ref: { type: "PLACE", id: row.id },
     name: text(row.displayName) ?? text(row.name),
     attributes: compact(
       (row.categories ?? [])
@@ -299,7 +299,7 @@ const resolveItems = async (
   return rows.map((row) => {
     const id = text(row.id) ?? "";
     return {
-      ref: { type: type as TierListEntryType, id },
+      ref: { type: type, id },
       name: text(row.name),
       attributes: compact(labels.map((label) => attribute(label, row[label]))),
       location: joinLocation(row.region, row.country),

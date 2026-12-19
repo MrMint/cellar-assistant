@@ -68,7 +68,6 @@ import type {
   RecipeVoteDto,
   RecipeVoteResult,
   RecipeVoteSummaryDto,
-  RecipeVoteType,
   RemovedRecipeVote,
   UpdateRecipeGroupInput as UpdateRecipeGroupInputType,
   UpdateRecipeInput as UpdateRecipeInputType,
@@ -1477,7 +1476,7 @@ builder.mutationField("voteOnRecipe", (t) =>
         .actor(RecipeGroupActorDescriptor, String(args.recipeGroupId))
         .vote({
           recipeId: String(args.recipeId),
-          voteType: args.voteType as RecipeVoteType,
+          voteType: args.voteType,
         }),
   }),
 );
