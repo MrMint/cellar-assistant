@@ -161,8 +161,6 @@ const tea = (
   attrs: { category, region, harvestYear, form: "loose_leaf" },
 });
 
-// one row per item reads as a table
-// prettier-ignore
 /**
  * An item with its description: the boards draw these three (Cellar-flow, Cellars-Bottles,
  * Cellars-Pour; phase 5A seed, CEL-68 / ITM-6), so the seed carries them.
@@ -172,6 +170,8 @@ const described = (item: DemoItem, description: string): DemoItem => ({
   description,
 });
 
+// one row per item reads as a table
+// prettier-ignore
 export const ITEMS: readonly DemoItem[] = [
   // Wine
   described(

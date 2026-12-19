@@ -56,6 +56,21 @@ declare global {
   }
 }
 
+/**
+ * Start a video playing. An `AbortError` is the browser saying a newer load
+ * (a new `srcObject`, a stop) interrupted this play: expected, so it settles
+ * quietly. Any other refusal is passed to `onError` (F-5): `play()` used to be
+ * voided, and its rejection went unhandled.
+ */
+export const playVideo = (
+  video: Pick<HTMLVideoElement, "play">,
+  onError: (err: unknown) => void,
+): Promise<void> =>
+  video.play().catch((err: unknown) => {
+    if (err instanceof Error && err.name === "AbortError") return;
+    onError(err);
+  });
+
 /** The pool's key for a request: its constraints, serialised. */
 const poolKey = (constraints: MediaStreamConstraints): string =>
   JSON.stringify(constraints);
@@ -429,6 +444,14 @@ export const useBarcodeScanner = ({
 
     const gate = gateRef.current;
     const ticket = gate.begin();
+    const fail = (err: unknown) => {
+      // A refusal for a request nobody wants any more says nothing now.
+      if (!gate.isCurrent(ticket)) return;
+      setError(err instanceof Error ? err.message : "Failed to start camera");
+      setFailure(err ?? new Error("Failed to start camera"));
+      setIsStreaming(false);
+      isInitializedRef.current = false; // Reset initialization state on error
+    };
     try {
       setError(null);
       setFailure(null);
@@ -449,8 +472,9 @@ export const useBarcodeScanner = ({
         videoRef.current.srcObject = stream;
         await new Promise<void>((resolve) => {
           if (videoRef.current) {
-            videoRef.current.onloadedmetadata = () => {
-              void videoRef.current?.play();
+            const video = videoRef.current;
+            video.onloadedmetadata = () => {
+              void playVideo(video, fail);
               resolve();
             };
           } else {
@@ -506,12 +530,7 @@ export const useBarcodeScanner = ({
         detectBarcodesRef.current?.();
       }
     } catch (err) {
-      // A refusal for a request nobody wants any more says nothing now.
-      if (!gate.isCurrent(ticket)) return;
-      setError(err instanceof Error ? err.message : "Failed to start camera");
-      setFailure(err ?? new Error("Failed to start camera"));
-      setIsStreaming(false);
-      isInitializedRef.current = false; // Reset initialization state on error
+      fail(err);
     }
   }, [stableConstraints, deviceId]);
 

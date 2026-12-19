@@ -98,7 +98,9 @@ const probeLayout = (page: Page) =>
     const label = (el: Element) =>
       (
         el.getAttribute("aria-label") ??
-        (el as HTMLElement).textContent ??
+        // innerText: the label a person reads, without hidden text (F-6).
+        // biome-ignore lint/performance/useDomNodeTextContent: rendered text is the point here
+        (el as HTMLElement).innerText ??
         el.tagName
       )
         .trim()

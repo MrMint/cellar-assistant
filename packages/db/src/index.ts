@@ -128,8 +128,8 @@ export const POOL_SETTINGS = {
  * columns as `string`.
  * `services/actors/src/lib/raw-execute-types.test.ts` holds this.
  */
-export const createDb = (connectionString: string) =>
-  drizzle({
+export const createDb = (connectionString: string) => {
+  const db = drizzle({
     connection: {
       connectionString,
       ...POOL_SETTINGS,
@@ -137,3 +137,28 @@ export const createDb = (connectionString: string) =>
     },
     relations,
   });
+  db.$client.on("error", idleClientError(db.$client));
+  return db;
+};
+
+/**
+ * `pg`'s pool re-emits an error on an *idle* client (Postgres restarting, an
+ * admin `pg_terminate_backend`, or a test run dropping its own database: SQLSTATE
+ * 57P01) as an `error` event on the pool, and an `error` event with no listener
+ * is thrown as an uncaught exception, which ends the process or fails the test
+ * run (F-10). The pool has already dropped that client (`pg-pool`
+ * `makeIdleListener`), so there is nothing to do but say so. Errors on a
+ * checked-out client reject that client's query instead and never reach here.
+ *
+ * Every pool gets this listener, so none can crash; it stays quiet when the
+ * owner has attached its own (the actor host's `db.idle_client_error` event in
+ * `services/actors/src/index.ts`), so the error is reported once.
+ */
+const idleClientError =
+  (pool: { listenerCount(event: "error"): number }) =>
+  (error: Error & { code?: string }) => {
+    if (pool.listenerCount("error") > 1) return;
+    console.warn(
+      `[db] an idle pooled connection failed and was dropped: ${error.code ?? error.name}: ${error.message}`,
+    );
+  };
