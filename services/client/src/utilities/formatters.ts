@@ -29,7 +29,6 @@ export const formatCountry = (type: string | null | undefined) => {
 };
 
 export const formatSpiritType = (type: string | null | undefined) => {
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- type is a nullable string; only two spirit types need special words, everything else (null included) goes through formatEnum
   switch (type) {
     case "AMARO_APERITIF_VERMOUTH":
       return "Amaro, Aperitif & Vermouth";
@@ -67,7 +66,6 @@ export const formatWineVariety = (type: string | null | undefined) => {
 };
 
 export const formatWineStyle = (style: string | null | undefined) => {
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- style is a nullable string; only ROSE needs special words, everything else (null included) goes through formatEnum
   switch (style) {
     case "ROSE":
       return "Rosé";

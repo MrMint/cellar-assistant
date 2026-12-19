@@ -40,7 +40,6 @@ export const routeOf = (answer: Classified | null | undefined): RouteAnswer => {
   ) {
     return { to: "ask" };
   }
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- answer.kind is the API's nullable read kind; the default sends OTHER, null and any kind this build does not know to the ask screen, as the comment in it says
   switch (answer.kind) {
     case "LABEL":
       return {

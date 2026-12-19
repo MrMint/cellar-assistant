@@ -324,6 +324,12 @@ jobs:
         working-directory: ${{ matrix.project }}
         run: bun run typecheck
 
+      # Bun 1.5's typed lint rules that Biome has no equivalent for
+      # (bunfig.toml [lint]); Biome stays the linter for everything else.
+      - name: Typed lint
+        working-directory: ${{ matrix.project }}
+        run: bun run lint:types
+
       # Does tables.ts match the migrations? `drizzle-kit check` (the snapshot
       # chain) is only half of it: `drizzle-kit generate` against a scratch
       # copy of migrations/ must write nothing, or tables.ts changed without

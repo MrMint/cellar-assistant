@@ -96,7 +96,6 @@ export const insightsView = (
   const status = input.status ?? legacyStatus(input);
   if (input.aiOffered === false && status !== "NOT_ENOUGH_ENTRIES") return OFF;
 
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- status is the API's insights status; READY and any status the server adds show the quiet panel with the insights already drawn
   switch (status) {
     case "NOT_ENOUGH_ENTRIES":
       return quiet(
