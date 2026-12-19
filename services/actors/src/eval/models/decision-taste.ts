@@ -64,7 +64,9 @@ export const describe = (r: Rated): string => {
     `${r.name}${r.brands?.length ? ` (${r.brands.join(", ")})` : ""}`,
     `${pretty(r.type)}${kind ? `, ${kind}` : ""}`,
     r.country ? pretty(r.country) : null,
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- attrs hold the fixture's attribute values, JSON scalars by the fixture schema; String() never meets an object
     a.region ? String(a.region) : null,
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string, @typescript-eslint/restrict-template-expressions -- attrs hold the fixture's attribute values, JSON scalars by the fixture schema; String() never meets an object
     a.abv ? `${a.abv}% ABV` : null,
     a.process ? `${pretty(a.process)} process` : null,
   ];
@@ -151,6 +153,7 @@ const main = async () => {
     for (const t of test) foldOf.set(t.id, f);
     const m = mean(train.map((r) => r.score));
     const styleKey = (r: Rated) =>
+      // eslint-disable-next-line @typescript-eslint/no-base-to-string -- attrs hold the fixture's attribute values, JSON scalars by the fixture schema; String() never meets an object
       `${r.type}|${String(r.attrs.style ?? r.attrs.spiritType ?? r.attrs.roastLevel ?? "")}`;
     const by = (key: (r: Rated) => string) => {
       const g = new Map<string, number[]>();

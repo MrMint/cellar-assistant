@@ -25,6 +25,7 @@ import type {
  * order, which measurably improves structured extraction.
  */
 export const toGeminiSchema = (schema: JsonSchema): Record<string, unknown> => {
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- `default` is the untyped node (type undefined), and also catches any type the JsonSchema union does not list
   switch (schema.type) {
     case "object": {
       const properties: Record<string, unknown> = {};

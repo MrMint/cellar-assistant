@@ -255,5 +255,5 @@ function kit(): void {
 /** Installs the kit (idempotent). */
 export async function installKit(page: Page): Promise<void> {
   // Sent as an expression, as lib.ts waitForMotion is.
-  await page.evaluate(`(${kit})()`);
+  await page.evaluate(`(${kit.toString()})()`);
 }

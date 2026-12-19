@@ -284,6 +284,7 @@ export const report = (rows: readonly Row[], floor: number, spent: number) => {
   const style = (pred: (i: DemoItem) => boolean) =>
     ITEMS.filter(pred).map((i) => i.key);
   const s = (i: DemoItem, v: string) =>
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- attrs hold the fixture's attribute values, JSON scalars by the fixture schema; String() never meets an object
     String(i.attrs.style ?? i.attrs.spiritType ?? i.attrs.roastLevel ?? "") ===
     v;
   const checks: [string, string[], string[], string][] = [

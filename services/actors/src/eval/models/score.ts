@@ -24,6 +24,7 @@ type Row = {
 };
 
 const norm = (s: unknown): string =>
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- answer and truth fields are JSON scalars (the structured-output schema and the truth file allow nothing else), so String() never meets an object
   String(s ?? "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -124,6 +125,7 @@ const main = () => {
       if (!fieldsOnly) {
         if (similar(a.name, truth.name)) nameRight++;
         if (norm(a.name) === norm(truth.name)) nameExact++;
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- answer and truth fields are JSON scalars (the structured-output schema and the truth file allow nothing else), so String() never meets an object
         const letters = String(a.name ?? "").replace(/[^\p{L}]/gu, "");
         if (
           letters.length > 3 &&

@@ -31,6 +31,7 @@ type Row = {
 };
 
 export const norm = (s: unknown): string =>
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string -- answer and truth fields are JSON scalars (the structured-output schema and the truth file allow nothing else), so String() never meets an object
   String(s ?? "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")

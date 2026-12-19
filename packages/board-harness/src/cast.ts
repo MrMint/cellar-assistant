@@ -86,8 +86,8 @@ export function parseCast(text: string, name = "cast"): Cast {
       throw new Error(`${name}: ${list} is a list`);
   }
   return {
-    fixture: String(c.fixture ?? ""),
-    today: String(c.today ?? ""),
+    fixture: typeof c.fixture === "string" ? c.fixture : "",
+    today: typeof c.today === "string" ? c.today : "",
     users: (c.users as Cast["users"]) ?? [],
     cellars: (c.cellars as Cast["cellars"]) ?? [],
     items: (c.items as Cast["items"]) ?? [],

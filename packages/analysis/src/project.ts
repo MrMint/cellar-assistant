@@ -265,7 +265,7 @@ export const loadProject = (
   const cached = PROJECTS.get(key);
   if (cached !== undefined) return cached;
 
-  const read = ts.readConfigFile(configPath, ts.sys.readFile);
+  const read = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
   if (read.error !== undefined) {
     throw new Error(formatDiagnostics([read.error]));
   }

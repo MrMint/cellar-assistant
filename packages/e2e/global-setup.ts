@@ -40,7 +40,7 @@ async function mint(email: string, password: string, path: string) {
     writeFileSync(path, JSON.stringify(await ctx.storageState(), null, 2));
   } catch (error) {
     console.error(
-      `[e2e] sign-in for ${email} could not reach the app: ${error}`,
+      `[e2e] sign-in for ${email} could not reach the app: ${String(error)}`,
     );
     writeFileSync(path, JSON.stringify(EMPTY_STATE));
   } finally {
