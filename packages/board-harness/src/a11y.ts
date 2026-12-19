@@ -425,8 +425,11 @@ function smallTargets({ px, floor }: { px: number; floor: number }): Target[] {
     if (
       raw.tagName === "A" &&
       getComputedStyle(raw).display === "inline" &&
-      (raw.parentElement?.textContent.trim().length ?? 0) >
-        raw.textContent.trim().length + 2
+      // innerText, not textContent: hidden text is no sentence to sit in (F-6).
+      // biome-ignore lint/performance/useDomNodeTextContent: rendered text is the point here
+      (raw.parentElement?.innerText.trim().length ?? 0) >
+        // biome-ignore lint/performance/useDomNodeTextContent: rendered text is the point here
+        raw.innerText.trim().length + 2
     )
       continue;
     raw.scrollIntoView({ block: "center", inline: "center" });

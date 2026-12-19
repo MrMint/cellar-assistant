@@ -560,9 +560,10 @@ export const RECIPE_BACKFILL_MAX_LIMIT = 5_000;
 
 export type MaintenanceActorInterface = {
   /**
-   * X14's backfill, `system`/admin only (`bun scripts/operator.ts
-   * backfill-recipes`). Enqueues `RecipeActor.backfillIngredientMeta` for up
-   * to `limit` **cocktail** recipes with an ingredient whose `kind` or `role`
+   * X14's backfill, `system`/admin only (`/app/operator backfill-recipes` in
+   * the actors image; `bun scripts/operator.ts backfill-recipes` from
+   * source). Enqueues `RecipeActor.backfillIngredientMeta` for up to `limit`
+   * **cocktail** recipes with an ingredient whose `kind` or `role`
    * is null, and `RecipeGroupActor.backfillBaseSpirit` for up to `limit`
    * groups with a cocktail member and no `base_spirit` — each after the
    * payload's `afterRecipe` / `afterGroup` id, in id order. The answer's
@@ -576,7 +577,8 @@ export type MaintenanceActorInterface = {
     payload?: Record<string, unknown>,
   ): Promise<RecipeMetaBackfillSchedule>;
   /**
-   * `system`/admin only (`bun scripts/operator.ts backfill-placeholders`).
+   * `system`/admin only (`/app/operator backfill-placeholders` in the actors
+   * image; `bun scripts/operator.ts backfill-placeholders` from source).
    * Enqueues `ItemActor.generatePlaceholder` for up to `limit` item images
    * whose `placeholder` is not a ThumbHash — null since the 2026-10
    * migration, or a legacy plaiceholder data URL from before it — after the

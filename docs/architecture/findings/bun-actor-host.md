@@ -175,6 +175,7 @@ node src/index.ts`.
 
 - `services/actors/package.json` — `start` is now `bun src/index.ts`;
   `start:node` keeps `node src/index.ts` as a first-class, documented path.
+  (Superseded: bun15 removed `start:node`; there is no Node lane any more.)
 - `services/actors/Dockerfile` — the bun binary moves from the `deps` stage to
   `base`, so the **runtime** image has both interpreters, and `CMD` becomes
   `["bun", "src/index.ts"]`. The base image stays `node:24-bookworm-slim`

@@ -93,3 +93,43 @@ describe("createDb pool settings", () => {
     }
   });
 });
+
+/** What pg emits when a run's database is dropped under an idle connection. */
+const adminShutdown = () =>
+  Object.assign(
+    new Error("terminating connection due to administrator command"),
+    { code: "57P01" },
+  );
+
+describe("createDb idle-client errors (F-10)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("survives an idle client's error instead of throwing it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const pool = poolFor();
+    try {
+      // An `error` event with no listener throws: this is the crash.
+      expect(() => pool.emit("error", adminShutdown())).not.toThrow();
+      expect(warn).toHaveBeenCalledOnce();
+      expect(String(warn.mock.calls[0]?.[0])).toContain("57P01");
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("stays quiet when the owner listens itself, so the error is told once", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const pool = poolFor();
+    const own = vi.fn();
+    pool.on("error", own);
+    try {
+      pool.emit("error", adminShutdown());
+      expect(own).toHaveBeenCalledOnce();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      await pool.end();
+    }
+  });
+});

@@ -291,6 +291,19 @@ describe("touch targets", () => {
     assert.equal(what.length, 1, what.join(", "));
     assert.match(what[0] ?? "", /120×20/);
   });
+
+  it("exempts a small link inside a sentence (WCAG 2.5.8's inline exception)", async () => {
+    assert.deepEqual(
+      await targets(`<p style="margin:200px 16px">Read the <a href="#x">terms</a> before you sign.</p>`),
+      [],
+    );
+  });
+
+  it("does not count hidden text as the sentence a small link sits in (innerText, F-6)", async () => {
+    const what =
+      await targets(`<p style="margin:200px 16px"><a href="#x">terms</a><span style="display:none">a sentence nobody sees</span></p>`);
+    assert.equal(what.length, 1, what.join(", "));
+  });
 });
 
 describe("axe name mismatch", () => {
