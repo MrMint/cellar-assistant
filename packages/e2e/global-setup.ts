@@ -75,10 +75,6 @@ function announceTarget(): void {
 export default async function globalSetup() {
   announceTarget();
   for (const account of Object.values(ACCOUNTS)) {
-    await mint(
-      account.email,
-      account.password,
-      storageStatePath(account.key as keyof typeof ACCOUNTS),
-    );
+    await mint(account.email, account.password, storageStatePath(account.key));
   }
 }

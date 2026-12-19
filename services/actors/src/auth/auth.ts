@@ -17,7 +17,6 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { jwt } from "better-auth/plugins";
-import type { Pool } from "pg";
 import type { DbOrTx } from "../lib/db.ts";
 import { enqueueOutbox } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
@@ -129,7 +128,7 @@ export const createAuth = (config: AuthConfig, shared?: AuthDb) => {
   const { pool, db } =
     shared === undefined
       ? makeAuthDb(config.databaseUrl)
-      : { pool: shared.$client as Pool, db: shared };
+      : { pool: shared.$client, db: shared };
 
   /**
    * Best-effort bcrypt→scrypt upgrade, keyed on the bcrypt hash itself — which

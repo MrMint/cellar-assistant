@@ -213,7 +213,7 @@ export const itemRowToDto = <T extends ItemType>(
 
 /** The same, for a caller holding a union row and a runtime type. */
 export const anyItemRowToDto = (type: ItemType, row: ItemRow): ItemDto =>
-  itemRowToDto(type, row as ItemRowOf<typeof type>) as ItemDto;
+  itemRowToDto(type, row) as ItemDto;
 
 /**
  * Wire attribute bag → row properties. Absent keys are left out; `null` is
@@ -297,7 +297,7 @@ export const itemInsertValues = <T extends ItemType>(
       bag as Readonly<Record<string, unknown>> | null | undefined,
       () => true,
     ),
-  } as ItemInsertOf<T>;
+  };
 };
 
 /**

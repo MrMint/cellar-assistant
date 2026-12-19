@@ -186,7 +186,7 @@ export class OnboardingReprocessJobActor
     payload: OnboardingReprocessJobPayload,
   ): void {
     assertNoCallerSuppliedUser(
-      payload as Record<string, unknown>,
+      payload,
       "an onboarding-reprocess job's payload",
     );
     reprocessBatchSize(payload.batchSize);
@@ -202,7 +202,7 @@ export class OnboardingReprocessJobActor
     }: BatchInput<OnboardingReprocessCursor, OnboardingReprocessJobPayload>,
   ): Promise<BatchOutcome<OnboardingReprocessCursor>> {
     assertNoCallerSuppliedUser(
-      payload as Record<string, unknown>,
+      payload,
       "an onboarding-reprocess job's payload",
     );
     const previous = cursor ?? EMPTY_CURSOR;

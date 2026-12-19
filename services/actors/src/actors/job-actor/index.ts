@@ -358,7 +358,7 @@ export abstract class JobActor<
     const raw = job.cursor as Partial<JobCursor<TCursor>> | null;
     return {
       batch: typeof raw?.batch === "number" ? raw.batch : 0,
-      value: (raw?.value ?? null) as TCursor | null,
+      value: raw?.value ?? null,
     };
   }
 
@@ -423,7 +423,7 @@ export abstract class JobActor<
         kind: this.kind,
         status: "running",
         cursor: { batch: 0, value: null },
-        payload: (payload ?? {}) as Record<string, unknown>,
+        payload: payload ?? {},
         createdBy: ctx.viewerId,
         startedAt: new Date(),
       });

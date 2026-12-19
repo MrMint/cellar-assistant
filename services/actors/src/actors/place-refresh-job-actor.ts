@@ -208,10 +208,7 @@ export class PlaceRefreshJobActor
     _ctx: Ctx,
     payload: PlaceRefreshJobPayload,
   ): void {
-    assertNoCallerSuppliedUser(
-      payload as Record<string, unknown>,
-      "a place-refresh job's payload",
-    );
+    assertNoCallerSuppliedUser(payload, "a place-refresh job's payload");
     // Validate here, where a human is watching, rather than three batches in.
     refreshBatchSize(payload.batchSize);
     stalenessCutoff(payload.staleAfterDays);
@@ -225,10 +222,7 @@ export class PlaceRefreshJobActor
       budget,
     }: BatchInput<PlaceRefreshCursor, PlaceRefreshJobPayload>,
   ): Promise<BatchOutcome<PlaceRefreshCursor>> {
-    assertNoCallerSuppliedUser(
-      payload as Record<string, unknown>,
-      "a place-refresh job's payload",
-    );
+    assertNoCallerSuppliedUser(payload, "a place-refresh job's payload");
     const previous = cursor ?? EMPTY_CURSOR;
     const batchSize = refreshBatchSize(payload.batchSize);
     const cutoff = stalenessCutoff(payload.staleAfterDays);
