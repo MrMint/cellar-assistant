@@ -730,7 +730,11 @@ output goes to that attempt's own log:
    credential never leaves the container. The CLI
    takes an advisory lock, runs each migration in its own transaction, refuses
    a checksum mismatch or a half-present adoption, and re-reads the ledger
-   afterwards; any of those is a non-zero exit.
+   afterwards; any of those is a non-zero exit. An actors image built before
+   bun 1.5 has no `/app/migrate`; there the same step runs
+   `node /workspace/packages/db/src/migrate/cli.ts`. The deployer decides which
+   inside the container on every run, so it migrates either image shape (see
+   "Bun 1.5 / compiled images" below).
 6. `up -d --remove-orphans --wait` — every healthcheck, the actor host's
    included — with the release's images and config fingerprints (§9.4)
    exported over the env file.
@@ -769,11 +773,25 @@ because migrations are written to be tolerated by the code already running
 fix forward with a new commit, or `pull-deploy.sh --force` once the cause is
 gone (`infra/loki/README.md`).
 
+**Bun 1.5 / compiled images.** From the bun 1.5 release on, the actors image
+is a compiled binary with `/app/migrate` and no `/workspace` source tree. A
+deployer installed before that release migrates with
+`node /workspace/packages/db/src/migrate/cli.ts`, which does not exist in the
+new image, so its first bun 1.5 deploy fails at step 5 (the old stack keeps
+serving). **Reinstall the deployer from a bun 1.5 sha before that release
+reaches the branch Loki deploys** (`infra/loki/README.md`, "First install":
+re-running the installer is the update). The reinstalled deployer probes the
+image on every run (`[ -x /app/migrate ]`, else the node command), so a
+`--sha` rollback to a pre-bun 1.5 release still migrates.
+
 The same, by hand (the first deploy, or a step `pull-deploy.sh` cannot do for
 you). Run it from the release tree you are deploying; `state/release.env`
 carries the images and fingerprints, and must come after the env file (before
 the first `pull-deploy.sh` deploy it does not exist yet — drop that flag, and
 the images come from `.env.prod`):
+
+For an actors image from before bun 1.5, replace `exec /app/migrate` below
+with `exec node /workspace/packages/db/src/migrate/cli.ts`.
 
 ```bash
 cd ~/cellar-prod/releases/<sha>

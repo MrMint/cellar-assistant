@@ -463,18 +463,26 @@ do_guard() {
 # (MIGRATIONS_DIR) — the same directory the host's boot preflight compares the
 # ledger with. Exit statuses as cli.ts: 0 up to date, 3 `--status` found
 # pending, 1 refused or failed, 2 usage.
+#
+# An actors image from before bun 1.5 has no /app/migrate: it runs the same
+# cli.ts from source under node. Which shape the image is is decided inside the
+# container on every run, not by this script's version, so an old deployer and a
+# new image, a new deployer and a `--sha` rollback to an old image, and the
+# window before Loki's deployer is reinstalled all migrate
+# (docs/architecture/deploy-loki.md, "Bun 1.5 / compiled images"). The
+# arguments (`--status` or none) follow the script as "$@".
 # shellcheck disable=SC2016
-MIGRATE_CMD='MIGRATE_DATABASE_URL="$DATABASE_URL" exec /app/migrate'
+MIGRATE_CMD='if [ -x /app/migrate ]; then set -- /app/migrate "$@"; else set -- node /workspace/packages/db/src/migrate/cli.ts "$@"; fi; MIGRATE_DATABASE_URL="$DATABASE_URL" exec "$@"'
 do_migrate() {
   compose_in "$NEW_DIR" "$NEXT_ENV" up -d --wait --wait-timeout 180 postgres || return 1
   local rc=0
-  compose_in "$NEW_DIR" "$NEXT_ENV" run --rm --no-deps -T actors sh -c "$MIGRATE_CMD --status" || rc=$?
+  compose_in "$NEW_DIR" "$NEXT_ENV" run --rm --no-deps -T actors sh -c "$MIGRATE_CMD" migrate --status || rc=$?
   case "$rc" in
     0) echo "migrations: up to date" ;;
     3) echo "migrations: pending — applying" ;;
     *) echo "migrations: --status failed (exit $rc)"; return 1 ;;
   esac
-  compose_in "$NEW_DIR" "$NEXT_ENV" run --rm --no-deps -T actors sh -c "$MIGRATE_CMD" || return 1
+  compose_in "$NEW_DIR" "$NEXT_ENV" run --rm --no-deps -T actors sh -c "$MIGRATE_CMD" migrate || return 1
 }
 
 do_up() { compose_in "$1" "$2" up -d --remove-orphans --wait --wait-timeout 300; }

@@ -43,6 +43,15 @@ D=~/.local/lib/cellar-pull-deploy/pull-deploy.sh
    new releases never replace `D` on their own, so a commit cannot change the
    code that judges it.
 
+   **Bun 1.5 / compiled images:** reinstall `D` from a bun 1.5 sha *before*
+   the bun 1.5 release reaches the branch Loki deploys. A deployer installed
+   earlier migrates with `node /workspace/…/cli.ts`, which the compiled actors
+   image no longer has, so its first bun 1.5 deploy fails at migrate (the old
+   stack keeps serving; reinstall, then `"$D" --force`). The new deployer runs
+   `/app/migrate` when the image has it and the node command otherwise, so a
+   `--sha` rollback to an older release still migrates
+   (`docs/architecture/deploy-loki.md`, "Bun 1.5 / compiled images").
+
 2. **Edit the config:** `NGINX_PROXY_VHOST_DIR` (required; on Loki
    `/home/loki/Documents/nginx/vhost.d`) and `PULL_DEPLOY_BRANCH`
    (`main`, or `production` to deploy releases only).
