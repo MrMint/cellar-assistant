@@ -6,6 +6,12 @@
  *   node packages/db/src/migrate/cli.ts --url postgres://…            apply
  *   node packages/db/src/migrate/cli.ts --url postgres://… --status   report only
  *   MIGRATE_DATABASE_URL=postgres://… node packages/db/src/migrate/cli.ts
+ *   /app/migrate --status                     the same, compiled, in the actors image
+ *
+ * The actors image ships this file as a `bun compile` binary, `/app/migrate`
+ * (`services/actors/Dockerfile`), with the migrations at `/app/migrations` and
+ * `MIGRATIONS_DIR` naming them (`ledger.ts`); `pull-deploy.sh` runs it with the
+ * arguments and exit statuses below.
  *
  * THERE IS NO DEFAULT DATABASE, and `DATABASE_URL` is deliberately not read.
  * bun auto-loads `.env` from the working directory, so a `DATABASE_URL` can be
@@ -74,7 +80,8 @@ type Args = { url: string; status: boolean };
 const usage = (why: string): never => {
   console.error(`db:migrate: ${why}`);
   console.error(
-    "usage: node packages/db/src/migrate/cli.ts [--status] [--url postgres://…]  (or MIGRATE_DATABASE_URL)",
+    "usage: db:migrate [--status] [--url postgres://…]  (or MIGRATE_DATABASE_URL)\n" +
+      "  from a checkout: node packages/db/src/migrate/cli.ts …; in the actors image: /app/migrate …",
   );
   process.exit(2);
 };

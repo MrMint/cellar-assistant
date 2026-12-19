@@ -88,8 +88,8 @@ case "$args" in
     echo "sha256:new$RANDOM" > "$FAKE_STATE/pgid" ;;
   "build "*) fail_if build ;;
   "run --rm -i --network none"*) cat > /dev/null; fail_if guard ;;
-  *"cli.ts --status"*) exit 3 ;;
-  *"cli.ts"*) fail_if migrate ;;
+  *"/app/migrate --status"*) exit 3 ;;
+  *"/app/migrate"*) fail_if migrate ;;
   *"up -d --remove-orphans"*) if bad; then fail_if up; fi ;;
   *"exec -T api"*) if bad; then fail_if health; fi ;;
 esac
@@ -216,8 +216,8 @@ check "order: §4.1 sequence" in_order "$FAKE_CALLS" \
   "edge install | API_IMAGE=cellar-prod-api:$S2 env=$D/env/.env.prod project=cellar-prod" \
   "-f $D/releases/$C2/infra/docker-compose.prod.yml --env-file $D/env/.env.prod up --dry-run -d --remove-orphans | API_IMAGE=cellar-prod-api:$S2" \
   "up -d --wait --wait-timeout 180 postgres | API_IMAGE=cellar-prod-api:$S2" \
-  "cli.ts --status | API_IMAGE=cellar-prod-api:$S2" \
-  "cli.ts | API_IMAGE=cellar-prod-api:$S2" \
+  "/app/migrate --status | API_IMAGE=cellar-prod-api:$S2" \
+  "/app/migrate | API_IMAGE=cellar-prod-api:$S2" \
   "up -d --remove-orphans --wait --wait-timeout 300 | API_IMAGE=cellar-prod-api:$S2" \
   "edge attach | API_IMAGE=cellar-prod-api:$S2" \
   "edge verify | API_IMAGE=cellar-prod-api:$S2 env=$D/env/.env.prod project=cellar-prod insecure=1" \
@@ -253,7 +253,7 @@ check "migrate: exit 1" eq "$RC" 1
 check "migrate: attempt failed at migrate" eq "$(jq -r '.result + "/" + .step' "$D/state/last-attempt.json")" failed/migrate
 check "migrate: never ran up --remove-orphans" lacks "$FAKE_CALLS" "up -d --remove-orphans"
 check "migrate: previous postgres re-applied with the previous release" in_order "$FAKE_CALLS" \
-  "cli.ts | API_IMAGE=cellar-prod-api:$S3" \
+  "/app/migrate | API_IMAGE=cellar-prod-api:$S3" \
   "docker tag sha256:" \
   "-f $D/releases/$C2/infra/docker-compose.yml -f $D/releases/$C2/infra/docker-compose.prod.yml --env-file $D/env/.env.prod up -d --wait --wait-timeout 180 postgres | API_IMAGE=cellar-prod-api:$S2" \
   "edge install | API_IMAGE=cellar-prod-api:$S2"

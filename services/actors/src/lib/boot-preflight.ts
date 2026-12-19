@@ -12,8 +12,9 @@
  * first turn that touched a column the build expects and the database lacks,
  * as a `42703` inside some actor, possibly hours later and far from the cause.
  * So the host compares the ledger with the migrations this build ships (they
- * are in the image: `services/actors/Dockerfile` copies `packages/db` whole)
- * and refuses to start, naming every one that is missing or was applied from
+ * are in the image at `/app/migrations`, which `MIGRATIONS_DIR` names for both
+ * this check and `/app/migrate`, so the two read the same directory; see
+ * `packages/db/src/migrate/ledger.ts`) and refuses to start, naming every one that is missing or was applied from
  * a different file. A migration the database has and this build does not is
  * fine: that is an older build running against a newer schema, which is what
  * a rollback looks like.
@@ -107,7 +108,8 @@ export const assertSchemaMigrated = async (
         `  changed: ${name} (applied from a different migration.sql than this build ships)`,
     ),
     "Run db:migrate against this database first " +
-      "(`node packages/db/src/migrate/cli.ts --url …`; in a deploy, the migrate step), " +
+      "(`bun run db:migrate --url …` from a checkout, `/app/migrate` in the actors image; " +
+      "in a deploy, the migrate step), " +
       "then start this build again.",
   ];
   throw new Error(lines.join("\n"));
