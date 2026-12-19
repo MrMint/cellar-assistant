@@ -182,7 +182,9 @@ describe("the compiled /app/server dispatcher", () => {
     // production means `/app/server operator drain` exits 2 part-way through.
     expect(operator.err).toContain("operator: unknown command --help");
     expect(operator.err).not.toContain("unknown command operator");
-    expect(operator.err.split("usage: /app/server operator drain").length - 1).toBe(1);
+    expect(
+      operator.err.split("usage: /app/server operator drain").length - 1,
+    ).toBe(1);
 
     const rotate = run(["rotate-jwks", "--help"]);
     expect(rotate.status).toBe(0);
