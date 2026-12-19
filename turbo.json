@@ -82,6 +82,10 @@
       ]
     },
     "lint": {},
+    "lint:types": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/bunfig.toml"]
+    },
     "dev": {
       "cache": false,
       "persistent": true

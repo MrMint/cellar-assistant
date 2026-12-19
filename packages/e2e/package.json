@@ -9,6 +9,7 @@
     "test:unit": "node ../../scripts/check-node-version.mjs && node --test fixtures/*.test.ts",
     "typecheck": "bun check --no-script",
     "typecheck:tsc": "tsc --noEmit",
+    "lint:types": "bun lint --no-script --quiet --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.tsx' .",
     "lint": "biome lint .",
     "test:ui": "node ../../scripts/check-node-version.mjs && playwright test --ui",
     "report": "playwright show-report artifacts/report",

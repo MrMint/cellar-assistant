@@ -39,6 +39,7 @@
     "test:unit": "turbo run test --filter=@cellar-assistant/client",
     "lint": "biome lint .",
     "lint:fix": "biome lint --write .",
+    "lint:types": "turbo run lint:types",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "check": "biome check .",

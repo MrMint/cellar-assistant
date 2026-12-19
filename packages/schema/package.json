@@ -13,6 +13,7 @@
     "test": "node scripts/check-generated.ts",
     "typecheck": "bun check --no-script",
     "typecheck:tsc": "tsc --noEmit",
+    "lint:types": "bun lint --no-script --quiet --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.tsx' .",
     "lint": "biome lint .",
     "codegen": "gql.tada generate-output"
   },

@@ -141,3 +141,24 @@ minimumReleaseAgeExcludes = []
 #    would run either way; the other two are not. It stays listed anyway, so
 #    the ruling is this repo's and not Bun's to change. Re-measure by running
 #    `bun run check:builds` after a clean install; do not reason about it.
+
+# ---------------------------------------------------------------------------
+# bun lint (Bun 1.5). Biome stays this repo's linter for everything it covers;
+# bun lint runs ONLY the typed rules Biome has no equivalent for, as errors,
+# through `bun run lint:types` (each package's `lint:types`, via Turbo, because
+# typed rules need that package's tsconfig and the root has none). Measured
+# 2026-12-19: the whole graph lints in ~1.5 s. Test files are out of scope:
+# node:test's describe/it return promises by design.
+[lint]
+typeAware = true
+
+[lint.rules]
+"@typescript-eslint/no-floating-promises" = "error"
+"@typescript-eslint/no-misused-promises" = "error"
+"@typescript-eslint/await-thenable" = "error"
+"@typescript-eslint/only-throw-error" = "error"
+"@typescript-eslint/prefer-promise-reject-errors" = "error"
+"@typescript-eslint/switch-exhaustiveness-check" = "error"
+"@typescript-eslint/no-base-to-string" = "error"
+"@typescript-eslint/restrict-template-expressions" = ["error", { allowNever = true }]
+"@typescript-eslint/no-unnecessary-type-assertion" = "error"

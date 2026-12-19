@@ -11,6 +11,7 @@
     "test": "bun test --isolate --timeout=30000 src/lib/ src/utilities/ src/hooks/ src/components/",
     "typecheck": "bun check --no-script",
     "typecheck:tsc": "tsc --noEmit",
+    "lint:types": "bun lint --no-script --quiet --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.tsx' .",
     "lint": "biome lint .",
     "dev": "node scripts/copy-maplibre-worker.mjs && bun run --bun next dev --turbo",
     "dev:node": "node scripts/copy-maplibre-worker.mjs && next dev --turbo",

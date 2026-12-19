@@ -11,6 +11,7 @@
     "test": "bun run --bun vitest run",
     "typecheck": "bun check --no-script",
     "typecheck:tsc": "tsc --noEmit",
+    "lint:types": "bun lint --no-script --quiet --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.tsx' .",
     "lint": "biome lint ."
   },
   "dependencies": {
