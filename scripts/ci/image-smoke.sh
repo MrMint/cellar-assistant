@@ -26,12 +26,16 @@
 #      not with a missing module, a missing shared library or a missing file.
 #      A server that keeps running unconfigured fails too: this check would
 #      then no longer prove anything.
-#   4. actors only (L15): /app/migrations is non-empty; `/app/migrate --status`
-#      against an unreachable database fails with a CONNECTION error, not a
-#      missing directory; `/app/operator --help` and `/app/rotate-jwks --help`
-#      run (exit 0, or their own usage error); `/app/migrate` with no url is a
-#      usage error (exit 2); sharp's libvips is at /app/sharp/lib; and the
-#      image has no Next.js or React in it.
+#   4. actors only (L15, FR-6): /app holds exactly `server`, `migrations/` and
+#      `sharp/` (ONE binary: each `bun compile` output embeds the whole
+#      runtime, F-12); /app/migrations is non-empty; `/app/server migrate
+#      --status` against an unreachable database fails with a CONNECTION
+#      error, not a missing directory; `/app/server operator --help` and
+#      `/app/server rotate-jwks --help` print their own usage in the subcommand
+#      form (exit 0, or their usage error), not the host's config check;
+#      `/app/server migrate` with no url is a usage error (exit 2); sharp's
+#      libvips is at /app/sharp/lib; and the image has no Next.js or React in
+#      it.
 #
 # Every check runs inside the image, as its own USER and WORKDIR, with
 # `--network none`.
@@ -72,7 +76,7 @@ grep -qF '["/app/server"] /app node' <<<"$config" ||
 grep -qx 'NODE_ENV=production' <<<"$config" || fail "NODE_ENV is not production in the image config"
 echo "   CMD /app/server, WORKDIR /app, USER node, NODE_ENV=production"
 
-echo "== $app: runtime stage carries the binaries and nothing else"
+echo "== $app: runtime stage carries the binary and nothing else"
 # shellcheck disable=SC2016  # expanded by the image's sh
 shape="$(in_image '
   command -v bun >/dev/null 2>&1 && echo "BUN $(command -v bun)"
@@ -105,6 +109,12 @@ grep -qE 'config\.ts' <<<"$out" ||
   fail "/app/server exited ($status) without a config.ts frame in its output; expected the production config check to be what stopped it"
 
 if [ "$app" = actors ]; then
+  echo "== actors: /app is one binary, its migrations and sharp"
+  listing="$(in_image 'ls -A1 /app' | tr '\n' ' ')"
+  [ "$listing" = "migrations server sharp " ] ||
+    fail "/app must hold exactly migrations, server and sharp (one binary, tools as subcommands); got: $listing"
+  echo "   $listing"
+
   echo "== actors: /app/migrations ships"
   count="$(in_image 'ls -1 /app/migrations 2>/dev/null | wc -l' | tr -d ' ')"
   [ "${count:-0}" -gt 0 ] || fail "/app/migrations is missing or empty"
@@ -115,29 +125,36 @@ if [ "$app" = actors ]; then
   [ -n "$vips" ] || fail "/app/sharp/lib/libvips-cpp.so.* is missing; sharp cannot load"
   echo "   $vips"
 
-  echo "== actors: /app/migrate with no url is a usage error"
-  out="$(run_binary /app/migrate)"
-  [ "$(tail -1 <<<"$out")" = "EXIT 2" ] || fail "/app/migrate with no url did not exit 2 (usage); got $(tail -1 <<<"$out")"
+  # A subcommand that fell through to the host would stop at the host's
+  # config check instead; that frame in a tool's output is a dispatch failure.
+  echo "== actors: /app/server migrate with no url is a usage error"
+  out="$(run_binary /app/server migrate)"
+  [ "$(tail -1 <<<"$out")" = "EXIT 2" ] || fail "/app/server migrate with no url did not exit 2 (usage); got $(tail -1 <<<"$out")"
+  grep -qF 'db:migrate: no database named' <<<"$out" || fail "/app/server migrate did not print migrate's own usage error"
   echo "   exit 2"
 
-  echo "== actors: /app/migrate --status fails on the connection, not the directory"
-  out="$(run_binary /app/migrate --status --url postgres://smoke:smoke@127.0.0.1:1/smoke)"
+  echo "== actors: /app/server migrate --status fails on the connection, not the directory"
+  out="$(run_binary /app/server migrate --status --url postgres://smoke:smoke@127.0.0.1:1/smoke)"
   echo "$out" | grep -vE '^\s+at ' | head -3 | sed 's/^/   /'
   grep -qiE 'ENOENT|no such file|migrations? (dir|directory)' <<<"$out" &&
-    fail "/app/migrate could not read its migrations directory"
+    fail "/app/server migrate could not read its migrations directory"
+  grep -qE 'config\.ts' <<<"$out" && fail "/app/server migrate booted the host instead of migrating"
   grep -qiE 'ECONNREFUSED|connect|connection' <<<"$out" ||
-    fail "/app/migrate --status against an unreachable database did not fail with a connection error"
-  [ "$(tail -1 <<<"$out")" != "EXIT 0" ] || fail "/app/migrate --status succeeded against an unreachable database"
+    fail "/app/server migrate --status against an unreachable database did not fail with a connection error"
+  [ "$(tail -1 <<<"$out")" != "EXIT 0" ] || fail "/app/server migrate --status succeeded against an unreachable database"
 
   for tool in operator rotate-jwks; do
-    echo "== actors: /app/$tool --help runs"
-    out="$(run_binary "/app/$tool" --help)"
+    echo "== actors: /app/server $tool --help runs"
+    out="$(run_binary /app/server "$tool" --help)"
     echo "$out" | grep -vE '^\s+at ' | head -2 | sed 's/^/   /'
-    grep -qiE "$MISSING" <<<"$out" && fail "/app/$tool is missing something it needs at run time"
+    grep -qiE "$MISSING" <<<"$out" && fail "/app/server $tool is missing something it needs at run time"
+    grep -qE 'config\.ts' <<<"$out" && fail "/app/server $tool booted the host instead of running $tool"
+    grep -qF "usage: /app/server $tool" <<<"$out" ||
+      fail "/app/server $tool --help did not print its usage in the subcommand form"
     case "$(tail -1 <<<"$out")" in
-      "EXIT 0") ;;
-      "EXIT 124") fail "/app/$tool --help did not return" ;;
-      *) grep -qi 'usage' <<<"$out" || fail "/app/$tool --help failed without a usage message" ;;
+      "EXIT 0" | "EXIT 2") ;;
+      "EXIT 124") fail "/app/server $tool --help did not return" ;;
+      *) fail "/app/server $tool --help exited $(tail -1 <<<"$out")" ;;
     esac
   done
 

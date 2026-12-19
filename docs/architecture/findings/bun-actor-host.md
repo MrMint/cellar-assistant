@@ -283,13 +283,23 @@ this one.
 ## 6. Compiled: production runs `bun compile` output (bun15, 2026-12-19)
 
 Bun 1.5's `bun compile` (`bun build --compile --aot`) turns `src/index.ts` and
-its whole import graph into one executable. The actors image now builds four
-of them in a build stage — `/app/server` (the host), `/app/migrate`
-(`packages/db/src/migrate/cli.ts`), `/app/operator` and `/app/rotate-jwks` —
-and the runtime stage holds only those, the migrations at `/app/migrations`
+its whole import graph into one executable. The actors image builds one, of
+the dispatcher `src/main.ts`: `/app/server` is the host, and its tools are
+subcommands — `/app/server migrate` (`packages/db/src/migrate/cli.ts`),
+`/app/server operator` and `/app/server rotate-jwks` — each dynamic-imported
+only when named, so a tool runs none of the host's boot. The runtime stage
+holds that binary, the migrations at `/app/migrations`
 (`MIGRATIONS_DIR`) and sharp's libvips at `/app/sharp/lib`
 (`LD_LIBRARY_PATH`). No source, no `node_modules`, no `bun`. `start:node` and
 the Node arm are gone: a rollback is the previous image.
+
+One binary, not one per tool, because every `bun compile` output embeds the
+whole Bun runtime. Measured on an arm64 Mac (OrbStack, `docker images`), the
+first cut with four binaries (server 121 MB, rotate-jwks 81, operator 78,
+migrate 73) made the image 958 MB against 770 MB for the source image before
+bun15; the one-binary image is 591 MB (its `/app` layer 147 MB against
+389 MB), and its compile step peaked at 748 MB (`memory.peak`) against 741 MB
+for the four.
 
 ### JIT against compiled
 
@@ -334,8 +344,8 @@ within noise (the 1 s JIT arm was the one started under a load average of
   `/tmp/.bun-<uid>-*/`; libvips is found through `LD_LIBRARY_PATH`. In the
   linux image `FileActor.placeholder` encoded a real 64×48 PNG from MinIO
   (`th:UMgCBYB4…`), with `libvips-cpp.so.8.18.8` mapped from `/app/sharp/lib`.
-- **The tools run in the image** against a real database: `/app/migrate
-  --status` exits 0 up to date and 3 with a pending migration, `/app/migrate`
-  applies (0 here), `/app/rotate-jwks status` lists the keys, `/app/operator
+- **The tools run in the image** against a real database: `/app/server migrate
+  --status` exits 0 up to date and 3 with a pending migration, `/app/server migrate`
+  applies (0 here), `/app/server rotate-jwks status` lists the keys, `/app/server operator
   presign-check` signs, and `check-prod-config.mjs` still runs under the
   image's `node` (exit 0 on rendered dev + prod configs).

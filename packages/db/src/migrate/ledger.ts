@@ -43,7 +43,7 @@ import { fileURLToPath } from "node:url";
 
 /**
  * Where the migrations are read from: `MIGRATIONS_DIR` when it is set, else
- * `packages/db/migrations` beside this file. A compiled binary (`/app/migrate`,
+ * `packages/db/migrations` beside this file. A compiled binary (`/app/server migrate`,
  * and the actor host's boot preflight in the actors image) has no source tree
  * to be "beside", so the image ships the directory at `/app/migrations` and
  * sets `MIGRATIONS_DIR=/app/migrations`; `db:migrate` and the preflight read

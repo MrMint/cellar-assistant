@@ -524,22 +524,23 @@ Development runs the TypeScript source on **bun** (`start`, `bun src/index.ts`):
 compose file's bind mount for the shared lane (bun15, L5).
 
 Production runs `bun compile` output (AOT). `Dockerfile` compiles in a build
-stage and the runtime stage holds only the binaries, on `node:26-bookworm-slim`
+stage and the runtime stage holds only the one binary, on `node:26-bookworm-slim`
 (node stays for the deploy guard and the healthchecks, not for the service):
 
 | in the image | compiled from | run by |
 |---|---|---|
-| `/app/server` (`CMD`) | `src/index.ts` | compose |
-| `/app/migrate` | `packages/db/src/migrate/cli.ts` | `pull-deploy.sh`'s migrate step |
-| `/app/operator` | `scripts/operator.ts` | the runbook (`deploy-loki.md` §4.3) |
-| `/app/rotate-jwks` | `src/auth/rotate-jwks.ts` | `src/auth/README.md` |
-| `/app/migrations` | `packages/db/migrations` | `MIGRATIONS_DIR`, read by `/app/migrate` and the boot preflight |
+| `/app/server` (`CMD`) | `src/main.ts` → `src/index.ts` | compose |
+| `/app/server migrate` | `src/main.ts` → `packages/db/src/migrate/cli.ts` | `pull-deploy.sh`'s migrate step |
+| `/app/server operator` | `src/main.ts` → `scripts/operator.ts` | the runbook (`deploy-loki.md` §4.3) |
+| `/app/server rotate-jwks` | `src/main.ts` → `src/auth/rotate-jwks.ts` | `src/auth/README.md` |
+| `/app/migrations` | `packages/db/migrations` | `MIGRATIONS_DIR`, read by `/app/server migrate` and the boot preflight |
 | `/app/sharp/lib` | sharp's libvips | `LD_LIBRARY_PATH`; the addon itself is embedded in `/app/server` |
 
 There is no Node path for the host any more (`start:node` is gone): the image
 has no source to give `node`, and a rollback is the previous image, which
 `pull-deploy.sh` keeps. `src/lib/runtime.test.ts` asserts the `start` script
-and the image's compiled `CMD` and tools.
+and the image's one compiled binary, and compiles `src/main.ts` to prove a
+subcommand runs none of the host's boot and the host runs no tool.
 
 Things a compiled host does differently from `bun src/index.ts`, each proved by
 a boot against a real database and sidecar (bun15 compile-actors PR):

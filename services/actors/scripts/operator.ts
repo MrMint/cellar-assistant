@@ -3,10 +3,10 @@
  * alert runbook names, invoked through the actor host's own Dapr sidecar with
  * a `system` ctx.
  *
- *   /app/operator drain
- *   /app/operator report
- *   /app/operator ack --by <who> [--note <why>] [--ids <id,id,…>]
- *                               [--target-actor <Type>] [--method <m>] [--before <ISO-8601>]
+ *   /app/server operator drain
+ *   /app/server operator report
+ *   /app/server operator ack --by <who> [--note <why>] [--ids <id,id,…>]
+ *                                      [--target-actor <Type>] [--method <m>] [--before <ISO-8601>]
  *
  * | command  | invokes                                   | what for |
  * |----------|-------------------------------------------|----------|
@@ -18,9 +18,9 @@
  * | `presign-check` | nothing (no sidecar call) | print the origin the files bucket's URLs are signed for and one presigned PUT URL (`--key`, default `deploy-check.txt`, valid `--ttl-seconds`, default 300) — the deploy check in deploy-loki.md |
  * | `reembed`| `VectorReembedJobActor(<id>).start`, then `progress` until terminal | re-embed every vector another embedding model made — run after a switch of embedding model, as after `gemini-embedding-2` — and every item vector made from an older `embeddingTextFor` format (N08's backfill: `--tables item_vectors`) |
  *
- *   /app/operator reembed [--batch-size N] [--max-vectors N]
- *                                   [--tables item_vectors,recipe_vectors]
- *                                   [--poll-seconds 5] [--job-id <uuid>]
+ *   /app/server operator reembed [--batch-size N] [--max-vectors N]
+ *                                          [--tables item_vectors,recipe_vectors]
+ *                                          [--poll-seconds 5] [--job-id <uuid>]
  *
  * `reembed` starts a job under a fresh id (printed first) and polls it every
  * `--poll-seconds`, printing a line whenever its progress changes — status,
@@ -56,10 +56,11 @@
  *   docker exec cellar-stack-actors-1 bun scripts/operator.ts drain   # shared lane (source)
  *   docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml \
  *     --env-file infra/.env.prod \
- *     exec actors /app/operator ack --by jared --note "INC-12: requeued"   # production
+ *     exec actors /app/server operator ack --by jared --note "INC-12: requeued"   # production
  *
- * Production runs this file as `/app/operator`, compiled into the actors
- * image by `bun compile` (services/actors/Dockerfile); the image holds no
+ * Production runs this file as `/app/server operator`, compiled into the
+ * actors image's one binary by `bun compile` (`src/main.ts` dispatches the
+ * subcommand; services/actors/Dockerfile); the image holds no
  * source and no `bun`. From a checkout, or on the shared lane whose container
  * runs the mounted source, it is `bun scripts/operator.ts <command>`.
  *
@@ -153,15 +154,15 @@ const DRAIN_TIMEOUT_MS = 610_000;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 const USAGE = [
-  "usage: /app/operator drain",
-  "       /app/operator report",
-  "       /app/operator ack --by <who> [--note <why>] [--ids <id,…>]",
-  "                                   [--target-actor <Type>] [--method <m>] [--before <ISO-8601>]",
-  "       /app/operator backfill-recipes [--limit N] [--after-recipe <id>] [--after-group <id>]",
-  "       /app/operator backfill-placeholders [--limit N] [--after <id>]",
-  "       /app/operator reembed [--batch-size N] [--max-vectors N]",
-  "                                   [--tables item_vectors,recipe_vectors] [--poll-seconds 5] [--job-id <uuid>]",
-  "       /app/operator presign-check [--key <object key>] [--ttl-seconds N]",
+  "usage: /app/server operator drain",
+  "       /app/server operator report",
+  "       /app/server operator ack --by <who> [--note <why>] [--ids <id,…>]",
+  "                                          [--target-actor <Type>] [--method <m>] [--before <ISO-8601>]",
+  "       /app/server operator backfill-recipes [--limit N] [--after-recipe <id>] [--after-group <id>]",
+  "       /app/server operator backfill-placeholders [--limit N] [--after <id>]",
+  "       /app/server operator reembed [--batch-size N] [--max-vectors N]",
+  "                                          [--tables item_vectors,recipe_vectors] [--poll-seconds 5] [--job-id <uuid>]",
+  "       /app/server operator presign-check [--key <object key>] [--ttl-seconds N]",
   "  (from a checkout: bun scripts/operator.ts <command>)",
 ].join("\n");
 
@@ -673,8 +674,9 @@ export const runOperator = async (
 };
 
 const isEntryPoint = (): boolean => {
-  // A `bun compile` binary (`/app/operator`) runs from inside the executable,
-  // where `import.meta.main` is true and `argv[1]` is a `/$bunfs/` path.
+  // From a checkout (`bun scripts/operator.ts …`). In the image this file is
+  // not the entry point: `/app/server operator` (src/main.ts) imports it and
+  // calls runOperatorCli itself.
   if (import.meta.main === true) return true;
   const script = process.argv[1];
   if (script === undefined) return false;
@@ -685,12 +687,17 @@ const isEntryPoint = (): boolean => {
   }
 };
 
+/**
+ * The command as a process runs it: {@link runOperator}, with an unexpected
+ * throw printed and turned into status 1. The caller exits with the result:
+ * this file's own entry point below, or `/app/server operator` in the image.
+ */
+export const runOperatorCli = (argv: readonly string[]): Promise<number> =>
+  runOperator(argv).catch((error: unknown) => {
+    console.error(`operator: ${String(error)}`);
+    return 1;
+  });
+
 if (isEntryPoint()) {
-  runOperator(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (error: unknown) => {
-      console.error(`operator: ${String(error)}`);
-      process.exit(1);
-    },
-  );
+  void runOperatorCli(process.argv.slice(2)).then((code) => process.exit(code));
 }

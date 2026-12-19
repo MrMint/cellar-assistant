@@ -6,10 +6,11 @@
  *   node packages/db/src/migrate/cli.ts --url postgres://…            apply
  *   node packages/db/src/migrate/cli.ts --url postgres://… --status   report only
  *   MIGRATE_DATABASE_URL=postgres://… node packages/db/src/migrate/cli.ts
- *   /app/migrate --status                     the same, compiled, in the actors image
+ *   /app/server migrate --status              the same, compiled, in the actors image
  *
- * The actors image ships this file as a `bun compile` binary, `/app/migrate`
- * (`services/actors/Dockerfile`), with the migrations at `/app/migrations` and
+ * The actors image compiles this file into its one binary, `/app/server`, as
+ * the `migrate` subcommand (`services/actors/src/main.ts`,
+ * `services/actors/Dockerfile`), with the migrations at `/app/migrations` and
  * `MIGRATIONS_DIR` naming them (`ledger.ts`); `pull-deploy.sh` runs it with the
  * arguments and exit statuses below.
  *
@@ -81,7 +82,7 @@ const usage = (why: string): never => {
   console.error(`db:migrate: ${why}`);
   console.error(
     "usage: db:migrate [--status] [--url postgres://…]  (or MIGRATE_DATABASE_URL)\n" +
-      "  from a checkout: node packages/db/src/migrate/cli.ts …; in the actors image: /app/migrate …",
+      "  from a checkout: node packages/db/src/migrate/cli.ts …; in the actors image: /app/server migrate …",
   );
   process.exit(2);
 };
@@ -412,7 +413,26 @@ export const migrate = async (options: MigrateOptions): Promise<number> => {
   }
 };
 
-const main = (): Promise<number> => migrate(parseArgs(process.argv.slice(2)));
+/**
+ * The command, start to finish: parse `argv` (the arguments after the command
+ * word), migrate, and turn a throw into the `FAILED` line and status 1. A
+ * usage error exits 2 from inside `parseArgs`. The caller exits with the
+ * result: this file's own entry point below, or the actors image's
+ * `/app/server migrate` (`services/actors/src/main.ts`).
+ */
+export const runMigrateCli = async (
+  argv: readonly string[],
+): Promise<number> => {
+  try {
+    return await migrate(parseArgs(argv));
+  } catch (error: unknown) {
+    const e = error as { message?: string; code?: string };
+    console.error(
+      `db:migrate: FAILED: ${e.code ? `${e.code}: ` : ""}${e.message ?? String(error)}`,
+    );
+    return 1;
+  }
+};
 
 /** Is this module the process's entry point (`node …/cli.ts`), not an import? */
 const isEntryPoint = (): boolean => {
@@ -426,14 +446,5 @@ const isEntryPoint = (): boolean => {
 };
 
 if (isEntryPoint()) {
-  main().then(
-    (code) => process.exit(code),
-    (error: unknown) => {
-      const e = error as { message?: string; code?: string };
-      console.error(
-        `db:migrate: FAILED: ${e.code ? `${e.code}: ` : ""}${e.message ?? String(error)}`,
-      );
-      process.exit(1);
-    },
-  );
+  void runMigrateCli(process.argv.slice(2)).then((code) => process.exit(code));
 }

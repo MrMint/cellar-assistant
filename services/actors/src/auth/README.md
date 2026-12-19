@@ -213,7 +213,7 @@ check, inside their own write, that the key is still in the state they read.
 # Run with the actor host's own environment — minting a key encrypts its
 # private half under BETTER_AUTH_SECRET.
 # Production: the compiled tool inside the actors image (no source ships there).
-R="docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml --env-file infra/.env.prod exec actors /app/rotate-jwks"
+R="docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml --env-file infra/.env.prod exec actors /app/server rotate-jwks"
 # Per-worktree lane, from a checkout (`bun run dev:env` prints the variables):
 #   R="bun services/actors/src/auth/rotate-jwks.ts"
 # Shared dev lane, whose actor container runs the mounted source:
