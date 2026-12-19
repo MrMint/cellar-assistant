@@ -22,7 +22,7 @@
 //   fmt        `bun fmt --check` on the changed files that still exist; bunfig.toml's [fmt]
 //              ignorePatterns decide which of them are in scope;
 //   tests      the brief's `tests`, each run in its package (`bun run test <files>`; a file outside
-//              every package runs under `node --test`), then `node --test 'tools/*.test.ts'` when tools/
+//              every package runs under `node --test`, a `.sh` harness under `bash`), then `node --test 'tools/*.test.ts'` when tools/
 //              changed, then `turbo run test --filter=...[<base>] --filter=!@cellar-assistant/e2e`;
 //   boards     only when the brief's check.json names `boards` (a manifest, from `@boards`); else
 //              skipped, and it says so. It never shoots: it reads board-shot's report
@@ -426,7 +426,12 @@ export function testCmds(
 ): Cmd[] {
   const byDir = new Map<string, string[]>();
   const loose: string[] = [];
+  const shell: string[] = [];
   for (const t of tests) {
+    if (t.endsWith(".sh")) {
+      shell.push(t);
+      continue;
+    }
     const p = ownerOf(t, packages);
     if (!p) {
       loose.push(t);
@@ -443,6 +448,8 @@ export function testCmds(
   }));
   if (loose.length)
     cmds.push({ cmd: "node", args: ["--test", ...loose], cwd: "." });
+  // A shell harness (scripts/deploy/test/*.sh) is a program, not a node test file: run it.
+  for (const t of shell) cmds.push({ cmd: "bash", args: [t], cwd: "." });
   if (
     changed.some((f) => f.startsWith("tools/")) &&
     !loose.some((f) => f.startsWith("tools"))

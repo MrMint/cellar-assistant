@@ -157,6 +157,18 @@ describe("commands", () => {
       [],
     );
   });
+  it("runs a .sh harness under bash, not node --test", () => {
+    const cmds = testCmds(
+      ["scripts/deploy/test/pull-deploy.sh", "tools/x.test.ts"],
+      packages,
+      "b",
+      ["tools/x.ts"],
+    );
+    assert.deepEqual(cmds.map(show).slice(0, 2), [
+      "node --test tools/x.test.ts",
+      "bash scripts/deploy/test/pull-deploy.sh",
+    ]);
+  });
   it("runs brief tests in their packages, tools under node --test, then turbo", () => {
     const cmds = testCmds(
       [
