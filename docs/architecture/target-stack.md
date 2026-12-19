@@ -483,7 +483,7 @@ if you get it wrong, which is why they are written down rather than left to a te
   is re-armed on every boot and could therefore prove nothing.
 
 - **A container cannot SIGKILL itself when its app is PID 1.** `process.kill(process.pid, "SIGKILL")`
-  from inside `node src/index.ts` is silently discarded — the kernel drops signals sent to PID 1 from
+  from inside the actor host (measured as `node src/index.ts`; the compiled `/app/server` is PID 1 the same way) is silently discarded — the kernel drops signals sent to PID 1 from
   within its own PID namespace unless PID 1 installed a handler. The process logged the kill and kept
   serving. `docker kill` works (different namespace); in-process, only `process.exit()` ends it.
   Anything that tests crash behaviour from inside the app has to know this or it will "pass" without
