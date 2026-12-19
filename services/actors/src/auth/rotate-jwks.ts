@@ -6,13 +6,19 @@
  * `AUTH_DATABASE_URL` and `BETTER_AUTH_SECRET` through `readAuthConfig()`,
  * because minting a key means encrypting its private half under that secret:
  *
- *     # per-worktree lane: `bun run dev:env` prints the variables
- *     node services/actors/src/auth/rotate-jwks.ts status
+ *     # production: compiled into the actors image as /app/rotate-jwks
+ *     # (services/actors/Dockerfile), run in the container that already has
+ *     # the environment
+ *     docker compose -f infra/docker-compose.yml \
+ *       -f infra/docker-compose.prod.yml --env-file infra/.env.prod \
+ *       exec actors /app/rotate-jwks status
  *
- *     # shared lane, inside the container that already has the environment;
- *     # its working directory is /workspace/services/actors (Dockerfile
- *     # WORKDIR, compose working_dir) — there is no /app in either image
- *     docker exec cellar-stack-actors-1 node src/auth/rotate-jwks.ts status
+ *     # per-worktree lane: `bun run dev:env` prints the variables
+ *     bun services/actors/src/auth/rotate-jwks.ts status
+ *
+ *     # shared dev lane, whose container runs the mounted source from
+ *     # /workspace/services/actors (compose working_dir)
+ *     docker exec cellar-stack-actors-1 bun src/auth/rotate-jwks.ts status
  *
  * A normal rotation is three commands and a wait:
  *
@@ -22,8 +28,8 @@
  *     …wait 30 minutes…     # the old key verifies out its grace period
  *     rotate-jwks retire     # delete rows /jwks no longer serves
  *
- * Node 24 is required (`.nvmrc`); this is a `.ts` file run directly, so it
- * relies on native type stripping.
+ * From a checkout it runs as TypeScript source under bun (or Node 26's type
+ * stripping); in the image it is a `bun compile` binary.
  */
 import { createAuth } from "./auth.ts";
 import { readAuthConfig } from "./config.ts";

@@ -41,9 +41,19 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const MIGRATIONS_DIR = fileURLToPath(
-  new URL("../../migrations", import.meta.url),
-);
+/**
+ * Where the migrations are read from: `MIGRATIONS_DIR` when it is set, else
+ * `packages/db/migrations` beside this file. A compiled binary (`/app/migrate`,
+ * and the actor host's boot preflight in the actors image) has no source tree
+ * to be "beside", so the image ships the directory at `/app/migrations` and
+ * sets `MIGRATIONS_DIR=/app/migrations`; `db:migrate` and the preflight read
+ * the same directory either way, so the preflight compares exactly what
+ * migrate applied.
+ */
+export const MIGRATIONS_DIR =
+  process.env.MIGRATIONS_DIR !== undefined && process.env.MIGRATIONS_DIR !== ""
+    ? process.env.MIGRATIONS_DIR
+    : fileURLToPath(new URL("../../migrations", import.meta.url));
 
 export const LEDGER_SCHEMA = "cellar_meta";
 export const LEDGER_TABLE = `${LEDGER_SCHEMA}.schema_migrations`;

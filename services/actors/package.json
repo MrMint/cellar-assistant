@@ -12,7 +12,6 @@
     "lint:types": "bun lint --no-script --quiet --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.tsx' .",
     "lint": "biome lint .",
     "start": "bun src/index.ts",
-    "start:node": "node src/index.ts",
     "db:seed": "node scripts/seed.ts",
     "flavour:backfill": "bun scripts/flavour-backfill.ts"
   },

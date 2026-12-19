@@ -463,14 +463,14 @@ Two properties of the deployed embedding path worth knowing before something fai
 - **Changing the embedding model invalidates every stored vector.** Two models are two spaces.
   Every `item_vectors` / `recipe_vectors` row records the model that made it (`embedding_model`),
   and `VectorReembedJobActor` re-embeds every row another model made:
-  `bun scripts/operator.ts reembed` (§4.2). So is a NULL `embedding_model`, which every
+  `$C exec actors /app/operator reembed` (§4.2). So is a NULL `embedding_model`, which every
   vector imported in the 2026-10 migration has — so §4.2 is a step of the first deploy, not an option.
 - **Changing the embedded text invalidates item vectors too.** Every `item_vectors` row also
   records which `embeddingTextFor` format and text made it (`embedding_text`, `v<format>:<digest>`;
   N08, `20261008030906_item_vectors_embedding_text`), and the same job re-embeds every item row
   whose `embedding_text` is NULL or of an older format, whatever model made it. So the deploy that
   first carries that migration — and any later one that bumps `EMBEDDING_TEXT_VERSION` — is
-  followed by `bun scripts/operator.ts reembed --tables item_vectors` (§4.2). Until it has run,
+  followed by `$C exec actors /app/operator reembed --tables item_vectors` (§4.2). Until it has run,
   search keeps ranking the old vectors: nothing breaks, they are just embedded from the old text
   (no brand, codes instead of words).
 
@@ -722,10 +722,12 @@ output goes to that attempt's own log:
    under the running app on every deploy.
 5. **Migrate.** `up -d --wait postgres`, then a one-shot container of the *new*
    actors image runs `db:migrate --status` (logged: pending or up to date) and
-   then `db:migrate` (`packages/db/src/migrate/cli.ts`) against the
-   DATABASE_URL the overlay gives the actor host. The image carries
-   `packages/db`, so the migrations applied are exactly the ones the new code
-   was built with, and the credential never leaves the container. The CLI
+   then `db:migrate` (`/app/migrate`, `packages/db/src/migrate/cli.ts` compiled
+   into the image) against the DATABASE_URL the overlay gives the actor host.
+   The image carries the migrations at `/app/migrations` (`MIGRATIONS_DIR`),
+   the directory the actor host's boot preflight reads too, so the migrations
+   applied are exactly the ones the new code was built with, and the
+   credential never leaves the container. The CLI
    takes an advisory lock, runs each migration in its own transaction, refuses
    a checksum mismatch or a half-present adoption, and re-reads the ledger
    afterwards; any of those is a non-zero exit.
@@ -780,14 +782,14 @@ export COMPOSE_ENV_FILE=$HOME/cellar-prod/env/.env.prod COMPOSE_PROJECT=cellar-p
 
 # What is pending? Read-only; exit 3 means "pending", 0 "up to date".
 $C run --rm --no-deps -T actors \
-  sh -c 'MIGRATE_DATABASE_URL="$DATABASE_URL" exec node /workspace/packages/db/src/migrate/cli.ts --status'
+  sh -c 'MIGRATE_DATABASE_URL="$DATABASE_URL" exec /app/migrate --status'
 
 # Apply — ACTORS_IMAGE must already name the image you are about to deploy,
 # since its migrations are the ones that run.
 scripts/deploy/edge.sh install
 $C up -d --wait postgres
 $C run --rm --no-deps -T actors \
-  sh -c 'MIGRATE_DATABASE_URL="$DATABASE_URL" exec node /workspace/packages/db/src/migrate/cli.ts'
+  sh -c 'MIGRATE_DATABASE_URL="$DATABASE_URL" exec /app/migrate'
 $C up -d --remove-orphans --wait
 scripts/deploy/edge.sh attach
 scripts/deploy/edge.sh verify
@@ -859,8 +861,8 @@ or live search is refused for the rest of the month once the job has spent it.
 **Run it**, canary first — ten vectors, then the rest:
 
 ```bash
-$C exec actors bun scripts/operator.ts reembed --max-vectors 10
-$C exec actors bun scripts/operator.ts reembed
+$C exec actors /app/operator reembed --max-vectors 10
+$C exec actors /app/operator reembed
 ```
 
 `scripts/operator.ts reembed` (`6f0a8e86`) starts `VectorReembedJobActor` under a fresh job id
@@ -937,27 +939,30 @@ read one: a row that fails the same way twice is a bug in its item, not a reason
 
 ### 4.3 The operator commands
 
-`services/actors/scripts/operator.ts` is how the on-call operator reaches the privileged outbox
-and job methods — through the actor host's own Dapr sidecar, with a `system` ctx, inside the
-actors container (neither compose file publishes `actors-dapr`'s port). It prints the method's
+`/app/operator` (`services/actors/scripts/operator.ts`, compiled into the actors image) is how
+the on-call operator reaches the privileged outbox and job methods — through the actor host's own
+Dapr sidecar, with a `system` ctx, inside the actors container (neither compose file publishes
+`actors-dapr`'s port). The production image holds the compiled tools and no source or `bun`
+(`services/actors/Dockerfile`), so `bun scripts/operator.ts` does not run there. It prints the method's
 answer; exit 0 done, 1 the call was refused or failed, 2 usage — and for `reembed` also 3 (budget
 stop) and 4 (rows failed), §4.2.
 
 ```bash
 C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml --env-file infra/.env.prod"
 
-$C exec actors bun scripts/operator.ts drain    # OutboxActor.drain: one drain turn now
-$C exec actors bun scripts/operator.ts report   # MaintenanceActor.reportDeadLetters: the dead-letter report now
+$C exec actors /app/operator drain    # OutboxActor.drain: one drain turn now
+$C exec actors /app/operator report   # MaintenanceActor.reportDeadLetters: the dead-letter report now
 # MaintenanceActor.acknowledgeDeadLetters: record a triage decision so the dead-letter
 # alarm stops paging for those rows (only rows already `dead`; --by is stored)
-$C exec actors bun scripts/operator.ts ack --by <you> --note "<why>" \
+$C exec actors /app/operator ack --by <you> --note "<why>" \
   [--ids <id,…> | --target-actor <Type> --method <m>] [--before <ISO-8601>]
-$C exec actors bun scripts/operator.ts reembed [--max-vectors N] …   # §4.2
+$C exec actors /app/operator reembed [--max-vectors N] …   # §4.2
 ```
 
 `--env-file infra/.env.prod` is not optional even for `exec`: without it the production overlay
 does not render (its `:?` variables), and compose refuses before reaching the container. On the
-shared development lane the same commands are
+shared development lane, whose actors container runs the mounted source rather than the
+production image, the same commands are
 `docker exec cellar-stack-actors-1 bun scripts/operator.ts <command>`.
 
 ---
@@ -1088,12 +1093,7 @@ is minted per object. Sign one and follow it:
 ```bash
 # On Loki. Prints a URL whose authority must be exactly https://files.example.com
 docker compose -f infra/docker-compose.yml -f infra/docker-compose.prod.yml \
-  --env-file infra/.env.prod exec actors node -e '
-    import("./src/lib/s3-presign.ts").then(async m => {
-      const c = m.filesS3Config();
-      console.log("signed origin:", m.signedOrigin(c));
-      console.log(await m.presignedPutUrl(c, "deploy-check.txt", 300));
-    })'
+  --env-file infra/.env.prod exec actors /app/operator presign-check
 ```
 
 Then, from off the LAN, `curl -X PUT --data hello "<that url>"` must return 200 —

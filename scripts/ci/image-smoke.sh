@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Does a built services/api or services/actors image actually hold everything
-# its entry point imports?
+# Is a built services/api or services/actors image the compiled image the
+# model contract describes (MC-image), and does what it ships actually run?
 #
 #   scripts/ci/image-smoke.sh api    <image>
 #   scripts/ci/image-smoke.sh actors <image>
@@ -10,75 +10,142 @@
 # and on Loki by scripts/deploy/pull-deploy.sh on the images it builds, before
 # it migrates anything — so an image that cannot start is never deployed.
 #
-# Why this exists: each runtime stage's `COPY packages/…` list is written by
-# hand. services/api/src/dockerfile-workspaces.test.ts guards the manifests and
-# runtime.test.ts the CMD, but neither sees the source COPYs — so api starting
-# to import @cellar-assistant/policy would typecheck, test green on the host,
-# build, and fail at boot, first noticed on `main`.
+# Both images run `bun compile` binaries (bun15, L4). A compiled binary has
+# already resolved every import at build time, so the old "does the image hold
+# every module the entry point imports" question moved into the build. What is
+# left to prove is the image's shape, and that each binary runs on this base:
 #
-# Three checks, all inside the image, as its own USER and WORKDIR, with no
-# network and no configuration:
+#   1. The image config: CMD ["/app/server"], WORKDIR /app, USER node,
+#      NODE_ENV=production.
+#   2. The runtime stage carries no `bun`, no /workspace (no service source),
+#      and no node_modules (actors carries sharp's files as plain files under
+#      /app/sharp; /app/node_modules/@img is tolerated). The node base's own npm/corepack, in
+#      /usr/local/lib/node_modules, are the base's and are not counted.
+#   3. `/app/server`, run with no network and no configuration, exits non-zero
+#      at the app's own config check — the stack names a `config.ts` frame — and
+#      not with a missing module, a missing shared library or a missing file.
+#      A server that keeps running unconfigured fails too: this check would
+#      then no longer prove anything.
+#   4. actors only (L15): /app/migrations is non-empty; `/app/migrate --status`
+#      against an unreachable database fails with a CONNECTION error, not a
+#      missing directory; `/app/operator --help` and `/app/rotate-jwks --help`
+#      run (exit 0, or their own usage error); `/app/migrate` with no url is a
+#      usage error (exit 2); sharp's libvips is at /app/sharp/lib; and the
+#      image has no Next.js or React in it.
 #
-#   1. `bun build src/index.ts` — resolves every static and literal dynamic
-#      import, transitively, against the image's own node_modules and
-#      packages/*. A missing COPY or dependency is "Could not resolve".
-#   2. The entry point is loaded for real, under bun (the CMD) and under node
-#      (the documented rollback). With no configuration it must stop at the
-#      app's own config check — which proves every module linked, since ESM
-#      links the whole graph before evaluating any of it. ERR_MODULE_NOT_FOUND,
-#      "Cannot find module/package", or a clean load (a config check that no
-#      longer runs first, so this check stopped proving anything) all fail.
-#   3. actors only: no Next.js/React in the store (services/actors/Dockerfile's
-#      `--omit=peer`; better-auth's optional peers otherwise add ~850 MB).
+# Every check runs inside the image, as its own USER and WORKDIR, with
+# `--network none`.
 set -euo pipefail
 
 app="${1:?usage: image-smoke.sh <api|actors> <image>}"
 image="${2:?usage: image-smoke.sh <api|actors> <image>}"
 case "$app" in api | actors) ;; *) echo "image-smoke: unknown app $app" >&2; exit 2 ;; esac
 
-in_image() {
-  docker run --rm --network none --entrypoint sh "$image" -c "$1"
+fail() {
+  echo "::error::$app image: $1" >&2
+  exit 1
 }
 
-echo "== $app: bun build src/index.ts ($image)"
-in_image 'cd /workspace/services/'"$app"' && bun build src/index.ts --target=bun --outdir=/tmp/image-smoke >/tmp/out 2>&1 || { cat /tmp/out; exit 1; }; grep -m1 index.js /tmp/out'
+# Signatures of a binary that cannot find something it needs at run time.
+MISSING='Cannot find (module|package)|Could not resolve|ERR_MODULE_NOT_FOUND|ERR_DLOPEN_FAILED|cannot open shared object|ENOENT|no such file or directory'
 
-# The loader prints one line: LOADED, MISSING <detail> or STOPPED <detail>.
-# shellcheck disable=SC2016  # JS for the image's runtimes, not the shell
-load='import("./src/index.ts").then(
-  () => { console.log("LOADED"); process.exit(0); },
-  (e) => {
-    const m = String(e?.message ?? e);
-    // node: ERR_MODULE_NOT_FOUND. bun: no code on a missing workspace link,
-    // just `ENOENT reading "…/node_modules/<pkg>"` (measured, bun 1.4.2).
-    const missing = ["ERR_MODULE_NOT_FOUND", "ENOENT"].includes(e?.code) || /Cannot find (module|package)|Could not resolve|ENOENT reading/.test(m);
-    console.log(`${missing ? "MISSING" : "STOPPED"} ${e?.code ?? ""} ${m.split("\n")[0].slice(0, 200)}`);
-    process.exit(0);
-  });'
-for runtime in "bun" "node --input-type=module"; do
-  echo "== $app: load src/index.ts under ${runtime%% *}"
-  out="$(in_image "cd /workspace/services/$app && $runtime -e '$load' 2>&1" | grep -E '^(LOADED|MISSING|STOPPED)' | tail -1 || true)"
-  echo "   $out"
-  case "$out" in
-    STOPPED*) ;;
-    MISSING*)
-      echo "::error::$app image: a module the entry point imports is not in the image ($out)" >&2
-      exit 1
-      ;;
-    *)
-      echo "::error::$app image: expected the entry point to stop at its production config check with no configuration; got '${out:-no output}'. Either it now starts unconfigured, or it died before printing — either way this check no longer proves the modules linked." >&2
-      exit 1
-      ;;
-  esac
-done
+# Runs a shell snippet in the image. Never fails the script by itself; callers
+# read the output and the status.
+in_image() {
+  docker run --rm --network none --entrypoint sh "$image" -c "$1" 2>&1
+}
+
+# Runs one of the image's binaries with arguments, no entrypoint shell, with a
+# deadline. Prints the output, then `EXIT <status>` as the last line.
+run_binary() {
+  local status=0 out name="image-smoke-$app-$$-$RANDOM"
+  out="$(timeout 60 docker run --rm --name "$name" --network none --entrypoint "$1" "$image" "${@:2}" 2>&1)" || status=$?
+  # `timeout` stops the docker client, not the container.
+  [ "$status" != 124 ] || docker rm -f "$name" >/dev/null 2>&1 || true
+  printf '%s\nEXIT %s\n' "$out" "$status"
+}
+
+echo "== $app: image config ($image)"
+config="$(docker image inspect --format '{{json .Config.Cmd}} {{.Config.WorkingDir}} {{.Config.User}} {{range .Config.Env}}{{println .}}{{end}}' "$image")"
+grep -qF '["/app/server"] /app node' <<<"$config" ||
+  fail "expected CMD [\"/app/server\"], WORKDIR /app and USER node; got: $(head -1 <<<"$config")"
+grep -qx 'NODE_ENV=production' <<<"$config" || fail "NODE_ENV is not production in the image config"
+echo "   CMD /app/server, WORKDIR /app, USER node, NODE_ENV=production"
+
+echo "== $app: runtime stage carries the binaries and nothing else"
+# shellcheck disable=SC2016  # expanded by the image's sh
+shape="$(in_image '
+  command -v bun >/dev/null 2>&1 && echo "BUN $(command -v bun)"
+  [ -e /workspace ] && echo "WORKSPACE /workspace"
+  [ -x /app/server ] || echo "NOSERVER"
+  find / -xdev -type d -name node_modules -not -path "/usr/local/lib/node_modules*" -not -path "/proc/*" 2>/dev/null |
+    while read -r d; do
+      for e in "$d"/* "$d"/.[!.]*; do
+        [ -e "$e" ] || continue
+        case "$e" in /app/node_modules/@img) ;; *) echo "MODULES $e" ;; esac
+      done
+    done
+  true')"
+if [ -n "$shape" ]; then
+  echo "$shape" >&2
+  fail "the runtime stage must hold no bun, no /workspace and no node_modules beyond /app/node_modules/@img, and must hold an executable /app/server"
+fi
+echo "   no bun, no /workspace, no node_modules of ours"
+
+echo "== $app: /app/server stops at its config check"
+out="$(run_binary /app/server)"
+status="$(tail -1 <<<"$out")"
+echo "$out" | grep -vE '^\s+at ' | head -3 | sed 's/^/   /'
+grep -qiE "$MISSING" <<<"$out" && fail "/app/server is missing something it needs at run time ($(grep -m1 -iE "$MISSING" <<<"$out"))"
+case "$status" in
+  "EXIT 0") fail "/app/server exited 0 with no configuration; it must refuse to start" ;;
+  "EXIT 124") fail "/app/server kept running with no configuration; it must stop at its config check, or this check proves nothing" ;;
+esac
+grep -qE 'config\.ts' <<<"$out" ||
+  fail "/app/server exited ($status) without a config.ts frame in its output; expected the production config check to be what stopped it"
 
 if [ "$app" = actors ]; then
-  echo "== actors: no Next.js / React in the runtime store"
-  leaked="$(in_image 'ls /workspace/node_modules/.bun' | grep -E '^(next|react|react-dom|@next\+swc-[^@]*)@' || true)"
+  echo "== actors: /app/migrations ships"
+  count="$(in_image 'ls -1 /app/migrations 2>/dev/null | wc -l' | tr -d ' ')"
+  [ "${count:-0}" -gt 0 ] || fail "/app/migrations is missing or empty"
+  echo "   $count entries"
+
+  echo "== actors: sharp's libvips ships"
+  vips="$(in_image 'ls /app/sharp/lib/libvips-cpp.so.* 2>/dev/null | head -1')"
+  [ -n "$vips" ] || fail "/app/sharp/lib/libvips-cpp.so.* is missing; sharp cannot load"
+  echo "   $vips"
+
+  echo "== actors: /app/migrate with no url is a usage error"
+  out="$(run_binary /app/migrate)"
+  [ "$(tail -1 <<<"$out")" = "EXIT 2" ] || fail "/app/migrate with no url did not exit 2 (usage); got $(tail -1 <<<"$out")"
+  echo "   exit 2"
+
+  echo "== actors: /app/migrate --status fails on the connection, not the directory"
+  out="$(run_binary /app/migrate --status --url postgres://smoke:smoke@127.0.0.1:1/smoke)"
+  echo "$out" | grep -vE '^\s+at ' | head -3 | sed 's/^/   /'
+  grep -qiE 'ENOENT|no such file|migrations? (dir|directory)' <<<"$out" &&
+    fail "/app/migrate could not read its migrations directory"
+  grep -qiE 'ECONNREFUSED|connect|connection' <<<"$out" ||
+    fail "/app/migrate --status against an unreachable database did not fail with a connection error"
+  [ "$(tail -1 <<<"$out")" != "EXIT 0" ] || fail "/app/migrate --status succeeded against an unreachable database"
+
+  for tool in operator rotate-jwks; do
+    echo "== actors: /app/$tool --help runs"
+    out="$(run_binary "/app/$tool" --help)"
+    echo "$out" | grep -vE '^\s+at ' | head -2 | sed 's/^/   /'
+    grep -qiE "$MISSING" <<<"$out" && fail "/app/$tool is missing something it needs at run time"
+    case "$(tail -1 <<<"$out")" in
+      "EXIT 0") ;;
+      "EXIT 124") fail "/app/$tool --help did not return" ;;
+      *) grep -qi 'usage' <<<"$out" || fail "/app/$tool --help failed without a usage message" ;;
+    esac
+  done
+
+  echo "== actors: no Next.js / React in the image"
+  leaked="$(in_image 'find / -xdev \( -name "next" -o -name "react" -o -name "react-dom" \) -path "*node_modules*" -not -path "/usr/local/lib/node_modules*" 2>/dev/null; true')"
   if [ -n "$leaked" ]; then
-    echo "::error::actors image ships frontend packages (better-auth's optional peers; see --omit=peer in services/actors/Dockerfile):" >&2
     echo "$leaked" >&2
-    exit 1
+    fail "ships frontend packages (better-auth's optional peers)"
   fi
   echo "   none"
 fi

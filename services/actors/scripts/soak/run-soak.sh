@@ -2,10 +2,20 @@
 # Start the actor host on a chosen runtime, drive representative traffic at it,
 # and leave the evidence on disk.
 #
-#   services/actors/scripts/soak/run-soak.sh bun   --seconds 1800
-#   services/actors/scripts/soak/run-soak.sh node  --seconds 1800
-#   services/actors/scripts/soak/run-soak.sh bun   --seconds 86400 --detach
-#   services/actors/scripts/soak/run-soak.sh ab    --seconds 1800      # node, then bun
+#   services/actors/scripts/soak/run-soak.sh bun       --seconds 1800
+#   services/actors/scripts/soak/run-soak.sh compiled  --seconds 1800
+#   services/actors/scripts/soak/run-soak.sh bun       --seconds 86400 --detach
+#   services/actors/scripts/soak/run-soak.sh ab        --seconds 1800  # bun, then compiled
+#
+# `bun` is the TypeScript source under `bun src/index.ts` (the dev lanes);
+# `compiled` is `bun compile src/index.ts`, what production runs (bun15, L4),
+# built into `.stack/<slug>/soak/bin/` first. The Node arm is gone with
+# `start:node`: production has no Node path to measure.
+#
+# Run both arms with `NODE_ENV=production` in the environment if you are
+# comparing them (bun15, L18): `bun compile` inlines NODE_ENV as "production"
+# into bundled dependencies whatever the run-time value, so a dev-mode JIT arm
+# against a compiled arm measures two different programs.
 #
 # The host-run lane (`bun run dev:up`, docs/architecture/local-dev-stacks.md)
 # starts both apps under `dapr run -f .stack/<slug>/dapr.yaml`. This script does
@@ -47,10 +57,10 @@ VERIFY=1
 DRIVER_RUNTIME=""
 PASSTHROUGH=""
 
-[ $# -gt 0 ] || die "usage: run-soak.sh <bun|node|ab> [--seconds N] [--detach] [--no-verify] [driver flags...]"
+[ $# -gt 0 ] || die "usage: run-soak.sh <bun|compiled|ab> [--seconds N] [--detach] [--no-verify] [driver flags...]"
 case "$1" in
-  bun|node|ab) RUNTIME="$1"; shift ;;
-  *) die "first argument must be bun, node or ab (got '$1')" ;;
+  bun|compiled|ab) RUNTIME="$1"; shift ;;
+  *) die "first argument must be bun, compiled or ab (got '$1')" ;;
 esac
 
 while [ $# -gt 0 ]; do
@@ -77,27 +87,23 @@ STACK_DIR="$REPO_ROOT/.stack/$CELLAR_STACK_SLUG"
 RUN_FILE="$STACK_DIR/dapr.yaml"
 [ -f "$RUN_FILE" ] || die "no $RUN_FILE — run \`bun run dev:up --detach\` first"
 
-# Node 24 is required for `node src/index.ts` (type stripping). A shell whose
-# default node is 20 produces `Unknown file extension \".ts\"` from inside daprd's
-# child, several layers away from anything that says so.
-if [ -d "$HOME/.local/share/fnm/node-versions/v24.14.0/installation/bin" ]; then
-  PATH="$HOME/.local/share/fnm/node-versions/v24.14.0/installation/bin:$PATH"
-  export PATH
-fi
-node_major="$(node -e 'console.log(process.versions.node.split(".")[0])' 2>/dev/null || echo 0)"
-[ "$node_major" -ge 24 ] || die "node on PATH is v$node_major; the node arm needs >= 24 for type stripping"
+COMPILED_BIN="$STACK_DIR/soak/bin/server"
 
 # ---------------------------------------------------------------------------
 # write_variant <runtime> <out-file> <sample-file>
 #
 # Rewrites the FIRST app block's `command:` (the actors app — the run template
 # puts it first, and the substitution asserts it found exactly one actors block)
-# and adds the SOAK_* env it needs.
+# and adds the env it needs: SOAK_* for the instrument (bun arm), and for the
+# compiled arm MIGRATIONS_DIR, because the binary's import.meta.url is inside
+# the executable and cannot reach packages/db/migrations on its own.
 # ---------------------------------------------------------------------------
 write_variant() {
   local runtime="$1" out="$2" samples="$3"
   ( umask 077
-    RUNTIME="$runtime" SAMPLES="$samples" python3 - "$RUN_FILE" "$out" <<'PY'
+    RUNTIME="$runtime" SAMPLES="$samples" BIN="$COMPILED_BIN" \
+      MIGRATIONS="$REPO_ROOT/packages/db/migrations" \
+      python3 - "$RUN_FILE" "$out" <<'PY'
 import os, sys
 
 src, dst = sys.argv[1], sys.argv[2]
@@ -106,11 +112,13 @@ samples = os.environ["SAMPLES"]
 
 if runtime == "bun":
     command = '["bun", "--preload", "./scripts/soak/instrument.mjs", "src/index.ts"]'
+    extra = {"SOAK_SAMPLE_PATH": samples, "SOAK_SAMPLE_INTERVAL_MS": "5000"}
 else:
-    # --expose-gc so the sampler can ask for a collection before reading RSS;
-    # without it Node's RSS trend is dominated by when the GC felt like running.
-    command = ('["node", "--expose-gc", "--import", '
-               '"./scripts/soak/instrument.mjs", "src/index.ts"]')
+    # A compiled binary takes no --preload (an AOT build loads no code from
+    # disk), so the instrument cannot ride along; the driver reads RSS off the
+    # process with `ps` instead (soak.ts, `--host-pid` with no host samples).
+    command = '["%s"]' % os.environ["BIN"]
+    extra = {"MIGRATIONS_DIR": os.environ["MIGRATIONS"]}
 
 lines = open(src).read().split("\n")
 out, replaced, in_actors, injected = [], 0, False, False
@@ -126,8 +134,8 @@ for line in lines:
     if in_actors and not injected and stripped == "env:":
         out.append(line)
         indent = line[: len(line) - len(line.lstrip())] + "  "
-        out.append(f'{indent}SOAK_SAMPLE_PATH: "{samples}"')
-        out.append(f'{indent}SOAK_SAMPLE_INTERVAL_MS: "5000"')
+        for key, value in extra.items():
+            out.append(f'{indent}{key}: "{value}"')
         injected = True
         continue
     out.append(line)
@@ -183,6 +191,11 @@ one_arm() {
   pid="$out/dapr-run.pid"
 
   say "arm: $runtime — out $out"
+  if [ "$runtime" = compiled ]; then
+    mkdir -p "$(dirname "$COMPILED_BIN")"
+    ( cd "$APP_DIR" && bun compile src/index.ts --outfile "$COMPILED_BIN" ) \
+      || die "bun compile failed"
+  fi
   write_variant "$runtime" "$variant" "$samples"
 
   stop_apps
@@ -201,10 +214,23 @@ one_arm() {
   # filter on — and sampling the wrong process is exactly the kind of quiet
   # wrongness this exercise exists to avoid. The sample file is per-arm, so its
   # boot record can only be this arm's process.
-  local host_pid
-  host_pid="$(SAMPLES="$samples" RUNTIME="$runtime" python3 "$HERE/boot-record.py" \
-    | tee "$out/host-command.txt" | tail -1)" \
-    || die "could not confirm the runtime from $samples"
+  local host_pid host_samples="$samples"
+  if [ "$runtime" = compiled ]; then
+    # No instrument, so no boot record: the process holding this stack's app
+    # port is the host, and its command line must be this arm's binary (an
+    # absolute path under this worktree's .stack/, so it cannot be another
+    # stack's process).
+    host_pid="$(lsof -nP -t -iTCP:"$ACTORS_PORT" -sTCP:LISTEN 2>/dev/null | head -1)"
+    [ -n "$host_pid" ] || die "nothing is listening on the actors port $ACTORS_PORT"
+    [ "$(ps -o command= -p "$host_pid")" = "$COMPILED_BIN" ] \
+      || die "the process on $ACTORS_PORT is not $COMPILED_BIN: $(ps -o command= -p "$host_pid")"
+    printf 'runtime  compiled %s\npid      %s\n' "$COMPILED_BIN" "$host_pid" | tee "$out/host-command.txt"
+    host_samples=""
+  else
+    host_pid="$(SAMPLES="$samples" RUNTIME="$runtime" python3 "$HERE/boot-record.py" \
+      | tee "$out/host-command.txt" | tail -1)" \
+      || die "could not confirm the runtime from $samples"
+  fi
   [ -n "$host_pid" ] || die "cannot find the actor host process"
 
   if [ "$VERIFY" -eq 1 ]; then
@@ -224,7 +250,7 @@ one_arm() {
       --dapr-port "$ACTORS_DAPR_HTTP_PORT" \
       --actors-port "$ACTORS_PORT" \
       --pg-container "$COMPOSE_PROJECT_NAME-postgres-1" \
-      --host-samples "$samples" \
+      --host-samples "$host_samples" \
       --host-pid "$host_pid" \
       $PASSTHROUGH ) 2>&1 | tee "$out/driver.log"
 }
@@ -245,11 +271,11 @@ main() {
 
   case "$RUNTIME" in
     ab)
-      say "A/B: node first, then bun, same stack, same traffic"
-      one_arm node; node_out="$ARM_OUT"
-      one_arm bun;  bun_out="$ARM_OUT"
+      say "A/B: bun (source) first, then compiled, same stack, same traffic"
+      one_arm bun;      bun_out="$ARM_OUT"
+      one_arm compiled; compiled_out="$ARM_OUT"
       say "comparison"
-      python3 "$HERE/compare.py" "$node_out/summary.json" "$bun_out/summary.json"
+      python3 "$HERE/compare.py" "$bun_out/summary.json" "$compiled_out/summary.json"
       ;;
     *)
       one_arm "$RUNTIME"

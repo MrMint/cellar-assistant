@@ -37,6 +37,10 @@
 #      and actors' exactly better-auth's mount — and the checker refuses a
 #      render that leaves a route off the edge or forwards a path no route
 #      serves.
+#   9. What runs (bun15, L14): the production render runs `/app/server` from
+#      `/app` for api and actors, and the guard refuses each way that could
+#      slip — the base file's `bun src/index.ts` or working_dir coming back,
+#      the command or working_dir dropped, a node/bun command, an entrypoint.
 #
 # Needs docker (compose v2.24+) and node. Prints variable names, never values —
 # though every value here is a throwaway anyway.
@@ -293,6 +297,68 @@ for entry in "${parity_breaks[@]}"; do
   fi
   echo "ok 8.$n - check-edge-routes refuses a render that $what"
 done
+
+# 9 — what runs: the compiled binary, from /app, in both apps.
+# shellcheck disable=SC2016  # JS, for node — not the shell
+shape="$(render_prod "$GOOD" | node -e '
+  let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
+    const p = JSON.parse(s).services;
+    for (const svc of ["api", "actors"])
+      console.log(`${svc} ${p[svc].working_dir} ${JSON.stringify(p[svc].command)} ${p[svc].entrypoint ?? "-"}`);
+  });')"
+if [ "$shape" != $'api /app ["/app/server"] -\nactors /app ["/app/server"] -' ]; then
+  echo "not ok 9.1 - prod render does not run /app/server from /app for both apps:" >&2
+  echo "$shape" >&2
+  exit 1
+fi
+echo "ok 9.1 - prod render runs /app/server from /app for api and actors"
+# shellcheck disable=SC2016  # JS, for node — not the shell
+run_breaks=()
+for svc in api actors; do
+  run_breaks+=(
+    "puts $svc back on bun src/index.ts|(p) => { p.services.$svc.command = [\"bun\", \"src/index.ts\"]; }"
+    "puts $svc on node src/index.ts|(p) => { p.services.$svc.command = [\"node\", \"src/index.ts\"]; }"
+    "drops $svc's command|(p) => { delete p.services.$svc.command; }"
+    "runs $svc from the dev working_dir|(p) => { p.services.$svc.working_dir = \"/workspace/services/$svc\"; }"
+    "drops $svc's working_dir|(p) => { delete p.services.$svc.working_dir; }"
+    "wraps $svc's binary in an entrypoint|(p) => { p.services.$svc.entrypoint = [\"sh\", \"-c\"]; }"
+  )
+done
+n=1
+for entry in "${run_breaks[@]}"; do
+  what="${entry%%|*}"
+  js="${entry#*|}"
+  n=$((n + 1))
+  set +e
+  out="$(guard_mutated "$js" 2>&1)"
+  rc=$?
+  set -e
+  if [ "$rc" -ne 1 ] || ! grep -q '::error::run:' <<<"$out"; then
+    echo "not ok 9.$n - check-prod-config accepted a render that $what (rc=$rc)" >&2
+    echo "$out" >&2
+    exit 1
+  fi
+  echo "ok 9.$n - refuses a render that $what"
+done
+# The overlay with its api `command:` line deleted, rendered for real: the base
+# file's development command comes back, and the guard must refuse it.
+NOCMD="$WORK/prod-no-api-command.yml"
+awk '/^  api:$/ { inapi = 1 } /^  [a-z-]+:$/ && !/^  api:$/ { inapi = 0 }
+     !(inapi && /^    command: \["\/app\/server"\]$/)' "$PROD" >"$NOCMD"
+if cmp -s "$PROD" "$NOCMD"; then
+  echo "not ok 9 - could not delete the api command line from the overlay" >&2
+  exit 1
+fi
+set +e
+out="$({ printf '{"dev":'; render_dev; printf ',"prod":'; clean docker compose -f "$BASE" -f "$NOCMD" --env-file "$GOOD" config --format json; printf '}'; } | node "$CHECK" 2>&1)"
+rc=$?
+set -e
+if [ "$rc" -ne 1 ] || ! grep -q '::error::run: api.command' <<<"$out"; then
+  echo "not ok 9.$((n + 1)) - an overlay without the api command line passed the guard (rc=$rc)" >&2
+  echo "$out" >&2
+  exit 1
+fi
+echo "ok 9.$((n + 1)) - an overlay that drops the api command (the base's dev command returns) is refused"
 
 # 6 — the vhost snippets are valid nginx, in a digest-pinned nginx-proxy build.
 # Keep it in step with the image the host's edge stack runs; override with

@@ -210,7 +210,48 @@ if (!PROD_PASSWORD_MODES.includes(passwordMode)) {
 }
 for (const why of passwordErrors) console.error(`::error::auth: ${why}`);
 
-if (hits.length > 0 || edgeErrors.length > 0 || passwordErrors.length > 0)
+// --- What runs -------------------------------------------------------------
+//
+// Production runs compiled binaries (bun15, L4/L14): each image holds
+// `/app/server` and nothing else of ours — no bun, no source. The overlay sets
+// `working_dir` and `command` explicitly, because dropping either lets the base
+// file's development value (`/workspace/services/<app>`, `bun src/index.ts`)
+// come back, and that fails only at boot, after the old container is gone. An
+// `entrypoint` would wrap the binary in something else, so it must stay unset.
+const RUN_SHAPE = { working_dir: "/app", command: ["/app/server"] };
+const runErrors = [];
+for (const svc of ["api", "actors"]) {
+  const spec = services[svc];
+  if (spec === undefined) {
+    runErrors.push(`${svc} is missing from the production render.`);
+    continue;
+  }
+  if (spec.working_dir !== RUN_SHAPE.working_dir) {
+    runErrors.push(
+      `${svc}.working_dir is ${JSON.stringify(spec.working_dir ?? null)}; production runs from ${RUN_SHAPE.working_dir}.`,
+    );
+  }
+  if (
+    JSON.stringify(spec.command ?? null) !== JSON.stringify(RUN_SHAPE.command)
+  ) {
+    runErrors.push(
+      `${svc}.command is ${JSON.stringify(spec.command ?? null)}; production runs ${JSON.stringify(RUN_SHAPE.command)}, the compiled binary.`,
+    );
+  }
+  if (spec.entrypoint != null && spec.entrypoint.length !== 0) {
+    runErrors.push(
+      `${svc}.entrypoint is set; the compiled binary runs as the command alone.`,
+    );
+  }
+}
+for (const why of runErrors) console.error(`::error::run: ${why}`);
+
+if (
+  hits.length > 0 ||
+  edgeErrors.length > 0 ||
+  passwordErrors.length > 0 ||
+  runErrors.length > 0
+)
   process.exit(1);
 console.log(
   `check-prod-config: ${checked.length} secret-named variable(s) across ${new Set(checked.map((e) => e.service)).size} service(s); none equals one of the ${published.size} published development values.`,
@@ -219,3 +260,4 @@ console.log(
   `check-prod-config: edge shape ok — proxied: ${proxied.sort().join(", ")}; no port on every interface.`,
 );
 console.log(`check-prod-config: AUTH_PASSWORD_MODE=${passwordMode}.`);
+console.log("check-prod-config: api and actors run /app/server from /app.");

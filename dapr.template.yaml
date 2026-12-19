@@ -80,17 +80,13 @@ apps:
     configFilePath: ${STACK_DIR}/dapr/config.yaml
     appLogDestination: console
     daprdLogDestination: console
-    # Phase 5b: the actor host runs on bun, the same as
-    # services/actors/package.json's `start` and the same as its Dockerfile's
-    # CMD. Keeping this line on `node` while the image ran bun would mean every
-    # local session exercised a runtime production does not use, which is the
-    # kind of divergence that is only ever found the expensive way.
-    #
-    # The Node path is still supported and still measured: `start:node` in the
-    # package, `CMD ["node", "src/index.ts"]` in the image, and
-    # `services/actors/scripts/soak/run-soak.sh node` here — it writes a variant
-    # of the generated run file with this one line changed, so an A/B needs no
-    # edit to this template and no revert.
+    # The actor host runs its source on bun here, the same as
+    # services/actors/package.json's `start`. Production runs the same source
+    # compiled by `bun compile` (`/app/server`, services/actors/Dockerfile);
+    # there is no Node path any more. To measure the compiled binary on this
+    # lane, `services/actors/scripts/soak/run-soak.sh compiled` (or `ab`, bun
+    # against compiled) writes a variant of the generated run file with this
+    # one line changed, so an A/B needs no edit to this template and no revert.
     command: ["bun", "src/index.ts"]
     env:
       APP_PORT: "${ACTORS_PORT}"
