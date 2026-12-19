@@ -318,6 +318,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: bunx @biomejs/biome@${{ env.BIOME_VERSION }} check services/client packages/e2e
 
+      # Biome lints only (its formatter is off in biome.json); bun fmt formats,
+      # with bunfig.toml's [fmt] ignorePatterns deciding the scope.
+      - name: Format check
+        if: ${{ !cancelled() }}
+        run: bun fmt --no-script --check services/client packages/e2e
+
       # N20's mobile-spec rules (`packages/e2e/fixtures/mobile-rules.ts`: the
       # 16px gutter, "above the tab bar", the 640x480 camera's constraint
       # check) are pure functions with their own `node --test` suite. It

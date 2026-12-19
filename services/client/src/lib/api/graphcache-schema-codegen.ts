@@ -98,7 +98,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSchema, introspectionFromSchema, isObjectType } from "graphql";
 import type {
@@ -160,12 +160,23 @@ export const GRAPHCACHE_KEYS_PATH = fileURLToPath(
 );
 
 /**
- * Biome formats the generated artifact so it matches what `biome check` would
- * demand of a hand-written file. Resolved from the workspace root because
- * `@biomejs/biome` is a root devDependency — it lints every package, so it is
- * installed once at the top rather than per package.
+ * `bun fmt` formats the generated artifacts so they match what
+ * `bun run format:check` demands of a hand-written file. It reads the root
+ * `bunfig.toml`'s `[fmt]` section, so it runs from the repo root with the
+ * artifact's repo-relative path. Under bun (the tests) this is the running
+ * bun; under node (`bun run codegen`) it is the `bun` on PATH.
  */
-const BIOME_BIN = join(REPO_ROOT, "node_modules/.bin/biome");
+const formatTs = (source: string, path: string): string =>
+  execFileSync(
+    process.versions.bun === undefined ? "bun" : process.execPath,
+    ["fmt", "--no-script", `--stdin-filepath=${relative(REPO_ROOT, path)}`],
+    {
+      cwd: REPO_ROOT,
+      input: source,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
 
 /** The kinds graphcache can do anything with; the rest are dead weight. */
 const KEPT_KINDS = new Set(["OBJECT", "INTERFACE", "UNION"]);
@@ -325,7 +336,7 @@ const HEADER = `
  */
 `.trim();
 
-/** The artifact's exact text, biome-formatted so `biome check .` stays green. */
+/** The artifact's exact text, formatted so `bun run format:check` stays green. */
 export const renderArtifact = (sdl: string): string => {
   const source = [
     HEADER,
@@ -338,11 +349,7 @@ export const renderArtifact = (sdl: string): string => {
     "",
   ].join("\n");
 
-  return execFileSync(
-    BIOME_BIN,
-    ["format", "--stdin-file-path=graphcache-schema.generated.ts"],
-    { input: source, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-  );
+  return formatTs(source, GRAPHCACHE_SCHEMA_PATH);
 };
 
 /** What the checked-in artifact should contain right now. */
@@ -399,7 +406,7 @@ const KEYS_HEADER = `
  */
 `.trim();
 
-/** The keys artifact's exact text, biome-formatted so `biome check .` stays green. */
+/** The keys artifact's exact text, formatted so `bun run format:check` stays green. */
 export const renderKeysArtifact = (sdl: string): string => {
   const keylessTypes = deriveKeylessTypeNames(sdl);
   const source = [
@@ -417,11 +424,7 @@ export const renderKeysArtifact = (sdl: string): string => {
     "",
   ].join("\n");
 
-  return execFileSync(
-    BIOME_BIN,
-    ["format", "--stdin-file-path=graphcache-keys.generated.ts"],
-    { input: source, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-  );
+  return formatTs(source, GRAPHCACHE_KEYS_PATH);
 };
 
 /** What the checked-in keys artifact should contain right now. */

@@ -50,7 +50,7 @@ way to run the app. See [Optional: AI provider](#optional-ai-provider).
 | Database | PostgreSQL 18 — postgis, pgvector, pg_trgm, pgcrypto | `packages/db` |
 | File storage | Dapr binding → MinIO, via presigned URLs | `infra/` |
 | Observability | Dapr OTLP → Grafana (`otel-lgtm`) | `infra/` |
-| Tooling | Bun workspaces, Turborepo, Biome, Vitest, Playwright | root |
+| Tooling | Bun workspaces, Turborepo, `bun fmt`, Biome, Vitest, Playwright | root |
 
 ```
 services/client      Next.js frontend        @cellar-assistant/client
@@ -191,11 +191,12 @@ Before opening a pull request:
 
 ```bash
 bun run typecheck   # tsc across the graph; schema codegen runs first
-bun run check       # Biome lint + format together
+bun run check       # Biome lint, then bun fmt --check
 ```
 
-`bun run check:fix` applies what it safely can. Biome does both formatting and
-linting here — there is no ESLint and no Prettier config to maintain.
+`bun run check:fix` applies what it safely can. `bun fmt` formats (its settings
+are `bunfig.toml`'s `[fmt]`) and Biome lints — there is no ESLint and no
+Prettier config to maintain.
 
 If a suite fails in ways that look like ordinary assertion errors, **check
 `node -v` first.** Some tests run TypeScript directly through Node's native type
@@ -214,7 +215,7 @@ than as an environment error.
 | `bun run test` | unit + integration suites |
 | `bun run test:e2e` | Playwright suite |
 | `bun run lint` / `lint:fix` | Biome lint |
-| `bun run format` / `format:check` | Biome format |
+| `bun run format` / `format:check` | `bun fmt` |
 | `bun run check` / `check:fix` | both together |
 | `bun run check:builds` | audit which dependency postinstall scripts are trusted |
 | `bun run dev:seed` | seed the test accounts and sample data into this checkout's stack |

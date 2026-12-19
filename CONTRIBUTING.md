@@ -46,7 +46,7 @@ guaranteed red build:
 
 ```bash
 bun run typecheck   # tsc across the graph; GraphQL codegen runs first
-bun run check       # Biome lint + format
+bun run check       # Biome lint + import order, then bun fmt --check
 bun run test        # unit + integration suites
 ```
 
@@ -76,8 +76,9 @@ The authoritative developer guide is [`AGENTS.md`](AGENTS.md). It is written
 for both humans and coding agents, and it records the traps that have already
 cost real time. Read it before a first substantial change. The short version:
 
-- **Formatting and linting is Biome.** Not ESLint, not Prettier — there is no
-  config for either.
+- **Formatting is `bun fmt`, linting is Biome.** `bun run format` formats
+  (settings and scope in `bunfig.toml`'s `[fmt]`); Biome's formatter is off.
+  Not ESLint, not Prettier — there is no config for either.
 - **Avoid non-null assertions (`!`).** Use `??` instead.
 - **Use `satisfies`** to type-check without widening.
 - **UI is shadcn/ui (Radix) + Tailwind CSS v4 + `motion`.** Use the app
