@@ -99,19 +99,19 @@ export type ResetOptions = {
 };
 
 export type PagedConnection<TRow, TArgs, TMeta = undefined> = {
-  getState(): PagedState<TRow, TArgs, TMeta>;
-  subscribe(listener: () => void): () => void;
+  getState: () => PagedState<TRow, TArgs, TMeta>;
+  subscribe: (listener: () => void) => () => void;
   /**
    * Fetch the first page for `args` (default: the current ones) and replace
    * the list with it. Resolves true when this reset's answer was applied.
    */
-  reset(args?: TArgs, options?: ResetOptions): Promise<boolean>;
+  reset: (args?: TArgs, options?: ResetOptions) => Promise<boolean>;
   /** Append the next page. Resolves true when a page was appended. */
-  loadMore(): Promise<boolean>;
+  loadMore: () => Promise<boolean>;
   /** Adopt a page fetched elsewhere, retiring anything in flight. */
-  replace(page: Page<TRow, TMeta>, args?: TArgs): void;
+  replace: (page: Page<TRow, TMeta>, args?: TArgs) => void;
   /** Edit the held rows in place — an optimistic update, a settled row. */
-  updateRows(update: (rows: readonly TRow[]) => readonly TRow[]): void;
+  updateRows: (update: (rows: readonly TRow[]) => readonly TRow[]) => void;
 };
 
 export type PagedConnectionOptions<TRow, TArgs, TMeta = undefined> = {

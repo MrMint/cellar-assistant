@@ -21,9 +21,9 @@ export type NavigateOptions = {
 };
 
 export type Navigate = {
-  push(href: string, opts?: NavigateOptions): void;
-  replace(href: string, opts?: NavigateOptions): void;
-  back(opts?: { readonly kind?: TransitionKind }): void;
+  push: (href: string, opts?: NavigateOptions) => void;
+  replace: (href: string, opts?: NavigateOptions) => void;
+  back: (opts?: { readonly kind?: TransitionKind }) => void;
 };
 
 type RouterOptions = { scroll?: boolean; transitionTypes?: string[] };
