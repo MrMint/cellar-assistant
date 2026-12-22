@@ -129,6 +129,7 @@ import {
   isVintageAnswer,
   itemActorId,
   itemAttributeKeys,
+  itemAttributeSpec,
   normalizeBrandName,
   ONBOARDING_CANDIDATES_MAX,
   type OnboardingCandidateDto,
@@ -188,6 +189,7 @@ import {
   type StableReadWindow,
   stableReadWindow,
 } from "../lib/s3-presign.ts";
+import { requireItemLimits } from "./item-actor.ts";
 import { isUuid, requireUuid } from "../lib/uuid.ts";
 import { isCellarOwner, loadCellarAccess } from "../lib/visibility.ts";
 
@@ -401,6 +403,22 @@ const detectedItemTypeOf = (raw: string | null): ItemType | null => {
       ? (answer as { labelItemType?: unknown }).labelItemType
       : undefined;
   return typeof value === "string" && isItemType(value) ? value : null;
+};
+
+/**
+ * A bare year in a date column as that year's first day, how every form
+ * stores one. An imported draft kept `"2019"` before CAPTURE-1, and Postgres
+ * refuses that as a date after `confirm` has answered.
+ */
+const datedAttributes = (
+  type: ItemType,
+  attributes: Readonly<Record<string, unknown>>,
+): Record<string, unknown> => {
+  const vintage = attributes.vintage;
+  return itemAttributeSpec(type, "vintage")?.kind === "date" &&
+    /^\d{4}$/.test(String(vintage))
+    ? { ...attributes, vintage: `${vintage}-01-01` }
+    : { ...attributes };
 };
 
 /* -------------------------------------------------------------------------- */
@@ -1309,7 +1327,9 @@ export class ItemOnboardingActor
         description: null,
         country: null,
         brandName: null,
-        attributes: dated ? { [vintageKey]: String(vintage) } : null,
+        attributes: dated
+          ? datedAttributes(input.itemType, { [vintageKey]: String(vintage) })
+          : null,
       };
       await this.tx(async (tx) => {
         await tx
@@ -1469,6 +1489,10 @@ export class ItemOnboardingActor
     if (name.length === 0) {
       throw new ValidationError("item name must not be blank");
     }
+    // Before anything is registered or enqueued: a refusal leaves the draft
+    // open, where the same value refused in delivery loses the bottle.
+    const attributes = datedAttributes(itemType, input.attributes ?? {});
+    requireItemLimits(itemType, { name, attributes });
 
     // F-209: a finish undone (`reopenDraft`) left its item behind, and
     // `ItemActor.create` is a no-op on an id it already holds; each undone
@@ -1564,7 +1588,7 @@ export class ItemOnboardingActor
       // `create` runs as `system` from the outbox, and a system call has no
       // viewer to attribute the row to — hence `createdById` on the payload.
       createdById: aggregate.row.userId,
-      [ITEM_ATTRIBUTE_KEY[itemType]]: input.attributes ?? {},
+      [ITEM_ATTRIBUTE_KEY[itemType]]: attributes,
     };
 
     /**

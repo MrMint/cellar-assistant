@@ -1157,6 +1157,78 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
       });
     });
 
+    it("an imported draft's year reaches the item as a date, and one stored as a bare year still does (CAPTURE-1)", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        await seedReferenceValues(db);
+        const cellarId = await seedCellar(db, owner);
+        const draftId = randomUUID();
+        const draft = await activate(
+          newOnboardingActor(draftId, db, provider()),
+        );
+        const opened = await draft.openImportDraft(userCtx(owner, "r"), {
+          cellarId,
+          itemType: "BEER",
+          name: "Grid One",
+          vintage: 2019,
+        });
+        expect(JSON.parse(opened.draftFields ?? "")).toMatchObject({
+          attributes: { vintage: "2019-01-01" },
+        });
+        // What the client sends from a draft opened before the fix.
+        await draft.confirm(userCtx(owner, "r"), {
+          name: "Grid One",
+          attributes: { vintage: "2019" },
+        });
+        await drain(db);
+        expect(
+          await countOf(
+            db,
+            sql`select count(*) as count from public.beers b
+                join public.cellar_items ci on ci.beer_id = b.id
+                where b.item_onboarding_id = ${draftId}::uuid
+                  and b.vintage = '2019-01-01' and ci.cellar_id = ${cellarId}::uuid`,
+          ),
+        ).toBe(1);
+      });
+    });
+
+    it("refuses what the item's columns cannot hold, and leaves the draft open (RESILIENCE-5, -28)", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        await seedReferenceValues(db);
+        for (const [itemType, input] of [
+          [
+            "BEER",
+            { name: "Proof", attributes: { alcoholContentPercentage: 126.4 } },
+          ],
+          [
+            "SAKE",
+            { name: "Dry", attributes: { alcoholContentPercentage: 100 } },
+          ],
+          ["BEER", { name: "Dated", attributes: { vintage: "soon" } }],
+          ["BEER", { name: "x".repeat(201), attributes: {} }],
+        ] as const) {
+          const id = randomUUID();
+          const actor = await activate(newOnboardingActor(id, db, provider()));
+          await actor.start(userCtx(owner, "r"), { itemType });
+          const before = await countOf(
+            db,
+            sql`select count(*) as count from public.outbox`,
+          );
+          await expect(
+            actor.confirm(userCtx(owner, "r"), input),
+          ).rejects.toBeInstanceOf(ValidationError);
+          expect(
+            await countOf(db, sql`select count(*) as count from public.outbox`),
+          ).toBe(before);
+          expect((await actor.get(userCtx(owner, "r"))).status).not.toBe(
+            "CONFIRMED",
+          );
+        }
+      });
+    });
+
     /**
      * `item_onboardings.barcode` is the code as scanned; the item must carry
      * its canonical spelling, the only one `barcodes` holds. With the raw one,
