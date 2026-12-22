@@ -136,6 +136,57 @@ describe.skipIf(skip)("TierListsCollectionActor", () => {
     });
   });
 
+  it("PEOPLE-25: publicOf gives a stranger one person's PUBLIC lists, and hints at no other", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const friend = await seedUser(db);
+      const stranger = await seedUser(db);
+      await seedFriendship(db, viewer, friend);
+      const pub = await seedTierList(db, {
+        createdById: stranger,
+        privacy: "PUBLIC",
+      });
+      await seedTierList(db, { createdById: stranger, privacy: "FRIENDS" });
+      await seedTierList(db, { createdById: stranger, privacy: "PRIVATE" });
+      await seedTierList(db, { createdById: friend, privacy: "PUBLIC" });
+      await seedTierList(db, { createdById: viewer, privacy: "PUBLIC" });
+
+      const actor = await activate(
+        createActor(TierListsCollectionActor, viewer, db),
+      );
+      const read = async (userId: string) => {
+        const page = await actor.publicOf(
+          userCtx(viewer, "r"),
+          userId,
+          pageArgs({ first: 100 }),
+        );
+        return {
+          ids: page.entries.map((entry) => entry.node),
+          total: page.totalCount,
+        };
+      };
+      expect(await read(stranger)).toEqual({ ids: [pub], total: 1 });
+      const none = { ids: [], total: 0 };
+      expect(await read(friend)).toEqual(none);
+      expect(await read(viewer)).toEqual(none);
+      expect(await read("not-an-id")).toEqual(none);
+
+      // Made private: gone on the very next read.
+      await db.execute(
+        sql`update public.tier_lists set privacy = 'PRIVATE' where id = ${pub}::uuid`,
+      );
+      expect(await read(stranger)).toEqual(none);
+
+      await expect(
+        actor.publicOf(
+          userCtx(stranger, "r"),
+          viewer,
+          pageArgs({ first: 5 }),
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenError);
+    });
+  });
+
   it("authorizes on every turn and refuses another viewer's key", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);

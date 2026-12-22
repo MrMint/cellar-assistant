@@ -3,7 +3,6 @@
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { CompareView } from "./CompareView";
-import { firstName } from "./compare-lines";
 
 /**
  * The desktop compare column (Social-Friends-desktop 02, 04): "You and Maya"
@@ -28,7 +27,7 @@ export function CompareColumn({
       className={cn("flex min-w-0 flex-col gap-3", className)}
     >
       <h2 id={`compare-${userId}`} className="t-head text-ink">
-        You and {firstName(name)}
+        You and {name}
       </h2>
       <CompareView userId={userId} name={name} />
     </aside>

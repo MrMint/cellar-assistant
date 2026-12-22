@@ -14439,6 +14439,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
           },
           { name: "locale", type: { kind: "SCALAR", name: "String" } },
+          {
+            name: "publicTierLists",
+            type: { kind: "OBJECT", name: "TierListConnection" },
+          },
         ],
         interfaces: [],
       },
