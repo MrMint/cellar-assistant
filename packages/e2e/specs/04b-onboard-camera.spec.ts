@@ -31,6 +31,9 @@ test("a photographed label is uploaded and read honestly", async ({
   test.setTimeout(150_000);
   // X05: one camera, at once — the shutter is the front label.
   await primary.goto("/add/beers");
+  // The first camera on a device is asked for in the app's own words before
+  // the browser asks (`useCameraConsent`); no stream starts until then.
+  await primary.getByRole("button", { name: "Allow camera" }).click();
 
   // Wait for the stream so the shutter has a frame.
   await expect(primary.locator("video")).toBeVisible();
@@ -44,6 +47,8 @@ test("a photographed label is uploaded and read honestly", async ({
     { timeout: 60_000 },
   );
   await primary.getByRole("button", { name: "Take photo" }).click();
+  // The fake camera's flat pattern reads as blurred, so the shot is held.
+  await primary.getByRole("button", { name: "Send anyway" }).click();
 
   // N21: the particle bottle is up at once, with the photo beside it.
   await expect(primary.getByRole("img", { name: /^Reading:/ })).toBeVisible();

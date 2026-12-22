@@ -8,7 +8,7 @@ import {
   insertPlace,
 } from "../../fixtures/db.ts";
 import { expect, test } from "../../fixtures/mobile.ts";
-import { Gql, settleNetwork } from "../../fixtures/test.ts";
+import { Gql, settleNetwork, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * X21 · the accessibility baseline, gated at 390x844 on touch.
@@ -272,12 +272,61 @@ async function axe(page: Page): Promise<Finding[]> {
     .withTags(TAGS)
     .exclude("nextjs-portal")
     .analyze();
-  return results.violations.map((v) => ({
-    impact: v.impact ?? "unknown",
-    id: v.id,
-    help: v.help,
-    nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
-  }));
+  const findings: Finding[] = [];
+  for (const v of results.violations) {
+    let nodes = v.nodes.map((n) => n.target.join(" "));
+    if (v.id === "label-content-name-mismatch") {
+      const real: string[] = [];
+      for (const node of nodes) {
+        if (!(await nameHoldsRenderedText(page, node))) real.push(node);
+      }
+      nodes = real;
+    }
+    if (nodes.length === 0) continue;
+    findings.push({
+      impact: v.impact ?? "unknown",
+      id: v.id,
+      help: v.help,
+      nodes: nodes.slice(0, 5),
+    });
+  }
+  return findings;
+}
+
+/**
+ * WCAG 2.5.3 asked of the text as it is drawn: is the control's visible text,
+ * word for word and in order, inside its accessible name?
+ *
+ * axe 4.14's `label-content-name-mismatch` joins the text nodes of a control
+ * with nothing between them, so two lines in two block spans ("62 to finish",
+ * "2 menu matches") read as "62 to finish2 menu matches" and miss a name that
+ * says exactly what is on screen. `innerText` puts the line break back. Only
+ * that rule's own findings are asked again, and one whose words really differ
+ * still fails.
+ */
+async function nameHoldsRenderedText(
+  page: Page,
+  selector: string,
+): Promise<boolean> {
+  return page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      const words = (text: string) =>
+        text
+          .normalize("NFKD")
+          .toLowerCase()
+          .split(/[^\p{L}\p{N}]+/u)
+          .filter((word) => word !== "");
+      const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ")
+        .trim();
+      const name = words(labelledBy || (el.getAttribute("aria-label") ?? ""));
+      const drawn = words((el as HTMLElement).innerText);
+      return ` ${name.join(" ")} `.includes(` ${drawn.join(" ")} `);
+    });
 }
 
 /** Fail on serious/critical; record the rest on the test. */
@@ -299,8 +348,11 @@ async function expectNoGatingViolations(page: Page, where: string) {
 
 /** The structural half of the baseline: one h1, a title, one main. */
 async function expectStructure(page: Page, where: string) {
+  // Rendered ones only: the desktop header holds an h1 of its own and is
+  // `display: none` on a phone. (Not by role: a route that opens on a dialog
+  // hides the page behind it from the accessibility tree.)
   await expect
-    .soft(page.locator("h1"), `${where}: exactly one h1`)
+    .soft(visibleOnly(page.locator("h1")), `${where}: exactly one h1`)
     .toHaveCount(1);
   const title = await page.title();
   expect

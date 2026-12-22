@@ -27,7 +27,7 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   const name = unique("E2 Cellar");
 
   // F-85 (F-13, FR-4): New cellar starts on the account's Settings › "Who
-  // sees your cellars", so read it rather than assume one.
+  // sees new cellars", so read it rather than assume one.
   const settings = await api.query(
     `query { me { id settings { defaultCellarPrivacy } } }`,
   );
@@ -56,7 +56,7 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   await expect(whoSees).toBeVisible();
   await expect(
     whoSees.getByRole("radio", { name: privacyLabel }),
-    "New cellar starts on the account's Who sees your cellars",
+    "New cellar starts on the account's Who sees new cellars",
   ).toHaveAttribute("aria-checked", "true");
 
   await primary.getByLabel("Name").fill(name);
@@ -79,7 +79,9 @@ test("creates a cellar and shows it on the index", async ({ api, primary }) => {
   await expect(primary.getByText(`Nothing in ${name} yet`)).toBeVisible();
   await expect(
     primary.getByRole("main").getByRole("link", { name: /Add an item/ }),
-  ).toHaveAttribute("href", `/cellars/${cellarId}/items/add`);
+    // DESK-5 (#1131): from md it opens the Add dialog over the shelf, set to
+    // this cellar; `/cellars/<id>/items/add` is the phone's.
+  ).toHaveAttribute("href", `/add?cellar=${cellarId}`);
 
   // Read back what the server recorded rather than trusting the form.
   const data = await api.query(

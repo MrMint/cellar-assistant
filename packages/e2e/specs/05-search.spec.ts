@@ -560,8 +560,9 @@ test("Home's Nearby Places renders from the geolocation cookie, nearest first (X
     await expect(cards).toHaveCount(2);
     await expect(cards.nth(0)).toContainText(near.name);
     await expect(cards.nth(0)).toContainText("Wine bar");
-    // Short form, narrow no-break space or a plain space before the unit.
-    await expect(cards.nth(0)).toContainText(/\d+[\u202f ]m\b/);
+    // Miles: a device starts in its locale's units (START-26, #1137), and this
+    // browser is en-US. About 110 m; a narrow no-break space or a plain one.
+    await expect(cards.nth(0)).toContainText(/\b0\.1[\u202f ]mi\b/);
     // A row opens the place page (FR-14's door, Landing).
     await expect(cards.nth(0).getByRole("link")).toHaveAttribute(
       "href",

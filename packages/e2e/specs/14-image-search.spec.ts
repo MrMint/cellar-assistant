@@ -241,6 +241,9 @@ test("onboarding: the front-label photo is matched against the catalogue beside 
   const { imageSearch } = await aiCapabilities(api);
   // X05/D12: one camera; the front photo is the photo-search query too.
   await primary.goto("/add/beers");
+  // The first camera on a device is asked for in the app's own words before
+  // the browser asks (`useCameraConsent`); no stream starts until then.
+  await primary.getByRole("button", { name: "Allow camera" }).click();
   await expect(primary.locator("video")).toBeVisible();
   await primary.waitForFunction(
     () => (document.querySelector("video")?.readyState ?? 0) >= 2,
@@ -276,6 +279,8 @@ test("onboarding: the front-label photo is matched against the catalogue beside 
       )
     : null;
   await primary.getByRole("button", { name: "Take photo" }).click();
+  // The fake camera's flat pattern reads as blurred, so the shot is held.
+  await primary.getByRole("button", { name: "Send anyway" }).click();
 
   if (matched !== null) {
     const body = JSON.parse((await matched).postData() ?? "{}");
