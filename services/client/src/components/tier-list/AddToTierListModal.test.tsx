@@ -156,6 +156,12 @@ const addToPatios = async () => {
   await waitFor(() => toasts.length > 0, "the toast");
 };
 
+const addedInput = () => {
+  const added = calls.find((call) => call.name === "AddItemToTierList");
+  assert.ok(added, "the add was sent");
+  return added.variables.input as { band: number };
+};
+
 test("H-51: starts from the best band it has on your lists, not your rating's", async () => {
   entries = [
     { id: "e1", band: 2, tierListId: "l1" },
@@ -166,16 +172,16 @@ test("H-51: starts from the best band it has on your lists, not your rating's", 
   open();
   await waitFor(() => /as on Date night/.test(text()), "the band's source");
   await addToPatios();
-  const added = calls.find((call) => call.name === "AddItemToTierList");
-  assert.equal((added?.variables.input as { band: number }).band, 3);
+  const { band } = addedInput();
+  assert.equal(band, 3);
 });
 
 test("on none of your lists, your rating's band still starts it", async () => {
   open();
   await waitFor(() => /from your rating/.test(text()), "the band's source");
   await addToPatios();
-  const added = calls.find((call) => call.name === "AddItemToTierList");
-  assert.equal((added?.variables.input as { band: number }).band, 5);
+  const { band } = addedInput();
+  assert.equal(band, 5);
 });
 
 test("H-51: Undo reads the pane and the page that opened it again", async () => {
