@@ -14,6 +14,7 @@ import {
   freshnessModel,
   freshnessPatch,
   localDay,
+  windowLine,
 } from "./freshness";
 
 const TODAY = "2026-11-22";
@@ -281,7 +282,7 @@ describe("freshnessPatch", () => {
     );
     expect(freshnessPatch(open, { ...draftOf(open), openedOn: "" })).toEqual({
       ok: true,
-      patch: { openAt: null },
+      patch: { openAt: null, percentageRemaining: 100 },
     });
     expect(draftOf(bottle()).openedOn).toBe("");
   });
@@ -302,6 +303,35 @@ describe("freshnessPatch", () => {
     expect(
       freshnessPatch(bottle(), { ...d, location: "x".repeat(81) }).ok,
     ).toBe(false);
+  });
+});
+
+describe("windowLine (ITEM-7)", () => {
+  test("a wine by its vintage and style: past, or the month to drink it by", () => {
+    expect(
+      windowLine(bottle(), { ...red2020, vintageYear: 2006 }, TODAY),
+    ).toMatch(/^Past its window, ended \w{3} 20\d\d, typical for this style$/);
+    expect(windowLine(bottle(), red2020, TODAY)).toMatch(
+      /^Drink by \w{3} 20\d\d, typical for this style$/,
+    );
+  });
+
+  test("the owner's dates are theirs, and a wait says from when", () => {
+    expect(
+      windowLine(
+        bottle({ drinkFrom: "2030-03-01", drinkUntil: "2035-03-01" }),
+        red2020,
+        TODAY,
+      ),
+    ).toBe("Drink from Mar 2030, your date");
+  });
+
+  test("no window, or a finished bottle: no line", () => {
+    const unknown = { ...red2020, style: null, vintageYear: null };
+    expect(windowLine(bottle(), unknown, TODAY)).toBeNull();
+    expect(
+      windowLine(bottle({ emptyAt: "2026-01-01T00:00:00Z" }), red2020, TODAY),
+    ).toBeNull();
   });
 });
 
