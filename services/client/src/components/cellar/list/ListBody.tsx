@@ -68,7 +68,7 @@ export function ListBody({
           id={sectionId(section.key)}
           aria-label={section.title}
           data-slot="cellar-section"
-          className="flex scroll-mt-40 flex-col gap-3"
+          className="flex scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 flex-col gap-3"
         >
           {section.title !== undefined && (
             <SectionHead section={section} onJump={onJump} />

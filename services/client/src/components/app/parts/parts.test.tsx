@@ -173,6 +173,7 @@ describe("BandSheet (pour #848)", () => {
         rank={3}
         band={4}
         listName="Teas"
+        listType="tea"
         counts={{ 5: 1, 4: 9 }}
         onChoose={() => {}}
         onRemove={() => {}}
@@ -181,14 +182,14 @@ describe("BandSheet (pour #848)", () => {
     );
 
   test("A5: each band's count carries its noun, and the row is named by it", () => {
-    assert.equal(bandCount(1), "1 item");
-    assert.equal(bandCount(1240), "1,240 items");
-    assert.equal(bandCount(2, ["place", "places"]), "2 places");
+    assert.equal(bandCount(1, "BEER"), "1 beer");
+    assert.equal(bandCount(1240, ""), "1,240 drinks");
+    assert.equal(bandCount(2, "place"), "2 places");
     const markup = sheet();
-    assert.match(markup, /aria-label="Outstanding, 1 item"/);
-    assert.match(markup, /aria-label="Very good, 9 items, Sencha is here"/);
-    assert.match(markup, />9 items</);
-    assert.match(markup, /aria-label="Bad, 0 items"/);
+    assert.match(markup, /aria-label="Outstanding, 1 tea"/);
+    assert.match(markup, /aria-label="Very good, 9 teas, Sencha is here"/);
+    assert.match(markup, />9 teas</);
+    assert.match(markup, /aria-label="Bad, 0 teas"/);
   });
 
   test("A4: Remove from list is an outlined danger button", () => {

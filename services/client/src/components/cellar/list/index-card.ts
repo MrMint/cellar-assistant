@@ -39,6 +39,8 @@ export type IndexCard = {
   place: string | null;
   bottles: number;
   open: number;
+  /** Finished bottles, for "Nothing left in …" (V3-22). */
+  finished: number;
   /** Kinds in the owner's order, none hidden as zero. */
   kinds: { type: ApiItemType; label: string; count: number }[];
   mosaic: MosaicCell[];
@@ -61,6 +63,7 @@ export const indexCardFromNode = (
   // `open` and `recent` are the index's own reads; a node without them (an
   // older cache entry) is a card with no mosaic and nothing open.
   const node = data as unknown as {
+    finishedCount?: number | null;
     open?: { bottleCount: number } | null;
     recent?: {
       edges: readonly {
@@ -100,6 +103,7 @@ export const indexCardFromNode = (
     place: cellar.place?.displayName ?? cellar.place?.name ?? null,
     bottles: counts?.total ?? 0,
     open: node.open?.bottleCount ?? 0,
+    finished: node.finishedCount ?? 0,
     kinds: KIND_ORDER.map((type) => ({
       type,
       label: itemTypeLabel(type),

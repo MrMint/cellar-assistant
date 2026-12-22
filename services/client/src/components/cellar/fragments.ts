@@ -643,6 +643,7 @@ export const CellarIndexCardFragment = graphql(
   fragment CellarIndexCard on Cellar {
     __typename
     ...CellarGridCard
+    finishedCount
     open: itemGroups(first: 1, status: OPEN) {
       bottleCount
     }

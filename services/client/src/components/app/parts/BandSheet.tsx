@@ -1,5 +1,6 @@
 "use client";
 
+import { LIST_KINDS } from "@/components/tier-list/lists/model";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -17,8 +18,11 @@ export type BandSheetProps = {
   listName: string;
   /** How many sit in each band now. */
   counts: Readonly<Partial<Record<Band, number>>>;
-  /** The counts' noun, singular and plural (A5); "item"/"items" by default. */
-  countNoun?: readonly [string, string];
+  /**
+   * The list's kind, which its counts are in: "6 beers", "6 places" (A5,
+   * V3-26). "" where the caller knows only that it ranks drinks: "6 drinks".
+   */
+  listType: string;
   /** A band was chosen (not the current one). The caller moves and toasts. */
   onChoose: (band: Band) => void;
   /** "Exact position…": the caller opens the pairwise placement. */
@@ -52,19 +56,21 @@ export function BandSheet(props: BandSheetProps) {
   );
 }
 
-const ITEM_NOUN = ["item", "items"] as const;
 // A fixed locale, so the server and the client print the same digits.
 const COUNT = new Intl.NumberFormat("en-US");
 
-/** "1 item" · "1,240 items": a band's count, with its noun (A5). */
-export const bandCount = (
-  n: number,
-  noun: readonly [string, string] = ITEM_NOUN,
-): string => `${COUNT.format(n)} ${noun[n === 1 ? 0 : 1]}`;
+const DRINKS = { one: "drink", many: "drinks" } as const;
+
+/** "1 beer" · "1,240 drinks": a band's count, in the list's kind (A5). */
+export const bandCount = (n: number, listType: string): string => {
+  const kind =
+    LIST_KINDS.find(({ value }) => value === listType.toLowerCase()) ?? DRINKS;
+  return `${COUNT.format(n)} ${n === 1 ? kind.one : kind.many}`;
+};
 
 /**
  * The sheet's body, apart from the sheet so its markup renders on its own.
- * Each band row is named "Very good, 4 items" (and ", <subject> is here" on
+ * Each band row is named "Very good, 4 beers" (and ", <subject> is here" on
  * the current one), as the board names it (A5).
  */
 export function BandSheetContent({
@@ -72,7 +78,7 @@ export function BandSheetContent({
   subject,
   band,
   counts,
-  countNoun = ITEM_NOUN,
+  listType,
   onChoose,
   onExactPosition,
   onRemove,
@@ -90,7 +96,7 @@ export function BandSheetContent({
       >
         {BANDS.map(({ band: b, name }) => {
           const current = b === band;
-          const n = bandCount(counts[b] ?? 0, countNoun);
+          const n = bandCount(counts[b] ?? 0, listType);
           return (
             // biome-ignore lint/a11y/useSemanticElements: a sheet row, not a native radio: it closes the sheet on tap.
             <button

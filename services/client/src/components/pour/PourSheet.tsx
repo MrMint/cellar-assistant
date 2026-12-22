@@ -973,6 +973,7 @@ function ListBand({
       subject={subject.itemName}
       rank={rank}
       band={band}
+      listType={subject.itemType}
       listName={placement.name}
       counts={counts}
       onChoose={(to) => void move(to)}

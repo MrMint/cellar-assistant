@@ -83,8 +83,10 @@ export function DeleteTierListButton({
         title="Delete this list?"
         description={
           <>
-            <strong className="text-ink">{name}</strong> and its{" "}
-            {kindNoun(listType, itemCount)} go. The drinks and places stay.
+            <strong className="text-ink">{name}</strong>
+            {itemCount === 0
+              ? " has nothing on it."
+              : ` and its ${kindNoun(listType, itemCount)} go. The drinks and places stay.`}
           </>
         }
         confirmLabel="Delete"

@@ -205,7 +205,7 @@ export function ListTile({
       className={cn(
         // `touch-none-select`: no iOS link callout or text selection over a
         // hold to peek (touch audit 12), as the row tile has.
-        "touch-none-select relative scroll-mt-40 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
+        "touch-none-select relative scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
         bottle.note !== null && !flat && "col-span-2",
         picked === true
           ? "rounded-md outline-2 outline-ink outline-offset-2"
@@ -440,7 +440,13 @@ function RateChoices({
  * where it lives (CELLAR-10); a chevron at the end. Unrated says nothing. No
  * heart: rows are for scanning.
  */
-export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
+export function ListRow({
+  bottle,
+  onPeek,
+  onOpen,
+  selected,
+  anchor = true,
+}: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
   const shelfHref = useContext(ShelfHrefContext);
   const visitor = useContext(ShelfVisitorContext);
@@ -459,14 +465,14 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
     .join(" · ");
   return (
     <div
-      id={tileId(bottle.key)}
+      id={anchor ? tileId(bottle.key) : undefined}
       data-slot="cellar-list-row"
       data-key={bottle.key}
       data-hold={hold.phase}
       data-selected={selected ?? undefined}
       {...(onOpen === undefined ? hold.handlers : {})}
       className={cn(
-        "touch-none-select relative flex min-h-[76px] scroll-mt-40 items-center gap-3 py-1.5 pr-1 pl-3 transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-99 has-[a[data-slot=link]:active]:bg-raised data-[hold=lifted]:scale-101 [@media(hover:hover)]:hover:bg-raised",
+        "touch-none-select relative flex min-h-[76px] scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 items-center gap-3 py-1.5 pr-1 pl-3 transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-99 has-[a[data-slot=link]:active]:bg-raised data-[hold=lifted]:scale-101 [@media(hover:hover)]:hover:bg-raised",
         selectionClass(selected),
       )}
     >
