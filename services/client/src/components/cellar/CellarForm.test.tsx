@@ -679,6 +679,46 @@ describe("the form's sheet (VA-3, VA-4)", () => {
     }
   });
 
+  test("VK-5: on a phone a refused save brings the reason and Save into view", async () => {
+    await open();
+    await act(async () => {
+      const input = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Name"]',
+      );
+      assert.ok(input);
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(input),
+        "value",
+      )?.set?.call(input, "House");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    answer = {
+      data: {
+        updateCellar: {
+          __typename: "ForbiddenError",
+          code: "FORBIDDEN",
+          reason: null,
+          retryAt: null,
+          message: "Only its owners can change this cellar.",
+        },
+      },
+    };
+    const shown: Element[] = [];
+    const real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    try {
+      await act(async () => save()?.click());
+      await settle();
+    } finally {
+      Element.prototype.scrollIntoView = real;
+    }
+    const box = shown.find((element) => element.contains(save() ?? null));
+    assert.ok(box, "scrolled to Save");
+    assert.match(box.textContent ?? "", /Only its owners/);
+  });
+
   test("k-cellars-1: a refused save says why beside Save, once, and never as saved", async () => {
     desk = true;
     try {

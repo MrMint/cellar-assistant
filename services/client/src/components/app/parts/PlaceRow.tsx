@@ -1,7 +1,7 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { type AppIcon, ICON_STROKE } from "../icons";
+import { Photo } from "./Photo";
 import { BAND_FILL, type Band, bandName, Crown } from "./Rank";
 import { PublicRating } from "./Stars";
 
@@ -67,21 +67,18 @@ export function PlaceRow({
         </span>
       ) : (
         <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised">
-          {photoUrl ? (
-            <Image
-              src={photoUrl}
-              alt=""
-              fill
-              sizes="40px"
-              className="object-cover"
-            />
-          ) : (
-            <Glyph
-              aria-hidden
-              strokeWidth={ICON_STROKE}
-              className="size-5 text-glyph"
-            />
-          )}
+          <Photo
+            url={photoUrl}
+            fallback={
+              <Glyph
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-5 text-glyph"
+              />
+            }
+            sizes="40px"
+            className="object-cover"
+          />
         </span>
       )}
       <div className="flex min-h-14 min-w-0 flex-1 items-center gap-2 self-stretch border-rule py-2 in-[li+li]:border-t">
