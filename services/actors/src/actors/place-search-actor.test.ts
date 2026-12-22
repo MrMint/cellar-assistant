@@ -46,8 +46,8 @@ import {
   withTestDb,
 } from "../lib/testing.ts";
 import {
-  PLACE_SEARCH_BUDGET,
   kindWordCategories,
+  PLACE_SEARCH_BUDGET,
   PlaceSearchActor,
   type PlaceSearchBudget,
 } from "./place-search-actor.ts";

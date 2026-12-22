@@ -4,7 +4,6 @@ import { Slot } from "radix-ui";
 import {
   type KeyboardEvent,
   type ReactNode,
-  type RefObject,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -244,7 +243,7 @@ export function WherePopover({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverAnchor virtualRef={triggerRef as RefObject<HTMLElement>} />
+      <PopoverAnchor virtualRef={triggerRef} />
       <Slot.Root ref={anchorRef} className={TRIGGER_OUTLINE}>
         {anchor}
       </Slot.Root>
