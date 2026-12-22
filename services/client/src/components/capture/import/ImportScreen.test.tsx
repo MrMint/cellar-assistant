@@ -303,11 +303,11 @@ describe("ImportScreen", () => {
       ),
     );
 
-  const load = async (text: string, name = "cellar.csv") => {
+  const load = async (text: string | Uint8Array, name = "cellar.csv") => {
     const input =
       document.body.querySelector<HTMLInputElement>('input[type="file"]');
     assert.ok(input);
-    const file = new File([text], name, { type: "text/csv" });
+    const file = new File([text as BlobPart], name, { type: "text/csv" });
     Object.defineProperty(input, "files", {
       value: [file],
       configurable: true,
@@ -559,7 +559,7 @@ describe("ImportScreen", () => {
     assert.notEqual(ids[0], ids[1], "the second cellar gets its own import");
   });
 
-  test("F-28: a new column map after a refused send starts a new import", async () => {
+  test("R-159: a new column map after a send is the same import, so no row that landed is added twice", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
     render("import", "home");
     await load("Name,Notes\nAlpha,x\n");
@@ -587,7 +587,112 @@ describe("ImportScreen", () => {
     await settle();
     const ids = importIds();
     assert.equal(ids.length, 2);
-    assert.notEqual(ids[0], ids[1], "the new map gets its own import");
+    assert.equal(ids[0], ids[1], "rows keep the id they were sent with");
+  });
+
+  /** The catalogue with no connection: `first` answers, then it fails. */
+  const offline = async (run: () => Promise<void>) => {
+    const real = handlers.query;
+    const go = (online: boolean) =>
+      act(async () => {
+        Object.defineProperty(navigator, "onLine", {
+          configurable: true,
+          get: () => online,
+        });
+        window.dispatchEvent(new Event(online ? "online" : "offline"));
+      });
+    handlers.query = async (vars) => {
+      if (navigator.onLine) return real(vars);
+      queries.push(vars);
+      throw new TypeError("Failed to fetch");
+    };
+    try {
+      await go(false);
+      await run();
+      await go(true);
+      await settle(30);
+    } finally {
+      handlers.query = real;
+      await go(true);
+    }
+  };
+
+  test("VI-3, VI-6: a check that failed offline says so, and is asked once more on reconnect", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await offline(async () => {
+      await load("Name\nAlpha\n");
+      const text = document.body.textContent ?? "";
+      assert.match(text, /Couldn’t check these against the catalog\./);
+      assert.match(text, /Not checked/);
+      button(/^Try again$/);
+      assert.equal(queries.length, 1);
+    });
+    assert.equal(queries.length, 2);
+    assert.match(document.body.textContent ?? "", /1 match/);
+    button(/^Add 1 to Home Cellar$/);
+  });
+
+  test("VI-3: Try again asks by hand", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    const real = handlers.query;
+    handlers.query = async (vars) => {
+      queries.push(vars);
+      return { data: null, errors: [{ message: "No" }] };
+    };
+    await load("Name\nAlpha\n");
+    await settle(30);
+    assert.equal(queries.length, 2, "one retry, no loop");
+    handlers.query = real;
+    await act(async () => button(/^Try again$/).click());
+    await settle(30);
+    button(/^Add 1 to Home Cellar$/);
+  });
+
+  test("VI-3: Type it says its check failed, and asks again on reconnect", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("type", "home");
+    await offline(async () => {
+      await act(async () => {
+        const field = nameCell(1);
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )?.set?.call(field, "Alpha");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settle(300);
+      assert.match(document.body.textContent ?? "", /Couldn’t check these/);
+    });
+    button(/^Add 1 to Home Cellar$/);
+  });
+
+  test("VI-4: a Windows-1252 file keeps its accents", async () => {
+    render("import", "home");
+    await load(
+      Uint8Array.from("Name,Maker\nCh\xe2teau Margaux,Ch\xe2teau\n", (c) =>
+        c.charCodeAt(0),
+      ),
+    );
+    assert.deepEqual(
+      queries.flatMap(({ rows }) => (rows as Row[]).map(({ name }) => name)),
+      ["Château Margaux"],
+    );
+    assert.doesNotMatch(document.body.textContent ?? "", /\ufffd/);
+  });
+
+  test("VH-8: on a phone a tea or coffee row counts bags", async () => {
+    answer = () => ({ status: "NEW", ids: [] });
+    wide = false;
+    render("import", "home");
+    await load(
+      "Name,Kind,Bottles\nSencha,Tea,2\nKochere,Coffee,1\nMuga,Wine,2\n",
+    );
+    const text = document.body.textContent ?? "";
+    assert.match(text, /Tea · 2 bags/);
+    assert.match(text, /Coffee · 1 bag(?!s)/);
+    assert.match(text, /Wine · 2 bottles/);
   });
 
   test("F-29: every column menu is a 44 px target", async () => {
@@ -933,7 +1038,7 @@ describe("ImportScreen", () => {
     );
   });
 
-  test("F-62: a send that failed part-way, a row edited, a resend: the toast says the edited row did not go in", async () => {
+  test("F-62, R-159: a send that failed part-way, a row filled in since, a resend: the new row goes in a page of its own, so both land", async () => {
     answer = (row) =>
       row.name === "Alpha"
         ? { status: "MATCH", ids: ["a"] }
@@ -941,8 +1046,8 @@ describe("ImportScreen", () => {
           ? { status: "MATCH", ids: ["g"] }
           : { status: "NEW", ids: [] };
     // The actor's page-level replay (FR-10): the first send writes its
-    // matched rows' bottles and then fails (a draft would not open); a resend
-    // with the same importId writes nothing and names only the held rows.
+    // matched rows' bottles and then fails (a draft would not open); a page
+    // holding any row it has writes nothing and names only the held rows.
     const held = new Map<string, Set<number>>();
     const real = handlers.mutation;
     handlers.mutation = async (vars) => {
@@ -963,6 +1068,8 @@ describe("ImportScreen", () => {
         );
         return { data: null, errors: [{ message: "A draft didn’t open" }] };
       }
+      if (!input.rows.some((r) => before.has(r.rowIndex)))
+        for (const r of input.rows) before.add(r.rowIndex);
       return {
         data: {
           importCellarItems: {
@@ -1027,15 +1134,12 @@ describe("ImportScreen", () => {
       });
       await settle();
       const ids = importIds();
-      assert.equal(ids.length, 2);
-      assert.equal(ids[0], ids[1], "the resend is the same import");
+      assert.equal(ids.length, 3);
+      assert.equal(new Set(ids).size, 1, "the resend is the same import");
       assert.equal(toasts.length, 1);
-      assert.equal(toasts[0]?.title, "Added 1 to Basement Racks");
-      assert.match(
-        String(toasts[0]?.opts.description),
-        /1 row wasn’t added: this sheet was already sent\. Add it by hand\./,
-      );
-      // Undo takes back only the bottle that landed.
+      assert.equal(toasts[0]?.title, "Added 2 to Basement Racks");
+      assert.equal(toasts[0]?.opts.description, undefined);
+      // Undo takes back both.
       const undo = toasts[0]?.opts.undo as (() => void) | undefined;
       assert.ok(undo);
       mutations.length = 0;
@@ -1044,7 +1148,7 @@ describe("ImportScreen", () => {
       });
       await settle(10);
       assert.deepEqual(mutations, [
-        { cellarId: "basement", cellarItemIds: ["ci-0"] },
+        { cellarId: "basement", cellarItemIds: ["ci-0", "ci-1"] },
       ]);
     } finally {
       handlers.mutation = real;

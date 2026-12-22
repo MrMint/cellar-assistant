@@ -45,6 +45,8 @@ import { useRefreshAfterWrite } from "@/components/item/parts/pane-refresh";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { useAskAgain } from "@/hooks/useAskAgain";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -177,29 +179,48 @@ export function AddToTierListModal({
   const itemType = entryTypeOf(entityType);
 
   // network-only: an add elsewhere must show on reopen.
-  const [{ data: itemData, fetching: itemFetching }] = useQuery({
-    query: GetTierListsForItemQuery,
-    variables: {
-      itemId: entityId,
-      itemType: itemType === "PLACE" ? "WINE" : itemType,
-      first: ENTITY_ENTRIES_PAGE_SIZE,
-    },
-    pause: !open || isPlace,
-    requestPolicy: "network-only",
-  });
-  const [{ data: placeData, fetching: placeFetching }] = useQuery({
-    query: GetTierListsForPlaceQuery,
-    variables: { placeId: entityId, first: TIER_LISTS_PAGE_SIZE },
-    pause: !open || !isPlace,
-    requestPolicy: "network-only",
-  });
+  const itemVariables = {
+    itemId: entityId,
+    itemType: itemType === "PLACE" ? ("WINE" as const) : itemType,
+    first: ENTITY_ENTRIES_PAGE_SIZE,
+  };
+  const [{ data: itemData, fetching: itemFetching, error: itemError }] =
+    useQuery({
+      query: GetTierListsForItemQuery,
+      variables: itemVariables,
+      pause: !open || isPlace,
+      requestPolicy: "network-only",
+    });
+  const rereadItem = useReread(GetTierListsForItemQuery, itemVariables);
+  const placeVariables = { placeId: entityId, first: TIER_LISTS_PAGE_SIZE };
+  const [{ data: placeData, fetching: placeFetching, error: placeError }] =
+    useQuery({
+      query: GetTierListsForPlaceQuery,
+      variables: placeVariables,
+      pause: !open || !isPlace,
+      requestPolicy: "network-only",
+    });
+  const rereadPlace = useReread(GetTierListsForPlaceQuery, placeVariables);
   // network-only for the same reason: a list created elsewhere must show.
   const {
     lists,
     viewerId,
     loading: listsLoading,
+    error: listsError,
+    readAgain: readListsAgain,
   } = useAllMyTierLists({ active: open, fresh: true });
-  const fetching = (isPlace ? placeFetching : itemFetching) || listsLoading;
+  // VI-3: a read that failed is not "you have no lists", nor "on none of
+  // them": the sheet says so and offers nothing until both have answered.
+  const entityUnread = (isPlace ? placeError : itemError) !== undefined;
+  const unread = open && (entityUnread || listsError !== null);
+  const { askAgain, asking } = useAskAgain(unread, () =>
+    Promise.all([
+      entityUnread ? (isPlace ? rereadPlace() : rereadItem()) : null,
+      listsError !== null ? readListsAgain() : null,
+    ]),
+  );
+  const fetching =
+    (isPlace ? placeFetching : itemFetching) || listsLoading || asking;
   const entity = isPlace
     ? (() => {
         const place = unwrapResult(placeData?.place, "Place");
@@ -428,6 +449,15 @@ export function AddToTierListModal({
             <div className="flex justify-center py-6">
               <Spinner aria-hidden />
               <span className="sr-only">Loading your lists</span>
+            </div>
+          ) : unread ? (
+            <div className="flex flex-col items-start gap-3 pb-4">
+              <p role="alert" className="t-body m-0 text-ink">
+                Couldn’t load your lists. Check your connection and try again.
+              </p>
+              <Button type="button" variant="outline" onClick={askAgain}>
+                Try again
+              </Button>
             </div>
           ) : (
             <>

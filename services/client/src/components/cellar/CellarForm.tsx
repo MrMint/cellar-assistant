@@ -52,7 +52,9 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { useAskAgain } from "@/hooks/useAskAgain";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import { useSession } from "@/lib/api/auth-client";
 import {
   CellarCardFragment as CellarRowFragment,
@@ -1128,11 +1130,12 @@ function NewCellarBody({
     requestPolicy: "network-only",
   });
 
-  if (friends.loading || setting.fetching) return <SheetLoading />;
+  const loading = useFirstLoad(friends.loading || setting.fetching);
+  if (loading) return <SheetLoading />;
   return (
     <div className="flex flex-col gap-4">
       {/* A failure partway leaves the friends read so far, with the error. */}
-      {friends.failure !== null && <ApiError error={friends.failure} />}
+      <FriendsUnread friends={friends} />
       <CellarForm
         head={{ title: "New cellar" }}
         defaults={newCellarDefaults(
@@ -1153,6 +1156,32 @@ function NewCellarBody({
       />
     </div>
   );
+}
+
+/** VI-3: the friends that couldn't be read, asked again. */
+function FriendsUnread({
+  friends,
+}: {
+  friends: ReturnType<typeof useAllFriends>;
+}) {
+  const { failure, retry } = friends;
+  const { askAgain } = useAskAgain(failure !== null, () => retry());
+  if (failure === null) return null;
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <ApiError error={failure} />
+      <Button type="button" variant="outline" onClick={askAgain}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+/** True until the first read ends: reading again leaves the form up. */
+function useFirstLoad(loading: boolean): boolean {
+  const [first, setFirst] = useState(true);
+  if (first && !loading) setFirst(false);
+  return first && loading;
 }
 
 type Profile = { id: string; displayName: string; avatarUrl?: string | null };
@@ -1198,6 +1227,7 @@ export function EditCellarBody({
 }) {
   const friends = useAllFriends();
   const location = useCellarLocation(cellar.id, cellar.place);
+  const loading = useFirstLoad(friends.loading || location.loading);
 
   if (!canAddToCellar(cellar, viewerId)) {
     return (
@@ -1206,13 +1236,13 @@ export function EditCellarBody({
       </p>
     );
   }
-  if (friends.loading || location.loading) return <SheetLoading />;
+  if (loading) return <SheetLoading />;
 
   const isCreator = viewerId === cellar.createdById;
   const creator = location.creator ?? "the person who made it";
   return (
     <div className="flex flex-col gap-4">
-      {friends.failure !== null && <ApiError error={friends.failure} />}
+      <FriendsUnread friends={friends} />
       <CellarForm
         id={cellar.id}
         head={{
@@ -1298,12 +1328,20 @@ function EditCellarFetch({
     variables: { cellarId },
     requestPolicy: "cache-and-network",
   });
+  const reread = useReread(CellarEditQuery, { cellarId });
+  const failed = read.error !== undefined && read.data === undefined;
+  const { askAgain, asking } = useAskAgain(failed, reread);
 
-  if (read.error !== undefined && read.data === undefined) {
+  if (failed && !asking) {
     return (
-      <p role="alert" className="t-body m-0 pb-4 text-danger">
-        Couldn’t open this cellar. Check your connection and try again.
-      </p>
+      <div className="flex flex-col items-start gap-3 pb-4">
+        <p role="alert" className="t-body m-0 text-danger">
+          Couldn’t open this cellar. Check your connection and try again.
+        </p>
+        <Button type="button" variant="outline" onClick={askAgain}>
+          Try again
+        </Button>
+      </div>
     );
   }
   if (read.data === undefined || session.status === "pending") {
