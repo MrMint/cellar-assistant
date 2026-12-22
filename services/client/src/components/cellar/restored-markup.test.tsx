@@ -177,9 +177,9 @@ describe("CellarForm (lot-cellars-shelves-03)", () => {
 
 describe("Delete cellar: refused while it holds bottles", async () => {
   const { deleteRefusal } = await import("../cellar-api/DeleteCellarButton");
-  test("CEL-19: the refusal's words, in items; none for an empty cellar", () => {
-    assert.equal(deleteRefusal(240), "Holds 240 items. Empty it first.");
-    assert.equal(deleteRefusal(1), "Holds 1 item. Empty it first.");
+  test("CEL-19: the refusal's words, in bottles; none for an empty cellar", () => {
+    assert.equal(deleteRefusal(240), "Holds 240 bottles. Empty it first.");
+    assert.equal(deleteRefusal(1), "Holds 1 bottle. Empty it first.");
     assert.equal(deleteRefusal(0), null);
     assert.equal(deleteRefusal(0, 0), null);
   });
@@ -187,11 +187,11 @@ describe("Delete cellar: refused while it holds bottles", async () => {
   test("H5-20: finished bottles block a delete too, and are named", () => {
     assert.equal(
       deleteRefusal(27, 2),
-      "Holds 27 items and 2 finished. Empty it first.",
+      "Holds 27 bottles and 2 finished. Empty it first.",
     );
     assert.equal(
       deleteRefusal(0, 1),
-      "Holds 1 finished item. Remove them first.",
+      "Holds 1 finished bottle. Remove them first.",
     );
   });
 });

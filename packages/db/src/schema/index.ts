@@ -59,6 +59,7 @@ export const tables = {
   category_vectors: t.categoryVectors,
   cellar_items: t.cellarItems,
   cellar_owners: t.cellarOwners,
+  cellar_trash: t.cellarTrash,
   cellars: t.cellars,
   check_ins: t.checkIns,
   check_in_trash: t.checkInTrash,

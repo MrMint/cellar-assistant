@@ -543,14 +543,14 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
     assert.deepEqual(
       rows.map((row) => row.meta),
       [
-        "Sealed · ended Jan 2011",
-        "Sealed · ends Mar",
-        "Sealed · your date: drink by Feb 2027",
         "Open 12 days · keeps 3–5 days",
+        "Sealed · your date: drink by Feb 2027",
+        "Sealed · usually best by Mar 2026",
+        "Sealed · usually best by Jan 2011",
       ],
     );
     // Each row goes to the bottle's page.
-    assert.equal(rows[0]?.href, "/cellars/c1/beers/a");
+    assert.equal(rows[3]?.href, "/cellars/c1/beers/a");
     // The index lists sealed bottles only: the opened stay on Home's Open
     // rail (RA-18 (4)).
     const sealed = soonRowsFromNodes(
@@ -579,7 +579,7 @@ describe("Drink soon on the Cellars index (CEL-1, WALK-5, WALK-6)", () => {
     assert.equal(html.match(/data-kind="drink-soon"/g)?.length, 3);
     assert.match(
       html,
-      /aria-label="Bottle a, Sealed · ended Jan 2011"[^>]*>|href="\/cellars\/c1\/beers\/a"/,
+      /aria-label="Bottle a, Sealed · usually best by Jan 2011"[^>]*>|href="\/cellars\/c1\/beers\/a"/,
     );
     // WALK-6: nothing on a row opens the bottle.
     assert.doesNotMatch(html, /<button/);

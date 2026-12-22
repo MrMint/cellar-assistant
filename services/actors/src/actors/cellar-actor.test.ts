@@ -32,7 +32,12 @@ import {
   userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { cellars, checkIns, userSettings } from "@cellar-assistant/db";
+import {
+  cellars,
+  cellarTrash,
+  checkIns,
+  userSettings,
+} from "@cellar-assistant/db";
 import { eq, sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -284,9 +289,13 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       await withTestDb(async (db) => {
         const scenario = await seedScenario(db, "PRIVATE");
         const coOwner = await seedUser(db);
+        await seedFriendship(db, scenario.owner, coOwner);
         await scenario.actor.update(userCtx(scenario.owner, "r"), {
           coOwnerIds: [coOwner],
         });
+        await db.execute(sql`
+          delete from public.friends where friend_id = ${coOwner}::uuid
+        `);
 
         const ctx = userCtx(coOwner, "r2");
         expect((await scenario.actor.get(ctx)).coOwnerIds).toEqual([coOwner]);
@@ -359,6 +368,7 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
         const coOwner = await seedUser(db);
+        await seedFriendship(db, owner, coOwner);
         const cellarId = randomUUID();
         const actor = await activate(newCellarActor(cellarId, db));
 
@@ -473,6 +483,7 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
         const keep = await seedUser(db);
         const drop = await seedUser(db);
         const add = await seedUser(db);
+        await seedFriendship(db, add, owner);
         const cellarId = await seedCellar(db, {
           createdById: owner,
           coOwnerIds: [keep, drop],
@@ -500,8 +511,8 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
 
     /**
      * **B1 acceptance**: one transaction. The rename is issued first and the
-     * co-owner insert second, so a co-owner id no `user` row answers to
-     * fails the foreign key *after* the rename has run. If the two were
+     * co-owner insert second, so an owner row written behind the actor's back
+     * fails the primary key *after* the rename has run. If the two were
      * separate transactions the cellar would come back renamed.
      */
     it("rolls the rename back when the owner insert fails midway", async () => {
@@ -513,10 +524,15 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
           privacy: "PRIVATE",
         });
         const actor = await activate(newCellarActor(cellarId, db));
-        const ghost = randomUUID();
+        const ghost = await seedUser(db);
+        await seedFriendship(db, owner, ghost);
+        await db.execute(sql`
+          insert into public.cellar_owners (cellar_id, user_id)
+          values (${cellarId}::uuid, ${ghost}::uuid)
+        `);
 
-        // Drizzle wraps the driver error; the foreign-key violation is the
-        // `cause`, and 23503 is Postgres's `foreign_key_violation`.
+        // Drizzle wraps the driver error; the primary-key violation is the
+        // `cause`, and 23505 is Postgres's `unique_violation`.
         const failure = await actor
           .update(userCtx(owner, "r"), {
             name: "Renamed",
@@ -528,7 +544,7 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
             (error: unknown) => error as Error & { cause?: { code?: string } },
           );
         expect(failure?.message).toMatch(/insert into "cellar_owners"/);
-        expect(failure?.cause?.code).toBe("23503");
+        expect(failure?.cause?.code).toBe("23505");
 
         const [row] = await db
           .select({ name: cellars.name, privacy: cellars.privacy })
@@ -540,15 +556,20 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
           select count(*)::text as count from public.cellar_owners
           where cellar_id = ${cellarId}::uuid
         `);
-        expect(owners.rows[0]?.count).toBe("0");
+        expect(owners.rows[0]?.count).toBe("1");
 
         // The activation is still usable, and still says the old name.
         expect((await actor.get(userCtx(owner, "r2"))).name).toBe("Original");
 
+        await db.execute(sql`
+          delete from public.cellar_owners where cellar_id = ${cellarId}::uuid
+        `);
+
         // …and the assertion above is not vacuous: the identical call with a
-        // co-owner the foreign key accepts *does* rename the cellar, so the
+        // co-owner the key accepts *does* rename the cellar, so the
         // rename statement is issued, and issued before the insert that fails.
         const real = await seedUser(db);
+        await seedFriendship(db, owner, real);
         const applied = await actor.update(userCtx(owner, "r3"), {
           name: "Renamed",
           privacy: "PUBLIC",
@@ -606,11 +627,189 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
     });
   });
 
+  describe("co-owners are friends (L10, RESILIENCE-14)", () => {
+    it("refuses a stranger on create and update, and writes nothing", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const stranger = await seedUser(db);
+        const formerFriend = await seedUser(db);
+        const fresh = await activate(newCellarActor(randomUUID(), db));
+        await expect(
+          fresh.create(userCtx(owner, "r"), {
+            name: "Mine",
+            coOwnerIds: [stranger],
+          }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(fresh.get(userCtx(owner, "r"))).rejects.toBeInstanceOf(
+          NotFoundError,
+        );
+
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          name: "Mine",
+          coOwnerIds: [formerFriend],
+        });
+        const actor = await activate(newCellarActor(cellarId, db));
+        await expect(
+          actor.update(userCtx(owner, "r"), {
+            name: "Ours",
+            coOwnerIds: [formerFriend, stranger],
+          }),
+        ).rejects.toThrow("Co-owners are chosen from your friends.");
+        expect(await actor.get(userCtx(owner, "r"))).toMatchObject({
+          name: "Mine",
+          coOwnerIds: [formerFriend],
+        });
+        // Someone already in the set does not block another save.
+        expect(
+          await actor.update(userCtx(owner, "r"), {
+            name: "Ours",
+            coOwnerIds: [formerFriend],
+          }),
+        ).toMatchObject({ name: "Ours", coOwnerIds: [formerFriend] });
+      });
+    });
+  });
+
+  describe("leave (CELLAR-19)", () => {
+    it("takes the co-owner out and nobody else; the creator, a friend and a stranger are refused", async () => {
+      await withTestDb(async (db) => {
+        const { owner, friend, stranger, actor } = await seedScenario(
+          db,
+          "PRIVATE",
+        );
+        const other = await seedUser(db);
+        await seedFriendship(db, owner, other);
+        await actor.update(userCtx(owner, "r"), {
+          coOwnerIds: [friend, other],
+        });
+
+        await expect(actor.leave(userCtx(owner, "r"))).rejects.toBeInstanceOf(
+          ConflictError,
+        );
+        await expect(
+          actor.leave(userCtx(stranger, "r")),
+        ).rejects.toBeInstanceOf(NotFoundError);
+
+        await actor.leave(userCtx(friend, "r"));
+        expect(await actor.get(userCtx(owner, "r"))).toMatchObject({
+          coOwnerIds: [other],
+          itemCount: 1,
+        });
+        await expect(actor.get(userCtx(friend, "r"))).rejects.toBeInstanceOf(
+          NotFoundError,
+        );
+
+        // Who can look but does not co-own it has nothing to leave.
+        await actor.update(userCtx(owner, "r"), { privacy: "FRIENDS" });
+        await expect(actor.leave(userCtx(friend, "r"))).rejects.toBeInstanceOf(
+          ForbiddenError,
+        );
+      });
+    });
+  });
+
+  describe("restore (CELLAR-14)", () => {
+    const trashIds = async (db: DbOrTx) =>
+      (await db.select({ id: cellarTrash.id }).from(cellarTrash)).map(
+        (row) => row.id,
+      );
+
+    it("brings the creator's cellar back under its own id, less a co-owner who is no friend now", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const friend = await seedUser(db);
+        const former = await seedUser(db);
+        const stranger = await seedUser(db);
+        await seedFriendship(db, owner, friend);
+        const placeId = randomUUID();
+        await db.execute(sql`
+          insert into public.places
+            (id, name, categories, location, source, review_status, created_by)
+          values (${placeId}::uuid, 'Home', ARRAY['wine_shop']::text[],
+            ST_SetSRID(ST_MakePoint(-122.41, 37.77), 4326)::geography,
+            'user', 'pending', ${owner}::uuid)
+        `);
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          name: "Garage",
+          privacy: "FRIENDS",
+          coOwnerIds: [friend, former],
+        });
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.update(userCtx(owner, "r"), { placeId });
+        const before = await actor.get(userCtx(owner, "r"));
+        await actor.delete(userCtx(owner, "r"));
+
+        // Gone everywhere, and nobody else can bring it back: a co-owner
+        // and a stranger get the answer an unknown id gets.
+        const reopened = await activate(newCellarActor(cellarId, db));
+        for (const id of [friend, former, stranger]) {
+          await expect(
+            reopened.restore(userCtx(id, "r")),
+          ).rejects.toBeInstanceOf(NotFoundError);
+        }
+        await expect(
+          reopened.restore(anonymousCtx("r")),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        await expect(reopened.get(userCtx(owner, "r"))).rejects.toBeInstanceOf(
+          NotFoundError,
+        );
+        expect(
+          await db.select().from(cellars).where(eq(cellars.id, cellarId)),
+        ).toEqual([]);
+
+        // A name taken meanwhile is allowed: names are not unique.
+        await seedCellar(db, { createdById: owner, name: "Garage" });
+        const back = await reopened.restore(userCtx(owner, "r"));
+        expect(back).toEqual({
+          ...before,
+          coOwnerIds: [friend],
+          updatedAt: back.updatedAt,
+        });
+        expect(await trashIds(db)).toEqual([]);
+
+        // A second Undo changes nothing; a co-owner's is refused.
+        expect(await reopened.restore(userCtx(owner, "r"))).toEqual(back);
+        await expect(
+          reopened.restore(userCtx(friend, "r")),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+      });
+    });
+
+    it("refuses after a day, and clears that person's expired rows only", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const other = await seedUser(db);
+        const deleted = async (createdById: string) => {
+          const id = await seedCellar(db, { createdById });
+          const actor = await activate(newCellarActor(id, db));
+          await actor.delete(userCtx(createdById, "r"));
+          return { id, actor };
+        };
+        const mine = await deleted(owner);
+        const theirs = await deleted(other);
+        await db
+          .update(cellarTrash)
+          .set({ deletedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) });
+
+        await expect(
+          mine.actor.restore(userCtx(owner, "r")),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        expect(await trashIds(db)).toEqual([theirs.id]);
+
+        const next = await deleted(other);
+        expect(await trashIds(db)).toEqual([next.id]);
+      });
+    });
+  });
+
   describe("delete", () => {
     it("is the creator's alone, and refuses a cellar that still holds items", async () => {
       await withTestDb(async (db) => {
         const scenario = await seedScenario(db, "PRIVATE");
         const coOwner = await seedUser(db);
+        await seedFriendship(db, scenario.owner, coOwner);
         await scenario.actor.update(userCtx(scenario.owner, "r"), {
           coOwnerIds: [coOwner],
         });
@@ -1313,7 +1512,8 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
         expect(after.name).toBe("Original");
         expect(after.coOwnerIds).toEqual([coOwner]);
 
-        // And the creator may make exactly that change.
+        // And the creator may make exactly that change, with a friend.
+        await seedFriendship(db, owner, outsider);
         expect(
           [
             ...(

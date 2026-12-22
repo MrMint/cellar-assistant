@@ -571,6 +571,10 @@ export const orderOwnBottles = <
 };
 
 export type DeletedCellar = { readonly id: string };
+/** CELLAR-19: the cellar a co-owner has just left. */
+export type LeftCellar = { readonly id: string };
+/** CELLAR-14: how long after `delete` its creator may `restore` a cellar. */
+export const CELLAR_RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000;
 export type RemovedCellarItem = { readonly id: string };
 
 /* -------------------------------------------------------------------------- */
@@ -679,6 +683,15 @@ export type CellarActorInterface = {
   create(ctx: Ctx, input: CreateCellarInput): Promise<CellarDto>;
   update(ctx: Ctx, input: UpdateCellarInput): Promise<CellarDto>;
   delete(ctx: Ctx): Promise<DeletedCellar>;
+  /**
+   * CELLAR-14: Undo for `delete`, under the same id. The creator's alone,
+   * within {@link CELLAR_RESTORE_WINDOW_MS}; NotFound for anyone else and
+   * after that. Name, privacy, place and co-owners come back, less any
+   * co-owner who is no longer the creator's friend. Again is a no-op.
+   */
+  restore(ctx: Ctx): Promise<CellarDto>;
+  /** CELLAR-19: a co-owner takes themselves out. The creator cannot. */
+  leave(ctx: Ctx): Promise<LeftCellar>;
 
   items(ctx: Ctx, args: CellarItemsArgs): Promise<Page<CellarItemDto>>;
   /**
@@ -864,6 +877,8 @@ export const CellarActorDescriptor: ActorDescriptor<
     create: {},
     update: {},
     delete: {},
+    restore: {},
+    leave: {},
     // Only with `semanticQuery`, which embeds it; the API charges the field
     // only when that argument is given (`MODEL_BACKED_FIELDS`).
     items: { modelBacked: true },

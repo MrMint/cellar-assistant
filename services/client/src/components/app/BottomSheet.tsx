@@ -528,7 +528,7 @@ export function BottomSheet({
           // KIT § 2: r16 tops, the 36 × 4 grabber (ui/drawer), sh-pop, at
           // most 788 tall; a hairline edge where it meets the page.
           "touch-none-select rounded-t-lg border-x-0 border-t border-b-0 border-hair bg-surface-1 text-ink shadow-pop outline-none",
-          "pb-[max(1rem,env(safe-area-inset-bottom))] md:mx-auto md:w-full md:max-w-[788px]",
+          "pb-[max(1rem,env(safe-area-inset-bottom))] sm:mx-auto sm:w-full md:max-w-[788px]",
           // Written with ui/drawer's own `data-[vaul-drawer-direction=bottom]:`
           // variant so tailwind-merge replaces its 80vh cap; a bare `max-h-*`
           // loses to that variant's higher specificity. A snapping sheet is
