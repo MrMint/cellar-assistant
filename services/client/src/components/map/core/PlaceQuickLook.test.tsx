@@ -13,7 +13,36 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { quickLookFor } = await import("./PlaceQuickLook");
+mock.module("urql", () => ({
+  useQuery: () => [{ fetching: false, data: undefined }, () => {}],
+  useMutation: () => [{ fetching: false }, async () => ({})],
+  useClient: () => ({
+    query: () => {
+      cardReads += 1;
+      return { toPromise: async () => ({}) };
+    },
+  }),
+}));
+let cardReads = 0;
+let rankReads = 0;
+mock.module("../hooks/usePlaceRanks", () => ({
+  usePlaceRanks: () => ({
+    ranks: new Map(),
+    refetch: () => {
+      rankReads += 1;
+    },
+  }),
+}));
+let modal: { onUndone?: () => void } = {};
+mock.module("../../tier-list/AddToTierListModal", () => ({
+  AddToTierListModal: (props: typeof modal) => {
+    modal = props;
+    return null;
+  },
+}));
+
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { PlaceQuickLook, quickLookFor } = await import("./PlaceQuickLook");
 
 const place = (id: string) => ({ id, name: `Place ${id}` }) as PlaceResult;
 const list = [place("a"), place("b"), place("c")];
@@ -38,4 +67,30 @@ describe("quickLookFor (F-12)", () => {
   test("nothing peeked or selected: no card", () => {
     assert.equal(quickLookFor(list, null, null), null);
   });
+});
+
+test("H-71: undoing an add to a list reads the card, its rank and the map's again", async () => {
+  let mapReads = 0;
+  renderToStaticMarkup(
+    <PlaceQuickLook
+      places={[
+        {
+          ...place("a"),
+          location: { type: "Point", coordinates: [0, 0] },
+        } as PlaceResult,
+      ]}
+      origin={null}
+      index={0}
+      open
+      onOpenChange={() => {}}
+      onIndexChange={() => {}}
+      hrefFor={() => "/map"}
+      onRankChanged={() => {
+        mapReads += 1;
+      }}
+    />,
+  );
+  modal.onUndone?.();
+  await Promise.resolve();
+  assert.deepEqual([cardReads, rankReads, mapReads], [1, 1, 1]);
 });
