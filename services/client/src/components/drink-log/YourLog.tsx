@@ -189,8 +189,11 @@ export function YourLog({
     variables,
   });
   const reread = useReread(ItemDrinkLogQuery, variables);
+  // ITEM-22: this section's own writes, for Friends' check-ins to re-read on.
+  const [writes, setWrites] = useState(0);
   const refresh = useCallback(() => {
     void reread();
+    setWrites((count) => count + 1);
     router.refresh();
   }, [reread, router]);
   const onSaved = useDrinkLogFeedback({
@@ -349,7 +352,7 @@ export function YourLog({
             </>
           )}
         </div>
-        <FriendsCheckIns subject={subject} version={logVersion} />
+        <FriendsCheckIns subject={subject} version={logVersion + writes} />
       </section>
 
       <LogDrinkSheet

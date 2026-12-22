@@ -432,7 +432,10 @@ describe("PourSheet", () => {
       percentageRemaining: 80,
       openAt: POURED_AT,
     });
-    assert.match(document.body.textContent ?? "", /Poured 150 ml · 80% left/);
+    assert.match(
+      document.body.textContent ?? "",
+      /Poured and checked in.*150 ml · 80% left/,
+    );
     assert.ok(changes > 0, "the page is re-read");
 
     await click(button("Undo"));
@@ -466,7 +469,10 @@ describe("PourSheet", () => {
     assert.equal(button("Not yet"), undefined);
     assert.ok(closes > 0, "the sheet closes");
     assert.ok(changes > 0, "the page is re-read");
-    assert.match(document.body.textContent ?? "", /Poured the rest/);
+    assert.match(
+      document.body.textContent ?? "",
+      /Poured and checked in.*The rest/,
+    );
 
     await click(button("Undo"));
     await flush(50);
@@ -474,6 +480,28 @@ describe("PourSheet", () => {
     assert.deepEqual(ops("UpdateCellarItem")[1]?.variables.input, {
       percentageRemaining: 15,
     });
+  });
+
+  test("Rate it on the toast rates the pour's own check-in (ITEM-11)", async () => {
+    await render(sheet({ percentageRemaining: 100, openAt: null }));
+    await flush(20);
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    const [log] = ops("LogDrink");
+    await click(
+      [...document.querySelectorAll("button")].find((b) =>
+        /Rate it: /.test(b.textContent ?? ""),
+      ),
+    );
+    await flush(50);
+    await click(document.querySelector('input[aria-label^="4 stars,"]'));
+    await click(button("Save"));
+    await flush(50);
+    assert.deepEqual(ops("UpdateDrinkLog")[0]?.variables, {
+      id: log?.variables.id,
+      input: { score: 4 },
+    });
+    assert.equal(ops("LogDrink").length, 1, "no second entry");
   });
 
   test("a bottle at 0% that was never finished pours the last of it", async () => {

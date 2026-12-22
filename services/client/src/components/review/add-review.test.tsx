@@ -192,6 +192,53 @@ describe("the rating editor (F-146)", () => {
   });
 });
 
+describe("what the editor says and carries", () => {
+  test("a tapped star is chosen in the editor (ITEM-23)", async () => {
+    await render(null);
+    const stars = button("Rate it").querySelectorAll('[data-slot="star"]');
+    await act(async () => {
+      stars[3]
+        ?.querySelector("svg")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await settle();
+    });
+    assert.equal(shownScore(), "4");
+    await click("Add");
+    assert.deepEqual(writes.at(-1)?.input, {
+      ...(writes.at(-1)?.input as object),
+      score: 4,
+    });
+  });
+
+  test("a tap on a rated item's stars opens on its own score", async () => {
+    await render(saved);
+    const stars =
+      button("Change your rating").querySelectorAll('[data-slot="star"]');
+    await act(async () => {
+      stars[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await settle();
+    });
+    assert.equal(shownScore(), "4");
+  });
+
+  test("it says stars are needed until there are some (ITEM-24)", async () => {
+    await render(null);
+    await click("Add a note");
+    assert.match(document.body.textContent ?? "", /Pick stars to save/);
+    await click("pick 4");
+    assert.doesNotMatch(document.body.textContent ?? "", /Pick stars to save/);
+  });
+
+  test("it says who can read the rating and note (PEOPLE-6)", async () => {
+    await render(null);
+    await click("Rate it");
+    assert.match(
+      document.body.textContent ?? "",
+      /Everyone on Cellar Assistant can read your rating and note/,
+    );
+  });
+});
+
 describe("a save shows at once (polish § 4)", () => {
   test("Save closes on the new score before the page has re-read", async () => {
     await render(saved);

@@ -210,9 +210,11 @@ export const AddReview = ({
     myReview?.text === null || myReview?.text === undefined
       ? ""
       : plainTextFromRichText(myReview.text).trim();
-  const openEditor = () => {
+  // ITEM-23: `picked` is the star tapped on an unrated item. A rated one
+  // opens on its saved score, so a stray tap changes nothing.
+  const openEditor = (picked?: number) => {
     feedback("tick");
-    setScore(myReview?.score);
+    setScore(myReview?.score ?? picked);
     setText(myReview?.text ?? undefined);
     setError(null);
     focusOnOpen.current = true;
@@ -237,7 +239,7 @@ export const AddReview = ({
           <button
             type="button"
             data-item-key="r"
-            onClick={openEditor}
+            onClick={(event) => openEditor(tappedStar(event.target))}
             aria-label={editing ? "Change your rating" : "Rate it"}
             className="-mx-1 inline-flex min-h-11 items-center rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
@@ -255,13 +257,17 @@ export const AddReview = ({
         {note === "" ? (
           // F-48: the quiet button draws an outline (FR-1), so it starts on
           // the gutter like the stars, not pulled 10 px into it.
-          <Button variant="quiet" className="self-start" onClick={openEditor}>
+          <Button
+            variant="quiet"
+            className="self-start"
+            onClick={() => openEditor()}
+          >
             Add a note
           </Button>
         ) : (
           <button
             type="button"
-            onClick={openEditor}
+            onClick={() => openEditor()}
             aria-label="Edit your note"
             data-slot="review-note"
             className="-mx-1 block min-h-11 rounded-md px-1 pt-1 pb-0.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
@@ -292,17 +298,24 @@ export const AddReview = ({
           label="Your score"
         />
       </div>
-      <RichTextEditor
-        placeholder="What did you think of it?"
-        initialText={text}
-        onChange={setText}
-      />
+      <div className="flex flex-col gap-1.5">
+        <RichTextEditor
+          label="Your note"
+          placeholder="What did you think of it?"
+          initialText={text}
+          onChange={setText}
+        />
+        {/* PEOPLE-6 (L10): who reads a rating and its note. */}
+        <p className="t-cap m-0 text-ink-2">
+          Everyone on Cellar Assistant can read your rating and note
+        </p>
+      </div>
       {error !== null && (
         <p role="alert" className="t-body text-destructive">
           {error}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <LoadingButton
           onClick={handleClick}
           disabled={!canSubmit}
@@ -313,6 +326,10 @@ export const AddReview = ({
         <Button variant="outline" disabled={isPending} onClick={cancel}>
           Cancel
         </Button>
+        {/* ITEM-24: a rating needs stars, so say why Add waits. */}
+        {!canSubmit && (
+          <p className="t-cap m-0 text-ink-2">Pick stars to save</p>
+        )}
         {editing && (
           <Button
             variant="quiet-muted"
@@ -327,6 +344,14 @@ export const AddReview = ({
     </section>
   );
 };
+
+/** Which star was tapped, 1 to 5; undefined for a key press or the gap. */
+function tappedStar(target: EventTarget): number | undefined {
+  const star =
+    target instanceof Element ? target.closest('[data-slot="star"]') : null;
+  if (star?.parentElement == null) return undefined;
+  return Array.from(star.parentElement.children).indexOf(star) + 1;
+}
 
 /** The saved row, as the form reads a review. */
 function reviewOf(data: FragmentOf<typeof ItemReviewFragment>): Review {
