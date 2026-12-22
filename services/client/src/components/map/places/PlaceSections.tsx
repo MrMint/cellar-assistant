@@ -344,7 +344,8 @@ export type PlaceWhere = {
 export const directionsTarget = (
   place: PlaceWhere,
 ): { url: string; label: string } => {
-  if (place.street_address) {
+  // MAP-5: a street with no town could be in any city: the pin instead.
+  if (place.street_address && (place.locality || !place.location)) {
     const address = [place.street_address, place.locality, place.region]
       .filter(Boolean)
       .join(", ");
@@ -358,7 +359,7 @@ export const directionsTarget = (
     const [lng, lat] = coordinates;
     return {
       url: `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`,
-      label: "Directions to the pin",
+      label: place.street_address ? "Directions" : "Directions to the pin",
     };
   }
   return {

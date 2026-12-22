@@ -84,3 +84,13 @@ describe("paneCameraFor (F-244, the full fixture's 130 → 27)", () => {
     }
   });
 });
+
+describe("the phone's card (MAP-7)", () => {
+  const phone = { width: 390, height: 700, paneWidth: 0, coveredBottom: 350 };
+
+  it("pans a pin out from under the card, no more than that", () => {
+    expect(paneMoveFor({ x: 200, y: 200 }, phone)).toBe("stay");
+    expect(paneMoveFor({ x: 200, y: 500 }, phone)).toBe("pan");
+    expect(panePanBy({ x: 200, y: 500 }, phone)).toEqual([0, 198]);
+  });
+});

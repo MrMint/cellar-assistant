@@ -36,6 +36,7 @@ export function PlacesTileLayers({
   selectedId,
   lit = NONE_LIT,
   bounds,
+  hidden = false,
   onView,
 }: {
   /** Places drawn lit: the hovered one and the picks (Map-desktop). */
@@ -46,6 +47,8 @@ export function PlacesTileLayers({
   palette: MapPalette;
   selectedId: string | null;
   bounds: MapBounds | null;
+  /** MAP-2: a search's hits are on the map, and only they. */
+  hidden?: boolean;
   onView: (view: TileView | null) => void;
 }) {
   const { current } = useMap();
@@ -205,7 +208,14 @@ export function PlacesTileLayers({
     <Source key={sourceKey} id={PLACES_TILE_SOURCE_ID} {...source}>
       {/* F-179: bottom to top, the names under every mark. */}
       {PLACES_LAYER_ORDER.map((key) => (
-        <Layer key={key} {...layers[key]} />
+        <Layer
+          key={key}
+          {...layers[key]}
+          layout={{
+            ...layers[key].layout,
+            visibility: hidden ? "none" : "visible",
+          }}
+        />
       ))}
     </Source>
   );

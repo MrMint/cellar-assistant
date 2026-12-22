@@ -37,8 +37,12 @@ mock.module("next/navigation", () => ({
   usePathname: () => "/tier-lists/tl-1",
   useSearchParams: () => new URLSearchParams(),
 }));
+const toasts: string[] = [];
 mock.module("@/components/app/notify", () => ({
-  notify: (message: string) => message,
+  notify: (message: string) => {
+    toasts.push(message);
+    return message;
+  },
   dismissNotification: () => {},
   UNDO_TOAST_MS: 5000,
 }));
@@ -65,8 +69,24 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
+const { STATIC_BOARD_PARTS } = await import("../board-parts");
+const { boardCollisions } = await import("../TierBoardDnd");
+type BoardProps = ComponentProps<(typeof STATIC_BOARD_PARTS)["Board"]>;
+/** The board's own drag handlers, driven here as dnd-kit drives them. */
+let board: BoardProps | null = null;
+mock.module("@/components/tier-list/TierBoardDnd", () => ({
+  boardCollisions,
+  DND_BOARD_PARTS: {
+    ...STATIC_BOARD_PARTS,
+    Board: (props: BoardProps) => {
+      board = props;
+      return <>{props.children}</>;
+    },
+  },
+}));
 const { TierListView } = await import("../TierListView");
 
+import type { ComponentProps } from "react";
 import type { TierListDesk } from "../TierListView";
 import type { TierListItemDisplay } from "../types";
 
@@ -102,6 +122,8 @@ let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   calls.length = 0;
+  toasts.length = 0;
+  board = null;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -112,7 +134,7 @@ afterEach(async () => {
 });
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
-const render = async () => {
+const render = async (owner = true) => {
   await act(async () => {
     root.render(
       <Provider value={client}>
@@ -120,7 +142,7 @@ const render = async () => {
           <TierListView
             tierListId="tl-1"
             items={ITEMS}
-            isOwner
+            isOwner={owner}
             arranging
             listType="place"
             desktop={desk}
@@ -198,5 +220,103 @@ describe("Edit order on desktop", () => {
       await settle();
     });
     assert.deepEqual(calls, ["reorder tl-1 5 a"]);
+  });
+});
+
+describe("dragging a row (LISTS-5, RESILIENCE-22)", () => {
+  const over = (id: string) => ({ id, data: { current: undefined } }) as never;
+  const active = (id: string) => ({ id }) as never;
+  const drag = async (id: string, to: string) => {
+    await act(async () => {
+      board?.onDragStart({ active: active(id) } as never);
+      await settle();
+    });
+    await act(async () => {
+      board?.onDragOver({ active: active(id), over: over(to) } as never);
+      await settle();
+    });
+    await act(async () => {
+      board?.onDragEnd({ active: active(id), over: over(to) } as never);
+      await settle();
+    });
+  };
+  const ready = async (owner = true) => {
+    await render(owner);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+  };
+
+  test("dropped on a band in the index, a row lands there and a toast says where", async () => {
+    await ready();
+    assert.ok(board, "the drag board never loaded");
+    await drag("b", "index-5");
+    assert.deepEqual(calls, ["reorder tl-1 5 b"]);
+    assert.deepEqual(toasts, ["Moved to #1 · Outstanding"]);
+  });
+
+  test("dropped on its own band in the index, nothing is written", async () => {
+    await ready();
+    await drag("a", "index-4");
+    assert.deepEqual(calls, []);
+  });
+
+  test("a reader's board has no drag to write with", async () => {
+    await ready(false);
+    if (board !== null) await drag("b", "index-5");
+    assert.deepEqual(calls, []);
+  });
+
+  test("a screen reader hears names and ranks, never ids", async () => {
+    await ready();
+    const say = board?.announcements;
+    assert.ok(say);
+    assert.equal(
+      say.onDragStart({ active: active("b") }),
+      "Picked up Bar b, #2 in Very good.",
+    );
+    assert.equal(
+      say.onDragOver({ active: active("b"), over: over("a") }),
+      "Bar b, #1 in Very good.",
+    );
+    assert.equal(
+      say.onDragEnd({ active: active("b"), over: over("a") }),
+      "Bar b moved to #1 in Very good.",
+    );
+    assert.equal(
+      say.onDragCancel({ active: active("b"), over: null }),
+      "Move cancelled. Bar b stays where it was.",
+    );
+  });
+
+  test("the pointer over the index means that band; elsewhere the index is never the nearest", () => {
+    const box = (left: number, top: number, width = 100, height = 40) => ({
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+    });
+    const target = (id: string, rect: ReturnType<typeof box>) => ({
+      id,
+      disabled: false,
+      node: { current: { getBoundingClientRect: () => rect } },
+    });
+    const index = target("index-5", box(0, 0));
+    const listed = target("row", box(200, 300));
+    const at = (x: number, y: number) =>
+      boardCollisions({
+        active: active("b"),
+        collisionRect: box(x, y),
+        droppableRects: new Map([
+          ["index-5", box(0, 0)],
+          ["row", box(200, 300)],
+        ]),
+        droppableContainers: [index, listed],
+        pointerCoordinates: { x, y },
+      } as never).map((hit) => hit.id);
+    assert.deepEqual(at(50, 20), ["index-5"]);
+    assert.deepEqual(at(110, 20), ["row"]);
   });
 });

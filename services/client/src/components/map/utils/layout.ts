@@ -4,6 +4,7 @@
  * on the visible (unobscured) portion of the map.
  */
 
+import { dockHeights } from "../core/dock";
 import type { ViewportInsets } from "../hooks/useViewportInsets";
 
 /** F2a's `DesktopPane` (KIT § 3): the place panel is 440 wide. */
@@ -103,6 +104,19 @@ export function chromePadding({
  * 72 px put the westmost town's name under the map's left edge.
  */
 export const DESK_FIT_LABEL_ROOM = 160;
+
+/**
+ * LISTS-17: a phone fit's padding. A pin's name runs to its right or its
+ * left (the map picks), so both sides hold one; the foot holds the dock at rest and the location
+ * button (44, on 12 px margins) riding on it. A short map still keeps a
+ * 120 px strip to fit in.
+ */
+export const phoneFitPadding = (mapHeight: number): Padding => ({
+  top: 72,
+  left: 104,
+  right: 104,
+  bottom: Math.min(dockHeights(mapHeight).rest + 68, mapHeight - 72 - 120),
+});
 
 /**
  * F-21: a desktop fit's padding, on top of the camera's own (which holds

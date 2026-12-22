@@ -17,9 +17,11 @@ GlobalRegistrator.register({ url: "http://localhost/tier-lists/tl-1" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** DESK-7: from `md` but under `lg`, where a column has no room. */
+let narrow = false;
 // From md: every media query matches (the page is the desktop's).
 window.matchMedia = ((query: string) => ({
-  matches: true,
+  matches: !(narrow && query.includes("1200")),
   media: query,
   onchange: null,
   addEventListener: () => {},
@@ -206,9 +208,10 @@ mock.module("@/components/tier-list/actions", () => ({
 
 /** F-221: the location permission the page sees (no fix in these tests). */
 let geoPermission = "unknown";
+let geoLocation: { latitude: number; longitude: number } | null = null;
 mock.module("@/components/map/hooks/useGeolocation", () => ({
   useGeolocation: () => ({
-    location: null,
+    location: geoLocation,
     loading: false,
     error: null,
     permission: geoPermission,
@@ -287,7 +290,9 @@ const wherePick = {
  * The API, as far as these tests ask it: Add places' suggestions answer;
  * anything else never does (loading, as on a slow line).
  */
+const asked: string[] = [];
 const answer = async (url: unknown, init?: { body?: unknown }) => {
+  asked.push(`${decodeURIComponent(String(url))} ${String(init?.body ?? "")}`);
   const body = JSON.parse(String(init?.body ?? "{}")) as {
     operationName?: string;
     query?: string;
@@ -353,6 +358,10 @@ beforeEach(() => {
   toasts.length = 0;
   calls.length = 0;
   addParam = null;
+  narrow = false;
+  geoLocation = null;
+  asked.length = 0;
+  window.localStorage.clear();
   failingReorders = [];
   reorders = 0;
   undoReplies = new Map();
@@ -584,6 +593,95 @@ const addPlacesOpen = () =>
   document.querySelector('[role="dialog"][aria-label="Add a place"]') !== null;
 const cmdZ = () => key(document.body, { key: "z", metaKey: true });
 
+describe("qa2 lists: the desktop page", () => {
+  /** The row holding focus, by name (never compared as a node: slow). */
+  const focusedRow = () =>
+    items.find(
+      (item) =>
+        document.activeElement?.closest(`#${item.id}`) !== null &&
+        document.activeElement?.closest(`#${item.id}`) !== undefined,
+    )?.name;
+  const insightsColumn = () => hasButton("Hide");
+  const bandNav = (band: number) => {
+    const found = document.querySelector<HTMLElement>(
+      `nav[aria-label="Jump to a band"] button[data-band="${band}"]`,
+    );
+    assert.ok(found, `no band ${band} in the index`);
+    return found;
+  };
+  const twoBands = {
+    ...data,
+    items: items.map((item, i) => ({ ...item, band: i === 0 ? 4 : 3 })),
+  };
+
+  test("DESK-10: ] selects and focuses the next band's first row", async () => {
+    await render(twoBands);
+    await pressKey("j");
+    await pressKey("]");
+    assert.equal(focusedRow(), "Rioja");
+    await pressKey("[");
+    assert.equal(focusedRow(), "Barolo");
+  });
+
+  test("DESK-11: a band in the index selects its first row", async () => {
+    await render(twoBands);
+    await click(bandNav(3));
+    assert.equal(focusedRow(), "Rioja");
+    await pressKey("j");
+    assert.equal(focusedRow(), "Chianti");
+  });
+
+  test("DESK-12: Add places asks for no more nearby places than the API gives", async () => {
+    geoLocation = { latitude: 40, longitude: -74 };
+    await render(places);
+    await click(button("Add a place"));
+    await wait(30);
+    const nearby = asked.filter((ask) => /"limit":\s*\d+/.test(ask));
+    assert.ok(nearby.length > 0, "nearby places were never asked for");
+    for (const ask of nearby)
+      assert.ok(Number(/"limit":\s*(\d+)/.exec(ask)?.[1]) <= 20, ask);
+  });
+
+  test("DESK-18: a hidden Insights has a way back, and stays hidden next time", async () => {
+    await render();
+    assert.ok(insightsColumn());
+    await click(button("Hide"));
+    assert.equal(insightsColumn(), false);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render();
+    assert.equal(insightsColumn(), false, "the choice was forgotten");
+    assert.equal(button("Insights").getAttribute("aria-pressed"), "false");
+    await click(button("Insights"));
+    assert.ok(insightsColumn());
+  });
+
+  test("DESK-7: under lg Insights waits behind its button, and lies over the list", async () => {
+    narrow = true;
+    await render();
+    assert.equal(insightsColumn(), false);
+    await click(button("Insights"));
+    assert.ok(
+      document.querySelector('[data-slot="list-side-over"]')?.textContent,
+    );
+    await click(button("Hide"));
+    assert.equal(document.querySelector('[data-slot="list-side-over"]'), null);
+  });
+
+  test("LISTS-4, LISTS-7: someone else's list says whose it is, with a link, and what it is", async () => {
+    await render({
+      ...data,
+      isOwner: false,
+      history: null as never,
+      description: "Bottles worth a detour" as never,
+      owner: { id: "u-2", name: "Riley", avatarUrl: null },
+    } as never);
+    const link = document.querySelector('a[href="/users/u-2"]');
+    assert.match(link?.textContent ?? "", /By Riley/);
+    assert.match(document.body.textContent ?? "", /Bottles worth a detour/);
+  });
+});
+
 describe("Lists-desktop add (F-88, F-91, F-92)", () => {
   test("F-88: on an empty place list, both empty-state buttons open Add places", async () => {
     await render(emptyPlaces);
@@ -592,8 +690,16 @@ describe("Lists-desktop add (F-88, F-91, F-92)", () => {
     await act(async () => root.unmount());
     root = createRoot(container);
     await render(emptyPlaces);
-    await click(button("Add from what you’ve tasted"));
-    assert.ok(addPlacesOpen(), "Add from what you’ve tasted opens it too");
+    await wait(30);
+    await click(button("Add from where you’ve been"));
+    assert.ok(addPlacesOpen(), "Add from where you’ve been opens it too");
+    // LISTS-10: and holds only that.
+    assert.deepEqual(
+      [...document.querySelectorAll('[role="dialog"] section')].map((el) =>
+        el.getAttribute("aria-label"),
+      ),
+      ["Visited, not ranked"],
+    );
   });
 
   test("F-88: ?add=1 opens Add places on a place list", async () => {
@@ -957,6 +1063,7 @@ describe("fix-final-lists-a (F-214, F-215, F-216, F-221, F-224)", () => {
 
   test("F-216: an empty list has one solid Add a place, and the tasted way in", async () => {
     await render(emptyPlaces);
+    await wait(30);
     const solids = [...document.querySelectorAll("button")].filter(
       (el) =>
         (el.textContent ?? "").trim() === "Add a place" &&
@@ -964,7 +1071,7 @@ describe("fix-final-lists-a (F-214, F-215, F-216, F-221, F-224)", () => {
     );
     assert.equal(solids.length, 1, "one solid Add a place");
     assert.equal(
-      button("Add from what you’ve tasted").getAttribute("data-variant"),
+      button("Add from where you’ve been").getAttribute("data-variant"),
       "outline",
     );
   });

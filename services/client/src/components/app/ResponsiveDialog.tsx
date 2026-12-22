@@ -165,7 +165,18 @@ export function ResponsiveDialog({
           // it, past the 460 box (FI-1). One column that never outgrows the
           // box, and a body that may shrink in it.
           DIALOG_COLUMN_CLASS,
-          "max-h-[85dvh] gap-4 overflow-y-auto p-6 sm:max-w-[460px]",
+          "max-h-[85dvh] gap-4 p-6 sm:max-w-[460px]",
+          // DESK-9: with a footer only the body scrolls, so the button that
+          // commits a long list is always in view. A hidden title is out of
+          // the flow, and its head takes no row.
+          footer === undefined
+            ? "overflow-y-auto"
+            : cn(
+                "overflow-hidden",
+                hideTitle
+                  ? "grid-rows-[minmax(0,1fr)_auto]"
+                  : "grid-rows-[auto_minmax(0,1fr)_auto]",
+              ),
           className,
         )}
       >
@@ -201,7 +212,15 @@ export function ResponsiveDialog({
             </DialogClose>
           )}
         </div>
-        <div data-slot="dialog-body" className="min-h-0 min-w-0">
+        <div
+          data-slot="dialog-body"
+          className={cn(
+            "min-h-0 min-w-0",
+            // Out to the dialog's edges, so the scroller never cuts a focus
+            // ring or a row that reaches into the gutter.
+            footer !== undefined && "-mx-6 -my-1 overflow-y-auto px-6 py-1",
+          )}
+        >
           {children}
         </div>
         {footer !== undefined && <DialogFooter>{footer}</DialogFooter>}
