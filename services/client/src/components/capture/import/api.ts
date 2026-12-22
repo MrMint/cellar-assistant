@@ -3,11 +3,16 @@
  * which answer lands), the write with `useMutation`. A page of 100 rows a
  * request, because the connections page at 100.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type CombinedError, useMutation, useQuery } from "urql";
 import { useAskAgain } from "@/hooks/useAskAgain";
 import { useReread } from "@/hooks/useReread";
-import { type ApiFailure, unwrapResult } from "@/lib/api/result";
+import { authClient } from "@/lib/api/auth-client";
+import {
+  type ApiFailure,
+  SIGNED_OUT_MESSAGE,
+  unwrapResult,
+} from "@/lib/api/result";
 import type { ImportRow } from "./columns";
 import { MAX_IMPORT_ROWS } from "./parse";
 import { chunk, type ImportSend, type RowMatch } from "./plan";
@@ -87,6 +92,26 @@ function usePage(cellarId: string | null, rows: PageInput | undefined) {
   return { answer, reread };
 }
 
+/**
+ * R-269: a read the cellar refuses says no more than "not yours", which is
+ * also its answer to nobody. Whether that is why; null until it is known.
+ */
+function useSignedOut(refused: boolean): boolean | null {
+  const [signedOut, setSignedOut] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!refused) return;
+    let stale = false;
+    void authClient.getSession().then(({ data, error }) => {
+      if (!stale) setSignedOut(error === null && data === null);
+    });
+    return () => {
+      stale = true;
+      setSignedOut(null);
+    };
+  }, [refused]);
+  return signedOut;
+}
+
 export type MatchesState =
   | { state: "idle" | "waiting" }
   | { state: "error"; message: string; askAgain: () => void }
@@ -114,6 +139,11 @@ export function useImportMatches(
   const { askAgain, asking } = useAskAgain(failed.length > 0, () =>
     Promise.all(failed.map(({ reread }) => reread())),
   );
+  const signedOut = useSignedOut(
+    failed.some(
+      ({ answer }) => answer.state === "error" && answer.message === NOT_YOURS,
+    ),
+  );
   return useMemo((): MatchesState => {
     const all = combine(
       cellarId,
@@ -121,7 +151,11 @@ export function useImportMatches(
       [a0.answer, a1.answer, a2.answer, a3.answer, a4.answer],
       askAgain,
     );
-    return all.state === "error" && asking ? { state: "waiting" } : all;
+    if (all.state !== "error") return all;
+    if (asking) return { state: "waiting" };
+    if (all.message !== NOT_YOURS) return all;
+    if (signedOut === null) return { state: "waiting" };
+    return signedOut ? { ...all, message: SIGNED_OUT_MESSAGE } : all;
   }, [
     cellarId,
     pages.length,
@@ -132,6 +166,7 @@ export function useImportMatches(
     a4.answer,
     askAgain,
     asking,
+    signedOut,
   ]);
 }
 
