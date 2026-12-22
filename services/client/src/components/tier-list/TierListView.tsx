@@ -391,6 +391,8 @@ function RankTile({
   photoUrl?: string | null;
 }) {
   const Glyph = useContext(RowGlyphContext);
+  // R-135: a picture that doesn't load is no picture.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
     <span
       aria-hidden
@@ -402,9 +404,11 @@ function RankTile({
         data-slot="row-photo"
         className="relative flex size-12 items-center justify-center overflow-hidden rounded-sm bg-raised"
       >
-        {photoUrl ? (
+        {photoUrl && photoUrl !== failedUrl ? (
           <Image
+            key={photoUrl}
             src={photoUrl}
+            onError={() => setFailedUrl(photoUrl)}
             alt=""
             fill
             sizes="48px"

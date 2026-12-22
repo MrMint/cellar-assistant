@@ -181,8 +181,8 @@ describe("R-14: the quick look's heart refreshes the pages", () => {
   }
 });
 
-describe("R-93: the quick look's picture", () => {
-  test("one that doesn't load is the glyph and Add a photo, for that entry only", async () => {
+describe("a picture that doesn't load", () => {
+  const show = async () => {
     resetLayers();
     window.history.replaceState(null, "", "/tier-lists/list-1");
     const { Client, Provider } = await import("urql");
@@ -226,6 +226,33 @@ describe("R-93: the quick look's picture", () => {
         </AppRouterContext.Provider>,
       ),
     );
+    const close = async () => {
+      await act(async () => root.unmount());
+      host.remove();
+      resetLayers();
+    };
+    return { host, close };
+  };
+
+  test("R-135: a row's is the kind's glyph, for that row only", async () => {
+    const { host, close } = await show();
+    const tiles = () => [
+      ...host.querySelectorAll<HTMLElement>('[data-slot="row-photo"]'),
+    ];
+    assert.equal(tiles().length, 2);
+    const image = tiles()[0]?.querySelector("img");
+    assert.ok(image, "no picture in the row");
+    await act(async () => {
+      image.dispatchEvent(new Event("error"));
+    });
+    assert.equal(tiles()[0]?.querySelector("img"), null);
+    assert.ok(tiles()[0]?.querySelector('[data-slot="row-glyph"]'));
+    assert.ok(tiles()[1]?.querySelector("img"), "the next row's is gone");
+    await close();
+  });
+
+  test("R-93: the quick look's is the glyph and Add a photo, for that entry only", async () => {
+    const { close } = await show();
     const plate = () =>
       document.querySelector<HTMLElement>('[data-slot="quick-look-photo"]');
     await act(async () => {
@@ -252,8 +279,6 @@ describe("R-93: the quick look's picture", () => {
         ?.click(),
     );
     assert.ok(plate()?.querySelector("img"), "the next one's picture is gone");
-    await act(async () => root.unmount());
-    host.remove();
-    resetLayers();
+    await close();
   });
 });
