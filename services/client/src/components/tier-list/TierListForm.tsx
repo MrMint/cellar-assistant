@@ -24,6 +24,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -87,6 +88,11 @@ export type TierListFormProps = {
     /** Absent: the kind you have rated most (START-31). */
     list_type?: string;
   };
+  /**
+   * What was typed in this form before it was drawn again, and the kind it
+   * opened on: asked once, as it mounts, and used in place of `defaults`.
+   */
+  soFar?: () => { values: NewListDraft; kind: string } | null;
   /** An edit's list as it was when the form opened: Save sends what differs. */
   saved?: ListDetails;
   /** From my ratings' first position (a restored draft's); off by default. */
@@ -170,19 +176,25 @@ export function TierListForm({
   id,
   onSubmitted,
   onCancel,
-  defaults = {
+  defaults: given = {
     name: "",
     description: "",
     privacy: "PRIVATE" as Permission_Type_Enum,
   },
+  soFar,
   saved,
   fromRatings: initialFromRatings = false,
   onValuesChange,
   returned,
 }: TierListFormProps) {
+  const [before] = useState(() => soFar?.() ?? null);
+  const defaults = before?.values ?? given;
   const askedKind = defaults.list_type;
   /** The kind the form opened on: what an untouched form still says. */
-  const [startKind, setStartKind] = useState(askedKind ?? FALLBACK_KIND);
+  const [startKind, setStartKind] = useState(
+    before?.kind ?? askedKind ?? FALLBACK_KIND,
+  );
+  const firstKind = askedKind ?? startKind;
   const {
     control,
     handleSubmit,
@@ -193,8 +205,8 @@ export function TierListForm({
   } = useForm<IFormInput>({
     defaultValues: {
       ...defaults,
-      list_type: startKind,
-      name: defaults.name || defaultListName(startKind),
+      list_type: firstKind,
+      name: defaults.name || defaultListName(firstKind),
     },
   });
 
@@ -260,7 +272,9 @@ export function TierListForm({
   }, [fieldId, ratedCounts, setValue, startKind, suggestName, templateData]);
   const listType = useWatch({ control, name: "list_type" });
   const ratedCount = ratedCounts.get(listType) ?? 0;
-  const [fromRatings, setFromRatings] = useState(initialFromRatings);
+  const [fromRatings, setFromRatings] = useState(
+    before?.values.fromRatings ?? initialFromRatings,
+  );
 
   // LST-77: report each change so a dismissed New list keeps its draft.
   const values = useWatch({ control });
@@ -280,8 +294,11 @@ export function TierListForm({
   }, [values, fromRatings, nameNow, startKind]);
   // Set field by field, not by a new form, so the one being typed in keeps
   // its focus and, on a phone, the keyboard.
+  // A form drawn again already opened on it, and on what was typed since.
+  const laid = useRef(before === null ? null : returned);
   useEffect(() => {
-    if (!returned) return;
+    if (!returned || returned === laid.current) return;
+    laid.current = returned;
     kindSettled.current = true;
     nameFrom.current = "draft";
     for (const field of [
@@ -302,6 +319,14 @@ export function TierListForm({
   const selectSuggestion = (input: HTMLInputElement) => {
     if (nameFrom.current === "form") input.select();
   };
+  // R-190: a suggestion that changes under the focus is selected again, or
+  // typing would go after it.
+  useLayoutEffect(() => {
+    const input = document.activeElement;
+    if (nameFrom.current !== "form" || input?.id !== `${fieldId}-name`) return;
+    if ((input as HTMLInputElement).value === values.name)
+      (input as HTMLInputElement).select();
+  }, [fieldId, values.name]);
   const formRef = useRef<HTMLFormElement>(null);
   useTypedEarly(formRef);
   const startsFromRatings = !isEditing && fromRatings && ratedCount > 0;

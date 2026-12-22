@@ -126,6 +126,10 @@ describe("New list's suggested name follows the kind, never the caret", () => {
     );
     const field = host.querySelector("input");
     assert.ok(field);
+    const chip = (label: string) =>
+      [...host.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+        (radio) => radio.textContent?.trim() === label,
+      );
     return {
       field,
       /** Focus, the tap's own caret at the end, then its click. */
@@ -144,12 +148,8 @@ describe("New list's suggested name follows the kind, never the caret", () => {
           )?.set?.call(field, text);
           field.dispatchEvent(new Event("input", { bubbles: true }));
         }),
-      kind: (label: string) =>
-        act(async () =>
-          [...host.querySelectorAll<HTMLElement>('[role="radio"]')]
-            .find((chip) => chip.textContent?.trim() === label)
-            ?.click(),
-        ),
+      chip,
+      kind: (label: string) => act(async () => chip(label)?.click()),
       submit: () =>
         act(async () => {
           host
@@ -178,6 +178,23 @@ describe("New list's suggested name follows the kind, never the caret", () => {
     assert.equal(form.field.value, "My beers");
     await form.tap();
     assert.equal(form.picked(), "My beers");
+    await form.done();
+  });
+
+  test("R-190: a suggestion that changes just after the focus is selected again", async () => {
+    const form = await mount();
+    await act(async () => {
+      // The focus lands before the new kind's name is drawn.
+      form.chip("Beers")?.click();
+      form.field.focus();
+      form.field.select();
+    });
+    assert.equal(form.field.value, "My beers");
+    assert.equal(form.picked(), "My beers");
+    await form.type("Fridays");
+    form.field.setSelectionRange(2, 2);
+    await act(async () => land({ tea: 9 }));
+    assert.equal(form.picked(), "", "a typed name was selected");
     await form.done();
   });
 
