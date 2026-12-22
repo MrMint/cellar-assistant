@@ -2200,7 +2200,6 @@ export function TierListView({
             onDragEnd={handleDragEnd}
             onDragCancel={handleDragCancel}
             announcements={announcements}
-            toIndex={onDesk}
           >
             {/* F-214: no rows as the browser's scroll anchor, so a reordered
             row never drags the view with it; keepRowInView scrolls. */}
@@ -2449,7 +2448,7 @@ function BandIndex({
               aria-label={`${verb}, ${count} ${noun(count)}${key === null ? "" : `, key ${key}`}`}
               onClick={() => onBand(band)}
               className={cn(
-                "flex min-h-13 w-full items-center gap-2.5 rounded-md px-3 text-left outline-none max-lg:min-h-11 max-lg:shrink-0 max-lg:gap-2 max-lg:border max-lg:border-edge-2 hover:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
+                "flex min-h-13 w-full items-center gap-2.5 rounded-md px-3 text-left outline-none max-lg:min-h-11 max-lg:w-auto max-lg:shrink-0 max-lg:gap-2 max-lg:border max-lg:border-edge-2 hover:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
                 current && "bg-sel hover:bg-sel",
                 current && targeted && "ring-2 ring-ink ring-inset",
               )}

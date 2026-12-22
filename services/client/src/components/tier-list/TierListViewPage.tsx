@@ -2147,7 +2147,7 @@ export function TierListViewPage({
             <div
               data-slot="list-side-over"
               className={cn(
-                "absolute top-0 right-0 z-20 min-h-full bg-background shadow-dlg",
+                "absolute top-0 -right-4 z-20 min-h-full bg-background shadow-dlg",
                 !compareShown && !placeShown && "border-edge border-l px-4",
               )}
             >

@@ -28,8 +28,6 @@ export type BoardParts = {
     onDragCancel: () => void;
     /** What a screen reader hears of a drag: names and ranks, never ids. */
     announcements: Announcements;
-    /** The band index is drawn: rows may drag sideways, onto a band there. */
-    toIndex: boolean;
     children: ReactNode;
   }>;
   BandList: ComponentType<{

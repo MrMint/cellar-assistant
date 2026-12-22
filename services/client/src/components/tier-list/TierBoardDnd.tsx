@@ -47,7 +47,9 @@ const VERTICAL_MODIFIERS = [restrictToVerticalAxis];
 /**
  * LISTS-5: a pointer over a band in the index means that band; anywhere else
  * the nearest row or band list, as before. The index is sticky, so its
- * bands are measured now, not where they were when the drag began.
+ * bands are measured now, not where they were when the drag began. The
+ * dragged row itself keeps to its column (the modifier below moves only what
+ * is drawn, not the pointer), so it never covers the band aimed at.
  */
 export const boardCollisions: CollisionDetection = (args) => {
   const { droppableContainers, pointerCoordinates: at } = args;
@@ -80,7 +82,6 @@ function DndBoard({
   onDragEnd,
   onDragCancel,
   announcements,
-  toIndex,
   children,
 }: {
   id: string;
@@ -90,7 +91,6 @@ function DndBoard({
   onDragEnd: (event: DragEndEvent) => void;
   onDragCancel: () => void;
   announcements: Announcements;
-  toIndex: boolean;
   children: ReactNode;
 }) {
   // A mouse drags at once, past the claim distance; a finger arms after a
@@ -115,7 +115,7 @@ function DndBoard({
       id={id}
       sensors={sensors}
       collisionDetection={boardCollisions}
-      modifiers={toIndex ? [] : VERTICAL_MODIFIERS}
+      modifiers={VERTICAL_MODIFIERS}
       accessibility={{ announcements }}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
@@ -192,7 +192,11 @@ function DroppableIndexBand({
     id: indexBandId(band),
     disabled: activatorEvent?.type === "keydown",
   });
-  return <div ref={setNodeRef}>{children}</div>;
+  return (
+    <div ref={setNodeRef} className="max-lg:shrink-0">
+      {children}
+    </div>
+  );
 }
 
 export const DND_BOARD_PARTS: BoardParts = {
