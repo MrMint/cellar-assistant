@@ -25,6 +25,7 @@ import {
   orderHits,
   type PlaceKind,
   placesInView,
+  sortPlaces,
 } from "../core/map-places";
 import {
   beyondView,
@@ -371,14 +372,16 @@ export function useMapList({
   const [bands, setBands] = useState<Band[]>([]);
   const loaded = useMemo(
     () =>
-      base.filter(
-        (place) =>
-          matchesKinds(place, kinds) &&
-          (bar === null ||
-            bands.length === 0 ||
-            bands.some((band) => ranks.get(place.id)?.band === band)),
-      ),
-    [base, kinds, bar, bands, ranks],
+      listedRows({
+        base,
+        kinds,
+        bands,
+        ranks,
+        ofList: bar !== null,
+        searching: query !== "",
+        origin,
+      }),
+    [base, kinds, bar, bands, ranks, query, origin],
   );
   // MAP-14: offline a view's read fails; the last rows stay, never "No
   // places in view" under the pins they are.
@@ -480,6 +483,38 @@ export function useMapList({
     beyond,
     towns,
   };
+}
+
+/**
+ * The rows a map lists: what the kind and band chips leave. A list's map
+ * reads as the list does, by rank (VQ-15); any other, and a search, keep the
+ * order given.
+ */
+export function listedRows({
+  base,
+  kinds,
+  bands,
+  ranks,
+  ofList,
+  searching,
+  origin,
+}: {
+  base: readonly PlaceResult[];
+  kinds: Parameters<typeof matchesKinds>[1];
+  bands: readonly Band[];
+  ranks: ReadonlyMap<string, MapRank>;
+  ofList: boolean;
+  searching: boolean;
+  origin: UserLocation | null;
+}): PlaceResult[] {
+  const rows = base.filter(
+    (place) =>
+      matchesKinds(place, kinds) &&
+      (!ofList ||
+        bands.length === 0 ||
+        bands.some((band) => ranks.get(place.id)?.band === band)),
+  );
+  return ofList && !searching ? sortPlaces(rows, "rank", origin, ranks) : rows;
 }
 
 /** MAP-14: the rows to list: offline, the last loaded when they hold more. */

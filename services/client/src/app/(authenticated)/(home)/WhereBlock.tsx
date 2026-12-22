@@ -97,7 +97,9 @@ function PlaceFacts({ id }: { id: string }) {
 /**
  * A place the app guessed from your location, which may come (or change) when
  * Home is already drawn (VL-2): as tall as "Where are you?", which it takes
- * the place of, so nothing under it moves. The place's page has the rest.
+ * the place of, so nothing under it moves. On a phone its name is in t-head,
+ * so a long one has two lines in that height (VQ-12). The place's page has the
+ * rest.
  */
 function GuessedPlace({
   place,
@@ -110,7 +112,7 @@ function GuessedPlace({
 }) {
   return (
     <div data-slot="where-guess" className="flex h-22 flex-col justify-between">
-      <div className="flex h-8 items-center justify-between gap-2">
+      <div className="-mt-1 flex h-10 items-center md:mt-0 md:h-8 justify-between gap-2">
         <Link
           href={`/places/${place.id}`}
           underline="none"
@@ -118,7 +120,9 @@ function GuessedPlace({
           onClick={() => feedback("press")}
           className="-mx-1 -my-1.5 flex min-h-11 min-w-0 items-center gap-1 rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-sel"
         >
-          <span className={cn(NAME, "truncate")}>At {place.name}</span>
+          <span className={cn(GUESS_NAME, "line-clamp-2 md:line-clamp-1")}>
+            At {place.name}
+          </span>
           <ChevronRight
             aria-hidden
             strokeWidth={ICON_STROKE}
@@ -137,7 +141,11 @@ function GuessedPlace({
       <div className="grid grid-cols-2 gap-2 md:flex">
         <Button asChild>
           <Link href={placeAddHref(place.id, "bottle")} underline="none">
-            <Star aria-hidden strokeWidth={ICON_STROKE} />
+            <Star
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className={NO_ROOM_FOR_ICON}
+            />
             Rate a drink here
           </Link>
         </Button>
@@ -167,6 +175,12 @@ const EYEBROW = "t-micro m-0 text-ink-2";
 
 /** The 28/32 light name line ("Home Cellar", the place, "Where are you?"). */
 const NAME = "t-screen min-w-0 text-ink";
+
+/** A guessed place's: two lines of it fit where one of {@link NAME} does. */
+const GUESS_NAME = "t-head min-w-0 text-ink md:t-screen";
+
+/** VQ-11: under 360 px "Rate a drink here" fits only without its star. */
+const NO_ROOM_FOR_ICON = "max-[359px]:hidden";
 
 /**
  * The picked cellar's trigger ("You're at Home Cellar ▾"): a control, so a
@@ -340,7 +354,11 @@ export function WhereBlock() {
                 href={placeAddHref(state.place.id, "bottle")}
                 underline="none"
               >
-                <Star aria-hidden strokeWidth={ICON_STROKE} />
+                <Star
+                  aria-hidden
+                  strokeWidth={ICON_STROKE}
+                  className={NO_ROOM_FOR_ICON}
+                />
                 Rate a drink here
               </Link>
             </Button>
