@@ -36,11 +36,18 @@
  *   any candidate that escapes to *some other* origin escapes the sentinel too,
  *   whatever the real one is. `.invalid` is reserved by RFC 2606 and can never
  *   be a real host.
- * - **What comes back is rebuilt from the parse, never echoed.** The return
- *   value is always `pathname + search + hash` of a URL that was proved
- *   same-origin, so it is always a relative path — the raw candidate never
- *   reaches a `Location` header, and the parser's own normalisation (the tab
- *   is gone, `\` is already `/`) is what gets emitted.
+ * - **What comes back is rebuilt from the parse, never echoed.** The raw
+ *   candidate never reaches a `Location` header; the parser's own
+ *   normalisation does (the tab is gone, `\` is already `/`).
+ *
+ * ## The rebuilt path is asked again
+ *
+ * A URL that stayed on the origin can still have a `pathname` that leaves it
+ * when used alone: dot segments are resolved after the host is settled, so
+ * `/.//evil.example` keeps the base's host with the path `//evil.example`,
+ * and that path, followed, is another host. So the value returned must itself
+ * resolve to the same origin, and must not start with `//`, which would name
+ * a host even if it happened to be the sentinel's.
  */
 
 /**
@@ -53,8 +60,8 @@ export const HOME_PATH = "/";
 
 /**
  * A base to resolve against. Reserved by RFC 2606, so no real deployment can
- * collide with it — and if a candidate somehow named it, the value returned
- * would still be a bare path, because that is all this function ever returns.
+ * collide with it. A candidate that names it gives back only its path, which
+ * is then checked as every other is.
  */
 const SENTINEL_ORIGIN = "http://return-to.invalid";
 
@@ -76,14 +83,25 @@ export function sanitizeReturnTo(
     return undefined;
   }
 
-  // The whole check. An absolute URL brings its own origin; a
-  // protocol-relative one (however it was spelled) takes the host from the
-  // candidate; `javascript:` and friends parse to the opaque origin "null".
-  // Only a genuinely relative path keeps the sentinel's origin.
+  // An absolute URL brings its own origin; a protocol-relative one (however
+  // it was spelled) takes the host from the candidate; `javascript:` and
+  // friends parse to the opaque origin "null". Only a genuinely relative path
+  // keeps the sentinel's origin.
   if (resolved.origin !== SENTINEL_ORIGIN) return undefined;
 
-  return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  const path = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  // Resolving dot segments can leave a path that names a host: ask again.
+  if (path.startsWith("//") || !staysOnOrigin(path)) return undefined;
+  return path;
 }
+
+const staysOnOrigin = (path: string): boolean => {
+  try {
+    return new URL(path, SENTINEL_ORIGIN).origin === SENTINEL_ORIGIN;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * `path` carrying `returnTo` along, for the links between `/sign-in` and
