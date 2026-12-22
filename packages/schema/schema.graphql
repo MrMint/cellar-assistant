@@ -2117,6 +2117,11 @@ input ConfirmItemOnboardingInput {
   name: String!
 
   """
+  VH-11: with no `cellarId`, the person chose no cellar. Absent keeps what the draft has.
+  """
+  noCellar: Boolean
+
+  """
   CAPTURE-13: bottles to add to the cellar, 1 to 99. Absent adds the draft's own count, which is 1 unless one was given.
   """
   quantity: Int
@@ -4091,6 +4096,11 @@ type ItemOnboarding {
   """
   itemId: ID
   itemType: ItemType!
+
+  """
+  VH-11: the person chose "Don't add to a cellar". False with a null `cellarId` means nobody has chosen one yet.
+  """
+  noCellar: Boolean!
 
   """
   CAPTURE-13: how many bottles the draft lands as when it is finished, 1 to 99: an imported row's count, else 1.
@@ -8779,6 +8789,11 @@ input SaveDraftInput {
   H5-4: the kind chosen in the draft sheet. An `UNKNOWN_KIND` draft (the read named none) is finished as this kind. Omitted keeps the draft's kind.
   """
   itemType: ItemType
+
+  """
+  VH-11: with no `cellarId`, the person chose no cellar. Omitted keeps what the draft has; a `cellarId` clears it.
+  """
+  noCellar: Boolean
 
   """From `startItemOnboarding` or `openItemDraft`."""
   onboardingId: ID!

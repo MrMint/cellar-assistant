@@ -5216,6 +5216,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "noCellar",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
             name: "quantity",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },

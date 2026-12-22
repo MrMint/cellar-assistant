@@ -191,6 +191,11 @@ export type ItemOnboardingDto = {
    */
   readonly quantity: number;
   /**
+   * VH-11: the person chose "Don't add to a cellar". `false` with no
+   * `cellarId` is nobody having chosen yet.
+   */
+  readonly noCellar: boolean;
+  /**
    * R-47: the item a `CONFIRMED` session made. Only `get` looks it up; it is
    * `null` on any other status, until the item is written, and when which
    * item it was can't be told. So `null` is "not known", never "none".
@@ -336,6 +341,8 @@ export type ConfirmOnboardingInput = {
   readonly confirmedFields?: readonly string[] | null;
   /** CAPTURE-13: bottles to add to the cellar; absent keeps the draft's. */
   readonly quantity?: number | null;
+  /** VH-11: as on {@link SaveDraftInput}, for a finish with no `cellarId`. */
+  readonly noCellar?: boolean | null;
 };
 
 /**
@@ -370,6 +377,11 @@ export type SaveDraftInput = {
   readonly vintageAnswer: VintageAnswer;
   /** CAPTURE-13: bottles it lands as; absent keeps the draft's count. */
   readonly quantity?: number | null;
+  /**
+   * VH-11: "Don't add to a cellar", chosen; absent keeps what the draft has.
+   * A `cellarId` always clears it.
+   */
+  readonly noCellar?: boolean | null;
 };
 
 export type ConfirmOnboardingResult = {

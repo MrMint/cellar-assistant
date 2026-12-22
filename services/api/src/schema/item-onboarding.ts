@@ -395,6 +395,11 @@ export const ItemOnboardingType = builder
           "CAPTURE-13: how many bottles the draft lands as when it is " +
           "finished, 1 to 99: an imported row's count, else 1.",
       }),
+      noCellar: t.exposeBoolean("noCellar", {
+        description:
+          'VH-11: the person chose "Don\'t add to a cellar". False with a ' +
+          "null `cellarId` means nobody has chosen one yet.",
+      }),
       itemId: t.id({
         nullable: true,
         description:
@@ -528,6 +533,12 @@ const ConfirmItemOnboardingInput = builder.inputType(
           "CAPTURE-13: bottles to add to the cellar, 1 to 99. Absent adds " +
           "the draft's own count, which is 1 unless one was given.",
       }),
+      noCellar: t.boolean({
+        required: false,
+        description:
+          "VH-11: with no `cellarId`, the person chose no cellar. Absent " +
+          "keeps what the draft has.",
+      }),
     }),
   },
 );
@@ -568,6 +579,12 @@ const SaveDraftInput = builder.inputType("SaveDraftInput", {
       description:
         "CAPTURE-13: bottles it lands as when finished, 1 to 99. Omitted " +
         "keeps the draft's count.",
+    }),
+    noCellar: t.boolean({
+      required: false,
+      description:
+        "VH-11: with no `cellarId`, the person chose no cellar. Omitted " +
+        "keeps what the draft has; a `cellarId` clears it.",
     }),
   }),
 });
@@ -711,6 +728,7 @@ builder.mutationField("confirmItemOnboarding", (t) =>
             ? {}
             : { confirmedFields: args.input.confirmedFields }),
           quantity: args.input.quantity ?? null,
+          noCellar: args.input.noCellar ?? null,
         } satisfies ConfirmOnboardingInputType),
   }),
 );
@@ -901,6 +919,7 @@ builder.mutationField("saveDraft", (t) =>
           confirmedFields: args.input.confirmedFields,
           vintageAnswer: args.input.vintageAnswer,
           quantity: args.input.quantity ?? null,
+          noCellar: args.input.noCellar ?? null,
         } satisfies SaveDraftInputType),
   }),
 );
