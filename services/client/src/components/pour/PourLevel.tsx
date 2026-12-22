@@ -32,7 +32,7 @@ export type PourLevelProps = {
  * 10, Home empties it, End puts it back; `data-vaul-no-drag` so a drag along
  * it does not pull the sheet.
  */
-export function PourLevel({ from, value, onChange }: PourLevelProps) {
+export function PourLevel({ type, from, value, onChange }: PourLevelProps) {
   return (
     <SliderPrimitive.Root
       value={[value]}
@@ -50,7 +50,7 @@ export function PourLevel({ from, value, onChange }: PourLevelProps) {
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
         aria-label="Level after this pour"
-        aria-valuetext={levelValueText(from, value)}
+        aria-valuetext={levelValueText(type, from, value)}
         className={POUR_LEVEL_CLASSES.thumb}
       />
     </SliderPrimitive.Root>

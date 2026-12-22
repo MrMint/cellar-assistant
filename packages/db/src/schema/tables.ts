@@ -212,6 +212,23 @@ export const cellarOwners = pgTable("cellar_owners", {
 	index("idx_cellar_owners_cellar").using("btree", table.cellarId.asc().nullsLast(), table.userId.asc().nullsLast()),
 ]);
 
+// CELLAR-14: a deleted (so empty) cellar, kept a day for its Undo
+// (`restoreCellar`). No reader of `cellars` sees it. Written only by
+// `CellarActor`. Added by `db:generate`, in the shape `pull` emits.
+export const cellarTrash = pgTable("cellar_trash", {
+	id: uuid().primaryKey(),
+	name: text().notNull(),
+	privacy: permissionType().notNull(),
+	placeId: uuid("place_id").references(() => places.id, { onDelete: "set null" } ),
+	coOwnerIds: uuid("co_owner_ids").array().default([]).notNull(),
+	createdById: uuid("created_by_id").notNull().references(() => user.id, { onDelete: "cascade" } ),
+	createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true }).default(sql`now()`).notNull(),
+}, (table) => [
+	index("idx_cellar_trash_created_by_id").using("btree", table.createdById.asc().nullsLast()),
+	index("idx_cellar_trash_place_id").using("btree", table.placeId.asc().nullsLast()),
+]);
+
 export const cellars = pgTable("cellars", {
 	id: uuid().defaultRandom().primaryKey(),
 	createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`).notNull(),

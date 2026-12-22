@@ -1,7 +1,7 @@
 /**
  * Drink soon on the Cellars index (RA-18 (4), CEL-1, WALK-5): the viewer's
- * sealed bottles whose window has ended or closes within three months,
- * soonest first, read from the server's own list (`me.drinkSoon`, which
+ * sealed bottles whose window has ended or closes within three months, what
+ * is due now first (CELLAR-29), read from the server's own list (`me.drinkSoon`, which
  * lists the opened bottles past their style's open life first). The opened
  * ones stay Home's: "past-its-best bottles still lead Home's Open rail"
  * (RA-18 (4)), and the board's rows are all sealed. Owner-only on the
@@ -32,12 +32,16 @@ export const DRINK_SOON_PANEL_ROWS = 3;
 export const DRINK_SOON_READ = 100;
 
 export const CellarsDrinkSoonQuery = graphql(`
-  query CellarsDrinkSoon($first: Int!) {
+  query CellarsDrinkSoon($first: Int!, $after: String) {
     me {
       __typename
       id
-      drinkSoon(first: $first) {
+      drinkSoon(first: $first, after: $after) {
         totalCount
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
         edges {
           node {
             reason
@@ -45,6 +49,7 @@ export const CellarsDrinkSoonQuery = graphql(`
             openDays
             openLifeFromDays
             openLifeUntilDays
+            typicalFor
             window {
               until
               untilSource
@@ -53,6 +58,12 @@ export const CellarsDrinkSoonQuery = graphql(`
               __typename
               id
               cellarId
+              location
+              cellar {
+                __typename
+                id
+                name
+              }
               displayImage {
                 __typename
                 id
@@ -80,6 +91,35 @@ export const CellarsDrinkSoonQuery = graphql(`
   }
 `);
 
+/**
+ * Every node: the server lists the longest overdue first, so what is due now
+ * can be past the first page. Five pages at most.
+ */
+export const readDrinkSoonNodes = async (
+  read: (
+    after: string | null,
+  ) => Promise<ResultOf<typeof CellarsDrinkSoonQuery> | null | undefined>,
+): Promise<RowNode[]> => {
+  const nodes: RowNode[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < 5; page++) {
+    const connection: DrinkSoonConnection | undefined = (await read(after))?.me
+      ?.drinkSoon;
+    if (connection === undefined) break;
+    nodes.push(...connection.edges.map((edge) => edge.node));
+    after = connection.pageInfo.endCursor;
+    if (!connection.pageInfo.hasNextPage || after === null) break;
+  }
+  return nodes;
+};
+
+/** The three groups, in the order they are drawn (CELLAR-29). */
+export const SOON_GROUPS = [
+  { due: "month", title: "This month" },
+  { due: "next", title: "Next" },
+  { due: "past", title: "Past its window" },
+] as const;
+
 /** One row of the panel, as it draws. */
 export type SoonRow = {
   readonly id: string;
@@ -91,6 +131,15 @@ export type SoonRow = {
   readonly placeholder: string | null;
   /** "Sealed · ended Jan 2011", "Open 12 days · keeps 3–5 days". */
   readonly meta: string;
+  /** "Basement Racks · Rack C, row 8": the cellar, and the shelf if set. */
+  readonly where: string;
+  /** Bottles of the same item in the same cellar with the same dates. */
+  readonly count: number;
+  readonly due: (typeof SOON_GROUPS)[number]["due"];
+  /** The end of the window, "YYYY-MM-DD"; none for an opened bottle. */
+  readonly until: string | null;
+  /** The end is the style's usual one, not the owner's date. */
+  readonly typical: boolean;
 };
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
@@ -106,9 +155,10 @@ const monthYear = (date: string, today: string): string => {
 const plural = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
 
-type RowNode = NonNullable<
+type DrinkSoonConnection = NonNullable<
   ResultOf<typeof CellarsDrinkSoonQuery>["me"]
->["drinkSoon"]["edges"][number]["node"];
+>["drinkSoon"];
+type RowNode = DrinkSoonConnection["edges"][number]["node"];
 
 const isApiItemType = (value: string): value is ApiItemType =>
   (ITEM_TYPES as readonly string[]).includes(value);
@@ -139,12 +189,30 @@ const metaLine = (
   if (node.window?.untilSource === "USER") {
     return `Sealed · your date: drink by ${monthYear(date, today)}`;
   }
-  const ends = node.urgency === "PAST" ? "ended" : "ends";
-  return `Sealed · ${ends} ${monthYear(date, today)}`;
+  // START-14, D29: a rule of thumb for the style, never a fact about the
+  // bottle, so it says so, with its year.
+  const best = `Sealed · usually best by ${monthYear(date, "")}`;
+  return node.typicalFor ? `${best} for ${node.typicalFor}` : best;
+};
+
+const dueOf = (until: string | null, today: string): SoonRow["due"] => {
+  const month = until?.slice(0, 7) ?? today.slice(0, 7);
+  if (month === today.slice(0, 7)) return "month";
+  return month < today.slice(0, 7) ? "past" : "next";
+};
+
+/** This month and Next soonest first; Past its window the latest first. */
+const byDue = (a: SoonRow, b: SoonRow): number => {
+  const group = (row: SoonRow) =>
+    SOON_GROUPS.findIndex(({ due }) => due === row.due);
+  if (a.due !== b.due) return group(a) - group(b);
+  const order = (a.until ?? "").localeCompare(b.until ?? "");
+  return a.due === "past" ? -order : order;
 };
 
 /**
- * `me.drinkSoon` nodes → the rows, in the server's order. A row whose item
+ * `me.drinkSoon` nodes → the rows, what is due now first (CELLAR-29), with
+ * the same item in the same cellar as one row (CELLAR-30). A row whose item
  * is gone or of no known kind, or which has no reason to show, is dropped,
  * and so is an opened bottle unless `opened` (Home's Open rail has those).
  * `today` is the viewer's day, "YYYY-MM-DD".
@@ -153,39 +221,67 @@ export const soonRowsFromNodes = (
   nodes: readonly RowNode[],
   today: string,
   { opened = false }: { opened?: boolean } = {},
-): SoonRow[] =>
-  nodes.flatMap((node): SoonRow[] => {
+): SoonRow[] => {
+  const rows = new Map<string, SoonRow & { readonly shelves: string[] }>();
+  for (const node of nodes) {
     const item = node.bottle.item;
     if (item === null || item === undefined || !isApiItemType(item.type)) {
-      return [];
+      continue;
     }
     const meta = metaLine(node, today, opened);
-    if (meta === null) return [];
+    if (meta === null) continue;
+    const { cellar, cellarId, location } = node.bottle;
+    const key = [cellarId, item.type, item.id, meta].join("|");
+    const same = rows.get(key);
+    const shelves = [...new Set([...(same?.shelves ?? []), location ?? ""])];
+    const where = [cellar?.name ?? "", ...shelves].filter(Boolean).join(" · ");
+    if (same !== undefined) {
+      rows.set(key, { ...same, shelves, where, count: same.count + 1 });
+      continue;
+    }
+    const until =
+      node.reason === "SEALED" ? (node.window?.until ?? null) : null;
     const name = displayItemName(item.name);
     const vintage =
       item.__typename === "Wine"
         ? formatItemVintage("WINE", item.vintage)
         : undefined;
-    return [
-      {
-        id: node.bottle.id,
-        href: cellarItemHref(node.bottle.cellarId, item.type, node.bottle.id),
-        type: item.type,
-        title: vintage ? `${vintage} ${name}` : name,
-        photoUrl: node.bottle.displayImage?.file.url ?? null,
-        placeholder: node.bottle.displayImage?.placeholder ?? null,
-        meta,
-      },
-    ];
-  });
+    rows.set(key, {
+      id: node.bottle.id,
+      href: cellarItemHref(cellarId, item.type, node.bottle.id),
+      type: item.type,
+      title: vintage ? `${vintage} ${name}` : name,
+      photoUrl: node.bottle.displayImage?.file.url ?? null,
+      placeholder: node.bottle.displayImage?.placeholder ?? null,
+      meta,
+      where,
+      shelves,
+      count: 1,
+      due: dueOf(until, today),
+      until,
+      typical: until !== null && node.window?.untilSource !== "USER",
+    });
+  }
+  return [...rows.values()].map(({ shelves: _, ...row }) => row).sort(byDue);
+};
 
 /**
  * The row's name for a screen reader: "Name Sealed · ended Jan 2011", the
  * visible title and meta as one run (F-73, QACHECK-1), so the name starts
  * with what the row shows and voice control matches it.
  */
-export const soonRowLabel = (row: Pick<SoonRow, "title" | "meta">): string =>
-  `${row.title} ${row.meta}`;
+export const soonRowLabel = (
+  row: Pick<SoonRow, "title" | "meta"> &
+    Partial<Pick<SoonRow, "where" | "count">>,
+): string =>
+  [
+    row.title,
+    (row.count ?? 1) > 1 ? `×${row.count}` : "",
+    row.meta,
+    row.where ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
 /** See all's name (Cellars-Shelves a11y table): "See all 79 to drink soon". */
 export const seeAllLabel = (total: number): string =>

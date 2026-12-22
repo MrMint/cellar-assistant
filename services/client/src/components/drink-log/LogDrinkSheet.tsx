@@ -10,17 +10,27 @@ import {
   ChevronRight,
   Close,
   ICON_STROKE,
+  MyLocation,
   People,
   Place,
   Schedule,
 } from "@/components/app/icons";
 import { RatingInput } from "@/components/app/RatingInput";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { useWherePick } from "@/components/capture/where";
 import { ApiError } from "@/components/cellar-api/ApiError";
+import { formatMetres } from "@/components/home/landing";
+import { NEAR_READ } from "@/components/home/near";
+import { HomeNearbyPlacesQuery } from "@/components/home/queries";
+import { locationPrePromptVisible } from "@/components/map/hooks/geolocation-store";
+import { useGeolocation } from "@/components/map/hooks/useGeolocation";
+import { formatCategoryName } from "@/components/map/places/place-utils";
+import { nearbyPlacesFromNodes } from "@/components/search/adapter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useUnits } from "@/components/user/units";
 import { aiOutcome } from "@/lib/ai/outcome";
 import { useSession } from "@/lib/api/auth-client";
 import { uploadFile } from "@/lib/api/files";
@@ -54,6 +64,7 @@ import {
 } from "./log-draft";
 import { announceDrinkLogChanged } from "./log-events";
 import {
+  CheckInOffersQuery,
   DrinkLogPlacePickerQuery,
   LogDrinkMutation,
   SetDrinkLogCompanionsMutation,
@@ -84,6 +95,18 @@ export type LogDrinkMode =
       readonly canEditCompanions?: boolean;
     };
 
+/** What the toast after a check-in can offer; null when there is nothing to. */
+export type CheckInOffers = {
+  /** ITEM-10: this glass's score, when you have no rating of the item yet. */
+  readonly rating: {
+    readonly itemId: string;
+    readonly type: LogSubject["itemType"];
+    readonly score: number;
+  } | null;
+  /** ITEM-21: the bottle checked in from, when it is yours and sealed. */
+  readonly sealed: { readonly id: string; readonly cellarId: string } | null;
+};
+
 export type LogDrinkSheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -108,6 +131,8 @@ export type LogDrinkSheetProps = {
     readonly entryId: string;
     readonly drinkerCount: number;
     readonly kind: "new" | "edit";
+    /** Absent when the drink is not an item (a cocktail from a menu). */
+    readonly offers?: CheckInOffers;
   }) => void;
 };
 
@@ -209,6 +234,34 @@ export function LogDrinkSheet({
   const saving =
     logState.fetching || updateState.fetching || companionsState.fetching;
   const [whenProblem, setWhenProblem] = useState<string | null>(null);
+  // Read as the sheet opens, so the toast knows what to offer when it closes.
+  const [offersRead] = useQuery({
+    query: CheckInOffersQuery,
+    variables: { type: subject.itemType, itemId: subject.itemId },
+    requestPolicy: "network-only",
+    pause: !open,
+  });
+  const offersFor = (score: number | null): CheckInOffers => {
+    const read = unwrapResult(offersRead.data?.item, "QueryItemSuccess");
+    if (!read.ok) return { rating: null, sealed: null };
+    const { myReview, myBottles } = read.data.data;
+    const bottle = myBottles.edges
+      .map((edge) => edge.node)
+      .find((node) => node.id === subject.bottle?.cellarItemId);
+    return {
+      rating:
+        score === null || myReview !== null
+          ? null
+          : { itemId: subject.itemId, type: subject.itemType, score },
+      sealed:
+        !isNew ||
+        bottle === undefined ||
+        bottle.openAt !== null ||
+        bottle.emptyAt !== null
+          ? null
+          : { id: bottle.id, cellarId: bottle.cellarId },
+    };
+  };
   const canEditCompanions = mode.kind === "edit" && mode.canEditCompanions;
 
   const save = async () => {
@@ -250,7 +303,14 @@ export function LogDrinkSheet({
       }
       onOpenChange(false);
       announceDrinkLogChanged(subject.itemId);
-      onSaved?.({ entryId: mode.entryId, drinkerCount: 1, kind: "edit" });
+      onSaved?.({
+        entryId: mode.entryId,
+        drinkerCount: 1,
+        kind: "edit",
+        offers: offersFor(
+          draft.score === mode.initial.score ? null : draft.score,
+        ),
+      });
       return;
     }
     const result = unwrapResult(
@@ -271,6 +331,7 @@ export function LogDrinkSheet({
       entryId: result.data.entry.id,
       drinkerCount: result.data.drinkerCount,
       kind: "new",
+      offers: offersFor(draft.score),
     });
   };
 
@@ -318,7 +379,8 @@ export function LogDrinkSheet({
     >
       {open && isNew && !isEmptyDraft(draft) && (
         // A kept draft can be thrown away (board log-draft's Clear).
-        <div className="-mt-1 flex justify-end pb-2">
+        // ITEM-32: no pull up, or the scroller cuts the button's top edge.
+        <div className="flex justify-end pt-1 pb-2">
           <Button variant="outline" disabled={saving} onClick={clear}>
             Clear
           </Button>
@@ -662,6 +724,10 @@ function NoteAndTags({
         onChange={(event) => onChange({ ...draft, note: event.target.value })}
         onBlur={() => void ask(draft.note)}
       />
+      {/* PEOPLE-7 (L10): what `canSeeCheckInDetails` lets a friend read. */}
+      <p className="t-cap m-0 -mt-1.5 text-ink-2">
+        Friends see this, its place and who was there
+      </p>
 
       {suggestState.fetching && (
         <p className="t-cap flex items-center gap-2 text-ai" role="status">
@@ -884,39 +950,148 @@ function PlacePicker({
           {!fetching && query.length >= 2 && result.ok && hits.length === 0 && (
             <p className="t-cap text-ink-3">No places match “{query}”.</p>
           )}
+          {query.length < 2 && (
+            <NearPlaces
+              onPick={(near) => {
+                onChange(near);
+                setText("");
+              }}
+            />
+          )}
           {hits.length > 0 && (
             <ul
               aria-label="Places"
               className="flex flex-col divide-y divide-edge overflow-hidden rounded-md bg-raised"
             >
               {hits.map((hit) => (
-                <li key={hit.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      feedback("tick");
-                      onChange({ id: hit.id, name: hit.name });
-                      setText("");
-                    }}
-                    className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left active:bg-sel"
-                  >
-                    <Place aria-hidden className="size-4 shrink-0 text-ink-3" />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="t-body truncate">{hit.name}</span>
-                      {hit.locality !== null && (
-                        <span className="t-cap text-ink-3 truncate">
-                          {hit.locality}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                </li>
+                <PlaceChoice
+                  key={hit.id}
+                  name={hit.name}
+                  detail={hit.locality}
+                  onPick={() => {
+                    onChange({ id: hit.id, name: hit.name });
+                    setText("");
+                  }}
+                />
               ))}
             </ul>
           )}
         </>
       )}
     </section>
+  );
+}
+
+/** One place to tap in Where: its name over a quiet second line. */
+function PlaceChoice({
+  name,
+  detail,
+  onPick,
+}: {
+  name: string;
+  detail: string | null;
+  onPick: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => {
+          feedback("tick");
+          onPick();
+        }}
+        className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left active:bg-sel"
+      >
+        <Place aria-hidden className="size-4 shrink-0 text-ink-3" />
+        <span className="flex min-w-0 flex-col">
+          <span className="t-body truncate">{name}</span>
+          {detail !== null && (
+            <span className="t-cap text-ink-3 truncate">{detail}</span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** How many places Where offers before anything is typed. */
+const NEAR_CHOICES = 5;
+
+/**
+ * FRESH-37: before a search, Where offers the place picked in Home's "Where
+ * are you?" sheet, then the ones near you (Home's own read). It only offers:
+ * friends see a check-in's place, so none is filled in for you. The browser
+ * is asked for your location only from the button.
+ */
+function NearPlaces({
+  onPick,
+}: {
+  onPick: (place: { id: string; name: string }) => void;
+}) {
+  const geo = useGeolocation();
+  const pick = useWherePick();
+  const [units] = useUnits();
+  const at = geo.location;
+  const [{ data }] = useQuery({
+    query: HomeNearbyPlacesQuery,
+    variables: {
+      location: { lat: at?.latitude ?? 0, lng: at?.longitude ?? 0 },
+      categories: null,
+      limit: NEAR_READ,
+      first: NEAR_READ,
+    },
+    pause: at === null,
+  });
+  const picked = pick?.kind === "place" ? pick : null;
+  const near = nearbyPlacesFromNodes(
+    data?.me?.nearbyPlaces.edges.map((edge) => edge.node) ?? [],
+  )
+    .filter((place) => place.id !== picked?.id)
+    .slice(0, NEAR_CHOICES);
+
+  return (
+    <>
+      {(picked !== null || near.length > 0) && (
+        <ul
+          aria-label="Places near you"
+          className="flex flex-col divide-y divide-edge overflow-hidden rounded-md bg-raised"
+        >
+          {picked !== null && (
+            <PlaceChoice
+              name={picked.name}
+              detail="Where you said you are"
+              onPick={() => onPick({ id: picked.id, name: picked.name })}
+            />
+          )}
+          {near.map((place) => (
+            <PlaceChoice
+              key={place.id}
+              name={place.name}
+              detail={[
+                formatCategoryName(place.primaryCategory),
+                formatMetres(place.distanceMeters, units),
+              ]
+                .filter((part) => part !== "")
+                .join(" · ")}
+              onPick={() => onPick({ id: place.id, name: place.name })}
+            />
+          ))}
+        </ul>
+      )}
+      {at === null && locationPrePromptVisible(geo) && (
+        <Button
+          variant="outline"
+          className="self-start"
+          onClick={() => {
+            feedback("press");
+            geo.request();
+          }}
+        >
+          <MyLocation aria-hidden />
+          Show places near you
+        </Button>
+      )}
+    </>
   );
 }
 

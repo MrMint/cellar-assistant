@@ -118,6 +118,7 @@ import type {
   ItemRef,
   ItemType,
   ItemTypeCountsDto,
+  LeftCellar,
   Page,
   PageArgs,
   PermissionType,
@@ -135,6 +136,7 @@ import {
   CELLAR_ALMOST_EMPTY_AT,
   CELLAR_LOG_MONTHS,
   CELLAR_RECENT_DAYS,
+  CELLAR_RESTORE_WINDOW_MS,
   CellarActorDescriptor,
   ConflictError,
   compareDrinkSoon,
@@ -159,10 +161,11 @@ import {
   cellarItems,
   cellarOwners,
   cellars,
+  cellarTrash,
   checkIns,
   userSettings,
 } from "@cellar-assistant/db";
-import { and, eq, inArray, sql } from "@cellar-assistant/db/orm";
+import { and, eq, inArray, lt, sql } from "@cellar-assistant/db/orm";
 import {
   bypassesPolicy,
   canSeeCellar,
@@ -204,6 +207,8 @@ import { vectorDistances } from "../lib/vectors.ts";
 import {
   type CellarAccess,
   cellarVisibility,
+  friendIdsOf,
+  friendshipsOf,
   isCellarOwner,
   loadCellarAccess,
 } from "../lib/visibility.ts";
@@ -812,6 +817,7 @@ export class CellarActor
     }
     const name = requireName(input.name);
     const coOwnerIds = normaliseOwners(input.coOwnerIds ?? [], creator);
+    await this.#requireFriends(creator, coOwnerIds);
     // H-119 / FR-21: no privacy given is the creator's account default
     // (`user_settings`, UserActor's — read fresh, never cached, §1.3); no
     // settings row is the column default, PRIVATE. Only a new cellar reads
@@ -896,9 +902,8 @@ export class CellarActor
    *
    * The header write and both halves of the owner diff are one `this.tx()`, so
    * a co-owner id that does not resolve (the FK rejects it) rolls the rename
-   * back with it. Nothing here pre-checks that a co-owner exists: the foreign
-   * key is the check, and a `select` first would only be a TOCTOU race with a
-   * friendlier message.
+   * back with it. An added co-owner must be the creator's friend (L10); one
+   * already in the set is kept whatever has happened since.
    */
   async update(ctx: Ctx, input: UpdateCellarInput): Promise<CellarDto> {
     const aggregate = this.requireAggregate();
@@ -935,6 +940,7 @@ export class CellarActor
       // does (module doc: only the creator decides who can see the cellar).
       if (added.length > 0 || removed.length > 0) {
         await this.#requireCreator(ctx, aggregate, "change a cellar's owners");
+        await this.#requireFriends(aggregate.cellar.createdById, added);
         diff = { added, removed };
       }
     }
@@ -993,11 +999,113 @@ export class CellarActor
       );
     }
 
+    const { name, privacy, placeId, createdById, createdAt } = aggregate.cellar;
+    const kept = {
+      name,
+      privacy,
+      placeId,
+      createdById,
+      createdAt,
+      coOwnerIds: [...aggregate.coOwnerIds],
+      deletedAt: new Date(),
+    };
     await this.tx(async (tx) => {
+      await purgeExpiredTrash(tx, createdById);
+      await tx
+        .insert(cellarTrash)
+        .values({ id: this.key, ...kept })
+        .onConflictDoUpdate({ target: cellarTrash.id, set: kept });
       await tx.delete(cellarOwners).where(eq(cellarOwners.cellarId, this.key));
       await tx.delete(cellars).where(eq(cellars.id, this.key));
     });
     this.setAggregate(null);
+    return { id: this.key };
+  }
+
+  /**
+   * CELLAR-14: Undo for `delete`, under the cellar's own id, so links to it
+   * work again. Anyone but its creator gets the answer an unknown id gets,
+   * and so does the creator once the window has passed.
+   */
+  async restore(ctx: Ctx): Promise<CellarDto> {
+    if (this.aggregate !== null) {
+      // A second Undo: it is back already.
+      await this.#requireCreator(ctx, this.aggregate, "restore a cellar");
+      return this.#visibleDto(ctx, this.aggregate);
+    }
+    const viewer = ctx.viewerId;
+    if (viewer !== null) {
+      await purgeExpiredTrash(this.db, viewer);
+      const [gone] = await this.db
+        .select()
+        .from(cellarTrash)
+        .where(
+          and(
+            eq(cellarTrash.id, this.key),
+            eq(cellarTrash.createdById, viewer),
+          ),
+        );
+      if (gone !== undefined) {
+        const friendIds = new Set(
+          friendIdsOf(viewer, await friendshipsOf(this.db, viewer)),
+        );
+        const coOwnerIds = gone.coOwnerIds.filter((id) => friendIds.has(id));
+        const placeId =
+          gone.placeId !== null &&
+          (await placeIsVisible(this.db, ctx, gone.placeId))
+            ? gone.placeId
+            : null;
+        await this.tx(async (tx) => {
+          await tx.insert(cellars).values({
+            id: this.key,
+            name: gone.name,
+            privacy: gone.privacy,
+            createdById: viewer,
+            createdAt: gone.createdAt,
+            placeId,
+          });
+          if (coOwnerIds.length > 0) {
+            await tx
+              .insert(cellarOwners)
+              .values(
+                coOwnerIds.map((userId) => ({ cellarId: this.key, userId })),
+              );
+          }
+          await tx.delete(cellarTrash).where(eq(cellarTrash.id, this.key));
+        });
+        await this.reload();
+      }
+    }
+    return this.#visibleDto(ctx, this.requireAggregate());
+  }
+
+  /**
+   * CELLAR-19: a co-owner takes themselves out; `update` keeps the owner set
+   * the creator's. Their bottles stay: they belong to the cellar.
+   */
+  async leave(ctx: Ctx): Promise<LeftCellar> {
+    const aggregate = this.requireAggregate();
+    const viewer = ctx.viewerId;
+    await this.requireAllowed(
+      ctx,
+      isCellarOwner(access(aggregate), viewer),
+      `cellar ${this.key} is not yours to leave`,
+      aggregate,
+    );
+    if (viewer === null || viewer === aggregate.cellar.createdById) {
+      throw new ConflictError("the cellar's creator cannot leave it");
+    }
+    await this.tx(async (tx) => {
+      await tx
+        .delete(cellarOwners)
+        .where(
+          and(
+            eq(cellarOwners.cellarId, this.key),
+            eq(cellarOwners.userId, viewer),
+          ),
+        );
+    });
+    await this.reload();
     return { id: this.key };
   }
 
@@ -1516,6 +1624,20 @@ export class CellarActor
    */
   expireFreshnessWindow(): void {
     this.#probedAt = null;
+  }
+
+  /** L10: a cellar's creator shares it with friends, never with a stranger. */
+  async #requireFriends(
+    creatorId: string,
+    ids: readonly string[],
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    const friendIds = new Set(
+      friendIdsOf(creatorId, await friendshipsOf(this.db, creatorId)),
+    );
+    if (ids.some((id) => !friendIds.has(id))) {
+      throw new ForbiddenError("Co-owners are chosen from your friends.");
+    }
   }
 
   /** Creator or co-owner. */
@@ -2237,6 +2359,21 @@ const summariseLogs = (
     lastScore: scored?.score ?? null,
     lastNote: noted?.note?.trim() ?? null,
   };
+};
+
+/** One person's deleted cellars past their Undo: gone, with no sweeper. */
+const purgeExpiredTrash = async (db: DbOrTx, creatorId: string) => {
+  await db
+    .delete(cellarTrash)
+    .where(
+      and(
+        eq(cellarTrash.createdById, creatorId),
+        lt(
+          cellarTrash.deletedAt,
+          new Date(Date.now() - CELLAR_RESTORE_WINDOW_MS),
+        ),
+      ),
+    );
 };
 
 const requireName = (name: string): string => {
