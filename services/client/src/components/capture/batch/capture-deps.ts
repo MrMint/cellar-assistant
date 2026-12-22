@@ -20,6 +20,7 @@ import {
 import { readDefaults } from "@/components/common/OnboardingWizard/actors/fetchDefaults";
 import { attachDisplayImage } from "@/components/common/OnboardingWizard/actors/uploadItemImage";
 import {
+  type CatalogMatch,
   catalogSearchText,
   findCatalogMatch,
 } from "@/components/common/OnboardingWizard/catalog-match";
@@ -103,7 +104,10 @@ export function settleDepsFor(client: Client): SettleDeps {
         response.data?.itemSearch,
         "ItemSearchConnection",
       );
-      if (!result.ok) return null;
+      if (!result.ok) {
+        if (result.error.code === "TRANSPORT") throw new LostAnswer();
+        return null;
+      }
       return findCatalogMatch({
         type: itemType,
         values: defaults.values,
@@ -168,19 +172,35 @@ export function captureDepsFor(
 ): CaptureDeps {
   const settle = settleDepsFor(client);
   type Read = Awaited<ReturnType<typeof readDefaults>>;
-  /** R-36: photos read, whose bottle got no answer: only that is resent. */
-  const unanswered = new Map<
-    string,
-    { file: File; fileId: string; read: Read }
-  >();
+  /**
+   * R-36: photos read, whose bottle (or lookup) got no answer: only that is
+   * resent. R-48: `match` is the bottle decided on, never looked up again.
+   */
+  type Held = {
+    file: File;
+    fileId: string;
+    read: Read;
+    match?: CatalogMatch | null;
+  };
+  const unanswered = new Map<string, Held>();
   const settleRow = async (
     rowId: string,
-    held: { file: File; fileId: string; read: Read },
+    held: Held,
     cellarId: string,
   ): Promise<CaptureOutcome> => {
     let outcome: CaptureOutcome;
     try {
-      outcome = await settleRead(held.read, { cellarId, itemType }, settle);
+      outcome = await settleRead(
+        held.read,
+        { cellarId, itemType },
+        {
+          ...settle,
+          lookUp: async (...asked) => {
+            held.match ??= await settle.lookUp(...asked);
+            return held.match;
+          },
+        },
+      );
     } catch (failure) {
       if (!(failure instanceof LostAnswer)) throw failure;
       unanswered.set(rowId, held);

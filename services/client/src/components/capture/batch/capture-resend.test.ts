@@ -85,3 +85,69 @@ test("Try again after a lost answer adds the same bottle, with no second upload 
   expect(uploads).toEqual(["label.heic"]);
   expect(reads).toHaveLength(1);
 });
+
+/** A client whose lookup and adds answer only when told to. */
+const flaky = () => {
+  const net = { lookUp: true, add: true };
+  const sent: string[] = [];
+  const client = {
+    query: () => ({
+      toPromise: async () => {
+        sent.push("look up");
+        return net.lookUp
+          ? {
+              data: {
+                itemSearch: { __typename: "ItemSearchConnection", edges: [] },
+              },
+            }
+          : {};
+      },
+    }),
+    mutation: (
+      _: unknown,
+      variables: { input?: { cellarItemId?: string } },
+    ) => ({
+      toPromise: async () => {
+        const id = variables.input?.cellarItemId;
+        sent.push(id === undefined ? "other" : "add");
+        return net.add && id !== undefined
+          ? { data: { addItemToCellar: { __typename: "CellarItem", id } } }
+          : {};
+      },
+    }),
+  } as unknown as Client;
+  return { net, sent, client };
+};
+
+test("R-48: Try again while still offline sends the bottle it decided on, with no new lookup", async () => {
+  const { net, sent, client } = flaky();
+  const { capture } = captureDepsFor(client, "SPIRIT", async () => null);
+  const file = new File(["x"], "label.heic", { type: "image/heic" });
+  const at = { cellarId: "c1", rowId: "r2" };
+  net.add = false;
+  expect((await capture(file, at)).kind).toBe("stop");
+  net.lookUp = false;
+  expect(await capture(file, at)).toMatchObject({
+    kind: "stop",
+    title: "The connection dropped",
+  });
+  net.add = true;
+  expect((await capture(file, at)).kind).toBe("added");
+  // No draft was saved on the way, and the match was looked up once.
+  expect(sent.filter((one) => one !== "other")).toEqual([
+    "look up",
+    ...Array(5).fill("add"),
+  ]);
+});
+
+test("R-48: a lookup with no answer is not 'no match': the photo waits", async () => {
+  const { net, sent, client } = flaky();
+  const { capture } = captureDepsFor(client, "SPIRIT", async () => null);
+  const file = new File(["x"], "label.heic", { type: "image/heic" });
+  const at = { cellarId: "c1", rowId: "r3" };
+  net.lookUp = false;
+  expect((await capture(file, at)).kind).toBe("stop");
+  expect(sent).toEqual(["look up"]);
+  net.lookUp = true;
+  expect((await capture(file, at)).kind).toBe("added");
+});

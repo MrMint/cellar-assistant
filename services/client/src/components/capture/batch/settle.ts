@@ -28,7 +28,10 @@ import { isSureNew } from "../which-one/add-new";
 import type { CaptureOutcome } from "./captures";
 
 export type SettleDeps = {
-  /** The catalogue's exact match for the read, or null. */
+  /**
+   * The catalogue's exact match for the read, or null when it has none.
+   * Throws {@link LostAnswer} when no answer came back.
+   */
   lookUp: (
     itemType: ApiItemType,
     defaults: OnboardingDefaults,
@@ -59,8 +62,8 @@ export type SettleDeps = {
 const STOPS = new Set(["user-cap", "service-budget", "unavailable"]);
 
 /**
- * R-36: the write got no answer, so it may have landed. Not a refusal: it is
- * sent again as the same bottle.
+ * R-36: no answer came back. A write may have landed: it is not a refusal, and
+ * is sent again as the same bottle. A lookup (R-48) is not "no match".
  */
 export class LostAnswer extends Error {}
 
@@ -126,7 +129,12 @@ export async function settleRead(
   }
 
   const labelSent = read.labelSent ?? true;
-  const match = await deps.lookUp(itemType, defaults).catch(() => null);
+  const match = await deps
+    .lookUp(itemType, defaults)
+    .catch((failure: unknown) => {
+      if (failure instanceof LostAnswer) throw failure;
+      return null;
+    });
   if (
     match !== null &&
     canQuickAdd({
