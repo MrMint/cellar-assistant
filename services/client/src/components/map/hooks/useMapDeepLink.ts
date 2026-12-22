@@ -27,6 +27,8 @@ interface UseMapDeepLinkOptions {
    *  selected programmatically (click/search result), so the deep-link
    *  effect should skip fetching. */
   isManualSelectionRef: MutableRefObject<boolean>;
+  /** R-17: how many times the person has moved the map themselves. */
+  handMovesRef: RefObject<number>;
 }
 
 /**
@@ -34,7 +36,9 @@ interface UseMapDeepLinkOptions {
  *
  * When placeId appears in the URL from a true deep link (direct navigation,
  * back/forward, shared URL), fetches the place data and flies to it.
- * Skips when placeId was set programmatically by handleSelectPlace.
+ * Skips when placeId was set programmatically by handleSelectPlace. If the
+ * person moves the map while the place loads, it opens without the flight
+ * (R-17).
  */
 export function useMapDeepLink({
   mapRef,
@@ -44,6 +48,7 @@ export function useMapDeepLink({
   hasSidebar,
   insets,
   isManualSelectionRef,
+  handMovesRef,
 }: UseMapDeepLinkOptions) {
   const mapActions = useMapActions();
   // Read at fly time, not a dependency: a first measurement landing while
@@ -56,6 +61,12 @@ export function useMapDeepLink({
   const { fetchPlaceByIdAction } = usePlaceActions();
   const { placeId } = useMapSearchParams();
   const deepLinkHandledRef = useRef<string | null>(null);
+  // Counted from when the link came, not from when the map was ready for it.
+  const movesAtLinkRef = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each placeId is a new link.
+  useEffect(() => {
+    movesAtLinkRef.current = handMovesRef.current;
+  }, [placeId, handMovesRef]);
 
   useEffect(() => {
     if (!placeId || !mapReady || deepLinkHandledRef.current === placeId) return;
@@ -75,6 +86,7 @@ export function useMapDeepLink({
         detailDrawerRef.current?.setMiddle();
       }
       mapActions.selectPlace(place);
+      if (handMovesRef.current !== movesAtLinkRef.current) return;
       const [lng, lat] = place.location.coordinates;
       const map = mapRef.current?.getMap();
       if (isDesktop && map) {
@@ -115,6 +127,7 @@ export function useMapDeepLink({
     isDesktop,
     hasSidebar,
     isManualSelectionRef,
+    handMovesRef,
     mapRef,
     detailDrawerRef,
   ]);
