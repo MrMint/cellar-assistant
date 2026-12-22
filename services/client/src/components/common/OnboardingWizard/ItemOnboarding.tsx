@@ -409,6 +409,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   }, [discardDraft]);
   const [, removeFromCellar] = useMutation(RemoveItemFromCellarMutation);
   const reopenDraft = useDraftWrite(ReopenDraftMutation);
+  const saveCount = useDraftWrite(SaveDraftMutation);
   const takeBack = useTakeBack();
   // F-212: a resumed draft's sheet stays up while Undo runs; one tap only.
   const undoing = useRef(false);
@@ -418,18 +419,21 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       undoing.current = true;
       try {
         // F-209: a finished To finish draft comes back with its bottle gone.
-        await undoFinish(
-          (variables) => removeFromCellar(variables),
-          (variables) => reopenDraft(variables),
+        const stayed = await undoFinish(
+          {
+            remove: (variables) => removeFromCellar(variables),
+            takeBack,
+            reopen: (variables) => reopenDraft(variables),
+            save: (variables) => saveCount(variables),
+            closeSettled,
+          },
           filed.bottle,
-          closeSettled,
-          takeBack,
         );
         feedback("success");
         notify(
           filed.bottle.draftId === undefined
             ? "Taken back out"
-            : "Taken back out · back on To finish",
+            : (stayed ?? "Taken back out · back on To finish"),
         );
         // F-212: a resumed draft lands back on To finish, where it now is.
         const landing = undoLanding(filed.bottle);
@@ -444,7 +448,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         undoing.current = false;
       }
     },
-    [removeFromCellar, reopenDraft, navigate, takeBack],
+    [removeFromCellar, reopenDraft, saveCount, navigate, takeBack],
   );
   // The strip's Undo: no toast while the camera is open (the strip says
   // it); only a refusal is told, since the bottle stayed in.
@@ -819,6 +823,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               bottle: filedBottleOf({
                 cellarId: entry.cellarId,
                 cellarItemId: filed.cellarItemId,
+                cellarItemIds: filed.cellarItemIds,
               }),
             }));
           }}
@@ -882,6 +887,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               bottle: filedBottleOf({
                 cellarId: entry.cellarId,
                 cellarItemId: filed.cellarItemId,
+                cellarItemIds: filed.cellarItemIds,
               }),
             }));
           }}
@@ -2261,14 +2267,25 @@ const ItemOnboardingRun = ({
           }}
           onAdded={(filed) => {
             answered.current = true;
-            navigate.push(
-              finishedHref({
-                type: filed.item.type,
-                itemId: filed.item.id,
-                cellarId: context.cellarId,
-                cellarItemId: filed.cellarItemId,
-              }),
+            const href = finishedHref({
+              type: filed.item.type,
+              itemId: filed.item.id,
+              cellarId: context.cellarId,
+              cellarItemId: filed.cellarItemId,
+            });
+            const bottle = filedBottleOf({
+              ...context,
+              cellarItemId: filed.cellarItemId,
+              cellarItemIds: filed.cellarItemIds,
+            });
+            const { name } = filed.item;
+            notify(
+              `Added ${name}`,
+              bottle === undefined || onUndoFiled === undefined
+                ? {}
+                : { undo: () => onUndoFiled({ name, href, bottle }) },
             );
+            navigate.push(href);
           }}
           onNoneOfThese={() => {
             answered.current = true;

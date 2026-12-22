@@ -29,6 +29,7 @@ let torchEnabled = false;
 let dark = true;
 let meterActive: boolean[] = [];
 mock.module("@/hooks/useBarcodeScanner", () => ({
+  useReaderFailed: () => false,
   useBarcodeScanner: () => ({
     videoRef: { current: null },
     isSupported: false,

@@ -83,7 +83,6 @@ export const whereState = ({
 };
 
 const ONE: Record<KeptCellar["noun"], string> = {
-  items: "item",
   bottles: "bottle",
   bags: "bag",
 };
@@ -98,12 +97,12 @@ export const withLine = (people: readonly string[]): string | null => {
 
 /**
  * A cellar's line in the sheet (Landing where-sheet): "27 bottles",
- * "3 bags", "12 items · With Sam", "Empty".
+ * "3 bags", "12 bottles · With Sam", "Empty".
  */
 export const cellarCountLine = (
   cellar: Pick<WhereCellar, "itemCount" | "noun" | "with">,
 ): string => {
-  const noun = cellar.noun ?? "items";
+  const noun = cellar.noun ?? "bottles";
   const count =
     cellar.itemCount <= 0
       ? "Empty"

@@ -371,6 +371,12 @@ export function PlaceQuickLook({
     fromListId,
     active: open,
   });
+  // MAP-4: the rank an add to a list gave it, or its Undo took back (H-71).
+  const onListed = () => {
+    onChanged();
+    refetchRanks();
+    onRankChanged?.();
+  };
   const [listOpen, setListOpen] = useState(false);
   const row = places[shown];
   const showing = open && row !== undefined;
@@ -430,11 +436,9 @@ export function PlaceQuickLook({
         open={listOpen}
         onClose={() => {
           setListOpen(false);
-          onChanged();
-          // MAP-4: the rank it may just have been given.
-          refetchRanks();
-          onRankChanged?.();
+          onListed();
         }}
+        onUndone={onListed}
         entityId={place.id}
         entityType="place"
         entityName={place.name}

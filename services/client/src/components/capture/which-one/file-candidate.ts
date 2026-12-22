@@ -1,6 +1,6 @@
 /**
- * MC-whichone's answer, as two writes in a fixed order (L66): file the
- * bottle with `addItemToCellar`, then close the session with
+ * MC-whichone's answer, as writes in a fixed order (L66): file the
+ * bottle (as many as the draft counts, H-86) with `addItemToCellar`, then close the session with
  * `resolveItemOnboardingCandidate`. Plain module (`file-candidate.test.ts`).
  *
  * The client never chooses whose cellar or which session: the cellar is the
@@ -10,7 +10,11 @@
  * non-candidate is a `ValidationError`). A refusal throws with words for the
  * person, so a sheet never reports an add that did not happen.
  */
+import { chunk } from "@/components/capture/import/plan";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+
+/** Adds in flight together, for a draft that lands as many. */
+const AT_ONCE = 6;
 
 export type CandidateItem = { id: string; type: ApiItemType; name: string };
 
@@ -32,8 +36,10 @@ export type ResolveCandidate = (variables: {
 
 export type FiledCandidate = {
   item: CandidateItem;
-  /** The bottle filed, when a cellar was given. */
+  /** The bottle filed, when a cellar was given: the first of several. */
   cellarItemId?: string;
+  /** H-86: every bottle filed, when there was more than one. */
+  cellarItemIds?: string[];
 };
 
 const refusal = (result: Typename | undefined, fallback: string): string =>
@@ -43,8 +49,9 @@ const refusal = (result: Typename | undefined, fallback: string): string =>
     : (result?.message ?? fallback);
 
 /**
- * Add one of the session's candidates: the bottle first (into `cellarId`,
- * when there is one), then the answer. `candidates` is the list the sheet
+ * Add one of the session's candidates: its `quantity` of bottles first (into
+ * `cellarId`, when there is one), then the answer. `mintId` names the nth
+ * bottle, and must name it the same on a retry, so a retry files none twice. `candidates` is the list the sheet
  * showed; anything else is refused here before any write.
  */
 export const fileCandidate = async ({
@@ -54,6 +61,7 @@ export const fileCandidate = async ({
   cellarId,
   item,
   candidates,
+  quantity = 1,
   mintId = () => crypto.randomUUID(),
 }: {
   add: AddBottle;
@@ -62,14 +70,13 @@ export const fileCandidate = async ({
   cellarId: string | null;
   item: CandidateItem;
   candidates: readonly CandidateItem[];
-  mintId?: () => string;
+  quantity?: number;
+  mintId?: (index: number) => string;
 }): Promise<FiledCandidate> => {
   if (!candidates.some((candidate) => candidate.id === item.id)) {
     throw new Error("That isn't one of the bottles the label looked like.");
   }
-  let cellarItemId: string | undefined;
-  if (cellarId !== null) {
-    const minted = mintId();
+  const file = async (cellarId: string, minted: string) => {
     const added = (
       await add({
         cellarId,
@@ -79,14 +86,26 @@ export const fileCandidate = async ({
     if (added?.__typename !== "CellarItem") {
       throw new Error(refusal(added, "The bottle couldn't be added."));
     }
-    cellarItemId = added.id ?? minted;
+    return added.id ?? minted;
+  };
+  const filed: string[] = [];
+  if (cellarId !== null) {
+    const ids = Array.from({ length: quantity }, (_, index) => mintId(index));
+    for (const some of chunk(ids, AT_ONCE)) {
+      filed.push(...(await Promise.all(some.map((id) => file(cellarId, id)))));
+    }
   }
   const answered = (await resolve({ onboardingId, itemId: item.id })).data
     ?.resolveItemOnboardingCandidate;
   if (answered?.__typename !== "ItemOnboardingCandidateResolution") {
     throw new Error(refusal(answered, "That answer wasn't saved."));
   }
-  return cellarItemId === undefined ? { item } : { item, cellarItemId };
+  const [cellarItemId] = filed;
+  return {
+    item,
+    ...(cellarItemId === undefined ? {} : { cellarItemId }),
+    ...(filed.length > 1 ? { cellarItemIds: filed } : {}),
+  };
 };
 
 /** None of these: the candidates go, and the draft is finished by hand. */

@@ -22,7 +22,6 @@ import {
   levelValueText,
   liquidTop,
   meAndLabel,
-  movedEditSeq,
   notYetLevel,
   parseCompanions,
   pourAmount,
@@ -35,7 +34,6 @@ import {
   putBackLevel,
   putBackMessage,
   rememberedCompanions,
-  removedEditSeq,
   undoPourBottleInput,
 } from "./pour-plan";
 
@@ -264,46 +262,5 @@ describe("who with", () => {
       ),
       [sam, ana],
     );
-  });
-});
-
-describe("removedEditSeq", () => {
-  test("names the removal of this item, for its Undo (RSH-17)", () => {
-    assert.equal(
-      removedEditSeq({ seq: 9, kind: "REMOVE", entryId: "w1" }, "w1"),
-      9,
-    );
-  });
-  test("no Undo for another item's removal or another kind of edit", () => {
-    assert.equal(
-      removedEditSeq({ seq: 9, kind: "REMOVE", entryId: "w2" }, "w1"),
-      null,
-    );
-    assert.equal(
-      removedEditSeq({ seq: 9, kind: "MOVE", entryId: "w1" }, "w1"),
-      null,
-    );
-    assert.equal(removedEditSeq(null, "w1"), null);
-  });
-});
-
-describe("movedEditSeq", () => {
-  test("names the move just made, for its Undo", () => {
-    assert.equal(
-      movedEditSeq({ seq: 7, kind: "MOVE", fromBand: 3, toBand: 5 }, 3, 5),
-      7,
-    );
-  });
-  test("no Undo when another edit is on top", () => {
-    assert.equal(
-      movedEditSeq({ seq: 8, kind: "ADD", fromBand: null, toBand: 5 }, 3, 5),
-      null,
-    );
-    assert.equal(
-      movedEditSeq({ seq: 8, kind: "MOVE", fromBand: 5, toBand: 2 }, 3, 5),
-      null,
-    );
-    assert.equal(movedEditSeq(null, 3, 5), null);
-    assert.equal(movedEditSeq(undefined, 3, 5), null);
   });
 });

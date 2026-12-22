@@ -27,6 +27,7 @@ window.matchMedia = ((query: string) => ({
 
 let starts = 0;
 mock.module("@/hooks/useBarcodeScanner", () => ({
+  useReaderFailed: () => false,
   useBarcodeScanner: () => ({
     videoRef: { current: null },
     isSupported: true,

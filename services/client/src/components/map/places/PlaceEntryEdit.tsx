@@ -9,6 +9,7 @@ import { useTierListActions } from "@/components/tier-list/actions";
 import { bandMapOf, rankOf } from "@/components/tier-list/adapter";
 import { ListRanksQuery } from "@/components/tier-list/lists/queries";
 import { UnratedBandSheet } from "@/components/tier-list/UnratedBandSheet";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import type { PlaceListEntry } from "./PlaceSections";
 import { planBandChange, planRemove } from "./place-entry-edit";
@@ -92,11 +93,12 @@ export function PlaceEntryEdit({
   const entry = own[0] ?? null;
   const listId = entry?.tier_list?.id ?? "";
   const listName = entry?.tier_list?.name ?? "";
-  const [{ data }, reexecute] = useQuery({
+  const [{ data }] = useQuery({
     query: ListRanksQuery,
     variables: { id: listId },
     pause: listId === "" || mode === null,
   });
+  const reread = useReread(ListRanksQuery, { id: listId });
   const { reorderBandAction } = useTierListActions();
 
   if (entry === null) return null;
@@ -121,7 +123,7 @@ export function PlaceEntryEdit({
       return;
     }
     notify(`Moved to ${bandName(band)} · #${plan.rank} · ${placeName}`);
-    reexecute({ requestPolicy: "network-only" });
+    void reread();
     onChanged();
   };
 

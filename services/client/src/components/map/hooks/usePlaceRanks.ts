@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef } from "react";
 import { useQuery } from "urql";
+import { useReread } from "@/hooks/useReread";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import {
@@ -113,10 +114,14 @@ export function usePlaceRanks({
     () => [...(rankIdBatches(placeIds)[0] ?? [])],
     [placeIds],
   );
-  const [{ data }, reexecute] = useQuery({
+  const [{ data }] = useQuery({
     query: MapPlaceRanksAddedQuery,
     variables: { placeIds: ids, fromListId },
     pause: !active || ids.length === 0,
+  });
+  const reread = useReread(MapPlaceRanksAddedQuery, {
+    placeIds: ids,
+    fromListId,
   });
   const answer = data?.myPlaceRanks;
   const last = useRef<ReadonlyMap<string, MapRank>>(NONE);
@@ -127,7 +132,7 @@ export function usePlaceRanks({
   if (ranks !== null) last.current = ranks;
   const asking = active && ids.length > 0;
   const refetch = useCallback(() => {
-    if (asking) reexecute({ requestPolicy: "network-only" });
-  }, [asking, reexecute]);
+    if (asking) void reread();
+  }, [asking, reread]);
   return { ranks: active ? last.current : NONE, refetch };
 }

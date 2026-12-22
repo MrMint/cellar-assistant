@@ -49,6 +49,7 @@ const FLAT = frame(() => 128);
 let sample: FramePixels | null = SHARP;
 let torch = false;
 mock.module("@/hooks/useBarcodeScanner", () => ({
+  useReaderFailed: () => false,
   useBarcodeScanner: () => ({
     videoRef: { current: null },
     isSupported: false,

@@ -276,6 +276,7 @@ export const AddRecipeReview = ({
             label="Rate this recipe"
           />
           <RichTextEditor
+            label="Your note"
             placeholder="How was it? Anything you changed?"
             onChange={setText}
             initialText={text}

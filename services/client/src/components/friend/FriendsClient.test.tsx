@@ -38,6 +38,7 @@ const lists = {
 };
 
 mock.module("urql", () => ({
+  useClient: () => ({ query: () => ({ toPromise: async () => ({}) }) }),
   useQuery: () => [{ fetching: false, data: undefined }, () => {}],
   useMutation: () => [{ fetching: false }, async () => ({ data: undefined })],
 }));

@@ -12,6 +12,7 @@ import {
 import { formatClock } from "@/components/make/timer";
 import { useCountdown } from "@/components/make/useCountdown";
 import { Button } from "@/components/ui/button";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import type { ItemView } from "./adapter";
@@ -40,10 +41,9 @@ import {
  * user enters their own.
  */
 export function BrewGuideSection({ item }: { item: ItemView }) {
-  const [{ data }, reexecute] = useQuery({
-    query: BrewGuideQuery,
-    variables: { id: item.itemId, type: item.type },
-  });
+  const variables = { id: item.itemId, type: item.type };
+  const [{ data }] = useQuery({ query: BrewGuideQuery, variables });
+  const reread = useReread(BrewGuideQuery, variables);
   const result = unwrapResult(data?.item, "QueryItemSuccess");
   if (!result.ok) return null;
   const node = result.data.data;
@@ -59,7 +59,7 @@ export function BrewGuideSection({ item }: { item: ItemView }) {
       itemId={item.itemId}
       guide={brewGuide(typicalBrew(item.type, style), prefs)}
       prefs={prefs}
-      onSaved={() => reexecute({ requestPolicy: "network-only" })}
+      onSaved={() => void reread()}
     />
   );
 }
