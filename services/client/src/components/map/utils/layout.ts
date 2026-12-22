@@ -106,15 +106,15 @@ export function chromePadding({
 export const DESK_FIT_LABEL_ROOM = 160;
 
 /**
- * LISTS-17: a phone fit's padding. A pin's name runs to its right, so the
- * right side holds a name; the foot holds the dock at rest and the location
+ * LISTS-17: a phone fit's padding. A pin's name runs to its right or its
+ * left (the map picks), so both sides hold one; the foot holds the dock at rest and the location
  * button (44, on 12 px margins) riding on it. A short map still keeps a
  * 120 px strip to fit in.
  */
 export const phoneFitPadding = (mapHeight: number): Padding => ({
   top: 72,
-  left: 48,
-  right: 112,
+  left: 104,
+  right: 104,
   bottom: Math.min(dockHeights(mapHeight).rest + 68, mapHeight - 72 - 120),
 });
 

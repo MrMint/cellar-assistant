@@ -375,6 +375,7 @@ export function useMapList({
   const places = rowsShown({
     loaded,
     last: lastLoaded.current,
+    kinds,
     offline: !online && query === "",
   });
   const counts = useMemo(() => kindCounts(base), [base]);
@@ -469,13 +470,18 @@ export function useMapList({
 export function rowsShown({
   loaded,
   last,
+  kinds,
   offline,
 }: {
   loaded: PlaceResult[];
   last: PlaceResult[];
+  /** The kind chips, which still narrow the kept rows. */
+  kinds: readonly FilterKind[];
   offline: boolean;
 }): PlaceResult[] {
-  return offline && last.length > loaded.length ? last : loaded;
+  if (!offline) return loaded;
+  const kept = last.filter((place) => matchesKinds(place, kinds));
+  return kept.length > loaded.length ? kept : loaded;
 }
 
 type InViewVariables = {

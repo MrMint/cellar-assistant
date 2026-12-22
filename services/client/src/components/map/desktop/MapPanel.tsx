@@ -336,12 +336,12 @@ export function MapPanel({
             onCheckedChange={() => pick(place.id)}
             aria-label={`Pick ${place.name}`}
             className={cn(
-              "z-10 size-5",
+              "z-10",
               // MAP-21: at rest the box waits in the row's gutter and shows
               // under the pointer or the focus, so nothing shifts.
               picking
-                ? "relative"
-                : "absolute top-1/2 left-1 -translate-y-1/2 pointer-events-none bg-background opacity-0 focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
+                ? "relative size-5"
+                : "absolute top-1/2 left-0 size-4 -translate-y-1/2 pointer-events-none bg-background opacity-0 focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
             )}
           />
         )}

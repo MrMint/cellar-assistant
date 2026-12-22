@@ -129,11 +129,23 @@ describe("In view's box inside WGS-84 (W2-D4)", () => {
 });
 
 describe("offline keeps the last rows (MAP-14)", () => {
-  const row = (id: string) => ({ id }) as never;
+  const row = (id: string, primary_category: string) =>
+    ({ id, primary_category, categories: [primary_category] }) as never;
+  const last = [row("a", "coffee_shop"), row("b", "pub")];
 
   it("lists what was loaded when the view's read brings nothing", () => {
-    const last = [row("a"), row("b")];
-    expect(rowsShown({ loaded: [], last, offline: true })).toBe(last);
-    expect(rowsShown({ loaded: [], last, offline: false })).toEqual([]);
+    const base = { loaded: [], last, kinds: [] };
+    expect(rowsShown({ ...base, offline: true })).toEqual(last);
+    expect(rowsShown({ ...base, offline: false })).toEqual([]);
+  });
+
+  it("a kind chip still narrows them", () => {
+    const rows = rowsShown({
+      loaded: [],
+      last,
+      kinds: ["coffee"],
+      offline: true,
+    });
+    expect(rows.map((place) => place.id)).toEqual(["a"]);
   });
 });

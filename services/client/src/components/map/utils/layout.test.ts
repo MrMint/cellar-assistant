@@ -97,8 +97,8 @@ describe("chromePadding (F-20) and deskFitPadding (F-21)", () => {
 
 test("LISTS-17: a phone fit keeps a pin's name and the location button clear", () => {
   const pad = phoneFitPadding(760);
-  // A name runs right of its pin; the button is 44 on 12 px margins.
-  assert.ok(pad.right >= 100, String(pad.right));
+  // A name runs either side of its pin; the button is 44 on 12 px margins.
+  assert.ok(Math.min(pad.left, pad.right) >= 100);
   assert.ok(pad.bottom >= dockHeights(760).rest + 12 + 44, String(pad.bottom));
   // A small phone still has map left between the paddings.
   assert.ok(phoneFitPadding(560).top + phoneFitPadding(560).bottom < 560 - 100);
