@@ -332,7 +332,10 @@ export function PourSheet({
           sideOffset={8}
           aria-label={verb}
           data-slot="pour-popover"
-          className="flex w-70 flex-col gap-3 p-4"
+          collisionPadding={8}
+          // A short window has room on neither side: the panel takes what
+          // there is and scrolls.
+          className="flex max-h-(--radix-popover-content-available-height) w-70 flex-col gap-3 overflow-y-auto p-4"
           onCloseAutoFocus={(event) => {
             // No trigger of its own: focus goes back to the Pour… button.
             event.preventDefault();

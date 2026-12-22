@@ -170,7 +170,10 @@ export const listBottleFromNode = (
     maker: primaryBrandName(item) ?? null,
     makerId: primaryBrandId(item),
     year,
-    style: styleWords(subtitleDescriptor(item)),
+    style:
+      styleWords(subtitleDescriptor(item)) ??
+      // H-48: a spirit with no style of its own says its kind ("Tequila").
+      ("spiritType" in item ? styleWords(item.spiritType) : null),
     wineStyle: "wineStyle" in item ? styleWords(item.wineStyle) : null,
     photoUrl: cell.item.displayImageUrl ?? null,
     photoPlaceholder: cell.item.placeholder ?? null,

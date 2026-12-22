@@ -14,6 +14,7 @@ import {
   type RecapCardKind,
   type RecapPeriod,
 } from "@cellar-assistant/contracts/recap";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { now as clockNow } from "@/lib/clock";
 import { stampLabel, stampNoun, stampTierText } from "@/lib/stamps/stamps";
 
@@ -22,6 +23,8 @@ export type RecapCardView = {
   readonly count: number;
   readonly newCount: number | null;
   readonly chips: readonly string[];
+  /** `NEW_TO_YOU`: each chip's item type, in order; absent on an older read. */
+  readonly itemTypes?: readonly ApiItemType[];
   readonly stamp: {
     readonly kind: BreadthStampKind;
     readonly count: number;

@@ -13,8 +13,12 @@ import { Client, Provider } from "urql";
 import { stripStyleBlocks, textOf } from "@/test-support/markup";
 
 mock.module("next/image", () => ({
-  default: (props: { alt: string }) => (
-    <span data-next-image="photo" data-alt={props.alt} />
+  default: (props: { alt: string; className?: string }) => (
+    <span
+      data-next-image="photo"
+      data-alt={props.alt}
+      className={props.className}
+    />
   ),
 }));
 mock.module("next/navigation", () => ({
@@ -38,7 +42,7 @@ mock.module("@/components/item/ItemPane", () => ({
   useItemPaneSource: () => ({}),
 }));
 
-const { AddedToday, BottlePane, CellarList, shareCellar } =
+const { AddedToday, BottlePane, BottlePhoto, CellarList, shareCellar } =
   await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
@@ -329,6 +333,31 @@ describe("Added today's badge (F-45)", () => {
     assert.match(tiles[0] ?? "", /New/);
     assert.match(tiles[1] ?? "", /Open · 100%/);
     assert.doesNotMatch(tiles[1] ?? "", /New/);
+  });
+});
+
+describe("Added today's count (V1-33)", () => {
+  test("counts bottles, as the shelf's head does, not tiles", () => {
+    const html = render(
+      <AddedToday
+        bottles={[bottle({ count: 3 }), bottle({ count: 2 })]}
+        onPeek={() => {}}
+      />,
+    );
+    assert.match(textOf(html), /^\s*Added today\s*5\b/);
+  });
+});
+
+describe("the pane's and quick look's photo (V1-25)", () => {
+  test("shows the whole bottle, never cropped", () => {
+    const html = render(
+      <BottlePhoto bottle={bottle({ photoUrl: "/tall.jpg" })} sizes="440px" />,
+    );
+    assert.match(
+      html,
+      /data-next-image="photo"[^>]*class="[^"]*\bobject-contain\b/,
+    );
+    assert.doesNotMatch(html, /object-cover/);
   });
 });
 

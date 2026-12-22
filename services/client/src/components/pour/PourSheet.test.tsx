@@ -853,7 +853,14 @@ describe("PourSheet from md, under its Pour… button (DSA-93)", () => {
       />,
     );
     await flush(20);
-    assert.ok(document.querySelector('[data-slot="pour-popover"]'));
+    const popover = document.querySelector('[data-slot="pour-popover"]');
+    assert.ok(popover);
+    // V1-27: never taller than its room in a low window, and it scrolls.
+    assert.match(
+      popover.className,
+      /max-h-\(--radix-popover-content-available-height\)/,
+    );
+    assert.match(popover.className, /overflow-y-auto/);
     // No dialog, and no silhouette slider: the sizes are the control.
     assert.equal(document.querySelector('[role="slider"]'), null);
     assert.equal(document.querySelector('[data-slot="pour-sheet"]'), null);
