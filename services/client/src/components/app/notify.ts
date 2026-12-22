@@ -149,6 +149,21 @@ export function notify(
       onClose?.();
     },
   };
+  // VH-2: sonner starts a toast's clock again only when its duration changes,
+  // so an outcome shown in place got what was left of the last one's time.
+  // New words alone leave the clock running.
+  const last = current?.id === toastId ? current : null;
+  const newOutcome =
+    last !== null &&
+    (tone !== last.tone ||
+      undo !== last.undo ||
+      secondAction?.label !== last.secondLabel);
+  if (newOutcome && tone !== "loading") {
+    const next = options.duration ?? DEFAULT_TOAST_MS;
+    if (next === last.durationMs) options.duration = next + 1;
+  }
+  const rewords = last !== null && !newOutcome && durationMs === undefined;
+  if (rewords) options.duration = last.durationMs;
   const raised =
     tone === "success"
       ? toast.success(message, options)
@@ -163,8 +178,13 @@ export function notify(
       message,
       tone,
       options,
-      durationMs: options.duration ?? DEFAULT_TOAST_MS,
-      shownAt: Date.now(),
+      undo,
+      secondLabel: secondAction?.label,
+      durationMs:
+        (rewords ? last.leftMs : options.duration) ??
+        options.duration ??
+        DEFAULT_TOAST_MS,
+      shownAt: rewords && last.leftMs === undefined ? last.shownAt : Date.now(),
     };
   }
   if (pauses > 0) holdCurrent();
@@ -197,6 +217,8 @@ let current: {
   message: string;
   tone: "default" | "success" | "error";
   options: ExternalToast;
+  undo: (() => void) | undefined;
+  secondLabel: string | undefined;
   durationMs: number;
   shownAt: number;
   /** Set while paused: what was left when it stopped. */
