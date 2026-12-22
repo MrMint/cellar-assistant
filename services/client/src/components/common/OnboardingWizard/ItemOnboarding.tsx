@@ -18,6 +18,7 @@ import { BottomSheet } from "@/components/app/BottomSheet";
 import { ErrorState } from "@/components/app/EmptyState";
 import { Camera, ErrorIcon, Scan, Warning } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { TypeChip } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -744,8 +745,13 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     if (latestRun.current !== run) return;
     // Drop `?draft=`: the next run is a new bottle, still for Want to try
     // when Add came from there (H-47).
-    if (resumeId !== undefined)
-      navigate.replace(props.want === true ? ADD_WANTED_HREF : pathname);
+    // R-249: once the sheet closing now is off the history, or the finished
+    // draft's address stays under this one.
+    if (resumeId !== undefined) {
+      afterHistorySettles(() =>
+        navigate.replace(props.want === true ? ADD_WANTED_HREF : pathname),
+      );
+    }
     setResumeId(undefined);
     setKind(undefined);
     setRun((n) => n + 1);
@@ -784,7 +790,12 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       captureDrafts.release(id);
       const query = new URLSearchParams({ draft: id });
       if (as !== undefined) query.set("type", as);
-      navigate.replace(`${pathname}?${query.toString()}`);
+      // R-249: the sheet that answered closes first (now, not at the next
+      // render), and the address changes once it is off the history.
+      flushSync(() => setAsking(null));
+      afterHistorySettles(() =>
+        navigate.replace(`${pathname}?${query.toString()}`),
+      );
       setResumeId(id);
       setKind(as);
       setRun((n) => n + 1);
@@ -1307,8 +1318,12 @@ const ItemOnboardingRun = ({
     // The form's own Add is on its way: one tap, one add.
     if (checking || halfTyped.current?.busy) return;
     setChecking(true);
-    const found = await look.current(false);
-    setChecking(false);
+    let found: Looked;
+    try {
+      found = await look.current(false);
+    } finally {
+      setChecking(false);
+    }
     if (found === "changed") {
       feedback("refuse");
       return;
@@ -1379,21 +1394,34 @@ const ItemOnboardingRun = ({
     if (resumeId === undefined || !online || halfTyped.current === null) {
       return "same";
     }
+    // R-248: the session the form holds, which is another one than the
+    // address names when the label was read again as another kind.
+    const held = context.itemOnboardingId;
     const found = await within(
       (async () => {
-        const now = await readDraftNow(urqlClient, resumeId);
-        const closed = closedDraft(resumeId, now);
+        const now = await readDraftNow(urqlClient, held);
+        const closed = closedDraft(held, now);
         if (closed !== undefined) return closed;
         if (now === null || now.updatedAt === readAt.current) return "same";
+        // R-248: a label's own read has no `readAt`. Until it is saved as a
+        // draft, nobody else can have changed it.
+        if (readAt.current === undefined && now.status !== "NEEDS_DETAILS") {
+          return "same";
+        }
         // R-95: nothing was done here yet, so it is read afresh.
-        if (shownAgain && !halfTyped.current?.typed && !ownPick.current) {
+        if (
+          shownAgain &&
+          held === resumeId &&
+          !halfTyped.current?.typed &&
+          !ownPick.current
+        ) {
           return "reread";
         }
         const read = await readDefaults(
           {
             urqlClient,
             itemType: now.itemType,
-            itemOnboardingId: resumeId,
+            itemOnboardingId: held,
             resumed: true,
           },
           false,
@@ -1418,9 +1446,12 @@ const ItemOnboardingRun = ({
     async () => "same",
   );
   look.current = (shownAgain) => {
-    looking.current ??= lookNow(shownAgain).finally(() => {
-      looking.current = null;
-    });
+    looking.current ??= lookNow(shownAgain)
+      // A look that broke says nothing of the draft.
+      .catch((): Looked => "same")
+      .finally(() => {
+        looking.current = null;
+      });
     return looking.current;
   };
   useEffect(() => {

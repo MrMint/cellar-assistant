@@ -506,7 +506,12 @@ export const OnboardingItemForm = ({
    * of its own whose answer was lost.
    */
   const look = async (): Promise<"go" | "changed" | "closed"> => {
-    const found = (await lookAgain?.()) ?? "same";
+    let found: Looked = "same";
+    try {
+      found = (await lookAgain?.()) ?? "same";
+    } catch {
+      // A look that broke says nothing of the draft: the tap goes on.
+    }
     if (found === "same") return "go";
     if (found === "changed") return "changed";
     return found.how === "deleted" && leaveClosed(new DraftClosedError(found))
@@ -514,17 +519,23 @@ export const OnboardingItemForm = ({
       : "go";
   };
   const finishLater = async () => {
+    // First, while the field it names can still take the focus.
+    if (!holds()) return;
     setSavingLater(true);
-    const looked = await look();
-    if (looked !== "go") {
-      feedback("refuse");
+    try {
+      const looked = await look();
+      if (looked !== "go") {
+        feedback("refuse");
+        return;
+      }
+      const status = await keepDraft();
+      if (status === null || status === "closed") return;
+      feedback("success");
+      onSavedForLater?.(status);
+    } finally {
+      // R-247: however it ended, or the form stays disabled for good.
       setSavingLater(false);
-      return;
     }
-    const status = await keepDraft();
-    if (status === null || status === "closed") return;
-    feedback("success");
-    onSavedForLater?.(status);
   };
 
   // START-1: what the person changed since the form opened.
@@ -608,9 +619,13 @@ export const OnboardingItemForm = ({
       ...flattenFormValues(defaults.values),
       brandName: defaults.brandName,
     };
+    // R-248: an answer with nothing in it (a refused read) empties no field.
+    const saysNothing = Object.values(next).every((value) => !value.trim());
     const paths = Array.from(
       new Set([...Object.keys(next), ...Object.keys(opened.current)]),
-    ).filter((path) => !otherKind || !path.startsWith("attributes."));
+    ).filter(
+      (path) => !saysNothing && (!otherKind || !path.startsWith("attributes.")),
+    );
     const said = (from: Readonly<Record<string, string>>, path: string) =>
       (from[path] ?? "").trim();
     const followed = paths.filter(

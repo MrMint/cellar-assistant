@@ -1,6 +1,7 @@
 /**
  * R-243: a barcode typed with a digit wrong is refused on its field before
- * anything is sent, and the drink can be added without it.
+ * anything is sent, and the drink can be added without it. R-247: Finish later
+ * gives the form back however it ends.
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -63,7 +64,10 @@ const flush = () =>
   act(async () => {
     await new Promise((r) => setTimeout(r, 20));
   });
-const render = async (sessionBarcode?: string) => {
+const render = async (
+  sessionBarcode?: string,
+  more: Partial<Parameters<typeof OnboardingItemForm>[0]> = {},
+) => {
   await act(async () =>
     root.render(
       <Provider value={client}>
@@ -74,6 +78,7 @@ const render = async (sessionBarcode?: string) => {
           onCreated={() => {}}
           cellarId="c1"
           {...(sessionBarcode === undefined ? {} : { sessionBarcode })}
+          {...more}
         />
       </Provider>,
     ),
@@ -155,4 +160,66 @@ test("a draft that came with a mistyped number is not held up by it", async () =
   await render("4006381333932");
   await add();
   assert.equal(added.length, 1);
+});
+
+const named = (name: string) => {
+  const input = document.querySelector<HTMLInputElement>(`[name="${name}"]`);
+  assert.ok(input, name);
+  return input;
+};
+const typeIn = async (name: string, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(named(name), value);
+    named(name).dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await flush();
+};
+const finishLater = async () => {
+  const button = [...document.querySelectorAll("button")].find((b) =>
+    /Finish later/.test(b.textContent ?? ""),
+  );
+  assert.ok(button);
+  await act(async () => button.click());
+  await flush();
+  return button;
+};
+const usable = (later: HTMLButtonElement) => {
+  assert.equal(later.disabled, false, "Finish later");
+  assert.equal(named("name").disabled, false, "the fields");
+};
+
+test("R-247: Finish later over a value out of range leaves it to be corrected", async () => {
+  await render();
+  await typeIn("attributes.alcoholContentPercentage", "150");
+  const later = await finishLater();
+  assert.match(document.body.textContent ?? "", /0 to 100/);
+  usable(later);
+  assert.equal(named("attributes.alcoholContentPercentage").disabled, false);
+  assert.equal(
+    document.activeElement,
+    named("attributes.alcoholContentPercentage"),
+  );
+});
+
+test("R-247: a refused save gives the form back", async () => {
+  // The stubbed server answers nothing, which is a save that didn't go through.
+  await render();
+  usable(await finishLater());
+});
+
+test("R-247: a look that breaks gives the form back, and Add goes on", async () => {
+  await render(undefined, {
+    lookAgain: () => Promise.reject(new Error("broken")),
+  });
+  usable(await finishLater());
+  await add();
+  assert.equal(added.length, 1);
+});
+
+test("R-247: a draft changed somewhere else gives the form back", async () => {
+  await render(undefined, { lookAgain: async () => "changed" });
+  usable(await finishLater());
 });
