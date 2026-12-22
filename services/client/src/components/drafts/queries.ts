@@ -29,6 +29,7 @@ export const NeedsDetailsDraftFragment = graphql(`
     updatedAt
     toFinishReason
     readFailure
+    quantity
   }
 `);
 
@@ -138,6 +139,7 @@ export const ConfirmNeedsDetailsDraftMutation = graphql(
         itemId
         itemType
         cellarItemId
+        cellarItemIds
       }
       ...ActorErrorFields
     }

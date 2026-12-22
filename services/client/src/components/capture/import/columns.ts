@@ -121,11 +121,26 @@ export function yearOf(text: string): number | null {
   return found === null ? null : Number(found[1]);
 }
 
-/** Bottles, 1 to 99 (MC-import's bounds); blank or nonsense is one. */
-export function bottlesOf(text: string): number {
-  const found = /\d+/.exec(text);
-  if (found === null) return 1;
-  return Math.min(99, Math.max(1, Number(found[0])));
+/** The most bottles one row holds (MC-import's bound). */
+const BOTTLES_MAX = 99;
+
+/** A row's bottles, and whether the cell said exactly that. */
+export type BottleCount = { quantity: number; sure: boolean };
+
+/**
+ * Bottles, 1 to 99. Blank is one; a cell that holds one whole number in that
+ * range ("6", "x6", "6 bottles") is that. Anything else ("lots", "-3",
+ * "1.5", "5000") lands as the nearest count and is not `sure`, so the row
+ * says "Check bottles" rather than passing as read (CAPTURE-14).
+ */
+export function bottlesOf(text: string): BottleCount {
+  const cell = text.trim();
+  if (cell === "") return { quantity: 1, sure: true };
+  const whole = /^[^\d.,\-−–]*(\d+)[^\d.,\-−–]*$/.exec(cell);
+  const found = whole?.[1] ?? /[-−–]?\d+/.exec(cell)?.[0].replace(/^[−–]/, "-");
+  const asked = found === undefined ? 1 : Number(found);
+  const quantity = Math.min(BOTTLES_MAX, Math.max(1, asked));
+  return { quantity, sure: whole !== null && quantity === asked };
 }
 
 /** One row as the import reads it. `rowIndex` is the row's place in the file. */
@@ -136,6 +151,8 @@ export type ImportRow = {
   itemType: ApiItemType | null;
   vintage: number | null;
   quantity: number;
+  /** The Bottles cell didn't say `quantity` in so many words: "Check bottles". */
+  checkBottles: boolean;
 };
 
 /** The sheet's rows through the map; a row with no name is not a row. */
@@ -148,13 +165,15 @@ export function rowsOf(sheet: Sheet, map: ColumnMap): ImportRow[] {
   sheet.rows.forEach((row, rowIndex) => {
     const name = at(row, "name").trim();
     if (name === "") return;
+    const bottles = bottlesOf(at(row, "bottles"));
     out.push({
       rowIndex,
       name,
       maker: at(row, "maker").trim(),
       itemType: kindOf(at(row, "kind")),
       vintage: yearOf(at(row, "year")),
-      quantity: map.includes("bottles") ? bottlesOf(at(row, "bottles")) : 1,
+      quantity: bottles.quantity,
+      checkBottles: !bottles.sure,
     });
   });
   return out;

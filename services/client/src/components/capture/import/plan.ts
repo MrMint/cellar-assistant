@@ -64,7 +64,8 @@ export function outcomeOf(
 export type WriteRow = {
   rowIndex: number;
   itemId?: string;
-  itemType: ApiItemType;
+  /** Null only on a draft nobody named a kind for (V2-1). */
+  itemType: ApiItemType | null;
   name: string;
   vintage: number | null;
   quantity: number;
@@ -72,8 +73,10 @@ export type WriteRow = {
 
 export type Plan = {
   rows: WriteRow[];
-  /** Rows that add a catalogue item ("Add N to <cellar>"). */
+  /** Rows that add a catalogue item. */
   adds: number;
+  /** The bottles those rows add ("Add N to <cellar>", V1-31). */
+  bottles: number;
   /** Rows that become drafts ("N go to To finish"). */
   drafts: number;
   /** Rows held back: no answer yet, or no kind. */
@@ -85,7 +88,13 @@ export function planOf(
   matches: ReadonlyMap<number, RowMatch>,
   choices: ReadonlyMap<number, RowChoice> = new Map(),
 ): Plan {
-  const plan: Plan = { rows: [], adds: 0, drafts: 0, held: 0 };
+  const plan: Plan = {
+    rows: [],
+    adds: 0,
+    bottles: 0,
+    drafts: 0,
+    held: 0,
+  };
   for (const row of rows) {
     const outcome = outcomeOf(
       row,
@@ -105,6 +114,7 @@ export function planOf(
     };
     if (outcome.kind === "add") {
       plan.adds += 1;
+      plan.bottles += row.quantity;
       plan.rows.push({ ...base, itemId: outcome.itemId });
     } else {
       plan.drafts += 1;
@@ -113,6 +123,36 @@ export function planOf(
   }
   return plan;
 }
+
+/**
+ * V2-1: every typed row as a draft, for a table closed before it was added.
+ * A match the person hadn't added yet is kept as they typed it, with the
+ * catalogue's kind; a row nobody named a kind for is kept with none.
+ */
+export function draftsOf(
+  rows: readonly ImportRow[],
+  matches: ReadonlyMap<number, RowMatch>,
+  choices: ReadonlyMap<number, RowChoice> = new Map(),
+): WriteRow[] {
+  return rows.map((row) => {
+    const outcome = outcomeOf(
+      row,
+      matches.get(row.rowIndex),
+      choices.get(row.rowIndex),
+    );
+    return {
+      rowIndex: row.rowIndex,
+      itemType: outcome.kind === "hold" ? row.itemType : outcome.itemType,
+      name: row.name,
+      vintage: row.vintage,
+      quantity: row.quantity,
+    };
+  });
+}
+
+/** "1 goes to To finish", "2 go to To finish" (CAPTURE-51). */
+export const goesToFinish = (drafts: number): string =>
+  `${drafts} ${drafts === 1 ? "goes" : "go"} to To finish`;
 
 /** "34 match · 5 new · 3 to check" counts, over the rows answered. */
 export function tallyOf(
@@ -194,13 +234,22 @@ export function capWarning(rows: readonly WriteRow[]): string | null {
 
 export type ImportSend = (variables: {
   input: { cellarId: string; importId: string; rows: WriteRow[] };
-}) => Promise<
-  | { ok: true; added: number; toFinish: number; cellarItemIds: string[] }
-  | { ok: false; message: string }
->;
+}) => Promise<({ ok: true } & Landed) | { ok: false; message: string }>;
+
+/** What a send wrote, or a replay found held. */
+export type Landed = {
+  added: number;
+  toFinish: number;
+  /** Each added row's first bottle: one per row that landed. */
+  firstIds: string[];
+  /** Every bottle added, for Undo (CAPTURE-15). */
+  cellarItemIds: string[];
+  /** Every draft kept in To finish. */
+  draftIds: string[];
+};
 
 export type ImportOutcome =
-  | { ok: true; added: number; toFinish: number; cellarItemIds: string[] }
+  | ({ ok: true } & Landed)
   | {
       ok: false;
       message: string;
@@ -226,14 +275,18 @@ export async function runImport({
 }): Promise<ImportOutcome> {
   let added = 0;
   let toFinish = 0;
+  const firstIds: string[] = [];
   const cellarItemIds: string[] = [];
+  const draftIds: string[] = [];
   for (const page of pagesOf(rows)) {
     const result = await send({ input: { cellarId, importId, rows: page } });
     if (!result.ok) return { ok: false, message: result.message, added };
     added += result.added;
     // Each page answers its own rows' drafts (F-75 reads the total).
     toFinish += result.toFinish;
+    firstIds.push(...result.firstIds);
     cellarItemIds.push(...result.cellarItemIds);
+    draftIds.push(...result.draftIds);
   }
-  return { ok: true, added, toFinish, cellarItemIds };
+  return { ok: true, added, toFinish, firstIds, cellarItemIds, draftIds };
 }

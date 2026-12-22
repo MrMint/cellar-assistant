@@ -2454,6 +2454,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { name: "barcode", type: { kind: "SCALAR", name: "String" } },
           { name: "brandId", type: { kind: "SCALAR", name: "ID" } },
           { name: "cellarItemId", type: { kind: "SCALAR", name: "ID" } },
+          {
+            name: "cellarItemIds",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "ID" },
+                },
+              },
+            },
+          },
           { name: "item", type: { kind: "INTERFACE", name: "Item" } },
           {
             name: "itemId",
@@ -4332,6 +4345,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
         name: "ImportedRow",
         fields: [
           { name: "cellarItemId", type: { kind: "SCALAR", name: "ID" } },
+          {
+            name: "cellarItemIds",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "ID" },
+                },
+              },
+            },
+          },
           { name: "draftId", type: { kind: "SCALAR", name: "ID" } },
           {
             name: "rowIndex",
@@ -5169,6 +5195,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
               kind: "NON_NULL",
               ofType: { kind: "ENUM", name: "ItemType" },
             },
+          },
+          {
+            name: "quantity",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           { name: "readFailure", type: { kind: "ENUM", name: "ReadFailure" } },
           {
@@ -7050,6 +7080,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "SuggestNewItemDetailsResult" },
+            },
+          },
+          {
+            name: "takeBackCellarItems",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "TakeBackCellarItemsResult" },
             },
           },
           {
@@ -12833,6 +12870,64 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
+      },
+      {
+        kind: "UNION",
+        name: "TakeBackCellarItemsResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "TakenBackCellarItems" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "OBJECT",
+        name: "TakenBackCellarItems",
+        fields: [
+          {
+            name: "keptIds",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "ID" },
+                },
+              },
+            },
+          },
+          {
+            name: "missingIds",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "ID" },
+                },
+              },
+            },
+          },
+          {
+            name: "removedIds",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "ID" },
+                },
+              },
+            },
+          },
+        ],
+        interfaces: [],
       },
       {
         kind: "OBJECT",

@@ -154,6 +154,9 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     imageId: null,
                     imageUrl: null,
                     updatedAt: "2026-12-07T09:00:00Z",
+                    quantity:
+                      (input as { quantity?: number } | undefined)?.quantity ??
+                      1,
                   },
           }
         : operationName === "DiscardNeedsDetailsDraft"
@@ -440,9 +443,9 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
     await flush(5);
     await press("j");
     assert.equal(current(), "Harbour Pale");
-    assert.equal(paneName(), "New item Harbour Pale");
+    assert.equal(paneName(), "Harbour Pale");
     await press("j");
-    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.equal(paneName(), "Quayside Stout");
     await press("k");
     assert.equal(current(), "Harbour Pale");
     const row = rowNamed("Harbour Pale")?.closest("li");
@@ -470,7 +473,7 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
       rowNamed("Quayside Stout")?.closest("li")?.getAttribute("data-selected"),
       "pointer",
     );
-    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.equal(paneName(), "Quayside Stout");
     assert.deepEqual(writes(), []);
   });
 });
@@ -484,7 +487,7 @@ describe("C-add-5 (F-34): the keys open, they never file", () => {
     assert.equal(current(), "Quayside Stout");
     await press("Enter");
     await flush(20);
-    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.equal(paneName(), "Quayside Stout");
     assert.ok(
       pane()
         ?.querySelector('[data-slot="to-finish-body"]')
@@ -600,6 +603,46 @@ describe("F-204 (V2-fid-17): one pane layout for draft and kind", () => {
     assert.ok(button("Delete draft"), "A150 keeps Delete draft");
   });
 
+  test("CAPTURE-13, V1-30: the pane shows its count and its cellar; both can change, onto this draft", async () => {
+    await render(
+      screen(
+        DRAFTS.map((d) => (d.id === DRAFT_ID ? { ...d, quantity: 3 } : d)),
+      ),
+    );
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    assert.ok(button("Add 3 bottles"));
+    const count = pane()?.querySelector<HTMLInputElement>(
+      'input[type="number"]',
+    );
+    assert.ok(count);
+    assert.equal(count.value, "3");
+    await typeInto(count, "4");
+    assert.ok(button("Add 4 bottles"));
+    await click(
+      pane()?.querySelector('[aria-label="Add to Lake House, change cellar"]'),
+    );
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find((o) =>
+        /Home Cellar/.test(o.textContent ?? ""),
+      ),
+    );
+    await flush(700);
+    const inputs = writes().map(
+      (w) =>
+        w.variables.input as {
+          onboardingId: string;
+          cellarId: string;
+          quantity: number;
+        },
+    );
+    assert.deepEqual(
+      inputs.map((i) => [i.onboardingId, i.cellarId, i.quantity]),
+      [[DRAFT_ID, "c-home", 4]],
+      "one write carries both; no count saved behind it moves it back",
+    );
+  });
+
   test("kind: the same pinned foot", async () => {
     await render(screen());
     await flush(5);
@@ -651,7 +694,7 @@ describe("to-finish-kind: Add waits on the kind", () => {
     await click(rowNamed("Harbour Pale"));
     await click(button("Beer"));
     await flush(5);
-    assert.equal(paneName(), "New item Harbour Pale");
+    assert.equal(paneName(), "Harbour Pale");
     assert.ok(toasts.some((t) => t.tone === "error"));
   });
 });

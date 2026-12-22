@@ -120,7 +120,7 @@ export function useImportSender(): ImportSend {
         rows: input.rows.map((row) => ({
           rowIndex: row.rowIndex,
           itemId: row.itemId,
-          itemType: row.itemType,
+          itemType: row.itemType ?? undefined,
           name: row.name,
           vintage: row.vintage ?? undefined,
           quantity: row.quantity,
@@ -137,8 +137,14 @@ export function useImportSender(): ImportSend {
       ok: true,
       added: result.data.added,
       toFinish: result.data.toFinish,
-      cellarItemIds: result.data.rows.edges.flatMap(({ node }) =>
+      firstIds: result.data.rows.edges.flatMap(({ node }) =>
         node.cellarItemId == null ? [] : [node.cellarItemId],
+      ),
+      cellarItemIds: result.data.rows.edges.flatMap(
+        ({ node }) => node.cellarItemIds,
+      ),
+      draftIds: result.data.rows.edges.flatMap(({ node }) =>
+        node.draftId == null ? [] : [node.draftId],
       ),
     };
   };
