@@ -1,11 +1,19 @@
 import type { Metadata } from "next";
 import {
+  favoritePlaceRow,
   favoriteRowFromNode,
   favoritesVariables,
 } from "@/components/favorites/adapter";
 import { Favorites } from "@/components/favorites/Favorites";
-import { FavoritesQuery } from "@/components/favorites/fragments";
-import { LovedCountsQuery } from "@/components/favorites/loved-counts";
+import {
+  FAVORITES_PAGE_SIZE,
+  FavoritePlacesQuery,
+  FavoritesQuery,
+} from "@/components/favorites/fragments";
+import {
+  LovedCountsQuery,
+  lovedCountsOf,
+} from "@/components/favorites/loved-counts";
 import {
   LOVED_RECIPES_PAGE_SIZE,
   LovedRecipesQuery,
@@ -19,8 +27,9 @@ import { parseTypesParam } from "@/utilities/types-param";
 /**
  * `/favorites` — Lists › Favorites (Social-Lists `pin-favorites`, `pin-empty`
  * on a first-run account). One page: the drinks for the URL's `?types=`
- * kind, and the loved recipes (D9), which the strip's Recipe cell
- * (`?kind=recipes`) shows alone and All lists after the drinks.
+ * kind, the loved recipes (D9) and the favorite places (LISTS-3), which the
+ * strip's Recipe and Place cells (`?kind=recipes`, `?kind=places`) show alone
+ * and All lists after the drinks.
  *
  * `me` is null for a session that ended between the `(authenticated)`
  * layout's check and this read: that is a message, not a throw (the old page
@@ -34,15 +43,15 @@ export default async function FavoritesPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const recipesOnly = lovedKindFromParam(params.kind) === "recipes";
+  const noDrinks = lovedKindFromParam(params.kind) !== "drinks";
   const raw = params.types;
-  const types = recipesOnly
+  const types = noDrinks
     ? []
     : parseTypesParam(typeof raw === "string" ? raw : null);
   // F-135: the count and the strip's counts, read once (a failed read shows none).
-  const [counts, recipes, data] = await Promise.all([
+  const [counts, recipes, places, data] = await Promise.all([
     apiServerQuery(LovedCountsQuery, {}).then(
-      (answer) => answer.me?.lovedCounts ?? null,
+      (answer) => lovedCountsOf(answer.me),
       () => null,
     ),
     apiServerQuery(LovedRecipesQuery, {
@@ -52,7 +61,19 @@ export default async function FavoritesPage({
       (answer) => lovedRecipesPage(answer.lovedRecipes),
       () => null,
     ),
-    recipesOnly
+    apiServerQuery(FavoritePlacesQuery, {
+      first: FAVORITES_PAGE_SIZE,
+      after: null,
+    }).then(
+      (answer) =>
+        answer.me
+          ? toPage(answer.me.favoritePlaces, (edge) =>
+              favoritePlaceRow(edge.node),
+            )
+          : null,
+      () => null,
+    ),
+    noDrinks
       ? null
       : apiServerQuery(FavoritesQuery, favoritesVariables(types, null)),
   ]);
@@ -75,6 +96,7 @@ export default async function FavoritesPage({
       }
       initialTypes={types}
       initialRecipes={recipes?.ok ? recipes.data : null}
+      initialPlaces={places}
       counts={counts}
     />
   );

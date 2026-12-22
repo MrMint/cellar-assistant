@@ -66,6 +66,8 @@ mock.module("next/navigation", () => ({
   usePathname: () => "/tier-lists/tl-1",
   useSearchParams: () => new URLSearchParams(),
 }));
+/** Another device edited the list first, so an Undo is refused. */
+let undoRefused = false;
 /** H5-92: what `?add=` holds; the page clears it once read. */
 let addParam: string | null = null;
 /** The page's `?tab=` (H5-73's tests open Insights), and the tabs it set. */
@@ -111,6 +113,9 @@ mock.module("@/components/tier-list/actions", () => ({
     addItemToTierListAction: async () => ({ success: true }),
     undoAction: async (id: string, expectedSeq: number) => {
       calls.push(`undo ${id} #${expectedSeq}`);
+      if (undoRefused) {
+        return { success: false, error: "Changed elsewhere.", moved: true };
+      }
       return {
         success: true,
         applied: edit,
@@ -336,6 +341,25 @@ describe("Arrange (X23 / D4)", () => {
     await render({ ...data, history: { ...data.history, undo: move } });
     await click(button(/^Undo/));
     assert.deepEqual(calls, ["undo tl-1 #8", "refresh"]);
+  });
+
+  test("FR-8: after a refused Undo, another device's edit is not offered to undo", async () => {
+    await render();
+    await editOrder();
+    await render({ ...data, history: { ...data.history, undo: move } });
+    undoRefused = true;
+    try {
+      await click(button(/^Undo/));
+    } finally {
+      undoRefused = false;
+    }
+    const theirs = { ...edit, seq: move.seq + 1 };
+    await render({ ...data, history: { ...data.history, undo: theirs } });
+    assert.equal(button(/^Undo/).disabled, true, "offers the other's edit");
+    // A move made here after that is this session's again.
+    const mine = { ...move, seq: move.seq + 2 };
+    await render({ ...data, history: { ...data.history, undo: mine } });
+    assert.equal(button(/^Undo/).disabled, false);
   });
 
   test("FR-8: ⌘Z in a fresh Edit order takes nothing back", async () => {
@@ -791,7 +815,7 @@ describe("Insights writes itself on first open (L12, MC-quota)", () => {
     );
   });
 
-  test("a quota refusal shows Limit reached with the reset", async () => {
+  test("a quota refusal names the limit, with the reset", async () => {
     insightsAnswer = {
       success: false,
       failure: {
@@ -802,7 +826,7 @@ describe("Insights writes itself on first open (L12, MC-quota)", () => {
     };
     await renderPanel();
     const text = document.body.textContent ?? "";
-    assert.match(text, /Limit reached/);
+    assert.match(text, /You've used your AI insights for now/);
     assert.match(text, /try again/i);
     assert.equal(
       document.querySelector('[aria-label="Writing insights"]'),

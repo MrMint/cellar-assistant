@@ -460,7 +460,7 @@ describe("Lists-desktop page (J-48, lista)", () => {
     assert.match(note?.textContent ?? "", /first 1,000 of 1,350/);
   });
 
-  test("Swap them trades two picked rows in one call, on this list", async () => {
+  test("Swap them trades two picked rows, moving one at a time, on this list", async () => {
     await render();
     await click(rowLink("Barolo"), { metaKey: true });
     await click(rowLink("Chianti"), { metaKey: true });
@@ -468,7 +468,7 @@ describe("Lists-desktop page (J-48, lista)", () => {
     await click(button("Swap them"));
     assert.deepEqual(
       calls.filter((call) => call.startsWith("reorder")),
-      ["reorder tl-1 4 row-2,row-1,row-0"],
+      ["reorder tl-1 4 row-1,row-2,row-0", "reorder tl-1 4 row-2,row-1,row-0"],
     );
   });
 

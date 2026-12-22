@@ -189,6 +189,7 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
+  places,
   tierListHistory,
   tierListItems,
   tierLists,
@@ -482,6 +483,63 @@ const bandOrderOf = (
     .sort((a, b) => a.position - b.position)
     .map((row) => row.id);
 
+/**
+ * RESILIENCE-21: `moved` put among `current` (a band's order now) where it
+ * stands in `seen` (the band as the caller had it): the slot with the fewest
+ * rows on the wrong side of it, and of those the one beside the neighbours it
+ * had in `seen`. Rows `seen` does not hold (added meanwhile) have no say, and
+ * the others keep their order.
+ */
+const placeAmong = (
+  current: readonly string[],
+  seen: readonly string[],
+  moved: string,
+): string[] => {
+  const others = current.filter((id) => id !== moved);
+  const goal = seen.indexOf(moved);
+  const known = seen.filter((id) => id === moved || others.includes(id));
+  const at = known.indexOf(moved);
+  const misplaced = (slot: number): number =>
+    others.filter((id, index) => {
+      const rank = seen.indexOf(id);
+      return rank !== -1 && rank < goal !== index < slot;
+    }).length;
+  const beside = (slot: number): number =>
+    Number(at > 0 && others[slot - 1] === known[at - 1]) +
+    Number(at < known.length - 1 && others[slot] === known[at + 1]);
+  let best = 0;
+  for (let slot = 1; slot <= others.length; slot += 1) {
+    const fewer = misplaced(best) - misplaced(slot);
+    if (fewer > 0 || (fewer === 0 && beside(slot) > beside(best))) best = slot;
+  }
+  return others.toSpliced(best, 0, moved);
+};
+
+/**
+ * START-21: the kind and street of the places everyone can see. A place under
+ * review is its creator's alone (X27), and this page is read signed out, so
+ * it is absent whoever made the list.
+ */
+const publicPlaceWhereabouts = async (
+  db: DbOrTx,
+  ids: readonly string[],
+): Promise<
+  ReadonlyMap<string, { category: string | null; streetAddress: string | null }>
+> => {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: places.id,
+      category: places.primaryCategory,
+      streetAddress: places.streetAddress,
+    })
+    .from(places)
+    .where(
+      and(inArray(places.id, [...ids]), eq(places.reviewStatus, "approved")),
+    );
+  return new Map(rows.map(({ id, ...rest }) => [id, rest]));
+};
+
 /** A row as a REMOVE records it, so an Undo can put it back exactly. */
 const snapshotOf = (row: TierListItemRow): EntrySnapshot => ({
   id: row.id,
@@ -627,11 +685,16 @@ export class TierListActor
     const itemRefs = refs.flatMap((ref) =>
       ref.type === "PLACE" ? [] : [{ type: ref.type, id: ref.id }],
     );
-    const [descriptors, images, ownerDisplayName] = await Promise.all([
-      resolveTierListEntries(this.db, refs),
-      publicItemImages(this.db, itemRefs),
-      publicDisplayName(this.db, tierList.createdById),
-    ]);
+    const placeIds = refs.flatMap((ref) =>
+      ref.type === "PLACE" ? [ref.id] : [],
+    );
+    const [descriptors, whereabouts, images, ownerDisplayName] =
+      await Promise.all([
+        resolveTierListEntries(this.db, refs),
+        publicPlaceWhereabouts(this.db, placeIds),
+        publicItemImages(this.db, itemRefs),
+        publicDisplayName(this.db, tierList.createdById),
+      ]);
 
     return {
       id: tierList.id,
@@ -653,6 +716,8 @@ export class TierListActor
           entryId: ref.id,
           name: found?.name ?? null,
           location: found?.location ?? null,
+          category: whereabouts.get(ref.id)?.category ?? null,
+          streetAddress: whereabouts.get(ref.id)?.streetAddress ?? null,
           imageFileId:
             ref.type === "PLACE"
               ? null
@@ -1248,10 +1313,12 @@ export class TierListActor
    * membership and order, every id currently in `band` must be accounted
    * for, and any band that loses a member to this move is renumbered too.
    *
-   * `movedId` (H5-49) names the row the person moved, so the history's Undo
-   * names it: a swap of neighbours reads the same from either row, and only
-   * the caller knows which one it picked. Optional; an id that did not move
-   * is ignored and the history guesses as before.
+   * `movedId` (H5-49) names the row the person moved, and then only that row
+   * moves (RESILIENCE-21): `orderedIds` is the order the caller last saw, so
+   * it says where the row goes among its neighbours, never where the others
+   * stand. A move made meanwhile on another device is kept, and an id that is
+   * gone or missing is passed over. An id `orderedIds` does not hold is
+   * ignored, and the full contract above applies.
    */
   async reorderBand(
     ctx: Ctx,
@@ -1263,15 +1330,21 @@ export class TierListActor
     await this.#requireCreator(ctx, aggregate, "reorder this tier list");
     const targetBand = requireBand(band);
 
-    const ids = orderedIds.map((id) => requireUuid(id, "orderedIds[]"));
-    if (ids.length === 0) {
+    const seen = orderedIds.map((id) => requireUuid(id, "orderedIds[]"));
+    if (seen.length === 0) {
       throw new ValidationError("orderedIds must not be empty");
     }
-    if (new Set(ids).size !== ids.length) {
+    if (new Set(seen).size !== seen.length) {
       throw new ValidationError("orderedIds must not contain duplicates");
     }
 
     const byId = new Map(aggregate.items.map((row) => [row.id, row]));
+    const currentInTarget = bandOrderOf(aggregate.items, targetBand);
+    const oneMoved = seen.find((id) => id === movedId?.toLowerCase());
+    const ids =
+      oneMoved === undefined
+        ? seen
+        : placeAmong(currentInTarget, seen, oneMoved);
     for (const id of ids) {
       if (!byId.has(id)) {
         throw new NotFoundError(
@@ -1280,9 +1353,6 @@ export class TierListActor
       }
     }
 
-    const currentInTarget = aggregate.items
-      .filter((row) => row.band === targetBand)
-      .map((row) => row.id);
     const missing = currentInTarget.filter((id) => !ids.includes(id));
     if (missing.length > 0) {
       throw new ValidationError(
@@ -1825,7 +1895,7 @@ export class TierListActor
   /**
    * F-86: "Rewrite" — a fresh write of insights that are already READY. See
    * the contract's doc. Creator only, like `requestInsights`; a no-op from
-   * any status but READY, or FAILED over an earlier read (H5-106). The delivery carries `{ rewrite: true }`, which is
+   * any status but READY or FAILED (H5-106, LISTS-18). The delivery carries `{ rewrite: true }`, which is
    * the one thing that lets `generateInsights` past its once-a-day throttle;
    * the generation is attributed to the caller, so their
    * `ai_model/tier_list_insights` allowance is what bounds how often.
@@ -1836,11 +1906,10 @@ export class TierListActor
   async rewriteInsights(ctx: Ctx): Promise<TierListDto> {
     const aggregate = this.requireAggregate();
     await this.#requireCreator(ctx, aggregate, "rewrite the insights on");
-    // H5-106: a FAILED attempt over an earlier read rewrites too — the
-    // card still shows that read, and Rewrite is how to try again.
+    // H5-106, LISTS-18: a FAILED attempt rewrites too, with or without an
+    // earlier read — this is the owner's only way to try again.
     const status = this.#insightsStatus(ctx, aggregate).insightsStatus;
-    const hasRead = aggregate.tierList.aiInsights !== null;
-    if (!(status === "READY" || (status === "FAILED" && hasRead))) {
+    if (status !== "READY" && status !== "FAILED") {
       return await this.#dtoFor(ctx, aggregate);
     }
     const target = OUTBOX_TARGETS["TierListActor.generateInsights"];

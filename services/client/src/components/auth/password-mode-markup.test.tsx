@@ -138,7 +138,9 @@ describe("sign-up page", () => {
     );
     assert.match(html, /<label\b[^>]*for="sign-up-name"[^>]*>Name<\/label>/);
     assert.ok(html.includes("Optional"));
-    assert.ok(html.includes("Friends see this, never your email"));
+    assert.ok(
+      html.includes("Anyone using the app can see this, never your email"),
+    );
     assert.ok(html.includes("9 or more characters"));
     assert.match(
       html,

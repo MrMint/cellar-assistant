@@ -231,6 +231,11 @@ test("a stale tab's Undo cannot take back an edit made on another device", async
     timeout: 20_000,
   });
 
+  // The refresh has named this tab's own move, so its Undo has a step to name.
+  await expect(
+    bar.getByRole("button", { name: /^Undo: (moved|reordered) / }),
+  ).toBeEnabled({ timeout: 20_000 });
+
   // Another device removes an entry — a newer edit this tab never saw.
   const gone = before[0];
   if (gone === undefined) throw new Error("fixture");
@@ -250,8 +255,8 @@ test("a stale tab's Undo cannot take back an edit made on another device", async
     "the stale Undo was not refused",
   ).toBeVisible({ timeout: 15_000 });
   // Nothing undone: the other device's removal stands. (Another device's
-  // edit is not this session's to undo, FR-8, so the bar offers no Undo of
-  // the removal either.)
+  // edit is not this session's to undo, FR-8, so the bar's Undo stays
+  // there, disabled.)
   expect(await entries(tierListId)).toHaveLength(1);
-  await expect(bar.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: /^Undo/ })).toBeDisabled();
 });

@@ -14,6 +14,7 @@ import {
   NotFoundError,
   offsetPage,
   type PageArgs,
+  viewerCollectionActorId,
 } from "@cellar-assistant/contracts";
 import { execute, GraphQLObjectType, parse } from "graphql";
 import { describe, expect, it } from "vitest";
@@ -599,5 +600,36 @@ describe("Viewer.nearbyPlaces (UI parity G31)", () => {
       111_195,
       -1,
     );
+  });
+});
+
+describe("UserProfile.publicTierLists (PEOPLE-25)", () => {
+  it("asks the viewer's own collection for that person's lists", async () => {
+    const STRANGER = "22222222-2222-4222-8222-222222222222";
+    const { invoke, calls } = stubSidecar({
+      "UserActor.getProfile": (id) => ({
+        id,
+        displayName: "Sam",
+        avatarUrl: null,
+        locale: null,
+        email: null,
+      }),
+      "TierListsCollectionActor.publicOf": () => ({
+        entries: [],
+        hasNextPage: false,
+        hasPreviousPage: false,
+        totalCount: 0,
+      }),
+    });
+    const result = await run(
+      `{ user(id: "${STRANGER}") { ... on UserProfile {
+           publicTierLists(first: 5) { totalCount } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.user).toEqual({ publicTierLists: { totalCount: 0 } });
+    const call = calls.find((c) => c.method === "publicOf");
+    expect(call?.actorId).toBe(viewerCollectionActorId(viewer.id));
+    expect(JSON.stringify(call)).toContain(STRANGER);
   });
 });

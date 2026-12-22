@@ -14,12 +14,16 @@ export type FriendActivity = {
     readonly name: string;
     readonly displayName?: string | null;
   } | null;
+  /** A check-in's entry: a drink made from a recipe has no item. */
+  readonly checkIn?: {
+    readonly recipe: { readonly name: string } | null;
+  } | null;
 };
 
 const VERB = {
   ADDED: "Added",
-  CHECKED_IN: "Logged",
-  REVIEWED: "Reviewed",
+  CHECKED_IN: "Checked in",
+  REVIEWED: "Rated",
   TIER_LISTED: "Ranked",
 } as const;
 
@@ -33,9 +37,11 @@ export const friendActivityLine = (
     (activity.place === null
       ? null
       : (activity.place.displayName ?? activity.place.name));
+  // A check-in names an item or a recipe; a recipe since deleted has no name.
+  const made = activity.kind === "CHECKED_IN" && activity.item === null;
   const what = [
-    VERB[activity.kind],
-    subject,
+    made ? "Made" : VERB[activity.kind],
+    made ? (activity.checkIn?.recipe?.name ?? "a recipe") : subject,
     activity.kind === "TIER_LISTED" && activity.rank !== null
       ? `#${activity.rank}`
       : null,

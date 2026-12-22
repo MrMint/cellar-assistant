@@ -25,18 +25,21 @@ export type StepTimerView = {
  * ruling 4 on the Recipes-Make board) and the segment bar can show it.
  * One shared tick, four times a second, while any of them runs; a timer
  * that reaches zero plays the success cue once.
+ *
+ * `current` is the step on screen: a timer that ended while another step was
+ * showing stays in the segment bar until its own step is looked at.
  */
-export const useStepTimers = (steps: readonly MakeStep[]) => {
-  const [timers, setTimers] = useState<ReadonlyMap<number, TimerState>>(
-    () =>
-      new Map(
-        steps.flatMap((step, index) =>
-          step.timerSeconds === null
-            ? []
-            : [[index, idleTimer(step.timerSeconds * 1000)] as const],
-        ),
+export const useStepTimers = (steps: readonly MakeStep[], current: number) => {
+  const idle = (): ReadonlyMap<number, TimerState> =>
+    new Map(
+      steps.flatMap((step, index) =>
+        step.timerSeconds === null
+          ? []
+          : [[index, idleTimer(step.timerSeconds * 1000)] as const],
       ),
-  );
+    );
+  const [timers, setTimers] = useState(idle);
+  const [seen, setSeen] = useState<ReadonlySet<number>>(new Set());
   const [now, setNow] = useState(() => Date.now());
   const anyRunning = Array.from(timers.values()).some(
     (t) => t.status === "running",
@@ -89,6 +92,24 @@ export const useStepTimers = (steps: readonly MakeStep[]) => {
     });
   }, [timers]);
 
+  // Looking at a finished step is seeing it; starting it again un-sees it.
+  const currentStatus = timers.get(current)?.status;
+  useEffect(() => {
+    if (currentStatus === undefined) return;
+    setSeen((before) => {
+      const next = new Set(before);
+      if (currentStatus === "done") next.add(current);
+      else next.delete(current);
+      return next;
+    });
+  }, [current, currentStatus]);
+
+  /** Every timer back to its start, for making the recipe again. */
+  const reset = () => {
+    setTimers(idle());
+    setSeen(new Set());
+  };
+
   const view = (index: number): StepTimerView | null => {
     const timer = timers.get(index);
     if (timer === undefined) return null;
@@ -100,13 +121,13 @@ export const useStepTimers = (steps: readonly MakeStep[]) => {
     };
   };
 
-  /** A running timer on a step other than `current`, for the segment bar. */
-  const elsewhere = (current: number): StepTimerView | null => {
-    for (const [index, timer] of Array.from(timers.entries())) {
-      if (index !== current && timer.status === "running") return view(index);
-    }
-    return null;
-  };
+  // The one timer of another step the segment bar shows: a finished one
+  // nobody has looked at yet, else a running one.
+  const others = Array.from(timers.entries()).filter(([i]) => i !== current);
+  const other =
+    others.find(([i, timer]) => timer.status === "done" && !seen.has(i)) ??
+    others.find(([, timer]) => timer.status === "running");
+  const elsewhere = other === undefined ? null : view(other[0]);
 
-  return { view, toggle, elsewhere };
+  return { view, toggle, reset, elsewhere };
 };

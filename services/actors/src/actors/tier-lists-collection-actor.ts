@@ -62,6 +62,7 @@ import {
 import { ARCS } from "../lib/item-arcs.ts";
 import { ratedCounts } from "../lib/tier-list-suggestions.ts";
 import { placeRefVisibleSql } from "../lib/unshared-places.ts";
+import { isUuid } from "../lib/uuid.ts";
 import { type VisibleRow, visibleWhere } from "../lib/visibility-sql.ts";
 
 type TierListIdRow = { readonly id: string; readonly sort_key: string };
@@ -142,6 +143,32 @@ export class TierListsCollectionActor
         (after, limit) => this.#read(ctx, after, limit, only),
         (row) => ({ sort: row.sort_key, id: row.id }),
         () => this.#scope(ctx, only),
+      ),
+      (row) => row.id,
+    );
+  }
+
+  /**
+   * PEOPLE-25: a stranger's PUBLIC lists, for their locked profile. The
+   * `DISCOVER` section's own clause, narrowed to one creator: nothing here
+   * decides who may see a list.
+   */
+  async publicOf(
+    ctx: Ctx,
+    userId: string,
+    page: PageArgs,
+  ): Promise<Page<string>> {
+    const by = isUuid(userId)
+      ? sql`t.created_by_id = ${userId}::uuid`
+      : sql`false`;
+    return mapPage(
+      await this.paged<TierListIdRow>(
+        ctx,
+        null,
+        page,
+        (after, limit) => this.#read(ctx, after, limit, "DISCOVER", by),
+        (row) => ({ sort: row.sort_key, id: row.id }),
+        () => this.#scope(ctx, "DISCOVER", by),
       ),
       (row) => row.id,
     );
@@ -239,10 +266,17 @@ export class TierListsCollectionActor
   async #scope(
     ctx: Ctx,
     section: CollectionSection | null = null,
+    also: SQL = sql`true`,
   ): Promise<PageScope> {
+    const visible = await sectionedVisibleWhere(
+      this.db,
+      ctx,
+      TIER_LIST_ROW,
+      section,
+    );
     return {
       from: sql`public.tier_lists t`,
-      where: await sectionedVisibleWhere(this.db, ctx, TIER_LIST_ROW, section),
+      where: sql`${visible} and ${also}`,
     };
   }
 
@@ -251,8 +285,9 @@ export class TierListsCollectionActor
     after: KeysetCursor | null,
     limit: number,
     section: CollectionSection | null,
+    also?: SQL,
   ): Promise<readonly TierListIdRow[]> {
-    const { from, where } = await this.#scope(ctx, section);
+    const { from, where } = await this.#scope(ctx, section, also);
     const { rows } = await this.db.execute<TierListIdRow>(sql`
       select t.id, (t.content_updated_at)::text as sort_key
       from ${from}

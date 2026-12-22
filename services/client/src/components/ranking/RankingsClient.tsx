@@ -168,7 +168,13 @@ export const RankingsClient = () => {
 
   const loading = list.status === "resetting" && list.rows.length === 0;
   const empty = !loading && list.failure === null && list.rows.length === 0;
-  const title = rankingCountLine(segment, allCount, false, RANKINGS_CAP);
+  // LISTS-28: the count follows the chosen kind.
+  const title = rankingCountLine(
+    segment,
+    kind === null ? allCount : countOf(COUNT_FIELD[kind]),
+    kind !== null,
+    RANKINGS_CAP,
+  );
 
   return (
     <Page className="gap-4">
