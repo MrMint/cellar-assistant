@@ -634,7 +634,7 @@ describe("to-finish-kind: Add waits on the kind", () => {
 });
 
 describe("to-finish-draft: Add a bottle", () => {
-  test("files nothing until Undo runs out, then confirms the draft's own id with the name checked, and the pane moves on", async () => {
+  test("files at once: confirms the draft's own id with the name checked, and the pane moves on", async () => {
     await render(screen(DRAFTS, { id: "c-home", name: "Home Cellar" }));
     await flush(5);
     await click(rowNamed("Quayside Stout"));
@@ -642,12 +642,10 @@ describe("to-finish-draft: Add a bottle", () => {
     const name = pane()?.querySelector("input") as HTMLInputElement;
     await typeInto(name, "Quayside Oyster Stout");
     await click(button("Add a bottle"));
-    assert.deepEqual(writes(), []);
     assert.equal(rowNamed("Quayside Stout"), undefined);
     await flush(5);
     // The next row is shown.
     assert.equal(current(), "Too blurry to read");
-    await act(async () => toasts.at(-1)?.onAutoClose?.());
     await flush(5);
     const confirms = writes();
     assert.equal(confirms.length, 1);

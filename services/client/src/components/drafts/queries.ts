@@ -147,8 +147,7 @@ export const ConfirmNeedsDetailsDraftMutation = graphql(
 
 /**
  * Delete a draft (F-65, H-133): the session becomes `DISCARDED`, which is
- * listed and counted nowhere. A discarded session refuses `saveDraft`, so
- * Undo is the wait before this is sent.
+ * listed and counted nowhere. Undo is `reopenDraft`.
  */
 export const DiscardNeedsDetailsDraftMutation = graphql(
   `
