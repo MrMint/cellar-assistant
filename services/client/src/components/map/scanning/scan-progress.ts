@@ -230,12 +230,12 @@ export type HeadlineCounts = {
 };
 
 /**
- * "8 read · 2 matched · 3 to confirm · 3 new" — the honest headline (N06a).
+ * "8 read · 2 matched · 3 to check · 3 new" — the honest headline (N06a).
  *
  * `read` is what extraction read (`itemsDetected`), not how many rows the
  * page has loaded. *Matched* means confirmed: a verified match, or a
  * suggestion somebody accepted. A suggestion still awaiting Accept / Reject
- * is *to confirm* — counting it as matched read "3 matched" beside "3
+ * is *to check* — counting it as matched read "3 matched" beside "3
  * suggested matches to confirm". *New* is the rest. Counting before the match
  * run has settled would call every line new, so until then the headline
  * says it is still matching instead of guessing.
@@ -272,7 +272,7 @@ export const scanHeadline = (
     return { read, matched, fresh, toConfirm, text: `${readText} · matching…` };
   }
   const parts = [readText, `${matched} matched`];
-  if (toConfirm > 0) parts.push(`${toConfirm} to confirm`);
+  if (toConfirm > 0) parts.push(`${toConfirm} to check`);
   parts.push(`${fresh} new`);
   return { read, matched, fresh, toConfirm, text: parts.join(" · ") };
 };

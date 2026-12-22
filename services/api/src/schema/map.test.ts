@@ -29,6 +29,7 @@ const PLACE = {
   ratingCount: 12,
   myBand: null,
   photoFileId: null,
+  closedPermanently: true,
 };
 
 const DOC = `{
@@ -44,7 +45,7 @@ const DOC = `{
     __typename
     ... on MapInViewConnection {
       totalCount
-      edges { node { id name rating ratingCount } }
+      edges { node { id name rating ratingCount closedPermanently } }
     }
   }
 }`;
@@ -76,6 +77,7 @@ describe("Query.mapInView", () => {
             name: PLACE.name,
             rating: 4.5,
             ratingCount: 12,
+            closedPermanently: true,
           },
         },
       ],

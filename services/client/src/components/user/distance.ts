@@ -1,6 +1,6 @@
 /**
- * Units (FR-1, Settings): how this device writes a distance. Kilometers
- * until chosen (RA-3: the boards draw m/km); Miles for a person who reads
+ * Units (FR-1, Settings): how this device writes a distance. The locale's units
+ * until one is chosen (START-26): kilometers, or miles where roads are in
  * them. No "use client" here: the distance formatters that server code
  * imports (search, Home, the map) call `formatDistanceIn` too, and a value
  * read across the client boundary is a stub on the server (F-158).

@@ -2156,9 +2156,34 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         const { owner, ref, actor } = await seedScenario(db);
         const reviewer = await seedUser(db);
         await actor.addReview(userCtx(reviewer, "r"), { score: 4 });
+        const maker = `Winery ${randomUUID()}`;
+        const makerId = await seedBrand(db, maker);
+        await actor.linkBrand(userCtx(owner, "r"), {
+          brandId: makerId,
+          isPrimary: true,
+        });
+        // Newer, but not the primary: the item page names the primary one.
+        await actor.linkBrand(userCtx(owner, "r"), {
+          brandId: await seedBrand(db, `Importer ${randomUUID()}`),
+        });
 
         const shared = await actor.getShared(anonymousCtx("r"));
+        // Everything a signed-out reader gets; a new key is a decision.
+        expect(Object.keys(shared).sort()).toEqual([
+          "attributes",
+          "country",
+          "description",
+          "id",
+          "imageFileId",
+          "imagePlaceholder",
+          "maker",
+          "name",
+          "scoreAverage",
+          "scoreCount",
+          "type",
+        ]);
         expect(shared).toMatchObject({
+          maker,
           id: ref.id,
           type: "WINE",
           scoreAverage: 4,
@@ -2171,6 +2196,7 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         // The creator and the barcode are not catalog facts for a stranger.
         const serialised = JSON.stringify(shared);
         expect(serialised).not.toContain(owner);
+        expect(serialised).not.toContain(makerId);
         expect(shared).not.toHaveProperty("createdById");
         expect(shared).not.toHaveProperty("barcodeCode");
       });

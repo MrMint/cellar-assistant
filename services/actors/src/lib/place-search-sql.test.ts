@@ -316,6 +316,54 @@ describe.skipIf(skip)(
       });
     });
 
+    it("H-1: the place a search names is never crowded out, and one shared word is not a match", async () => {
+      await withTestDb(async (db) => {
+        // More near misses than the whole read keeps, before the named place.
+        for (let i = 0; i < 12; i += 1) {
+          await seedPlace(db, {
+            name: `Elm${i} Strasse`,
+            lng: 8.5,
+            lat: 47.4,
+            rating: 5,
+          });
+          await seedPlace(db, {
+            name: `Öak Strasse Annexe ${i}`,
+            lng: 8.5,
+            lat: 47.4,
+            rating: 5,
+          });
+        }
+        const named = await seedPlace(db, {
+          name: "Öak Strasse",
+          lng: 8.6,
+          lat: 47.4,
+        });
+        const find = (searchQuery: string, resultLimit: number) =>
+          searchPlacesHybrid(db, {
+            searchQuery,
+            matchedCategories: [],
+            categoryScores: [],
+            bounds: null,
+            minRating: null,
+            resultLimit,
+            tierListFilter: { kind: "none" },
+            filterCategories: [],
+          });
+        for (const query of ["Öak Strasse", "oak strasse", "OAK STRASSE"]) {
+          expect((await find(query, 2))[0]?.id).toBe(named);
+        }
+        const names = (await find("oak strasse", 50)).map((row) => row.name);
+        expect(names).toHaveLength(13);
+        expect(names.filter((name) => name.startsWith("Elm"))).toEqual([]);
+        // A misspelling still finds it.
+        expect((await find("oak strase", 50)).map((row) => row.id)).toContain(
+          named,
+        );
+        // A phrase in another script is not a match for every name.
+        expect(await find("東京酒場", 50)).toEqual([]);
+      });
+    });
+
     it("L12: a place is found with or without its accents", async () => {
       await withTestDb(async (db) => {
         const accented = await seedPlace(db, {

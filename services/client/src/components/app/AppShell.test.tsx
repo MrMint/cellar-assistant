@@ -4,7 +4,9 @@
  * aside for capture and the full-screen routes.
  */
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { readFileSync } from "node:fs";
+import { after, before, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import * as desktopHeader from "@/components/shell/DesktopHeader";
 import { HEADER_SEARCH_SCOPES } from "@/components/shell/DesktopHeader";
 import {
@@ -66,9 +68,13 @@ describe("the desktop header (DSA-5, DSB-1)", () => {
     }
   });
   test("steps aside for capture and full-screen routes", () => {
-    for (const path of ["/add", "/recap", "/recipes/r1/make"]) {
+    for (const path of ["/add", "/recipes/r1/make"]) {
       assert.equal(hasDesktopHeader(path), false, path);
     }
+  });
+  test("DESK-29: stays over the recap, which fills only a phone's screen", () => {
+    assert.equal(hasDesktopHeader("/recap"), true);
+    assert.equal(contentLayout("/recap").tabBar, false);
   });
   test("is not over the map canvas, whose search is its panel's (H5C-mapa-4)", () => {
     // Map-desktop.design.md: "Map has no 76 header across the content".
@@ -88,5 +94,48 @@ describe("the desktop header (DSA-5, DSB-1)", () => {
     // Recents live in search/search-recents.ts (entries, per viewer); the
     // header's deprecated string list is gone.
     assert.equal("withRecent" in desktopHeader, false);
+  });
+});
+
+describe("FRESH-41: one app bar holds the transition name", () => {
+  before(() => GlobalRegistrator.register());
+  after(() => GlobalRegistrator.unregister());
+
+  // The rules as written, applied in order to a scrolled list's two bars
+  // (TierListViewPage). A name held twice aborts the whole transition.
+  const css = readFileSync(
+    new URL("../../app/view-transitions.css", import.meta.url),
+    "utf8",
+  );
+  const rules = [
+    ...css.matchAll(
+      /^([^\n{}]*app-bar"\]) \{\s*view-transition-name: ([^;]+);/gm,
+    ),
+  ];
+  const named = (html: string): (string | null)[] => {
+    document.body.innerHTML = html;
+    return [...document.querySelectorAll('[data-slot="app-bar"]')].flatMap(
+      (bar) => {
+        const last = rules.findLast(([, selector]) =>
+          [...document.querySelectorAll(selector ?? "")].includes(bar),
+        );
+        return last?.[2] === "ca-app-bar" ? [bar.getAttribute("id")] : [];
+      },
+    );
+  };
+  const page = (compact: string) =>
+    `<div><div class="sticky">${compact}</div><header id="own" data-slot="app-bar"></header></div>`;
+
+  test("the page's own bar, until the compact one is on screen", () => {
+    assert.equal(rules.length, 2);
+    assert.deepEqual(named(page("")), ["own"]);
+    assert.deepEqual(
+      named(
+        page(
+          '<div data-slot="list-compact-bar"><header id="compact" data-slot="app-bar"></header></div>',
+        ),
+      ),
+      ["compact"],
+    );
   });
 });

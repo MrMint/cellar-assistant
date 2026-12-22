@@ -286,11 +286,10 @@ describe("Use my location, once answered (PEOPLE-16)", () => {
 });
 
 describe("Units (FR-1)", () => {
-  test("distances in kilometers until chosen; Miles writes this device's units", async () => {
-    assert.equal(
-      radio("Units", "Kilometers").getAttribute("aria-checked"),
-      "true",
-    );
+  test("the locale's units until chosen (START-26: en-US, miles); a choice writes this device's", async () => {
+    assert.equal(radio("Units", "Miles").getAttribute("aria-checked"), "true");
+    await press(radio("Units", "Kilometers"));
+    assert.equal(readUnits(), "km");
     await press(radio("Units", "Miles"));
     assert.equal(readUnits(), "mi");
     assert.equal(radio("Units", "Miles").getAttribute("aria-checked"), "true");

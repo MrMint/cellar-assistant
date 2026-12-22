@@ -151,6 +151,11 @@ export type MapPlace = {
    * with stored bytes), as a `FileActor` id — the API resolves it to a URL.
    */
   readonly photoFileId?: string | null;
+  /**
+   * MAP-3: true when Google says the place closed for good, false when it says
+   * anything else, null when nothing is known. Null is never "open".
+   */
+  readonly closedPermanently?: boolean | null;
 };
 
 /** One cluster bubble: a position and a count, and nothing else is drawn. */

@@ -818,8 +818,8 @@ export class ItemActor
   /**
    * X17's public share page: the one read here an anonymous caller may make.
    * Items are catalog data — what makes this safe is the shape, a closed
-   * whitelist (`SharedItemDto`): the name, the type's spec attributes, the
-   * newest **public** photo and the everyone score. Not `createdById`, not the
+   * whitelist (`SharedItemDto`): the name, the maker's name (START-20), the
+   * type's spec attributes, the newest **public** photo and the everyone score. Not `createdById`, not the
    * barcode, not a review, and never a private upload, whoever asks — the
    * answer does not depend on `ctx` at all (`canShareAnonymously`).
    */
@@ -840,6 +840,7 @@ export class ItemActor
       id: aggregate.row.id,
       type,
       name: aggregate.row.name,
+      maker: await this.#makerName(aggregate.brands),
       description: aggregate.row.description,
       country: aggregate.row.country,
       attributes,
@@ -1919,6 +1920,22 @@ export class ItemActor
             ? "embedding changed"
             : "item changed",
     };
+  }
+
+  /**
+   * The one brand the item page names as its maker (`shownBrand`): the
+   * primary link, else the newest. `brands` is `BrandActor`'s table and any
+   * signed-in stranger may read all of it, so it is read fresh and only its
+   * name leaves here.
+   */
+  async #makerName(links: readonly ItemBrandRow[]): Promise<string | null> {
+    const link = links.find((row) => row.isPrimary === true) ?? links[0];
+    if (link === undefined) return null;
+    const [row] = await this.db
+      .select({ name: brandsTable.name })
+      .from(brandsTable)
+      .where(eq(brandsTable.id, link.brandId));
+    return row?.name ?? null;
   }
 
   /**

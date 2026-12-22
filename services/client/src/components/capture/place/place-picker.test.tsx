@@ -104,6 +104,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   searches = [];
+  window.localStorage.setItem("ca-units", "km");
 });
 afterEach(async () => {
   await act(async () => root.unmount());

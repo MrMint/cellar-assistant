@@ -609,16 +609,24 @@ describe("pinAddressDraft (N19: the pin's draft for AIDraftField)", () => {
   });
 
   test("an empty lookup says so only once it has finished", () => {
-    assert.equal(pinAddressNotFound(true, {}), false, "still loading");
-    assert.equal(pinAddressNotFound(false, pinAddressDraft(null)), true);
+    assert.equal(pinAddressNotFound(true, {}, []), false, "still loading");
     assert.equal(
-      pinAddressNotFound(false, pinAddressDraft({ locality: "  " })),
+      pinAddressNotFound(false, pinAddressDraft(null), ["", " "]),
+      true,
+    );
+    assert.equal(
+      pinAddressNotFound(false, pinAddressDraft({ locality: "  " }), []),
       true,
       "only blanks came back",
     );
     assert.equal(
-      pinAddressNotFound(false, pinAddressDraft({ locality: "Madison" })),
+      pinAddressNotFound(false, pinAddressDraft({ locality: "Madison" }), []),
       false,
+    );
+    assert.equal(
+      pinAddressNotFound(false, {}, ["12 Test St", "Minneapolis", "", ""]),
+      false,
+      "MAP-33: the address is filled in",
     );
   });
 });

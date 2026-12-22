@@ -252,7 +252,7 @@ describe("offline (F-188)", () => {
     lost = true;
     await mount(listOf({ places: [] }));
     assert.deepEqual(names(), ["Alpha Café", "Bravo Bar"]);
-    assert.match(text(), /Offline · changes wait/);
+    assert.match(text(), /Offline\. You can look, but not save/);
     assert.doesNotMatch(text(), /No places in view/);
   });
 
@@ -266,7 +266,7 @@ describe("offline (F-188)", () => {
     lost = true;
     await mount(listOf({ places: [two[1] ?? place("x", "x")] }));
     assert.deepEqual(names(), ["Alpha Café", "Bravo Bar"]);
-    assert.match(text(), /Offline · changes wait/);
+    assert.match(text(), /Offline\. You can look, but not save/);
     assert.match(text(), /In view\s*2/);
   });
 

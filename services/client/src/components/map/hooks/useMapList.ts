@@ -320,10 +320,6 @@ export function useMapList({
           answeredQuery: null,
           error: inViewResult.fetching ? null : inViewError,
         });
-  const retry = useCallback(() => {
-    refreshPlaces();
-    refetchInView({ requestPolicy: "network-only" });
-  }, [refreshPlaces, refetchInView]);
 
   const base = useMemo(
     () =>
@@ -344,12 +340,17 @@ export function useMapList({
     [viewReady, query, answered, semanticResults, inView, bounds, origin],
   );
   const baseIds = useMemo(() => base.map((place) => place.id), [base]);
-  const ranks = usePlaceRanks({
+  const { ranks, refetch: refetchRanks } = usePlaceRanks({
     placeIds: baseIds,
     // FR-16: the list the map was opened from, as the pins rank.
     fromListId: params.list ?? rankFromListId(params.tierLists),
     active: Boolean(userId),
   });
+  const retry = useCallback(() => {
+    refreshPlaces();
+    refetchInView({ requestPolicy: "network-only" });
+    refetchRanks();
+  }, [refreshPlaces, refetchInView, refetchRanks]);
 
   const online = useOnline();
   const kinds = params.kinds;

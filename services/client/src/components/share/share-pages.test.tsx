@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
+import { APP_PITCH } from "@/components/shell/shell-copy";
 import { inviteShareRequest } from "./InviteFriendsCard";
 import { acceptFailureCopy, InviteHero, inviteCopy } from "./InviteHero";
 import { recipeDescription, tierListDescription } from "./metadata";
@@ -97,6 +98,7 @@ describe("X21: a main landmark, the skip link's target", () => {
       /<h1 class="[^"]*\bt-title\b[^"]*font-light[^"]*">Can’t open this list<\/h1>/,
     );
     assert.match(html, /It’s gone, or it isn’t shared with you\./);
+    assert.ok(html.includes(APP_PITCH), "START-30: what the app is");
     // Sign in sits in the top bar, outlined; the body has no button.
     const [top, body] = html.split("<main");
     assert.match(top ?? "", /href="\/sign-in"[^>]*>Sign in</);
@@ -218,6 +220,7 @@ describe("SharedItemView", () => {
   const props = {
     type: "WINE" as const,
     name: "Ridge Monte Bello",
+    maker: "Ridge Vineyards",
     description: "Cabernet from the Santa Cruz Mountains.",
     country: "US",
     attributes: {
@@ -234,6 +237,12 @@ describe("SharedItemView", () => {
 
   test("name, facts and everyone's score", () => {
     assert.match(html, /Monte Bello/);
+    // START-20: who made it leads the facts line; none, no stray dot.
+    assert.match(html, />Ridge Vineyards · 2016/);
+    assert.match(
+      renderToStaticMarkup(<SharedItemView {...props} maker={null} />),
+      />2016/,
+    );
     assert.match(html, /2016/);
     assert.match(html, /Santa Cruz Mountains/);
     assert.match(html, />Wine · Red</);

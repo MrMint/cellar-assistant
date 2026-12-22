@@ -73,9 +73,9 @@ describe("agreementCounts", () => {
 
 describe("taste profile lines (Social-Recap)", () => {
   test("ratings and kinds under the archetype", () => {
-    expect(ratingsLine(190)).toBe("190 ratings");
-    expect(ratingsLine(1)).toBe("1 rating");
-    expect(ratingsLine(0)).toBe("0 ratings");
+    expect(ratingsLine(190)).toBe("190 ratings, check-ins included");
+    expect(ratingsLine(1)).toBe("1 rating, check-ins included");
+    expect(ratingsLine(0)).toBe("0 ratings, check-ins included");
   });
 
   test("the locked meter fills to what you have, never past it", () => {

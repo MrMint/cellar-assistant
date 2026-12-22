@@ -26,6 +26,7 @@ import { useUnits } from "@/components/user/units";
 
 import { useSearchParams } from "next/navigation";
 import {
+  type ReactNode,
   useEffect,
   useMemo,
   useRef,
@@ -41,6 +42,7 @@ import { Page } from "@/components/app/Page";
 import type { Band } from "@/components/app/parts/Rank";
 import { useNavigate } from "@/components/app/useNavigate";
 import { cookieValue } from "@/components/capture/where";
+import { PhotoViewer } from "@/components/item/parts/PhotoViewer";
 import { LoadError } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
@@ -53,9 +55,11 @@ import {
 } from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
 import { AddToTierListModal } from "../../tier-list/AddToTierListModal";
+import { CLOSED_FOR_GOOD } from "../core/map-places";
 import { PaneMore } from "../desktop/pane-more";
 import { usePlaceDetails } from "../hooks/usePlaceDetails";
 import { usePlaceToggles } from "../hooks/usePlaceToggles";
+import { useRereadPlace } from "../hooks/useRereadPlace";
 import { PlaceCardQuery } from "../queries";
 import { GoogleAttribution } from "./GoogleAttribution";
 import { reportedFirst, useOwnListEntries } from "./own-list-entries";
@@ -69,12 +73,19 @@ import {
   PlaceDetailsShell,
   type PlaceHero as PlaceHeroData,
 } from "./PlaceDetailsShell";
-import { PlaceEntryEdit, type PlaceEntryEditMode } from "./PlaceEntryEdit";
+import {
+  PlaceEntryEdit,
+  type PlaceEntryEditMode,
+  useRemovePlaceEntry,
+} from "./PlaceEntryEdit";
 import { PlaceHero } from "./PlaceHero";
 import { PlaceMenuSection } from "./PlaceMenuItems";
+import { PlacePageKeys } from "./PlacePageKeys";
 import {
   PlaceAddPhotoDialog,
+  PlacePhotoStrip,
   placeHeroPhoto,
+  placeShownPhotos,
   usePlacePhotos,
 } from "./PlacePhotos";
 import {
@@ -83,6 +94,7 @@ import {
   PlaceSuggestions,
 } from "./PlaceReviewPanel";
 import {
+  actionSlotOne,
   directionsTarget,
   PlaceActionsRow,
   PlaceInfoCard,
@@ -92,6 +104,7 @@ import {
   type PlaceRankView,
   PlaceWhereCard,
   placePrimary,
+  visitedTile,
 } from "./PlaceSections";
 import { formatCategoryName, metersBetween } from "./place-utils";
 
@@ -101,9 +114,9 @@ const asBand = (band: number | null | undefined): Band | null =>
 /** Your rank as the page shows it, from `placeCard.yourRank` (O-2). */
 function usePlaceRank(
   placeId: string,
+  fromListId: string | null,
   own: readonly PlaceListEntry[],
 ): { rank: PlaceRankView | null; loading: boolean } {
-  const fromListId = useSearchParams()?.get("list") ?? null;
   const [{ data, fetching }] = useQuery({
     query: PlaceCardQuery,
     variables: { id: placeId, fromListId },
@@ -153,11 +166,20 @@ function useDistanceMeters(lat: number, lng: number): number | null {
  * F-191 (FR-8): the place's name and kinds under the map pane's slim head,
  * with no image (the board draws none there).
  */
-export function PlacePaneTitle({ name, meta }: { name: string; meta: string }) {
+export function PlacePaneTitle({
+  name,
+  meta,
+  children,
+}: {
+  name: string;
+  meta: string;
+  children?: ReactNode;
+}) {
   return (
     <div data-slot="place-pane-title" className="flex flex-col gap-1 pt-2">
       <h2 className="t-title m-0 text-ink">{name}</h2>
       {meta !== "" && <p className="t-cap m-0 text-ink-2">{meta}</p>}
+      {children}
     </div>
   );
 }
@@ -177,6 +199,8 @@ interface PlaceDetailsProps {
    * chrome.
    */
   variant?: "page" | "pane";
+  /** The viewer's rank for it may have changed: the map around it reads again. */
+  onRankChanged?: () => void;
 }
 
 export function PlaceDetails({
@@ -184,6 +208,7 @@ export function PlaceDetails({
   hero,
   userId = "",
   variant = "page",
+  onRankChanged,
 }: PlaceDetailsProps) {
   const [units] = useUnits();
   const pane = variant === "pane";
@@ -193,6 +218,7 @@ export function PlaceDetails({
   const menuScanOffered = isOffered(useAiCapabilities(), "menuScan");
   const [listModalOpen, setListModalOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [entryMode, setEntryMode] = useState<PlaceEntryEditMode>(null);
   const navigate = useNavigate();
@@ -218,9 +244,27 @@ export function PlaceDetails({
   // CC-3: the visible lists include friends' and public ones; Your rank and
   // On your lists are the viewer's own.
   const ownEntries = useOwnListEntries(placeId, visibleListEntries);
-  const { rank, loading: rankLoading } = usePlaceRank(placeId, ownEntries);
+  const fromListId = useSearchParams()?.get("list") ?? null;
+  const { rank, loading: rankLoading } = usePlaceRank(
+    placeId,
+    fromListId,
+    ownEntries,
+  );
+  const reread = useRereadPlace(placeId, fromListId);
+  // MAP-4: the page, Your rank and the map around the pane, after a change
+  // to the viewer's lists.
+  const listsChanged = () => {
+    refetch();
+    reread();
+    onRankChanged?.();
+  };
   // F-201: the band sheet edits the entry Your rank reports.
   const tierListEntries = reportedFirst(ownEntries, rank?.listId ?? null);
+  const removeFromList = useRemovePlaceEntry({
+    placeName: placeData?.name ?? "This place",
+    own: tierListEntries,
+    onChanged: listsChanged,
+  });
   const { love, visit } = usePlaceToggles({
     placeId: placeData?.id,
     loved: !!userInteraction?.is_favorite,
@@ -288,12 +332,17 @@ export function PlaceDetails({
 
   const heroCategory: string | undefined =
     placeData.primary_category ?? placeData.categories[0];
-  // One meta line of kinds, through label() (RA-5), ending in the closed
-  // status (PLC-39): no "Closed for good" box.
+  // One meta line of kinds, through label() (RA-5). Closed for now ends it
+  // (PLC-39); closed for good has its own line, no box (MAP-3).
   const meta = [
     ...placeData.categories.slice(0, 2).map(formatCategoryName),
-    ...(closedForGood ? ["Closed"] : closedForNow ? ["Closed for now"] : []),
+    ...(closedForNow ? ["Closed for now"] : []),
   ].join(" · ");
+  const closedLine = closedForGood && (
+    <p data-slot="place-closed" className="t-body m-0 font-semibold text-ink">
+      {CLOSED_FOR_GOOD}
+    </p>
+  );
 
   const primary = placePrimary({
     ranked: rank !== null,
@@ -310,9 +359,11 @@ export function PlaceDetails({
       : `${window.location.origin}/places/${placeData.id}`;
 
   const openList = () => setListModalOpen(true);
+  const openEdit = () => navigate.push(`/places/${placeData.id}/edit`);
   // F-75: the hero is the viewer's own photo, else Google's, else another's.
   const heroPhoto = placeHeroPhoto({ googlePhotos, userPhotos });
   const ownHeroPhoto = heroPhoto?.own ?? null;
+  const shownPhotos = placeShownPhotos({ googlePhotos, userPhotos });
   const overflow: AppBarOverflowItem[] = [
     { label: "Add a photo", onSelect: photos.openAdd },
     ...(ownHeroPhoto
@@ -328,7 +379,7 @@ export function PlaceDetails({
       ? [
           {
             label: "Edit place",
-            onSelect: () => navigate.push(`/places/${placeData.id}/edit`),
+            onSelect: openEdit,
           },
         ]
       : [{ label: "Add to a list", onSelect: openList }]),
@@ -342,7 +393,7 @@ export function PlaceDetails({
           { label: "Change the band", onSelect: () => setEntryMode("band") },
           {
             label: "Remove from list",
-            onSelect: () => setEntryMode("remove"),
+            onSelect: () => void removeFromList(),
             destructive: true,
           },
         ]
@@ -365,7 +416,9 @@ export function PlaceDetails({
   // F-191 (FR-8): the map's pane has its own slim head; the place follows
   // with no photo, map strip or discs. The page keeps its hero.
   const heroBlock = pane ? (
-    <PlacePaneTitle name={placeData.name} meta={meta} />
+    <PlacePaneTitle name={placeData.name} meta={meta}>
+      {closedLine}
+    </PlacePaneTitle>
   ) : (
     <div
       className={cn("relative", !pane && !desktop && "-mt-4")}
@@ -376,6 +429,9 @@ export function PlaceDetails({
         category={heroCategory}
         categoryLabel={meta}
         photoUrl={heroPhoto?.url}
+        onOpenPhoto={
+          heroPhoto === null ? undefined : () => setPhotoOpen(heroPhoto.url)
+        }
         location={{
           lat: placeData.location.coordinates[1],
           lng: placeData.location.coordinates[0],
@@ -385,9 +441,11 @@ export function PlaceDetails({
         className={cn(
           // Map-desktop `page`: the hero is a 184 map strip across the column.
           desktop &&
-            "mx-0 [&>div:first-child]:h-46 [&>div:first-child]:rounded-lg [&>div:first-child>div[aria-hidden]]:hidden [&>div:last-child]:px-0",
+            "mx-0 [&>div:first-child]:h-46 [&>div:first-child]:rounded-lg [&>div:first-child>div[aria-hidden]:not([data-slot])]:hidden [&>div:last-child]:px-0",
         )}
       />
+      {closedLine}
+      <PlacePhotoStrip photos={shownPhotos} onOpen={setPhotoOpen} />
     </div>
   );
 
@@ -439,6 +497,7 @@ export function PlaceDetails({
     />
   );
 
+  const onAddPhoto = desktop ? undefined : photos.openAdd;
   const actionsRow = (
     <PlaceActionsRow
       placeId={placeData.id}
@@ -452,7 +511,7 @@ export function PlaceDetails({
       shareable={!mine}
       mine={mine}
       // Map-desktop `page`: Want to try keeps slot one; Add a photo is in "…".
-      onAddPhoto={desktop ? undefined : photos.openAdd}
+      onAddPhoto={onAddPhoto}
     />
   );
 
@@ -484,13 +543,46 @@ export function PlaceDetails({
     // The Places terms require Google's blocks wherever its data shows.
     <GoogleAttribution
       enrichment={enrichment}
-      photos={heroPhoto?.google ? [heroPhoto.google] : []}
+      // The pane draws no photo (F-191); the page draws all of them.
+      photos={
+        pane
+          ? []
+          : shownPhotos.flatMap((photo) =>
+              photo.google === null ? [] : [photo.google],
+            )
+      }
       className="mb-0 text-center"
     />
   );
 
   const overlays = (
     <>
+      <PlacePageKeys
+        url={placeUrl}
+        offered={{
+          directions: !closedForGood,
+          wantToTry:
+            actionSlotOne({
+              mine,
+              visited: visitedTile({ visited: visit.on, ranked: rank !== null })
+                .on,
+              canAddPhoto: onAddPhoto !== undefined,
+            }) === "want-to-try",
+          copyLink: !mine,
+          edit: mine,
+        }}
+        onAddToList={openList}
+        onEdit={openEdit}
+      />
+      {photoOpen !== null && (
+        <PhotoViewer
+          url={photoOpen}
+          open
+          onOpenChange={(open) => {
+            if (!open) setPhotoOpen(null);
+          }}
+        />
+      )}
       <ShareSheet
         open={shareOpen}
         onOpenChange={setShareOpen}
@@ -499,7 +591,10 @@ export function PlaceDetails({
       />
       <AddToTierListModal
         open={listModalOpen}
-        onClose={() => setListModalOpen(false)}
+        onClose={() => {
+          setListModalOpen(false);
+          listsChanged();
+        }}
         entityId={placeData.id}
         entityType="place"
         entityName={placeData.name}
@@ -510,7 +605,8 @@ export function PlaceDetails({
         own={tierListEntries}
         mode={entryMode}
         onModeChange={setEntryMode}
-        onChanged={refetch}
+        onChanged={listsChanged}
+        onRemove={() => void removeFromList()}
       />
       <PlaceAddPhotoDialog
         open={photos.adding}
@@ -558,13 +654,12 @@ export function PlaceDetails({
           >
             <a
               href={directionsShown.url}
+              data-place-key="d"
               target="_blank"
               rel="noopener noreferrer"
             >
               <Directions aria-hidden strokeWidth={ICON_STROKE} />
-              {directionsShown.label === "Directions"
-                ? "Directions"
-                : "To the pin"}
+              {directionsShown.label}
             </a>
           </Button>
         )}

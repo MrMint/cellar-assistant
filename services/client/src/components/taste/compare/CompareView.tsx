@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useQuery } from "urql";
 import { EmptyState, ErrorState } from "@/components/app/EmptyState";
 import { FilterChip } from "@/components/app/FilterChip";
@@ -85,9 +85,12 @@ function CompareRowView({ row, them }: { row: CompareRow; them: string }) {
 function Tile({
   counts,
   kind,
+  action,
 }: {
   counts: AgreementCounts;
   kind: ApiItemType | null;
+  /** Below the gate: where to find a drink to rate. */
+  action: ReactNode;
 }) {
   const tile = compareTile(counts, kind);
   return (
@@ -96,7 +99,10 @@ function Tile({
       className="flex flex-col gap-1 rounded-lg border border-edge bg-surface-1 p-4"
     >
       {tile.agreed === null ? (
-        <p className="t-head text-ink">{tile.line}</p>
+        <>
+          <p className="t-head text-ink">{tile.line}</p>
+          {action}
+        </>
       ) : (
         <>
           <p className="flex items-baseline gap-2 text-ink">
@@ -120,10 +126,13 @@ function Tile({
 export function CompareView({
   userId,
   name: them,
+  besideProfile = false,
   className,
 }: {
   userId: string;
   name: string;
+  /** Drawn on their profile, so "their drinks" are already on the page. */
+  besideProfile?: boolean;
   className?: string;
 }) {
   const [kind, setKind] = useState<ApiItemType | null>(null);
@@ -193,7 +202,7 @@ export function CompareView({
     >
       {counts === undefined ? (
         <Skeleton className="h-11 w-full" />
-      ) : (
+      ) : counts.agreed === null ? null : (
         <fieldset className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
           <legend className="sr-only">Kind</legend>
           <FilterChip
@@ -218,7 +227,24 @@ export function CompareView({
       {counts === undefined ? (
         <Skeleton className="h-24 w-full rounded-lg" />
       ) : (
-        <Tile counts={counts} kind={kind} />
+        <Tile
+          counts={counts}
+          kind={kind}
+          action={
+            <Button
+              asChild
+              variant="outline"
+              className="mt-2 self-start text-act-ink"
+            >
+              <Link
+                href={besideProfile ? "/search" : `/users/${userId}`}
+                underline="none"
+              >
+                {besideProfile ? "Find drinks" : `See what ${them} has had`}
+              </Link>
+            </Button>
+          }
+        />
       )}
       {rows.length > 0 && (
         <div className="flex flex-col">

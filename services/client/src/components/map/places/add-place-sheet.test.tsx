@@ -174,8 +174,8 @@ describe("desktop Add a place: focus, close, a pinned foot (F-248)", () => {
         sheet(false),
       );
     const classes = foot?.[1] ?? foot?.[2] ?? "";
-    assert.match(classes, /\bmd:sticky\b/);
-    assert.match(classes, /\bmd:bottom-0\b/);
-    assert.match(classes, /\bmd:bg-surface-1\b/);
+    assert.match(classes, /(^| )sticky\b/);
+    assert.match(classes, /(^| )bottom-0\b/);
+    assert.match(classes, /(^| )bg-surface-1\b/);
   });
 });

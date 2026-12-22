@@ -57,6 +57,8 @@ export type MapPlacePaneProps = {
   onExpand?: () => void;
   /** The "…" menu's trigger (Edit, Report, Delete). */
   more?: ReactNode;
+  /** The place's rank changed: the map's rows and pins read again (MAP-4). */
+  onRankChanged?: () => void;
   /** The pane's content (mapb); `PlacePane` by default. */
   children?: ReactNode;
   className?: string;
@@ -90,6 +92,7 @@ export function MapPlacePane({
   onNext,
   onClose,
   more,
+  onRankChanged,
   children,
   className,
 }: MapPlacePaneProps) {
@@ -205,7 +208,13 @@ export function MapPlacePane({
         </header>
         <div className="flex flex-col gap-3 px-5 pb-5">
           <PaneMoreHost.Provider value={more === undefined ? moreHost : null}>
-            {children ?? <PlacePane key={placeId} placeId={placeId} />}
+            {children ?? (
+              <PlacePane
+                key={placeId}
+                placeId={placeId}
+                onRankChanged={onRankChanged}
+              />
+            )}
           </PaneMoreHost.Provider>
         </div>
       </motion.section>
