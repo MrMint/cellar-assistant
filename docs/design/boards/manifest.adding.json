@@ -331,6 +331,22 @@
     },
     {
       "board": "Finish-many",
+      "step": "back",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "stopped",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
       "step": "part-failed",
       "route": null,
       "viewport": "phone",
@@ -347,6 +363,70 @@
     },
     {
       "board": "Finish-many",
+      "step": "later",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "landed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "undone",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "no-year",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "year-pick",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "picked",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "none-ready",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "offline",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
       "step": "import",
       "route": null,
       "viewport": "phone",
@@ -355,7 +435,31 @@
     },
     {
       "board": "Finish-many",
+      "step": "import-have",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
       "step": "import-not-ready",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "kind-pick",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-columns",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
