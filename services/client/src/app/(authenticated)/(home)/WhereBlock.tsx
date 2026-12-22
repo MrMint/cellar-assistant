@@ -10,6 +10,7 @@ import {
   Home,
   ICON_STROKE,
   Lists,
+  LocationOff,
   Place,
   Scan,
   Star,
@@ -37,7 +38,6 @@ import { useHasMounted } from "@/components/search/useHasMounted";
 import { SearchField } from "@/components/shell/SearchField";
 import { AddToTierListModal } from "@/components/tier-list/AddToTierListModal";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   formatDistanceIn,
   type Units,
@@ -52,6 +52,7 @@ import {
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
+import { WhereWaiting } from "./WhereBlockFallback";
 import { WherePopover } from "./WherePopover";
 import {
   cellarCountLine,
@@ -65,14 +66,21 @@ import {
 
 /** "Cocktail bar · Madison · Not ranked" under the place's name. */
 function PlaceFacts({ id }: { id: string }) {
-  const [{ data }] = useQuery({
+  const [{ data, fetching }] = useQuery({
     query: WherePlaceFactsQuery,
     variables: { id },
   });
   const place = data?.place.__typename === "Place" ? data.place : null;
   const card =
     data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
-  if (place === null) return null;
+  if (place === null) {
+    // V3-6: the line's height is kept while it is read.
+    return fetching ? (
+      <span aria-hidden className="t-cap">
+        &nbsp;
+      </span>
+    ) : null;
+  }
   const line = placeFactsLine({
     kind:
       place.primaryCategory == null
@@ -129,6 +137,7 @@ export function WhereBlock() {
   // Settled once mounted and the viewer's cellars have answered.
   const mounted = useHasMounted() && read !== null;
   const [open, setOpen] = useState(false);
+  const nowhere = pick?.kind === "none";
   const [listOpen, setListOpen] = useState(false);
   const state = whereState({ where, pick, cellars });
   // Home-desktop `home-where`: from `md` the popover, not the sheet.
@@ -159,6 +168,10 @@ export function WhereBlock() {
     pickPlace(place);
     setOpen(false);
   };
+  const onPickNowhere = () => {
+    rememberWherePick({ kind: "none", at: now() });
+    setOpen(false);
+  };
   // MC-where keeps the pick, so ＋ files where the person said (H5-81).
   const pickCellar = (cellar: WhereCellar) => {
     rememberWherePick({ kind: "cellar", id: cellar.id, at: now() });
@@ -175,10 +188,7 @@ export function WhereBlock() {
   const block = (
     <div className="flex flex-col gap-1">
       {!mounted ? (
-        <>
-          <p className={EYEBROW}>You're at</p>
-          <Skeleton className="h-8 w-56" />
-        </>
+        <WhereWaiting />
       ) : state.kind === "cellar" ? (
         <>
           <p className={EYEBROW}>You're at</p>
@@ -341,6 +351,8 @@ export function WhereBlock() {
           anchor={block}
           cellars={cellars}
           selected={selected}
+          nowhere={nowhere}
+          onPickNowhere={onPickNowhere}
           location={open ? readLocation() : null}
           onPickCellar={onPickCellar}
           onPickPlace={onPickPlace}
@@ -353,6 +365,8 @@ export function WhereBlock() {
             onOpenChange={setOpen}
             cellars={cellars}
             selected={selected}
+            nowhere={nowhere}
+            onPickNowhere={onPickNowhere}
             onPickCellar={onPickCellar}
             onPickPlace={onPickPlace}
           />
@@ -413,7 +427,7 @@ const readLocation = () => {
 const NEAR_YOU_LIMIT = 8;
 
 /**
- * Landing `where-sheet`: "Where are you?", every cellar of yours A to Z,
+ * Landing `where-sheet`: "Where are you?", "Not at a place" (V3-5), every cellar of yours A to Z,
  * then the places near you by distance (from the location the map already
  * holds; this never asks for it), and the Search places field pinned at the
  * foot. What it finds takes the lists' place, as in the desktop popover, so a
@@ -425,6 +439,8 @@ export function WhereSheet({
   onOpenChange,
   cellars,
   selected,
+  nowhere,
+  onPickNowhere,
   onPickCellar,
   onPickPlace,
 }: {
@@ -432,6 +448,9 @@ export function WhereSheet({
   onOpenChange: (open: boolean) => void;
   cellars: readonly WhereCellar[];
   selected: string | null;
+  /** "Not at a place" is the pick that counts. */
+  nowhere: boolean;
+  onPickNowhere: () => void;
   onPickCellar: (cellar: WhereCellar) => void;
   onPickPlace: (place: WherePlace) => void;
 }) {
@@ -505,10 +524,32 @@ export function WhereSheet({
             large sheet title; the dialog keeps it as its accessible name. */}
         <p
           aria-hidden
-          className="m-0 font-light text-[22px] text-ink leading-[26px]"
+          // Clear of the sheet's handle, which a hidden title leaves bare.
+          className="m-0 pt-3 font-light text-[22px] text-ink leading-[26px]"
         >
           Where are you?
         </p>
+        {!searching && (
+          <div
+            role="listbox"
+            aria-label="No place"
+            className="overflow-hidden rounded-md bg-card"
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected={nowhere}
+              className={ROW}
+              onClick={() => pick(onPickNowhere)}
+            >
+              <Well icon={LocationOff} />
+              <span className="t-body min-w-0 flex-1 text-ink">
+                Not at a place
+              </span>
+              <Radio on={nowhere} />
+            </button>
+          </div>
+        )}
         {!searching && cellars.length > 0 && (
           <div>
             <p id="where-cellars" className="t-micro m-0 mb-2 text-ink-2">

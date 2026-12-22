@@ -12,6 +12,7 @@ import {
   Lock,
   People,
   Public,
+  Restaurant,
   Share,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
@@ -331,7 +332,11 @@ export const RecipeDetails = ({
                 underline="none"
                 data-testid="make-it"
               >
-                <TumblerGlyph aria-hidden strokeWidth={1.75} />
+                {recipe.type === "food" ? (
+                  <Restaurant aria-hidden strokeWidth={1.75} />
+                ) : (
+                  <TumblerGlyph aria-hidden strokeWidth={1.75} />
+                )}
                 Make it
                 {missing > 0 && (
                   <span className="t-cap font-normal">· {missing} missing</span>

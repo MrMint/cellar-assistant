@@ -100,6 +100,7 @@ describe("rows", () => {
         name: "Reds",
         href: "/tier-lists/t1",
         description: "9 entries · Friends",
+        itemCount: 9,
       },
     );
     assert.equal(

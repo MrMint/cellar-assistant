@@ -202,3 +202,13 @@ export const syncFromUrl = (
     value: query,
   };
 };
+
+/** Digits as long as a printed barcode (EAN-8, UPC-A, EAN-13, GTIN-14). */
+export const typedBarcode = (query: string): string | null => {
+  const digits = query.replace(/[\s-]/g, "");
+  return /^(?:\d{8}|\d{12,14})$/.test(digits) ? digits : null;
+};
+
+/** Add, to photograph the bottle this code is on (V3-10): never a name. */
+export const addBarcodeHref = (code: string): string =>
+  `/add?mode=bottle&barcode=${encodeURIComponent(code)}`;

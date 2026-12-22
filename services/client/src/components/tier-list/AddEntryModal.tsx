@@ -135,6 +135,7 @@ const ENTITY_LABELS: Record<TierListEntityType, string> = {
 export function AddEntryModal({
   open,
   onClose,
+  onPlaced,
   onAdd,
   busy,
   error,
@@ -147,6 +148,8 @@ export function AddEntryModal({
 }: {
   open: boolean;
   onClose: () => void;
+  /** A placement's own edit, by `seq` (V3-2). */
+  onPlaced?: (seq: number | null) => void;
   /**
    * The picks, in the order picked. `band` is the band step's answer for
    * the picks your rating gives none (F-175); a rated pick keeps its own.
@@ -351,6 +354,7 @@ export function AddEntryModal({
           tierListId={tierListId}
           candidate={placing}
           onDone={onClose}
+          onPlaced={onPlaced}
         />
       </ResponsiveDialog>
     );

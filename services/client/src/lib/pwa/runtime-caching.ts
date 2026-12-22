@@ -71,7 +71,9 @@ export const runtimeCaching: RuntimeCaching[] = [
       cacheName: WASM_CACHE,
       plugins: [
         new ExpirationPlugin({
-          maxEntries: 5,
+          // One reader: the version in its name is new when the package is,
+          // and the old file goes as the new one lands.
+          maxEntries: 1,
           maxAgeSeconds: 60 * 60 * 24 * 365,
         }),
       ],

@@ -99,12 +99,57 @@ export const leadingNumber = (
   return { value, rest: (rest ?? "").trim() };
 };
 
+/** Things counted, not measured: the word follows the number (V3-33). */
+const COUNTED: Readonly<Record<string, string>> = {
+  barspoon: "barspoons",
+  bottle: "bottles",
+  can: "cans",
+  clove: "cloves",
+  cube: "cubes",
+  cup: "cups",
+  dash: "dashes",
+  drop: "drops",
+  handful: "handfuls",
+  leaf: "leaves",
+  part: "parts",
+  peel: "peels",
+  piece: "pieces",
+  pinch: "pinches",
+  scoop: "scoops",
+  slice: "slices",
+  splash: "splashes",
+  sprig: "sprigs",
+  stick: "sticks",
+  strip: "strips",
+  tablespoon: "tablespoons",
+  teaspoon: "teaspoons",
+  twist: "twists",
+  wedge: "wedges",
+  wheel: "wheels",
+};
+const SINGLE: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(COUNTED).map(([one, many]) => [many, one]),
+);
+
+/** A scaled quantity with its unit: "4 twists", "1 dash", "½ slice". */
+const amountOf = (
+  quantity: number,
+  unit: string | null | undefined,
+): string => {
+  const word = unit?.trim() ?? "";
+  const said =
+    quantity > 1
+      ? (COUNTED[word.toLowerCase()] ?? word)
+      : (SINGLE[word.toLowerCase()] ?? word);
+  return formatQuantity(quantity, said);
+};
+
 /** `"30 ml"` × 2 → `"60 ml"`; null when it does not start with a number. */
 const scaledText = (text: string, factor: number): string | null => {
   const printed = leadingNumber(text);
   if (printed === null) return null;
   const [unit = "", ...rest] = printed.rest.split(/\s+/);
-  const head = formatQuantity(scaleQuantity(printed.value, factor), unit);
+  const head = amountOf(scaleQuantity(printed.value, factor), unit);
   return rest.length === 0 ? head : `${head} ${rest.join(" ")}`;
 };
 
@@ -134,9 +179,9 @@ export const scaledAmount = (
   if (range !== null) return range;
   if (typeof quantity === "number" && Number.isFinite(quantity)) {
     if (factor === 1) {
-      return words === "" ? formatQuantity(quantity, unit) : words;
+      return words === "" ? amountOf(quantity, unit) : words;
     }
-    return formatQuantity(scaleQuantity(quantity, factor), unit);
+    return amountOf(scaleQuantity(quantity, factor), unit);
   }
   if (factor === 1 || words === "") return words;
   // W-3: a line whose only measure is its printed text ("30 ml", "2 dashes",

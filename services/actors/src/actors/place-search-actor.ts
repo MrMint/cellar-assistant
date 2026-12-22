@@ -141,7 +141,12 @@ const KIND_WORD_SCORE = 1;
 /** The categories the query's kind words name, first word first, no repeats. */
 export const kindWordCategories = (query: string): string[] => {
   const out = new Set<string>();
-  for (const word of query.toLowerCase().split(/[^a-z]+/)) {
+  // Accents fold, so "café" is "cafe" (V3-7).
+  const folded = query
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase();
+  for (const word of folded.split(/[^a-z]+/)) {
     for (const category of KIND_WORDS[word] ?? []) out.add(category);
   }
   return [...out];

@@ -1,6 +1,7 @@
 "use client";
 
 import { Link } from "@/components/app/Link";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import { isCodeName } from "./code-name";
 
@@ -25,7 +26,11 @@ export function AddYourName({
       )}
     >
       Friends see you as {displayName}.
-      <Link href="/users/edit" className="inline-flex min-h-11 items-center">
+      <Link
+        href="/users/edit"
+        underline="none"
+        className={buttonVariants({ variant: "outline" })}
+      >
         Add your name
       </Link>
     </p>

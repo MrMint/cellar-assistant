@@ -137,7 +137,6 @@ import {
   bandForScore,
   historyActionLabel,
   historyStepMessage,
-  stepSeq,
   type TierListHistoryView,
 } from "./history";
 import { TierListInsightsPanel } from "./insights/TierListInsightsPanel";
@@ -394,15 +393,6 @@ const COMPACT_BAR_PX = 45;
 const ordersFor = (listType: string): readonly BoardOrder[] =>
   listType === "place" ? ["rank", "near", "city", "crowd"] : ["rank", "crowd"];
 
-/**
- * How long an Undo tapped right after an edit on this page waits for the
- * refreshed history to name that edit (`markEdited` cannot know its seq),
- * and how often it looks. The refresh is a few hundred ms; past this the
- * tap says so instead of stepping blind.
- */
-const STEP_SEQ_WAIT_MS = 4000;
-const STEP_SEQ_POLL_MS = 100;
-
 const NO_HISTORY: TierListHistoryView = {
   canUndo: false,
   canRedo: false,
@@ -439,35 +429,40 @@ function useHistory(server: TierListHistoryView | null) {
 /** A swap's Undo that could move neither entry back (H-29). */
 const SWAP_STAYS = "This list changed somewhere else. The swap stays.";
 
-/**
- * The newest edit the list's history names: what an Edit order session opens
- * on. Every edit made after it carries a higher `seq`.
- */
-const newestSeq = (history: TierListHistoryView): number =>
-  Math.max(history.undo?.seq ?? 0, history.redo?.seq ?? 0);
+/** The edits made on this page, by `seq`: those that stand, those undone. */
+export type OwnEdits = {
+  readonly made: readonly number[];
+  readonly undone: readonly number[];
+};
+
+const NO_EDITS: OwnEdits = { made: [], undone: [] };
 
 /**
- * FR-8 (W3-2): inside an Edit order session, Undo and Redo reach only the
- * edits made since it opened (`floor`, the newest seq then). A fresh
- * session, a reload included, offers neither: one tap must never take back
- * the list's creation-time bulk add. `floor` null: no session, no limit.
- * An edit made here that the refresh has not named yet (`undo` null with
- * `canUndo`) is this session's, so it stays undoable.
+ * V3-2 (and FR-8, W3-2): inside an Edit order session, Undo and Redo reach
+ * only the edits made here since it opened. A fresh session offers neither,
+ * and another window's newer edit is never named or taken: Undo stays on this
+ * page's own last edit (`undoSeq`), which the server refuses, with the reason,
+ * while something newer lies on top of it.
  */
 export function sessionHistory(
   history: TierListHistoryView,
-  floor: number | null,
-): TierListHistoryView {
-  if (floor === null) return history;
-  const canUndo =
-    history.canUndo && (history.undo === null || history.undo.seq > floor);
+  own: OwnEdits,
+): TierListHistoryView & { undoSeq: number | null } {
+  const top = history.undo;
+  // An edit above the newest one standing was already taken back elsewhere.
+  const undoSeq = history.canUndo
+    ? (own.made.filter((seq) => top === null || seq <= top.seq).at(-1) ?? null)
+    : null;
   const canRedo =
-    history.canRedo && history.redo !== null && history.redo.seq > floor;
+    history.canRedo &&
+    history.redo !== null &&
+    own.undone.includes(history.redo.seq);
   return {
-    canUndo,
+    canUndo: undoSeq !== null,
     canRedo,
-    undo: canUndo ? history.undo : null,
+    undo: top !== null && top.seq === undoSeq ? top : null,
     redo: canRedo ? history.redo : null,
+    undoSeq,
   };
 }
 
@@ -616,68 +611,24 @@ export function TierListViewPage({
     markEdited,
   } = useHistory(data.history);
   const steppingRef = useRef(false);
-  /**
-   * H-29: the newest edit made on this page, until the refresh names it. The
-   * bar's Undo steps this one, not whatever the refresh brings on top.
-   */
-  const ownSeq = useRef<number | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new history is the trigger, not something the effect reads.
-  useEffect(() => {
-    ownSeq.current = null;
-  }, [data.history]);
-
   const canArrange = data.isOwner;
   const isArranging = canArrange && arranging;
-  /** FR-8: the newest seq when Edit order opened; null outside it. */
-  const [sessionFloor, setSessionFloor] = useState<number | null>(null);
-  /**
-   * A step was refused because another device had edited the list. Its edit is
-   * not this session's to undo, so the refresh that brings it in raises the
-   * floor past it.
-   */
-  const changedElsewhere = useRef(false);
-  useEffect(() => {
-    if (!changedElsewhere.current) return;
-    changedElsewhere.current = false;
-    setSessionFloor(newestSeq(data.history ?? NO_HISTORY));
-  }, [data.history]);
+  /** V3-2: this session's own edits; opening Edit order starts it afresh. */
+  const [own, setOwn] = useState<OwnEdits>(NO_EDITS);
   const history = useMemo(
-    () => sessionHistory(listHistory, isArranging ? sessionFloor : null),
-    [listHistory, isArranging, sessionFloor],
+    () => sessionHistory(listHistory, own),
+    [listHistory, own],
   );
-  /** The latest history, for a step that waits on the refresh to name it. */
-  const historyRef = useRef(history);
-  useEffect(() => {
-    historyRef.current = history;
-  }, [history]);
-
-  /**
-   * The `seq` an Undo or Redo names (`expectedSeq`): the step the page
-   * shows. Just after an edit made here the page knows *that* it can undo but
-   * not *which* edit until the refresh lands, so it waits for that — never
-   * steps blind, which is what let a stale tab take back another tab's edit.
-   *
-   * `"nothing"` when the history it now holds has no such step (a refresh
-   * after another tab's change can take it away); `"pending"` when the
-   * refresh has not named it within `STEP_SEQ_WAIT_MS`.
-   */
-  const seqToStep = useCallback(
-    async (
-      direction: "undo" | "redo",
-    ): Promise<number | "nothing" | "pending"> => {
-      for (let waited = 0; ; waited += STEP_SEQ_POLL_MS) {
-        const current = historyRef.current;
-        const seq = stepSeq(current, direction);
-        if (seq !== null) return seq;
-        const possible =
-          direction === "undo" ? current.canUndo : current.canRedo;
-        if (!possible) return "nothing";
-        if (waited >= STEP_SEQ_WAIT_MS) return "pending";
-        await new Promise((resolve) => setTimeout(resolve, STEP_SEQ_POLL_MS));
-      }
-    },
-    [],
-  );
+  /** An own edit was undone or redone: it changes sides. */
+  const stepped = useCallback((direction: "undo" | "redo", seq: number) => {
+    setOwn(({ made, undone }) => {
+      const without = (seqs: readonly number[]) =>
+        seqs.filter((other) => other !== seq);
+      return direction === "undo"
+        ? { made: without(made), undone: [...without(undone), seq] }
+        : { made: [...without(made), seq], undone: without(undone) };
+    });
+  }, []);
 
   /** LISTS-10: the section the add surface opens on, when a way in names one. */
   const [addFrom, setAddFrom] = useState<AddEntrySection | undefined>();
@@ -732,23 +683,11 @@ export function TierListViewPage({
   const step = useCallback(
     async (direction: "undo" | "redo", expected?: number) => {
       if (steppingRef.current) return;
-      steppingRef.current = true;
       const expectedSeq =
         expected ??
-        (direction === "undo" ? ownSeq.current : null) ??
-        (await seqToStep(direction));
-      if (typeof expectedSeq !== "number") {
-        steppingRef.current = false;
-        const verb = direction === "undo" ? "Undo" : "Redo";
-        notify(
-          expectedSeq === "nothing"
-            ? `Nothing to ${direction} on this list any more.`
-            : `Still catching up with your last change. Try ${verb} again.`,
-          { tone: "error", id: TIER_LIST_EDIT_TOAST },
-        );
-        refresh();
-        return;
-      }
+        (direction === "undo" ? history.undoSeq : history.redo?.seq);
+      if (expectedSeq === null || expectedSeq === undefined) return;
+      steppingRef.current = true;
       const result =
         direction === "undo"
           ? await undoAction(data.id, expectedSeq)
@@ -756,11 +695,10 @@ export function TierListViewPage({
       steppingRef.current = false;
       if (!result.success) {
         notify(result.error, { tone: "error", id: TIER_LIST_EDIT_TOAST });
-        changedElsewhere.current = result.moved === true;
         refresh();
         return;
       }
-      ownSeq.current = null;
+      stepped(direction, expectedSeq);
       setHistory(result.history);
       const opposite = direction === "undo" ? "redo" : "undo";
       notify(historyStepMessage(direction, result.applied), {
@@ -776,7 +714,16 @@ export function TierListViewPage({
       });
       refresh();
     },
-    [data.id, redoAction, refresh, seqToStep, setHistory, undoAction],
+    [
+      data.id,
+      history.redo,
+      history.undoSeq,
+      redoAction,
+      refresh,
+      setHistory,
+      stepped,
+      undoAction,
+    ],
   );
 
   // ⌘Z / ⇧⌘Z (Ctrl on other systems) while arranging, outside text fields
@@ -811,7 +758,7 @@ export function TierListViewPage({
     (seq: number | null) => {
       // A move that moved nothing left nothing to undo.
       if (seq === null) return;
-      ownSeq.current = seq;
+      setOwn(({ made }) => ({ made: [...made, seq], undone: [] }));
       markEdited();
     },
     [markEdited],
@@ -889,7 +836,7 @@ export function TierListViewPage({
             return result.moved === true ? SWAP_STAYS : result.error;
           }
           taken += 1;
-          ownSeq.current = null;
+          stepped("undo", seq);
           setHistory(result.history);
         }
       } finally {
@@ -898,7 +845,7 @@ export function TierListViewPage({
       }
       return null;
     },
-    [data.id, refresh, setHistory, undoAction],
+    [data.id, refresh, setHistory, stepped, undoAction],
   );
 
   const handleUndo = useCallback(
@@ -1138,7 +1085,7 @@ export function TierListViewPage({
   const startEditOrder = () => {
     setSortOpen(false);
     void setTab("rankings");
-    setSessionFloor(newestSeq(listHistory));
+    setOwn(NO_EDITS);
     setArranging(true);
   };
 
@@ -1858,11 +1805,14 @@ export function TierListViewPage({
     const deskHead = (
       <>
         {isArranging ? (
-          <div className="flex flex-col gap-3">
+          <>
+            {/* V3-20: Undo, Redo and Done stay in reach down a long list:
+                61 tall, over the band heads (`bandTop`), and from `md` to
+                `lg` under the row of bands. */}
             <div
               role="toolbar"
               aria-label="Edit order"
-              className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
+              className="sticky top-10 z-[11] -mt-2 flex items-center gap-2 border-rule border-b bg-background py-2 lg:-top-4"
             >
               <Button
                 variant="outline"
@@ -1906,7 +1856,7 @@ export function TierListViewPage({
             </div>
             <p
               data-slot="edit-keys"
-              className="t-cap m-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
+              className="t-cap -mt-1 mb-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
             >
               <KeyHint keys={["J", "K"]} does="Pick next, previous" />
               <KeyHint keys={["Alt", "↑", "↓"]} does="Move" />
@@ -1914,7 +1864,7 @@ export function TierListViewPage({
               <KeyHint keys={["Delete"]} does="Remove" />
               <KeyHint keys={["⌘", "Z"]} does="Undo" />
             </p>
-          </div>
+          </>
         ) : (
           !isEmpty && (
             <div
@@ -2208,7 +2158,11 @@ export function TierListViewPage({
                 if (!deleting) setDeleteOpen(next);
               }}
               title="Delete this list?"
-              description={`${data.name} and its ${noun(data.itemCount)} go. The drinks and places stay.`}
+              description={
+                data.itemCount === 0
+                  ? `${data.name} goes.`
+                  : `${data.name} and its ${noun(data.itemCount)} go. The drinks and places stay.`
+              }
               confirmLabel="Delete"
               onConfirm={() => void confirmDelete()}
               pending={deleting}
@@ -2246,11 +2200,11 @@ export function TierListViewPage({
                   open={pairs.length > 0}
                   onClose={() => {
                     setPairs([]);
-                    markEdited();
                     refresh();
                   }}
                   tierListId={data.id}
                   candidates={pairs}
+                  onPlaced={handleEdited}
                 />
               </>
             ) : (
@@ -2258,6 +2212,7 @@ export function TierListViewPage({
                 key={addSession}
                 open={addOpen}
                 onClose={() => setAddOpen(false)}
+                onPlaced={handleEdited}
                 onAdd={(candidates, band) => void handleAdd(candidates, band)}
                 bandCounts={bandCounts}
                 busy={adding}
@@ -2838,6 +2793,7 @@ export function TierListViewPage({
         key={addSession}
         open={addOpen}
         onClose={() => setAddOpen(false)}
+        onPlaced={handleEdited}
         onAdd={(candidates, band) => void handleAdd(candidates, band)}
         bandCounts={bandCounts}
         busy={adding}

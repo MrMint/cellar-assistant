@@ -36,7 +36,10 @@ function px(value: string, fallback: number): number {
 /** A move's toast over the dock: its 12px lift and one line's card (~68px). */
 export const MOVE_TOAST_PX = 80;
 
-/** The band head's `top-14`. */
+/** A move's toast on a desktop, with no dock: it sits 24px up, not 12. */
+const DESKTOP_TOAST_PX = MOVE_TOAST_PX + 12;
+
+/** Where the band head sticks when its `top` can't be read. */
 const BAND_HEAD_TOP = 56;
 
 /**
@@ -52,7 +55,7 @@ export function keepRowInView(id: string): void {
   const shell = row.parentElement ?? row;
   const frame = scroller.getBoundingClientRect();
   // A band head sticks `top` below the scroller's content edge, inside its
-  // padding (56 + 16 on a phone), wherever the row's band has scrolled to.
+  // padding (`bandTop` in TierListView), wherever the row's band has scrolled to.
   const head = scroller.querySelector('[data-slot="band-bar"]');
   const headBottom =
     head === null
@@ -64,7 +67,7 @@ export function keepRowInView(id: string): void {
   // Every move's toast rises 12px over the dock, so the row clears it too.
   const dockTop =
     dock === null
-      ? frame.bottom
+      ? frame.bottom - DESKTOP_TOAST_PX
       : dock.getBoundingClientRect().top - MOVE_TOAST_PX;
   const delta = revealDelta(shell.getBoundingClientRect(), {
     top: frame.top + headBottom,
