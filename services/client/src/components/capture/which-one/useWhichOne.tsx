@@ -12,8 +12,10 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
 import {
+  addRefusedWords,
   CellarRefused,
   closedDraft,
+  DraftClosedError,
   draftBottleIds,
   readDraftNow,
 } from "@/components/common/OnboardingWizard/draft-bottles";
@@ -105,7 +107,7 @@ export function useWhichOne({
   const navigate = useNavigate();
   // F-9 (FR-2): the words only when the check answered for this read.
   const ranked = useDuplicateChecked(onboardingId, active);
-  const [{ data, fetching, error }, refetch] = useQuery({
+  const [{ data, fetching }, refetch] = useQuery({
     query: WhichOneQuery,
     variables: { onboardingId },
     pause: !active,
@@ -170,15 +172,18 @@ export function useWhichOne({
    * and not by this sheet's own pick, whose answer got lost. Else null.
    */
   const finishedElsewhere = async (
-    item: CandidateItem,
+    item: CandidateItem | null,
   ): Promise<string | null> => {
     const now = await readDraftNow(client, onboardingId);
-    if (closedDraft(onboardingId, now)?.how !== "finished") return null;
+    const closed = closedDraft(onboardingId, now);
+    if (closed?.how === "deleted") throw new DraftClosedError(closed);
+    if (closed?.how !== "finished") return null;
     const placed = await readFinishedDraft(client, onboardingId).then(
       (found) => found.placed,
       () => undefined,
     );
     const ours =
+      item !== null &&
       unheard.current === item.id &&
       (placed === undefined || placed.item.id === item.id);
     if (ours) return null;
@@ -190,6 +195,46 @@ export function useWhichOne({
           cellarId: placed.cellarId,
           cellarItemId: placed.cellarItemId,
         });
+  };
+
+  /** VM-3: it was finished somewhere else: nothing is written, and View. */
+  const sayFinished = (name: string, href: string) => {
+    feedback("refuse");
+    notify(`${name} was already finished`, {
+      actionLabel: "View",
+      undo: () => navigate.push(href),
+    });
+    onFinished?.();
+    close();
+  };
+
+  /**
+   * VM-4: whether `item` is still a look-alike of this draft, asked before a
+   * bottle of it is filed. "answered": None of these was picked already,
+   * somewhere else or here with its answer lost.
+   */
+  const stillAsked = async (
+    item: CandidateItem,
+  ): Promise<"asked" | "answered" | "gone"> => {
+    const answer = await client
+      .query(WhichOneQuery, { onboardingId }, { requestPolicy: "network-only" })
+      .toPromise();
+    const now = unwrapResult(answer.data?.itemOnboarding, "ItemOnboarding");
+    if (!now.ok) throw new Error(addRefusedWords("TRANSPORT"));
+    // Finished: by this page's own pick, whose answer got lost.
+    if (["CONFIRMED", "MATCHED"].includes(now.data.status)) return "asked";
+    const left = candidateRows(now.data, null);
+    if (left.some((row) => row.item.id === item.id)) return "asked";
+    return left.length === 0 && now.data.status === "NEEDS_DETAILS"
+      ? "answered"
+      : "gone";
+  };
+
+  /** None of these is the answer: the draft as it is now, to finish by hand. */
+  const toDraft = async () => {
+    if (onNoneOfThese !== undefined) await onNoneOfThese();
+    else navigate.push(`/add?draft=${onboardingId}`);
+    close();
   };
 
   const choose = async (item: CandidateItem) => {
@@ -220,13 +265,19 @@ export function useWhichOne({
     try {
       const finished = await finishedElsewhere(item);
       if (finished !== null) {
+        sayFinished(readName || item.name, finished);
+        return;
+      }
+      const asked = await stillAsked(item);
+      if (asked === "gone") {
+        throw new Error(
+          `${item.name} isn't one of the look-alikes any more. Nothing was added.`,
+        );
+      }
+      if (asked === "answered") {
         feedback("refuse");
-        notify(`${readName || item.name} was already finished`, {
-          actionLabel: "View",
-          undo: () => navigate.push(finished),
-        });
-        onFinished?.();
-        close();
+        notify("None of these was already picked. Nothing was added.");
+        await toDraft();
         return;
       }
       const filed = await fileCandidate({
@@ -281,11 +332,14 @@ export function useWhichOne({
     setBusy("none");
     setProblem(null);
     try {
+      const finished = await finishedElsewhere(null);
+      if (finished !== null) {
+        sayFinished(readName || "This draft", finished);
+        return;
+      }
       await answerNone({ resolve, onboardingId });
       feedback("press");
-      if (onNoneOfThese !== undefined) await onNoneOfThese();
-      else navigate.push(`/add?draft=${onboardingId}`);
-      close();
+      await toDraft();
     } catch (failure) {
       feedback("refuse");
       setProblem(
@@ -315,10 +369,7 @@ export function useWhichOne({
     ranked,
     loaded: onboarding !== null,
     fetching,
-    loadError:
-      session.ok === false && !error
-        ? session.error.message
-        : "Couldn’t load the look-alikes.",
+    loadError: "Couldn’t load the look-alikes.",
     retry: () => refetch({ requestPolicy: "network-only" }),
     choose,
     /** The cellars it can still go into. */

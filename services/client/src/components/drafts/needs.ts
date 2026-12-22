@@ -12,6 +12,7 @@
  *
  * Pure — `needs.test.ts`.
  */
+import { itemAttributeSpec } from "@cellar-assistant/contracts/item-types";
 import {
   type ApiItemType as ItemType,
   itemTypeLabel,
@@ -98,6 +99,8 @@ export type Draft = {
   readonly updatedAt?: string | null;
   /** CAPTURE-13: how many bottles it lands as; one when nobody said. */
   readonly quantity?: number;
+  /** VM-2: its name was typed on this page, not read from the server. */
+  readonly nameTyped?: boolean;
 };
 
 /**
@@ -535,7 +538,7 @@ export const rowOf = (draft: Draft): DraftRow => {
             kindKnown ? itemTypeLabel(draft.itemType) : null,
             typeof style === "string" ? spec.style.words(style) : null,
             maker !== title ? maker : null,
-            (draft.quantity ?? 1) > 1
+            (draft.quantity ?? 1) > 1 && draft.noCellar !== true
               ? containerCountLabel(draft.itemType, draft.quantity ?? 1)
               : null,
           ]
@@ -583,6 +586,44 @@ export type FinishPlan = {
   readonly complete: boolean;
   /** What still blocks it after the edits. */
   readonly needs: readonly Need[];
+  /** VM-2: the name is this page's own, so Add sends it. */
+  readonly nameTyped: boolean;
+};
+
+/**
+ * R-191: the draft as another kind. Only what both kinds answer alike goes
+ * along: a wine's style is no beer's, and sake and tea share `category` but
+ * none of its words. The server drops the same (`saveDraft`).
+ */
+export const draftAs = <D extends Draft>(draft: D, type: ItemType): D => {
+  if (type === draft.itemType) return draft;
+  const goesAlong = (key: string): boolean => {
+    const was = itemAttributeSpec(draft.itemType, key);
+    const now = itemAttributeSpec(type, key);
+    return (
+      was !== undefined &&
+      now !== undefined &&
+      was.kind === now.kind &&
+      JSON.stringify(was.vocabulary) === JSON.stringify(now.vocabulary)
+    );
+  };
+  const { attributes, ...fields } = fieldsOf(draft.draftFields);
+  const kept = Object.entries(attributes ?? {}).filter(([key]) =>
+    goesAlong(key),
+  );
+  return {
+    ...draft,
+    itemType: type,
+    draftFields: {
+      ...fields,
+      ...(kept.length === 0 ? {} : { attributes: Object.fromEntries(kept) }),
+    },
+    confirmedFields: draft.confirmedFields.filter(
+      (key) =>
+        itemAttributeSpec(draft.itemType, key) === undefined || goesAlong(key),
+    ),
+    vintageAnswer: goesAlong("vintage") ? draft.vintageAnswer : "UNANSWERED",
+  };
 };
 
 /**
@@ -599,6 +640,8 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
   let vintageAnswer = draft.vintageAnswer;
 
   const name = edits.name?.trim();
+  const nameTyped =
+    draft.nameTyped === true || (!!name && name !== fields.name);
   if (name) {
     fields.name = name;
     confirmed.add("name");
@@ -643,6 +686,7 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
     },
     complete: needs.length === 0,
     needs,
+    nameTyped,
   };
 };
 
@@ -661,6 +705,7 @@ export const withTyped = <D extends Draft>(
   return {
     ...draft,
     quantity,
+    nameTyped: true,
     draftFields: typed === "" ? rest : { ...rest, name: typed },
     confirmedFields: typed === "" ? others : [...others, "name"],
     displayName: typed === "" ? null : typed,
@@ -681,7 +726,8 @@ export const restoreInput = (draft: Draft) => ({
 /**
  * `ConfirmItemOnboardingInput` from a complete plan. The cellar shown is
  * always named (null is none), so one deleted since is refused rather than
- * filed nowhere (R-1).
+ * filed nowhere (R-1). VM-2: the name goes only when it was typed here, so one
+ * the draft was given somewhere else is not written over.
  */
 export const confirmInput = (
   plan: FinishPlan,
@@ -691,7 +737,7 @@ export const confirmInput = (
   const attributes: Record<string, unknown> = { ...(fields.attributes ?? {}) };
   if (vintageAnswer === "NON_VINTAGE") attributes.vintage = null;
   return {
-    name: fields.name ?? "",
+    ...(plan.nameTyped ? { name: fields.name } : {}),
     cellarId,
     // VH-11: picked, so its Undo still says so.
     ...(cellarId === null ? { noCellar: true } : {}),
@@ -706,8 +752,15 @@ export const confirmInput = (
   };
 };
 
-/** "Add a bottle", "Add 3 bottles": the primary, by the draft's count. */
-export const addWords = (draft: Draft): string => {
+/**
+ * "Add a bottle", "Add 3 bottles": the primary, by the draft's count. VN-6:
+ * going in no cellar (`into` null), it is the form's "Add to catalog".
+ */
+export const addWords = (
+  draft: Draft,
+  into: string | null | undefined,
+): string => {
+  if (into === null) return "Add to catalog";
   const count = draft.quantity ?? 1;
   return count === 1
     ? `Add a ${typeWords(draft.itemType).container}`

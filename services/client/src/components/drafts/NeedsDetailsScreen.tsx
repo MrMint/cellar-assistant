@@ -78,6 +78,7 @@ import type { LoadedDraft } from "./load";
 import {
   addedWords,
   confirmInput,
+  draftAs,
   countLine,
   type Draft,
   type DraftRow,
@@ -780,6 +781,7 @@ export function NeedsDetailsScreen({
         vintageAnswer,
         cellarId: into ?? row.draft.cellarId,
         noCellar: into === null,
+        nameTyped: plan.nameTyped,
       },
       row.imageUrl,
     );
@@ -847,6 +849,16 @@ export function NeedsDetailsScreen({
               actionLabel: "Pick a cellar",
               undo: () => setPlacing({ row: returns, edits: {} }),
             },
+          };
+        }
+        if (code === "VALIDATION") {
+          // R-191: the item can't be made from what the draft holds.
+          const words = `Couldn't add ${name}. Check it in Edit details.`;
+          setError({ id, words });
+          return {
+            refused: desktop
+              ? words.replace("Edit details", "More fields")
+              : words,
           };
         }
         return { refused: `Couldn't add ${name}` };
@@ -938,7 +950,7 @@ export function NeedsDetailsScreen({
     const kind = patch.itemType ?? row.draft.itemType;
     // The desktop kind ask carries the name typed beside it (to-finish-kind).
     const plan = finishPlan(
-      { ...row.draft, itemType: kind },
+      draftAs(row.draft, kind),
       patch.name === undefined ? {} : { name: patch.name },
     );
     setSaving(true);
@@ -1440,7 +1452,8 @@ export function NeedsDetailsScreen({
           }}
           cellarId={whichRow.draft.cellarId}
           {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
-          cellars={addable}
+          // R-197: no cellar, already picked, isn't asked again.
+          {...(whichRow.draft.noCellar === true ? {} : { cellars: addable })}
           onAdded={(filed, into) => whichAdded(whichRow, filed, into)}
           onFinished={() => whichFinished(whichRow)}
           onCellarRefused={refuseCellar}

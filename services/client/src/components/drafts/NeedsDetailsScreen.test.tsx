@@ -92,7 +92,8 @@ let saveAnswer: "ok" | "not-found" | "conflict" = "ok";
  * "lost": it never comes. "cellar": not a cellar they can add to.
  * "finished": it was finished already, and this one filed nothing.
  */
-let confirms: ("ok" | "lost" | "refused" | "cellar" | "finished")[] = [];
+let confirms: ("ok" | "lost" | "refused" | "misfit" | "cellar" | "finished")[] =
+  [];
 const refusedAs = (code: string) => ({
   __typename: code === "NOT_FOUND" ? "NotFoundError" : "ConflictError",
   code,
@@ -252,13 +253,17 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     ),
                   }
                 : operationName === "ConfirmNeedsDetailsDraft" &&
-                    /lost|refused|cellar/.test(confirms[0] ?? "")
+                    /lost|refused|misfit|cellar/.test(confirms[0] ?? "")
                   ? {
                       confirmItemOnboarding: {
                         lost: null,
                         refused: refusedAs("CONFLICT"),
+                        misfit: refusedAs("VALIDATION"),
                         cellar: refusedAs("NOT_FOUND"),
-                      }[confirms.shift() as "lost" | "refused" | "cellar"],
+                      }[
+                        confirms.shift() as
+                          "lost" | "refused" | "misfit" | "cellar"
+                      ],
                     }
                   : operationName === "ConfirmNeedsDetailsDraft"
                     ? {
@@ -366,6 +371,12 @@ const candidate = (id: string, name: string) => ({
     },
   },
 });
+const LOOK_ALIKES = [
+  candidate("cand-1", "First look-alike"),
+  candidate("cand-2", "Second look-alike"),
+];
+/** The look-alikes the server holds now. */
+let lookAlikes = LOOK_ALIKES;
 /** The count on the draft that asks `Which one?`. */
 let whichQuantity = 1;
 /** Cellars a look-alike's bottle is refused by. */
@@ -384,7 +395,8 @@ const loseAnswer = () => {
 const whichOneAnswer = (id: string) => ({
   __typename: "ItemOnboarding",
   id,
-  status: "COMPLETED",
+  // None of these leaves a draft to finish, with no look-alikes.
+  status: lookAlikes.length === 0 ? "NEEDS_DETAILS" : "COMPLETED",
   cellarId: "c-home",
   quantity: whichQuantity,
   itemType: "WINE",
@@ -393,10 +405,7 @@ const whichOneAnswer = (id: string) => ({
   imageUrl: null,
   candidates: {
     __typename: "ItemOnboardingCandidateConnection",
-    edges: [
-      candidate("cand-1", "First look-alike"),
-      candidate("cand-2", "Second look-alike"),
-    ],
+    edges: lookAlikes,
   },
 });
 
@@ -555,6 +564,7 @@ const screen = (
 beforeEach(() => {
   confirms = [];
   closedCellars = [];
+  lookAlikes = LOOK_ALIKES;
   draftStatus = "NEEDS_DETAILS";
   bottleIn = null;
   lostAnswers = 0;
@@ -1175,6 +1185,19 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(rowTitles().length, 3);
   });
 
+  test("R-191: an add the item can't be made from says where to look", async () => {
+    confirms = ["misfit"];
+    await render(screen(null, [], NV_DRAFTS));
+    await openDraft("Dockside Rosé");
+    await click(button("Add a bottle"));
+    await flush(10);
+    assert.equal(
+      toasts.at(-1)?.message,
+      "Couldn't add Dockside Rosé. Check it in Edit details.",
+    );
+    assert.equal(rowTitles().length, 3);
+  });
+
   const addRose = async () => {
     await render(screen(null, CELLARS, NV_DRAFTS));
     await openDraft("Dockside Rosé");
@@ -1510,7 +1533,10 @@ describe("NeedsDetailsScreen", () => {
         document.querySelector('[data-slot="draft-into"]')?.textContent,
         "Not going in a cellar",
       );
-      await click(button("Add a bottle"));
+      assert.equal(button("Add a bottle"), undefined);
+      const sheet = document.querySelector('[data-slot="finish-one"]');
+      assert.doesNotMatch(sheet?.textContent ?? "", /Bottles/);
+      await click(button("Add to catalog"));
       await flush(20);
       assert.deepEqual(confirmed(), [null]);
       assert.equal(
@@ -1714,6 +1740,63 @@ describe("NeedsDetailsScreen", () => {
       await flush(30);
       assert.match(toasts.at(-1)?.message ?? "", / was already finished$/);
       assert.equal(ops("AddItemToCellarFromItem").length, 1);
+    });
+
+    test("VM-3: None of these on a draft finished elsewhere offers View", async () => {
+      await askWhich();
+      draftStatus = "MATCHED";
+      bottleIn = "cand-2";
+      await click(button("None of these"));
+      await flush(30);
+      assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
+      const said = toasts.at(-1);
+      assert.match(said?.message ?? "", / was already finished$/);
+      await act(async () => said?.undo?.());
+      assert.match(pushed.at(-1) ?? "", /c-lake/);
+    });
+
+    test("VM-4: answered None of these elsewhere, Add files nothing and opens the draft", async () => {
+      await askWhich();
+      lookAlikes = [];
+      await click(button("Add, First look-alike"));
+      await flush(30);
+      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
+      assert.equal(
+        toasts.at(-1)?.message,
+        "None of these was already picked. Nothing was added.",
+      );
+      assert.deepEqual(pushed, [`/add?draft=${GARNACHA_ID}`]);
+    });
+
+    test("VM-4: a look-alike that is gone isn't added; the others stay", async () => {
+      await askWhich();
+      lookAlikes = [candidate("cand-2", "Second look-alike")];
+      await click(button("Add, First look-alike"));
+      await flush(30);
+      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.match(
+        document.querySelector('[role="alert"]')?.textContent ?? "",
+        /First look-alike isn't one of the look-alikes any more/,
+      );
+      assert.deepEqual(pushed, []);
+    });
+
+    test("R-197: Don't add to a cellar, already picked, isn't asked again", async () => {
+      const loose = {
+        ...DRAFTS[0],
+        reason: "WHICH_ONE",
+        cellarId: null,
+        noCellar: true,
+      };
+      await render(screen(null, CELLARS, [loose] as unknown as typeof DRAFTS));
+      await click(document.querySelector('[data-slot="draft-row"]'));
+      await flush(20);
+      await click(button("Add, Second look-alike"));
+      await flush(20);
+      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.equal(ops("ResolveOnboardingCandidate").length, 1);
+      assert.match(toasts.at(-1)?.message ?? "", /, not in a cellar$/);
     });
 
     test("VH-9: None of these opens the draft to finish by hand", async () => {
