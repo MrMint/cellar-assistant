@@ -18,10 +18,11 @@ import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
-import { useUnits } from "@/components/user/units";
+import { useUnits, useUnitsKnown } from "@/components/user/units";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
+import { formatMetres } from "./landing";
 import {
   NEAR_READ,
   type NearPlace,
@@ -299,6 +300,11 @@ function NearList({
 function NearRow({ place }: { place: NearPlace }) {
   const [units] = useUnits();
   const { meta, label } = nearRowWords(place, units);
+  // START-26: the server can't know the units, so the distance (and its dot)
+  // is held unseen until they are; the row reads "Bar · Good" meanwhile.
+  const known = useUnitsKnown();
+  const distance = formatMetres(place.distanceMeters, units);
+  const [kind = "", standing] = meta.split(`${distance} · `);
   return (
     <div className="relative flex items-center gap-3 pl-3 has-[a[data-slot=link]:active]:bg-raised">
       {place.rank !== null && place.band !== null ? (
@@ -342,7 +348,14 @@ function NearRow({ place }: { place: NearPlace }) {
           >
             {place.name}
           </PressLink>
-          <span className="t-cap tabular truncate text-ink-2">{meta}</span>
+          <span className="t-cap tabular truncate text-ink-2">
+            {kind.replace(/ · $/, "")}
+            <span className={known ? undefined : "invisible"}>
+              {kind !== "" && " · "}
+              {distance}
+            </span>
+            {` · ${standing}`}
+          </span>
         </div>
         <ChevronRight
           aria-hidden

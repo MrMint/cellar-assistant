@@ -279,6 +279,7 @@ beforeEach(() => {
   routes = [];
   scanFails = false;
   window.localStorage.clear();
+  window.localStorage.setItem("ca-units", "km");
 });
 
 afterEach(async () => {
