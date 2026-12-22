@@ -21,7 +21,10 @@ import {
   useAppKey,
   usePageKeys,
 } from "@/components/app/overlays/app-keys";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import {
+  ResponsiveDialog,
+  useHeldDesktop,
+} from "@/components/app/ResponsiveDialog";
 import { foundLine, noMatchLine } from "@/components/capture/place/place-words";
 import { WhereNearbyPlacesQuery } from "@/components/capture/place/queries";
 import { CapturePlaceSearchQuery } from "@/components/capture/queries";
@@ -43,7 +46,6 @@ import {
   type Units,
   useUnits,
 } from "@/components/user/units";
-import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { unwrapResult } from "@/lib/api/result";
 import { now } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
@@ -221,7 +223,7 @@ export function WhereBlock() {
   const [listOpen, setListOpen] = useState(false);
   const state = whereState({ where, pick, cellars });
   // Home-desktop `home-where`: from `md` the popover, not the sheet.
-  const desktop = useMediaQuery(breakpointUp("md"));
+  const desktop = useHeldDesktop(open);
 
   const openSheet = () => {
     feedback("press");

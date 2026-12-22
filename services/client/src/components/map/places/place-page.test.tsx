@@ -16,12 +16,17 @@ if (!GlobalRegistrator.isRegistered) {
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = false;
 let width = 390;
+/** What the page's width queries tell when the phone is turned. */
+const turned = new Set<() => void>();
 window.matchMedia = ((query: string) => {
   const min = Number(/min-width:\s*([\d.]+)/.exec(query)?.[1] ?? 0);
   return {
     matches: query.includes("min-width") && width >= min,
     media: query,
-    addEventListener: () => {},
+    addEventListener: (_: string, hear: (event: unknown) => void) =>
+      turned.add(() =>
+        hear({ matches: query.includes("min-width") && width >= min }),
+      ),
     removeEventListener: () => {},
     addListener: () => {},
     removeListener: () => {},
@@ -281,6 +286,7 @@ const open = async (
 
 beforeEach(() => {
   resetLayers();
+  turned.clear();
   width = 390;
   toasts = [];
   Object.assign(api, {
@@ -440,4 +446,26 @@ for (const variant of [undefined, "pane"] as const) {
 test("DESK-19: a phone has no keys", async () => {
   await open();
   assert.equal(key("v"), false);
+});
+
+test("VQ-5: Add to a list stays open, with what it holds, as the phone turns", async () => {
+  await open();
+  await waitFor(() => button("Add to a list"), "Add to a list");
+  press("Add to a list");
+  await waitFor(() => button("Picker add"), "the picker");
+  const picker = button("Picker add");
+  for (const [px, header] of [
+    [932, true],
+    [390, false],
+  ] as const) {
+    width = px;
+    for (const tell of turned) tell();
+    await waitFor(
+      () =>
+        (document.querySelector('[data-slot="place-column"]') !== null) ===
+        header,
+      `the page at ${px}`,
+    );
+    assert.equal(button("Picker add"), picker);
+  }
 });

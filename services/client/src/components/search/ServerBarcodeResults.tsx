@@ -20,7 +20,11 @@ import { type SearchResultItem, searchResultsFromNodes } from "./adapter";
 import { BARCODE_SEARCH_LIMIT, SearchBarcodeQuery } from "./queries";
 import { RetrySearchButton } from "./RetrySearchButton";
 import { SearchResultGrid } from "./SearchResultGrid";
-import { addBarcodeHref } from "./search-navigation";
+import {
+  addBarcodeHref,
+  MISTYPED_WORDS,
+  mistypedBarcode,
+} from "./search-navigation";
 import { fetchedTotalLabel } from "./universal-search";
 
 /** "Not this one?": Add, without the code, which another drink holds. */
@@ -150,7 +154,11 @@ export async function ServerBarcodeResults({ code }: { code: string }) {
       illustration={<Barcode aria-hidden strokeWidth={1.5} />}
       title="No drink matches this barcode"
       // HOME-27: the number read, to tell a misread from a missing drink.
-      description={printedBarcode({ text: code })}
+      description={
+        mistypedBarcode(code)
+          ? `${printedBarcode({ text: code })}. ${MISTYPED_WORDS}`
+          : printedBarcode({ text: code })
+      }
       action={
         <Link
           href={addBarcodeHref(code)}

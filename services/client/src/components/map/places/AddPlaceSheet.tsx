@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { IconButton } from "@/components/app/IconButton";
 import { Close } from "@/components/app/icons";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
@@ -15,7 +15,7 @@ import {
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { AddPlaceMapStrip, type StripPoint } from "./AddPlaceMapStrip";
-import { CreatePlaceForm } from "./CreatePlaceForm";
+import { CreatePlaceForm, type KeptPlace } from "./CreatePlaceForm";
 
 interface AddPlaceSheetProps {
   /** The map's centre, where the pin stands (settled after each drag). */
@@ -37,20 +37,27 @@ interface AddPlaceSheetProps {
  * The person drags the map under the centre pin; the sheet holds the name,
  * the kind chips and "Add here" — B24B's `CreatePlaceForm`, with its
  * duplicate check and create path, hosted rather than on a page of its own.
+ *
+ * VQ-4: the sheet's pin is the live map's, so at a desktop width it has to
+ * become the dialog, with what was typed carried over. The dialog has its own
+ * map, so once it is the dialog it stays one until it closes.
  */
 export function AddPlaceSheet({
   latitude,
   longitude,
   initialName,
-  desktop,
+  desktop: wide,
   onCancel,
   onOpenPlace,
   onSize,
 }: AddPlaceSheetProps) {
+  const [desktop, setDesktop] = useState(wide);
+  if (wide && !desktop) setDesktop(true);
+  const kept = useRef<KeptPlace | null>(null);
   const [element, setElement] = useState<HTMLElement | null>(null);
   // KIT § 4: Esc and Back close what is on top — this sheet, while it is up.
   // From md the dialog is Radix's, which owns Esc and the focus trap.
-  useOverlayLayer(!desktop, onCancel, { escape: true });
+  useOverlayLayer(true, onCancel, { escape: !desktop });
 
   useEffect(() => {
     if (!element || !onSize) return;
@@ -71,6 +78,7 @@ export function AddPlaceSheet({
         initialName={initialName}
         onCancel={onCancel}
         onOpenPlace={onOpenPlace}
+        kept={kept}
       />
     );
   }
@@ -118,7 +126,7 @@ export function AddPlaceSheet({
           latitude={latitude}
           longitude={longitude}
           initialName={initialName}
-          sheet={{ onCancel, onOpenPlace }}
+          sheet={{ onCancel, onOpenPlace, kept }}
         />
       </div>
     </section>
@@ -137,12 +145,14 @@ function AddPlaceDialog({
   initialName,
   onCancel,
   onOpenPlace,
+  kept,
 }: {
   latitude: number;
   longitude: number;
   initialName: string;
   onCancel: () => void;
   onOpenPlace: (placeId: string) => void;
+  kept: RefObject<KeptPlace | null>;
 }) {
   // Where the person dragged the pin; until then it is the big map's centre.
   const [dragged, setDragged] = useState<StripPoint | null>(null);
@@ -195,7 +205,7 @@ function AddPlaceDialog({
             latitude={spot.latitude}
             longitude={spot.longitude}
             initialName={initialName}
-            sheet={{ onCancel, onOpenPlace }}
+            sheet={{ onCancel, onOpenPlace, kept }}
           />
         </div>
       </DialogContent>

@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { type CombinedError, useMutation, useQuery } from "urql";
 import { useAskAgain } from "@/hooks/useAskAgain";
 import { useReread } from "@/hooks/useReread";
-import { unwrapResult } from "@/lib/api/result";
+import { type ApiFailure, unwrapResult } from "@/lib/api/result";
 import type { ImportRow } from "./columns";
 import { MAX_IMPORT_ROWS } from "./parse";
 import { chunk, type ImportSend, type RowMatch } from "./plan";
@@ -19,6 +19,17 @@ type MatchRow = Pick<
 >;
 
 const REFUSED = "Couldn’t check these against the catalog.";
+const NOT_YOURS =
+  "You can’t add to this cellar any more. Pick another one, then try again.";
+const NOT_ADDED = "These couldn’t be added. Check the rows, then try again.";
+
+/** L9: a refusal in our words, never the server's (R-244). */
+const refusalWords = ({ code, reason, message }: ApiFailure, other: string) =>
+  reason === "SIGNED_OUT"
+    ? message
+    : code === "NOT_FOUND" || code === "FORBIDDEN"
+      ? NOT_YOURS
+      : other;
 
 const toInput = (row: MatchRow) => ({
   rowIndex: row.rowIndex,
@@ -54,7 +65,8 @@ function usePage(cellarId: string | null, rows: PageInput | undefined) {
     if (result.fetching || result.data === undefined)
       return { state: "waiting" };
     const answer = unwrapResult(result.data.importMatches, "ImportMatches");
-    if (!answer.ok) return { state: "error", message: answer.error.message };
+    if (!answer.ok)
+      return { state: "error", message: refusalWords(answer.error, REFUSED) };
     return {
       state: "done",
       matches: answer.data.matches.edges.map(({ node }) => ({
@@ -167,7 +179,8 @@ export function useImportSender(): ImportSend {
       data?.importCellarItems,
       "ImportCellarItemsPayload",
     );
-    if (!result.ok) return { ok: false, message: result.error.message };
+    if (!result.ok)
+      return { ok: false, message: refusalWords(result.error, NOT_ADDED) };
     return {
       ok: true,
       added: result.data.added,
@@ -186,4 +199,8 @@ export function useImportSender(): ImportSend {
 }
 
 const transportFailure = (_error: CombinedError) =>
-  ({ ok: false, message: "The import didn’t go through. Try again." }) as const;
+  ({
+    ok: false,
+    message: "The import didn’t go through. Try again.",
+    lost: true,
+  }) as const;

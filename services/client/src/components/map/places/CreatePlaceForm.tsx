@@ -31,9 +31,11 @@
 import type { CountryCode } from "libphonenumber-js";
 import { ShoppingBag } from "lucide-react";
 import {
+  type RefObject,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useTransition,
@@ -200,8 +202,21 @@ interface CreatePlaceFormProps {
   sheet?: {
     onCancel: () => void;
     onOpenPlace: (placeId: string) => void;
+    /** VQ-4: what was typed, for the form the turned phone mounts next. */
+    kept: RefObject<KeptPlace | null>;
   };
 }
+
+/** What Add a place holds when its sheet becomes the dialog (VQ-4). */
+export type KeptPlace = {
+  values: FormFields;
+  /** The same creation, so a save sent before the turn is never made twice. */
+  creationId: string;
+  detailsOpen: boolean;
+  googlePlacesDismissed: boolean;
+  googlePlaceId: string | null;
+  pinDraft: Partial<Record<PinAddressField, string>>;
+};
 
 /**
  * The category options a place's stored categories select. A category
@@ -324,6 +339,7 @@ export function CreatePlaceForm({
   sheet,
 }: CreatePlaceFormProps) {
   const editing = edit !== undefined;
+  const [kept] = useState(() => sheet?.kept.current ?? null);
   // MAP-24: editing has the create dialog's map; the pin it was moved to.
   const [movedTo, setMovedTo] = useState<StripPoint | null>(null);
   const { latitude, longitude } = movedTo ?? {
@@ -359,22 +375,24 @@ export function CreatePlaceForm({
   /** F-200: the debounced duplicate check is pending or in flight. */
   const [checking, setChecking] = useState(false);
   /** F-200: "More details" — open from the start when editing. */
-  const [detailsOpen, setDetailsOpen] = useState(editing);
+  const [detailsOpen, setDetailsOpen] = useState(kept?.detailsOpen ?? editing);
   const [addressLoading, setAddressLoading] = useState(!editing);
   /** What the pin's reverse geocode filled in — the "From pin" marks' draft. */
   const [pinDraft, setPinDraft] = useState<
     Partial<Record<PinAddressField, string>>
-  >({});
+  >(kept?.pinDraft ?? {});
   const duplicateCheckTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
   // Google Places state
   const [googlePlaces, setGooglePlaces] = useState<GoogleNearbyPlace[]>([]);
   const [googlePlacesLoading, setGooglePlacesLoading] = useState(!editing);
   // Editing starts from the place's own values; there is no listing to pick.
-  const [googlePlacesDismissed, setGooglePlacesDismissed] = useState(editing);
+  const [googlePlacesDismissed, setGooglePlacesDismissed] = useState(
+    kept?.googlePlacesDismissed ?? editing,
+  );
   const [selectedGooglePlaceId, setSelectedGooglePlaceId] = useState<
     string | null
-  >(null);
+  >(kept?.googlePlaceId ?? null);
   const [enriching, setEnriching] = useState(false);
   /** Which pick's details may still land — a later pick retires earlier ones. */
   const prefillRequest = useRef(0);
@@ -384,7 +402,7 @@ export function CreatePlaceForm({
    * same creation — the server returns the row the first attempt wrote
    * instead of refusing the retry as a duplicate of it.
    */
-  const [creationId] = useState(() => crypto.randomUUID());
+  const [creationId] = useState(() => kept?.creationId ?? crypto.randomUUID());
 
   const {
     control,
@@ -399,7 +417,7 @@ export function CreatePlaceForm({
           ...edit.values,
           categories: categoryOptionsFor(edit.values.categories),
         }
-      : {
+      : (kept?.values ?? {
           name: initialName,
           categories: [],
           street_address: "",
@@ -410,8 +428,23 @@ export function CreatePlaceForm({
           phone: "",
           website: "",
           description: "",
-        },
+        }),
   });
+
+  const keptRef = sheet?.kept;
+  const keep = useRef(() => {});
+  keep.current = () => {
+    if (keptRef === undefined) return;
+    keptRef.current = {
+      values: getValues(),
+      creationId,
+      detailsOpen,
+      googlePlacesDismissed,
+      googlePlaceId: selectedGooglePlaceId,
+      pinDraft: pinDraftRef.current,
+    };
+  };
+  useLayoutEffect(() => () => keep.current(), []);
 
   const nameValue = watch("name");
   const fromPin = (field: PinAddressField): boolean =>
@@ -420,7 +453,9 @@ export function CreatePlaceForm({
   const phoneCountry = toSupportedCountryCode(countryCodeValue) ?? "US";
 
   // The draft the last pin wrote, for re-drafting when the pin moves (FS-1).
-  const pinDraftRef = useRef<Partial<Record<PinAddressField, string>>>({});
+  const pinDraftRef = useRef<Partial<Record<PinAddressField, string>>>(
+    kept?.pinDraft ?? {},
+  );
 
   // Auto-fill address from reverse geocode + fetch Google nearby places on
   // mount, and again whenever the sheet's pin moves — a new place only: an

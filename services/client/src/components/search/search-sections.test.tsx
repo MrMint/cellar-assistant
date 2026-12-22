@@ -186,6 +186,20 @@ describe("SearchSections", () => {
     assert.doesNotMatch(html, /name=/);
   });
 
+  test("R-243: a mistyped barcode says so, and isn't handed to Add to save", () => {
+    const html = renderToStaticMarkup(
+      <SearchSections
+        query="4006381333932"
+        sections={[]}
+        focus={null}
+        semanticSearch={true}
+      />,
+    );
+    assert.match(textOf(html), /It doesn’t look like a barcode/);
+    assert.match(html, /href="\/add\?mode=bottle"/);
+    assert.doesNotMatch(html, /barcode=/);
+  });
+
   test("nothing anywhere is one empty state with one action (KIT wording)", () => {
     const html = renderToStaticMarkup(
       <SearchSections

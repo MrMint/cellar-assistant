@@ -32,6 +32,8 @@ import {
   type Candidate,
   draftsOf,
   goesToFinish,
+  IMPORT_NAME_MAX,
+  nameTooLong,
   outcomeOf,
   planOf,
   type RowChoice,
@@ -240,7 +242,17 @@ export function TypeTable({
   const names = useRef<(HTMLInputElement | null)[]>([]);
   const focusRow = useRef<number | null>(null);
 
-  const importRows = useMemo(() => importRowsOf(rows), [rows]);
+  // R-244: a name the catalogue can't take is said on its field, and stays
+  // out of what is asked and added, so the other rows still go.
+  const [importRows, tooLong] = useMemo(() => {
+    const named = importRowsOf(rows);
+    return [
+      named.filter((row) => !nameTooLong(row.name)),
+      new Set(
+        named.flatMap((row) => (nameTooLong(row.name) ? [row.rowIndex] : [])),
+      ),
+    ] as const;
+  }, [rows]);
 
   // Ask the catalogue once typing pauses. The bottle count is not part of
   // the question, so changing it asks nothing.
@@ -412,7 +424,7 @@ export function TypeTable({
   // were, each in its place: a row's place is its id within the import.
   const { forget } = useKeptDraft(
     "import-table",
-    typed.length === 0
+    typed.length === 0 && tooLong.size === 0
       ? null
       : { rows, cellarId: cellarId ?? "", importId, sentIn: [...sentIn] },
     (stored, typedSince) => {
@@ -554,8 +566,10 @@ export function TypeTable({
                     ? "No match"
                     : "Not sure"
                   : null;
-              const says =
-                row.choice?.kind === "new"
+              const long = tooLong.has(index);
+              const says = long
+                ? `Over ${IMPORT_NAME_MAX} characters. Shorten it to add this row.`
+                : row.choice?.kind === "new"
                   ? "New · goes to To finish"
                   : unsure !== null && typed !== undefined
                     ? outcomeOf(typed, match).kind === "draft"
@@ -598,6 +612,7 @@ export function TypeTable({
                           aria-controls={listId}
                           aria-autocomplete="list"
                           aria-describedby={described ? lineId : undefined}
+                          aria-invalid={long || undefined}
                           aria-activedescendant={
                             active >= 0 ? `${listId}-${active}` : undefined
                           }
@@ -642,7 +657,10 @@ export function TypeTable({
                       {line === null && says !== null && (
                         <span
                           id={lineId}
-                          className="t-cap mt-0.5 mb-2 block text-ink-2"
+                          className={cn(
+                            "t-cap mt-0.5 mb-2 block",
+                            long ? "text-ink" : "text-ink-2",
+                          )}
                         >
                           {says}
                         </span>
@@ -808,6 +826,7 @@ export function TypeTable({
               ? null
               : `Pick a kind for row ${needsKind.rowIndex + 1}`,
           typed,
+          tooLong: [...tooLong].map((rowIndex) => rowIndex + 1),
           forget,
         },
         lead,

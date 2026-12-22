@@ -535,12 +535,37 @@ export const planImportRows = async (
   };
 };
 
+/** Bottle ids read a query on a replay: far under Postgres' 65,535 binds. */
+const HELD_READ_BATCH = 5_000;
+
+/** Every bottle id these rows may have written, at any quantity. */
+const bottleIdsOf = (
+  plan: ImportPlan,
+  rows: readonly { readonly rowIndex: number }[],
+): Map<string, { rowIndex: number; n: number }> => {
+  const ids = new Map<string, { rowIndex: number; n: number }>();
+  for (const { rowIndex } of rows) {
+    for (let n = 0; n < IMPORT_QUANTITY_MAX; n += 1) {
+      ids.set(importCellarItemId(plan.cellarId, plan.importId, rowIndex, n), {
+        rowIndex,
+        n,
+      });
+    }
+  }
+  return ids;
+};
+
 /**
  * F-38: whether an earlier call with this importId already wrote its
  * bottles. They are written in one transaction, so any one of them still
  * held anywhere (moves keep the id), or any of the call's drafts (opened
  * after the bottles, and discarded rather than deleted), means all were; a
  * replay then writes none, and a bottle removed since stays removed.
+ *
+ * A row that now opens a draft may have been sent matched before (Type it's
+ * Close keeps its rows for To finish under the same importId), so its
+ * bottles are looked for as well: the first answer may have been lost, and a
+ * draft of a bottle already in the cellar would count it twice (R-242).
  *
  * The one case it cannot see is an import whose every bottle was removed and
  * which opened no draft: nothing of it is left to find. A ledger of written
@@ -559,10 +584,20 @@ export const importWrittenBefore = async (
       .limit(1);
     if (held.length > 0) return true;
   }
-  const draftIds = plan.result.rows.flatMap((row) =>
+  const drafted = plan.result.rows.filter((row) => row.draftId !== null);
+  if (drafted.length === 0) return false;
+  const asBottles = [...bottleIdsOf(plan, drafted).keys()];
+  for (let i = 0; i < asBottles.length; i += HELD_READ_BATCH) {
+    const held = await tx
+      .select({ id: cellarItems.id })
+      .from(cellarItems)
+      .where(inArray(cellarItems.id, asBottles.slice(i, i + HELD_READ_BATCH)))
+      .limit(1);
+    if (held.length > 0) return true;
+  }
+  const draftIds = drafted.flatMap((row) =>
     row.draftId === null ? [] : [row.draftId],
   );
-  if (draftIds.length === 0) return false;
   const opened = await tx
     .select({ id: itemOnboardings.id })
     .from(itemOnboardings)
@@ -570,9 +605,6 @@ export const importWrittenBefore = async (
     .limit(1);
   return opened.length > 0;
 };
-
-/** Bottle ids read a query on a replay: far under Postgres' 65,535 binds. */
-const HELD_READ_BATCH = 5_000;
 
 /**
  * F-62, F-75 (FR-10): what a replayed page answers. The replay rule stays per
@@ -594,15 +626,7 @@ export const heldImportResult = async (
   tx: DbOrTx,
   plan: ImportPlan,
 ): Promise<ImportCellarItemsResultDto> => {
-  const indexOf = new Map<string, { rowIndex: number; n: number }>();
-  for (const row of plan.result.rows) {
-    for (let n = 0; n < IMPORT_QUANTITY_MAX; n += 1) {
-      indexOf.set(
-        importCellarItemId(plan.cellarId, plan.importId, row.rowIndex, n),
-        { rowIndex: row.rowIndex, n },
-      );
-    }
-  }
+  const indexOf = bottleIdsOf(plan, plan.result.rows);
   const ITEMS = ARCS.cellarItems;
   const ids = [...indexOf.keys()];
   const heldByRow = new Map<

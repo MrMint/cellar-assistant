@@ -83,6 +83,30 @@ export type WriteRow = {
   askWhichOne?: true;
 };
 
+/**
+ * The actor's bound on a name (`lib/cellar-import.ts`), counted as it does:
+ * trimmed, each run of spaces one. A longer one is refused with its whole
+ * page, so it never goes (R-244).
+ */
+export const IMPORT_NAME_MAX = 500;
+export const nameTooLong = (name: string): boolean =>
+  name.trim().replace(/\s+/g, " ").length > IMPORT_NAME_MAX;
+
+/** "row 14", "rows 14 and 20", "rows 3, 4, 5 and 9 more". */
+export const rowsWords = (numbers: readonly number[]): string => {
+  const named = numbers.length > 4 ? numbers.slice(0, 3) : numbers;
+  const last =
+    named.length < numbers.length
+      ? `${numbers.length - named.length} more`
+      : named.length > 1
+        ? String(named.at(-1))
+        : null;
+  const first = named.length < numbers.length ? named : named.slice(0, -1);
+  return numbers.length === 1
+    ? `row ${numbers[0]}`
+    : `rows ${first.join(", ")} and ${last}`;
+};
+
 /** The API's bound: a longer cell is a note, not a maker. */
 const MAKER_MAX = 500;
 
@@ -272,7 +296,11 @@ export function capWarning(rows: readonly WriteRow[]): string | null {
 
 export type ImportSend = (variables: {
   input: { cellarId: string; importId: string; rows: WriteRow[] };
-}) => Promise<({ ok: true } & Landed) | { ok: false; message: string }>;
+}) => Promise<
+  | ({ ok: true } & Landed)
+  /** `lost`: no answer came, so the page may be in all the same. */
+  | { ok: false; message: string; lost?: true }
+>;
 
 /** What a send wrote, or a replay found held. */
 export type Landed = {
@@ -291,9 +319,83 @@ export type ImportOutcome =
   | {
       ok: false;
       message: string;
+      lost?: true;
       /** What landed before the failure; a retry with the same id adds the rest. */
-      added: number;
+      landed: Landed;
+      /** The rows of the pages that were answered. */
+      rows: number[];
     };
+
+/** What a send that stopped part-way put in, over every try (R-240). */
+export type Part = {
+  landed: Landed;
+  /** The rows it settled: the rest are still to add. */
+  rows: ReadonlySet<number>;
+  /** The page it stopped at got no answer. */
+  lost: boolean;
+};
+
+const union = (a: readonly string[], b: readonly string[]) => [
+  ...new Set([...a, ...b]),
+];
+
+/** Two tries at one import: a replayed page answers with the ids it has. */
+export const landedWith = (was: Landed | undefined, now: Landed): Landed => {
+  if (was === undefined) return now;
+  const cellarItemIds = union(was.cellarItemIds, now.cellarItemIds);
+  const draftIds = union(was.draftIds, now.draftIds);
+  return {
+    added: cellarItemIds.length,
+    toFinish: draftIds.length,
+    firstIds: union(was.firstIds, now.firstIds),
+    cellarItemIds,
+    draftIds,
+  };
+};
+
+/** The plan's rows that are still to add after a send stopped part-way. */
+export function restOf(plan: Plan, part: Part | null): Plan {
+  if (part === null) return plan;
+  const rows = plan.rows.filter((row) => !part.rows.has(row.rowIndex));
+  const adding = rows.filter((row) => row.itemId !== undefined);
+  return {
+    ...plan,
+    rows,
+    adds: adding.length,
+    bottles: bottlesIn(adding),
+    drafts: rows.length - adding.length,
+  };
+}
+
+const countOf = (n: number, of: string) =>
+  `${count.format(n)} ${of}${n === 1 ? "" : "s"}`;
+
+/** "100 bottles are in Home Cellar. Still to add: 148 bottles." */
+export const partWords = (
+  { landed }: Part,
+  rest: Plan,
+  cellarName: string,
+): string => {
+  const are = (n: number) => (n === 1 ? "is" : "are");
+  const { added, toFinish } = landed;
+  const left = [
+    ...(rest.bottles > 0 ? [countOf(rest.bottles, "bottle")] : []),
+    ...(rest.drafts > 0 ? [`${count.format(rest.drafts)} for To finish`] : []),
+  ];
+  return [
+    [
+      ...(added > 0
+        ? [`${countOf(added, "bottle")} ${are(added)} in ${cellarName}`]
+        : []),
+      ...(toFinish > 0
+        ? [`${countOf(toFinish, "draft")} ${are(toFinish)} in To finish`]
+        : []),
+    ].join(" and "),
+    ...(left.length > 0 ? [`Still to add: ${left.join(" and ")}`] : []),
+  ]
+    .map((sentence) => `${sentence}.`)
+    .join(" ");
+};
 
 /**
  * Sends the plan into `cellarId`, a page at a time, all under one
@@ -303,6 +405,7 @@ export type ImportOutcome =
 export async function runImport({
   cellarId,
   importId,
+  again = new Map(),
   rows,
   send,
   sentIn = new Map(),
@@ -310,6 +413,8 @@ export async function runImport({
 }: {
   cellarId: string;
   importId: string;
+  /** Rows sent under an import of their own: their first was undone (R-240). */
+  again?: ReadonlyMap<number, string>;
   rows: readonly WriteRow[];
   send: ImportSend;
   /** What this import sent before; `onSend` gets it with this send's pages. */
@@ -332,9 +437,24 @@ export async function runImport({
       ),
     ]),
   );
+  const answered: number[] = [];
   for (const page of pages) {
-    const result = await send({ input: { cellarId, importId, rows: page } });
-    if (!result.ok) return { ok: false, message: result.message, added };
+    const result = await send({
+      input: {
+        cellarId,
+        // A page's rows were sent, and undone, together.
+        importId: again.get(page[0]?.rowIndex ?? -1) ?? importId,
+        rows: page,
+      },
+    });
+    if (!result.ok) {
+      return {
+        ...result,
+        landed: { added, toFinish, firstIds, cellarItemIds, draftIds },
+        rows: answered,
+      };
+    }
+    answered.push(...page.map((row) => row.rowIndex));
     added += result.added;
     // Each page answers its own rows' drafts (F-75 reads the total).
     toFinish += result.toFinish;

@@ -41,9 +41,10 @@ import {
   toCheckLabel,
 } from "@/components/item/itemFormLayout";
 import { itemProblems } from "@/components/item-api/itemFormRules";
+import { mistypedBarcode } from "@/components/search/search-navigation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { SIGNED_OUT_MESSAGE, signInAgain } from "@/lib/api/result";
@@ -283,6 +284,10 @@ export const OnboardingItemForm = ({
   const [brandName, setBrandName] = useState(defaultValues.brandName);
   const [barcode, setBarcode] = useState(sessionBarcode ?? "");
   const barcodeId = useId();
+  const barcodeRef = useRef<HTMLInputElement>(null);
+  /** The number Add refused, said under the field until it changes (R-243). */
+  const [badBarcode, setBadBarcode] = useState<string | null>(null);
+  const toBarcode = useRef(false);
 
   const {
     control,
@@ -617,6 +622,16 @@ export const OnboardingItemForm = ({
       return;
     }
     if (!holds()) return;
+    // R-243: what this drink came with is saved already; one typed here isn't.
+    if (
+      barcode.trim() !== (sessionBarcode ?? "").trim() &&
+      mistypedBarcode(barcode)
+    ) {
+      feedback("refuse");
+      setBadBarcode(barcode);
+      toBarcode.current = true;
+      return;
+    }
     if (quantity === undefined) sayTyping(true);
     try {
       await openSession?.();
@@ -684,6 +699,16 @@ export const OnboardingItemForm = ({
   // something to check, and the primary keeps its verb.
   const typed = Array.from(drafted).every((path) => settled.includes(path));
   const busy = isSubmitting || savingLater;
+
+  // The field is disabled while the form submits, and can't take focus then.
+  useEffect(() => {
+    if (busy || !toBarcode.current) return;
+    toBarcode.current = false;
+    barcodeRef.current
+      ?.closest("[data-field]")
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    barcodeRef.current?.focus({ preventScroll: true });
+  }, [busy]);
   const field = (path: string, children: ReactNode) => (
     <div data-path={path} className="relative" {...touchOn(path)}>
       <AIDraftField
@@ -822,17 +847,29 @@ export const OnboardingItemForm = ({
             <Field
               data-field="barcode"
               data-disabled={busy || undefined}
+              data-invalid={badBarcode === barcode || undefined}
               className="gap-2 text-ink"
             >
               <FieldLabel htmlFor={barcodeId}>Barcode</FieldLabel>
               <Input
+                ref={barcodeRef}
                 id={barcodeId}
+                aria-invalid={badBarcode === barcode || undefined}
+                aria-describedby={
+                  badBarcode === barcode ? `${barcodeId}-error` : undefined
+                }
                 disabled={busy}
                 type="text"
                 inputMode="numeric"
                 value={barcode}
                 onChange={(event) => setBarcode(event.target.value)}
               />
+              {badBarcode === barcode && (
+                <FieldError id={`${barcodeId}-error`}>
+                  This doesn’t look like a barcode. Check the number, or clear
+                  it to add the drink without it.
+                </FieldError>
+              )}
             </Field>
           </div>
         </div>

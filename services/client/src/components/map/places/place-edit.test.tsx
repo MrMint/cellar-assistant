@@ -190,7 +190,11 @@ test("MAP-32, MAP-33: Close shares the title's row; an address needs no excuse",
 test("MAP-11: the same name across the city is offered once, with its distance", async () => {
   await open({
     initialName: "Copper Hen",
-    sheet: { onCancel: () => {}, onOpenPlace: () => {} },
+    sheet: {
+      onCancel: () => {},
+      onOpenPlace: () => {},
+      kept: { current: null },
+    },
   });
   await waitFor(() => /Copper Pot/.test(text()), "the matches");
   assert.equal(text().match(/Copper Hen/g)?.length, 1);
@@ -199,7 +203,13 @@ test("MAP-11: the same name across the city is offered once, with its distance",
 });
 
 test("MAP-35: the phone's sheet keeps Add here pinned, with room under it", async () => {
-  await open({ sheet: { onCancel: () => {}, onOpenPlace: () => {} } });
+  await open({
+    sheet: {
+      onCancel: () => {},
+      onOpenPlace: () => {},
+      kept: { current: null },
+    },
+  });
   const foot = document.querySelector('[data-slot="create-place-foot"]');
   assert.match(foot?.className ?? "", /(^| )sticky bottom-0/);
   assert.match(foot?.className ?? "", / pb-4/);
