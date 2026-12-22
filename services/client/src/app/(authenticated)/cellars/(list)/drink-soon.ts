@@ -13,6 +13,7 @@
  * The model is pure (the caller passes `today`), so `cellars-index.test.tsx`
  * reads every line without a page.
  */
+import { bottlePhotoOf } from "@/components/cellar/bottle-photo";
 import {
   type ApiItemType,
   cellarItemHref,
@@ -79,6 +80,20 @@ export const CellarsDrinkSoonQuery = graphql(`
                 id
                 type
                 name
+                images(first: 1) {
+                  edges {
+                    node {
+                      __typename
+                      id
+                      placeholder
+                      file {
+                        __typename
+                        id
+                        url
+                      }
+                    }
+                  }
+                }
                 ... on Wine {
                   vintage
                 }
@@ -187,7 +202,10 @@ const metaLine = (
   const date = node.window?.until;
   if (date === null || date === undefined) return null;
   if (node.window?.untilSource === "USER") {
-    return `Sealed · your date: drink by ${monthYear(date, today)}`;
+    // VK-3: a date gone by never reads as one to come.
+    return date < today
+      ? `Sealed · your date was ${monthYear(date, today)}`
+      : `Sealed · your date: drink by ${monthYear(date, today)}`;
   }
   // START-14, D29: a rule of thumb for the style, never a fact about the
   // bottle, so it says so, with its year.
@@ -242,6 +260,7 @@ export const soonRowsFromNodes = (
     const until =
       node.reason === "SEALED" ? (node.window?.until ?? null) : null;
     const name = displayItemName(item.name);
+    const photo = bottlePhotoOf(node.bottle);
     const vintage =
       item.__typename === "Wine"
         ? formatItemVintage("WINE", item.vintage)
@@ -251,8 +270,8 @@ export const soonRowsFromNodes = (
       href: cellarItemHref(cellarId, item.type, node.bottle.id),
       type: item.type,
       title: vintage ? `${vintage} ${name}` : name,
-      photoUrl: node.bottle.displayImage?.file.url ?? null,
-      placeholder: node.bottle.displayImage?.placeholder ?? null,
+      photoUrl: photo?.url ?? null,
+      placeholder: photo?.placeholder ?? null,
       meta,
       where,
       shelves,

@@ -808,7 +808,19 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   reopenCount: row.reopenCount,
   source: isOnboardingSource(row.source) ? row.source : "capture",
   quantity: row.quantity,
+  noCellar: row.cellarId === null && row.noCellar === true,
 });
+
+/** VH-11: `no_cellar` as a write leaves it: a named cellar clears it. */
+const noCellarOf = (
+  cellarId: string | null,
+  asked: boolean | null | undefined,
+): { noCellar?: boolean | null } => {
+  if (cellarId !== null) return { noCellar: null };
+  return asked === undefined || asked === null
+    ? {}
+    : { noCellar: asked ? true : null };
+};
 
 /** CAPTURE-13: a count as sent, or `null` when none was; anything else is refused. */
 const quantityOf = (value: number | null | undefined): number | null => {
@@ -1599,6 +1611,7 @@ export class ItemOnboardingActor
           ...(itemType === null ? {} : { itemType }),
           ...(quantity === null ? {} : { quantity }),
           cellarId,
+          ...noCellarOf(cellarId, input.noCellar),
           confirmedFields,
           vintageAnswer: input.vintageAnswer,
           draftFields: fields,
@@ -1784,6 +1797,10 @@ export class ItemOnboardingActor
           status: "CONFIRMED",
           quantity,
           ...finishedAs(itemType, aggregate.row, input, name, cellarId),
+          ...noCellarOf(cellarId, input.noCellar),
+          ...(cellarId === null && input.noCellar === true
+            ? { cellarId: null }
+            : {}),
           ...(confirmedFields === null ? {} : { confirmedFields }),
           updatedAt: new Date(),
         })
@@ -1964,6 +1981,8 @@ export class ItemOnboardingActor
     if (
       row === undefined ||
       row.cellarId !== null ||
+      // VH-11: they have since said it goes in none.
+      row.noCellar === true ||
       CLOSED_ONBOARDING_STATUSES.some((status) => status === row.status)
     ) {
       return;

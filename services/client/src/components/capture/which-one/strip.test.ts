@@ -50,8 +50,8 @@ describe("strip model (ADD-38/39/44/49)", () => {
   test("R-38: with no cellar it is saved, never Added, with nothing to undo", () => {
     const loose = e("l", "added", { name: "Thing", cellarId: undefined });
     expect(leadLine(loose)).toEqual({
-      name: null,
-      status: "Saved Thing, not in a cellar",
+      name: "Thing",
+      status: "Saved, not in a cellar",
       action: null,
     });
     expect(rowAction(loose)).toBeNull();

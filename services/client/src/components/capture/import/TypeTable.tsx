@@ -17,6 +17,7 @@ import {
   ITEM_TYPES,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverAnchor,
@@ -35,6 +36,7 @@ import {
   planOf,
   type RowChoice,
   type RowMatch,
+  type SentIn,
 } from "./plan";
 
 /** One typed row, as the cells hold it. */
@@ -90,7 +92,12 @@ const isKind = (value: unknown): value is ApiItemType =>
   ITEM_TYPES.some((type) => type === value);
 
 /** What this tab keeps of the table (R-123), read back as stored text. */
-type KeptTable = { rows: TypedRow[]; cellarId: string; importId: string };
+type KeptTable = {
+  rows: TypedRow[];
+  cellarId: string;
+  importId: string;
+  sentIn: SentIn;
+};
 
 const keptRow = (stored: unknown, key: number): TypedRow | null => {
   const row = (stored ?? {}) as Partial<Record<keyof TypedRow, unknown>>;
@@ -135,12 +142,22 @@ const keptRow = (stored: unknown, key: number): TypedRow | null => {
   };
 };
 
+const keptSends = (stored: unknown): SentIn =>
+  new Map(
+    (Array.isArray(stored) ? stored : []).filter(
+      (pair): pair is [number, number] =>
+        Array.isArray(pair) &&
+        pair.length === 2 &&
+        pair.every((n) => typeof n === "number"),
+    ),
+  );
+
 /** Null for something this table can't open. */
 const keptTable = (
   stored: unknown,
   nextKey: () => number,
 ): KeptTable | null => {
-  const { rows, cellarId, importId } = (stored ?? {}) as Partial<
+  const { rows, cellarId, importId, sentIn } = (stored ?? {}) as Partial<
     Record<keyof KeptTable, unknown>
   >;
   if (
@@ -151,7 +168,7 @@ const keptTable = (
     return null;
   const read = rows.map((row) => keptRow(row, nextKey()));
   return read.every((row) => row !== null)
-    ? { rows: read, cellarId, importId }
+    ? { rows: read, cellarId, importId, sentIn: keptSends(sentIn) }
     : null;
 };
 
@@ -185,14 +202,17 @@ const cellClass =
 export function TypeTable({
   cellarId,
   importId,
+  sentIn,
   onReopen,
   renderFooter,
   name,
 }: {
   cellarId: string | null;
   importId: string;
+  /** What this import has sent, kept with the rows (R-159). */
+  sentIn: SentIn;
   /** The table opened on rows typed before; `null` is somebody else's turn. */
-  onReopen: (kept: { cellarId: string; importId: string } | null) => void;
+  onReopen: (kept: Omit<KeptTable, "rows"> | null) => void;
   renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
   /** The carried name, when the screen is a dialog over a page (F-205). */
   name?: string;
@@ -392,7 +412,9 @@ export function TypeTable({
   // were, each in its place: a row's place is its id within the import.
   const { forget } = useKeptDraft(
     "import-table",
-    typed.length === 0 ? null : { rows, cellarId: cellarId ?? "", importId },
+    typed.length === 0
+      ? null
+      : { rows, cellarId: cellarId ?? "", importId, sentIn: [...sentIn] },
     (stored, typedSince) => {
       if (stored === null) {
         setRows(freshRows());
@@ -443,6 +465,20 @@ export function TypeTable({
         <span className="tabular whitespace-nowrap sm:ml-3">
           {kindless} {kindless === 1 ? "needs" : "need"} a kind
         </span>
+      )}
+      {answer.state === "error" && (
+        <>
+          <span role="alert" className="text-ink sm:ml-3">
+            {answer.message}
+          </span>
+          <Button
+            variant="outline"
+            className="shrink-0"
+            onClick={answer.askAgain}
+          >
+            Try again
+          </Button>
+        </>
       )}
     </span>
   );

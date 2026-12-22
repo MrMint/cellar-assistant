@@ -35,6 +35,8 @@ export type DraftNow = {
   itemType: ApiItemType;
   displayName: string | null;
   cellarId: string | null;
+  /** VH-11: "Don't add to a cellar", chosen. */
+  noCellar: boolean;
   quantity: number;
   frontLabelImageId: string | null;
   updatedAt: string;
@@ -52,6 +54,33 @@ export const readDraftNow = async (
   if (found.ok) return found.data;
   if (found.error.code === "NOT_FOUND") return null;
   throw new Error(UNREACHED);
+};
+
+/** VE-9: it ended somewhere else, so nothing here was saved or added. */
+export class DraftClosedError extends Error {
+  readonly closed: ClosedDraft;
+  constructor(closed: ClosedDraft) {
+    super(
+      closed.how === "deleted"
+        ? "This draft was deleted. Nothing was added."
+        : "This draft is already finished.",
+    );
+    this.closed = closed;
+  }
+}
+
+/**
+ * A draft refused as closed, asked what happened to it: throws
+ * {@link DraftClosedError} when it has ended. Returns when it hasn't, or
+ * when nobody can say, and the caller's own words stand.
+ */
+export const throwIfClosed = async (
+  client: Client,
+  onboardingId: string,
+): Promise<void> => {
+  const now = await readDraftNow(client, onboardingId).catch(() => null);
+  const closed = closedDraft(onboardingId, now);
+  if (closed !== undefined) throw new DraftClosedError(closed);
 };
 
 /** R-47: the cellar was refused, not the bottle: another one may take it. */
@@ -88,8 +117,15 @@ export const draftBottleIds = async (
   client: Client,
   onboardingId: string,
   quantity: number,
+  /**
+   * VE-9: a catalogue match finishes the draft only after its bottles land,
+   * so one finished already was finished elsewhere: nothing is filed.
+   */
+  isMatch = false,
 ): Promise<string[]> => {
   const now = await readDraftNow(client, onboardingId);
+  const closed = isMatch ? closedDraft(onboardingId, now) : undefined;
+  if (closed?.how === "finished") throw new DraftClosedError(closed);
   if (now?.status === "DISCARDED") {
     throw new Error("This draft was deleted. Nothing was added.");
   }

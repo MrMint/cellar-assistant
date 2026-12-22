@@ -128,3 +128,32 @@ describe("Drink soon's rows (qa2)", () => {
     assert.equal(nodes.length, 2);
   });
 });
+
+describe("Drink soon's rows (qa2 fix-v)", () => {
+  const mine = (until: string) =>
+    rowsOf([{ ...node("a", until), window: { until, untilSource: "USER" } }])[0]
+      ?.meta;
+
+  test("VK-3: your date that has passed says so, with another year's year", () => {
+    assert.equal(mine("2026-01-31"), "Sealed · your date was Jan");
+    assert.equal(mine("2025-01-31"), "Sealed · your date was Jan 2025");
+    assert.equal(mine("2026-12-07"), "Sealed · your date was Dec");
+    assert.equal(mine("2026-12-08"), "Sealed · your date: drink by Dec");
+    assert.equal(mine("2027-01-31"), "Sealed · your date: drink by Jan 2027");
+  });
+
+  test("VK-2: the drink's photo when the bottle has none, else its own", () => {
+    const photo = (url: string) => ({ placeholder: `p-${url}`, file: { url } });
+    const item = {
+      ...node("a", "2027-01-31").bottle.item,
+      images: { edges: [{ node: photo("drink") }] },
+    };
+    const [drink] = rowsOf([node("a", "2027-01-31", { item })]);
+    assert.equal(drink?.photoUrl, "drink");
+    assert.equal(drink?.placeholder, "p-drink");
+    const [own] = rowsOf([
+      node("a", "2027-01-31", { item, displayImage: photo("own") }),
+    ]);
+    assert.equal(own?.photoUrl, "own");
+  });
+});

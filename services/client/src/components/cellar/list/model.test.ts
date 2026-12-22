@@ -661,6 +661,36 @@ describe("VA-2: a line about several bottles speaks for all of them", () => {
     );
   });
 
+  test("VK-1: with none due, or all of them, the open one is still the one spoken about", () => {
+    const soon = { drinkBy: "2027-01-01", due: "soon" } as const;
+    const open = { open: true, percent: 67 };
+    const line = three(later, { ...later, ...open });
+    assert.equal(tileBadge(line), "Open · 67%");
+    assert.equal(openBadge(line), "Open · 67%", "a friend's shelf too");
+    assert.equal(
+      tileBadge(three(soon, { ...soon, ...open })),
+      "Drink soon · 67%",
+    );
+    assert.equal(tileBadge(three(later, later)), null);
+    assert.equal(
+      tileBadge(three(later, { ...later, ...open, open: false })),
+      null,
+    );
+    // The Open filter shows what the line calls open.
+    assert.deepEqual(
+      filterBottles([line, three(later, later)], { ...NO_FILTER, open: true }),
+      [line],
+    );
+    // Least left: before a full one, after an emptier one.
+    const full = bottle({ name: "A" });
+    const low = bottle({ name: "Z", open: true, percent: 20 });
+    assert.deepEqual(sortBottles([full, line, low], "least-left"), [
+      low,
+      line,
+      full,
+    ]);
+  });
+
   test("a location shows alone only when every bottle has it", () => {
     assert.equal(
       locationLabel(three(past, past, { ...later, location: RACK })),

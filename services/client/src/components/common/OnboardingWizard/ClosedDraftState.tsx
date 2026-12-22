@@ -172,10 +172,11 @@ function MissingBottles({
   const client = useClient();
   const takeBack = useTakeBack();
   const refresh = useBackgroundRefresh();
-  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const into = picked ?? startsIn(draft, cellars, cellarId);
+  const into =
+    picked === undefined ? startsIn(draft, cellars, cellarId) : picked;
   const { itemType: type, missing, quantity } = draft;
   const { container } = typeWords(type);
   const name = draft.displayName ?? "The drink";
@@ -183,7 +184,7 @@ function MissingBottles({
 
   const add = async () => {
     if (busy) return;
-    if (into === undefined) {
+    if (into == null) {
       setError("Pick a cellar first.");
       return;
     }
@@ -255,12 +256,24 @@ function MissingBottles({
                   setError(null);
                 }}
               />
-              <Button aria-busy={busy || undefined} onClick={() => void add()}>
-                {busy && <Spinner aria-hidden className="size-4" />}
-                {count === 1
-                  ? `Add a ${container}`
-                  : `Add ${containerCountLabel(type, count)}`}
-              </Button>
+              {into === null ? (
+                // It is saved already, so there is nothing left to add.
+                <Button asChild>
+                  <Link href="/to-finish" underline="none">
+                    Done
+                  </Link>
+                </Button>
+              ) : (
+                <Button
+                  aria-busy={busy || undefined}
+                  onClick={() => void add()}
+                >
+                  {busy && <Spinner aria-hidden className="size-4" />}
+                  {count === 1
+                    ? `Add a ${container}`
+                    : `Add ${containerCountLabel(type, count)}`}
+                </Button>
+              )}
             </>
           )}
           {error !== null && (

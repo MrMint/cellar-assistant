@@ -538,6 +538,7 @@ export const itemOnboardings = pgTable("item_onboardings", {
 	// CAPTURE-13: how many bottles the draft lands as when it is finished (an
 	// imported or typed row's count); 1 for everything else.
 	quantity: integer().default(1).notNull(),
+	noCellar: boolean("no_cellar"),
 }, (table) => [
 	index("idx_item_onboardings_needs_details").using("btree", table.userId.asc().nullsLast(), table.cellarId.asc().nullsLast()).where(sql`(status = 'NEEDS_DETAILS'::text)`),
 	index("idx_item_onboardings_cellar_id").using("btree", table.cellarId.asc().nullsLast()),

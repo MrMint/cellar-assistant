@@ -38,6 +38,8 @@ export type InsertCellarItemInput = {
   draftId: string;
   /** How many. */
   quantity: number;
+  /** A catalogue item's bottles, not one the draft's own confirm made. */
+  isMatch?: boolean;
   displayImage?: string;
   /**
    * The display photo, already uploaded (the front label, N21): attached as
@@ -147,6 +149,8 @@ export interface DefaultValuesResult {
   frontLabelFileId?: string;
   /** F-59: the cellar a resumed draft was saved against, when it has one. */
   draftCellarId?: string;
+  /** VH-11: the resumed draft was told "Don't add to a cellar". */
+  noCellar?: boolean;
   /** R-95: when the resumed draft last changed, as it was read. */
   readAt?: string;
   /** H-77: how many bottles a resumed draft lands as, 1 to 99. */

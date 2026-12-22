@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { unwrapResult } from "@/lib/api/result";
 import { type Page, toPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
@@ -56,6 +56,8 @@ export function useAllMyTierLists({
   /** True until the last page has landed. */
   loading: boolean;
   error: string | null;
+  /** Read them all again, from the first page (VI-3). */
+  readAgain: () => Promise<void>;
 } {
   const paged = usePagedConnection({
     query: MyListOptionsPageQuery,
@@ -88,6 +90,10 @@ export function useAllMyTierLists({
     if (active) void reset(null, { fresh });
   }, [active, fresh, reset]);
 
+  const readAgain = useCallback(async () => {
+    await reset(null, { fresh: true });
+  }, [reset]);
+
   const pages = Math.ceil(rows.length / OPTIONS_PAGE_SIZE);
   // A failed page stops the walk (no retry loop); the error is surfaced.
   const walking =
@@ -105,5 +111,6 @@ export function useAllMyTierLists({
     viewerId: paged.meta ?? null,
     loading: active && (status !== "idle" || walking),
     error: failure?.message ?? null,
+    readAgain,
   };
 }

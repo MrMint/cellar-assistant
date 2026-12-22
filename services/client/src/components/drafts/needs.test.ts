@@ -502,6 +502,9 @@ describe("finishPlan", () => {
     const input = confirmInput(plan) as Record<string, unknown>;
     assert.equal(input.cellarId, "c-home");
     assert.equal(confirmInput(plan, null).cellarId, null);
+    // VH-11: said as a pick, so its Undo still says so.
+    assert.equal(confirmInput(plan, null).noCellar, true);
+    assert.equal("noCellar" in confirmInput(plan, "c-lake"), false);
     assert.equal("cellarItemId" in input, false);
     assert.equal(
       input.attributes && (input.attributes as { vintage: string }).vintage,
@@ -513,6 +516,7 @@ describe("finishPlan", () => {
     assert.deepEqual(restoreInput(ROSE), {
       onboardingId: ROSE.id,
       cellarId: "c-lake",
+      noCellar: false,
       fields: ROSE.draftFields,
       confirmedFields: ["name"],
       vintageAnswer: "UNANSWERED",

@@ -317,7 +317,11 @@ describe("create place (restored)", () => {
     // The board's off primary: raised, ink-2, with why above it.
     assert.match(submit, /bg-raised/);
     assert.doesNotMatch(submit, /bg-primary/);
-    assert.match(html, /data-slot="add-hint"[^>]*>Name it to add it</);
+    // VL-9: inside the pinned foot, so the foot never covers it.
+    assert.match(
+      html,
+      /data-slot="create-place-foot"[^>]*><p data-slot="add-hint"[^>]*>Name it to add it</,
+    );
     assert.doesNotMatch(pin, /\btruncate\b/);
   });
 

@@ -56,6 +56,7 @@ import {
 } from "@/lib/forms/ai-draft";
 import { cn } from "@/lib/utils";
 import { createOnboardedItem } from "./actors/createItem";
+import type { ClosedDraft } from "./actors/types";
 import {
   type ExistingItem,
   type OnboardingDefaults,
@@ -63,10 +64,12 @@ import {
   skippedNotes,
 } from "./adapter";
 import { sayTyping } from "./address-barcode";
+import { DraftClosedError, throwIfClosed } from "./draft-bottles";
 import {
   asksVintage,
   confirmedFieldsFrom,
   differsFrom,
+  draftInputFrom,
   isDuplicateOfDeclined,
   openFloorPaths,
   saveOnboardingDraft,
@@ -74,6 +77,7 @@ import {
 import { guessedLineOf } from "./guessed-line";
 import { SaveDraftMutation } from "./queries";
 import { TypeAheadRow } from "./TypeAheadRow";
+import type { ChosenDraft } from "./undo-file";
 import { useDraftWrite } from "./useDraftWrite";
 
 const NO_IDS: readonly string[] = [];
@@ -82,12 +86,22 @@ const NO_IDS: readonly string[] = [];
 export type HalfTyped = {
   /** The person changed something that is saved nowhere yet. */
   typed: boolean;
-  /** Saves it to To finish; false when it wasn't, and the form said why. */
-  keep: () => Promise<boolean>;
+  /**
+   * Saves it to To finish; false when it wasn't, and the form said why.
+   * "closed": the draft ended somewhere else, and the page says so (VH-4).
+   */
+  keep: () => Promise<boolean | "closed">;
   /** R-105: that failed because the session ended; what was typed stays. */
   signedOut: () => boolean;
   /** Left without it: what this tab kept of it goes. */
   forget: () => void;
+  /** VH-1: what it holds now, for the Undo of an add made from it. */
+  chosen: () => ChosenDraft;
+  /**
+   * n-drafts-client-4: the draft changed elsewhere. Each field the person
+   * didn't touch, and the count, takes what it holds now.
+   */
+  follow: (now: { defaults: OnboardingDefaults; quantity?: number }) => void;
 };
 
 type KeptBottle = {
@@ -98,6 +112,8 @@ type KeptBottle = {
   typedCode: string;
   quantity: number;
   touched: readonly string[];
+  /** The cellar the person picked for it (null: none); absent, they didn't. */
+  cellarId?: string | null;
 };
 
 const isText = (value: unknown): value is string => typeof value === "string";
@@ -122,6 +138,9 @@ const readKeptBottle = (kept: unknown): KeptBottle | null => {
     typedCode: bottle.typedCode,
     quantity: bottle.quantity,
     touched: bottle.touched.filter(isText),
+    ...(isText(bottle.cellarId) || bottle.cellarId === null
+      ? { cellarId: bottle.cellarId }
+      : {}),
     fields: Object.fromEntries(
       Object.entries(bottle.fields).filter(([, value]) => isText(value)),
     ),
@@ -166,6 +185,14 @@ type OnboardingItemFormProps = {
   onCreated: (createdId: string, name: string) => void;
   /** Where the bottle is aimed: `saveDraft`'s cellar (null: just the catalog). */
   cellarId?: string | null;
+  /** VH-11: with no cellar, the person chose that. */
+  noCellar?: boolean;
+  /** n-drafts-client-2: `cellarId` is the person's own pick. */
+  cellarPicked?: boolean;
+  /** The cellar a kept draft was picked for, put back with its text. */
+  onKeptCellar?: (cellarId: string | null) => void;
+  /** VE-9: the draft was finished or deleted elsewhere: it has no form. */
+  onClosed?: (closed: ClosedDraft) => void;
   /** H-77: a resumed draft's count. Absent: one bottle, and no field. */
   quantity?: number;
   onQuantity?: (quantity: number) => void;
@@ -234,6 +261,10 @@ export const OnboardingItemForm = ({
   sessionBarcode,
   onCreated,
   cellarId = null,
+  noCellar = false,
+  cellarPicked = false,
+  onKeptCellar,
+  onClosed,
   onSavedForLater,
   declinedMatch,
   onUseDeclined,
@@ -366,18 +397,23 @@ export const OnboardingItemForm = ({
 
   // The kind the server's session holds, once a save here has moved it.
   const sessionType = useRef(sessionItemType);
+  const held = () => ({
+    type,
+    onboardingId: itemOnboardingId,
+    cellarId,
+    noCellar,
+    values: getValues(),
+    brandName,
+    guessed,
+    touched,
+    quantity,
+  });
   const saveDraft = async () => {
     await openSession?.();
     const saved = await saveOnboardingDraft({
       save: (variables) => executeSaveDraft(variables),
-      type,
-      onboardingId: itemOnboardingId,
-      cellarId,
-      values: getValues(),
-      brandName,
-      guessed,
-      touched,
-      quantity,
+      onConflict: () => throwIfClosed(client, itemOnboardingId),
+      ...held(),
     });
     sessionType.current = type;
     return saved;
@@ -402,8 +438,18 @@ export const OnboardingItemForm = ({
 
   const [savingLater, setSavingLater] = useState(false);
   const signedOut = useRef(false);
+  /** VE-9, VH-4: it ended elsewhere: its own screen says so, not the form. */
+  const leaveClosed = (cause: unknown): boolean => {
+    if (!(cause instanceof DraftClosedError) || onClosed === undefined) {
+      return false;
+    }
+    sayTyping(false);
+    forget();
+    onClosed(cause.closed);
+    return true;
+  };
   /** The draft's status once kept, or null when it wasn't (and it says so). */
-  const keepDraft = async (): Promise<string | null> => {
+  const keepDraft = async (): Promise<string | null | "closed"> => {
     if (!holds()) return null;
     setSavingLater(true);
     signedOut.current = false;
@@ -415,6 +461,7 @@ export const OnboardingItemForm = ({
       return status;
     } catch (cause) {
       feedback("refuse");
+      if (leaveClosed(cause)) return "closed";
       const message =
         cause instanceof Error ? cause.message : "The draft wasn't saved.";
       signedOut.current = message === SIGNED_OUT_MESSAGE;
@@ -427,7 +474,7 @@ export const OnboardingItemForm = ({
   };
   const finishLater = async () => {
     const status = await keepDraft();
-    if (status === null) return;
+    if (status === null || status === "closed") return;
     feedback("success");
     onSavedForLater?.(status);
   };
@@ -459,6 +506,7 @@ export const OnboardingItemForm = ({
           typedCode: barcode,
           quantity: quantity ?? 1,
           touched: Array.from(touched),
+          ...(cellarPicked ? { cellarId } : {}),
         } satisfies KeptBottle)
       : null,
     (kept) => {
@@ -495,15 +543,59 @@ export const OnboardingItemForm = ({
       setTouched(new Set(bottle?.touched ?? settled));
       const count = bottle?.quantity ?? openedQuantity.current;
       if (count !== undefined && count !== quantity) onQuantity?.(count);
+      if (bottle?.cellarId !== undefined && !cellarPicked) {
+        onKeptCellar?.(bottle.cellarId);
+      }
       return bottle !== null;
     },
     formRef,
   );
+  const follow: HalfTyped["follow"] = ({ defaults, quantity: count }) => {
+    const next: Record<string, string> = {
+      ...flattenFormValues(defaults.values),
+      brandName: defaults.brandName,
+    };
+    const followed = Object.keys(next).filter(
+      (path) =>
+        (flat[path] ?? "").trim() === (opened.current[path] ?? "").trim() &&
+        (flat[path] ?? "").trim() !== (next[path] ?? "").trim(),
+    );
+    const writes: Record<string, string> = {};
+    for (const path of followed) {
+      const value = next[path] ?? "";
+      writes[path] = value;
+      if (path === "brandName") setBrandName(value);
+      else setValue(path as FieldPath<ItemFormValues>, value);
+    }
+    opened.current = { ...opened.current, ...writes };
+    setBaseline((before) => ({ ...before, ...writes }));
+    setConfidences((before) => {
+      const merged: Record<string, DraftConfidence> = { ...before };
+      for (const path of followed) {
+        const level = defaults.confidences[path];
+        if (level === undefined) delete merged[path];
+        else merged[path] = level;
+      }
+      return merged;
+    });
+    const nowSettled = (defaults.settled ?? NO_IDS).filter((path) =>
+      followed.includes(path),
+    );
+    setTouched((before) => new Set([...Array.from(before), ...nowSettled]));
+    if (count === undefined) return;
+    if (quantity === openedQuantity.current) onQuantity?.(count);
+    openedQuantity.current = count;
+  };
   useImperativeHandle(halfTypedRef, () => ({
     typed: halfTyped,
-    keep: async () => (await keepDraft()) !== null,
+    keep: async () => {
+      const status = await keepDraft();
+      return status === "closed" ? status : status !== null;
+    },
     signedOut: () => signedOut.current,
     forget,
+    chosen: () => ({ input: draftInputFrom(held()), typed: halfTyped }),
+    follow,
   }));
 
   // The catalog's own is added in its place.
@@ -512,6 +604,8 @@ export const OnboardingItemForm = ({
     onUseDeclined?.();
   };
 
+  // VE-9: a confirm from here that went through or lost its answer.
+  const finish = useRef({ ours: false });
   const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
     if (openFloor.length > 0) {
       jumpToOpen();
@@ -537,11 +631,14 @@ export const OnboardingItemForm = ({
         sessionBarcode,
         confirmedFields: confirmedFieldsFrom(guessed, touched),
         quantity,
+        noCellar: cellarId === null && noCellar,
+        finish: finish.current,
       });
       sayTyping(false);
       forget();
       onCreated(itemId, values.name.trim());
     } catch (cause) {
+      if (leaveClosed(cause)) return;
       const message =
         cause instanceof Error
           ? cause.message

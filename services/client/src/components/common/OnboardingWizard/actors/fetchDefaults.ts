@@ -219,6 +219,9 @@ export const readDefaults = async (
           )
         : read.defaults,
     ...(draftCellarId === null ? {} : { draftCellarId }),
+    ...(resumed === true && result.data.noCellar === true
+      ? { noCellar: true }
+      : {}),
     ...(resumed === true
       ? { quantity: result.data.quantity, readAt: onboarding.updatedAt }
       : {}),

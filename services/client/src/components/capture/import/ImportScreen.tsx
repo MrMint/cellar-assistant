@@ -25,7 +25,13 @@ import type { AddableCellar } from "../CellarPicker";
 import { useImportSender } from "./api";
 import { IntoCellar } from "./IntoCellar";
 import type { ImportMode } from "./mode";
-import { capWarning, type Plan, runImport, type WriteRow } from "./plan";
+import {
+  capWarning,
+  type Plan,
+  runImport,
+  type SentIn,
+  type WriteRow,
+} from "./plan";
 import { SheetImport } from "./SheetImport";
 import { TypeTable } from "./TypeTable";
 import {
@@ -59,9 +65,14 @@ const newImportId = (): string =>
  * (V1-31, CAPTURE-14). With nothing to add and
  * rows going to To finish, "Send 3 to To finish": "Add 0" would not say what
  * the button does (FR-12). Rows with no kind are left out, and it says so
- * (VF-1).
+ * (VF-1); Type it adds nothing until every row has one, so `leavesOut` is
+ * false there (R-160).
  */
-export const commitWords = (plan: Plan, cellarName: string): string => {
+export const commitWords = (
+  plan: Plan,
+  cellarName: string,
+  leavesOut = true,
+): string => {
   const words =
     plan.adds > 0
       ? `Add ${plan.bottles} to ${cellarName}`
@@ -70,7 +81,7 @@ export const commitWords = (plan: Plan, cellarName: string): string => {
         : null;
   // Nothing typed or read yet: never "Add 0" (FR-12).
   if (words === null) return `Add to ${cellarName}`;
-  return plan.noKind > 0
+  return leavesOut && plan.noKind > 0
     ? `${words}, leave out ${plan.noKind} with no kind`
     : words;
 };
@@ -98,6 +109,7 @@ export function ImportScreen({
   carriedCellarId,
   carriedName,
   onLeave,
+  onEnd,
 }: {
   mode: ImportMode;
   cellars: readonly AddableCellar[];
@@ -110,6 +122,8 @@ export function ImportScreen({
    * Add, which opens Add again) instead of stepping through history.
    */
   onLeave?: (toAdd: boolean) => void;
+  /** This visit is over: added, kept or closed (R-158). */
+  onEnd?: () => void;
 }) {
   const navigate = useNavigate();
   const send = useImportSender();
@@ -122,16 +136,19 @@ export function ImportScreen({
     defaultAddCellar(cellars, carriedCellarId),
   );
   const [importId, setImportId] = useState(newImportId);
+  const [sentIn, setSentIn] = useState<SentIn>(new Map());
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const cellar = cellars.find((c) => c.id === cellarId);
   const title = mode === "type" ? "Type it" : "Import a spreadsheet";
 
-  // F-28: a send is one cellar and one reading of the file. A new file, a
-  // new cellar or a new column map is a new import, so a retry after a
-  // partial failure never splits one import across two cellars.
+  // F-28: a send is one cellar and one file. A new file or a new cellar is a
+  // new import, so a retry after a partial failure never splits one import
+  // across two cellars. A new column map or a kind is the same import: rows
+  // that landed keep their ids, so none is added twice (R-159).
   const newImport = () => {
     setImportId(newImportId());
+    setSentIn(new Map());
     setFailed(null);
   };
   const changeCellar = (next: string) => {
@@ -142,12 +159,15 @@ export function ImportScreen({
   // R-123: Type it opened on what was typed before goes on with the same
   // send, so a row that already landed is not sent twice. A cellar that can't
   // be added to any more leaves the one shown, and that is a new import.
-  const reopen = (kept: { cellarId: string; importId: string } | null) => {
-    setFailed(null);
+  const reopen = (
+    kept: { cellarId: string; importId: string; sentIn: SentIn } | null,
+  ) => {
     if (kept !== null && cellars.some((c) => c.id === kept.cellarId)) {
+      setFailed(null);
       setCellarId(kept.cellarId);
       setImportId(kept.importId);
-    } else setImportId(newImportId());
+      setSentIn(kept.sentIn);
+    } else newImport();
   };
 
   // F-206 (V2-b-11): leaving is one step to the page Add was open over,
@@ -161,6 +181,7 @@ export function ImportScreen({
   const leave = (toAdd: boolean) => {
     if (left.current) return;
     left.current = true;
+    onEnd?.();
     if (onLeave !== undefined) {
       onLeave(toAdd);
       return;
@@ -220,6 +241,8 @@ export function ImportScreen({
       importId,
       rows,
       send,
+      sentIn,
+      onSend: setSentIn,
     });
     if (!outcome.ok) {
       setFailed("Not saved. Close again to leave without it.");
@@ -302,6 +325,8 @@ export function ImportScreen({
       importId,
       rows: plan.rows,
       send,
+      sentIn,
+      onSend: setSentIn,
     });
     setBusy(false);
     if (!outcome.ok) {
@@ -356,6 +381,7 @@ export function ImportScreen({
     );
     const landedAt = landedHref(cellar.id, outcome.firstIds);
     if (onLeave === undefined) {
+      onEnd?.();
       navigate.replace(landedAt);
       return;
     }
@@ -407,7 +433,13 @@ export function ImportScreen({
             void commit(commitState);
           }}
         >
-          {busy ? "Adding…" : commitWords(commitState.plan, cellar?.name ?? "")}
+          {busy
+            ? "Adding…"
+            : commitWords(
+                commitState.plan,
+                cellar?.name ?? "",
+                mode === "import",
+              )}
         </Button>
         {commitState.why !== null && (
           <span id="import-commit-why" className="sr-only">
@@ -469,6 +501,7 @@ export function ImportScreen({
           <TypeTable
             cellarId={cellar?.id ?? null}
             importId={importId}
+            sentIn={sentIn}
             onReopen={reopen}
             renderFooter={footer}
             {...(carriedName === undefined ? {} : { name: carriedName })}

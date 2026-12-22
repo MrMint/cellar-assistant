@@ -27,7 +27,10 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 mock.module("next/image", () => ({
-  default: (props: { alt: string }) => <span data-alt={props.alt} />,
+  default: ({ src, onError }: { src: string; onError?: () => void }) => (
+    // biome-ignore lint/performance/noImgElement: next/image's stand-in.
+    <img src={src} alt="" onError={onError} />
+  ),
 }));
 mock.module("@/hooks/useMediaQuery", () => ({
   useMediaQuery: () => true,
@@ -354,6 +357,37 @@ describe("/activity from md: list and preview (DSA-13)", () => {
       /Want to try/.test(b.getAttribute("aria-label") ?? ""),
     );
     assert.equal(saves.length, 0);
+  });
+
+  test("VJ-6: a photo that does not load is the kind's glyph", async () => {
+    const row = node(SAM, 1, "REVIEWED", "Delta") as unknown as {
+      item: { images: unknown };
+    };
+    row.item.images = {
+      edges: [
+        {
+          node: {
+            placeholder: null,
+            file: { url: "http://localhost/gone.jpg" },
+          },
+        },
+      ],
+    };
+    await mount(
+      <ActivityFeed
+        initialNodes={[row as unknown as FeedNode]}
+        initialCursor={null}
+        initialHasMore={false}
+        viewerId="v"
+      />,
+    );
+    const image = host.querySelector("img");
+    assert.ok(image);
+    await act(async () => {
+      image.dispatchEvent(new Event("error"));
+    });
+    assert.equal(host.querySelector("img"), null);
+    assert.ok(host.querySelector('[data-thumb="BEER"]'));
   });
 
   test("a photo-less single row's pane takes the slim head, no placeholder discs (F-197, FR-8)", async () => {

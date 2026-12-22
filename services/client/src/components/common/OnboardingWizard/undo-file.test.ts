@@ -220,6 +220,53 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
     assert.match((await undo({ cellarId: null })) ?? "", /Pick its cellar/);
   });
 
+  test("VH-1, VH-5: it comes back as chosen at the add, in the cellar it was filed in", async () => {
+    const saves: unknown[] = [];
+    let refused = false;
+    const save: SaveDraft = async ({ input }) => {
+      saves.push(input);
+      return {
+        data: {
+          saveDraft: {
+            __typename: refused ? "NotFoundError" : "ItemOnboarding",
+          },
+        } as never,
+      };
+    };
+    const input = {
+      onboardingId: "draft-1",
+      cellarId: "elsewhere",
+      quantity: 4,
+      fields: { name: "Demo Cava", attributes: { style: "RED" } },
+      confirmedFields: ["style"],
+      vintageAnswer: "UNANSWERED" as const,
+    };
+    const undo = (toFinishReason: string, typed: boolean) =>
+      undoFinish(
+        {
+          ...no,
+          takeBack: taker().takeBack,
+          save,
+          reopen: reopenStub("ItemOnboarding", {
+            cellarId: "c",
+            toFinishReason,
+          }).reopen,
+        },
+        { ...draftBottle, chosen: { input, typed } },
+      );
+    assert.equal(await undo("UNFINISHED", true), null);
+    assert.deepEqual(saves, [{ ...input, cellarId: "c" }]);
+    // A `Which one?` nobody typed on is not answered by its Undo.
+    assert.equal(await undo("WHICH_ONE", false), null);
+    assert.equal(saves.length, 1);
+    // Refused (no longer theirs): said, never claimed.
+    refused = true;
+    assert.match(
+      (await undo("UNFINISHED", true)) ?? "",
+      /What you changed may be missing/,
+    );
+  });
+
   test("a fresh capture has no draft to bring back", async () => {
     const { remove } = stub();
     const { reopen, sent } = reopenStub();

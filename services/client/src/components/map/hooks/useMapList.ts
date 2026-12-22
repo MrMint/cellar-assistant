@@ -51,6 +51,7 @@ import { useMapActions, useMapData, useMapFilters } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
 import {
   type MapListBar,
+  MapListChipQuery,
   useListBar,
   useListChip,
   useListGone,
@@ -103,6 +104,8 @@ export type MapList = {
   listId: string | null;
   /** That list's top bar: name, who sees it, its size (PLC-20). */
   bar: MapListBar | null;
+  /** VL-7: read the list's name again, after it failed. */
+  retryBar?: () => void;
   /** VB-8: that list is missing, or not this person's to see. */
   gone?: boolean;
   /** A list's map: the band chips lit (none lit is every band). */
@@ -363,6 +366,7 @@ export function useMapList({
   const online = useOnline();
   const kinds = params.kinds;
   const bar = useListBar(params.list);
+  const rereadBar = useReread(MapListChipQuery, { id: params.list ?? "" });
   const gone = useListGone(params.list);
   const [bands, setBands] = useState<Band[]>([]);
   const loaded = useMemo(
@@ -458,6 +462,7 @@ export function useMapList({
     globalSearch: params.globalSearch,
     setGlobalSearch: (value) => void params.setGlobalSearch(value),
     listName: chip?.name ?? null,
+    retryBar: () => void rereadBar(),
     visited,
     searchFilters: [
       ...(visited ? ["Visited"] : []),

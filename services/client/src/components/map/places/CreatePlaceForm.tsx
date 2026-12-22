@@ -1255,24 +1255,6 @@ export function CreatePlaceForm({
           />
         </div>
 
-        {/* Why Add is waiting, then Add here */}
-        {(checking || awaitingChoice || (!ready && !editing)) && (
-          <p
-            data-slot="add-hint"
-            className={cn(
-              "t-body m-0 text-center text-ink-2",
-              sheet && "md:text-right",
-            )}
-          >
-            {awaitingChoice
-              ? "Open it, or say it’s new"
-              : checking
-                ? "Checking for it nearby"
-                : nameValue.trim() === ""
-                  ? "Name it to add it"
-                  : "Pick a kind to add it"}
-          </p>
-        )}
         {/* F-184 (Map-desktop add): in the dialog, Cancel then the commit,
             right-aligned; a phone's sheet keeps one full-width commit (its
             own close leaves). F-248: pinned to the dialog's foot while its
@@ -1280,12 +1262,30 @@ export function CreatePlaceForm({
         <div
           data-slot="create-place-foot"
           className={cn(
-            "flex gap-2",
+            "flex flex-wrap gap-2",
             // MAP-35: the phone's sheet pins it too, clear of the tab bar.
             sheet &&
               "sticky bottom-0 z-10 -mx-4 bg-surface-1 px-4 pt-2 pb-4 md:-mx-5 md:justify-end md:px-5 md:py-4",
           )}
         >
+          {/* Why Add is waiting: in the pinned foot, never under it (VL-9). */}
+          {(checking || awaitingChoice || (!ready && !editing)) && (
+            <p
+              data-slot="add-hint"
+              className={cn(
+                "t-body m-0 basis-full text-center text-ink-2",
+                sheet && "md:text-right",
+              )}
+            >
+              {awaitingChoice
+                ? "Open it, or say it’s new"
+                : checking
+                  ? "Checking for it nearby"
+                  : nameValue.trim() === ""
+                    ? "Name it to add it"
+                    : "Pick a kind to add it"}
+            </p>
+          )}
           {sheet && (
             <Button
               type="button"

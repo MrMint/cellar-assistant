@@ -82,6 +82,8 @@ export type Draft = {
   readonly id: string;
   readonly itemType: ItemType;
   readonly cellarId: string | null;
+  /** VH-11: "Don't add to a cellar", picked. No cellar alone is nobody's pick. */
+  readonly noCellar?: boolean;
   readonly displayName: string | null;
   readonly displayMaker: string | null;
   readonly draftFields: unknown;
@@ -124,6 +126,7 @@ export const draftOf = (
   id: node.id,
   itemType: node.itemType,
   cellarId: node.cellarId ?? null,
+  noCellar: node.noCellar === true,
   displayName: node.displayName ?? null,
   displayMaker: node.displayMaker ?? null,
   draftFields: node.draftFields,
@@ -643,10 +646,32 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
   };
 };
 
+/** A count or a name changed on the list, and not saved yet. */
+export type Typed = { readonly quantity?: number; readonly name?: string };
+
+/** The draft with what was typed over it: a cleared name is no name. */
+export const withTyped = <D extends Draft>(
+  draft: D,
+  { quantity = draft.quantity, name }: Typed,
+): D => {
+  if (name === undefined) return { ...draft, quantity };
+  const typed = name.trim();
+  const { name: _before, ...rest } = fieldsOf(draft.draftFields);
+  const others = draft.confirmedFields.filter((field) => field !== "name");
+  return {
+    ...draft,
+    quantity,
+    draftFields: typed === "" ? rest : { ...rest, name: typed },
+    confirmedFields: typed === "" ? others : [...others, "name"],
+    displayName: typed === "" ? null : typed,
+  };
+};
+
 /** The draft as it was, to put back on Undo. */
 export const restoreInput = (draft: Draft) => ({
   onboardingId: draft.id,
   cellarId: draft.cellarId,
+  noCellar: draft.noCellar === true,
   fields: fieldsOf(draft.draftFields),
   confirmedFields: [...draft.confirmedFields],
   vintageAnswer: draft.vintageAnswer,
@@ -668,6 +693,8 @@ export const confirmInput = (
   return {
     name: fields.name ?? "",
     cellarId,
+    // VH-11: picked, so its Undo still says so.
+    ...(cellarId === null ? { noCellar: true } : {}),
     ...(fields.brandName === undefined ? {} : { brandName: fields.brandName }),
     ...(fields.country === undefined ? {} : { country: fields.country }),
     ...(fields.description === undefined

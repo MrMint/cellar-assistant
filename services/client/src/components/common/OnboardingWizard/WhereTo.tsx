@@ -1,37 +1,66 @@
 "use client";
 
+import { useState } from "react";
 import type { AddableCellar } from "@/components/capture/CellarPicker";
-import { IntoCellar } from "@/components/capture/import/IntoCellar";
+import { AddToButton, AddToSheet } from "@/components/drafts/FinishOneSheet";
 import { Button } from "@/components/ui/button";
 
-/** The cellar a saved draft's bottle goes to: "Pick a cellar" with none yet. */
+/**
+ * The cellar a saved draft's bottle goes to, or none (L3), in To finish's own
+ * control. `value`: null is no cellar, chosen; undefined is not chosen yet.
+ */
 export function WhereTo({
   cellars,
   value,
   onValueChange,
 }: {
   cellars: readonly AddableCellar[];
-  value: string | undefined;
-  onValueChange: (cellarId: string) => void;
+  value: string | null | undefined;
+  onValueChange: (cellarId: string | null) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [only, ...others] = cellars;
-  if (only === undefined) return null;
-  // One cellar is plain text in `IntoCellar`, so not chosen yet it's a button.
-  if (others.length === 0 && value !== only.id) {
+  // The one cellar left isn't chosen yet, so its button names it. With none
+  // left (the only one refused), going without is the way on.
+  if (
+    others.length === 0 &&
+    value !== null &&
+    (only === undefined || value !== only.id)
+  ) {
     return (
-      <Button variant="outline" onClick={() => onValueChange(only.id)}>
-        Add to {only.name}
-      </Button>
+      <div className="flex max-w-full flex-wrap items-center gap-2">
+        {only !== undefined && (
+          <Button variant="outline" onClick={() => onValueChange(only.id)}>
+            Add to {only.name}
+          </Button>
+        )}
+        <Button variant="outline" onClick={() => onValueChange(null)}>
+          Don’t add to a cellar
+        </Button>
+      </div>
     );
   }
+  const into =
+    value === null || cellars.some(({ id }) => id === value)
+      ? value
+      : undefined;
   return (
-    <div data-slot="where-to" className="[&>button]:min-h-11">
-      <IntoCellar
+    <>
+      <AddToButton
         cellars={cellars}
-        value={value ?? null}
-        onValueChange={onValueChange}
-        verb="Add to"
+        into={into}
+        onClick={() => setOpen(true)}
       />
-    </div>
+      <AddToSheet
+        open={open}
+        onOpenChange={setOpen}
+        cellars={cellars}
+        value={into}
+        onPick={(cellarId) => {
+          setOpen(false);
+          onValueChange(cellarId);
+        }}
+      />
+    </>
   );
 }

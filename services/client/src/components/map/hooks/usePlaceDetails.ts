@@ -231,6 +231,7 @@ export function usePlaceDetails(placeId: string | undefined) {
     async (patch: {
       isFavorite?: boolean;
       isVisited?: boolean;
+      wantToVisit?: boolean;
     }): Promise<string | null> => {
       if (!placeId) return "No place";
       const response = await recordInteraction({

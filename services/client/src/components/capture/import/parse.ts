@@ -154,6 +154,24 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
 const blank = (row: readonly string[]) =>
   row.every((cell) => cell.trim() === "");
 
+/**
+ * The file's text (VI-4). A spreadsheet's plain "CSV" is often Windows-1252,
+ * and read as UTF-8 its accents are lost; bytes that aren't UTF-8 say so. A
+ * byte-order mark names UTF-16, and is dropped.
+ */
+export const textOf = (bytes: Uint8Array): string => {
+  const [first, second] = bytes;
+  if (first === 0xff && second === 0xfe)
+    return new TextDecoder("utf-16le").decode(bytes);
+  if (first === 0xfe && second === 0xff)
+    return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+};
+
 /** The file's header and its rows, at most {@link MAX_IMPORT_ROWS}. */
 export function parseSheet(text: string, fileName: string): ParseOutcome {
   const other = otherKindOf(text, fileName);

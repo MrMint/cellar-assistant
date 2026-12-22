@@ -39,7 +39,14 @@ Object.defineProperty(window, "history", {
 
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { afterHistorySettles, useOverlayLayer } = await import("./layers");
+const {
+  afterHistorySettles,
+  leaveFromOverlay,
+  overlayLeft,
+  pushTakesEntry,
+  resetLayers,
+  useOverlayLayer,
+} = await import("./layers");
 
 function Overlays({ sheet, confirm }: { sheet: boolean; confirm: boolean }) {
   useOverlayLayer(sheet, () => {});
@@ -82,5 +89,73 @@ describe("a reload with an overlay open (R-91)", () => {
     await new Promise((resolve) => setTimeout(resolve, 60));
     assert.deepEqual(entries, [null]);
     await act(async () => root.unmount());
+  });
+});
+
+/**
+ * VH-9: a router push adds its entry only once the page has loaded, and Next
+ * drops a navigation still loading when the history moves.
+ */
+describe("a sheet that navigates and closes at once (VH-9)", () => {
+  const wait = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+  const openSheet = async () => {
+    resetLayers();
+    entries.splice(0, entries.length, "page");
+    const root = createRoot(document.createElement("div"));
+    const draw = (sheet: boolean, confirm = false) =>
+      act(async () => root.render(createElement(Overlays, { sheet, confirm })));
+    await draw(true);
+    return { root, draw };
+  };
+  let pops = 0;
+  window.addEventListener("popstate", () => {
+    pops += 1;
+  });
+
+  for (const url of ["/add?draft=1", "/tier-lists/1?tab=two"]) {
+    test(`the history stays still until the push lands, on the sheet's entry (${url})`, async () => {
+      const { root, draw } = await openSheet();
+      pops = 0;
+      assert.equal(leaveFromOverlay(), true);
+      await draw(false);
+      await wait(40);
+      assert.equal(pops, 0, "the closing sheet moved the history");
+      assert.equal(pushTakesEntry(), true);
+      window.history.pushState("next", "", url);
+      overlayLeft();
+      await wait(40);
+      assert.deepEqual(entries, ["page", "next"], "one Back is the page");
+      assert.equal(pushTakesEntry(), false);
+      await act(async () => root.unmount());
+    });
+  }
+
+  test("a push that never lands leaves no entry behind", async () => {
+    const { root, draw } = await openSheet();
+    leaveFromOverlay();
+    await draw(false);
+    overlayLeft();
+    await wait(40);
+    assert.deepEqual(entries, ["page"]);
+    await act(async () => root.unmount());
+  });
+
+  test("a sheet still open when its push fails closes as ever", async () => {
+    const { root, draw } = await openSheet();
+    leaveFromOverlay();
+    overlayLeft();
+    await wait(40);
+    assert.equal(entries.length, 2);
+    await draw(false);
+    await wait(40);
+    assert.deepEqual(entries, ["page"]);
+    await act(async () => root.unmount());
+  });
+
+  test("with no overlay's entry up there is nothing to leave", () => {
+    resetLayers();
+    entries.splice(0, entries.length, "page");
+    assert.equal(leaveFromOverlay(), false);
   });
 });

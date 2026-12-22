@@ -21,15 +21,24 @@ export function AddPlaceMapStrip({
   start,
   onMove,
 }: {
-  /** Where the strip opens: the big map's centre. Read once. */
+  /** The big map's centre: the strip stays on it until the person drags. */
   start: StripPoint;
   onMove: (point: StripPoint) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const theme = useResolvedTheme();
   const [ready, setReady] = useState(false);
-  // The first centre only: a later prop must not yank the map back.
   const first = useRef(start);
+  // VL-3: a first location that comes late moves the big map, and the pin
+  // with it; once the person has dragged, the spot is theirs.
+  const dragged = useRef(false);
+  const jump = useRef<((to: StripPoint) => void) | null>(null);
+  const { latitude, longitude } = start;
+  useEffect(() => {
+    if (dragged.current) return;
+    first.current = { latitude, longitude };
+    jump.current?.(first.current);
+  }, [latitude, longitude]);
   const report = useRef(onMove);
   report.current = onMove;
   useEffect(() => {
@@ -63,7 +72,13 @@ export function AddPlaceMapStrip({
           observer.observe(node);
           instance.once("remove", () => observer.disconnect());
         }
+        jump.current = (to) =>
+          instance.jumpTo({ center: [to.longitude, to.latitude] });
+        instance.on("dragstart", () => {
+          dragged.current = true;
+        });
         instance.on("moveend", () => {
+          if (!dragged.current) return;
           const c = instance.getCenter();
           first.current = { latitude: c.lat, longitude: c.lng };
           report.current(first.current);
@@ -75,6 +90,7 @@ export function AddPlaceMapStrip({
     });
     return () => {
       live = false;
+      jump.current = null;
       map?.remove();
       setReady(false);
     };
