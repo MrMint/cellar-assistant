@@ -12,6 +12,7 @@ import { RecapStamp } from "./RecapStamp";
 import {
   currentRecapPeriod,
   lastCompleteRecapMonth,
+  recapRowMonth,
   type RecapCardView,
   recapCardCopy,
   recapEndStats,
@@ -54,7 +55,7 @@ describe("recapCardCopy", () => {
     assert.deepEqual(recapCardCopy(card({})), {
       overline: "Breadth",
       big: "6",
-      title: "regions,\n4 of them new",
+      title: "regions and countries,\n4 of them new",
       chips: ["Jura", "Etna"],
       tone: "claret",
       accent: "claret",
@@ -222,5 +223,27 @@ describe("MC-recap words", () => {
       "Dec 2023",
     );
     assert.equal(recapPeriodFoot({ kind: "year", year: 2024 }), "2024");
+  });
+});
+
+describe("PEOPLE-17: a check-in score is not called a rating", () => {
+  test("the top card names check-ins; the totals line names ratings", () => {
+    const copy = recapCardCopy(card({ kind: "TOP_RATED", count: 18 }));
+    assert.match(copy.title, /check-ins/);
+    assert.doesNotMatch(`${copy.overline} ${copy.title}`, /rat(ed|ing)/i);
+  });
+});
+
+describe("PEOPLE-23: the month Me's recap row offers", () => {
+  const now = new Date(2026, 11, 21);
+  const key = (months: string[]) => {
+    const p = recapRowMonth(months, now);
+    return p.kind === "month" ? `${p.year}-${p.month}` : String(p.year);
+  };
+  test("last month when it has something, else the newest, else this month", () => {
+    assert.equal(key(["2026-12", "2026-11"]), "2026-11");
+    assert.equal(key(["2026-12"]), "2026-12");
+    assert.equal(key(["2026-09", "2026-08"]), "2026-9");
+    assert.equal(key([]), "2026-12");
   });
 });

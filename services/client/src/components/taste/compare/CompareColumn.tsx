@@ -29,7 +29,7 @@ export function CompareColumn({
       <h2 id={`compare-${userId}`} className="t-head text-ink">
         You and {name}
       </h2>
-      <CompareView userId={userId} name={name} />
+      <CompareView userId={userId} name={name} besideProfile />
     </aside>
   );
 }

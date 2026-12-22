@@ -2,7 +2,7 @@
 
 /**
  * Me's Stamps page (`/me/stamps`, HOM-35): the grid the hub used to carry,
- * now behind its "Stamps · 6 kinds tried" row, then the Palate Passport and
+ * now behind its "Stamps · 6 kinds tried" row, then the Palate passport and
  * its badges (LST-22, RA-18 (2): they left the place list's Insights for
  * Me). Stamps count distinct things only (styles, regions, kinds of drink,
  * recipes made); the rings are ink, never gold (WALK-30).
@@ -17,6 +17,8 @@ import {
 } from "@cellar-assistant/contracts/recap";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "urql";
+import { ChevronRight } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { RecapStamp } from "@/components/recap/RecapStamp";
 import {
   type BreadthStampData,
@@ -25,6 +27,7 @@ import {
 } from "@/components/recap/recap-data";
 import { computePalatePassport } from "@/components/tier-list/insights/computeInsightsStats";
 import type { TierListInsightsItem } from "@/components/tier-list/types";
+import { Button } from "@/components/ui/button";
 import { stampNoun } from "@/lib/stamps/stamps";
 import { MePassport } from "./MePassport";
 import { MePassportQuery, passportItemsFromResult } from "./me-hub-data";
@@ -104,7 +107,7 @@ export function MeStampsView({
         >
           <h2
             id="me-stamps-head"
-            className="t-head m-0 flex items-baseline gap-2 px-1 text-ink"
+            className="t-head m-0 flex items-baseline gap-2 text-ink"
           >
             Your stamps
             <span
@@ -115,40 +118,48 @@ export function MeStampsView({
             </span>
           </h2>
           <div className="overflow-hidden rounded-md border border-edge bg-card">
-            {stamps.length > 0 ? (
-              <ul
-                data-slot="me-stamps"
-                aria-label="Your stamps"
-                className="m-0 grid list-none grid-cols-4 gap-2 px-3.5 py-4"
-              >
-                {stamps.map((stamp) => (
-                  <li
-                    key={stamp.kind}
-                    className="flex w-full min-w-0 justify-center"
-                  >
-                    <RecapStamp stamp={stamp} size="sm" />
-                  </li>
-                ))}
-                {lockedKinds(stamps).map((kind) => (
-                  <li key={kind} className="flex w-full min-w-0 justify-center">
-                    <LockedStamp kind={kind} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="t-cap m-0 px-3.5 py-4 text-ink-2">
-                Stamps count new styles, regions, kinds of drink and recipes
-              </p>
-            )}
+            <ul
+              data-slot="me-stamps"
+              aria-label="Your stamps"
+              className="m-0 grid list-none grid-cols-4 gap-2 px-3.5 py-4"
+            >
+              {stamps.map((stamp) => (
+                <li
+                  key={stamp.kind}
+                  className="flex w-full min-w-0 justify-center"
+                >
+                  <RecapStamp stamp={stamp} size="sm" />
+                </li>
+              ))}
+              {lockedKinds(stamps).map((kind) => (
+                <li key={kind} className="flex w-full min-w-0 justify-center">
+                  <LockedStamp kind={kind} />
+                </li>
+              ))}
+            </ul>
           </div>
+          {stamps.length === 0 && (
+            <>
+              <p className="t-cap m-0 text-ink-2">
+                Stamps count new styles, regions, kinds of drink and recipes.
+                Check in what you drink and make to earn them.
+              </p>
+              <Button
+                asChild
+                variant="outline"
+                className="self-start text-act-ink"
+              >
+                <Link href="/search" underline="none">
+                  Find a drink to check in
+                  <ChevronRight aria-hidden className="size-4" />
+                </Link>
+              </Button>
+            </>
+          )}
         </section>
       )}
       {passportStats !== null && (
-        <section
-          aria-labelledby="me-passport-head"
-          data-slot="me-passport"
-          className="px-1"
-        >
+        <section aria-labelledby="me-passport-head" data-slot="me-passport">
           <MePassport stats={passportStats} />
         </section>
       )}

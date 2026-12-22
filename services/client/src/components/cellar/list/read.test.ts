@@ -26,6 +26,15 @@ const node = (beerStyle: string) =>
 describe("listBottleFromNode", () => {
   test("style reads as words (F-4)", () => {
     assert.equal(listBottleFromNode("c1", node("PALE_ALE")).style, "Pale ale");
+    // CELLAR-44: one display name, not the code's joined synonyms.
+    assert.equal(
+      listBottleFromNode("c1", node("PILSENER_PILSNER_PILS")).style,
+      "Pilsner",
+    );
+    assert.equal(
+      listBottleFromNode("c1", node("MOURVEDRE_MONASTRELL")).style,
+      "Mourvèdre",
+    );
     assert.equal(
       listBottleFromNode("c1", node("INDIA_PALE_ALE")).style,
       "India pale ale",
