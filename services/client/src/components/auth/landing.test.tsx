@@ -3,8 +3,8 @@
  * navigation is under way — no frame where a successful sign-in shows an idle
  * "Sign in" button again.
  *
- * Driven through happy-dom with `next/navigation` stood in for: the form's
- * busy flag is recorded on every render, together with whether the router
+ * Driven through happy-dom with the page's `location` stood in for: the form's
+ * busy flag is recorded on every render, together with whether the page
  * has been asked to leave yet.
  */
 import { mock } from "bun:test";
@@ -18,15 +18,14 @@ GlobalRegistrator.register({ url: "http://localhost/sign-in" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const replaced: string[] = [];
-let refreshed = 0;
+let routed = 0;
+const viaRouter = () => {
+  routed += 1;
+};
 const router = {
-  push: () => {},
-  replace: (href: string) => {
-    replaced.push(href);
-  },
-  refresh: () => {
-    refreshed += 1;
-  },
+  push: viaRouter,
+  replace: viaRouter,
+  refresh: viaRouter,
   back: () => {},
   forward: () => {},
   prefetch: () => {},
@@ -36,6 +35,9 @@ mock.module("next/navigation", () => ({
   usePathname: () => "/sign-in",
   useSearchParams: () => new URLSearchParams(),
 }));
+window.location.replace = (href: string | URL) => {
+  replaced.push(String(href));
+};
 
 // `useAuthAction` re-reads the session after a success; answer "signed in".
 globalThis.fetch = (async () =>
@@ -79,7 +81,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   replaced.length = 0;
-  refreshed = 0;
+  routed = 0;
 });
 
 afterEach(async () => {
@@ -113,7 +115,7 @@ describe("landing (X01)", () => {
     assert.equal(HOME_PATH, "/");
   });
 
-  test("busy from the tap until the router is asked to leave — never idle between", async () => {
+  test("busy from the tap until the page is asked to leave — never idle between", async () => {
     let resolve: (value: { data: unknown; error: null }) => void = () => {};
     const { frames, submit } = await mount(
       () =>
@@ -132,7 +134,6 @@ describe("landing (X01)", () => {
 
     assert.equal(await ok, true);
     assert.deepEqual(replaced, ["/"]);
-    assert.equal(refreshed, 1);
     const firstBusy = frames.findIndex((frame) => frame.busy);
     assert.ok(firstBusy > 0, "the form went busy on submit");
     const idleBeforeLeaving = frames
@@ -154,6 +155,19 @@ describe("landing (X01)", () => {
       await submit();
     });
     assert.deepEqual(replaced, ["/cellars/abc/items"]);
+  });
+
+  test("R-267: it is a page load, never the router, which remembers being sent here", async () => {
+    const { frames, submit } = await mount(
+      async () => ({ data: {}, error: null }),
+      "/tier-lists",
+    );
+    await act(async () => {
+      await submit();
+    });
+    assert.deepEqual(replaced, ["/tier-lists"]);
+    assert.equal(routed, 0);
+    assert.equal(frames.at(-1)?.busy, true, "busy until the page is gone");
   });
 
   test("a refused sign-in goes idle again and goes nowhere", async () => {
