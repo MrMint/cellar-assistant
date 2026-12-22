@@ -3873,8 +3873,10 @@ describe("add, Undo, add, Undo, with answers lost (R-307, R-308)", () => {
       i < 3 && toasts.at(-1)?.actionLabel === "Try again";
       i += 1
     ) {
+      const said = toasts.length;
       await act(async () => toasts.at(-1)?.undo?.());
-      await flush();
+      // The take-back asks again for a while before it calls a bottle gone.
+      for (let t = 0; t < 100 && toasts.length === said; t += 1) await flush();
     }
   };
   const page = (shown: boolean, resumeId?: string) => (
