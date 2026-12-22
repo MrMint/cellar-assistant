@@ -11,13 +11,13 @@ import {
   recipeGroupCardFromNode,
   ungroupedRecipes,
 } from "@/components/recipe/adapter";
+import { NewRecipeButton } from "@/components/recipe/editor/NewRecipeButton";
 import { RecipeGroupCardFragment } from "@/components/recipe/fragments";
 import {
   RECIPE_GROUPS_PAGE_SIZE,
   RecipeGroupsQuery,
   UngroupedRecipesQuery,
 } from "@/components/recipe/queries";
-import { NewRecipeButton } from "@/components/recipe/editor/NewRecipeButton";
 import { RecipeGroupCard } from "@/components/recipe/RecipeGroupCard";
 import { RecipeGroupCardSkeleton } from "@/components/recipe/RecipeGroupCardSkeleton";
 import { SearchField } from "@/components/shell/SearchField";

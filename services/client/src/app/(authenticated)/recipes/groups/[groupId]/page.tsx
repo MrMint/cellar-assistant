@@ -5,7 +5,6 @@ import { EmptyState } from "@/components/app/EmptyState";
 import { People, Verified } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { shownVersion } from "@/components/recipe/group-pick";
-import { canVote } from "@/components/recipe/vote-plan";
 import { RecipeGroupPageQuery } from "@/components/recipe/queries";
 import { RecipePage } from "@/components/recipe/RecipePage";
 import {
@@ -14,6 +13,7 @@ import {
 } from "@/components/recipe/RecipePageParts";
 import { RecipeReadError } from "@/components/recipe/RecipeReadError";
 import { versionsLine } from "@/components/recipe/recipe-meta";
+import { canVote } from "@/components/recipe/vote-plan";
 import { Button } from "@/components/ui/button";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";

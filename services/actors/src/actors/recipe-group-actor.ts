@@ -664,7 +664,7 @@ export class RecipeGroupActor
     // is a second statement in a second transaction — see
     // `#recomputeCanonical`'s doc for why that is safe here and would not be
     // in a lock-free design.
-    const canonicalChanged = await this.#recomputeCanonical(ctx);
+    const canonicalChanged = await this.#recomputeCanonical();
     await this.reload();
 
     const reloaded = await this.#viewFor(ctx, await this.#snapshot());
@@ -713,7 +713,7 @@ export class RecipeGroupActor
           and(eq(recipeVotes.recipeId, id), eq(recipeVotes.userId, userId)),
         );
     });
-    const canonicalChanged = await this.#recomputeCanonical(ctx);
+    const canonicalChanged = await this.#recomputeCanonical();
     await this.reload();
 
     return { recipeId: id, userId, canonicalChanged };
@@ -749,7 +749,7 @@ export class RecipeGroupActor
       ctx,
       `only a system or admin caller may recompute a recipe group's canonical version`,
     );
-    await this.#recomputeCanonical(ctx);
+    await this.#recomputeCanonical();
     await this.reload();
     return this.#toDto(await this.#snapshot());
   }
@@ -813,7 +813,7 @@ export class RecipeGroupActor
    * activations of the same group — the negative result B7 measured — and the
    * placement guarantee is what rules that out.
    */
-  async #recomputeCanonical(ctx: Ctx): Promise<boolean> {
+  async #recomputeCanonical(): Promise<boolean> {
     const snapshot = await this.#snapshot();
     const ranked = this.#rankedRecipes(snapshot);
     const winner = ranked[0] ?? null;
