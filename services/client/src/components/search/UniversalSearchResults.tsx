@@ -1,8 +1,10 @@
+import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getGeolocationFromCookie } from "@/lib/geo-cookie/server";
+import { SearchBarcodeQuery } from "./queries";
 import { SearchSections } from "./SearchSections";
 import { ServerBarcodeResults } from "./ServerBarcodeResults";
-import { checkedBarcode } from "./search-navigation";
+import { checkedBarcode, typedBarcode } from "./search-navigation";
 import {
   boundsAround,
   buildSections,
@@ -39,6 +41,16 @@ const settle = <T,>(section: string, pending: Promise<T>) =>
     return undefined;
   });
 
+/** Whether a drink holds this code; a read that fails says no. */
+const isStoredBarcode = async (code: string): Promise<boolean> => {
+  const read = await settle(
+    "barcode",
+    apiServerQuery(SearchBarcodeQuery, { code, first: 1 }),
+  );
+  const found = unwrapResult(read?.barcode, "Barcode");
+  return found.ok && found.data.items.edges.length > 0;
+};
+
 /**
  * `/search?q=` (X12): the seven kinds' searches side by side, then one
  * render, so the page settles once instead of six times under the reader's
@@ -64,6 +76,14 @@ export async function UniversalSearchResults({
   // VI-1: a barcode typed or pasted here is a scanned one.
   const code = checkedBarcode(query);
   if (code !== null) return <ServerBarcodeResults code={code} />;
+  // R-243: a drink may have been saved with a mistyped one, as it was typed.
+  const digits = typedBarcode(query);
+  if (digits !== null) {
+    for (const stored of new Set([digits, query.trim()])) {
+      if (await isStoredBarcode(stored))
+        return <ServerBarcodeResults code={stored} />;
+    }
+  }
   const location = await getGeolocationFromCookie();
   const bounds = location === null ? null : boundsAround(location);
   const reads = sectionsToRead();

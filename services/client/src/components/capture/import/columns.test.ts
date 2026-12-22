@@ -36,9 +36,15 @@ describe("parseSheet", () => {
           ["A", "2"],
           ["B", ""],
         ],
+        numbers: [2, 3],
         over: 0,
       },
     });
+  });
+
+  it("R-244: a row keeps its number in the file past blank rows and line breaks", () => {
+    const outcome = parseSheet('Name,Qty\n\n"A\nB",1\n,\nC,2\n', "a.csv");
+    expect(outcome.ok && outcome.sheet.numbers).toEqual([3, 5]);
   });
 
   it("detects tabs in a file with no telling name", () => {
@@ -152,6 +158,7 @@ describe("cells", () => {
         ["", "Red", "1"],
         ["C", "", ""],
       ],
+      numbers: [2, 3, 4],
       over: 0,
     };
     expect(rowsOf(sheet, ["name", "kind", "bottles"])).toEqual([

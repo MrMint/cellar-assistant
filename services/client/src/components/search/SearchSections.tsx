@@ -16,7 +16,12 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import { RetrySearchButton } from "./RetrySearchButton";
 import { RecentOnOpen } from "./SearchRecents";
-import { addBarcodeHref, typedBarcode } from "./search-navigation";
+import {
+  addBarcodeHref,
+  MISTYPED_WORDS,
+  mistypedBarcode,
+  typedBarcode,
+} from "./search-navigation";
 import { lookOrder } from "./search-quick-look";
 import { PersonResultRow } from "./sections/PersonAction";
 import { ResultRow } from "./sections/ResultRow";
@@ -454,14 +459,18 @@ export function SearchSections({
   }
 
   if (sections.length === 0) {
+    const mistyped = mistypedBarcode(query);
     return (
       <Notice
         glyph={<Search aria-hidden strokeWidth={1.5} />}
         title={
           typedBarcode(query) === null
             ? `Nothing called “${query}”`
-            : `No drink matches barcode ${query}`
+            : mistyped
+              ? `No drink matches ${query}`
+              : `No drink matches barcode ${query}`
         }
+        {...(mistyped ? { line: MISTYPED_WORDS } : {})}
         action={<AddQueryLink query={query} />}
       />
     );

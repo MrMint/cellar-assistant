@@ -35,6 +35,8 @@ export type Sheet = {
   headers: string[];
   /** Every other row, cut or padded to the header's width; blank rows dropped. */
   rows: string[][];
+  /** Each of `rows`' number in the file, as a spreadsheet app counts it. */
+  numbers: number[];
   /** Rows the file had past {@link MAX_IMPORT_ROWS}, which are not read. */
   over: number;
 };
@@ -180,10 +182,10 @@ export function parseSheet(text: string, fileName: string): ParseOutcome {
   }
   // A null byte is never in a text file.
   if (text.includes("\u0000")) return { ok: false, reason: "format" };
-  const records = parseDelimited(text, delimiterFor(text, fileName)).filter(
-    (row) => !blank(row),
-  );
-  const [head, ...body] = records;
+  const [first, ...body] = parseDelimited(text, delimiterFor(text, fileName))
+    .map((cells, at) => ({ cells, number: at + 1 }))
+    .filter(({ cells }) => !blank(cells));
+  const head = first?.cells;
   if (head === undefined || body.length === 0) {
     return { ok: false, reason: "empty" };
   }
@@ -191,16 +193,16 @@ export function parseSheet(text: string, fileName: string): ParseOutcome {
     return { ok: false, reason: "format" };
   }
   const width = head.length;
-  const rows = body
-    .slice(0, MAX_IMPORT_ROWS)
-    .map((row) =>
-      Array.from({ length: width }, (_, column) => (row[column] ?? "").trim()),
-    );
+  const read = body.slice(0, MAX_IMPORT_ROWS);
+  const rows = read.map(({ cells }) =>
+    Array.from({ length: width }, (_, column) => (cells[column] ?? "").trim()),
+  );
   return {
     ok: true,
     sheet: {
       headers: head.map((cell) => cell.trim()),
       rows,
+      numbers: read.map(({ number }) => number),
       over: Math.max(0, body.length - MAX_IMPORT_ROWS),
     },
   };

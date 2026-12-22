@@ -209,8 +209,12 @@ test.afterAll(() => {
   deleteTeas([...teas]);
 });
 
+// In the page itself: while it streams, the grid's hidden copy sits outside
+// <main> and doubles every tile (e2e-2).
 const tiles = (page: Page) =>
-  page.locator('[data-slot="cellar-grid"] [data-slot="cellar-list-tile"]');
+  page.locator(
+    '#main-content [data-slot="cellar-grid"] [data-slot="cellar-list-tile"]',
+  );
 const openArrange = async (page: Page) => {
   await page.getByRole("button", { name: /^Arrange: / }).click();
   return page.getByRole("dialog", { name: "Arrange" });
@@ -229,7 +233,7 @@ test("the old overview lands on the cellar list: name, count, strip, tiles", asy
   // #904: one count line by the name in the kind's own noun, "3 bags · 2 open":
   // Open counts bottles (#1131), and both Lapsangs are open.
   await expect(
-    page.locator('[data-slot="cellar-list-count"]').first(),
+    page.locator('#main-content [data-slot="cellar-list-count"]').first(),
   ).toHaveText(/^3 bags · 2 open$/);
   const strip = page.getByRole("group", { name: "Show only" });
   await expect(strip.getByRole("button", { name: /Open/ })).toContainText("2");
@@ -284,7 +288,7 @@ test("Finished is a diary: the date, how long, your log and your note", async ({
   await expect(page).toHaveURL(/[?&]status=finished/);
   await page.keyboard.press("Escape");
 
-  const entry = page.locator('[data-slot="diary-entry"]');
+  const entry = page.locator('#main-content [data-slot="diary-entry"]');
   await expect(entry).toHaveCount(1, { timeout: 20_000 });
   await expect(entry).toContainText(names.sencha);
   // The kit's month-first date, no year this year (CEL-33, ITM-11).
