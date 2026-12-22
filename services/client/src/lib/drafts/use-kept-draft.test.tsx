@@ -23,7 +23,7 @@ mock.module("@/lib/api/auth-client", () => ({
 const { act, useRef, useState } = await import("react");
 const { renderToString } = await import("react-dom/server");
 const { createRoot, hydrateRoot } = await import("react-dom/client");
-const { useKeptDraft } = await import("./use-kept-draft");
+const { useKeptDraft, useTypedEarly } = await import("./use-kept-draft");
 
 let form: {
   name: string;
@@ -355,5 +355,92 @@ describe("R-21: some of the fields hold text the page didn't hear", () => {
     assert.deepEqual(page.values, { name: "", notes: "Mine" });
     await view.close();
     assert.deepEqual(stored(), { name: "Smoky Negroni", notes: "" });
+  });
+});
+
+describe("R-275: a text area that came with saved text", () => {
+  let heard = "";
+  const typeIn = (area: HTMLTextAreaElement, text: string) => {
+    Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(area),
+      "value",
+    )?.set?.call(area, text);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  function Details({ saved }: { saved: string }) {
+    const [text, setText] = useState(saved);
+    const element = useRef<HTMLFormElement>(null);
+    useTypedEarly(element);
+    heard = text;
+    return (
+      <form ref={element}>
+        <textarea
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </form>
+    );
+  }
+  function Steps({ saved }: { saved: string }) {
+    const [text, setText] = useState(saved);
+    const element = useRef<HTMLFormElement>(null);
+    useKeptDraft(
+      "recipe:r-1",
+      text === saved ? null : { text },
+      (kept) => {
+        const next = (kept as { text?: unknown } | null)?.text;
+        if (typeof next !== "string") return false;
+        setText(next);
+        return true;
+      },
+      element,
+    );
+    heard = text;
+    return (
+      <form ref={element}>
+        <textarea
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+      </form>
+    );
+  }
+  const wake = async (
+    Form: typeof Details,
+    saved: string,
+    early: string | null,
+  ) => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(<Form saved={saved} />);
+    document.body.append(host);
+    const area = host.querySelector("textarea");
+    assert.ok(area);
+    if (early !== null) area.value = early;
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(host, <Form saved={saved} />);
+    });
+    return { area, close: () => act(async () => root?.unmount()) };
+  };
+
+  for (const [name, Form] of [
+    ["a form that keeps no draft", Details],
+    ["a form that keeps one", Steps],
+  ] as const) {
+    test(`words typed before the page woke stand: ${name}`, async () => {
+      const page = await wake(Form, "Dark fruit", "Dark fruit, long");
+      assert.equal(page.area.value, "Dark fruit, long");
+      assert.equal(heard, "Dark fruit, long");
+      await act(async () => typeIn(page.area, "Dark fruit, long and dry"));
+      assert.equal(heard, "Dark fruit, long and dry");
+      assert.equal(page.area.value, "Dark fruit, long and dry");
+      await page.close();
+    });
+  }
+
+  test("nothing typed: nothing is said, whatever its line ends", async () => {
+    const page = await wake(Details, "One\r\nTwo", null);
+    assert.equal(heard, "One\r\nTwo");
+    await page.close();
   });
 });

@@ -8,7 +8,10 @@ import { BandSheet } from "@/components/app/parts/BandSheet";
 import { type Band, bandName } from "@/components/app/parts/Rank";
 import { formatKitScore } from "@/components/app/parts/Stars";
 import { RatingInput } from "@/components/app/RatingInput";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import {
+  ResponsiveDialog,
+  useHeldDesktop,
+} from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import { gaugeCells } from "@/components/cellar/bottle-state";
 import { ApiError } from "@/components/cellar-api/ApiError";
@@ -37,7 +40,6 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReread } from "@/hooks/useReread";
 import {
   CellarItemRowFragment,
@@ -444,7 +446,8 @@ export function PourSheet({
   const { verb, doing } = pourWords(type);
   const title = step === "pour" ? verb : "How was it?";
 
-  const desktop = useMediaQuery(breakpointUp("md"));
+  // R-276: the shape it opened in, so turning the phone keeps the amount.
+  const desktop = useHeldDesktop(open);
   const anchor = bottle.anchor ?? null;
   const popover = desktop && anchor !== null && startStep === "pour";
   const anchorRef = useMemo(() => ({ current: anchor }), [anchor]);
