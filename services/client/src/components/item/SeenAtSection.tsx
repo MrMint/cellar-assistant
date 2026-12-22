@@ -8,8 +8,8 @@ import { onDrinkLogChanged } from "@/components/drink-log/log-events";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { useUnits } from "@/components/user/units";
-import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { useReread } from "@/hooks/useReread";
+import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { cn } from "@/lib/utils";
 import type { ItemView } from "./adapter";
 import {
