@@ -1112,6 +1112,9 @@ const ItemOnboardingRun = ({
     pinnedCellarName,
     onCellarRefused,
   ]);
+  // The scanner's code, as read off the label — not a stored (canonical)
+  // one, so it is shown and sent as printed.
+  const { barcode: scanned } = context;
   // V1-4: opened offline, the form has no session to save to: start it (the
   // same id, so a second start is the same session) before the first save.
   const startedHere = useRef<string | null>(null);
@@ -1124,7 +1127,7 @@ const ItemOnboardingRun = ({
           urqlClient,
           itemType,
           itemOnboardingId: id,
-          barcode: context.barcode,
+          barcode: scanned,
           frontLabelFileId: context.frontLabelFileId,
           backLabelFileId: context.backLabelFileId,
         },
@@ -1135,9 +1138,6 @@ const ItemOnboardingRun = ({
     }
     startedHere.current = id;
   };
-  // The scanner's code, as read off the label — not a stored (canonical)
-  // one, so it is shown and sent as printed.
-  const { barcode: scanned } = context;
 
   // A label photo carried in (X06): read on the person's tap, so the type
   // row can be set first. "Retake" drops it for the live camera.
