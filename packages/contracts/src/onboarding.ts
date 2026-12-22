@@ -447,10 +447,27 @@ export type OpenImportDraftInput = {
   /** V2-1: `null` when nobody said the kind; To finish asks for it. */
   readonly itemType: ItemType | null;
   readonly name: string;
+  /** VF-2: the maker the file named, kept as a read's is; no brand is made. */
+  readonly maker?: string | null;
   /** A year; kept as the draft's vintage where the kind has one. */
   readonly vintage?: number | null;
   /** CAPTURE-13: the row's bottles, kept as the draft's count; 1 if absent. */
   readonly quantity?: number | null;
+  /**
+   * R-121: the preview said "Which one?" and nobody answered. The row's
+   * look-alikes are looked up again, by the preview's rule, and kept on the
+   * draft, so To finish asks it.
+   */
+  readonly askWhichOne?: boolean;
+};
+
+/**
+ * VF-3: what Undo did with one draft an import made. `removed`: off To finish.
+ * `kept`: changed or finished since, or not an import's. `gone`: already
+ * deleted.
+ */
+export type TakenBackDraft = {
+  readonly outcome: "removed" | "kept" | "gone";
 };
 
 /**
@@ -525,6 +542,12 @@ export type ItemOnboardingActorInterface = {
     ctx: Ctx,
     input: OpenImportDraftInput,
   ): Promise<ItemOnboardingDto>;
+  /**
+   * VF-3: Undo on an import, for one of the drafts it made. Discards it
+   * unless its owner has changed or finished it since. Owner only: someone
+   * else's, a co-owner of the cellar's too, is a `NotFoundError`.
+   */
+  takeBackImportDraft(ctx: Ctx): Promise<TakenBackDraft>;
   /**
    * SV-B · MC-drafts: keep an unfinished bottle on the account. Owner only;
    * refused once the session has `CONFIRMED` or `MATCHED`. Idempotent: the
@@ -668,6 +691,8 @@ export const ItemOnboardingActorDescriptor: ActorDescriptor<
     // One insert, no model (X07).
     openDraft: {},
     openImportDraft: {},
+    // One conditional status write (VF-3).
+    takeBackImportDraft: {},
     // One update, no model (SV-B).
     saveDraft: {},
     // Enqueues the new item's `regenerateVector` (an embedding).

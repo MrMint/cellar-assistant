@@ -101,6 +101,7 @@ import type {
   StartOnboardingInput,
   SuggestItemDetailsInput,
   SuggestNewItemDetailsInput,
+  TakenBackDraft,
   VintageAnswer,
 } from "@cellar-assistant/contracts";
 import {
@@ -162,6 +163,7 @@ import {
   VINTAGE_READ_KEY,
   vintageOf,
 } from "../lib/catalog-look-alikes.ts";
+import { matchImportRows } from "../lib/cellar-import.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
 import { getDuplicateDecider } from "../lib/decisions.ts";
@@ -1431,6 +1433,12 @@ export class ItemOnboardingActor
     if (name === null) {
       throw new ValidationError("an imported draft needs a name");
     }
+    const maker = draftText(
+      typeof input.maker === "string"
+        ? input.maker.replace(/\s+/g, " ")
+        : input.maker,
+      "brandName",
+    );
     const vintage = input.vintage ?? null;
     if (
       vintage !== null &&
@@ -1448,12 +1456,33 @@ export class ItemOnboardingActor
         name,
         description: null,
         country: null,
-        brandName: null,
+        brandName: maker,
         attributes: dated
           ? datedAttributes(itemType, { [vintageKey]: String(vintage) })
           : null,
       };
       await this.tx(async (tx) => {
+        // R-121: the preview's own lookup, so the draft asks about the same
+        // look-alikes; a row that is sure or new by now keeps none.
+        const [match] =
+          input.askWhichOne === true
+            ? await matchImportRows(tx, [
+                { rowIndex: 0, name, itemType: input.itemType, vintage },
+              ])
+            : [];
+        const unsure = match?.status === "CHECK" ? match.candidates : [];
+        const defaults = {
+          ...(input.itemType === null ? { name } : {}),
+          ...(unsure.length === 0
+            ? {}
+            : {
+                [CATALOG_CANDIDATES_KEY]: unsure.map((candidate) => ({
+                  type: candidate.itemType,
+                  id: candidate.itemId,
+                  confidence: candidate.score,
+                })),
+              }),
+        };
         await tx
           .insert(itemOnboardings)
           .values({
@@ -1462,10 +1491,11 @@ export class ItemOnboardingActor
             itemType,
             status: "NEEDS_DETAILS",
             source: "import",
-            ...(input.itemType === null ? { defaults: { name } } : {}),
+            ...(Object.keys(defaults).length === 0 ? {} : { defaults }),
             cellarId,
             draftFields: fields,
             displayName: name,
+            displayMaker: maker,
             vintageAnswer: dated ? "VINTAGE" : "UNANSWERED",
             quantity,
           })
@@ -1975,6 +2005,35 @@ export class ItemOnboardingActor
     });
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /**
+   * VF-3: Undo on an import, one draft (contract doc). Untouched is decided in
+   * the write itself: an import writes its draft once, so any later write
+   * moved `updated_at` off `created_at`. A status write like `discardDraft`,
+   * so a replay of the import still finds the row and does not bring it back.
+   */
+  async takeBackImportDraft(ctx: Ctx): Promise<TakenBackDraft> {
+    const aggregate = this.requireAggregate();
+    await this.requireVisible(ctx, aggregate);
+    if (aggregate.row.status === "DISCARDED") return { outcome: "gone" };
+    const taken = await this.tx((tx) =>
+      tx
+        .update(itemOnboardings)
+        .set({ status: "DISCARDED", updatedAt: new Date() })
+        .where(
+          and(
+            eq(itemOnboardings.id, this.key),
+            eq(itemOnboardings.source, "import"),
+            eq(itemOnboardings.status, "NEEDS_DETAILS"),
+            eq(itemOnboardings.updatedAt, itemOnboardings.createdAt),
+          ),
+        )
+        .returning({ id: itemOnboardings.id }),
+    );
+    if (taken.length === 0) return { outcome: "kept" };
+    await this.reload();
+    return { outcome: "removed" };
   }
 
   /**

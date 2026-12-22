@@ -3180,6 +3180,16 @@ type ImportMatch {
     """
     last: Int
   ): ImportCandidateConnection!
+
+  """
+  VF-5: for a row that is not a MATCH, whether a draft of yours with this name and year is already in To finish.
+  """
+  draftWaiting: Boolean!
+
+  """
+  VF-5: for a MATCH, that item's unfinished bottles already in this cellar; 0 for any other row.
+  """
+  inCellar: Int!
   rowIndex: Int!
   status: ImportMatchStatus!
 }
@@ -3245,6 +3255,11 @@ input ImportRowInput {
 }
 
 input ImportWriteRow {
+  """
+  R-121: the row was a CHECK nobody answered. Its draft keeps the look-alikes and To finish asks Which one?
+  """
+  askWhichOne: Boolean
+
   """The catalogue item to add; omit to save a draft instead."""
   itemId: ID
 
@@ -3252,6 +3267,11 @@ input ImportWriteRow {
   Required with an `itemId`. Omitted on a draft, To finish asks what it is.
   """
   itemType: ItemType
+
+  """
+  VF-2: the maker the file named, kept on the row's draft. No brand is made from it until you finish the draft.
+  """
+  maker: String
   name: String!
 
   """Bottles, 1 to 99."""
@@ -5408,6 +5428,11 @@ type Mutation {
   CAPTURE-15: Undo for an add of several bottles. Takes the named bottles back out of a cellar that is yours or one you co-own, leaving any that was opened, part drunk, finished or logged since. At most 1,000 a call. Safe to repeat: a bottle already out is `missingIds`.
   """
   takeBackCellarItems(cellarId: ID!, cellarItemIds: [ID!]!): TakeBackCellarItemsResult!
+
+  """
+  VF-3: Undo for an import's drafts (`ImportedRow.draftId`). Deletes each one you have not changed or finished since; `reopenDraft` would bring one back. Yours alone: another person's draft is `missingIds`, a co-owner's too. At most 500 a call. Safe to repeat.
+  """
+  takeBackImportDrafts(draftIds: [ID!]!): TakeBackImportDraftsResult!
 
   """
   D4: takes back the latest edit not already undone (an add, a removal, a move) and records that in the list's append-only history. Creator only. `expectedSeq` is the `editHistory.undo.seq` the caller showed: if anything else is on top (the list changed in another tab, or there is nothing left to undo) it is a `ConflictError` with reason TIER_LIST_HISTORY_MOVED and nothing is written.
@@ -9453,6 +9478,8 @@ union SuggestNewItemDetailsResult = BudgetExceededError | ConflictError | Forbid
 
 union TakeBackCellarItemsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TakenBackCellarItems | ValidationError
 
+union TakeBackImportDraftsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TakenBackImportDrafts | ValidationError
+
 """What Undo did with each bottle it named."""
 type TakenBackCellarItems {
   """Still in it: opened, part drunk, finished or logged since."""
@@ -9462,6 +9489,18 @@ type TakenBackCellarItems {
   missingIds: [ID!]!
 
   """Out of the cellar."""
+  removedIds: [ID!]!
+}
+
+"""What Undo did with each draft it named."""
+type TakenBackImportDrafts {
+  """Left as they are: changed or finished since."""
+  keptIds: [ID!]!
+
+  """Already deleted, or not a draft of yours."""
+  missingIds: [ID!]!
+
+  """Off To finish."""
   removedIds: [ID!]!
 }
 

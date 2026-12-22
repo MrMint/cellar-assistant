@@ -636,6 +636,13 @@ export type ImportMatchDto = {
   readonly status: ImportMatchStatus;
   /** At most {@link IMPORT_CANDIDATES_MAX}, best first; a `MATCH` is the first. */
   readonly candidates: readonly ImportCandidateDto[];
+  /** VF-5: for a `MATCH`, that item's unfinished bottles in this cellar. */
+  readonly inCellar?: number;
+  /**
+   * VF-5: for a row that is not a `MATCH`, whether a draft of the caller's
+   * own with this name and year is already in To finish.
+   */
+  readonly draftWaiting?: boolean;
 };
 
 /** One row to write: an `itemId` adds that item; none saves a draft. */
@@ -648,8 +655,12 @@ export type ImportWriteRow = {
    */
   readonly itemType: ItemType | null;
   readonly name: string;
+  /** VF-2: the maker the file named; kept on the row's draft. */
+  readonly maker?: string | null;
   readonly vintage?: number | null;
   readonly quantity: number;
+  /** R-121: the preview was unsure, so the draft asks "Which one?". */
+  readonly askWhichOne?: boolean;
 };
 
 export type ImportCellarItemsInput = {

@@ -190,8 +190,10 @@ describe("importCellarItems (J-44)", () => {
       rowIndex: 1,
       itemType: "BEER",
       name: "Porter",
+      maker: "Saltmarsh",
       vintage: 2021,
       quantity: 3,
+      askWhichOne: true,
     },
   ];
 
@@ -236,9 +238,12 @@ describe("importCellarItems (J-44)", () => {
       cellarId: CELLAR_ID,
       itemType: "BEER",
       name: "Porter",
+      // VF-2, R-121: the maker, and that the row was unsure, go with it.
+      maker: "Saltmarsh",
       vintage: 2021,
       // CAPTURE-13: a new item's count waits on its draft.
       quantity: 3,
+      askWhichOne: true,
     });
     expect(calls[0]).toMatchObject({
       actorType: "CellarActor",
@@ -253,16 +258,20 @@ describe("importCellarItems (J-44)", () => {
           itemId: WINE_ID,
           itemType: "WINE",
           name: "Syrah",
+          maker: null,
           vintage: null,
           quantity: 2,
+          askWhichOne: false,
         },
         {
           rowIndex: 1,
           itemId: null,
           itemType: "BEER",
           name: "Porter",
+          maker: "Saltmarsh",
           vintage: 2021,
           quantity: 3,
+          askWhichOne: true,
         },
       ],
     });
@@ -358,5 +367,54 @@ describe("takeBackCellarItems (CAPTURE-15)", () => {
     expect(result.data?.takeBackCellarItems).toEqual({
       __typename: "NotFoundError",
     });
+  });
+});
+
+describe("takeBackImportDrafts (VF-3)", () => {
+  const TAKE_BACK = `mutation TakeBack($ids: [ID!]!) {
+    takeBackImportDrafts(draftIds: $ids) {
+      __typename
+      ... on TakenBackImportDrafts { removedIds keptIds missingIds }
+    }
+  }`;
+
+  it("asks each draft once, and one that isn't yours is only missing", async () => {
+    const [mine, changed, theirs, gone] = [1, 2, 3, 4].map(
+      (n) => `${n}1111111-1111-4111-8111-111111111111`,
+    );
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.takeBackImportDraft": (actorId) => {
+        if (actorId === theirs) throw new NotFoundError("not found");
+        return {
+          outcome:
+            actorId === mine
+              ? "removed"
+              : actorId === changed
+                ? "kept"
+                : "gone",
+        };
+      },
+    });
+    const result = await run(TAKE_BACK, testContext(invoke, viewer), {
+      ids: [mine, changed, theirs, gone, mine],
+    });
+    expect(calls).toHaveLength(4);
+    expect(result.data?.takeBackImportDrafts).toEqual({
+      __typename: "TakenBackImportDrafts",
+      removedIds: [mine],
+      keptIds: [changed],
+      missingIds: [theirs, gone],
+    });
+  });
+
+  it("refuses over 500 before any actor runs", async () => {
+    const { invoke, calls } = stubSidecar({});
+    const result = await run(TAKE_BACK, testContext(invoke, viewer), {
+      ids: Array.from({ length: MAX_IMPORT_ROWS + 1 }, (_, i) => `d${i}`),
+    });
+    expect(result.data?.takeBackImportDrafts).toMatchObject({
+      __typename: "ValidationError",
+    });
+    expect(calls).toEqual([]);
   });
 });

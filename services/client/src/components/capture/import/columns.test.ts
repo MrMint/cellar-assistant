@@ -10,6 +10,7 @@ import {
   kindOf,
   rowsOf,
   yearOf,
+  yearReadOf,
 } from "./columns";
 import { MAX_IMPORT_ROWS, parseDelimited, parseSheet } from "./parse";
 
@@ -104,6 +105,24 @@ describe("cells", () => {
       ["", 1],
     ] as const) {
       expect(bottlesOf(cell)).toEqual({ quantity, sure: true });
+    }
+  });
+
+  it("R-84: a year it can't take as written is not sure", () => {
+    for (const [cell, vintage, sure] of [
+      ["2016", 2016, true],
+      ["Vintage 2016", 2016, true],
+      ["", null, true],
+      ["NV", null, true],
+      ["N.V.", null, true],
+      ["non-vintage", null, true],
+      ["–", null, true],
+      ["20199", null, false],
+      ["’98", null, false],
+      ["soon", null, false],
+      ["2019/2020", 2019, false],
+    ] as const) {
+      expect([cell, yearReadOf(cell)]).toEqual([cell, { vintage, sure }]);
     }
   });
 

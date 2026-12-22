@@ -15,7 +15,6 @@ import {
   planOf,
   type RowMatch,
   runImport,
-  tallyOf,
 } from "./plan";
 
 const row = (rowIndex: number, over: Partial<ImportRow> = {}): ImportRow => ({
@@ -118,14 +117,50 @@ describe("planOf", () => {
     expect(plan.rows[1]?.itemId).toBeUndefined();
   });
 
-  it("tallies the three statuses", () => {
-    const rows = [row(0), row(1), row(2)];
+  it("VF-1: says how many rows are held for want of a kind", () => {
+    const rows = [row(0), row(1), row(2, { itemType: "BEER" })];
     const matches = new Map([
-      [0, match(0, "MATCH", ["a"])],
-      [1, match(1, "CHECK", ["a"])],
-      [2, match(2, "CHECK", ["b"])],
+      [0, match(0, "NEW")],
+      [2, match(2, "NEW")],
     ]);
-    expect(tallyOf(rows, matches)).toEqual({ MATCH: 1, NEW: 0, CHECK: 2 });
+    expect(planOf(rows, matches)).toMatchObject({ held: 2, noKind: 1 });
+  });
+
+  it("R-121: a CHECK nobody answered asks, under the row's own kind or none", () => {
+    const matches = new Map([
+      [0, match(0, "CHECK", ["a", "b"])],
+      [1, match(1, "CHECK", ["a"])],
+    ]);
+    const rows = [row(0), row(1, { itemType: "BEER" })];
+    for (const written of [
+      planOf(rows, matches).rows,
+      plan.draftsOf(rows, matches),
+    ]) {
+      expect(written.map((r) => [r.itemType, r.askWhichOne])).toEqual([
+        [null, true],
+        ["BEER", true],
+      ]);
+      expect(written.every((r) => r.itemId === undefined)).toBe(true);
+    }
+    const picked = new Map([[1, { kind: "new" } as const]]);
+    expect(planOf(rows, matches, picked).rows[1]?.askWhichOne).toBeUndefined();
+  });
+
+  it("VF-2: a draft takes the file's maker, a bottle doesn't need it", () => {
+    const rows = [
+      row(0, { itemType: "WINE", maker: "Quillmarsh Estate" }),
+      row(1, { maker: "Elsewhere" }),
+      row(2, { itemType: "WINE", maker: "m".repeat(600) }),
+    ];
+    const matches = new Map([
+      [0, match(0, "NEW")],
+      [1, match(1, "MATCH", ["a"])],
+      [2, match(2, "NEW")],
+    ]);
+    const written = planOf(rows, matches).rows;
+    expect(written[0]?.maker).toBe("Quillmarsh Estate");
+    expect(written[1]?.maker).toBeUndefined();
+    expect(written[2]?.maker).toHaveLength(500);
   });
 });
 
