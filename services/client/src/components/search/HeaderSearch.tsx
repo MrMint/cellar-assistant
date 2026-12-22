@@ -216,6 +216,8 @@ export function HeaderSearch({
         return;
       case "chip":
         setScope(option.scope);
+        // HOME-19: the pick is made, so the next Enter searches.
+        setActive(-1);
         return;
       case "photo":
         go(PHOTO_HREF);

@@ -4,11 +4,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { useQuery } from "urql";
 import { FilterChip } from "@/components/app/FilterChip";
-import { ICON_STROKE, Place } from "@/components/app/icons";
+import { ChevronRight, ICON_STROKE, Place } from "@/components/app/icons";
 import { PlaceRow } from "@/components/app/parts/PlaceRow";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { SEE_ALL_CLASS, SectionHead } from "@/components/home/HomeLayout";
+import { SectionHead } from "@/components/home/HomeLayout";
 import {
   formatMetres,
   metresBetween,
@@ -283,8 +283,16 @@ export function NearbyPlaces({
           </motion.ul>
         )}
       </AnimatePresence>
-      <PressLink href="/map" className={cn(SEE_ALL_CLASS, "mr-0 self-center")}>
+      <PressLink
+        href="/map"
+        className="t-head flex min-h-11 items-center gap-1 self-center rounded-md border border-edge-2 pr-2 pl-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
+      >
         View all on map
+        <ChevronRight
+          aria-hidden
+          strokeWidth={ICON_STROKE}
+          className="size-4 text-ink-3"
+        />
       </PressLink>
     </section>
   );
