@@ -701,7 +701,7 @@ function BandHead({
     <div
       data-slot="band-bar"
       data-band={band}
-      className="sticky top-14 z-10 flex min-h-11 items-center gap-2.5 bg-background py-1"
+      className="sticky top-(--band-top) z-10 flex min-h-11 items-center gap-2.5 bg-background py-1"
     >
       {isRanked(band) ? (
         <BandMarker band={band} />
@@ -822,6 +822,21 @@ const BandSection = memo(function BandSection({
   );
 });
 
+/**
+ * Where a band head sticks (V3-14): right under what is pinned above it, with
+ * no gap for rows to show through. The scroller's sticky edge is inside its
+ * 16 px of padding, so each is 16 less than what is above: a phone's compact
+ * bar (45, overlapped by one), from `md` the row of bands (56), from `lg` the
+ * header, outside the scroller. Edit order's toolbar (61) is above it on a
+ * desktop (V3-20).
+ */
+const bandTop = (onDesk: boolean, editing: boolean): string => {
+  if (!onDesk) return "[--band-top:28px]";
+  return editing
+    ? "[--band-top:100px] lg:[--band-top:44px]"
+    : "[--band-top:40px] lg:[--band-top:-16px]";
+};
+
 /** A flat run of rows (Nearest, the crowd's rating) or one city's. */
 function RowGroup({
   title,
@@ -871,7 +886,7 @@ function RowGroup({
       aria-label={`${title}, ${rows.length} ${noun(rows.length)}`}
       className="flex flex-col gap-2"
     >
-      <div className="sticky top-14 z-10 flex min-h-11 items-center gap-2.5 bg-background py-1">
+      <div className="sticky top-(--band-top) z-10 flex min-h-11 items-center gap-2.5 bg-background py-1">
         <h3 className="t-title m-0 min-w-0 font-light text-ink">{title}</h3>
         <span className="t-cap tabular shrink-0 self-end pb-1 text-ink-3">
           {rows.length}
@@ -2091,7 +2106,10 @@ export function TierListView({
     return (
       <DeskContext.Provider value={desktop ?? null}>
         <RowGlyphContext.Provider value={glyph}>
-          <div data-slot="tier-board" className="flex flex-col gap-4">
+          <div
+            data-slot="tier-board"
+            className={cn("flex flex-col gap-4", bandTop(onDesk, false))}
+          >
             {/* The desktop's toolbar stays over a Nearest or By city order,
               so its sort, Filter and Near me can take it back to rank. */}
             {onDesk && desktop?.head}
@@ -2214,6 +2232,7 @@ export function TierListView({
               data-slot="tier-board"
               className={cn(
                 "flex gap-1 [overflow-anchor:none]",
+                bandTop(onDesk, canEdit),
                 onDesk && "gap-6 max-lg:flex-col max-lg:gap-2",
               )}
             >
@@ -2418,8 +2437,9 @@ function BandIndex({
       aria-label="Jump to a band"
       data-slot="band-index"
       // DESK-7: under `lg` the bands are one row of chips over the list, in
-      // the 56 px the sticky band heads leave above them.
-      className="sticky top-4 flex w-42 shrink-0 flex-col gap-1 self-start max-lg:top-0 max-lg:z-[11] max-lg:w-full max-lg:flex-row max-lg:items-center max-lg:overflow-x-auto max-lg:bg-background max-lg:px-0.5 max-lg:py-1.5"
+      // the 56 px the sticky band heads leave above them, at the very top of
+      // the scroller: its sticky edge is inside its 16 px of padding.
+      className="sticky top-4 flex w-42 shrink-0 flex-col gap-1 self-start max-lg:-top-4 max-lg:z-[11] max-lg:w-full max-lg:flex-row max-lg:items-center max-lg:overflow-x-auto max-lg:bg-background max-lg:px-0.5 max-lg:py-1.5"
     >
       <p
         className={cn(

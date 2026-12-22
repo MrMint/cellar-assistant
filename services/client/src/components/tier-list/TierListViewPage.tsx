@@ -1805,11 +1805,14 @@ export function TierListViewPage({
     const deskHead = (
       <>
         {isArranging ? (
-          <div className="flex flex-col gap-3">
+          <>
+            {/* V3-20: Undo, Redo and Done stay in reach down a long list:
+                61 tall, over the band heads (`bandTop`), and from `md` to
+                `lg` under the row of bands. */}
             <div
               role="toolbar"
               aria-label="Edit order"
-              className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
+              className="sticky top-10 z-[11] -mt-2 flex items-center gap-2 border-rule border-b bg-background py-2 lg:-top-4"
             >
               <Button
                 variant="outline"
@@ -1853,7 +1856,7 @@ export function TierListViewPage({
             </div>
             <p
               data-slot="edit-keys"
-              className="t-cap m-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
+              className="t-cap -mt-1 mb-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
             >
               <KeyHint keys={["J", "K"]} does="Pick next, previous" />
               <KeyHint keys={["Alt", "↑", "↓"]} does="Move" />
@@ -1861,7 +1864,7 @@ export function TierListViewPage({
               <KeyHint keys={["Delete"]} does="Remove" />
               <KeyHint keys={["⌘", "Z"]} does="Undo" />
             </p>
-          </div>
+          </>
         ) : (
           !isEmpty && (
             <div

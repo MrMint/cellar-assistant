@@ -140,7 +140,8 @@ const { createRoot } = await import("react-dom/client");
 const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TierListViewPage } = await import("./TierListViewPage");
-const { KEEP_IN_VIEW_GAP, MOVE_TOAST_PX } = await import("./keep-in-view");
+const { KEEP_IN_VIEW_GAP, keepRowInView, MOVE_TOAST_PX } =
+  await import("./keep-in-view");
 const { TierListInsightsPanel } =
   await import("./insights/TierListInsightsPanel");
 
@@ -1284,5 +1285,21 @@ describe("F-214 / F-215: geometry on a phone", () => {
     rioja = rect(540, 604);
     await click(button("Move up one"));
     assert.deepEqual(scrolls.slice(1), [604 - clearBottom + KEEP_IN_VIEW_GAP]);
+  });
+
+  test("V3-20: with no dock, as on a desktop, the row still clears the toast", () => {
+    let row = rect(560, 624);
+    rectOf = (el) => {
+      if (el === container) return rect(0, 700);
+      if (el.firstElementChild?.id === "row-1") return row;
+      return null;
+    };
+    container.innerHTML = '<div><div id="row-1"></div></div>';
+    keepRowInView("row-1");
+    // The toast is 24 up and about 68 tall: its top is at 608.
+    assert.deepEqual(scrolls, [624 - 608 + KEEP_IN_VIEW_GAP]);
+    row = rect(400, 464);
+    keepRowInView("row-1");
+    assert.equal(scrolls.length, 1);
   });
 });
