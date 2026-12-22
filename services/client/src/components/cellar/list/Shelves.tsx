@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { CELLARS_SECTION_HEAD } from "./index-card";
 import { ListTile, type TileSelect } from "./ListTile";
 import type { Shelf } from "./model";
 
@@ -36,7 +37,7 @@ export function Shelves({
           className="flex flex-col gap-2"
         >
           <div className="flex min-h-11 items-center gap-2">
-            <h2 id={`shelf-${shelf.key}`} className="t-title m-0 text-ink">
+            <h2 id={`shelf-${shelf.key}`} className={CELLARS_SECTION_HEAD}>
               {shelf.title}
             </h2>
             <span className="t-cap tabular text-ink-3">{shelf.count}</span>

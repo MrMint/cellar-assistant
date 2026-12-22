@@ -260,11 +260,60 @@ export const locationsOf = (bottle: ListBottle): string[] =>
     new Set((bottle.bottles ?? []).flatMap((b) => b.location ?? [])),
   ).sort(collator.compare);
 
-/** "Rack C, row 8", "Rack C, row 8 and 2 more"; null when none is set. */
-export const locationLabel = (bottle: ListBottle): string | null => {
-  const [first, ...rest] = locationsOf(bottle);
+/** The tile's bottles still here; every one of them when all are finished. */
+const heldOf = (bottle: ListBottle): readonly HeldBottle[] => {
+  const all = bottle.bottles ?? [];
+  const here = all.filter((held) => held.finished !== true);
+  return here.length === 0 ? all : here;
+};
+
+/**
+ * VA-2: a line about several bottles speaks for all of them. A value shows
+ * alone when every bottle has it; else how many have it ("1 of 3 in Rack
+ * B"), or how many values there are ("2 locations").
+ */
+const sharedValue = (
+  held: readonly HeldBottle[],
+  readValue: (held: HeldBottle) => string | null,
+  words: {
+    one: (value: string) => string;
+    some: (value: string) => string;
+    many: string;
+  },
+): string | null => {
+  const values = held.flatMap((b) => readValue(b) ?? []);
+  const distinct = Array.from(new Set(values));
+  const [first] = distinct;
   if (first === undefined) return null;
-  return rest.length === 0 ? first : `${first} and ${rest.length} more`;
+  if (distinct.length > 1) return `${distinct.length} ${words.many}`;
+  return values.length === held.length
+    ? words.one(first)
+    : `${values.length} of ${held.length} ${words.some(first)}`;
+};
+
+/**
+ * "Rack C, row 8" when every bottle is there; "1 of 3 in Rack C, row 8",
+ * "2 locations"; null when none is set.
+ */
+export const locationLabel = (bottle: ListBottle): string | null =>
+  sharedValue(heldOf(bottle), (held) => held.location, {
+    one: (place) => place,
+    some: (place) => `in ${place}`,
+    many: "locations",
+  });
+
+/** The table's Drink by: "Mar 2027", "1 of 3 by Mar 2027", "2 dates". */
+export const drinkByLine = (
+  bottle: ListBottle,
+  format: (iso: string) => string,
+): string | null => {
+  const held = heldOf(bottle);
+  if (held.length < 2) return bottle.drinkBy ? format(bottle.drinkBy) : null;
+  return sharedValue(
+    held,
+    (b) => (b.drinkBy === null ? null : format(b.drinkBy)),
+    { one: (day) => day, some: (day) => `by ${day}`, many: "dates" },
+  );
 };
 
 /** Whether any bottle here has a location or a drink-by date to show. */
@@ -873,20 +922,40 @@ export const shelfCountLine = ({
 export const openBadge = (bottle: ListBottle): string | null =>
   bottle.open ? `Open · ${Math.round(bottle.percent)}%` : null;
 
-/** CELLAR-9: the words Drink soon and the item page use. */
-export const dueLabel = (due: Due): string =>
-  due === "past" ? "Past its best" : "Drink soon";
+/** Whether every bottle of the tile is as due as the tile says. */
+const allDue = (bottle: ListBottle): boolean =>
+  heldOf(bottle).every((held) => held.due === bottle.due);
+
+/**
+ * CELLAR-9: the words Drink soon and the item page use. VA-2: when only some
+ * of several bottles are due it counts them, "2 of 3 past their best".
+ */
+export const dueLabel = (bottle: ListBottle): string | null => {
+  const due = bottle.due ?? null;
+  if (due === null) return null;
+  if (allDue(bottle)) return due === "past" ? "Past its best" : "Drink soon";
+  const held = heldOf(bottle);
+  const count = held.filter((b) => b.due === due).length;
+  const words =
+    due === "soon"
+      ? "to drink soon"
+      : count === 1
+        ? "past its best"
+        : "past their best";
+  return `${count} of ${held.length} ${words}`;
+};
 
 /**
  * The badge on a tile's photo: when it is due that leads, "Past its best",
  * with what is left of an open one, "Drink soon · 40%"; else "Open · 40%".
  */
 export const tileBadge = (bottle: ListBottle): string | null => {
-  const due = bottle.due ?? null;
+  const due = dueLabel(bottle);
   if (due === null) return openBadge(bottle);
-  return bottle.open
-    ? `${dueLabel(due)} · ${Math.round(bottle.percent)}%`
-    : dueLabel(due);
+  // A count is about several bottles; what is left is about one.
+  return bottle.open && allDue(bottle)
+    ? `${due} · ${Math.round(bottle.percent)}%`
+    : due;
 };
 
 /** The To finish link's count (IA §3: drafts are "To finish"). */

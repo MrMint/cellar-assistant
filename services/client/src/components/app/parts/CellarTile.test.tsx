@@ -137,6 +137,41 @@ test("CELLAR-3: a long note is cut to the tile's height", () => {
   assert.match(out, /<p class="t-quote[^"]*\bline-clamp-6\b/);
 });
 
+describe("VD-1: the name reads over any photo", () => {
+  const out = renderToStaticMarkup(
+    <CellarTile name="Vigna Alta" photoUrl="/p.jpg" rating={4.5} />,
+  );
+  const caption = /<div class="([^"]*)"><h3/.exec(out)?.[1] ?? "";
+  const contrastOnWhite = (black: number) => {
+    const channel = 1 - black;
+    const light =
+      channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    return 1.05 / (light + 0.05);
+  };
+
+  test("the fade is the caption's own, 4.5:1 for white over white where the name starts", () => {
+    const via = Number(/via-black\/(\d+)/.exec(caption)?.[1]) / 100;
+    assert.ok(contrastOnWhite(via) >= 4.5, `via-black/${via * 100}`);
+    // It reaches that 40 px below the caption's top; the name starts at 44.
+    assert.match(caption, /via-\[calc\(100%-2\.5rem\)\]/);
+    assert.match(caption, /\bpt-11\b/);
+  });
+
+  test("the caption stays unpositioned, so the link still covers the tile (OWNER-1)", () => {
+    assert.doesNotMatch(caption, /\b(relative|absolute|isolate)\b|@container/);
+  });
+
+  test("the heart's outline is the light one in both themes", () => {
+    assert.match(caption, /\[--ca-glyph:var\(--ca-on-glass\)\]/);
+  });
+});
+
+test("VD-2: a tile too narrow for stars, score and heart drops the score", () => {
+  const out = renderToStaticMarkup(<CellarTile name="Clos" rating={4.5} />);
+  assert.match(out, /<article[^>]*@container\/tile/);
+  assert.match(out, /@max-\[9\.5rem\]\/tile:hidden[^"]*">4\.5</);
+});
+
 describe("V1-21: a photo that does not load", () => {
   // Last in the file: the tests above render without a DOM.
   before(() => {
