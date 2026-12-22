@@ -1,0 +1,295 @@
+/**
+ * R-17: once the person has moved the map, nothing moves it but their own
+ * tap. The renderer is the real one, over a map that only records its moves;
+ * the reads and the overlays are stand-ins.
+ */
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/map" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const React = await import("react");
+const { act } = React;
+const { createRoot } = await import("react-dom/client");
+
+const nothing = () => null;
+const noop = () => {};
+
+// ── A map that records where it is sent ─────────────────────────────────
+type Move = { how: string; zoom?: number };
+let moves: Move[] = [];
+const map = {
+  flyTo: (to: { zoom?: number }) => moves.push({ how: "fly", zoom: to.zoom }),
+  fitBounds: () => moves.push({ how: "fit" }),
+  easeTo: noop,
+  panBy: noop,
+  zoomIn: noop,
+  zoomOut: noop,
+  once: noop,
+  on: noop,
+  off: noop,
+  project: () => ({ x: 0, y: 0 }),
+  getZoom: () => 14,
+  getBearing: () => 0,
+  getPitch: () => 0,
+  getCenter: () => ({ lng: -93, lat: 45 }),
+  getPadding: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+  getCanvas: () => document.createElement("canvas"),
+  getContainer: () => document.body,
+  getBounds: () => ({
+    getNorth: () => 46,
+    getSouth: () => 44,
+    getEast: () => -92,
+    getWest: () => -94,
+  }),
+};
+type MapProps = {
+  ref: React.Ref<unknown>;
+  onLoad: () => void;
+  onMoveStart: (event: { originalEvent?: unknown }) => void;
+};
+let mapProps: MapProps | null = null;
+function FakeMap(props: MapProps) {
+  mapProps = props;
+  React.useImperativeHandle(props.ref, () => ({ ...map, getMap: () => map }));
+  return null;
+}
+mock.module("react-map-gl/maplibre", () => ({
+  Map: FakeMap,
+  AttributionControl: nothing,
+  Layer: nothing,
+  Source: nothing,
+  Marker: nothing,
+  useMap: () => ({}),
+}));
+mock.module("next/navigation", () => ({
+  useRouter: () => ({ push: noop, replace: noop, prefetch: noop }),
+  usePathname: () => "/map",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+// ── The reads ───────────────────────────────────────────────────────────
+type Fix = { latitude: number; longitude: number };
+let fix: Fix | null = null;
+let own: { points: { lng: number; lat: number }[]; loaded: boolean };
+const NOT_YET = { points: [], loaded: false };
+/** Eight places up to 12 km east: zoom 14 does not hold them. */
+const SPREAD = {
+  points: Array.from({ length: 8 }, (_, i) => ({
+    lng: -93 + (i + 1) * 0.02,
+    lat: 45,
+  })),
+  loaded: true,
+};
+mock.module("../hooks/useMapList", () => ({
+  useMapList: () => ({
+    own,
+    places: [],
+    towns: [],
+    ranks: new Map(),
+    kinds: [],
+    query: "",
+    clearSearch: noop,
+    retry: noop,
+  }),
+}));
+let requests = 0;
+mock.module("../hooks/useGeolocation", () => ({
+  useGeolocation: () => ({
+    location: fix,
+    loading: false,
+    permission: "prompt",
+    requested: requests > 0,
+    dismissed: true,
+    request: () => {
+      requests += 1;
+    },
+    dismiss: noop,
+  }),
+}));
+const actions = new Proxy({}, { get: () => noop });
+mock.module("../hooks/useMapMachine", () => ({
+  useMapCore: () => ({ isDarkMode: false }),
+  useMapUI: () => ({ selectedPlace: null, isDrawerOpen: false, error: null }),
+  useMapActions: () => actions,
+  useMapFilters: () => ({ selectedItemTypes: [], visitStatuses: [] }),
+  useMapPinPlacement: () => ({ isPlacing: false }),
+  useMapData: () => ({ geocodeTarget: null }),
+}));
+mock.module("../hooks/useMapSearchParams", () => ({
+  useMapSearchParams: () => ({
+    list: null,
+    placeId: null,
+    tierLists: [],
+    add: false,
+    clearAdd: async () => {},
+    setPlaceId: noop,
+  }),
+}));
+mock.module("../hooks/useSearchParamsSync", () => ({
+  useSearchParamsSync: noop,
+}));
+mock.module("../hooks/useMapDeepLink", () => ({ useMapDeepLink: noop }));
+mock.module("../hooks/useMapPlaceSelection", () => ({
+  useMapPlaceSelection: () => ({
+    handleSelectPlace: noop,
+    handleCloseDrawer: noop,
+    isManualSelectionRef: { current: false },
+  }),
+}));
+mock.module("../../want-to-try/useWantToGoPlaceIds", () => ({
+  useWantToGoPlaceIds: () => new Set(),
+}));
+mock.module("../desktop/map-desk", () => ({
+  refusePick: noop,
+  useMapDesk: () => ({
+    picks: [],
+    hoveredId: null,
+    planOpen: false,
+    togglePick: () => true,
+    setHovered: noop,
+    setPlanOpen: noop,
+  }),
+}));
+
+// ── The overlays: the dock keeps what it is handed (the locate button) ──
+mock.module("../core/MapPlaces", () => ({
+  MapPlacesColumn: nothing,
+  MapPlacesDock: ({ above }: { above: React.ReactNode }) => above,
+}));
+mock.module("../core/PlaceQuickLook", () => ({
+  PlaceQuickLook: nothing,
+  quickLookFor: () => null,
+}));
+mock.module("../desktop/MapPlacePane", () => ({ MapPlacePane: nothing }));
+mock.module("../places/AddPlaceSheet", () => ({ AddPlaceSheet: nothing }));
+mock.module("../places/PlanPanel", () => ({ PlanPanel: nothing }));
+mock.module("./PlacesTileLayers", () => ({ PlacesTileLayers: nothing }));
+mock.module("./SearchHitsLayer", () => ({ SearchHitsLayer: nothing }));
+mock.module("./SelectedPlaceLayer", () => ({ SelectedPlaceLayer: nothing }));
+mock.module("./UserLocationLayer", () => ({ UserLocationLayer: nothing }));
+
+window.matchMedia = ((query: string) => ({
+  matches: false,
+  media: query,
+  addEventListener: noop,
+  removeEventListener: noop,
+})) as unknown as typeof window.matchMedia;
+
+// A phone's map: happy-dom lays nothing out.
+for (const [side, px] of [
+  ["clientWidth", 390],
+  ["clientHeight", 700],
+] as const) {
+  Object.defineProperty(HTMLElement.prototype, side, { get: () => px });
+}
+
+const { MapLibreRenderer } = await import("./MapLibreRenderer");
+
+const HOME: Fix = { latitude: 45, longitude: -93 };
+let root: ReturnType<typeof createRoot>;
+let container: HTMLElement;
+const draw = (cached: Fix | null = null) =>
+  act(async () =>
+    root.render(
+      <MapLibreRenderer userId="me" cachedLocation={cached as never} />,
+    ),
+  );
+const open = async (cached: Fix | null = null) => {
+  await draw(cached);
+  await act(async () => mapProps?.onLoad());
+};
+const drag = () =>
+  act(async () => mapProps?.onMoveStart({ originalEvent: {} }));
+const tapLocate = () =>
+  act(async () =>
+    container
+      .querySelector<HTMLElement>('[aria-label="Go to my location"]')
+      ?.click(),
+  );
+
+beforeEach(() => {
+  moves = [];
+  fix = null;
+  own = NOT_YET;
+  requests = 0;
+  sessionStorage.clear();
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+describe("the map a person has moved stays where they put it (R-17)", () => {
+  test("untouched, it widens to your nearest places when they answer", async () => {
+    await open(HOME);
+    own = SPREAD;
+    await draw(HOME);
+    assert.equal(moves.length, 1);
+    assert.ok((moves[0]?.zoom ?? 14) < 14);
+  });
+
+  test("dragged first, your places answering moves nothing", async () => {
+    await open(HOME);
+    await drag();
+    own = SPREAD;
+    await draw(HOME);
+    assert.deepEqual(moves, []);
+  });
+
+  test("with no location, the fit to your places gives way too", async () => {
+    await open();
+    await drag();
+    own = SPREAD;
+    await draw();
+    assert.deepEqual(moves, []);
+  });
+
+  test("the map's own moves are not the person's", async () => {
+    await open(HOME);
+    await act(async () => mapProps?.onMoveStart({}));
+    own = SPREAD;
+    await draw(HOME);
+    assert.equal(moves.length, 1);
+  });
+
+  test("a first fix that comes after the drag does not pull it back", async () => {
+    await open(HOME);
+    await drag();
+    fix = HOME;
+    await draw(HOME);
+    assert.deepEqual(moves, []);
+  });
+
+  test("Go to my location still moves it, at once or when the fix comes", async () => {
+    await open(HOME);
+    await drag();
+    await tapLocate();
+    assert.equal(requests, 1);
+    assert.deepEqual(moves, []);
+    fix = HOME;
+    await draw(HOME);
+    assert.equal(moves.length, 1);
+    await drag();
+    await tapLocate();
+    assert.equal(moves.length, 2);
+  });
+
+  test("dragged again before the fix: the drag is the last word", async () => {
+    await open(HOME);
+    await drag();
+    await tapLocate();
+    await drag();
+    fix = HOME;
+    await draw(HOME);
+    assert.deepEqual(moves, []);
+  });
+});

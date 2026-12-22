@@ -285,6 +285,17 @@ export function MapLibreRenderer({
     return () => clearTimeout(timer);
   }, []);
 
+  // R-17: once the person has moved the map, only their own tap moves it.
+  // "asked" is a tap on the location since: the flight to them may land, the
+  // opening fit still may not.
+  const [hand, setHand] = useState<"none" | "moved" | "asked">("none");
+  const takeMap = useCallback(() => setHand("moved"), []);
+  const { request: requestLocation } = geolocation;
+  const askForLocation = useCallback(() => {
+    setHand((was) => (was === "moved" ? "asked" : was));
+    requestLocation();
+  }, [requestLocation]);
+
   // Initial flight + view state
   // F-19: one kept camera per map: the plain map, or a list's link.
   const cameraKey = searchParams.list ?? "";
@@ -320,12 +331,14 @@ export function MapLibreRenderer({
     cachedLocation,
     zoomFor: zoomOnYou,
     // F-191: a list's link opens on the list, not on you.
-    suppressFlight: holdLocationFlight({
-      listLink: searchParams.list !== null,
-      located,
-      ownLoaded: list.own.loaded || ownWaitOver,
-      ownCount: list.own.points.length,
-    }),
+    suppressFlight:
+      hand === "moved" ||
+      holdLocationFlight({
+        listLink: searchParams.list !== null,
+        located,
+        ownLoaded: list.own.loaded || ownWaitOver,
+        ownCount: list.own.points.length,
+      }),
   });
 
   // Place selection ↔ URL coordination
@@ -448,6 +461,7 @@ export function MapLibreRenderer({
   // After flyTo completes, onMoveEnd fires → bounds update → bounded search.
   useEffect(() => {
     if (geocodeTarget && mapRef.current && mapReady) {
+      takeMap();
       mapRef.current.flyTo({
         center: [geocodeTarget.longitude, geocodeTarget.latitude],
         zoom: 16,
@@ -455,7 +469,7 @@ export function MapLibreRenderer({
       });
       mapActions.clearGeocodeTarget();
     }
-  }, [geocodeTarget, mapReady, mapActions]);
+  }, [geocodeTarget, mapReady, mapActions, takeMap]);
 
   // Keep the selected place current when the list's copy of it changes.
   useEffect(() => {
@@ -596,6 +610,7 @@ export function MapLibreRenderer({
    */
   const openPlace = useCallback(
     (place: PlaceResult) => {
+      takeMap();
       if (!isDesktop) {
         if (list.places.some((p) => p.id === place.id)) {
           setPeekId(place.id);
@@ -605,7 +620,7 @@ export function MapLibreRenderer({
       handleSelectPlace(place);
       flyToPlace(place);
     },
-    [isDesktop, list.places, handleSelectPlace, flyToPlace],
+    [isDesktop, list.places, handleSelectPlace, flyToPlace, takeMap],
   );
 
   // F-110: closing the pane (Esc, Close, Back) puts back the view it moved
@@ -728,6 +743,7 @@ export function MapLibreRenderer({
 
       if (feature.layer.id === LAYER_IDS.CLUSTERS) {
         // A cluster zooms in past the zoom that folds it (capped at 18).
+        takeMap();
         const currentZoom = mapRef.current?.getMap()?.getZoom() ?? 10;
         mapRef.current?.flyTo({
           center: [lng ?? 0, lat ?? 0],
@@ -768,6 +784,7 @@ export function MapLibreRenderer({
       placeLookup,
       isDesktop,
       desk.togglePick,
+      takeMap,
     ],
   );
 
@@ -800,6 +817,7 @@ export function MapLibreRenderer({
   // On demand (D14): the location button asks when nobody has yet.
   const handleLocationClick = useCallback(() => {
     if (userLocation && mapRef.current) {
+      takeMap();
       // FR-19: the neighbourhood the boards frame, not the street.
       mapRef.current.flyTo(locateCamera(userLocation, zoomOnYou(userLocation)));
       return;
@@ -807,7 +825,7 @@ export function MapLibreRenderer({
     if (userLocation) return;
     switch (locationButtonAction(geolocation)) {
       case "request":
-        geolocation.request();
+        askForLocation();
         return;
       case "explain-denied":
         mapActions.setError(LOCATION_DENIED_MESSAGE);
@@ -816,9 +834,17 @@ export function MapLibreRenderer({
         mapActions.setError("This browser can't share your location.");
         return;
       case "wait":
+        setHand((was) => (was === "moved" ? "asked" : was));
         return;
     }
-  }, [userLocation, geolocation, mapActions, zoomOnYou]);
+  }, [
+    userLocation,
+    geolocation,
+    mapActions,
+    zoomOnYou,
+    takeMap,
+    askForLocation,
+  ]);
 
   // FS-1: Add a place is a sheet over the live map. While it is up the map
   // is padded by the sheet, so the pin (at the padded centre) and
@@ -935,6 +961,13 @@ export function MapLibreRenderer({
     },
     [isDesktop, mapHeight],
   );
+  const showPointsOnTap = useCallback(
+    (points: readonly OwnPoint[]) => {
+      takeMap();
+      showPoints(points);
+    },
+    [takeMap, showPoints],
+  );
 
   // O-6, W-13 (F-33, F-191), L22: located, the first view stays on you; not
   // located, once your places are known it is fitted to them; a list's link
@@ -957,7 +990,8 @@ export function MapLibreRenderer({
     const you = userLocation ?? cachedLocation ?? null;
     const youZoom = view === "you" && you ? zoomOnYou(you) : LOCATE_ZOOM;
     const widens = youZoom < LOCATE_ZOOM;
-    if ((view !== "own" && !widens) || !map || cameraRestored) {
+    const theirs = cameraRestored || hand !== "none";
+    if ((view !== "own" && !widens) || !map || theirs) {
       setOpeningFit({ kind: "done" });
       return;
     }
@@ -981,6 +1015,7 @@ export function MapLibreRenderer({
     located,
     showPoints,
     cameraRestored,
+    hand,
     userLocation,
     cachedLocation,
     zoomOnYou,
@@ -1026,12 +1061,16 @@ export function MapLibreRenderer({
   }, [planOpen, mapReady]);
 
   // Map-desktop keys (Map-desktop § Keys): + and − zoom, L goes to you.
-  const zoomBy = useCallback((by: 1 | -1) => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (by === 1) map.zoomIn({ duration: 300 });
-    else map.zoomOut({ duration: 300 });
-  }, []);
+  const zoomBy = useCallback(
+    (by: 1 | -1) => {
+      const map = mapRef.current;
+      if (!map) return;
+      takeMap();
+      if (by === 1) map.zoomIn({ duration: 300 });
+      else map.zoomOut({ duration: 300 });
+    },
+    [takeMap],
+  );
   const deskKey = (run: () => void) => () => {
     if (!isDesktop) return false;
     run();
@@ -1108,7 +1147,7 @@ export function MapLibreRenderer({
   const prePrompt =
     showLocationPrePrompt && !isPlacing ? (
       <LocationPrePrompt
-        onContinue={geolocation.request}
+        onContinue={askForLocation}
         onDismiss={geolocation.dismiss}
       />
     ) : null;
@@ -1123,9 +1162,9 @@ export function MapLibreRenderer({
       if (place) openPlace(place);
     },
     onAddPlace: handleAddPlace,
-    onShowPoints: showPoints,
+    onShowPoints: showPointsOnTap,
     onShowHits: () =>
-      showPoints(
+      showPointsOnTap(
         hitsToFrame(list.places, origin).map((hit) => ({
           lng: hit.location.coordinates[0],
           lat: hit.location.coordinates[1],
@@ -1216,7 +1255,9 @@ export function MapLibreRenderer({
           onMoveStart={(event) => {
             // F-110: once the person moves the map, the view is theirs;
             // closing the pane no longer puts the old one back.
-            if (event.originalEvent) paneCameraRef.current = null;
+            if (!event.originalEvent) return;
+            paneCameraRef.current = null;
+            takeMap();
           }}
           onClick={handleClick}
           onMouseMove={handleMouseMove}
@@ -1297,7 +1338,7 @@ export function MapLibreRenderer({
             {bounds && (
               <EdgeCounts
                 towns={list.towns}
-                onShowPoints={showPoints}
+                onShowPoints={showPointsOnTap}
                 paneOpen={deskPaneOpen}
                 // W2-D7: a chip over one of your places lets it through.
                 own={list.own.points}
