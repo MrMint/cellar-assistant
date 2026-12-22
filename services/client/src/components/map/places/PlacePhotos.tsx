@@ -1,6 +1,7 @@
 "use client";
 
 import type { ResultOf } from "gql.tada";
+import Image from "next/image";
 import { useState } from "react";
 import { type OperationResult, useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
@@ -43,6 +44,72 @@ export function placeHeroPhoto({
   const theirs = userPhotos.find((photo) => photo.url);
   if (theirs?.url) return { url: theirs.url, google: null, own: null };
   return null;
+}
+
+/** One photo the place's page can show. */
+export type PlaceShownPhoto = {
+  readonly url: string;
+  readonly google: PlaceGooglePhoto | null;
+};
+
+/**
+ * MAP-23: every photo with a readable URL, in the hero's order: yours, then
+ * Google's, then other people's. The first is the hero.
+ */
+export function placeShownPhotos({
+  googlePhotos,
+  userPhotos,
+}: {
+  googlePhotos: readonly PlaceGooglePhoto[];
+  userPhotos: readonly PlaceUserPhoto[];
+}): PlaceShownPhoto[] {
+  const shown = (
+    url: string | null | undefined,
+    google: PlaceGooglePhoto | null = null,
+  ): PlaceShownPhoto[] => (url ? [{ url, google }] : []);
+  return [
+    ...userPhotos.filter((p) => p.mine).flatMap((p) => shown(p.url)),
+    ...googlePhotos.flatMap((p) => shown(p.url, p)),
+    ...userPhotos.filter((p) => !p.mine).flatMap((p) => shown(p.url)),
+  ];
+}
+
+/** The place's photos under its hero, when it has more than the hero's. */
+export function PlacePhotoStrip({
+  photos,
+  onOpen,
+}: {
+  photos: readonly PlaceShownPhoto[];
+  onOpen: (url: string) => void;
+}) {
+  if (photos.length < 2) return null;
+  return (
+    <ul
+      aria-label="Photos"
+      data-slot="place-photo-strip"
+      className="m-0 flex list-none gap-2 overflow-x-auto p-1"
+    >
+      {photos.map((photo, index) => (
+        <li key={photo.url} className="shrink-0">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`Open photo ${index + 1} of ${photos.length}`}
+            onClick={() => onOpen(photo.url)}
+            className="relative block size-18 overflow-hidden rounded-md bg-surface-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <Image
+              src={photo.url}
+              alt=""
+              fill
+              sizes="72px"
+              className="object-cover"
+            />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /**

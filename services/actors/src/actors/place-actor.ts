@@ -260,6 +260,7 @@ import {
   isPlaceBrandRelationship,
   isPlaceReviewStatus,
   MAP_INDEX_ACTOR_ID,
+  MenuScanActorDescriptor,
   NotFoundError,
   OVERTURE_RELOAD_MAX_BATCH_SIZE,
   offsetPage,
@@ -723,6 +724,12 @@ const isGoogleBindingViolation = (error: unknown): boolean => {
 /* The actor                                                                   */
 /* -------------------------------------------------------------------------- */
 
+/** Deletes the caller's own menu scan, through the actor that owns it. */
+export type DeleteMenuScan = (ctx: Ctx, menuScanId: string) => Promise<unknown>;
+
+const daprDeleteMenuScan: DeleteMenuScan = (ctx, menuScanId) =>
+  internal(ctx)(MenuScanActorDescriptor, menuScanId).delete();
+
 export class PlaceActor
   extends EntityActorBase<PlaceAggregate>
   implements PlaceActorInterface, InternalPlaceActorInterface
@@ -737,9 +744,10 @@ export class PlaceActor
   readonly #storePhoto: PlacePhotoStore;
   readonly #referentsChanged: FileReferentsChanged;
   readonly #verifyFile: VerifyFile;
+  readonly #deleteScan: DeleteMenuScan;
 
   /**
-   * Three defaulted seams past `ActorBase`'s three constructor parameters —
+   * Defaulted seams past `ActorBase`'s three constructor parameters —
    * the same pattern `FileActor` (binding), `BrandRegistryActor` (creator) and
    * `TierListActor` (insights) use, for the same reason: Dapr constructs
    * actors as `new Cls(client, id)`, so anything else has to arrive as a
@@ -754,6 +762,7 @@ export class PlaceActor
     storePhoto: PlacePhotoStore = daprPlacePhotoStore(),
     referentsChanged: FileReferentsChanged = daprFileReferentsChanged,
     verifyFile: VerifyFile = daprVerifyFile,
+    deleteScan: DeleteMenuScan = daprDeleteMenuScan,
   ) {
     super(daprClient, id, db);
     this.#google = google;
@@ -761,6 +770,7 @@ export class PlaceActor
     this.#storePhoto = storePhoto;
     this.#referentsChanged = referentsChanged;
     this.#verifyFile = verifyFile;
+    this.#deleteScan = deleteScan;
   }
 
   /**
@@ -2184,41 +2194,65 @@ export class PlaceActor
    * Delete an unshared place (interface doc). The place-owned children go
    * with it (`ON DELETE CASCADE`), and so does the creator's own saved /
    * visited row (`user_place_interactions`, cascade too). A tier-list entry
-   * or a menu scan is another aggregate's row that this actor may not
-   * delete, so either one refuses the delete, naming what to remove first.
+   * is another aggregate's row, so it refuses the delete, naming what to
+   * remove first. The creator's own menu scans of the place go with it, each
+   * through its own actor (MAP-12: no page leads to them once a scan found
+   * nothing); a scan still there afterwards refuses the delete.
    */
   async deleteUnshared(ctx: Ctx): Promise<DeletedPlace> {
     const aggregate = await this.#requireCreator(ctx, "delete this place");
     if (aggregate.place.reviewStatus === "approved") {
       throw new ConflictError(
-        "this place is shared on the map, so it can no longer be deleted",
+        "This place is shared on the map, so it can no longer be deleted.",
       );
     }
-    const revoked: (string | null)[] = [];
-    await this.tx(async (tx) => {
-      const [listed] = await tx
+    const refuseListed = async (db: DbOrTx) => {
+      const [listed] = await db
         .select({ total: count() })
         .from(tierListItems)
         .where(eq(tierListItems.placeId, this.key));
       if ((listed?.total ?? 0) > 0) {
         throw new ConflictError(
-          "this place is on one of your tier lists; remove it from the list " +
-            "first, then delete it",
+          "This place is on one of your tier lists. Remove it from the list " +
+            "first, then delete it.",
         );
       }
+    };
+    const scansHere = or(
+      eq(menuScans.placeId, this.key),
+      eq(menuScans.estimatedPlaceId, this.key),
+      eq(menuScans.manualPlaceOverride, this.key),
+    );
+    // Asked before any scan goes, and again inside the delete.
+    await refuseListed(this.db);
+    const mine = await this.db
+      .select({ id: menuScans.id })
+      .from(menuScans)
+      .where(
+        and(
+          eq(menuScans.userId, requireViewer(ctx, "delete this place")),
+          scansHere,
+        ),
+      );
+    for (const scan of mine) {
+      try {
+        await this.#deleteScan(ctx, scan.id);
+      } catch (error) {
+        // The check below refuses while the scan is still there.
+        console.warn(`[PlaceActor] menu scan ${scan.id} not deleted`, error);
+      }
+    }
+    const revoked: (string | null)[] = [];
+    await this.tx(async (tx) => {
+      await refuseListed(tx);
       const [scanned] = await tx
         .select({ total: count() })
         .from(menuScans)
-        .where(
-          or(
-            eq(menuScans.placeId, this.key),
-            eq(menuScans.estimatedPlaceId, this.key),
-            eq(menuScans.manualPlaceOverride, this.key),
-          ),
-        );
+        .where(scansHere);
       if ((scanned?.total ?? 0) > 0) {
         throw new ConflictError(
-          "a menu scan is filed against this place, so it can't be deleted",
+          "A menu scan of this place couldn't be removed, so the place is " +
+            "still here. Try again in a moment.",
         );
       }
       // perf-1202 C2: the photos go with the place (cascade), so read which

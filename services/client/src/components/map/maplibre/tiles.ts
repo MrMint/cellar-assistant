@@ -445,3 +445,24 @@ export function usePlacesTileFilterTimeout(): boolean {
     () => false,
   );
 }
+
+/** What {@link rereadPlaces} needs of a MapLibre map. */
+type TileMap = {
+  getSource: (id: string) => unknown;
+  refreshTiles: (id: string) => void;
+};
+
+/**
+ * MAP-10, MAP-4: a place added or ranked here shows on the list and as a pin
+ * at once; both were read before it was. Tiles are never kept by the browser,
+ * so asking again gets today's.
+ */
+export function rereadPlaces(
+  map: TileMap | null | undefined,
+  rereadList: () => void,
+): void {
+  rereadList();
+  if (map?.getSource(PLACES_TILE_SOURCE_ID)) {
+    map.refreshTiles(PLACES_TILE_SOURCE_ID);
+  }
+}

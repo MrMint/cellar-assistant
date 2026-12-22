@@ -106,6 +106,7 @@ import {
 import { SearchHitsLayer } from "./SearchHitsLayer";
 import { SelectedPlaceLayer } from "./SelectedPlaceLayer";
 import { placeFromTile, type TileView, tileFiltersFor } from "./tile-view";
+import { rereadPlaces } from "./tiles";
 import { UserLocationLayer } from "./UserLocationLayer";
 import { MAPLIBRE_WORKER_URL } from "./workerUrl";
 
@@ -884,15 +885,20 @@ export function MapLibreRenderer({
   // A created place (or the existing one the duplicate check offered) opens
   // on the map: the sheet goes, and `?placeId=` deep-links to it.
   const { setPlaceId } = searchParams;
+  const { retry: rereadList } = list;
+  const rereadMap = useCallback(
+    () => rereadPlaces(mapRef.current?.getMap(), rereadList),
+    [rereadList],
+  );
   const handleAddedPlace = useCallback(
     (placeId: string) => {
       mapActions.exitPinPlacement();
-      mapActions.refreshPlaces();
+      rereadMap();
       // The sheet's layer takes its Back entry off as it closes: the place's
       // `?placeId=` lands on the map's own entry once that pop has.
       afterHistorySettles(() => void setPlaceId(placeId, { history: "push" }));
     },
-    [mapActions, setPlaceId],
+    [mapActions, rereadMap, setPlaceId],
   );
 
   // F-33 / F-34: take the map to some of your places.
@@ -1357,6 +1363,7 @@ export function MapLibreRenderer({
           ? mapUI.selectedPlace !== null && (
               <MapPlacePane
                 place={mapUI.selectedPlace}
+                onRankChanged={rereadMap}
                 open={mapUI.isDrawerOpen}
                 onClose={handleCloseDrawer}
                 onPrevious={paneIndex > 0 ? () => stepPane(-1) : undefined}
@@ -1403,6 +1410,7 @@ export function MapLibreRenderer({
           hrefFor={placeHref}
           // H-29: the card's rank is the rank on the list the map came from.
           fromListId={searchParams.list}
+          onRankChanged={rereadMap}
         />
       )}
     </div>

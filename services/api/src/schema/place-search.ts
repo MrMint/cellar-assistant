@@ -145,6 +145,13 @@ const PlaceSearchResult = builder
           "the viewer's own place under review, matched on its name.",
         resolve: (hit) => reviewStatusOut(hit.reviewStatus),
       }),
+      closedPermanently: t.boolean({
+        nullable: true,
+        resolve: (hit) => hit.closedPermanently ?? null,
+        description:
+          "MAP-3: true when the place closed for good, false when it is known " +
+          "not to have, null when nothing is known (show nothing).",
+      }),
       place: t.field({
         type: PlaceStubType,
         description: "The full place, if more than the projection is needed.",

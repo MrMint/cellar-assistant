@@ -34,6 +34,7 @@ import {
   notePlacesTile,
   PLACES_TILE_LAYERS,
   PLACES_TILE_PROTOCOL,
+  PLACES_TILE_SOURCE_ID,
   PLACES_TILE_URL_TEMPLATE,
   PlacesTileError,
   placesTileFilterTimedOut,
@@ -43,6 +44,7 @@ import {
   placesTileUrl,
   placesTileViewOf,
   RECOVERED_TILE_CACHE_CONTROL,
+  rereadPlaces,
   resetPlacesTileTimeouts,
   setPlacesTileView,
   TIMED_OUT_TILE_EXPIRES,
@@ -470,5 +472,25 @@ describe("the signed-in middleware leaves the tile route alone", () => {
     const runs = new RegExp(`^${found}$`);
     assert.equal(runs.test("/api/tiles/places/10/113/600.mvt"), false);
     assert.equal(runs.test("/map"), true);
+  });
+});
+
+describe("a place added or ranked here (MAP-10, MAP-4)", () => {
+  const read = (source: unknown) => {
+    const asked: string[] = [];
+    rereadPlaces(
+      {
+        getSource: () => source,
+        refreshTiles: (id) => asked.push(id),
+      },
+      () => asked.push("list"),
+    );
+    return asked;
+  };
+  test("reads the list and the pins again", () => {
+    assert.deepEqual(read({}), ["list", PLACES_TILE_SOURCE_ID]);
+  });
+  test("before the tiles are on the map, only the list", () => {
+    assert.deepEqual(read(undefined), ["list"]);
   });
 });

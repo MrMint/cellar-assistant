@@ -142,6 +142,13 @@ const MapPlaceType = builder.objectRef<MapPlace>("MapPlace").implement({
         "tier lists they created — the owner's pin rank. Null when it is on " +
         "none of theirs; never another person's band.",
     }),
+    closedPermanently: t.boolean({
+      nullable: true,
+      resolve: (place) => place.closedPermanently ?? null,
+      description:
+        "MAP-3: true when the place closed for good, false when it is known " +
+        "not to have, null when nothing is known (show nothing).",
+    }),
     photo: t.loadable({
       type: FileType,
       nullable: true,

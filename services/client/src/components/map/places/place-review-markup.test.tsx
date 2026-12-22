@@ -134,11 +134,11 @@ describe("PlaceReviewPanel", () => {
     assert.match(html, /aria-label="Suggestions"/);
     assert.match(
       html,
-      /<button[^>]*>(?:(?!<\/button>).)*Cocktail Bar<\/button>/,
+      /<button[^>]*>(?:(?!<\/button>).)*Cocktail bar<\/button>/,
     );
     // Already on the place: not offered again.
     assert.doesNotMatch(html, />Wine Bar</);
-    assert.match(html, />Beer, Wine &amp; Spirits</);
+    assert.match(html, />Beer, wine &amp; spirits</);
     assert.match(html, /border-dashed/);
     // F-185 (RV1-7): the dash is full ai (3:1 in both themes); ai/60 measured
     // 1.07:1 in dark.

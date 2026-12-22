@@ -245,6 +245,8 @@ export type PlaceHeroProps = {
   location?: { lat: number; lng: number } | null;
   /** Where tapping the map goes: the map, at this place. */
   mapHref?: string;
+  /** MAP-23: a tap on the photo opens it whole. */
+  onOpenPhoto?: () => void;
   /** Your rank, drawn as the pin's tag; null when not ranked. */
   rank?: { rank: number; band: Band } | null;
   className?: string;
@@ -268,6 +270,7 @@ export function PlaceHero({
   heart,
   location,
   mapHref,
+  onOpenPhoto,
   rank = null,
   className,
 }: PlaceHeroProps) {
@@ -308,13 +311,24 @@ export function PlaceHero({
         }
         photo={
           hasPhoto ? (
-            <Image
-              src={photoUrl}
-              alt=""
-              onError={() => setBrokenUrl(photoUrl)}
-              fill
-              sizes="(max-width: 720px) 100vw, 720px"
-            />
+            <>
+              <Image
+                src={photoUrl}
+                alt=""
+                onError={() => setBrokenUrl(photoUrl)}
+                fill
+                sizes="(max-width: 720px) 100vw, 720px"
+              />
+              {onOpenPhoto !== undefined && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={`Open the photo of ${name}`}
+                  onClick={onOpenPhoto}
+                  className="absolute inset-0 cursor-zoom-in outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+                />
+              )}
+            </>
           ) : (
             <>
               {location !== null && location !== undefined && (

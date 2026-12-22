@@ -5811,6 +5811,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
               },
             },
           },
+          {
+            name: "closedPermanently",
+            type: { kind: "SCALAR", name: "Boolean" },
+          },
           { name: "confidence", type: { kind: "SCALAR", name: "Float" } },
           {
             name: "id",
@@ -8415,6 +8419,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Float" },
             },
+          },
+          {
+            name: "closedPermanently",
+            type: { kind: "SCALAR", name: "Boolean" },
           },
           {
             name: "combinedScore",

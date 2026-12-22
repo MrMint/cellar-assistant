@@ -254,7 +254,7 @@ export function directionsOf(place: PlaceResult): {
   const [lng, lat] = place.location.coordinates;
   return {
     href: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`,
-    label: street ? "Directions" : "Directions to the pin",
+    label: street ? "Directions" : "To the pin",
   };
 }
 
@@ -283,13 +283,20 @@ export function listStatus({
   return { loading: fetching || waiting, failed };
 }
 
+/** MAP-3: the one wording for a place that closed for good. */
+export const CLOSED_FOR_GOOD = "Permanently closed";
+
+/** The words when the place is known to be closed for good, else null. */
+export const closedWords = (place: PlaceResult): string | null =>
+  place.closed_permanently === true ? CLOSED_FOR_GOOD : null;
+
 /** What a row needs of the viewer's rank (`core/place-ranks.ts`). */
 type RowRank = { readonly rank: number; readonly band: Band | null };
 
 /**
  * The row's meta line (R8 L4-04, kit-rules § 4): the band word first when
  * the place is ranked, then its kind, then how far: "Outstanding · Cocktail
- * bar · 35 m".
+ * bar · 35 m". A closed place says so first (MAP-3).
  */
 export function placeMeta(
   place: PlaceResult,
@@ -298,7 +305,7 @@ export function placeMeta(
   units: Units = "km",
 ): string {
   const band = rank?.band ? bandName(rank.band) : null;
-  return [band, placeWhere(place, origin, units)]
+  return [closedWords(place), band, placeWhere(place, origin, units)]
     .filter((part): part is string => part !== null)
     .join(" · ");
 }
@@ -316,6 +323,7 @@ export function placeRowLabel(
   const meters = distanceTo(place, origin);
   return [
     place.name,
+    closedWords(place),
     rank?.band ? bandName(rank.band) : null,
     rank ? `#${rank.rank}` : null,
     categoryWords(place.primary_category),

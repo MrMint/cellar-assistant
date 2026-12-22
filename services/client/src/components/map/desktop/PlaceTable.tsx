@@ -10,6 +10,7 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
   categoryWords,
+  closedWords,
   distanceTo,
   distanceWords,
   placeRowLabel,
@@ -245,13 +246,19 @@ export function PlaceTable({
                     else onOpen(place);
                   }}
                   {...pressFeedback()}
-                  className="text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2"
+                  className={cn(
+                    "text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2",
+                    // DESK-26: the open row's ring is the one ring.
+                    open && "focus-visible:after:outline-none",
+                  )}
                 >
                   {place.name}
                 </button>
               </td>
               <td className="t-cap px-2 py-2 text-ink-2">
-                {categoryWords(place.primary_category)}
+                {[closedWords(place), categoryWords(place.primary_category)]
+                  .filter(Boolean)
+                  .join(" · ")}
               </td>
               <td className="t-cap px-2 py-2 text-ink-2">
                 {rank?.band ? bandName(rank.band) : ""}

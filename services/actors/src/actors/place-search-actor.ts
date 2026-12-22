@@ -84,6 +84,7 @@ import type { EmbedQuery } from "../lib/embedding-client.ts";
 import { daprEmbedQuery } from "../lib/embedding-client.ts";
 import { requireSignedIn } from "../lib/guards.ts";
 import {
+  closedPermanentlyOf,
   decodePoint,
   num,
   searchCategoryVectors,
@@ -357,7 +358,17 @@ export class PlaceSearchActor
     const shown = await this.#applyVisitFilter(ctx, input, strong);
     // The visit filter runs over the read rows only: when they were capped,
     // what survives it is at least the count, not the count.
-    const counted = cappedTotal(shown, limit);
+    const closed = await closedPermanentlyOf(
+      this.db,
+      shown.map((hit) => hit.placeId),
+    );
+    const counted = cappedTotal(
+      shown.map((hit) => ({
+        ...hit,
+        closedPermanently: closed.get(hit.placeId) ?? null,
+      })),
+      limit,
+    );
     return strong.length > limit
       ? { ...counted, totalIsLowerBound: true }
       : counted;

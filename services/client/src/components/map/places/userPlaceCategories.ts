@@ -11,6 +11,7 @@ import {
   PLACE_CATEGORIES,
   PLACE_CATEGORY_TIERS,
 } from "@cellar-assistant/contracts/place-categories";
+import { formatCategoryName } from "./place-utils";
 
 export { PLACE_CATEGORY_TIERS };
 
@@ -19,17 +20,14 @@ export const USER_PLACE_CATEGORIES = PLACE_CATEGORIES;
 export type UserPlaceCategory = (typeof USER_PLACE_CATEGORIES)[number];
 
 const LABEL_OVERRIDES: Partial<Record<UserPlaceCategory, string>> = {
-  beer_wine_and_spirits: "Beer, Wine & Spirits",
+  beer_wine_and_spirits: "Beer, wine & spirits",
 };
 
-/** Format a category slug into Title Case label (e.g. "coffee_shop" → "Coffee Shop") */
+/** A category slug's label, in sentence case as everywhere: "Coffee shop". */
 export function formatCategoryLabel(category: string): string {
   const override = LABEL_OVERRIDES[category as UserPlaceCategory];
   if (override) return override;
-  return category
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+  return formatCategoryName(category);
 }
 
 /** Format all user-selectable categories into a comma-separated string for display/prompts */
