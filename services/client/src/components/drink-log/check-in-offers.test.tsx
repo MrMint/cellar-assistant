@@ -77,6 +77,7 @@ const React = await import("react");
 const { act, useState } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
+const { UNITS_KEY } = await import("@/components/user/units");
 const { LogDrinkSheet } = await import("./LogDrinkSheet");
 const { EMPTY_DRAFT } = await import("./log-draft");
 const { useDrinkLogFeedback } = await import("./useDrinkLogFeedback");
@@ -365,6 +366,8 @@ describe("Where offers places before a search (FRESH-37)", () => {
   });
 
   test("the place you said you are at, then the near ones; none is filled in", async () => {
+    // The device's units: without a choice they follow the locale.
+    localStorage.setItem(UNITS_KEY, "km");
     localStorage.setItem(
       "ca-home-where-pick",
       JSON.stringify({
@@ -397,10 +400,47 @@ describe("Where offers places before a search (FRESH-37)", () => {
       rows[0]?.textContent ?? "",
       /Kon-Tiki.*Where you said you are/,
     );
-    assert.match(rows[1]?.textContent ?? "", /Lyndale Tap.*850/);
+    assert.match(rows[1]?.textContent ?? "", /Lyndale Tap.*850\sm/);
     await click(rows[1] as HTMLElement);
     await checkIn();
     const input = ops("LogDrink")[0]?.variables.input as { placeId?: string };
     assert.equal(input.placeId, "p1");
+  });
+});
+
+describe("a check-in with nothing to offer", () => {
+  function Cocktail() {
+    const announce = useDrinkLogFeedback({ itemName: "Negroni", onChanged });
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() =>
+            announce({ entryId: "log1", drinkerCount: 1, kind: "new" })
+          }
+        >
+          Log it
+        </button>
+        <Toaster />
+      </>
+    );
+  }
+
+  test("a cocktail from a menu says it was checked in, with Undo alone", async () => {
+    const client = new Client({
+      url: "http://localhost/api/graphql",
+      exchanges: [fetchExchange],
+    });
+    await act(async () =>
+      root.render(
+        <Provider value={client}>
+          <Cocktail />
+        </Provider>,
+      ),
+    );
+    await click(named("Log it")[0]);
+    assert.match(page(), /Checked in Negroni/);
+    assert.equal(named("Undo").length, 1);
+    assert.equal(named(/Open it|Use as my rating/).length, 0);
   });
 });

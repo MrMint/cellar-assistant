@@ -131,7 +131,8 @@ export type LogDrinkSheetProps = {
     readonly entryId: string;
     readonly drinkerCount: number;
     readonly kind: "new" | "edit";
-    readonly offers: CheckInOffers;
+    /** Absent when the drink is not an item (a cocktail from a menu). */
+    readonly offers?: CheckInOffers;
   }) => void;
 };
 

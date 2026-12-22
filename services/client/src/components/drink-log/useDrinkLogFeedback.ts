@@ -32,6 +32,8 @@ export const loggedMessage = (
     ? `Checked in ${itemName} for ${drinkerCount}`
     : `Checked in ${itemName}`;
 
+const NO_OFFERS: CheckInOffers = { rating: null, sealed: null };
+
 /**
  * What happens after the sheet saves: the caller refreshes, and a new log
  * toasts with **Undo** (design §4.6 — a reversible action does not confirm).
@@ -99,7 +101,8 @@ export function useDrinkLogFeedback({
   return useCallback(
     (saved: Saved) => {
       onChanged?.();
-      const { rating, sealed } = saved.offers;
+      // A cocktail logged from a menu has neither a bottle nor an item rating.
+      const { rating, sealed } = saved.offers ?? NO_OFFERS;
       const useAsRating =
         rating === null
           ? undefined

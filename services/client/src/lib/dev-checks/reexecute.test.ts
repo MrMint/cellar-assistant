@@ -40,6 +40,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
   "components/map/discovery/DiscoveryDashboard.tsx": TO_CONVERT,
   "components/map/hooks/useMapList.ts": TO_CONVERT,
   "components/map/hooks/usePlaceDetails.ts": TO_CONVERT,
+  "components/map/hooks/usePlaceRanks.ts": TO_CONVERT,
+  "components/map/hooks/useRereadPlace.ts": TO_CONVERT,
   "components/map/places/PlaceEntryEdit.tsx": TO_CONVERT,
   "components/map/scanning/HeaderRenameOffer.tsx": TO_CONVERT,
   "components/map/scanning/MenuScanResults.tsx": TO_CONVERT,
