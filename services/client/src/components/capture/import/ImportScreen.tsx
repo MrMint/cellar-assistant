@@ -100,6 +100,12 @@ export const commitWords = (
   return out.length > 0 ? `${words}, leave out ${out.join(" and ")}` : words;
 };
 
+const othersIn = (plan: Plan | null): number =>
+  (plan?.bottles ?? 0) + (plan?.drafts ?? 0);
+
+const unsureWords = (rows: number): string =>
+  rows === 1 ? "1 wasn’t confirmed" : `${rows} weren’t confirmed`;
+
 /**
  * F-62 (FR-10): rows the cellar did not take on a resend of a sheet it had
  * already been sent (same import), such as a row edited after a failed try.
@@ -159,6 +165,9 @@ export function ImportScreen({
   const [again, setAgain] = useState<ReadonlyMap<number, string>>(new Map());
   const [undoing, setUndoing] = useState(false);
   const rest = useRef<Plan | null>(null);
+  // R-257: how many rows a send never heard back about, once the ones it did
+  // are undone. Said on leaving, until another send answers for them.
+  const [unsure, setUnsure] = useState(0);
   const cellar = cellars.find((c) => c.id === cellarId);
   const title = mode === "type" ? "Type it" : "Import a spreadsheet";
 
@@ -168,7 +177,9 @@ export function ImportScreen({
   // that landed keep their ids, so none is added twice (R-159).
   const newImport = () => {
     if (part !== null && cellar !== undefined) tellPart(part, cellar);
+    else if (unsure > 0 && cellar !== undefined) tellUnsure(unsure, cellar);
     setPart(null);
+    setUnsure(0);
     setAgain(new Map());
     setImportId(newImportId());
     setSentIn(new Map());
@@ -204,7 +215,11 @@ export function ImportScreen({
   const leave = (toAdd: boolean, keptRest = false) => {
     if (left.current) return;
     left.current = true;
-    if (part !== null && cellar !== undefined) tellPart(part, cellar, keptRest);
+    // A send or an Undo still going says how it ended itself (R-256).
+    if (cellar !== undefined && !busy && !undoing) {
+      if (part !== null) tellPart(part, cellar, keptRest);
+      else if (unsure > 0 && !keptRest) tellUnsure(unsure, cellar);
+    }
     onEnd?.();
     if (onLeave !== undefined) {
       onLeave(toAdd);
@@ -386,9 +401,9 @@ export function ImportScreen({
     { landed, lost }: Part,
     into: AddableCellar,
     keptRest = false,
+    after: Plan | null = rest.current,
   ) => {
-    const { bottles = 0, drafts = 0 } = rest.current ?? {};
-    const others = bottles + drafts;
+    const others = othersIn(after);
     const undo = () =>
       void undoImport(into, landed.cellarItemIds, landed.draftIds);
     notify(
@@ -408,6 +423,12 @@ export function ImportScreen({
       },
     );
   };
+
+  const tellUnsure = (rows: number, into: AddableCellar) =>
+    notify(unsureWords(rows), {
+      tone: "error",
+      description: `Some may be in ${into.name} already.`,
+    });
 
   const undoPart = async () => {
     if (part === null || cellar === undefined || busy || undoing) return;
@@ -429,7 +450,15 @@ export function ImportScreen({
       );
     }
     setPart(null);
-    setFailed(null);
+    // R-257: the page nobody answered for was not taken back.
+    const others = part.lost ? othersIn(rest.current) : 0;
+    setUnsure(others);
+    setFailed(
+      others > 0
+        ? `${unsureWords(others)}. Some may be in ${cellar.name} already.`
+        : null,
+    );
+    if (left.current && others > 0) tellUnsure(others, cellar);
   };
 
   const commit = async ({ plan, noName = 0, tooLong: long = [] }: Commit) => {
@@ -453,14 +482,25 @@ export function ImportScreen({
     );
     if (!outcome.ok) {
       setFailed(outcome.message);
-      if (all.cellarItemIds.length + all.draftIds.length > 0) {
-        setPart({
-          landed: all,
-          rows: new Set([...(part?.rows ?? []), ...outcome.rows]),
-          lost: outcome.lost === true,
-        });
+      const lost = outcome.lost === true;
+      const some = all.cellarItemIds.length + all.draftIds.length > 0;
+      const stopped: Part = {
+        landed: all,
+        rows: new Set([...(part?.rows ?? []), ...outcome.rows]),
+        lost,
+      };
+      if (some) {
+        setPart(stopped);
+        setUnsure(0);
         // Those are on the shelf behind this already.
         refresh();
+      }
+      // R-256: left while it was sending, so nothing on screen says it.
+      if (left.current) {
+        const others = restOf(plan, stopped);
+        if (some) tellPart(stopped, cellar, false, others);
+        else if (lost || unsure > 0) tellUnsure(othersIn(others), cellar);
+        else notify(`Nothing added to ${cellar.name}`, { tone: "error" });
       }
       return;
     }
@@ -513,6 +553,11 @@ export function ImportScreen({
           : {}),
       },
     );
+    // R-256: left already, and not to be taken off the page they went to.
+    if (left.current) {
+      refresh();
+      return;
+    }
     const landedAt = landedHref(cellar.id, outcome.firstIds);
     if (onLeave === undefined) {
       onEnd?.();

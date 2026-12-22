@@ -22,6 +22,7 @@
 import dynamic from "next/dynamic";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import {
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -75,7 +76,10 @@ import {
   BandMarker,
   type Band as RankedBand,
 } from "@/components/app/parts/Rank";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import {
+  ResponsiveDialog,
+  useHeldDesktop,
+} from "@/components/app/ResponsiveDialog";
 import { MorphTitle } from "@/components/app/RouteTransition";
 import { UserAvatar } from "@/components/app/UserAvatar";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -579,7 +583,9 @@ export function TierListViewPage({
    * render, which is when `?add=1` opens it.
    */
   const [addOpen, setAddOpen] = useState(false);
-  const placesOpen = desktop && isPlaceList && addOpen;
+  /** Held while it is open: turning a phone never swaps one for the other. */
+  const addDesktop = useHeldDesktop(addOpen);
+  const placesOpen = addDesktop && isPlaceList && addOpen;
   const [placeQuery, setPlaceQuery] = useState("");
   /** What Add places handed on, ranked one at a time (PairwiseDialog). */
   const [pairs, setPairs] = useState<readonly AddEntryCandidate[]>([]);
@@ -1718,6 +1724,59 @@ export function TierListViewPage({
   });
   const deskPicks = useMemo(() => new Set(picks), [picks]);
 
+  // Keyed: the phone's page and the desktop's both hold it, and it keeps the
+  // surface it opened with, so turning a phone keeps the search and the picks
+  // (R-251).
+  const addSurface = data.isOwner && (
+    <Fragment key="add">
+      {isPlaceList && addDesktop ? (
+        <AddPlacesDialog
+          open={placesOpen}
+          onClose={() => setAddOpen(false)}
+          sections={placeSections}
+          onList={onList}
+          query={placeQuery}
+          onQueryChange={setPlaceQuery}
+          results={placeResults}
+          loading={nearby.fetching || found.fetching || suggested.fetching}
+          error={found.error === undefined ? null : "Couldn’t search just now."}
+          onConfirm={(chosen) => {
+            setAddOpen(false);
+            setPairs(chosen);
+          }}
+        />
+      ) : (
+        <AddEntryModal
+          key={addSession}
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          onPlaced={handleEdited}
+          onAdd={(candidates, band) => void handleAdd(candidates, band)}
+          bandCounts={bandCounts}
+          busy={adding}
+          error={addError}
+          listType={data.listType}
+          listName={data.name}
+          {...(addFrom === undefined ? {} : { startAt: addFrom })}
+          onList={onList}
+          tierListId={data.id}
+        />
+      )}
+      {isPlaceList && (
+        <PairwiseDialog
+          open={pairs.length > 0}
+          onClose={() => {
+            setPairs([]);
+            refresh();
+          }}
+          tierListId={data.id}
+          candidates={pairs}
+          onPlaced={handleEdited}
+        />
+      )}
+    </Fragment>
+  );
+
   if (desktop) {
     const paneRow =
       selection.paneOpen && isPlaceList && !isArranging
@@ -2173,59 +2232,9 @@ export function TierListViewPage({
                 </p>
               )}
             </ConfirmSheet>
-            {isPlaceList ? (
-              <>
-                <AddPlacesDialog
-                  open={placesOpen}
-                  onClose={() => setAddOpen(false)}
-                  sections={placeSections}
-                  onList={onList}
-                  query={placeQuery}
-                  onQueryChange={setPlaceQuery}
-                  results={placeResults}
-                  loading={
-                    nearby.fetching || found.fetching || suggested.fetching
-                  }
-                  error={
-                    found.error === undefined
-                      ? null
-                      : "Couldn’t search just now."
-                  }
-                  onConfirm={(chosen) => {
-                    setAddOpen(false);
-                    setPairs(chosen);
-                  }}
-                />
-                <PairwiseDialog
-                  open={pairs.length > 0}
-                  onClose={() => {
-                    setPairs([]);
-                    refresh();
-                  }}
-                  tierListId={data.id}
-                  candidates={pairs}
-                  onPlaced={handleEdited}
-                />
-              </>
-            ) : (
-              <AddEntryModal
-                key={addSession}
-                open={addOpen}
-                onClose={() => setAddOpen(false)}
-                onPlaced={handleEdited}
-                onAdd={(candidates, band) => void handleAdd(candidates, band)}
-                bandCounts={bandCounts}
-                busy={adding}
-                error={addError}
-                listType={data.listType}
-                listName={data.name}
-                {...(addFrom === undefined ? {} : { startAt: addFrom })}
-                onList={onList}
-                tierListId={data.id}
-              />
-            )}
           </>
         )}
+        {addSurface}
       </div>
     );
   }
@@ -2793,22 +2802,7 @@ export function TierListViewPage({
           viewerId={data.createdById}
         />
       )}
-
-      <AddEntryModal
-        key={addSession}
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        onPlaced={handleEdited}
-        onAdd={(candidates, band) => void handleAdd(candidates, band)}
-        bandCounts={bandCounts}
-        busy={adding}
-        error={addError}
-        listType={data.listType}
-        listName={data.name}
-        {...(addFrom === undefined ? {} : { startAt: addFrom })}
-        onList={onList}
-        tierListId={data.id}
-      />
+      {addSurface}
     </div>
   );
 }

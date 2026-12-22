@@ -179,11 +179,13 @@ describe("finishBottle (OWNER-4, ITEM-6)", () => {
   const mine = { ...bottle, emptyAt: null };
   const at = "2026-12-22T18:00:00.000Z";
   /** What `emptyCellarItem` answers: finishing a sealed one opens it too. */
-  const finished = (openAt: string) => () => ({
-    __typename: "CellarItem",
-    openAt,
-    emptyAt: at,
-  });
+  const finished =
+    (openAt: string, levelBeforeEmpty?: number | null) => () => ({
+      __typename: "CellarItem",
+      openAt,
+      emptyAt: at,
+      levelBeforeEmpty,
+    });
   const deps = (exec: ReturnType<typeof recorder>["exec"]) => ({
     empty: exec("empty", "emptyCellarItem"),
     update: exec("update", "updateCellarItem"),
@@ -213,6 +215,21 @@ describe("finishBottle (OWNER-4, ITEM-6)", () => {
     assert.ok(result.ok);
     await result.undo();
     assert.deepEqual(calls[1]?.variables.input, { emptyAt: null });
+  });
+
+  test("R-255: finished from 0, Undo names 0; from any other level, none", async () => {
+    for (const [kept, input] of [
+      [null, { emptyAt: null, percentageRemaining: 0 }],
+      [40, { emptyAt: null }],
+    ] as const) {
+      const { calls, exec } = recorder(
+        finished("2026-12-22T17:00:00.000Z", kept),
+      );
+      const result = await finishBottle(deps(exec), mine);
+      assert.ok(result.ok);
+      await result.undo();
+      assert.deepEqual(calls[1]?.variables.input, input);
+    }
   });
 
   test("refuses someone else's bottle and a finished one, and writes nothing", async () => {
