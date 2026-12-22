@@ -224,6 +224,8 @@ export const cellarTrash = pgTable("cellar_trash", {
 	createdById: uuid("created_by_id").notNull().references(() => user.id, { onDelete: "cascade" } ),
 	createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 	deletedAt: timestamp("deleted_at", { withTimezone: true }).default(sql`now()`).notNull(),
+	// The open drafts that were in it (`item_onboardings`), for Undo to put back.
+	draftIds: uuid("draft_ids").array().default([]).notNull(),
 }, (table) => [
 	index("idx_cellar_trash_created_by_id").using("btree", table.createdById.asc().nullsLast()),
 	index("idx_cellar_trash_place_id").using("btree", table.placeId.asc().nullsLast()),

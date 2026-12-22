@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f1ac6fec-1198-40b3-b020-c6b2edaad352",
+  "prevIds": [
+    "6118a360-ec66-40eb-8e8a-654a0768e9c2"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "cellar_trash",
+        "draft_ids"
+      ],
+      "writes": [
+        "s|col|public.cellar_trash.draft_ids",
+        "n|col|public.cellar_trash.draft_ids",
+        "e|col|public.cellar_trash.draft_ids"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_trash",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "draft_ids",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

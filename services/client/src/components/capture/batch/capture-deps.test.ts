@@ -13,7 +13,7 @@ describe("CAPTURE-24: a file that isn't a photo is never sent", () => {
       throw new Error("reached the server");
     },
   });
-  const { capture } = captureDepsFor(client, "WINE");
+  const { capture } = captureDepsFor(client, "WINE", async () => null);
   const context = { cellarId: "c1", rowId: "r1" };
 
   test("an empty .jpg, and one that doesn't decode", async () => {
@@ -33,6 +33,54 @@ describe("CAPTURE-24: a file that isn't a photo is never sent", () => {
     const file = new File(["x"], "label.heic", { type: "image/heic" });
     expect(capture(file, context)).rejects.toThrow();
   });
+});
+
+test("R-6: Undo right after Add new waits for the bottle, in the run's cellar", async () => {
+  const client = {
+    mutation: () => ({
+      toPromise: async () => ({
+        data: {
+          removeItemFromCellar: {
+            __typename: "NotFoundError",
+            code: "NOT_FOUND",
+            message: "cellar_item b1 is not in cellar c1",
+          },
+        },
+      }),
+    }),
+  } as unknown as Client;
+  const asked: unknown[] = [];
+  const { undo } = captureDepsFor(client, "WINE", async (...ask) => {
+    asked.push(ask);
+    return { removed: 1, kept: 0, missing: 0 };
+  });
+  await undo({ cellarId: "c1", cellarItemId: "b1" });
+  expect(asked).toEqual([["c1", ["b1"], { awaitFiling: true }]]);
+});
+
+test("Undo of an Add new puts its draft back on To finish", async () => {
+  const sent: unknown[] = [];
+  const client = {
+    mutation: (_: unknown, variables: unknown) => ({
+      toPromise: async () => {
+        sent.push(variables);
+        return { data: { reopenDraft: { __typename: "ItemOnboarding" } } };
+      },
+    }),
+  } as unknown as Client;
+  const { undo } = captureDepsFor(client, "WINE", async () => ({
+    removed: 1,
+    kept: 0,
+    missing: 0,
+  }));
+  await undo({ cellarId: "c1", cellarItemId: "b1", draftId: "ob-1" });
+  expect(sent).toEqual([{ onboardingId: "ob-1" }]);
+  // The bottle stayed: so does the draft's answer.
+  const { undo: stuck } = captureDepsFor(client, "WINE", async () => null);
+  await expect(
+    stuck({ cellarId: "c1", cellarItemId: "b1", draftId: "ob-1" }),
+  ).rejects.toThrow("Nothing was taken back. Try again.");
+  expect(sent).toHaveLength(1);
 });
 
 describe("draftHref", () => {

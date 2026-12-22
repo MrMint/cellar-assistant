@@ -57,7 +57,8 @@ export const hasRead = (defaults: unknown): boolean => {
  *   reads (`ItemOnboardingActor.confirm` → `requireAggregate`), so skipping it
  *   would make every bottle on an AI-less deployment unsaveable.
  * - No answer at all (transport) — throws, and the machine's old
- *   `retryAnalyze` tries twice more before falling back to an empty form.
+ *   `retryAnalyze` tries twice more before falling back to an empty form (a
+ *   saved draft has none: the machine's `unopened`, R-4).
  *   `itemOnboardingId` is minted once, so a retry reuses the session rather
  *   than buying a second model call.
  *
@@ -125,6 +126,14 @@ export const readDefaults = async (
         fallback,
       );
       return { ...read, cellarRefused: true };
+    }
+    // R-4: the draft itself was refused, so its fields are unknown and it has
+    // no form to show. (A refused read is a failed photo, with none saved.)
+    if (
+      resumed === true &&
+      (result.error.code === "NOT_FOUND" || result.error.code === "FORBIDDEN")
+    ) {
+      throw new Error(result.error.message);
     }
     return {
       defaults: emptyDefaults(),

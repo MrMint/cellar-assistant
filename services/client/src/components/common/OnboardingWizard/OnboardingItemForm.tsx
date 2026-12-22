@@ -46,6 +46,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import {
   draftedPaths,
@@ -81,6 +82,46 @@ export type HalfTyped = {
   typed: boolean;
   /** Saves it to To finish; false when it wasn't, and the form said why. */
   keep: () => Promise<boolean>;
+  /** Left without it: what this tab kept of it goes. */
+  forget: () => void;
+};
+
+type KeptBottle = {
+  over: string;
+  type: ApiItemType;
+  fields: Readonly<Record<string, string>>;
+  /** The barcode field, as typed. */
+  typedCode: string;
+  quantity: number;
+  touched: readonly string[];
+};
+
+const isText = (value: unknown): value is string => typeof value === "string";
+
+/** Stored text, read back as a bottle; null when it isn't one. */
+const readKeptBottle = (kept: unknown): KeptBottle | null => {
+  const bottle = (kept ?? {}) as Partial<Record<keyof KeptBottle, unknown>>;
+  if (
+    !isText(bottle.over) ||
+    !isText(bottle.type) ||
+    !isText(bottle.typedCode) ||
+    typeof bottle.quantity !== "number" ||
+    !Array.isArray(bottle.touched) ||
+    typeof bottle.fields !== "object" ||
+    bottle.fields === null
+  ) {
+    return null;
+  }
+  return {
+    over: bottle.over,
+    type: bottle.type as ApiItemType,
+    typedCode: bottle.typedCode,
+    quantity: bottle.quantity,
+    touched: bottle.touched.filter(isText),
+    fields: Object.fromEntries(
+      Object.entries(bottle.fields).filter(([, value]) => isText(value)),
+    ),
+  };
 };
 
 type OnboardingItemFormProps = {
@@ -99,6 +140,11 @@ type OnboardingItemFormProps = {
    * opened offline), before the first save. Throws, in words, when it can't.
    */
   openSession?: () => Promise<void>;
+  /**
+   * L7: which drink this is, for what a reload brings back: a draft's or a
+   * read photo's own id, else a typed one's ("new", with its scanned code).
+   */
+  keptAs: string;
   /** H-47: with no cellar, what is added goes on Want to try. */
   want?: boolean;
   defaultValues: OnboardingDefaults;
@@ -174,6 +220,7 @@ export const OnboardingItemForm = ({
   halfTypedRef,
   itemOnboardingId,
   openSession,
+  keptAs,
   want = false,
   defaultValues,
   refill,
@@ -352,7 +399,9 @@ export const OnboardingItemForm = ({
     if (!holds()) return null;
     setSavingLater(true);
     try {
-      return (await saveDraft()).status;
+      const { status } = await saveDraft();
+      forget();
+      return status;
     } catch (cause) {
       feedback("refuse");
       notify(
@@ -385,10 +434,57 @@ export const OnboardingItemForm = ({
         value.trim() !== (opened.current[path] ?? "").trim() &&
         value.trim() !== (baseline[path] ?? "").trim(),
     );
+  // L7: a reload opens the form on what was typed. `over` is what it was
+  // typed over: a draft saved since, or read differently, opens as it is.
+  const over = JSON.stringify([opened.current, openedQuantity.current ?? 1]);
+  const { restored, forget } = useKeptDraft(
+    `add:${keptAs}`,
+    halfTyped
+      ? ({
+          over,
+          type,
+          fields: flat,
+          typedCode: barcode,
+          quantity: quantity ?? 1,
+          touched: Array.from(touched),
+        } satisfies KeptBottle)
+      : null,
+    (kept) => {
+      const bottle = readKeptBottle(kept);
+      if (kept !== null && bottle?.over !== over) return false;
+      const fields = bottle?.fields ?? opened.current;
+      for (const entry of layout) {
+        const path = entryPath(entry);
+        // Another kind has other details; the name and the rest carry over.
+        if (
+          entry.kind === "attribute" &&
+          bottle !== null &&
+          bottle.type !== type
+        ) {
+          continue;
+        }
+        setValue(path as FieldPath<ItemFormValues>, fields[path] ?? "");
+      }
+      setBrandName(fields.brandName ?? "");
+      setBarcode(bottle?.typedCode ?? sessionBarcode ?? "");
+      setTouched(new Set(bottle?.touched ?? settled));
+      const count = bottle?.quantity ?? openedQuantity.current;
+      if (count !== undefined && count !== quantity) onQuantity?.(count);
+      return bottle !== null;
+    },
+    formRef,
+  );
   useImperativeHandle(halfTypedRef, () => ({
     typed: halfTyped,
     keep: async () => (await keepDraft()) !== null,
+    forget,
   }));
+
+  // The catalog's own is added in its place.
+  const takeDeclined = () => {
+    forget();
+    onUseDeclined?.();
+  };
 
   const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
     if (openFloor.length > 0) {
@@ -415,6 +511,7 @@ export const OnboardingItemForm = ({
         confirmedFields: confirmedFieldsFrom(guessed, touched),
         quantity,
       });
+      forget();
       onCreated(itemId, values.name.trim());
     } catch (cause) {
       setError("root", {
@@ -498,6 +595,7 @@ export const OnboardingItemForm = ({
         onSubmit={handleSubmit(onSubmit, onInvalid)}
       >
         <div className="flex flex-col gap-6 pb-4">
+          {restored && <p className="t-cap m-0 text-ink-2">Your draft</p>}
           {toCheck.length > 0 && guessedLine !== "" && (
             <div className="flex items-center gap-3 rounded-lg bg-raised p-3">
               <p className="t-body min-w-0 flex-1 text-ink-2">
@@ -564,7 +662,10 @@ export const OnboardingItemForm = ({
                     inCellar={inCellar}
                     excludeItemIds={declinedItemIds}
                     disabled={busy}
-                    onAdd={onUseTypedMatch}
+                    onAdd={(match) => {
+                      forget();
+                      onUseTypedMatch(match);
+                    }}
                   />
                 )}
                 {entry.kind === "description" &&
@@ -638,7 +739,7 @@ export const OnboardingItemForm = ({
                 type="button"
                 className="flex-1"
                 disabled={busy}
-                onClick={() => onUseDeclined?.()}
+                onClick={takeDeclined}
               >
                 Add that one instead
               </Button>
@@ -649,7 +750,7 @@ export const OnboardingItemForm = ({
                 type="button"
                 variant="quiet-muted"
                 disabled={busy}
-                onClick={() => onUseDeclined?.()}
+                onClick={takeDeclined}
               >
                 Use that one
               </Button>

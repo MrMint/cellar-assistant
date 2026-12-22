@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
+import { ErrorState } from "@/components/app/EmptyState";
 import { Camera, ErrorIcon, Scan, Warning } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
@@ -64,6 +65,7 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import { addedWords } from "@/components/drafts/needs";
 import {
   ConfirmNeedsDetailsDraftMutation,
   DiscardNeedsDetailsDraftMutation,
@@ -124,7 +126,6 @@ import { stripAskOf } from "./strip-ask";
 import {
   type FiledBottle,
   filedBottleOf,
-  undoFiled,
   undoFinish,
   undoLanding,
 } from "./undo-file";
@@ -270,6 +271,15 @@ type VisitEntry = StripEntry & {
    */
   routedType?: ApiItemType | null;
 };
+
+/**
+ * A photo that waited on the strip waits in To finish too, under its own
+ * session, so Undo on what it became puts it back there (L5).
+ */
+const draftOf = (entry: VisitEntry) => ({
+  resumed: true,
+  itemOnboardingId: entry.id,
+});
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const navigate = useNavigate();
@@ -454,20 +464,29 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     [removeFromCellar, reopenDraft, saveCount, navigate, takeBack],
   );
   // The strip's Undo: no toast while the camera is open (the strip says
-  // it); only a refusal is told, since the bottle stayed in.
+  // it), but for a refusal, since the bottle stayed in, and a finished draft,
+  // since it goes back to To finish and not onto the strip (R-7).
   const undoEntry = useCallback(
     async (entry: VisitEntry) => {
       const { bottle } = entry;
       if (bottle === undefined || entry.busy) return;
       replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
       try {
-        await undoFiled(
-          (variables) => removeFromCellar(variables),
-          takeBack,
+        const stayed = await undoFinish(
+          {
+            remove: (variables) => removeFromCellar(variables),
+            takeBack,
+            reopen: (variables) => reopenDraft(variables),
+            save: (variables) => saveCount(variables),
+            closeSettled,
+          },
           bottle,
         );
         feedback("success");
         replaceEntry(entry.id, () => null);
+        if (bottle.draftId !== undefined) {
+          notify(stayed ?? "Taken back out · back on To finish");
+        }
       } catch (error) {
         feedback("refuse");
         replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
@@ -477,7 +496,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         );
       }
     },
-    [removeFromCellar, replaceEntry, takeBack],
+    [removeFromCellar, replaceEntry, reopenDraft, saveCount, takeBack],
   );
   // ADD-39/56: `Add new` creates the read item from its own session, into
   // the cellar it was shot for; the ghost button spins while it is in flight.
@@ -529,6 +548,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             const bottle = filedBottleOf({
               cellarId: now.cellarId,
               cellarItemId: added.cellarItemId,
+              ...draftOf(entry),
             });
             return bottle === undefined ? {} : { bottle };
           })(),
@@ -827,6 +847,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 cellarId: entry.cellarId,
                 cellarItemId: filed.cellarItemId,
                 cellarItemIds: filed.cellarItemIds,
+                ...draftOf(entry),
               }),
             }));
           }}
@@ -865,6 +886,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 const bottle = filedBottleOf({
                   cellarId: entry.cellarId,
                   cellarItemId: added.cellarItemId,
+                  ...draftOf(entry),
                 });
                 return bottle === undefined ? {} : { bottle };
               })(),
@@ -891,6 +913,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 cellarId: entry.cellarId,
                 cellarItemId: filed.cellarItemId,
                 cellarItemIds: filed.cellarItemIds,
+                ...draftOf(entry),
               }),
             }));
           }}
@@ -1465,6 +1488,8 @@ const ItemOnboardingRun = ({
           cellarId: context.cellarId,
           cellarItemId: context.cellarItemId,
           cellarItemIds: context.cellarItemIds,
+          resumed: context.resumed,
+          itemOnboardingId: context.itemOnboardingId,
         });
         return bottle === undefined ? {} : { bottle };
       })(),
@@ -1481,6 +1506,7 @@ const ItemOnboardingRun = ({
     context.cellarItemIds,
     context.imageError,
     context.displayImageDataUrl,
+    context.resumed,
     cellarName,
     itemType,
     onResult,
@@ -1741,6 +1767,7 @@ const ItemOnboardingRun = ({
     const connection = online ? "online" : "offline";
     if (!online && warnedWhile.current === connection) {
       warnedWhile.current = null;
+      form.forget();
       return;
     }
     const leaveNow = () => {
@@ -1754,6 +1781,7 @@ const ItemOnboardingRun = ({
     void form.keep().then((saved) => {
       if (!saved) {
         if (warnedWhile.current === connection) {
+          form.forget();
           leaveNow();
           return;
         }
@@ -1885,27 +1913,30 @@ const ItemOnboardingRun = ({
 
   // Capture-Camera 01: the title says where the bottle goes, and is the
   // "Add to" picker itself when the person may choose.
-  const goesTo = showCellarPicker ? (
-    <CellarPicker
-      cellars={cellars ?? []}
-      value={context.cellarId ?? null}
-      onValueChange={(cellarId) => {
-        onPickCellar(cellarId);
-        send({ type: "SET_CELLAR", cellarId });
-      }}
-      leaveWarning={
-        state.matches("form")
-          ? "What you've typed isn't saved. Finish later keeps it in To finish."
-          : undefined
-      }
-    />
-  ) : cellarName !== undefined ? (
-    `Add to ${cellarName}`
-  ) : chooseType ? (
-    `Add a ${typeWords(itemType).container}`
-  ) : (
-    `Add ${typeLabel.toLowerCase()}`
-  );
+  const goesTo =
+    state.value === "unopened" ? (
+      "Draft"
+    ) : showCellarPicker ? (
+      <CellarPicker
+        cellars={cellars ?? []}
+        value={context.cellarId ?? null}
+        onValueChange={(cellarId) => {
+          onPickCellar(cellarId);
+          send({ type: "SET_CELLAR", cellarId });
+        }}
+        leaveWarning={
+          state.matches("form")
+            ? "What you've typed isn't saved. Finish later keeps it in To finish."
+            : undefined
+        }
+      />
+    ) : cellarName !== undefined ? (
+      `Add to ${cellarName}`
+    ) : chooseType ? (
+      `Add a ${typeWords(itemType).container}`
+    ) : (
+      `Add ${typeLabel.toLowerCase()}`
+    );
   // HOM-52, L3: ＋ pressed at a place says so under where the bottle goes.
   const title =
     contextPlace === undefined ? (
@@ -2028,6 +2059,18 @@ const ItemOnboardingRun = ({
             )}
           </AnimationShowcase>
         </div>
+      )}
+
+      {state.value === "unopened" && (
+        <ErrorState
+          title="Couldn’t open this draft"
+          reason="Check your connection. If it was finished or deleted somewhere else, it won’t open."
+          action={
+            <Button variant="outline" onClick={() => send({ type: "RETRY" })}>
+              Try again
+            </Button>
+          }
+        />
       )}
 
       {includes(state.value, ["addItemToCellar", "uploadImage"]) && (
@@ -2207,6 +2250,11 @@ const ItemOnboardingRun = ({
             halfTypedRef={halfTyped}
             itemOnboardingId={context.itemOnboardingId}
             openSession={openSession}
+            keptAs={
+              context.resumed || context.labelSent
+                ? context.itemOnboardingId
+                : ["new", scanned?.text].filter(isNotNil).join(":")
+            }
             want={want}
             defaultValues={context.defaults ?? emptyDefaults()}
             refill={context.refill}
@@ -2264,28 +2312,31 @@ const ItemOnboardingRun = ({
           onboardingId={context.itemOnboardingId}
           cellarId={context.cellarId ?? null}
           cellarName={cellarName}
+          // R-1: not when no cellar is the answer already given.
+          {...(want || pickedCellarId === null ? {} : { cellars })}
           photo={labelPhoto}
           read={{
             itemType,
             maker: context.defaults?.brandName.trim() || undefined,
             name: context.defaults?.values.name.trim() || undefined,
           }}
-          onAdded={(filed) => {
+          onAdded={(filed, into) => {
             answered.current = true;
             const href = finishedHref({
               type: filed.item.type,
               itemId: filed.item.id,
-              cellarId: context.cellarId,
+              cellarId: into ?? undefined,
               cellarItemId: filed.cellarItemId,
             });
             const bottle = filedBottleOf({
               ...context,
+              cellarId: into,
               cellarItemId: filed.cellarItemId,
               cellarItemIds: filed.cellarItemIds,
             });
             const { name } = filed.item;
             notify(
-              `Added ${name}`,
+              addedWords(name, into !== null),
               bottle === undefined || onUndoFiled === undefined
                 ? {}
                 : { undo: () => onUndoFiled({ name, href, bottle }) },

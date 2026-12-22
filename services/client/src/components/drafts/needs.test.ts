@@ -451,12 +451,13 @@ describe("finishPlan", () => {
     assert.deepEqual(plan.save.confirmedFields, ["name"]);
   });
 
-  test("writes stay on the draft's own cellar: the save names it, the confirm names none", () => {
+  test("writes stay on the draft's own cellar: the save and the confirm name it", () => {
     const plan = finishPlan(GARNACHA, { style: "RED", vintage: 2019 });
     assert.equal(plan.save.cellarId, "c-home");
     assert.equal(plan.complete, true);
     const input = confirmInput(plan) as Record<string, unknown>;
-    assert.equal("cellarId" in input, false);
+    assert.equal(input.cellarId, "c-home");
+    assert.equal(confirmInput(plan, null).cellarId, null);
     assert.equal("cellarItemId" in input, false);
     assert.equal(
       input.attributes && (input.attributes as { vintage: string }).vintage,

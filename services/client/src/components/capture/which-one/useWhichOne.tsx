@@ -11,6 +11,8 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
+import type { DraftCellar } from "@/components/drafts/FinishOneSheet";
+import { addedWords } from "@/components/drafts/needs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -44,6 +46,11 @@ export type WhichOneOptions = {
   cellarId?: string | null;
   /** That cellar's name, for `In Home Cellar already` on a single hit. */
   cellarName?: string;
+  /**
+   * R-1: where it could go. With them, `Add` on a draft with no cellar asks
+   * first (`placing`); without them it is just picked, as `cellarId` says.
+   */
+  cellars?: readonly DraftCellar[];
   /** The photo as taken, when the page still has it. */
   photo?: string;
   /**
@@ -53,9 +60,9 @@ export type WhichOneOptions = {
   read?: { itemType?: ApiItemType; maker?: string; name?: string };
   /**
    * Added: the camera puts it on its strip. Absent, a toast says so, with
-   * View to the item.
+   * View to the item. `cellarId` is where it went: null for no cellar.
    */
-  onAdded?: (filed: FiledCandidate) => void;
+  onAdded?: (filed: FiledCandidate, cellarId: string | null) => void;
   /**
    * None of these: the candidates are cleared and the draft is finished by
    * hand. Absent, the draft opens on the capture page (`/add?draft=`).
@@ -75,6 +82,7 @@ export function useWhichOne({
   active,
   cellarId,
   cellarName,
+  cellars,
   photo,
   read,
   onAdded,
@@ -97,6 +105,10 @@ export function useWhichOne({
   // The same bottle ids on a retried Add after a refused answer, so it files
   // the same bottles again, not more.
   const bottleIds = useRef<string[]>([]);
+  /** The look-alike whose `Add` is asking where. */
+  const [placing, setPlacing] = useState<CandidateItem | null>(null);
+  // The answer stands for a retry, whose bottles may be in there already.
+  const placed = useRef<string | null | undefined>(undefined);
 
   const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   const onboarding = session.ok ? session.data : null;
@@ -122,7 +134,28 @@ export function useWhichOne({
   const resolve: ResolveCandidate = (variables) => resolveCandidate(variables);
 
   const choose = async (item: CandidateItem) => {
-    if (busy !== null) return;
+    if (busy !== null || placing !== null || onboarding === null) return;
+    if (
+      target === null &&
+      cellars !== undefined &&
+      placed.current === undefined
+    ) {
+      feedback("press");
+      setPlacing(item);
+      return;
+    }
+    await file(item, target ?? placed.current ?? null);
+  };
+
+  /** Where the look-alike goes, answered: null is no cellar. */
+  const place = (into: string | null) => {
+    if (placing === null) return;
+    placed.current = into;
+    setPlacing(null);
+    void file(placing, into);
+  };
+
+  const file = async (item: CandidateItem, into: string | null) => {
     setBusy(item.id);
     setProblem(null);
     try {
@@ -130,7 +163,7 @@ export function useWhichOne({
         add,
         resolve,
         onboardingId,
-        cellarId: target,
+        cellarId: into,
         item,
         candidates,
         quantity: onboarding?.quantity,
@@ -139,16 +172,16 @@ export function useWhichOne({
       feedback("success");
       // The answer first, then the close: a caller can tell a close that
       // answered from Finish later.
-      if (onAdded !== undefined) onAdded(filed);
+      if (onAdded !== undefined) onAdded(filed, into);
       else {
         const href = finishedHref({
           type: item.type,
           itemId: item.id,
-          ...(target === null || filed.cellarItemId === undefined
+          ...(into === null || filed.cellarItemId === undefined
             ? {}
-            : { cellarId: target, cellarItemId: filed.cellarItemId }),
+            : { cellarId: into, cellarItemId: filed.cellarItemId }),
         });
-        notify(`Added ${item.name}`, {
+        notify(addedWords(item.name, into !== null), {
           actionLabel: "View",
           undo: () => navigate.push(href),
         });
@@ -206,6 +239,9 @@ export function useWhichOne({
         : "Couldn’t load the look-alikes.",
     retry: () => refetch({ requestPolicy: "network-only" }),
     choose,
+    placing: placing !== null,
+    place,
+    stopPlacing: () => setPlacing(null),
     none,
   };
 }

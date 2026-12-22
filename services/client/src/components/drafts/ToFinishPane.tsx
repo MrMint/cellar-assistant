@@ -39,7 +39,12 @@ import { feedback } from "@/lib/feedback";
 import type { CorrectionProposal } from "@/lib/items/correction";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
-import { blockedWords, labelRead, resumeHref } from "./FinishOneSheet";
+import {
+  AddToSheet,
+  blockedWords,
+  labelRead,
+  resumeHref,
+} from "./FinishOneSheet";
 import {
   addWords,
   type DraftRow,
@@ -130,8 +135,12 @@ export function ToFinishPane({
   onKind: (row: PaneRow, kind: ApiItemType, name?: string) => void;
   /** Replace photo (A89): the camera, replacing this draft. */
   onRetake: (row: PaneRow) => void;
-  /** Which one? answered with a look-alike: the bottle is filed. */
-  onAdded: (row: PaneRow, filed: FiledCandidate) => void;
+  /** Which one? answered with a look-alike, and the cellar it went to. */
+  onAdded: (
+    row: PaneRow,
+    filed: FiledCandidate,
+    cellarId: string | null,
+  ) => void;
   /** Which one? answered None of these: it becomes a draft. */
   onNoneOfThese: (row: PaneRow) => void;
   /** Delete draft (F-65): the list offers Undo. */
@@ -171,6 +180,7 @@ export function ToFinishPane({
           <WhichPane
             key={row.draft.id}
             row={row}
+            cellars={cellars}
             onAdded={onAdded}
             onNoneOfThese={onNoneOfThese}
           />
@@ -336,11 +346,17 @@ function usePaneKeys({
 /** `to-finish`: Which one?, the look-alikes, and None of these. */
 function WhichPane({
   row,
+  cellars = [],
   onAdded,
   onNoneOfThese,
 }: {
   row: PaneRow;
-  onAdded: (row: PaneRow, filed: FiledCandidate) => void;
+  cellars?: readonly AddableCellar[];
+  onAdded: (
+    row: PaneRow,
+    filed: FiledCandidate,
+    cellarId: string | null,
+  ) => void;
   onNoneOfThese: (row: PaneRow) => void;
 }) {
   const state = useWhichOne({
@@ -349,7 +365,8 @@ function WhichPane({
     // The bottle goes into the draft's own cellar, never the list's scope.
     cellarId: row.draft.cellarId,
     ...(row.imageUrl ? { photo: row.imageUrl } : {}),
-    onAdded: (filed) => onAdded(row, filed),
+    cellars,
+    onAdded: (filed, into) => onAdded(row, filed, into),
     onNoneOfThese: () => onNoneOfThese(row),
     close: () => {},
   });
@@ -376,6 +393,15 @@ function WhichPane({
       }
     >
       <WhichOneBody state={state} primaryFirst />
+      <AddToSheet
+        open={state.placing}
+        onOpenChange={(open) => {
+          if (!open) state.stopPlacing();
+        }}
+        cellars={cellars}
+        value={undefined}
+        onPick={state.place}
+      />
     </PaneBody>
   );
 }

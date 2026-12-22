@@ -36,11 +36,11 @@ type Exemption = { readonly calls: number; readonly reason: string };
  */
 const EXEMPT: Readonly<Record<string, Exemption>> = {
   "capture/batch/capture-deps.ts": {
-    calls: 4,
+    calls: 6,
     reason:
       "MC-captures' per-photo writes run from the batch queue, not a hook: " +
-      "the catalog match, addItemToCellar, the draft save and Undo's " +
-      "removeItemFromCellar. The queue is the gate: it runs at most 3 reads, " +
+      "the catalog match, addItemToCellar, the draft save, and Undo's " +
+      "removeItemFromCellar, reopenDraft and count save. The queue is the gate: it runs at most 3 reads, " +
       "settles each answer only onto its own row id, and Undo runs once per " +
       "filed row.",
   },

@@ -46,6 +46,8 @@ export type CaptureRow = {
   /** Added: the catalogue item and the bottle filed. */
   readonly itemId?: string;
   readonly cellarItemId?: string;
+  /** Added by `Add new`: Undo puts its draft back on To finish. */
+  readonly draftDone?: boolean;
   /** New: what `Add new` creates. */
   readonly defaults?: OnboardingDefaults;
   /** Failed or waiting after a stop: what to say. */
@@ -110,8 +112,15 @@ export type CaptureDeps = {
       replaces?: string;
     },
   ) => Promise<CaptureOutcome>;
-  /** Take back the bottle an added row filed, from the batch's cellar. */
-  undo: (bottle: { cellarId: string; cellarItemId: string }) => Promise<void>;
+  /**
+   * Take back the bottle an added row filed, from the batch's cellar, and
+   * reopen `draftId`, the draft it finished, when it finished one.
+   */
+  undo: (bottle: {
+    cellarId: string;
+    cellarItemId: string;
+    draftId?: string;
+  }) => Promise<void>;
   /** The thumb's URL; absent where the browser has none (tests). */
   preview?: (file: File) => string | undefined;
   mintId?: () => string;
@@ -144,7 +153,10 @@ export type CaptureQueue = {
    * so To finish keeps it, read or not. Resolves how many it couldn't.
    */
   keep: () => Promise<number>;
-  /** Leave without what `keep` couldn't send: a later resume sends nothing. */
+  /**
+   * Leave a stopped run: every photo still waiting goes, kept in To finish or
+   * not, and nothing is sent again, by a resume or by coming back online.
+   */
   drop: () => void;
   /** Undo on an added row: the bottle comes back out. */
   undo: (rowId: string) => Promise<void>;
@@ -173,6 +185,7 @@ export function createCaptureQueue(
   const listeners = new Set<() => void>();
   let idleWaiters: (() => void)[] = [];
   let inFlight = 0;
+  let dropped = false;
   let snapshot: CaptureSnapshot = {
     cellarId,
     rows: [],
@@ -203,9 +216,16 @@ export function createCaptureQueue(
       ),
     });
 
-  const run = async (row: CaptureRow) => {
-    const file = files.get(row.id);
-    if (file === undefined) return;
+  /** CAPTURE-4: back online, a run that stopped for that goes on. */
+  const backOnline = () => {
+    if (snapshot.stopped?.offline === true) resume();
+  };
+
+  const run = async (rowId: string) => {
+    // As it is now: `keep` and `resume` can both hold the same photo (R-3).
+    const row = snapshot.rows.find((one) => one.id === rowId);
+    const file = files.get(rowId);
+    if (row?.status !== "waiting" || file === undefined || dropped) return;
     inFlight += 1;
     patchRow(row.id, { status: "reading", reason: undefined, kept: undefined });
     let outcome: CaptureOutcome;
@@ -227,13 +247,9 @@ export function createCaptureQueue(
       (threw || outcome.kind === "stop") && navigator.onLine === false;
     if (offline) {
       outcome = { ...outcome, kind: "stop", ...OFFLINE };
-      window.addEventListener(
-        "online",
-        () => {
-          if (snapshot.stopped?.offline === true) resume();
-        },
-        { once: true },
-      );
+      if (!dropped) {
+        window.addEventListener("online", backOnline, { once: true });
+      }
     }
     if (outcome.kind === "stop") {
       // L24: the photo goes back to waiting, with what is behind it.
@@ -290,13 +306,13 @@ export function createCaptureQueue(
       if (free <= 0) break;
       if (row.status !== "waiting") continue;
       free -= 1;
-      void run(row);
+      void run(row.id);
     }
     if (inFlight === 0) emit({});
   };
 
   const resume = () => {
-    if (snapshot.stopped === null) return;
+    if (snapshot.stopped === null || dropped) return;
     emit({
       stopped: null,
       rows: snapshot.rows.map((row) =>
@@ -314,10 +330,12 @@ export function createCaptureQueue(
     const held = snapshot.rows.filter(onlyHere);
     const worker = async () => {
       for (let row = held.shift(); row !== undefined; row = held.shift()) {
-        await run(row);
+        await run(row.id);
       }
     };
     await Promise.all(Array.from({ length: MAX_IN_FLIGHT }, worker));
+    // Those `Try again` sent meanwhile, too.
+    await idle();
     return snapshot.rows.filter(onlyHere).length;
   };
 
@@ -343,6 +361,22 @@ export function createCaptureQueue(
     pump();
   };
 
+  const idle = (): Promise<void> =>
+    inFlight === 0 &&
+    (snapshot.stopped !== null ||
+      !snapshot.rows.some((row) => row.status === "waiting"))
+      ? Promise.resolve()
+      : new Promise((resolve) => idleWaiters.push(resolve));
+
+  const drop = () => {
+    dropped = true;
+    if (typeof window !== "undefined") {
+      window.removeEventListener("online", backOnline);
+    }
+    files.clear();
+    emit({ rows: snapshot.rows.filter((row) => row.status !== "waiting") });
+  };
+
   return {
     cellarId,
     snapshot: () => snapshot,
@@ -353,7 +387,7 @@ export function createCaptureQueue(
     add,
     resume,
     keep,
-    drop: () => emit({ rows: snapshot.rows.filter((row) => !onlyHere(row)) }),
+    drop,
     undo: async (rowId) => {
       const row = snapshot.rows.find((one) => one.id === rowId);
       if (
@@ -366,7 +400,13 @@ export function createCaptureQueue(
       }
       patchRow(rowId, { busy: true });
       try {
-        await deps.undo({ cellarId, cellarItemId: row.cellarItemId });
+        await deps.undo({
+          cellarId,
+          cellarItemId: row.cellarItemId,
+          ...(row.draftDone === true && row.onboardingId !== undefined
+            ? { draftId: row.onboardingId }
+            : {}),
+        });
         patchRow(rowId, { status: "undone", busy: false });
       } catch (error) {
         patchRow(rowId, { busy: false });
@@ -398,12 +438,7 @@ export function createCaptureQueue(
       pump();
     },
     settle: (rowId, patch) => patchRow(rowId, patch),
-    idle: () =>
-      inFlight === 0 &&
-      (snapshot.stopped !== null ||
-        !snapshot.rows.some((row) => row.status === "waiting"))
-        ? Promise.resolve()
-        : new Promise((resolve) => idleWaiters.push(resolve)),
+    idle,
   };
 }
 

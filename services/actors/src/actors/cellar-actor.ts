@@ -139,6 +139,7 @@ import {
   CELLAR_RECENT_DAYS,
   CELLAR_RESTORE_WINDOW_MS,
   CellarActorDescriptor,
+  CLOSED_ONBOARDING_STATUSES,
   ConflictError,
   compareDrinkSoon,
   type DrinkSoonDto,
@@ -165,9 +166,17 @@ import {
   cellars,
   cellarTrash,
   checkIns,
+  itemOnboardings,
   userSettings,
 } from "@cellar-assistant/db";
-import { and, eq, inArray, lt, sql } from "@cellar-assistant/db/orm";
+import {
+  and,
+  eq,
+  inArray,
+  lt,
+  notInArray,
+  sql,
+} from "@cellar-assistant/db/orm";
 import {
   bypassesPolicy,
   canSeeCellar,
@@ -202,6 +211,8 @@ import { requireSignedIn, requireSystem } from "../lib/guards.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import { itemNames } from "../lib/item-names.ts";
+import { enqueueOutbox } from "../lib/outbox.ts";
+import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 import { starterCellarId } from "../lib/starter-cellar.ts";
 import { placeIsVisible } from "../lib/unshared-places.ts";
 import { requireUuid } from "../lib/uuid.ts";
@@ -1002,7 +1013,7 @@ export class CellarActor
     }
 
     const { name, privacy, placeId, createdById, createdAt } = aggregate.cellar;
-    const kept = {
+    const trashed = {
       name,
       privacy,
       placeId,
@@ -1013,6 +1024,23 @@ export class CellarActor
     };
     await this.tx(async (tx) => {
       await purgeExpiredTrash(tx, createdById);
+      // Locked first, so no draft can join the cellar after they are read.
+      await tx
+        .select({ id: cellars.id })
+        .from(cellars)
+        .where(eq(cellars.id, this.key))
+        .for("update");
+      // The foreign key takes each draft out of the cellar (SET NULL).
+      const drafts = await tx
+        .select({ id: itemOnboardings.id })
+        .from(itemOnboardings)
+        .where(
+          and(
+            eq(itemOnboardings.cellarId, this.key),
+            notInArray(itemOnboardings.status, [...CLOSED_ONBOARDING_STATUSES]),
+          ),
+        );
+      const kept = { ...trashed, draftIds: drafts.map((draft) => draft.id) };
       await tx
         .insert(cellarTrash)
         .values({ id: this.key, ...kept })
@@ -1028,6 +1056,9 @@ export class CellarActor
    * CELLAR-14: Undo for `delete`, under the cellar's own id, so links to it
    * work again. Anyone but its creator gets the answer an unknown id gets,
    * and so does the creator once the window has passed.
+   *
+   * Its To finish drafts follow through the outbox, a moment later: a draft
+   * is `ItemOnboardingActor`'s row to write (`returnToCellar`).
    */
   async restore(ctx: Ctx): Promise<CellarDto> {
     if (this.aggregate !== null) {
@@ -1072,6 +1103,14 @@ export class CellarActor
               .values(
                 coOwnerIds.map((userId) => ({ cellarId: this.key, userId })),
               );
+          }
+          for (const draftId of gone.draftIds) {
+            await enqueueOutbox(
+              tx,
+              OUTBOX_TARGETS["ItemOnboardingActor.returnToCellar"],
+              { targetId: draftId, payload: { cellarId: this.key } },
+              { attributeTo: ctx },
+            );
           }
           await tx.delete(cellarTrash).where(eq(cellarTrash.id, this.key));
         });

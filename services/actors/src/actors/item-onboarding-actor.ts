@@ -95,6 +95,7 @@ import type {
   ReadTarget,
   ReprocessResult,
   RereadLabelInput,
+  ReturnToCellarInput,
   SaveDraftFields,
   SaveDraftInput,
   StartOnboardingInput,
@@ -109,6 +110,7 @@ import {
   barcodeActorId,
   CATALOG_CANDIDATES_KEY,
   CHOSEN_ITEM_TYPE_KEY,
+  CLOSED_ONBOARDING_STATUSES,
   CONFIRMED_FIELDS_MAX,
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
@@ -168,7 +170,7 @@ import {
   requireVerifiedFile,
   type VerifyFile,
 } from "../lib/file-verification.ts";
-import { requireSignedIn } from "../lib/guards.ts";
+import { requireSignedIn, requireSystem } from "../lib/guards.ts";
 import { internal } from "../lib/internal-client.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import type {
@@ -1830,6 +1832,36 @@ export class ItemOnboardingActor
     });
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /**
+   * CELLAR-14: Undo on a deleted cellar (contract doc). Every way it cannot
+   * apply is a quiet return, never a throw: the outbox would retry a refusal
+   * that can't clear. Read fresh, since the deleted cellar's foreign key
+   * emptied `cellar_id` behind this activation's copy. `updated_at` stays:
+   * the draft is as it was.
+   */
+  async returnToCellar(ctx: Ctx, input: ReturnToCellarInput): Promise<void> {
+    requireSystem(ctx, "only the outbox puts a draft back in its cellar");
+    const cellarId = requireUuid(input.cellarId, "cellarId").toLowerCase();
+    await this.reload();
+    const row = this.aggregate?.row;
+    if (
+      row === undefined ||
+      row.cellarId !== null ||
+      CLOSED_ONBOARDING_STATUSES.some((status) => status === row.status)
+    ) {
+      return;
+    }
+    const cellar = await loadCellarAccess(this.db, cellarId);
+    if (cellar === null || !isCellarOwner(cellar, row.userId)) return;
+    await this.tx(async (tx) => {
+      await tx
+        .update(itemOnboardings)
+        .set({ cellarId })
+        .where(eq(itemOnboardings.id, this.key));
+    });
+    await this.reload();
   }
 
   /**

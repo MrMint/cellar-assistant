@@ -151,6 +151,23 @@ describe("createCaptureQueue", () => {
     expect(queue.snapshot().rows[0]?.status).toBe("undone");
   });
 
+  test("Undo of an Add new names the draft it finished", async () => {
+    const { deps, undos, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a")]);
+    await answer("a", { kind: "new", onboardingId: "ob-a" });
+    const id = queue.snapshot().rows[0]?.id ?? "";
+    queue.settle(id, {
+      status: "added",
+      cellarItemId: "ci-a",
+      draftDone: true,
+    });
+    await queue.undo(id);
+    expect(undos).toEqual([
+      { cellarId: "cellar-1", cellarItemId: "ci-a", draftId: "ob-a" },
+    ]);
+  });
+
   test("two quick Undo taps take one bottle out", async () => {
     const { deps, undos, answer } = manual();
     const queue = createCaptureQueue("cellar-1", deps);
@@ -340,6 +357,81 @@ describe("CAPTURE-11: Done on a stopped run", () => {
     queue.resume();
     expect(calls).toBe(0);
     expect(queue.snapshot().rows).toEqual([]);
+  });
+});
+
+describe("one photo is sent once, and a run left is over", () => {
+  const stopped: CaptureOutcome = {
+    kind: "stop",
+    title: "The label reader isn't answering",
+    detail: "Try again in a moment.",
+  };
+
+  test("R-3: Try again while Done keeps the photos sends each one once", async () => {
+    const sent: string[] = [];
+    let back = false;
+    const queue = createCaptureQueue("cellar-1", {
+      capture: async (file) => {
+        if (!back) return stopped;
+        sent.push(file.name);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return added(file.name);
+      },
+      undo: async () => {},
+    });
+    const names = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    queue.add(names.map((name) => photo(name)));
+    await queue.idle();
+    back = true;
+    const keeping = queue.keep();
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    queue.resume();
+    expect(await keeping).toBe(0);
+    expect(sent.toSorted()).toEqual(names);
+    expect(runCountLine(queue.snapshot().rows)).toBe("8 photos · 8 added");
+  });
+
+  test("R-5: dropped, photos kept in To finish aren't sent again back online", async () => {
+    const page = new EventTarget();
+    const nav = { onLine: true };
+    const before = {
+      navigator: globalThis.navigator,
+      window: globalThis.window,
+    };
+    const set = (key: string, value: unknown) =>
+      Object.defineProperty(globalThis, key, {
+        configurable: true,
+        writable: true,
+        value,
+      });
+    set("navigator", nav);
+    set("window", page);
+    try {
+      let calls = 0;
+      const queue = createCaptureQueue("cellar-1", {
+        capture: async () => {
+          calls += 1;
+          if (!nav.onLine) throw new TypeError("Failed to fetch");
+          return { ...stopped, onboardingId: `ob-${calls}`, kept: true };
+        },
+        undo: async () => {},
+      });
+      queue.add(["a", "b", "c", "d"].map((name) => photo(name)));
+      await queue.idle();
+      nav.onLine = false;
+      expect(await queue.keep()).toBe(1);
+      queue.drop();
+      calls = 0;
+      nav.onLine = true;
+      page.dispatchEvent(new Event("online"));
+      queue.resume();
+      await queue.idle();
+      expect(calls).toBe(0);
+      expect(queue.snapshot().rows).toEqual([]);
+    } finally {
+      set("navigator", before.navigator);
+      set("window", before.window);
+    }
   });
 });
 

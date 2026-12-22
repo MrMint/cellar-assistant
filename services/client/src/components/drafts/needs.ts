@@ -615,15 +615,20 @@ export const restoreInput = (draft: Draft) => ({
 });
 
 /**
- * `ConfirmItemOnboardingInput` from a complete plan. `cellarId` is left out:
- * the draft's own cellar (the server's fallback), never one the client names.
+ * `ConfirmItemOnboardingInput` from a complete plan. The cellar shown is
+ * always named (null is none), so one deleted since is refused rather than
+ * filed nowhere (R-1).
  */
-export const confirmInput = (plan: FinishPlan) => {
+export const confirmInput = (
+  plan: FinishPlan,
+  cellarId: string | null = plan.save.cellarId,
+) => {
   const { fields, confirmedFields, vintageAnswer, quantity } = plan.save;
   const attributes: Record<string, unknown> = { ...(fields.attributes ?? {}) };
   if (vintageAnswer === "NON_VINTAGE") attributes.vintage = null;
   return {
     name: fields.name ?? "",
+    cellarId,
     ...(fields.brandName === undefined ? {} : { brandName: fields.brandName }),
     ...(fields.country === undefined ? {} : { country: fields.country }),
     ...(fields.description === undefined
@@ -642,3 +647,7 @@ export const addWords = (draft: Draft): string => {
     ? `Add a ${typeWords(draft.itemType).container}`
     : `Add ${containerCountLabel(draft.itemType, count)}`;
 };
+
+/** "Added" is only said of a bottle (R-1). */
+export const addedWords = (name: string, filed: boolean): string =>
+  filed ? `Added ${name}` : `Saved ${name}, not in a cellar`;

@@ -239,8 +239,12 @@ describe("closing the Add dialog over a half-typed bottle", () => {
     assert.equal(nameField(), null);
   });
 
-  test("nothing typed: it just closes", async () => {
+  test("nothing typed: it just closes, and the title names no kind", async () => {
     await openForm();
+    assert.equal(
+      document.querySelector('[data-slot="add-dialog"] h2')?.textContent,
+      "Add",
+    );
     await leaveBy("the X");
     assert.equal(isOpen, false);
     assert.equal(kept().length, 0);

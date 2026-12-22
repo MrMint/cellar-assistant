@@ -82,7 +82,10 @@ export const rowLines = (row: CaptureRow): RowLines => {
     case "added":
       return withMeta({ title: name ?? row.fileName, status: "Added" });
     case "undone":
-      return withMeta({ title: name ?? row.fileName, status: "Undone" });
+      return withMeta({
+        title: name ?? row.fileName,
+        status: row.draftDone === true ? "Undone, back in To finish" : "Undone",
+      });
   }
 };
 
@@ -268,6 +271,7 @@ export function CaptureRun({
       queue.settle(row.id, {
         status: "added",
         busy: false,
+        draftDone: true,
         itemId: made.itemId,
         ...(made.cellarItemId === undefined
           ? {}

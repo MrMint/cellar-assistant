@@ -368,9 +368,10 @@ export function AddDialog({
               )}
             </div>
           ) : (
-            // Over a photo, the form below says (and picks) where it goes.
+            // Over a photo, the form below says (and picks) where it goes, and
+            // what it is: the kind isn't known here.
             <h2 className="t-title line-clamp-1 text-ink">
-              {labelForm && !none ? "Add a bottle" : title}
+              {labelForm && !none ? "Add" : title}
             </h2>
           )}
         </header>

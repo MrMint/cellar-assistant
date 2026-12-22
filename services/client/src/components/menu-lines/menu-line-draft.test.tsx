@@ -148,10 +148,14 @@ describe("MenuLineDraftSheet", () => {
     await mount(client);
     const name = document.querySelector<HTMLInputElement>('input[type="text"]');
     assert.equal(name?.value, "Lagavulin 16");
-    const spirit = Array.from(
+    const kinds = Array.from(
       document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"),
-    ).find((b) => /Spirit/.test(b.textContent ?? ""));
-    assert.equal(spirit?.getAttribute("aria-pressed"), "true");
+    );
+    assert.deepEqual(
+      kinds.map((b) => b.textContent),
+      ["Beer", "Wine", "Spirit", "Coffee", "Tea", "Sake"],
+    );
+    assert.equal(kinds[2]?.getAttribute("aria-pressed"), "true");
     // Reads only (capabilities, picker options): no draft opened, nothing
     // suggested, no item.
     assert.deepEqual(
