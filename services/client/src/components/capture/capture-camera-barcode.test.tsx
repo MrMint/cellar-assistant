@@ -48,6 +48,7 @@ mock.module("@/hooks/useBarcodeScanner", () => ({
       torchSupported: false,
       torchEnabled: false,
       captureFrame: () => PHOTO,
+      sampleFrame: () => null,
     };
   },
 }));

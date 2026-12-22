@@ -20,7 +20,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
 import { useAutoShutter } from "@/hooks/useAutoShutter";
-import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
+import { useBarcodeScanner, useReaderFailed } from "@/hooks/useBarcodeScanner";
 import { useCameraConsent } from "@/hooks/useCameraConsent";
 import { useCameraStatus } from "@/hooks/useCameraStatus";
 import { useLightMeter } from "@/hooks/useLightMeter";
@@ -249,6 +249,15 @@ export function CaptureCamera({
     ignore: heldText,
     deviceId: lensId,
   });
+
+  // H-83: only where a barcode is looked for and none is in hand; a caller's
+  // own `overlay` (Search's scanner) says it in its place.
+  const readerFailed = useReaderFailed();
+  const noReader =
+    readerFailed &&
+    onBarcode !== undefined &&
+    barcode === undefined &&
+    overlay === undefined;
 
   const consented = consent.state === "go";
   useEffect(() => {
@@ -665,6 +674,16 @@ export function CaptureCamera({
                 <p role="status" className={glassChip}>
                   <Check aria-hidden className="size-4 text-act-on-glass" />
                   Barcode {barcode.text}
+                </p>
+              )}
+              {noReader && (
+                <p
+                  role="alert"
+                  data-slot="no-reader"
+                  className="max-w-80 rounded-lg bg-glass px-3 py-2 font-semibold t-cap text-on-glass"
+                >
+                  Barcode scanning isn’t working right now. Take a photo of the
+                  label or type it in.
                 </p>
               )}
               {autoWaiting && (
