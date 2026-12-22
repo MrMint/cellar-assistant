@@ -244,7 +244,7 @@ test("the status segment: In cellar by default, then Finished, then All", async 
   await expect(finishedSegment).toHaveText(/Finished\s*1/);
   await finishedSegment.click();
   await expect(page).toHaveURL(/[?&]status=finished/);
-  const entries = page.locator('[data-slot="diary-entry"]');
+  const entries = page.locator('#main-content [data-slot="diary-entry"]');
   await expect(entries).toHaveCount(1, { timeout: 20_000 });
   await expect(entries.first()).toContainText(names.finished);
   await expect(entries.first()).toContainText(/Finished [A-Z][a-z]{2} \d{1,2}/);

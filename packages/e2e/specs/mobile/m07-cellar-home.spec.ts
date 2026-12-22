@@ -288,7 +288,7 @@ test("Finished is a diary: the date, how long, your log and your note", async ({
   await expect(page).toHaveURL(/[?&]status=finished/);
   await page.keyboard.press("Escape");
 
-  const entry = page.locator('[data-slot="diary-entry"]');
+  const entry = page.locator('#main-content [data-slot="diary-entry"]');
   await expect(entry).toHaveCount(1, { timeout: 20_000 });
   await expect(entry).toContainText(names.sencha);
   // The kit's month-first date, no year this year (CEL-33, ITM-11).
