@@ -281,9 +281,9 @@ describe("actor errors (§8.3)", () => {
       "NOTHING_READ",
       "LOOKS_LIKE_MENU",
       "TIER_LIST_HISTORY_MOVED",
-      "STATEMENT_TIMEOUT",
       "LEVEL_CHANGED",
       "BOTTLE_FINISHED",
+      "STATEMENT_TIMEOUT",
     ]);
   });
 
