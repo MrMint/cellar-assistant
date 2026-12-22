@@ -722,6 +722,55 @@ const withinDeadline = async <T>(
 const finishItemId = (onboardingId: string, undone: number): string =>
   derivedUuid(onboardingId, undone === 0 ? "item" : `item:${undone}`);
 
+/**
+ * R-111 (VF-12): what a draft nobody has saved yet is shown as: the name and
+ * maker its read gave. Once saved, the draft's own words stand, blank or not.
+ */
+const readWords = (row: OnboardingRow, key: string): string | null => {
+  if (row.draftFields !== null || !isPlainObject(row.defaults)) return null;
+  const value = row.defaults[key];
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+};
+
+/**
+ * R-95, R-97: what a finish was given, as `saveDraft` stores it, so Undo
+ * (`reopenDraft`) puts back everything the person chose, not what the draft
+ * held before they chose it. A cellar is kept only when the finish names one:
+ * the form files its bottle itself and passes `null`.
+ */
+const finishedAs = (
+  itemType: ItemType,
+  row: OnboardingRow,
+  input: ConfirmOnboardingInput,
+  name: string,
+  cellarId: string | null,
+) => {
+  const words = (value: string | null | undefined): string | null =>
+    value?.trim() ? value.trim() : null;
+  const stored = isPlainObject(row.draftFields) ? row.draftFields : {};
+  const attributes = input.attributes ?? stored.attributes ?? null;
+  const vintage =
+    itemType === "WINE" && isPlainObject(input.attributes)
+      ? input.attributes.vintage
+      : undefined;
+  const brandName = words(input.brandName);
+  return {
+    draftFields: {
+      name,
+      description: words(input.description),
+      country: words(input.country),
+      brandName,
+      attributes,
+    },
+    displayName: name,
+    displayMaker: brandName,
+    ...(vintage === undefined
+      ? {}
+      : { vintageAnswer: vintage === null ? "NON_VINTAGE" : "VINTAGE" }),
+    ...(cellarId === null ? {} : { cellarId }),
+  };
+};
+
 export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   id: row.id,
   userId: row.userId,
@@ -749,9 +798,10 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   cellarId: row.cellarId,
   confirmedFields: row.confirmedFields,
   vintageAnswer: vintageAnswerOf(row.vintageAnswer),
-  displayName: row.displayName,
-  displayMaker: row.displayMaker,
-  imageId: row.imageId,
+  displayName: row.displayName ?? readWords(row, "name"),
+  displayMaker: row.displayMaker ?? readWords(row, "brandName"),
+  // R-111: a read the person never answered shows its label too.
+  imageId: row.imageId ?? row.frontLabelImageId,
   draftFields: jsonOrNull(row.draftFields),
   reopenCount: row.reopenCount,
   source: isOnboardingSource(row.source) ? row.source : "capture",
@@ -1655,6 +1705,7 @@ export class ItemOnboardingActor
         cellarItemId,
         cellarItemIds,
         barcode,
+        alreadyFinished: true,
       };
     }
 
@@ -1702,6 +1753,7 @@ export class ItemOnboardingActor
         .set({
           status: "CONFIRMED",
           quantity,
+          ...finishedAs(itemType, aggregate.row, input, name, cellarId),
           ...(confirmedFields === null ? {} : { confirmedFields }),
           updatedAt: new Date(),
         })
@@ -1760,6 +1812,7 @@ export class ItemOnboardingActor
       cellarItemId,
       cellarItemIds,
       barcode,
+      alreadyFinished: false,
     };
   }
 
@@ -1814,7 +1867,7 @@ export class ItemOnboardingActor
    * F-209: Undo on a finished To finish row (contract doc). The bottle is the
    * caller's to take out first; this puts the session back to `NEEDS_DETAILS`
    * with its read, draft fields, kind and cellar untouched, so it lists on To
-   * finish again as it was. A `CONFIRMED` session's item stays (nothing
+   * finish again as it was finished (R-97). A `CONFIRMED` session's item stays (nothing
    * deletes items), so the undone count moves `confirm`'s derived ids on.
    *
    * F-7: Undo on a deleted draft too. To finish sends `discardDraft` the
@@ -1954,7 +2007,13 @@ export class ItemOnboardingActor
     const rows = await this.db
       .select({ id: itemOnboardings.id, key: files.key })
       .from(itemOnboardings)
-      .innerJoin(files, eq(files.id, itemOnboardings.imageId))
+      .innerJoin(
+        files,
+        eq(
+          files.id,
+          sql`coalesce(${itemOnboardings.imageId}, ${itemOnboardings.frontLabelImageId})`,
+        ),
+      )
       .where(
         and(
           inArray(itemOnboardings.id, [...new Set(ids)]),

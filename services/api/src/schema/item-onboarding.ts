@@ -440,6 +440,11 @@ const ConfirmOnboardingResultType = builder
           "CAPTURE-13: every bottle added, `cellarItemId` first: as many as " +
           "the draft's count. Empty when it went into no cellar.",
       }),
+      alreadyFinished: t.exposeBoolean("alreadyFinished", {
+        description:
+          "R-98: the draft was finished before this call, which changed " +
+          "nothing: the caller's own retry, or another tab or device.",
+      }),
       barcode: t.exposeString("barcode", { nullable: true }),
     }),
   });

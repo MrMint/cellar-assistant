@@ -2451,6 +2451,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
         kind: "OBJECT",
         name: "ConfirmedItemOnboarding",
         fields: [
+          {
+            name: "alreadyFinished",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
           { name: "barcode", type: { kind: "SCALAR", name: "String" } },
           { name: "brandId", type: { kind: "SCALAR", name: "ID" } },
           { name: "cellarItemId", type: { kind: "SCALAR", name: "ID" } },

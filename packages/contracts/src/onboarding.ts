@@ -381,6 +381,11 @@ export type ConfirmOnboardingResult = {
   /** CAPTURE-13: every bottle added, the first one first; none for no cellar. */
   readonly cellarItemIds: readonly string[];
   readonly barcode: string | null;
+  /**
+   * R-98: the draft was finished before this call, which changed nothing: a
+   * retry of the caller's own, or another tab or device that finished first.
+   */
+  readonly alreadyFinished: boolean;
 };
 
 /**

@@ -2617,10 +2617,9 @@ describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
       {},
     );
 
-  it("an undone finish puts the draft back on To finish as it was, and finishing again makes the item from the new fields", async () => {
+  it("an undone finish puts the draft back on To finish as it was finished, and finishing again makes the item from the new fields", async () => {
     await withOnboardingDb(async (db) => {
       const { owner, onboardingId, actor, ctx } = await savedDraft(db);
-      const before = await rowOf(db, onboardingId);
       // The client's finish: confirm with no cellar (it files the bottle).
       const first = await actor.confirm(ctx, {
         name: "Demo Rioja",
@@ -2633,7 +2632,10 @@ describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
       const reopened = await actor.reopenDraft(ctx);
       expect(reopened.status).toBe("NEEDS_DETAILS");
       const after = await rowOf(db, onboardingId);
-      expect(after?.draft_fields).toEqual(before?.draft_fields);
+      expect(after?.draft_fields).toMatchObject({
+        name: "Demo Rioja",
+        attributes: { style: "RED" },
+      });
       const rows = await listed(db, owner, ctx);
       expect(rows.map((row) => row.id)).toEqual([onboardingId]);
       // Idempotent.
@@ -2656,6 +2658,70 @@ describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
       expect((await actor.confirm(ctx, { name: "x" } as never)).item.id).toBe(
         second.item.id,
       );
+    });
+  });
+
+  it("R-95, R-97: an undone finish comes back as it was finished: count, type, style, NV, region and cellar", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, onboardingId, actor, ctx } = await savedDraft(db);
+      const other = await seedCellar(db, owner);
+      await actor.saveDraft(ctx, {
+        fields: { name: "Demo" },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+        quantity: 3,
+      });
+      await actor.confirm(ctx, {
+        name: "Demo Cava",
+        country: "ES",
+        attributes: { vintage: null, style: "SPARKLING", region: "Penedes" },
+        confirmedFields: ["style", "vintage"],
+        cellarId: other,
+        quantity: 2,
+      });
+      const back = await actor.reopenDraft(ctx);
+      expect(back).toMatchObject({
+        status: "NEEDS_DETAILS",
+        quantity: 2,
+        cellarId: other,
+        vintageAnswer: "NON_VINTAGE",
+        confirmedFields: ["style", "vintage"],
+        displayName: "Demo Cava",
+      });
+      expect(JSON.parse(back.draftFields ?? "null")).toMatchObject({
+        name: "Demo Cava",
+        country: "ES",
+        attributes: { style: "SPARKLING", region: "Penedes" },
+      });
+      // A refused finish, another person's or into another's cellar, keeps
+      // nothing of what it was sent.
+      const stranger = await seedUser(db);
+      const theirs = await seedCellar(db, stranger);
+      const wrong = {
+        name: "Theirs",
+        attributes: { vintage: "2019-01-01", style: "RED" },
+      };
+      await expect(
+        actor.confirm(userCtx(stranger, "r"), wrong),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        actor.confirm(ctx, { ...wrong, cellarId: theirs }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect((await rowOf(db, onboardingId))?.draft_fields).toMatchObject({
+        name: "Demo Cava",
+      });
+    });
+  });
+
+  it("R-98: only a confirm that finishes the draft says it did", async () => {
+    await withOnboardingDb(async (db) => {
+      const { actor, ctx } = await savedDraft(db);
+      const input = {
+        name: "Demo Rioja",
+        attributes: { vintage: null, style: "RED" },
+      };
+      expect((await actor.confirm(ctx, input)).alreadyFinished).toBe(false);
+      expect((await actor.confirm(ctx, input)).alreadyFinished).toBe(true);
     });
   });
 
@@ -2891,6 +2957,38 @@ describe.skipIf(skip)(
         expect(urls[0]?.expiresAt).toMatch(/^\d{4}-/);
         // One signature per picture, none for anything the viewer cannot see.
         expect(signed.sort()).toEqual([keyA, keyB].sort());
+      });
+    });
+
+    it("R-111: a read nobody answered shows its label, name and maker; once saved, the draft's own words", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        const front = await seedVerifiedFile(db, owner);
+        const id = randomUUID();
+        await db.execute(sql`
+          insert into public.item_onboardings (id, user_id, item_type, status, front_label_image_id, defaults)
+          values (${id}::uuid, ${owner}::uuid, 'WINE', 'COMPLETED', ${front}::uuid,
+                  ${JSON.stringify({ name: "Demo Rioja", brandName: "Demo Maker" })}::jsonb)
+        `);
+        const { actor } = await batchActor(db, owner);
+        const [picture] = await actor.draftImageUrls(userCtx(owner, "r"), {
+          onboardingIds: [id],
+        });
+        expect(picture?.url).toBe(
+          `https://files.example/${await keyOf(db, front)}`,
+        );
+        const draft = await activate(newOnboardingActor(id, db));
+        expect(await draft.get(userCtx(owner, "r"))).toMatchObject({
+          imageId: front,
+          displayName: "Demo Rioja",
+          displayMaker: "Demo Maker",
+        });
+        const saved = await draft.saveDraft(userCtx(owner, "r"), {
+          fields: {},
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+        });
+        expect(saved).toMatchObject({ displayName: null, displayMaker: null });
       });
     });
 
