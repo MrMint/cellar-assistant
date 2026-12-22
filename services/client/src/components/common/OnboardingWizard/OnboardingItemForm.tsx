@@ -25,8 +25,12 @@ import {
 import { Info } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BrandPicker } from "@/components/brand/BrandPicker";
+import { CountField } from "@/components/capture/import/CountField";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { typeWords } from "@/components/drink-log/type-words";
+import {
+  containerCountLabel,
+  typeWords,
+} from "@/components/drink-log/type-words";
 import { requiredSummary } from "@/components/item/form-errors";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { ItemFormField } from "@/components/item/ItemFormField";
@@ -110,6 +114,9 @@ type OnboardingItemFormProps = {
   onCreated: (createdId: string, name: string) => void;
   /** Where the bottle is aimed: `saveDraft`'s cellar (null: just the catalog). */
   cellarId?: string | null;
+  /** H-77: a resumed draft's count. Absent: one bottle, and no field. */
+  quantity?: number;
+  onQuantity?: (quantity: number) => void;
   /** "Finish later" saved the draft (MC-drafts). */
   onSavedForLater?: (status: string) => void;
   /**
@@ -178,6 +185,8 @@ export const OnboardingItemForm = ({
   onUseDeclined,
   onUseTypedMatch,
   inCellar = false,
+  quantity,
+  onQuantity,
   declinedItemIds = NO_IDS,
 }: OnboardingItemFormProps) => {
   const client = useClient();
@@ -314,6 +323,7 @@ export const OnboardingItemForm = ({
       brandName,
       guessed,
       touched,
+      quantity,
     });
     sessionType.current = type;
     return saved;
@@ -366,7 +376,9 @@ export const OnboardingItemForm = ({
     ...flattenFormValues(defaultValues.values),
     brandName: defaultValues.brandName,
   } as Readonly<Record<string, string>>);
+  const openedQuantity = useRef(quantity);
   const halfTyped =
+    quantity !== openedQuantity.current ||
     barcode.trim() !== (sessionBarcode ?? "").trim() ||
     Object.entries(flat).some(
       ([path, value]) =>
@@ -401,6 +413,7 @@ export const OnboardingItemForm = ({
         barcode,
         sessionBarcode,
         confirmedFields: confirmedFieldsFrom(guessed, touched),
+        quantity,
       });
       onCreated(itemId, values.name.trim());
     } catch (cause) {
@@ -443,7 +456,9 @@ export const OnboardingItemForm = ({
       ? want
         ? "Add to Want to try"
         : "Add to catalog"
-      : `Add a ${typeWords(type).container}`;
+      : (quantity ?? 1) > 1
+        ? `Add ${containerCountLabel(type, quantity ?? 1)}`
+        : `Add a ${typeWords(type).container}`;
   // START-10: with nothing read, an empty floor field is "Needed", not
   // something to check, and the primary keeps its verb.
   const typed = Array.from(drafted).every((path) => settled.includes(path));
@@ -568,6 +583,14 @@ export const OnboardingItemForm = ({
                   )}
               </Fragment>
             ))}
+            {inCellar && quantity !== undefined && onQuantity !== undefined && (
+              <CountField
+                label={typeWords(type).containers}
+                count={quantity}
+                disabled={busy}
+                onCount={onQuantity}
+              />
+            )}
             {/* F-186: flush with the other fields (no left inset). */}
             <Field
               data-field="barcode"

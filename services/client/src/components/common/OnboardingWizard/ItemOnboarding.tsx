@@ -33,6 +33,7 @@ import {
 } from "@/components/capture/CellarPicker";
 import { captureDrafts } from "@/components/capture/drafts";
 import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
+import { useTakeBack } from "@/components/capture/import/take-back";
 import {
   CaptureFileUrlQuery,
   ClassifyCapturePhotoMutation,
@@ -67,6 +68,7 @@ import {
   ConfirmNeedsDetailsDraftMutation,
   DiscardNeedsDetailsDraftMutation,
 } from "@/components/drafts/queries";
+import { containerCountLabel } from "@/components/drink-log/type-words";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -119,7 +121,7 @@ import { stripAskOf } from "./strip-ask";
 import {
   type FiledBottle,
   filedBottleOf,
-  undoFiledBottle,
+  undoFiled,
   undoFinish,
   undoLanding,
 } from "./undo-file";
@@ -407,9 +409,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   }, [discardDraft]);
   const [, removeFromCellar] = useMutation(RemoveItemFromCellarMutation);
   const reopenDraft = useDraftWrite(ReopenDraftMutation);
+  const takeBack = useTakeBack();
   // F-212: a resumed draft's sheet stays up while Undo runs; one tap only.
   const undoing = useRef(false);
-  const undoFiled = useCallback(
+  const undoAdded = useCallback(
     async (filed: Filed) => {
       if (filed.bottle === undefined || undoing.current) return;
       undoing.current = true;
@@ -420,6 +423,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           (variables) => reopenDraft(variables),
           filed.bottle,
           closeSettled,
+          takeBack,
         );
         feedback("success");
         notify(
@@ -440,7 +444,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         undoing.current = false;
       }
     },
-    [removeFromCellar, reopenDraft, navigate],
+    [removeFromCellar, reopenDraft, navigate, takeBack],
   );
   // The strip's Undo: no toast while the camera is open (the strip says
   // it); only a refusal is told, since the bottle stayed in.
@@ -450,8 +454,9 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       if (bottle === undefined || entry.busy) return;
       replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
       try {
-        await undoFiledBottle(
+        await undoFiled(
           (variables) => removeFromCellar(variables),
+          takeBack,
           bottle,
         );
         feedback("success");
@@ -465,7 +470,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         );
       }
     },
-    [removeFromCellar, replaceEntry],
+    [removeFromCellar, replaceEntry, takeBack],
   );
   // ADD-39/56: `Add new` creates the read item from its own session, into
   // the cellar it was shot for; the ghost button spins while it is in flight.
@@ -755,7 +760,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               : entry,
           ])
         }
-        onUndoFiled={undoFiled}
+        onUndoFiled={undoAdded}
         online={online}
         queued={queued}
         onTakeQueued={takeQueued}
@@ -1450,6 +1455,7 @@ const ItemOnboardingRun = ({
         const bottle = filedBottleOf({
           cellarId: context.cellarId,
           cellarItemId: context.cellarItemId,
+          cellarItemIds: context.cellarItemIds,
         });
         return bottle === undefined ? {} : { bottle };
       })(),
@@ -1463,6 +1469,7 @@ const ItemOnboardingRun = ({
     context.itemName,
     context.cellarId,
     context.cellarItemId,
+    context.cellarItemIds,
     context.imageError,
     context.displayImageDataUrl,
     cellarName,
@@ -2119,6 +2126,7 @@ const ItemOnboardingRun = ({
             <CatalogMatchPrompt
               match={context.catalogMatch}
               inCellar={inCellar}
+              adds={containerCountLabel(itemType, context.quantity) ?? ""}
               onUse={() => send({ type: "USE_MATCH" })}
               onDismiss={() => send({ type: "DISMISS_MATCH" })}
             />
@@ -2196,6 +2204,8 @@ const ItemOnboardingRun = ({
               send({ type: "CREATED", itemId, name })
             }
             cellarId={context.cellarId ?? null}
+            quantity={context.resumed ? context.quantity : undefined}
+            onQuantity={(quantity) => send({ type: "SET_QUANTITY", quantity })}
             onSavedForLater={finishedLater}
             declinedMatch={
               context.declinedMatch === undefined
@@ -2276,6 +2286,7 @@ const ItemOnboardingRun = ({
         itemName={context.itemName}
         cellarName={inCellar ? (cellarName ?? "your cellar") : undefined}
         owned={owned}
+        added={context.cellarItemIds?.length}
         photo={displayPhoto}
         imageError={context.imageError}
         onSnapAnother={() => send({ type: "SNAP_ANOTHER" })}

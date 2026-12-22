@@ -6,6 +6,8 @@ type CatalogMatchPromptProps = {
   match: CatalogMatch;
   /** In a cellar the tap files a bottle; elsewhere it opens the item. */
   inCellar: boolean;
+  /** What the tap files: "1 bottle", "3 bottles". */
+  adds: string;
   onUse: () => void;
   onDismiss: () => void;
 };
@@ -19,6 +21,7 @@ type CatalogMatchPromptProps = {
 export const CatalogMatchPrompt = ({
   match,
   inCellar,
+  adds,
   onUse,
   onDismiss,
 }: CatalogMatchPromptProps) => {
@@ -32,7 +35,7 @@ export const CatalogMatchPrompt = ({
       </div>
       <div className="flex flex-row flex-wrap gap-2">
         <Button onClick={onUse}>
-          {inCellar ? "+1 bottle" : "Use this item"}
+          {inCellar ? `+${adds}` : "Use this item"}
         </Button>
         <Button variant="ghost" onClick={onDismiss}>
           No, it&apos;s new

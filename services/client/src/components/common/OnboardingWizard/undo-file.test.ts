@@ -267,3 +267,33 @@ describe("undoLanding (F-212)", () => {
     assert.deepEqual(undoLanding(filed), { to: "camera" });
   });
 });
+
+describe("undoFiled (H-77: several bottles from one add)", () => {
+  const filed = {
+    cellarId: "c",
+    cellarItemId: "a",
+    cellarItemIds: ["a", "b", "d"],
+    draftId: "draft",
+  };
+  const never = async (): Promise<never> => {
+    throw new Error("not this one");
+  };
+
+  test("some stayed: it says so, and the draft isn't reopened to add them twice", async () => {
+    await assert.rejects(
+      undoFinish(never, never, filed, undefined, async () => ({
+        removed: 2,
+        kept: 1,
+        missing: 0,
+      })),
+      /Took back 2\. 1 has been opened or logged/,
+    );
+  });
+
+  test("a refusal is an error, never taken back", async () => {
+    await assert.rejects(
+      undoFinish(never, never, filed, undefined, async () => null),
+      /stayed in/,
+    );
+  });
+});

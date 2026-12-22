@@ -198,6 +198,7 @@ export const readDefaults = async (
           )
         : read.defaults,
     ...(draftCellarId === null ? {} : { draftCellarId }),
+    ...(resumed === true ? { quantity: result.data.quantity } : {}),
     itemOnboardingId: onboarding.id,
     sessionItemType: onboarding.itemType,
     reopenCount: onboarding.reopenCount,

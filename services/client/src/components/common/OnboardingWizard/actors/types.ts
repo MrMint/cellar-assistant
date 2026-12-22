@@ -34,8 +34,11 @@ export type InsertCellarItemInput = {
   itemId: string;
   itemType: ApiItemType;
   cellarId: string;
-  /** Minted once per wizard, so a retry files one bottle, not two. */
-  cellarItemId: string;
+  /**
+   * One per bottle, minted once per wizard, so a retry files each bottle
+   * once (H-77: a draft's count may be more than one).
+   */
+  cellarItemIds: readonly string[];
   displayImage?: string;
   /**
    * The display photo, already uploaded (the front label, N21): attached as
@@ -45,8 +48,8 @@ export type InsertCellarItemInput = {
 };
 
 export type InsertCellarItemResult = {
-  /** The new bottle's id (client-minted, so a retry adds one bottle). */
-  itemId: string;
+  /** The new bottles' ids, as they were asked for. */
+  cellarItemIds: readonly string[];
 };
 
 export type UploadFilesInput = {
@@ -140,6 +143,8 @@ export interface DefaultValuesResult {
   frontLabelFileId?: string;
   /** F-59: the cellar a resumed draft was saved against, when it has one. */
   draftCellarId?: string;
+  /** H-77: how many bottles a resumed draft lands as, 1 to 99. */
+  quantity?: number;
   /**
    * F-227: the kind the label was read as when the read moved it off the
    * picked one (F-77's `detectedItemType`): the wizard goes on as this kind,

@@ -18,6 +18,8 @@ export type SuccessSheetProps = {
   cellarName?: string;
   /** Bottles of it you now have, this one included; said from two up. */
   owned?: number;
+  /** H-77: how many bottles this add filed. */
+  added?: number;
   /** The front-label photo, as the thumbnail (a data URL or a file URL). */
   photo?: string;
   /** The item was saved but its photo was not. */
@@ -49,6 +51,7 @@ export function SuccessSheet({
   itemName,
   cellarName,
   owned = 0,
+  added = 1,
   photo,
   imageError,
   onSnapAnother,
@@ -57,7 +60,8 @@ export function SuccessSheet({
 }: SuccessSheetProps) {
   const inCellar = cellarName !== undefined;
   // V1-13: a coffee comes in a bag, a tea in a tin.
-  const { container } = typeWords(itemType);
+  const { container, containers } = typeWords(itemType);
+  const several = added > 1;
   // W-21: "Snap another" only after a photo; a typed-in add goes again the
   // same way it came. "Add something else" (CAPTURE-44): "Add another" is one
   // more of this bottle everywhere else.
@@ -71,10 +75,14 @@ export function SuccessSheet({
           onDone();
         }
       }}
-      title={inCellar ? `+1 ${container}` : "Added to the catalog"}
+      title={
+        inCellar
+          ? `+${added} ${several ? containers : container}`
+          : "Added to the catalog"
+      }
       description={
         inCellar
-          ? `${itemName ?? `Your ${container}`} is in ${cellarName}.${owned > 1 ? ` You now have ${owned}.` : ""}`
+          ? `${itemName ?? `Your ${several ? containers : container}`} ${several && itemName === undefined ? "are" : "is"} in ${cellarName}.${owned > 1 ? ` You now have ${owned}.` : ""}`
           : `${itemName ?? "Your item"} is ready to rate, rank and share.`
       }
       footer={

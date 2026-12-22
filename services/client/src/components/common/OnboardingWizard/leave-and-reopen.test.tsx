@@ -58,6 +58,11 @@ type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
 let read: Record<string, unknown> = {};
 let saveRefused = false;
+/** The bottles in the cellar, by id: the same id twice is one bottle. */
+const shelf = new Set<string>();
+let adds = 0;
+/** The add with this number is refused, once. */
+let addFailsAt = 0;
 /** The network is down: every request throws, as `fetch` does. */
 let down = false;
 /** This cellar is not one the viewer may add to: the server says "absent". */
@@ -98,6 +103,7 @@ const session = (id: unknown) => ({
   createdAt: "2030-01-01T00:00:00Z",
   updatedAt: "2030-01-01T00:00:00Z",
   cellarId: null,
+  quantity: 1,
   draftFields: null,
   confirmedFields: [],
   vintageAnswer: null,
@@ -158,6 +164,26 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
           recipe: null,
         },
   }),
+  AddItemToCellarFromItem: (v) => {
+    adds += 1;
+    if (adds === addFailsAt) return { addItemToCellar: notFound };
+    const { cellarItemId } = v.input as { cellarItemId: string };
+    shelf.add(cellarItemId);
+    return { addItemToCellar: { __typename: "CellarItem", id: cellarItemId } };
+  },
+  TakeBackCellarItems: (v) => {
+    const ids = v.cellarItemIds as string[];
+    for (const id of ids) shelf.delete(id);
+    return {
+      takeBackCellarItems: {
+        __typename: "TakenBackCellarItems",
+        removedIds: ids,
+        keptIds: [],
+        missingIds: [],
+      },
+    };
+  },
+  ReopenDraft: (v) => ({ reopenDraft: session(v.onboardingId) }),
   SaveOnboardingDraft: (v) => ({
     saveDraft: saveRefused
       ? {
@@ -285,6 +311,9 @@ beforeEach(() => {
   saveRefused = false;
   refusedCellarId = "";
   wantRefused = false;
+  shelf.clear();
+  adds = 0;
+  addFailsAt = 0;
   refreshed = 0;
   window.localStorage.clear();
 });
@@ -696,5 +725,115 @@ describe("a barcode Search didn't know (H-78)", () => {
     await click(button(/Type it/), "Type it");
     assert.deepEqual(starts(), [CODE, null]);
     assert.equal(barcodeField(), "");
+  });
+});
+
+describe("a draft with a count, finished from Edit details (H-77)", () => {
+  const CELLAR = "5bd2c8ae-0000-4000-8000-000000000077";
+  let n = 0;
+  const open = async (quantity: number) => {
+    n += 1;
+    read = {
+      itemType: "BEER",
+      cellarId: CELLAR,
+      quantity,
+      draftFields: { name: "Case Lager", attributes: { style: "LAGER" } },
+      confirmedFields: ["name", "style"],
+    };
+    await render(
+      <ItemOnboarding
+        type="BEER"
+        chooseType
+        cellarId={CELLAR}
+        resumeId={`5bd2c8ae-0000-4000-8000-0000000007${String(n).padStart(2, "0")}`}
+        leading={close}
+      />,
+    );
+    assert.ok(nameInput(), `the form: ${document.body.textContent}`);
+  };
+  const countInput = () =>
+    document.querySelector<HTMLInputElement>('input[type="number"][max="99"]');
+  const setCount = async (value: string) => {
+    const input = countInput();
+    assert.ok(input);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(input),
+        "value",
+      )?.set?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flush();
+  };
+  const confirmed = () =>
+    sent.find((s) => s.operationName === "ConfirmItemOnboarding")?.variables
+      .input as { quantity?: number; cellarId?: null };
+
+  test("a draft of 3 shows it, and a double tap lands 3 once", async () => {
+    await open(3);
+    assert.equal(countInput()?.value, "3");
+    const add = button(/Add 3 bottles/);
+    assert.ok(add);
+    await act(async () => {
+      add.click();
+      add.click();
+    });
+    await flush();
+    assert.equal(shelf.size, 3);
+    assert.equal(confirmed().quantity, 3);
+    assert.equal(confirmed().cellarId, null);
+    assert.match(document.body.textContent ?? "", /\+3 bottles/);
+  });
+
+  test("changed to 2, it lands 2", async () => {
+    await open(3);
+    await setCount("2");
+    await click(button(/Add 2 bottles/), "Add");
+    assert.equal(shelf.size, 2);
+    assert.equal(confirmed().quantity, 2);
+  });
+
+  test("one add refused: Try again lands the rest, never a fourth", async () => {
+    await open(3);
+    addFailsAt = 2;
+    await click(button(/Add 3 bottles/), "Add");
+    assert.ok(shelf.size < 3);
+    await click(button(/Try again|Retry/), "Try again");
+    assert.equal(shelf.size, 3);
+  });
+
+  test("Undo takes every one back, and the draft returns", async () => {
+    await open(3);
+    await click(button(/Add 3 bottles/), "Add");
+    await click(button(/Undo/), "Undo");
+    assert.equal(shelf.size, 0);
+    assert.equal(count("TakeBackCellarItems"), 1);
+    assert.equal(count("ReopenDraft"), 1);
+  });
+
+  test("a changed count alone is kept by X", async () => {
+    await open(3);
+    await setCount("5");
+    await click(button(/Close/), "Close");
+    const kept = sent.find((s) => s.operationName === "SaveOnboardingDraft");
+    assert.ok(kept);
+    assert.equal((kept.variables.input as { quantity?: number }).quantity, 5);
+  });
+
+  test("a new item has no count and lands 1", async () => {
+    read = {
+      itemType: "BEER",
+      detectedItemType: "BEER",
+      defaults: { name: "One Lager", beer: { style: "LAGER" } },
+    };
+    await render(
+      <ItemOnboarding type="BEER" cellarId={CELLAR} leading={close} />,
+    );
+    await click(button(/Type it/), "Type it");
+    assert.equal(countInput(), null);
+    await typeName("One Lager Ale");
+    await click(button(/Add a bottle/), "Add");
+    assert.equal(shelf.size, 1);
+    assert.equal(confirmed().quantity, undefined);
   });
 });
