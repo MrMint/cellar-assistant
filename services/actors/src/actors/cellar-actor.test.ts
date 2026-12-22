@@ -1235,6 +1235,36 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       });
     });
 
+    it("Put back from an old page changes nothing once the bottle is back (XC-1)", async () => {
+      await withTestDb(async (db) => {
+        const scenario = await seedScenario(db, "PRIVATE");
+        const ctx = userCtx(scenario.owner, "r");
+        const { actor, itemId } = scenario;
+        const putBack = { emptyAt: null, openAt: null } as const;
+        await actor.emptyItem(ctx, itemId);
+        await actor.updateItem(ctx, itemId, putBack);
+        await actor.openItem(ctx, itemId);
+        const poured = await actor.setItemPercentage(ctx, itemId, 80);
+        expect(poured.openAt).not.toBeNull();
+
+        await expect(
+          actor.updateItem(ctx, itemId, putBack),
+        ).rejects.toBeInstanceOf(ConflictError);
+        const kept = await actor.item(ctx, itemId);
+        expect(kept.openAt).toBe(poured.openAt);
+        expect(kept.percentageRemaining).toBe(80);
+
+        // Finished again since: back, and still opened the day it was.
+        await actor.updateItem(ctx, itemId, {
+          openAt: "2026-01-02T12:00:00.000Z",
+        });
+        await actor.emptyItem(ctx, itemId);
+        const again = await actor.updateItem(ctx, itemId, putBack);
+        expect(again.openAt).toBe("2026-01-02T12:00:00.000Z");
+        expect(again.percentageRemaining).toBe(80);
+      });
+    });
+
     it("a level the caller names wins over the kept one, and a bottle finished from 0 keeps none", async () => {
       await withTestDb(async (db) => {
         const scenario = await seedScenario(db, "PRIVATE");

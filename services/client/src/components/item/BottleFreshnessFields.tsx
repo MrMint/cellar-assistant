@@ -1,7 +1,7 @@
 "use client";
 
 import { Slider as SliderPrimitive } from "radix-ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useMutation } from "urql";
 import { CalendarDays, ChevronDown, ICON_STROKE } from "@/components/app/icons";
 import { typeWords } from "@/components/drink-log/type-words";
@@ -14,6 +14,7 @@ import {
 } from "@/lib/api/cellars";
 import type { ResultOf } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
@@ -26,6 +27,7 @@ import {
   freshnessFieldText,
   freshnessPatch,
 } from "./freshness";
+import { KeptDraftNote } from "./KeptDraftNote";
 import { saveWords } from "./save-words";
 
 type Data = ResultOf<typeof BottleFreshnessQuery>;
@@ -270,8 +272,37 @@ export function ThisBottleForm({
   onSaved: () => void;
   onPending: (pending: boolean) => void;
 }) {
-  const [draft, setDraft] = useState<FreshnessDraft>(() =>
+  const [opened] = useState<FreshnessDraft>(() =>
     draftOf(bottle, usualCurrency()),
+  );
+  const [draft, setDraft] = useState(opened);
+  // XC-2 (L7): only the fields that were changed. The level is left out: kept,
+  // it would put back what somebody has poured since.
+  const typed = Object.fromEntries(
+    Object.entries(draft).filter(
+      ([key, value]) =>
+        key !== "level" && value !== opened[key as keyof FreshnessDraft],
+    ),
+  );
+  const formRef = useRef<HTMLFormElement>(null);
+  const { restored, forget } = useKeptDraft(
+    `bottle:${cellarItemId}`,
+    Object.keys(typed).length === 0 ? null : typed,
+    (kept, now) => {
+      const fields = { ...(kept as object | null), ...(now as object | null) };
+      setDraft((was) => ({
+        ...opened,
+        level: was.level,
+        ...Object.fromEntries(
+          Object.entries(fields).filter(
+            ([key, value]) =>
+              key in opened && key !== "level" && typeof value === "string",
+          ),
+        ),
+      }));
+      return kept !== null;
+    },
+    formRef,
   );
   // The dates already asked about: saving them again keeps them.
   const [asked, setAsked] = useState<string | null>(null);
@@ -312,18 +343,28 @@ export function ThisBottleForm({
     }
     if (result.patch.priceCurrency)
       rememberCurrency(result.patch.priceCurrency);
+    forget();
     onSaved();
   };
 
   return (
     <form
+      ref={formRef}
       id={formId}
+      autoComplete="off"
       // FI2-26: the sheet's body already insets by 16 px; the fields line up
       // with the title.
       className="flex flex-col gap-4 pb-4 md:pb-0"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
+      }}
+      // The dialog's Cancel, and Discard.
+      onReset={(event) => {
+        event.preventDefault();
+        forget();
+        setDraft(opened);
+        setError(null);
       }}
     >
       <div className="grid grid-cols-2 gap-x-3 gap-y-4">
@@ -385,6 +426,14 @@ export function ThisBottleForm({
         <p role="alert" className="t-cap text-danger">
           {error}
         </p>
+      )}
+      {/* Drawn first, but last to focus: a dialog focuses its first control as
+          it opens, and Enter on Discard would throw the draft away. */}
+      {restored && (
+        <KeptDraftNote
+          className="order-first"
+          onDiscard={() => formRef.current?.reset()}
+        />
       )}
     </form>
   );

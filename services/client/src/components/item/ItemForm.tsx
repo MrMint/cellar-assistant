@@ -54,7 +54,7 @@ import {
   UpdateItemMutation,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
-import { useTypedEarly } from "@/lib/drafts/use-kept-draft";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { isDrafted } from "@/lib/forms/ai-draft";
 import {
@@ -90,6 +90,7 @@ import {
   slotPath,
   yearFromDate,
 } from "./itemFormLayout";
+import { KeptDraftNote } from "./KeptDraftNote";
 import { LoadingButton } from "./LoadingButton";
 import { confirmedFields } from "./parts/item-writes";
 import { saveWords } from "./save-words";
@@ -229,24 +230,23 @@ export const ItemForm = ({
     }
   }
 
+  const opened: ItemFormValues = {
+    ...defaultValues,
+    attributes: { ...defaultValues.attributes, ...yearDefaults },
+  };
   const {
     control,
     handleSubmit,
     getValues,
+    reset,
     setValue,
     setError,
     clearErrors,
     formState: { isSubmitting, errors },
   } = useForm<ItemFormValues>({
-    defaultValues: {
-      ...defaultValues,
-      attributes: { ...defaultValues.attributes, ...yearDefaults },
-    },
+    defaultValues: opened,
   });
   const watched = useWatch({ control });
-  // H-125: what was typed before the page woke up.
-  const formRef = useRef<HTMLFormElement>(null);
-  useTypedEarly(formRef);
 
   /** What a path holds now — the brand lives outside react-hook-form. */
   const valueAt = (path: string): string => {
@@ -273,6 +273,55 @@ export const ItemForm = ({
       return yearDefaults[key] ?? defaultValues.attributes[key] ?? "";
     }
     return defaultValues[path as "name" | "description" | "country"] ?? "";
+  };
+
+  // XC-2 (L7): only what was changed is kept, by path, so an item changed
+  // elsewhere meanwhile is not put back by it. The sheet draws fewer fields
+  // than the page, and must not open on one it can't show.
+  const typed = Object.fromEntries(
+    shownPaths
+      .map((path) => [path, valueAt(path)] as const)
+      .filter(([path, value]) => value !== initialAt(path)),
+  );
+  // H-125: it also hears what was typed before the page woke up.
+  const formRef = useRef<HTMLFormElement>(null);
+  const { restored, forget } = useKeptDraft(
+    `item:${surface}:${id}`,
+    Object.keys(typed).length === 0 ? null : typed,
+    (kept, now) => {
+      const fields: Record<string, unknown> = {
+        ...(kept as object | null),
+        ...(now as object | null),
+      };
+      const at = (path: string): string => {
+        const value = fields[path];
+        return typeof value === "string" ? value : initialAt(path);
+      };
+      reset(
+        {
+          name: at("name"),
+          description: at("description"),
+          country: at("country"),
+          attributes: {
+            ...opened.attributes,
+            ...Object.fromEntries(
+              shownPaths
+                .filter((path) => path.startsWith("attributes."))
+                .map((path) => [path.slice("attributes.".length), at(path)]),
+            ),
+          },
+        },
+        { keepDefaultValues: true },
+      );
+      setBrandName(at("brandName"));
+      return kept !== null;
+    },
+    formRef,
+  );
+  const discard = () => {
+    forget();
+    reset(opened, { keepDefaultValues: true });
+    setBrandName(shownBrand?.name ?? "");
   };
   // Confirmed with "Looks right", or edited: either clears the mark for good
   // (editing it back does not bring the mark back).
@@ -557,6 +606,7 @@ export const ItemForm = ({
         return;
       }
     }
+    forget();
     if (onSaved !== undefined) {
       onSaved();
     } else if (onSavedHref !== undefined) {
@@ -635,6 +685,9 @@ export const ItemForm = ({
       >
         <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-4">
+            {restored && (
+              <KeptDraftNote disabled={isSubmitting} onDiscard={discard} />
+            )}
             {rows.map((row) =>
               row.length === 1 ? (
                 <Fragment key={slotPath(row[0])}>{slot(row[0])}</Fragment>

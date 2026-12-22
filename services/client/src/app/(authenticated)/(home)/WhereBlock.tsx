@@ -314,13 +314,15 @@ export function WhereBlock() {
         />
       ) : state.kind === "place" ? (
         <>
-          <div className="flex items-center justify-between gap-2">
-            <p className={EYEBROW}>You're at</p>
+          {/* XB-6: the button reaches up past this row, never down into the
+              name, which can run under it. */}
+          <div className="flex items-start justify-between gap-2">
+            <p className={cn(EYEBROW, "mt-0.5")}>You're at</p>
             <button
               type="button"
               aria-haspopup="dialog"
               onClick={openSheet}
-              className="t-body -my-3 flex min-h-11 items-center rounded-md border border-edge-2 px-3 font-medium text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
+              className="t-body -mt-3 flex min-h-11 items-center rounded-md border border-edge-2 px-3 font-medium text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
             >
               Not here?
             </button>

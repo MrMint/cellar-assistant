@@ -279,6 +279,9 @@ export function MapLibreRenderer({
   } | null>(null);
   /** FS-1: the sheet's size along the edge it covers, for the map's padding. */
   const [sheetPx, setSheetPx] = useState(0);
+  // XC-3: a sheet opened from the phone's card stays as the map turns wide. The
+  // pane waits for it to close: opened over it, the pane would take its Back.
+  const [cardListOpen, setCardListOpen] = useState(false);
 
   // O-6, W-13: the map opens on your places; it flies to you only when you
   // have none (or they never arrive: no place lists).
@@ -1460,7 +1463,7 @@ export function MapLibreRenderer({
               <MapPlacePane
                 place={mapUI.selectedPlace}
                 onRankChanged={rereadMap}
-                open={mapUI.isDrawerOpen}
+                open={mapUI.isDrawerOpen && !cardListOpen}
                 onClose={handleCloseDrawer}
                 onPrevious={paneIndex > 0 ? () => stepPane(-1) : undefined}
                 onNext={
@@ -1507,6 +1510,7 @@ export function MapLibreRenderer({
         // H-29: the card's rank is the rank on the list the map came from.
         fromListId={searchParams.list}
         onRankChanged={rereadMap}
+        onListOpenChange={setCardListOpen}
       />
     </div>
   );

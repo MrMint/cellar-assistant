@@ -30,10 +30,12 @@ mock.module("./parts/ItemMenu", () => ({
 }));
 // The real module under the stand-ins, so any other import still resolves.
 const realUrql = await import("urql");
+const client = {};
+let read: Record<string, unknown> = { data: undefined, fetching: true };
 mock.module("urql", () => ({
   ...realUrql,
-  useQuery: () => [{ data: undefined, fetching: true }, () => {}],
-  useClient: () => ({}),
+  useQuery: () => [read, () => {}],
+  useClient: () => client,
 }));
 mock.module("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
@@ -43,7 +45,7 @@ mock.module("next/navigation", () => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { ItemPaneMenu } = await import("./ItemPane");
+const { ItemPane, ItemPaneMenu } = await import("./ItemPane");
 
 type Source = Parameters<typeof ItemPaneMenu>[0]["source"];
 const ready = {
@@ -138,5 +140,45 @@ describe("the pane's menu has Delete (H5-179)", () => {
       root.render(<ItemPaneMenu source={ready} />);
     });
     assert.equal(menus.at(-1)?.nextUp ?? null, null);
+  });
+});
+
+describe("a drink that didn't open in the pane (XB-3)", () => {
+  const refused = (me: object | null) => ({
+    fetching: false,
+    data: {
+      me,
+      item: {
+        __typename: "NotFoundError",
+        message: "No such item.",
+        code: "NOT_FOUND",
+      },
+    },
+  });
+  const show = async (answer: Record<string, unknown>) => {
+    read = answer;
+    await act(async () => {
+      root.render(<ItemPane itemId="i-1" itemType="BEER" />);
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    return host.textContent ?? "";
+  };
+
+  test("signed out: says so, with Sign in and nothing from the server", async () => {
+    const text = await show(refused(null));
+    assert.match(text, /signed out/i);
+    assert.doesNotMatch(text, /No such item|Open the full page/);
+    assert.ok(
+      [...host.querySelectorAll("button")].some(
+        (b) => b.textContent === "Sign in",
+      ),
+    );
+  });
+
+  test("signed in: the refusal and the way to its page, no Sign in", async () => {
+    const text = await show(refused({ id: "ana" }));
+    assert.match(text, /Can’t open this drink/);
+    assert.match(text, /Open the full page/);
+    assert.doesNotMatch(text, /Sign in/);
   });
 });

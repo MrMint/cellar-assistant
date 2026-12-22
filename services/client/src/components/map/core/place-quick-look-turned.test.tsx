@@ -99,6 +99,10 @@ const place = (id: string) =>
 
 /** As the map holds it: the card's place on a phone, no card from md up. */
 let closed = 0;
+let listOpen = false;
+const onListOpenChange = (open: boolean) => {
+  listOpen = open;
+};
 function MapPage() {
   const desktop = useMediaQuery(breakpointUp("md"));
   return (
@@ -112,6 +116,7 @@ function MapPage() {
       }}
       onIndexChange={() => {}}
       hrefFor={() => "/map"}
+      onListOpenChange={onListOpenChange}
     />
   );
 }
@@ -166,6 +171,7 @@ describe("R-253: Add to a list from the map's card, turned", () => {
       assert.equal(card() === null, px === 932);
       // The card's layer stays under the sheet's.
       assert.equal(openLayers(), 2, `${px}`);
+      assert.equal(listOpen, true, "XC-3");
     }
     assert.deepEqual(
       new Set(

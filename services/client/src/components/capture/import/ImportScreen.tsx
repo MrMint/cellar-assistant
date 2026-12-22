@@ -209,8 +209,8 @@ export function ImportScreen({
   const [again, setAgain] = useState<ReadonlyMap<number, string>>(new Map());
   const [undoing, setUndoing] = useState(false);
   const rest = useRef<Plan | null>(null);
-  // R-257: how many rows a send never heard back about, once the ones it did
-  // are undone. Said on leaving, until another send answers for them.
+  // R-257, XB-1: how many rows a send never heard back about, none of them
+  // known to be in. Said on leaving, until another send answers for them.
   const [unsure, setUnsure] = useState(0);
   const cellar = cellars.find((c) => c.id === cellarId);
   const title = mode === "type" ? "Type it" : "Import a spreadsheet";
@@ -266,7 +266,12 @@ export function ImportScreen({
     if (cellar !== undefined && !busy && !undoing) {
       if (part !== null) tellPart(part, cellar, kept);
       else if (kept !== null) tellKept(kept, cellar);
-      else if (unsure > 0) tellUnsure(unsure, cellar);
+      else if (unsure > 0) {
+        // Type it's footer has just said so (R-242).
+        if (!stay.current) tellUnsure(unsure, cellar);
+        // They may have gone in since the answer was lost.
+        refresh();
+      }
     }
     onEnd?.();
     if (onLeave !== undefined) {
@@ -618,9 +623,9 @@ export function ImportScreen({
       if (some) {
         setPart(stopped);
         setUnsure(0);
-        // Those are on the shelf behind this already.
-        refresh();
-      }
+      } else if (lost) setUnsure(othersIn(restOf(plan, stopped)));
+      // Those are on the shelf behind this already, or may be (XB-1).
+      if (some || lost) refresh();
       // R-256: left while it was sending, so nothing on screen says it.
       if (left.current) {
         const others = restOf(plan, stopped);

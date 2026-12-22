@@ -1432,6 +1432,21 @@ export class CellarActor
     }
     if (input.emptyAt !== undefined) {
       patch.emptyAt = parseInstant(input.emptyAt, "emptyAt");
+      // XC-1: a page may still show it finished after someone put it back.
+      // What was done to it since stands.
+      if (patch.emptyAt === null && current.emptyAt === null) {
+        throw new ConflictError(
+          "It’s already back in the cellar, so nothing changed.",
+        );
+      }
+      // Sealed again only while finishing is still what opened it.
+      if (
+        patch.emptyAt === null &&
+        patch.openAt === null &&
+        current.openAt?.getTime() !== current.emptyAt?.getTime()
+      ) {
+        delete patch.openAt;
+      }
       // F-150 (H-103): "Put back" — un-finishing a bottle — restores the
       // level it was finished at unless the caller names one (a drop when
       // none was kept, never an empty bottle: VP-2), and either

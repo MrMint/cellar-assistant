@@ -8,8 +8,13 @@ import { Link } from "@/components/app/Link";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { blockNoun } from "@/components/cellar/bottle-state";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { Button } from "@/components/ui/button";
 import { useReread } from "@/hooks/useReread";
-import { failureFromTransport } from "@/lib/api/result";
+import {
+  failureFromTransport,
+  SIGNED_OUT_MESSAGE,
+  signInAgainHref,
+} from "@/lib/api/result";
 import { itemPageHref } from "./adapter";
 import { ItemPageQuery } from "./fragments";
 import { ItemPageView } from "./ItemPageView";
@@ -91,7 +96,13 @@ export function useItemPaneSource(
         setState(
           loaded.ok
             ? { phase: "ready", data: loaded.data }
-            : { phase: "error", message: loaded.error.message },
+            : {
+                phase: "error",
+                // XB-3: the refusal reads as server text; nobody's read has
+                // no `me`.
+                message:
+                  data.me === null ? SIGNED_OUT_MESSAGE : loaded.error.message,
+              },
         );
       },
       () => {
@@ -170,6 +181,20 @@ export function ItemPane({
           <span className="aspect-square w-40 animate-pulse rounded-lg bg-skel" />
           <span className="h-7 w-3/4 animate-pulse rounded-md bg-skel" />
           <span className="h-5 w-1/2 animate-pulse rounded-md bg-skel" />
+        </>
+      ) : state.message === SIGNED_OUT_MESSAGE ? (
+        <>
+          <p role="alert" className="t-body text-ink">
+            {state.message}
+          </p>
+          <Button
+            variant="outline"
+            className="self-start"
+            // A whole page load: the next person's session starts clean.
+            onClick={() => window.location.assign(signInAgainHref())}
+          >
+            Sign in
+          </Button>
         </>
       ) : (
         <>

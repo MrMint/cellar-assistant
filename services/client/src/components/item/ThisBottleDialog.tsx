@@ -268,7 +268,12 @@ export function ThisBottleDialog({
           <Button
             variant="outline"
             disabled={pending}
-            onClick={() => onOpenChange(false)}
+            // Cancel drops what was typed; any other way out keeps it (L7).
+            onClick={() => {
+              const form = document.getElementById(formId);
+              if (form instanceof HTMLFormElement) form.reset();
+              onOpenChange(false);
+            }}
           >
             Cancel
           </Button>

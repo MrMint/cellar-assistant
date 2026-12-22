@@ -26,6 +26,7 @@ window.matchMedia = ((query: string) => ({
 /** Each write sent: its operation and input. */
 const writes: [string, unknown][] = [];
 let refuseAfter = Number.POSITIVE_INFINITY;
+let refusal = "FORBIDDEN";
 /** The level the server says a bottle has after a write that names none. */
 let keptLevel = 40;
 const toasts: { message: string; undo?: () => void }[] = [];
@@ -47,7 +48,7 @@ mock.module("urql", () => ({
       writes.push([op, vars.input]);
       const bottle =
         writes.length > refuseAfter
-          ? { __typename: "ForbiddenError", message: "no", code: "FORBIDDEN" }
+          ? { __typename: "RefusedError", message: "no", code: refusal }
           : {
               __typename: "CellarItem",
               id: "b-1",
@@ -349,6 +350,18 @@ describe("Undo of Put back (R-13)", () => {
     await putBackThenUndo(0);
     assert.equal(writes.length, 1);
     assert.match(toasts[0]?.message ?? "", /^Couldn’t put this .* back$/);
+  });
+
+  test("XC-1: put back by somebody else already, it says so and offers no Undo", async () => {
+    refusal = "CONFLICT";
+    try {
+      await putBackThenUndo(0);
+      assert.deepEqual(writes, [["UpdateCellarItem", { emptyAt: null }]]);
+      assert.equal(toasts[0]?.message, "Already put back");
+      assert.equal(toasts[0]?.undo, undefined);
+    } finally {
+      refusal = "FORBIDDEN";
+    }
   });
 
   test("a refused Undo writes no date and says so; a lost date is said too", async () => {

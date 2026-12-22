@@ -1735,8 +1735,10 @@ describe("ImportScreen", () => {
       assert.equal(toasts.at(-1)?.title, "150 weren’t confirmed");
     });
 
-    test("nothing answered: says none of it is sure", async () => {
+    test("nothing answered: says none of it is sure, and reads the shelf again", async () => {
+      refreshes = 0;
       await leaveMidSend(() => true);
+      assert.equal(refreshes, 1);
       assert.deepEqual(
         toasts.map((toast) => toast.title),
         ["250 weren’t confirmed"],
@@ -1750,6 +1752,63 @@ describe("ImportScreen", () => {
         ["Added 250 to Home Cellar"],
       );
       assert.deepEqual(replaced, ["/cellars/home/items"]);
+    });
+  });
+
+  describe("XB-1: every row's answer was lost", () => {
+    test("leaving says they may be in, reads the page behind again, and the same file says what is there", async () => {
+      answer = () => ({ status: "MATCH", ids: ["a"] });
+      const restore = failing(() => true);
+      try {
+        render("import", "home");
+        await load("Name\nAlpha\nBeta\n");
+        refreshes = 0;
+        await click(/^Add 2 to Home Cellar$/);
+        await settle(10);
+        assert.match(page(), /The import didn’t go through\. Try again\./);
+        assert.equal(refreshes, 1);
+        await act(async () => {
+          document.body
+            .querySelector<HTMLButtonElement>(
+              'button[aria-label="Back to Add"]',
+            )
+            ?.click();
+        });
+        await settle();
+      } finally {
+        restore();
+      }
+      assert.deepEqual(
+        toasts.map(({ title, opts }) => [title, opts.description]),
+        [["2 weren’t confirmed", "Some may be in Home Cellar already."]],
+      );
+      assert.equal(refreshes, 2);
+      // They were in after all: the file asks, and says so before it adds.
+      answer = () => ({ status: "MATCH", ids: ["a"], inCellar: 1 });
+      act(() => root.unmount());
+      root = createRoot(host);
+      render("import", "home");
+      await load("Name\nAlpha\nBeta\n");
+      assert.match(page(), /2 already in Home Cellar/);
+    });
+
+    test("Try again that lands settles them: nothing more is said on leaving", async () => {
+      answer = () => ({ status: "MATCH", ids: ["a"] });
+      const restore = failing(() => true);
+      try {
+        render("import", "home");
+        await load("Name\nAlpha\n");
+        await click(/^Add 1 to Home Cellar$/);
+        await settle(10);
+      } finally {
+        restore();
+      }
+      await click(/^Add 1 to Home Cellar$/);
+      await settle(10);
+      assert.deepEqual(
+        toasts.map((toast) => toast.title),
+        ["Added 1 to Home Cellar"],
+      );
     });
   });
 
