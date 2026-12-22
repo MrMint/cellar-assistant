@@ -489,6 +489,43 @@ describe("the wait for a location ends (R-44)", () => {
   }
 });
 
+describe("Add a place opened before the first location (R-49)", () => {
+  const YESTERDAY: Fix = { latitude: 40, longitude: -100 };
+  const place = async () => {
+    own = { points: [], loaded: true };
+    await open(YESTERDAY);
+    placing = true;
+    await draw(YESTERDAY);
+  };
+  const found = async () => {
+    fix = HOME;
+    await draw(YESTERDAY);
+  };
+
+  test("the map still makes its own first flight to the person", async () => {
+    await place();
+    assert.deepEqual(moves, []);
+    await found();
+    assert.deepEqual(moves, [{ how: "fly", zoom: 14 }]);
+  });
+
+  test("not once the person has dragged the map to set the spot", async () => {
+    await place();
+    await drag();
+    await found();
+    assert.deepEqual(moves, []);
+  });
+
+  test("an opened place still counts as the person's move", async () => {
+    own = { points: [], loaded: true };
+    await open(YESTERDAY);
+    placeId = "p1";
+    await draw(YESTERDAY);
+    await found();
+    assert.deepEqual(moves, []);
+  });
+});
+
 describe("a ?placeId= link gives way to the person's own move (R-17)", () => {
   const PLACE = { id: "p1", location: { coordinates: [-93.5, 45.2] } };
   const answer = () => act(async () => answerPlace(PLACE));

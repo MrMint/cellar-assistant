@@ -144,6 +144,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "object, not a list; a repeated add asks for the same bottle ids, so " +
       "there is nothing for a newer request to race.",
   },
+  "common/OnboardingWizard/finished-draft.ts": {
+    calls: 2,
+    reason:
+      "R-47: a finished draft's bottles, looked up by id, and the item it " +
+      "made. Network-only reads, each one object. The screen that shows them " +
+      "takes the newest answer only (`runLatest`), and Add reads again " +
+      "before it files, with the draft's own bottle ids.",
+  },
   "common/OnboardingWizard/actors/fetchDefaults.ts": {
     calls: 1,
     reason:

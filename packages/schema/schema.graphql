@@ -4061,6 +4061,11 @@ type ItemOnboarding {
   H-133 (F-71): a browser URL for `imageId`, signed with every other draft picture in this response in one batch. Null when the draft has no picture, or its file is not a verified upload of yours.
   """
   imageUrl: String
+
+  """
+  R-47: the item this session made, once `CONFIRMED`. Answered by `itemOnboarding(id:)` only. Null means not known (not finished, not written yet), never that there is none.
+  """
+  itemId: ID
   itemType: ItemType!
 
   """

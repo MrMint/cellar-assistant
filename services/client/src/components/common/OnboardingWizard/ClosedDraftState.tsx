@@ -1,54 +1,259 @@
 "use client";
 
-import { useQuery } from "urql";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useClient } from "urql";
 import { ErrorState } from "@/components/app/EmptyState";
 import { Link } from "@/components/app/Link";
-import { MovedBottleQuery } from "@/components/item/fragments";
+import { notify } from "@/components/app/notify";
+import type { AddableCellar } from "@/components/capture/CellarPicker";
+import {
+  takenBackWords,
+  useTakeBack,
+} from "@/components/capture/import/take-back";
+import {
+  containerCountLabel,
+  typeWords,
+} from "@/components/drink-log/type-words";
+import { announceSave } from "@/components/pwa/install-prompt";
 import { Button } from "@/components/ui/button";
-import { unwrapResult } from "@/lib/api/result";
+import { Spinner } from "@/components/ui/spinner";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
+import { createLatestOnly, runLatest } from "@/lib/latest-only";
 import type { ClosedDraft } from "./actors/types";
 import { finishedHref } from "./adapter";
+import {
+  addMissingBottles,
+  type FinishedDraft,
+  lacksBottles,
+  readFinishedDraft,
+} from "./finished-draft";
+import { WhereTo } from "./WhereTo";
+
+type Found = FinishedDraft | "reading" | "unread";
 
 /** R-32: a draft opened after it was finished or deleted, with no form. */
-export function ClosedDraftState({ closed }: { closed: ClosedDraft }) {
-  const finished = closed.how === "finished";
-  const [{ data }] = useQuery({
-    query: MovedBottleQuery,
-    variables: { bottleId: closed.bottleId },
-    pause: !finished,
-    requestPolicy: "network-only",
-  });
-  const cellars = unwrapResult(data?.myCellars, "CellarConnection");
-  const cellar = cellars.ok
-    ? cellars.data.edges.find(({ node }) => node.item != null)?.node
-    : undefined;
-  const item = cellar?.item?.item;
+export function ClosedDraftState({
+  closed,
+  cellars = [],
+  cellarId,
+}: {
+  closed: ClosedDraft;
+  /** The cellars the person may add to. */
+  cellars?: readonly AddableCellar[];
+  /** Where this page adds to, for a draft with no cellar of its own. */
+  cellarId?: string;
+}) {
+  const client = useClient();
+  const { how, onboardingId } = closed;
+  const finished = how === "finished";
+  const [found, setFound] = useState<Found>("reading");
+  // Only the newest read says how it stands (a check, then an Undo's).
+  const [gate] = useState(createLatestOnly);
+  const read = useCallback(async () => {
+    await runLatest(
+      gate,
+      () =>
+        readFinishedDraft(client, onboardingId).catch(() => "unread" as const),
+      setFound,
+    );
+  }, [client, gate, onboardingId]);
+  useEffect(() => {
+    if (finished) void read();
+    return () => gate.invalidate();
+  }, [finished, gate, read]);
+
+  if (!finished) {
+    return (
+      <ErrorState
+        title="This draft was deleted"
+        reason="It was deleted here or on another device."
+      />
+    );
+  }
+  if (typeof found === "object" && lacksBottles(found)) {
+    return (
+      <MissingBottles
+        onboardingId={onboardingId}
+        draft={found}
+        cellars={cellars}
+        cellarId={cellarId}
+        onChanged={read}
+      />
+    );
+  }
+  const placed = typeof found === "object" ? found.placed : undefined;
+  const landed = typeof found === "object" && found.missing.length === 0;
+  return (
+    <ErrorState
+      title="This draft is already finished"
+      reason={
+        landed
+          ? "It was finished here or on another device, so there is nothing left to add."
+          : found === "unread"
+            ? "Couldn’t check whether its bottle is in a cellar. Try again when you’re online."
+            : "It was finished here or on another device."
+      }
+      action={
+        placed !== undefined ? (
+          <ViewBottle placed={placed} />
+        ) : found === "unread" ? (
+          <Button variant="outline" onClick={() => void read()}>
+            Try again
+          </Button>
+        ) : undefined
+      }
+    />
+  );
+}
+
+function ViewBottle({
+  placed,
+}: {
+  placed: NonNullable<FinishedDraft["placed"]>;
+}) {
+  return (
+    <Button variant="outline" asChild>
+      <Link
+        underline="none"
+        href={finishedHref({
+          type: placed.item.type,
+          itemId: placed.item.id,
+          cellarId: placed.cellarId,
+          cellarItemId: placed.cellarItemId,
+        })}
+      >
+        View
+      </Link>
+    </Button>
+  );
+}
+
+/** Its own cellar when the person can still add to it; else they pick. */
+const startsIn = (
+  draft: FinishedDraft,
+  cellars: readonly AddableCellar[],
+  pageCellarId: string | undefined,
+): string | undefined => {
+  const own = draft.placed?.cellarId ?? draft.cellarId ?? pageCellarId;
+  if (cellars.some(({ id }) => id === own)) return own;
+  return cellars.length === 1 ? cellars[0]?.id : undefined;
+};
+
+/** R-47: the drink was saved and (some of) its bottles never were. */
+function MissingBottles({
+  onboardingId,
+  draft,
+  cellars,
+  cellarId,
+  onChanged,
+}: {
+  onboardingId: string;
+  draft: FinishedDraft;
+  cellars: readonly AddableCellar[];
+  cellarId: string | undefined;
+  onChanged: () => Promise<void>;
+}) {
+  const client = useClient();
+  const takeBack = useTakeBack();
+  const refresh = useBackgroundRefresh();
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const into = picked ?? startsIn(draft, cellars, cellarId);
+  const { itemType: type, missing, quantity } = draft;
+  const { container } = typeWords(type);
+  const name = draft.displayName ?? "The drink";
+  const count = missing.length;
+
+  const add = async () => {
+    if (busy) return;
+    if (into === undefined) {
+      setError("Pick a cellar first.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const ids = await addMissingBottles(client, onboardingId, into);
+      if (ids.length > 0) {
+        announceSave();
+        const cellar = cellars.find(({ id }) => id === into)?.name;
+        notify(`Added to ${cellar ?? "your cellar"}`, {
+          tone: "success",
+          undo: () => {
+            void takeBack(into, ids).then((out) => {
+              // Only these come out; the draft stays finished, as it was.
+              if (out === null || out.removed < ids.length) {
+                notify(
+                  out === null
+                    ? "Nothing was taken back. Try again from the cellar."
+                    : takenBackWords(out),
+                  { tone: "error" },
+                );
+              }
+              return onChanged();
+            });
+          },
+        });
+      }
+      refresh();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "That didn’t go through. Try again in a moment.",
+      );
+    }
+    // Some may have landed before one was refused.
+    await onChanged();
+    setBusy(false);
+  };
+
+  const reason: ReactNode =
+    count < quantity
+      ? `${quantity - count} of its ${containerCountLabel(type, quantity)} ${quantity - count === 1 ? "is" : "are"} in a cellar. ${count} ${count === 1 ? "isn’t" : "aren’t"} yet.`
+      : quantity === 1
+        ? `${name} is saved, but its ${container} isn’t in any of your cellars.`
+        : `${name} is saved, but its ${containerCountLabel(type, quantity)} aren’t in any of your cellars.`;
   return (
     <ErrorState
       title={
-        finished ? "This draft is already finished" : "This draft was deleted"
+        count === 1
+          ? `This ${container} isn’t in a cellar`
+          : `${containerCountLabel(type, count)} aren’t in a cellar`
       }
-      reason={
-        finished
-          ? "It was finished here or on another device, so there is nothing left to add."
-          : "It was deleted here or on another device."
-      }
+      reason={reason}
       action={
-        cellar === undefined || item == null ? undefined : (
-          <Button variant="outline" asChild>
-            <Link
-              underline="none"
-              href={finishedHref({
-                type: item.type,
-                itemId: item.id,
-                cellarId: cellar.id,
-                cellarItemId: closed.bottleId,
-              })}
-            >
-              View
-            </Link>
-          </Button>
-        )
+        <div className="flex flex-col items-center gap-3">
+          {cellars.length === 0 ? (
+            <p className="t-cap text-ink-2">
+              There’s no cellar here you can add to.
+            </p>
+          ) : (
+            <>
+              <WhereTo
+                cellars={cellars}
+                value={into}
+                onValueChange={(next) => {
+                  setPicked(next);
+                  setError(null);
+                }}
+              />
+              <Button aria-busy={busy || undefined} onClick={() => void add()}>
+                {busy && <Spinner aria-hidden className="size-4" />}
+                {count === 1
+                  ? `Add a ${container}`
+                  : `Add ${containerCountLabel(type, count)}`}
+              </Button>
+            </>
+          )}
+          {error !== null && (
+            <p role="alert" className="t-cap text-destructive">
+              {error}
+            </p>
+          )}
+          {draft.placed !== undefined && <ViewBottle placed={draft.placed} />}
+        </div>
       }
     />
   );

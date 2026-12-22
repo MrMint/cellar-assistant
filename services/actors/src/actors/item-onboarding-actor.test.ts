@@ -1140,6 +1140,55 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
   /* ------------------------------------------------------------------ */
 
   describe("confirm (§1.7, §8.4)", () => {
+    it("R-47: get names the item its finish made, to its owner only", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        const stranger = await seedUser(db);
+        await seedReferenceValues(db);
+        const input = {
+          name: "Barolo",
+          cellarId: null,
+          attributes: { vintage: "2019-01-01", style: "RED" },
+        };
+        const open = async () => {
+          const id = randomUUID();
+          const actor = await activate(newOnboardingActor(id, db, provider()));
+          await actor.openDraft(userCtx(owner, "r"), { itemType: "WINE" });
+          return { id, actor };
+        };
+        const itemIdOf = async (
+          actor: Awaited<ReturnType<typeof open>>["actor"],
+        ) => (await actor.get(userCtx(owner, "r"))).itemId;
+
+        const { actor } = await open();
+        expect(await itemIdOf(actor)).toBeNull();
+        const first = await actor.confirm(userCtx(owner, "r"), input);
+        // Finished, its item not written yet: not known.
+        expect(await itemIdOf(actor)).toBeNull();
+        await drain(db);
+        expect(await itemIdOf(actor)).toBe(first.item.id);
+        await expect(actor.get(userCtx(stranger, "r"))).rejects.toBeInstanceOf(
+          NotFoundError,
+        );
+
+        // Reopened, it has none; finished again, never the one left behind.
+        await actor.reopenDraft(userCtx(owner, "r"));
+        expect(await itemIdOf(actor)).toBeNull();
+        const second = await actor.confirm(userCtx(owner, "r"), input);
+        expect(second.item.id).not.toBe(first.item.id);
+        expect(await itemIdOf(actor)).toBeNull();
+        await drain(db);
+        expect(await itemIdOf(actor)).toBe(second.item.id);
+
+        // The caller's own id, which nothing derives.
+        const own = await open();
+        const itemId = randomUUID();
+        await own.actor.confirm(userCtx(owner, "r"), { ...input, itemId });
+        await drain(db);
+        expect(await itemIdOf(own.actor)).toBe(itemId);
+      });
+    });
+
     it("delivered twice creates one item, one brand and one cellar item", async () => {
       await withOnboardingDb(async (db) => {
         const owner = await seedUser(db);

@@ -718,6 +718,10 @@ const withinDeadline = async <T>(
   }
 };
 
+/** The id `confirm` gives the item it makes, after `undone` undone finishes. */
+const finishItemId = (onboardingId: string, undone: number): string =>
+  derivedUuid(onboardingId, undone === 0 ? "item" : `item:${undone}`);
+
 export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   id: row.id,
   userId: row.userId,
@@ -1045,7 +1049,38 @@ export class ItemOnboardingActor
   async get(ctx: Ctx): Promise<ItemOnboardingDto> {
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
-    return onboardingRowToDto(aggregate.row);
+    return {
+      ...onboardingRowToDto(aggregate.row),
+      itemId: await this.#itemMade(aggregate.row),
+    };
+  }
+
+  /**
+   * R-47: the item this session's finish made, read from the item itself
+   * (`item_onboarding_id`). A finish undone leaves its item behind with the
+   * same link, so the id `confirm` derives for this finish is looked for
+   * first; a caller's own id is told apart only when nothing was undone.
+   */
+  async #itemMade(row: OnboardingRow): Promise<string | null> {
+    if (row.status !== "CONFIRMED") return null;
+    const table = ITEM_TABLES[onboardingRowToDto(row).itemType];
+    const made = and(
+      eq(table.itemOnboardingId, this.key),
+      eq(table.createdById, row.userId),
+    );
+    const undone = finishesUndoneOf(row.defaults);
+    const [derived] = await this.db
+      .select({ id: table.id })
+      .from(table)
+      .where(and(eq(table.id, finishItemId(this.key, undone)), made));
+    if (derived !== undefined) return derived.id;
+    if (undone > 0) return null;
+    const own = await this.db
+      .select({ id: table.id })
+      .from(table)
+      .where(made)
+      .limit(2);
+    return own.length === 1 ? (own[0]?.id ?? null) : null;
   }
 
   /**
@@ -1546,9 +1581,8 @@ export class ItemOnboardingActor
     // finish moves the derived ids on, so finishing again creates the item
     // from the fields as they now stand. Still a pure function of the row.
     const undone = finishesUndoneOf(aggregate.row.defaults);
-    const generation = undone === 0 ? "" : `:${undone}`;
     const itemId = requireUuid(
-      input.itemId ?? derivedUuid(this.key, `item${generation}`),
+      input.itemId ?? finishItemId(this.key, undone),
       "itemId",
     );
     const item: ItemRef = { type: itemType, id: itemId };

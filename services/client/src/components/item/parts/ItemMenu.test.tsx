@@ -1,0 +1,176 @@
+/**
+ * R-50: a photo saved from the menu closes only the sheet that started it.
+ * The menu is the real one; its sheets are stand-ins that say if they're open.
+ */
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/item" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const React = await import("react");
+const { act, useEffect, useRef } = React;
+const { createRoot } = await import("react-dom/client");
+
+const said: string[] = [];
+const notifyReal = await import("@/components/app/notify");
+mock.module("@/components/app/notify", () => ({
+  ...notifyReal,
+  notify: (words: string) => said.push(words),
+}));
+mock.module("@/components/app/BottomSheet", () => ({
+  BottomSheet: ({
+    open,
+    onClosed,
+    children,
+  }: {
+    open: boolean;
+    onClosed?: () => void;
+    children: React.ReactNode;
+  }) => {
+    const was = useRef(open);
+    useEffect(() => {
+      if (was.current && !open) onClosed?.();
+      was.current = open;
+    });
+    return open ? children : null;
+  },
+}));
+mock.module("@/components/app/useNavigate", () => ({
+  useNavigate: () => ({ push: () => {}, replace: () => {} }),
+}));
+mock.module("./pane-refresh", () => ({
+  useRefreshAfterWrite: () => () => {},
+  paneQuery: () => async () => null,
+}));
+const files = await import("@/lib/api/files");
+let uploaded: () => void = () => {};
+mock.module("@/lib/api/files", () => ({
+  ...files,
+  uploadFile: () =>
+    new Promise<string>((resolve) => {
+      uploaded = () => resolve("file-1");
+    }),
+}));
+const urql = await import("urql");
+mock.module("urql", () => ({
+  ...urql,
+  useClient: () => ({}),
+  useMutation: () => [
+    {},
+    async () => ({
+      data: { attachItemImage: { __typename: "ItemImage", id: "image-1" } },
+    }),
+  ],
+}));
+type Photo = {
+  open: boolean;
+  onClose: () => void;
+  onCapture: (image: File) => Promise<void>;
+};
+let photo: Photo = {
+  open: false,
+  onClose: () => {},
+  onCapture: async () => {},
+};
+mock.module("../AddPhoto", () => ({
+  AddPhotoModal: (props: Photo) => {
+    photo = props;
+    return null;
+  },
+}));
+let listOpen = false;
+mock.module("@/components/tier-list/AddToTierListModal", () => ({
+  AddToTierListModal: ({ open }: { open: boolean }) => {
+    listOpen = open;
+    return null;
+  },
+}));
+mock.module("../AddToCellarActions", () => ({ AddToCellarSheet: () => null }));
+mock.module("../ItemForm", () => ({ ItemEditSheet: () => null }));
+mock.module("../ItemShare", () => ({ ItemShareSheet: () => null }));
+
+const { ItemMenu } = await import("./ItemMenu");
+
+let root: ReturnType<typeof createRoot>;
+let container: HTMLElement;
+let setOpen: (open: boolean) => void = () => {};
+function Page() {
+  const [open, set] = React.useState(false);
+  setOpen = set;
+  return (
+    <ItemMenu
+      open={open}
+      onOpenChange={set}
+      itemId="item-1"
+      itemType="WINE"
+      itemName="Krug"
+      editHref={null}
+      addableCellars={[]}
+      held={1}
+      selected={null}
+      myReview={null}
+    />
+  );
+}
+
+const choose = async (label: RegExp) => {
+  await act(async () => setOpen(true));
+  const row = [...container.querySelectorAll("button")].find((one) =>
+    label.test(one.textContent ?? ""),
+  );
+  if (row === undefined) throw new Error(`no ${label} row`);
+  await act(async () => row.click());
+};
+/** Take a photo; resolves once its save has ended. */
+const shoot = () => {
+  const saved = photo.onCapture(new File(["x"], "label.jpg"));
+  return async () => {
+    await act(async () => {
+      uploaded();
+      await saved;
+    });
+  };
+};
+
+beforeEach(async () => {
+  said.length = 0;
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root.render(<Page />));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+test("a saved photo closes its own sheet", async () => {
+  await choose(/photo/i);
+  expect(photo.open).toBe(true);
+  await shoot()();
+  expect(photo.open).toBe(false);
+  expect(said).toEqual(["Photo saved to your photos"]);
+});
+
+test("R-50: it leaves another sheet, opened while it saved, alone", async () => {
+  await choose(/photo/i);
+  const ends = shoot();
+  await act(async () => photo.onClose());
+  await choose(/list/i);
+  expect(listOpen).toBe(true);
+  await ends();
+  expect(listOpen).toBe(true);
+  expect(said).toEqual(["Photo saved to your photos"]);
+});
+
+test("R-50: and the photo sheet, opened again for a second photo", async () => {
+  await choose(/photo/i);
+  const ends = shoot();
+  await act(async () => photo.onClose());
+  await choose(/photo/i);
+  await ends();
+  expect(photo.open).toBe(true);
+});
