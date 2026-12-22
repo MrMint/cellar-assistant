@@ -27,8 +27,14 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 const toasts: { message: string; actionLabel?: string }[] = [];
+/** The last toast's button. */
+let toastTap: (() => void) | undefined;
 mock.module("@/components/app/notify", () => ({
-  notify: (message: string, options: { actionLabel?: string } = {}) => {
+  notify: (
+    message: string,
+    options: { actionLabel?: string; undo?: () => void } = {},
+  ) => {
+    toastTap = options.undo;
     toasts.push({ message, actionLabel: options.actionLabel ?? "Undo" });
   },
 }));
@@ -92,6 +98,8 @@ const { CaptureRun } = await import("./CaptureRun");
 const { emptyDefaults } =
   await import("@/components/common/OnboardingWizard/adapter");
 const { createCaptureQueue } = await import("./captures");
+const { UndoUnfinished } =
+  await import("@/components/common/OnboardingWizard/undo-file");
 type Outcome = import("./captures").CaptureOutcome;
 
 const client = new Client({
@@ -225,6 +233,66 @@ describe("CaptureRun", () => {
     });
     assert.deepEqual(undos, [{ cellarId: "c1", cellarItemId: "ci-3" }]);
     assert.match(container.textContent ?? "", /Undone/);
+  });
+
+  test("H-165: Undo not sure: Try again on the toast finishes it", async () => {
+    let asked = 0;
+    const queue = createCaptureQueue("c1", {
+      capture: async () => ({
+        kind: "added",
+        onboardingId: "ob-3",
+        itemId: "i-3",
+        itemType: "WINE",
+        name: "Norton Reserva Malbec",
+        cellarItemId: "ci-3",
+      }),
+      undo: async () => {
+        asked += 1;
+        if (asked === 1) throw new UndoUnfinished("Not sure it came back out.");
+      },
+    });
+    queue.add([photo("3.jpg")]);
+    await draw(queue);
+    await act(async () => {
+      button("Undo adding Norton Reserva Malbec").click();
+    });
+    assert.equal(toasts.at(-1)?.actionLabel, "Try again");
+    await act(async () => toastTap?.());
+    assert.equal(asked, 2);
+    assert.match(container.textContent ?? "", /Undone/);
+  });
+
+  test("H-165: Done's Undo, two bottles, one not sure: Try again asks only for that one", async () => {
+    const asked: string[] = [];
+    const queue = createCaptureQueue("c1", {
+      capture: async (file) => ({
+        kind: "added",
+        onboardingId: `ob-${file.name}`,
+        itemId: "i-3",
+        itemType: "WINE",
+        name: "Norton Reserva Malbec",
+        cellarItemId: file.name,
+      }),
+      undo: async ({ cellarItemId }) => {
+        asked.push(cellarItemId);
+        if (asked.length === 1) throw new UndoUnfinished("Not sure.");
+      },
+    });
+    queue.add([photo("a"), photo("b")]);
+    await draw(queue);
+    await act(async () => button("Done").click());
+    for (const _ of ["Undo", "Try again"]) {
+      await act(async () => {
+        toastTap?.();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+    assert.deepEqual(asked, ["a", "b", "a"]);
+    assert.deepEqual(
+      toasts.slice(-2).map((toast) => toast.actionLabel),
+      ["Try again", "Undo"],
+    );
+    assert.equal(toasts.at(-1)?.message, "Taken back out");
   });
 
   test("Undo of an Add new sends its draft back, and says where it is", async () => {

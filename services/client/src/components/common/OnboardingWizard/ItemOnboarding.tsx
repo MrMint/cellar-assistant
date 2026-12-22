@@ -152,6 +152,7 @@ import {
   type FiledBottle,
   filedBottleOf,
   type UndoProgress,
+  UndoUnfinished,
   undoFinish,
   undoLanding,
 } from "./undo-file";
@@ -329,6 +330,10 @@ const draftOf = (entry: VisitEntry) => ({
   resumed: true,
   itemOnboardingId: entry.id,
 });
+
+/** The same Undo again, where the first one stopped halfway. */
+const tryAgain = (error: unknown, undo: () => void) =>
+  error instanceof UndoUnfinished ? { actionLabel: "Try again", undo } : {};
 
 /** What an Undo that worked says. */
 const undoneWords = (
@@ -524,18 +529,19 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const takeBack = useTakeBack();
   // F-212: a resumed draft's sheet stays up while Undo runs; one tap only.
   const undoing = useRef(false);
-  // XA-5: how far each Undo got, so a second tap finishes it.
-  const undone = useRef(new Map<string, UndoProgress>());
+  // XA-5: how far each Undo got, so a second tap finishes it. R-307: of one
+  // add, not of a bottle's id, which the next add of the draft can have too.
+  const undone = useRef(new WeakMap<FiledBottle, UndoProgress>());
   const progressOf = useCallback((bottle: FiledBottle): UndoProgress => {
-    const id = bottle.cellarId === null ? bottle.draftId : bottle.cellarItemId;
-    const progress = undone.current.get(id) ?? {};
-    undone.current.set(id, progress);
+    const progress = undone.current.get(bottle) ?? {};
+    undone.current.set(bottle, progress);
     return progress;
   }, []);
   const undoAdded = useCallback(
     async (filed: Filed) => {
       if (filed.bottle === undefined || undoing.current) return;
       undoing.current = true;
+      const progress = progressOf(filed.bottle);
       try {
         // F-209: a finished To finish draft comes back with its bottle gone.
         const stayed = await undoFinish(
@@ -547,7 +553,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             closeSettled,
           },
           filed.bottle,
-          progressOf(filed.bottle),
+          progress,
         );
         feedback("success");
         notify(
@@ -555,6 +561,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             ? "Taken back out"
             : undoneWords(filed.bottle, stayed, props.want === true),
         );
+        if (progress.noDraft === true && showing.current === undefined) {
+          // R-308: To finish has nothing of it, so the camera is next.
+          if (latestRun.current === run) {
+            spendAddressBarcode();
+            setRun(run + 1);
+          }
+          return;
+        }
         // F-212: a resumed draft lands back on To finish, where it now is.
         const landing = undoLanding(filed.bottle);
         if (landing.to === "href") navigate.replace(landing.href);
@@ -562,7 +576,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         feedback("refuse");
         notify(
           error instanceof Error ? error.message : "That bottle stayed in.",
-          { tone: "error" },
+          {
+            tone: "error",
+            ...tryAgain(error, () => void latestUndo.current(filed)),
+          },
         );
       } finally {
         undoing.current = false;
@@ -576,8 +593,11 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       takeBack,
       props.want,
       progressOf,
+      run,
     ],
   );
+  const latestUndo = useRef(undoAdded);
+  latestUndo.current = undoAdded;
   // The strip's Undo: no toast while the camera is open (the strip says
   // it), but for a refusal, since the bottle stayed in, and a finished draft,
   // since it goes back to To finish and not onto the strip (R-7).
@@ -938,6 +958,9 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         takeReplaced={takeReplaced}
         onRestart={restart}
         onVisitOver={() => {
+          // R-302: the next bottle's run took this one's place, so the visit
+          // goes on, and so does what was picked for it.
+          if (latestRun.current !== run) return;
           setPicked(undefined);
           setRefused(undefined);
           // Left at the camera: a barcode in the address wasn't used.
@@ -1355,8 +1378,10 @@ const ItemOnboardingRun = ({
   };
   // VH-1: what the draft's form held when its bottle was added, for Undo.
   const chosen = useRef<ChosenDraft | undefined>(undefined);
+  const filedHere = useRef<FiledBottle | undefined>(undefined);
   const noteChosen = () => {
     chosen.current = halfTyped.current?.chosen();
+    filedHere.current = undefined;
   };
   // VN-1: a look-alike's Add looks at the draft once more too, and one that
   // ended somewhere else says so in its own screen, whichever button it was
@@ -2959,7 +2984,9 @@ const ItemOnboardingRun = ({
         onUndo={
           onUndoFiled !== undefined && filedBottleOf(context) !== undefined
             ? () => {
-                const bottle = filedBottleOf(context, chosen.current);
+                // One add, one bottle: a second tap goes on from the first.
+                filedHere.current ??= filedBottleOf(context, chosen.current);
+                const bottle = filedHere.current;
                 // F-212: only a fresh capture goes back to the camera; a
                 // resumed draft stays on this sheet until Undo lands it on
                 // To finish (and stays here if the bottle stayed in).

@@ -1108,6 +1108,8 @@ export const OnboardingMachine = createMachine(
                 backLabel: context.backLabel ?? "",
                 cellarId: context.cellarId,
                 noCellar: context.noCellar,
+                heldId: context.filedAs,
+                readAt: context.readAt,
               }),
               onDone: {
                 target: "idle",
@@ -1128,6 +1130,9 @@ export const OnboardingMachine = createMachine(
                         confidence: event.output.confidence,
                         labelSent: true,
                         sessionOpen: true,
+                        ...(event.output.readAt === undefined
+                          ? {}
+                          : { readAt: event.output.readAt }),
                         ...(event.output.cellarRefused === true
                           ? {
                               refusedCellarId: context.cellarId,

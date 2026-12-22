@@ -1,6 +1,7 @@
 import { fromPromise } from "xstate";
 import { uploadFile } from "@/lib/api/files";
 import { dataUrlToFile } from "@/lib/items/data-url";
+import { readDraftNow, savedAs } from "../draft-bottles";
 import { readDefaults } from "./fetchDefaults";
 import type { RereadLabelsInput, RereadLabelsResult } from "./types";
 
@@ -25,6 +26,8 @@ export const rereadLabels = fromPromise(
       backLabel,
       cellarId,
       noCellar,
+      heldId,
+      readAt,
     },
   }: {
     input: RereadLabelsInput;
@@ -33,7 +36,13 @@ export const rereadLabels = fromPromise(
     if (file === null)
       throw new Error("The back label photo could not be read.");
     const backLabelFileId = await uploadFile(urqlClient, file, "label-back");
-    const read = await readDefaults({
+    // R-306: the read moves the draft's time, so the form takes the answer's
+    // over, but only when nobody saved the draft since the form read it.
+    const before =
+      readAt === undefined
+        ? null
+        : await readDraftNow(urqlClient, heldId).catch(() => null);
+    const { answered, ...read } = await readDefaults({
       urqlClient,
       itemType,
       itemOnboardingId: crypto.randomUUID(),
@@ -43,6 +52,16 @@ export const rereadLabels = fromPromise(
       ...(cellarId === undefined ? {} : { cellarId }),
       ...(noCellar ? { noCellar } : {}),
     });
-    return { ...read, backLabelFileId };
+    const ours =
+      before !== null &&
+      before.updatedAt === readAt &&
+      answered !== undefined &&
+      read.itemOnboardingId === heldId &&
+      answered.saved === savedAs(before);
+    return {
+      ...read,
+      ...(ours ? { readAt: answered.updatedAt } : {}),
+      backLabelFileId,
+    };
   },
 );

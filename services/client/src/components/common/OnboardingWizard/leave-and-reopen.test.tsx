@@ -2030,8 +2030,8 @@ const typeIn = async (field: string, value: string) => {
   await flush();
 };
 /** Typed, and the look-alike beside it is there. */
-const typeLookAlike = async () => {
-  await typeName("Case Lager Dark");
+const typeLookAlike = async (name = "Case Lager Dark") => {
+  await typeName(name);
   await act(async () => {
     await new Promise((r) => setTimeout(r, 600));
   });
@@ -3546,5 +3546,400 @@ describe("an add and its Undo, each telling what is so", () => {
       assert.ok(button(/Type it/), "a new visit");
       assert.equal(shelf.size, 1);
     });
+  }
+});
+
+describe("the visit's cellar (R-302)", () => {
+  const CELLARS = [
+    { id: HOME, name: "Home Cellar" },
+    { id: "cabin", name: "Cabin" },
+  ];
+  const visit = (over: object = {}) => (
+    <ItemOnboarding
+      type="BEER"
+      typeExplicit
+      chooseType
+      leading={close}
+      cellars={CELLARS}
+      {...over}
+    />
+  );
+  const into = () =>
+    sent
+      .filter((s) => s.operationName === "AddItemToCellarFromItem")
+      .map((s) => s.variables.cellarId);
+  const typeOne = async (name: string, add = /\|Add a (beer|bottle|can)/) => {
+    await click(button(/Type it/), "Type it");
+    await typeName(name);
+    await click(button(add), "Add");
+  };
+
+  test("typed, then Add something else: all three go where it was picked", async () => {
+    await render(visit());
+    await pick(/Cabin/);
+    for (const name of ["One", "Two", "Three"]) {
+      await typeOne(name);
+      await click(button(/Add something else/), "Add something else");
+    }
+    assert.deepEqual(into(), ["cabin", "cabin", "cabin"]);
+  });
+
+  test("Don't add to a cellar holds as long", async () => {
+    await render(visit());
+    await pick(/Don.t add/);
+    for (const name of ["One", "Two", "Three"]) {
+      await typeOne(name, /\|(Add|Save) to catalog/);
+      await click(button(/Add something else/), "Add something else");
+    }
+    assert.deepEqual(into(), []);
+    assert.equal(count("ConfirmItemOnboarding"), 3);
+  });
+
+  test("a photo after a photo: all three go where it was picked", async () => {
+    await render(visit({ type: "WINE", typeExplicit: false }));
+    await pick(/Cabin/);
+    read = {
+      status: "EXTRACTED",
+      confidence: 0.97,
+      detectedItemType: "WINE",
+      duplicateChecked: true,
+      frontLabelImageId: "file-label",
+      defaults: {
+        name: "Ridge Lytton Springs",
+        vintage: "2019",
+        wine: { vintage: "2019", style: "RED" },
+      },
+    };
+    answers.OnboardingCatalogMatches = () => ({
+      itemSearch: {
+        __typename: "ItemSearchConnection",
+        edges: [
+          {
+            node: {
+              __typename: "ItemSearchResult",
+              distance: null,
+              item: {
+                ...lookAlike(1, "Ridge Lytton Springs"),
+                vintage: "2019",
+              },
+            },
+          },
+        ],
+      },
+    });
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        const library =
+          document.querySelector<HTMLInputElement>('input[type="file"]');
+        assert.ok(library, "the camera's picker");
+        Object.defineProperty(library, "files", {
+          configurable: true,
+          value: [new File(["x"], "a.jpg", { type: "image/jpeg" })],
+        });
+        await act(async () => {
+          library.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        for (let k = 0; k < 6; k += 1) await flush();
+      }
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+    assert.deepEqual(into(), ["cabin", "cabin", "cabin"]);
+  });
+
+  test("the visit really over, the next starts where the page says", async () => {
+    const page = (shown: boolean) => (
+      <Activity mode={shown ? "visible" : "hidden"}>{visit()}</Activity>
+    );
+    await render(page(true));
+    await pick(/Cabin/);
+    await typeOne("One");
+    await render(page(false));
+    await render(page(true));
+    await typeOne("Two");
+    assert.deepEqual(into(), ["cabin", HOME]);
+  });
+});
+
+describe("a back label moves its draft's time (R-306)", () => {
+  const { OnboardingStart: start, DraftNow: now } = answers;
+  let id = "";
+  /** What another browser saves while the back label is being read. */
+  let meanwhile: object = {};
+  beforeEach(() => {
+    id = newDraft();
+    meanwhile = {};
+    answers.OnboardingStart = (v) => {
+      const { backLabelImageId } = v.input as { backLabelImageId?: string };
+      if (backLabelImageId) {
+        read = {
+          ...read,
+          backLabelImageId,
+          defaults: { name: "Lager off the back", beer: { style: "LAGER" } },
+          // The row's trigger.
+          updatedAt: "2030-01-03T00:00:00Z",
+          ...meanwhile,
+        };
+      }
+      return { startItemOnboarding: session(id) };
+    };
+    answers.DraftNow = () => ({ itemOnboarding: session(id) });
+    read = lager({
+      quantity: 3,
+      cellarId: "attic",
+      frontLabelImageId: "file-front",
+    });
+  });
+  afterEach(() => {
+    if (start !== undefined) answers.OnboardingStart = start;
+    if (now !== undefined) answers.DraftNow = now;
+  });
+  const shootBack = async () => {
+    await click(button(/Add back label/), "Add back label");
+    const library =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(library, "the camera's picker");
+    Object.defineProperty(library, "files", {
+      configurable: true,
+      value: [new File(["x"], "back.jpg", { type: "image/jpeg" })],
+    });
+    await act(async () => {
+      library.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    for (let i = 0; i < 4; i += 1) await flush();
+  };
+  const looksRight = async () => {
+    const tick = button(/Looks right/);
+    if (tick !== undefined) await click(tick, "Looks right");
+  };
+
+  test("one tap adds it", async () => {
+    await openDraft(id);
+    await shootBack();
+    await looksRight();
+    await click(button(/Add 3 /), "Add");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(shelf.size, 3);
+  });
+
+  test("typed on first: Finish later saves it at the first tap", async () => {
+    await openDraft(id);
+    await typeName("Mine");
+    await shootBack();
+    await click(button(/Finish later/), "Finish later");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(savedName(), "Mine");
+  });
+
+  test("a read never saved, the two labels' read says less: one tap adds it", async () => {
+    read = {
+      itemType: "BEER",
+      detectedItemType: "BEER",
+      status: "COMPLETED",
+      cellarId: "attic",
+      frontLabelImageId: "file-front",
+      defaults: {
+        name: "Case Lager",
+        description: "Front words",
+        beer: { style: "LAGER" },
+      },
+    };
+    await openDraft(id);
+    await shootBack();
+    await looksRight();
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(shelf.size, 1, shownText());
+  });
+
+  test("a description typed, then the back label's: one tap adds the typed one", async () => {
+    meanwhile = {
+      defaults: {
+        name: "Lager off the back",
+        description: "From the back",
+        beer: { style: "LAGER" },
+      },
+    };
+    await openDraft(id);
+    await typeIn('[name="description"]', "My own words");
+    await shootBack();
+    await looksRight();
+    await click(button(/Add 3 /), "Add");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(shelf.size, 3);
+  });
+
+  for (const [when, change] of [
+    [
+      "before the back label",
+      () => {
+        read = { ...read, quantity: 5, updatedAt: "2030-01-02T00:00:00Z" };
+      },
+    ],
+    [
+      "while it is read",
+      () => {
+        meanwhile = { quantity: 5 };
+      },
+    ],
+  ] as const) {
+    test(`saved elsewhere ${when}: said once, then added as it is now`, async () => {
+      await openDraft(id);
+      change();
+      await shootBack();
+      await looksRight();
+      await click(button(/Add 3 /), "Add");
+      assert.match(shownText(), ELSEWHERE);
+      assert.equal(shelf.size, 0);
+      await looksRight();
+      await click(button(/Add 5 /), "Add again");
+      assert.equal(shelf.size, 5);
+    });
+  }
+
+  test("saved elsewhere after it: said once", async () => {
+    await openDraft(id);
+    await shootBack();
+    read = { ...read, quantity: 5, updatedAt: "2030-01-04T00:00:00Z" };
+    await looksRight();
+    await click(button(/Add 3 /), "Add");
+    assert.match(shownText(), ELSEWHERE);
+    assert.equal(shelf.size, 0);
+  });
+});
+
+describe("add, Undo, add, Undo, with answers lost (R-307, R-308)", () => {
+  const usual = { ...answers };
+  let lost = "";
+  const once = (what: string) => {
+    if (lost !== what) return false;
+    lost = "";
+    return true;
+  };
+  const conflict = {
+    ...notFound,
+    __typename: "ConflictError",
+    code: "CONFLICT",
+  };
+  /** The server's own rules for a session and its bottles. */
+  beforeEach(() => {
+    lost = "";
+    answers.ConfirmItemOnboarding = (v) => {
+      const answer = usual.ConfirmItemOnboarding?.(v);
+      read = { ...read, status: "CONFIRMED" };
+      return answer;
+    };
+    answers.CloseItemOnboarding = (v) => {
+      if (once("close")) return {};
+      read = { ...read, status: "MATCHED" };
+      return { closeItemOnboarding: session(v.onboardingId) };
+    };
+    answers.TakeBackCellarItems = (v) => {
+      const asked = v.cellarItemIds as string[];
+      const removedIds = asked.filter((one) => shelf.delete(one));
+      if (once("take-back")) return {};
+      return {
+        takeBackCellarItems: {
+          __typename: "TakenBackCellarItems",
+          removedIds,
+          keptIds: [],
+          missingIds: asked.filter((one) => !removedIds.includes(one)),
+        },
+      };
+    };
+    answers.ReopenDraft = (v) => {
+      const status = read.status ?? "COMPLETED";
+      if (status === "COMPLETED") return { reopenDraft: conflict };
+      if (status !== "NEEDS_DETAILS") {
+        read = {
+          ...read,
+          status: "NEEDS_DETAILS",
+          reopenCount: Number(read.reopenCount ?? 0) + 1,
+        };
+      }
+      if (once("reopen")) return {};
+      return { reopenDraft: session(v.onboardingId) };
+    };
+  });
+  afterEach(() => {
+    delete answers.CloseItemOnboarding;
+    delete answers.OnboardingCatalogMatches;
+    Object.assign(answers, usual);
+  });
+  const undoAll = async () => {
+    await click(button(/Undo/), "Undo");
+    for (
+      let i = 0;
+      i < 3 && toasts.at(-1)?.actionLabel === "Try again";
+      i += 1
+    ) {
+      await act(async () => toasts.at(-1)?.undo?.());
+      await flush();
+    }
+  };
+  const page = (shown: boolean, resumeId?: string) => (
+    <Activity mode={shown ? "visible" : "hidden"}>
+      <ItemOnboarding
+        type="BEER"
+        typeExplicit
+        chooseType
+        leading={close}
+        cellars={TWO_CELLARS}
+        {...(resumeId === undefined ? {} : { resumeId })}
+      />
+    </Activity>
+  );
+
+  for (const loses of ["nothing", "close", "take-back", "reopen"]) {
+    for (const [what, resumed, alike] of [
+      ["a draft's look-alike", true, true],
+      ["a draft", true, false],
+      ["a typed drink", false, false],
+      ["a typed look-alike", false, true],
+    ] as const) {
+      test(`${what}, ${loses} lost: each Undo takes its own bottles out`, async () => {
+        const id = resumed ? newDraft() : undefined;
+        const n = resumed ? 2 : 1;
+        if (resumed) read = lager({ quantity: n });
+        if (alike) knownLager();
+        for (const round of [1, 2]) {
+          if (!resumed) read = {};
+          await render(page(true, id));
+          if (resumed && alike) {
+            await typeLookAlike();
+            lost = loses;
+            await click(button(/\+2 bottles/), "Add");
+          } else if (resumed) {
+            lost = loses;
+            await click(button(/Add 2 /), "Add");
+          } else {
+            await click(button(/Type it/), `Type it, round ${round}`);
+            if (alike) await typeLookAlike("Case Lager");
+            else await typeName("Harbour Porter");
+            lost = loses;
+            await click(
+              button(alike ? /(^|\|)Add$/ : /\|Add a (beer|bottle|can)/),
+              "Add",
+            );
+          }
+          assert.equal(shelf.size, n, `in, round ${round}: ${shownText()}`);
+          await undoAll();
+          assert.equal(shelf.size, 0, `out, round ${round}`);
+          assert.equal(toasts.at(-1)?.actionLabel, undefined);
+          // A look-alike's session whose close was lost was never a draft.
+          const never = !resumed && alike && loses === "close";
+          assert.match(
+            toasts.at(-1)?.title ?? "",
+            never ? /^Taken back out$/ : /back on To finish/,
+          );
+          assert.equal(
+            read.status ?? "COMPLETED",
+            never ? "COMPLETED" : "NEEDS_DETAILS",
+          );
+          if (never) assert.ok(button(/Type it/), "the camera is next");
+          await render(page(false, id));
+        }
+      });
+    }
   }
 });

@@ -115,6 +115,9 @@ export type RereadLabelsInput = {
   /** H-43: the re-read is a new session, so it is told the cellar too. */
   cellarId?: string;
   noCellar?: boolean;
+  /** The draft the form holds, and when it was read, if it was. */
+  heldId: string;
+  readAt?: string;
 };
 
 export type RereadLabelsResult = DefaultValuesResult & {
@@ -163,6 +166,8 @@ export interface DefaultValuesResult {
   noCellar?: boolean;
   /** R-95: when the resumed draft last changed, as it was read. */
   readAt?: string;
+  /** R-306: the session as a new read of it answered: `savedAs`, and when. */
+  answered?: { saved: string; updatedAt: string };
   /** H-77: how many bottles a resumed draft lands as, 1 to 99. */
   quantity?: number;
   /**

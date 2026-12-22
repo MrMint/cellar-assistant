@@ -11,7 +11,7 @@ import {
   formDefaultsFromDraft,
   formDefaultsFromOnboarding,
 } from "../adapter";
-import { closedDraft, readDraftNow } from "../draft-bottles";
+import { closedDraft, readDraftNow, savedAs } from "../draft-bottles";
 import { OnboardingStartMutation } from "../queries";
 import type { DefaultValuesResult, FetchDefaultsInput } from "./types";
 
@@ -173,6 +173,10 @@ export const readDefaults = async (
     };
   }
   const onboarding = readFragment(ItemOnboardingFragment, result.data);
+  const answered = {
+    saved: savedAs({ ...onboarding, ...result.data }),
+    updatedAt: onboarding.updatedAt,
+  };
   const closed =
     resumed === true ? closedDraft(onboarding.id, onboarding) : undefined;
   if (closed !== undefined) {
@@ -197,6 +201,7 @@ export const readDefaults = async (
   if (moves && hasRead(onboarding.defaults)) {
     return {
       ...readOf(detected, onboarding, sent),
+      answered,
       // F-12 (CC-7): the look-alikes travel with this read too.
       ...candidatesOf(result.data),
       itemType: detected,
@@ -240,6 +245,7 @@ export const readDefaults = async (
   const draftCellarId = resumed === true ? result.data.cellarId : null;
   return {
     ...read,
+    ...(resumed === true ? {} : { answered }),
     defaults:
       resumed === true
         ? formDefaultsFromDraft(
