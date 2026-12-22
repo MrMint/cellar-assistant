@@ -2068,7 +2068,7 @@ describe("a sure match shot for no cellar, sent later (p-camera-1)", () => {
     test(`${routing ? "through the photo router" : "taken offline"}: saved with no question`, async () => {
       answers.ClassifyCapturePhoto = () => ({
         classifyCapturePhoto: {
-          __typename: "CapturePhotoRoute",
+          __typename: "CapturePhotoClassification",
           kind: "LABEL",
           itemType: "WINE",
         },
