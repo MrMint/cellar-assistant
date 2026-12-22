@@ -38,7 +38,7 @@ export const readDraftNow = async (
   const found = unwrapResult(response.data?.itemOnboarding, "ItemOnboarding");
   if (found.ok) {
     return {
-      status: found.data.status as OnboardingStatus,
+      status: found.data.status,
       reopenCount: found.data.reopenCount,
     };
   }

@@ -11,7 +11,7 @@ import {
   formDefaultsFromDraft,
   formDefaultsFromOnboarding,
 } from "../adapter";
-import { closedDraft, type DraftNow, readDraftNow } from "../draft-bottles";
+import { closedDraft, readDraftNow } from "../draft-bottles";
 import { OnboardingStartMutation } from "../queries";
 import type { DefaultValuesResult, FetchDefaultsInput } from "./types";
 
@@ -155,9 +155,7 @@ export const readDefaults = async (
   }
   const onboarding = readFragment(ItemOnboardingFragment, result.data);
   const closed =
-    resumed === true
-      ? closedDraft(onboarding.id, onboarding as DraftNow)
-      : undefined;
+    resumed === true ? closedDraft(onboarding.id, onboarding) : undefined;
   if (closed !== undefined) {
     return {
       defaults: emptyDefaults(),
