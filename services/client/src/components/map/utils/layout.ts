@@ -110,13 +110,42 @@ export const DESK_FIT_LABEL_ROOM = 160;
  * left (the map picks), so both sides hold one; the foot holds the dock at rest and the location
  * button (44, on 12 px margins) riding on it. A short map still keeps a
  * 120 px strip to fit in.
+ *
+ * VB-7: `floats` is what stands over the map now: the top bar's lower edge
+ * and the dock's height. A pin's mark clears the bar by its own half
+ * ({@link FIT_MARK_ROOM}), and a dock down at peek gives its room back. The
+ * dock counts as rest at most: a full one is on its way down.
  */
-export const phoneFitPadding = (mapHeight: number): Padding => ({
-  top: 72,
-  left: 104,
-  right: 104,
-  bottom: Math.min(dockHeights(mapHeight).rest + 68, mapHeight - 72 - 120),
-});
+export const phoneFitPadding = (
+  mapHeight: number,
+  floats: { top: number; dock: number } = { top: 0, dock: 0 },
+): Padding => {
+  const top = Math.max(72, floats.top + FIT_MARK_ROOM);
+  const { rest } = dockHeights(mapHeight);
+  const dock = floats.dock > 0 ? Math.min(floats.dock, rest) : rest;
+  return {
+    top,
+    left: 104,
+    right: 104,
+    bottom: Math.max(0, Math.min(dock + 68, mapHeight - top - 120)),
+  };
+};
+
+/** Half a pin's mark and its ring, with air: a fit puts its centre there. */
+export const FIT_MARK_ROOM = 32;
+
+/** VB-7: what floats over the phone's map, measured on the map's own box. */
+export function phoneFloats(map: HTMLElement): { top: number; dock: number } {
+  const box = map.getBoundingClientRect();
+  const rectOf = (slot: string) =>
+    map.querySelector(`[data-slot="${slot}"]`)?.getBoundingClientRect();
+  const top = rectOf("map-top");
+  const dock = rectOf("map-dock");
+  return {
+    top: top ? Math.max(0, top.bottom - box.top) : 0,
+    dock: dock ? Math.max(0, box.bottom - dock.top) : 0,
+  };
+}
 
 /**
  * F-21: a desktop fit's padding, on top of the camera's own (which holds

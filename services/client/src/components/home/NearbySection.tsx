@@ -1,7 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useQuery } from "urql";
 import { FilterChip } from "@/components/app/FilterChip";
 import {
@@ -19,12 +25,15 @@ import {
 } from "@/components/capture/where";
 import { locationPrePromptVisible } from "@/components/map/hooks/geolocation-store";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
+import { nearestZoom } from "@/components/map/maplibre/opening-view";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits, useUnitsKnown } from "@/components/user/units";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
+import { cn } from "@/lib/utils";
 import { SEE_ALL_CLASS, SectionHead, SeeAllChevron } from "./HomeLayout";
 import { AT_PLACE_METRES, formatMetres } from "./landing";
 import {
@@ -70,6 +79,119 @@ export const nearChips = (places: readonly NearPlace[]): NearChip[] => {
   })).sort((a, b) => b.count - a.count);
 };
 
+/**
+ * VB-3: how long what comes under a held Near waits for it. Past this it is
+ * drawn, and the held height stays, so a late answer still moves nothing.
+ */
+export const NEAR_HOLD_MS = 4000;
+/** {@link NearHold}'s height: head, chips (phone), six rows, Show more. */
+const HELD_HEIGHT = "min-h-135 md:min-h-122";
+
+const noSubscribe = () => () => {};
+/** False in the server's HTML and while React adopts it; true otherwise. */
+const useInBrowser = (): boolean =>
+  useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+
+/**
+ * Near's place while it is on its way (VB-3): at a picked place it will come,
+ * so the room is there from the first paint, and `HomeSlot` draws nothing
+ * under it until Near is in (or turns out to have nothing). The pick lives in
+ * this browser, so the server's copy shows only by the mark on `<html>`
+ * (`WHERE_KIND_SCRIPT`), as "You're at" does.
+ */
+export function NearHold({ onLate }: { onLate?: () => void }) {
+  const inBrowser = useInBrowser();
+  const picked = useWherePick();
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setLate(true);
+      onLate?.();
+    }, NEAR_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [onLate]);
+  if (inBrowser && picked?.kind !== "place") return null;
+  return (
+    <section
+      aria-hidden
+      data-near-hold={late ? "late" : inBrowser ? "on" : "marked"}
+      className={cn(
+        "flex-col gap-2",
+        HELD_HEIGHT,
+        inBrowser ? "flex" : "hidden [[data-where=place]_&]:flex",
+      )}
+    >
+      <SectionHead
+        id="nearby-hold-heading"
+        title={picked?.kind === "place" ? `Near ${picked.name}` : "Near"}
+      />
+      <div className="flex gap-2 md:hidden">
+        {[0, 1, 2].map((key) => (
+          <Skeleton key={key} className="h-11 w-20 rounded-md" />
+        ))}
+      </div>
+      <div className="flex flex-col rounded-md bg-card">
+        {Array.from({ length: NEAR_ROWS }, (_, row) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity.
+          <div key={row} className="flex h-16 items-center gap-3 px-3">
+            <Skeleton className="size-10 shrink-0 rounded-sm" />
+            <div className="flex flex-1 flex-col gap-2">
+              <Skeleton className="h-3.5 w-44" />
+              <Skeleton className="h-3 w-3/5" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Near after Open while it is on its way (VB-3). On a phone Activity comes
+ * under it, so `HomeSlot` draws no Activity until Near is in or has nothing,
+ * or {@link NEAR_HOLD_MS} is up. "nowhere" is the server's own answer giving
+ * way to a "Not at a place" it can't see: it counts only with that mark on
+ * `<html>`.
+ */
+export function NearPending({
+  when = "always",
+}: {
+  when?: "always" | "nowhere";
+}) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), NEAR_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return late ? null : <span hidden data-near-pending={when} />;
+}
+
+/** Half a phone's map, clear of its edges: what the Map link's zoom holds. */
+const MAP_HALF_PX = 140;
+
+/**
+ * VB-4: the Map link beside "Near <place>" opens the map around that place,
+ * close enough to hold the nearest rows. It names a view, not where you are.
+ * `at` is a place's own point, never your position, which stays out of the
+ * address; "Near you" is the plain map, which opens on you.
+ */
+export const nearMapHref = (
+  at: { readonly lat: number; readonly lng: number } | null,
+  places: readonly Pick<NearPlace, "coordinates">[],
+): string => {
+  if (at === null) return "/map";
+  const zoom = nearestZoom({
+    at: { latitude: at.lat, longitude: at.lng },
+    points: places.map(({ coordinates: [lng, lat] }) => ({ lng, lat })),
+    halfPx: MAP_HALF_PX,
+  });
+  return `/map?lat=${at.lat.toFixed(5)}&lng=${at.lng.toFixed(5)}&z=${zoom.toFixed(2)}`;
+};
+
 /** D14's one line, Home's version: why we are about to ask. */
 export const HOME_LOCATION_COPY =
   "Use your location to see bars, shops and restaurants near you.";
@@ -97,6 +219,7 @@ export function NearbySection({
   slot?: NearSlot;
 }) {
   const geo = useGeolocation();
+  const inBrowser = useInBrowser();
   const hasInitial = initialPlaces !== undefined && initialPlaces.length > 0;
 
   if (!hasInitial && cachedLocation == null && locationPrePromptVisible(geo)) {
@@ -126,13 +249,25 @@ export function NearbySection({
     );
   }
 
-  return (
+  const list = (
     <NearList
       initialPlaces={initialPlaces}
       cachedLocation={cachedLocation}
       slot={slot}
     />
   );
+  // The server's copy carries both holds too, for the pick it can't see: a
+  // place's, or "Not at a place", which sends Near after Open.
+  if (slot === "at-place" && !inBrowser) {
+    return (
+      <>
+        <NearHold />
+        <NearPending when="nowhere" />
+        {list}
+      </>
+    );
+  }
+  return list;
 }
 
 /**
@@ -164,6 +299,14 @@ function NearList({
   const whereCellarName = whereCellar?.name ?? null;
   const [kind, setKind] = useState<string | null>(null);
   const [shown, setShown] = useState(NEAR_ROWS);
+  const inBrowser = useInBrowser();
+  // The hold this section took over from may have run out already (VB-3).
+  const [late, setLate] = useState(
+    () =>
+      typeof document !== "undefined" &&
+      document.querySelector('[data-near-hold="late"]') !== null,
+  );
+  const goLate = useCallback(() => setLate(true), []);
   // Home-desktop `home`: the right column has no room for the kind chips
   // (they move to Map, through Show more) and its head draws no count.
   const desktop = useMediaQuery(breakpointUp("md"));
@@ -261,14 +404,43 @@ function NearList({
   const places = view.places;
   const chips = useMemo(() => nearChips(places), [places]);
 
+  // VB-3: at a picked place, Near is on its way until its read answers.
+  const waiting =
+    locating ||
+    (placeId !== null &&
+      places.length === 0 &&
+      result.error === undefined &&
+      point !== null &&
+      (elsewhere || result.fetching || result.data === undefined));
+  if (slot === "at-place" && waiting) return <NearHold onLate={goLate} />;
   if (point === null || locating) return null;
   if (view.slot !== slot) return null;
+  const held = late && slot === "at-place" ? HELD_HEIGHT : undefined;
+  // The server can't see a picked place: its own answer gives way to the hold.
+  const unlessPicked =
+    slot === "at-place" && !inBrowser
+      ? "[[data-where=place]_&]:hidden"
+      : undefined;
   // Landing "offline" (F-37): a failed read with nothing to show keeps the
   // section, one row: "Couldn't load places", "You're offline", Try again.
   if (places.length === 0) {
-    if (result.error === undefined) return null;
+    if (result.error === undefined) {
+      // Too late to close: what is under it is being read.
+      return held === undefined ? null : (
+        <section
+          aria-labelledby="nearby-heading"
+          className={cn("flex flex-col gap-2", held)}
+        >
+          <SectionHead id="nearby-heading" title={view.title} />
+          <p className="t-body m-0 text-ink-2">No other places near here.</p>
+        </section>
+      );
+    }
     return (
-      <section aria-labelledby="nearby-heading" className="flex flex-col gap-2">
+      <section
+        aria-labelledby="nearby-heading"
+        className={cn("flex flex-col gap-2", held)}
+      >
         <SectionHead id="nearby-heading" title="Near you" />
         <LoadErrorRow
           what="places"
@@ -289,14 +461,20 @@ function NearList({
     <section
       aria-labelledby="nearby-heading"
       data-near-slot={view.slot}
-      className="flex flex-col gap-2"
+      className={cn("flex flex-col gap-2", held, unlessPicked)}
     >
       <SectionHead
         id="nearby-heading"
         title={view.title}
         count={desktop ? undefined : places.length}
         action={
-          <PressLink href="/map" className={SEE_ALL_CLASS}>
+          <PressLink
+            href={nearMapHref(
+              placePoint ?? (cellarPlaceId === null ? null : point),
+              places,
+            )}
+            className={SEE_ALL_CLASS}
+          >
             Map
             <SeeAllChevron />
           </PressLink>

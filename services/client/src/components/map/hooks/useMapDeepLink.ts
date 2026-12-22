@@ -10,7 +10,11 @@ import type { MapRef } from "react-map-gl/maplibre";
 import { usePlaceActions } from "../actions";
 import { paneCameraFor } from "../maplibre/pane-camera";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
-import { DETAIL_PANEL_WIDTH, getDrawerOffset } from "../utils/layout";
+import {
+  chromePadding,
+  DETAIL_PANEL_WIDTH,
+  getDrawerOffset,
+} from "../utils/layout";
 import { useMapActions } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
 import type { ViewportInsets } from "./useViewportInsets";
@@ -112,6 +116,10 @@ export function useMapDeepLink({
         center: [lng, lat],
         zoom: 16,
         duration: 800,
+        // VB-2: a place just added is flown to while the Add a place sheet's
+        // padding eases off. A flight stops that ease where it is, so it
+        // carries the padding to end on, or the place lands off the top.
+        padding: chromePadding({ desktop: false }),
         offset: getDrawerOffset(isDesktop, hasSidebar, insetsRef.current),
       });
     });

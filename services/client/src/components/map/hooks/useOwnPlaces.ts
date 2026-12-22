@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useQuery } from "urql";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
+import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { filterKindOf } from "../core/map-places";
 import { listChip, type OwnPoint } from "../core/own-places";
 import { MapTownPointsQuery } from "../queries";
@@ -119,4 +120,20 @@ export function useListBar(listId: string | null): MapListBar | null {
       count: list.itemCount,
     };
   }, [listId, list]);
+}
+
+/**
+ * VB-8: the linked list can't be opened: no such list, or not this person's
+ * to see. The API answers both alike, and so does the map. Not known yet, or
+ * a failed read, is neither.
+ */
+export function useListGone(listId: string | null): boolean {
+  const [{ data }] = useQuery({
+    query: MapListChipQuery,
+    variables: { id: listId ?? "" },
+    pause: listId === null,
+  });
+  if (listId === null || data === undefined) return false;
+  const result = unwrapResult(data.tierList, "TierList");
+  return !result.ok && isNotFound(result.error);
 }

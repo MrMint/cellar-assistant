@@ -15,6 +15,7 @@ import { useAppKey } from "@/components/app/overlays/app-keys";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
+import { NotFoundMessage } from "@/components/shell/NotFoundMessage";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { useResolvedTheme } from "@/lib/theme/client";
@@ -72,6 +73,7 @@ import {
   deskFitPadding,
   getDrawerOffset,
   phoneFitPadding,
+  phoneFloats,
 } from "../utils/layout";
 import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import {
@@ -1001,11 +1003,14 @@ export function MapLibreRenderer({
           // F-21 (W-D8): on desktop, room at the sides for a name.
           padding: isDesktop
             ? deskFitPadding()
-            : phoneFitPadding(mapHeight || FALLBACK_MAP_HEIGHT),
+            : phoneFitPadding(
+                mapHeight || FALLBACK_MAP_HEIGHT,
+                container ? phoneFloats(container) : undefined,
+              ),
         },
       );
     },
-    [isDesktop, mapHeight],
+    [isDesktop, mapHeight, container],
   );
   const showPointsOnTap = useCallback(
     (points: readonly OwnPoint[]) => {
@@ -1180,6 +1185,9 @@ export function MapLibreRenderer({
     () => basemapFor({ isDarkMode, online, lastOnline: lastOnlineStyle }),
     [isDarkMode, online, lastOnlineStyle],
   );
+
+  // VB-8: missing or not shared, in the list page's own words (D24).
+  if (list.gone) return <NotFoundMessage />;
 
   // Location loading state
   if (!isLocationReady) {

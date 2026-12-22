@@ -339,9 +339,12 @@ export function MapPanel({
               "z-10",
               // MAP-21: at rest the box waits in the row's gutter and shows
               // under the pointer or the focus, so nothing shifts.
+              // VD-10: touch has no pointer to rest on a row, so with it the
+              // box always shows, in the row, on a 44 px target.
+              "any-pointer-coarse:before:absolute any-pointer-coarse:before:-inset-3.25 any-pointer-coarse:before:content-['']",
               picking
                 ? "relative size-5"
-                : "absolute top-1/2 left-0 size-4 -translate-y-1/2 pointer-events-none bg-background opacity-0 focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
+                : "any-pointer-coarse:pointer-events-auto any-pointer-coarse:relative any-pointer-coarse:top-auto any-pointer-coarse:size-5 any-pointer-coarse:translate-y-0 any-pointer-coarse:opacity-100 absolute top-1/2 left-0 size-4 -translate-y-1/2 pointer-events-none bg-background opacity-0 focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
             )}
           />
         )}
