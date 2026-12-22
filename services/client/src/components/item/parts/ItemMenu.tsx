@@ -215,6 +215,8 @@ export function ItemMenu({
   const navigate = useNavigate();
   const afterClose = useRef<ItemMenuAction | null>(null);
   const [sheet, setSheet] = useState<ItemMenuAction | null>(null);
+  /** R-50: which opening of a sheet this is, for a save that outlives it. */
+  const opening = useRef(0);
   const [, deleteReview] = useMutation(DeleteItemReviewMutation);
   const [, addReview] = useMutation(AddItemReviewMutation);
   const [, updateBottle] = useMutation(UpdateCellarItemMutation);
@@ -247,6 +249,7 @@ export function ItemMenu({
    * item's display image. A failure stays in the camera sheet.
    */
   const savePhoto = async (image: File) => {
+    const from = opening.current;
     const fileId = await uploadFile(client, image, "item-image");
     const attached = unwrapResult(
       (
@@ -260,7 +263,7 @@ export function ItemMenu({
       "ItemImage",
     );
     if (!attached.ok) throw new PhotoRefusedError(attached.error.code);
-    setSheet(null);
+    if (opening.current === from) setSheet(null);
     refreshAfterWrite();
     notify("Photo saved to your photos", { tone: "success" });
   };
@@ -426,6 +429,7 @@ export function ItemMenu({
       case "move":
       case "photo":
       case "share":
+        opening.current += 1;
         setSheet(action);
     }
   };
