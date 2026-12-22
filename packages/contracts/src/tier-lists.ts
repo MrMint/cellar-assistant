@@ -353,6 +353,12 @@ export type AddTierListItemsResult = {
    * longer readable (a place you cannot see, an item that is gone).
    */
   readonly skipped: number;
+  /**
+   * H-29: the ADD edit's `seq`, for `undo(seq)`; a retry answers with its
+   * first delivery's while that is the list's latest edit. `null` when there
+   * is none (all skipped).
+   */
+  readonly seq: number | null;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -477,6 +483,16 @@ export type RemovedTierListItem = {
 };
 
 /**
+ * What `reorderBand` left: the band's items, and the MOVE edit's `seq` for
+ * `undo(seq)` (H-29), so the caller never has to guess which edit was its
+ * own. `null` when nothing moved, and so nothing was recorded.
+ */
+export type ReorderedTierListBand = {
+  readonly items: readonly TierListItemDto[];
+  readonly seq: number | null;
+};
+
+/**
  * What `generateInsights` reports back — mirrors `RegenerateVectorResult`'s
  * shape (`items.ts`) for the same reason: a no-op delivery (throttled, or too
  * few items) is a normal outcome, not a failure, and callers should be able
@@ -589,7 +605,7 @@ export type TierListActorInterface = {
     band: number,
     orderedIds: readonly string[],
     movedId?: string,
-  ): Promise<readonly TierListItemDto[]>;
+  ): Promise<ReorderedTierListBand>;
 
   /**
    * D4: where the edit history stands — **creator only**. `null` for anyone

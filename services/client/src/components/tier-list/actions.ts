@@ -43,7 +43,6 @@ import { addEntryFailureMessage, entryTypeOf } from "./adapter";
 import type { TierListEntityType } from "./constants";
 import {
   addedEditSeq,
-  addedEntriesEditSeq,
   historyStepFailure,
   type TierListEditView,
   type TierListHistoryView,
@@ -83,6 +82,8 @@ export const ReorderBandMovedMutation = graphql(
         __typename
         ... on ReorderBandPayload {
           band
+          # H-29: the move's own edit, so its toast's Undo names exactly it.
+          seq
         }
         ...ActorErrorFields
       }
@@ -142,8 +143,9 @@ export type TierListItemResult = {
   success: boolean;
   tierListItemId?: string;
   /**
-   * The add's own edit, for its toast's Undo (`expectedSeq`); null when the
-   * list's history no longer has it on top (`addedEditSeq`).
+   * The write's own edit, for its toast's Undo (`expectedSeq`). Null when
+   * there is none to name: an add no longer on top of the list's history
+   * (`addedEditSeq`), or a move that moved nothing.
    */
   editSeq?: number | null;
   error?: string;
@@ -157,8 +159,7 @@ export type TierListItemsResult =
       skipped: number;
       /**
        * The multi-add's own edit, for its toast's Undo (`expectedSeq`); null
-       * when the list's history no longer has it on top
-       * (`addedEntriesEditSeq`).
+       * when it recorded none.
        */
       editSeq: number | null;
     }
@@ -400,11 +401,7 @@ export function useTierListActions() {
         success: true,
         added,
         skipped: result.data.skippedCount,
-        editSeq: addedEntriesEditSeq(
-          result.data.latest.edges[0]?.node.tierList?.editHistory?.undo,
-          picks.map((pick) => pick.id),
-          added,
-        ),
+        editSeq: result.data.seq ?? null,
       };
     },
     [addItems],
@@ -449,7 +446,7 @@ export function useTierListActions() {
         "ReorderBandPayload",
       );
       return result.ok
-        ? { success: true }
+        ? { success: true, editSeq: result.data.seq ?? null }
         : { success: false, error: result.error.message };
     },
     [reorderBand],

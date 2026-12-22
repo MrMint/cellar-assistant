@@ -347,27 +347,9 @@ export const AddItemsToTierListMutation = graphql(
               }
             }
           }
-          # Which edit the multi-add recorded, so its toast's Undo names
-          # exactly it (undoTierListEdit's expectedSeq) — read once, through
-          # the first added row, in the same request.
-          latest: added(first: 1) {
-            edges {
-              node {
-                id
-                tierList {
-                  id
-                  editHistory {
-                    undo {
-                      seq
-                      kind
-                      entryId
-                      entryCount
-                    }
-                  }
-                }
-              }
-            }
-          }
+          # H-29: the multi-add's own edit, so its toast's Undo names exactly
+          # it (undoTierListEdit's expectedSeq).
+          seq
         }
         ...ActorErrorFields
       }
@@ -414,6 +396,7 @@ export const ReorderBandMutation = graphql(
         __typename
         ... on ReorderBandPayload {
           band
+          seq
         }
         ...ActorErrorFields
       }
