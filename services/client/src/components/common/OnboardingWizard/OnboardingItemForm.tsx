@@ -566,22 +566,19 @@ export const OnboardingItemForm = ({
     const was = detailsOf.current;
     detailsOf.current = type;
     if (was === type) return;
-    const dropped = Object.keys(flattenFormValues(getValues())).filter(
-      (path) =>
-        path.startsWith("attributes.") &&
-        !goesAlong(was, type, path.slice("attributes.".length)),
-    );
-    for (const path of dropped) {
-      setValue(path as FieldPath<ItemFormValues>, "");
+    const dropped = (path: string) =>
+      path.startsWith("attributes.") &&
+      !goesAlong(was, type, path.slice("attributes.".length));
+    for (const path of Object.keys(flattenFormValues(getValues()))) {
+      if (dropped(path)) setValue(path as FieldPath<ItemFormValues>, "");
     }
     setTouched(
-      (before) =>
-        new Set(Array.from(before).filter((path) => !dropped.includes(path))),
+      (before) => new Set(Array.from(before).filter((path) => !dropped(path))),
     );
     // Nor is one left to check: the "Guessed" line would still name it.
     const kept = <T,>(before: Readonly<Record<string, T>>) =>
       Object.fromEntries(
-        Object.entries(before).filter(([path]) => !dropped.includes(path)),
+        Object.entries(before).filter(([path]) => !dropped(path)),
       );
     setBaseline(kept);
     setConfidences(kept);
