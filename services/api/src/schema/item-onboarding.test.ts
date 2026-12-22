@@ -90,6 +90,7 @@ describe("saveDraft (SV-B)", () => {
       confirmedFields: ["name"],
       vintageAnswer: "NON_VINTAGE",
       quantity: null,
+      noCellar: null,
     });
     expect(result.data?.saveDraft).toEqual({
       __typename: "ItemOnboarding",
@@ -121,6 +122,29 @@ describe("saveDraft (SV-B)", () => {
     );
     expect(result.errors).toBeUndefined();
     expect(calls[0]?.args[1]).toMatchObject({ itemType: "BEER" });
+  });
+
+  it("VH-11: passes Don't add to a cellar, and answers it", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.saveDraft": () => ({
+        ...draft,
+        cellarId: null,
+        noCellar: true,
+      }),
+    });
+    const result = await run(
+      `mutation {
+         saveDraft(input: {
+           onboardingId: "${ONBOARDING_ID}", noCellar: true,
+           fields: { name: "Demo Rioja" }, confirmedFields: [],
+           vintageAnswer: UNANSWERED
+         }) { ... on ItemOnboarding { cellarId noCellar } }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({ cellarId: null, noCellar: true });
+    expect(result.data?.saveDraft).toEqual({ cellarId: null, noCellar: true });
   });
 
   it("puts the actor's refusals on the result union", async () => {

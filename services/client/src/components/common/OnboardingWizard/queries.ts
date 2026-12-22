@@ -197,6 +197,7 @@ export const OnboardingStartMutation = graphql(
       ... on ItemOnboarding {
         ...ItemOnboardingRow
         cellarId
+        noCellar
         quantity
         draftFields
         confirmedFields
@@ -286,6 +287,7 @@ export const DraftNowQuery = graphql(
         itemType
         displayName
         cellarId
+        noCellar
         quantity
         frontLabelImageId
         updatedAt

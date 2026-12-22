@@ -101,16 +101,17 @@ export type SaveDraftArgs = {
   keepKind?: boolean;
   /** H-77: the count it lands as. Absent keeps the draft's own. */
   quantity?: number;
+  /** VH-11: with no cellar, the person chose that; else nobody did. */
+  noCellar?: boolean;
+  /**
+   * VH-4: called when the draft is closed already. Throws in words when that
+   * is so; the general refusal stands otherwise.
+   */
+  onConflict?: () => Promise<void>;
 };
 
-/**
- * "Finish later" (MC-drafts, L41): `saveDraft`, and nothing else. It never
- * files a bottle or creates an item. A refusal — someone else's onboarding,
- * a cellar the viewer cannot write — throws with a plain sentence, so the
- * caller never reports a save that did not happen.
- */
-export const saveOnboardingDraft = async ({
-  save,
+/** What the form holds, as `saveDraft` takes it. */
+export const draftInputFrom = ({
   type,
   onboardingId,
   cellarId,
@@ -120,27 +121,40 @@ export const saveOnboardingDraft = async ({
   touched,
   keepKind = false,
   quantity,
+  noCellar = false,
+}: Omit<SaveDraftArgs, "save" | "onConflict">): VariablesOf<
+  typeof SaveDraftMutation
+>["input"] => ({
+  onboardingId,
+  cellarId,
+  ...(cellarId === null && noCellar ? { noCellar } : {}),
+  // H5-22: the kind the draft sheet holds. An `UNKNOWN_KIND` draft
+  // (the read named none) is finished as this kind; for any other
+  // draft it is the kind it already has.
+  ...(keepKind ? {} : { itemType: type }),
+  ...(quantity === undefined ? {} : { quantity }),
+  fields: draftFieldsFrom(type, values, brandName),
+  confirmedFields: confirmedFieldsFrom(guessed, touched),
+  vintageAnswer: vintageAnswerFor(type, values),
+});
+
+/**
+ * "Finish later" (MC-drafts, L41): `saveDraft`, and nothing else. It never
+ * files a bottle or creates an item. A refusal — someone else's onboarding,
+ * a cellar the viewer cannot write — throws with a plain sentence, so the
+ * caller never reports a save that did not happen.
+ */
+export const saveOnboardingDraft = async ({
+  save,
+  onConflict,
+  ...draft
 }: SaveDraftArgs): Promise<{ status: string }> => {
   const result = unwrapResult(
-    (
-      await save({
-        input: {
-          onboardingId,
-          cellarId,
-          // H5-22: the kind the draft sheet holds. An `UNKNOWN_KIND` draft
-          // (the read named none) is finished as this kind; for any other
-          // draft it is the kind it already has.
-          ...(keepKind ? {} : { itemType: type }),
-          ...(quantity === undefined ? {} : { quantity }),
-          fields: draftFieldsFrom(type, values, brandName),
-          confirmedFields: confirmedFieldsFrom(guessed, touched),
-          vintageAnswer: vintageAnswerFor(type, values),
-        },
-      })
-    ).data?.saveDraft,
+    (await save({ input: draftInputFrom(draft) })).data?.saveDraft,
     "ItemOnboarding",
   );
   if (!result.ok) {
+    if (result.error.code === "CONFLICT") await onConflict?.();
     throw new Error(
       result.error.reason === "SIGNED_OUT"
         ? SIGNED_OUT_MESSAGE

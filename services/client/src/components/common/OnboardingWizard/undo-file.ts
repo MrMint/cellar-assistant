@@ -47,6 +47,19 @@ export type FiledBottle = {
    * Undo puts back on To finish. Absent for a fresh capture.
    */
   readonly draftId?: string;
+  /** VH-1, VH-5: what the form held when it was added. */
+  readonly chosen?: ChosenDraft;
+};
+
+/**
+ * What the person had chosen on the draft's form at the moment of the add
+ * (its count, style and all), which Undo puts back. A look-alike's Add sends
+ * none of it to the server, and a retried finish keeps the first one's.
+ */
+export type ChosenDraft = {
+  readonly input: VariablesOf<typeof SaveDraftMutation>["input"];
+  /** The person changed something on it. */
+  readonly typed: boolean;
 };
 
 /**
@@ -55,13 +68,16 @@ export type FiledBottle = {
  * Nothing when no bottle was kept (catalog only): there is nothing to undo.
  * A run that resumed a draft names it, so Undo reverses the whole finish.
  */
-export const filedBottleOf = (context: {
-  cellarId?: string | null;
-  cellarItemId?: string | null;
-  cellarItemIds?: readonly string[];
-  resumed?: boolean;
-  itemOnboardingId?: string;
-}): FiledBottle | undefined =>
+export const filedBottleOf = (
+  context: {
+    cellarId?: string | null;
+    cellarItemId?: string | null;
+    cellarItemIds?: readonly string[];
+    resumed?: boolean;
+    itemOnboardingId?: string;
+  },
+  chosen?: ChosenDraft,
+): FiledBottle | undefined =>
   context.cellarId === undefined ||
   context.cellarId === null ||
   context.cellarItemId === undefined ||
@@ -74,7 +90,10 @@ export const filedBottleOf = (context: {
           ? { cellarItemIds: context.cellarItemIds }
           : {}),
         ...(context.resumed === true && context.itemOnboardingId !== undefined
-          ? { draftId: context.itemOnboardingId }
+          ? {
+              draftId: context.itemOnboardingId,
+              ...(chosen === undefined ? {} : { chosen }),
+            }
           : {}),
       };
 
@@ -148,7 +167,7 @@ export const undoFinish = async (
   },
   filed: FiledBottle,
 ): Promise<string | null> => {
-  const { draftId, cellarId, cellarItemId, cellarItemIds } = filed;
+  const { draftId, cellarId, cellarItemId, cellarItemIds, chosen } = filed;
   if (draftId === undefined) {
     await undoFiled(remove, takeBack, filed);
     return null;
@@ -156,19 +175,34 @@ export const undoFinish = async (
   let draft: ReopenedDraft | undefined;
   // R-97: the draft comes back in the cellar it was filed in, which the form
   // files itself (the finish names none). Not a `Which one?`: saving that
-  // answers it.
+  // answers it, so only what was typed on its form does (VH-1).
+  const typed = (back: ReopenedDraft) =>
+    back.toFinishReason === "WHICH_ONE" && chosen?.typed !== true
+      ? undefined
+      : chosen;
   const keep = async (quantity?: number): Promise<boolean> => {
     if (draft === undefined) return false;
+    const was = typed(draft);
     const saved = await save({
-      input: {
-        onboardingId: draftId,
-        cellarId:
-          draft.toFinishReason === "WHICH_ONE" ? draft.cellarId : cellarId,
-        fields: fieldsOf(draft.draftFields),
-        confirmedFields: draft.confirmedFields,
-        vintageAnswer: draft.vintageAnswer,
-        ...(quantity === undefined ? {} : { quantity }),
-      },
+      input:
+        was === undefined
+          ? {
+              onboardingId: draftId,
+              cellarId:
+                draft.toFinishReason === "WHICH_ONE"
+                  ? draft.cellarId
+                  : cellarId,
+              fields: fieldsOf(draft.draftFields),
+              confirmedFields: draft.confirmedFields,
+              vintageAnswer: draft.vintageAnswer,
+              ...(quantity === undefined ? {} : { quantity }),
+            }
+          : {
+              ...was.input,
+              onboardingId: draftId,
+              cellarId,
+              ...(quantity === undefined ? {} : { quantity }),
+            },
     });
     return unwrapResult(saved.data?.saveDraft, "ItemOnboarding").ok;
   };
@@ -196,11 +230,14 @@ export const undoFinish = async (
   if (
     words !== null ||
     back === undefined ||
-    back.toFinishReason === "WHICH_ONE" ||
-    back.cellarId === cellarId ||
+    (typed(back) === undefined &&
+      (back.toFinishReason === "WHICH_ONE" || back.cellarId === cellarId)) ||
     (await keep())
   ) {
     return words;
+  }
+  if (typed(back) !== undefined) {
+    return "Taken back out · back on To finish. What you changed may be missing. Check it.";
   }
   return "Taken back out · back on To finish. Pick its cellar again.";
 };

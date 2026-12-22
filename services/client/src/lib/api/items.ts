@@ -619,6 +619,7 @@ export const ConfirmItemOnboardingMutation = graphql(
         brandId
         cellarItemId
         barcode
+        alreadyFinished
       }
       ...ActorErrorFields
     }

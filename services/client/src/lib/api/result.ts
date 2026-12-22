@@ -64,10 +64,25 @@ const UNREACHABLE: ApiFailure = {
 /** What a save says once the session has ended (`reason: SIGNED_OUT`). */
 export const SIGNED_OUT_MESSAGE = "You’re signed out. Sign in again.";
 
+/** Whether a mutation's answer is a refusal because the session ended. */
+export const signedOutOf = (data: unknown): boolean =>
+  typeof data === "object" &&
+  data !== null &&
+  Object.values(data).some(
+    (field: unknown) =>
+      typeof field === "object" &&
+      field !== null &&
+      "reason" in field &&
+      field.reason === "SIGNED_OUT",
+  );
+
+const onSignIn = (): boolean =>
+  /^\/sign-(in|up)(\/|$)/.test(window.location.pathname ?? "");
+
 /** `/sign-in`, coming back to this page: a kept draft opens there again. */
 export const signInAgainHref = (): string => {
   const { pathname = "", search = "" } = window.location;
-  return /^\/sign-(in|up)(\/|$)/.test(pathname)
+  return onSignIn()
     ? "/sign-in"
     : withReturnTo("/sign-in", `${pathname}${search}`);
 };
@@ -79,7 +94,15 @@ export const signInAgain = (
   message === SIGNED_OUT_MESSAGE
     ? {
         actionLabel: "Sign in",
-        undo: () => window.location.assign(signInAgainHref()),
+        // VH-13: there already, the way back that page was given stays.
+        undo: () => {
+          const back = onSignIn()
+            ? new URLSearchParams(window.location.search).get("returnTo")
+            : null;
+          window.location.assign(
+            back === null ? signInAgainHref() : withReturnTo("/sign-in", back),
+          );
+        },
       }
     : {};
 

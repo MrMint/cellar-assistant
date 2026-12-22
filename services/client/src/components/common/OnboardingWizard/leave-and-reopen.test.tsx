@@ -79,6 +79,8 @@ let adds = 0;
 let addAnswersLost = false;
 /** Reads of the shelf get no answer. */
 let shelfDown = false;
+/** The finish goes through, but its answer is lost on the way back. */
+let confirmAnswerLost = false;
 /** The add with this number is refused, once. */
 let addFailsAt = 0;
 /** How many of the added bottles were opened before Undo. */
@@ -220,15 +222,24 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
             ],
           },
         },
-  ConfirmItemOnboarding: () => ({
-    confirmItemOnboarding: {
-      __typename: "ConfirmedItemOnboarding",
-      itemType: "BEER",
-      itemId: "beer-1",
-      cellarItemId: null,
-      created: true,
-    },
-  }),
+  // The server's: a finished draft answers as finished, and writes nothing.
+  ConfirmItemOnboarding: () => {
+    const alreadyFinished = read.status === "CONFIRMED";
+    if (confirmAnswerLost) {
+      read = { ...read, status: "CONFIRMED" };
+      return {};
+    }
+    return {
+      confirmItemOnboarding: {
+        __typename: "ConfirmedItemOnboarding",
+        itemType: "BEER",
+        itemId: "beer-1",
+        cellarItemId: null,
+        created: true,
+        alreadyFinished,
+      },
+    };
+  },
   ReferenceOptions: () => ({
     wineStyle: {
       __typename: "ReferenceRowConnection",
@@ -274,19 +285,24 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
   AttachItemImage: () => ({
     attachItemImage: { __typename: "ItemImage", id: "img-1" },
   }),
-  ReopenDraft: (v) => ({ reopenDraft: session(v.onboardingId) }),
+  ReopenDraft: (v) => {
+    read = { ...read, status: "NEEDS_DETAILS" };
+    return { reopenDraft: session(v.onboardingId) };
+  },
   SaveOnboardingDraft: (v) => ({
     saveDraft: signedOut
       ? { ...notFound, reason: "SIGNED_OUT" }
-      : saveRefused
-        ? {
-            __typename: "NotFoundError",
-            code: "NOT_FOUND",
-            reason: null,
-            retryAt: null,
-            message: "no such onboarding",
-          }
-        : session((v.input as { onboardingId?: string }).onboardingId),
+      : read.status === "CONFIRMED" || read.status === "MATCHED"
+        ? { ...notFound, __typename: "ConflictError", code: "CONFLICT" }
+        : saveRefused
+          ? {
+              __typename: "NotFoundError",
+              code: "NOT_FOUND",
+              reason: null,
+              retryAt: null,
+              message: "no such onboarding",
+            }
+          : session((v.input as { onboardingId?: string }).onboardingId),
   }),
   DiscardNeedsDetailsDraft: (v) => ({ discardDraft: session(v.onboardingId) }),
 };
@@ -410,6 +426,7 @@ beforeEach(() => {
   shelf.clear();
   adds = 0;
   addAnswersLost = false;
+  confirmAnswerLost = false;
   shelfDown = false;
   addFailsAt = 0;
   openedSince = 0;
@@ -1159,10 +1176,39 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     await click(button(/Add a (beer|bottle|can)/), "Add");
     assert.match(said(), /You can’t add to that cellar/);
     assert.equal(shelf.size, 0);
+    // VH-12: the button names the one other cellar, so it adds there.
     await click(button(/Add to Cabin/), "Cabin");
-    await click(button(/Try again/), "Try again");
     assert.deepEqual([...shelf], ids(id, 1));
     assert.deepEqual(filedInto(), ["home", "cabin"]);
+  });
+});
+
+describe("the only cellar refuses the bottle (VH-7)", () => {
+  test("Don't add to a cellar, then Try again, finishes with none", async () => {
+    read = {
+      itemType: "BEER",
+      cellarId: "home",
+      displayName: "Case Lager",
+      draftFields: { name: "Case Lager", attributes: { style: "LAGER" } },
+      confirmedFields: ["name", "style"],
+    };
+    await render(
+      <ItemOnboarding
+        type="BEER"
+        chooseType
+        leading={close}
+        resumeId={newDraft()}
+        cellars={[{ id: "home", name: "Home Cellar" }]}
+      />,
+    );
+    refusedCellarId = "home";
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.match(document.body.textContent ?? "", /You can’t add to that/);
+    await click(button(/Don.t add to a cellar/), "none");
+    await click(button(/Try again/), "Try again");
+    assert.doesNotMatch(document.body.textContent ?? "", /You can’t add/);
+    assert.equal(count("AddItemToCellarFromItem"), 1);
+    assert.equal(shelf.size, 0);
   });
 });
 
@@ -1586,7 +1632,483 @@ describe("a draft put away and opened again (R-94, R-95, R-97)", () => {
     read = saved({ quantity: 5, updatedAt: "2030-01-03T00:00:00Z" });
     await render(page(id));
     assert.equal(nameInput()?.value, "Mine");
+    // n-drafts-client-4: only what was typed stands.
+    assert.equal(countShown(), "5");
   });
+
+  test("n-drafts-client-4: typed text stays; the count, cellar and fields nobody touched follow", async () => {
+    const ATTIC = "5bd2c8ae-0000-4000-8000-000000000095";
+    const id = newDraft();
+    read = saved();
+    await render(page(id));
+    await typeName("Mine");
+    await render(page(id, false));
+    read = saved({
+      quantity: 5,
+      cellarId: ATTIC,
+      draftFields: {
+        name: "Theirs",
+        country: "ES",
+        attributes: { style: "RED", region: "Rioja" },
+      },
+      updatedAt: "2030-01-04T00:00:00Z",
+    });
+    await render(page(id));
+    assert.equal(nameInput()?.value, "Mine");
+    assert.equal(field("region"), "Rioja");
+    await click(button(/Finish later/), "Finish later");
+    const input = sent
+      .filter((s) => s.operationName === "SaveOnboardingDraft")
+      .at(-1)?.variables.input as {
+      quantity: number;
+      cellarId: string;
+      fields: { name: string; attributes: { region?: string } };
+    };
+    assert.equal(input.quantity, 5);
+    assert.equal(input.cellarId, ATTIC);
+    assert.equal(input.fields.name, "Mine");
+    assert.equal(input.fields.attributes.region, "Rioja");
+  });
+
+  test("n-drafts-client-4: a count typed here stands over the one changed there", async () => {
+    const id = newDraft();
+    read = saved();
+    await render(page(id));
+    await setNumber("2");
+    await render(page(id, false));
+    read = saved({ quantity: 5, updatedAt: "2030-01-05T00:00:00Z" });
+    await render(page(id));
+    assert.equal(countShown(), "2");
+  });
+});
+
+/** The last save of the draft, as the server got it. */
+const lastSave = () =>
+  sent.filter((s) => s.operationName === "SaveOnboardingDraft").at(-1)
+    ?.variables.input as Record<string, unknown> | undefined;
+const setNumber = async (value: string) => {
+  const input = document.querySelector<HTMLInputElement>(
+    'input[type="number"][max="99"]',
+  );
+  assert.ok(input, "the count");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(input),
+      "value",
+    )?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await flush();
+};
+const HOME = "home";
+const TWO_CELLARS = [
+  { id: HOME, name: "Home Cellar" },
+  { id: "attic", name: "Attic" },
+];
+const lager = (over: object = {}) => ({
+  itemType: "BEER",
+  status: "NEEDS_DETAILS",
+  cellarId: HOME,
+  displayName: "Case Lager",
+  draftFields: { name: "Case Lager", attributes: { style: "LAGER" } },
+  confirmedFields: ["name", "style"],
+  ...over,
+});
+const openDraft = (id: string, cellars = TWO_CELLARS) =>
+  render(
+    <ItemOnboarding
+      type="BEER"
+      chooseType
+      leading={close}
+      cellars={cellars}
+      resumeId={id}
+    />,
+  );
+const shownText = () => document.body.textContent ?? "";
+
+describe("a draft finished in another browser while its form is open (VH-3)", () => {
+  for (const n of ["1", "3"]) {
+    test(`Add with a count of ${n} files nothing, says finished, and has no Undo`, async () => {
+      const id = newDraft();
+      read = lager();
+      await openDraft(id);
+      if (n !== "1") await setNumber(n);
+      // Browser A finishes it.
+      read = lager({ status: "CONFIRMED" });
+      shelf.add(draftBottleId(id, 0));
+      await click(button(/Add (a|3) (beer|bottle|can)/), "Add");
+      assert.deepEqual([...shelf], [draftBottleId(id, 0)], "A's bottle only");
+      assert.equal(count("AddItemToCellarFromItem"), 0);
+      assert.match(shownText(), /already finished/);
+      assert.equal(button(/Undo/), undefined);
+      assert.equal(count("ReopenDraft"), 0);
+    });
+  }
+
+  test("a retry of this form's own lost answer is an add, with a changed count", async () => {
+    const id = newDraft();
+    read = lager({ quantity: 3 });
+    await openDraft(id);
+    confirmAnswerLost = true;
+    await click(button(/Add 3 /), "Add");
+    assert.equal(shelf.size, 0);
+    confirmAnswerLost = false;
+    await setNumber("2");
+    await click(button(/Add 2 /), "Add");
+    assert.deepEqual(
+      [...shelf].sort(),
+      [draftBottleId(id, 0, 0), draftBottleId(id, 0, 1)].sort(),
+    );
+    assert.match(shownText(), /\+2 /);
+    // VH-5: Undo brings back the count it was added with, not the first try's.
+    await click(button(/Undo/), "Undo");
+    assert.equal(shelf.size, 0);
+    assert.equal(lastSave()?.onboardingId, id);
+    assert.equal(lastSave()?.quantity, 2);
+  });
+
+  test("VH-4: Finish later after a lost answer says it is finished, and leaves the form", async () => {
+    const id = newDraft();
+    read = lager();
+    await openDraft(id);
+    confirmAnswerLost = true;
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.ok(nameInput(), "the form, to try again");
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(nameInput(), null);
+    assert.match(shownText(), /isn’t in any of your cellars/);
+    assert.doesNotMatch(shownText(), /wasn’t saved|wasn't saved/);
+    await click(button(/Close/), "Close");
+    assert.equal(closed, 1);
+  });
+
+  test("VH-4: Close does the same", async () => {
+    const id = newDraft();
+    read = lager();
+    await openDraft(id);
+    await typeName("Case Lager 2");
+    read = lager({ status: "CONFIRMED" });
+    shelf.add(draftBottleId(id, 0));
+    await click(button(/Close/), "Close");
+    assert.equal(nameInput(), null);
+    assert.match(shownText(), /already finished/);
+  });
+});
+
+describe("Undo of a look-alike's Add on the form (VH-1)", () => {
+  test("the count and what was typed come back with the draft", async () => {
+    answers.OnboardingCatalogMatches = () => ({
+      itemSearch: {
+        __typename: "ItemSearchConnection",
+        edges: [
+          {
+            node: {
+              __typename: "ItemSearchResult",
+              distance: null,
+              item: {
+                ...lookAlike(7, "Case Lager"),
+                __typename: "Beer",
+                type: "BEER",
+              },
+            },
+          },
+        ],
+      },
+    });
+    try {
+      const id = newDraft();
+      read = lager({
+        draftFields: {
+          name: "Case Lager",
+          description: "Dark and dry",
+          attributes: { style: "LAGER" },
+        },
+      });
+      await openDraft(id);
+      await setNumber("4");
+      await typeName("Case Lager Dark");
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 600));
+      });
+      await flush();
+      await click(button(/\+4 bottles/), "the look-alike's Add");
+      assert.equal(shelf.size, 4);
+      assert.equal(count("ConfirmItemOnboarding"), 0);
+      await click(button(/Undo/), "Undo");
+      assert.equal(shelf.size, 0);
+      assert.equal(lastSave()?.quantity, 4);
+      assert.equal(lastSave()?.cellarId, HOME);
+      const fields = lastSave()?.fields as {
+        name: string;
+        description: string;
+      };
+      assert.equal(fields.name, "Case Lager Dark");
+      assert.equal(fields.description, "Dark and dry");
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+  });
+});
+
+describe("Don't add to a cellar, kept on the draft (VH-11, n-drafts-client-3)", () => {
+  test("the form keeps it: Add files nothing, and Finish later says so again", async () => {
+    for (const how of ["add", "later"]) {
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      sent.length = 0;
+      read = lager({ cellarId: null, noCellar: true });
+      await openDraft(newDraft());
+      assert.equal(button(/Add to Home/), undefined, shownText());
+      if (how === "add") {
+        await click(button(/\|(Add to catalog|Save to catalog)/), "Add");
+        assert.equal(shelf.size, 0);
+        assert.equal(count("AddItemToCellarFromItem"), 0);
+        const input = sent.find(
+          (s) => s.operationName === "ConfirmItemOnboarding",
+        )?.variables.input as Record<string, unknown>;
+        assert.equal(input.noCellar, true);
+      } else {
+        await click(button(/Finish later/), "Finish later");
+        assert.equal(lastSave()?.cellarId, null);
+        assert.equal(lastSave()?.noCellar, true);
+      }
+    }
+  });
+
+  test("no cellar nobody chose still aims at home (FR-27)", async () => {
+    read = lager({ cellarId: null, noCellar: false });
+    await openDraft(newDraft());
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.deepEqual(
+      sent
+        .filter((s) => s.operationName === "AddItemToCellarFromItem")
+        .map((s) => s.variables.cellarId),
+      [HOME],
+    );
+  });
+});
+
+describe("the cellar picked comes back after signing in (n-drafts-client-2)", () => {
+  const typeIt = (cellars = TWO_CELLARS) =>
+    render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        cellars={cellars}
+        leading={close}
+      />,
+    );
+  const leaveSignedOut = async () => {
+    viewer = "me";
+    await typeIt();
+    await click(button(/Type it/), "Type it");
+    await typeName("Half a name");
+    await click(
+      document.querySelector<HTMLElement>('[data-slot="cellar-picker"]'),
+      "the picker",
+    );
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) =>
+        /Attic/.test(o.textContent ?? ""),
+      ),
+      "Attic",
+    );
+    signedOut = true;
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(lastSave()?.cellarId, "attic");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    signedOut = false;
+  };
+  afterEach(() => window.history.replaceState(null, "", "/add"));
+
+  test("the form is back, aimed at it", async () => {
+    await leaveSignedOut();
+    await typeIt();
+    assert.equal(nameInput()?.value, "Half a name");
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(lastSave()?.cellarId, "attic");
+  });
+
+  test("one no longer theirs is not used", async () => {
+    await leaveSignedOut();
+    await typeIt([{ id: HOME, name: "Home Cellar" }]);
+    assert.equal(nameInput()?.value, "Half a name");
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(lastSave()?.cellarId, HOME);
+  });
+
+  test("somebody else signing in gets neither the text nor the cellar", async () => {
+    await leaveSignedOut();
+    viewer = "someone-else";
+    await typeIt();
+    assert.equal(nameInput()?.value ?? "", "");
+    await typeName("Theirs");
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(lastSave()?.cellarId, HOME);
+  });
+
+  test("VH-13: the page isn't re-rendered on the refused save, which would send it to a bare sign-in", async () => {
+    await leaveSignedOut();
+    assert.equal(refreshed, 0);
+  });
+});
+
+describe("Retake left without a shot (p-camera-2)", () => {
+  const pageWith = (shown: boolean, extra: object = {}) =>
+    render(
+      <Activity mode={shown ? "visible" : "hidden"}>
+        <ItemOnboarding
+          type="WINE"
+          chooseType
+          leading={close}
+          readNow={{ photo: SHOT, itemType: "WINE" }}
+          {...extra}
+        />
+      </Activity>,
+    );
+  const pickPhoto = async () => {
+    const library =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(library, "the camera's picker");
+    Object.defineProperty(library, "files", {
+      configurable: true,
+      value: [new File(["x"], "again.jpg", { type: "image/jpeg" })],
+    });
+    await act(async () => {
+      library.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await flush();
+    await flush();
+  };
+  const retake = async () => {
+    readFails = "NOTHING_READ";
+    await pageWith(true);
+    const id = readId();
+    await click(button(/^Photos, /), "Photos");
+    await click(button(/Retake/), "Retake");
+    readFails = null;
+    read = { defaults: { name: "Other", wine: { style: "RED" } } };
+    return id;
+  };
+
+  test("left and come back, another bottle's photo replaces nothing", async () => {
+    const failedId = await retake();
+    await pageWith(false);
+    await pageWith(true);
+    await pickPhoto();
+    assert.notEqual(readId(), failedId, "the new photo was read");
+    assert.deepEqual(discarded(), []);
+  });
+
+  test("a bottle typed instead ends it too", async () => {
+    await retake();
+    await click(button(/Type it/), "Type it");
+    await render(<div />);
+    assert.deepEqual(discarded(), []);
+  });
+
+  test("shot offline, it replaces the photo once it is sent", async () => {
+    const failedId = await retake();
+    await online(false);
+    await pickPhoto();
+    assert.deepEqual(discarded(), []);
+    await online(true);
+    await flush();
+    assert.deepEqual(discarded(), [failedId]);
+  });
+});
+
+describe("a sure match shot for no cellar, sent later (p-camera-1)", () => {
+  const known = () => {
+    read = {
+      status: "EXTRACTED",
+      confidence: 0.97,
+      detectedItemType: "WINE",
+      duplicateChecked: true,
+      frontLabelImageId: "file-label",
+      defaults: {
+        name: "Ridge Lytton Springs",
+        vintage: "2019",
+        wine: { vintage: "2019", style: "RED" },
+      },
+    };
+    answers.OnboardingCatalogMatches = () => ({
+      itemSearch: {
+        __typename: "ItemSearchConnection",
+        edges: [
+          {
+            node: {
+              __typename: "ItemSearchResult",
+              distance: null,
+              item: {
+                ...lookAlike(1, "Ridge Lytton Springs"),
+                vintage: "2019",
+              },
+            },
+          },
+        ],
+      },
+    });
+  };
+  afterEach(() => {
+    delete answers.OnboardingCatalogMatches;
+    delete answers.ClassifyCapturePhoto;
+  });
+  const shootNone = async (routing: boolean) => {
+    known();
+    await render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        leading={close}
+        cellars={TWO_CELLARS}
+        routing={routing}
+      />,
+    );
+    await click(
+      document.querySelector<HTMLElement>('[data-slot="cellar-picker"]'),
+      "the picker",
+    );
+    await click(
+      [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) =>
+        /Don.t add to a cellar/.test(o.textContent ?? ""),
+      ),
+      "none",
+    );
+    if (!routing) await online(false);
+    const library =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(library, "the camera's picker");
+    Object.defineProperty(library, "files", {
+      configurable: true,
+      value: [new File(["x"], "again.jpg", { type: "image/jpeg" })],
+    });
+    await act(async () => {
+      library.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await flush();
+    if (!routing) await online(true);
+    await flush();
+    await flush();
+  };
+
+  for (const routing of [true, false]) {
+    test(`${routing ? "through the photo router" : "taken offline"}: saved with no question`, async () => {
+      answers.ClassifyCapturePhoto = () => ({
+        classifyCapturePhoto: {
+          __typename: "CapturePhotoClassification",
+          kind: "LABEL",
+          itemType: "WINE",
+        },
+      });
+      await shootNone(routing);
+      assert.match(shownText(), /Ridge Lytton Springs/);
+      assert.doesNotMatch(shownText(), /What is it\?/);
+      assert.equal(count("SaveOnboardingDraft"), 0, "no draft to finish");
+      assert.equal(shelf.size, 0, "and no bottle");
+    });
+  }
 });
 
 describe("a draft kept after the session ended (R-105)", () => {

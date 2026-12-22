@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c204b9e7-03a2-4a28-82a7-1d6b061deaa2",
+  "prevIds": [
+    "f1ac6fec-1198-40b3-b020-c6b2edaad352"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "item_onboardings",
+        "no_cellar"
+      ],
+      "writes": [
+        "s|col|public.item_onboardings.no_cellar",
+        "n|col|public.item_onboardings.no_cellar",
+        "e|col|public.item_onboardings.no_cellar"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "no_cellar",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

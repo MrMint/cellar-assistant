@@ -2277,6 +2277,56 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
     });
   });
 
+  it("VH-11: Don't add to a cellar, chosen, stays until a cellar is; no cellar alone is not a choice", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, cellarId, actor } = await openWineDraft(db);
+      const ctx = userCtx(owner, "r");
+      const base = {
+        fields: { name: "Demo Rioja" },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED" as const,
+      };
+      const state = ({
+        cellarId: into,
+        noCellar,
+      }: {
+        cellarId: string | null;
+        noCellar: boolean;
+      }) => [into, noCellar];
+      expect(state(await actor.saveDraft(ctx, base))).toEqual([null, false]);
+      expect(
+        state(await actor.saveDraft(ctx, { ...base, noCellar: true })),
+      ).toEqual([null, true]);
+      // A released client says nothing of it: the choice stands.
+      expect(
+        state(await actor.saveDraft(ctx, { ...base, quantity: 2 })),
+      ).toEqual([null, true]);
+      // Refused for a stranger, and into a stranger's cellar: nothing changes.
+      const stranger = await seedUser(db);
+      const theirs = await seedCellar(db, stranger);
+      await expect(
+        actor.saveDraft(userCtx(stranger, "r"), { ...base, noCellar: false }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        actor.saveDraft(ctx, { ...base, cellarId: theirs }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      // The outbox's Undo of a deleted cellar leaves it too.
+      await actor.returnToCellar(systemCtx("r"), { cellarId });
+      expect(state(await actor.defaults(ctx))).toEqual([null, true]);
+      // Finished and taken back, it is still the choice.
+      await actor.confirm(ctx, { ...RIOJA, cellarId: null });
+      expect(state(await actor.reopenDraft(ctx))).toEqual([null, true]);
+      expect(
+        state(
+          await actor.saveDraft(ctx, { ...base, cellarId, noCellar: true }),
+        ),
+      ).toEqual([cellarId, false]);
+      // Chosen at the finish itself, over a draft that had a cellar.
+      await actor.confirm(ctx, { ...RIOJA, cellarId: null, noCellar: true });
+      expect(state(await actor.reopenDraft(ctx))).toEqual([null, true]);
+    });
+  });
+
   /** CAPTURE-13: a wine draft of three, and how many bottles its cellar holds. */
   const openCountedDraft = async (db: DbOrTx) => {
     const draft = await openWineDraft(db);

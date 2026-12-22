@@ -1,0 +1,1 @@
+ALTER TABLE "item_onboardings" ADD COLUMN "no_cellar" boolean;

@@ -687,6 +687,22 @@ describe("the onboarding is closed when an existing item is filed", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.deepEqual(closed, []);
   });
+
+  test("VH-7: then no cellar picked, Try again finishes with none and files nothing", async () => {
+    const { actor, filed } = run({
+      confidence: 0.95,
+      match: exact,
+      addFails: true,
+    });
+    await settled(actor);
+    actor.send({ type: "CONFIRM" });
+    await waitFor(actor, (s) => s.value === "addFailed");
+    const tried = filed.length;
+    actor.send({ type: "SET_CELLAR", cellarId: null, chosen: true });
+    actor.send({ type: "RETRY" });
+    await waitFor(actor, (s) => s.value === "finalPrompt");
+    assert.equal(filed.length, tried);
+  });
 });
 
 const wineMatch = (itemId: string, name = itemId): ExistingItem => ({
