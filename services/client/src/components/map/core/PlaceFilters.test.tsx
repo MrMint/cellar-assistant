@@ -8,7 +8,10 @@ import { stripStyleBlocks } from "@/test-support/markup";
 import { visitedOnly } from "../hooks/useMapList";
 import { PlaceFilters } from "./PlaceFilters";
 
-const row = (visited: boolean) =>
+const row = (
+  visited: boolean,
+  over: Partial<Parameters<typeof PlaceFilters>[0]> = {},
+) =>
   stripStyleBlocks(
     renderToStaticMarkup(
       <PlaceFilters
@@ -19,6 +22,7 @@ const row = (visited: boolean) =>
         onMineChange={() => {}}
         visited={visited}
         onVisitedClear={() => {}}
+        {...over}
       />,
     ),
   );
@@ -39,5 +43,17 @@ describe("the Visited chip (F-77)", () => {
     expect(visitedOnly([])).toBe(false);
     expect(visitedOnly(["unvisited"])).toBe(false);
     expect(visitedOnly(["visited", "unvisited"])).toBe(false);
+  });
+});
+
+describe("a filter that is on shows (MAP-15)", () => {
+  it("draws the lit kind before the rest, with Clear", () => {
+    const out = row(false, { kinds: ["wine"] });
+    expect(out.indexOf(">Wine")).toBeLessThan(out.indexOf(">Coffee"));
+    expect(out).toContain("Clear filters");
+  });
+
+  it("has nothing to clear when none is on", () => {
+    expect(row(false)).not.toContain("Clear filters");
   });
 });

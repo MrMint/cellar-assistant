@@ -64,13 +64,28 @@ export function placeKind(
   return kindOfCategory(primaryOf(place));
 }
 
+/**
+ * Whether a place of `kind` passes the chips. FRESH-16: Bar holds the beer
+ * and wine places too (a beer bar is a bar), which keep their own chips.
+ */
+export const kindPasses = (
+  kind: string,
+  kinds: readonly FilterKind[],
+): boolean =>
+  kinds.length === 0 ||
+  (withBarKinds(kinds) as readonly string[]).includes(kind);
+
+/** The chips as the kinds they hold: Bar is bar, beer and wine (FRESH-16). */
+export const withBarKinds = (kinds: readonly FilterKind[]): FilterKind[] =>
+  kinds.includes("bar")
+    ? Array.from(new Set<FilterKind>([...kinds, "beer", "wine"]))
+    : [...kinds];
+
 export function matchesKinds(
   place: PlaceResult,
   kinds: readonly FilterKind[],
 ): boolean {
-  if (kinds.length === 0) return true;
-  const kind = filterKindOf(place);
-  return kinds.some((k) => k === kind);
+  return kindPasses(filterKindOf(place), kinds);
 }
 
 export function kindCounts(
@@ -219,16 +234,18 @@ export function quickLookIndex(
 
 /**
  * Where Directions goes (Places-Place ruling 5): the street address when
- * there is one, else the pin's coordinates, and the button says so.
+ * there is one, else the pin's coordinates, and the button says so. MAP-5: a
+ * street with no town could be in any city, so it goes by coordinates too.
  */
 export function directionsOf(place: PlaceResult): {
   href: string;
   label: string;
 } {
-  const address = [place.street_address, place.locality]
-    .filter((part): part is string => Boolean(part?.trim()))
-    .join(", ");
-  if (place.street_address?.trim()) {
+  const street = place.street_address?.trim();
+  if (street && place.locality?.trim()) {
+    const address = [street, place.locality, place.region]
+      .filter((part): part is string => Boolean(part?.trim()))
+      .join(", ");
     return {
       href: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`,
       label: "Directions",
@@ -237,7 +254,7 @@ export function directionsOf(place: PlaceResult): {
   const [lng, lat] = place.location.coordinates;
   return {
     href: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`,
-    label: "Directions to the pin",
+    label: street ? "Directions" : "Directions to the pin",
   };
 }
 
@@ -327,32 +344,105 @@ export type PlaceGroup = {
   readonly places: readonly PlaceResult[];
 };
 
+const words = (text: string): string[] =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== "");
+
+/**
+ * MAP-8: whether `query` names this place: its exact name, or every word of
+ * a query of two or more. One word ("coffee") is as likely a kind, so it
+ * counts only as the whole name.
+ */
+export function namesPlace(place: PlaceResult, query: string): boolean {
+  const asked = words(query);
+  if (asked.length === 0) return false;
+  const name = words(place.name);
+  if (asked.join(" ") === name.join(" ")) return true;
+  return asked.length > 1 && asked.every((word) => name.includes(word));
+}
+
+/**
+ * Search hits as both lists show them (MAP-8, MAP-9): the ones the query
+ * names first, then the rest, each nearest first.
+ */
+export function orderHits(
+  places: readonly PlaceResult[],
+  origin: UserLocation | null | undefined,
+  query: string,
+): PlaceResult[] {
+  const near = sortPlaces(places, "nearest", origin);
+  return [
+    ...near.filter((place) => namesPlace(place, query)),
+    ...near.filter((place) => !namesPlace(place, query)),
+  ];
+}
+
+/** The hits the query names as a group of their own, when others follow. */
+function splitBestMatch(
+  places: readonly PlaceResult[],
+  query: string,
+): { best: PlaceGroup[]; rest: readonly PlaceResult[] } {
+  const named = places.filter((place) => namesPlace(place, query));
+  if (named.length === 0 || named.length === places.length) {
+    return { best: [], rest: places };
+  }
+  return {
+    best: [{ title: "Best match", places: named }],
+    rest: places.filter((place) => !named.includes(place)),
+  };
+}
+
+/** How far from the nearest hit another still shares its map (MAP-2). */
+export const HITS_REACH_METERS = 50_000;
+
+/**
+ * MAP-2: the hits Show on map frames: all of them when they share a region,
+ * else the ones around the nearest, so the map never opens on half a country.
+ */
+export function hitsToFrame(
+  places: readonly PlaceResult[],
+  origin: UserLocation | null | undefined,
+): PlaceResult[] {
+  const first = sortPlaces(places, "nearest", origin)[0];
+  if (first === undefined) return [];
+  return places.filter(
+    (place) =>
+      metersBetween(pointOf(first), pointOf(place)) <= HITS_REACH_METERS,
+  );
+}
+
 /**
  * Search results grouped by distance (PLC-16): "Within 2 km" ("Within 1 mi"
  * in miles, FR-13), then "Farther away", each nearest first. Without a position, one run in the search's own
- * order. An empty group is left out.
+ * order. The places `query` names come first (MAP-8). An empty group is
+ * left out.
  */
 export function searchGroups(
   places: readonly PlaceResult[],
   origin: UserLocation | null | undefined,
   units: Units = "km",
+  query = "",
 ): PlaceGroup[] {
   const reach = NEAR[units];
   if (!origin) return places.length > 0 ? [{ title: null, places }] : [];
-  const measured = places
+  const { best, rest } = splitBestMatch(
+    orderHits(places, origin, query),
+    query,
+  );
+  const measured = rest
     .map((place) => ({ place, meters: metersBetween(origin, pointOf(place)) }))
     .sort((a, b) => a.meters - b.meters);
   const near = measured.filter((m) => m.meters <= reach.meters);
   const far = measured.filter((m) => m.meters > reach.meters);
   return [
-    { title: reach.title, places: near },
-    { title: "Farther away", places: far },
-  ]
-    .filter((group) => group.places.length > 0)
-    .map((group) => ({
-      title: group.title,
-      places: group.places.map((m) => m.place),
-    }));
+    ...best,
+    { title: reach.title, places: near.map((m) => m.place) },
+    { title: "Farther away", places: far.map((m) => m.place) },
+  ].filter((group) => group.places.length > 0);
 }
 
 /** Search Google Maps for what found nothing here (PLC-19). */
@@ -398,19 +488,22 @@ export function sortPlaces(
 
 /**
  * Search hits split by the map's view (Map-desktop `search`): "In view",
- * then "Beyond this view". Without bounds, one run. An empty group is left
- * out.
+ * then "Beyond this view", under the places `query` names (MAP-8). Without
+ * bounds, one run. An empty group is left out.
  */
 export function searchViewGroups(
   places: readonly PlaceResult[],
   bounds: MapBounds | null | undefined,
+  query = "",
 ): PlaceGroup[] {
   if (!bounds) return places.length > 0 ? [{ title: null, places }] : [];
+  const { best, rest } = splitBestMatch(places, query);
   return [
-    { title: "In view", places: places.filter((p) => inside(p, bounds)) },
+    ...best,
+    { title: "In view", places: rest.filter((p) => inside(p, bounds)) },
     {
       title: "Beyond this view",
-      places: places.filter((p) => !inside(p, bounds)),
+      places: rest.filter((p) => !inside(p, bounds)),
     },
   ].filter((group) => group.places.length > 0);
 }

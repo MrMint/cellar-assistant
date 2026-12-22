@@ -9,7 +9,7 @@
  */
 
 import type { MapBounds, MapDataItem } from "../types";
-import type { FilterKind } from "./map-places";
+import { type FilterKind, kindPasses } from "./map-places";
 
 export type OwnPoint = {
   readonly lng: number;
@@ -129,8 +129,11 @@ export type TownChip = {
 const grouped = (n: number): string =>
   String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-const placesCount = (n: number): string =>
-  `${grouped(n)} ${n === 1 ? "place" : "places"}`;
+/** MAP-16: the chips count your places (or the list's), and say so. */
+const countWords = (n: number, ofList: boolean, more = ""): string =>
+  ofList
+    ? `${grouped(n)} ${more}${n === 1 ? "place" : "places"} on the list`
+    : `${grouped(n)} ${more}of your places`;
 
 /**
  * The town chips row: your places beyond `view`, grouped by town, nearest
@@ -142,15 +145,17 @@ export function townChips({
   view,
   kinds,
   onlyIds,
+  ofList = false,
 }: {
   points: readonly OwnPoint[];
   view: MapBounds;
   kinds: readonly FilterKind[];
   onlyIds: ReadonlySet<string> | null;
+  /** The points are a list's (`/map?list=`), not all of yours. */
+  ofList?: boolean;
 }): TownChip[] {
   const passes = (point: OwnPoint) =>
-    (kinds.length === 0 ||
-      kinds.some((kind) => kind === (point.kind ?? "other"))) &&
+    kindPasses(point.kind ?? "other", kinds) &&
     (onlyIds === null || (point.id !== undefined && onlyIds.has(point.id)));
   const here = new Set<string>();
   const all = new Map<string, OwnPoint[]>();
@@ -188,10 +193,10 @@ export function townChips({
         points: fit
           ? townPoints
           : townPoints.filter((point) => !inside(point, view)),
-        label: `${fit ? "+" : ""}${grouped(group.n)}`,
+        label: `${fit ? "+" : ""}${grouped(group.n)}${ofList ? "" : " yours"}`,
         aria: fit
-          ? `${placesCount(group.n)} more in ${town}, fit them all in view`
-          : `${placesCount(group.n)} in ${town}, move the map there`,
+          ? `${countWords(group.n, ofList, "more ")} in ${town}, fit them all in view`
+          : `${countWords(group.n, ofList)} in ${town}, move the map there`,
         distance: Math.hypot(dx, dy),
       };
     })

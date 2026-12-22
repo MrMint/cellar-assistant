@@ -17,6 +17,7 @@ import { useUnits } from "@/components/user/units";
 import { cn } from "@/lib/utils";
 import type { PlaceResult, UserLocation } from "../types";
 import { inViewCountText, inViewRemainderText } from "./in-view-count";
+import { MapOfflineEmpty } from "./MapOfflineEmpty";
 import {
   googleMapsSearchHref,
   type PlaceGroup,
@@ -24,6 +25,7 @@ import {
   placeRowLabel,
   searchGroups,
 } from "./map-places";
+import { NO_TOWN, type OwnPoint, type TownChip } from "./own-places";
 import { placeGlyph } from "./place-glyph";
 import type { PlaceRank } from "./place-ranks";
 
@@ -120,6 +122,122 @@ function EndMark({ onEnd }: { onEnd: () => void }) {
   return <li ref={ref} aria-hidden data-slot="map-list-more" className="h-0" />;
 }
 
+/** "Coffee, Bar": the filters a search is limited by (MAP-1). */
+const filterWords = (filters: readonly string[]): string => filters.join(", ");
+
+/**
+ * MAP-1: over a filtered search's hits, what limits them and the way out.
+ * The phone puts the chips away while searching, so nothing else says so.
+ */
+export function SearchFilterNote({
+  filters,
+  onClear,
+}: {
+  filters: readonly string[];
+  onClear?: () => void;
+}) {
+  if (filters.length === 0) return null;
+  return (
+    <div
+      data-slot="map-search-filter"
+      className="flex min-h-11 items-center justify-between gap-2"
+    >
+      <span className="t-body text-ink-2">Only {filterWords(filters)}</span>
+      <Button variant="outline" onClick={onClear}>
+        Clear filter
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * A search with no hits. MAP-1: under a filter it claims only what it knows,
+ * and its first way on is to clear the filter, not to add a duplicate.
+ */
+export function SearchNone({
+  query,
+  filters,
+  onClearFilters,
+  onAddPlace,
+  children,
+}: {
+  query: string;
+  filters: readonly string[];
+  onClearFilters?: () => void;
+  onAddPlace: () => void;
+  /** The other ways out, under Add a place. */
+  children?: React.ReactNode;
+}) {
+  const filtered = filters.length > 0;
+  return (
+    <EmptyState
+      illustration={
+        <EmptyDisc>
+          <Search aria-hidden strokeWidth={ICON_STROKE} />
+        </EmptyDisc>
+      }
+      title={
+        filtered
+          ? `No place called “${query}” in ${filterWords(filters)}`
+          : `No place called “${query}”`
+      }
+      description={filtered ? "The filter may be hiding it." : undefined}
+      action={
+        <div className="flex flex-col items-center gap-2">
+          {filtered && <Button onClick={onClearFilters}>Clear filter</Button>}
+          <Button
+            variant={filtered ? "outline" : "default"}
+            onClick={onAddPlace}
+          >
+            Add a place
+          </Button>
+          {children}
+        </div>
+      }
+    />
+  );
+}
+
+/**
+ * Nothing in view. FRESH-15: with places of yours past the view's edge, the
+ * way on is the nearest town of them; Add a place comes second.
+ */
+export function NoneInView({
+  nearest,
+  onShowPoints,
+  onAddPlace,
+}: {
+  nearest?: TownChip;
+  onShowPoints?: (points: readonly OwnPoint[]) => void;
+  onAddPlace: () => void;
+}) {
+  const show = nearest !== undefined && onShowPoints !== undefined;
+  return (
+    <EmptyState
+      illustration={
+        <EmptyDisc>
+          <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
+        </EmptyDisc>
+      }
+      title="No places in view"
+      action={
+        <div className="flex flex-col items-center gap-2">
+          {show && (
+            <Button onClick={() => onShowPoints(nearest.points)}>
+              {nearest.town === NO_TOWN
+                ? `Show the ${nearest.count} nearest`
+                : `Show ${nearest.count} in ${nearest.town}`}
+            </Button>
+          )}
+          <Button variant={show ? "outline" : "default"} onClick={onAddPlace}>
+            Add a place
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
 /** The empty frame (R8): a 48 glyph in a 96 disc, one solid way forward. */
 function EmptyDisc({ children }: { children: React.ReactNode }) {
   return (
@@ -183,6 +301,11 @@ export function PlaceList({
   onEndReached,
   visited = false,
   onClearVisited,
+  filters = [],
+  onClearFilters,
+  nearest,
+  onShowPoints,
+  offline = false,
   className,
 }: {
   places: readonly PlaceResult[];
@@ -226,6 +349,14 @@ export function PlaceList({
    */
   visited?: boolean;
   onClearVisited?: () => void;
+  /** MAP-1: the filters a search is limited by, as words. */
+  filters?: readonly string[];
+  onClearFilters?: () => void;
+  /** FRESH-15: the nearest town of yours beyond the view. */
+  nearest?: TownChip;
+  onShowPoints?: (points: readonly OwnPoint[]) => void;
+  /** MAP-14: no connection: the rows are the last ones loaded. */
+  offline?: boolean;
   className?: string;
 }) {
   const topRef = useTopOnNewView<HTMLElement>(viewKey);
@@ -277,41 +408,37 @@ export function PlaceList({
     return (
       <div data-slot="map-list" className={className}>
         {searching ? (
-          <EmptyState
-            illustration={
-              <EmptyDisc>
-                <Search aria-hidden strokeWidth={ICON_STROKE} />
-              </EmptyDisc>
-            }
-            title={`No place called “${query}”`}
-            action={
-              <div className="flex flex-col items-center gap-2">
-                <Button onClick={onAddPlace}>Add a place</Button>
-                {/* F-69 (FI3-27): a way out, drawn in ink with an ink-3
+          <SearchNone
+            query={query}
+            filters={filters}
+            onClearFilters={onClearFilters}
+            onAddPlace={onAddPlace}
+          >
+            {/* F-69 (FI3-27): a way out, drawn in ink with an ink-3
                     chevron (Map search-none), not a teal action. */}
-                <Button variant="quiet" asChild className="gap-1 text-ink">
-                  <a
-                    data-slot="map-search-google"
-                    href={googleMapsSearchHref(query)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Search Google Maps
-                    <ChevronRight
-                      aria-hidden
-                      strokeWidth={ICON_STROKE}
-                      className="text-ink-3"
-                    />
-                  </a>
-                </Button>
-                {!globalSearch && (
-                  <Button variant="quiet" onClick={onSearchEverywhere}>
-                    Search everywhere
-                  </Button>
-                )}
-              </div>
-            }
-          />
+            <Button variant="quiet" asChild className="gap-1 text-ink">
+              <a
+                data-slot="map-search-google"
+                href={googleMapsSearchHref(query)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Search Google Maps
+                <ChevronRight
+                  aria-hidden
+                  strokeWidth={ICON_STROKE}
+                  className="text-ink-3"
+                />
+              </a>
+            </Button>
+            {!globalSearch && (
+              <Button variant="quiet" onClick={onSearchEverywhere}>
+                Search everywhere
+              </Button>
+            )}
+          </SearchNone>
+        ) : offline ? (
+          <MapOfflineEmpty />
         ) : visited ? (
           <EmptyState
             illustration={
@@ -326,14 +453,10 @@ export function PlaceList({
             }
           />
         ) : (
-          <EmptyState
-            illustration={
-              <EmptyDisc>
-                <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
-              </EmptyDisc>
-            }
-            title="No places in view"
-            action={<Button onClick={onAddPlace}>Add a place</Button>}
+          <NoneInView
+            nearest={nearest}
+            onShowPoints={onShowPoints}
+            onAddPlace={onAddPlace}
           />
         )}
       </div>
@@ -341,7 +464,7 @@ export function PlaceList({
   }
 
   const groups: PlaceGroup[] = searching
-    ? searchGroups(places, origin, units)
+    ? searchGroups(places, origin, units, query)
     : [{ title: null, places }];
 
   const endAt =
@@ -411,6 +534,14 @@ export function PlaceList({
           ) : undefined
         }
       />
+      {searching && (
+        <SearchFilterNote filters={filters} onClear={onClearFilters} />
+      )}
+      {offline && !searching && (
+        <p role="status" className="t-cap m-0 text-ink-2">
+          Offline, showing what was loaded
+        </p>
+      )}
       {groups.map((group) =>
         group.title === null ? (
           <div key="all">{rows(group.places)}</div>

@@ -24,6 +24,7 @@ import { MapDock } from "./MapDock";
 import { MapOptions } from "./MapOptions";
 import { MapSearchRow } from "./MapSearchRow";
 import { MapStatusPill, mapListStatus, mapPillStatus } from "./MapStatusPill";
+import { searchViewGroups } from "./map-places";
 import type { OwnPoint } from "./own-places";
 import { BandFilters, PlaceFilters } from "./PlaceFilters";
 import { PlaceList } from "./PlaceList";
@@ -37,6 +38,8 @@ type MapPlacesProps = {
   onAddPlace: () => void;
   /** F-33, H5-156: take the map to some of your places (a town chip). */
   onShowPoints: (points: readonly OwnPoint[]) => void;
+  /** MAP-2: move the map to a search's hits. */
+  onShowHits?: () => void;
   selectedId?: string | null;
 };
 
@@ -88,6 +91,7 @@ function Rows({
   origin,
   onOpen,
   onAddPlace,
+  onShowPoints,
   selectedId,
   onShowOnMap,
 }: MapPlacesProps & { onShowOnMap?: () => void }) {
@@ -119,6 +123,11 @@ function Rows({
       }
       visited={list.visited}
       onClearVisited={list.clearVisited}
+      filters={list.searchFilters}
+      onClearFilters={list.clearFilters}
+      nearest={list.towns[0]}
+      onShowPoints={onShowPoints}
+      offline={list.offline}
     />
   );
 }
@@ -230,8 +239,9 @@ function CountHead({
 function useDockDetent(
   detent: DockDetent,
   onDetentChange: (detent: DockDetent) => void,
+  start: DockDetent,
 ): [DockDetent, (detent: DockDetent) => void] {
-  const [shown, setShown] = useState<DockDetent>(DOCK_START);
+  const [shown, setShown] = useState<DockDetent>(start);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -266,6 +276,16 @@ export function isEmptyListMap(list: MapList): boolean {
   );
 }
 
+/** "3", or "1 of 3" while hits lie beyond the view (MAP-2). */
+function hitsInViewText(list: MapList): string {
+  const total = list.places.length;
+  const shown =
+    searchViewGroups(list.places, list.bounds).find(
+      (group) => group.title === "In view",
+    )?.places.length ?? 0;
+  return shown === 0 || shown === total ? `${total}` : `${shown} of ${total}`;
+}
+
 /** The empty list's frame: the pin, the line, a solid Add a place. */
 function EmptyListFrame({ listId }: { listId: string }) {
   return (
@@ -292,6 +312,7 @@ export function MapPlacesDock({
   mapHeight,
   detent: askedDetent,
   onDetentChange,
+  startDetent = DOCK_START,
   hidden,
   above,
   ...props
@@ -299,11 +320,17 @@ export function MapPlacesDock({
   mapHeight: number;
   detent: DockDetent;
   onDetentChange: (detent: DockDetent) => void;
+  /** MAP-13: where Back left the dock, else its start. */
+  startDetent?: DockDetent;
   hidden: boolean;
   above?: ReactNode;
 }) {
   const { list } = props;
-  const [detent, setDetent] = useDockDetent(askedDetent, onDetentChange);
+  const [detent, setDetent] = useDockDetent(
+    askedDetent,
+    onDetentChange,
+    startDetent,
+  );
   // PLC-18: a search's hits shown on the map, the list put away.
   const [onMap, setOnMap] = useState(false);
   const searching = list.query !== "";
@@ -360,7 +387,7 @@ export function MapPlacesDock({
     ) : searching && onMap ? (
       <CountHead
         title="Places"
-        count={list.places.length}
+        count={hitsInViewText(list)}
         onShowList={() => {
           setOnMap(false);
           setDetent("full");
@@ -405,6 +432,7 @@ export function MapPlacesDock({
           onShowOnMap={() => {
             setOnMap(true);
             setDetent("peek");
+            props.onShowHits?.();
           }}
         />
       )}
@@ -425,6 +453,7 @@ export function MapPlacesColumn(props: MapPlacesProps) {
       onThemeChange={props.onThemeChange}
       onOpen={props.onOpen}
       onAddPlace={props.onAddPlace}
+      onShowPoints={props.onShowPoints}
       selectedId={props.selectedId}
     />
   );
