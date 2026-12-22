@@ -207,7 +207,14 @@ describe("New cellar's type (F-76, H5C-cellara-3)", () => {
     const client = new Client({ url: "http://test.invalid", exchanges: [] });
     const html = renderToStaticMarkup(
       <Provider value={client}>
-        <LocationField place={null} onChange={() => {}} disabled={false} />
+        <LocationField
+          place={null}
+          onChange={() => {}}
+          text=""
+          onTextChange={() => {}}
+          inputId="where"
+          disabled={false}
+        />
       </Provider>,
     );
     const legend = html.match(/<legend[^>]*class="([^"]*)"/)?.[1] ?? "";
@@ -328,6 +335,25 @@ describe("Cellar location write (L29)", () => {
       { editing: true, placeChanged: true },
     );
     assert.equal(input.placeId, null);
+  });
+
+  test("RESILIENCE-8: Edit sends only what changed since the form opened", () => {
+    const was = { name: "Garage", privacy: "FRIENDS", co_owners: ["u2", "u3"] };
+    const edit = (over: object) =>
+      cellarWriteInput(
+        { ...was, place, ...over } as Parameters<typeof cellarWriteInput>[0],
+        {
+          editing: true,
+          placeChanged: false,
+          was: was as NonNullable<
+            Parameters<typeof cellarWriteInput>[1]["was"]
+          >,
+        },
+      );
+    assert.deepEqual(edit({ name: "Shed" }), { name: "Shed" });
+    assert.deepEqual(edit({ privacy: "PRIVATE" }), { privacy: "PRIVATE" });
+    assert.deepEqual(edit({ co_owners: ["u3"] }), { coOwnerIds: ["u3"] });
+    assert.deepEqual(edit({ co_owners: ["u3", "u2"] }), {}, "the same people");
   });
 
   test("Edit that picks another place sends that id", () => {

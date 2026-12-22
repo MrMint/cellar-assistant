@@ -5526,6 +5526,29 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "LeaveCellarResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "LeftCellar" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "OBJECT",
+        name: "LeftCellar",
+        fields: [
+          {
+            name: "id",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "UNION",
         name: "LinkBarcodeItemResult",
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
@@ -6663,6 +6686,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "leaveCellar",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "LeaveCellarResult" },
+            },
+          },
+          {
             name: "linkBarcodeItem",
             type: {
               kind: "NON_NULL",
@@ -6838,6 +6868,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
                 kind: "UNION",
                 name: "ResolveItemOnboardingCandidateResult",
               },
+            },
+          },
+          {
+            name: "restoreCellar",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "RestoreCellarResult" },
             },
           },
           {
@@ -11503,6 +11540,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
           { kind: "OBJECT", name: "CellarItem" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "RestoreCellarResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "Cellar" },
           { kind: "OBJECT", name: "ConflictError" },
           { kind: "OBJECT", name: "ForbiddenError" },
           { kind: "OBJECT", name: "NotFoundError" },
