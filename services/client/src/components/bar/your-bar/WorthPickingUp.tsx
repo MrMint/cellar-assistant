@@ -6,7 +6,7 @@ import {
   PANTRY_KINDS,
 } from "@cellar-assistant/contracts/bar";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation } from "urql";
 import { ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
@@ -51,6 +51,9 @@ export function WorthPickingUp({
   const [, setItem] = useMutation(SetBarPantryItemMutation);
   const [opened, setOpened] = useState<WorthBottle | null>(null);
   const [open, setOpen] = useState(false);
+  // Opening a drink hides this page rather than unmounting it: close the list
+  // as it is left, or Back brings it up again (as `NewRecipeButton`).
+  useEffect(() => () => setOpen(false), []);
   const [busy, setBusy] = useState<BarKind | null>(null);
 
   const set = async (kind: BarKind, have: boolean): Promise<boolean> => {

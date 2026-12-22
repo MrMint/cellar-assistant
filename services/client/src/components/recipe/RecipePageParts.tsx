@@ -58,9 +58,7 @@ export function RecipeTitle({
           {title}
         </Title>
         {actions !== undefined && (
-          <div className="-mr-2 flex shrink-0 items-center gap-1">
-            {actions}
-          </div>
+          <div className="flex shrink-0 items-center gap-2">{actions}</div>
         )}
       </div>
       {meta !== undefined && meta !== "" && (

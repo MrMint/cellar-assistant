@@ -30,7 +30,7 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Client, Provider, fetchExchange } = await import("urql");
@@ -239,24 +239,29 @@ describe("Have it writes only your own pantry", () => {
   });
 
   test("a row opens the drinks it unlocks, each a link (RECIPES-27)", async () => {
-    await act(async () => {
-      root.render(
-        <Provider value={client()}>
-          <WorthPickingUp
-            bottles={[
-              {
-                name: "Vodka",
-                kind: "vodka",
-                drinks: [
-                  { recipeId: "r1", name: "Moscow Mule" },
-                  { recipeId: "r2", name: "Screwdriver" },
-                ],
-              },
-            ]}
-          />
-        </Provider>,
-      );
-    });
+    const urql = client();
+    const show = (mode: "visible" | "hidden") =>
+      act(async () => {
+        root.render(
+          <Provider value={urql}>
+            <Activity mode={mode}>
+              <WorthPickingUp
+                bottles={[
+                  {
+                    name: "Vodka",
+                    kind: "vodka",
+                    drinks: [
+                      { recipeId: "r1", name: "Moscow Mule" },
+                      { recipeId: "r2", name: "Screwdriver" },
+                    ],
+                  },
+                ]}
+              />
+            </Activity>
+          </Provider>,
+        );
+      });
+    await show("visible");
     assert.match(container.textContent ?? "", /In 2 drinks/);
     const row = [...container.querySelectorAll("button")].find(
       (b) => b.textContent === "Vodka",
@@ -269,6 +274,13 @@ describe("Have it writes only your own pantry", () => {
       document.querySelector('a[href="/recipes/r2"]')?.textContent,
       "Screwdriver",
     );
+    const list = () =>
+      document.querySelector('[role="dialog"][data-state="open"]');
+    assert.ok(list());
+    // Opening a drink hides this page; Back shows it without the list.
+    await show("hidden");
+    await show("visible");
+    assert.equal(list(), null);
     assert.equal(bodies.length, 0);
   });
 });
