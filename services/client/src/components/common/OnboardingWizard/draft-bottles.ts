@@ -4,7 +4,7 @@ import {
   ONBOARDING_QUANTITY_MAX,
   type OnboardingStatus,
 } from "@cellar-assistant/contracts/onboarding";
-import type { Client } from "urql";
+import type { AnyVariables, Client, TypedDocumentNode } from "urql";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { containerCountLabel } from "@/components/drink-log/type-words";
 import { unwrapResult } from "@/lib/api/result";
@@ -44,14 +44,20 @@ export type DraftNow = {
   updatedAt: string;
 };
 
+/** One read of what the server has now, never the cache's. */
+const readOnce = <Data, Variables extends AnyVariables>(
+  client: Client,
+  query: TypedDocumentNode<Data, Variables>,
+  variables: Variables,
+) =>
+  client.query(query, variables, { requestPolicy: "network-only" }).toPromise();
+
 /** The draft as the server has it now; null when it isn't there. */
 export const readDraftNow = async (
   client: Client,
   onboardingId: string,
 ): Promise<DraftNow | null> => {
-  const response = await client
-    .query(DraftNowQuery, { onboardingId }, { requestPolicy: "network-only" })
-    .toPromise();
+  const response = await readOnce(client, DraftNowQuery, { onboardingId });
   const found = unwrapResult(response.data?.itemOnboarding, "ItemOnboarding");
   if (found.ok) return found.data;
   if (found.error.code === "NOT_FOUND") return null;
@@ -173,20 +179,14 @@ const alreadyAdded = async (
   for (let from = 0; from < ONBOARDING_QUANTITY_MAX; from += LOOKED_FOR) {
     const id = (n: number) =>
       draftBottleId(onboardingId, draft.reopenCount, from + n);
-    const { data } = await client
-      .query(
-        DraftBottlesQuery,
-        {
-          id0: id(0),
-          id1: id(1),
-          id2: id(2),
-          id3: id(3),
-          id4: id(4),
-          id5: id(5),
-        },
-        { requestPolicy: "network-only" },
-      )
-      .toPromise();
+    const { data } = await readOnce(client, DraftBottlesQuery, {
+      id0: id(0),
+      id1: id(1),
+      id2: id(2),
+      id3: id(3),
+      id4: id(4),
+      id5: id(5),
+    });
     const found = unwrapResult(data?.myCellars, "CellarConnection");
     // Not read is not "no bottle".
     if (!found.ok) throw new Error(UNREACHED);

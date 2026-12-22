@@ -276,7 +276,7 @@ export const OwnedBottlesQuery = graphql(
 );
 
 /** R-32: how the draft stands, read just before it is filed or reopened. */
-const DraftBottleFragment = graphql(`
+export const DraftBottleFragment = graphql(`
   fragment DraftBottle on CellarItem @_unmask {
     __typename
     id
