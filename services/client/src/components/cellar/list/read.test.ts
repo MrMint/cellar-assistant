@@ -109,6 +109,9 @@ describe("CELLAR-9: when to drink it", () => {
       NOW,
     );
     assert.deepEqual([done.drinkBy, done.due], [null, null]);
+    // R-8: what bulk Finish leaves alone.
+    assert.equal(done.bottles?.[0]?.finished, true);
+    assert.equal(open.bottles?.[0]?.finished, false);
   });
 });
 

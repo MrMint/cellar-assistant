@@ -441,7 +441,11 @@ export function YourBottles({
 
   const setLevel = async (
     bottle: BlockBottle,
-    input: { percentageRemaining: number; emptyAt?: null },
+    input: {
+      percentageRemaining: number;
+      emptyAt?: string | null;
+      openAt?: null;
+    },
   ) =>
     unwrapResult(
       (
@@ -459,7 +463,8 @@ export function YourBottles({
 
   /**
    * Put back on a finished row (ITM-29, W2-14): this bottle, back at the
-   * level it had (else a drop), with Undo that finishes it again.
+   * level it had (else a drop), with Undo that finishes it again on the day
+   * it was finished.
    */
   const onPutBack = async (bottle: BlockBottle) => {
     const level = putBackLevel(
@@ -487,9 +492,25 @@ export function YourBottles({
         ).data?.emptyCellarItem,
         "CellarItem",
       );
+      if (!undone.ok) {
+        changed();
+        failed("Couldn’t undo that", undone.error.message);
+        return;
+      }
+      // Finishing keeps the level for a later Put back and stamps today; the
+      // second write puts back the dates and the level it had.
+      const dated = await setLevel(bottle, {
+        emptyAt: bottle.emptyAt,
+        percentageRemaining: bottle.percentageRemaining,
+        ...(bottle.openAt === null ? { openAt: null } : {}),
+      });
       changed();
-      if (!undone.ok) failed("Couldn’t undo that", undone.error.message);
-      else notify("Change undone");
+      if (!dated.ok) {
+        failed(
+          "Finished again, but dated today",
+          "Couldn’t bring back the day it was first finished.",
+        );
+      } else notify("Change undone");
     };
     notify(putBackMessage(level), { undo: () => void undoPutBack() });
   };

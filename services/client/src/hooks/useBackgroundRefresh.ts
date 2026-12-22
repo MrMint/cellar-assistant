@@ -25,15 +25,21 @@ import { invalidatePages } from "@/lib/cache/invalidate-pages";
  */
 export function useBackgroundRefresh(): () => void {
   const router = useRouter();
-  return useCallback(() => {
-    setTimeout(() => {
-      startTransition(async () => {
-        try {
-          await invalidatePages();
-        } catch {
-          router.refresh();
-        }
-      });
-    }, 0);
-  }, [router]);
+  return useCallback(() => refreshPages(() => router.refresh()), [router]);
+}
+
+/**
+ * The same refresh for shared code that holds no router; `fallback` runs when
+ * the action cannot.
+ */
+export function refreshPages(fallback?: () => void): void {
+  setTimeout(() => {
+    startTransition(async () => {
+      try {
+        await invalidatePages();
+      } catch {
+        fallback?.();
+      }
+    });
+  }, 0);
 }

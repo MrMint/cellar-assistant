@@ -36,7 +36,10 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { GetCellarsQuery } from "@/components/cellar/fragments";
+import { LeaveCellarMutation } from "@/components/cellar-api/DeleteCellarButton";
 import { VoteOnRecipeMutation } from "@/components/recipe/queries";
+import { DeleteCellarMutation } from "./cellars.ts";
 import { unwrapResult } from "./result.ts";
 import {
   makeApiClient,
@@ -191,4 +194,126 @@ test("makeApiClient resends a rate-limited operation and returns its data", asyn
     .toPromise();
   assert.equal(result.error, undefined);
   assert.equal(sent, 2);
+});
+
+/** A `Cellar` as `GetCellars` selects it. */
+const cellar = (id: string) => ({
+  __typename: "Cellar",
+  id,
+  name: id,
+  privacy: "PRIVATE",
+  place: null,
+  createdById: "u1",
+  coOwnerIds: [],
+  createdBy: {
+    __typename: "UserProfile",
+    id: "u1",
+    displayName: "Demo",
+    avatarUrl: null,
+  },
+  coOwners: { __typename: "UserProfileConnection", edges: [] },
+  itemCounts: {
+    __typename: "ItemTypeCounts",
+    beer: 0,
+    wine: 0,
+    spirit: 0,
+    coffee: 0,
+    sake: 0,
+    tea: 0,
+    total: 0,
+  },
+});
+
+/** How many times the list is read around one mutation, and what it holds. */
+const listAround = async (
+  mutation: typeof DeleteCellarMutation | typeof LeaveCellarMutation,
+  answer: Record<string, unknown>,
+  after: string[],
+) => {
+  let held = ["home", "garage"];
+  let reads = 0;
+  // As a browser builds it: with no window the SSR exchange keeps every answer
+  // for the page and serves it again, whatever graphcache dropped.
+  const scope = globalThis as { window?: unknown };
+  const had = scope.window;
+  scope.window ??= {};
+  const { client } = makeApiClient({
+    fetch: (async (_url: unknown, init?: RequestInit) => {
+      const { query } = JSON.parse(String(init?.body)) as { query: string };
+      if (query.trimStart().startsWith("mutation")) {
+        held = after;
+        return Response.json({ data: { __typename: "Mutation", ...answer } });
+      }
+      reads += 1;
+      return Response.json({
+        data: {
+          __typename: "Query",
+          myCellars: {
+            __typename: "CellarConnection",
+            totalCount: held.length,
+            pageInfo: {
+              __typename: "PageInfo",
+              hasNextPage: false,
+              endCursor: null,
+            },
+            edges: held.map((id) => ({
+              __typename: "CellarEdge",
+              cursor: id,
+              node: cellar(id),
+            })),
+          },
+        },
+      });
+    }) as typeof globalThis.fetch,
+  });
+  if (had === undefined) delete scope.window;
+  const read = async () => {
+    const result = await client
+      .query(GetCellarsQuery, { first: 50, section: "MINE" })
+      .toPromise();
+    const list = result.data?.myCellars;
+    return list?.__typename === "CellarConnection"
+      ? list.edges.map((edge) => edge.cursor)
+      : null;
+  };
+  assert.deepEqual(await read(), ["home", "garage"]);
+  await read();
+  assert.equal(reads, 1, "the list is held");
+  await client.mutation(mutation, { cellarId: "garage" }).toPromise();
+  return { list: await read(), reads };
+};
+
+test("a deleted or left cellar goes from the lists held; a refused one stays (R-15)", async () => {
+  assert.deepEqual(
+    await listAround(
+      DeleteCellarMutation,
+      { deleteCellar: { __typename: "DeletedCellar", id: "garage" } },
+      ["home"],
+    ),
+    { list: ["home"], reads: 2 },
+  );
+  assert.deepEqual(
+    await listAround(
+      LeaveCellarMutation,
+      { leaveCellar: { __typename: "LeftCellar", id: "garage" } },
+      ["home"],
+    ),
+    { list: ["home"], reads: 2 },
+  );
+  assert.deepEqual(
+    await listAround(
+      DeleteCellarMutation,
+      {
+        deleteCellar: {
+          __typename: "ForbiddenError",
+          code: "FORBIDDEN",
+          reason: null,
+          retryAt: null,
+          message: "not yours",
+        },
+      },
+      ["home", "garage"],
+    ),
+    { list: ["home", "garage"], reads: 1 },
+  );
 });

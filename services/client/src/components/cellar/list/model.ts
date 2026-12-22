@@ -23,6 +23,8 @@ export type HeldBottle = {
   /** Where it lives, in the owner's words; owners only, null to a friend. */
   location: string | null;
   open: boolean;
+  /** Already finished: Show All lists it beside the bottles still here. */
+  finished?: boolean;
   /** What is left, 0 to 100. */
   percent: number;
   /** When to drink it by, `yyyy-mm-dd`; null when nothing says. */
@@ -693,7 +695,7 @@ export const SHELF_SIZE = 12;
 export type Shelf = {
   key: "open" | "best" | "unrated" | "newest";
   title: string;
-  /** Bottles in all, not how many the shelf shows. */
+  /** Its bottles (the open ones under Open), not how many tiles it shows. */
   count: number;
   /** It holds more tiles than it shows: "See all". */
   more: boolean;
@@ -707,9 +709,13 @@ export const BEST_FROM = 4;
 
 /**
  * Shelves (combined-18): Open now, Your best, Not rated yet, Newest. An
- * empty shelf is left out.
+ * empty shelf is left out. While Open is on each counts its open bottles, as
+ * the strip above it does.
  */
-export const shelvesOf = (bottles: readonly ListBottle[]): Shelf[] => {
+export const shelvesOf = (
+  bottles: readonly ListBottle[],
+  openOnly = false,
+): Shelf[] => {
   const open = sortBottles(
     bottles.filter((b) => openTotal([b]) > 0),
     "least-left",
@@ -738,7 +744,7 @@ export const shelvesOf = (bottles: readonly ListBottle[]): Shelf[] => {
     {
       key: "best",
       title: "Your best",
-      count: bottleTotal(best),
+      count: countedTotal(best, openOnly),
       more: best.length > SHELF_SIZE,
       bottles: best.slice(0, SHELF_SIZE),
       seeAll: { arrangement: "rating", filter: NO_FILTER },
@@ -746,7 +752,7 @@ export const shelvesOf = (bottles: readonly ListBottle[]): Shelf[] => {
     {
       key: "unrated",
       title: "Not rated yet",
-      count: bottleTotal(unrated),
+      count: countedTotal(unrated, openOnly),
       more: unrated.length > SHELF_SIZE,
       bottles: unrated.slice(0, SHELF_SIZE),
       seeAll: { arrangement: "unrated", filter: NO_FILTER },
@@ -754,7 +760,7 @@ export const shelvesOf = (bottles: readonly ListBottle[]): Shelf[] => {
     {
       key: "newest",
       title: "Newest",
-      count: bottleTotal(newest),
+      count: countedTotal(newest, openOnly),
       more: newest.length > SHELF_SIZE,
       bottles: newest.slice(0, SHELF_SIZE),
       seeAll: { arrangement: "newest", filter: NO_FILTER },

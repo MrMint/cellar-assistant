@@ -284,6 +284,63 @@ describe("createPagedConnection", () => {
     assert.equal(connection.getState().status, "idle");
   });
 
+  test("adopt takes a newer first page and reads the pages held again, past the cache", async () => {
+    const { connection, calls } = start();
+    const more = connection.loadMore();
+    calls[0]?.resolve(page(["a3", "a4"], "a4", true));
+    await more;
+
+    // a1 went; the list keeps showing what it has until all of it is in.
+    const adopted = connection.adopt({
+      rows: ["a2", "a3"],
+      endCursor: "a3",
+      hasNextPage: true,
+      totalCount: 4,
+    });
+    assert.deepEqual(connection.getState().rows, ["a1", "a2", "a3", "a4"]);
+    assert.equal(calls[1]?.after, "a3");
+    assert.equal(calls[1]?.fresh, true);
+    calls[1]?.resolve(page(["a4", "a5"], "a5", false));
+    assert.equal(await adopted, true);
+    assert.deepEqual(connection.getState().rows, ["a2", "a3", "a4", "a5"]);
+    assert.equal(connection.getState().totalCount, 4);
+    assert.equal(connection.getState().status, "idle");
+  });
+
+  test("adopt with one page held, or for other arguments, asks for nothing", async () => {
+    const { connection, calls } = start();
+    await connection.adopt({
+      rows: ["n1", "a1"],
+      endCursor: "a1",
+      hasNextPage: true,
+    });
+    assert.deepEqual(connection.getState().rows, ["n1", "a1"]);
+    await connection.adopt(
+      { rows: ["b1"], endCursor: "b1", hasNextPage: true },
+      { filter: "b" },
+    );
+    assert.deepEqual(connection.getState().rows, ["b1"]);
+    assert.equal(calls.length, 0);
+  });
+
+  test("adopt that cannot read a page keeps the list and says so; a reset retires it", async () => {
+    const { connection, calls } = start();
+    const short = { rows: ["n1"], endCursor: "n1", hasNextPage: true };
+    const failed = connection.adopt(short);
+    calls[0]?.resolve({ ok: false, error: FAILURE });
+    assert.equal(await failed, false);
+    assert.deepEqual(connection.getState().rows, ["a1", "a2"]);
+    assert.equal(connection.getState().failure, FAILURE);
+
+    const stale = connection.adopt(short);
+    const reset = connection.reset();
+    calls[2]?.resolve(page(["r1"], "r1", false));
+    await reset;
+    calls[1]?.resolve(page(["n2"], "n2", false));
+    assert.equal(await stale, false);
+    assert.deepEqual(connection.getState().rows, ["r1"]);
+  });
+
   test("updateRows edits in place and notifies", () => {
     const { connection } = start();
     let notified = 0;

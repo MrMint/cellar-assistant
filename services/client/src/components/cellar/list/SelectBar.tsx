@@ -92,6 +92,7 @@ export function SelectBar({
   const count = bottleIdsOf(picked).length;
   const total = bottleIdsOf(all).length;
   const none = count === 0 || busy;
+  const finishable = unfinishedIdsOf(picked).length;
 
   // F-70: New cellar… opens the New cellar dialog in place, then moves the
   // selection into the cellar it makes (L22: the URL does not change).
@@ -166,12 +167,25 @@ export function SelectBar({
     }
     notify(`Finished ${formatCount(done)}`, {
       description:
-        result.failed.length > 0
-          ? `${formatCount(result.failed.length)} couldn't finish`
-          : undefined,
+        [
+          result.failed.length > 0
+            ? `${formatCount(result.failed.length)} couldn't finish`
+            : null,
+          count > finishable
+            ? `${formatCount(count - finishable)} already finished`
+            : null,
+        ]
+          .filter((part) => part !== null)
+          .join(" · ") || undefined,
       undo: () =>
-        void result.undo().then(() => {
+        void result.undo().then((back) => {
           refresh();
+          if (back.failed.length > 0) {
+            notify("Couldn't put them all back", {
+              tone: "error",
+              description: `${formatCount(back.failed.length)} still finished`,
+            });
+          }
         }),
     });
   };
@@ -279,7 +293,7 @@ export function SelectBar({
       {/* F-212 (V2-fid-19): Move to, Finish, Add to a list, as the board. */}
       <Button
         variant="outline"
-        disabled={none}
+        disabled={none || finishable === 0}
         onClick={() => void finish()}
         data-slot="cellar-select-finish"
       >
@@ -378,8 +392,15 @@ export type BulkTile = {
   key: string;
   name: string;
   bottleIds?: readonly string[];
-  /** Each bottle's location, which a move clears and its Undo restores. */
-  bottles?: readonly { id: string; location: string | null }[];
+  /**
+   * Each bottle's location, which a move clears and its Undo restores, and
+   * whether it is finished already, which Finish leaves alone.
+   */
+  bottles?: readonly {
+    id: string;
+    location: string | null;
+    finished?: boolean;
+  }[];
   /** For Add to a list: the catalog item, its kind and your rating. */
   itemId?: string;
   type?: ApiItemType;
@@ -392,6 +413,19 @@ export type BulkTile = {
  */
 export function bottleIdsOf(tiles: readonly BulkTile[]): string[] {
   return tiles.flatMap((tile) => tile.bottleIds ?? [tile.key]);
+}
+
+/**
+ * The bottles Finish acts on. The server answers an already finished one as a
+ * success, and Undo would then put it back in the cellar and drop its date.
+ */
+export function unfinishedIdsOf(tiles: readonly BulkTile[]): string[] {
+  const finished = new Set(
+    tiles.flatMap((tile) =>
+      (tile.bottles ?? []).flatMap((b) => (b.finished === true ? [b.id] : [])),
+    ),
+  );
+  return bottleIdsOf(tiles).filter((id) => !finished.has(id));
 }
 
 /**
@@ -534,9 +568,10 @@ export async function finishBottles(
   }: { cellarId: string; canEdit: boolean; bottles: readonly BulkTile[] },
 ): Promise<BulkResult> {
   // F-69: every bottle a ×N tile stands for, as Move moves them all.
-  const ids = bottleIdsOf(bottles);
-  const refusal = guard(canEdit, ids);
+  const refusal = guard(canEdit, bottleIdsOf(bottles));
   if (refusal !== null) return refusal;
+  const ids = unfinishedIdsOf(bottles);
+  if (ids.length === 0) return refused("They are already finished");
   // F-67: a sealed bottle is stamped opened as it is finished (the server
   // sets `openAt` to the same instant as `emptyAt`), so Undo clears that
   // `openAt` again; the server restores the level it was finished at.
