@@ -367,7 +367,6 @@ export function ThisBottleForm({
         setError(null);
       }}
     >
-      {restored && <KeptDraftNote onDiscard={() => formRef.current?.reset()} />}
       <div className="grid grid-cols-2 gap-x-3 gap-y-4">
         {fieldsFor(itemType).map((field) => (
           <div key={field.key} className="flex min-w-0 flex-col gap-1.5">
@@ -427,6 +426,14 @@ export function ThisBottleForm({
         <p role="alert" className="t-cap text-danger">
           {error}
         </p>
+      )}
+      {/* Drawn first, but last to focus: a dialog focuses its first control as
+          it opens, and Enter on Discard would throw the draft away. */}
+      {restored && (
+        <KeptDraftNote
+          className="order-first"
+          onDiscard={() => formRef.current?.reset()}
+        />
       )}
     </form>
   );

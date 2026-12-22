@@ -2,23 +2,25 @@
 
 import { useCallback, useState } from "react";
 
-/** Where `destination` already is, just behind this page and its twin. */
+/**
+ * Where `destination` already is, just behind this page and its twin. Of the
+ * copies an open pane or sheet leaves at its address, the page's own.
+ */
 const entryBehind = (
   destination: string,
 ): NavigationHistoryEntry | undefined => {
   // Not in every browser yet: without it, the page is in the history twice.
   const { navigation } = window as { navigation?: Navigation };
   const at = navigation?.currentEntry?.index ?? -1;
-  const before = navigation
-    ?.entries()
-    .slice(0, Math.max(at, 0))
-    .findLast(
-      ({ url }) =>
-        url === null || !/^\/sign-(in|up)$/.test(new URL(url).pathname),
-    );
+  const before = (navigation?.entries() ?? []).slice(0, Math.max(at, 0));
+  while (/^\/sign-(in|up)$/.test(pathOf(before.at(-1)))) before.pop();
   const { href } = new URL(destination, window.location.href);
-  return before?.url === href ? before : undefined;
+  const other = before.findLastIndex(({ url }) => url !== href);
+  return before[other + 1];
 };
+
+const pathOf = (entry: NavigationHistoryEntry | undefined): string =>
+  entry?.url == null ? "" : new URL(entry.url).pathname;
 
 /**
  * Leaving the sign-in or sign-up page for where the viewer lands (X01).

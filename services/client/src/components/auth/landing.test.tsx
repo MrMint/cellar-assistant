@@ -237,6 +237,21 @@ describe("landing (X01)", () => {
     assert.deepEqual(replaced, []);
   });
 
+  test("XB-2: with a pane open there, it goes back to the page and not the pane's copy", async () => {
+    assert.deepEqual(
+      await withHistory(
+        [
+          { url: "/" },
+          { url: "/cellars" },
+          { url: "/cellars" },
+          { url: "/sign-in" },
+        ],
+        "/cellars",
+      ),
+      [-2],
+    );
+  });
+
   test("XB-2: another page behind it is left there", async () => {
     assert.deepEqual(
       await withHistory([{ url: "/" }, { url: "/sign-in" }], "/cellars"),

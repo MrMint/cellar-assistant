@@ -198,6 +198,14 @@ for (const [name, form, at, was, saved] of [
   });
 }
 
+test("This bottle: a reopened dialog's first control is a field, not Discard", async () => {
+  await open(bottle(60));
+  await type("#fresh-location", "Rack B");
+  await reopen(bottle(60));
+  assert.match(host.textContent ?? "", /Discard/);
+  assert.equal(host.querySelector("input, button")?.id, "fresh-acquiredOn");
+});
+
 test("This bottle: a pour since then is not undone by the draft", async () => {
   await open(bottle(60));
   await type("#fresh-location", "Rack B");
