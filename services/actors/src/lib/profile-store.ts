@@ -115,7 +115,7 @@ export type ProfileStore = {
 const searchWhere = ({ term, excludeIds }: Omit<ProfileSearch, "limit">) => {
   const pattern = `%${term.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
   return and(
-    sql`${user.name} ilike ${pattern} escape '\\'`,
+    sql`public.fold_accents(${user.name}) ilike public.fold_accents(${pattern}) escape '\\'`,
     eq(user.disabled, false),
     excludeIds.length === 0
       ? sql`true`
@@ -172,7 +172,7 @@ export const betterAuthProfileStore = (): ProfileStore => ({
       // A total order, so an offset cursor over the held result set is stable:
       // exact match, then shortest, then alphabetical, then id.
       .orderBy(
-        sql`(lower(${user.name}) = ${term.toLowerCase()}) desc`,
+        sql`(lower(public.fold_accents(${user.name})) = lower(public.fold_accents(${term}))) desc`,
         sql`length(${user.name}) asc`,
         sql`lower(${user.name}) asc`,
         user.id,

@@ -230,7 +230,7 @@ export function DesktopPane({
             {position !== undefined && (
               <span
                 data-slot="pane-position"
-                className="t-cap tabular rounded-disc bg-glass px-3 py-1.5 text-on-glass backdrop-blur-md"
+                className="t-cap tabular whitespace-nowrap rounded-disc bg-glass px-3 py-1.5 text-on-glass backdrop-blur-md"
               >
                 {position}
               </span>
@@ -242,7 +242,9 @@ export function DesktopPane({
                 onClick={onExpand}
                 className={
                   expandLabel !== undefined
-                    ? "t-cap h-11 w-auto gap-1.5 px-3.5"
+                    ? // `has-[>svg]` too: the disc's own `has-[>svg]:p-0` wins
+                      // over a plain padding (DESK-25).
+                      "t-cap h-11 w-auto gap-1.5 px-3.5 has-[>svg]:px-3.5"
                     : undefined
                 }
               >

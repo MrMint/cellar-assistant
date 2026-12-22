@@ -177,9 +177,11 @@ import {
   planImportRows,
 } from "../lib/cellar-import.ts";
 import {
+  CELLAR_CLOSE_NAME_THRESHOLD,
   CELLAR_NAME_THRESHOLD,
   countByMonth,
   groupInOrder,
+  holdsWords,
   monthKey,
   monthsEndingAt,
   nameScores,
@@ -718,7 +720,7 @@ export class CellarActor
       );
     }
     const rows = aggregate.items.filter((row) => row.emptyAt === null);
-    const matches = await this.#namedOnly(rows, query);
+    const matches = await this.#namedOnly(ctx, rows, query);
     const shown = this.#shown(ctx, aggregate);
     const groups = toGroups(
       matches.map((hit) => ({
@@ -754,9 +756,15 @@ export class CellarActor
       ),
     ]);
     return {
-      matches: narrowCandidates(candidatesOf(rows), scores, distances, {
-        nameThreshold: CELLAR_NAME_THRESHOLD,
-      }),
+      matches: narrowCandidates(
+        candidatesOf(rows, this.#ownersPhrase(ctx, query)),
+        scores,
+        distances,
+        {
+          nameThreshold: CELLAR_NAME_THRESHOLD,
+          closeNameThreshold: CELLAR_CLOSE_NAME_THRESHOLD,
+        },
+      ),
       meaning: distances === null ? "UNAVAILABLE" : "USED",
     };
   }
@@ -767,14 +775,23 @@ export class CellarActor
    * `#embed`).
    */
   async #namedOnly(
+    ctx: Ctx,
     rows: readonly CellarItemRow[],
     query: string,
   ): Promise<readonly SearchMatch<CellarItemRow>[]> {
     if (rows.length === 0) return [];
     const scores = await nameScores(this.db, rows.map(itemRefOf), query);
-    return narrowCandidates(candidatesOf(rows), scores, null, {
-      nameThreshold: CELLAR_NAME_THRESHOLD,
-    });
+    return narrowCandidates(
+      candidatesOf(rows, this.#ownersPhrase(ctx, query)),
+      scores,
+      null,
+      { nameThreshold: CELLAR_NAME_THRESHOLD },
+    );
+  }
+
+  /** A location is its owners' to read (`#shown`), so also to search. */
+  #ownersPhrase(ctx: Ctx, query: string): string | null {
+    return this.#isOwner(ctx, this.requireAggregate()) ? query : null;
   }
 
   /* ---------------------------------------------------------------------- */
@@ -1247,22 +1264,23 @@ export class CellarActor
 
     // SV-B · MC-move (L13). The row keeps its id, so `check_ins.cellar_item_id`
     // still points at it: the logs, rating and history follow the bottle. The
-    // shelf is a place inside the old cellar, so it goes, whatever the patch
-    // said about it.
+    // shelf is a place inside the old cellar, so it goes, unless this same
+    // write names one in the new cellar (CELLAR-4: Undo puts the bottle back
+    // where it was).
     await this.tx(async (tx) => {
       await tx
         .update(cellarItems)
         .set({
+          location: null,
           ...patch,
           cellarId: destination,
-          location: null,
           updatedAt: new Date(),
         })
         .where(and(eq(cellarItems.id, id), eq(cellarItems.cellarId, this.key)));
     });
     await this.reload();
-    // The destination's activation, if it has one, notices on its next turn
-    // (`#freshen` below): its row count and newest `updated_at` moved.
+    // The destination's activation has not seen this. The API tells it
+    // (`bottleMovedIn`) before it answers.
     const [row] = await this.db
       .select()
       .from(cellarItems)
@@ -1271,6 +1289,14 @@ export class CellarActor
       throw new NotFoundError(`cellar_item ${cellarItemId} not found`);
     }
     return toItemDto(row, null);
+  }
+
+  /**
+   * DESK-3. The work is `#freshen`'s: this is not in {@link READ_METHODS}, so
+   * calling it probes now, whatever was read a moment ago.
+   */
+  async bottleMovedIn(ctx: Ctx): Promise<void> {
+    await this.#requireOwner(ctx, this.requireAggregate());
   }
 
   async setItemPercentage(
@@ -2128,8 +2154,20 @@ const isOpenDto = (dto: CellarItemDto): boolean =>
   (dto.openAt !== null || dto.percentageRemaining < 100);
 
 /** Rows as `narrowCandidates` takes them. */
-const candidatesOf = (rows: readonly CellarItemRow[]) =>
-  rows.map((row) => ({ value: row, itemId: itemRefOf(row).id, id: row.id }));
+const candidatesOf = (
+  rows: readonly CellarItemRow[],
+  /** The phrase, for a viewer who may read where a bottle lives; else null. */
+  ownersPhrase: string | null,
+) =>
+  rows.map((row) => ({
+    value: row,
+    itemId: itemRefOf(row).id,
+    id: row.id,
+    located:
+      ownersPhrase !== null &&
+      row.location !== null &&
+      holdsWords(row.location, ownersPhrase),
+  }));
 
 /** A bottle in a list, and how it answered a search (null without one). */
 type Matched = {
@@ -2157,6 +2195,7 @@ const toGroups = (
     group,
   ).map(({ lead, members }) => ({
     lead: lead.dto,
+    bottles: members.map((member) => member.dto),
     bottleIds: members.map((member) => member.dto.id),
     count: members.length,
     openCount: members.filter((member) => isOpenDto(member.dto)).length,

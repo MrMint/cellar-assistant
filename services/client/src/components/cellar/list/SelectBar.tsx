@@ -45,8 +45,8 @@ import { formatCount } from "./model";
  * filter bar's place while selecting. "N selected", Move to… (your other
  * cellars with their counts, then New cellar…), Finish, Add to a list…
  * (F-71; board order, F-212); Select all and Clear at the end. Move and Finish are client loops over the selection
- * (L30), at most {@link MAX_BULK} bottles, and each answers with a toast
- * whose Undo puts back what changed.
+ * (L30), one bottle at a time however many are ticked (CELLAR-5), and each
+ * answers with a toast whose Undo puts back what changed.
  */
 export function SelectBar({
   cellarId,
@@ -123,9 +123,17 @@ export function SelectBar({
     }
     notify(`Moved ${formatCount(moved)} to ${to.name}`, {
       description:
-        result.failed.length > 0
-          ? `${formatCount(result.failed.length)} couldn't move`
-          : undefined,
+        [
+          result.failed.length > 0
+            ? `${formatCount(result.failed.length)} couldn't move`
+            : null,
+          // CELLAR-4: a place in the old cellar means nothing in the new one.
+          result.unplaced > 0
+            ? "Their location is cleared, Undo restores it"
+            : null,
+        ]
+          .filter((part) => part !== null)
+          .join(" · ") || undefined,
       undo: () =>
         void result.undo().then((back) => {
           refresh();
@@ -354,8 +362,6 @@ export function SelectBar({
   );
 }
 
-export const MAX_BULK = 100;
-
 type Exec<TDoc> = (
   variables: VariablesOf<TDoc>,
 ) => Promise<{ data?: ResultOf<TDoc> | null; error?: unknown }>;
@@ -364,6 +370,8 @@ export type BulkTile = {
   key: string;
   name: string;
   bottleIds?: readonly string[];
+  /** Each bottle's location, which a move clears and its Undo restores. */
+  bottles?: readonly { id: string; location: string | null }[];
   /** For Add to a list: the catalog item, its kind and your rating. */
   itemId?: string;
   type?: ApiItemType;
@@ -427,9 +435,6 @@ const refused = (message: string): Refused => ({ ok: false, message });
 const guard = (canEdit: boolean, ids: readonly string[]): Refused | null => {
   if (!canEdit) return refused("Only the cellar's owners can change it");
   if (ids.length === 0) return refused("Nothing is selected");
-  if (ids.length > MAX_BULK) {
-    return refused(`At most ${MAX_BULK} bottles at a time`);
-  }
   return null;
 };
 
@@ -461,7 +466,9 @@ export async function moveBottles(
     to: string;
     targets: readonly MoveTarget[];
   },
-): Promise<BulkResult> {
+): Promise<
+  Refused | (Extract<BulkResult, { ok: true }> & { unplaced: number })
+> {
   const ids = bottleIdsOf(bottles);
   const refusal = guard(canEdit, ids);
   if (refusal !== null) return refusal;
@@ -469,23 +476,41 @@ export async function moveBottles(
   if (!targets.some((target) => target.id === to && to !== cellarId)) {
     return refused("You can only move them to one of your cellars");
   }
-  const send = (from: string, into: string) => async (id: string) => {
-    const response = await update({
-      cellarId: from,
-      cellarItemId: id,
-      input: { cellarId: into },
-    });
+  const places = new Map(
+    bottles.flatMap((tile) =>
+      (tile.bottles ?? []).flatMap((b) =>
+        b.location === null ? [] : [[b.id, b.location] as const],
+      ),
+    ),
+  );
+  const send = async (
+    from: string,
+    id: string,
+    input: { cellarId: string; location?: string },
+  ) => {
+    const response = await update({ cellarId: from, cellarItemId: id, input });
     return (
       response.error === undefined &&
       unwrapResult(response.data?.updateCellarItem, "CellarItem").ok
     );
   };
-  const { moved, failed } = await loop(ids, send(cellarId, to));
+  const { moved, failed } = await loop(ids, (id) =>
+    send(cellarId, id, { cellarId: to }),
+  );
   return {
     ok: true,
     moved,
     failed,
-    undo: () => loop(moved, send(to, cellarId)),
+    unplaced: moved.filter((id) => places.has(id)).length,
+    // CELLAR-4: one write puts it back in the cellar and in its place.
+    undo: () =>
+      loop(moved, (id) => {
+        const location = places.get(id);
+        return send(to, id, {
+          cellarId,
+          ...(location === undefined ? {} : { location }),
+        });
+      }),
   };
 }
 

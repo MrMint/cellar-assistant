@@ -445,16 +445,19 @@ export class RecipeGroupsCollectionActor
     // version's name. `escape '\\'` so a `%` or `_` someone typed is a
     // literal, as `RecipeSearchActor` and `BrandSearchActor` do it.
     const term = normalizeRecipeGroupTerm(filter.term);
-    const pattern = term === null ? null : `%${escapeLike(term)}%`;
+    const pattern =
+      term === null
+        ? null
+        : sql`public.fold_accents(${`%${escapeLike(term)}%`})`;
     const text =
       pattern === null
         ? sql`true`
-        : sql`(g.name ilike ${pattern} escape '\\'
-            or coalesce(g.description, '') ilike ${pattern} escape '\\'
+        : sql`(public.fold_accents(g.name) ilike ${pattern} escape '\\'
+            or public.fold_accents(coalesce(g.description, '')) ilike ${pattern} escape '\\'
             or exists (select 1 from public.recipes r
                         where r.recipe_group_id = g.id
                           and ${visible}
-                          and r.name ilike ${pattern} escape '\\'))`;
+                          and public.fold_accents(r.name) ilike ${pattern} escape '\\'))`;
     return {
       from: sql`public.recipe_groups g`,
       where: sql`${listed} and ${category} and ${baseSpirit} and ${text}`,

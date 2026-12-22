@@ -380,6 +380,11 @@ export type CellarSearchMatch = (typeof CELLAR_SEARCH_MATCHES)[number];
 export type CellarItemGroupDto = {
   /** The lead bottle — what the card shows and links to. */
   readonly lead: CellarItemDto;
+  /**
+   * Every bottle in the group, lead first, as the viewer may read it: dates,
+   * price and location are null for anyone but the owners.
+   */
+  readonly bottles: readonly CellarItemDto[];
   /** Every bottle in the group, lead first, in the list's order. */
   readonly bottleIds: readonly string[];
   /** `bottleIds.length`. */
@@ -713,6 +718,12 @@ export type CellarActorInterface = {
     cellarItemId: string,
     input: UpdateCellarItemInput,
   ): Promise<CellarItemDto>;
+  /**
+   * A bottle was moved into this cellar by `updateItem` on the cellar it came
+   * from: drop the cached list if it is behind. Owners only. Not in the
+   * GraphQL schema; `updateCellarItem` calls it after a move.
+   */
+  bottleMovedIn(ctx: Ctx): Promise<void>;
   removeItem(ctx: Ctx, cellarItemId: string): Promise<RemovedCellarItem>;
   /**
    * F-79: put a removed bottle back. Creator or co-owner, as `addItem`;
@@ -861,6 +872,7 @@ export const CellarActorDescriptor: ActorDescriptor<
     importMatches: { timeoutMs: 60_000 },
     importItems: { timeoutMs: 60_000 },
     updateItem: {},
+    bottleMovedIn: {},
     removeItem: {},
     restoreItem: {},
     setItemPercentage: {},
