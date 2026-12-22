@@ -4,7 +4,6 @@
  * Pure — `continue.test.ts`.
  */
 
-import { styleLabel } from "@cellar-assistant/contracts/taste";
 import type { PlateStyleFields } from "@/components/app/LabelPlate";
 import {
   type ApiItemType,
@@ -14,6 +13,7 @@ import {
 import type { ResultOf } from "@/lib/api/graphql";
 import { type LabelPlateData, labelPlateFrom } from "@/lib/items/label-plate";
 import { formatItemVintage } from "@/utilities";
+import { formatDrinkStyle } from "@/utilities/formatters";
 import { displayItemName } from "@/utilities/smart-title-case";
 import type { HomeContinueQuery } from "./queries";
 
@@ -135,7 +135,7 @@ export const openBottleFromNode = (node: BottleNode): OpenBottle | null => {
     emptyAt: node.emptyAt,
     percentageRemaining: node.percentageRemaining,
     style: style ?? null,
-    styleName: style ? styleLabel(style) : null,
+    styleName: formatDrinkStyle(type, style) ?? null,
     form: item.__typename === "Tea" ? (item.form ?? null) : null,
     rating: item.myReview?.score ?? null,
     favorite: item.isFavorite ?? false,
