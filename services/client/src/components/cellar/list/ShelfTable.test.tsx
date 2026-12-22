@@ -102,6 +102,9 @@ describe("ShelfTable", () => {
       "rating",
       "left",
     ]);
+    // The full width at 1440: Added goes before the name is cut short.
+    assert.equal(columnsThatFit(1320).includes("added"), false);
+    assert.equal(columnsThatFit(1320).includes("maker"), true);
     assert.deepEqual(columnsThatFit(880), [
       "name",
       "rating",

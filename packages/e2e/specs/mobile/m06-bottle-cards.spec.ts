@@ -247,7 +247,7 @@ test("the status segment: In cellar by default, then Finished, then All", async 
   const entries = page.locator('[data-slot="diary-entry"]');
   await expect(entries).toHaveCount(1, { timeout: 20_000 });
   await expect(entries.first()).toContainText(names.finished);
-  await expect(entries.first()).toContainText(/Finished \d{1,2} [A-Z][a-z]{2}/);
+  await expect(entries.first()).toContainText(/Finished [A-Z][a-z]{2} \d{1,2}/);
 
   // Choosing a status closes the sheet: open it again for All.
   await page.getByRole("button", { name: /^Arrange:/ }).click();

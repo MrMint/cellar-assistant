@@ -94,13 +94,20 @@ const DROP_ORDER: readonly TableColumn[] = [
   "left",
 ];
 
+/**
+ * What the name wants before the four lesser columns are worth their room:
+ * its thumb and about twenty letters. The rest go only to keep its 200.
+ */
+const NAME_ROOM = 280;
+const LESSER = 4;
+
 /** The checkbox's column and the chevron's. */
 const TICK_WIDTH = 56;
 const OPEN_WIDTH = 40;
 
 /**
  * The columns a table `width` px wide has room for, with the name at 200 or
- * more; all of them before it is measured. `without` has nothing to show.
+ * more (280 while a lesser one could go); all of them before it is measured. `without` has nothing to show.
  */
 export const columnsThatFit = (
   width: number | null,
@@ -111,8 +118,9 @@ export const columnsThatFit = (
   if (width !== null && width > 0) {
     let over =
       shown.reduce((sum, c) => sum + c.width, TICK_WIDTH + OPEN_WIDTH) - width;
-    for (const column of DROP_ORDER) {
-      if (over <= 0) break;
+    const wanted = NAME_ROOM - COLUMNS[0].width;
+    for (const [at, column] of DROP_ORDER.entries()) {
+      if (over + (at < LESSER ? wanted : 0) <= 0) break;
       const found = shown.find((c) => c.column === column);
       if (found === undefined) continue;
       dropped.add(column);

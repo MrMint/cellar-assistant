@@ -230,7 +230,7 @@ export function DesktopPane({
             {position !== undefined && (
               <span
                 data-slot="pane-position"
-                className="t-cap tabular rounded-disc bg-glass px-3 py-1.5 text-on-glass backdrop-blur-md"
+                className="t-cap tabular whitespace-nowrap rounded-disc bg-glass px-3 py-1.5 text-on-glass backdrop-blur-md"
               >
                 {position}
               </span>
