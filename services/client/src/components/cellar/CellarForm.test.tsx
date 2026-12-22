@@ -511,6 +511,23 @@ describe("what is typed is kept (L7)", () => {
     assert.deepEqual(sent, [{ cellarId: "c1", input: { name: "House" } }]);
   });
 
+  test("R-43: a name typed before the session answers keeps the older draft's audience", async () => {
+    window.sessionStorage.setItem(
+      "ca.draft:a:cellar:c1",
+      JSON.stringify({ name: "Older", privacy: "PUBLIC" }),
+    );
+    viewer.id = null;
+    await edit("late", { name: "Home", privacy: "PRIVATE" });
+    await type("House");
+    viewer.id = "a";
+    await edit("late", { name: "Home", privacy: "PRIVATE" });
+    assert.equal(nameField()?.value, "House");
+    await press("Save");
+    assert.deepEqual(sent, [
+      { cellarId: "c1", input: { name: "House", privacy: "PUBLIC" } },
+    ]);
+  });
+
   test("a newer read behind the open form is not sent as an edit (RESILIENCE-8)", async () => {
     await edit("same", { name: "Home", privacy: "PRIVATE" });
     await type("House");

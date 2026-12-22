@@ -366,3 +366,28 @@ test("R-21: Back to a half-typed recipe keeps it all when the browser fills only
     /Smoky Negroni.*Campari/,
   );
 });
+
+test("R-43: what is typed before the session answers goes over the kept recipe, rows and all", async () => {
+  await show(typed());
+  await type(nameField(), "Smoky Negroni");
+  await type(ingredient(1), "Mezcal");
+  root.unmount();
+  await wait(20);
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  root = createRoot(container);
+  viewer.id = null;
+  await show(typed());
+  assert.equal(nameField().value, "");
+  await type(nameField(), "N");
+  await type(ingredient(1), "Campari");
+  viewer.id = "a";
+  await show(typed());
+  assert.equal(nameField().value, "N");
+  assert.equal(ingredient(1).value, "Mezcal");
+  assert.equal(ingredient(2).value, "Campari");
+  assert.match(
+    window.sessionStorage.getItem("ca.draft:a:recipe:new") ?? "",
+    /Mezcal.*Campari/,
+  );
+});

@@ -6,6 +6,7 @@
  * when something was typed or picked: an untouched form leaves no draft.
  */
 
+import { layOver } from "@/lib/drafts/lay-over";
 import { draftKey, dropOldDrafts } from "@/lib/drafts/use-kept-draft";
 import { defaultListName } from "../TierListForm";
 import { asPrivacy, type Privacy } from "./model";
@@ -47,6 +48,29 @@ export const isWorthKeeping = (draft: NewListDraft, kind: string): boolean => {
     draft.list_type !== kind ||
     draft.fromRatings
   );
+};
+
+/**
+ * R-43: an older draft under what was typed before we knew whose it was. A
+ * name nobody typed ("My wines") is not typing, and follows the kind.
+ */
+export const newListOver = (
+  kept: NewListDraft,
+  now: NewListDraft,
+  kind: string,
+): NewListDraft => {
+  const unnamed = ({ name, list_type }: NewListDraft) =>
+    name.trim() === "" || name === defaultListName(list_type);
+  const laid = layOver(kept, now, {
+    name: unnamed(now) ? now.name : "",
+    description: "",
+    privacy: "PRIVATE",
+    list_type: kind,
+    fromRatings: false,
+  });
+  return unnamed(now) && unnamed(kept)
+    ? { ...laid, name: defaultListName(laid.list_type) }
+    : laid;
 };
 
 export const readDraft = (

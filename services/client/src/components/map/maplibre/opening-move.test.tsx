@@ -103,25 +103,34 @@ mock.module("../hooks/useMapList", () => ({
 }));
 let requests = 0;
 let permission = "prompt";
+let failed: string | null = null;
+let placing = false;
 mock.module("../hooks/useGeolocation", () => ({
   useGeolocation: () => ({
     location: fix,
     loading: false,
+    error: failed,
     permission,
     requested: requests > 0,
     dismissed: true,
     request: () => {
       requests += 1;
+      failed = null;
     },
     dismiss: noop,
   }),
 }));
 let opened: unknown[] = [];
+let said: string[] = [];
 const actions = new Proxy(
   {},
   {
     get: (_, name) =>
-      name === "selectPlace" ? (place: unknown) => opened.push(place) : noop,
+      name === "selectPlace"
+        ? (place: unknown) => opened.push(place)
+        : name === "setError"
+          ? (words: string) => said.push(words)
+          : noop,
   },
 );
 mock.module("../hooks/useMapMachine", () => ({
@@ -129,7 +138,7 @@ mock.module("../hooks/useMapMachine", () => ({
   useMapUI: () => ({ selectedPlace: null, isDrawerOpen: false, error: null }),
   useMapActions: () => actions,
   useMapFilters: () => ({ selectedItemTypes: [], visitStatuses: [] }),
-  useMapPinPlacement: () => ({ isPlacing: false }),
+  useMapPinPlacement: () => ({ isPlacing: placing }),
   useMapData: () => ({ geocodeTarget: null }),
 }));
 let placeId: string | null = null;
@@ -248,6 +257,9 @@ beforeEach(() => {
   listId = null;
   address = "";
   permission = "prompt";
+  failed = null;
+  placing = false;
+  said = [];
   sessionStorage.clear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -401,6 +413,80 @@ describe("Go to my location, tapped before there is one (R-31)", () => {
     await draw();
     assert.deepEqual(moves, [{ how: "fit" }]);
   });
+});
+
+describe("the wait for a location ends (R-44)", () => {
+  const KEPT = "lat=44&lng=-90&z=12";
+  const late = async () => {
+    fix = HOME;
+    await draw();
+  };
+  const fails = async () => {
+    failed = "Location request timed out";
+    await draw();
+  };
+
+  test("timed out: it says so once, and a later location moves nothing", async () => {
+    address = KEPT;
+    await open();
+    await tapLocate();
+    assert.deepEqual(said, []);
+    await fails();
+    await draw();
+    assert.equal(said.length, 1);
+    assert.match(said[0] ?? "", /Couldn't find where you are/);
+    await late();
+    assert.deepEqual(moves, []);
+  });
+
+  test("the same on a map dragged before the tap", async () => {
+    await open();
+    await drag();
+    await tapLocate();
+    await fails();
+    await late();
+    assert.deepEqual(moves, []);
+  });
+
+  test("tapped again, it asks again and waits again", async () => {
+    address = KEPT;
+    await open();
+    await tapLocate();
+    await fails();
+    await tapLocate();
+    assert.equal(requests, 2);
+    await late();
+    assert.deepEqual(moves, [{ how: "fly", zoom: 14 }]);
+  });
+
+  test("a failure nobody waited for says nothing", async () => {
+    await open();
+    await fails();
+    assert.deepEqual(said, []);
+  });
+
+  const OPENED = {
+    "a place": () => {
+      placeId = "p1";
+    },
+    "a list": () => {
+      listId = "l2";
+    },
+    "Add a place": () => {
+      placing = true;
+    },
+  };
+  for (const [name, arrive] of Object.entries(OPENED)) {
+    test(`${name} opened since the tap ends it`, async () => {
+      address = KEPT;
+      await open();
+      await tapLocate();
+      arrive();
+      await draw();
+      await late();
+      assert.deepEqual(moves, []);
+    });
+  }
 });
 
 describe("a ?placeId= link gives way to the person's own move (R-17)", () => {

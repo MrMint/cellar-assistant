@@ -139,8 +139,8 @@ function EditorForm({
   const { restored, forget } = useKeptDraft(
     `recipe:${props.mode === "edit" ? props.recipeId : "new"}`,
     dirty ? ({ opened, form } satisfies KeptRecipe) : null,
-    (kept) => {
-      const recipe = readKeptRecipe(kept);
+    (kept, typed) => {
+      const recipe = readKeptRecipe(kept, typed as KeptRecipe | null);
       const fresh = props.mode === "new" ? blankForm() : props.initial;
       setOpened(recipe?.opened ?? fresh);
       setForm(recipe?.form ?? fresh);
@@ -417,6 +417,7 @@ function EditorForm({
 
       <form
         ref={formRef}
+        autoComplete="off"
         className="flex flex-col gap-6"
         noValidate
         onSubmit={(event) => {

@@ -67,6 +67,8 @@ interface IFormInput {
 }
 
 export type TierListFormProps = {
+  /** A kept draft that was read once the form was already in use (R-43). */
+  returned?: Partial<NewListDraft> | null;
   onSubmitted: (id: string) => void;
   /** The footer's quiet Cancel (a sheet closes, a page goes back). */
   onCancel?: () => void;
@@ -169,6 +171,7 @@ export function TierListForm({
   saved,
   fromRatings: initialFromRatings = false,
   onValuesChange,
+  returned,
 }: TierListFormProps) {
   const askedKind = defaults.list_type;
   /** The kind the form opened on: what an untouched form still says. */
@@ -240,6 +243,23 @@ export function TierListForm({
       startKind,
     );
   }, [values, fromRatings, startKind]);
+  // Set field by field, not by a new form, so the one being typed in keeps
+  // its focus and, on a phone, the keyboard.
+  useEffect(() => {
+    if (!returned) return;
+    kindSettled.current = true;
+    for (const field of [
+      "name",
+      "description",
+      "privacy",
+      "list_type",
+    ] as const) {
+      const value = returned[field];
+      if (value !== undefined) setValue(field, value);
+    }
+    if (returned.fromRatings !== undefined)
+      setFromRatings(returned.fromRatings);
+  }, [returned, setValue]);
   const formRef = useRef<HTMLFormElement>(null);
   useTypedEarly(formRef);
   const startsFromRatings = !isEditing && fromRatings && ratedCount > 0;
@@ -300,6 +320,7 @@ export function TierListForm({
   return (
     <form
       ref={formRef}
+      autoComplete="off"
       onSubmit={handleSubmit(onSubmit)}
       onKeyDown={(event) => {
         // ⌘↩ / Ctrl↩: Create list (or Save) from any field.

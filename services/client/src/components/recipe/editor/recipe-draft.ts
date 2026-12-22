@@ -25,6 +25,7 @@ import {
   isBarKind,
   isIngredientRole,
 } from "@cellar-assistant/contracts/bar";
+import { layOver } from "@/lib/drafts/lay-over";
 
 export const RECIPE_PRIVACIES = ["PRIVATE", "FRIENDS", "PUBLIC"] as const;
 export type RecipePrivacy = (typeof RECIPE_PRIVACIES)[number];
@@ -582,8 +583,15 @@ const isRecipeForm = (value: unknown): value is RecipeForm => {
   );
 };
 
-/** A kept recipe, its rows keyed again: this page's counter started over. */
-export const readKeptRecipe = (kept: unknown): KeptRecipe | null => {
+/**
+ * A kept recipe, its rows keyed again: this page's counter started over. What
+ * was `typed` before it could be read is laid over it (R-43), and the rows
+ * added since come after its own, so neither one's text is lost.
+ */
+export const readKeptRecipe = (
+  kept: unknown,
+  typed: KeptRecipe | null = null,
+): KeptRecipe | null => {
   const { opened, form } = (kept ?? {}) as Partial<KeptRecipe>;
   if (!isRecipeForm(opened) || !isRecipeForm(form)) return null;
   const keys = new Map<string, string>();
@@ -598,7 +606,24 @@ export const readKeptRecipe = (kept: unknown): KeptRecipe | null => {
     ingredients: each.ingredients.map(rekey),
     steps: each.steps.map(rekey),
   });
-  return { opened: again(opened), form: again(form) };
+  const recipe = { opened: again(opened), form: again(form) };
+  if (typed === null) return recipe;
+  const added = <Row extends { readonly key: string }>(
+    rows: readonly Row[],
+    text: (row: Row) => string,
+  ) => rows.filter((row) => row.key.includes("-new-") && text(row) !== "");
+  const { ingredients, steps } = recipe.form;
+  return {
+    ...recipe,
+    form: {
+      ...layOver(recipe.form, typed.form, typed.opened),
+      ingredients: [
+        ...ingredients,
+        ...added(typed.form.ingredients, (line) => line.name.trim()),
+      ],
+      steps: [...steps, ...added(typed.form.steps, (step) => step.text.trim())],
+    },
+  };
 };
 
 /* -------------------------------------------------------------------------- */

@@ -208,6 +208,52 @@ describe("New list, opened again", () => {
     await view.unmount();
   });
 
+  test("R-43: a name typed before the session answered goes over the older draft, keeping its focus", async () => {
+    const key = newListDraftKey("u-1") ?? "";
+    const older = {
+      name: "Older",
+      description: "For the party",
+      privacy: "FRIENDS",
+      list_type: "beer",
+      fromRatings: false,
+    };
+    window.sessionStorage.setItem(key, JSON.stringify(older));
+    viewer.id = null;
+    const sheet = () => <NewListSheet open onOpenChange={() => {}} />;
+    const field = (name: string) => {
+      const input = document.querySelector<HTMLInputElement>(
+        `input[id$="-${name}"]`,
+      );
+      assert.ok(input, `no ${name} field`);
+      return input;
+    };
+    const view = await mount(sheet());
+    await settle();
+    const typing = field("name");
+    await act(async () => {
+      typing.focus();
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(typing),
+        "value",
+      )?.set?.call(typing, "Fridays");
+      typing.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    viewer.id = "u-1";
+    await view.render(sheet());
+    await settle();
+    assert.equal(field("name"), typing, "the field typed in is another one");
+    assert.equal(document.activeElement, typing);
+    assert.equal(typing.value, "Fridays");
+    assert.equal(field("description").value, "For the party");
+    assert.equal(chip("Beers").getAttribute("aria-checked"), "true");
+    assert.match(document.body.textContent ?? "", /Your draft/);
+    assert.deepEqual(readDraft(window.sessionStorage, key), {
+      ...older,
+      name: "Fridays",
+    });
+    await view.unmount();
+  });
+
   test("F-223: focus arriving at the chips lands on the checked one", async () => {
     const view = await mount(
       <TierListForm

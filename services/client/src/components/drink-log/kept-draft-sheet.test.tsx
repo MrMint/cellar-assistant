@@ -45,11 +45,27 @@ const LOGGED = {
   entry: { __typename: "ItemCheckIn", id: "l1" },
 };
 let logged: object = LOGGED;
+/** What the check-ins sent said. */
+const sent: { note?: string | null; photoFileId?: string | null }[] = [];
+/** The photo on its way up: `land` ends it, with a refusal if it has one. */
+let land: (refusal?: Error) => void = () => {};
+const realFiles = { ...(await import("@/lib/api/files")) };
+mock.module("@/lib/api/files", () => ({
+  ...realFiles,
+  uploadFile: () =>
+    new Promise<string>((resolve, reject) => {
+      land = (refusal) =>
+        refusal === undefined ? resolve("photo-1") : reject(refusal);
+    }),
+}));
 /** Runs while the check-in is on its way. */
 let meanwhile: () => Promise<void> = async () => {};
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const isLog = String(init?.body ?? "").includes("mutation LogDrink");
-  if (isLog) await meanwhile();
+  if (isLog) {
+    sent.push(JSON.parse(String(init?.body)).variables.input);
+    await meanwhile();
+  }
   return new Response(
     JSON.stringify({ data: isLog ? { logDrink: logged } : {} }),
     { headers: { "content-type": "application/json" } },
@@ -61,7 +77,8 @@ const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { forgetKeptDrafts } = await import("@/lib/drafts/use-kept-draft");
 const { LogDrinkSheet } = await import("./LogDrinkSheet");
-const { readKeptDraft } = await import("./kept-draft");
+const { keepDraft, readKeptDraft } = await import("./kept-draft");
+const { EMPTY_DRAFT } = await import("./log-draft");
 
 const client = new Client({
   url: "http://localhost/api/graphql",
@@ -121,6 +138,7 @@ beforeEach(() => {
   logged = LOGGED;
   meanwhile = async () => {};
   saved = 0;
+  sent.length = 0;
   opens.length = 0;
   sessionStorage.clear();
   const host = document.createElement("div");
@@ -236,4 +254,100 @@ test("what is written before the session answers is kept, and goes when sent", a
   });
   assert.equal(saved, 1);
   assert.equal(readKeptDraft("a", "w1"), null);
+});
+
+test("R-43: a note written before the session answers goes over the kept draft", async () => {
+  keepDraft("a", "w1", {
+    ...EMPTY_DRAFT,
+    note: "Older",
+    score: 4,
+    tags: ["cherry"],
+  });
+  viewer.id = null;
+  await render(true);
+  await write("E");
+  viewer.id = "a";
+  await render(true);
+  assert.equal(note().value, "E");
+  const kept = readKeptDraft("a", "w1");
+  assert.equal(kept?.note, "E");
+  assert.equal(kept?.score, 4);
+  assert.deepEqual(kept?.tags, ["cherry"]);
+  await send();
+  assert.equal(sent.at(-1)?.note, "E");
+});
+
+const button = (label: string) => {
+  const found = [...document.querySelectorAll("button")].findLast(
+    (each) =>
+      each.textContent?.trim() === label ||
+      each.getAttribute("aria-label") === label,
+  );
+  assert.ok(found, `no ${label}`);
+  return found;
+};
+const pick = async () => {
+  await act(async () => button("Photo").click());
+  const input = document.querySelector<HTMLInputElement>("input[type=file]");
+  assert.ok(input, "no file input");
+  Object.defineProperty(input, "files", {
+    configurable: true,
+    value: [new File(["x"], "glass.jpg", { type: "image/jpeg" })],
+  });
+  await act(async () => {
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+};
+const end = (refusal?: Error) =>
+  act(async () => {
+    land(refusal);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+
+test("R-40: what is written while the photo uploads stays, and is kept", async () => {
+  await render(true);
+  await pick();
+  await write("Cherry and smoke");
+  // A look at another picker does not lose the upload.
+  await act(async () => button("When: Now").click());
+  await end();
+  assert.equal(note().value, "Cherry and smoke");
+  assert.equal(readKeptDraft("a", "w1")?.note, "Cherry and smoke");
+  await send();
+  assert.equal(sent[0]?.note, "Cherry and smoke");
+  assert.equal(sent[0]?.photoFileId, "photo-1");
+});
+
+test("R-42: Check in waits for the photo and says so; a failed one lets it go", async () => {
+  await render(true);
+  await write("With a photo");
+  await pick();
+  assert.equal(button("Adding photo").disabled, true);
+  await act(async () => button("Adding photo").click());
+  assert.deepEqual(sent, []);
+  await end(new Error("That photo is too big."));
+  assert.match(document.body.textContent ?? "", /too big/);
+  await send();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0]?.note, "With a photo");
+  assert.equal(readKeptDraft("a", "w1"), null);
+});
+
+test("R-42: a photo that lands after the sheet closed, or after Clear, changes nothing", async () => {
+  await render(true);
+  await write("First");
+  await pick();
+  await render(false);
+  await end();
+  assert.equal(readKeptDraft("a", "w1")?.note, "First");
+  await render(true);
+  assert.ok(button("Photo"), "no photo was added");
+
+  await pick();
+  await act(async () => button("Clear").click());
+  assert.equal(button("Check in").disabled, false);
+  await end();
+  assert.equal(note().value, "");
+  assert.equal(readKeptDraft("a", "w1"), null);
+  assert.ok(button("Photo"));
 });

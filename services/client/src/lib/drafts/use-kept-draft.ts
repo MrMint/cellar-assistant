@@ -142,9 +142,12 @@ const afterEffects = (run: () => void): void => queueMicrotask(run);
  * text and the form's state still holds what the server sent. On mount, each
  * text field that no longer holds the server's value (`defaultValue`) says
  * so again, as the `input` event React missed. Call it after the form's own
- * state hooks. The ref it returns holds those fields and their text. The
- * browser fills fields the same way on Back, so it may be only part of what
- * was typed.
+ * state hooks. The ref it returns holds those fields and their text.
+ *
+ * The form must turn the browser's own refill off, or Back puts old text, and
+ * one field's text in another, where this takes it for typing (R-39, R-41):
+ * `autoComplete="off"` on the form, and on any field that names its own
+ * (WebKit refills those even in a form that is off).
  */
 export function useTypedEarly(
   form: RefObject<HTMLFormElement | null>,
@@ -181,17 +184,19 @@ export function useTypedEarly(
  * `restore` gets what was kept, once, after mount (so the first render is the
  * server's). It is stored text: read it as unknown, and return false for
  * something this form can't open. It gets `null` when somebody else signs in
- * over a form still on the page: go back to an untouched form. `restored`
+ * over a form still on the page: go back to an untouched form. `typed` is the
+ * draft so far when the session answered after the form was in use: lay what
+ * is not a text field over `kept` (`layOver`). `restored`
  * says the form opened on a draft; `forget` drops it once it is saved or
  * thrown away. `element` is the form, for what was typed into it before the
- * page was ready ({@link useTypedEarly}): the draft is restored, then those
- * fields are laid over it. A field the restored form no longer draws (a row
- * keyed anew) is the draft's.
+ * page was ready ({@link useTypedEarly}) or before the session answered: the
+ * draft is restored, then those fields are laid over it. A field the restored
+ * form no longer draws (a row keyed anew) is the draft's.
  */
 export function useKeptDraft(
   form: string,
   draft: object | null,
-  restore: (kept: unknown) => boolean,
+  restore: (kept: unknown, typed: unknown) => boolean,
   element: RefObject<HTMLFormElement | null>,
 ): { restored: boolean; forget: () => void } {
   const { owner } = useDraftOwner();
@@ -207,12 +212,11 @@ export function useKeptDraft(
   /** The text not to write: just restored to (`undefined`), or forgotten. */
   const skip = useRef<string | null | undefined>(null);
 
-  // Until the session answers, whatever else is typed joins the early text.
+  // Until the session answers, whatever is typed joins the early text.
   useEffect(() => {
     const target = element.current;
     if (key !== null || target === null) return;
     const hear = ({ target: field }: Event) => {
-      if (early.current.size === 0) return;
       if ((field as Element).matches(TEXT_FIELDS)) {
         early.current.set(field as TextField, (field as TextField).value);
       }
@@ -224,22 +228,21 @@ export function useKeptDraft(
   useEffect(() => {
     if (key === null || owner === null) return;
     const before = opened.current;
+    let typed: unknown = null;
     opened.current = { owner, key };
     if (before !== null && before.owner !== owner) {
       // Never what the last person typed.
       skip.current = latest.current.text;
       setRestored(false);
-      latest.current.restore(null);
-    } else if (
-      latest.current.text !== null &&
-      (before !== null || early.current.size === 0)
-    ) {
-      // Typed before the session answered, or a page shown again: it stands.
-      return;
+      latest.current.restore(null, null);
+    } else if (latest.current.text !== null) {
+      // A page shown again: it stands.
+      if (before !== null) return;
+      typed = JSON.parse(latest.current.text);
     }
     const kept = read(key);
     if (kept === null) return;
-    const opens = latest.current.restore(kept);
+    const opens = latest.current.restore(kept, typed);
     if (before === null && early.current.size > 0) {
       setOver(new Map(early.current));
     }

@@ -23,6 +23,9 @@ import { Gql, openEditOrder } from "../../fixtures/test.ts";
  */
 test.describe.configure({ mode: "serial" });
 
+/** "Good" on the Which band? step (`RANKED_BANDS`). */
+const GOOD_BAND = 3;
+
 const created: string[] = [];
 let emptyListId: string | undefined;
 
@@ -140,13 +143,33 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
     const toast = page
       .locator("[data-sonner-toast]")
       .filter({ hasText: /^Added 2 wines/ });
+    // R-46: with one of them unrated, the app asks its band before it adds
+    // any; rated wines go straight to the bands their ratings give them.
+    const band = page.getByRole("group", { name: "Band" });
+    await expect(toast.or(band).first()).toBeVisible({ timeout: 15_000 });
+    const asked = await band.isVisible();
+    if (asked) {
+      expect(await entries(api, id), "added before a band was picked").toEqual(
+        [],
+      );
+      await band.getByRole("button", { name: /^Good/ }).tap();
+    }
     await expect(toast, "no toast counting the multi-add").toBeVisible({
       timeout: 15_000,
     });
-    await eventually(
-      async () => ((await entries(api, id)).length === 2 ? true : null),
+    const added = await eventually(
+      async () => {
+        const rows = await entries(api, id);
+        return rows.length === 2 ? rows : null;
+      },
       { timeoutMs: 20_000, what: "both entries to reach the server" },
     );
+    if (asked) {
+      expect(
+        added.some((row) => row.band === GOOD_BAND),
+        "none went in the band picked",
+      ).toBe(true);
+    }
 
     // One Undo takes the whole multi-add back.
     await toast.getByRole("button", { name: "Undo" }).tap();

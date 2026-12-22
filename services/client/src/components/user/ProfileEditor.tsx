@@ -216,6 +216,7 @@ export function ProfileEditor({
   return (
     <form
       ref={formRef}
+      autoComplete="off"
       className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
@@ -297,7 +298,8 @@ export function ProfileEditor({
           <Input
             id={nameId}
             name="displayName"
-            autoComplete="nickname"
+            // Not "nickname": WebKit would refill it over the draft (R-39).
+            autoComplete="off"
             value={name}
             disabled={saving}
             aria-invalid={nameChanged && nameError !== undefined}
