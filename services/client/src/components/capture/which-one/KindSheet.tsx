@@ -48,6 +48,8 @@ export type KindSheetProps = {
   from?: string;
   /** The text action under the grid; default `Finish later`, which closes. */
   later?: { label: string; onClick: () => void };
+  /** HOME-21: a saved draft can be thrown out from here (To finish). */
+  onDelete?: () => void;
 };
 
 const MODE_WORD = { menu: "Menu", recipe: "Recipe" } as const;
@@ -68,6 +70,7 @@ export function KindSheet({
   onPickMode,
   from = "Couldn’t tell from the label",
   later,
+  onDelete,
 }: KindSheetProps) {
   return (
     <BottomSheet
@@ -134,16 +137,26 @@ export function KindSheet({
           </div>
         )}
         {/* The board's text action, centred under the grid; outlined (FR-1). */}
-        <Button
-          variant="outline"
-          className="self-center"
-          onClick={() => {
-            if (later === undefined) onOpenChange(false);
-            else later.onClick();
-          }}
-        >
-          {later?.label ?? "Finish later"}
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (later === undefined) onOpenChange(false);
+              else later.onClick();
+            }}
+          >
+            {later?.label ?? "Finish later"}
+          </Button>
+          {onDelete !== undefined && (
+            <Button
+              variant="outline"
+              className="border-danger text-danger"
+              onClick={onDelete}
+            >
+              Delete draft
+            </Button>
+          )}
+        </div>
       </div>
     </BottomSheet>
   );

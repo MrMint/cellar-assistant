@@ -1,18 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconButton } from "@/components/app/IconButton";
-import { Close } from "@/components/app/icons";
+import { Close, Keyboard } from "@/components/app/icons";
+import { DockSlot } from "@/components/capture/add/DockSlot";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import {
   CaptureHeader,
   CapturePhotoPreview,
 } from "@/components/capture/CaptureChrome";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { Barcode } from "@/constants";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
 import { feedback } from "@/lib/feedback";
+import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
 import { cn } from "@/lib/utils";
 
 export type ScanMode = "barcode" | "photo";
@@ -44,13 +48,70 @@ export const NO_BARCODE_LINE: Readonly<Record<PhotoTo, string>> = {
   add: "Hold the code flat inside the frame and try again. Photo search isn't available here, so this photo can only be read as a label in Add.",
 };
 
+/** HOME-28: the number under the bars, typed instead of scanned. */
+function TypedBarcode({
+  onSubmit,
+  onCamera,
+}: {
+  onSubmit: (code: string) => void;
+  onCamera: () => void;
+}) {
+  const id = useId();
+  const [code, setCode] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = normalizeBarcode(code);
+    const wrong =
+      text === ""
+        ? "Type the number printed under the bars."
+        : barcodeProblem(text);
+    setProblem(wrong);
+    if (wrong === null) onSubmit(text);
+  };
+  return (
+    <form
+      noValidate
+      onSubmit={submit}
+      className="flex flex-col gap-4 px-4 pt-4"
+    >
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={id}>Barcode number</Label>
+        <Input
+          id={id}
+          inputMode="numeric"
+          autoComplete="off"
+          enterKeyHint="search"
+          value={code}
+          aria-invalid={problem !== null || undefined}
+          aria-describedby={problem === null ? undefined : `${id}-problem`}
+          onChange={(event) => {
+            setCode(event.target.value);
+            setProblem(null);
+          }}
+        />
+        {problem !== null && (
+          <p id={`${id}-problem`} role="alert" className="t-cap text-danger">
+            {problem}
+          </p>
+        )}
+      </div>
+      <Button type="submit">Search</Button>
+      <Button type="button" variant="outline" onClick={onCamera}>
+        Use the camera
+      </Button>
+    </form>
+  );
+}
+
 /**
  * Search's scan and camera sheets (Recipes-Search 29, 40), drawn with the
  * Capture-Camera chrome that won CROSS-LOT: a title bar with Close, the
  * one live camera, a Barcode · Photo mode row, Light when the camera has a
- * torch, the shutter, and "Type it" at the left — which closes the sheet
- * back to the field. The camera has the screen and stays dark in both
- * themes (`keep-dark`). Esc closes it, on this element, not the document.
+ * torch, the shutter, and Add's "Type it" at the left. In Barcode mode that
+ * takes the number typed (HOME-28); in Photo mode it closes back to Search's
+ * field. The camera has the screen and stays dark in both themes
+ * (`keep-dark`). Esc closes it, on this element, not the document.
  *
  * Barcode mode reads codes off the live picture; Photo mode searches with
  * the shutter's photo. `photoOffered` false hides Photo (N07, D25).
@@ -90,30 +151,38 @@ export const BarcodeScanner = ({
 
   // F-64: the shutter's photo in Barcode mode, which held no code.
   const [missed, setMissed] = useState<string | null>(null);
+  // HOME-28: "Type it" in Barcode mode, the number instead of the camera.
+  const [typing, setTyping] = useState(false);
   // A mode change is a fresh camera, with no miss in hand.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `mode` is the trigger.
   useEffect(() => {
     setMissed(null);
+    setTyping(false);
   }, [mode]);
 
   // F-80 (WALK-A-R2-2): a miss, Try again and a mode change each swap the
   // view and unmount the control that had focus, which then fell to
   // <body>, where Esc (handled on this element) no longer reached. Focus
   // stays in the sheet: on a miss, Try again; otherwise the sheet itself.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `missed` and `mode` are the triggers.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `missed`, `mode` and `typing` are the triggers.
   useEffect(() => {
     const sheet = root.current;
     if (body === null || sheet === null) return;
     if (missed !== null) {
       sheet.querySelector<HTMLElement>("[data-search-scan-retry]")?.focus();
+    } else if (typing) {
+      sheet.querySelector<HTMLElement>("input")?.focus();
     } else if (!sheet.contains(document.activeElement)) {
       sheet.focus();
     }
-  }, [body, missed, mode]);
+  }, [body, missed, mode, typing]);
 
   const modes: ScanMode[] = photoOffered ? ["barcode", "photo"] : ["barcode"];
-  const title =
-    mode === "photo" && photoTo === "add" ? PHOTO_TO_ADD_TITLE : TITLES[mode];
+  const title = typing
+    ? "Type a barcode"
+    : mode === "photo" && photoTo === "add"
+      ? PHOTO_TO_ADD_TITLE
+      : TITLES[mode];
   const tryAgain = () => {
     feedback("tick");
     setMissed(null);
@@ -149,7 +218,12 @@ export const BarcodeScanner = ({
           }
           title={title}
         />
-        {missed !== null ? (
+        {typing ? (
+          <TypedBarcode
+            onSubmit={(text) => onBarcode({ text })}
+            onCamera={() => setTyping(false)}
+          />
+        ) : missed !== null ? (
           <div className="flex flex-col gap-4" data-search-scan-missed="">
             <CapturePhotoPreview
               photo={missed}
@@ -193,8 +267,10 @@ export const BarcodeScanner = ({
               }
               overlay={
                 mode === "photo" && photoTo === "add" ? (
-                  <p className="inline-flex h-7 items-center gap-1.5 rounded-full bg-glass px-3 font-semibold t-cap text-on-glass">
-                    Opens in Add to read the label
+                  // HOME-17: why a search control is an add control here.
+                  <p className="rounded-2xl bg-glass px-3 py-1.5 text-center font-semibold t-cap text-on-glass">
+                    Photo search isn&rsquo;t available here. Your photo opens in
+                    Add to read the label.
                   </p>
                 ) : undefined
               }
@@ -229,19 +305,14 @@ export const BarcodeScanner = ({
                 ) : undefined
               }
               leftAction={
-                <button
-                  type="button"
+                <DockSlot
+                  glyph={<Keyboard />}
+                  word="Type it"
                   onClick={() => {
-                    feedback("tick");
-                    onClose();
+                    if (mode === "barcode") setTyping(true);
+                    else onClose();
                   }}
-                  className="t-cap flex min-h-11 min-w-11 flex-col items-center justify-center text-ink"
-                >
-                  <span aria-hidden className="t-title leading-none">
-                    T
-                  </span>
-                  Type it
-                </button>
+                />
               }
             />
           </CameraStreamPool>

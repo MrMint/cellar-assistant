@@ -340,6 +340,17 @@ describe("AddDialog", () => {
     assert.doesNotMatch(text(), /Use the webcam|Import a spreadsheet/);
   });
 
+  test("H-46: a short window scrolls the body, so the title and X stay", async () => {
+    await render({});
+    const scroller = dialog()?.querySelector(".overflow-y-auto.min-h-0");
+    assert.ok(scroller, "the body scrolls");
+    assert.match(
+      scroller.parentElement?.className ?? "",
+      /max-h-\[calc\(85dvh/,
+    );
+    assert.doesNotMatch(scroller.textContent ?? "", /Add to/);
+  });
+
   test("Menu: Scan a menu", async () => {
     await render({});
     await act(async () => {

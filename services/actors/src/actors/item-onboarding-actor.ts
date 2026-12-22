@@ -1124,6 +1124,15 @@ export class ItemOnboardingActor
       );
     }
 
+    // H-43: a caller-supplied cellar is checked before it is stored.
+    const cellarId =
+      input.cellarId == null
+        ? null
+        : requireUuid(input.cellarId, "cellarId").toLowerCase();
+    if (cellarId !== null) {
+      await this.#requireCellarWriteAccess(cellarId, userId);
+    }
+
     if (existing === null) {
       await this.tx(async (tx) => {
         await tx
@@ -1131,6 +1140,7 @@ export class ItemOnboardingActor
           .values({
             id: this.key,
             userId,
+            cellarId,
             itemType: input.itemType,
             status: "START",
             barcode: input.barcode ?? null,
@@ -1178,6 +1188,8 @@ export class ItemOnboardingActor
             // F-84 (FR-12): in its own column; `defaults` holds only what a
             // read produced, so a refused read writes none.
             readFailure: readFailureOf(error),
+            // H-45: an unread photo is still the draft's picture.
+            imageId: frontLabelImageId,
             updatedAt: new Date(),
           })
           .where(eq(itemOnboardings.id, this.key));

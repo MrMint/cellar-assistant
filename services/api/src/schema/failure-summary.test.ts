@@ -134,6 +134,12 @@ describe("failureSummary", () => {
     );
   });
 
+  it("CAPTURE-33: an unclassified failure is plain, and promises no retry", () => {
+    expect(failureSummary("boom")).toBe(
+      "We couldn't read this photo. Try again with a clearer one.",
+    );
+  });
+
   it("every sentence gives the reader somewhere to go, and is short", () => {
     for (const sentence of USER_FACING_FAILURES) {
       expect(sentence.length).toBeLessThanOrEqual(160);

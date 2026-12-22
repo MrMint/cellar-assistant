@@ -463,6 +463,44 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
       });
     });
 
+    it("H-43: start keeps the caller's own cellar and refuses another user's", async () => {
+      await withOnboardingDb(async (db) => {
+        const user = await seedUser(db);
+        const other = await seedUser(db);
+        const mine = await seedCellar(db, user);
+        const theirs = await seedCellar(db, other);
+
+        const refused = randomUUID();
+        await expect(
+          (await activate(newOnboardingActor(refused, db))).start(
+            userCtx(user, "r"),
+            { itemType: "WINE", cellarId: theirs },
+          ),
+        ).rejects.toThrow(NotFoundError);
+        const none = await db.execute<{ id: string }>(
+          sql`select id from public.item_onboardings where id = ${refused}::uuid`,
+        );
+        expect(none.rows).toHaveLength(0);
+
+        // Even a read that fails keeps the cellar and the photo (H-45): the
+        // draft is saved on leaving.
+        const front = await seedVerifiedFile(db, user);
+        const id = randomUUID();
+        const actor = await activate(newOnboardingActor(id, db));
+        await expect(
+          actor.start(userCtx(user, "r"), {
+            itemType: "WINE",
+            cellarId: mine,
+            frontLabelImageId: front,
+          }),
+        ).rejects.toThrow(ConflictError);
+        expect(await actor.get(userCtx(user, "r"))).toMatchObject({
+          cellarId: mine,
+          imageId: front,
+        });
+      });
+    });
+
     it("records FAILED and rethrows when the provider fails", async () => {
       await withOnboardingDb(async (db) => {
         const user = await seedUser(db);

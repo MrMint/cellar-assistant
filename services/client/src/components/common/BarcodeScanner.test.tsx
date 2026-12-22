@@ -26,13 +26,16 @@ mock.module("@/components/capture/CaptureCamera", () => ({
     shutterLabel,
     onCapture,
     overlay,
+    leftAction,
   }: {
     shutterLabel: string;
     onCapture: (image: string) => void;
     overlay?: React.ReactNode;
+    leftAction?: React.ReactNode;
   }) => (
     <div data-camera="">
       {overlay}
+      {leftAction}
       <button
         type="button"
         aria-label={shutterLabel}
@@ -134,12 +137,77 @@ describe("BarcodeScanner: no barcode in view (F-64)", () => {
   });
 });
 
+describe("BarcodeScanner: Type it takes the number (HOME-28)", () => {
+  const typed = (mode: "barcode" | "photo") => {
+    const codes: string[] = [];
+    let closed = 0;
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() =>
+      root?.render(
+        <BarcodeScanner
+          mode={mode}
+          onModeChange={() => {}}
+          photoOffered
+          onBarcode={(barcode) => codes.push(barcode.text)}
+          onPhoto={() => {}}
+          onClose={() => {
+            closed += 1;
+          }}
+        />,
+      ),
+    );
+    click("Type it");
+    return { codes, closed: () => closed };
+  };
+  const fill = (value: string) => {
+    const input = document.querySelector("input");
+    assert.ok(input, "a field for the number");
+    act(() => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+
+  test("the typed number is looked up as a scan is", () => {
+    const { codes, closed } = typed("barcode");
+    assert.equal(document.activeElement?.tagName, "INPUT");
+    fill(" 012345678905 ");
+    click("Search");
+    assert.deepEqual(codes, ["012345678905"]);
+    assert.equal(closed(), 0);
+  });
+
+  test("an empty or impossible number is refused in the form", () => {
+    const { codes } = typed("barcode");
+    click("Search");
+    assert.match(alertText() ?? "", /number printed under the bars/);
+    fill("not a code!");
+    click("Search");
+    assert.match(alertText() ?? "", /letters and digits/);
+    assert.deepEqual(codes, []);
+    click("Use the camera");
+    assert.ok(button("Read the barcode"));
+  });
+
+  test("in Photo mode it goes back to Search's own field", () => {
+    assert.equal(typed("photo").closed(), 1);
+  });
+});
+
 describe("BarcodeScanner: Photo mode names Add before it goes there (F-64)", () => {
   test("title, shutter and a note all say Add", () => {
     const photos = mount({ mode: "photo", photoTo: "add" });
     const sheet = document.querySelector("[data-search-scan]");
     assert.equal(sheet?.getAttribute("aria-label"), "Add by photo");
-    assert.match(sheet?.textContent ?? "", /Opens in Add to read the label/);
+    assert.match(
+      sheet?.textContent ?? "",
+      /Photo search isn’t available here\. Your photo opens in Add to read the label/,
+    );
     click("Read the label in Add");
     assert.deepEqual(photos, [SHOT]);
   });
