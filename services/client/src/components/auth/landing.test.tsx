@@ -184,21 +184,17 @@ describe("landing (X01)", () => {
     assert.equal(frames.at(-1)?.busy, false);
   });
 
-  /** The tab's history, the last entry current, and where Back was sent. */
-  const withHistory = async (
-    entries: { url: string; sameDocument?: boolean }[],
-    destination: string,
-  ) => {
-    const list = entries.map((entry, index) => ({
-      sameDocument: false,
-      ...entry,
-      url: `http://localhost${entry.url}`,
+  test("R-310: the page already behind this one is loaded, never stepped back to", async () => {
+    const at = (path: string, index: number) => ({
+      url: `http://localhost${path}`,
       index,
-    }));
+      sameDocument: false,
+    });
+    const entries = [at("/cellars", 0), at("/sign-in?returnTo=%2Fcellars", 1)];
     const went: (number | undefined)[] = [];
     const { go } = window.history;
     Object.assign(window, {
-      navigation: { entries: () => list, currentEntry: list.at(-1) },
+      navigation: { entries: () => entries, currentEntry: entries[1] },
     });
     window.history.go = (by) => {
       went.push(by);
@@ -206,70 +202,14 @@ describe("landing (X01)", () => {
     try {
       const { submit } = await mount(
         async () => ({ data: {}, error: null }),
-        destination,
+        "/cellars",
       );
       await act(submit);
     } finally {
       window.history.go = go;
       Reflect.deleteProperty(window, "navigation");
     }
-    return went;
-  };
-
-  test("XB-2: the page already behind this one is stepped back to, not added again", async () => {
-    const signIn = { url: "/sign-in?returnTo=%2Fcellars" };
-    assert.deepEqual(
-      await withHistory(
-        [{ url: "/" }, { url: "/cellars" }, signIn],
-        "/cellars",
-      ),
-      [-1],
-    );
-    assert.deepEqual(replaced, []);
-    // Through sign-up too.
-    assert.deepEqual(
-      await withHistory(
-        [{ url: "/cellars" }, signIn, { url: "/sign-up" }],
-        "/cellars",
-      ),
-      [-2],
-    );
-    assert.deepEqual(replaced, []);
-  });
-
-  test("XB-2: with a pane open there, it goes back to the page and not the pane's copy", async () => {
-    assert.deepEqual(
-      await withHistory(
-        [
-          { url: "/" },
-          { url: "/cellars" },
-          { url: "/cellars" },
-          { url: "/sign-in" },
-        ],
-        "/cellars",
-      ),
-      [-2],
-    );
-  });
-
-  test("XB-2: another page behind it is left there", async () => {
-    assert.deepEqual(
-      await withHistory([{ url: "/" }, { url: "/sign-in" }], "/cellars"),
-      [],
-    );
-    assert.deepEqual(replaced, ["/cellars"]);
-  });
-
-  test("XB-2: one this document drew is loaded anew once there", async () => {
-    assert.deepEqual(
-      await withHistory(
-        [{ url: "/cellars", sameDocument: true }, { url: "/sign-in" }],
-        "/cellars",
-      ),
-      [-1],
-    );
-    assert.deepEqual(replaced, []);
-    window.dispatchEvent(new Event("popstate"));
+    assert.deepEqual(went, []);
     assert.deepEqual(replaced, ["/cellars"]);
   });
 });
