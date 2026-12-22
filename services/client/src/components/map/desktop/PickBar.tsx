@@ -29,7 +29,31 @@ export const pickedWords = (count: number): string => `${count} picked`;
  */
 export function PickBar({ className }: { className?: string }) {
   const desk = useMapDesk();
-  if (desk.picks.length === 0) return null;
+  // MAP-21: started from Map options, the bar says what to do first.
+  if (desk.picks.length === 0) {
+    if (!desk.pickMode) return null;
+    return (
+      <div
+        role="status"
+        data-slot="map-pick-bar"
+        className={cn(
+          "flex shrink-0 items-center justify-between gap-2 border-edge border-t bg-surface-1 px-4 py-3",
+          className,
+        )}
+      >
+        <span className="t-body text-ink">Pick the places to visit</span>
+        <Button
+          variant="outline"
+          onClick={() => {
+            feedback("press");
+            desk.setPickMode(false);
+          }}
+        >
+          Cancel
+        </Button>
+      </div>
+    );
+  }
   return (
     <div
       role="toolbar"

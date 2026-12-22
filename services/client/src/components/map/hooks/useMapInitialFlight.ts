@@ -22,6 +22,8 @@ interface UseMapInitialFlightOptions {
    * or null to open as new (a place's link, which frames its place).
    */
   cameraKey?: string | null;
+  /** MAP-6: the zoom the flight to you ends at. */
+  zoomFor?: (at: { latitude: number; longitude: number }) => number;
 }
 
 type ViewState = {
@@ -72,6 +74,7 @@ export function useMapInitialFlight({
   cachedLocation,
   suppressFlight = false,
   cameraKey = null,
+  zoomFor,
 }: UseMapInitialFlightOptions) {
   // F-32: a camera in the URL wins over the kept one; both are read once,
   // on the mount, and later writes are this map's own (F-19).
@@ -91,6 +94,8 @@ export function useMapInitialFlight({
     ? { ...fromUrl, bearing: 0, pitch: 0 }
     : restoredRef.current.camera;
   const hasFlownRef = useRef(restored !== null);
+  const zoomForRef = useRef(zoomFor);
+  zoomForRef.current = zoomFor;
 
   // Fly to user location once both geolocation and map are ready.
   // Without mapReady, the effect fires on the same render the Map mounts
@@ -100,7 +105,9 @@ export function useMapInitialFlight({
     if (userLocation && !hasFlownRef.current && mapRef.current && mapReady) {
       hasFlownRef.current = true;
       // FR-19: the first fix frames the neighbourhood, as the button does.
-      mapRef.current.flyTo(locateCamera(userLocation));
+      mapRef.current.flyTo(
+        locateCamera(userLocation, zoomForRef.current?.(userLocation)),
+      );
     }
   }, [userLocation, mapReady, mapRef, suppressFlight]);
 

@@ -15,18 +15,19 @@ describe("kindCategories", () => {
   });
 
   test("every chip's categories are that chip's, on the client too", () => {
-    for (const kind of ["coffee", "food", "bar", "beer", "wine"] as const) {
+    for (const kind of ["coffee", "food", "beer", "wine"] as const) {
       const cats = kindCategories([kind]) ?? [];
       assert.ok(cats.length > 0, kind);
       for (const c of cats) assert.equal(filterKindOfCategory(c), kind, c);
     }
   });
 
-  test("Beer and Wine take their bars out of Bar", () => {
+  test("Bar holds the beer and wine bars as well as its own (FRESH-16)", () => {
     const bar = kindCategories(["bar"]) ?? [];
     assert.ok(bar.includes("cocktail_bar"));
-    assert.ok(!bar.includes("brewery"));
-    assert.ok(!bar.includes("wine_bar"));
+    assert.ok(bar.includes("beer_bar"));
+    assert.ok(bar.includes("wine_bar"));
+    assert.ok(!(kindCategories(["beer"]) ?? []).includes("wine_bar"));
   });
 
   test("Food holds every restaurant subtype in the data", () => {

@@ -74,3 +74,75 @@ describe("C-1 (FR-3): the foot past the cap says more than", () => {
     expect(clusteredWords(1093, 100, true)).not.toMatch(/cluster|Zoom in/);
   });
 });
+
+describe("a filtered search (MAP-1)", () => {
+  const search = (filters: string[]) =>
+    renderToStaticMarkup(
+      <PlaceList
+        places={[]}
+        origin={null}
+        title="Places"
+        loading={false}
+        query="lantern"
+        globalSearch
+        onOpen={() => {}}
+        onAddPlace={() => {}}
+        onSearchEverywhere={() => {}}
+        filters={filters}
+        onClearFilters={() => {}}
+      />,
+    );
+
+  it("names the filter and offers to clear it before adding a duplicate", () => {
+    const out = search(["Coffee"]);
+    expect(out).toContain("No place called “lantern” in Coffee");
+    expect(out.indexOf("Clear filter")).toBeGreaterThan(-1);
+    expect(out.indexOf("Clear filter")).toBeLessThan(
+      out.indexOf("Add a place"),
+    );
+    expect(search([])).not.toContain("Clear filter");
+  });
+});
+
+describe("nothing in view (FRESH-15, MAP-14)", () => {
+  const view = (over: Partial<Parameters<typeof PlaceList>[0]>) =>
+    renderToStaticMarkup(
+      <PlaceList
+        places={[]}
+        origin={null}
+        title="In view"
+        loading={false}
+        query=""
+        globalSearch={false}
+        onOpen={() => {}}
+        onAddPlace={() => {}}
+        onSearchEverywhere={() => {}}
+        {...over}
+      />,
+    );
+
+  it("leads to the nearest town of yours, Add a place second", () => {
+    const out = view({
+      nearest: {
+        town: "Minneapolis",
+        count: 11,
+        fit: false,
+        turn: 0,
+        points: [],
+        label: "11 yours",
+        aria: "",
+      },
+      onShowPoints: () => {},
+    });
+    expect(out.indexOf("Show 11 in Minneapolis")).toBeGreaterThan(-1);
+    expect(out.indexOf("Show 11 in Minneapolis")).toBeLessThan(
+      out.indexOf("Add a place"),
+    );
+  });
+
+  it("offline it says so, and never that there are no places", () => {
+    const out = view({ offline: true });
+    expect(out).toContain("offline");
+    expect(out).not.toContain("No places in view");
+  });
+});

@@ -1,3 +1,45 @@
+import { metersBetween } from "../core/map-places";
+import type { UserLocation } from "../types";
+import { LOCATE_ZOOM } from "./locate-view";
+
+/** MAP-6: how many of your nearest places the view on you holds. */
+export const NEAREST_HELD = 8;
+/** Farther than this is another town: its chip leads there. */
+export const NEAREST_REACH_M = 25_000;
+/** Metres a CSS pixel covers at the equator at zoom 0 (512 px tiles). */
+const METERS_PER_PX_Z0 = 78_271.517;
+
+/**
+ * MAP-6: the zoom at which a map centred on you holds your
+ * {@link NEAREST_HELD} nearest places within {@link NEAREST_REACH_M}, never
+ * closer than the neighbourhood ({@link LOCATE_ZOOM}). `halfPx` is how far
+ * the map shows, clear of its chrome, from its centre to its nearest edge.
+ */
+export function nearestZoom({
+  at,
+  points,
+  halfPx,
+}: {
+  at: UserLocation;
+  points: readonly { readonly lng: number; readonly lat: number }[];
+  halfPx: number;
+}): number {
+  const near = points
+    .map((point) =>
+      metersBetween(at, { latitude: point.lat, longitude: point.lng }),
+    )
+    .filter((meters) => meters <= NEAREST_REACH_M)
+    .sort((a, b) => a - b)
+    .slice(0, NEAREST_HELD);
+  const reach = near.at(-1);
+  if (reach === undefined || reach <= 0 || halfPx <= 0) return LOCATE_ZOOM;
+  const metersPerPx = reach / halfPx;
+  const zoom = Math.log2(
+    (METERS_PER_PX_Z0 * Math.cos((at.latitude * Math.PI) / 180)) / metersPerPx,
+  );
+  return Math.min(LOCATE_ZOOM, zoom);
+}
+
 /**
  * Where the map opens (O-6, W-13, L22). Located (a fix, or the cached one),
  * it opens on you: your places elsewhere are a tap away (Mine, the edge
