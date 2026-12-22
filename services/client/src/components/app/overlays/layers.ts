@@ -51,6 +51,15 @@ let nextId = Date.now();
 let ownPops = 0;
 let listening = false;
 
+/** The entry our last own pop left, to notice one that did not move. */
+let poppedFrom: unknown;
+
+const stepBack = (): void => {
+  poppedFrom = overlayIdOf(window.history.state);
+  ownPops += 1;
+  window.history.back();
+};
+
 /** Work waiting for our own pops to land (pushes, `afterHistorySettles`). */
 let waiting: (() => void)[] = [];
 /** Runs what waited, even if a pop we asked for never arrives. */
@@ -90,8 +99,7 @@ const buried = new Set<unknown>();
 /** Pops a buried entry if it is the current one now. Whether it did. */
 const popBuried = (): boolean => {
   if (!buried.delete(overlayIdOf(window.history.state))) return false;
-  ownPops += 1;
-  window.history.back();
+  stepBack();
   return true;
 };
 
@@ -129,8 +137,11 @@ const stepOffDead = (): boolean => {
     return false;
   const { [URL_KEY]: url } = window.history.state as Record<string, unknown>;
   if (url !== window.location.href) return false;
-  ownPops += 1;
-  window.history.back();
+  // A Back that left us where we were would be asked for without end.
+  if (overlayIdOf(window.history.state) === poppedFrom) return false;
+  stepBack();
+  // If it never lands, the person's next Back is not to be taken for it.
+  whenSettled(() => {});
   return true;
 };
 
@@ -180,8 +191,7 @@ export function overlayLeft(): void {
     pushTakesEntry() && !stack.some((layer) => layer.id === leaving);
   leaving = undefined;
   if (!stranded) return;
-  ownPops += 1;
-  window.history.back();
+  stepBack();
 }
 
 /** Our own pushes, which the push wrapper lets through as pushes. */
@@ -354,8 +364,7 @@ export function useOverlayLayer(
       if (!layer.pushed) return;
       if (currentEntryIs(id)) {
         if (leaving === id) return;
-        ownPops += 1;
-        window.history.back();
+        stepBack();
       } else {
         buried.add(id);
         stepOffDead();
@@ -371,6 +380,7 @@ export function resetLayers(): void {
   ownPops = 0;
   leaving = undefined;
   loadSettled = false;
+  poppedFrom = undefined;
   waiting = [];
   forPage = [];
   if (settleTimer !== undefined) clearTimeout(settleTimer);

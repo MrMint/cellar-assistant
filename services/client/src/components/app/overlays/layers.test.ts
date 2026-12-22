@@ -227,6 +227,44 @@ describe("entries a reload left behind (VJ-5)", () => {
     await act(async () => root.unmount());
   });
 
+  test("a Back that goes nowhere is not asked for again", async () => {
+    const back = fakeHistory.back;
+    let backs = 0;
+    fakeHistory.back = () => {
+      backs += 1;
+      setTimeout(() => window.dispatchEvent(new Event("popstate")), 5);
+    };
+    try {
+      const { root } = await load(["page", left(1)]);
+      assert.equal(backs, 1);
+      await act(async () => root.unmount());
+    } finally {
+      fakeHistory.back = back;
+    }
+  });
+
+  test("a Back that does nothing is asked for once, and the next one is the person's", async () => {
+    const back = fakeHistory.back;
+    let backs = 0;
+    let closes = 0;
+    fakeHistory.back = () => {
+      backs += 1;
+    };
+    try {
+      const { root, draw } = await load(["page", left(1)], false, () => {
+        closes += 1;
+      });
+      await wait(500);
+      assert.equal(backs, 1);
+      await draw(true);
+      window.dispatchEvent(new Event("popstate"));
+      assert.equal(closes, 1, "their Back closed the sheet");
+      await act(async () => root.unmount());
+    } finally {
+      fakeHistory.back = back;
+    }
+  });
+
   test("Forward onto one is the person's own: it is not sent back", async () => {
     const { root, draw } = await load(["page"]);
     await draw(true);

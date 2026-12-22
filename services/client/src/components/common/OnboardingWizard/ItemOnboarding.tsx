@@ -2224,10 +2224,10 @@ const ItemOnboardingRun = ({
                   cellars={cellars.filter(
                     ({ id }) => id !== context.addRefusedBy,
                   )}
-                  value={context.cellarId}
+                  value={context.noCellar ? null : context.cellarId}
                   onValueChange={(cellarId) => {
                     onPickCellar(cellarId);
-                    send({ type: "SET_CELLAR", cellarId });
+                    send({ type: "SET_CELLAR", cellarId, chosen: true });
                   }}
                 />
               )}

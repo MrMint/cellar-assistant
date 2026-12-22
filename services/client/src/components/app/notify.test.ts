@@ -194,3 +194,47 @@ describe("focus after a toast (R-90)", () => {
     });
   }
 });
+
+describe("a toast updated in place and its clock (VH-2)", () => {
+  const up = () => document.querySelector("[data-sonner-toast]") !== null;
+  const same = () => {};
+  for (const [what, first, next, stays] of [
+    [
+      "a new outcome gets its whole time",
+      { tone: "error", undo: () => {}, actionLabel: "Try again" },
+      { undo: () => {} },
+      true,
+    ],
+    [
+      "new words alone keep the time that is left",
+      { undo: same },
+      { undo: same },
+      false,
+    ],
+  ] as const) {
+    test(what, async () => {
+      const id = `clock-${what}`;
+      notify("First", { ...first, id, keepOnAction: true, durationMs: 600 });
+      await wait(20);
+      // A pointer on the toast stops sonner's clock, which keeps what is left.
+      const list = document.querySelector("[data-sonner-toaster]");
+      assert.ok(list);
+      await wait(380);
+      const move = (type: string) =>
+        act(async () =>
+          list.dispatchEvent(new MouseEvent(type, { bubbles: true })),
+        );
+      await move("mousemove");
+      await wait(20);
+      notify("Second", { ...next, id, durationMs: 600 });
+      await wait(20);
+      await move("mouseout");
+      await wait(450);
+      const shown =
+        up() && document.querySelector('[data-removed="true"]') === null;
+      assert.equal(shown, stays);
+      await wait(700);
+      assert.equal(up(), false, "it still leaves in the end");
+    });
+  }
+});

@@ -384,6 +384,8 @@ export function CaptureRun({
             });
             notify(`Added ${filed.item.name}`);
           }}
+          // Its bottle is in already, and not this run's to take back out.
+          onFinished={() => queue.settle(row.id, { status: "added" })}
           onNoneOfThese={() => {
             queue.settle(row.id, { status: "what" });
             navigate.push(
