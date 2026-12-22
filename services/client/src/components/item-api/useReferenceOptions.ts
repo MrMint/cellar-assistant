@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useQuery } from "urql";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { useReread } from "@/hooks/useReread";
 import { MoreCountriesQuery, ReferenceOptionsQuery } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { type AttributeField, STATIC_OPTIONS } from "./itemFormRules";
@@ -99,7 +100,7 @@ export const referenceFetching = ({
  * that cannot produce that.
  */
 export const useReferenceOptions = () => {
-  const [{ data, fetching, error }, readAgain] = useQuery({
+  const [{ data, fetching, error }] = useQuery({
     query: ReferenceOptionsQuery,
     variables: {},
   });
@@ -107,10 +108,7 @@ export const useReferenceOptions = () => {
   const countryPage = toPageInfo(data?.country);
   const nextCursor = countryPage.hasNextPage ? countryPage.endCursor : null;
 
-  const [
-    { data: more, fetching: fetchingMore, error: moreError },
-    readMoreAgain,
-  ] = useQuery({
+  const [{ data: more, fetching: fetchingMore, error: moreError }] = useQuery({
     query: MoreCountriesQuery,
     variables: { after: nextCursor ?? "" },
     pause: nextCursor === null,
@@ -119,6 +117,10 @@ export const useReferenceOptions = () => {
   // V1-5: a list that failed to load (a form opened offline) is read again
   // once the browser is back online: once per connection, so a server that
   // keeps refusing is not asked in a loop.
+  const readAgain = useReread(ReferenceOptionsQuery, {});
+  const readMoreAgain = useReread(MoreCountriesQuery, {
+    after: nextCursor ?? "",
+  });
   const online = useOnlineStatus();
   const retried = useRef(false);
   const failed = error !== undefined;
@@ -130,8 +132,8 @@ export const useReferenceOptions = () => {
     }
     if (retried.current || !(failed || moreFailed)) return;
     retried.current = true;
-    if (failed) readAgain({ requestPolicy: "network-only" });
-    if (moreFailed) readMoreAgain({ requestPolicy: "network-only" });
+    if (failed) void readAgain();
+    if (moreFailed) void readMoreAgain();
   }, [online, failed, moreFailed, readAgain, readMoreAgain]);
 
   const optionsFor = (field: AttributeField): ReferenceOption[] => {
