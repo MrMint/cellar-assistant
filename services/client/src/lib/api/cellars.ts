@@ -301,11 +301,15 @@ export const SetCellarItemPercentageMutation = graphql(
     $cellarId: ID!
     $cellarItemId: ID!
     $percentageRemaining: Float!
+    $expectedPercentage: Float
+    $openAt: DateTime
   ) {
     setCellarItemPercentage(
       cellarId: $cellarId
       cellarItemId: $cellarItemId
       percentageRemaining: $percentageRemaining
+      expectedPercentage: $expectedPercentage
+      openAt: $openAt
     ) {
       __typename
       ... on CellarItem {

@@ -114,7 +114,7 @@ describe("the stars button (F-149)", () => {
     });
     assert.match(
       html,
-      /<button[^>]*aria-label="Change your rating"[^>]*min-h-11|<button[^>]*min-h-11[^>]*aria-label="Change your rating"/,
+      /<button[^>]*aria-label="Your rating for [^"]+, 4.0, change it"[^>]*min-h-11/,
     );
   });
 });
@@ -322,7 +322,7 @@ describe("ItemPageView (X09: one item page)", () => {
     // ITM-10: "Everyone" is drawn only when someone has rated it.
     assert.doesNotMatch(html, /data-testid="everyone"/);
     assert.match(html, /id="your-review"/);
-    assert.match(html, /aria-label="Rate it"/);
+    assert.match(html, /aria-label="Rate [^"]+"/);
     assert.match(html, />Add a note</);
     assert.match(html, /id="your-log"/);
     // F-105/F-106: the maker change lives in Edit details' Maker row now.

@@ -29,7 +29,7 @@ const writes: unknown[] = [];
 const urql = await import("urql");
 mock.module("urql", () => ({
   ...urql,
-  useClient: () => ({}),
+  useClient: () => ({ query: () => ({ toPromise: async () => ({}) }) }),
   useMutation: () => [
     {},
     async (variables: unknown) => {

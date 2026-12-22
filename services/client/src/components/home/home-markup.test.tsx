@@ -264,7 +264,7 @@ describe("ContinueSection", () => {
     const foot = /data-slot="cellar-tile-foot"[^>]*>(.*?)<\/div>/s.exec(html);
     assert.ok(foot, "a foot");
     assert.match(foot[1] ?? "", /@max-\[10\.5rem\]:hidden[^>]*>4\.5</);
-    assert.match(foot[1] ?? "", /aria-label="[^"]*[Ff]avorites"/);
+    assert.match(foot[1] ?? "", /aria-label="Favorite [^"]+"/);
   });
 
   test("from lg: three tiles a page, paged with ‹ ›; ‹ disabled on the first (Home-desktop home)", () => {
@@ -302,7 +302,7 @@ describe("ContinueSection", () => {
     // The tiles' hearts are the only buttons; nothing opens a bottle.
     assert.doesNotMatch(html, /aria-label="Open [^"]*"/);
     for (const label of html.match(/<button[^>]*aria-label="[^"]*"/g) ?? []) {
-      assert.match(label, /favorites/, label);
+      assert.match(label, /aria-label="Favorite /, label);
     }
   });
 
@@ -339,14 +339,8 @@ describe("ContinueSection", () => {
         serverNow={NOW}
       />,
     );
-    assert.match(
-      html,
-      /aria-pressed="true" aria-label="Remove Wine loved from favorites"/,
-    );
-    assert.match(
-      html,
-      /aria-pressed="false" aria-label="Add Wine plain to favorites"/,
-    );
+    assert.match(html, /aria-pressed="true" aria-label="Favorite Wine loved"/);
+    assert.match(html, /aria-pressed="false" aria-label="Favorite Wine plain"/);
   });
 
   test("nothing open, nothing drawn", () => {

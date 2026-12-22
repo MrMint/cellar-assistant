@@ -185,7 +185,10 @@ describe("recap deck states (MC-recap)", () => {
   test("PEOPLE-23: no recap at all says how to get the first one", async () => {
     noPeriods = true;
     await render("2026-04");
-    assert.match(text(), /Rate or check in to get your first recap/);
+    assert.match(
+      text(),
+      /Check in 3 drinks you haven’t had before, or drinks of 2 kinds, to get your first recap\. Ratings alone don’t make one\./,
+    );
     assert.ok(
       document.querySelector('[data-slot="recap-empty"] a[href="/search"]'),
     );

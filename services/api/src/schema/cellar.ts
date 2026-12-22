@@ -1462,16 +1462,40 @@ builder.mutationField("restoreCellarItem", (t) =>
 builder.mutationField("setCellarItemPercentage", (t) =>
   t.field({
     type: CellarItemType,
+    description:
+      "With `expectedPercentage`, a bottle at another level (or finished) is " +
+      "left alone: a `ConflictError` with reason LEVEL_CHANGED or " +
+      "BOTTLE_FINISHED. Without it the level is set whatever it was.",
     errors: {},
     args: {
       cellarId: t.arg.id({ required: true }),
       cellarItemId: t.arg.id({ required: true }),
       percentageRemaining: t.arg.float({ required: true }),
+      expectedPercentage: t.arg.float({
+        description: "The level this change was worked out from.",
+      }),
+      openAt: t.arg({
+        type: "DateTime",
+        description:
+          "Opens a sealed bottle at this time; one already open keeps its " +
+          "own. An explicit null seals it again (Undo of a first pour).",
+      }),
     },
     resolve: (_root, args, context) =>
       context
         .actor(CellarActorDescriptor, String(args.cellarId))
-        .setItemPercentage(String(args.cellarItemId), args.percentageRemaining),
+        .setItemPercentage(
+          String(args.cellarItemId),
+          args.percentageRemaining,
+          {
+            ...(present(args.expectedPercentage)
+              ? { expected: args.expectedPercentage }
+              : {}),
+            ...(args.openAt === undefined
+              ? {}
+              : { openAt: args.openAt === null ? null : String(args.openAt) }),
+          },
+        ),
   }),
 );
 

@@ -49,7 +49,7 @@ mock.module("@/components/map/places/PlacePane", () => ({
   PlacePane: () => null,
 }));
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { SearchQuickLook } = await import("./SearchQuickLook");
 
@@ -116,5 +116,53 @@ describe("SearchQuickLook pane head (F-146)", () => {
       container.querySelector("[data-pane]")?.getAttribute("data-page-link"),
       "Place page",
     );
+  });
+});
+
+describe("SearchQuickLook on Back (R-52)", () => {
+  test("the row you were on stays picked, and nothing scrolls", async () => {
+    const realInto = Element.prototype.scrollIntoView;
+    let scrolls = 0;
+    Element.prototype.scrollIntoView = () => {
+      scrolls += 1;
+    };
+    const rows = [wine, bar];
+    const show = (mode: "visible" | "hidden") =>
+      act(async () =>
+        root.render(
+          <Activity mode={mode}>
+            <SearchQuickLook rows={rows}>
+              {rows.map((row) => (
+                <p key={row.key} data-search-row={row.key}>
+                  {row.title}
+                </p>
+              ))}
+            </SearchQuickLook>
+          </Activity>,
+        ),
+      );
+    try {
+      await show("visible");
+      await act(async () => {
+        container
+          .querySelector('[data-search-row="p1"]')
+          ?.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, cancelable: true }),
+          );
+      });
+      const pane = () =>
+        container.querySelector("[data-pane]")?.getAttribute("data-pane");
+      assert.equal(pane(), "Demo Bar");
+      scrolls = 0;
+      await show("hidden");
+      await show("visible");
+      assert.equal(scrolls, 0);
+      assert.equal(pane(), "Demo Bar");
+      assert.ok(
+        container.querySelector('[data-search-row="p1"][data-search-selected]'),
+      );
+    } finally {
+      Element.prototype.scrollIntoView = realInto;
+    }
   });
 });

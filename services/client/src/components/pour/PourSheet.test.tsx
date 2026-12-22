@@ -53,6 +53,33 @@ const sent: Sent[] = [];
 let override: Record<string, unknown> = {};
 /** Who `/api/auth/get-session` says is signed in (F-57). */
 let viewer: string | null = "me";
+/** The bottle as the server holds it, which refuses a write from another level. */
+type Stored = {
+  __typename: "CellarItem";
+  id: string;
+  percentageRemaining: number;
+  openAt: string | null;
+  emptyAt: string | null;
+};
+let stored: Stored | null = null;
+const poured = (v: Record<string, unknown>) => {
+  const conflict = (code: string, reason: string | null) => ({
+    __typename: code === "CONFLICT" ? "ConflictError" : "NotFoundError",
+    code,
+    reason,
+    retryAt: null,
+    message: "no",
+  });
+  if (stored === null) return conflict("NOT_FOUND", null);
+  if (stored.emptyAt !== null) return conflict("CONFLICT", "BOTTLE_FINISHED");
+  if (v.expectedPercentage !== stored.percentageRemaining) {
+    return conflict("CONFLICT", "LEVEL_CHANGED");
+  }
+  stored.percentageRemaining = Number(v.percentageRemaining);
+  if (v.openAt === null) stored.openAt = null;
+  else stored.openAt ??= (v.openAt as string | undefined) ?? null;
+  return { ...stored };
+};
 globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
   if (String(url).includes("/get-session")) {
     const session =
@@ -122,10 +149,12 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
         },
       },
     },
-    UpdateCellarItem: {
-      updateCellarItem: {
-        __typename: "CellarItem",
-        id: variables.cellarItemId,
+    SetCellarItemPercentage: { setCellarItemPercentage: poured(variables) },
+    PourBottleLevel: {
+      cellar: {
+        __typename: "Cellar",
+        id: variables.cellarId,
+        item: stored === null ? null : { ...stored },
       },
     },
     DeleteDrinkLog: {
@@ -334,25 +363,30 @@ const sheet = (bottle: {
   start?: "rate";
   percentageRemaining: number;
   openAt: string | null;
-}) => (
-  <>
-    <PourSheet
-      open
-      onOpenChange={(next) => {
-        if (!next) closes += 1;
-      }}
-      bottle={{ cellarId: "c1", cellarItemId: "b1", ...bottle }}
-      subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
-      friends={[{ id: "sam", displayName: "Sam", avatarUrl: null }]}
-      onChanged={() => {
-        changes += 1;
-      }}
-    />
-    <Toaster />
-  </>
-);
+}) => {
+  const { start: _start, ...held } = bottle;
+  stored ??= { __typename: "CellarItem", id: "b1", emptyAt: null, ...held };
+  return (
+    <>
+      <PourSheet
+        open
+        onOpenChange={(next) => {
+          if (!next) closes += 1;
+        }}
+        bottle={{ cellarId: "c1", cellarItemId: "b1", ...bottle }}
+        subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
+        friends={[{ id: "sam", displayName: "Sam", avatarUrl: null }]}
+        onChanged={() => {
+          changes += 1;
+        }}
+      />
+      <Toaster />
+    </>
+  );
+};
 
 beforeEach(() => {
+  stored = null;
   width = 390;
   sent.length = 0;
   changes = 0;
@@ -431,10 +465,13 @@ describe("PourSheet", () => {
       item: { type: "WINE", id: "w1" },
       bottle: { cellarId: "c1", cellarItemId: "b1" },
     });
-    const [level] = ops("UpdateCellarItem");
+    const [level] = ops("SetCellarItemPercentage");
     assert.ok(level, "then the level");
-    assert.deepEqual(level.variables.input, {
+    assert.deepEqual(level.variables, {
+      cellarId: "c1",
+      cellarItemId: "b1",
       percentageRemaining: 80,
+      expectedPercentage: 100,
       openAt: POURED_AT,
     });
     assert.match(
@@ -448,10 +485,8 @@ describe("PourSheet", () => {
     assert.deepEqual(ops("DeleteDrinkLog")[0]?.variables, {
       id: log.variables.id,
     });
-    assert.deepEqual(ops("UpdateCellarItem")[1]?.variables.input, {
-      percentageRemaining: 100,
-      openAt: null,
-    });
+    assert.equal(stored?.percentageRemaining, 100);
+    assert.equal(stored?.openAt, null);
   });
 
   test("the last pour writes 0% and closes with Undo; Finished it? is the card's, not the sheet's (FI2-7)", async () => {
@@ -465,8 +500,13 @@ describe("PourSheet", () => {
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
     assert.deepEqual(
-      ops("UpdateCellarItem")[0]?.variables,
-      { cellarId: "c1", cellarItemId: "b1", input: { percentageRemaining: 0 } },
+      ops("SetCellarItemPercentage")[0]?.variables,
+      {
+        cellarId: "c1",
+        cellarItemId: "b1",
+        percentageRemaining: 0,
+        expectedPercentage: 15,
+      },
       "this bottle's level, at 0, so the card behind is not stale",
     );
     assert.equal(ops("EmptyCellarItem").length, 0, "never finished here");
@@ -482,9 +522,7 @@ describe("PourSheet", () => {
     await click(button("Undo"));
     await flush(50);
     assert.equal(ops("DeleteDrinkLog").length, 1);
-    assert.deepEqual(ops("UpdateCellarItem")[1]?.variables.input, {
-      percentageRemaining: 15,
-    });
+    assert.equal(stored?.percentageRemaining, 15);
   });
 
   test("Rate it on the toast rates the pour's own check-in (ITEM-11)", async () => {
@@ -519,13 +557,62 @@ describe("PourSheet", () => {
     await click(pour);
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
-    assert.deepEqual(ops("UpdateCellarItem")[0]?.variables.input, {
-      percentageRemaining: 0,
-    });
+    assert.equal(stored?.percentageRemaining, 0);
+    assert.equal(ops("SetCellarItemPercentage").length, 1);
+  });
+
+  test("VC-3: the sheet starts from the level the bottle is at now", async () => {
+    const node = sheet({ percentageRemaining: 100, openAt: null });
+    stored = {
+      __typename: "CellarItem",
+      id: "b1",
+      percentageRemaining: 80,
+      openAt: "2026-10-01T00:00:00Z",
+      emptyAt: null,
+    };
+    await render(node);
+    await flush(20);
+    assert.equal(slider().getAttribute("aria-valuemax"), "80");
+    assert.equal(slider().getAttribute("aria-valuenow"), "60");
+  });
+
+  test("VC-3: a pour made while the sheet was open keeps its glass, and Undo gives back only this one", async () => {
+    await render(
+      sheet({ percentageRemaining: 100, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    assert.ok(stored);
+    stored.percentageRemaining = 80;
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    assert.equal(stored.percentageRemaining, 60);
+    assert.equal(ops("LogDrink").length, 1, "one check-in for the one pour");
+    assert.match(document.body.textContent ?? "", /60% left/);
+    await click(button("Undo"));
+    await flush(50);
+    assert.equal(stored.percentageRemaining, 80);
+    assert.match(document.body.textContent ?? "", /Pour undone/);
+  });
+
+  test("VC-3: Undo on a bottle finished since says so and leaves it finished", async () => {
+    await render(
+      sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    await click(button("Pour the last of it"));
+    await flush(50);
+    assert.ok(stored);
+    stored.emptyAt = POURED_AT;
+    await click(button("Undo"));
+    await flush(50);
+    assert.equal(stored.percentageRemaining, 0);
+    assert.match(document.body.textContent ?? "", /was finished since/);
   });
 
   test("a failed level says so inline and the primary becomes Try again (FI2-20)", async () => {
-    override = { UpdateCellarItem: { errors: [{ message: "offline" }] } };
+    override = {
+      SetCellarItemPercentage: { errors: [{ message: "offline" }] },
+    };
     await render(
       sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
     );
@@ -560,7 +647,7 @@ describe("PourSheet", () => {
     assert.match(document.body.textContent ?? "", /The level didn’t save\./);
     assert.doesNotMatch(document.body.textContent ?? "", /offline/);
     assert.ok(button("Try again"));
-    assert.equal(ops("UpdateCellarItem").length, 0);
+    assert.equal(ops("SetCellarItemPercentage").length, 0);
   });
 
   test("the slider is the board's: ink fill and a white ringed thumb, no type hue (FI2-26)", async () => {
@@ -898,7 +985,9 @@ describe("PourSheet from md, under its Pour… button (DSA-93)", () => {
         cellarItemId: "b1",
       },
     );
-    const levels = sent.filter((op) => op.operationName === "UpdateCellarItem");
+    const levels = sent.filter(
+      (op) => op.operationName === "SetCellarItemPercentage",
+    );
     assert.equal(levels.length, 1);
     assert.equal(levels[0]?.variables.cellarId, "c1");
     assert.equal(levels[0]?.variables.cellarItemId, "b1");

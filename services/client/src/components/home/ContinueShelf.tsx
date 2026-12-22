@@ -207,11 +207,7 @@ function OpenHeart({ bottle }: { bottle: OpenBottle }) {
   return (
     <Heart
       on={favorite.on}
-      label={
-        favorite.on
-          ? `Remove ${bottle.name} from favorites`
-          : `Add ${bottle.name} to favorites`
-      }
+      label={`Favorite ${bottle.name}`}
       onToggle={(next) => {
         favorite.set(next);
         notify(

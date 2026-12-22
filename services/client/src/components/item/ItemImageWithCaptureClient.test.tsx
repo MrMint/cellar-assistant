@@ -170,6 +170,7 @@ const hero = (
   <ItemImageWithCaptureClient
     url="https://files.test/i.jpg"
     fallback={null}
+    name="Barolo"
     itemId="i1"
     itemType="WINE"
     cellarId="c1"
@@ -224,6 +225,7 @@ describe("a failed hero photo (W2-4)", () => {
         <ItemImageWithCaptureClient
           url={null}
           fallback={<span data-testid="own" />}
+          name="Barolo"
           itemId="i1"
           itemType="BEER"
           cellarId="c1"
@@ -240,6 +242,7 @@ describe("?photo=1 and the none page (H5-164, F-106)", () => {
   const plate = (over: { startOpen?: boolean; bottle?: boolean } = {}) => (
     <ItemImageWithCaptureClient
       url={null}
+      name="Barolo"
       itemId="i1"
       itemType="WINE"
       cellarId={over.bottle === false ? null : "c1"}
@@ -257,6 +260,37 @@ describe("?photo=1 and the none page (H5-164, F-106)", () => {
     assert.ok(
       host.querySelector('[data-testid="camera"]') !== null,
       "?photo=1 did not open the camera",
+    );
+  });
+
+  test("the first photo takes the plate's place, and its focus goes to Update photo (VD-6)", async () => {
+    const page = (saved: boolean) => (
+      <main>
+        {saved ? (
+          <section>{hero}</section>
+        ) : (
+          <div>{plate({ bottle: false })}</div>
+        )}
+      </main>
+    );
+    await act(async () => root.render(page(false)));
+    const add = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Add photo"]',
+    );
+    assert.ok(add !== null);
+    await act(async () => {
+      add.focus();
+      add.click();
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="camera"]')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.equal(document.activeElement, add);
+    await act(async () => root.render(page(true)));
+    assert.equal(
+      document.activeElement,
+      host.querySelector('[data-slot="update-photo"]'),
     );
   });
 
@@ -292,6 +326,7 @@ describe("Undo on a display photo (CAPTURE-23)", () => {
       root.render(
         <ItemImageWithCaptureClient
           url={null}
+          name="Barolo"
           itemId="i1"
           itemType="WINE"
           cellarId="c1"
@@ -358,6 +393,7 @@ describe("the camera closed while it saves (R-26)", () => {
   const plate = (
     <ItemImageWithCaptureClient
       url={null}
+      name="Barolo"
       itemId="i1"
       itemType="WINE"
       cellarId="c1"

@@ -163,6 +163,20 @@ export const ACTOR_ERROR_REASONS = [
    */
   "TIER_LIST_HISTORY_MOVED",
 
+  /* -- a bottle's level (qa2 VC-3) ----------------------------------------- */
+
+  /**
+   * `setItemPercentage` named an `expected` level the bottle is no longer at:
+   * somebody poured since. Nothing is written. `CONFLICT`. A client reads the
+   * level again and takes the same amount off that.
+   */
+  "LEVEL_CHANGED",
+  /**
+   * The same write on a bottle finished since. `CONFLICT`; there is no level
+   * to pour from or give back to.
+   */
+  "BOTTLE_FINISHED",
+
   /* -- map (mapperf L5) --------------------------------------------------- */
 
   /**

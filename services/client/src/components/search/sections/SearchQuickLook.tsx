@@ -138,14 +138,21 @@ export function SearchQuickLook({
   const first = rows[0];
   const firstKey = first?.key ?? null;
   const firstHasPane = first?.look !== undefined;
+  // Both effects run again when Back shows the page again (it stays mounted,
+  // hidden): the refs keep the row you were on and your place (R-52).
+  const arrived = useRef<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new first row, or the width, re-selects.
   useEffect(() => {
-    if (!desktop || firstKey === null) return;
+    const arrival = desktop ? firstKey : null;
+    if (arrived.current === arrival) return;
+    arrived.current = arrival;
+    if (firstKey === null || arrival === null) return;
     if (firstHasPane && roomy) openPane(firstKey);
     else select(firstKey);
   }, [desktop, firstKey]);
 
   // The selection is drawn on the row the server rendered.
+  const shown = useRef<string | null>(null);
   useEffect(() => {
     const root = box.current;
     if (root === null) return;
@@ -155,13 +162,18 @@ export function SearchQuickLook({
         element.removeAttribute("data-search-selected");
         rowFocusTarget(element).removeAttribute("aria-current");
       });
-    if (!desktop || selectedId === null) return;
+    if (!desktop || selectedId === null) {
+      shown.current = null;
+      return;
+    }
     const element = root.querySelector<HTMLElement>(
       `[data-search-row="${CSS.escape(selectedId)}"]`,
     );
     if (element === null) return;
     element.setAttribute("data-search-selected", "");
     rowFocusTarget(element).setAttribute("aria-current", "true");
+    if (shown.current === selectedId) return;
+    shown.current = selectedId;
     element.scrollIntoView?.({ block: "nearest" });
   }, [desktop, selectedId]);
 

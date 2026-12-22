@@ -11,6 +11,7 @@
 import {
   type BreadthStampKind,
   parseRecapPeriod,
+  RECAP_CARD_THRESHOLDS,
   type RecapCardKind,
   type RecapPeriod,
 } from "@cellar-assistant/contracts/recap";
@@ -209,6 +210,12 @@ export const recapRowMonth = (
     complete
   );
 };
+
+/**
+ * VC-2: what makes a recap, from the cards' own thresholds. Ratings make no
+ * card, so the empty deck says so. The two easiest cards are named.
+ */
+export const RECAP_NEEDS = `Check in ${RECAP_CARD_THRESHOLDS.NEW_TO_YOU} drinks you haven’t had before, or drinks of ${RECAP_CARD_THRESHOLDS.TYPES} kinds, to get your first recap. Ratings alone don’t make one.`;
 
 /** The viewer's IANA zone, or UTC if the runtime will not say. */
 export const viewerTimeZone = (): string => {

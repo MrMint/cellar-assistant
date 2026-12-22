@@ -1,12 +1,35 @@
 /**
  * The Pour sheet's reads (X03). Its writes are other modules' documents:
- * `logDrink` and `deleteDrinkLog` (drink-log), `updateCellarItem`,
- * `setCellarItemPercentage` and `emptyCellarItem` (cellars), the review's
+ * `logDrink` and `deleteDrinkLog` (drink-log), `setCellarItemPercentage`
+ * and `emptyCellarItem` (cellars), the review's
  * add/update (items) and the tier list's `reorderTierListBand` and
  * `undoTierListEdit`.
  */
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
+
+/** The bottle's level now: as the sheet opens, and after a conflict (VC-3). */
+export const PourBottleLevelQuery = graphql(
+  `
+  query PourBottleLevel($cellarId: ID!, $cellarItemId: ID!) {
+    cellar(id: $cellarId) {
+      __typename
+      ... on Cellar {
+        id
+        item(id: $cellarItemId) {
+          __typename
+          id
+          openAt
+          emptyAt
+          percentageRemaining
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
 
 /**
  * After the last pour: your rating of the item (the review — one per item,

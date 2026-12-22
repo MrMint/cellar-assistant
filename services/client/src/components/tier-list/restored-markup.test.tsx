@@ -337,6 +337,18 @@ describe("TierListViewPage (header, tabs and dock — J-26)", () => {
     assert.doesNotMatch(html, /aria-label="(Remove|Reorder) /);
   });
 
+  test("R-56: under 375 the dock's glyphs go, so its three labels fit", () => {
+    const html = render(
+      <TierListViewPage data={data} insightsData={insights} />,
+    );
+    const dock = html.slice(html.indexOf('aria-label="List actions"'));
+    const glyphs = dock.match(/<svg[^>]*>/g)?.slice(0, 3) ?? [];
+    assert.equal(glyphs.length, 3);
+    for (const glyph of glyphs) assert.match(glyph, /max-\[374px\]:hidden/);
+    for (const label of ["Filter", "Near me", "Add a place"])
+      assert.ok(dock.includes(label));
+  });
+
   test("an owner's empty list asks for its first entry", () => {
     const html = render(
       <TierListViewPage

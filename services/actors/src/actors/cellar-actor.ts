@@ -124,6 +124,7 @@ import type {
   PermissionType,
   RemovedCellarItem,
   RestoreCellarItemInput,
+  SetItemPercentageOptions,
   StarterCellarInput,
   TakenBackItemsDto,
   UpdateCellarInput,
@@ -173,6 +174,7 @@ import {
   and,
   eq,
   inArray,
+  isNull,
   lt,
   notInArray,
   sql,
@@ -1468,13 +1470,62 @@ export class CellarActor
     ctx: Ctx,
     cellarItemId: string,
     percentageRemaining: number,
+    { expected, openAt }: SetItemPercentageOptions = {},
   ): Promise<CellarItemDto> {
     const aggregate = this.requireAggregate();
     await this.#requireOwner(ctx, aggregate);
     const { id } = this.#requireItem(cellarItemId);
-    return this.#patchItem(id, {
-      percentageRemaining: requirePercentage(percentageRemaining),
-    });
+    const level = requirePercentage(percentageRemaining);
+    const opened =
+      openAt === undefined ? undefined : parseInstant(openAt, "openAt");
+    // A day of slack, as `updateItem`.
+    if (opened != null && opened.getTime() > Date.now() + 86_400_000) {
+      throw new ValidationError("openAt must not be in the future");
+    }
+    // VC-3: the check is in the write itself, so nothing lands between them.
+    const written = await this.tx((tx) =>
+      tx
+        .update(cellarItems)
+        .set({
+          percentageRemaining: level,
+          ...(opened === undefined
+            ? {}
+            : {
+                openAt:
+                  opened === null
+                    ? null
+                    : sql`coalesce(${cellarItems.openAt}, ${opened.toISOString()}::timestamptz)`,
+              }),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(cellarItems.id, id),
+            eq(cellarItems.cellarId, this.key),
+            ...(expected === undefined
+              ? []
+              : [
+                  eq(cellarItems.percentageRemaining, expected),
+                  isNull(cellarItems.emptyAt),
+                ]),
+          ),
+        )
+        .returning({ id: cellarItems.id }),
+    );
+    await this.reload();
+    // Throws NotFoundError when the bottle has since been removed or moved.
+    const item = this.#requireItem(id);
+    if (written.length > 0) return toItemDto(item, null);
+    if (item.emptyAt !== null) {
+      throw new ConflictError(
+        "this bottle was finished since you opened it",
+        "BOTTLE_FINISHED",
+      );
+    }
+    throw new ConflictError(
+      "this bottle's level changed since you opened it",
+      "LEVEL_CHANGED",
+    );
   }
 
   /** Idempotent: an already-open item keeps its original `open_at`. */

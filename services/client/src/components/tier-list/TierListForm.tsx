@@ -260,6 +260,14 @@ export function TierListForm({
     if (returned.fromRatings !== undefined)
       setFromRatings(returned.fromRatings);
   }, [returned, setValue]);
+  // R-54: until you type a name, focusing the suggested one selects it, so
+  // typing replaces it. Never a name of your own, nor a restored draft's.
+  const nameIsYours = useRef(isEditing || defaults.name !== "");
+  const nameJustFocused = useRef(false);
+  const selectSuggestion = (input: HTMLInputElement) => {
+    if (nameIsYours.current || isNotNil(returned)) return;
+    if (input.value === defaultListName(getValues("list_type"))) input.select();
+  };
   const formRef = useRef<HTMLFormElement>(null);
   useTypedEarly(formRef);
   const startsFromRatings = !isEditing && fromRatings && ratedCount > 0;
@@ -411,6 +419,21 @@ export function TierListForm({
               aria-invalid={fieldState.invalid || undefined}
               disabled={isSubmitting}
               {...field}
+              onChange={(event) => {
+                nameIsYours.current = true;
+                field.onChange(event);
+              }}
+              onFocus={(event) => {
+                nameJustFocused.current = true;
+                selectSuggestion(event.currentTarget);
+              }}
+              // The tap that focused it puts the caret back after the focus;
+              // a second tap places the caret as usual.
+              onClick={(event) => {
+                if (nameJustFocused.current)
+                  selectSuggestion(event.currentTarget);
+                nameJustFocused.current = false;
+              }}
             />
           </FormField>
         )}

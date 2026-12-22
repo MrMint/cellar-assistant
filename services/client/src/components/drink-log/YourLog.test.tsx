@@ -270,6 +270,12 @@ describe("YourLog", () => {
     await act(async () => more.click());
     assert.equal(count(), 5);
     assert.equal(buttons("All 5 check-ins").length, 0);
+    // VD-7: the button is gone, so focus is on the first of the new ones.
+    const fourth = container.querySelectorAll(
+      '[data-slot="drink-log-entry"]',
+    )[3];
+    assert.match(fourth?.textContent ?? "", /note d/);
+    assert.ok(fourth?.contains(document.activeElement));
   });
 
   test("an entry the viewer may neither edit nor remove is not a button", async () => {

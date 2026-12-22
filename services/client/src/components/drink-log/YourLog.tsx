@@ -176,6 +176,17 @@ export function YourLog({
   const [mode, setMode] = useState<LogDrinkMode>({ kind: "new" });
   const [actionsFor, setActionsFor] = useState<DrinkLogRow | null>(null);
   const [all, setAll] = useState(false);
+  // VD-7: "All n check-ins" goes as it is pressed, so focus goes to the
+  // first check-in it brought.
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!all) return;
+    const row = list.current?.children[FIRST];
+    if (!(row instanceof HTMLElement)) return;
+    const button = row.querySelector("button");
+    if (button === null) row.tabIndex = -1;
+    (button ?? row).focus({ preventScroll: true });
+  }, [all]);
   // The ⋯ sheet is titled with the log's date and time (Cellars-Pour 28).
   const menuDate = useLocalDate(actionsFor?.createdAt ?? "", true);
 
@@ -317,6 +328,7 @@ export function YourLog({
           ) : (
             <>
               <ul
+                ref={list}
                 aria-label="Your log, newest first"
                 className="m-0 flex list-none flex-col divide-y divide-rule p-0"
               >

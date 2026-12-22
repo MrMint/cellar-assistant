@@ -28,6 +28,13 @@ mock.module("next/image", () => ({
   default: (props: { alt: string }) => <span data-alt={props.alt} />,
 }));
 
+let invalidations = 0;
+mock.module("@/lib/cache/invalidate-pages", () => ({
+  invalidatePages: async () => {
+    invalidations += 1;
+  },
+}));
+
 type Toast = { message: string; undo?: () => void; tone?: string };
 const toasts: Toast[] = [];
 mock.module("@/components/app/notify", () => ({
@@ -152,6 +159,7 @@ beforeEach(async () => {
   root = createRoot(container);
   sent.length = 0;
   toasts.length = 0;
+  invalidations = 0;
   holdPages = false;
   answerPage = null;
   await act(async () =>
@@ -177,6 +185,18 @@ const draw = (initialPage: typeof page) =>
     ),
   );
 
+/** The page as the router keeps it: hidden, not unmounted, when you leave. */
+const show = (mode: "visible" | "hidden", initialPage: typeof page) =>
+  act(async () =>
+    root.render(
+      <Provider value={client}>
+        <React.Activity mode={mode}>
+          <WantToTryList initialPage={initialPage} initialFilter={null} />
+        </React.Activity>
+      </Provider>,
+    ),
+  );
+
 describe("WantToTryList: a refreshed page (R-9)", () => {
   test("a drink added elsewhere is there when you come back", async () => {
     await draw({ ...page, rows: [rows[1]], totalCount: 1 } as typeof page);
@@ -190,8 +210,38 @@ describe("WantToTryList: a refreshed page (R-9)", () => {
     await click(button("Remove 2016 Barolo from Want to try"));
     await flush(20);
     assert.deepEqual(links(), ["/places/p1"]);
+    await draw({ ...page, rows: [rows[1]], totalCount: 1 } as typeof page);
     await draw({ ...page });
     assert.deepEqual(links(), ["/wines/w1", "/places/p1"]);
+  });
+
+  test("R-51: Remove re-reads the pages", async () => {
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await flush(20);
+    assert.equal(invalidations, 1);
+  });
+
+  test("R-51: a page read before a second Remove does not bring its row back", async () => {
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await click(button("Remove Cork & Barrel from Want to try"));
+    await flush(20);
+    // The first Remove's page, read before the second was written.
+    await draw({ ...page, rows: [rows[1]], totalCount: 1 } as typeof page);
+    assert.deepEqual(links(), []);
+    assert.match(text(), /Nothing to try yet/);
+    await draw({ ...page, rows: [], totalCount: 0 } as typeof page);
+    assert.deepEqual(links(), []);
+  });
+
+  test("R-51: back from another page, a row saved again there shows", async () => {
+    await show("visible", page);
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await flush(20);
+    await show("hidden", page);
+    // The page read after the Remove never reached the hidden list.
+    await show("visible", { ...page });
+    assert.deepEqual(links(), ["/wines/w1", "/places/p1"]);
+    assert.match(text(), /2 saved/);
   });
 });
 

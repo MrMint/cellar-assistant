@@ -174,7 +174,7 @@ describe("ListTile verdict foot", () => {
     ) as HTMLElement | null;
     assert.equal(
       button?.getAttribute("aria-label"),
-      "Your rating 4.5, change it",
+      "Your rating for Demo Ale, 4.5, change it",
     );
     await act(async () => button?.click());
     await settle();

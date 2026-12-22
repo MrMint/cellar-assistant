@@ -166,10 +166,13 @@ describe("the cellar list", () => {
     );
     assert.match(html, /aria-label="Sam&#x27;s rating 3\.5 stars"/);
     assert.doesNotMatch(html, /data-slot="cellar-tile-rate"/);
-    assert.doesNotMatch(html, /Your rating 4\.0/);
+    assert.doesNotMatch(html, /Your rating for/);
     // Your own shelf keeps your stars and the sheet behind them.
     const own = render(<CellarList {...props()} />);
-    assert.match(own, /aria-label="Your rating 4\.0, change it"/);
+    assert.match(
+      own,
+      /aria-label="Your rating for Copper Kettle Amber, 4\.0, change it"/,
+    );
   });
 
   test("an empty cellar: the frame alone, no count, search or strip (CEL-38)", () => {
@@ -364,7 +367,7 @@ describe("the cellar list", () => {
     const html = render(<CellarList {...props()} />);
     const rate = [...html.matchAll(/data-slot="cellar-tile-rate"/g)];
     assert.equal(rate.length, 1, "only the rated tile has a rate button");
-    assert.match(html, /aria-label="Your rating 4.0, change it"/);
+    assert.match(html, /aria-label="Your rating for [^",]+, 4.0, change it"/);
   });
 
   test("a tile links to its page with the shelf and its order (MC-pager)", () => {
