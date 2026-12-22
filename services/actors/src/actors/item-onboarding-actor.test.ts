@@ -2211,6 +2211,109 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
     });
   });
 
+  /** CAPTURE-13: a wine draft of three, and how many bottles its cellar holds. */
+  const openCountedDraft = async (db: DbOrTx) => {
+    const draft = await openWineDraft(db);
+    const ctx = userCtx(draft.owner, "r");
+    await draft.actor.saveDraft(ctx, {
+      cellarId: draft.cellarId,
+      fields: { name: "Demo Rioja" },
+      confirmedFields: [],
+      vintageAnswer: "UNANSWERED",
+      quantity: 3,
+    });
+    const bottles = async () =>
+      (
+        await db.execute<{ id: string }>(sql`
+          select id from public.cellar_items
+          where cellar_id = ${draft.cellarId}::uuid order by id
+        `)
+      ).rows.map((row) => row.id);
+    return { ...draft, ctx, bottles };
+  };
+  const RIOJA = {
+    name: "Demo Rioja",
+    attributes: { vintage: null, style: "RED" },
+  };
+
+  it("CAPTURE-13: a draft of three lands three bottles, and a second confirm adds none", async () => {
+    await withOnboardingDb(async (db) => {
+      const { ctx, actor, bottles } = await openCountedDraft(db);
+      const first = await actor.confirm(ctx, RIOJA);
+      // A double tap, or a retry after a lost answer, whatever it now asks for.
+      const second = await actor.confirm(ctx, { ...RIOJA, quantity: 5 });
+      expect(second.cellarItemIds).toEqual(first.cellarItemIds);
+      expect(first.cellarItemIds).toHaveLength(3);
+      expect(first.cellarItemIds[0]).toBe(first.cellarItemId);
+      await drain(db);
+      expect(await bottles()).toEqual([...first.cellarItemIds].sort());
+    });
+  });
+
+  it("CAPTURE-13: all of the bottles are queued or none: a confirm that fails leaves the draft and no bottle", async () => {
+    await withOnboardingDb(async (db) => {
+      const { ctx, actor, bottles, onboardingId } = await openCountedDraft(db);
+      // The outbox takes the first bottle and refuses the second.
+      await db.execute(sql`
+        create function pg_temp.refuse_second() returns trigger language plpgsql as $$
+        begin
+          if (select count(*) from public.outbox
+              where method = 'addItem') >= 1 and new.method = 'addItem' then
+            raise exception 'refused';
+          end if;
+          return new;
+        end $$
+      `);
+      await db.execute(sql`
+        create trigger refuse_second before insert on public.outbox
+        for each row execute function pg_temp.refuse_second()
+      `);
+      await expect(actor.confirm(ctx, RIOJA)).rejects.toThrow();
+      await db.execute(sql`drop trigger refuse_second on public.outbox`);
+      await drain(db);
+      expect(await bottles()).toEqual([]);
+      expect((await draftRow(db, onboardingId))?.status).toBe("NEEDS_DETAILS");
+    });
+  });
+
+  it("CAPTURE-13: the count asked for at confirm wins; one saved without a count keeps the draft's", async () => {
+    await withOnboardingDb(async (db) => {
+      const { ctx, actor, bottles, cellarId } = await openCountedDraft(db);
+      const saved = await actor.saveDraft(ctx, {
+        cellarId,
+        fields: { name: "Demo Rioja" },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+      });
+      expect(saved.quantity).toBe(3);
+      await actor.confirm(ctx, { ...RIOJA, quantity: 2 });
+      await drain(db);
+      expect(await bottles()).toHaveLength(2);
+    });
+  });
+
+  it("CAPTURE-13: a count that is not 1 to 99 is refused, and a draft nobody counted is one", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, actor, cellarId } = await openWineDraft(db);
+      const ctx = userCtx(owner, "r");
+      for (const quantity of [0, -3, 1.5, 100]) {
+        await expect(
+          actor.confirm(ctx, { ...RIOJA, cellarId, quantity }),
+        ).rejects.toBeInstanceOf(ValidationError);
+        await expect(
+          actor.saveDraft(ctx, {
+            fields: {},
+            confirmedFields: [],
+            vintageAnswer: "UNANSWERED",
+            quantity,
+          }),
+        ).rejects.toBeInstanceOf(ValidationError);
+      }
+      const filed = await actor.confirm(ctx, { ...RIOJA, cellarId });
+      expect(filed.cellarItemIds).toEqual([filed.cellarItemId]);
+    });
+  });
+
   it("confirm re-checks the draft's cellar: one the owner lost access to is refused", async () => {
     await withOnboardingDb(async (db) => {
       const owner = await seedUser(db);

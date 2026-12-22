@@ -1,0 +1,2 @@
+ALTER TABLE "item_onboardings" ADD COLUMN "quantity" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
+ALTER TABLE "item_onboardings" ADD CONSTRAINT "item_onboardings_quantity_check" CHECK (((quantity >= 1) AND (quantity <= 99)));

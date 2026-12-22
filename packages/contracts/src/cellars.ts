@@ -650,8 +650,22 @@ export type ImportedRowDto = {
   readonly rowIndex: number;
   /** The row's first bottle, for a matched row. */
   readonly cellarItemId: string | null;
+  /** CAPTURE-15: every bottle the row holds, so Undo takes them all back. */
+  readonly cellarItemIds: readonly string[];
   /** The draft (`ItemOnboarding` id, source `import`), for an unmatched row. */
   readonly draftId: string | null;
+};
+
+/**
+ * CAPTURE-15: what Undo did with the bottles an add named. Every id asked for
+ * is in exactly one list, once.
+ */
+export type TakenBackItemsDto = {
+  readonly removed: readonly string[];
+  /** Still here: opened, not full, finished or logged since. */
+  readonly kept: readonly string[];
+  /** Not in this cellar: moved, already out, or an id that names nothing. */
+  readonly missing: readonly string[];
 };
 
 export type ImportCellarItemsResultDto = {
@@ -738,6 +752,16 @@ export type CellarActorInterface = {
    */
   bottleMovedIn(ctx: Ctx): Promise<void>;
   removeItem(ctx: Ctx, cellarItemId: string): Promise<RemovedCellarItem>;
+
+  /**
+   * CAPTURE-15: Undo for an add of several bottles. Removes each named bottle
+   * still in this cellar that nobody has touched (opened, not full, finished
+   * or logged), in one transaction. At most {@link IMPORT_BOTTLES_MAX}.
+   */
+  takeBackItems(
+    ctx: Ctx,
+    cellarItemIds: readonly string[],
+  ): Promise<TakenBackItemsDto>;
   /**
    * F-79: put a removed bottle back. Creator or co-owner, as `addItem`;
    * idempotent on `cellarItemId` (a bottle still here is returned as is);
@@ -889,6 +913,7 @@ export const CellarActorDescriptor: ActorDescriptor<
     updateItem: {},
     bottleMovedIn: {},
     removeItem: {},
+    takeBackItems: {},
     restoreItem: {},
     setItemPercentage: {},
     openItem: {},

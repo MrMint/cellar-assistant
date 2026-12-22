@@ -125,6 +125,7 @@ import {
   isActorError,
   isItemType,
   isOnboardingSource,
+  ONBOARDING_QUANTITY_MAX,
   isOnboardingStatus,
   isVintageAnswer,
   itemActorId,
@@ -747,7 +748,23 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   draftFields: jsonOrNull(row.draftFields),
   reopenCount: row.reopenCount,
   source: isOnboardingSource(row.source) ? row.source : "capture",
+  quantity: row.quantity,
 });
+
+/** CAPTURE-13: a count as sent, or `null` when none was; anything else is refused. */
+const quantityOf = (value: number | null | undefined): number | null => {
+  if (value === undefined || value === null) return null;
+  if (
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > ONBOARDING_QUANTITY_MAX
+  ) {
+    throw new ValidationError(
+      `quantity must be a whole number from 1 to ${ONBOARDING_QUANTITY_MAX}`,
+    );
+  }
+  return value;
+};
 
 /* -------------------------------------------------------------------------- */
 /* The actor                                                                   */
@@ -1329,6 +1346,7 @@ export class ItemOnboardingActor
     ) {
       throw new ValidationError("vintage must be a year");
     }
+    const quantity = quantityOf(input.quantity) ?? 1;
     const cellarId = requireUuid(input.cellarId, "cellarId").toLowerCase();
     if (this.aggregate === null) {
       await this.#requireCellarWriteAccess(cellarId, userId);
@@ -1356,6 +1374,7 @@ export class ItemOnboardingActor
             draftFields: fields,
             displayName: name,
             vintageAnswer: dated ? "VINTAGE" : "UNANSWERED",
+            quantity,
           })
           .onConflictDoNothing({ target: itemOnboardings.id });
       });
@@ -1410,6 +1429,7 @@ export class ItemOnboardingActor
     if (itemType !== null && !isItemType(itemType)) {
       throw new ValidationError(`"${itemType}" is not an item type`);
     }
+    const quantity = quantityOf(input.quantity);
     const fields = draftFieldsOf(input.fields);
     const confirmedFields = confirmedFieldsOf(input.confirmedFields);
     // FR-1: every draft set aside is listed until it is finished or deleted,
@@ -1454,6 +1474,7 @@ export class ItemOnboardingActor
           ...defaults,
           readFailure: null,
           ...(itemType === null ? {} : { itemType }),
+          ...(quantity === null ? {} : { quantity }),
           cellarId,
           confirmedFields,
           vintageAnswer: input.vintageAnswer,
@@ -1527,6 +1548,13 @@ export class ItemOnboardingActor
       input.confirmedFields === undefined || input.confirmedFields === null
         ? null
         : confirmedFieldsOf(input.confirmedFields);
+    // CAPTURE-13: a finished session answers with the count its finish wrote,
+    // so a second tap or a retry never names (or adds) more bottles.
+    const asked = quantityOf(input.quantity);
+    const quantity =
+      asked === null || aggregate.row.status === "CONFIRMED"
+        ? aggregate.row.quantity
+        : asked;
     const cellarItemId =
       cellarId === null
         ? null
@@ -1534,6 +1562,17 @@ export class ItemOnboardingActor
             input.cellarItemId ??
               derivedUuid(this.key, `cellar-item:${cellarId}${generation}`),
             "cellarItemId",
+          );
+    const cellarItemIds =
+      cellarId === null || cellarItemId === null
+        ? []
+        : Array.from({ length: quantity }, (_, n) =>
+            n === 0
+              ? cellarItemId
+              : derivedUuid(
+                  this.key,
+                  `cellar-item:${cellarId}${generation}:bottle-${n + 1}`,
+                ),
           );
 
     // Only when the caller supplied one: the derived id is minted from
@@ -1575,6 +1614,7 @@ export class ItemOnboardingActor
             ? null
             : (await this.#resolveBrand(ctx, input.brandName)).id,
         cellarItemId,
+        cellarItemIds,
         barcode,
       };
     }
@@ -1622,6 +1662,7 @@ export class ItemOnboardingActor
         .update(itemOnboardings)
         .set({
           status: "CONFIRMED",
+          quantity,
           ...(confirmedFields === null ? {} : { confirmedFields }),
           updatedAt: new Date(),
         })
@@ -1651,15 +1692,15 @@ export class ItemOnboardingActor
           { attributeTo: ctx },
         );
       }
-      if (cellarId !== null && cellarItemId !== null) {
+      for (const id of cellarId === null ? [] : cellarItemIds) {
         await enqueueOutbox(
           tx,
           OUTBOX_TARGETS["CellarActor.addItem"],
           {
-            targetId: cellarId,
+            targetId: cellarId ?? "",
             payload: {
               item: { type: item.type, id: item.id },
-              cellarItemId,
+              cellarItemId: id,
               createdBy: aggregate.row.userId,
               // `cellar_item_source`'s allowed values (contracts
               // `CELLAR_ITEM_SOURCES`) have no "onboarding" member; the
@@ -1678,6 +1719,7 @@ export class ItemOnboardingActor
       item,
       brandId,
       cellarItemId,
+      cellarItemIds,
       barcode,
     };
   }

@@ -2112,6 +2112,11 @@ input ConfirmItemOnboardingInput {
   """
   itemId: ID
   name: String!
+
+  """
+  CAPTURE-13: bottles to add to the cellar, 1 to 99. Absent adds the draft's own count, which is 1 unless one was given.
+  """
+  quantity: Int
 }
 
 union ConfirmItemOnboardingResult = BudgetExceededError | ConfirmedItemOnboarding | ConflictError | ForbiddenError | NotFoundError | ValidationError
@@ -2123,6 +2128,11 @@ type ConfirmedItemOnboarding {
   barcode: String
   brandId: ID
   cellarItemId: ID
+
+  """
+  CAPTURE-13: every bottle added, `cellarItemId` first: as many as the draft's count. Empty when it went into no cellar.
+  """
+  cellarItemIds: [ID!]!
 
   """
   Null until the outbox has delivered `ItemActor.create`. Poll `item(type:, id:)` with the ids above rather than this, if you need to wait for it.
@@ -3245,6 +3255,11 @@ type ImportedRow {
   cellarItemId: ID
 
   """
+  CAPTURE-15: every bottle the row holds, so Undo can take back the whole import. Empty for a draft.
+  """
+  cellarItemIds: [ID!]!
+
+  """
   The draft (an `ItemOnboarding`, source `import`), for a row with no `itemId`.
   """
   draftId: ID
@@ -4040,6 +4055,11 @@ type ItemOnboarding {
   """
   imageUrl: String
   itemType: ItemType!
+
+  """
+  CAPTURE-13: how many bottles the draft lands as when it is finished, 1 to 99: an imported row's count, else 1.
+  """
+  quantity: Int!
 
   """
   F-79: why the label read failed, on a `FAILED` session; null on any other, and on a failed session stored before this was kept.
@@ -5351,6 +5371,11 @@ type Mutation {
   X07 “Add to catalog”: the `suggestItemDetails` pass for a draft that is not an item yet — a menu line nobody has filed. Any signed-in viewer; `draftId` is minted by the client, or is one of your own onboardings' ids — a To finish row's — asked about as the kind it was opened as (an id that names someone else's onboarding is not found). May abstain; writes nothing — the draft becomes an item only through `openItemDraft` then `confirmItemOnboarding`, on the person's tap.
   """
   suggestNewItemDetails(draftId: ID!, input: SuggestItemDetailsInput!, type: ItemType!): SuggestNewItemDetailsResult!
+
+  """
+  CAPTURE-15: Undo for an add of several bottles. Takes the named bottles back out of a cellar that is yours or one you co-own, leaving any that was opened, part drunk, finished or logged since. At most 1,000 a call. Safe to repeat: a bottle already out is `missingIds`.
+  """
+  takeBackCellarItems(cellarId: ID!, cellarItemIds: [ID!]!): TakeBackCellarItemsResult!
 
   """
   D4: takes back the latest edit not already undone (an add, a removal, a move) and records that in the list's append-only history. Creator only. `expectedSeq` is the `editHistory.undo.seq` the caller showed: if anything else is on top (the list changed in another tab, or there is nothing left to undo) it is a `ConflictError` with reason TIER_LIST_HISTORY_MOVED and nothing is written.
@@ -8700,6 +8725,11 @@ input SaveDraftInput {
 
   """From `startItemOnboarding` or `openItemDraft`."""
   onboardingId: ID!
+
+  """
+  CAPTURE-13: bottles it lands as when finished, 1 to 99. Omitted keeps the draft's count.
+  """
+  quantity: Int
   vintageAnswer: VintageAnswer!
 }
 
@@ -9388,6 +9418,20 @@ input SuggestItemDetailsInput {
 union SuggestItemDetailsResult = BudgetExceededError | ConflictError | ForbiddenError | ItemDetailSuggestions | NotFoundError | ValidationError
 
 union SuggestNewItemDetailsResult = BudgetExceededError | ConflictError | ForbiddenError | ItemDetailSuggestions | NotFoundError | ValidationError
+
+union TakeBackCellarItemsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TakenBackCellarItems | ValidationError
+
+"""What Undo did with each bottle it named."""
+type TakenBackCellarItems {
+  """Still in it: opened, part drunk, finished or logged since."""
+  keptIds: [ID!]!
+
+  """Not in this cellar: moved, already out, or never in it."""
+  missingIds: [ID!]!
+
+  """Out of the cellar."""
+  removedIds: [ID!]!
+}
 
 """
 Items you and this user both rated, counting only ratings you may see, and how many of them you agree on. `agreed` is null below 5 shared items. Never a percentage.
