@@ -35,12 +35,14 @@ import { getNextPlaceholder } from "@/utilities";
 import { ShelfHrefContext, ShelfVisitorContext } from "./ListTile";
 import {
   type Arrangement,
+  drinkByLine,
   dueLabel,
   hasDrinkBy,
   hasLocations,
   type ListBottle,
   type ListSection,
   locationLabel,
+  locationsOf,
 } from "./model";
 import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
 
@@ -233,7 +235,7 @@ const keyOf = (bottle: ListBottle, column: TableColumn): Key => {
     case "drink":
       return bottle.drinkBy ?? null;
     case "location":
-      return locationLabel(bottle)?.toLocaleLowerCase() ?? null;
+      return locationsOf(bottle)[0]?.toLocaleLowerCase() ?? null;
     case "added":
       return bottle.addedAt === null ? null : Date.parse(bottle.addedAt);
   }
@@ -565,19 +567,24 @@ function TableRow({
         </td>
       )}
       {columns.includes("drink") && (
-        <td className="tabular">
-          <span className="t-body block truncate">
-            {drinkByLabel(bottle.drinkBy)}
+        // VA-2: a count ("2 of 3 past their best") wraps; cut, it says nothing.
+        <td className="tabular pr-3">
+          <span className="t-body line-clamp-2">
+            {drinkByLine(bottle, drinkByLabel) ?? "–"}
           </span>
           {bottle.due && (
-            <span className="t-cap block truncate text-ink-2">
-              {dueLabel(bottle.due)}
+            <span className="t-cap line-clamp-2 text-ink-2">
+              {dueLabel(bottle)}
             </span>
           )}
         </td>
       )}
       {columns.includes("location") && (
-        <td className="t-body truncate pr-3">{locationLabel(bottle) ?? "–"}</td>
+        <td className="t-body pr-3">
+          <span className="line-clamp-2 wrap-break-word">
+            {locationLabel(bottle) ?? "–"}
+          </span>
+        </td>
       )}
       {columns.includes("added") && (
         <td className="t-body tabular">{addedLabel(bottle.addedAt)}</td>

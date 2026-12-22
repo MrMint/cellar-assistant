@@ -2,9 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import {
   type CellarEditData,
+  CellarSheet,
   EditCellarBody,
   useCloseToParent,
 } from "@/components/cellar/CellarForm";
@@ -32,13 +32,12 @@ export const EditCellarClient = ({ cellar, viewer }: EditCellarClientProps) => {
   };
 
   return (
-    <ResponsiveDialog
+    <CellarSheet
       open={open}
       onOpenChange={(next) => {
         if (!next) dismiss();
       }}
       title="Edit cellar"
-      hideTitle
     >
       <div data-slot="edit-cellar-sheet">
         <EditCellarBody
@@ -52,6 +51,6 @@ export const EditCellarClient = ({ cellar, viewer }: EditCellarClientProps) => {
           onCancel={dismiss}
         />
       </div>
-    </ResponsiveDialog>
+    </CellarSheet>
   );
 };
