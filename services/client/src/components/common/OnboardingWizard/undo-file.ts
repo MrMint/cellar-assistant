@@ -1,4 +1,8 @@
 import type { ResultOf, VariablesOf } from "gql.tada";
+import {
+  type TakenBack,
+  takenBackWords,
+} from "@/components/capture/import/take-back";
 import type { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import type { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
@@ -13,10 +17,18 @@ export type ReopenDraft = (
   variables: VariablesOf<typeof ReopenDraftMutation>,
 ) => Promise<{ data?: ResultOf<typeof ReopenDraftMutation> | null }>;
 
+/** `useTakeBack`'s executor, or a stub. */
+export type TakeBack = (
+  cellarId: string,
+  cellarItemIds: readonly string[],
+) => Promise<TakenBack | null>;
+
 /** The one bottle a +1 (or a camera shot) just put in a cellar. */
 export type FiledBottle = {
   readonly cellarId: string;
   readonly cellarItemId: string;
+  /** H-77: every bottle filed, when there was more than one. */
+  readonly cellarItemIds?: readonly string[];
   /**
    * F-209: the To finish draft this run finished (a resumed `?draft=`), which
    * Undo puts back on To finish. Absent for a fresh capture.
@@ -33,6 +45,7 @@ export type FiledBottle = {
 export const filedBottleOf = (context: {
   cellarId?: string | null;
   cellarItemId?: string | null;
+  cellarItemIds?: readonly string[];
   resumed?: boolean;
   itemOnboardingId?: string;
 }): FiledBottle | undefined =>
@@ -44,6 +57,9 @@ export const filedBottleOf = (context: {
     : {
         cellarId: context.cellarId,
         cellarItemId: context.cellarItemId,
+        ...((context.cellarItemIds?.length ?? 0) > 1
+          ? { cellarItemIds: context.cellarItemIds }
+          : {}),
         ...(context.resumed === true && context.itemOnboardingId !== undefined
           ? { draftId: context.itemOnboardingId }
           : {}),
@@ -78,8 +94,9 @@ export const undoFinish = async (
   reopen: ReopenDraft,
   filed: FiledBottle,
   closeSettled: (onboardingId: string) => Promise<void> = async () => {},
+  takeBack?: TakeBack,
 ): Promise<void> => {
-  await undoFiledBottle(remove, filed);
+  await undoFiled(remove, takeBack, filed);
   if (filed.draftId === undefined) return;
   await closeSettled(filed.draftId).catch(() => undefined);
   const reopened = unwrapResult(
@@ -88,7 +105,7 @@ export const undoFinish = async (
   );
   if (!reopened.ok) {
     throw new Error(
-      `The bottle is out, but the draft did not come back: ${reopened.error.message}`,
+      `${filed.cellarItemIds === undefined ? "The bottle is" : "The bottles are"} out, but the draft did not come back: ${reopened.error.message}`,
     );
   }
 };
@@ -115,4 +132,22 @@ export const undoFiledBottle = async (
   if (result.data.id !== filed.cellarItemId) {
     throw new Error("A different bottle came back out.");
   }
+};
+
+/**
+ * H-77: Undo for whatever one add filed. Several bottles go back in one call
+ * (`useTakeBack`). When some stayed (opened, logged or moved since) it throws
+ * in words that count them, so the draft is not reopened to add them twice.
+ */
+export const undoFiled = async (
+  remove: RemoveFromCellar,
+  takeBack: TakeBack | undefined,
+  filed: FiledBottle,
+): Promise<void> => {
+  if (filed.cellarItemIds === undefined || takeBack === undefined) {
+    return undoFiledBottle(remove, filed);
+  }
+  const out = await takeBack(filed.cellarId, filed.cellarItemIds);
+  if (out === null) throw new Error("Those bottles stayed in.");
+  if (out.kept + out.missing > 0) throw new Error(takenBackWords(out));
 };

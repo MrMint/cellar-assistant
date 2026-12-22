@@ -1,7 +1,7 @@
 "use client";
 
 import { useMachine } from "@xstate/react";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useEffect } from "react";
 import { useClient } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { Keyboard } from "@/components/app/icons";
@@ -12,6 +12,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
+import { addressBarcode } from "./address-barcode";
 import { MatchList } from "./MatchList";
 import { pictureOnboardingMachine } from "./machines";
 
@@ -46,6 +47,12 @@ export type OnboardingWizardProps = {
   strip?: ReactNode;
   /** ADD-60: the read behind the shutter is not set up; the shutter works. */
   readingOff?: string;
+  /**
+   * H-78: `?barcode=`, a code Search didn't know, taken as if the camera had
+   * just read it. Only while the address still says so: once a drink has
+   * taken it, it leaves the address, and the next one doesn't inherit it.
+   */
+  barcodeInHand?: string;
 };
 
 /**
@@ -67,6 +74,7 @@ export const OnboardingWizard = ({
   tray,
   strip,
   readingOff,
+  barcodeInHand,
 }: OnboardingWizardProps) => {
   const urqlClient = useClient();
 
@@ -107,6 +115,12 @@ export const OnboardingWizard = ({
     (code: Barcode) => send({ type: "BARCODE", barcode: code }),
     [send],
   );
+
+  useEffect(() => {
+    if (barcodeInHand === undefined || addressBarcode() !== barcodeInHand)
+      return;
+    onBarcode({ text: barcodeInHand });
+  }, [barcodeInHand, onBarcode]);
 
   return (
     <div data-slot="capture-step" className="flex flex-col gap-3">

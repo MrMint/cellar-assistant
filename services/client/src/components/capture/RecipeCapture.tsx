@@ -274,7 +274,14 @@ export function RecipeCapture({
           <ErrorIcon aria-hidden />
           <AlertTitle>The recipe wasn&rsquo;t read</AlertTitle>
           <AlertDescription className="text-danger">
-            {phase.reason}
+            <p>{phase.reason}</p>
+            {/* H-61: the photo may never read; the words still can. */}
+            <Button
+              variant="outline"
+              onClick={() => navigate.push("/recipes/new?source=paste")}
+            >
+              Paste it
+            </Button>
           </AlertDescription>
         </Alert>
       )}

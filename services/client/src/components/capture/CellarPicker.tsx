@@ -114,7 +114,7 @@ export function CellarPicker({
           setOpen(true);
         }}
         className={cn(
-          "inline-flex h-11 min-w-0 items-center gap-1 rounded-lg px-2 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
+          "inline-flex h-11 min-w-0 max-w-full items-center gap-1 rounded-lg border border-edge-2 px-3 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
           className,
         )}
       >

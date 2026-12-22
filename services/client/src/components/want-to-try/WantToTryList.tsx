@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronRight, Place, WantToTry } from "@/components/app/icons";
+import { Add, ChevronRight, Place, WantToTry } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { InsetSection, ListRow, Page } from "@/components/app/Page";
 import {
@@ -26,6 +26,7 @@ import type { Page as ListPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { getNextPlaceholder } from "@/utilities";
 import {
+  ADD_WANTED_HREF,
   filterOfRow,
   type WantToTryFilter,
   type WantToTryRow,
@@ -237,6 +238,13 @@ export function WantToTryList({
         title="Want to try"
         count={empty ? null : counted(total, "saved", "saved")}
       />
+      {/* H-47: a drink the catalog doesn't hold yet. */}
+      <Button asChild variant="outline" className="self-start">
+        <Link href={ADD_WANTED_HREF} underline="none">
+          <Add aria-hidden />
+          Add a drink
+        </Link>
+      </Button>
       {empty ? (
         <PinnedEmpty
           glyph={WantToTry}

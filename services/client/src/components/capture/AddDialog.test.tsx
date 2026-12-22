@@ -68,7 +68,7 @@ mock.module("@/hooks/useMediaQuery", () => ({
   breakpointUp: () => "(min-width: 900px)",
 }));
 /** The page behind the dialog: a friend's cellar unless a test says so. */
-let page: { cellarId?: string } = {};
+let page: { cellarId?: string; place?: { id: string; name: string } } = {};
 mock.module("./where", () => ({
   useWhere: () => page,
   useWhereCellars: () => {
@@ -445,6 +445,17 @@ describe("AddDialog", () => {
     await render({ open: false });
     await render({ open: true });
     assert.match(text(), /Add to Home Cellar/);
+  });
+
+  test("V1-9: opened over a place, it says the place", async () => {
+    page = { place: { id: "p1", name: "Cork & Barrel" } };
+    await render({});
+    assert.match(text(), /Add to Home Cellar/);
+    assert.match(text(), /At Cork & Barrel/);
+    page = {};
+    await render({ open: false });
+    await render({ open: true });
+    assert.doesNotMatch(text(), /At /);
   });
 
   test("DESK-1: off a cellar's page, a run still going keeps its own cellar", async () => {

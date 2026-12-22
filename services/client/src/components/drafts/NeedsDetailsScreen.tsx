@@ -51,6 +51,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
@@ -209,9 +210,11 @@ export function NeedsDetailsScreen({
   const takeBack = useTakeBack();
   const router = useRouter();
   const navigate = useNavigate();
-  // A ref: a new router object must not re-run the reads-in-flight effect.
-  const routerRef = useRef(router);
-  routerRef.current = router;
+  // V1-10: every page's "N to finish", not only this list. A ref: a new
+  // router object must not re-run the reads-in-flight effect.
+  const refresh = useBackgroundRefresh();
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
   const [rows, setRows] = useState<Row[]>(() =>
     orderRows(drafts.map((draft) => rowWith(draft, draft.imageUrl))),
   );
@@ -322,7 +325,7 @@ export function NeedsDetailsScreen({
         .then(() => {
           if (!live) return;
           setReading(readingNow());
-          routerRef.current.refresh();
+          refreshRef.current();
         });
     }
     return () => {
@@ -380,7 +383,7 @@ export function NeedsDetailsScreen({
           notify(act.refused, { tone: "error" });
         } else {
           // The list and the count come from the server: read them again.
-          routerRef.current.refresh();
+          refreshRef.current();
         }
         return done;
       });
@@ -396,7 +399,7 @@ export function NeedsDetailsScreen({
             drop(id);
             notify(stuck, { tone: "error" });
           }
-          routerRef.current.refresh();
+          refreshRef.current();
         });
       },
     });
@@ -594,6 +597,7 @@ export function NeedsDetailsScreen({
       );
       return;
     }
+    refresh();
     const node = saved.data;
     const updated = rowWith(
       {

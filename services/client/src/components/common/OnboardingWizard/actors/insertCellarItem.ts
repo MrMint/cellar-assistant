@@ -1,9 +1,13 @@
 import { fromPromise } from "xstate";
+import { chunk } from "@/components/capture/import/plan";
 import { announceSave } from "@/components/pwa/install-prompt";
 import { AddItemToCellarFromItemMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import type { InsertCellarItemInput, InsertCellarItemResult } from "./types";
 import { attachDisplayImage } from "./uploadItemImage";
+
+/** Adds in flight together, for a draft that lands as many. */
+const AT_ONCE = 6;
 
 /**
  * The six `82450ad1:src/components/{type}/actors/insertCellarItem.ts`, as
@@ -12,6 +16,10 @@ import { attachDisplayImage } from "./uploadItemImage";
  * `addItemToCellar`, with a client-minted `cellarItemId` so a retry files one
  * bottle, not two. Who may add to the cellar is the server's call
  * (creator or co-owner); a refusal is thrown with its message.
+ *
+ * H-77: a draft's count files that many, each with its own id. They go
+ * through here and not `confirmItemOnboarding`'s `quantity`, because a match
+ * is never confirmed, and the confirm files bottles without their photo.
  */
 export const insertCellarItem = fromPromise(
   async ({
@@ -19,7 +27,7 @@ export const insertCellarItem = fromPromise(
       itemId,
       itemType,
       cellarId,
-      cellarItemId,
+      cellarItemIds,
       displayImage,
       displayImageFileId,
       urqlClient,
@@ -34,24 +42,31 @@ export const insertCellarItem = fromPromise(
       displayImage,
       displayImageFileId,
     );
-    const response = await urqlClient
-      .mutation(AddItemToCellarFromItemMutation, {
-        cellarId,
-        input: {
-          cellarItemId,
-          item: { id: itemId, type: itemType },
-          displayImageId: displayImageId ?? null,
-        },
-      })
-      .toPromise();
-    const added = unwrapResult(response.data?.addItemToCellar, "CellarItem");
-    if (!added.ok) {
-      throw new Error(`Failed to add cellar item: ${added.error.message}`);
+    const file = async (cellarItemId: string) => {
+      const response = await urqlClient
+        .mutation(AddItemToCellarFromItemMutation, {
+          cellarId,
+          input: {
+            cellarItemId,
+            item: { id: itemId, type: itemType },
+            displayImageId: displayImageId ?? null,
+          },
+        })
+        .toPromise();
+      const added = unwrapResult(response.data?.addItemToCellar, "CellarItem");
+      if (!added.ok) {
+        throw new Error(`Failed to add cellar item: ${added.error.message}`);
+      }
+      return added.data.id;
+    };
+    const filed: string[] = [];
+    for (const ids of chunk(cellarItemIds, AT_ONCE)) {
+      filed.push(...(await Promise.all(ids.map(file))));
     }
     // A bottle filed: the install prompt waits for the first (N15). This is
     // the only save on the wizard's "it's one we know" path, which never
     // reaches `createItem`.
     announceSave();
-    return { itemId: added.data.id };
+    return { cellarItemIds: filed };
   },
 );

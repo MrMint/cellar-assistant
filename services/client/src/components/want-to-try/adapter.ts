@@ -293,3 +293,6 @@ export const tryNextRows = (
   }
   return rows;
 };
+
+/** H-47: Add, on "Don't add to a cellar", saving to Want to try. */
+export const ADD_WANTED_HREF = "/add?cellar=none&want=1";
