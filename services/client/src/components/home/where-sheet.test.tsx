@@ -14,10 +14,11 @@ GlobalRegistrator.register({ url: "http://localhost/" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+let path = "/";
 mock.module("next/navigation", () => ({
   useServerInsertedHTML: () => {},
   useRouter: () => ({ push: () => {}, prefetch: () => {} }),
-  usePathname: () => "/",
+  usePathname: () => path,
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -46,6 +47,7 @@ type Sent = { query: string; variables: Record<string, unknown> };
 let sent: Sent[] = [];
 /** Your own place, a few steps from where the phone says it is. */
 let atOwnPlace = false;
+const ROUTE_PLACE = "0b9f3c1e-6d2a-4b7e-9c55-1a2b3c4d5e6f";
 /** Whether the shop's own point can be read. */
 let shopFound = true;
 
@@ -118,6 +120,10 @@ const answer = ({ query, variables }: Sent): unknown => {
         ],
       },
     };
+  if (query.includes("CapturePlaceName"))
+    return {
+      place: { __typename: "Place", id: ROUTE_PLACE, name: "Page Bar" },
+    };
   if (query.includes("placeCard"))
     return {
       place: { __typename: "NotFoundError", message: "", code: "NOT_FOUND" },
@@ -172,6 +178,7 @@ beforeEach(() => {
   sent = [];
   shopFound = true;
   atOwnPlace = false;
+  path = "/";
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -290,6 +297,24 @@ describe("Not at a place (V3-5)", () => {
     );
     await settle();
     assert.match(container.textContent ?? "", /Corner Bar/);
+  });
+});
+
+describe("Not at a place, on a place's own page (V3-5, V1-9)", () => {
+  test("the page's place still wins", async () => {
+    function PlusHref() {
+      return <i data-plus="">{captureHrefFor(useWhere())}</i>;
+    }
+    const plus = () => container.querySelector("[data-plus]")?.textContent;
+    rememberWherePick({ kind: "none", at: Date.now() });
+    await render(<PlusHref />);
+    await settle();
+    assert.doesNotMatch(plus() ?? "", /place=/);
+
+    path = `/places/${ROUTE_PLACE}`;
+    await render(<PlusHref key="page" />);
+    await settle();
+    assert.ok(plus()?.includes(`place=${ROUTE_PLACE}`), plus());
   });
 });
 
