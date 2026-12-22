@@ -710,11 +710,18 @@ for (const how of ["answer", "offline", "hangs"] as const) {
       await render(true, true, editing());
       await write("Desk words");
       readFails = how;
+      const seen: string[] = [];
+      const old = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function () {
+        seen.push(this.textContent ?? "");
+      };
       await saveEdit();
       if (how === "hangs") {
         assert.equal(button("Saving").disabled, true);
         await act(() => new Promise((resolve) => setTimeout(resolve, 4100)));
       }
+      Element.prototype.scrollIntoView = old;
+      assert.match(seen.at(-1) ?? "", /Try again/i, "the words are in sight");
       assert.deepEqual(updates, [], "it was sent unchecked");
       assert.deepEqual(opens, [], "the sheet closed");
       assert.equal(note().value, "Desk words");

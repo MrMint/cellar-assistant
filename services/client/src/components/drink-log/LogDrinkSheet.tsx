@@ -894,6 +894,11 @@ export function LogDrinkForm({
     setShown((open) => (open === picker ? null : picker));
   const [now] = useState(() => new Date());
   const companions = draft.companionIds.length;
+  // On desktop the form's end is under the fold, and so were these words.
+  const problem = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error !== null) problem.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   return (
     <div className="flex flex-col gap-5 pb-2">
@@ -1010,7 +1015,11 @@ export function LogDrinkForm({
         onRemove={onRemovePhoto}
       />
 
-      {error !== null && <ApiError error={error} />}
+      {error !== null && (
+        <div ref={problem}>
+          <ApiError error={error} />
+        </div>
+      )}
     </div>
   );
 }
