@@ -916,7 +916,7 @@ describe("NeedsDetailsScreen", () => {
     );
   });
 
-  test("RESILIENCE-6, HOME-13: Add a bottle files at once, by the draft's own id, no cellar", async () => {
+  test("RESILIENCE-6, HOME-13: Add a bottle files at once, by the draft's own id, into its own cellar", async () => {
     await render(screen({ id: "c-other", name: "Elsewhere" }, [], NV_DRAFTS));
     await openDraft("Dockside Rosé");
     await click(button("Add a bottle"));
@@ -927,7 +927,7 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(confirms.length, 1);
     assert.equal(confirms[0]?.variables.onboardingId, ROSE_ID);
     const input = confirms[0]?.variables.input as Record<string, unknown>;
-    assert.equal("cellarId" in input, false, "the draft's own cellar");
+    assert.equal(input.cellarId, "c-lake", "the draft's own cellar");
     assert.equal(
       (input.attributes as Record<string, unknown>).vintage,
       null,
@@ -1070,6 +1070,108 @@ describe("NeedsDetailsScreen", () => {
     await flush(10);
     assert.equal(toasts.at(-1)?.message, "Couldn't add Dockside Rosé");
     assert.equal(rowTitles().length, 3);
+  });
+
+  describe("R-1: a draft with no cellar", () => {
+    const LOOSE = NV_DRAFTS.map((draft) =>
+      draft.id === ROSE_ID ? { ...draft, cellarId: null } : draft,
+    ) as unknown as typeof DRAFTS;
+    const pick = async (name: string) => {
+      await flush(10);
+      await click(
+        [...document.querySelectorAll('[role="option"]')].find((o) =>
+          o.textContent?.startsWith(name),
+        ),
+      );
+      await flush(20);
+    };
+    const confirmed = () =>
+      ops("ConfirmNeedsDetailsDraft").map(
+        (s) => (s.variables.input as { cellarId: unknown }).cellarId,
+      );
+
+    test("its sheet says to pick one, and Add asks where before it files", async () => {
+      await render(screen(null, CELLARS, LOOSE));
+      await openDraft("Dockside Rosé");
+      assert.equal(
+        document.querySelector('[data-slot="draft-into"]')?.textContent,
+        "Pick a cellar",
+      );
+      await click(button("Add a bottle"));
+      await flush(10);
+      assert.deepEqual(confirmed(), [], "nothing is filed unasked");
+      assert.deepEqual(toasts, []);
+      await pick("Lake House");
+      assert.deepEqual(confirmed(), ["c-lake"]);
+      assert.equal(toasts.at(-1)?.message, "Added Dockside Rosé");
+      // Undo takes it out of the cellar picked, and the draft is as it was.
+      await act(async () => toasts.at(-1)?.undo?.());
+      await flush(50);
+      assert.deepEqual(ops("TakeBackCellarItems")[0]?.variables, {
+        cellarId: "c-lake",
+        cellarItemIds: ["ci-1"],
+      });
+      await openDraft("Dockside Rosé");
+      assert.equal(
+        document.querySelector('[data-slot="draft-into"]')?.textContent,
+        "Pick a cellar",
+      );
+    });
+
+    test("Don't add to a cellar stays possible, and claims no bottle", async () => {
+      await render(screen(null, CELLARS, LOOSE));
+      await openDraft("Dockside Rosé");
+      await click(document.querySelector('[data-slot="draft-into"]'));
+      await pick("Don’t add to a cellar");
+      assert.equal(
+        document.querySelector('[data-slot="draft-into"]')?.textContent,
+        "Not going in a cellar",
+      );
+      await click(button("Add a bottle"));
+      await flush(20);
+      assert.deepEqual(confirmed(), [null]);
+      assert.equal(
+        toasts.at(-1)?.message,
+        "Saved Dockside Rosé, not in a cellar",
+      );
+    });
+
+    test("a row's Add new asks where too", async () => {
+      const loose = DRAFTS.map((draft) => ({ ...draft, cellarId: null }));
+      await render(screen(null, CELLARS, loose as unknown as typeof DRAFTS));
+      await click(document.querySelector('[data-slot="draft-verb"]'));
+      await flush(10);
+      assert.deepEqual(confirmed(), []);
+      await pick("Home Cellar");
+      assert.deepEqual(confirmed(), ["c-home"]);
+    });
+
+    test("a cellar deleted since is refused: the row comes back, nothing is called added", async () => {
+      confirmRefused = true;
+      await render(screen(null, CELLARS, NV_DRAFTS));
+      await openDraft("Dockside Rosé");
+      await click(button("Add a bottle"));
+      await flush(20);
+      assert.deepEqual(confirmed(), ["c-lake"], "the cellar it showed");
+      assert.equal(toasts.at(-1)?.message, "Couldn't add Dockside Rosé");
+      assert.ok(rowTitles().includes("Dockside Rosé"));
+    });
+
+    test("the next read shows a returned draft's cellar and lists new ones, with no reload", async () => {
+      await render(screen(null, CELLARS, LOOSE.slice(0, 2)));
+      await render(screen(null, CELLARS, [...NV_DRAFTS]));
+      assert.ok(rowTitles().includes("Morning Field"));
+      await openDraft("Dockside Rosé");
+      assert.equal(
+        document.querySelector('[data-slot="draft-into"]')?.textContent,
+        "Adding to Lake House",
+      );
+      await click(button("Add a bottle"));
+      await flush(20);
+      // A read from before the add does not bring the row back.
+      await render(screen(null, CELLARS, [...NV_DRAFTS]));
+      assert.equal(rowTitles().includes("Dockside Rosé"), false);
+    });
   });
 
   test("something still blocking is refused in words, and nothing is sent", async () => {

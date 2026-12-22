@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import { BottomSheet } from "@/components/app/BottomSheet";
 import { FilterChip } from "@/components/app/FilterChip";
 import {
   AI,
@@ -10,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   Keyboard,
+  Recipe,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
@@ -30,6 +30,7 @@ import {
   addWords,
   type DraftRow,
   type Edits,
+  finishPlan,
   type Need,
   newTitle,
 } from "./needs";
@@ -86,6 +87,60 @@ const PICK_ROW =
   "flex min-h-14 w-full items-center gap-4 rounded-lg px-2 text-left outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100";
 
 /**
+ * `Add to`: the cellars, then "Don't add to a cellar" (L3). `value` is the
+ * one ticked: null is no cellar, chosen; undefined is nothing chosen yet.
+ */
+export function AddToSheet({
+  open,
+  onOpenChange,
+  cellars,
+  value,
+  onPick,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  cellars: readonly DraftCellar[];
+  value: string | null | undefined;
+  onPick: (cellarId: string | null) => void;
+}) {
+  const option = (id: string | null, name: string, line?: string) => {
+    const Glyph = id === null ? Recipe : Cellar;
+    return (
+      <button
+        key={id ?? "none"}
+        type="button"
+        role="option"
+        aria-selected={id === value}
+        className={PICK_ROW}
+        onClick={() => {
+          feedback("detent");
+          onPick(id);
+        }}
+      >
+        <Glyph aria-hidden className="size-5 shrink-0 text-glyph" />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="t-body truncate text-ink">{name}</span>
+          {line !== undefined && (
+            <span className="t-cap text-ink-2">{line}</span>
+          )}
+        </span>
+        {id === value && (
+          <Check aria-hidden className="size-4 shrink-0 text-act-ink" />
+        )}
+      </button>
+    );
+  };
+  return (
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Add to">
+      <div role="listbox" aria-label="Add to" className="flex flex-col pb-2">
+        {cellars.map((cellar) => option(cellar.id, cellar.name))}
+        {option(null, "Don’t add to a cellar", "Just the catalog")}
+      </div>
+    </ResponsiveDialog>
+  );
+}
+
+/**
  * Capture-Place `resume` (F-177, RA-2): the draft sheet, reopened from To
  * finish. The read and one tap: photo, name (`New wine` while it is in
  * question), `Adding to <cellar> ▾`, `Read from the label`, the Kind chips,
@@ -110,16 +165,19 @@ export function FinishOneSheet({
   cellars?: readonly DraftCellar[];
   saving: boolean;
   error: string | null;
-  /** Land it: the list files it, with Undo. */
-  onAdd: (row: DraftRow, edits: Edits) => void;
+  /**
+   * Land it: the list files it, with Undo. `into` is what was picked for a
+   * draft with no cellar: one of the cellars, or null for none.
+   */
+  onAdd: (row: DraftRow, edits: Edits, into?: string | null) => void;
   /** Keep it in To finish. */
   onLater: (row: DraftRow) => void;
   /** Delete this draft (F-65); the list offers Undo. */
   onDelete: (row: DraftRow) => void;
   /** A Kind chip: the draft becomes that kind. */
   onKind: (row: DraftRow, kind: ApiItemType) => void;
-  /** `Adding to`: the draft moves to that cellar. */
-  onCellar: (row: DraftRow, cellarId: string) => void;
+  /** `Adding to`: the draft moves to that cellar, or to none. */
+  onCellar: (row: DraftRow, cellarId: string | null) => void;
   /** How many it lands as (CAPTURE-13). */
   onCount: (row: DraftRow, count: number) => void;
 }) {
@@ -127,7 +185,10 @@ export function FinishOneSheet({
   // away, so closing never swaps its content for a stand-in title.
   const [shown, setShown] = useState(row);
   if (row !== null && row !== shown) setShown(row);
-  const [choosing, setChoosing] = useState(false);
+  // `Add to` is up: to move the draft, or because Add had to ask (R-1).
+  const [choosing, setChoosing] = useState<"move" | "add" | null>(null);
+  // The draft "Don't add to a cellar" was picked for here.
+  const [keptOut, setKeptOut] = useState<string | null>(null);
   const whyId = useId();
   const open = row !== null;
   if (shown === null) return null;
@@ -139,6 +200,14 @@ export function FinishOneSheet({
   // HOME-11: the draft's name whenever it has one, as its row says.
   const title = named ? shown.title : newTitle(type);
   const into = cellars.find((cellar) => cellar.id === shown.draft.cellarId);
+  const going =
+    shown.draft.cellarId ?? (keptOut === shown.draft.id ? null : undefined);
+  const intoWords =
+    going === undefined
+      ? "Pick a cellar"
+      : going === null
+        ? "Not going in a cellar"
+        : into && `Adding to ${into.name}`;
   /** A name read but not confirmed is accepted by Add, as read. */
   const addEdits = (): Edits => (shown.nameInQuestion && named ? { name } : {});
   // F-46 (WALK-B-13): an Add that is off says why before it is pressed, as
@@ -150,7 +219,7 @@ export function FinishOneSheet({
       <ResponsiveDialog
         open={open}
         onOpenChange={(next) => {
-          if (!next && open && !saving && !choosing) onLater(shown);
+          if (!next && open && !saving && choosing === null) onLater(shown);
         }}
         title={title}
         hideTitle
@@ -175,7 +244,14 @@ export function FinishOneSheet({
               aria-busy={saving || undefined}
               onClick={() => {
                 if (saving) return;
-                onAdd(shown, addEdits());
+                if (
+                  going === undefined &&
+                  finishPlan(shown.draft, addEdits()).complete
+                ) {
+                  setChoosing("add");
+                  return;
+                }
+                onAdd(shown, addEdits(), going);
               }}
             >
               {saving ? <Spinner aria-hidden className="size-4" /> : null}
@@ -201,22 +277,22 @@ export function FinishOneSheet({
               <p className="t-title m-0 line-clamp-2 wrap-break-word font-light text-ink">
                 {title}
               </p>
-              {into !== undefined && (
+              {intoWords !== undefined && (
                 <button
                   type="button"
                   data-slot="draft-into"
                   aria-haspopup="dialog"
-                  aria-label={`Adding to ${into.name}, change`}
+                  aria-label={
+                    going === undefined ? intoWords : `${intoWords}, change`
+                  }
                   disabled={saving}
                   onClick={() => {
                     feedback("press");
-                    setChoosing(true);
+                    setChoosing("move");
                   }}
                   className={INTO}
                 >
-                  <span className="min-w-0 truncate">
-                    Adding to {into.name}
-                  </span>
+                  <span className="min-w-0 truncate">{intoWords}</span>
                   <ChevronDown aria-hidden className="size-4 shrink-0" />
                 </button>
               )}
@@ -296,39 +372,23 @@ export function FinishOneSheet({
           </div>
         </div>
       </ResponsiveDialog>
-      <BottomSheet
-        open={open && choosing}
-        onOpenChange={setChoosing}
-        title="Add to"
-      >
-        <div role="listbox" aria-label="Add to" className="flex flex-col pb-2">
-          {cellars.map((cellar) => {
-            const on = cellar.id === shown.draft.cellarId;
-            return (
-              <button
-                key={cellar.id}
-                type="button"
-                role="option"
-                aria-selected={on}
-                className={PICK_ROW}
-                onClick={() => {
-                  feedback("detent");
-                  setChoosing(false);
-                  if (!on) onCellar(shown, cellar.id);
-                }}
-              >
-                <Cellar aria-hidden className="size-5 shrink-0 text-glyph" />
-                <span className="t-body min-w-0 flex-1 truncate text-ink">
-                  {cellar.name}
-                </span>
-                {on && (
-                  <Check aria-hidden className="size-4 shrink-0 text-act-ink" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </BottomSheet>
+      <AddToSheet
+        open={open && choosing !== null}
+        onOpenChange={(next) => {
+          if (!next) setChoosing(null);
+        }}
+        cellars={cellars}
+        value={going}
+        onPick={(next) => {
+          const add = choosing === "add";
+          setChoosing(null);
+          if (add) onAdd(shown, addEdits(), next);
+          else {
+            setKeptOut(next === null ? shown.draft.id : null);
+            if (next !== shown.draft.cellarId) onCellar(shown, next);
+          }
+        }}
+      />
     </>
   );
 }

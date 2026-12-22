@@ -60,6 +60,7 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
 import {
+  AddToSheet,
   blockedWords,
   type DraftCellar,
   FinishOneSheet,
@@ -225,6 +226,10 @@ export function NeedsDetailsScreen({
   const [whichId, setWhichId] = useState<string | null>(null);
   // F-4 (W1-4): a `What is it?` row asks only the kind first.
   const [kindId, setKindId] = useState<string | null>(null);
+  // R-1: Add on a draft with no cellar asks where first.
+  const [placing, setPlacing] = useState<{ row: Row; edits: Edits } | null>(
+    null,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(endCursor);
@@ -333,6 +338,44 @@ export function NeedsDetailsScreen({
     };
   }, []);
 
+  // A fresh read of the list: a draft it now has (one back from Undo on its
+  // cellar) is listed, and one whose cellar changed says so. A row added or
+  // deleted here stays off, whatever a read from before that write says.
+  const off = useRef(new Set<string>());
+  const read = useRef(drafts);
+  useEffect(() => {
+    if (read.current === drafts) return;
+    read.current = drafts;
+    setRows((current) => {
+      const known = new Set(current.map((row) => row.draft.id));
+      const now = new Map(drafts.map((draft) => [draft.id, draft]));
+      const added = drafts.filter(
+        ({ id }) => !known.has(id) && !off.current.has(id),
+      );
+      const moved = (row: Row) => {
+        const draft = now.get(row.draft.id);
+        return draft !== undefined && draft.cellarId !== row.draft.cellarId
+          ? rowWith({ ...row.draft, cellarId: draft.cellarId }, row.imageUrl)
+          : row;
+      };
+      const kept = current.map(moved);
+      return added.length === 0
+        ? kept
+        : orderRows([
+            ...kept,
+            ...added.map((draft) => rowWith(draft, draft.imageUrl)),
+          ]);
+    });
+    for (const waiting of counts.current.values()) {
+      const draft = drafts.find(({ id }) => id === waiting.draft.id);
+      if (draft === undefined) continue;
+      waiting.draft = { ...waiting.draft, cellarId: draft.cellarId };
+    }
+    setCount(
+      initialCount - drafts.filter(({ id }) => off.current.has(id)).length,
+    );
+  }, [drafts, initialCount]);
+
   const drop = (id: string) => {
     setRows((current) => current.filter((r) => r.draft.id !== id));
     setCount((n) => Math.max(0, n - 1));
@@ -362,6 +405,7 @@ export function NeedsDetailsScreen({
     followFrom(row.draft.id);
     const id = row.draft.id;
     const index = rows.findIndex((r) => r.draft.id === id);
+    off.current.add(id);
     drop(id);
     setOpenId(null);
     // Whether the row is back on the list (Undo, or a refusal).
@@ -369,6 +413,7 @@ export function NeedsDetailsScreen({
     const restore = () => {
       if (back) return;
       back = true;
+      off.current.delete(id);
       setRows((current) => {
         if (current.some((r) => r.draft.id === id)) return current;
         const next = [...current];
@@ -383,10 +428,9 @@ export function NeedsDetailsScreen({
         if (done === null) {
           restore();
           notify(act.refused, { tone: "error" });
-        } else {
-          // The list and the count come from the server: read them again.
-          refreshRef.current();
         }
+        // The list and the count come from the server: read them again.
+        refreshRef.current();
         return done;
       });
     const { view } = act;
@@ -407,6 +451,7 @@ export function NeedsDetailsScreen({
           if (done === null) return;
           const stuck = await act.reverse(done);
           if (stuck !== null) {
+            off.current.add(id);
             drop(id);
             notify(stuck, { tone: "error" });
           }
@@ -482,8 +527,10 @@ export function NeedsDetailsScreen({
     row: Row,
     cellarItemIds: readonly string[],
     awaitFiling: boolean,
+    /** Where the bottles went. */
+    cellarId: string | null = row.draft.cellarId,
   ): Promise<string | null> => {
-    const { id, cellarId } = row.draft;
+    const { id } = row.draft;
     const reopenRow = async () => {
       if (!(await reopen(id))) {
         throw new Error(`${row.title} is out, but isn't back in To finish`);
@@ -514,11 +561,12 @@ export function NeedsDetailsScreen({
 
   /**
    * Land a draft (the sheet's `Add a bottle`, a row's `Add new`): one confirm
-   * carries the edits and the count, onto the draft's own cellar. Undo takes
-   * those bottles back out and reopens the draft. Something still blocking is refused in
-   * words.
+   * carries the edits and the count, onto the draft's own cellar. A draft with
+   * none asks where first: `into` is the answer, null for no cellar, and then
+   * no bottle is claimed (R-1). Undo takes those bottles back out and reopens
+   * the draft. Something still blocking is refused in words.
    */
-  const add = (row: Row, edits: Edits) => {
+  const add = (row: Row, edits: Edits, picked?: string | null) => {
     const plan = finishPlan(row.draft, edits);
     if (!plan.complete) {
       feedback("refuse");
@@ -526,14 +574,20 @@ export function NeedsDetailsScreen({
       if (!desktop) setOpenId(row.draft.id);
       return;
     }
+    const into = picked === undefined ? row.draft.cellarId : picked;
+    if (into === null && picked === undefined) {
+      feedback("press");
+      setPlacing({ row, edits });
+      return;
+    }
     feedback("success");
     const id = row.draft.id;
     takeOff(row, {
-      said: `Added ${plan.save.fields.name ?? row.title}`,
+      said: addedWords(plan.save.fields.name ?? row.title, into !== null),
       write: async (context) => {
         await dropCount(id);
         const result = await runConfirm(
-          { onboardingId: id, input: confirmInput(plan) },
+          { onboardingId: id, input: confirmInput(plan, into) },
           context,
         );
         const filed = unwrapResult(
@@ -543,7 +597,7 @@ export function NeedsDetailsScreen({
         return filed.ok ? filed.data : null;
       },
       refused: `Couldn't add ${row.title}`,
-      reverse: ({ cellarItemIds }) => comeBack(row, cellarItemIds, true),
+      reverse: ({ cellarItemIds }) => comeBack(row, cellarItemIds, true, into),
     });
   };
 
@@ -592,12 +646,13 @@ export function NeedsDetailsScreen({
   };
 
   /** F-177: the sheet's `Adding to` moves the draft to another cellar. */
-  const moveTo = (row: Row, cellarId: string) => rewrite(row, { cellarId });
+  const moveTo = (row: Row, cellarId: string | null) =>
+    rewrite(row, { cellarId });
 
   /** Write the draft's kind or cellar now, and keep its sheet open. */
   const rewrite = async (
     row: Row,
-    patch: { itemType?: ApiItemType; cellarId?: string; name?: string },
+    patch: { itemType?: ApiItemType; cellarId?: string | null; name?: string },
   ) => {
     setError(null);
     await dropCount(row.draft.id);
@@ -700,7 +755,7 @@ export function NeedsDetailsScreen({
     const { item, cellarItemId } = filed;
     const { cellarId } = row.draft;
     takeOff(row, {
-      said: `Added ${item.name}`,
+      said: addedWords(item.name, cellarItemId !== undefined),
       view: finishedHref({
         type: item.type,
         itemId: item.id,
@@ -1134,14 +1189,27 @@ export function NeedsDetailsScreen({
         />
       )}
 
+      <AddToSheet
+        open={placing !== null}
+        onOpenChange={(open) => {
+          if (!open) setPlacing(null);
+        }}
+        cellars={sheetCellars}
+        value={undefined}
+        onPick={(cellarId) => {
+          setPlacing(null);
+          if (placing !== null) add(placing.row, placing.edits, cellarId);
+        }}
+      />
+
       <FinishOneSheet
         row={openRow}
         cellars={sheetCellars}
         saving={saving}
         error={error}
-        onAdd={(row, edits) => {
+        onAdd={(row, edits, into) => {
           const target = rows.find((r) => r.draft.id === row.draft.id);
-          if (target !== undefined) add(target, edits);
+          if (target !== undefined) add(target, edits, into);
         }}
         onLater={later}
         onDelete={(row) => {
@@ -1161,6 +1229,10 @@ export function NeedsDetailsScreen({
     </div>
   );
 }
+
+/** "Added" is only said of a bottle (R-1). */
+const addedWords = (name: string, filed: boolean): string =>
+  filed ? `Added ${name}` : `Saved ${name}, not in a cellar`;
 
 /** Desktop rows' verb: Replace photo for a failed read (A89). */
 const deskVerb = (row: DraftRow): string =>
