@@ -120,8 +120,7 @@ export type SearchCatalogInput = {
 
 export type ClosedDraft = {
   how: "finished" | "deleted";
-  /** Its first bottle, if one was filed: what View looks for. */
-  bottleId: string;
+  onboardingId: string;
 };
 
 export interface DefaultValuesResult {

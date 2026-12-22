@@ -4,14 +4,18 @@ import {
   type OnboardingStatus,
 } from "@cellar-assistant/contracts/onboarding";
 import type { Client } from "urql";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { unwrapResult } from "@/lib/api/result";
 import type { ClosedDraft } from "./actors/types";
 import { DraftNowQuery } from "./queries";
 
+export const UNREACHED =
+  "Couldn’t reach the server. Try again when you’re online.";
+
 /** R-32: how a draft ended, when it has: it has no form to show then. */
 export const closedDraft = (
   onboardingId: string,
-  now: DraftNow | null,
+  now: Pick<DraftNow, "status"> | null,
 ): ClosedDraft | undefined => {
   if (
     now === null ||
@@ -21,11 +25,19 @@ export const closedDraft = (
   }
   return {
     how: now.status === "DISCARDED" ? "deleted" : "finished",
-    bottleId: draftBottleId(onboardingId, now.reopenCount),
+    onboardingId,
   };
 };
 
-export type DraftNow = { status: OnboardingStatus; reopenCount: number };
+export type DraftNow = {
+  status: OnboardingStatus;
+  reopenCount: number;
+  itemType: ApiItemType;
+  displayName: string | null;
+  cellarId: string | null;
+  quantity: number;
+  frontLabelImageId: string | null;
+};
 
 /** The draft as the server has it now; null when it isn't there. */
 export const readDraftNow = async (
@@ -36,15 +48,19 @@ export const readDraftNow = async (
     .query(DraftNowQuery, { onboardingId }, { requestPolicy: "network-only" })
     .toPromise();
   const found = unwrapResult(response.data?.itemOnboarding, "ItemOnboarding");
-  if (found.ok) {
-    return {
-      status: found.data.status,
-      reopenCount: found.data.reopenCount,
-    };
-  }
+  if (found.ok) return found.data;
   if (found.error.code === "NOT_FOUND") return null;
-  throw new Error("Couldn’t reach the server. Try again when you’re online.");
+  throw new Error(UNREACHED);
 };
+
+/** R-47: the cellar was refused, not the bottle: another one may take it. */
+export class CellarRefused extends Error {}
+
+/** A bottle that wasn't added, as the error its screen shows. */
+export const addRefused = (code: string | undefined): Error =>
+  code === "NOT_FOUND" || code === "FORBIDDEN"
+    ? new CellarRefused(addRefusedWords(code))
+    : new Error(addRefusedWords(code));
 
 /** Why a bottle wasn't added, in words for the person (L9). */
 export const addRefusedWords = (code: string | undefined): string => {
@@ -52,7 +68,7 @@ export const addRefusedWords = (code: string | undefined): string => {
     case "CONFLICT":
       return "This draft’s bottle is already in another cellar.";
     case "TRANSPORT":
-      return "Couldn’t reach the server. Try again when you’re online.";
+      return UNREACHED;
     case "NOT_FOUND":
     case "FORBIDDEN":
       return "You can’t add to that cellar. Pick another one.";

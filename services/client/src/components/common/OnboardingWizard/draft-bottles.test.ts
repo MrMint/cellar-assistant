@@ -66,8 +66,7 @@ describe("draftBottleIds", () => {
 });
 
 test("only a closed draft has no form", () => {
-  const how = (status: string) =>
-    closedDraft(DRAFT, { status, reopenCount: 0 } as never)?.how;
+  const how = (status: string) => closedDraft(DRAFT, { status } as never)?.how;
   expect(["CONFIRMED", "MATCHED", "DISCARDED"].map(how)).toEqual([
     "finished",
     "finished",

@@ -282,6 +282,34 @@ export const DraftNowQuery = graphql(
         id
         status
         reopenCount
+        itemType
+        displayName
+        cellarId
+        quantity
+        frontLabelImageId
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * R-47: the item a finished draft made. Its own request, so an API without
+ * `itemId` yet refuses this and not `DraftNow`, which every add reads.
+ */
+export const DraftItemQuery = graphql(
+  `
+  query DraftItem($onboardingId: ID!) {
+    itemOnboarding(id: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+        reopenCount
+        itemType
+        itemId
       }
       ...ActorErrorFields
     }
