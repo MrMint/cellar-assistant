@@ -197,6 +197,8 @@ export const EmptyCellarItemMutation = graphql(
       __typename
       ... on CellarItem {
         ...CellarItemRow
+        # Null when it stood at 0, which Undo then names (R-255).
+        levelBeforeEmpty
       }
       ...ActorErrorFields
     }

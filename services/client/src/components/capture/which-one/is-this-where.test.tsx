@@ -73,6 +73,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
           id: (variables.input as { cellarItemId?: string } | undefined)
             ?.cellarItemId,
         },
+    myCellars: { __typename: "CellarConnection", edges: [] },
     resolveItemOnboardingCandidate: {
       __typename: "ItemOnboardingCandidateResolution",
     },

@@ -143,7 +143,7 @@ import {
   storedCandidatesOf,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { files, itemOnboardings } from "@cellar-assistant/db";
+import { cellarItems, files, itemOnboardings } from "@cellar-assistant/db";
 import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
@@ -1638,10 +1638,16 @@ export class ItemOnboardingActor
         "fields, confirmedFields and vintageAnswer go together, and an itemType needs them",
       );
     }
-    const cellarId =
-      input.cellarId === undefined || input.cellarId === null
+    // WM-5: a caller that names no cellar keeps the draft's own, which may be
+    // newer than its page. "No cellar", chosen, is one it has no more.
+    const asked =
+      input.cellarId === undefined && input.noCellar === true
         ? null
-        : requireUuid(input.cellarId, "cellarId");
+        : input.cellarId;
+    const cellarId =
+      asked === undefined || asked === null
+        ? null
+        : requireUuid(asked, "cellarId");
     if (cellarId !== null) {
       await this.#requireCellarWriteAccess(cellarId, row.userId);
     }
@@ -1657,7 +1663,7 @@ export class ItemOnboardingActor
     const quantity = quantityOf(input.quantity);
     const aim = {
       ...(quantity === null ? {} : { quantity }),
-      cellarId,
+      ...(asked === undefined ? {} : { cellarId }),
       ...noCellarOf(cellarId, input.noCellar),
       updatedAt: new Date(),
     };
@@ -1746,6 +1752,30 @@ export class ItemOnboardingActor
     });
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /**
+   * WM-1: an open draft whose bottles are in a cellar already was answered
+   * another way (`Which one?`) and its close is still to land. Finishing it
+   * now would create an item its bottles can't be filed as. Any cellar counts,
+   * so the refusal names neither it nor the item. An undone finish moved the
+   * ids on (`reopenCount`), so what it left behind doesn't count.
+   */
+  async #requireNoBottleYet(alsoIds: readonly string[]): Promise<void> {
+    const { reopenCount } = this.requireAggregate().row;
+    const ids = Array.from({ length: ONBOARDING_QUANTITY_MAX }, (_, n) =>
+      draftBottleId(this.key, reopenCount, n),
+    );
+    const [filed] = await this.db
+      .select({ id: cellarItems.id })
+      .from(cellarItems)
+      .where(inArray(cellarItems.id, [...new Set([...ids, ...alsoIds])]))
+      .limit(1);
+    if (filed !== undefined) {
+      throw new ConflictError(
+        `onboarding ${this.key} has a bottle filed already`,
+      );
+    }
   }
 
   /** The stored proposal. Never calls the model — that is `start`'s job. */
@@ -1881,6 +1911,8 @@ export class ItemOnboardingActor
         alreadyFinished: true,
       };
     }
+
+    await this.#requireNoBottleYet(cellarItemIds);
 
     const country = input.country?.trim() ? input.country : null;
     await requireItemFits(this.db, itemType, country, attributes);

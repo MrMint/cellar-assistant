@@ -11,6 +11,7 @@ import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { IconButton } from "@/components/app/IconButton";
 import { Add, AI, Check, Close } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { Page } from "@/components/app/Page";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -353,12 +354,16 @@ function EditorForm({
       setDeleteFailure(result.error);
       return;
     }
-    setConfirmingDelete(false);
+    // R-249: close first (now, not at the next render), then leave once the
+    // sheet is off the history, or Back from Recipes opens the deleted recipe.
+    flushSync(() => setConfirmingDelete(false));
     forget();
     onFinished();
     notify(isDraft ? "Draft discarded." : "Recipe deleted.");
-    navigate.replace("/recipes");
-    router.refresh();
+    afterHistorySettles(() => {
+      navigate.replace("/recipes");
+      router.refresh();
+    });
   };
 
   return (

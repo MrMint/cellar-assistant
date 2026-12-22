@@ -1637,10 +1637,119 @@ describe("ImportScreen", () => {
       assert.equal(mutations[0]?.cellarId, "home");
     });
 
+    const goBack = () =>
+      act(async () => {
+        document.body
+          .querySelector<HTMLButtonElement>('button[aria-label="Back to Add"]')
+          ?.click();
+      });
+
+    test("R-257: after Undo, the page nobody answered for is still said, here and on leaving", async () => {
+      await click(/^Undo$/);
+      await settle(20);
+      const words =
+        /150 weren’t confirmed\. Some may be in Home Cellar already\./;
+      assert.match(page(), words);
+      await goBack();
+      await settle();
+      assert.equal(toasts.at(-1)?.title, "150 weren’t confirmed");
+      assert.equal(
+        toasts.at(-1)?.opts.description,
+        "Some may be in Home Cellar already.",
+      );
+    });
+
+    test("R-257: another try that lands settles them", async () => {
+      await click(/^Undo$/);
+      await settle(20);
+      down = false;
+      await click(/^Add 250 to Home Cellar$/);
+      await settle(20);
+      assert.doesNotMatch(
+        toasts.map((toast) => toast.title).join(),
+        /weren’t confirmed/,
+      );
+    });
+
     test("another file says it before its own import starts", async () => {
       await load("Name\nAlpha\n");
       assert.equal(toasts.at(-1)?.title, "Added 100 to Home Cellar");
       button(/^Add 1 to Home Cellar$/);
+    });
+  });
+
+  describe("R-256: a file left while it is sending", () => {
+    const sheet = `Name\n${Array.from({ length: 250 }, (_, i) => `Wine ${i}`).join("\n")}\n`;
+    const first = (vars: Vars) =>
+      (vars.input as { rows: Row[] }).rows[0]?.rowIndex ?? 0;
+    /** Sends the sheet, leaves while page 1 is held, then lets it go. */
+    const leaveMidSend = async (fails: (vars: Vars) => boolean) => {
+      answer = () => ({ status: "MATCH", ids: ["a"] });
+      const restore = failing(fails);
+      const answered = handlers.mutation;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      handlers.mutation = async (vars) => {
+        if (vars.input !== undefined) await held;
+        return answered(vars);
+      };
+      try {
+        render("import", "home");
+        await load(sheet);
+        await click(/^Add 250 to Home Cellar$/);
+        await act(async () => {
+          document.body
+            .querySelector<HTMLButtonElement>(
+              'button[aria-label="Back to Add"]',
+            )
+            ?.click();
+        });
+        await settle();
+        assert.deepEqual(replaced, ["/cellars/home/items"]);
+        assert.deepEqual(toasts, []);
+        act(() => root.render(null));
+        release();
+        await settle(30);
+      } finally {
+        restore();
+      }
+    };
+
+    test("stopped part-way: says what went in, and Undo takes that back", async () => {
+      await leaveMidSend((vars) => first(vars) >= 100);
+      const [said] = toasts;
+      assert.equal(toasts.length, 1);
+      assert.equal(said?.title, "Added 100 to Home Cellar");
+      assert.equal(said?.opts.description, "The other 150 weren’t confirmed.");
+      mutations.length = 0;
+      await act(async () => (said?.opts.undo as (() => void) | undefined)?.());
+      await settle(10);
+      assert.equal(mutations[0]?.cellarId, "home");
+      assert.equal(
+        ((mutations[0]?.cellarItemIds ?? []) as string[]).length,
+        100,
+      );
+      // R-257: the page nobody answered for wasn't taken back.
+      assert.equal(toasts.at(-1)?.title, "150 weren’t confirmed");
+    });
+
+    test("nothing answered: says none of it is sure", async () => {
+      await leaveMidSend(() => true);
+      assert.deepEqual(
+        toasts.map((toast) => toast.title),
+        ["250 weren’t confirmed"],
+      );
+    });
+
+    test("all of it in: says so once, and leaves the person where they went", async () => {
+      await leaveMidSend(() => false);
+      assert.deepEqual(
+        toasts.map((toast) => toast.title),
+        ["Added 250 to Home Cellar"],
+      );
+      assert.deepEqual(replaced, ["/cellars/home/items"]);
     });
   });
 
@@ -1810,6 +1919,320 @@ describe("ImportScreen", () => {
       } finally {
         handlers.query = real;
       }
+    });
+  });
+
+  /** The browser's Back: the entry comes off, then the page hears of it. */
+  const browserBack = async () => {
+    await act(async () => {
+      window.history.replaceState(null, "");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await settle(20);
+  };
+  const chevron = async () => {
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('button[aria-label="Back to Add"]')
+        ?.click();
+    });
+    await settle(20);
+  };
+  const onEntry = () =>
+    (window.history.state as { caOverlay?: unknown } | null)?.caOverlay !==
+    undefined;
+
+  describe("R-268: the browser's Back after one that was refused", () => {
+    beforeEach(() => {
+      wide = false;
+      answer = () => ({ status: "MATCH", ids: ["a"] });
+    });
+
+    test("a long name: the next Back finds the sheet, and closes it as the chevron does", async () => {
+      render("type", "home");
+      await typeInto(nameCell(1), "Alpha");
+      await typeInto(nameCell(2), "x".repeat(501));
+      await browserBack();
+      assert.match(page(), /The name in row 2 is over 500 characters/);
+      assert.equal(onEntry(), true);
+      await browserBack();
+      assert.equal(toasts[0]?.title, "Kept in To finish");
+      assert.equal(toasts[0]?.opts.actionLabel, "Discard");
+      assert.equal(backs + replaced.length, 1);
+    });
+
+    test("offline: refused twice over, each Back still finds the sheet", async () => {
+      render("type", "home");
+      await typeInto(nameCell(1), "Alpha");
+      refuseImports = 2;
+      await browserBack();
+      assert.match(page(), /Not saved\. Close again/);
+      assert.equal(onEntry(), true);
+      await typeInto(nameCell(1), "Alpha two");
+      await browserBack();
+      assert.match(page(), /Couldn’t check what was added/);
+      assert.equal(onEntry(), true);
+      await browserBack();
+      assert.equal(backs + replaced.length, 1);
+    });
+  });
+
+  test("R-270: the long name's words go once it is shortened, and come back for another", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("type", "home");
+    await typeInto(nameCell(1), "x".repeat(501));
+    await press(nameCell(1), "Escape");
+    const words = /The name in row 1 is over 500 characters/;
+    assert.match(page(), words);
+    await typeInto(nameCell(1), "Alpha");
+    assert.doesNotMatch(page(), words);
+    assert.equal(backs + replaced.length, 0);
+  });
+
+  describe("R-271: closed after a part-way send", () => {
+    /** 101 rows typed before: the first page of 100 lands, the last doesn't. */
+    const closeAfterPart = async ({ draft = false } = {}) => {
+      answer = ({ rowIndex }) =>
+        draft && rowIndex === 1
+          ? { status: "NEW", ids: [] }
+          : { status: "MATCH", ids: ["a"] };
+      sessionStorage.setItem(
+        `ca.draft:${viewer}:import-table`,
+        JSON.stringify({
+          rows: Array.from({ length: 101 }, (_, i) => ({
+            key: i,
+            name: `Wine ${i}`,
+            kind: "WINE",
+            year: "",
+            qty: "1",
+          })),
+          cellarId: "home",
+          importId: "import-1",
+          sentIn: [],
+        }),
+      );
+      const real = handlers.mutation;
+      let refused = false;
+      handlers.mutation = async (vars) => {
+        const rows = (vars.input as { rows: Row[] } | undefined)?.rows;
+        if (rows === undefined) return real(vars);
+        if (rows[0]?.rowIndex === 100 && !refused) {
+          refused = true;
+          return { data: null, errors: [{ message: "busy" }] };
+        }
+        if (rows[0]?.rowIndex !== 0 || !refused) return real(vars);
+        // The first page again: the cellar has it, opens no draft, and names
+        // the one it opened the first time.
+        return {
+          data: {
+            importCellarItems: {
+              __typename: "ImportCellarItemsPayload",
+              added: 0,
+              toFinish: 0,
+              rows: {
+                edges: draft
+                  ? [
+                      {
+                        node: {
+                          rowIndex: 1,
+                          cellarItemId: null,
+                          cellarItemIds: [],
+                          draftId: "d-1",
+                        },
+                      },
+                    ]
+                  : [],
+              },
+            },
+          },
+        };
+      };
+      try {
+        render("type", "home");
+        await settle(350);
+        await click(draft ? /^Add 100 to Home/ : /^Add 101 to Home Cellar$/);
+        await settle(20);
+        assert.match(
+          page(),
+          draft
+            ? /99 bottles are in Home Cellar/
+            : /100 bottles are in Home Cellar/,
+        );
+        toasts.length = 0;
+        await chevron();
+      } finally {
+        handlers.mutation = real;
+      }
+    };
+    const second = () =>
+      toasts.at(-1)?.opts.secondAction as
+        { label: string; onClick: () => void } | undefined;
+    const undo = async () => {
+      const act1 = toasts.at(-1)?.opts.undo as (() => void) | undefined;
+      await act(async () => act1?.());
+      await settle(20);
+    };
+
+    test("one toast says both, with both acts", async () => {
+      await closeAfterPart();
+      assert.equal(toasts.length, 1);
+      assert.equal(toasts[0]?.title, "Added 100 to Home Cellar");
+      assert.equal(toasts[0]?.opts.description, "Kept in To finish.");
+      assert.equal(second()?.label, "Discard");
+    });
+
+    test("Undo first: the bottles go, and Discard is still offered", async () => {
+      await closeAfterPart();
+      mutations.length = 0;
+      await undo();
+      assert.equal(mutations[0]?.cellarId, "home");
+      assert.equal(
+        ((mutations[0]?.cellarItemIds ?? []) as string[]).length,
+        100,
+      );
+      assert.match(String(toasts.at(-1)?.title), /^Took back 100/);
+      assert.equal(toasts.at(-1)?.opts.actionLabel, "Discard");
+      mutations.length = 0;
+      await undo();
+      assert.deepEqual(
+        mutations.map((m) => m.onboardingId),
+        ["d-100"],
+      );
+    });
+
+    test("a draft the first send opened goes with Undo, and is not counted as kept after", async () => {
+      await closeAfterPart({ draft: true });
+      assert.equal(toasts[0]?.opts.description, "Kept 2 in To finish.");
+      mutations.length = 0;
+      await undo();
+      assert.deepEqual(
+        mutations.flatMap((m) => (m.draftIds as string[] | undefined) ?? []),
+        ["d-1"],
+      );
+      assert.equal(toasts.at(-1)?.opts.description, "Kept in To finish.");
+      mutations.length = 0;
+      await undo();
+      assert.deepEqual(
+        mutations.map((m) => m.onboardingId),
+        ["d-100"],
+      );
+    });
+
+    test("nor is it taken back again once Discard has removed it", async () => {
+      await closeAfterPart({ draft: true });
+      await act(async () => second()?.onClick());
+      await settle(20);
+      mutations.length = 0;
+      await undo();
+      assert.equal(
+        mutations.some((m) => m.draftIds !== undefined),
+        false,
+      );
+      assert.match(String(toasts.at(-1)?.title), /^Took back 99/);
+    });
+
+    test("Discard first: the draft goes, and Undo is still offered, with no Discard after", async () => {
+      await closeAfterPart();
+      mutations.length = 0;
+      await act(async () => second()?.onClick());
+      await settle(20);
+      assert.deepEqual(
+        mutations.map((m) => m.onboardingId),
+        ["d-100"],
+      );
+      assert.equal(toasts.at(-1)?.title, "Draft discarded");
+      assert.equal(
+        toasts.at(-1)?.opts.description,
+        "Added 100 to Home Cellar.",
+      );
+      await undo();
+      assert.match(String(toasts.at(-1)?.title), /^Took back 100/);
+      assert.equal(toasts.at(-1)?.opts.undo, undefined);
+    });
+  });
+
+  describe("R-269: the session ends while Type it is open", () => {
+    const realFetch = globalThis.fetch;
+    const realQuery = handlers.query;
+    const assign = window.location.assign;
+    const went: string[] = [];
+    let session: unknown = null;
+    beforeEach(() => {
+      went.length = 0;
+      window.location.assign = (href: string | URL) => {
+        went.push(String(href));
+      };
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify(session), {
+          headers: { "content-type": "application/json" },
+        })) as unknown as typeof fetch;
+      handlers.query = async () => ({
+        data: {
+          importMatches: {
+            __typename: "NotFoundError",
+            code: "NOT_FOUND",
+            message: "No such cellar",
+          },
+        },
+      });
+    });
+    afterEach(() => {
+      globalThis.fetch = realFetch;
+      handlers.query = realQuery;
+      window.location.assign = assign;
+      session = null;
+    });
+
+    for (const width of ["phone", "desktop"]) {
+      test(`${width}: it says so, and Sign in comes back to Type it with the rows kept`, async () => {
+        wide = width === "desktop";
+        render("type", "home");
+        await typeInto(nameCell(1), "Alpha");
+        await settle(300);
+        assert.match(page(), /You’re signed out\. Sign in again\./);
+        assert.doesNotMatch(page(), /can’t add to this cellar|Try again/);
+        await click(/^Sign in$/);
+        assert.deepEqual(went, [
+          `/sign-in?returnTo=${encodeURIComponent("/add/import?mode=type&cellar=home")}`,
+        ]);
+        assert.match(Object.values({ ...sessionStorage }).join(), /Alpha/);
+      });
+    }
+
+    test("closing keeps the rows in Type it, and says why once", async () => {
+      const real = handlers.mutation;
+      handlers.mutation = async () => ({
+        data: {
+          importCellarItems: {
+            __typename: "NotFoundError",
+            code: "NOT_FOUND",
+            reason: "SIGNED_OUT",
+            message: "signed out",
+          },
+        },
+      });
+      try {
+        render("type", "home");
+        await typeInto(nameCell(1), "Alpha");
+        await settle(300);
+        for (const _ of [1, 2]) {
+          await chevron();
+          assert.equal(page().split("You’re signed out").length, 2);
+        }
+      } finally {
+        handlers.mutation = real;
+      }
+      assert.equal(backs + replaced.length, 1);
+      assert.match(Object.values({ ...sessionStorage }).join(), /Alpha/);
+    });
+
+    test("signed in, a cellar that is no longer theirs still says that", async () => {
+      session = { user: { id: viewer }, session: {} };
+      render("type", "home");
+      await typeInto(nameCell(1), "Alpha");
+      await settle(300);
+      assert.match(page(), /You can’t add to this cellar any more/);
+      button(/^Try again$/);
     });
   });
 });

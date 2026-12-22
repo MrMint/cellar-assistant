@@ -122,6 +122,43 @@ export function useDraftOwner(): { owner: string | null; turn: number } {
 }
 
 type TextField = HTMLInputElement | HTMLTextAreaElement;
+
+/** A field's own value for the server's text: a textarea's has "\n" alone. */
+const served = (field: TextField): string =>
+  field.tagName === "TEXTAREA"
+    ? field.defaultValue.replace(/\r\n?/g, "\n")
+    : field.defaultValue;
+
+/**
+ * What each textarea holds that differs from the server's text, read before
+ * React adopts it (R-275): adopting one that has text sets it back to that
+ * text. The page is read as a form first renders, and typing between that and
+ * its first effect is heard here.
+ */
+type Typed = { text: string; caret: readonly [number | null, number | null] };
+const typedInArea = new WeakMap<Element, Typed>();
+const asTyped = (field: TextField): Typed => ({
+  text: field.value,
+  caret: [field.selectionStart, field.selectionEnd],
+});
+let hearing = false;
+const hearTextareas = (): void => {
+  if (typeof document === "undefined") return;
+  for (const area of document.querySelectorAll("textarea")) {
+    if (area.value !== served(area)) typedInArea.set(area, asTyped(area));
+  }
+  if (hearing) return;
+  hearing = true;
+  document.addEventListener(
+    "input",
+    ({ target }) => {
+      if (target instanceof HTMLTextAreaElement) {
+        typedInArea.set(target, asTyped(target));
+      }
+    },
+    true,
+  );
+};
 const TEXT_FIELDS =
   "input:not([type=file], [type=checkbox], [type=radio]), textarea";
 
@@ -161,18 +198,19 @@ export function useTypedEarly(
 ): RefObject<Map<TextField, string>> {
   const early = useRef(new Map<TextField, string>());
   const looked = useRef(false);
+  useState(hearTextareas);
   useEffect(() => {
     if (looked.current || form.current === null) return;
     looked.current = true;
+    const typed: [TextField, string, Typed["caret"]][] = [];
     for (const field of form.current.querySelectorAll<TextField>(TEXT_FIELDS)) {
-      if (field.value !== field.defaultValue) {
-        early.current.set(field, field.value);
-      }
+      const { text, caret } = typedInArea.get(field) ?? asTyped(field);
+      if (text === served(field)) continue;
+      early.current.set(field, text);
+      typed.push([field, text, caret]);
     }
-    const typed = [...early.current];
     afterEffects(() => {
-      for (const [field, text] of typed) {
-        const caret = [field.selectionStart, field.selectionEnd] as const;
+      for (const [field, text, caret] of typed) {
         // React drops an `input` event whose value it has already seen, so it
         // sees the server's first.
         field.value = field.defaultValue;

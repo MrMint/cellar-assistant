@@ -367,7 +367,10 @@ export type SaveDraftFields = {
  * until `confirm` — floor met or not, since a beer's floor is just a name.
  */
 export type SaveDraftInput = {
-  /** The cellar it is aimed at; the owner must be able to write it. */
+  /**
+   * The cellar it is aimed at; the owner must be able to write it. Absent
+   * keeps the draft's own; null is none (WM-5).
+   */
   readonly cellarId?: string | null;
   /**
    * H5-4: the kind the person chose in the draft sheet — an `UNKNOWN_KIND`

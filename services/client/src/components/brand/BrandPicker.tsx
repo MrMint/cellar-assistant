@@ -81,7 +81,8 @@ export function pickerWords(label: string): {
  * own beside the field's.
  */
 export function BrandPicker({
-  value,
+  // WN-1, WQ-2: the caller holds the text, so the box follows when it changes.
+  value: inputValue,
   onChange,
   disabled,
   label = "Maker",
@@ -92,7 +93,6 @@ export function BrandPicker({
   const noteId = `${id}-note`;
   const words = pickerWords(label);
   const anchorRef = useRef<HTMLDivElement>(null);
-  const [inputValue, setInputValue] = useState(value);
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
   // The highlighted option, for the option list it was made in.
@@ -150,13 +150,11 @@ export function BrandPicker({
   };
 
   const pick = (option: BrandOption) => {
-    setInputValue(option.name);
     onChange(option.name);
     setOpen(false);
   };
 
   const clear = () => {
-    setInputValue("");
     onChange("");
   };
 
@@ -218,7 +216,6 @@ export function BrandPicker({
               disabled={disabled}
               value={inputValue}
               onChange={(event) => {
-                setInputValue(event.target.value);
                 onChange(event.target.value);
                 setOpen(true);
               }}

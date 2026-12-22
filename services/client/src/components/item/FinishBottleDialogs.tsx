@@ -123,13 +123,19 @@ export function useFinishToast(
       });
     } else if (
       state.phase === "idle" &&
-      (was === "undoing" || was === "refinishing")
+      (was === "finished" || was === "undoing" || was === "refinishing")
     ) {
       dismissNotification(toastId);
     }
   }, [state, toastId, cellarName]);
 
   // Leaving the page takes the toast with it: its Undo would act on a bottle
-  // no longer on screen.
-  useEffect(() => () => dismissNotification(toastId), [toastId]);
+  // no longer on screen. A page only hidden does not raise it again.
+  useEffect(
+    () => () => {
+      latest.current.dismiss();
+      dismissNotification(toastId);
+    },
+    [toastId],
+  );
 }

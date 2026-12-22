@@ -1,7 +1,13 @@
 /** R-32: which bottles a draft files, against a shelf keyed by bottle id. */
 import { describe, expect, test } from "bun:test";
+import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import type { Client } from "urql";
-import { closedDraft, draftBottleIds } from "./draft-bottles";
+import {
+  AlreadyAddedError,
+  closedDraft,
+  draftBottleIds,
+  findAlreadyAdded,
+} from "./draft-bottles";
 
 const DRAFT = "6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d01";
 
@@ -75,4 +81,99 @@ test("only a closed draft has no form", () => {
   expect(["COMPLETED", "FAILED", "NEEDS_DETAILS"].map(how)).toEqual(
     Array(3).fill(undefined),
   );
+});
+
+describe("WM-1: another drink holds the draft's bottles", () => {
+  type Shelf = Record<string, Record<string, string>>;
+  /** `cellars`: the drink each bottle holds, by cellar and bottle id. */
+  const shelved = (cellars: Shelf | null, draft: object = {}) => {
+    const now = { status: "COMPLETED", reopenCount: 0, quantity: 2, ...draft };
+    const query = (_: unknown, asked: Record<string, string>) => ({
+      toPromise: async () => {
+        if (!("id0" in asked)) {
+          return {
+            data: { itemOnboarding: { __typename: "ItemOnboarding", ...now } },
+          };
+        }
+        if (cellars === null) return {};
+        const edges = Object.entries(cellars).map(([id, bottles]) => ({
+          node: {
+            id,
+            ...Object.fromEntries(
+              [0, 1, 2, 3, 4, 5].map((n) => {
+                const bottle = asked[`id${n}`] ?? "";
+                const of = bottles[bottle];
+                return [
+                  `bottle${n}`,
+                  of === undefined
+                    ? null
+                    : {
+                        id: bottle,
+                        item: { id: of, type: "WINE", name: `Wine ${of}` },
+                      },
+                ];
+              }),
+            ),
+          },
+        }));
+        return {
+          data: { myCellars: { __typename: "CellarConnection", edges } },
+        };
+      },
+    });
+    return { query } as unknown as Client;
+  };
+  const bottle = (n: number, reopenCount = 0) =>
+    draftBottleId(DRAFT, reopenCount, n);
+  const add = (client: Client, quantity = 2) =>
+    draftBottleIds(client, DRAFT, quantity, false, "b");
+
+  test("it is refused by name and count, across cellars, with what Undo needs", async () => {
+    const client = shelved({
+      home: { [bottle(0)]: "a" },
+      cabin: { [bottle(1)]: "a" },
+    });
+    const refused = await add(client).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(AlreadyAddedError);
+    const { message, added } = refused as AlreadyAddedError;
+    expect(message).toBe("2 bottles of Wine a were already added");
+    expect([...added.cellars]).toEqual([
+      ["home", [bottle(0)]],
+      ["cabin", [bottle(1)]],
+    ]);
+  });
+
+  test("one bottle is one, and the add that asks for no bottle is refused too", async () => {
+    const client = shelved({ home: { [bottle(0)]: "a" } });
+    await expect(add(client, 0)).rejects.toThrow(
+      "1 bottle of Wine a was already added",
+    );
+  });
+
+  test("more than one read holds are all counted", async () => {
+    const all = Object.fromEntries(
+      Array.from({ length: 8 }, (_, n) => [bottle(n), "a"]),
+    );
+    const found = await findAlreadyAdded(
+      shelved({ home: all }, { quantity: 1 }),
+      DRAFT,
+    );
+    expect(found?.message).toBe("8 bottles of Wine a were already added");
+  });
+
+  test("the same drink is a retry, and bottles taken out before an Undo don't count", async () => {
+    expect(await add(shelved({ home: { [bottle(0)]: "b" } }))).toEqual([
+      bottle(0),
+      bottle(1),
+    ]);
+    const undone = shelved({ home: { [bottle(0)]: "a" } }, { reopenCount: 1 });
+    expect(await add(undone)).toEqual([bottle(0, 1), bottle(1, 1)]);
+  });
+
+  test("a shelf that can't be read is not an empty one", async () => {
+    await expect(add(shelved(null))).rejects.toThrow(
+      "Couldn’t reach the server",
+    );
+    expect(await findAlreadyAdded(shelved(null), DRAFT)).toBeNull();
+  });
 });

@@ -245,7 +245,12 @@ describe("Undo of Put back (R-13)", () => {
     levelBeforeEmpty: 40,
   };
   const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-  const putBackThenUndo = async (refusedFrom?: number) => {
+  const putBackThenUndo = async (
+    refusedFrom?: number,
+    bottle: Omit<typeof finished, "openAt"> & {
+      openAt: string | null;
+    } = finished,
+  ) => {
     writes.length = 0;
     toasts.length = 0;
     refuseAfter = refusedFrom ?? Number.POSITIVE_INFINITY;
@@ -258,7 +263,7 @@ describe("Undo of Put back (R-13)", () => {
           <YourBottles
             itemType="TEA"
             itemName="Sencha"
-            bottles={[finished]}
+            bottles={[bottle]}
             selectedId="b-1"
           />
         </ItemActionsProvider>,
@@ -300,6 +305,44 @@ describe("Undo of Put back (R-13)", () => {
     } finally {
       keptLevel = 40;
     }
+  });
+
+  test("R-278: finished while sealed, it comes back sealed, and says so", async () => {
+    keptLevel = 100;
+    try {
+      await putBackThenUndo(undefined, {
+        ...finished,
+        openAt: finished.emptyAt,
+      });
+      assert.deepEqual(writes, [
+        ["UpdateCellarItem", { emptyAt: null, openAt: null }],
+        ["EmptyCellarItem", undefined],
+        [
+          "UpdateCellarItem",
+          {
+            emptyAt: finished.emptyAt,
+            percentageRemaining: 0,
+            openAt: finished.emptyAt,
+          },
+        ],
+      ]);
+      assert.equal(toasts[0]?.message, "Put back · sealed");
+    } finally {
+      keptLevel = 40;
+    }
+  });
+
+  test("R-278: one that was open keeps the day it was opened", async () => {
+    await putBackThenUndo(undefined, {
+      ...finished,
+      openAt: "2026-05-01T18:00:00.000Z",
+    });
+    assert.deepEqual(writes[0], ["UpdateCellarItem", { emptyAt: null }]);
+    assert.deepEqual(writes[2], [
+      "UpdateCellarItem",
+      { emptyAt: finished.emptyAt, percentageRemaining: 0 },
+    ]);
+    assert.equal(toasts[0]?.message, "Put back · 40% left");
   });
 
   test("VP-2: a refused Put back (not yours) writes nothing more and says so", async () => {

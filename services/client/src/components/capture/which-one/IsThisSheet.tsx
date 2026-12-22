@@ -9,7 +9,12 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import type { OnboardingDefaults } from "@/components/common/OnboardingWizard/adapter";
-import { draftBottleIds } from "@/components/common/OnboardingWizard/draft-bottles";
+import {
+  AlreadyAddedError,
+  draftBottleIds,
+  whyRefused,
+} from "@/components/common/OnboardingWizard/draft-bottles";
+import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import {
   AddToSheet,
   type DraftCellar,
@@ -109,6 +114,9 @@ export function IsThisSheet({
   const [busy, setBusy] = useState<"primary" | "not" | "edit" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const client = useClient();
+  const alreadyAdded = useAlreadyAdded();
+  /** The look-alike being filed, when it is one. */
+  const filing = useRef<string | undefined>(undefined);
   // R-38: the primary asked where; the answer stands for a retry.
   const [placing, setPlacing] = useState(false);
   const placed = useRef<string | null | undefined>(undefined);
@@ -148,8 +156,18 @@ export function IsThisSheet({
     try {
       await act();
       onOpenChange(false);
-    } catch (failure) {
+    } catch (caught) {
+      const failure = await whyRefused(
+        client,
+        onboardingId,
+        caught,
+        filing.current,
+      );
       feedback("refuse");
+      if (failure instanceof AlreadyAddedError) {
+        alreadyAdded.say(failure);
+        return;
+      }
       setProblem(
         failure instanceof Error ? failure.message : "That wasn't saved.",
       );
@@ -175,6 +193,7 @@ export function IsThisSheet({
     run("primary", async () => {
       if (row === undefined || primary === null) return;
       if (primary.kind === "add-candidate") {
+        filing.current = row.item.id;
         const filed = await fileCandidate({
           add,
           resolve,
@@ -183,12 +202,14 @@ export function IsThisSheet({
           item: row.item,
           candidates: [row.item],
           quantity: onboarding?.quantity,
-          bottleIds: (count) => draftBottleIds(client, onboardingId, count),
+          bottleIds: (count) =>
+            draftBottleIds(client, onboardingId, count, false, row.item.id),
         });
         feedback("success");
         onAddedCandidate(filed, into);
         return;
       }
+      filing.current = undefined;
       if (defaults === undefined) throw new Error("The read isn't here.");
       // The look-alike is not it: say so, then add the label as it reads.
       await answerNone({ resolve, onboardingId });

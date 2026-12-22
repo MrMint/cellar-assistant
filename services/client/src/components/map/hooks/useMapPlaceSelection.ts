@@ -91,20 +91,36 @@ export function useMapPlaceSelection({
     [isDesktop, mapActions, detailDrawerRef],
   );
 
-  const handleCloseDrawer = useCallback(() => {
-    mapActions.closeDrawer();
-    // Always use nuqs to clear placeId (shallow replaceState).
-    // Avoids window.history.back() which triggers a Next.js soft navigation
-    // and can cause the entire map component tree to remount.
-    if (isDesktop) {
-      // The pane's layer takes its entry back off as it closes; clear the
-      // URL on the page's own entry once that pop has landed, or the pop
-      // would bring `?placeId=` back (F-136's rule).
-      afterHistorySettles(() => void setPlaceIdRef.current(null));
-      return;
-    }
-    void setPlaceIdRef.current(null);
-  }, [mapActions, isDesktop]);
+  /**
+   * Closes the open place, then runs `then`: what opens a layer of its own in
+   * the place's stead. On desktop it waits for the URL to be written: the
+   * layer's Back entry, pushed before that, drops the write, and the address
+   * went on naming the closed place (R-254).
+   */
+  const closeDrawerThen = useCallback(
+    (then: () => void) => {
+      mapActions.closeDrawer();
+      // Always use nuqs to clear placeId (shallow replaceState).
+      // Avoids window.history.back() which triggers a Next.js soft navigation
+      // and can cause the entire map component tree to remount.
+      if (isDesktop) {
+        // The pane's layer takes its entry back off as it closes; clear the
+        // URL on the page's own entry once that pop has landed, or the pop
+        // would bring `?placeId=` back (F-136's rule).
+        afterHistorySettles(
+          () => void setPlaceIdRef.current(null).then(then, then),
+        );
+        return;
+      }
+      void setPlaceIdRef.current(null);
+      then();
+    },
+    [mapActions, isDesktop],
+  );
+  const handleCloseDrawer = useCallback(
+    () => closeDrawerThen(() => {}),
+    [closeDrawerThen],
+  );
 
   // Sync: browser back removes placeId → close drawer
   const previousPlaceIdRef = useRef(searchParams.placeId);
@@ -122,6 +138,7 @@ export function useMapPlaceSelection({
   return {
     handleSelectPlace,
     handleCloseDrawer,
+    closeDrawerThen,
     /** Shared with useMapDeepLink to skip programmatic selections */
     isManualSelectionRef,
   };

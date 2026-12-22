@@ -42,6 +42,10 @@ mock.module("urql", () => ({
     },
   ],
 }));
+let viewer = "me";
+mock.module("@/lib/api/auth-client", () => ({
+  useSession: () => ({ session: { user: { id: viewer } }, status: "ready" }),
+}));
 mock.module("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: () => {} }),
 }));
@@ -97,8 +101,10 @@ beforeEach(() => {
 });
 afterEach(async () => {
   writes.length = 0;
+  viewer = "me";
   await act(async () => root.unmount());
   document.body.innerHTML = "";
+  window.sessionStorage.clear();
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -309,5 +315,75 @@ describe("the note under the stars (ITM-52, H-42)", () => {
     await render({ id: "r-1", score: 4, text: null });
     assert.ok(button("Add a note"));
     assert.equal(document.querySelector('[data-slot="review-note"]'), null);
+  });
+});
+
+describe("R-279: a note left by Back", () => {
+  const write = (words: string) =>
+    act(async () => {
+      const area = document.querySelector<HTMLTextAreaElement>(
+        '[data-testid="note"]',
+      );
+      assert.ok(area);
+      area.value = words;
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+      await settle();
+    });
+  const leaveAndReturn = async (myReview: Review) => {
+    await act(async () => root.unmount());
+    const container = document.body.appendChild(document.createElement("div"));
+    root = createRoot(container);
+    await render(myReview);
+  };
+
+  test("an unrated item's note is there again, and goes once saved", async () => {
+    await render(null);
+    await click("Add a note");
+    await click("pick 2");
+    await write("Smoky");
+    await leaveAndReturn(null);
+    assert.equal(shownNote(), undefined, "the editor stays closed");
+    await click("Add a note");
+    assert.equal(shownNote(), "Smoky");
+    assert.equal(shownScore(), "2");
+    await click("Add");
+    await editorCloses();
+    assert.equal(
+      (writes[0]?.input as { text?: string } | undefined)?.text,
+      "Smoky",
+    );
+    await leaveAndReturn(null);
+    await click("Add a note");
+    assert.equal(shownNote(), "");
+  });
+
+  test("an edit of a saved note too; Cancel throws it away", async () => {
+    await render(saved);
+    await click("Edit your note");
+    await write("Bright, less bitter");
+    await leaveAndReturn(saved);
+    await click("Edit your note");
+    assert.equal(shownNote(), "Bright, less bitter");
+    await click("Cancel");
+    await leaveAndReturn(saved);
+    await click("Edit your note");
+    assert.equal(shownNote(), saved.text);
+  });
+
+  test("nobody else is given it, nor another drink", async () => {
+    await render(null);
+    await click("Add a note");
+    await write("Smoky");
+    viewer = "you";
+    await leaveAndReturn(null);
+    await click("Add a note");
+    assert.equal(shownNote(), "");
+    viewer = "me";
+    await act(async () => {
+      root.render(<AddReview itemId="i-2" type="BEER" myReview={null} />);
+      await settle();
+    });
+    await click("Add a note");
+    assert.equal(shownNote(), "");
   });
 });

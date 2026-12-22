@@ -31,13 +31,21 @@ mock.module("next/navigation", () => ({
 /** A phone: no min-width query matches; motion is not reduced. */
 // The viewport's width: a phone unless a test says desktop.
 let width = 390;
+const turned = new Set<() => void>();
 window.matchMedia = ((query: string) => {
   const min = /min-width:\s*(\d+)px/.exec(query);
   return {
     matches: min !== null && width >= Number(min[1]),
     media: query,
     onchange: null,
-    addEventListener: () => {},
+    addEventListener: (
+      _: string,
+      heard: (event: { matches: boolean }) => void,
+    ) => {
+      turned.add(() =>
+        heard({ matches: min !== null && width >= Number(min[1]) }),
+      );
+    },
     removeEventListener: () => {},
     addListener: () => {},
     removeListener: () => {},
@@ -558,6 +566,66 @@ describe("PourSheet", () => {
     assert.equal(ops("LogDrink").length, 1, "no second entry");
   });
 
+  test("R-252: a flavor being typed after Rate it is kept as the phone is turned", async () => {
+    const anchor = document.body.appendChild(document.createElement("button"));
+    // The bottle as the server holds it.
+    sheet({ percentageRemaining: 100, openAt: null });
+    function Bottle() {
+      const [open, setOpen] = React.useState(true);
+      return (
+        <PourSheet
+          open={open}
+          onOpenChange={setOpen}
+          bottle={{
+            cellarId: "c1",
+            cellarItemId: "b1",
+            percentageRemaining: 100,
+            openAt: null,
+            anchor,
+          }}
+          subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
+        />
+      );
+    }
+    await render(
+      <>
+        <Bottle />
+        <Toaster />
+      </>,
+    );
+    await flush(20);
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    await click(
+      [...document.querySelectorAll("button")].find((b) =>
+        /Rate it: /.test(b.textContent ?? ""),
+      ),
+    );
+    await flush(50);
+    await click(button("Add flavor"));
+    const flavor = () =>
+      document.querySelector<HTMLInputElement>(
+        'input[aria-label="Add flavor"]',
+      );
+    const field = flavor();
+    assert.ok(field);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(field),
+        "value",
+      )?.set?.call(field, "Leather");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    for (const px of [932, 390]) {
+      width = px;
+      await act(async () => {
+        for (const tell of turned) tell();
+      });
+      await flush(40);
+      assert.equal(flavor()?.value, "Leather", `${px}`);
+    }
+  });
+
   test("a bottle at 0% that was never finished pours the last of it", async () => {
     await render(
       sheet({ percentageRemaining: 0, openAt: "2026-10-01T00:00:00Z" }),
@@ -1057,6 +1125,63 @@ describe("PourSheet from md, under its Pour… button (DSA-93)", () => {
     assert.equal(levels[0]?.variables.cellarId, "c1");
     assert.equal(levels[0]?.variables.cellarItemId, "b1");
   });
+
+  for (const [from, to] of [
+    [430, 932],
+    [1440, 700],
+  ] as const) {
+    test(`R-276: opened at ${from}, it keeps its shape and the amount at ${to}`, async () => {
+      width = from;
+      const anchor = document.body.appendChild(
+        document.createElement("button"),
+      );
+      const Bottle = () => (
+        <PourSheet
+          open
+          onOpenChange={(next) => {
+            if (!next) closes += 1;
+          }}
+          bottle={{
+            cellarId: "c1",
+            cellarItemId: "b1",
+            percentageRemaining: 100,
+            openAt: "2026-10-01T00:00:00Z",
+            anchor,
+          }}
+          subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
+        />
+      );
+      await render(<Bottle />);
+      await flush(20);
+      const shape = () =>
+        document.querySelector('[data-slot="pour-popover"]') !== null
+          ? "popover"
+          : document.querySelector('[data-slot="pour-sheet"]') !== null
+            ? "sheet"
+            : "none";
+      const opened = shape();
+      assert.equal(opened, from === 430 ? "sheet" : "popover");
+      const presets = () =>
+        [...document.querySelectorAll<HTMLElement>("[data-preset]")].map(
+          (one) => one.getAttribute("aria-checked"),
+        );
+      const large = presets().lastIndexOf("false");
+      await click(document.querySelectorAll("[data-preset]")[large]);
+      const picked = presets();
+      assert.equal(picked[large], "true");
+      for (const px of [to, from]) {
+        width = px;
+        await act(async () => {
+          for (const tell of turned) tell();
+        });
+        await flush(40);
+        assert.equal(shape(), opened, `${px}`);
+        assert.deepEqual(presets(), picked, `${px}`);
+      }
+      assert.equal(closes, 0);
+      assert.equal(ops("LogDrink").length, 0);
+    });
+  }
 
   test("without its button it stays the dialog", async () => {
     width = 1440;

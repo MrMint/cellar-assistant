@@ -10,9 +10,24 @@ export type FailedDraft = {
   itemType: ApiItemType;
   /** Its own cellar: the bottle still goes there. */
   cellarId: string | null;
+  /** WM-2: "Don't add to a cellar" was picked for it. */
+  noCellar?: boolean;
   /** The stored label photo, when the session kept one. */
   imageId: string | null;
 };
+
+/**
+ * WM-2: `?cellar=` with nothing in it: "Don't add to a cellar" was picked, so
+ * the camera asks for none and the form shows none.
+ */
+export const NO_CELLAR = "";
+
+/** What `?cellar=` says of a draft; undefined when it has none to name. */
+export const cellarParam = ({
+  cellarId,
+  noCellar,
+}: Pick<FailedDraft, "cellarId" | "noCellar">): string | undefined =>
+  noCellar === true ? NO_CELLAR : (cellarId ?? undefined);
 
 /**
  * - `Try again`: the stored label read afresh in a new session
@@ -33,7 +48,8 @@ export const failedDraftDoors = (
     retry: draft.imageId,
     type: draft.itemType,
   });
-  if (draft.cellarId !== null) retry.set("cellar", draft.cellarId);
+  const cellar = cellarParam(draft);
+  if (cellar !== undefined) retry.set("cellar", cellar);
   return {
     retryHref: `/add?${retry.toString()}`,
     typeHref: `/add?${type.toString()}`,

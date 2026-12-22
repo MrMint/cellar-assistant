@@ -88,6 +88,7 @@ const around = (lat: number, lng: number, count = 2) =>
   }));
 let failing: boolean | "rows" = false;
 let asks = 0;
+let found = 9;
 const client = (exchanges = [fetchExchange]) =>
   new Client({
     url: "http://localhost/graphql",
@@ -111,7 +112,7 @@ const client = (exchanges = [fetchExchange]) =>
                 edges: around(
                   variables.location.lat,
                   variables.location.lng,
-                  9,
+                  found,
                 ).map((node) => ({ __typename: "NearbyPlaceEdge", node })),
               },
             },
@@ -160,6 +161,7 @@ const near = () => container.querySelector("[data-near-slot]");
 beforeEach(() => {
   geo = START;
   failing = false;
+  found = 9;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -261,6 +263,30 @@ describe("the one table of Near's places (R-229 to R-231)", () => {
     );
     await act(async () => rememberWherePick({ kind: "none", at: Date.now() }));
     assert.equal(document.documentElement.dataset.where, "none");
+  });
+});
+
+describe("the room held for a place (R-272)", () => {
+  const pickMill = (at = Date.now()) =>
+    rememberWherePick({ kind: "place", id: "p-mill", name: "Mill Coffee", at });
+
+  test("picked after a slow start, two rows: no room under them", async () => {
+    found = 2;
+    await lateHome();
+    await act(async () => pickMill());
+    await settle();
+    assert.equal(near()?.getAttribute("data-near-slot"), "at-place");
+    assert.equal(near()?.querySelectorAll("[data-slot=near-row]").length, 2);
+    assert.doesNotMatch(near()?.className ?? "", /min-h-/);
+  });
+
+  test("picked before the page: what is under it was drawn, so it stays", async () => {
+    found = 2;
+    pickMill(Date.now() - 60 * 60 * 1000);
+    document.documentElement.dataset.where = "place";
+    await lateHome();
+    assert.ok(document.documentElement.dataset.nearOver);
+    assert.match(near()?.className ?? "", /min-h-/);
   });
 });
 

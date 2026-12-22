@@ -18,6 +18,7 @@ import {
   type OnboardingDefaults,
   saveBlocker,
 } from "@/components/common/OnboardingWizard/adapter";
+import { AddConflict } from "@/components/common/OnboardingWizard/draft-bottles";
 import { CONFIDENCE_THRESHOLDS } from "@/constants";
 
 export const isSureNew = ({
@@ -101,6 +102,11 @@ export const addNew = async ({
     result?.__typename !== "ConfirmedItemOnboarding" ||
     result.itemId === undefined
   ) {
+    if (result?.__typename === "ConflictError") {
+      throw new AddConflict(
+        "This was already answered somewhere else. Nothing was added.",
+      );
+    }
     throw new Error(
       result?.__typename === "NotFoundError" ||
         result?.__typename === "ForbiddenError"

@@ -15,8 +15,8 @@ import { queryCostRule } from "../../../../api/src/limits.ts";
 import { blockedWords } from "./FinishOneSheet";
 import {
   addWords,
+  changedInput,
   confirmInput,
-  countInput,
   countLine,
   type Draft,
   draftAs,
@@ -575,16 +575,25 @@ describe("finishPlan", () => {
     );
   });
 
-  test("VM-2: a count goes alone, unless something was typed here", () => {
-    assert.deepEqual(countInput({ ...ROSE, quantity: 3 }), {
-      onboardingId: ROSE.id,
-      cellarId: ROSE.cellarId,
-      noCellar: false,
+  test("VM-2, WM-5: only what was changed here goes, a typed name with its fields", () => {
+    const onboardingId = ROSE.id;
+    assert.deepEqual(changedInput(ROSE, { quantity: 3 }), {
+      onboardingId,
       quantity: 3,
     });
+    assert.deepEqual(changedInput(ROSE, { cellarId: null }), {
+      onboardingId,
+      cellarId: null,
+      noCellar: true,
+    });
+    const { fields, confirmedFields, vintageAnswer } = restoreInput(ROSE);
     for (const typed of [{ nameTyped: true }, { detailsTyped: true }]) {
-      const draft = { ...ROSE, ...typed };
-      assert.deepEqual(countInput(draft), restoreInput(draft));
+      assert.deepEqual(changedInput({ ...ROSE, ...typed, quantity: 5 }, {}), {
+        onboardingId,
+        fields,
+        confirmedFields,
+        vintageAnswer,
+      });
     }
   });
 

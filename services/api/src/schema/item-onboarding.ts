@@ -970,10 +970,15 @@ builder.mutationField("saveDraft", (t) =>
       context
         .actor(ItemOnboardingActorDescriptor, String(args.input.onboardingId))
         .saveDraft({
-          cellarId:
-            args.input.cellarId === undefined || args.input.cellarId === null
-              ? null
-              : String(args.input.cellarId),
+          // WM-5: left out keeps the draft's own; null is no cellar.
+          ...(args.input.cellarId === undefined
+            ? {}
+            : {
+                cellarId:
+                  args.input.cellarId === null
+                    ? null
+                    : String(args.input.cellarId),
+              }),
           itemType: args.input.itemType ?? null,
           fields: args.input.fields as SaveDraftInputType["fields"],
           confirmedFields: args.input.confirmedFields ?? null,

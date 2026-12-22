@@ -12,14 +12,17 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
 import {
+  AlreadyAddedError,
   addRefusedWords,
   CellarRefused,
   closedDraft,
   DraftClosedError,
   draftBottleIds,
   readDraftNow,
+  whyRefused,
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { readFinishedDraft } from "@/components/common/OnboardingWizard/finished-draft";
+import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import type { DraftCellar } from "@/components/drafts/FinishOneSheet";
 import { addedWords, draftCellarId } from "@/components/drafts/needs";
 import { Button } from "@/components/ui/button";
@@ -119,6 +122,7 @@ export function useWhichOne({
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const client = useClient();
+  const alreadyAdded = useAlreadyAdded();
   /** For what is asked before a bottle is filed: a hung read is let go. */
   const soon = useMemo(() => readsSoon(client), [client]);
   /** The look-alike whose `Add` is asking where. */
@@ -289,7 +293,8 @@ export function useWhichOne({
         item,
         candidates,
         quantity: onboarding?.quantity,
-        bottleIds: (count) => draftBottleIds(soon, onboardingId, count),
+        bottleIds: (count) =>
+          draftBottleIds(soon, onboardingId, count, false, item.id),
       });
       feedback("success");
       // The answer first, then the close: a caller can tell a close that
@@ -309,8 +314,14 @@ export function useWhichOne({
         });
       }
       close();
-    } catch (failure) {
+    } catch (caught) {
+      const failure = await whyRefused(soon, onboardingId, caught, item.id);
       feedback("refuse");
+      if (failure instanceof AlreadyAddedError) {
+        alreadyAdded.say(failure);
+        refetch({ requestPolicy: "network-only" });
+        return;
+      }
       if (failure instanceof CellarRefused && cellars !== undefined) {
         if (into !== null) {
           setRefusedBy((now) => new Set(now).add(into));

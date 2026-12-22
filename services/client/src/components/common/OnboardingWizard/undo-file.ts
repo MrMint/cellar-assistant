@@ -187,8 +187,16 @@ const undoFinishedOnly = async (
     throw new Error("The draft isn’t back on To finish. Try again.");
   }
   const back = toPutBack(reopened.data, chosen);
-  if (back === undefined) return null;
-  const saved = await save({ input: { ...back.input, onboardingId: draftId } });
+  // WN-5: its form may still name the cellar that refused it, before "Don't
+  // add to a cellar" was picked.
+  const none =
+    chosen?.input.cellarId == null
+      ? undefined
+      : { cellarId: null, noCellar: true };
+  if (back === undefined && none === undefined) return null;
+  const saved = await save({
+    input: { ...back?.input, ...none, onboardingId: draftId },
+  });
   return unwrapResult(saved.data?.saveDraft, "ItemOnboarding").ok
     ? null
     : "Back on To finish. What you changed may be missing. Check it.";
