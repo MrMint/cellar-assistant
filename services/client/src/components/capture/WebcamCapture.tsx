@@ -107,10 +107,10 @@ export function WebcamCapture({
           </p>
         )}
       </div>
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <Button
           variant="ghost"
-          className="justify-self-start"
+          className="justify-self-start px-2"
           onClick={onCancel}
         >
           <ChevronLeft aria-hidden />

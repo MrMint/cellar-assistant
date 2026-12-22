@@ -76,7 +76,12 @@ describe("settleRead", () => {
         AT,
         deps,
       );
-      expect(result.kind).toBe("stop");
+      // CAPTURE-11: the server kept the photo as a draft; say which.
+      expect(result).toMatchObject({
+        kind: "stop",
+        onboardingId: "ob-mine",
+        kept: true,
+      });
       expect(writes).toEqual([]);
     }
   });

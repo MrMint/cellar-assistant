@@ -1,0 +1,45 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import type { Client } from "urql";
+import { captureDepsFor, draftHref } from "./capture-deps";
+
+const decoder = globalThis.createImageBitmap;
+afterEach(() => {
+  globalThis.createImageBitmap = decoder;
+});
+
+describe("CAPTURE-24: a file that isn't a photo is never sent", () => {
+  const client = new Proxy({} as Client, {
+    get: () => {
+      throw new Error("reached the server");
+    },
+  });
+  const { capture } = captureDepsFor(client, "WINE");
+  const context = { cellarId: "c1", rowId: "r1" };
+
+  test("an empty .jpg, and one that doesn't decode", async () => {
+    globalThis.createImageBitmap = (async () => {
+      throw new Error("not an image");
+    }) as typeof createImageBitmap;
+    for (const body of [[], ["not a photo"]]) {
+      const file = new File(body, "label.jpg", { type: "image/jpeg" });
+      expect(await capture(file, context)).toEqual({
+        kind: "failed",
+        reason: "This file isn't a photo",
+      });
+    }
+  });
+
+  test("a HEIC, which not every browser decodes, goes on to the server", async () => {
+    const file = new File(["x"], "label.heic", { type: "image/heic" });
+    expect(capture(file, context)).rejects.toThrow();
+  });
+});
+
+describe("draftHref", () => {
+  test("CAPTURE-9: names the kind when the read gave one", () => {
+    expect(draftHref("c1", "o1", "SPIRIT")).toBe(
+      "/cellars/c1/items/add?draft=o1&type=SPIRIT",
+    );
+    expect(draftHref("c1", "o1")).toBe("/cellars/c1/items/add?draft=o1");
+  });
+});

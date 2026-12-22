@@ -1,7 +1,7 @@
 import "server-only";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
-import type { Draft, MenuMatch } from "./needs";
+import { type Draft, type MenuMatch, photoOf } from "./needs";
 import {
   NeedsDetailsCellarQuery,
   NeedsDetailsQuery,
@@ -98,7 +98,7 @@ export async function loadNeedsDetails(
       draftFields: node.draftFields,
       confirmedFields: node.confirmedFields,
       vintageAnswer: node.vintageAnswer,
-      imageId: node.imageId ?? null,
+      imageId: photoOf(node),
       imageUrl: node.imageUrl ?? null,
       reason: node.toFinishReason ?? null,
       readFailure: node.readFailure ?? null,

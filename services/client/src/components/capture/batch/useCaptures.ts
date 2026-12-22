@@ -84,6 +84,7 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
       const { href, toast } = landing(queue.cellarId, rows, {
         stopped: stopped !== null,
       });
+      if (stopped !== null) queue.drop();
       endCaptures(queue);
       navigate.push(href);
       if (toast?.kind === "kept") {

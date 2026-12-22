@@ -36,7 +36,13 @@ import type { CorrectionProposal } from "@/lib/items/correction";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
 import { blockedWords, labelRead, resumeHref } from "./FinishOneSheet";
-import { type DraftRow, type Edits, fieldsOf, newTitle } from "./needs";
+import {
+  type DraftRow,
+  type Edits,
+  fieldsOf,
+  newTitle,
+  waitsToRead,
+} from "./needs";
 import { draftSuggestions, suggestInput } from "./suggest";
 
 export type PaneRow = DraftRow & { imageUrl?: string | null };
@@ -232,7 +238,7 @@ function PaneHead({
   sub?: string;
   read: boolean;
 }) {
-  const failed = row.kind === "failed";
+  const failed = row.kind === "failed" && !waitsToRead(row.draft);
   return (
     <div className="flex items-start gap-4">
       <DraftThumb
@@ -491,7 +497,10 @@ function DraftPane({
       <Suggestions suggestion={suggestion} disabled={saving} />
       {row.needs.some((need) => need !== "name") && (
         <p className="t-cap m-0 text-ink-2">
-          {blockedWords(row.needs).replace("Edit details", "More fields")}
+          {blockedWords(row.needs, row.draft.itemType).replace(
+            "Edit details",
+            "More fields",
+          )}
         </p>
       )}
     </PaneBody>
@@ -723,7 +732,10 @@ function KindPane({
   );
 }
 
-/** A failed read: the blurred photo and Replace photo (A89). */
+/**
+ * A failed read: the blurred photo and Replace photo (A89). One the reader
+ * never got to: the photo as it is, and Try again (CAPTURE-11).
+ */
 function FailedPane({
   row,
   onRetake,
@@ -731,16 +743,23 @@ function FailedPane({
   row: PaneRow;
   onRetake: (row: PaneRow) => void;
 }) {
+  const waits = waitsToRead(row.draft);
   return (
     <PaneBody>
       <PaneHead row={row} read={false} />
-      <p className="t-body m-0 flex items-center gap-1.5 text-danger">
-        <ErrorIcon aria-hidden className="size-4 shrink-0" />
-        The label couldn't be read.
-      </p>
+      {waits ? (
+        <p className="t-body m-0 text-ink">
+          The label reader didn't get to this photo.
+        </p>
+      ) : (
+        <p className="t-body m-0 flex items-center gap-1.5 text-danger">
+          <ErrorIcon aria-hidden className="size-4 shrink-0" />
+          The label couldn't be read.
+        </p>
+      )}
       <div>
         <Button variant="outline" onClick={() => onRetake(row)}>
-          Replace photo
+          {waits ? "Try again" : "Replace photo"}
         </Button>
       </div>
     </PaneBody>
