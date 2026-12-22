@@ -23,6 +23,7 @@ import {
   menuMatchTitle,
   needsOf,
   orderRows,
+  photoOf,
   restoreInput,
   rowAria,
   rowOf,
@@ -171,6 +172,11 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
       readFailure: "READER",
       imageId: "f-1",
     });
+    // A failed read keeps only the label it was sent; no other draft
+    // counts as read from it.
+    const sent = { imageId: null, frontLabelImageId: "f-1" };
+    assert.equal(photoOf({ ...sent, toFinishReason: "FAILED_PHOTO" }), "f-1");
+    assert.equal(photoOf({ ...sent, toFinishReason: "UNFINISHED" }), null);
     // CAPTURE-11: with its photo kept, it waits, to be read again.
     assert.equal(reader.title, "Photo not read yet");
     assert.equal(reader.verb, "Try again");

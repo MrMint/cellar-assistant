@@ -24,6 +24,7 @@ export const NeedsDetailsDraftFragment = graphql(`
     confirmedFields
     vintageAnswer
     imageId
+    frontLabelImageId
     imageUrl
     updatedAt
     toFinishReason

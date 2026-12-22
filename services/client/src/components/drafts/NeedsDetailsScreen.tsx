@@ -75,6 +75,7 @@ import {
   menuMatchHref,
   menuMatchTitle,
   orderRows,
+  photoOf,
   rowAria,
   rowOf,
   statusLine,
@@ -655,7 +656,7 @@ export function NeedsDetailsScreen({
           draftFields: node.draftFields,
           confirmedFields: node.confirmedFields,
           vintageAnswer: node.vintageAnswer,
-          imageId: node.imageId ?? null,
+          imageId: photoOf(node),
           reason: node.toFinishReason ?? null,
           readFailure: node.readFailure ?? null,
           updatedAt: node.updatedAt,
@@ -963,7 +964,8 @@ export function NeedsDetailsScreen({
       </Page>
 
       {paneRow !== null && (
-        <div className="sticky top-0 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
+        // CAPTURE-49: up over the scroller's padding, which sticky keeps to.
+        <div className="sticky -top-4 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
           <ToFinishPane
             row={paneRow}
             open={sel.paneOpen}

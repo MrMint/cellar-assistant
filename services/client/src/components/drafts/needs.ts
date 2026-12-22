@@ -88,6 +88,20 @@ export type Draft = {
   readonly updatedAt?: string | null;
 };
 
+/**
+ * A draft's photo. A read that failed keeps only the label it was sent
+ * (`imageId` is set once a draft is saved), and Try again reads that one.
+ */
+export const photoOf = (node: {
+  readonly imageId: string | null;
+  readonly frontLabelImageId?: string | null;
+  readonly toFinishReason: ToFinishReason | null;
+}): string | null =>
+  node.imageId ??
+  (node.toFinishReason === "FAILED_PHOTO"
+    ? (node.frontLabelImageId ?? null)
+    : null);
+
 type KindSpec = {
   /** "Brewery": the maker field's label for this kind. */
   readonly maker: string;
