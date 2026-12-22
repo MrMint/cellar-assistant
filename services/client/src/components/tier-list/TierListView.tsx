@@ -33,6 +33,7 @@ import { type Units, useUnits } from "@/components/user/units";
 
 // Types only: dnd-kit itself is loaded on demand (`TierBoardDnd.tsx`).
 import type {
+  Announcements,
   DragEndEvent,
   DragOverEvent,
   DragStartEvent,
@@ -129,7 +130,11 @@ import {
   rankOf,
   reorderCallFor,
 } from "./adapter";
-import { type BoardParts, STATIC_BOARD_PARTS } from "./board-parts";
+import {
+  type BoardParts,
+  isIndexBand,
+  STATIC_BOARD_PARTS,
+} from "./board-parts";
 import { BAND_LABELS, BANDS, entryNoun } from "./constants";
 import { undoToastOptions } from "./history";
 import { keepRowInView } from "./keep-in-view";
@@ -151,7 +156,7 @@ export const ORDER_LABELS: Readonly<Record<BoardOrder, string>> = {
   rank: "By rank",
   near: "Nearest",
   city: "By city",
-  crowd: "Crowd’s rating",
+  crowd: "Everyone’s rating",
 };
 
 interface TierListViewProps {
@@ -225,6 +230,10 @@ export type TierListDesk = {
   onPickRow: (id: string) => void;
   /** The rows as drawn, in order: what J/K walks and Compare ranks. */
   onRows: (rows: readonly RankedRow[]) => void;
+  /** DESK-11: the index jumped to a band; its first row, to select. */
+  onJump?: (id: string) => void;
+  /** DESK-18: no column beside the rows, so they take its room. */
+  wide?: boolean;
 };
 
 /** Set from `md`: the rows draw the desktop's selection, hover and picks. */
@@ -283,11 +292,34 @@ function areStringArraysEqual(a: string[], b: string[]): boolean {
 }
 
 function parseBandFromContainerId(id: unknown): number | null {
-  if (typeof id !== "string" || !id.startsWith("band-")) {
-    return null;
-  }
-  const band = Number(id.slice(5));
+  if (typeof id !== "string") return null;
+  const digits = /^(?:band|index)-(\d)$/.exec(id)?.[1];
+  if (digits === undefined) return null;
+  const band = Number(digits);
   return BANDS.includes(band as (typeof BANDS)[number]) ? band : null;
+}
+
+/**
+ * The board once `id` lands on `overId` in `band`: at that row's place, or
+ * last when it is over the band itself. The same map when nothing moves.
+ */
+export function dropOn(
+  map: BandMap,
+  id: string,
+  overId: string,
+  band: number,
+): BandMap {
+  const dest = map[band] ?? [];
+  const from = dest.indexOf(id);
+  const over = dest.indexOf(overId);
+  if (from >= 0) {
+    const to = over >= 0 ? over : dest.length - 1;
+    return to === from ? map : { ...map, [band]: arrayMove(dest, from, to) };
+  }
+  const next: BandMap = {};
+  for (const b of BANDS) next[b] = (map[b] ?? []).filter((x) => x !== id);
+  next[band]?.splice(over >= 0 ? over : dest.length, 0, id);
+  return next;
 }
 
 /** Search this list: the name or the where line holds the phrase. */
@@ -506,7 +538,6 @@ const EntryRow = memo(function EntryRow({
     item.name,
     `#${rank} in ${bandWord}`,
     meta,
-    item.publicRating === null ? "" : `rated ${formatScore(item.publicRating)}`,
     // F-284: the check is a glyph; the pick is said in words too.
     comparePicked ? "picked to compare" : "",
   ]
@@ -1530,50 +1561,31 @@ export function TierListView({
         parseBandFromContainerId(over.data.current?.sortable?.containerId) ??
         parseBandFromContainerId(over.id) ??
         findBandForItem(active.id);
-      if (destBand === null) {
-        setBandMap(cloneBandMap(preDragMap ?? initialBandMapRef.current));
+      const beforeMap = preDragMap ?? map;
+      const onIndex = isIndexBand(over.id);
+      // LISTS-5: dropped on its own band in the index, it stays where it was.
+      if (destBand === null || (onIndex && destBand === sourceBand)) {
+        setBandMap(cloneBandMap(beforeMap));
         return;
       }
 
       const moving = String(active.id);
-      const destItems = map[destBand] ?? [];
-      const activeIndex = destItems.indexOf(moving);
-      let overIndex = destItems.indexOf(String(over.id));
-      let finalMap: BandMap = map;
+      const finalMap = dropOn(map, moving, String(over.id), destBand);
+      if (finalMap !== map) setBandMap(finalMap);
 
-      if (sourceBand !== destBand && activeIndex < 0) {
-        const nextDest = [...destItems];
-        nextDest.splice(
-          overIndex >= 0 ? overIndex : nextDest.length,
-          0,
-          moving,
-        );
-        finalMap = {
-          ...map,
-          [sourceBand]: (map[sourceBand] ?? []).filter((id) => id !== moving),
-          [destBand]: nextDest,
-        };
-        setBandMap(finalMap);
-      } else {
-        if (overIndex < 0 && String(over.id).startsWith("band-")) {
-          overIndex = destItems.length - 1;
-        }
-        if (activeIndex >= 0 && overIndex >= 0 && activeIndex !== overIndex) {
-          finalMap = {
-            ...map,
-            [destBand]: arrayMove(destItems, activeIndex, overIndex),
-          };
-          setBandMap(finalMap);
-        }
-      }
-
-      const beforeMap = preDragMap ?? map;
       const call = reorderCallFor(beforeMap, finalMap, sourceBand, destBand);
       if (call === null) return;
       feedback("tick");
-      void persist({ ...call, movedId: moving }, cloneBandMap(beforeMap), null);
+      // From the index the row lands out of sight, so a toast says where.
+      const rank = onIndex ? rankOf(finalMap, moving) : null;
+      void persist(
+        { ...call, movedId: moving },
+        cloneBandMap(beforeMap),
+        rank === null ? null : `Moved to #${rank} · ${BAND_LABELS[destBand]}`,
+        itemMap.get(moving)?.name ?? "",
+      );
     },
-    [canEdit, findBandForItem, persist],
+    [canEdit, findBandForItem, itemMap, persist],
   );
 
   const handleDragCancel = useCallback(() => {
@@ -1584,6 +1596,45 @@ export function TierListView({
     );
     dragInitialBandMapRef.current = null;
   }, []);
+
+  /** RESILIENCE-22: a drag in words, its row by name and where it stands. */
+  const announcements = useMemo((): Announcements => {
+    const nameOf = (id: UniqueIdentifier) =>
+      itemMap.get(String(id))?.name ?? "The row";
+    const place = (
+      id: UniqueIdentifier,
+      over: { id: UniqueIdentifier } | null,
+    ): string | null => {
+      const map = bandMapRef.current;
+      const band =
+        over === null
+          ? findBandForItem(id)
+          : (parseBandFromContainerId(over.id) ?? findBandForItem(over.id));
+      if (band === null) return null;
+      const landed =
+        over === null ? map : dropOn(map, String(id), String(over.id), band);
+      const at = (landed[band] ?? []).indexOf(String(id));
+      return at < 0
+        ? null
+        : `#${rankOf(landed, String(id))} in ${BAND_LABELS[band]}`;
+    };
+    return {
+      onDragStart: ({ active }) =>
+        `Picked up ${nameOf(active.id)}, ${place(active.id, null) ?? ""}.`,
+      onDragOver: ({ active, over }) => {
+        const at = over === null ? null : place(active.id, over);
+        return at === null ? undefined : `${nameOf(active.id)}, ${at}.`;
+      },
+      onDragEnd: ({ active, over }) => {
+        const at = over === null ? null : place(active.id, over);
+        return at === null
+          ? `${nameOf(active.id)} stays where it was.`
+          : `${nameOf(active.id)} moved to ${at}.`;
+      },
+      onDragCancel: ({ active }) =>
+        `Move cancelled. ${nameOf(active.id)} stays where it was.`,
+    };
+  }, [findBandForItem, itemMap]);
 
   /**
    * One dock move (SPEC 16, 17): optimistic, rolled back on a refusal, its
@@ -1713,15 +1764,25 @@ export function TierListView({
   const showDistance =
     origin !== null && !canEdit && (order === "near" || filter.near !== null);
   const [units] = useUnits();
+  const byCrowd = order === "crowd" && !canEdit;
   const metaOf = useCallback(
-    (item: TierListItemDisplay) =>
-      rowMeta(
+    (item: TierListItemDisplay) => {
+      const meta = rowMeta(
         item,
         isOwner,
         showDistance ? distanceFrom(item, origin) : null,
         units,
-      ),
-    [isOwner, origin, showDistance, units],
+      );
+      if (!byCrowd) return meta;
+      // LISTS-15: the score the rows are in order of, first, so a long
+      // where line never cuts it.
+      const everyone =
+        item.publicRating === null
+          ? "No ratings yet"
+          : `Everyone ${formatScore(item.publicRating)}`;
+      return meta === "" ? everyone : `${everyone} · ${meta}`;
+    },
+    [byCrowd, isOwner, origin, showDistance, units],
   );
 
   const sections = useMemo(() => {
@@ -2023,34 +2084,36 @@ export function TierListView({
     let offset = 0;
     return (
       <DeskContext.Provider value={desktop ?? null}>
-        <div data-slot="tier-board" className="flex flex-col gap-4">
-          {/* The desktop's toolbar stays over a Nearest or By city order,
+        <RowGlyphContext.Provider value={glyph}>
+          <div data-slot="tier-board" className="flex flex-col gap-4">
+            {/* The desktop's toolbar stays over a Nearest or By city order,
               so its sort, Filter and Near me can take it back to rank. */}
-          {onDesk && desktop?.head}
-          {groups.map(([title, rows]) => {
-            const indexOffset = offset;
-            offset += rows.length;
-            return (
-              <RowGroup
-                key={title ?? "all"}
-                {...(title === undefined
-                  ? {}
-                  : { title: title === "" ? "Somewhere else" : title })}
-                rows={rows}
-                noun={noun}
-                metaOf={metaOf}
-                viewerIsOwner={isOwner}
-                {...(selectedItemId === undefined ? {} : { selectedItemId })}
-                layout={layout}
-                onQuickLook={setQuickLookId}
-                indexOffset={indexOffset}
-              />
-            );
-          })}
-          {footer}
-          {bandSheets}
-          {quickLook}
-        </div>
+            {onDesk && desktop?.head}
+            {groups.map(([title, rows]) => {
+              const indexOffset = offset;
+              offset += rows.length;
+              return (
+                <RowGroup
+                  key={title ?? "all"}
+                  {...(title === undefined
+                    ? {}
+                    : { title: title === "" ? "Somewhere else" : title })}
+                  rows={rows}
+                  noun={noun}
+                  metaOf={metaOf}
+                  viewerIsOwner={isOwner}
+                  {...(selectedItemId === undefined ? {} : { selectedItemId })}
+                  layout={layout}
+                  onQuickLook={setQuickLookId}
+                  indexOffset={indexOffset}
+                />
+              );
+            })}
+            {footer}
+            {bandSheets}
+            {quickLook}
+          </div>
+        </RowGlyphContext.Provider>
       </DeskContext.Provider>
     );
   }
@@ -2090,15 +2153,26 @@ export function TierListView({
             `[data-slot="band-bar"][data-band="${band}"]`,
           )
           ?.scrollIntoView({ block: "start" });
+        const first = rankedRows.find((row) => row.item.band === band);
+        if (!canEdit && first !== undefined) desktop?.onJump?.(first.item.id);
       }}
+      Target={parts.IndexBand}
     />
   ) : null;
 
   if (noMatch !== null) {
     return (
-      <div data-slot="tier-board" className="flex gap-6">
+      <div
+        data-slot="tier-board"
+        className="flex gap-6 max-lg:flex-col max-lg:gap-2"
+      >
         {order === "rank" ? bandIndex : null}
-        <section className="flex min-w-0 max-w-180 flex-1 flex-col gap-4">
+        <section
+          className={cn(
+            "flex min-w-0 flex-1 flex-col gap-4",
+            desktop?.wide !== true && "lg:max-w-180",
+          )}
+        >
           {desktop?.head}
           {desktop?.noMatch ?? noMatch}
         </section>
@@ -2125,6 +2199,7 @@ export function TierListView({
             onDragOver={handleDragOver}
             onDragEnd={handleDragEnd}
             onDragCancel={handleDragCancel}
+            announcements={announcements}
           >
             {/* F-214: no rows as the browser's scroll anchor, so a reordered
             row never drags the view with it; keepRowInView scrolls. */}
@@ -2133,7 +2208,7 @@ export function TierListView({
               data-slot="tier-board"
               className={cn(
                 "flex gap-1 [overflow-anchor:none]",
-                onDesk && "gap-6",
+                onDesk && "gap-6 max-lg:flex-col max-lg:gap-2",
               )}
             >
               {/* Lists-desktop: the band index comes before "Ranked" in
@@ -2143,7 +2218,7 @@ export function TierListView({
                 aria-label={onDesk ? "Ranked" : undefined}
                 className={cn(
                   "flex min-w-0 flex-1 flex-col gap-4",
-                  onDesk && "max-w-180",
+                  onDesk && desktop?.wide !== true && "lg:max-w-180",
                 )}
               >
                 {onDesk && desktop?.head}
@@ -2303,6 +2378,7 @@ function BandIndex({
   moving = null,
   noun,
   onBand,
+  Target,
 }: {
   sections: readonly {
     band: number;
@@ -2322,14 +2398,23 @@ function BandIndex({
   moving?: string | null;
   noun: (count: number) => string;
   onBand: (band: number) => void;
+  /** What a dragged row can drop on (`BoardParts.IndexBand`). */
+  Target: BoardParts["IndexBand"];
 }) {
   return (
     <nav
       aria-label="Jump to a band"
       data-slot="band-index"
-      className="sticky top-4 flex w-42 shrink-0 flex-col gap-1 self-start"
+      // DESK-7: under `lg` the bands are one row of chips over the list, in
+      // the 56 px the sticky band heads leave above them.
+      className="sticky top-4 flex w-42 shrink-0 flex-col gap-1 self-start max-lg:top-0 max-lg:z-[11] max-lg:w-full max-lg:flex-row max-lg:items-center max-lg:overflow-x-auto max-lg:bg-background max-lg:px-0.5 max-lg:py-1.5"
     >
-      <p className="t-cap m-0 truncate px-3 pb-1 text-ink-2">
+      <p
+        className={cn(
+          "t-cap m-0 truncate px-3 pb-1 text-ink-2 max-lg:max-w-40 max-lg:shrink-0 max-lg:px-0 max-lg:pr-1 max-lg:pb-0",
+          !editing && "max-lg:hidden",
+        )}
+      >
         {moving !== null
           ? `Move ${moving} to`
           : editing
@@ -2354,44 +2439,45 @@ function BandIndex({
             ? `Move ${moving} to ${label}`
             : `Jump to ${label}`;
         return (
-          <button
-            key={band}
-            type="button"
-            data-band={band}
-            aria-current={current ? "location" : undefined}
-            aria-keyshortcuts={key ?? undefined}
-            aria-label={`${verb}, ${count} ${noun(count)}${key === null ? "" : `, key ${key}`}`}
-            onClick={() => onBand(band)}
-            className={cn(
-              "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-left outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
-              current && "bg-sel hover:bg-sel",
-              current && targeted && "ring-2 ring-ink ring-inset",
-            )}
-          >
-            {isRanked(band) ? (
-              <BandMarker band={band} />
-            ) : (
-              <span
-                aria-hidden
-                className="inline-block h-5 w-1.5 shrink-0 rounded-[3px] bg-raised"
-              />
-            )}
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="t-body truncate font-medium text-ink">
-                {label}
+          <Target key={band} band={band}>
+            <button
+              type="button"
+              data-band={band}
+              aria-current={current ? "location" : undefined}
+              aria-keyshortcuts={key ?? undefined}
+              aria-label={`${verb}, ${count} ${noun(count)}${key === null ? "" : `, key ${key}`}`}
+              onClick={() => onBand(band)}
+              className={cn(
+                "flex min-h-13 w-full items-center gap-2.5 rounded-md px-3 text-left outline-none max-lg:min-h-11 max-lg:w-auto max-lg:shrink-0 max-lg:gap-2 max-lg:border max-lg:border-edge-2 hover:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
+                current && "bg-sel hover:bg-sel",
+                current && targeted && "ring-2 ring-ink ring-inset",
+              )}
+            >
+              {isRanked(band) ? (
+                <BandMarker band={band} />
+              ) : (
+                <span
+                  aria-hidden
+                  className="inline-block h-5 w-1.5 shrink-0 rounded-[3px] bg-raised"
+                />
+              )}
+              <span className="flex min-w-0 flex-1 flex-col max-lg:flex-row max-lg:items-baseline max-lg:gap-1.5">
+                <span className="t-body truncate font-medium text-ink">
+                  {label}
+                </span>
+                <span className="t-cap tabular text-ink-2">
+                  {/* F-266 (FR-22): under a filter, "4 of 11", zeros too. */}
+                  {filtering ? `${shown} of ${ids.length}` : count}
+                  <span className="max-lg:hidden">{range}</span>
+                </span>
               </span>
-              <span className="t-cap tabular text-ink-2">
-                {/* F-266 (FR-22): under a filter, "4 of 11", zeros too. */}
-                {filtering ? `${shown} of ${ids.length}` : count}
-                {range}
-              </span>
-            </span>
-            {key !== null && (
-              <kbd className="t-micro tabular flex size-6 shrink-0 items-center justify-center rounded-sm border border-edge-2 text-ink-2">
-                {key}
-              </kbd>
-            )}
-          </button>
+              {key !== null && (
+                <kbd className="t-micro tabular flex size-6 shrink-0 items-center justify-center rounded-sm border border-edge-2 text-ink-2">
+                  {key}
+                </kbd>
+              )}
+            </button>
+          </Target>
         );
       })}
     </nav>

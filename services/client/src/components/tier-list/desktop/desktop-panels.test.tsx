@@ -185,7 +185,7 @@ describe("ListSortPopover (arrange)", () => {
         ["By rank", "true"],
         ["Nearest", "false"],
         ["By city", "false"],
-        ["Crowd’s rating", "false"],
+        ["Everyone’s rating", "false"],
       ],
     );
     assert.equal(document.activeElement, options[0]);
@@ -202,7 +202,7 @@ describe("ListSortPopover (arrange)", () => {
     await render(<ListSortPopover value="crowd" onValueChange={() => {}} />);
     const trigger = one('button[aria-haspopup="listbox"]');
     assert.equal(trigger.getAttribute("aria-keyshortcuts"), "S");
-    assert.equal(trigger.textContent, "Crowd’s rating");
+    assert.equal(trigger.textContent, "Everyone’s rating");
   });
 });
 
