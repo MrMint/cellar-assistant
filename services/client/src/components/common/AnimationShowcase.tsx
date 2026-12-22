@@ -3,6 +3,9 @@
 import { useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Check } from "@/components/app/icons";
+import { TypeGlyph } from "@/components/app/TypeChip";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { Spinner } from "@/components/ui/spinner";
 import { color } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
 
@@ -532,7 +535,7 @@ function drawLabels(d: DrawCtx) {
     ctx.font = "bold 13px monospace";
     ctx.fillStyle = `rgba(${LIGHT_TEAL}, ${nameAlpha * 0.5})`;
     ctx.textAlign = "center";
-    ctx.fillText(typeName.toUpperCase(), CANVAS_W / 2, CANVAS_H - 10);
+    ctx.fillText(typeName, CANVAS_W / 2, CANVAS_H - 10);
   }
 }
 
@@ -695,13 +698,18 @@ export type ShowcaseStage = {
  *   animation loop — and the stage list carries the progress.
  * - `stages`, when given, is that list: named steps driven by real events,
  *   under the vessel; `children` sits below it (an action, honest copy).
+ * - `itemType`, once the kind is known, draws that kind's glyph in place of
+ *   the vessels, which go through every kind; null (a draft whose kind is
+ *   still being read) draws no kind at all.
  */
 export function AnimationShowcase({
   statusText = "Scanning...",
+  itemType,
   stages,
   children,
 }: {
   statusText?: string;
+  itemType?: ApiItemType | null;
   stages?: readonly ShowcaseStage[];
   children?: ReactNode;
 } = {}) {
@@ -881,18 +889,29 @@ export function AnimationShowcase({
       className="relative flex h-[min(calc(100dvh-8rem),600px)] w-full flex-col"
     >
       <div className="flex min-h-0 flex-1 items-center justify-center">
-        <canvas
-          ref={canvasRef}
-          width={CANVAS_W}
-          height={CANVAS_H}
-          className="max-h-[52vh] max-w-[240px]"
-          role="img"
-          aria-label={`Reading: ${currentType}`}
-        />
+        {itemType === undefined ? (
+          <canvas
+            ref={canvasRef}
+            width={CANVAS_W}
+            height={CANVAS_H}
+            className="max-h-[52vh] max-w-[240px]"
+            role="img"
+            aria-label={`Reading: ${currentType}`}
+          />
+        ) : itemType === null ? (
+          <Spinner aria-hidden className="size-8 text-ink-2" />
+        ) : (
+          <span
+            data-slot="kind-glyph"
+            className="flex size-24 items-center justify-center rounded-lg bg-raised text-ink-2"
+          >
+            <TypeGlyph type={itemType} className="size-12" />
+          </span>
+        )}
       </div>
 
       <div className="flex flex-col items-center gap-3 border-line border-t bg-background/90 p-4 backdrop-blur-md">
-        <p role="status" className="t-micro uppercase text-ai">
+        <p role="status" className="t-micro text-ai">
           {statusText}
         </p>
         {stages !== undefined && stages.length > 0 && (

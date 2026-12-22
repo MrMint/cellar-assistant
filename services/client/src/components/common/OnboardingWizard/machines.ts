@@ -230,6 +230,8 @@ export const OnboardingMachine = createMachine(
         cellarId?: string | null;
         navigate: Navigate;
         itemType: ApiItemType;
+        /** VM-1: `itemType` was said, not only the page's default. */
+        kindGiven?: boolean;
         /** Track the read for background continuation (X05). */
         draft?: DraftInput;
         /** Reopen this onboarding's draft rather than starting a new one. */
@@ -336,6 +338,8 @@ export const OnboardingMachine = createMachine(
          * `confirm`, which creates the item in the session's kind.
          */
         sessionItemType?: ApiItemType;
+        /** VM-1: `FetchDefaultsInput.kindGiven`. */
+        kindGiven: boolean;
         draft?: DraftInput;
         resumed: boolean;
         /**
@@ -345,6 +349,9 @@ export const OnboardingMachine = createMachine(
         reopenCount: number;
         /** R-95: `DefaultValuesResult.readAt`. */
         readAt?: string;
+        /** VN-1: the draft's own cellar, and "none" chosen, as last read. */
+        savedIn: string | null;
+        savedNone: boolean;
         /** The page fixed the cellar (`/cellars/<id>/…/add`): a draft's own
          * cellar does not replace it. */
         cellarPinned: boolean;
@@ -387,6 +394,17 @@ export const OnboardingMachine = createMachine(
         /** `chosen`: the person picked it; a default or a refusal is not. */
         | { type: "SET_CELLAR"; cellarId: string | null; chosen?: boolean }
         | { type: "CLOSED"; closed: ClosedDraft }
+        /** VN-1: the draft was read again, and the form follows it. */
+        | {
+            type: "FOLLOWED";
+            readAt: string;
+            reopenCount: number;
+            savedIn: string | null;
+            savedNone: boolean;
+            sessionItemType: ApiItemType;
+            /** Its kind, when that was changed somewhere else. */
+            itemType?: ApiItemType;
+          }
         /** R-47: the draft's cellar is not one the person can add to. */
         | { type: "REFUSE_CELLAR" }
         | { type: "SET_QUANTITY"; quantity: number }
@@ -464,6 +482,9 @@ export const OnboardingMachine = createMachine(
       sessionOpen: false,
       noCellar: false,
       itemType: input.itemType,
+      kindGiven: input.kindGiven === true,
+      savedIn: null,
+      savedNone: false,
       draft: input.draft,
       resumed: input.resumeId !== undefined,
       reopenCount: 0,
@@ -667,9 +688,11 @@ export const OnboardingMachine = createMachine(
               cellarId,
               noCellar,
               routedItemType,
+              kindGiven,
             },
           }) => ({
             urqlClient,
+            kindGiven,
             itemType,
             itemOnboardingId,
             barcode,
@@ -718,6 +741,8 @@ export const OnboardingMachine = createMachine(
                   reopenCount: ({ event, context }) =>
                     context.resumed ? (event.output.reopenCount ?? 0) : 0,
                   readAt: ({ event }) => event.output.readAt,
+                  savedIn: ({ event }) => event.output.draftCellarId ?? null,
+                  savedNone: ({ event }) => event.output.noCellar === true,
                   topCandidate: ({ event }) => event.output.topCandidate,
                   duplicateChecked: ({ event }) =>
                     event.output.duplicateChecked === true,
@@ -938,6 +963,15 @@ export const OnboardingMachine = createMachine(
           CLOSED: {
             target: "unopened",
             actions: assign({ closedDraft: ({ event }) => event.closed }),
+          },
+          FOLLOWED: {
+            actions: assign(({ event: { type: _, itemType, ...read } }) => ({
+              ...read,
+              // Another kind's look-alikes are not its own.
+              ...(itemType === undefined
+                ? {}
+                : { itemType, catalogMatch: undefined, imageMatches: [] }),
+            })),
           },
           // As H-62's: it goes nowhere until a cellar is picked.
           REFUSE_CELLAR: {

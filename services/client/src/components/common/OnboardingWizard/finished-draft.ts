@@ -91,6 +91,14 @@ const CONFIRMED: OnboardingStatus = "CONFIRMED";
 export const lacksBottles = (draft: FinishedDraft): boolean =>
   draft.status === CONFIRMED && draft.missing.length > 0;
 
+/** The server files a finish's bottles just after it answers. */
+const FILING_MS = 60_000;
+
+/** VN-5: finished a moment ago, so its bottles may still be on their way. */
+export const stillFiling = (draft: FinishedDraft, now: number): boolean =>
+  lacksBottles(draft) &&
+  Math.abs(now - Date.parse(draft.updatedAt)) < FILING_MS;
+
 const REOPENED = "This draft was reopened. Finish it from To finish.";
 
 /**

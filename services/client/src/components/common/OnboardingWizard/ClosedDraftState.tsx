@@ -27,10 +27,15 @@ import {
   type FinishedDraft,
   lacksBottles,
   readFinishedDraft,
+  stillFiling,
 } from "./finished-draft";
 import { WhereTo } from "./WhereTo";
 
 type Found = FinishedDraft | "reading" | "unread";
+
+/** VN-5: how often, and how many times, a new finish's bottles are asked for. */
+const ASK_MS = 1_000;
+const ASKS = 5;
 
 /** R-32: a draft opened after it was finished or deleted, with no form. */
 export function ClosedDraftState({
@@ -66,6 +71,23 @@ export function ClosedDraftState({
     return () => gate.invalidate();
   }, [finished, gate, read]);
 
+  // VN-5: finished a moment ago somewhere else, its bottles are filed just
+  // after: they are asked for again before they are called missing.
+  const [asksLeft, setAsksLeft] = useState(ASKS);
+  const filing =
+    asksLeft > 0 &&
+    typeof found === "object" &&
+    stillFiling(found, Date.now()) &&
+    found;
+  useEffect(() => {
+    if (filing === false) return;
+    const timer = setTimeout(
+      () => void read().then(() => setAsksLeft((left) => left - 1)),
+      ASK_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [filing, read]);
+
   // R-132: how it stands is what the last read says, not how it was opened.
   const now =
     typeof found === "object" ? closedDraft(onboardingId, found) : closed;
@@ -86,7 +108,7 @@ export function ClosedDraftState({
       />
     );
   }
-  if (typeof found === "object" && lacksBottles(found)) {
+  if (typeof found === "object" && filing === false && lacksBottles(found)) {
     return (
       <MissingBottles
         onboardingId={onboardingId}
@@ -105,9 +127,11 @@ export function ClosedDraftState({
       reason={
         landed
           ? "It was finished here or on another device, so there is nothing left to add."
-          : found === "unread"
-            ? "Couldn’t check whether its bottle is in a cellar. Try again when you’re online."
-            : "It was finished here or on another device."
+          : filing !== false
+            ? `It was finished a moment ago. Checking that its ${filing.quantity === 1 ? `${typeWords(filing.itemType).container} is` : `${typeWords(filing.itemType).containers} are`} in a cellar.`
+            : found === "unread"
+              ? "Couldn’t check whether its bottle is in a cellar. Try again when you’re online."
+              : "It was finished here or on another device."
       }
       action={
         placed !== undefined ? (

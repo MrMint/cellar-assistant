@@ -16,6 +16,8 @@ export type SuccessSheetProps = {
   itemName?: string;
   /** The cellar the bottle went into; absent when only the item was made. */
   cellarName?: string;
+  /** With no cellar: the catalog had the drink already, so none was added. */
+  known?: boolean;
   /** Bottles of it you now have, this one included; said from two up. */
   owned?: number;
   /** H-77: how many bottles this add filed. */
@@ -26,8 +28,8 @@ export type SuccessSheetProps = {
   imageError?: string;
   onSnapAnother: () => void;
   /**
-   * Capture-Place: one-tap Undo of the +1, only when a bottle was kept. It
-   * takes back that bottle alone (`removeItemFromCellar`).
+   * Capture-Place: one-tap Undo of the +1: that bottle alone comes back out.
+   * With no bottle, it puts the draft back on To finish.
    */
   onUndo?: () => void;
   /** Dismissing the sheet, "View bottle", and "View item" with no bottle. */
@@ -50,6 +52,7 @@ export function SuccessSheet({
   itemType,
   itemName,
   cellarName,
+  known = false,
   owned = 0,
   added = 1,
   photo,
@@ -78,7 +81,9 @@ export function SuccessSheet({
       title={
         inCellar
           ? `+${added} ${several ? containers : container}`
-          : "Added to the catalog"
+          : known
+            ? "Saved, not in a cellar"
+            : "Added to the catalog"
       }
       description={
         inCellar

@@ -100,6 +100,7 @@ const renderRow = async (
   onAdd: (id: string) => void,
   excludeItemIds: readonly string[] = [],
   type: "BEER" | "WINE" = "BEER",
+  quantity = 1,
 ) => {
   await act(async () =>
     root.render(
@@ -108,6 +109,7 @@ const renderRow = async (
           type={type}
           name={name}
           inCellar
+          quantity={quantity}
           excludeItemIds={excludeItemIds}
           onAdd={(match) => onAdd(match.item.itemId)}
         />
@@ -133,4 +135,15 @@ describe("VH-8: the button is read out with the drink's own container", () => {
       assert.equal(add?.getAttribute("aria-label"), words);
     });
   }
+});
+
+test("VM-5: the count is read out too", async () => {
+  kind = { typename: "Tea", type: "TEA" };
+  await renderRow("Wip", () => {}, [], "BEER", 3);
+  assert.equal(
+    document
+      .querySelector('[data-slot="type-ahead-match"] button')
+      ?.getAttribute("aria-label"),
+    "Add 3 bags of Wipers Times",
+  );
 });

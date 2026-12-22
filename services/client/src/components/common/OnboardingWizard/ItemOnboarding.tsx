@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { ErrorState } from "@/components/app/EmptyState";
@@ -104,7 +105,9 @@ import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
 import { closeSettled } from "./actors/closeOnboarding";
 import { readDefaults } from "./actors/fetchDefaults";
+import type { DefaultValuesResult } from "./actors/types";
 import {
+  type ExistingItem,
   emptyDefaults,
   finishedHref,
   type OnboardingDefaults,
@@ -119,7 +122,13 @@ import {
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { ClosedDraftState } from "./ClosedDraftState";
 import { catalogMatchSummary } from "./catalog-match";
-import { closedDraft, readDraftNow } from "./draft-bottles";
+import {
+  closedDraft,
+  type DraftNow,
+  type Looked,
+  readDraftNow,
+  within,
+} from "./draft-bottles";
 import {
   finishLaterToast,
   saveOnboardingDraft,
@@ -246,13 +255,19 @@ type Filed = {
 const idsOf = (id: string | undefined): readonly string[] =>
   id === undefined ? [] : [id];
 
-/** VH-12: with one refused, whether just one cellar is left to add to. */
-const onlyOther = (
+/**
+ * VH-12, VM-6: with one refused and at most one other left, each way on is a
+ * button saying what it does (`WhereTo`), so a tap does it.
+ */
+const asButtons = (
   cellars: readonly AddableCellar[],
   refusedBy: string | undefined,
 ): boolean =>
   refusedBy !== undefined &&
-  cellars.filter(({ id }) => id !== refusedBy).length === 1;
+  cellars.filter(({ id }) => id !== refusedBy).length <= 1;
+
+/** VN-1: how long a tap waits for the draft to be read again. */
+const LOOK_MS = 4_000;
 
 /** A photo on the strip, with what its Undo or Finish needs. */
 type VisitEntry = StripEntry & {
@@ -305,6 +320,19 @@ const draftOf = (entry: VisitEntry) => ({
   resumed: true,
   itemOnboardingId: entry.id,
 });
+
+/** What an Undo that worked says. */
+const undoneWords = (
+  bottle: FiledBottle,
+  stayed: string | null,
+  want: boolean,
+): string => {
+  if (bottle.cellarId !== null) {
+    return stayed ?? "Taken back out · back on To finish";
+  }
+  // H-47: added with no cellar from Want to try, it went there.
+  return `${stayed ?? "Back on To finish"}${want ? " · still on Want to try" : ""}`;
+};
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const navigate = useNavigate();
@@ -405,8 +433,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     replaceEntry(pendingMove.id, () => null);
     onMove?.(pendingMove.moveTo, photo, "router");
   }, [pendingMove, inFlight, replaceEntry, onMove]);
-  // VF-8: the photos a shot replaces: the address’s draft, and each failed one
-  // retaken from the strip.
+  // VF-8: the photo a shot replaces: the address’s draft, or the failed one
+  // last retaken from the strip.
   const replacing = useRef(idsOf(props.replaces));
   // Drafts whose replacement is sent, but which wouldn't go.
   const undiscarded = useRef<readonly string[]>([]);
@@ -497,7 +525,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         notify(
           filed.bottle.draftId === undefined
             ? "Taken back out"
-            : (stayed ?? "Taken back out · back on To finish"),
+            : undoneWords(filed.bottle, stayed, props.want === true),
         );
         // F-212: a resumed draft lands back on To finish, where it now is.
         const landing = undoLanding(filed.bottle);
@@ -512,7 +540,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         undoing.current = false;
       }
     },
-    [removeFromCellar, reopenDraft, saveCount, navigate, takeBack],
+    [removeFromCellar, reopenDraft, saveCount, navigate, takeBack, props.want],
   );
   // The strip's Undo: no toast while the camera is open (the strip says
   // it), but for a refusal, since the bottle stayed in, and a finished draft,
@@ -536,7 +564,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         feedback("success");
         replaceEntry(entry.id, () => null);
         if (bottle.draftId !== undefined) {
-          notify(stayed ?? "Taken back out · back on To finish");
+          notify(undoneWords(bottle, stayed, props.want === true));
         }
       } catch (error) {
         feedback("refuse");
@@ -547,7 +575,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         );
       }
     },
-    [removeFromCellar, replaceEntry, reopenDraft, saveCount, takeBack],
+    [
+      removeFromCellar,
+      replaceEntry,
+      reopenDraft,
+      saveCount,
+      takeBack,
+      props.want,
+    ],
   );
   // ADD-39/56: `Add new` creates the read item from its own session, into
   // the cellar it was shot for; the ghost button spins while it is in flight.
@@ -879,7 +914,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         onAddNew={(entry) => void addNewEntry(entry)}
         onUndo={(entry) => void undoEntry(entry)}
         onRetake={(entry) => {
-          replacing.current = [...replacing.current, entry.id];
+          // One Retake at a time: the newest takes the first one's place.
+          replacing.current = [entry.id];
           replaceEntry(entry.id, () => null);
           setPhotosOpen(false);
         }}
@@ -1183,6 +1219,7 @@ const ItemOnboardingRun = ({
       cellarId: pinnedCellarId,
       navigate,
       itemType: type,
+      kindGiven: typeExplicit,
       draft: { resumeHref },
       resumeId,
       resumePhoto:
@@ -1195,6 +1232,9 @@ const ItemOnboardingRun = ({
   });
   const { context } = state;
   const itemType = context.itemType;
+  // VM-1: until a draft is read, its kind is only the page's guess.
+  const kindKnown =
+    resumeId === undefined || context.sessionItemType !== undefined;
   const cellarName =
     context.cellarId === pinnedCellarId && pinnedCellarName !== undefined
       ? pinnedCellarName
@@ -1252,35 +1292,103 @@ const ItemOnboardingRun = ({
   const noteChosen = () => {
     chosen.current = halfTyped.current?.chosen();
   };
+  // VN-1: a look-alike's Add looks at the draft once more too, and one that
+  // ended somewhere else says so in its own screen, whichever button it was
+  // (VN-2): with no cellar, nothing after this would ask.
+  const [checking, setChecking] = useState(false);
+  const addLookAlike = async (
+    event:
+      | { type: "USE_MATCH" }
+      | { type: "USE_DECLINED_MATCH" }
+      | { type: "USE_IMAGE_MATCH"; item: ExistingItem },
+    /** What this tab kept of the typing goes with it. */
+    typedOver = false,
+  ) => {
+    // The form's own Add is on its way: one tap, one add.
+    if (checking || halfTyped.current?.busy) return;
+    setChecking(true);
+    const found = await look.current(false);
+    setChecking(false);
+    if (found === "changed") {
+      feedback("refuse");
+      return;
+    }
+    if (typedOver || found !== "same") halfTyped.current?.forget();
+    if (found !== "same") {
+      send({ type: "CLOSED", closed: found });
+      return;
+    }
+    noteChosen();
+    send(event);
+  };
   const inForm = state.matches("form");
   const formShown = useRef(false);
   const readAt = useRef(context.readAt);
   readAt.current = context.readAt;
+  const here = useRef(true);
   useEffect(() => {
-    if (!inForm || resumeId === undefined) return;
-    if (!formShown.current) {
-      formShown.current = true;
-      return;
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  /** Whether the draft, read again, differs from what is on the screen. */
+  const followDraft = (now: DraftNow, read: DefaultValuesResult): boolean => {
+    const form = halfTyped.current;
+    if (form === null) return false;
+    const session = context.sessionItemType;
+    // A kind the person picked here stays, as a field they typed in does.
+    const kindMoved = now.itemType !== session && now.itemType !== itemType;
+    const newKind =
+      kindMoved && itemType === session
+        ? (read.itemType ?? now.itemType)
+        : undefined;
+    const into =
+      now.cellarId ??
+      (now.noCellar || want ? null : defaultCaptureCellarId(cellars ?? []));
+    const cellarSaid =
+      pinnedCellarId === undefined &&
+      (now.cellarId !== context.savedIn || now.noCellar !== context.savedNone);
+    let changed = false;
+    // Now, not at the next render: what is kept next is what it holds.
+    flushSync(() => {
+      send({
+        type: "FOLLOWED",
+        readAt: now.updatedAt,
+        reopenCount: now.reopenCount,
+        savedIn: now.cellarId,
+        savedNone: now.noCellar,
+        sessionItemType: now.itemType,
+        ...(newKind === undefined ? {} : { itemType: newKind }),
+      });
+      if (cellarSaid && !ownPick.current) {
+        send({ type: "SET_CELLAR", cellarId: into, chosen: now.noCellar });
+      }
+      changed = form.follow({
+        defaults: read.defaults,
+        quantity: now.quantity,
+        otherKind: (newKind ?? itemType) !== (read.itemType ?? now.itemType),
+        moved: kindMoved || (cellarSaid && into !== (context.cellarId ?? null)),
+      });
+    });
+    return changed;
+  };
+  const latestFollow = useRef(followDraft);
+  latestFollow.current = followDraft;
+  const lookNow = async (shownAgain: boolean): Promise<Looked> => {
+    if (resumeId === undefined || !online || halfTyped.current === null) {
+      return "same";
     }
-    let live = true;
-    void readDraftNow(urqlClient, resumeId)
-      .then(async (now) => {
+    const found = await within(
+      (async () => {
+        const now = await readDraftNow(urqlClient, resumeId);
         const closed = closedDraft(resumeId, now);
-        if (!live) return;
-        if (closed !== undefined) {
-          send({ type: "CLOSED", closed });
-          return;
+        if (closed !== undefined) return closed;
+        if (now === null || now.updatedAt === readAt.current) return "same";
+        // R-95: nothing was done here yet, so it is read afresh.
+        if (shownAgain && !halfTyped.current?.typed && !ownPick.current) {
+          return "reread";
         }
-        if (now === null || now.updatedAt === readAt.current) return;
-        const form = halfTyped.current;
-        if (form === null) return;
-        // R-95: changed on To finish meanwhile (its count, its cellar).
-        if (!form.typed && !ownPick.current) {
-          onReread();
-          return;
-        }
-        // n-drafts-client-4: what the person did here stays, field by
-        // field; the rest follows the draft.
         const read = await readDefaults(
           {
             urqlClient,
@@ -1290,24 +1398,62 @@ const ItemOnboardingRun = ({
           },
           false,
         );
-        if (!live) return;
-        halfTyped.current?.follow({
-          defaults: read.defaults,
-          quantity: now.quantity,
-        });
-        if (!ownPick.current && pinnedCellarId === undefined) {
-          send({
-            type: "SET_CELLAR",
-            cellarId: now.cellarId,
-            chosen: now.noCellar,
-          });
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
+        return read.closed ?? { now, read };
+      })(),
+      LOOK_MS,
+    );
+    if (found === undefined || !here.current || found === "same") return "same";
+    if (found === "reread") {
+      onReread();
+      return "changed";
+    }
+    if ("how" in found) return found;
+    // n-drafts-client-4: what the person did here stays, field by field; the
+    // rest follows the draft.
+    return latestFollow.current(found.now, found.read) ? "changed" : "same";
+  };
+  // One look at a time: who asks meanwhile gets its answer.
+  const looking = useRef<Promise<Looked> | null>(null);
+  const look = useRef<(shownAgain: boolean) => Promise<Looked>>(
+    async () => "same",
+  );
+  look.current = (shownAgain) => {
+    looking.current ??= lookNow(shownAgain).finally(() => {
+      looking.current = null;
+    });
+    return looking.current;
+  };
+  useEffect(() => {
+    if (!inForm || resumeId === undefined) return;
+    if (!formShown.current) {
+      formShown.current = true;
+      return;
+    }
+    void look.current(true).then((found) => {
+      if (typeof found === "object") send({ type: "CLOSED", closed: found });
+    });
+  }, [inForm, resumeId, send]);
+  // VN-1: another tab or window may have changed it while this one waited.
+  useEffect(() => {
+    if (!inForm || resumeId === undefined) return;
+    const again = () => {
+      if (document.visibilityState === "hidden" || halfTyped.current?.busy) {
+        return;
+      }
+      void look.current(false).then((found) => {
+        const form = halfTyped.current;
+        if (typeof found !== "object" || form === null || form.busy) return;
+        if (found.how === "finished" && form.ours()) return;
+        send({ type: "CLOSED", closed: found });
+      });
     };
-  }, [inForm, resumeId, urqlClient, send, halfTyped, onReread, pinnedCellarId]);
+    window.addEventListener("focus", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.removeEventListener("focus", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [inForm, resumeId, send, halfTyped]);
   // R-47: as To finish has it (R-37), a draft in a cellar the person can't
   // add to has none: it is said, and the picker shows, before Add.
   const noAdding =
@@ -1623,7 +1769,7 @@ const ItemOnboardingRun = ({
 
   const keepGoingInBackground = () => {
     const id = context.itemOnboardingId;
-    const label = itemTypeLabel(itemType).toLowerCase();
+    const label = kindKnown ? itemTypeLabel(itemType).toLowerCase() : "draft";
     const href = resumeHref(id, itemType, context.cellarId);
     const tracked = captureDrafts.background(id, (draft) => {
       // A typed refusal (nothing read, a menu, a spent allowance) settles
@@ -1721,13 +1867,18 @@ const ItemOnboardingRun = ({
         ? {}
         : { cellarId: context.cellarId, cellarName }),
       ...(() => {
-        const bottle = filedBottleOf({
-          cellarId: context.cellarId,
-          cellarItemId: context.cellarItemId,
-          cellarItemIds: context.cellarItemIds,
-          resumed: context.resumed,
-          itemOnboardingId: context.itemOnboardingId,
-        });
+        const bottle = filedBottleOf(
+          {
+            cellarId: context.cellarId,
+            cellarItemId: context.cellarItemId,
+            cellarItemIds: context.cellarItemIds,
+            resumed: context.resumed,
+            sessionOpen: context.sessionOpen,
+            itemOnboardingId: context.itemOnboardingId,
+            // s-addform-2: as its form held it, for the draft Undo puts back.
+          },
+          chosen.current,
+        );
         return bottle === undefined ? {} : { bottle };
       })(),
     });
@@ -1744,6 +1895,7 @@ const ItemOnboardingRun = ({
     context.imageError,
     context.displayImageDataUrl,
     context.resumed,
+    context.sessionOpen,
     cellarName,
     itemType,
     onResult,
@@ -2184,6 +2336,8 @@ const ItemOnboardingRun = ({
       />
     ) : cellarName !== undefined ? (
       `Add to ${cellarName}`
+    ) : !kindKnown ? (
+      "Draft"
     ) : chooseType ? (
       `Add a ${typeWords(itemType).container}`
     ) : (
@@ -2283,10 +2437,14 @@ const ItemOnboardingRun = ({
                 alt="Your label, as snapped"
                 className="h-16 w-12 shrink-0 rounded-md object-cover"
               />
-              <TypeChip type={itemType} />
+              {kindKnown && <TypeChip type={itemType} />}
             </div>
           )}
           <AnimationShowcase
+            // A draft being opened has a kind, or is about to say it.
+            {...(resumeId === undefined
+              ? {}
+              : { itemType: kindKnown ? itemType : null })}
             statusText={
               context.frontLabel === undefined
                 ? "Opening the form…"
@@ -2336,6 +2494,7 @@ const ItemOnboardingRun = ({
 
       {includes(state.value, ["addItemToCellar", "uploadImage"]) && (
         <AnimationShowcase
+          itemType={itemType}
           statusText={`Adding your ${typeWords(itemType).container}…`}
         />
       )}
@@ -2355,12 +2514,7 @@ const ItemOnboardingRun = ({
                   onValueChange={(cellarId) => {
                     onPickCellar(cellarId);
                     send({ type: "SET_CELLAR", cellarId, chosen: true });
-                    // VH-12: one other cellar is a button saying it adds
-                    // there, so it does.
-                    if (
-                      cellarId !== null &&
-                      onlyOther(cellars, context.addRefusedBy)
-                    )
+                    if (asButtons(cellars, context.addRefusedBy))
                       send({ type: "RETRY" });
                   }}
                 />
@@ -2461,10 +2615,8 @@ const ItemOnboardingRun = ({
               match={context.catalogMatch}
               inCellar={inCellar}
               adds={containerCountLabel(itemType, context.quantity) ?? ""}
-              onUse={() => {
-                noteChosen();
-                send({ type: "USE_MATCH" });
-              }}
+              disabled={checking}
+              onUse={() => void addLookAlike({ type: "USE_MATCH" })}
               onDismiss={() => send({ type: "DISMISS_MATCH" })}
             />
           ) : (
@@ -2474,10 +2626,11 @@ const ItemOnboardingRun = ({
                   label="Looks like"
                   matches={context.imageMatches}
                   inCellar={inCellar}
-                  onChoose={(item) => {
-                    noteChosen();
-                    send({ type: "USE_IMAGE_MATCH", item });
-                  }}
+                  quantity={context.quantity}
+                  disabled={checking}
+                  onChoose={(item) =>
+                    void addLookAlike({ type: "USE_IMAGE_MATCH", item })
+                  }
                 />
                 <Button
                   variant="ghost"
@@ -2580,14 +2733,14 @@ const ItemOnboardingRun = ({
                     summary: catalogMatchSummary(context.declinedMatch),
                   }
             }
-            onUseDeclined={() => {
-              noteChosen();
-              send({ type: "USE_DECLINED_MATCH" });
-            }}
-            onUseTypedMatch={(item) => {
-              noteChosen();
-              send({ type: "USE_IMAGE_MATCH", item });
-            }}
+            onUseDeclined={() =>
+              void addLookAlike({ type: "USE_DECLINED_MATCH" }, true)
+            }
+            onUseTypedMatch={(item) =>
+              void addLookAlike({ type: "USE_IMAGE_MATCH", item }, true)
+            }
+            lookAgain={() => look.current(false)}
+            checking={checking}
             inCellar={inCellar}
             declinedItemIds={context.declinedItemIds}
           />
@@ -2671,6 +2824,8 @@ const ItemOnboardingRun = ({
         itemType={itemType}
         itemName={context.itemName}
         cellarName={inCellar ? (cellarName ?? "your cellar") : undefined}
+        // Only a drink made here is new to the catalog.
+        known={context.filedMatch !== undefined}
         owned={owned}
         added={context.cellarItemIds?.length}
         photo={displayPhoto}
@@ -2689,6 +2844,8 @@ const ItemOnboardingRun = ({
                 ) {
                   send({ type: "SNAP_ANOTHER" });
                 }
+                // The next visit starts clean, not on this sheet.
+                else kept.current = true;
                 onUndoFiled({
                   name: context.itemName ?? itemTypeLabel(itemType),
                   href: "",

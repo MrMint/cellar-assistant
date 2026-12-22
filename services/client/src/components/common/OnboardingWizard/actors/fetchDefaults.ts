@@ -81,6 +81,7 @@ export const readDefaults = async (
     noCellar,
     resumed,
     routedItemType,
+    kindGiven = false,
   }: FetchDefaultsInput,
   /** F-227: false on the re-read, so a kind is followed at most once. */
   follow = true,
@@ -138,11 +139,19 @@ export const readDefaults = async (
     ) {
       throw new Error(result.error.message);
     }
+    // VM-1: refused, its kind is still the draft's own.
+    const own =
+      resumed === true
+        ? await readDraftNow(urqlClient, itemOnboardingId)
+        : null;
     return {
       defaults: emptyDefaults(),
       itemOnboardingId,
       confidence: 0,
       labelSent: sent,
+      ...(own === null
+        ? {}
+        : { itemType: own.itemType, sessionItemType: own.itemType }),
       // N07/D25: no provider is not news to the person adding a bottle.
       ...(result.error.reason === "AI_UNCONFIGURED"
         ? {}
@@ -206,7 +215,19 @@ export const readDefaults = async (
     );
     return { ...moved, itemType: detected };
   }
-  const read = readOf(itemType, onboarding, sent);
+  // VM-1: a draft's kind is its own, whatever opened it. One that has none
+  // yet (`What is it?`) takes the kind it was opened as.
+  const kind =
+    resumed !== true
+      ? itemType
+      : draftKind({
+          saved: onboarding.status === "NEEDS_DETAILS",
+          unknown: result.data.toFinishReason === "UNKNOWN_KIND",
+          own: onboarding.itemType,
+          detected,
+          given: kindGiven ? itemType : undefined,
+        });
+  const read = readOf(kind, onboarding, sent);
   // F-59: a saved draft reopens on what the person typed, in its own cellar.
   const draftCellarId = resumed === true ? result.data.cellarId : null;
   return {
@@ -214,7 +235,7 @@ export const readDefaults = async (
     defaults:
       resumed === true
         ? formDefaultsFromDraft(
-            itemType,
+            kind,
             read.defaults,
             result.data.draftFields,
             result.data.confirmedFields,
@@ -229,6 +250,7 @@ export const readDefaults = async (
       ? { quantity: result.data.quantity, readAt: onboarding.updatedAt }
       : {}),
     itemOnboardingId: onboarding.id,
+    ...(resumed === true ? { itemType: kind } : {}),
     sessionItemType: onboarding.itemType,
     reopenCount: onboarding.reopenCount,
     confidence: onboarding.confidence ?? 0,
@@ -238,6 +260,24 @@ export const readDefaults = async (
       ? { unknownKind: true }
       : {}),
   };
+};
+
+/** VM-1: the kind a draft opens as. */
+const draftKind = ({
+  saved,
+  unknown,
+  own,
+  detected,
+  given,
+}: {
+  saved: boolean;
+  unknown: boolean;
+  own: ApiItemType;
+  detected: ApiItemType | null;
+  given: ApiItemType | undefined;
+}): ApiItemType => {
+  if (unknown) return given ?? own;
+  return saved ? own : (detected ?? given ?? own);
 };
 
 type Candidates = {
@@ -349,8 +389,18 @@ export const fetchDefaults = fromPromise(
       if (!adopted && result.extractionError === undefined) {
         captureDrafts.release(id);
       }
-      // VN-4: the shot's own read doesn't say where the draft goes.
-      return now?.noCellar === true ? { ...result, noCellar: true } : result;
+      // VM-1: a read adopted from before it was a draft names its kind too.
+      const kind =
+        result.itemType ??
+        (result.unknownKind === true && input.kindGiven === true
+          ? undefined
+          : result.sessionItemType);
+      return {
+        ...result,
+        ...(kind === undefined ? {} : { itemType: kind }),
+        // VN-4: the shot's own read doesn't say where the draft goes.
+        ...(now?.noCellar === true ? { noCellar: true } : {}),
+      };
     }
     captureDrafts.release(id);
     return { ...result, closed };

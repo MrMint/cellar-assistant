@@ -37,7 +37,7 @@ export type TakeBack = (
 ) => Promise<TakenBack | null>;
 
 /** The one bottle a +1 (or a camera shot) just put in a cellar. */
-export type FiledBottle = {
+export type ShelvedBottle = {
   readonly cellarId: string;
   readonly cellarItemId: string;
   /** H-77: every bottle filed, when there was more than one. */
@@ -50,6 +50,16 @@ export type FiledBottle = {
   /** VH-1, VH-5: what the form held when it was added. */
   readonly chosen?: ChosenDraft;
 };
+
+/** VN-3: a draft finished with no bottle: Undo only puts the draft back. */
+export type FinishedOnly = {
+  readonly cellarId: null;
+  readonly draftId: string;
+  readonly chosen?: ChosenDraft;
+};
+
+/** What one add did, for its Undo. */
+export type FiledBottle = ShelvedBottle | FinishedOnly;
 
 /**
  * What the person had chosen on the draft's form at the moment of the add
@@ -65,8 +75,9 @@ export type ChosenDraft = {
 /**
  * The bottle this run filed, taken from the machine's context at the moment
  * it lands, so a later run (Snap another) cannot change what Undo names.
- * Nothing when no bottle was kept (catalog only): there is nothing to undo.
  * A run that resumed a draft names it, so Undo reverses the whole finish.
+ * With no cellar it is the session that was finished (VN-3); nothing when
+ * there was none (an item picked by its barcode).
  */
 export const filedBottleOf = (
   context: {
@@ -74,28 +85,30 @@ export const filedBottleOf = (
     cellarItemId?: string | null;
     cellarItemIds?: readonly string[];
     resumed?: boolean;
+    /** The server holds this run's session. */
+    sessionOpen?: boolean;
     itemOnboardingId?: string;
   },
   chosen?: ChosenDraft,
-): FiledBottle | undefined =>
-  context.cellarId === undefined ||
-  context.cellarId === null ||
-  context.cellarItemId === undefined ||
-  context.cellarItemId === null
-    ? undefined
-    : {
-        cellarId: context.cellarId,
-        cellarItemId: context.cellarItemId,
-        ...((context.cellarItemIds?.length ?? 0) > 1
-          ? { cellarItemIds: context.cellarItemIds }
-          : {}),
-        ...(context.resumed === true && context.itemOnboardingId !== undefined
-          ? {
-              draftId: context.itemOnboardingId,
-              ...(chosen === undefined ? {} : { chosen }),
-            }
-          : {}),
-      };
+): FiledBottle | undefined => {
+  const { cellarId, cellarItemId, cellarItemIds, itemOnboardingId } = context;
+  const held = chosen === undefined ? {} : { chosen };
+  if (cellarId === undefined || cellarId === null) {
+    return itemOnboardingId !== undefined &&
+      (context.resumed === true || context.sessionOpen === true)
+      ? { cellarId: null, draftId: itemOnboardingId, ...held }
+      : undefined;
+  }
+  if (cellarItemId === undefined || cellarItemId === null) return undefined;
+  return {
+    cellarId,
+    cellarItemId,
+    ...((cellarItemIds?.length ?? 0) > 1 ? { cellarItemIds } : {}),
+    ...(context.resumed === true && itemOnboardingId !== undefined
+      ? { draftId: itemOnboardingId, ...held }
+      : {}),
+  };
+};
 
 /**
  * F-212: where Undo on +1 lands. A fresh capture goes back to the camera for
@@ -143,6 +156,44 @@ export const bringDraftBack = async ({
     : `${words} The draft’s count may be wrong. Check it before you add it.`;
 };
 
+/** What was on the form, when the draft is to have it again. */
+const toPutBack = (
+  back: ReopenedDraft,
+  chosen: ChosenDraft | undefined,
+): ChosenDraft | undefined =>
+  back.toFinishReason === "WHICH_ONE" && chosen?.typed !== true
+    ? undefined
+    : chosen;
+
+/** VN-3: no bottle to take out: the draft comes back as its form held it. */
+const undoFinishedOnly = async (
+  {
+    reopen,
+    save,
+    closeSettled,
+  }: {
+    reopen: ReopenDraft;
+    save: SaveDraft;
+    closeSettled: (onboardingId: string) => Promise<void>;
+  },
+  { draftId, chosen }: FinishedOnly,
+): Promise<string | null> => {
+  await closeSettled(draftId).catch(() => undefined);
+  const reopened = unwrapResult(
+    (await reopen({ onboardingId: draftId })).data?.reopenDraft,
+    "ItemOnboarding",
+  );
+  if (!reopened.ok) {
+    throw new Error("The draft isn’t back on To finish. Try again.");
+  }
+  const back = toPutBack(reopened.data, chosen);
+  if (back === undefined) return null;
+  const saved = await save({ input: { ...back.input, onboardingId: draftId } });
+  return unwrapResult(saved.data?.saveDraft, "ItemOnboarding").ok
+    ? null
+    : "Back on To finish. What you changed may be missing. Check it.";
+};
+
 /**
  * F-209: Undo from the camera. A finished draft comes back
  * ({@link bringDraftBack}); a fresh capture's bottles just come out.
@@ -167,6 +218,9 @@ export const undoFinish = async (
   },
   filed: FiledBottle,
 ): Promise<string | null> => {
+  if (filed.cellarId === null) {
+    return undoFinishedOnly({ reopen, save, closeSettled }, filed);
+  }
   const { draftId, cellarId, cellarItemId, cellarItemIds, chosen } = filed;
   if (draftId === undefined) {
     await undoFiled(remove, takeBack, filed);
@@ -176,10 +230,7 @@ export const undoFinish = async (
   // R-97: the draft comes back in the cellar it was filed in, which the form
   // files itself (the finish names none). Not a `Which one?`: saving that
   // answers it, so only what was typed on its form does (VH-1).
-  const typed = (back: ReopenedDraft) =>
-    back.toFinishReason === "WHICH_ONE" && chosen?.typed !== true
-      ? undefined
-      : chosen;
+  const typed = (back: ReopenedDraft) => toPutBack(back, chosen);
   const keep = async (quantity?: number): Promise<boolean> => {
     if (draft === undefined) return false;
     const was = typed(draft);
@@ -253,7 +304,7 @@ export const undoFinish = async (
 export const undoFiledBottle = async (
   remove: RemoveFromCellar,
   takeBack: TakeBack,
-  filed: FiledBottle,
+  filed: ShelvedBottle,
 ): Promise<void> => {
   const result = unwrapResult(
     (
@@ -288,7 +339,7 @@ export const undoFiledBottle = async (
 export const undoFiled = async (
   remove: RemoveFromCellar,
   takeBack: TakeBack,
-  filed: FiledBottle,
+  filed: ShelvedBottle,
 ): Promise<void> => {
   if (filed.cellarItemIds === undefined) {
     return undoFiledBottle(remove, takeBack, filed);

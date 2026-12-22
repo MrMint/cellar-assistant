@@ -27,7 +27,7 @@ mock.module("next/navigation", () => ({
 const DRAFT = "6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d01";
 const HOME = { id: "home", name: "Home Cellar" };
 const LAKE = { id: "lake", name: "Lake House" };
-const draft = {
+let draft: Record<string, unknown> = {
   __typename: "ItemOnboarding",
   id: DRAFT,
   status: "CONFIRMED",
@@ -161,5 +161,27 @@ describe("WhereTo on the failed add", () => {
       <WhereTo cellars={[HOME, LAKE]} value="gone" onValueChange={() => {}} />,
     );
     assert.ok(named(/^Pick a cellar$/));
+  });
+});
+
+describe("VN-5: finished a moment ago in another browser", () => {
+  const settled = draft;
+  afterEach(() => {
+    draft = settled;
+  });
+
+  test("it asks again for a few seconds before it says they aren't in a cellar", async () => {
+    draft = { ...settled, updatedAt: new Date().toISOString() };
+    await render(closed());
+    const said = () => document.body.textContent ?? "";
+    assert.match(said(), /finished a moment ago/);
+    assert.equal(named(/^Add 2 bottles$/), undefined, "no offer to add them");
+    const asked = sent.length;
+    await flush(1_200);
+    assert.ok(sent.length > asked, "asked again");
+    assert.match(said(), /finished a moment ago/);
+    for (let i = 0; i < 5; i += 1) await flush(1_100);
+    assert.ok(named(/^Add 2 bottles$/), said());
+    assert.deepEqual(writes(), []);
   });
 });

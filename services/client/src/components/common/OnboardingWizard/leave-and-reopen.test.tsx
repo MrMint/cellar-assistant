@@ -1184,7 +1184,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
 });
 
 describe("the only cellar refuses the bottle (VH-7)", () => {
-  test("Don't add to a cellar, then Try again, finishes with none", async () => {
+  test("VM-6: Don't add to a cellar finishes with none at once", async () => {
     read = {
       itemType: "BEER",
       cellarId: "home",
@@ -1205,7 +1205,7 @@ describe("the only cellar refuses the bottle (VH-7)", () => {
     await click(button(/Add a (beer|bottle|can)/), "Add");
     assert.match(document.body.textContent ?? "", /You can’t add to that/);
     await click(button(/Don.t add to a cellar/), "none");
-    await click(button(/Try again/), "Try again");
+    assert.equal(button(/Try again/), undefined);
     assert.doesNotMatch(document.body.textContent ?? "", /You can’t add/);
     assert.equal(count("AddItemToCellarFromItem"), 1);
     assert.equal(shelf.size, 0);
@@ -1686,6 +1686,9 @@ describe("a draft put away and opened again (R-94, R-95, R-97)", () => {
 const lastSave = () =>
   sent.filter((s) => s.operationName === "SaveOnboardingDraft").at(-1)
     ?.variables.input as Record<string, unknown> | undefined;
+/** The name in it. */
+const savedName = () =>
+  (lastSave()?.fields as { name?: string } | undefined)?.name;
 const setNumber = async (value: string) => {
   const input = document.querySelector<HTMLInputElement>(
     'input[type="number"][max="99"]',
@@ -1725,6 +1728,54 @@ const openDraft = (id: string, cellars = TWO_CELLARS) =>
     />,
   );
 const shownText = () => document.body.textContent ?? "";
+const pick = async (cellar: RegExp) => {
+  await click(
+    document.querySelector<HTMLElement>('[data-slot="cellar-picker"]'),
+    "the picker",
+  );
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) =>
+      cellar.test(o.textContent ?? ""),
+    ),
+    String(cellar),
+  );
+};
+const focusWindow = async () => {
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  await flush();
+};
+const ELSEWHERE = /changed somewhere else/;
+/** The catalog has a look-alike of what is typed. */
+const knownLager = () => {
+  answers.OnboardingCatalogMatches = () => ({
+    itemSearch: {
+      __typename: "ItemSearchConnection",
+      edges: [
+        {
+          node: {
+            __typename: "ItemSearchResult",
+            distance: null,
+            item: {
+              ...lookAlike(7, "Case Lager"),
+              __typename: "Beer",
+              type: "BEER",
+            },
+          },
+        },
+      ],
+    },
+  });
+};
+/** Typed, and the look-alike beside it is there. */
+const typeLookAlike = async () => {
+  await typeName("Case Lager Dark");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 600));
+  });
+  await flush();
+};
 
 describe("a draft finished in another browser while its form is open (VH-3)", () => {
   for (const n of ["1", "3"]) {
@@ -1992,6 +2043,35 @@ describe("Retake left without a shot (p-camera-2)", () => {
     return id;
   };
 
+  test("s-addform-4: Retake on another photo takes the first one's place", async () => {
+    readFails = "NOTHING_READ";
+    await pageWith(true);
+    const first = readId();
+    await pickPhoto();
+    for (
+      let i = 0;
+      i < 20 && !/Photos, 2/.test(document.body.innerHTML);
+      i += 1
+    ) {
+      await flush();
+    }
+    const second = readId();
+    assert.notEqual(second, first);
+    const retakeLeft = async (left: number) => {
+      await click(button(/^Photos, /), "Photos");
+      const all = [
+        ...document.querySelectorAll<HTMLButtonElement>("button"),
+      ].filter((b) => /Retake/.test(b.textContent ?? ""));
+      assert.equal(all.length, left, ` failed photos: ${shownText()}`);
+      await click(all[0], "Retake");
+    };
+    await retakeLeft(2);
+    await retakeLeft(1);
+    readFails = null;
+    await pickPhoto();
+    assert.deepEqual(discarded(), [second], "only the last one is replaced");
+  });
+
   test("left and come back, another bottle's photo replaces nothing", async () => {
     const failedId = await retake();
     await pageWith(false);
@@ -2239,5 +2319,391 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
     assert.equal(input.quantity, 2);
     assert.deepEqual(input.fields, { name: "Case Red" });
     assert.ok(toasts.some((t) => /Took back 2\. 1 has been/.test(t.title)));
+  });
+});
+
+describe("a draft opened by an address that names no kind (VM-1)", () => {
+  const open = (id: string, extra: object = {}) =>
+    render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        typeExplicit={false}
+        leading={close}
+        cellars={TWO_CELLARS}
+        resumeId={id}
+        {...extra}
+      />,
+    );
+
+  test("it opens, and is kept, as the kind it is", async () => {
+    read = lager();
+    await open(newDraft());
+    assert.equal(nameInput()?.value, "Case Lager");
+    assert.match(shownText(), /Brewery/);
+    assert.doesNotMatch(shownText(), /Winery|Vintage/);
+    await typeName("Case Lager 2");
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(lastSave()?.itemType, "BEER");
+  });
+
+  test("an address naming another kind doesn't change it", async () => {
+    read = lager();
+    await open(newDraft(), { typeExplicit: true });
+    assert.match(shownText(), /Brewery/);
+  });
+
+  test("a draft with no kind of its own takes the one it was opened as", async () => {
+    read = {
+      status: "NEEDS_DETAILS",
+      itemType: "WINE",
+      toFinishReason: "UNKNOWN_KIND",
+      cellarId: HOME,
+    };
+    await open(newDraft(), { type: "BEER", typeExplicit: true });
+    assert.match(shownText(), /Brewery/);
+  });
+
+  test("kept with Don't add to a cellar: its own kind, and no cellar (VN-4)", async () => {
+    read = lager({ cellarId: null, noCellar: true });
+    await open(newDraft());
+    assert.match(shownText(), /Brewery/);
+    assert.equal(button(/Add to Home/), undefined, shownText());
+    await click(button(/\|(Add|Save) to catalog/), "Add");
+    assert.equal(count("ConfirmItemOnboarding"), 1);
+    assert.equal(shelf.size, 0);
+  });
+
+  test("details its kind can't hold are refused in plain words, and stay (R-191)", async () => {
+    const confirm = answers.ConfirmItemOnboarding;
+    answers.ConfirmItemOnboarding = () => ({
+      confirmItemOnboarding: {
+        ...notFound,
+        __typename: "ValidationError",
+        code: "VALIDATION",
+        message: "style is not one in the list of beer_style",
+      },
+    });
+    try {
+      read = lager();
+      await open(newDraft());
+      await click(button(/Add a (beer|bottle|can)/), "Add");
+      const said = document.querySelector('[role="alert"]')?.textContent ?? "";
+      assert.match(said, /[A-Z].*\./, shownText());
+      assert.doesNotMatch(said, /beer_style|VALIDATION/);
+      assert.equal(nameInput()?.value, "Case Lager");
+      assert.equal(shelf.size, 0);
+    } finally {
+      if (confirm !== undefined) answers.ConfirmItemOnboarding = confirm;
+    }
+  });
+
+  test("no kind is shown while it is being read", async () => {
+    const start = answers.OnboardingStart;
+    const real = globalThis.fetch;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      if (String(args[1]?.body).includes("startItemOnboarding")) await held;
+      return real(...args);
+    }) as typeof fetch;
+    try {
+      read = lager();
+      await open(newDraft());
+      assert.equal(nameInput(), null);
+      assert.doesNotMatch(shownText(), /wine/i);
+      assert.equal(document.querySelector("canvas"), null);
+      answer();
+      await flush();
+      assert.match(shownText(), /Brewery/);
+    } finally {
+      globalThis.fetch = real;
+      if (start !== undefined) answers.OnboardingStart = start;
+    }
+  });
+});
+
+describe("a draft changed somewhere else while its form is open (VN-1)", () => {
+  const changed = (over: object = {}) =>
+    lager({
+      quantity: 5,
+      cellarId: "attic",
+      draftFields: { name: "Theirs", attributes: { style: "LAGER" } },
+      updatedAt: "2030-01-02T00:00:00Z",
+      ...over,
+    });
+  const files = () => count("ConfirmItemOnboarding") + shelf.size;
+
+  test("it follows when the window gets focus again", async () => {
+    read = lager();
+    await openDraft(newDraft());
+    read = changed();
+    await focusWindow();
+    assert.equal(nameInput()?.value, "Theirs");
+    assert.ok(button(/Add 5 /), shownText());
+    assert.match(shownText(), ELSEWHERE);
+  });
+
+  test("nothing changed: focus says nothing, and typed text stays", async () => {
+    read = lager();
+    await openDraft(newDraft());
+    await typeName("Mine");
+    await focusWindow();
+    assert.equal(nameInput()?.value, "Mine");
+    // Touched with the same content is no change.
+    read = lager({ updatedAt: "2030-01-03T00:00:00Z" });
+    await focusWindow();
+    assert.equal(nameInput()?.value, "Mine");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+  });
+
+  test("Add files nothing until it is tapped again, then what the draft holds", async () => {
+    read = lager();
+    await openDraft(newDraft());
+    read = changed();
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.equal(files(), 0);
+    assert.match(shownText(), ELSEWHERE);
+    assert.equal(nameInput()?.value, "Theirs");
+    await click(button(/Add 5 /), "Add again");
+    assert.equal(shelf.size, 5);
+    assert.deepEqual(
+      [
+        ...new Set(
+          sent
+            .filter((s) => s.operationName === "AddItemToCellarFromItem")
+            .map((s) => s.variables.cellarId),
+        ),
+      ],
+      ["attic"],
+    );
+  });
+
+  test("Finish later saves nothing until it is tapped again", async () => {
+    read = lager();
+    await openDraft(newDraft());
+    await typeName("Mine");
+    read = changed();
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(count("SaveOnboardingDraft"), 0);
+    assert.match(shownText(), ELSEWHERE);
+    await click(button(/Finish later/), "Finish later again");
+    assert.equal(savedName(), "Mine");
+    assert.equal(lastSave()?.quantity, 5);
+    assert.equal(lastSave()?.cellarId, "attic");
+  });
+
+  test("Close keeps what was typed over the rest as it is now", async () => {
+    read = lager();
+    await openDraft(newDraft());
+    await typeName("Mine");
+    read = changed();
+    await click(button(/Close/), "Close");
+    assert.equal(savedName(), "Mine");
+    assert.equal(lastSave()?.quantity, 5);
+    assert.equal(lastSave()?.cellarId, "attic");
+    assert.equal(closed, 1);
+  });
+
+  test("a look-alike's Add waits for a second tap too", async () => {
+    knownLager();
+    try {
+      read = lager();
+      await openDraft(newDraft());
+      await typeLookAlike();
+      read = changed();
+      await click(button(/\+1 bottle/), "the look-alike's Add");
+      assert.equal(shelf.size, 0);
+      assert.match(shownText(), ELSEWHERE);
+      await click(button(/\+5 bottles/), "again");
+      assert.equal(shelf.size, 5);
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+  });
+
+  test("the look-alike's card tapped while the form's Add is on its way adds nothing more", async () => {
+    knownLager();
+    const real = globalThis.fetch;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    try {
+      read = lager();
+      await openDraft(newDraft());
+      const add = button(/^\|Add a (beer|bottle|can)$/);
+      const card = button(/^\|\+1 bottle$/);
+      assert.ok(add && card, shownText());
+      globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+        if (String(args[1]?.body).includes("DraftNow")) await held;
+        return real(...args);
+      }) as typeof fetch;
+      await act(async () => add.click());
+      await click(card, "the card");
+      answer();
+      await flush();
+      assert.equal(count("ConfirmItemOnboarding"), 1);
+      assert.deepEqual(
+        sent
+          .filter((s) => s.operationName === "AddItemToCellarFromItem")
+          .map((s) => (s.variables.input as { item: { id: string } }).item.id),
+        ["beer-1"],
+        "the form's drink, not the card's",
+      );
+    } finally {
+      globalThis.fetch = real;
+      delete answers.OnboardingCatalogMatches;
+    }
+  });
+
+  test("a read that fails goes on as before", async () => {
+    const now = answers.DraftNow;
+    read = lager({ cellarId: null, noCellar: true });
+    await openDraft(newDraft());
+    answers.DraftNow = () => ({});
+    try {
+      await click(button(/Finish later/), "Finish later");
+      assert.equal(count("SaveOnboardingDraft"), 1);
+    } finally {
+      if (now !== undefined) answers.DraftNow = now;
+    }
+  });
+
+  test("a read that hangs lets the tap go on after 4 s", async () => {
+    read = lager();
+    await openDraft(newDraft());
+    const real = globalThis.fetch;
+    globalThis.fetch = ((...args: Parameters<typeof fetch>) =>
+      String(args[1]?.body).includes("DraftNow")
+        ? new Promise(() => {})
+        : real(...args)) as typeof fetch;
+    try {
+      await click(button(/Finish later/), "Finish later");
+      assert.equal(count("SaveOnboardingDraft"), 0);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 4_100));
+      });
+      await flush();
+      assert.equal(count("SaveOnboardingDraft"), 1);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
+  test("s-addform-1: its cellar taken off, with none chosen, it aims at home", async () => {
+    read = lager({ cellarId: "attic" });
+    await openDraft(newDraft());
+    read = lager({ updatedAt: "2030-01-02T00:00:00Z", cellarId: null });
+    await focusWindow();
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.deepEqual(
+      sent
+        .filter((s) => s.operationName === "AddItemToCellarFromItem")
+        .map((s) => s.variables.cellarId),
+      [HOME],
+    );
+  });
+
+  test("a cellar picked here stands", async () => {
+    read = lager({ cellarId: null, noCellar: true });
+    await openDraft(newDraft());
+    await pick(/Attic/);
+    read = changed({ cellarId: HOME });
+    await focusWindow();
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(lastSave()?.cellarId, "attic");
+  });
+});
+
+describe("a draft deleted somewhere else (VN-2)", () => {
+  const deleted = async (tap: RegExp, what: string) => {
+    const id = newDraft();
+    read = lager({ cellarId: null, noCellar: true });
+    await openDraft(id);
+    if (/look/.test(what)) await typeLookAlike();
+    read = lager({ status: "DISCARDED" });
+    await click(button(tap), what);
+    assert.match(shownText(), /This draft was deleted/);
+    assert.equal(nameInput(), null);
+    assert.equal(count("ConfirmItemOnboarding"), 0);
+    assert.equal(count("SaveOnboardingDraft"), 0);
+    assert.equal(shelf.size, 0);
+  };
+  test("Add", () => deleted(/\|(Add|Save) to catalog/, "Add"));
+  test("Finish later", () => deleted(/Finish later/, "Finish later"));
+  test("a look-alike", async () => {
+    knownLager();
+    try {
+      await deleted(/^Use Case Lager|\|Use this/, "the look-alike");
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+  });
+});
+
+describe("a drink added with no bottle (VN-3)", () => {
+  test("Undo brings its draft back as the form held it", async () => {
+    const id = newDraft();
+    read = lager({ cellarId: null, noCellar: true });
+    await openDraft(id);
+    await typeName("Case Lager Dark");
+    await click(button(/\|(Add|Save) to catalog/), "Add");
+    assert.match(shownText(), /Added to the catalog/);
+    await click(button(/Undo/), "Undo");
+    assert.equal(count("TakeBackCellarItems"), 0);
+    assert.equal(count("ReopenDraft"), 1);
+    assert.equal(lastSave()?.onboardingId, id);
+    assert.equal(lastSave()?.cellarId, null);
+    assert.equal(lastSave()?.noCellar, true);
+    assert.equal(savedName(), "Case Lager Dark");
+    assert.ok(toasts.some((t) => t.title === "Back on To finish"));
+  });
+
+  test("one the catalog had is not said to be added to it", async () => {
+    knownLager();
+    try {
+      read = lager({ cellarId: null, noCellar: true });
+      await openDraft(newDraft());
+      await typeLookAlike();
+      await click(button(/^Use Case Lager|\|Use this/), "the look-alike");
+      assert.match(shownText(), /Saved, not in a cellar/);
+      assert.doesNotMatch(shownText(), /Added to the catalog/);
+      assert.ok(button(/Undo/));
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+  });
+});
+
+describe("Undo on the strip of a draft finished there (s-addform-2)", () => {
+  test("the draft comes back as its form held it", async () => {
+    read = {
+      itemType: "BEER",
+      detectedItemType: "BEER",
+      confidence: 0.4,
+      duplicateChecked: true,
+      defaults: { name: "Sotol", beer: { style: "LAGER" } },
+    };
+    await shoot(SHOT, {
+      type: "BEER",
+      cellarId: HOME,
+      cellars: TWO_CELLARS,
+      readNow: { photo: SHOT, itemType: "BEER" },
+    });
+    read = {
+      ...read,
+      cellarId: HOME,
+      draftFields: { name: "Sotol", attributes: { style: "LAGER" } },
+      confirmedFields: ["name", "style"],
+    };
+    await click(button(/Finish/), "Finish");
+    await typeName("Sotol Reserve");
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    await click(button(/Undo/), "the strip's Undo");
+    assert.equal(count("ReopenDraft"), 1);
+    assert.equal(savedName(), "Sotol Reserve");
   });
 });

@@ -65,7 +65,7 @@ import {
   skippedNotes,
 } from "./adapter";
 import { sayTyping } from "./address-barcode";
-import { DraftClosedError, throwIfClosed } from "./draft-bottles";
+import { DraftClosedError, type Looked, throwIfClosed } from "./draft-bottles";
 import {
   asksVintage,
   confirmedFieldsFrom,
@@ -100,9 +100,21 @@ export type HalfTyped = {
   chosen: () => ChosenDraft;
   /**
    * n-drafts-client-4: the draft changed elsewhere. Each field the person
-   * didn't touch, and the count, takes what it holds now.
+   * didn't touch, and the count, takes what it holds now. VN-1: answers
+   * whether anything differs from what was here, and then says so.
    */
-  follow: (now: { defaults: OnboardingDefaults; quantity?: number }) => void;
+  follow: (now: {
+    defaults: OnboardingDefaults;
+    quantity?: number;
+    /** The defaults are another kind's, and the form keeps its own. */
+    otherKind: boolean;
+    /** Its kind or its cellar changed. */
+    moved: boolean;
+  }) => boolean;
+  /** It is being added or saved. */
+  busy: boolean;
+  /** An add from here went through, or lost its answer. */
+  ours: () => boolean;
 };
 
 type KeptBottle = {
@@ -192,6 +204,10 @@ type OnboardingItemFormProps = {
   cellarPicked?: boolean;
   /** The cellar a kept draft was picked for, put back with its text. */
   onKeptCellar?: (cellarId: string | null) => void;
+  /** VN-1: reads the draft again before it is added or kept. */
+  lookAgain?: () => Promise<Looked>;
+  /** A look-alike's Add is reading it again. */
+  checking?: boolean;
   /** VE-9: the draft was finished or deleted elsewhere: it has no form. */
   onClosed?: (closed: ClosedDraft) => void;
   /** H-77: a resumed draft's count. Absent: one bottle, and no field. */
@@ -265,6 +281,8 @@ export const OnboardingItemForm = ({
   noCellar = false,
   cellarPicked = false,
   onKeptCellar,
+  lookAgain,
+  checking = false,
   onClosed,
   onSavedForLater,
   declinedMatch,
@@ -402,6 +420,9 @@ export const OnboardingItemForm = ({
 
   // The kind the server's session holds, once a save here has moved it.
   const sessionType = useRef(sessionItemType);
+  useEffect(() => {
+    sessionType.current = sessionItemType;
+  }, [sessionItemType]);
   const held = () => ({
     type,
     onboardingId: itemOnboardingId,
@@ -477,7 +498,29 @@ export const OnboardingItemForm = ({
       setSavingLater(false);
     }
   };
+  // VN-1: the draft was changed somewhere else, and the form followed it.
+  const [elsewhere, setElsewhere] = useState(false);
+  /**
+   * VN-1: one more look before anything is added or kept. A draft finished
+   * elsewhere goes on: the add or the save finds out, and it knows a confirm
+   * of its own whose answer was lost.
+   */
+  const look = async (): Promise<"go" | "changed" | "closed"> => {
+    const found = (await lookAgain?.()) ?? "same";
+    if (found === "same") return "go";
+    if (found === "changed") return "changed";
+    return found.how === "deleted" && leaveClosed(new DraftClosedError(found))
+      ? "closed"
+      : "go";
+  };
   const finishLater = async () => {
+    setSavingLater(true);
+    const looked = await look();
+    if (looked !== "go") {
+      feedback("refuse");
+      setSavingLater(false);
+      return;
+    }
     const status = await keepDraft();
     if (status === null || status === "closed") return;
     feedback("success");
@@ -555,16 +598,37 @@ export const OnboardingItemForm = ({
     },
     formRef,
   );
-  const follow: HalfTyped["follow"] = ({ defaults, quantity: count }) => {
+  const follow: HalfTyped["follow"] = ({
+    defaults,
+    quantity: count,
+    otherKind,
+    moved,
+  }) => {
     const next: Record<string, string> = {
       ...flattenFormValues(defaults.values),
       brandName: defaults.brandName,
     };
-    const followed = Object.keys(next).filter(
+    const paths = Array.from(
+      new Set([...Object.keys(next), ...Object.keys(opened.current)]),
+    ).filter((path) => !otherKind || !path.startsWith("attributes."));
+    const said = (from: Readonly<Record<string, string>>, path: string) =>
+      (from[path] ?? "").trim();
+    const followed = paths.filter(
       (path) =>
-        (flat[path] ?? "").trim() === (opened.current[path] ?? "").trim() &&
-        (flat[path] ?? "").trim() !== (next[path] ?? "").trim(),
+        said(flat, path) === said(opened.current, path) &&
+        said(flat, path) !== said(next, path),
     );
+    const changed =
+      moved ||
+      paths.some(
+        (path) =>
+          said(next, path) !== said(opened.current, path) &&
+          said(next, path) !== said(flat, path),
+      ) ||
+      (count !== undefined &&
+        count !== openedQuantity.current &&
+        count !== quantity);
+    if (changed) setElsewhere(true);
     const writes: Record<string, string> = {};
     for (const path of followed) {
       const value = next[path] ?? "";
@@ -572,7 +636,10 @@ export const OnboardingItemForm = ({
       if (path === "brandName") setBrandName(value);
       else setValue(path as FieldPath<ItemFormValues>, value);
     }
-    opened.current = { ...opened.current, ...writes };
+    opened.current = {
+      ...opened.current,
+      ...Object.fromEntries(paths.map((path) => [path, next[path] ?? ""])),
+    };
     setBaseline((before) => ({ ...before, ...writes }));
     setConfidences((before) => {
       const merged: Record<string, DraftConfidence> = { ...before };
@@ -587,30 +654,32 @@ export const OnboardingItemForm = ({
       followed.includes(path),
     );
     setTouched((before) => new Set([...Array.from(before), ...nowSettled]));
-    if (count === undefined) return;
+    if (count === undefined) return changed;
     if (quantity === openedQuantity.current) onQuantity?.(count);
     openedQuantity.current = count;
+    return changed;
   };
+  // Following re-renders the form; what is kept is what it holds then.
+  const latestKeep = useRef(keepDraft);
+  latestKeep.current = keepDraft;
+  // VE-9: a confirm from here that went through or lost its answer.
+  const finish = useRef({ ours: false });
+  const busy = isSubmitting || savingLater || checking;
   useImperativeHandle(halfTypedRef, () => ({
     typed: halfTyped,
     keep: async () => {
-      const status = await keepDraft();
+      if ((await look()) === "closed") return "closed";
+      const status = await latestKeep.current();
       return status === "closed" ? status : status !== null;
     },
     signedOut: () => signedOut.current,
     forget,
     chosen: () => ({ input: draftInputFrom(held()), typed: halfTyped }),
     follow,
+    busy,
+    ours: () => finish.current.ours,
   }));
 
-  // The catalog's own is added in its place.
-  const takeDeclined = () => {
-    forget();
-    onUseDeclined?.();
-  };
-
-  // VE-9: a confirm from here that went through or lost its answer.
-  const finish = useRef({ ours: false });
   const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
     if (openFloor.length > 0) {
       jumpToOpen();
@@ -632,6 +701,12 @@ export const OnboardingItemForm = ({
       toBarcode.current = true;
       return;
     }
+    const looked = await look();
+    if (looked !== "go") {
+      feedback("refuse");
+      return;
+    }
+    setElsewhere(false);
     if (quantity === undefined) sayTyping(true);
     try {
       await openSession?.();
@@ -698,8 +773,6 @@ export const OnboardingItemForm = ({
   // START-10: with nothing read, an empty floor field is "Needed", not
   // something to check, and the primary keeps its verb.
   const typed = Array.from(drafted).every((path) => settled.includes(path));
-  const busy = isSubmitting || savingLater;
-
   // The field is disabled while the form submits, and can't take focus then.
   useEffect(() => {
     if (busy || !toBarcode.current) return;
@@ -811,12 +884,10 @@ export const OnboardingItemForm = ({
                     type={type}
                     name={current.name ?? ""}
                     inCellar={inCellar}
+                    quantity={quantity}
                     excludeItemIds={declinedItemIds}
                     disabled={busy}
-                    onAdd={(match) => {
-                      forget();
-                      onUseTypedMatch(match);
-                    }}
+                    onAdd={onUseTypedMatch}
                   />
                 )}
                 {entry.kind === "description" &&
@@ -882,6 +953,11 @@ export const OnboardingItemForm = ({
           data-slot="draft-footer"
           className="sticky -bottom-4 z-10 -mx-4 flex flex-wrap items-center gap-2 border-hair border-t bg-background px-4 py-3"
         >
+          {elsewhere && (
+            <p role="status" className="t-body m-0 w-full text-ink">
+              This draft was changed somewhere else. Check it before you add it.
+            </p>
+          )}
           {/* CAPTURE-21: beside the button that was tapped, so it is seen. */}
           {errors.root !== undefined && (
             <p role="alert" className="t-body w-full text-danger">
@@ -912,7 +988,7 @@ export const OnboardingItemForm = ({
                 type="button"
                 className="flex-1"
                 disabled={busy}
-                onClick={takeDeclined}
+                onClick={onUseDeclined}
               >
                 Add that one instead
               </Button>
@@ -923,7 +999,7 @@ export const OnboardingItemForm = ({
                 type="button"
                 variant="quiet-muted"
                 disabled={busy}
-                onClick={takeDeclined}
+                onClick={onUseDeclined}
               >
                 Use that one
               </Button>
