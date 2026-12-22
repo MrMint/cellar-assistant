@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  type ReactNode,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, Cellar, ICON_STROKE } from "@/components/app/icons";
 import {
@@ -182,18 +175,12 @@ function CellarSectionList({
     }),
     select: (data) => pageOf(unwrapResult(data?.myCellars, "CellarConnection")),
     initial: seed.page,
+    // CELLAR-13: a refresh (a delete, its Undo) brings a new first page to this
+    // mounted list; one that failed holds no rows to take.
+    followInitial: seed.failure === null,
     initialFailure: seed.failure,
     initialArgs: section,
   });
-  // CELLAR-13: a refresh (a delete, its Undo) brings a new first page to this
-  // mounted list; the seed alone is read once.
-  const shown = useRef(seed.page);
-  const { replace } = list;
-  useEffect(() => {
-    if (shown.current === seed.page || seed.failure !== null) return;
-    shown.current = seed.page;
-    replace(seed.page, section);
-  }, [replace, section, seed]);
   const cards = useMemo(
     () => emptyCellarsLast(uniqueCellarCards(list.rows, userId)),
     [list.rows, userId],
@@ -243,14 +230,14 @@ function CellarSectionList({
       )}
       {section === "MINE" &&
         !failed &&
-        !list.canLoadMore &&
+        !list.hasNextPage &&
         cards.length > 0 &&
         cards.every((card) => card.bottles === 0) && (
           <NothingYet cards={cards} />
         )}
-      {list.canLoadMore && (
+      {list.hasNextPage && (
         <ShowMore
-          pending={list.status === "loadingMore"}
+          pending={list.status !== "idle"}
           onClick={() => void list.loadMore()}
         >
           <span className="sr-only"> in {title}</span>

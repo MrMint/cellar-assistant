@@ -13,7 +13,11 @@
 import { createClient, fetchExchange, ssrExchange } from "@urql/core";
 import { devtoolsExchange } from "@urql/devtools";
 import { authExchange } from "@urql/exchange-auth";
-import { cacheExchange } from "@urql/exchange-graphcache";
+import {
+  type Cache,
+  cacheExchange,
+  type UpdateResolver,
+} from "@urql/exchange-graphcache";
 import type { Exchange } from "urql";
 import { GRAPHQL_PROXY_PATH } from "./endpoints.ts";
 import { graphcacheKeys } from "./graphcache-keys.generated.ts";
@@ -48,6 +52,25 @@ const createSessionExchange = (): Exchange =>
       window.location.replace(signInAgainHref());
     },
   }));
+
+/**
+ * A cellar the viewer deleted or left goes from every list held (Move to…).
+ * Graphcache refreshes lists for an entity it has not met, but the answer here
+ * is a `DeletedCellar` or `LeftCellar`, which names no `Cellar`. A refusal
+ * carries no such answer and changes nothing.
+ */
+const cellarGone =
+  (field: string, gone: string): UpdateResolver =>
+  (result, _args, cache: Cache) => {
+    const answer = (
+      result as Record<string, { __typename?: string; id?: string } | null>
+    )[field];
+    if (answer?.__typename !== gone || answer.id === undefined) return;
+    cache.invalidate({ __typename: "Cellar", id: answer.id });
+    for (const { fieldName, fieldKey } of cache.inspectFields("Query")) {
+      if (fieldName === "myCellars") cache.invalidate("Query", fieldKey);
+    }
+  };
 
 /** Retries of one request after a 429, and the longest single wait. */
 export const RATE_LIMIT_RETRIES = 2;
@@ -147,6 +170,12 @@ export const makeApiClient = ({ fetch: fetchImpl }: ApiClientOptions = {}) => {
         // (`packages/e2e/specs/10-graphcache.spec.ts`) cannot see a production
         // build's compiled-out warnings.
         schema: graphcacheSchema,
+        updates: {
+          Mutation: {
+            deleteCellar: cellarGone("deleteCellar", "DeletedCellar"),
+            leaveCellar: cellarGone("leaveCellar", "LeftCellar"),
+          },
+        },
       }),
       ssr,
       createSessionExchange(),

@@ -5,6 +5,7 @@ import { useMutation } from "urql";
 import { notify } from "@/components/app/notify";
 import { Heart } from "@/components/app/parts/Heart";
 import { SetRecipeLoveMutation } from "@/components/bar/queries";
+import { refreshPages } from "@/hooks/useBackgroundRefresh";
 import { unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +55,8 @@ export function RecipeLoveButton({
       );
       if (result.ok) {
         setIsLoved(result.data.loved);
+        // Favorites, visited before the tap, follows it (R-14).
+        refreshPages();
       } else {
         setIsLoved(before);
         notify(`Couldn't save that: ${result.error.message}`, {

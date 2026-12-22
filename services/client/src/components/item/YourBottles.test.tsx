@@ -23,9 +23,33 @@ window.matchMedia = ((query: string) => ({
   dispatchEvent: () => false,
 })) as unknown as typeof window.matchMedia;
 
+/** Each write sent: its operation and input. */
+const writes: [string, unknown][] = [];
+let refuseAfter = Number.POSITIVE_INFINITY;
+const toasts: { message: string; undo?: () => void }[] = [];
+mock.module("@/components/app/notify", () => ({
+  UNDO_TOAST_MS: 5000,
+  dismissNotification: () => {},
+  notify: (message: string, options?: { undo?: () => void }) => {
+    toasts.push({ message, undo: options?.undo });
+  },
+}));
 mock.module("urql", () => ({
   useQuery: () => [{ data: undefined, fetching: false }, () => {}],
-  useMutation: () => [{}, async () => ({ data: {} })],
+  useMutation: (doc: unknown) => [
+    {},
+    async (vars: { input?: unknown }) => {
+      const op =
+        (doc as { definitions?: { name?: { value?: string } }[] })
+          .definitions?.[0]?.name?.value ?? "";
+      writes.push([op, vars.input]);
+      const bottle =
+        writes.length > refuseAfter
+          ? { __typename: "ForbiddenError", message: "no", code: "FORBIDDEN" }
+          : { __typename: "CellarItem", id: "b-1" };
+      return { data: { updateCellarItem: bottle, emptyCellarItem: bottle } };
+    },
+  ],
   useClient: () => ({}),
 }));
 mock.module("next/navigation", () => ({
@@ -201,5 +225,69 @@ describe("This bottle, one of several (V1-34)", () => {
     const text = await openRow([open]);
     assert.match(text, /This bag/);
     assert.doesNotMatch(text, /not your other/);
+  });
+});
+
+describe("Undo of Put back (R-13)", () => {
+  const finished = {
+    ...open,
+    openAt: null,
+    emptyAt: "2026-05-11T18:00:00.000Z",
+    percentageRemaining: 0,
+    levelBeforeEmpty: 40,
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const putBackThenUndo = async (refusedFrom?: number) => {
+    writes.length = 0;
+    toasts.length = 0;
+    refuseAfter = refusedFrom ?? Number.POSITIVE_INFINITY;
+    await act(async () => {
+      root.render(
+        <ItemActionsProvider
+          subject={{ itemType: "TEA", itemId: "t-1", itemName: "Sencha" }}
+          defaultBottle={null}
+        >
+          <YourBottles
+            itemType="TEA"
+            itemName="Sencha"
+            bottles={[finished]}
+            selectedId="b-1"
+          />
+        </ItemActionsProvider>,
+      );
+      await settle();
+    });
+    await act(async () => {
+      [...document.querySelectorAll("button")]
+        .find((b) => /Put back/.test(b.textContent ?? ""))
+        ?.click();
+      await settle();
+    });
+    await act(async () => {
+      toasts[0]?.undo?.();
+      await settle();
+    });
+    refuseAfter = Number.POSITIVE_INFINITY;
+  };
+
+  test("finishes it on the day it was finished, sealed or not as it was", async () => {
+    await putBackThenUndo();
+    assert.deepEqual(writes, [
+      ["UpdateCellarItem", { emptyAt: null, percentageRemaining: 40 }],
+      ["EmptyCellarItem", undefined],
+      [
+        "UpdateCellarItem",
+        { emptyAt: finished.emptyAt, percentageRemaining: 0, openAt: null },
+      ],
+    ]);
+    assert.equal(toasts.at(-1)?.message, "Change undone");
+  });
+
+  test("a refused Undo writes no date and says so; a lost date is said too", async () => {
+    await putBackThenUndo(1);
+    assert.equal(writes.length, 2);
+    assert.equal(toasts.at(-1)?.message, "Couldn’t undo that");
+    await putBackThenUndo(2);
+    assert.equal(toasts.at(-1)?.message, "Finished again, but dated today");
   });
 });

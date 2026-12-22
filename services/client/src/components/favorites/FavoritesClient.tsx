@@ -164,6 +164,7 @@ export function FavoritesClient({
           };
     },
     initial: initialPage,
+    followInitial: true,
     initialArgs: initialTypes.join(","),
   });
 
@@ -175,6 +176,7 @@ export function FavoritesClient({
     }),
     select: (data) => lovedRecipesPage(data?.lovedRecipes),
     initial: initialRecipes,
+    followInitial: true,
     initialArgs: "recipes",
   });
 
@@ -194,6 +196,7 @@ export function FavoritesClient({
           };
     },
     initial: initialPlaces,
+    followInitial: true,
     initialArgs: "places",
   });
 
@@ -206,12 +209,14 @@ export function FavoritesClient({
     if (drinkKey !== args) void reset(drinkKey);
   }, [fromUrl, drinkKey, args, reset]);
 
+  // `hasNextPage`, not `canLoadMore`: the sections below must not come and go
+  // while a page is being read.
   const showDrinks = !noDrinks;
   const showRecipes =
-    filter === "RECIPE" || (filter === null && !drinks.canLoadMore);
+    filter === "RECIPE" || (filter === null && !drinks.hasNextPage);
   const showPlaces =
     filter === "PLACE" ||
-    (filter === null && !drinks.canLoadMore && !recipes.canLoadMore);
+    (filter === null && !drinks.hasNextPage && !recipes.hasNextPage);
   const rows = useMemo(
     () => [
       ...(showDrinks ? drinks.rows.map(favoritePinnedRow) : []),
@@ -234,11 +239,11 @@ export function FavoritesClient({
     (showRecipes ? recipes.failure : null) ??
     (showPlaces ? places.failure : null);
   const more =
-    showDrinks && drinks.canLoadMore
+    showDrinks && drinks.hasNextPage
       ? drinks
-      : showRecipes && recipes.canLoadMore
+      : showRecipes && recipes.hasNextPage
         ? recipes
-        : showPlaces && places.canLoadMore
+        : showPlaces && places.hasNextPage
           ? places
           : null;
 
@@ -250,9 +255,9 @@ export function FavoritesClient({
       drinks.rows.length === 0 &&
       recipes.rows.length === 0 &&
       places.rows.length === 0 &&
-      !drinks.canLoadMore &&
-      !recipes.canLoadMore &&
-      !places.canLoadMore &&
+      !drinks.hasNextPage &&
+      !recipes.hasNextPage &&
+      !places.hasNextPage &&
       failure === null);
   const resetting =
     showDrinks && drinks.status === "resetting" && drinks.rows.length === 0;
@@ -328,7 +333,7 @@ export function FavoritesClient({
           )}
           {more !== null && (
             <ShowMore
-              pending={more.status === "loadingMore"}
+              pending={more.status !== "idle"}
               onClick={() => void more.loadMore()}
             />
           )}

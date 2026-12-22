@@ -155,6 +155,33 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+const draw = (initialPage: typeof page) =>
+  act(async () =>
+    root.render(
+      <Provider value={client}>
+        <WantToTryList initialPage={initialPage} initialFilter={null} />
+      </Provider>,
+    ),
+  );
+
+describe("WantToTryList: a refreshed page (R-9)", () => {
+  test("a drink added elsewhere is there when you come back", async () => {
+    await draw({ ...page, rows: [rows[1]], totalCount: 1 } as typeof page);
+    assert.deepEqual(links(), ["/places/p1"]);
+    await draw({ ...page });
+    assert.deepEqual(links(), ["/wines/w1", "/places/p1"]);
+    assert.match(text(), /2 saved/);
+  });
+
+  test("a row removed here and saved again elsewhere shows", async () => {
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await flush(20);
+    assert.deepEqual(links(), ["/places/p1"]);
+    await draw({ ...page });
+    assert.deepEqual(links(), ["/wines/w1", "/places/p1"]);
+  });
+});
+
 describe("WantToTryList: Remove (F-8, FR-1)", () => {
   test("each row offers Remove, named for what it takes off", () => {
     assert.ok(button("Remove 2016 Barolo from Want to try"));
