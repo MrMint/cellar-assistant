@@ -5,6 +5,7 @@ import {
   AddPlace,
   Check,
   DarkMode,
+  Directions,
   ICON_STROKE,
   LightMode,
   More,
@@ -55,11 +56,14 @@ export function MapOptions({
   theme,
   onThemeChange,
   onAddPlace,
+  onPlan,
   className,
 }: {
   theme: MapTheme;
   onThemeChange: (theme: MapTheme) => void;
   onAddPlace: () => void;
+  /** MAP-21: start picking places for a route (desktop). */
+  onPlan?: () => void;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -105,6 +109,16 @@ export function MapOptions({
             onAddPlace();
           }}
         />
+        {onPlan && (
+          <OptionRow
+            icon={<Directions strokeWidth={ICON_STROKE} />}
+            label="Plan a route"
+            onSelect={() => {
+              setOpen(false);
+              onPlan();
+            }}
+          />
+        )}
       </div>
     </AnchoredSheet>
   );

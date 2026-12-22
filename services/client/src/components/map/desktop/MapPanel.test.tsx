@@ -385,3 +385,37 @@ describe("the list's foot past what it lists (W2-D3, FR-3)", () => {
     assert.equal(container.querySelector('[data-slot="map-list-rest"]'), null);
   });
 });
+
+describe("picking and sorting are where you can see them (MAP-20, MAP-21)", () => {
+  const rows = [place("a", "Alpha"), place("b", "Beta")];
+
+  test("a row's pick box is there before anything is picked", async () => {
+    await mount(listOf({ places: rows }));
+    const box = container.querySelector<HTMLElement>(
+      '[aria-label="Pick Alpha"]',
+    );
+    assert.ok(box);
+    await act(async () => box.click());
+    assert.match(container.textContent ?? "", /1 picked/);
+  });
+
+  test("the table is sorted by its headings alone", async () => {
+    await mount(listOf({ places: rows }), { view: "table" });
+    assert.ok(container.querySelector('[data-slot="map-table"]'));
+    assert.doesNotMatch(container.textContent ?? "", /Sort/);
+  });
+});
+
+describe("a filtered search on the desktop (MAP-1)", () => {
+  test("offers to clear the filter", async () => {
+    await mount(
+      listOf({
+        query: "lantern",
+        kinds: ["coffee"],
+        searchFilters: ["Coffee"],
+      }),
+    );
+    assert.match(container.textContent ?? "", /in Coffee/);
+    assert.match(container.textContent ?? "", /Clear filter/);
+  });
+});

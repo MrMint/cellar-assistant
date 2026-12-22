@@ -20,14 +20,14 @@ import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { useResolvedTheme } from "@/lib/theme/client";
 import { cn } from "@/lib/utils";
 import { useWantToGoPlaceIds } from "../../want-to-try/useWantToGoPlaceIds";
-import type { DockDetent } from "../core/dock";
+import { DOCK_PEEK_PX, type DockDetent } from "../core/dock";
 import { LocationPrePrompt } from "../core/LocationPrePrompt";
 import { MapBottomStack } from "../core/MapBottomStack";
 import { MapErrorBanner } from "../core/MapErrorBanner";
 import { MapPlacesColumn, MapPlacesDock } from "../core/MapPlaces";
 import { MapShell } from "../core/MapShell";
 import { MapLoadingChip } from "../core/MapStatusPill";
-import { quickLookIndex } from "../core/map-places";
+import { hitsToFrame, quickLookIndex } from "../core/map-places";
 import { extentOf, moveTo, type OwnPoint } from "../core/own-places";
 import { PlaceQuickLook, quickLookFor } from "../core/PlaceQuickLook";
 import { EdgeCounts } from "../desktop/EdgeCounts";
@@ -63,12 +63,14 @@ import { CenterPinOverlay } from "../places/CenterPinOverlay";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
 import { PlanPanel } from "../places/PlanPanel";
 import { writeCamera } from "../state/map-camera";
+import { readMapReturn, writeMapReturn } from "../state/map-return";
 import type { PlaceResult } from "../types";
 import {
   chromePadding,
   DETAIL_PANEL_WIDTH,
   deskFitPadding,
   getDrawerOffset,
+  phoneFitPadding,
 } from "../utils/layout";
 import { basemapFor, basemapStyle, MAP_CANVAS_BACKGROUND } from "./basemap";
 import {
@@ -78,13 +80,14 @@ import {
 } from "./constants";
 import { useMapBoundsML } from "./hooks/useMapBoundsML";
 import { useMapInteraction } from "./hooks/useMapInteraction";
-import { locateCamera } from "./locate-view";
+import { LOCATE_ZOOM, locateCamera } from "./locate-view";
 import { MapZoomControl } from "./MapZoomControl";
 import { ATTRIBUTION_CLASSES, MAP_CONTROL_EDGE } from "./map-chrome";
 import { DOT_TAP_PX } from "./mark-size";
 import {
   holdLocationFlight,
   listViewReady,
+  nearestZoom,
   OPENING_FIT_WAIT_MS,
   type OpeningFit,
   OWN_PLACES_WAIT_MS,
@@ -93,7 +96,7 @@ import {
 import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
-import { paneCameraFor } from "./pane-camera";
+import { PANE_MARGIN, paneCameraFor } from "./pane-camera";
 import {
   DOT_MATCH_PX,
   nearestTapTarget,
@@ -130,6 +133,9 @@ function useHeightOf(element: HTMLElement | null): number {
   }, [element]);
   return height;
 }
+
+/** Room for a mark at the edge of the view on you (MAP-6). */
+const MARK_ROOM_PX = 32;
 
 /** Before the first measure: a phone's map, roughly. */
 const FALLBACK_MAP_HEIGHT = 700;
@@ -283,6 +289,23 @@ export function MapLibreRenderer({
   const cameraKey = searchParams.list ?? "";
   const cameraKeyRef = useRef(cameraKey);
   cameraKeyRef.current = cameraKey;
+  // MAP-6: the view on you holds your nearest places, clear of the dock.
+  const { points: ownPoints } = list.own;
+  const mapWidth = container?.clientWidth ?? 0;
+  const zoomOnYou = useCallback(
+    (at: { latitude: number; longitude: number }) =>
+      nearestZoom({
+        at,
+        points: ownPoints,
+        halfPx:
+          Math.min(
+            mapWidth / 2,
+            (mapHeight || FALLBACK_MAP_HEIGHT) / 2 -
+              (isDesktop ? 0 : DOCK_PEEK_PX),
+          ) - MARK_ROOM_PX,
+      }),
+    [ownPoints, mapWidth, mapHeight, isDesktop],
+  );
   const {
     initialViewState,
     isLocationReady,
@@ -294,6 +317,7 @@ export function MapLibreRenderer({
     userLocation,
     locationLoading,
     cachedLocation,
+    zoomFor: zoomOnYou,
     // F-191: a list's link opens on the list, not on you.
     suppressFlight: holdLocationFlight({
       listLink: searchParams.list !== null,
@@ -322,14 +346,23 @@ export function MapLibreRenderer({
   });
 
   // The dock rests at two and a half rows; a search lifts it to full.
-  const [detent, setDetent] = useState<DockDetent>("rest");
+  // MAP-13: Back from a place's page opens the card and the height it left.
+  const [returned] = useState(readMapReturn);
+  const [detent, setDetent] = useState<DockDetent>(returned?.detent ?? "rest");
+  const queried = useRef(returned !== null);
   useEffect(() => {
-    if (list.query !== "") setDetent("full");
+    if (list.query === "") return;
+    // A search Back restores keeps the height it was left at.
+    if (queried.current) {
+      queried.current = false;
+      return;
+    }
+    setDetent("full");
   }, [list.query]);
 
   // The quick look's place, held by id (phone): the list re-sorts on every
   // location fix, so an index could swap the open card (F-193).
-  const [peekId, setPeekId] = useState<string | null>(null);
+  const [peekId, setPeekId] = useState<string | null>(returned?.peekId ?? null);
   const peek = quickLookIndex(list.places, peekId);
   const setPeek = useCallback(
     (index: number | null) =>
@@ -340,6 +373,43 @@ export function MapLibreRenderer({
   useEffect(() => {
     if (searchParams.placeId) setPeekId(null);
   }, [searchParams.placeId]);
+
+  useEffect(() => {
+    if (!isDesktop) writeMapReturn({ peekId, detent });
+  }, [isDesktop, peekId, detent]);
+
+  // MAP-7: the place the phone's card is on: marked, and brought into the
+  // strip of map above the card.
+  const cardId = isDesktop || peek === null ? null : peekId;
+  const cardPlace = peek === null ? null : (list.places[peek] ?? null);
+  const cardPlaceRef = useRef(cardPlace);
+  cardPlaceRef.current = cardPlace;
+  useEffect(() => {
+    const map = mapRef.current?.getMap();
+    const place = cardPlaceRef.current;
+    if (cardId === null || !place || !map || !mapReady) return;
+    const box = map.getContainer().getBoundingClientRect();
+    const card = document.querySelector('[data-slot="place-quick-card"]');
+    // The card grows once its tiles answer, so it counts as half the map.
+    const covered = Math.min(
+      box.height - 2 * PANE_MARGIN - 1,
+      Math.max(
+        box.height / 2,
+        card ? box.bottom - card.getBoundingClientRect().top : 0,
+      ),
+    );
+    const at = place.location.coordinates;
+    const camera = paneCameraFor(map, [at[0], at[1]], 0, covered);
+    if (camera.kind === "pan") map.panBy(camera.by, { duration: 600 });
+    if (camera.kind === "fly") {
+      map.flyTo({
+        center: [at[0], at[1]],
+        zoom: camera.zoom,
+        duration: 600,
+        offset: [0, -covered / 2],
+      });
+    }
+  }, [cardId, mapReady]);
 
   // FR-14 (W3-12): Open page is the place's page; on a list's map it names
   // the list, so the page's rank is the rank the card showed (H5-85).
@@ -730,7 +800,7 @@ export function MapLibreRenderer({
   const handleLocationClick = useCallback(() => {
     if (userLocation && mapRef.current) {
       // FR-19: the neighbourhood the boards frame, not the street.
-      mapRef.current.flyTo(locateCamera(userLocation));
+      mapRef.current.flyTo(locateCamera(userLocation, zoomOnYou(userLocation)));
       return;
     }
     if (userLocation) return;
@@ -747,7 +817,7 @@ export function MapLibreRenderer({
       case "wait":
         return;
     }
-  }, [userLocation, geolocation, mapActions]);
+  }, [userLocation, geolocation, mapActions, zoomOnYou]);
 
   // FS-1: Add a place is a sheet over the live map. While it is up the map
   // is padded by the sheet, so the pin (at the padded centre) and
@@ -853,12 +923,7 @@ export function MapLibreRenderer({
           // F-21 (W-D8): on desktop, room at the sides for a name.
           padding: isDesktop
             ? deskFitPadding()
-            : {
-                top: 72,
-                left: 40,
-                right: 40,
-                bottom: Math.round((mapHeight || FALLBACK_MAP_HEIGHT) * 0.45),
-              },
+            : phoneFitPadding(mapHeight || FALLBACK_MAP_HEIGHT),
         },
       );
     },
@@ -883,7 +948,10 @@ export function MapLibreRenderer({
     });
     const map = mapRef.current?.getMap();
     // F-19: a kept camera is where the person left the map; no fit moves it.
-    if (view !== "own" || !map || cameraRestored) {
+    const you = userLocation ?? cachedLocation ?? null;
+    const youZoom = view === "you" && you ? zoomOnYou(you) : LOCATE_ZOOM;
+    const widens = youZoom < LOCATE_ZOOM;
+    if ((view !== "own" && !widens) || !map || cameraRestored) {
       setOpeningFit({ kind: "done" });
       return;
     }
@@ -892,7 +960,8 @@ export function MapLibreRenderer({
     const unlessDone = (next: OpeningFit) => (fit: OpeningFit) =>
       fit.kind === "done" ? fit : next;
     setOpeningFit(unlessDone({ kind: "flying" }));
-    showPoints(own.points);
+    if (view === "you" && you) map.flyTo(locateCamera(you, youZoom));
+    else showPoints(own.points);
     // Listened for after the fit starts: a move it interrupts (the padding
     // ease) ends synchronously inside it, and its view is not the fit's.
     map.once("moveend", () =>
@@ -906,6 +975,9 @@ export function MapLibreRenderer({
     located,
     showPoints,
     cameraRestored,
+    userLocation,
+    cachedLocation,
+    zoomOnYou,
   ]);
   // F-281: never a skeleton for good: places that never come (offline, a
   // failed read) or a fit whose move never ends lets the list ask anyway.
@@ -1046,7 +1118,20 @@ export function MapLibreRenderer({
     },
     onAddPlace: handleAddPlace,
     onShowPoints: showPoints,
+    onShowHits: () =>
+      showPoints(
+        hitsToFrame(list.places, origin).map((hit) => ({
+          lng: hit.location.coordinates[0],
+          lat: hit.location.coordinates[1],
+          count: 1,
+        })),
+      ),
   };
+  // MAP-2: with a search's hits on the map, only they are.
+  const hitsOnMap = list.query !== "" && list.places.length > 0;
+  const marked = isDesktop
+    ? mapUI.selectedPlace
+    : (cardPlace ?? mapUI.selectedPlace);
 
   // Phone: the quick look's place — peeked from the list, or the selected one.
   const phoneLook = isDesktop
@@ -1144,7 +1229,8 @@ export function MapLibreRenderer({
             kinds={list.kinds}
             wantToGo={wantToGo}
             palette={palette}
-            selectedId={mapUI.selectedPlace?.id ?? null}
+            selectedId={marked?.id ?? null}
+            hidden={hitsOnMap}
             lit={isDesktop ? lit : undefined}
             bounds={bounds ?? null}
             onView={setTileView}
@@ -1159,7 +1245,7 @@ export function MapLibreRenderer({
             <SearchHitsLayer
               hits={list.query === "" ? NO_HITS : list.places}
               ranks={list.ranks}
-              selectedId={mapUI.selectedPlace?.id ?? null}
+              selectedId={marked?.id ?? null}
               palette={palette}
             />
           )}
@@ -1168,9 +1254,9 @@ export function MapLibreRenderer({
             <SelectedPlaceLayer
               // The tiles draw it already when it is a point in view.
               selectedPlace={
-                mapUI.selectedPlace !== null &&
-                !tileView?.pointIds.has(mapUI.selectedPlace.id)
-                  ? mapUI.selectedPlace
+                marked !== null &&
+                (hitsOnMap || !tileView?.pointIds.has(marked.id))
+                  ? marked
                   : null
               }
               palette={palette}
@@ -1226,6 +1312,7 @@ export function MapLibreRenderer({
             mapHeight={mapHeight || FALLBACK_MAP_HEIGHT}
             detent={detent}
             onDetentChange={setDetent}
+            startDetent={returned?.detent}
             hidden={isPlacing || mapUI.isDrawerOpen}
             above={
               <>

@@ -8,6 +8,7 @@ import { describe, test } from "node:test";
 import {
   holdLocationFlight,
   listViewReady,
+  nearestZoom,
   type OpeningFit,
   openingView,
 } from "./opening-view";
@@ -114,5 +115,30 @@ describe("listViewReady (F-281)", () => {
   test("no fit (a place link, no places of yours) or the wait ran out: ready on a view", () => {
     assert.equal(listViewReady({ kind: "done" }, start), true);
     assert.equal(listViewReady({ kind: "done" }, undefined), false);
+  });
+});
+
+describe("nearestZoom (MAP-6)", () => {
+  const at = { latitude: 45, longitude: -93 };
+  // One place every 0.005° (about 390 m) east of you.
+  const points = Array.from({ length: 20 }, (_, i) => ({
+    lng: -93 + (i + 1) * 0.005,
+    lat: 45,
+  }));
+
+  test("opens wide enough to hold the eight nearest", () => {
+    const zoom = nearestZoom({ at, points, halfPx: 160 });
+    assert.ok(zoom < 14, String(zoom));
+    // The world is 512 * 2^z px wide: the eighth place sits at the edge.
+    const px = (0.04 / 360) * 512 * 2 ** zoom;
+    assert.ok(Math.abs(px - 160) < 1, String(px));
+  });
+
+  test("stays the neighbourhood with places close by, or none in reach", () => {
+    const close = points.map((p) => ({ ...p, lng: -93 + (p.lng + 93) / 100 }));
+    assert.equal(nearestZoom({ at, points: close, halfPx: 160 }), 14);
+    assert.equal(nearestZoom({ at, points: [], halfPx: 160 }), 14);
+    const away = [{ lng: -89.4, lat: 43 }];
+    assert.equal(nearestZoom({ at, points: away, halfPx: 160 }), 14);
   });
 });

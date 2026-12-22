@@ -13,10 +13,12 @@ import {
   filterKindOf,
   filterKindOfCategory,
   googleMapsSearchHref,
+  hitsToFrame,
   kindCounts,
   listStatus,
   matchesKinds,
   metersBetween,
+  orderHits,
   placeKind,
   placeMeta,
   placeRowLabel,
@@ -171,7 +173,7 @@ describe("kindCounts and matchesKinds", () => {
     expect(places.filter((p) => matchesKinds(p, ["bar"]))).toHaveLength(1);
   });
 
-  it("has the board's five chips, Beer and Wine taking their bars from Bar (H5-90)", () => {
+  it("has the board's five chips, Bar holding the beer and wine places too (FRESH-16)", () => {
     expect([...FILTER_KINDS]).toEqual([
       "coffee",
       "food",
@@ -183,9 +185,10 @@ describe("kindCounts and matchesKinds", () => {
     const wineBar = place("e", "wine_bar", [0, 0]);
     const pub = place("f", "pub", [0, 0]);
     expect(matchesKinds(brewery, ["beer"])).toBe(true);
-    expect(matchesKinds(brewery, ["bar"])).toBe(false);
+    expect(matchesKinds(brewery, ["bar"])).toBe(true);
     expect(matchesKinds(wineBar, ["wine"])).toBe(true);
-    expect(matchesKinds(wineBar, ["bar", "beer"])).toBe(false);
+    expect(matchesKinds(wineBar, ["bar"])).toBe(true);
+    expect(matchesKinds(wineBar, ["beer"])).toBe(false);
     expect(matchesKinds(pub, ["bar"])).toBe(true);
     expect(filterKindOf(place("g", "taproom", [0, 0]))).toBe("beer");
     expect(filterKindOf(place("h", "grocery_store", [0, 0]))).toBe("other");
@@ -494,5 +497,62 @@ describe("withTimeout (DSB-14, H5C-mapbe-2)", () => {
         error: SEARCH_TIMEOUT_MESSAGE,
       }),
     ).toEqual({ loading: false, failed: true });
+  });
+});
+
+describe("a search's hits (MAP-2, MAP-8, MAP-9)", () => {
+  const you = { latitude: 45, longitude: -93 };
+  const named = (name: string, lng: number, lat = 45) =>
+    place(name, "coffee_shop", [lng, lat]);
+  const near = named("Corner Roasters", -93.001);
+  const farther = named("Dogwood Coffee", -93.002);
+  const cafe = named("Bean There Café", -93.01);
+  const names = (places: readonly PlaceResult[]) => places.map((p) => p.name);
+
+  it("puts the place the query names first, accents aside, then the nearest", () => {
+    const hits = [farther, near, cafe];
+    expect(names(orderHits(hits, you, "bean there cafe"))).toEqual([
+      "Bean There Café",
+      "Corner Roasters",
+      "Dogwood Coffee",
+    ]);
+    const groups = searchGroups(hits, you, "km", "bean there cafe");
+    expect(groups.map((g) => [g.title, names(g.places)])).toEqual([
+      ["Best match", ["Bean There Café"]],
+      ["Within 2 km", ["Corner Roasters", "Dogwood Coffee"]],
+    ]);
+  });
+
+  it("one word that is a kind as well stays nearest first", () => {
+    expect(names(orderHits([farther, near], you, "coffee"))).toEqual([
+      "Corner Roasters",
+      "Dogwood Coffee",
+    ]);
+  });
+
+  it("frames the hits around the nearest one, not two states", () => {
+    const here = named("The Lantern Room", -93.05);
+    const also = named("Lantern Row", -93.2);
+    const away = named("Badger Lantern Pub", -89.4, 43.07);
+    expect(names(hitsToFrame([away, also, here], you))).toEqual([
+      "Lantern Row",
+      "The Lantern Room",
+    ]);
+    expect(hitsToFrame([], you)).toEqual([]);
+  });
+});
+
+describe("Directions with a street but no town (MAP-5)", () => {
+  it("goes to the coordinates, never to the street in any city", () => {
+    const tap = place("tap", "beer_bar", [-93.27, 44.98], {
+      street_address: "150 Washington Ave N",
+    });
+    expect(directionsOf(tap).href).toContain(
+      encodeURIComponent("44.98,-93.27"),
+    );
+    expect(directionsOf(tap).label).toBe("Directions");
+    expect(
+      directionsOf({ ...tap, locality: "Minneapolis", region: "MN" }).href,
+    ).toContain(encodeURIComponent("150 Washington Ave N, Minneapolis, MN"));
   });
 });
