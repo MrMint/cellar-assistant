@@ -22,6 +22,7 @@ import {
   PopoverAnchor,
   PopoverContent,
 } from "@/components/ui/popover";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { cn } from "@/lib/utils";
 import { useImportMatches } from "./api";
 import { bottlesOf, type ImportRow, yearOf } from "./columns";
@@ -85,6 +86,75 @@ export const importRowsOf = (rows: readonly TypedRow[]): ImportRow[] =>
         ],
   );
 
+const isKind = (value: unknown): value is ApiItemType =>
+  ITEM_TYPES.some((type) => type === value);
+
+/** What this tab keeps of the table (R-123), read back as stored text. */
+type KeptTable = { rows: TypedRow[]; cellarId: string; importId: string };
+
+const keptRow = (stored: unknown, key: number): TypedRow | null => {
+  const row = (stored ?? {}) as Partial<Record<keyof TypedRow, unknown>>;
+  if (
+    typeof row.name !== "string" ||
+    typeof row.year !== "string" ||
+    typeof row.qty !== "string"
+  )
+    return null;
+  const picked = row.picked as Partial<Candidate> | undefined;
+  const choice = row.choice as
+    Partial<RowChoice & { kind: "item" }> | undefined;
+  return {
+    key,
+    name: row.name,
+    kind: isKind(row.kind) ? row.kind : null,
+    year: row.year,
+    qty: row.qty,
+    ...((row.choice as RowChoice | undefined)?.kind === "new"
+      ? { choice: { kind: "new" } }
+      : choice?.kind === "item" &&
+          typeof choice.itemId === "string" &&
+          isKind(choice.itemType) &&
+          picked?.itemId === choice.itemId &&
+          typeof picked.name === "string"
+        ? {
+            choice: {
+              kind: "item",
+              itemId: choice.itemId,
+              itemType: choice.itemType,
+            },
+            picked: {
+              itemId: choice.itemId,
+              name: picked.name,
+              itemType: choice.itemType,
+              vintage:
+                typeof picked.vintage === "number" ? picked.vintage : null,
+              score: 1,
+            },
+          }
+        : {}),
+  };
+};
+
+/** Null for something this table can't open. */
+const keptTable = (
+  stored: unknown,
+  nextKey: () => number,
+): KeptTable | null => {
+  const { rows, cellarId, importId } = (stored ?? {}) as Partial<
+    Record<keyof KeptTable, unknown>
+  >;
+  if (
+    !Array.isArray(rows) ||
+    typeof cellarId !== "string" ||
+    typeof importId !== "string"
+  )
+    return null;
+  const read = rows.map((row) => keptRow(row, nextKey()));
+  return read.every((row) => row !== null)
+    ? { rows: read, cellarId, importId }
+    : null;
+};
+
 /** A candidate's meta line: "2023 · White wine". */
 const candidateMeta = (candidate: Candidate) =>
   [
@@ -114,10 +184,15 @@ const cellClass =
  */
 export function TypeTable({
   cellarId,
+  importId,
+  onReopen,
   renderFooter,
   name,
 }: {
   cellarId: string | null;
+  importId: string;
+  /** The table opened on rows typed before; `null` is somebody else's turn. */
+  onReopen: (kept: { cellarId: string; importId: string } | null) => void;
   renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
   /** The carried name, when the screen is a dialog over a page (F-205). */
   name?: string;
@@ -130,11 +205,11 @@ export function TypeTable({
   // F-131: search's "Add it" carries the name it looked for (`?name=`).
   const param = useSearchParams()?.get("name");
   const carriedName = (name ?? param ?? "").trim();
-  const [rows, setRows] = useState<TypedRow[]>(() =>
+  const freshRows = (): TypedRow[] =>
     carriedName === ""
       ? [blankRow(0)]
-      : [{ ...blankRow(0), name: carriedName }, blankRow(1)],
-  );
+      : [{ ...blankRow(0), name: carriedName }, blankRow(1)];
+  const [rows, setRows] = useState<TypedRow[]>(freshRows);
   const [matches, setMatches] = useState<Map<number, RowMatch>>(new Map());
   const [asked, setAsked] = useState<Map<number, string>>(new Map());
   const [sent, setSent] = useState<ImportRow[]>([]);
@@ -311,6 +386,39 @@ export function TypeTable({
     importRows.filter((row) => !untouched(rows[row.rowIndex])),
     current,
     choices,
+  );
+
+  // R-123 (L7): a reload, or another page and back, opens on the rows as they
+  // were, each in its place: a row's place is its id within the import.
+  const { forget } = useKeptDraft(
+    "type-it",
+    typed.length === 0 ? null : { rows, cellarId: cellarId ?? "", importId },
+    (stored, typedSince) => {
+      if (stored === null) {
+        setRows(freshRows());
+        onReopen(null);
+        return false;
+      }
+      const kept = keptTable(stored, nextKey);
+      if (kept === null) return false;
+      const since = keptTable(typedSince, nextKey)?.rows ?? [];
+      const named = (list: readonly TypedRow[]) =>
+        list.filter((row) => row.name.trim() !== "");
+      const carried =
+        carriedName === "" ||
+        [...kept.rows, ...since].some((row) => row.name.trim() === carriedName)
+          ? []
+          : [{ ...blankRow(0), name: carriedName }];
+      const added = [...named(since), ...carried];
+      // The last row is the empty one to type into, so new rows go over it.
+      const last = kept.rows[kept.rows.length - 1];
+      const before =
+        last?.name.trim() === "" ? kept.rows.slice(0, -1) : kept.rows;
+      setRows(withTrailingBlank([...before, ...added], nextKey));
+      onReopen(kept);
+      return true;
+    },
+    useRef<HTMLFormElement>(null),
   );
 
   const lead = (
@@ -664,6 +772,7 @@ export function TypeTable({
               ? null
               : `Pick a kind for row ${needsKind.rowIndex + 1}`,
           typed,
+          forget,
         },
         lead,
       )}

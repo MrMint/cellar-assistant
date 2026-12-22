@@ -28,7 +28,11 @@ import type { ImportMode } from "./mode";
 import { capWarning, type Plan, runImport, type WriteRow } from "./plan";
 import { SheetImport } from "./SheetImport";
 import { TypeTable } from "./TypeTable";
-import { takenBackWords, useTakeBack } from "./take-back";
+import {
+  importTakenBackWords,
+  useTakeBack,
+  useTakeBackDrafts,
+} from "./take-back";
 
 /** What the footer's commit does, and what it says. */
 export type Commit = {
@@ -39,6 +43,10 @@ export type Commit = {
   why: string | null;
   /** Type it's rows as drafts: what closing keeps (V2-1). */
   typed?: readonly WriteRow[];
+  /** The file's rows with no name, which are left out. */
+  noName?: number;
+  /** R-123: drops what Type it keeps in this tab, once it is saved or left. */
+  forget?: () => void;
 };
 
 const newImportId = (): string =>
@@ -50,15 +58,22 @@ const newImportId = (): string =>
  * "Add 34 to Basement Racks", as the board draws it, counting bottles
  * (V1-31, CAPTURE-14). With nothing to add and
  * rows going to To finish, "Send 3 to To finish": "Add 0" would not say what
- * the button does (FR-12).
+ * the button does (FR-12). Rows with no kind are left out, and it says so
+ * (VF-1).
  */
-export const commitWords = (plan: Plan, cellarName: string): string =>
-  plan.adds > 0
-    ? `Add ${plan.bottles} to ${cellarName}`
-    : plan.drafts > 0
-      ? `Send ${plan.drafts} to To finish`
-      : // Nothing typed or read yet: never "Add 0" (FR-12).
-        `Add to ${cellarName}`;
+export const commitWords = (plan: Plan, cellarName: string): string => {
+  const words =
+    plan.adds > 0
+      ? `Add ${plan.bottles} to ${cellarName}`
+      : plan.drafts > 0
+        ? `Send ${plan.drafts} to To finish`
+        : null;
+  // Nothing typed or read yet: never "Add 0" (FR-12).
+  if (words === null) return `Add to ${cellarName}`;
+  return plan.noKind > 0
+    ? `${words}, leave out ${plan.noKind} with no kind`
+    : words;
+};
 
 /**
  * F-62 (FR-10): rows the cellar did not take on a resend of a sheet it had
@@ -99,6 +114,7 @@ export function ImportScreen({
   const navigate = useNavigate();
   const send = useImportSender();
   const takeBack = useTakeBack();
+  const takeBackDrafts = useTakeBackDrafts();
   const refresh = useBackgroundRefresh();
   const [, discardDraft] = useMutation(DiscardNeedsDetailsDraftMutation);
   const desktop = useMediaQuery(breakpointUp("md"));
@@ -121,6 +137,17 @@ export function ImportScreen({
   const changeCellar = (next: string) => {
     if (next !== cellarId) newImport();
     setCellarId(next);
+  };
+
+  // R-123: Type it opened on what was typed before goes on with the same
+  // send, so a row that already landed is not sent twice. A cellar that can't
+  // be added to any more leaves the one shown, and that is a new import.
+  const reopen = (kept: { cellarId: string; importId: string } | null) => {
+    setFailed(null);
+    if (kept !== null && cellars.some((c) => c.id === kept.cellarId)) {
+      setCellarId(kept.cellarId);
+      setImportId(kept.importId);
+    } else setImportId(newImportId());
   };
 
   // F-206 (V2-b-11): leaving is one step to the page Add was open over,
@@ -152,6 +179,7 @@ export function ImportScreen({
   // toast can discard them. If they can't be kept the table stays and says
   // so, and closing again with the same rows leaves without them.
   const typed = useRef<readonly WriteRow[]>([]);
+  const forget = useRef<(() => void) | undefined>(undefined);
   const keeping = useRef(false);
   const letGo = useRef<string | null>(null);
   const close = (toAdd: boolean) => {
@@ -165,14 +193,17 @@ export function ImportScreen({
     if (busy || keeping.current) return;
     const what = JSON.stringify(rows);
     if (letGo.current === what) {
+      forget.current?.();
       leave(toAdd);
       return;
     }
     keeping.current = true;
     void keep(rows).then((kept) => {
       keeping.current = false;
-      if (kept) leave(toAdd);
-      else letGo.current = what;
+      if (kept) {
+        forget.current?.();
+        leave(toAdd);
+      } else letGo.current = what;
     });
   };
 
@@ -230,19 +261,39 @@ export function ImportScreen({
     }
   };
 
-  const undoImport = async (into: AddableCellar, ids: readonly string[]) => {
-    const back = await takeBack(into.id, ids);
+  // VF-3: Undo takes back the whole import, its drafts too.
+  const undoImport = async (
+    into: AddableCellar,
+    ids: readonly string[],
+    draftIds: readonly string[],
+  ) => {
+    const none = { removed: 0, kept: 0, missing: 0 };
+    const back = ids.length === 0 ? none : await takeBack(into.id, ids);
     if (back === null) {
       notify("Couldn’t take them back", {
         tone: "error",
-        description: `Remove them from ${into.name}.`,
+        description:
+          draftIds.length === 0
+            ? `Remove them from ${into.name}.`
+            : `Remove them from ${into.name}, and delete the drafts in To finish.`,
       });
       return;
     }
-    notify(takenBackWords(back));
+    const drafts = await takeBackDrafts(draftIds);
+    if (drafts === null) {
+      notify("Couldn’t take the drafts back", {
+        tone: "error",
+        description: [
+          ...(ids.length === 0 ? [] : [importTakenBackWords(back, none)]),
+          "Delete the drafts in To finish.",
+        ].join(" "),
+      });
+      return;
+    }
+    notify(importTakenBackWords(back, drafts));
   };
 
-  const commit = async (plan: Plan) => {
+  const commit = async ({ plan, noName = 0 }: Commit) => {
     if (busy || cellar === undefined || plan.rows.length === 0) return;
     setBusy(true);
     setFailed(null);
@@ -257,6 +308,7 @@ export function ImportScreen({
       setFailed(outcome.message);
       return;
     }
+    forget.current?.();
     // The toast counts bottles, as the button did, and Undo takes them all
     // back whatever each row brought (CAPTURE-15, V2-6). F-62, F-75 (FR-10): it counts
     // what landed, not what the button asked for. A resend of a page the
@@ -266,7 +318,7 @@ export function ImportScreen({
     // quantity changed) is said to be missing rather than claimed.
     const { adds } = plan;
     const bottles = outcome.added;
-    const ids = outcome.cellarItemIds;
+    const { cellarItemIds: ids, draftIds } = outcome;
     const landed = outcome.firstIds.length;
     const drafts = Math.min(plan.drafts, outcome.toFinish);
     const missing =
@@ -274,6 +326,9 @@ export function ImportScreen({
     const description = [
       landed > 0 && drafts > 0 ? `${drafts} kept in To finish` : null,
       missing > 0 ? missingRowsLine(missing) : null,
+      // VF-1: no row goes without a word.
+      plan.noKind > 0 ? `${plan.noKind} left out with no kind` : null,
+      noName > 0 ? `${noName} left out with no name` : null,
     ]
       .filter((part) => part !== null)
       .join(" · ");
@@ -286,11 +341,17 @@ export function ImportScreen({
           : `Nothing added to ${cellar.name}`,
       {
         ...(description === "" ? {} : { description }),
-        ...(ids.length > 0
-          ? { undo: () => void undoImport(into, ids) }
-          : drafts > 0
-            ? { actionLabel: "View", undo: () => navigate.push("/to-finish") }
-            : {}),
+        ...(ids.length + draftIds.length > 0
+          ? { undo: () => void undoImport(into, ids, draftIds) }
+          : {}),
+        ...(ids.length === 0 && drafts > 0
+          ? {
+              secondAction: {
+                label: "View",
+                onClick: () => navigate.push("/to-finish"),
+              },
+            }
+          : {}),
       },
     );
     const landedAt = landedHref(cellar.id, outcome.firstIds);
@@ -311,10 +372,11 @@ export function ImportScreen({
 
   const footer = (commitState: Commit, lead: ReactNode) => {
     typed.current = commitState.typed ?? [];
+    forget.current = commitState.forget;
     // F-39: a sheet over the per-call cap goes in as more than one send.
     const overCap = capWarning(commitState.plan.rows);
     return (
-      <footer className="flex min-h-18 items-center gap-3 border-hair border-t px-6 pt-3 pb-5 max-md:flex-wrap max-md:px-4 max-md:pb-0">
+      <footer className="flex min-h-18 shrink-0 items-center gap-3 border-hair border-t px-6 pt-3 pb-5 max-md:flex-wrap max-md:px-4 max-md:pb-0">
         {lead}
         <span className="grow max-md:hidden" />
         {overCap !== null && failed === null && (
@@ -328,6 +390,8 @@ export function ImportScreen({
           </span>
         )}
         <Button
+          // The words can say what is left out too, so a phone wraps them.
+          className="h-auto min-h-11 max-w-full shrink whitespace-normal py-2"
           aria-disabled={
             busy ||
             cellar === undefined ||
@@ -340,7 +404,7 @@ export function ImportScreen({
           }
           onClick={() => {
             if (commitState.waiting || commitState.why !== null) return;
-            void commit(commitState.plan);
+            void commit(commitState);
           }}
         >
           {busy ? "Adding…" : commitWords(commitState.plan, cellar?.name ?? "")}
@@ -378,7 +442,9 @@ export function ImportScreen({
           desktop ? "max-h-[min(844px,calc(85dvh-2px))]" : "-mx-4 h-full",
         )}
       >
-        <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-2 pl-3 max-md:pr-4">
+        {/* VF-7: neither end of the column gives way to the rows between. From
+            md the right padding is the dialog's X (56 px) and a gap (R-122). */}
+        <header className="flex min-h-18 shrink-0 items-center gap-1 pt-4 pr-18 pb-2 pl-3 max-md:pr-4">
           <Button
             variant="ghost"
             size="icon"
@@ -402,6 +468,8 @@ export function ImportScreen({
         {mode === "type" ? (
           <TypeTable
             cellarId={cellar?.id ?? null}
+            importId={importId}
+            onReopen={reopen}
             renderFooter={footer}
             {...(carriedName === undefined ? {} : { name: carriedName })}
           />

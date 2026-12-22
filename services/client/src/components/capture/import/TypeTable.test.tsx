@@ -42,6 +42,17 @@ mock.module("@/hooks/useMediaQuery", () => ({
   breakpointUp: () => "(min-width: 900px)",
 }));
 
+const auth = await import("@/lib/api/auth-client");
+let viewer = "viewer-1";
+mock.module("@/lib/api/auth-client", () => ({
+  ...auth,
+  useSession: () => ({
+    session: { user: { id: viewer } },
+    status: "ready",
+    refresh: async () => {},
+  }),
+}));
+
 type Vars = Record<string, unknown>;
 type Row = { rowIndex: number; name: string };
 let answer: (row: Row) => { status: string; ids: string[] } = () => ({
@@ -180,6 +191,8 @@ describe("TypeTable", () => {
     search = new URLSearchParams();
     leaves = 0;
     mutations.length = 0;
+    viewer = "viewer-1";
+    sessionStorage.clear();
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -197,6 +210,63 @@ describe("TypeTable", () => {
         </Provider>,
       ),
     );
+
+  /** The page gone and opened again: nothing of the table is left in memory. */
+  const reload = async () => {
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    await settle(20);
+  };
+
+  test("R-123: typed rows are there again after a reload, for that person only, and go on with the same send", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    await render();
+    await settle(20);
+    await type(nameCell(1), "Quillmarsh");
+    await reload();
+    assert.equal(nameCell(1).value, "Quillmarsh");
+    assert.equal(nameCell(2).value, "", "and an empty row to type into");
+    await type(nameCell(2), "Ashcombe");
+    await reload();
+    assert.deepEqual(
+      [1, 2, 3].map((n) => nameCell(n).value),
+      ["Quillmarsh", "Ashcombe", ""],
+    );
+    viewer = "viewer-2";
+    await reload();
+    assert.equal(nameCell(1).value, "", "never another person's");
+    viewer = "viewer-1";
+    await reload();
+    assert.equal(nameCell(1).value, "Quillmarsh");
+  });
+
+  test("R-123: signing out forgets them, and so does adding them", async () => {
+    const { forgetKeptDrafts } = await import("@/lib/drafts/use-kept-draft");
+    answer = () => ({ status: "NEW", ids: [] });
+    await render();
+    await settle(20);
+    await type(nameCell(1), "Quillmarsh");
+    act(() => root.unmount());
+    root = createRoot(host);
+    forgetKeptDrafts();
+    await render();
+    await settle(20);
+    assert.equal(nameCell(1).value, "");
+
+    // Closing keeps the rows in To finish, so the table starts empty again.
+    await type(nameCell(1), "Quillmarsh");
+    await settle(300);
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('[aria-label="Back to Add"]')
+        ?.click();
+    });
+    await settle(20);
+    assert.equal(mutations.length, 1);
+    await reload();
+    assert.equal(nameCell(1).value, "");
+  });
 
   test("F-253: Type it opens with focus on the first Name cell", async () => {
     await render();

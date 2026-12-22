@@ -3,6 +3,11 @@
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { DropZone } from "@/components/app/DropZone";
 import { Check, ChevronDown, Document, ListView } from "@/components/app/icons";
+import {
+  type ApiItemType,
+  ITEM_TYPES,
+  itemTypeLabel,
+} from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -32,7 +37,7 @@ import {
   SHEET_OFFERED,
   type Sheet,
 } from "./parse";
-import { goesToFinish, planOf, type RowMatch, tallyOf } from "./plan";
+import { goesToFinish, planOf, type RowMatch } from "./plan";
 
 /** A column's width in the map, by what it holds (the board's grid). */
 const WIDTH: Readonly<Record<Field, string>> = {
@@ -46,9 +51,21 @@ const WIDTH: Readonly<Record<Field, string>> = {
 
 type Loaded = { fileName: string; sheet: Sheet };
 
-/** "34 match · 5 new · 3 to check". */
-export const tallyWords = (tally: Record<"MATCH" | "NEW" | "CHECK", number>) =>
-  `${tally.MATCH} match · ${tally.NEW} new · ${tally.CHECK} to check`;
+/** What a row is counted as: what its own words say (R-84). */
+type Counted = "match" | "new" | "check" | "noKind";
+
+/** The kinds given to rows whose own the app doesn't know (VF-1). */
+type Kinds = {
+  all: ApiItemType | null;
+  rows: ReadonlyMap<number, ApiItemType | null>;
+};
+const NO_KINDS: Kinds = { all: null, rows: new Map() };
+
+/** "34 match · 5 new · 3 to check · 2 with no kind". */
+export const tallyWords = (tally: Record<Counted, number>) =>
+  `${tally.match} match · ${tally.new} new · ${tally.check} to check${
+    tally.noKind > 0 ? ` · ${tally.noKind} with no kind` : ""
+  }`;
 
 /**
  * DSA-56 · Add-desktop `import-map`: a CSV or TSV (dropped or chosen), its
@@ -76,6 +93,7 @@ export function SheetImport({
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [map, setMap] = useState<Field[]>([]);
+  const [kinds, setKinds] = useState<Kinds>(NO_KINDS);
 
   const rows = useMemo(
     () => (loaded === null ? [] : rowsOf(loaded.sheet, map)),
@@ -104,6 +122,7 @@ export function SheetImport({
     onNewImport();
     setLoaded({ fileName: file.name, sheet: outcome.sheet });
     setMap(guessMap(outcome.sheet.headers));
+    setKinds(NO_KINDS);
   };
 
   const picker = (
@@ -161,34 +180,101 @@ export function SheetImport({
   }
 
   const answered = matches ?? new Map<number, RowMatch>();
-  const plan = planOf(rows, answered);
-  const tally = tallyOf(rows, answered);
+  // VF-1: new to the catalogue and no kind it could be filed under. A kind
+  // picked here goes on the plan only: the catalogue looked in all six.
+  const kindless = rows.filter(
+    (row) =>
+      row.itemType === null && answered.get(row.rowIndex)?.status === "NEW",
+  );
+  const kindFor = (rowIndex: number): ApiItemType | null =>
+    kinds.rows.has(rowIndex) ? (kinds.rows.get(rowIndex) ?? null) : kinds.all;
+  const picked = new Map(
+    kindless.map(({ rowIndex }) => [rowIndex, kindFor(rowIndex)] as const),
+  );
+  const plan = planOf(
+    rows.map((row) => ({
+      ...row,
+      itemType: row.itemType ?? picked.get(row.rowIndex) ?? null,
+    })),
+    answered,
+  );
   const skipped = loaded.sheet.rows.length - rows.length;
   const byRow = new Map(rows.map((row) => [row.rowIndex, row]));
   const statusOf = (rowIndex: number): Status => {
     const row = byRow.get(rowIndex);
     if (row === undefined) return { words: ["No name"], ok: false, rank: 0 };
     const match = answered.get(rowIndex);
-    const said: Status =
-      match === undefined
-        ? { words: [matches === null ? "Checking" : "–"], ok: false, rank: 2 }
-        : match.status === "MATCH"
-          ? { words: ["Matches"], ok: true, rank: 3 }
-          : match.status === "NEW"
-            ? { words: ["New"], ok: false, rank: 2 }
-            : { words: ["Which one?"], ok: false, rank: 1 };
-    if (!row.checkBottles) return said;
-    // CAPTURE-14: a count this couldn't read never passes as "Matches".
-    return {
-      words: [...(said.rank === 1 ? said.words : []), "Check bottles"],
-      ok: false,
-      rank: 1,
-    };
+    if (match === undefined) {
+      return {
+        words: [matches === null ? "Checking" : "–"],
+        ok: false,
+        rank: 2,
+      };
+    }
+    // VF-5: said, never stopped: a second case is a real import too.
+    const already = [
+      ...((match.inCellar ?? 0) > 0
+        ? [`${match.inCellar} in this cellar`]
+        : []),
+      ...(match.draftWaiting === true ? ["In To finish already"] : []),
+    ];
+    const needsKind = picked.has(rowIndex);
+    if (needsKind && picked.get(rowIndex) === null) {
+      return {
+        words: ["No kind", ...already],
+        ok: false,
+        rank: 0,
+        counts: "noKind",
+      };
+    }
+    const doubts = [
+      ...(match.status === "CHECK" ? ["Which one?"] : []),
+      // CAPTURE-14: a count this couldn't read never passes as "Matches".
+      ...(row.checkBottles ? ["Check bottles"] : []),
+      ...(row.checkYear === true ? ["Check year"] : []),
+    ];
+    // A row given a kind stays where it was: it doesn't move under the hand.
+    const rank = needsKind ? 0 : doubts.length > 0 ? 1 : undefined;
+    if (doubts.length > 0) {
+      return {
+        words: [...doubts, ...already],
+        ok: false,
+        rank: rank ?? 1,
+        counts: "check",
+      };
+    }
+    return match.status === "MATCH"
+      ? { words: ["Matches", ...already], ok: true, rank: 3, counts: "match" }
+      : {
+          words: ["New", ...already],
+          ok: false,
+          rank: rank ?? 2,
+          counts: "new",
+        };
   };
   // CAPTURE-17: every row, the ones to look at first, else the file's order.
   const shown = loaded.sheet.rows
     .map((cells, rowIndex) => ({ cells, rowIndex, said: statusOf(rowIndex) }))
     .sort((a, b) => a.said.rank - b.said.rank || a.rowIndex - b.rowIndex);
+  const tally = { match: 0, new: 0, check: 0, noKind: 0 };
+  for (const { said } of shown) {
+    if (said.counts !== undefined) tally[said.counts] += 1;
+  }
+  const rowsWhere = (test: (match: RowMatch) => boolean) =>
+    rows.filter((row) => {
+      const match = answered.get(row.rowIndex);
+      return match !== undefined && test(match);
+    }).length;
+  const inCellar = rowsWhere((match) => (match.inCellar ?? 0) > 0);
+  const inFinish = rowsWhere((match) => match.draftWaiting === true);
+  const cellarName =
+    cellars.find((cellar) => cellar.id === cellarId)?.name ?? "this cellar";
+  /** What a doubtful Year cell comes to. */
+  const yearAs = (rowIndex: number): string | null => {
+    const row = byRow.get(rowIndex);
+    if (row?.checkYear !== true) return null;
+    return row.vintage === null ? "Year left out" : `Reads as ${row.vintage}`;
+  };
   /** The number a doubtful Bottles cell lands as. */
   const landsAs = (rowIndex: number): string | null => {
     const row = byRow.get(rowIndex);
@@ -201,12 +287,23 @@ export function SheetImport({
     setMap((current) => assignField(current, column, next));
   };
 
-  const notes = [
-    plan.drafts > 0 ? goesToFinish(plan.drafts) : null,
-    plan.held > 0 && matches !== null
-      ? `${plan.held} ${plan.held === 1 ? "needs" : "need"} a Kind column`
-      : null,
-  ].filter((note) => note !== null);
+  /** The kind a row the app couldn't place is given, or the row left out. */
+  const kindPick = (rowIndex: number) => {
+    if (!picked.has(rowIndex)) return null;
+    const name = byRow.get(rowIndex)?.name ?? "";
+    return (
+      <KindPick
+        label={`Kind for ${name}, row ${rowIndex + 1}`}
+        value={picked.get(rowIndex) ?? null}
+        onPick={(kind) =>
+          setKinds((was) => ({
+            ...was,
+            rows: new Map(was.rows).set(rowIndex, kind),
+          }))
+        }
+      />
+    );
+  };
 
   return (
     <>
@@ -245,6 +342,8 @@ export function SheetImport({
               : matches === null
                 ? `Checking ${rows.length} rows…`
                 : tallyWords(tally)}
+            {inCellar > 0 && ` · ${inCellar} already in ${cellarName}`}
+            {inFinish > 0 && ` · ${inFinish} already in To finish`}
             {skipped > 0 && ` · ${skipped} with no name left out`}
           </span>
           <IntoCellar
@@ -253,6 +352,25 @@ export function SheetImport({
             onValueChange={onCellarChange}
           />
         </div>
+        {kindless.length > 0 && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="t-cap tabular text-ink">
+              {tally.noKind === 0
+                ? "Every row has a kind now."
+                : tally.noKind === 1
+                  ? "1 row has no kind this app knows, so it is left out until you pick one."
+                  : `${tally.noKind} rows have no kind this app knows, so they are left out until you pick one.`}
+            </span>
+            <span className="w-40 shrink-0">
+              <KindPick
+                label="Kind for every row without one"
+                none="Kind for all"
+                value={kinds.all}
+                onPick={(all) => setKinds((was) => ({ ...was, all }))}
+              />
+            </span>
+          </div>
+        )}
         {desktop ? (
           <div className="min-h-0 overflow-auto">
             <table
@@ -264,7 +382,7 @@ export function SheetImport({
                   // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
                   <col key={column} className={WIDTH[field]} />
                 ))}
-                <col className="w-26" />
+                <col className={kindless.length > 0 ? "w-38" : "w-30"} />
               </colgroup>
               <thead className="sticky top-0 z-10 bg-surface-1">
                 <tr>
@@ -304,7 +422,11 @@ export function SheetImport({
                   <tr key={rowIndex}>
                     {cells.map((cell, column) => {
                       const lands =
-                        map[column] === "bottles" ? landsAs(rowIndex) : null;
+                        map[column] === "bottles"
+                          ? landsAs(rowIndex)
+                          : map[column] === "year"
+                            ? yearAs(rowIndex)
+                            : null;
                       return (
                         <td
                           // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
@@ -326,8 +448,9 @@ export function SheetImport({
                         </td>
                       );
                     })}
-                    <td className="h-11 border-edge border-t pl-2.5">
+                    <td className="h-11 border-edge border-t py-1.5 pl-2.5">
                       <StatusWords said={said} />
+                      {kindPick(rowIndex)}
                     </td>
                   </tr>
                 ))}
@@ -363,7 +486,10 @@ export function SheetImport({
                 const count = byRow.get(rowIndex)?.quantity ?? 1;
                 const facts = [
                   cellOf("maker"),
-                  cellOf("year"),
+                  yearAs(rowIndex) === null
+                    ? cellOf("year")
+                    : `“${cellOf("year")}” year`,
+                  yearAs(rowIndex),
                   cellOf("kind"),
                   lands !== null
                     ? `“${bottles}” bottles`
@@ -383,7 +509,10 @@ export function SheetImport({
                         {facts.join(" · ")}
                       </span>
                     </span>
-                    <StatusWords said={said} className="shrink-0" />
+                    <span className="flex max-w-40 shrink-0 flex-col gap-1">
+                      <StatusWords said={said} />
+                      {kindPick(rowIndex)}
+                    </span>
                   </li>
                 );
               })}
@@ -395,10 +524,17 @@ export function SheetImport({
         {
           plan,
           waiting: matches === null,
-          why: map.includes("name") ? null : "Pick which column is the name",
+          why: !map.includes("name")
+            ? "Pick which column is the name"
+            : plan.rows.length === 0 && plan.noKind > 0
+              ? "Pick a kind for these rows"
+              : null,
+          noName: skipped,
         },
-        notes.length === 0 ? null : (
-          <span className="t-cap tabular text-ink-2">{notes.join(" · ")}</span>
+        plan.drafts === 0 ? null : (
+          <span className="t-cap tabular text-ink-2">
+            {goesToFinish(plan.drafts)}
+          </span>
         ),
       )}
     </>
@@ -406,7 +542,51 @@ export function SheetImport({
 }
 
 /** A row's status; the lowest rank is listed first. */
-type Status = { words: readonly string[]; ok: boolean; rank: number };
+type Status = {
+  words: readonly string[];
+  ok: boolean;
+  rank: number;
+  /** Absent for a row that isn't counted: no name, or no answer yet. */
+  counts?: Counted;
+};
+
+/** A native select of the six kinds; "" leaves the row out. */
+function KindPick({
+  label,
+  none = "Pick a kind",
+  value,
+  onPick,
+}: {
+  label: string;
+  none?: string;
+  value: ApiItemType | null;
+  onPick: (kind: ApiItemType | null) => void;
+}) {
+  return (
+    <span className="relative block">
+      <select
+        aria-label={label}
+        value={value ?? ""}
+        onChange={(event) => {
+          const { value: next } = event.target;
+          onPick(ITEM_TYPES.find((type) => type === next) ?? null);
+        }}
+        className="t-body h-11 w-full min-w-0 appearance-none rounded-md border border-edge-2 bg-transparent pr-8 pl-2.5 text-ink outline-none focus:border-act-ink focus:ring-1 focus:ring-act-ink"
+      >
+        <option value="">{none}</option>
+        {ITEM_TYPES.map((type) => (
+          <option key={type} value={type}>
+            {itemTypeLabel(type)}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden
+        className="pointer-events-none absolute top-3.5 right-2.5 size-4 text-ink-3"
+      />
+    </span>
+  );
+}
 
 function StatusWords({
   said,
