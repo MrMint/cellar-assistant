@@ -299,7 +299,7 @@ describe("TypeTable", () => {
     assert.equal(kept.cellarId, "home");
     assert.deepEqual(
       kept.rows.map((r) => [r.name, r.itemId, r.itemType]),
-      [["Alpha", undefined, "WINE"]],
+      [["Item a", undefined, "WINE"]],
     );
     assert.equal(leaves, 1);
   });

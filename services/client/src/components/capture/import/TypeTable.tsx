@@ -234,6 +234,8 @@ export function TypeTable({
           itemId: option.candidate.itemId,
           itemType: option.candidate.itemType,
         },
+        // V1-16: the row then reads as the match, not as what was half typed.
+        name: option.candidate.name,
         kind: option.candidate.itemType,
         picked: option.candidate,
       });
