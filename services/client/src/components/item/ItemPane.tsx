@@ -9,6 +9,7 @@ import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { blockNoun } from "@/components/cellar/bottle-state";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { useReread } from "@/hooks/useReread";
+import { failureFromTransport } from "@/lib/api/result";
 import { itemPageHref } from "./adapter";
 import { ItemPageQuery } from "./fragments";
 import { ItemPageView } from "./ItemPageView";
@@ -73,7 +74,10 @@ export function useItemPaneSource(
 
   useEffect(() => {
     if (error !== undefined && data === undefined) {
-      setState({ phase: "error", message: error.message });
+      setState({
+        phase: "error",
+        message: failureFromTransport(error).message,
+      });
       return;
     }
     if (data === undefined) {

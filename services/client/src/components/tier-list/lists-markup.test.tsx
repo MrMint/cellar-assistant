@@ -221,12 +221,12 @@ describe("ListCard: someone else's (compact)", () => {
 });
 
 describe("TierListForm (Social-Lists 25, 08)", () => {
-  test("New list: Kind chips in order, Name, Description, Who can see it", () => {
+  test("New list: Kind chips in order, Name, Description, Who sees it", () => {
     const html = render(
       <TierListForm onSubmitted={() => {}} onCancel={() => {}} />,
     );
     const text = textOf(html);
-    for (const label of ["Kind", "Name", "Description", "Who can see it"]) {
+    for (const label of ["Kind", "Name", "Description", "Who sees it"]) {
       assert.match(text, new RegExp(label));
     }
     const kinds = [

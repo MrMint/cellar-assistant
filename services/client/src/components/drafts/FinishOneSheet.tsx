@@ -311,7 +311,7 @@ export function FinishOneSheet({
               role="group"
               aria-label="Kind"
               data-slot="draft-kinds"
-              className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+              className="grid grid-cols-3 gap-2"
             >
               {KIND_SHEET_ORDER.map((kind) => (
                 <FilterChip
@@ -322,7 +322,7 @@ export function FinishOneSheet({
                     if (kind === type) return;
                     onKind(shown, kind);
                   }}
-                  className="shrink-0"
+                  className="justify-center"
                 >
                   {itemTypeLabel(kind)}
                 </FilterChip>

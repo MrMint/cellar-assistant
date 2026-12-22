@@ -12,7 +12,7 @@ import { unwrapResult } from "@/lib/api/result";
 import { RecipeThumb } from "../RecipePlate";
 import { ingredientsLine } from "../recipe-meta";
 import { MY_RECIPES_ALL, MyRecipesQuery } from "./documents";
-import { PRIVACY_WHO, type RecipePrivacy } from "./recipe-draft";
+import { PRIVACY_COPY, type RecipePrivacy } from "./recipe-draft";
 
 export type MyRecipeRow = {
   readonly id: string;
@@ -200,7 +200,7 @@ export function MyRecipes({
                 description={
                   <span className="flex items-center gap-1">
                     <Icon aria-hidden className="size-3.5" />
-                    {PRIVACY_WHO[privacy]} ·{" "}
+                    {PRIVACY_COPY[privacy].label} ·{" "}
                     {ingredientsLine(row.ingredientCount)}
                   </span>
                 }

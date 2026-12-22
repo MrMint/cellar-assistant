@@ -38,7 +38,7 @@ import {
   type ResultOf,
   readFragment,
 } from "@/lib/api/graphql";
-import { formatEnum, formatPlaceCategory } from "@/utilities/formatters";
+import { formatDrinkStyle, formatPlaceCategory } from "@/utilities/formatters";
 import { formatBrandType } from "../brand/brand-type-display";
 import { kindCount } from "../brand/shelf";
 import { searchResultFromCard } from "./adapter";
@@ -603,9 +603,7 @@ const itemLine = (node: ItemCardNode): string | undefined => {
       ? (item.spiritType ?? item.spiritStyle)
       : subtitleDescriptor(item);
   return joinLine([
-    style != null && style !== ""
-      ? formatEnum(style)
-      : itemTypeLabel(item.type),
+    formatDrinkStyle(item.type, style) ?? itemTypeLabel(item.type),
     primaryBrandName(item),
   ]);
 };
@@ -821,12 +819,6 @@ export const placeRank = (
   return { rank: above + chosen.position + 1, band: chosen.band };
 };
 
-/** "Whiskey Bar" → "Whiskey bar" (HOM-44): a kind reads in sentence case. */
-export const sentenceCase = (words: string | null | undefined) => {
-  if (words == null || words === "") return null;
-  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
-};
-
 type PlacesData = ResultOf<typeof SearchPlacesSectionQuery> | undefined;
 
 const placeHits = (data: PlacesData) => {
@@ -910,7 +902,7 @@ export const placeRows = (
         ? metresBetween(origin, node.location)
         : null;
     const parts: (LinePart | null | undefined)[] = [
-      sentenceCase(formatPlaceCategory(node.primaryCategory)),
+      formatPlaceCategory(node.primaryCategory),
       metres !== null ? { metres } : (node.locality ?? node.region),
       rank === null ? null : bandName(rank.band),
       node.reviewStatus === "APPROVED" ? null : "Under review",

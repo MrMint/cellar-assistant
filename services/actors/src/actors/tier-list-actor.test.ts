@@ -57,7 +57,7 @@ import {
   withTestDb,
 } from "../lib/testing.ts";
 import type { InsightsGenerator } from "./tier-list-actor.ts";
-import { cloneName, TierListActor } from "./tier-list-actor.ts";
+import { cloneName, placeAmong, TierListActor } from "./tier-list-actor.ts";
 
 const daprClient = (): DaprClient =>
   new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
@@ -993,6 +993,86 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
   /* ------------------------------------------------------------------ */
   /* Acceptance #2 — reorderBand batch-renumbers the affected band(s)    */
   /* ------------------------------------------------------------------ */
+
+  describe("placeAmong (R-20)", () => {
+    /** The rule as first written: every slot counted afresh. */
+    const bySlot = (
+      current: readonly string[],
+      seen: readonly string[],
+      moved: string,
+    ): string[] => {
+      const others = current.filter((id) => id !== moved);
+      const goal = seen.indexOf(moved);
+      const known = seen.filter((id) => id === moved || others.includes(id));
+      const at = known.indexOf(moved);
+      const misplaced = (slot: number): number =>
+        others.filter((id, index) => {
+          const rank = seen.indexOf(id);
+          return rank !== -1 && rank < goal !== index < slot;
+        }).length;
+      const beside = (slot: number): number =>
+        Number(at > 0 && others[slot - 1] === known[at - 1]) +
+        Number(at < known.length - 1 && others[slot] === known[at + 1]);
+      let best = 0;
+      for (let slot = 1; slot <= others.length; slot += 1) {
+        const fewer = misplaced(best) - misplaced(slot);
+        if (fewer > 0 || (fewer === 0 && beside(slot) > beside(best))) {
+          best = slot;
+        }
+      }
+      return others.toSpliced(best, 0, moved);
+    };
+
+    /** Repeatable draws in [0, below) (mulberry32). */
+    const drawsFrom = (seed: number) => {
+      let state = seed;
+      return (below: number): number => {
+        state = (state + 0x6d2b79f5) | 0;
+        let t = Math.imul(state ^ (state >>> 15), 1 | state);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) % below;
+      };
+    };
+
+    it("puts the row where the slot-by-slot count did, on random bands", () => {
+      const draw = drawsFrom(20);
+      const shuffled = (ids: readonly string[]) => {
+        const out = [...ids];
+        for (let i = out.length - 1; i > 0; i -= 1) {
+          const j = draw(i + 1);
+          [out[i], out[j]] = [out[j] ?? "", out[i] ?? ""];
+        }
+        return out;
+      };
+      for (let round = 0; round < 3000; round += 1) {
+        const ids = Array.from({ length: 1 + draw(12) }, (_, i) => `r${i}`);
+        // Each side lacks some of the other's rows: added, or gone, meanwhile.
+        const some = () => ids.filter(() => draw(5) > 0);
+        const current = draw(2) === 0 ? some() : shuffled(some());
+        const moved = ids[draw(ids.length)] ?? "";
+        const kept = some().filter((id) => id !== moved);
+        const seen = draw(2) === 0 ? kept : shuffled(kept);
+        seen.splice(draw(seen.length + 1), 0, moved);
+        expect(placeAmong(current, seen, moved), `round ${round}`).toEqual(
+          bySlot(current, seen, moved),
+        );
+      }
+    });
+
+    it("places a row among 1,000 in milliseconds", () => {
+      const current = Array.from({ length: 1000 }, () => randomUUID());
+      const moved = current[0] ?? "";
+      const seen = [...current.slice(1), moved];
+      // The best of five, so a busy machine is not what is measured. It was
+      // over a second.
+      const took = Array.from({ length: 5 }, () => {
+        const from = performance.now();
+        expect(placeAmong(current, seen, moved).at(-1)).toBe(moved);
+        return performance.now() - from;
+      });
+      expect(Math.min(...took)).toBeLessThan(100);
+    });
+  });
 
   describe("reorderBand", () => {
     /* RESILIENCE-21: with `movedId`, only that row moves. */

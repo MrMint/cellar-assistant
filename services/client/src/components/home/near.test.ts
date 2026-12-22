@@ -100,6 +100,35 @@ describe("nearView (F-182, RV1-5; Landing `bar`, `near`)", () => {
     assert.equal(view.places.length, 2);
   });
 
+  test("R-19: Not at a place, picked: Near you, and the place is a row", () => {
+    const view = nearView({
+      places,
+      point: here,
+      nowhere: true,
+      whereCellarName: "Home Cellar",
+    });
+    assert.deepEqual([view.slot, view.title], ["after-open", "Near you"]);
+    assert.deepEqual(
+      view.places.map((place) => place.id),
+      ["p0", "p1"],
+    );
+  });
+
+  test("R-19: read around a cellar's place, it is still Near <cellar>", () => {
+    const view = nearView({
+      places,
+      point: here,
+      nowhere: true,
+      whereCellarName: "Home Cellar",
+      cellarPlaceId: "p0",
+    });
+    assert.equal(view.title, "Near Home Cellar");
+    assert.deepEqual(
+      view.places.map((place) => place.id),
+      ["p1"],
+    );
+  });
+
   test("not at a place, no cellar: Near you", () => {
     const view = nearView({ places, point: { lat: 43.2, lng: -89.4 } });
     assert.deepEqual([view.slot, view.title], ["after-open", "Near you"]);

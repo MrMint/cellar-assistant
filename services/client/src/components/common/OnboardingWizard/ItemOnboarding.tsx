@@ -69,7 +69,10 @@ import {
   ConfirmNeedsDetailsDraftMutation,
   DiscardNeedsDetailsDraftMutation,
 } from "@/components/drafts/queries";
-import { containerCountLabel } from "@/components/drink-log/type-words";
+import {
+  containerCountLabel,
+  typeWords,
+} from "@/components/drink-log/type-words";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -1927,7 +1930,7 @@ const ItemOnboardingRun = ({
     ) : cellarName !== undefined ? (
       `Add to ${cellarName}`
     ) : chooseType ? (
-      "Add a bottle"
+      `Add a ${typeWords(itemType).container}`
     ) : (
       `Add ${typeLabel.toLowerCase()}`
     );
@@ -2068,7 +2071,9 @@ const ItemOnboardingRun = ({
       )}
 
       {includes(state.value, ["addItemToCellar", "uploadImage"]) && (
-        <AnimationShowcase statusText="Adding your bottle…" />
+        <AnimationShowcase
+          statusText={`Adding your ${typeWords(itemType).container}…`}
+        />
       )}
 
       {state.value === "addFailed" && (

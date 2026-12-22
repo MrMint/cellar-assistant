@@ -16,6 +16,8 @@ import {
   NotFoundError,
   ValidationError,
 } from "@cellar-assistant/contracts";
+import type { GraphQLResolveInfo } from "graphql";
+import type { ApiContext } from "../context.ts";
 import { builder } from "./builder.ts";
 
 /**
@@ -46,10 +48,34 @@ export const publicMessage = (error: Error): string => {
   return `That ${subject === "" ? "thing" : subject} doesn't exist, or it isn't shared with you.`;
 };
 
+/** What anyone whose session has ended is told, whatever they tried to save. */
+export const SIGNED_OUT_MESSAGE = "You’re signed out. Sign in again.";
+
+/**
+ * Whether this is a save with nobody signed in (RESILIENCE-9, -10). To an
+ * anonymous caller an actor answers `NOT_FOUND` for a private row, the same as
+ * for no row at all, and on a save that told an owner whose session had ended
+ * that their cellar didn't exist. It depends on the caller alone, never on the
+ * row or the refusal, so it says nothing about what exists (D24). Reads keep
+ * the actors' own answer.
+ */
+const isSignedOutSave = (
+  { viewer }: ApiContext,
+  { operation }: GraphQLResolveInfo,
+): boolean => viewer === null && operation.operation === "mutation";
+
+const messageFor = (
+  error: Error,
+  _args: object,
+  context: ApiContext,
+  info: GraphQLResolveInfo,
+): string =>
+  isSignedOutSave(context, info) ? SIGNED_OUT_MESSAGE : publicMessage(error);
+
 export const ErrorInterface = builder.interfaceRef<Error>("Error").implement({
   description: "Anything a client can be told about and act on.",
   fields: (t) => ({
-    message: t.string({ resolve: publicMessage }),
+    message: t.string({ resolve: messageFor }),
   }),
 });
 
@@ -85,7 +111,8 @@ export const ActorErrorReasonEnum = builder.enumType("ActorErrorReason", {
     "A stable sub-classification of an ActorError, for the cases where `code` " +
     "alone is too coarse to act on. Additive: new values may appear, so treat " +
     "an unrecognised one as if `reason` were null and fall back to `code`.",
-  values: ACTOR_ERROR_REASONS,
+  // `SIGNED_OUT` is this layer's own: an actor never throws it.
+  values: [...ACTOR_ERROR_REASONS, "SIGNED_OUT"] as const,
 });
 
 /** Carries the machine-readable code actors throw with. */
@@ -110,7 +137,8 @@ const ActorErrorInterface = builder
         description:
           "Machine-readable discriminator within `code`, or null when `code` " +
           "says everything there is to say. Switch on this, never on `message`.",
-        resolve: (error) => error.reason,
+        resolve: (error, _args, context, info) =>
+          isSignedOutSave(context, info) ? "SIGNED_OUT" : error.reason,
       }),
       /**
        * N07: a budget refusal says when asking again can work, so a client
@@ -146,7 +174,7 @@ const errorType = (
     // from the interfaces that list them directly, so `Error.message`'s
     // resolver never reached these types and the raw message went out.
     fields: (t) => ({
-      message: t.string({ resolve: publicMessage }),
+      message: t.string({ resolve: messageFor }),
     }),
   });
 };
