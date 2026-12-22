@@ -2490,20 +2490,37 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     }
   });
 
-  test("a look-alike tapped while the form's Add is on its way adds nothing more", async () => {
+  test("the look-alike's card tapped while the form's Add is on its way adds nothing more", async () => {
     knownLager();
+    const real = globalThis.fetch;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
     try {
       read = lager();
       await openDraft(newDraft());
-      await typeLookAlike();
       const add = button(/^\|Add a (beer|bottle|can)$/);
-      const like = button(/\+1 bottle/);
-      assert.ok(add && like, shownText());
+      const card = button(/^\|\+1 bottle$/);
+      assert.ok(add && card, shownText());
+      globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+        if (String(args[1]?.body).includes("DraftNow")) await held;
+        return real(...args);
+      }) as typeof fetch;
       await act(async () => add.click());
-      await click(like, "the look-alike's Add");
+      await click(card, "the card");
+      answer();
+      await flush();
       assert.equal(count("ConfirmItemOnboarding"), 1);
-      assert.equal(shelf.size, 1);
+      assert.deepEqual(
+        sent
+          .filter((s) => s.operationName === "AddItemToCellarFromItem")
+          .map((s) => (s.variables.input as { item: { id: string } }).item.id),
+        ["beer-1"],
+        "the form's drink, not the card's",
+      );
     } finally {
+      globalThis.fetch = real;
       delete answers.OnboardingCatalogMatches;
     }
   });

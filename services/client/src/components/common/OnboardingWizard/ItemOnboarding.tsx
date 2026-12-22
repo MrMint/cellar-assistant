@@ -107,11 +107,11 @@ import { closeSettled } from "./actors/closeOnboarding";
 import { readDefaults } from "./actors/fetchDefaults";
 import type { DefaultValuesResult } from "./actors/types";
 import {
+  type ExistingItem,
   emptyDefaults,
   finishedHref,
   type OnboardingDefaults,
   routedAnswerOf,
-  type ExistingItem,
 } from "./adapter";
 import {
   addressBarcode,
