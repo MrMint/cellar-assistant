@@ -12,6 +12,9 @@
  * No Unrated band (Social-Lists ruling 2): something you have not rated
  * asks for a band first, in the same sheet, rather than landing unranked.
  *
+ * A thing already on one of your lists starts from the band it has there
+ * (H-51), not from your rating's.
+ *
  * Only your own lists are offered (`tierListOptionsFor` keeps the owner
  * check as a second line behind `myTierLists(section: MINE)`), so a list you
  * do not own is never a target. The props are unchanged: C2's `ItemMenu` and
@@ -19,7 +22,6 @@
  * `MenuLineList`, open it.
  */
 
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "urql";
 import {
@@ -39,6 +41,7 @@ import {
   RankChip,
 } from "@/components/app/parts/Rank";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { useRefreshAfterWrite } from "@/components/item/parts/pane-refresh";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -74,6 +77,8 @@ interface AddToTierListModalProps {
   entityName: string;
   /** The old query's `$userId`; unused — the API knows the viewer. */
   userId?: string;
+  /** H-51: the toast's Undo took the add back, after the sheet had closed. */
+  onUndone?: () => void;
 }
 
 const asBand = (band: number): Band | null =>
@@ -147,14 +152,23 @@ function RankAfterAdd({
 const ROW =
   "relative flex min-h-14 w-full items-center gap-4 rounded-md px-1 text-left outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:scale-97 disabled:opacity-40 motion-reduce:active:scale-100 [@media(hover:hover)]:enabled:hover:bg-raised";
 
+/**
+ * V1-28: from `md` the title, the bands and Close stay put, and only the
+ * lists scroll. The dialog's body becomes a column its rows can shrink in.
+ */
+const HEAD_STAYS =
+  "md:max-w-[440px] md:grid-rows-[auto_minmax(0,1fr)] md:overflow-hidden md:[&>[data-slot=dialog-body]]:flex md:[&>[data-slot=dialog-body]]:flex-col";
+
 export function AddToTierListModal({
   open,
   onClose,
   entityId,
   entityType,
   entityName,
+  onUndone,
 }: AddToTierListModalProps) {
-  const router = useRouter();
+  // The page, and the desktop pane around an item (H-51).
+  const refresh = useRefreshAfterWrite();
   /** F-181: an add whose #n waits on the list's bandCounts. */
   const [pendingRank, setPendingRank] = useState<PendingRank | null>(null);
   const { addItemToTierListAction, addTierListAction, undoAction } =
@@ -209,7 +223,6 @@ export function AddToTierListModal({
   /** X23: your verdict's band; null when you have not rated it. */
   const ratedBand = asBand(bandForScore(entity.myScore));
   const [pickedBand, setPickedBand] = useState<Band | null>(null);
-  const band = ratedBand ?? pickedBand;
 
   const [addingToListId, setAddingToListId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -217,6 +230,15 @@ export function AddToTierListModal({
   const [creating, setCreating] = useState(false);
 
   const options = tierListOptionsFor(lists, entries, viewerId, entityType);
+  /** H-51: the band it has on your lists, the best of them when they differ. */
+  const listedOn = options.reduce<(typeof options)[number] | null>(
+    (best, option) =>
+      (option.alreadyInBand ?? 0) > (best?.alreadyInBand ?? 0) ? option : best,
+    null,
+  );
+  const listedBand = asBand(listedOn?.alreadyInBand ?? 0);
+  const startBand = listedBand ?? ratedBand;
+  const band = startBand ?? pickedBand;
   const counts = new Map(lists.map((list) => [list.id, list.itemCount]));
   const busy = addingToListId != null || creating;
 
@@ -258,7 +280,8 @@ export function AddToTierListModal({
           void undoAction(tierListId, editSeq).then((result) => {
             if (result.success) {
               notify(`Off ${listName}`);
-              router.refresh();
+              refresh();
+              onUndone?.();
             } else {
               fail(
                 result.moved === true
@@ -270,7 +293,7 @@ export function AddToTierListModal({
         },
       });
     },
-    [entityName, router, undoAction],
+    [entityName, onUndone, refresh, undoAction],
   );
 
   const handleAddToList = useCallback(
@@ -290,7 +313,7 @@ export function AddToTierListModal({
             list === undefined
               ? null
               : rankOnAppend(list.bands, list.itemCount, band);
-          router.refresh();
+          refresh();
           onClose();
           // F-181: past the 100 entries the picker holds, the #n comes from
           // the list's own bandCounts (F-85), read once the add has landed
@@ -317,7 +340,7 @@ export function AddToTierListModal({
       entityId,
       entityType,
       onClose,
-      router,
+      refresh,
       addItemToTierListAction,
       added,
       lists,
@@ -350,7 +373,7 @@ export function AddToTierListModal({
         band,
       );
       if (result.success) {
-        router.refresh();
+        refresh();
         onClose();
         // The only entry on a new list is #1.
         added(created.tierListId, name, band, 1, result.editSeq ?? null);
@@ -366,7 +389,7 @@ export function AddToTierListModal({
     entityId,
     entityType,
     onClose,
-    router,
+    refresh,
     addItemToTierListAction,
     addTierListAction,
     added,
@@ -395,9 +418,12 @@ export function AddToTierListModal({
         }}
         title="Add to a list"
         description={entityName}
-        className="md:max-w-[440px]"
+        className={HEAD_STAYS}
       >
-        <div data-slot="add-to-list" className="flex flex-col gap-2 pb-1">
+        <div
+          data-slot="add-to-list"
+          className="flex flex-col gap-2 pb-1 md:min-h-0 md:flex-1"
+        >
           {fetching ? (
             <div className="flex justify-center py-6">
               <Spinner aria-hidden />
@@ -405,11 +431,15 @@ export function AddToTierListModal({
             </div>
           ) : (
             <>
-              {ratedBand !== null ? (
+              {startBand !== null ? (
                 <p className="t-body m-0 flex min-h-11 items-center gap-3 text-ink-2">
-                  <BandMarker band={ratedBand} />
-                  {bandName(ratedBand)} · from your{" "}
-                  {isPlace ? "rating" : "stars"}
+                  <BandMarker band={startBand} />
+                  <span className="min-w-0 wrap-break-word">
+                    {bandName(startBand)} ·{" "}
+                    {listedBand !== null
+                      ? `as on ${listedOn?.name}`
+                      : `from your ${isPlace ? "rating" : "stars"}`}
+                  </span>
                 </p>
               ) : (
                 <fieldset className="m-0 flex flex-col gap-2 border-0 p-0 pb-2">
@@ -444,145 +474,150 @@ export function AddToTierListModal({
                 </fieldset>
               )}
 
-              {options.length > 0 && (
-                <ul className="m-0 flex list-none flex-col p-0">
-                  {options.map((option) => {
-                    const entry = entries.find(
-                      (node) => node.tierListId === option.id,
-                    );
-                    const count = counts.get(option.id) ?? 0;
-                    const isAdding = addingToListId === option.id;
-                    const body = (
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="t-body truncate text-ink">
-                          {option.name}
-                        </span>
-                        <span className="t-cap tabular text-ink-2">
-                          {kindNoun(entityType, count)}
-                        </span>
-                      </span>
-                    );
-                    if (entry !== undefined) {
-                      return (
-                        <li
-                          key={option.id}
-                          className="flex min-h-14 items-center gap-4 px-1"
-                        >
-                          {body}
-                          <EntryRank
-                            tierListId={option.id}
-                            entryId={entry.id}
-                            band={entry.band}
-                          />
-                          <Check
-                            strokeWidth={ICON_STROKE}
-                            className="size-5 shrink-0 text-act-ink"
-                            aria-label="On this list"
-                          />
-                        </li>
+              <div
+                data-slot="add-to-list-rows"
+                className="flex flex-col gap-2 md:-mx-6 md:min-h-0 md:overflow-y-auto md:px-6 md:py-1"
+              >
+                {options.length > 0 && (
+                  <ul className="m-0 flex list-none flex-col p-0">
+                    {options.map((option) => {
+                      const entry = entries.find(
+                        (node) => node.tierListId === option.id,
                       );
-                    }
-                    return (
-                      <li key={option.id}>
-                        <button
-                          type="button"
-                          disabled={busy || band === null}
-                          aria-busy={isAdding || undefined}
-                          onClick={() => {
-                            feedback("tick");
-                            void handleAddToList(option.id, option.name);
-                          }}
-                          className={ROW}
-                        >
-                          {body}
-                          {isAdding ? (
-                            <Spinner aria-hidden />
-                          ) : (
-                            <Add
-                              aria-hidden
+                      const count = counts.get(option.id) ?? 0;
+                      const isAdding = addingToListId === option.id;
+                      const body = (
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="t-body truncate text-ink">
+                            {option.name}
+                          </span>
+                          <span className="t-cap tabular text-ink-2">
+                            {kindNoun(entityType, count)}
+                          </span>
+                        </span>
+                      );
+                      if (entry !== undefined) {
+                        return (
+                          <li
+                            key={option.id}
+                            className="flex min-h-14 items-center gap-4 px-1"
+                          >
+                            {body}
+                            <EntryRank
+                              tierListId={option.id}
+                              entryId={entry.id}
+                              band={entry.band}
+                            />
+                            <Check
                               strokeWidth={ICON_STROKE}
                               className="size-5 shrink-0 text-act-ink"
+                              aria-label="On this list"
                             />
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+                          </li>
+                        );
+                      }
+                      return (
+                        <li key={option.id}>
+                          <button
+                            type="button"
+                            disabled={busy || band === null}
+                            aria-busy={isAdding || undefined}
+                            onClick={() => {
+                              feedback("tick");
+                              void handleAddToList(option.id, option.name);
+                            }}
+                            className={ROW}
+                          >
+                            {body}
+                            {isAdding ? (
+                              <Spinner aria-hidden />
+                            ) : (
+                              <Add
+                                aria-hidden
+                                strokeWidth={ICON_STROKE}
+                                className="size-5 shrink-0 text-act-ink"
+                              />
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
 
-              {showCreate ? (
-                <form
-                  className="flex flex-col gap-3 pt-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!busy) void handleCreateAndAdd();
-                  }}
-                >
-                  <label
-                    htmlFor="add-to-list-new-name"
-                    className="t-head text-ink"
+                {showCreate ? (
+                  <form
+                    className="flex flex-col gap-3 pt-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!busy) void handleCreateAndAdd();
+                    }}
                   >
-                    New {kind} list
-                  </label>
-                  <Input
-                    id="add-to-list-new-name"
-                    autoFocus
-                    autoComplete="off"
-                    value={newListName}
-                    onChange={(event) => setNewListName(event.target.value)}
+                    <label
+                      htmlFor="add-to-list-new-name"
+                      className="t-head text-ink"
+                    >
+                      New {kind} list
+                    </label>
+                    <Input
+                      id="add-to-list-new-name"
+                      autoFocus
+                      autoComplete="off"
+                      value={newListName}
+                      onChange={(event) => setNewListName(event.target.value)}
+                      disabled={busy}
+                    />
+                    <Button
+                      type="submit"
+                      className="h-11 w-full"
+                      disabled={busy || band === null}
+                    >
+                      {creating && <Spinner aria-hidden />}
+                      Create and add
+                    </Button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
                     disabled={busy}
-                  />
-                  <Button
-                    type="submit"
-                    className="h-11 w-full"
-                    disabled={busy || band === null}
+                    onClick={() => {
+                      feedback("tick");
+                      setShowCreate(true);
+                    }}
+                    className={ROW}
                   >
-                    {creating && <Spinner aria-hidden />}
-                    Create and add
-                  </Button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    feedback("tick");
-                    setShowCreate(true);
-                  }}
-                  className={ROW}
-                >
-                  <Add
-                    aria-hidden
-                    strokeWidth={ICON_STROKE}
-                    className="size-5 shrink-0 text-act-ink"
-                  />
-                  <span className="t-body text-ink">New {kind} list</span>
-                </button>
-              )}
+                    <Add
+                      aria-hidden
+                      strokeWidth={ICON_STROKE}
+                      className="size-5 shrink-0 text-act-ink"
+                    />
+                    <span className="t-body text-ink">New {kind} list</span>
+                  </button>
+                )}
 
-              <div className="mt-2 border-edge border-t pt-2">
-                <Link
-                  href="/tier-lists"
-                  underline="none"
-                  onClick={() => {
-                    feedback("tick");
-                    onClose();
-                  }}
-                  className={cn(ROW, "text-ink")}
-                >
-                  <Lists
-                    aria-hidden
-                    strokeWidth={ICON_STROKE}
-                    className="size-5 shrink-0 text-act-ink"
-                  />
-                  <span className="t-body flex-1">All lists</span>
-                  <ChevronRight
-                    aria-hidden
-                    strokeWidth={ICON_STROKE}
-                    className="size-5 shrink-0 text-ink-3"
-                  />
-                </Link>
+                <div className="mt-2 border-edge border-t pt-2">
+                  <Link
+                    href="/tier-lists"
+                    underline="none"
+                    onClick={() => {
+                      feedback("tick");
+                      onClose();
+                    }}
+                    className={cn(ROW, "text-ink")}
+                  >
+                    <Lists
+                      aria-hidden
+                      strokeWidth={ICON_STROKE}
+                      className="size-5 shrink-0 text-act-ink"
+                    />
+                    <span className="t-body flex-1">All lists</span>
+                    <ChevronRight
+                      aria-hidden
+                      strokeWidth={ICON_STROKE}
+                      className="size-5 shrink-0 text-ink-3"
+                    />
+                  </Link>
+                </div>
               </div>
             </>
           )}

@@ -10,13 +10,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** The item's photo, whole, over the full screen. Close, Esc, Back or a tap. */
+/** A photo, whole, over the full screen. Close, Esc, Back or a tap. */
 export function PhotoViewer({
   url,
+  label = "The item",
   open,
   onOpenChange,
 }: {
   url: string;
+  /** What the photo shows, for its alt text. */
+  label?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -33,7 +36,7 @@ export function PhotoViewer({
         <DialogTitle className="sr-only">Photo</DialogTitle>
         <Image
           src={url}
-          alt="The item, full screen"
+          alt={`${label}, full screen`}
           width={1200}
           height={1200}
           className="absolute inset-0 size-full object-contain"

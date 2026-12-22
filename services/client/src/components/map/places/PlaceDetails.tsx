@@ -577,6 +577,7 @@ export function PlaceDetails({
       {photoOpen !== null && (
         <PhotoViewer
           url={photoOpen}
+          label={placeData.name}
           open
           onOpenChange={(open) => {
             if (!open) setPhotoOpen(null);
@@ -595,6 +596,7 @@ export function PlaceDetails({
           setListModalOpen(false);
           listsChanged();
         }}
+        onUndone={listsChanged}
         entityId={placeData.id}
         entityType="place"
         entityName={placeData.name}
