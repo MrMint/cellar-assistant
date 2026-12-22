@@ -2158,7 +2158,11 @@ export function TierListViewPage({
                 if (!deleting) setDeleteOpen(next);
               }}
               title="Delete this list?"
-              description={`${data.name} and its ${noun(data.itemCount)} go. The drinks and places stay.`}
+              description={
+                data.itemCount === 0
+                  ? `${data.name} goes.`
+                  : `${data.name} and its ${noun(data.itemCount)} go. The drinks and places stay.`
+              }
               confirmLabel="Delete"
               onConfirm={() => void confirmDelete()}
               pending={deleting}
