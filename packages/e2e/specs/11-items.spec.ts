@@ -294,9 +294,16 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
 
   // Open one, then the open row's act is Steep… (X03: the sheet opens, logs
   // and sets the level in one action).
+  let friendsReads = 0;
+  primary.on("request", (request) => {
+    if (request.postData()?.includes("ItemFriendsCheckIns")) friendsReads += 1;
+  });
   await bottles.getByRole("button", { name: "Open one" }).click();
   const steep = bottles.getByRole("button", { name: /^Steep…$/ });
   await expect(steep).toBeVisible({ timeout: 20_000 });
+  // A write re-reads the logs once. It used to do so thousands of times, until
+  // the page's own refresh could not land.
+  expect(friendsReads).toBeLessThan(5);
   await steep.click();
   // The sheet is the tea's own word ("Steep"); a preset is an option row.
   const sheet = primary.getByRole("dialog", { name: "Steep" });
@@ -319,10 +326,17 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
 
   // Marked finished and undone: the same open bag, no check-in of its own.
   await overflowAction(primary, "Mark finished");
-  await expect(bottles.getByRole("button", { name: "Put back" })).toBeVisible({
+  await expect(
+    bottles.getByRole("button", { name: "Put this bag back" }),
+  ).toBeVisible({
     timeout: 20_000,
   });
-  await primary.getByRole("button", { name: /^Undo/ }).last().click();
+  // Its own toast's Undo: the check-in's may still be up.
+  await primary
+    .getByRole("listitem")
+    .filter({ hasText: "Marked finished" })
+    .getByRole("button", { name: /^Undo/ })
+    .click();
   await expect(steep).toBeVisible({ timeout: 20_000 });
 
   // Removed at once, with Undo in the toast instead of a question (OWNER-4).

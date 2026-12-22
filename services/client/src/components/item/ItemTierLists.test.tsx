@@ -109,15 +109,17 @@ mock.module("urql", () => ({
     },
   ],
   useClient: () => ({
-    query: () => ({
+    query: (document: unknown) => ({
       toPromise: async () => {
-        topEditReads += 1;
+        // The ranks' own re-read after a write is not the top edit.
+        if (document !== ListRanksQuery) topEditReads += 1;
         return { data: undefined };
       },
     }),
   }),
 }));
 const actions: string[] = [];
+const { ListRanksQuery } = await import("@/components/tier-list/lists/queries");
 mock.module("@/components/tier-list/actions", () => ({
   useTierListActions: () => ({
     reorderBandAction: async () => ({ success: true }),
