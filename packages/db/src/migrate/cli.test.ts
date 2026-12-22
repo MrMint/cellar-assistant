@@ -151,13 +151,17 @@ describe.skipIf(unreachable !== null)("db:migrate against Postgres", () => {
     vi.restoreAllMocks();
   });
   afterAll(async () => {
-    await admin(async (client) => {
-      for (const name of created) {
-        await client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-      }
-    });
-    // Forced DROP DATABASE outlasts vitest's 10 s hook default under load.
-  }, 60_000);
+    // All at once, so they share a checkpoint instead of asking for one each.
+    await Promise.all(
+      created.map((name) =>
+        admin((client) =>
+          client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`),
+        ),
+      ),
+    );
+    // DROP DATABASE waits for a checkpoint of the whole server, whose fsyncs
+    // took up to 40 s (measured) while other suites wrote to it.
+  }, 120_000);
 
   it("applies what is pending and records it, once", async () => {
     stderr();
