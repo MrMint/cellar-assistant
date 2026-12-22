@@ -1794,6 +1794,46 @@ export const graphcacheSchema: MinifiedIntrospection = {
         name: "CellarItemGroup",
         fields: [
           {
+            name: "bottleAcquiredOn",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "Date" },
+              },
+            },
+          },
+          {
+            name: "bottleDrinkFrom",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "Date" },
+              },
+            },
+          },
+          {
+            name: "bottleDrinkUntil",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "Date" },
+              },
+            },
+          },
+          {
+            name: "bottleEmptyAt",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "DateTime" },
+              },
+            },
+          },
+          {
             name: "bottleIds",
             type: {
               kind: "NON_NULL",
@@ -1807,14 +1847,44 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
-            name: "bottles",
+            name: "bottleLocations",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "String" },
+              },
+            },
+          },
+          {
+            name: "bottleOpenAt",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "DateTime" },
+              },
+            },
+          },
+          {
+            name: "bottlePackagedOn",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "Date" },
+              },
+            },
+          },
+          {
+            name: "bottlePercentages",
             type: {
               kind: "NON_NULL",
               ofType: {
                 kind: "LIST",
                 ofType: {
                   kind: "NON_NULL",
-                  ofType: { kind: "OBJECT", name: "CellarItem" },
+                  ofType: { kind: "SCALAR", name: "Float" },
                 },
               },
             },

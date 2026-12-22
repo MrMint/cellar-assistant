@@ -914,6 +914,62 @@ describe("Cellar.itemGroups(offset:) (perf-1202 C4)", () => {
   });
 });
 
+describe("CellarItemGroup's bottle facts (CELLAR-9, CELLAR-10)", () => {
+  it("lists them in bottleIds order, null where the actor gives a friend null", async () => {
+    const second = {
+      ...cellarItem,
+      id: "77777777-7777-4777-8777-777777777777",
+      percentageRemaining: 40,
+      openAt: "2026-12-01T00:00:00.000Z",
+      drinkUntil: null,
+      location: null,
+    };
+    const group = {
+      lead: cellarItem,
+      bottles: [cellarItem, second],
+      bottleIds: [cellarItem.id, second.id],
+      count: 2,
+      openCount: 1,
+      match: null,
+    };
+    const { invoke } = stubSidecar({
+      "CellarActor.get": () => cellar,
+      "CellarActor.itemGroups": (_actorId, _ctx, args) => ({
+        ...offsetPage([group], (args as { page: PageArgs }).page),
+        bottleCount: 2,
+        meaning: "NOT_ASKED",
+      }),
+    });
+    const result = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar {
+           itemGroups(first: 25) { edges { node {
+             bottleIds bottleLocations bottleDrinkUntil bottlePercentages
+             bottleOpenAt
+           } } }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toMatchObject({
+      cellar: {
+        itemGroups: {
+          edges: [
+            {
+              node: {
+                bottleIds: [cellarItem.id, second.id],
+                bottleLocations: ["Rack B, row 3", null],
+                bottleDrinkUntil: ["2036-12-31", null],
+                bottlePercentages: [100, 40],
+                bottleOpenAt: [null, "2026-12-01T00:00:00.000Z"],
+              },
+            },
+          ],
+        },
+      },
+    });
+  });
+});
+
 describe("CellarItem.ownerScore (F-126, Q-23)", () => {
   const OWNER = "66666666-6666-4666-8666-666666666666";
   const friendsCellar = { ...cellar, createdById: OWNER };

@@ -143,8 +143,24 @@ export const listBottleFromNode = (
   const bottle = cell.bottle;
   const year = itemCardFromItem(item).vintage ?? null;
   const fields = shelfLifeFields(item);
-  const bottles = group.bottles?.map((row) =>
-    heldBottle(row, cell.type, fields, Number(year) || null, now),
+  const bottles = group.bottleIds.map((id, at) =>
+    heldBottle(
+      {
+        id,
+        openAt: group.bottleOpenAt?.[at] ?? null,
+        emptyAt: group.bottleEmptyAt?.[at] ?? null,
+        percentageRemaining: group.bottlePercentages?.[at] ?? null,
+        packagedOn: group.bottlePackagedOn?.[at] ?? null,
+        acquiredOn: group.bottleAcquiredOn?.[at] ?? null,
+        drinkFrom: group.bottleDrinkFrom?.[at] ?? null,
+        drinkUntil: group.bottleDrinkUntil?.[at] ?? null,
+        location: group.bottleLocations?.[at] ?? null,
+      },
+      cell.type,
+      fields,
+      Number(year) || null,
+      now,
+    ),
   );
   return {
     key: cell.item.id,
@@ -173,7 +189,7 @@ export const listBottleFromNode = (
     ownerNoteDate: owner?.updatedAt ?? null,
     bottleIds: group.bottleIds,
     bottles,
-    ...soonestOf(bottles ?? []),
+    ...soonestOf(bottles),
     addedAt: bottle.createdAt ?? null,
     href: cellarBottleHref(cellarId, cell),
   };

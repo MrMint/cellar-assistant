@@ -9,6 +9,7 @@ const node = (beerStyle: string) =>
   ({
     count: 1,
     openCount: 0,
+    bottleIds: ["b1"],
     match: null,
     lead: {
       id: "b1",
@@ -40,17 +41,14 @@ const wine = (rows: Record<string, unknown>[]) =>
     openCount: 0,
     match: null,
     bottleIds: rows.map((row) => row.id),
-    bottles: rows.map((row) => ({
-      openAt: null,
-      emptyAt: null,
-      percentageRemaining: 100,
-      packagedOn: null,
-      acquiredOn: null,
-      drinkFrom: null,
-      drinkUntil: null,
-      location: null,
-      ...row,
-    })),
+    bottleOpenAt: rows.map((row) => row.openAt ?? null),
+    bottleEmptyAt: rows.map((row) => row.emptyAt ?? null),
+    bottlePercentages: rows.map(() => 100),
+    bottlePackagedOn: rows.map(() => null),
+    bottleAcquiredOn: rows.map(() => null),
+    bottleDrinkFrom: rows.map(() => null),
+    bottleDrinkUntil: rows.map((row) => row.drinkUntil ?? null),
+    bottleLocations: rows.map((row) => row.location ?? null),
     lead: {
       id: "b1",
       item: {

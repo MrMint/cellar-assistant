@@ -437,16 +437,54 @@ export const CellarItemGroupType = builder
         type: CellarItemType,
         resolve: (group) => group.lead,
       }),
-      bottles: t.field({
-        type: [CellarItemType],
-        description:
-          "Every bottle in the group, lead first, in list order. Dates, price " +
-          "and location are its owners' only, as on the bottle itself.",
-        resolve: (group) => [...group.bottles],
-      }),
       bottleIds: t.idList({
         description: "Every bottle in the group, lead first, in list order.",
         resolve: (group) => [...group.bottleIds],
+      }),
+      // One fact per bottle, each list in `bottleIds` order. Lists of
+      // scalars, not of bottles: a list of objects would be an unpaged read
+      // (§1.5) that a query could multiply through each bottle's item. Dates
+      // and locations are null for anyone but the owners, as on the bottle.
+      bottleOpenAt: t.field({
+        type: ["DateTime"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.openAt),
+      }),
+      bottleEmptyAt: t.field({
+        type: ["DateTime"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.emptyAt),
+      }),
+      bottlePercentages: t.floatList({
+        resolve: (group) =>
+          group.bottles.map((bottle) => bottle.percentageRemaining),
+      }),
+      bottlePackagedOn: t.field({
+        type: ["Date"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.packagedOn),
+      }),
+      bottleAcquiredOn: t.field({
+        type: ["Date"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.acquiredOn),
+      }),
+      bottleDrinkFrom: t.field({
+        type: ["Date"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.drinkFrom),
+      }),
+      bottleDrinkUntil: t.field({
+        type: ["Date"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.drinkUntil),
+      }),
+      bottleLocations: t.stringList({
+        nullable: { list: false, items: true },
+        description:
+          "Where each bottle lives, in `bottleIds` order. Null where none is " +
+          "set, and for anyone but the cellar's owners.",
+        resolve: (group) => group.bottles.map((bottle) => bottle.location),
       }),
       count: t.exposeInt("count", { description: "Bottles in the group." }),
       openCount: t.exposeInt("openCount", {
