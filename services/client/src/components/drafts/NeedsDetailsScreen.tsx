@@ -36,15 +36,18 @@ import { captureDrafts } from "@/components/capture/drafts";
 import { useTakeBack } from "@/components/capture/import/take-back";
 import type { FiledCandidate } from "@/components/capture/which-one/file-candidate";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
+import { readsSoon } from "@/components/capture/which-one/read-soon";
 import { failedDraftDoors } from "@/components/capture/which-one/resume-failed";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
 import {
   addRefusedWords,
+  findAlreadyAdded,
   readDraftNow,
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { bringDraftBack } from "@/components/common/OnboardingWizard/undo-file";
+import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -240,6 +243,7 @@ export function NeedsDetailsScreen({
 }) {
   const now = useMountedNow();
   const client = useClient();
+  const alreadyAdded = useAlreadyAdded();
   const [, runSave] = useMutation(SaveNeedsDetailsDraftMutation);
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
@@ -865,6 +869,16 @@ export function NeedsDetailsScreen({
             refused: desktop
               ? words.replace("Edit details", "More fields")
               : words,
+          };
+        }
+        const inAlready =
+          code === "CONFLICT"
+            ? await findAlreadyAdded(readsSoon(client), id)
+            : null;
+        if (inAlready !== null) {
+          return {
+            refused: inAlready.message,
+            again: { undo: () => void alreadyAdded.undo(inAlready) },
           };
         }
         return { refused: `Couldn't add ${name}` };

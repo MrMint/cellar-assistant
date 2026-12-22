@@ -1,4 +1,5 @@
 import type { Client } from "urql";
+import { readsSoon } from "@/components/capture/which-one/read-soon";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { announceSave } from "@/components/pwa/install-prompt";
@@ -11,7 +12,12 @@ import {
 import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
 import { confirmInputFrom } from "../adapter";
-import { DraftClosedError, throwIfClosed } from "../draft-bottles";
+import {
+  AddConflict,
+  DraftClosedError,
+  throwIfClosed,
+  whyRefused,
+} from "../draft-bottles";
 
 /**
  * How long to wait for the confirmed item to become readable, and how often to
@@ -132,6 +138,11 @@ export const createOnboardedItem = async ({
     if (confirmed.error.code === "TRANSPORT") finish.ours = true;
     if (confirmed.error.code === "CONFLICT") {
       await throwIfClosed(urqlClient, onboardingId);
+      throw await whyRefused(
+        readsSoon(urqlClient),
+        onboardingId,
+        new AddConflict(refusalWords(confirmed.error.code)),
+      );
     }
     throw new Error(
       confirmed.error.reason === "SIGNED_OUT"

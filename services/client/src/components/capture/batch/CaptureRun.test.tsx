@@ -39,6 +39,7 @@ globalThis.fetch = (async () =>
     JSON.stringify({
       data: {
         toFinishCount: 5,
+        myCellars: { __typename: "CellarConnection", edges: [] },
         confirmItemOnboarding: {
           __typename: "ConfirmedItemOnboarding",
           itemId: "i-new",

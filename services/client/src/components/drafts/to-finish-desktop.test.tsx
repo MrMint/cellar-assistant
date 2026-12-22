@@ -195,56 +195,58 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                       cellarItemId: "ci-1",
                     },
                   }
-                : operationName === "WhichOne"
-                  ? {
-                      itemOnboarding: {
-                        __typename: "ItemOnboarding",
-                        id: variables.onboardingId,
-                        status: "COMPLETED",
-                        cellarId: "c-lake",
-                        itemType: "WINE",
-                        displayName: "Hillside Garnacha",
-                        displayMaker: null,
-                        imageUrl: null,
-                        candidates: {
-                          __typename: "ItemOnboardingCandidateConnection",
-                          edges: [
-                            candidate("cand-1", "First look-alike"),
-                            candidate("cand-2", "Second look-alike"),
-                          ],
-                        },
-                      },
-                    }
-                  : operationName === "AddItemToCellarFromItem"
+                : operationName === "DraftBottles"
+                  ? { myCellars: { __typename: "CellarConnection", edges: [] } }
+                  : operationName === "WhichOne"
                     ? {
-                        addItemToCellar: {
-                          __typename: "CellarItem",
-                          id: (variables.input as { cellarItemId: string })
-                            .cellarItemId,
+                        itemOnboarding: {
+                          __typename: "ItemOnboarding",
+                          id: variables.onboardingId,
+                          status: "COMPLETED",
+                          cellarId: "c-lake",
+                          itemType: "WINE",
+                          displayName: "Hillside Garnacha",
+                          displayMaker: null,
+                          imageUrl: null,
+                          candidates: {
+                            __typename: "ItemOnboardingCandidateConnection",
+                            edges: [
+                              candidate("cand-1", "First look-alike"),
+                              candidate("cand-2", "Second look-alike"),
+                            ],
+                          },
                         },
                       }
-                    : operationName === "ResolveOnboardingCandidate"
+                    : operationName === "AddItemToCellarFromItem"
                       ? {
-                          resolveItemOnboardingCandidate: {
-                            __typename: "ItemOnboardingCandidateResolution",
-                            item:
-                              variables.itemId === null
-                                ? null
-                                : {
-                                    __typename: "Wine",
-                                    id: variables.itemId,
-                                    type: "WINE",
-                                    name: "First look-alike",
-                                  },
-                            onboarding: {
-                              __typename: "ItemOnboarding",
-                              id: variables.onboardingId,
-                              status: "CONFIRMED",
-                              toFinishReason: null,
-                            },
+                          addItemToCellar: {
+                            __typename: "CellarItem",
+                            id: (variables.input as { cellarItemId: string })
+                              .cellarItemId,
                           },
                         }
-                      : {};
+                      : operationName === "ResolveOnboardingCandidate"
+                        ? {
+                            resolveItemOnboardingCandidate: {
+                              __typename: "ItemOnboardingCandidateResolution",
+                              item:
+                                variables.itemId === null
+                                  ? null
+                                  : {
+                                      __typename: "Wine",
+                                      id: variables.itemId,
+                                      type: "WINE",
+                                      name: "First look-alike",
+                                    },
+                              onboarding: {
+                                __typename: "ItemOnboarding",
+                                id: variables.onboardingId,
+                                status: "CONFIRMED",
+                                toFinishReason: null,
+                              },
+                            },
+                          }
+                        : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },

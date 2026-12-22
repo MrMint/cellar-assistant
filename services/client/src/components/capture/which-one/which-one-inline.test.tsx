@@ -89,6 +89,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
             },
           }
         : {
+            myCellars: { __typename: "CellarConnection", edges: [] },
             resolveItemOnboardingCandidate: {
               __typename: "ItemOnboardingCandidateResolution",
             },

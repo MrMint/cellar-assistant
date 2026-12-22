@@ -593,26 +593,31 @@ export type FinishPlan = {
 };
 
 /**
- * R-191: the draft as another kind. Only what both kinds answer alike goes
- * along: a wine's style is no beer's, and sake and tea share `category` but
- * none of its words. The server drops the same (`saveDraft`).
+ * R-191: what of a drink's details goes along to another kind: only what both
+ * answer alike. A wine's style is no beer's, and sake and tea share `category`
+ * but none of its words. The server drops the same (`saveDraft`).
  */
+export const goesAlong = (
+  from: ItemType,
+  to: ItemType,
+  key: string,
+): boolean => {
+  const was = itemAttributeSpec(from, key);
+  const now = itemAttributeSpec(to, key);
+  return (
+    was !== undefined &&
+    now !== undefined &&
+    was.kind === now.kind &&
+    JSON.stringify(was.vocabulary) === JSON.stringify(now.vocabulary)
+  );
+};
+
+/** R-191: the draft as another kind, with what {@link goesAlong}. */
 export const draftAs = <D extends Draft>(draft: D, type: ItemType): D => {
   if (type === draft.itemType) return draft;
-  const goesAlong = (key: string): boolean => {
-    const was = itemAttributeSpec(draft.itemType, key);
-    const now = itemAttributeSpec(type, key);
-    return (
-      was !== undefined &&
-      now !== undefined &&
-      was.kind === now.kind &&
-      JSON.stringify(was.vocabulary) === JSON.stringify(now.vocabulary)
-    );
-  };
+  const along = (key: string) => goesAlong(draft.itemType, type, key);
   const { attributes, ...fields } = fieldsOf(draft.draftFields);
-  const kept = Object.entries(attributes ?? {}).filter(([key]) =>
-    goesAlong(key),
-  );
+  const kept = Object.entries(attributes ?? {}).filter(([key]) => along(key));
   return {
     ...draft,
     itemType: type,
@@ -622,9 +627,9 @@ export const draftAs = <D extends Draft>(draft: D, type: ItemType): D => {
     },
     confirmedFields: draft.confirmedFields.filter(
       (key) =>
-        itemAttributeSpec(draft.itemType, key) === undefined || goesAlong(key),
+        itemAttributeSpec(draft.itemType, key) === undefined || along(key),
     ),
-    vintageAnswer: goesAlong("vintage") ? draft.vintageAnswer : "UNANSWERED",
+    vintageAnswer: along("vintage") ? draft.vintageAnswer : "UNANSWERED",
   };
 };
 

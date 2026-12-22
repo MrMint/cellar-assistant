@@ -223,3 +223,32 @@ test("R-247: a draft changed somewhere else gives the form back", async () => {
   await render(undefined, { lookAgain: async () => "changed" });
   usable(await finishLater());
 });
+
+for (const [was, now, attributes, left] of [
+  [
+    "WINE",
+    "SPIRIT",
+    { style: "RED", vintage: "2019-01-01" },
+    { style: "", vintage: "2019-01-01" },
+  ],
+  [
+    "BEER",
+    "SPIRIT",
+    { style: "SAISON", alcoholContentPercentage: "6.5" },
+    { style: "", alcoholContentPercentage: "6.5" },
+  ],
+  ["COFFEE", "TEA", { cultivar: "BOURBON" }, { cultivar: "" }],
+] as const) {
+  test(`WM-3: a ${was} changed to ${now} keeps only what both have`, async () => {
+    const read = {
+      ...defaults,
+      values: { ...defaults.values, attributes },
+    } as unknown as typeof defaults;
+    await render(undefined, { type: was, defaultValues: read });
+    await render(undefined, { type: now, defaultValues: read });
+    for (const [key, value] of Object.entries(left)) {
+      assert.equal(named(`attributes.${key}`).value, value, key);
+    }
+    assert.equal(named("name").value, "Spotted Cow");
+  });
+}

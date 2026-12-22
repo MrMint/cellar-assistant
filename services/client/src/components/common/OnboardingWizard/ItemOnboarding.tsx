@@ -58,6 +58,7 @@ import {
 import { PhotosSheet } from "@/components/capture/which-one/PhotosSheet";
 import { QuickAddSheet } from "@/components/capture/which-one/QuickAddSheet";
 import { quickAddWords } from "@/components/capture/which-one/quick-add";
+import { readsSoon } from "@/components/capture/which-one/read-soon";
 import {
   isToFinish,
   LOOKS_LIKE_MENU,
@@ -124,10 +125,13 @@ import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { ClosedDraftState } from "./ClosedDraftState";
 import { catalogMatchSummary } from "./catalog-match";
 import {
+  AlreadyAddedError,
   closedDraft,
   type DraftNow,
+  findAlreadyAdded,
   type Looked,
   readDraftNow,
+  whyRefused,
   within,
 } from "./draft-bottles";
 import {
@@ -148,6 +152,7 @@ import {
   undoFinish,
   undoLanding,
 } from "./undo-file";
+import { useAlreadyAdded } from "./use-already-added";
 import { useDraftWrite } from "./useDraftWrite";
 import { WhereTo } from "./WhereTo";
 
@@ -601,6 +606,9 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     },
     [props.want, wantAdded],
   );
+  const saysAdded = useAlreadyAdded();
+  const alreadyAdded = useRef(saysAdded);
+  alreadyAdded.current = saysAdded;
   const addNewEntry = useCallback(
     async (entry: VisitEntry) => {
       const { defaults, itemType } = entry;
@@ -640,15 +648,20 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             return bottle === undefined ? {} : { bottle };
           })(),
         }));
-      } catch (error) {
+      } catch (caught) {
+        const error = await whyRefused(readsSoon(urqlClient), entry.id, caught);
         feedback("refuse");
         replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
+        if (error instanceof AlreadyAddedError) {
+          alreadyAdded.current.say(error);
+          return;
+        }
         notify(error instanceof Error ? error.message : "It wasn't added.", {
           tone: "error",
         });
       }
     },
-    [confirmOnboarding, replaceEntry, wantFiled],
+    [confirmOnboarding, replaceEntry, wantFiled, urqlClient],
   );
   // ADD-53: offline, the shutter stays live and each label shot waits on
   // the strip; back online, they are sent one at a time, as they were shot.
@@ -1333,9 +1346,30 @@ const ItemOnboardingRun = ({
       send({ type: "CLOSED", closed: found });
       return;
     }
+    const itemId =
+      event.type === "USE_IMAGE_MATCH"
+        ? event.item.item.itemId
+        : (event.type === "USE_MATCH"
+            ? context.catalogMatch
+            : context.declinedMatch
+          )?.item.itemId;
+    // WM-1: with no cellar nothing after this would ask either.
+    setChecking(true);
+    const refused = await findAlreadyAdded(
+      readsSoon(urqlClient),
+      context.filedAs,
+      itemId,
+    );
+    setChecking(false);
+    if (refused !== null) {
+      feedback("refuse");
+      alreadyAdded.say(refused);
+      return;
+    }
     noteChosen();
     send(event);
   };
+  const alreadyAdded = useAlreadyAdded();
   const inForm = state.matches("form");
   const formShown = useRef(false);
   const readAt = useRef(context.readAt);

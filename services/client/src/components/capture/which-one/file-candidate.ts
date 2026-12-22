@@ -107,8 +107,9 @@ export const fileCandidate = async ({
     return added.id ?? minted;
   };
   const filed: string[] = [];
+  // WM-1: asked with no cellar too: another drink's bottles stop that as well.
+  const ids = await bottleIds(cellarId === null ? 0 : quantity);
   if (cellarId !== null) {
-    const ids = await bottleIds(quantity);
     for (const some of chunk(ids, AT_ONCE)) {
       filed.push(...(await Promise.all(some.map((id) => file(cellarId, id)))));
     }
