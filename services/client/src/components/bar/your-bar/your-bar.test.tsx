@@ -217,8 +217,8 @@ describe("Have it writes only your own pantry", () => {
         <Provider value={client()}>
           <WorthPickingUp
             bottles={[
-              { name: "Pantry thing", unlocks: 4, kind: pantryKind },
-              { name: "Gin", unlocks: 2, kind: "gin" },
+              { name: "Pantry thing", drinks: [], kind: pantryKind },
+              { name: "Gin", drinks: [], kind: "gin" },
             ]}
           />
         </Provider>,
@@ -236,5 +236,39 @@ describe("Have it writes only your own pantry", () => {
     assert.match(bodies[0]?.query ?? "", /setBarPantryItem/);
     assert.deepEqual(bodies[0]?.variables, { kind: pantryKind, have: true });
     assert.equal(refreshes, 1);
+  });
+
+  test("a row opens the drinks it unlocks, each a link (RECIPES-27)", async () => {
+    await act(async () => {
+      root.render(
+        <Provider value={client()}>
+          <WorthPickingUp
+            bottles={[
+              {
+                name: "Vodka",
+                kind: "vodka",
+                drinks: [
+                  { recipeId: "r1", name: "Moscow Mule" },
+                  { recipeId: "r2", name: "Screwdriver" },
+                ],
+              },
+            ]}
+          />
+        </Provider>,
+      );
+    });
+    assert.match(container.textContent ?? "", /In 2 drinks/);
+    const row = [...container.querySelectorAll("button")].find(
+      (b) => b.textContent === "Vodka",
+    );
+    await act(async () => {
+      row?.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.equal(
+      document.querySelector('a[href="/recipes/r2"]')?.textContent,
+      "Screwdriver",
+    );
+    assert.equal(bodies.length, 0);
   });
 });

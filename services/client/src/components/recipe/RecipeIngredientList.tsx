@@ -5,6 +5,7 @@ import { isNotNil } from "ramda";
 import { ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { availabilityText } from "@/components/bar/copy";
+import { scaledAmount } from "@/components/make/scaling";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { ingredientItemHref, type RecipeIngredient } from "./adapter";
@@ -19,6 +20,8 @@ export type RecipeIngredientListProps = {
    * where every version repeating the same tags would be noise.
    */
   showAvailability?: boolean;
+  /** The servings asked for over what the recipe serves; 1 prints it as is. */
+  factor?: number;
 };
 
 /** An ingredient's name and link: the specific bottle, else the generic. */
@@ -67,14 +70,17 @@ export const RecipeIngredientList = ({
   ingredients,
   showSubstitutions = true,
   showAvailability = true,
+  factor = 1,
 }: RecipeIngredientListProps) => {
   return (
     <ul className="m-0 flex list-none flex-col p-0">
       {ingredients.map((ingredient) => {
         const display = getIngredientDisplay(ingredient);
         const amount =
-          ingredient.amount ??
-          formatQuantity(ingredient.quantity, ingredient.unit);
+          factor === 1
+            ? (ingredient.amount ??
+              formatQuantity(ingredient.quantity, ingredient.unit))
+            : scaledAmount(ingredient, factor);
         const isGarnish = ingredient.role === "garnish";
         const linked = display.isSpecific && display.href !== null;
         const note =
@@ -99,12 +105,14 @@ export const RecipeIngredientList = ({
                       href={display.href}
                       overlay
                       underline="none"
-                      className="t-body text-ink"
+                      className="t-body min-w-0 break-words text-ink"
                     >
                       {display.name}
                     </Link>
                   ) : (
-                    <span className="t-body text-ink">{display.name}</span>
+                    <span className="t-body min-w-0 break-words text-ink">
+                      {display.name}
+                    </span>
                   )}
                   {ingredient.is_optional && (
                     <Badge variant="outline">Optional</Badge>

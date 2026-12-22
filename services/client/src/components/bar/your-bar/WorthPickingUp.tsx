@@ -8,16 +8,24 @@ import {
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation } from "urql";
+import { ChevronRight } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import { pressFeedback } from "@/components/app/overlays/press";
 import { InsetSection } from "@/components/app/Page";
 import { SpiritGlyph } from "@/components/app/parts/glyphs";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { Button } from "@/components/ui/button";
 import { unwrapResult } from "@/lib/api/result";
 import { SetBarPantryItemMutation } from "../queries";
 
 export type WorthBottle = {
   readonly name: string;
-  readonly unlocks: number;
+  /** The drinks it is the one missing bottle of. */
+  readonly drinks: readonly {
+    readonly recipeId: string;
+    readonly name: string;
+  }[];
   readonly kind: BarKind | null;
 };
 
@@ -29,7 +37,7 @@ export const canHaveIt = (kind: BarKind | null): kind is BarKind =>
 
 /**
  * "Worth picking up" (Recipes-Make board): the bottles that would unlock the
- * most drinks, "In 4 drinks". Where the bottle is a pantry kind (a vermouth,
+ * most drinks, "In 4 drinks"; a row opens the list of them. Where the bottle is a pantry kind (a vermouth,
  * a syrup), an outlined "Have it" ticks it into the viewer's own pantry at
  * once, with Undo — the same one write the pantry page makes. A bottle that
  * belongs in a cellar is not had from here.
@@ -41,6 +49,8 @@ export function WorthPickingUp({
 }) {
   const router = useRouter();
   const [, setItem] = useMutation(SetBarPantryItemMutation);
+  const [opened, setOpened] = useState<WorthBottle | null>(null);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<BarKind | null>(null);
 
   const set = async (kind: BarKind, have: boolean): Promise<boolean> => {
@@ -71,20 +81,33 @@ export function WorthPickingUp({
       {bottles.map((bottle) => (
         <div
           key={bottle.kind ?? bottle.name}
-          className="flex min-h-16 items-center gap-3 py-2.5 pr-3 pl-3.5"
+          className="relative flex min-h-16 items-center gap-3 py-2.5 pr-3 pl-3.5 has-[button[data-row]:active]:bg-raised"
         >
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-raised text-glyph">
             <SpiritGlyph aria-hidden className="size-4" />
           </span>
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="t-head truncate text-ink">{bottle.name}</span>
+            <button
+              type="button"
+              data-row
+              aria-haspopup="dialog"
+              {...pressFeedback()}
+              onClick={() => {
+                setOpened(bottle);
+                setOpen(true);
+              }}
+              className="t-head truncate text-left text-ink outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2"
+            >
+              {bottle.name}
+            </button>
             <span className="t-cap text-ink-2 tabular-nums">
-              In {bottle.unlocks} drinks
+              In {bottle.drinks.length} drinks
             </span>
           </div>
           {canHaveIt(bottle.kind) && (
             <Button
               variant="outline"
+              className="relative z-10"
               disabled={busy === bottle.kind}
               aria-label={`Have it: ${bottle.name}`}
               onClick={() => {
@@ -95,8 +118,36 @@ export function WorthPickingUp({
               Have it
             </Button>
           )}
+          <ChevronRight aria-hidden className="size-5 shrink-0 text-glyph" />
         </div>
       ))}
+      <ResponsiveDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Drinks with ${opened?.name ?? ""}`}
+      >
+        <ul className="m-0 flex list-none flex-col divide-y divide-rule p-0">
+          {opened?.drinks.map((drink) => (
+            <li
+              key={drink.recipeId}
+              className="relative flex min-h-14 items-center gap-3"
+            >
+              <Link
+                href={`/recipes/${drink.recipeId}`}
+                overlay
+                underline="none"
+                className="t-body min-w-0 flex-1 truncate text-ink"
+              >
+                {drink.name}
+              </Link>
+              <ChevronRight
+                aria-hidden
+                className="size-5 shrink-0 text-glyph"
+              />
+            </li>
+          ))}
+        </ul>
+      </ResponsiveDialog>
     </InsetSection>
   );
 }
