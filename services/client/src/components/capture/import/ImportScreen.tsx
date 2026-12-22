@@ -405,7 +405,14 @@ export function ImportScreen({
   ) => {
     const others = othersIn(after);
     const undo = () =>
-      void undoImport(into, landed.cellarItemIds, landed.draftIds);
+      void undoImport(into, landed.cellarItemIds, landed.draftIds).then(
+        (back) => {
+          // R-257: nor does this Undo reach the page nobody answered for.
+          if (back !== "none" && lost && !keptRest && others > 0) {
+            tellUnsure(others, into);
+          }
+        },
+      );
     notify(
       landed.added > 0
         ? `Added ${landed.added} to ${into.name}`
