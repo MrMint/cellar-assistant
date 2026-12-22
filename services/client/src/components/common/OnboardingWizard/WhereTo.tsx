@@ -20,14 +20,20 @@ export function WhereTo({
 }) {
   const [open, setOpen] = useState(false);
   const [only, ...others] = cellars;
-  if (only === undefined) return null;
-  // The one cellar left isn't chosen yet, so its button names it.
-  if (others.length === 0 && value !== only.id && value !== null) {
+  // The one cellar left isn't chosen yet, so its button names it. With none
+  // left (the only one refused), going without is the way on.
+  if (
+    others.length === 0 &&
+    value !== null &&
+    (only === undefined || value !== only.id)
+  ) {
     return (
       <div className="flex max-w-full flex-wrap items-center gap-2">
-        <Button variant="outline" onClick={() => onValueChange(only.id)}>
-          Add to {only.name}
-        </Button>
+        {only !== undefined && (
+          <Button variant="outline" onClick={() => onValueChange(only.id)}>
+            Add to {only.name}
+          </Button>
+        )}
         <Button variant="outline" onClick={() => onValueChange(null)}>
           Don’t add to a cellar
         </Button>

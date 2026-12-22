@@ -1183,6 +1183,35 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
   });
 });
 
+describe("the only cellar refuses the bottle (VH-7)", () => {
+  test("Don't add to a cellar, then Try again, finishes with none", async () => {
+    read = {
+      itemType: "BEER",
+      cellarId: "home",
+      displayName: "Case Lager",
+      draftFields: { name: "Case Lager", attributes: { style: "LAGER" } },
+      confirmedFields: ["name", "style"],
+    };
+    await render(
+      <ItemOnboarding
+        type="BEER"
+        chooseType
+        leading={close}
+        resumeId={newDraft()}
+        cellars={[{ id: "home", name: "Home Cellar" }]}
+      />,
+    );
+    refusedCellarId = "home";
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.match(document.body.textContent ?? "", /You can’t add to that/);
+    await click(button(/Don.t add to a cellar/), "none");
+    await click(button(/Try again/), "Try again");
+    assert.doesNotMatch(document.body.textContent ?? "", /You can’t add/);
+    assert.equal(count("AddItemToCellarFromItem"), 1);
+    assert.equal(shelf.size, 0);
+  });
+});
+
 describe("Close after going offline (V1-4)", () => {
   const typed = async () => {
     await render(<ItemOnboarding type="WINE" chooseType leading={close} />);
