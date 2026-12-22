@@ -9,8 +9,8 @@
  */
 
 import type { SectionKey } from "@/components/common/CollectionSection";
-import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { lovedCountsOf, lovedTotal } from "@/components/favorites/loved-counts";
+import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql, type ResultOf } from "@/lib/api/graphql";
 
 export const ListCardFragment = graphql(`
