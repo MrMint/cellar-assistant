@@ -44,14 +44,17 @@ export const LovedRecipesQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
-/** Which half of Favorites: `?kind=recipes` (the strip's Recipe cell), or drinks. */
-export type LovedKind = "drinks" | "recipes";
+/**
+ * Which part of Favorites: `?kind=recipes` or `?kind=places` (the strip's
+ * Recipe and Place cells), or drinks.
+ */
+export type LovedKind = "drinks" | "recipes" | "places";
 
 export const lovedKindFromParam = (
   value: string | string[] | null | undefined,
 ): LovedKind => {
   const one = Array.isArray(value) ? value[0] : value;
-  return one === "recipes" ? "recipes" : "drinks";
+  return one === "recipes" || one === "places" ? one : "drinks";
 };
 
 export type LovedRecipeRow = {

@@ -38,6 +38,8 @@ const calls: string[] = [];
 let addParam: string | null = null;
 /** Which reorder calls (1-based, this test) fail. */
 let failingReorders: number[] = [];
+/** The `seq` each reorder answers with, 8 then 9 unless a test says. */
+let reorderSeqs: number[] = [];
 let reorders = 0;
 /** What each Undo answers, by the seq it names. */
 let undoReplies = new Map<number, unknown>();
@@ -183,7 +185,7 @@ mock.module("@/components/tier-list/actions", () => ({
       reorders += 1;
       return failingReorders.includes(reorders)
         ? { success: false, error: "Couldn’t move it." }
-        : { success: true };
+        : { success: true, editSeq: reorderSeqs[reorders - 1] ?? 7 + reorders };
     },
     deleteTierListAction: async (id: string) => {
       calls.push(`delete ${id}`);
@@ -363,6 +365,7 @@ beforeEach(() => {
   asked.length = 0;
   window.localStorage.clear();
   failingReorders = [];
+  reorderSeqs = [];
   reorders = 0;
   undoReplies = new Map();
   container = document.createElement("div");
@@ -460,7 +463,7 @@ describe("Lists-desktop page (J-48, lista)", () => {
     assert.match(note?.textContent ?? "", /first 1,000 of 1,350/);
   });
 
-  test("Swap them trades two picked rows in one call, on this list", async () => {
+  test("Swap them trades two picked rows, moving one at a time, on this list", async () => {
     await render();
     await click(rowLink("Barolo"), { metaKey: true });
     await click(rowLink("Chianti"), { metaKey: true });
@@ -468,7 +471,7 @@ describe("Lists-desktop page (J-48, lista)", () => {
     await click(button("Swap them"));
     assert.deepEqual(
       calls.filter((call) => call.startsWith("reorder")),
-      ["reorder tl-1 4 row-2,row-1,row-0"],
+      ["reorder tl-1 4 row-1,row-2,row-0", "reorder tl-1 4 row-2,row-1,row-0"],
     );
   });
 
@@ -761,16 +764,6 @@ describe("Swap them across bands (F-89)", () => {
     ...data,
     items: items.map((item, i) => ({ ...item, band: i === 0 ? 5 : 4 })),
   };
-  const named = (seq: number, entryName: string) => ({
-    ...data,
-    items: banded.items,
-    history: {
-      canUndo: true,
-      canRedo: false,
-      undo: { ...edit, seq, entryName },
-      redo: null,
-    },
-  });
   const noMore = {
     success: true,
     applied: edit,
@@ -783,63 +776,56 @@ describe("Swap them across bands (F-89)", () => {
     await click(button("Swap them"));
   };
 
+  const undoSwap = async () => {
+    const swapped = toasts.find((t) => t.message === "Swapped");
+    assert.ok(swapped?.options?.undo);
+    await act(async () => {
+      swapped.options?.undo?.();
+      await settle();
+    });
+    await wait(0);
+  };
+  const undos = () => calls.filter((c) => c.startsWith("undo"));
+
   test("a half-done swap is taken back, not left with no Undo", async () => {
     failingReorders = [2];
     undoReplies.set(8, noMore);
     await swapPair();
     assert.equal(calls.filter((c) => c.startsWith("reorder")).length, 2);
-    // The refresh names the half that landed: Barolo's move.
-    await render(named(8, "Barolo"));
-    await wait(250);
-    assert.deepEqual(
-      calls.filter((c) => c.startsWith("undo")),
-      ["undo tl-1 #8"],
-    );
+    assert.deepEqual(undos(), ["undo tl-1 #8"]);
     assert.match(toasts.at(-1)?.message ?? "", /Nothing moved\.$/);
   });
 
-  test("its Undo takes back both moves, newest first", async () => {
-    undoReplies.set(9, {
-      success: true,
-      applied: { ...edit, seq: 9, entryName: "Chianti" },
-      history: {
-        canUndo: true,
-        canRedo: true,
-        undo: { ...edit, seq: 8, entryName: "Barolo" },
-        redo: null,
-      },
-    });
+  test("H-29: its Undo takes back its own two moves, newest first", async () => {
+    undoReplies.set(9, noMore);
     undoReplies.set(8, noMore);
     await swapPair();
-    const swapped = toasts.find((t) => t.message === "Swapped");
-    assert.ok(swapped?.options?.undo);
-    await render(named(9, "Chianti"));
-    await act(async () => {
-      swapped.options?.undo?.();
-      await settle();
-    });
-    await wait(250);
-    assert.deepEqual(
-      calls.filter((c) => c.startsWith("undo")),
-      ["undo tl-1 #9", "undo tl-1 #8"],
-    );
+    await undoSwap();
+    assert.deepEqual(undos(), ["undo tl-1 #9", "undo tl-1 #8"]);
     assert.equal(toasts.at(-1)?.message, "Swap undone");
   });
 
-  test("its Undo never takes back an edit it didn't make", async () => {
+  test("H-29: an entry moved since: neither goes back, and it says so", async () => {
+    undoReplies.set(9, { success: false, error: "Changed.", moved: true });
     await swapPair();
-    const swapped = toasts.find((t) => t.message === "Swapped");
-    await render(named(9, "Rioja"));
-    await act(async () => {
-      swapped?.options?.undo?.();
-      await settle();
-    });
-    await wait(250);
-    assert.deepEqual(
-      calls.filter((c) => c.startsWith("undo")),
-      [],
+    await undoSwap();
+    assert.deepEqual(undos(), ["undo tl-1 #9"], "only its own edit is named");
+    assert.equal(
+      toasts.at(-1)?.message,
+      "This list changed somewhere else. The swap stays.",
     );
-    assert.equal(toasts.at(-1)?.message, "Couldn’t undo the swap.");
+    assert.equal(toasts.at(-1)?.options?.tone, "error");
+  });
+
+  test("H-29: another device's edit between the two: neither is tried", async () => {
+    reorderSeqs = [8, 10];
+    await swapPair();
+    await undoSwap();
+    assert.deepEqual(undos(), []);
+    assert.equal(
+      toasts.at(-1)?.message,
+      "This list changed somewhere else. The swap stays.",
+    );
   });
 });
 

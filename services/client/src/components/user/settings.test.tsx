@@ -29,9 +29,10 @@ mock.module("next/navigation", () => ({
   useRouter: () => ({ replace: () => {}, refresh: () => {}, push: () => {} }),
   usePathname: () => "/me/settings",
 }));
+let permission = "prompt";
 mock.module("@/components/map/hooks/useGeolocation", () => ({
   useGeolocation: () => ({
-    permission: "prompt",
+    permission,
     request: () => {},
     dismiss: () => {},
   }),
@@ -73,6 +74,7 @@ const answer = (name: string, variables: Record<string, unknown>) => {
       edges: [
         ["ai_model/tier_list_insights", "AI_MODEL", 3, 20],
         ["ai_model/label_read", "AI_MODEL", 12, 40],
+        ["ai_model/photo_decision", "AI_MODEL", 9, 9],
         ["google_places", "GOOGLE_PLACES", 30, 500],
       ].map(([kind, service, used, limit]) => ({
         __typename: "AiQuotaEdge",
@@ -145,6 +147,7 @@ beforeEach(async () => {
   root = createRoot(container);
   sent = [];
   privacy = "FRIENDS";
+  permission = "prompt";
   setViewport(390, 844);
   await mount();
 });
@@ -263,6 +266,25 @@ describe("Use my location is not a Camera setting (F-54)", () => {
   });
 });
 
+describe("Use my location, once answered (PEOPLE-16)", () => {
+  for (const [answered, word] of [
+    ["granted", "On"],
+    ["denied", "Off"],
+  ] as const) {
+    test(`${answered}: a plain line, no switch that can't turn`, async () => {
+      permission = answered;
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await mount();
+      const row = container.querySelector('[data-slot="settings-location"]');
+      assert.ok(row, "no location row");
+      assert.equal(container.querySelector("#settings-location"), null);
+      assert.match(row.textContent ?? "", /browser's settings/);
+      assert.ok(row.textContent?.endsWith(word));
+    });
+  }
+});
+
 describe("Units (FR-1)", () => {
   test("distances in kilometers until chosen; Miles writes this device's units", async () => {
     assert.equal(
@@ -304,14 +326,14 @@ const button = (name: string): HTMLElement => {
   return found;
 };
 
-describe("Who sees your cellars (FR-21, H-126)", () => {
+describe("Who sees new cellars (FR-21, H-126)", () => {
   test("the row reads the account default", () => {
-    const row = button("Who sees your cellars");
+    const row = button("Who sees new cellars");
     assert.match(row.textContent ?? "", /Friends/);
   });
 
   test("choosing Public writes the default, and nothing about existing cellars", async () => {
-    await press(button("Who sees your cellars"));
+    await press(button("Who sees new cellars"));
     await settle();
     // The sheet says what the choice reaches: new cellars only.
     assert.match(document.body.textContent ?? "", /new cellars/i);
@@ -321,7 +343,7 @@ describe("Who sees your cellars (FR-21, H-126)", () => {
     assert.deepEqual(writes, [
       { name: "SetDefaultCellarPrivacy", variables: { privacy: "PUBLIC" } },
     ]);
-    assert.match(button("Who sees your cellars").textContent ?? "", /Public/);
+    assert.match(button("Who sees new cellars").textContent ?? "", /Public/);
   });
 });
 
@@ -331,15 +353,25 @@ describe("Usage (FR-22, H-132)", () => {
     assert.ok(usage, "no Usage row");
     const text = usage.textContent ?? "";
     // AI: every AI kind together (3 + 12 of 20 + 40); Places its own row.
-    assert.match(text, /AI\s*15 of 60 calls/);
-    assert.match(text, /Places\s*30 of 500 calls/);
+    assert.match(text, /AI\s*15 of 60(?! calls)/);
+    assert.match(text, /Places\s*30 of 500/);
   });
 
-  test("W3-13: digits grouped, with the unit", async () => {
+  test("W3-13: digits grouped", async () => {
     const { usageLine } = await import("./me-hub-data");
-    assert.equal(
-      usageLine({ used: 2143, limit: 56200 }),
-      "2,143 of 56,200 calls",
+    assert.equal(usageLine({ used: 2143, limit: 56200 }), "2,143 of 56,200");
+  });
+
+  test("the meters fold behind AI checks, which says one is full (FRESH-21)", () => {
+    const checks = container.querySelector<HTMLDetailsElement>(
+      'details[data-slot="settings-usage-checks"]',
     );
+    assert.ok(checks, "no fold");
+    assert.equal(checks.open, false);
+    assert.match(
+      checks.querySelector("summary")?.textContent ?? "",
+      /AI checks\s*Limit reached/,
+    );
+    assert.match(checks.textContent ?? "", /Sorting photos\s*9 of 9/);
   });
 });

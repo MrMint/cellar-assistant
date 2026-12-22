@@ -17,15 +17,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import { DeleteTierListButton } from "../DeleteTierListButton";
-import { TierListForm } from "../TierListForm";
+import { FALLBACK_KIND, TierListForm } from "../TierListForm";
 import { landOnCreatedList } from "./land-on-list";
 import { asPrivacy, canEditList } from "./model";
 import {
   clearDraft,
+  detailsDraftKey,
   draftStorage,
   keepDraft,
   type NewListDraft,
+  readDetailsDraft,
   readDraft,
+  sameDetails,
+  storeDetailsDraft,
 } from "./new-list-draft";
 
 export function NewListSheet({
@@ -35,35 +39,34 @@ export function NewListSheet({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The kind picked first ("place" by default). */
+  /** The kind picked first (the one you have rated most, by default). */
   listType?: string;
 }) {
   const navigate = useNavigate();
-  const kind = listType ?? "place";
   // LST-77: the draft a dismissed sheet kept, read as the sheet opens. A
   // draft of another kind is not offered where a kind was asked for.
   const [draft, setDraft] = useState<NewListDraft | null>(null);
-  const latest = useRef<NewListDraft | null>(null);
+  const latest = useRef<{ values: NewListDraft; kind: string } | null>(null);
   const created = useRef(false);
   useEffect(() => {
     if (!open) return;
     const kept = readDraft(draftStorage());
     setDraft(
-      kept !== null && (listType === undefined || kept.list_type === kind)
+      kept !== null && (listType === undefined || kept.list_type === listType)
         ? kept
         : null,
     );
     latest.current = null;
     created.current = false;
-  }, [open, listType, kind]);
+  }, [open, listType]);
   const close = useCallback(
     (next: boolean) => {
       if (!next && !created.current && latest.current !== null) {
-        keepDraft(draftStorage(), latest.current, kind);
+        keepDraft(draftStorage(), latest.current.values, latest.current.kind);
       }
       onOpenChange(next);
     },
-    [kind, onOpenChange],
+    [onOpenChange],
   );
   const onSubmitted = useCallback(
     (id: string) => {
@@ -99,8 +102,12 @@ export function NewListSheet({
             latest.current = null;
             onOpenChange(false);
           }}
-          onValuesChange={(values) => {
-            latest.current = values;
+          onValuesChange={(values, startKind) => {
+            // A restored draft's own kind is not a blank form's.
+            latest.current = {
+              values,
+              kind: draft === null ? startKind : (listType ?? FALLBACK_KIND),
+            };
           }}
           fromRatings={draft?.fromRatings ?? false}
           defaults={
@@ -108,7 +115,7 @@ export function NewListSheet({
               name: "",
               description: "",
               privacy: "PRIVATE",
-              list_type: kind,
+              list_type: listType,
             }
           }
         />
@@ -180,7 +187,11 @@ function OwnersListDetailsSheet({
   );
 }
 
-/** The details form with the list's values (the edit route draws it too). */
+/**
+ * The details form with the list's values (the edit route draws it too).
+ * LISTS-9: what you typed is kept as you type and offered when you come back
+ * ("Your draft"), as New list does; Save and Cancel clear it.
+ */
 export function ListDetailsForm({
   tierList,
   onSubmitted,
@@ -190,17 +201,46 @@ export function ListDetailsForm({
   onSubmitted: (id: string) => void;
   onCancel?: () => void;
 }) {
+  const { id } = tierList;
+  const saved: NewListDraft = {
+    name: tierList.name,
+    description: tierList.description ?? "",
+    privacy: asPrivacy(tierList.privacy),
+    list_type: tierList.listType,
+    fromRatings: false,
+  };
+  const [draft, setDraft] = useState<NewListDraft | null>(null);
+  /** Changed since it opened; an untouched form never clears a draft. */
+  const touched = useRef(false);
+  // After mount, so the page's first client render matches the server's.
+  useEffect(() => setDraft(readDetailsDraft(draftStorage(), id)), [id]);
+  const spend = () => clearDraft(draftStorage(), detailsDraftKey(id));
   return (
-    <TierListForm
-      id={tierList.id}
-      onSubmitted={onSubmitted}
-      onCancel={onCancel}
-      defaults={{
-        name: tierList.name,
-        description: tierList.description ?? "",
-        privacy: asPrivacy(tierList.privacy),
-        list_type: tierList.listType,
-      }}
-    />
+    <div className="flex flex-col gap-2">
+      {draft !== null && <p className="t-cap m-0 text-ink-2">Your draft</p>}
+      <TierListForm
+        key={draft === null ? "saved" : "draft"}
+        id={id}
+        onSubmitted={(savedId) => {
+          spend();
+          onSubmitted(savedId);
+        }}
+        onCancel={
+          onCancel === undefined
+            ? undefined
+            : () => {
+                spend();
+                onCancel();
+              }
+        }
+        onValuesChange={(values) => {
+          const changed = !sameDetails(values, saved);
+          if (!changed && !touched.current) return;
+          touched.current = true;
+          storeDetailsDraft(draftStorage(), id, changed ? values : null);
+        }}
+        defaults={draft ?? saved}
+      />
+    </div>
   );
 }

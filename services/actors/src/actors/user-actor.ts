@@ -236,7 +236,11 @@ import type {
 } from "../lib/profile-store.ts";
 import { betterAuthProfileStore } from "../lib/profile-store.ts";
 import { visibleRecipeIds } from "../lib/recipe-visibility.ts";
-import { placeIsVisible, placeRefVisibleSql } from "../lib/unshared-places.ts";
+import {
+  hiddenPlaceIds,
+  placeIsVisible,
+  placeRefVisibleSql,
+} from "../lib/unshared-places.ts";
 import { isUuid, requireUuid } from "../lib/uuid.ts";
 
 export type FriendRow = typeof friends.$inferSelect;
@@ -1641,6 +1645,33 @@ export class UserActor
     this.#requireSelf(ctx, "view these place interactions");
     return offsetPage(
       [...aggregate.interactions].sort(byCreatedAtDesc).map(toInteractionDto),
+      page,
+    );
+  }
+
+  /**
+   * LISTS-3: the places this user favorited, for `/favorites` and its count.
+   * Owner (or admin) only. X27: a favorite whose place has gone back under
+   * review is its creator's alone, so it is left out; read fresh, since
+   * `places` is not ours to cache.
+   */
+  async favoritePlaces(
+    ctx: Ctx,
+    page: PageArgs,
+  ): Promise<Page<PlaceInteractionDto>> {
+    const aggregate = this.requireAggregate();
+    this.#requireSelf(ctx, "view these favorite places");
+    const loved = aggregate.interactions.filter((row) => row.isFavorite);
+    const hidden = await hiddenPlaceIds(
+      this.db,
+      ctx,
+      loved.map((row) => row.placeId),
+    );
+    return offsetPage(
+      loved
+        .filter((row) => !hidden.has(row.placeId))
+        .sort(byCreatedAtDesc)
+        .map(toInteractionDto),
       page,
     );
   }

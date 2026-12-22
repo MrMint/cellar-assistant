@@ -164,6 +164,8 @@ export default async function CellarItemsPage({
       statusCounts={statusCounts}
       needsDetails={needsDetails}
       canEdit={canAdd}
+      privacy={canAdd ? cellar.privacy : null}
+      place={cellar.place?.displayName ?? cellar.place?.name ?? null}
       ownerName={cellar.createdBy?.displayName ?? null}
       empty={empty}
       kinds={kindsHeld(cellar.itemCounts)}

@@ -20,6 +20,12 @@ import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { TumblerGlyph } from "@/components/app/parts/glyphs";
 import { useNavigate } from "@/components/app/useNavigate";
 import { ApiError } from "@/components/cellar-api/ApiError";
+import { ServingsStepper } from "@/components/make/MakeChecklist";
+import {
+  baseServings,
+  clampServings,
+  scaleFactor,
+} from "@/components/make/scaling";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
@@ -189,7 +195,18 @@ export const RecipeDetails = ({
       label: isNotNil(variation.version) ? `v${variation.version}` : null,
     })),
   ];
-  const canMake = !isDraft && recipe.instructions.length > 0;
+  const base = baseServings(recipe.serving_size);
+  const [servings, setServings] = useState(base);
+  const meta = recipeMetaLine({
+    type: recipe.type,
+    difficulty: recipe.difficulty_level,
+    minutes: recipe.prep_time_minutes,
+    serves: recipe.serving_size,
+  });
+  const author =
+    !isOwner && isNotNil(recipe.created_by_id) && recipe.created_by_name
+      ? { id: recipe.created_by_id, name: recipe.created_by_name }
+      : null;
 
   const photo = isNotNil(recipe.image_url) ? (
     // biome-ignore lint/performance/noImgElement: a free-form URL; next/image would need its host allowlisted.
@@ -232,12 +249,19 @@ export const RecipeDetails = ({
             eyebrow={eyebrow}
             title={recipe.name}
             titleLevel={titleLevel}
-            meta={recipeMetaLine({
-              type: recipe.type,
-              difficulty: recipe.difficulty_level,
-              minutes: recipe.prep_time_minutes,
-              serves: recipe.serving_size,
-            })}
+            meta={
+              author === null ? (
+                meta
+              ) : (
+                <>
+                  By{" "}
+                  <Link href={`/users/${author.id}`} underline="always">
+                    {author.name}
+                  </Link>
+                  {meta !== "" && ` · ${meta}`}
+                </>
+              )
+            }
             actions={
               isDraft ? undefined : (
                 <>
@@ -291,10 +315,18 @@ export const RecipeDetails = ({
 
           {/* ux-c L08: the recipe, full screen, step by step. The one
               primary, even when the bar is short (lead's ruling 1). */}
-          {canMake && (
-            <Button asChild size="lg" className="w-full">
+          {!isDraft && (
+            <Button
+              asChild
+              size="lg"
+              className="w-full md:w-auto md:self-start"
+            >
               <Link
-                href={`/recipes/${recipe.id}/make`}
+                href={
+                  servings === base
+                    ? `/recipes/${recipe.id}/make`
+                    : `/recipes/${recipe.id}/make?servings=${servings}`
+                }
                 underline="none"
                 data-testid="make-it"
               >
@@ -315,17 +347,28 @@ export const RecipeDetails = ({
             aria-labelledby="recipe-ingredients"
             className="flex flex-col gap-2"
           >
-            <h2
-              id="recipe-ingredients"
-              className="t-head m-0 flex items-baseline gap-2 text-ink"
-            >
-              Ingredients
-              <span className="t-cap tabular text-ink-3">
-                {recipe.ingredients.length}
-              </span>
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2
+                id="recipe-ingredients"
+                className="t-head m-0 flex items-baseline gap-2 text-ink"
+              >
+                Ingredients
+                <span className="t-cap tabular text-ink-3">
+                  {recipe.ingredients.length}
+                </span>
+              </h2>
+              {!isDraft && recipe.ingredients.length > 0 && (
+                <ServingsStepper
+                  servings={servings}
+                  base={base}
+                  food={recipe.type === "food"}
+                  onChange={(next) => setServings(clampServings(next, base))}
+                />
+              )}
+            </div>
             <RecipeIngredientList
               ingredients={recipe.ingredients}
+              factor={scaleFactor(servings, base)}
               // The bar vocabulary is drinks: on a dish every line would
               // read "Not tracked", which is noise, not information.
               showAvailability={recipe.type === "cocktail"}
@@ -436,6 +479,7 @@ export const RecipeDetails = ({
                 key={mine?.id ?? "new"}
                 recipeId={recipe.id}
                 viewerId={viewerId}
+                privacy={recipe.privacy}
                 hasReviews={reviews.some(
                   (review) => review.userId !== viewerId,
                 )}

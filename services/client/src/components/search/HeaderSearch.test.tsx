@@ -157,6 +157,27 @@ describe("the header search", () => {
     assert.deepEqual(pushes, ["/search?q=rye&in=lists"]);
   });
 
+  test("HOME-19: picking a chip with Enter, then Enter, searches", async () => {
+    await act(async () => root.render(<Shell lists={false} />));
+    await act(async () => field()?.focus());
+    await typeInto("rye");
+    const key = (name: string) =>
+      act(async () => {
+        field()?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: name, bubbles: true }),
+        );
+      });
+    const lit = () =>
+      host.querySelector('fieldset [aria-pressed="true"]')?.textContent;
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await key("Enter");
+    assert.equal(lit(), "Items");
+    assert.deepEqual(pushes, []);
+    await key("Enter");
+    assert.deepEqual(pushes, ["/search?q=rye&in=items"]);
+  });
+
   test("search-pop: no kind chips before a query; Recent is what you opened", async () => {
     window.localStorage.setItem(
       "ca.search.recents:viewer-1",

@@ -64,6 +64,8 @@ export type ListSelection<T> = {
   closePane: () => void;
   next: () => void;
   previous: () => void;
+  /** On a grid: the row below (1) or above (-1), nearest across (DESK-40). */
+  stepRow: (step: 1 | -1) => void;
   rowProps: (id: string) => ListRowProps;
 };
 
@@ -116,6 +118,35 @@ export function stepIndex(
   if (length === 0) return -1;
   if (current < 0) return step === 1 ? 0 : length - 1;
   return Math.min(Math.max(current + step, 0), length - 1);
+}
+
+/**
+ * The index one row down (1) or up (-1) from `from`, by where the tiles are
+ * drawn: the nearest row that way, then the tile closest across. `from`
+ * itself past the last row.
+ */
+export function rowStepIndex(
+  boxes: readonly (Pick<DOMRect, "top" | "left"> | undefined)[],
+  from: number,
+  step: 1 | -1,
+): number {
+  const here = boxes[from];
+  if (here === undefined) return from;
+  let best = from;
+  let bestDown = Number.POSITIVE_INFINITY;
+  let bestAcross = Number.POSITIVE_INFINITY;
+  boxes.forEach((box, at) => {
+    if (box === undefined) return;
+    const down = Math.round((box.top - here.top) * step);
+    const across = Math.abs(box.left - here.left);
+    if (down < 1) return;
+    if (down < bestDown || (down === bestDown && across < bestAcross)) {
+      best = at;
+      bestDown = down;
+      bestAcross = across;
+    }
+  });
+  return best;
 }
 
 export function useListSelection<T>({
@@ -216,7 +247,7 @@ export function useListSelection<T>({
     helpers.current.focusRow(selectedId);
   }, [paneOpen, selectedId]);
 
-  const move = (step: 1 | -1) => {
+  const moveTo = (pick: (from: number) => number) => {
     // F-252, F-276: with focus on a row (tabbed to, or as F-208 leaves it),
     // that row is where J and K step from, and focus moves with the ring, or
     // Space would press the old, focused row. From body focus joins the
@@ -225,8 +256,7 @@ export function useListSelection<T>({
     const focused = rowHolding(active);
     const onBody = active === null || active === document.body;
     const from = focused === null ? index : ids.indexOf(focused);
-    const to = stepIndex(from, ids.length, step);
-    const id = ids[to];
+    const id = ids[pick(from)];
     if (id === undefined) return;
     if ((focused !== null && focused !== id) || onBody) focusRow(id);
     if (id === selectedId) return;
@@ -235,8 +265,19 @@ export function useListSelection<T>({
     const item = itemById(id);
     if (paneOpen && item !== undefined) latest.current.onOpen?.(item);
   };
+  const move = (step: 1 | -1) =>
+    moveTo((from) => stepIndex(from, ids.length, step));
   const next = () => move(1);
   const previous = () => move(-1);
+  const stepRow = (step: 1 | -1) =>
+    moveTo((from) => {
+      if (from < 0) return stepIndex(from, ids.length, step);
+      return rowStepIndex(
+        ids.map((id) => elementOf(id)?.getBoundingClientRect()),
+        from,
+        step,
+      );
+    });
 
   const openPage = (): boolean => {
     const { onOpenPage: open } = latest.current;
@@ -357,6 +398,7 @@ export function useListSelection<T>({
     closePane,
     next,
     previous,
+    stepRow,
     rowProps,
   };
 }

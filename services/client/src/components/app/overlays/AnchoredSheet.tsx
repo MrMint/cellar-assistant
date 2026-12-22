@@ -87,7 +87,12 @@ export function AnchoredSheet({
         side={side}
         align={align}
         sideOffset={8}
-        className={cn("flex flex-col", className)}
+        collisionPadding={8}
+        // DESK-8: never taller than the room beside the control; it scrolls.
+        className={cn(
+          "flex max-h-(--radix-popover-content-available-height) flex-col overflow-y-auto overscroll-contain",
+          className,
+        )}
       >
         <p className="t-cap px-2 pt-1 pb-2 text-ink-2">{title}</p>
         {children}

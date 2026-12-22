@@ -271,7 +271,7 @@ export type BottleSearchInput = {
 };
 
 /** How many hits `findBottles` returns at most. */
-export const BOTTLE_SEARCH_RESULT_CAP = 50;
+export const BOTTLE_SEARCH_RESULT_CAP = 100;
 
 export type BottleSearchHit = {
   /** The oldest open bottle of the item in that cellar: where a tap goes. */
@@ -416,6 +416,14 @@ export type TierListsCollectionActorInterface = {
     section?: CollectionSection | null,
   ): Promise<Page<string>>;
   /**
+   * **ids** — one other person's lists, for a viewer who is not their friend
+   * (PEOPLE-25): what `list`'s `DISCOVER` section holds of theirs, so PUBLIC
+   * lists only, most recently changed first. `totalCount` counts those and
+   * nothing else. Empty for a friend (`profileTierLists` is theirs), for the
+   * viewer themself, for nobody and for a malformed id alike.
+   */
+  publicOf(ctx: Ctx, userId: string, page: PageArgs): Promise<Page<string>>;
+  /**
    * UI parity G8 — "On lists": for each entry (an item or a place), the
    * `tier_list_items` rows ranking it on a list the viewer may see
    * (`canSeeTierList`, the same clause as `list`), most recently changed list
@@ -445,6 +453,7 @@ export const TierListsCollectionActorDescriptor: ActorDescriptor<TierListsCollec
     category: "collection",
     methods: {
       list: {},
+      publicOf: {},
       entriesOf: {},
       templates: {},
     },

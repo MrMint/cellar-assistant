@@ -68,10 +68,25 @@ const whenSettled = (job: () => void): void => {
   }
 };
 
+/**
+ * Closed layers whose entry was under another layer's when they closed (a
+ * confirm and the sheet it sits on, closing together): the entry comes off
+ * once the one above it has (LISTS-2).
+ */
+const buried = new Set<unknown>();
+
+/** Pops a buried entry if it is the current one now. Whether it did. */
+const popBuried = (): boolean => {
+  if (!buried.delete(overlayIdOf(window.history.state))) return false;
+  ownPops += 1;
+  window.history.back();
+  return true;
+};
+
 const onPopState = (): void => {
   if (ownPops > 0) {
     ownPops -= 1;
-    if (ownPops === 0) settle();
+    if (ownPops === 0 && !popBuried()) settle();
     return;
   }
   stack.at(-1)?.close();
@@ -217,9 +232,12 @@ export function useOverlayLayer(
       closed = true;
       const index = stack.indexOf(layer);
       if (index !== -1) stack.splice(index, 1);
-      if (pushed && currentEntryIs(id)) {
+      if (!pushed) return;
+      if (currentEntryIs(id)) {
         ownPops += 1;
         window.history.back();
+      } else {
+        buried.add(id);
       }
     };
   }, [open, ownEscape]);
@@ -228,6 +246,7 @@ export function useOverlayLayer(
 /** For tests: forget every layer. */
 export function resetLayers(): void {
   stack.length = 0;
+  buried.clear();
   ownPops = 0;
   waiting = [];
   if (settleTimer !== undefined) clearTimeout(settleTimer);

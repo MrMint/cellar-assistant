@@ -108,7 +108,7 @@ function LogCard({ group }: { group: LogGroup }) {
           <p className="t-body line-clamp-3 text-ink">{row.note}</p>
         )}
         {row.tags.length > 0 && (
-          <ul aria-label="Flavours" className="flex flex-wrap gap-1.5">
+          <ul aria-label="Flavors" className="flex flex-wrap gap-1.5">
             {row.tags.map((tag) => (
               <li
                 key={tag}
@@ -141,7 +141,7 @@ export function FriendLog({
   initialPage,
 }: {
   userId: string;
-  /** Their first name, for "End of Maya's log". */
+  /** For "End of Maya Chen's log". */
   name: string;
   initialPage: Page<ProfileLogRow>;
 }) {

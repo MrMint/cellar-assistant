@@ -6,6 +6,7 @@ import { notify } from "@/components/app/notify";
 import { Heart } from "@/components/app/parts/Heart";
 import { SetRecipeLoveMutation } from "@/components/bar/queries";
 import { unwrapResult } from "@/lib/api/result";
+import { cn } from "@/lib/utils";
 
 /**
  * D9: **Love replaces the recipe heart.** The old heart beside the title was
@@ -78,7 +79,7 @@ export function RecipeLoveButton({
             ? `${name}: favorite — tap to remove`
             : `Favorite ${name}`
       }
-      className={className}
+      className={cn("border border-edge-2", className)}
     />
   );
 }

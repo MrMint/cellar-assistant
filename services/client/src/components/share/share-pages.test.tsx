@@ -37,6 +37,8 @@ const entry = (
     entryType: string;
     imageUrl: string | null;
     location: string | null;
+    category: string | null;
+    streetAddress: string | null;
   }> = {},
 ) => ({
   id,
@@ -115,6 +117,44 @@ describe("SharedTierListView", () => {
     // A place's two-letter code and free text pass through untouched.
     assert.equal(displayLocation("Madison, WI, US"), "Madison, WI, US");
     assert.equal(displayLocation("Champagne"), "Champagne");
+  });
+
+  test("START-21: a place gives its kind and street, and opens in maps", () => {
+    const places = renderToStaticMarkup(
+      <SharedTierListView
+        name="Madison"
+        description={null}
+        listType="place"
+        ownerDisplayName="Riley"
+        entries={[
+          entry("p", 5, 0, {
+            entryType: "PLACE",
+            name: "The Wine Bar",
+            category: "wine_bar",
+            streetAddress: "12 State St",
+            location: "Madison, WI, US",
+          }),
+          // One its creator alone can see: the row stays as it was.
+          entry("own", 4, 0, { entryType: "PLACE", name: null }),
+        ]}
+        itemCount={2}
+        moreCount={0}
+      />,
+    );
+    assert.match(places, /Wine bar · 12 State St, Madison, WI, US/);
+    const links = [...places.matchAll(/<a [^>]*>/g)].map((m) => m[0]);
+    assert.equal(links.length, 1, "only the public place opens in maps");
+    const link = links[0] ?? "";
+    assert.ok(
+      link.includes(
+        `query=${encodeURIComponent("The Wine Bar, 12 State St, Madison, WI, US")}"`,
+      ),
+      link,
+    );
+    // Nothing says who shared the list, nor where the tap came from.
+    assert.doesNotMatch(link, /Riley/);
+    assert.match(link, /rel="noopener noreferrer"/);
+    assert.match(places, />Unavailable</);
   });
 
   const html = renderToStaticMarkup(

@@ -19,10 +19,15 @@ import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { parseTypesParam } from "@/utilities/types-param";
 import {
   type FavoriteGridRow,
+  favoritePlaceRow,
   favoriteRowFromNode,
   favoritesVariables,
 } from "./adapter";
-import { FavoritesQuery } from "./fragments";
+import {
+  FAVORITES_PAGE_SIZE,
+  FavoritePlacesQuery,
+  FavoritesQuery,
+} from "./fragments";
 import { type LovedCounts, lovedTotal } from "./loved-counts";
 import {
   LOVED_RECIPES_PAGE_SIZE,
@@ -40,19 +45,21 @@ import {
   type PinnedRowModel,
 } from "./pinned-rows";
 
-/** The strip's value: a drink kind, the recipes, or All (`null`). */
-export type FavoritesFilter = ApiItemType | "RECIPE" | null;
+/** The strip's value: a drink kind, the recipes, the places, or All (`null`). */
+export type FavoritesFilter = ApiItemType | "RECIPE" | "PLACE" | null;
 
-/** The URL's filter: `?kind=recipes`, or one `?types=` kind, or All. */
+/** The URL's filter: `?kind=recipes` or `places`, one `?types=` kind, or All. */
 export const favoritesFilterOf = (
   kind: LovedKind,
   types: readonly ApiItemType[],
 ): FavoritesFilter =>
   kind === "recipes"
     ? "RECIPE"
-    : types.length === 1
-      ? (types[0] ?? null)
-      : null;
+    : kind === "places"
+      ? "PLACE"
+      : types.length === 1
+        ? (types[0] ?? null)
+        : null;
 
 /** The URL a strip cell goes to. */
 export const favoritesHref = (filter: FavoritesFilter): string =>
@@ -60,7 +67,9 @@ export const favoritesHref = (filter: FavoritesFilter): string =>
     ? "/favorites"
     : filter === "RECIPE"
       ? "/favorites?kind=recipes"
-      : `/favorites?types=${encodeURIComponent(JSON.stringify([filter]))}`;
+      : filter === "PLACE"
+        ? "/favorites?kind=places"
+        : `/favorites?types=${encodeURIComponent(JSON.stringify([filter]))}`;
 
 const COUNT_FIELD = {
   BEER: "beer",
@@ -86,11 +95,20 @@ export const recipePinnedRow = (row: LovedRecipeRow): PinnedRowModel => ({
 export const favoritePinnedRow = (row: FavoriteGridRow): PinnedRowModel =>
   itemPinnedRow(row, row.item.myScore ?? null);
 
+const SESSION_ENDED = {
+  ok: false as const,
+  error: failureFromTransport({
+    message: "Your session has ended. Sign in again to see more.",
+  }),
+};
+
 type FavoritesClientProps = {
   initialPage: ListPage<FavoriteGridRow> | null;
   initialTypes: ApiItemType[];
   /** The first page of loved recipes, or null when it could not be read. */
   initialRecipes: ListPage<LovedRecipeRow> | null;
+  /** The first page of favorite places, or null when it could not be read. */
+  initialPlaces?: ListPage<PinnedRowModel> | null;
   /** F-135: `me.lovedCounts`, or null when it could not be read. */
   counts?: LovedCounts | null;
 };
@@ -98,9 +116,9 @@ type FavoritesClientProps = {
 /**
  * `/favorites` — Social-Lists `pin-favorites` (D12, A133): Back, the title
  * with "n items", Cellars-Shelves' type strip (All, a cell per kind loved, and
- * Recipe when a recipe is loved), and one inset list, newest first. A drink's
+ * Recipe or Place when one is loved), and one inset list, newest first. A drink's
  * row leads its meta with the owner's stars ("4.5 ★ · Coffee · Maker"); a
- * recipe's says "Recipe · 4 min". All lists the drinks, then the recipes.
+ * recipe's says "Recipe · 4 min". All lists the drinks, then the recipes, then the places (LISTS-3).
  * Nothing loved at all is `pin-empty`: the heart in the 96 disc, "No
  * favorites yet" and "Go to Cellars ›", with no strip.
  *
@@ -111,6 +129,7 @@ export function FavoritesClient({
   initialPage,
   initialTypes,
   initialRecipes,
+  initialPlaces = null,
   counts = null,
 }: FavoritesClientProps) {
   const navigate = useNavigate();
@@ -137,12 +156,7 @@ export function FavoritesClient({
     select: (data) => {
       const connection = data?.me?.favorites;
       return connection === undefined
-        ? {
-            ok: false,
-            error: failureFromTransport({
-              message: "Your session has ended. Sign in again to see more.",
-            }),
-          }
+        ? SESSION_ENDED
         : {
             ok: true,
             data: toPage(connection, (edge) => favoriteRowFromNode(edge.node)),
@@ -163,33 +177,67 @@ export function FavoritesClient({
     initialArgs: "recipes",
   });
 
+  const places = usePagedConnection({
+    query: FavoritePlacesQuery,
+    variables: (_args: "places", after) => ({
+      first: FAVORITES_PAGE_SIZE,
+      after,
+    }),
+    select: (data) => {
+      const connection = data?.me?.favoritePlaces;
+      return connection === undefined
+        ? SESSION_ENDED
+        : {
+            ok: true,
+            data: toPage(connection, (edge) => favoritePlaceRow(edge.node)),
+          };
+    },
+    initial: initialPlaces,
+    initialArgs: "places",
+  });
+
   // The URL's kind is the drinks' filter; follow it.
-  const drinkKey =
-    filter === null || filter === "RECIPE" ? "" : (filter as string);
+  const noDrinks = filter === "RECIPE" || filter === "PLACE";
+  const drinkKey = filter === null || noDrinks ? "" : filter;
   const { reset, args } = drinks;
   useEffect(() => {
-    if (fromUrl !== "RECIPE" && drinkKey !== args) void reset(drinkKey);
+    if (fromUrl === "RECIPE" || fromUrl === "PLACE") return;
+    if (drinkKey !== args) void reset(drinkKey);
   }, [fromUrl, drinkKey, args, reset]);
 
-  const showDrinks = filter !== "RECIPE";
+  const showDrinks = !noDrinks;
   const showRecipes =
     filter === "RECIPE" || (filter === null && !drinks.canLoadMore);
+  const showPlaces =
+    filter === "PLACE" ||
+    (filter === null && !drinks.canLoadMore && !recipes.canLoadMore);
   const rows = useMemo(
     () => [
       ...(showDrinks ? drinks.rows.map(favoritePinnedRow) : []),
       ...(showRecipes ? recipes.rows.map(recipePinnedRow) : []),
+      ...(showPlaces ? places.rows : []),
     ],
-    [showDrinks, showRecipes, drinks.rows, recipes.rows],
+    [
+      showDrinks,
+      showRecipes,
+      showPlaces,
+      drinks.rows,
+      recipes.rows,
+      places.rows,
+    ],
   );
   const failure =
     (showDrinks ? drinks.failure : null) ??
-    (showRecipes ? recipes.failure : null);
+    (showRecipes ? recipes.failure : null) ??
+    (showPlaces ? places.failure : null);
   const more =
     showDrinks && drinks.canLoadMore
       ? drinks
       : showRecipes && recipes.canLoadMore
         ? recipes
-        : null;
+        : showPlaces && places.canLoadMore
+          ? places
+          : null;
 
   const total = lovedTotal(counts);
   const nothingLoved =
@@ -198,8 +246,10 @@ export function FavoritesClient({
       filter === null &&
       drinks.rows.length === 0 &&
       recipes.rows.length === 0 &&
+      places.rows.length === 0 &&
       !drinks.canLoadMore &&
       !recipes.canLoadMore &&
+      !places.canLoadMore &&
       failure === null);
   const resetting =
     showDrinks && drinks.status === "resetting" && drinks.rows.length === 0;
@@ -230,7 +280,7 @@ export function FavoritesClient({
       ) : (
         <>
           {counts !== null && total !== null && (
-            <CountFilters<ApiItemType | "RECIPE">
+            <CountFilters<ApiItemType | "RECIPE" | "PLACE">
               aria-label="Kinds"
               all={{ label: "All", count: total }}
               cells={[
@@ -240,6 +290,7 @@ export function FavoritesClient({
                   label: "Recipe",
                   count: counts.recipes ?? 0,
                 },
+                { value: "PLACE", label: "Place", count: counts.places ?? 0 },
               ]}
               value={filter}
               onValueChange={pick}
@@ -256,9 +307,11 @@ export function FavoritesClient({
                 title={
                   filter === "RECIPE"
                     ? "No favorite recipes yet"
-                    : filter === null
-                      ? "No favorites yet"
-                      : `No favorite ${itemTypeTokens[filter].label.toLowerCase()} yet`
+                    : filter === "PLACE"
+                      ? "No favorite places yet"
+                      : filter === null
+                        ? "No favorites yet"
+                        : `No favorite ${itemTypeTokens[filter].label.toLowerCase()} yet`
                 }
                 action={
                   filter === null ? undefined : (

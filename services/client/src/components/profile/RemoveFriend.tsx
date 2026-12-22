@@ -1,11 +1,14 @@
 "use client";
 
 import { UserMinus } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { useMutation } from "urql";
 import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { ICON_STROKE } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useNavigate } from "@/components/app/useNavigate";
 import { RemoveFriendMutation } from "@/components/friend/fragments";
 import { Button } from "@/components/ui/button";
@@ -28,20 +31,31 @@ export function RemoveFriend({
   onRemoved?: () => void;
 }) {
   const navigate = useNavigate();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [state, removeFriend] = useMutation(RemoveFriendMutation);
 
   const onConfirm = async () => {
     const result = await removeFriend({ userId });
     const payload = result.data?.removeFriend;
-    setOpen(false);
+    // Now, not on React's next turn: the sheet's Back must be under way
+    // before `afterHistorySettles` looks for it.
+    flushSync(() => setOpen(false));
     if (payload?.__typename !== "RemoveFriendPayload") {
       notify(`Couldn't remove ${name}`, { tone: "error" });
       return;
     }
     notify(`You and ${name} are no longer friends`);
-    if (onRemoved === undefined) navigate.push("/friends");
-    else onRemoved();
+    if (onRemoved !== undefined) {
+      onRemoved();
+      return;
+    }
+    // The closing sheet takes its own history entry back first; a push before
+    // that is undone by it, and lands back on this profile (PEOPLE-2).
+    afterHistorySettles(() => {
+      navigate.push("/friends");
+      router.refresh();
+    });
   };
 
   return (

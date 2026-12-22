@@ -333,6 +333,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "OBJECT", name: "TierListItemConnection" },
             },
           },
+          { name: "seq", type: { kind: "SCALAR", name: "Int" } },
           {
             name: "skippedCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
@@ -11400,6 +11401,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "OBJECT", name: "TierListItemConnection" },
             },
           },
+          { name: "seq", type: { kind: "SCALAR", name: "Int" } },
         ],
         interfaces: [],
       },
@@ -12425,6 +12427,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
             name: "band",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
+          { name: "category", type: { kind: "SCALAR", name: "String" } },
           {
             name: "entryId",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
@@ -12448,6 +12451,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
             name: "position",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
+          { name: "streetAddress", type: { kind: "SCALAR", name: "String" } },
         ],
         interfaces: [],
       },
@@ -14522,6 +14526,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
           },
           { name: "locale", type: { kind: "SCALAR", name: "String" } },
+          {
+            name: "publicTierLists",
+            type: { kind: "OBJECT", name: "TierListConnection" },
+          },
         ],
         interfaces: [],
       },
@@ -14767,6 +14775,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "favoritePlaces",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PlaceInteractionConnection" },
             },
           },
           {

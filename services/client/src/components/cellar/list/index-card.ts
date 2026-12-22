@@ -6,6 +6,7 @@ import { type FragmentOf, readFragment } from "@/lib/api/graphql";
 import type { LabelPlateData } from "@/lib/items/label-plate";
 import { canAddToCellar, cellarGroupCell } from "../adapter";
 import { CellarCardFragment, type CellarIndexCardFragment } from "../fragments";
+import type { CellarAccessProps } from "./CellarAccess";
 import { formatCount, KIND_ORDER } from "./model";
 
 /** One square of a card's mosaic: the bottle's photo, else its plate. */
@@ -32,6 +33,10 @@ export type IndexCard = {
    * (the creator and co-owners, less the viewer), for "With Maya Chen".
    */
   sharedWith: string[];
+  /** CELLAR-21: who may see it, on a card of the viewer's own; else null. */
+  privacy: CellarAccessProps["privacy"];
+  /** Where it is; null when unset, or not the viewer's to see. */
+  place: string | null;
   bottles: number;
   open: number;
   /** Kinds in the owner's order, none hidden as zero. */
@@ -91,6 +96,8 @@ export const indexCardFromNode = (
         ? null
         : { name: creator.displayName, avatarUrl: creator.avatarUrl ?? null },
     sharedWith,
+    privacy: mine ? cellar.privacy : null,
+    place: cellar.place?.displayName ?? cellar.place?.name ?? null,
     bottles: counts?.total ?? 0,
     open: node.open?.bottleCount ?? 0,
     kinds: KIND_ORDER.map((type) => ({

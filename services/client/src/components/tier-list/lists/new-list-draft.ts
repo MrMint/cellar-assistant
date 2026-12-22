@@ -48,8 +48,9 @@ export const isWorthKeeping = (draft: NewListDraft, kind: string): boolean => {
 
 export const readDraft = (
   storage: DraftStorage | null,
+  key: string = NEW_LIST_DRAFT_KEY,
 ): NewListDraft | null => {
-  const raw = storage?.getItem(NEW_LIST_DRAFT_KEY) ?? null;
+  const raw = storage?.getItem(key) ?? null;
   if (raw === null) return null;
   try {
     const value = JSON.parse(raw) as Partial<NewListDraft> | null;
@@ -91,9 +92,44 @@ export const keepDraft = (
   }
 };
 
-export const clearDraft = (storage: DraftStorage | null): void => {
+export const clearDraft = (
+  storage: DraftStorage | null,
+  key: string = NEW_LIST_DRAFT_KEY,
+): void => {
   try {
-    storage?.removeItem(NEW_LIST_DRAFT_KEY);
+    storage?.removeItem(key);
+  } catch {
+    // As above.
+  }
+};
+
+/** LISTS-9: List details' draft, one per list. */
+export const detailsDraftKey = (id: string): string =>
+  `ca:list-details-draft:${id}`;
+
+export const readDetailsDraft = (
+  storage: DraftStorage | null,
+  id: string,
+): NewListDraft | null => readDraft(storage, detailsDraftKey(id));
+
+/** Whether the details form still says what is saved. */
+export const sameDetails = (a: NewListDraft, b: NewListDraft): boolean =>
+  a.name.trim() === b.name.trim() &&
+  a.description.trim() === b.description.trim() &&
+  a.privacy === b.privacy;
+
+/** Keep the details typed for `id`; `null` forgets them. */
+export const storeDetailsDraft = (
+  storage: DraftStorage | null,
+  id: string,
+  draft: NewListDraft | null,
+): void => {
+  if (draft === null) {
+    clearDraft(storage, detailsDraftKey(id));
+    return;
+  }
+  try {
+    storage?.setItem(detailsDraftKey(id), JSON.stringify(draft));
   } catch {
     // As above.
   }

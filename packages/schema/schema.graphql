@@ -258,6 +258,11 @@ type AddTierListItemsPayload {
   ): TierListItemConnection!
 
   """
+  The ADD edit's own seq, to undo exactly this add (`undoTierListEdit`'s expectedSeq). Null when it recorded none.
+  """
+  seq: Int
+
+  """
   Entries not added: already on the list, named twice, or no longer readable.
   """
   skippedCount: Int!
@@ -5139,7 +5144,7 @@ type Mutation {
   reopenDraft(onboardingId: ID!): ReopenDraftResult!
 
   """
-  orderedIds is the complete post-reorder membership of `band`, in order. An id not currently in `band` is moved into it — a cross-band drag is one call, and the band it moved out of is renumbered too, in the same transaction. movedId, when given, names the row the caller moved, so the edit history's Undo names it (a swap of neighbours is otherwise ambiguous); it must be one of orderedIds.
+  orderedIds is the complete post-reorder membership of `band`, in order. An id not currently in `band` is moved into it — a cross-band drag is one call, and the band it moved out of is renumbered too, in the same transaction. movedId, when given, names the row the caller moved, and only that row moves: orderedIds then says where it goes among its neighbours, and every other row stays where it is now, so a move made meanwhile on another device is kept. It must be one of orderedIds.
   """
   reorderTierListBand(band: Int!, movedId: ID, orderedIds: [ID!]!, tierListId: ID!): ReorderTierListBandResult!
 
@@ -8237,6 +8242,11 @@ type ReorderBandPayload {
     """
     last: Int
   ): TierListItemConnection!
+
+  """
+  The MOVE edit's own seq, to undo exactly this move (`undoTierListEdit`'s expectedSeq). Null when nothing moved.
+  """
+  seq: Int
 }
 
 union ReorderTierListBandResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ReorderBandPayload | ValidationError
@@ -8933,6 +8943,11 @@ One ranked entry on a public tier list, described for a viewer who may not be si
 """
 type SharedTierListEntry {
   band: Int!
+
+  """
+  A place's kind, such as cocktail_bar. Null for a drink, and for a place not everyone can see.
+  """
+  category: String
   entryId: ID!
   entryType: TierListEntryType!
   id: ID!
@@ -8947,6 +8962,11 @@ type SharedTierListEntry {
   name: String
   notes: String
   position: Int!
+
+  """
+  A place's street. Null for a drink, and for a place not everyone can see.
+  """
+  streetAddress: String
 }
 
 type SharedTierListEntryConnection {
@@ -10726,6 +10746,29 @@ type UserProfile {
   email: String
   id: ID!
   locale: String
+
+  """
+  PEOPLE-25: the PUBLIC tier lists of someone who is not your friend, most recently changed first: their part of `myTierLists(section: DISCOVER)`. `totalCount` counts PUBLIC lists only. Empty for a friend (read `friendProfile.tierLists`) and for yourself.
+  """
+  publicTierLists(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): TierListConnection
 }
 
 type UserProfileConnection {
@@ -10862,7 +10905,7 @@ type Viewer {
     last: Int
 
     """
-    How many hits the actor returns — 1 to 50, 50 when omitted. Not pagination: `first`/`after` page this set.
+    How many hits the actor returns — 1 to 100, 100 when omitted. Not pagination: `first`/`after` page this set.
     """
     limit: Int
     term: String!
@@ -10900,6 +10943,29 @@ type Viewer {
   ): DrinkSoonConnection!
   email: String
   emailVerified: Boolean!
+
+  """
+  The places the viewer favorited, newest first (LISTS-3): the places half of `favorites`, which is drinks only.
+  """
+  favoritePlaces(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): PlaceInteractionConnection!
 
   """The viewer's favourited items (/favorites)."""
   favorites(
