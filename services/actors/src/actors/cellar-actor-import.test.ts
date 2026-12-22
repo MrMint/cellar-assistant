@@ -12,6 +12,7 @@ import {
   type ImportCellarItemsInput,
   type ImportCellarItemsResultDto,
   type ImportWriteRow,
+  onboardingCandidatesOf,
   type PermissionType,
   toFinishReasonOf,
   userCtx,
@@ -316,7 +317,364 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
     });
   });
 
+  describe("what is already there (VF-5)", () => {
+    const NAME = "Quillmarsh Ridge Syrah";
+
+    it("counts a match's unfinished bottles in this cellar only", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const elsewhere = await seedCellar(db, owner);
+        const wine = await seedWine(db, owner, NAME, "2020-01-01");
+        const beer = await seedBeer(db, owner, "Thornwick Hollow Porter");
+        for (const [where, quantity] of [
+          [cellarId, 7],
+          [elsewhere, 4],
+        ] as const) {
+          const cellar = await activate(newCellarActor(where, db));
+          await cellar.importItems(userCtx(owner, "h"), {
+            importId: randomUUID(),
+            rows: [
+              {
+                rowIndex: 0,
+                itemId: wine,
+                itemType: "WINE",
+                name: NAME,
+                quantity,
+              },
+            ],
+          });
+        }
+        await db.execute(sql`
+          update public.cellar_items set empty_at = now()
+          where id = (select id from public.cellar_items
+                      where cellar_id = ${cellarId}::uuid limit 1)
+        `);
+        const actor = await activate(newCellarActor(cellarId, db));
+        const matches = await actor.importMatches(userCtx(owner, "h"), [
+          { rowIndex: 0, name: NAME, itemType: "WINE", vintage: 2020 },
+          { rowIndex: 1, name: "Thornwick Hollow Porter" },
+        ]);
+        expect(matches.map((m) => [m.status, m.inCellar])).toEqual([
+          ["MATCH", 6],
+          ["MATCH", 0],
+        ]);
+        expect(matches[1]?.candidates[0]?.itemId).toBe(beer);
+      });
+    });
+
+    it("says a new row's draft is waiting by name and year, and never tells of a co-owner's", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const coOwner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner, { coOwnerIds: [coOwner] });
+        const actor = await activate(newCellarActor(cellarId, db));
+        await importAsTheApiDoes(db, actor, userCtx(owner, "d"), {
+          importId: randomUUID(),
+          rows: [
+            {
+              rowIndex: 0,
+              itemType: "WINE",
+              name: "Unlisted Cuvée",
+              vintage: 2018,
+              quantity: 1,
+            },
+            {
+              rowIndex: 1,
+              itemType: "TEA",
+              name: "Unlisted Oolong",
+              vintage: 2018,
+              quantity: 1,
+            },
+          ],
+        });
+        const asked = [
+          {
+            rowIndex: 0,
+            name: "unlisted  cuvée",
+            itemType: "WINE",
+            vintage: 2018,
+          },
+          {
+            rowIndex: 1,
+            name: "Unlisted Cuvée",
+            itemType: "WINE",
+            vintage: 2019,
+          },
+          { rowIndex: 2, name: "Unlisted Cuvée", itemType: "WINE" },
+          {
+            rowIndex: 3,
+            name: "Another Cuvée",
+            itemType: "WINE",
+            vintage: 2018,
+          },
+          // A tea keeps no year, so its name alone says it.
+          { rowIndex: 4, name: "Unlisted Oolong", itemType: "TEA" },
+        ] as const;
+        const waiting = async (who: string) =>
+          (await actor.importMatches(userCtx(who, "d"), asked)).map(
+            (m) => m.draftWaiting,
+          );
+        expect(await waiting(owner)).toEqual([true, false, false, false, true]);
+        expect(await waiting(coOwner)).toEqual(asked.map(() => false));
+      });
+    });
+  });
+
+  describe("takeBackImportDraft (VF-3)", () => {
+    const setUp = async (db: DbOrTx) => {
+      const owner = await seedUser(db);
+      const other = await seedUser(db);
+      const cellarId = await seedCellar(db, owner, { coOwnerIds: [other] });
+      const cellar = await activate(newCellarActor(cellarId, db));
+      const input: ImportCellarItemsInput = {
+        importId: randomUUID(),
+        rows: [0, 1].map((rowIndex) => ({
+          rowIndex,
+          itemType: "WINE" as const,
+          name: `Unlisted ${rowIndex}`,
+          quantity: 1,
+        })),
+      };
+      const again = () =>
+        importAsTheApiDoes(db, cellar, userCtx(owner, "u"), input);
+      const ids = (await again()).rows.map((row) => row.draftId ?? "");
+      // One transaction, so `now()` stands still: the import was an hour ago.
+      await db.execute(sql`set local session_replication_role = replica`);
+      await db.execute(sql`
+        update public.item_onboardings
+        set created_at = created_at - interval '1 hour',
+            updated_at = updated_at - interval '1 hour'
+        where source = 'import' and user_id = ${owner}::uuid
+      `);
+      await db.execute(sql`set local session_replication_role = origin`);
+      const draft = (id: string | undefined) =>
+        activate(createActor(ItemOnboardingActor, id ?? "", db));
+      const listed = async () => {
+        const toFinish = await activate(
+          createActor(DraftsCollectionActor, owner, db),
+        );
+        return (await toFinish.toFinish(userCtx(owner, "u"), {})).map(
+          (row) => row.id,
+        );
+      };
+      return { owner, other, ids, draft, listed, again };
+    };
+
+    it("takes a draft off To finish, once, and a replay does not bring it back", async () => {
+      await withTestDb(async (db) => {
+        const { owner, ids, draft, listed, again } = await setUp(db);
+        const ctx = userCtx(owner, "u");
+        const first = await draft(ids[0]);
+        expect(await first.takeBackImportDraft(ctx)).toEqual({
+          outcome: "removed",
+        });
+        expect(await first.takeBackImportDraft(ctx)).toEqual({
+          outcome: "gone",
+        });
+        expect(await listed()).toEqual([ids[1]]);
+        await again();
+        expect(await listed()).toEqual([ids[1]]);
+      });
+    });
+
+    it("leaves a draft changed since, and one no import made", async () => {
+      await withTestDb(async (db) => {
+        const { owner, ids, draft, listed } = await setUp(db);
+        const ctx = userCtx(owner, "u");
+        const changed = await draft(ids[0]);
+        await changed.saveDraft(ctx, {
+          fields: {
+            name: "Named by hand",
+            description: null,
+            country: null,
+            brandName: null,
+            attributes: null,
+          },
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+        });
+        expect(await changed.takeBackImportDraft(ctx)).toEqual({
+          outcome: "kept",
+        });
+        // Replica: no trigger, so only its source tells it from the import's.
+        await db.execute(sql`set local session_replication_role = replica`);
+        await db.execute(
+          sql`update public.item_onboardings set source = 'capture' where id = ${ids[1]}::uuid`,
+        );
+        await db.execute(sql`set local session_replication_role = origin`);
+        expect(await (await draft(ids[1])).takeBackImportDraft(ctx)).toEqual({
+          outcome: "kept",
+        });
+        expect([...(await listed())].sort()).toEqual([...ids].sort());
+      });
+    });
+
+    it("refuses a stranger and a co-owner of the cellar", async () => {
+      await withTestDb(async (db) => {
+        const { other, ids, draft, listed } = await setUp(db);
+        const stranger = await seedUser(db);
+        for (const who of [other, stranger]) {
+          const id = ids[0] ?? "";
+          const held = await draft(id);
+          expect(
+            await refusalOf(
+              () => held.takeBackImportDraft(userCtx(who, "s")),
+              id,
+            ),
+          ).toMatchObject({ code: "NOT_FOUND" });
+        }
+        expect(await listed()).toHaveLength(2);
+      });
+    });
+  });
+
   describe("importItems + openImportDraft (the API's sequence)", () => {
+    it("VF-2: keeps the file's maker on the draft as a read's, and makes no brand", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const actor = await activate(newCellarActor(cellarId, db));
+        const brands = async () =>
+          (
+            await db.execute<{ n: number }>(
+              sql`select count(*)::int as n from public.brands`,
+            )
+          ).rows[0]?.n;
+        const before = await brands();
+        const row = {
+          rowIndex: 0,
+          itemType: "WINE",
+          name: "Unlisted Cuvée",
+          maker: "  Quillmarsh   Estate ",
+          quantity: 1,
+        } as const;
+        const result = await importAsTheApiDoes(
+          db,
+          actor,
+          userCtx(owner, "k"),
+          {
+            importId: randomUUID(),
+            rows: [row],
+          },
+        );
+        const { rows } = await db.execute<{
+          display_maker: string;
+          brand: string;
+        }>(sql`
+          select display_maker, draft_fields ->> 'brandName' as brand
+          from public.item_onboardings where id = ${result.rows[0]?.draftId}::uuid
+        `);
+        expect(rows).toEqual([
+          { display_maker: "Quillmarsh Estate", brand: "Quillmarsh Estate" },
+        ]);
+        expect(await brands()).toBe(before);
+
+        // Too long is refused before anything is written.
+        const drafts = (await written(db, cellarId)).drafts;
+        expect(
+          await refusalOf(
+            () =>
+              actor.importItems(userCtx(owner, "k"), {
+                importId: randomUUID(),
+                rows: [{ ...row, maker: "m".repeat(501) }],
+              }),
+            cellarId,
+          ),
+        ).toMatchObject({ code: "VALIDATION" });
+        expect((await written(db, cellarId)).drafts).toBe(drafts);
+      });
+    });
+
+    it("R-121: a row nobody answered asks Which one? in To finish, even of one look-alike or no kind", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const dated = await seedWine(
+          db,
+          owner,
+          "Ashcombe Lone Vineyard",
+          "2018-01-01",
+        );
+        const twins = [
+          await seedWine(db, owner, "Quillmarsh Ridge Syrah", "2019-01-01"),
+          await seedWine(db, owner, "Quillmarsh Ridge Syrah", "2020-01-01"),
+        ];
+        const actor = await activate(newCellarActor(cellarId, db));
+        const row = { quantity: 1, askWhichOne: true } as const;
+        const result = await importAsTheApiDoes(
+          db,
+          actor,
+          userCtx(owner, "w"),
+          {
+            importId: randomUUID(),
+            rows: [
+              {
+                ...row,
+                rowIndex: 0,
+                itemType: "WINE",
+                name: "Ashcombe Lone Vineyard",
+              },
+              {
+                ...row,
+                rowIndex: 1,
+                itemType: null,
+                name: "Quillmarsh Ridge Syrah",
+              },
+              // Not asked for, and nothing to ask about.
+              {
+                ...row,
+                rowIndex: 2,
+                itemType: "WINE",
+                name: "Ashcombe Lone Vineyard",
+                askWhichOne: false,
+              },
+              {
+                ...row,
+                rowIndex: 3,
+                itemType: "WINE",
+                name: "Zzyzx Unheard Of",
+              },
+            ],
+          },
+        );
+        const toFinish = await activate(
+          createActor(DraftsCollectionActor, owner, db),
+        );
+        const listed = new Map(
+          (await toFinish.toFinish(userCtx(owner, "w"), {})).map((d) => [
+            d.id,
+            d,
+          ]),
+        );
+        const drafts = result.rows.map((r) => listed.get(r.draftId ?? ""));
+        expect(drafts.map((d) => d?.reason)).toEqual([
+          "WHICH_ONE",
+          "WHICH_ONE",
+          "UNFINISHED",
+          "UNFINISHED",
+        ]);
+        const kept = (d: (typeof drafts)[number]) =>
+          onboardingCandidatesOf(d?.defaults).map((c) => c.item.id);
+        expect(kept(drafts[0])).toEqual([dated]);
+        expect([...kept(drafts[1])].sort()).toEqual([...twins].sort());
+
+        // "None of these": the kind is still unknown, so that is asked next.
+        const second = await activate(
+          createActor(ItemOnboardingActor, drafts[1]?.id ?? "", db),
+        );
+        await second.saveDraft(userCtx(owner, "w"), {
+          fields: { name: "Quillmarsh Ridge Syrah" },
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+        });
+        const after = (await toFinish.toFinish(userCtx(owner, "w"), {})).find(
+          (d) => d.id === drafts[1]?.id,
+        );
+        expect(after?.reason).toBe("UNKNOWN_KIND");
+      });
+    });
+
     it("adds a matched row's bottles and saves an unmatched row as an import draft To finish counts", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
@@ -1306,8 +1664,10 @@ async function importAsTheApiDoes(
       cellarId,
       itemType: sent.itemType,
       name: sent.name,
+      maker: sent.maker ?? null,
       vintage: sent.vintage ?? null,
       quantity: sent.quantity,
+      askWhichOne: sent.askWhichOne ?? false,
     });
   }
   return result;

@@ -35,7 +35,7 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { cellarItems, itemOnboardings } from "@cellar-assistant/db";
-import { inArray } from "@cellar-assistant/db/orm";
+import { and, eq, inArray, sql } from "@cellar-assistant/db/orm";
 import {
   type LookAlikeRow,
   lookAlikeRows,
@@ -113,14 +113,18 @@ const requireRowIndexes = (rows: readonly { rowIndex: number }[]): void => {
   }
 };
 
-const nameOf = (value: unknown, rowIndex: number): string => {
+const nameOf = (
+  value: unknown,
+  rowIndex: number,
+  field: "name" | "maker" = "name",
+): string => {
   if (typeof value !== "string") {
-    throw new ValidationError(`row ${rowIndex}: name must be a string`);
+    throw new ValidationError(`row ${rowIndex}: ${field} must be a string`);
   }
   const name = value.trim().replace(/\s+/g, " ");
   if (name.length > IMPORT_NAME_MAX) {
     throw new ValidationError(
-      `row ${rowIndex}: name must be at most ${IMPORT_NAME_MAX} characters`,
+      `row ${rowIndex}: ${field} must be at most ${IMPORT_NAME_MAX} characters`,
     );
   }
   return name;
@@ -258,6 +262,95 @@ export const matchImportRows = async (
   return out;
 };
 
+/**
+ * VF-5: each verdict with what is already there. For a `MATCH`, the item's
+ * unfinished bottles in this cellar; for any other row, whether one of
+ * `userId`'s own drafts in To finish has its name and year. Never a
+ * co-owner's draft: drafts are their owner's alone.
+ */
+export const withWhatIsHere = async (
+  tx: DbOrTx,
+  cellarId: string,
+  userId: string,
+  rows: readonly ImportRowInput[],
+  matches: readonly ImportMatchDto[],
+): Promise<readonly ImportMatchDto[]> => {
+  const ITEMS = ARCS.cellarItems;
+  const columns = ITEM_TYPES.map((type) => ITEMS.columns[type]);
+  const held = await tx
+    .select({
+      ...Object.fromEntries(
+        ITEM_TYPES.map((type) => [ITEMS.properties[type], ITEMS.columns[type]]),
+      ),
+      bottles: sql<number>`count(*)::int`,
+    })
+    .from(cellarItems)
+    .where(
+      and(
+        eq(cellarItems.cellarId, cellarId),
+        sql`${cellarItems.emptyAt} is null`,
+      ),
+    )
+    .groupBy(...columns);
+  const bottlesOf = new Map<string, number>();
+  for (const row of held) {
+    const ref = ITEMS.refOf(row);
+    if (ref !== null) bottlesOf.set(ref.id.toLowerCase(), Number(row.bottles));
+  }
+
+  const drafts = await tx
+    .select({
+      name: itemOnboardings.displayName,
+      itemType: itemOnboardings.itemType,
+      fields: itemOnboardings.draftFields,
+    })
+    .from(itemOnboardings)
+    .where(
+      and(
+        eq(itemOnboardings.userId, userId),
+        eq(itemOnboardings.status, "NEEDS_DETAILS"),
+      ),
+    );
+  // Each draft's years by its name; `null` is a kind that keeps no year.
+  const waiting = new Map<string, Set<string | null>>();
+  for (const draft of drafts) {
+    if (draft.name === null || !isItemType(draft.itemType)) continue;
+    const key = VINTAGE_READ_KEY[draft.itemType];
+    const { attributes } = (draft.fields ?? {}) as {
+      attributes?: Record<string, unknown> | null;
+    };
+    const name = normalisedName(draft.name);
+    const years = waiting.get(name) ?? new Set();
+    years.add(key === null ? null : yearText(vintageOf(attributes?.[key])));
+    waiting.set(name, years);
+  }
+
+  const byIndex = new Map(rows.map((row) => [row.rowIndex, row]));
+  return matches.map((match) => {
+    const [first] = match.candidates;
+    if (match.status === "MATCH" && first !== undefined) {
+      return {
+        ...match,
+        inCellar: bottlesOf.get(first.itemId.toLowerCase()) ?? 0,
+        draftWaiting: false,
+      };
+    }
+    const row = byIndex.get(match.rowIndex);
+    const years = waiting.get(normalisedName(row?.name ?? ""));
+    return {
+      ...match,
+      inCellar: 0,
+      draftWaiting:
+        years !== undefined &&
+        (years.has(null) || years.has(yearText(row?.vintage?.toString()))),
+    };
+  });
+};
+
+/** A year as compared: a file's blank and a draft's NV are both no year. */
+const yearText = (year: string | undefined): string =>
+  year === undefined || year === NON_VINTAGE ? "" : year;
+
 /* -------------------------------------------------------------------------- */
 /* importItems                                                                 */
 /* -------------------------------------------------------------------------- */
@@ -275,6 +368,10 @@ type ParsedWriteRow = {
 
 const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
   const name = nameOf(row.name, row.rowIndex);
+  // The draft keeps it (VF-2); checked here, before any bottle is written.
+  if (row.maker !== undefined && row.maker !== null) {
+    nameOf(row.maker, row.rowIndex, "maker");
+  }
   const itemId =
     row.itemId === undefined || row.itemId === null
       ? null
