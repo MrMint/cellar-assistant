@@ -105,6 +105,8 @@ const refusedAs = (code: string) => ({
 });
 /** An Undo on its way: the server answers it when this settles. */
 let reopenHeld: Promise<void> | null = null;
+/** R-308: the session never ended, so there is nothing to reopen. */
+let neverEnded = false;
 /** An add on its way, the same. */
 let confirmHeld: Promise<void> | null = null;
 /** Whether the bottle is there yet, for each ask to take it out. */
@@ -286,12 +288,14 @@ globalThis.fetch = (async (
               : operationName === "ReopenDraft"
                 ? {
                     // F-7: Undo on a delete.
-                    reopenDraft: {
-                      __typename: "ItemOnboarding",
-                      id: variables.onboardingId,
-                      status: "NEEDS_DETAILS",
-                      reopenCount: 1,
-                    },
+                    reopenDraft: neverEnded
+                      ? { __typename: "ConflictError", code: "CONFLICT" }
+                      : {
+                          __typename: "ItemOnboarding",
+                          id: variables.onboardingId,
+                          status: "NEEDS_DETAILS",
+                          reopenCount: 1,
+                        },
                   }
                 : operationName === "TakeBackCellarItems"
                   ? {
@@ -1253,6 +1257,24 @@ describe("NeedsDetailsScreen", () => {
     await flush(2600);
     assert.equal(ops("ReopenDraft")[0]?.variables.onboardingId, ROSE_ID);
     assert.ok(rowTitles().includes("Dockside Rosé"));
+  });
+
+  test("R-308: a read that never ended is on the list still: Undo is done, with no error", async () => {
+    neverEnded = true;
+    try {
+      await render(screen(null, [], NV_DRAFTS));
+      await openDraft("Dockside Rosé");
+      await click(button("Add a bottle"));
+      await flush(10);
+      await act(async () => toasts.at(-1)?.undo?.());
+      await flush(30);
+      assert.equal(ops("TakeBackCellarItems").length, 1);
+      assert.equal(ops("ReopenDraft").length, 1);
+      assert.doesNotMatch(toasts.at(-1)?.message ?? "", /Try again|isn.t back/);
+      assert.ok(rowTitles().includes("Dockside Rosé"));
+    } finally {
+      neverEnded = false;
+    }
   });
 
   test("H-85: bottles that never came are not called gone, and the draft stays finished", async () => {

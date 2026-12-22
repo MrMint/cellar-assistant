@@ -728,6 +728,12 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
       vintageAnswer: "UNANSWERED",
     } as const;
 
+    const photographed = async (db: DbOrTx) => {
+      await seedReferenceValues(db);
+      const user = await seedUser(db);
+      const front = await seedVerifiedFile(db, user);
+      return { user, ctx: userCtx(user, "ya1"), front };
+    };
     /** A front label read, set aside with 3 bottles: what To finish lists. */
     const withFront = async (db: DbOrTx) => {
       await seedReferenceValues(db);
@@ -1024,6 +1030,231 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
         expect((await other.get(ctx)).status).toBe("NEEDS_DETAILS");
         await other.discardDraft(ctx);
         expect(await waiting(db, user)).toEqual([]);
+      });
+    });
+
+    const beerRead: ItemDefaultsResult = {
+      ...backRead,
+      defaults: { name: "Duvel" },
+      raw: '{"name":"Duvel","labelItemType":"BEER"}',
+      detectedItemType: "BEER",
+    };
+    /** A beer read against a wine's words: nothing, and the kind it is. */
+    const isBeer: ItemDefaultsResult = {
+      ...backRead,
+      defaults: {},
+      raw: '{"labelItemType":"BEER"}',
+      detectedItemType: "BEER",
+    };
+    const down: ItemDefaultsProvider = async () => {
+      throw new Error("the model fell over");
+    };
+    const shot = async (
+      db: DbOrTx,
+      ctx: Ctx,
+      itemType: "WINE" | "BEER",
+      front: string,
+      read: ItemDefaultsProvider,
+      back: string | null = null,
+    ) => {
+      const id = randomUUID();
+      const actor = await activate(newOnboardingActor(id, db, read));
+      const dto = await actor
+        .start(ctx, { ...labels(front, back), itemType })
+        .catch(() => null);
+      return { id, actor, dto };
+    };
+    /** Rows as their sessions left them, each older than the one after it. */
+    const agesApart = async (db: DbOrTx, ids: readonly string[]) => {
+      for (const [index, id] of ids.entries()) {
+        await db.execute(sql`
+          update public.item_onboardings
+          set created_at = now() - make_interval(mins => ${ids.length - index})
+          where id = ${id}::uuid
+        `);
+      }
+    };
+
+    it("R-303: a second back label goes to the draft too, never to the empty session its kind moved from", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front } = await photographed(db);
+        const wine = await shot(db, ctx, "WINE", front, provider(isBeer));
+        const beer = await shot(db, ctx, "BEER", front, provider(beerRead));
+        await agesApart(db, [wine.id, beer.id]);
+        await beer.actor.saveDraft(ctx, { ...saved, quantity: 3 });
+        for (const _ of ["first", "second"]) {
+          const back = await seedVerifiedFile(db, user);
+          const read = provider(beerRead);
+          const { dto } = await shot(db, ctx, "BEER", front, read, back);
+          expect(dto).toMatchObject({ id: beer.id, quantity: 3 });
+          expect(await waiting(db, user)).toEqual([
+            { id: beer.id, quantity: 3, backLabelImageId: back },
+          ]);
+        }
+        const actor = await activate(newOnboardingActor(wine.id, db));
+        expect(await actor.get(ctx)).toMatchObject({
+          status: "COMPLETED",
+          backLabelImageId: null,
+        });
+      });
+    });
+
+    it("R-303: nor once the draft is deleted: that stays deleted", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front } = await photographed(db);
+        await shot(db, ctx, "WINE", front, provider(isBeer));
+        const beer = await shot(db, ctx, "BEER", front, provider(beerRead));
+        await beer.actor.discardDraft(ctx);
+        const read = recordingProvider();
+        const back = await seedVerifiedFile(db, user);
+        const { dto } = await shot(db, ctx, "BEER", front, read, back);
+        expect(dto).toMatchObject({ id: beer.id, status: "DISCARDED" });
+        expect(read.seen).toEqual([]);
+        expect(await waiting(db, user)).toEqual([]);
+      });
+    });
+
+    it("R-303: drafts already doubled: the one set aside, of the kind asked for, takes it", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front } = await photographed(db);
+        const back = await seedVerifiedFile(db, user);
+        const row = async (
+          itemType: string,
+          status: string,
+          backId: string | null,
+          quantity: number,
+        ) => {
+          const id = randomUUID();
+          await db.execute(sql`
+            insert into public.item_onboardings
+              (id, user_id, item_type, status, defaults, front_label_image_id, back_label_image_id, quantity)
+            values (${id}::uuid, ${user}::uuid, ${itemType}, ${status}, '{"name":"Duvel"}'::jsonb,
+              ${front}::uuid, ${backId}::uuid, ${quantity})
+          `);
+          return id;
+        };
+        // Its first read, never set aside, and what the back label made of it.
+        await row("BEER", "COMPLETED", null, 1);
+        const wine = await row("WINE", "NEEDS_DETAILS", null, 2);
+        const beer = await row("BEER", "NEEDS_DETAILS", back, 3);
+        for (const [itemType, id] of [
+          ["BEER", beer],
+          ["WINE", wine],
+        ] as const) {
+          const { dto } = await shot(
+            db,
+            ctx,
+            itemType,
+            front,
+            provider(itemType === "BEER" ? beerRead : backRead),
+            await seedVerifiedFile(db, user),
+          );
+          expect(dto?.id).toBe(id);
+        }
+        expect(
+          (await waiting(db, user)).map(({ quantity }) => quantity).sort(),
+        ).toEqual([2, 3]);
+      });
+    });
+
+    it("R-304: a front never read, then both labels of another kind: asked again as that kind, they are read", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front } = await photographed(db);
+        await shot(db, ctx, "WINE", front, down);
+        const back = await seedVerifiedFile(db, user);
+        const wine = await shot(db, ctx, "WINE", front, provider(isBeer), back);
+        expect(wine.dto).toMatchObject({ detectedItemType: "BEER" });
+        const beer = await shot(
+          db,
+          ctx,
+          "BEER",
+          front,
+          provider(beerRead),
+          back,
+        );
+        expect(beer.dto).toMatchObject({ id: beer.id, itemType: "BEER" });
+        expect(JSON.parse(beer.dto?.defaults ?? "null")).toMatchObject({
+          name: "Duvel",
+        });
+        await beer.actor.saveDraft(ctx, saved);
+        expect((await waiting(db, user)).map(({ id }) => id)).toEqual([
+          beer.id,
+        ]);
+      });
+    });
+
+    it("R-304: a back label a draft has, with nothing read, is read when it is asked again", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front } = await photographed(db);
+        const first = await shot(
+          db,
+          ctx,
+          "WINE",
+          front,
+          provider({ ...isBeer, raw: "{}", detectedItemType: null }),
+        );
+        await first.actor.saveDraft(ctx, { ...saved, quantity: 3 });
+        const back = await seedVerifiedFile(db, user);
+        const none = unconfiguredItemDefaults;
+        await shot(db, ctx, "WINE", front, none, back);
+        const { dto } = await shot(
+          db,
+          ctx,
+          "WINE",
+          front,
+          provider(backRead),
+          back,
+        );
+        expect(dto).toMatchObject({ id: first.id, quantity: 3 });
+        expect(JSON.parse(dto?.defaults ?? "null")).toMatchObject({
+          country: "FR",
+        });
+      });
+    });
+
+    it("R-305: a kind moved, then its reads failed: the back label's bottle in, nothing of it waits", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front } = await photographed(db);
+        const wine = await shot(db, ctx, "WINE", front, provider(isBeer));
+        const failed = [
+          await shot(db, ctx, "BEER", front, down),
+          await shot(db, ctx, "BEER", front, down),
+        ].map(({ id }) => id);
+        await agesApart(db, [wine.id, ...failed]);
+        const back = await seedVerifiedFile(db, user);
+        const read = provider(beerRead);
+        const { id, actor, dto } = await shot(
+          db,
+          ctx,
+          "BEER",
+          front,
+          read,
+          back,
+        );
+        expect(dto?.id).toBe(id);
+        expect(await waiting(db, user)).toEqual([]);
+        await actor.closeAsMatched(ctx, {});
+        expect(await waiting(db, user)).toEqual([]);
+      });
+    });
+
+    it("R-306: the row's own trigger moves its time, and the answer carries it", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front } = await photographed(db);
+        const id = randomUUID();
+        await db.execute(sql`
+          insert into public.item_onboardings
+            (id, user_id, item_type, status, defaults, front_label_image_id, created_at, updated_at)
+          values (${id}::uuid, ${user}::uuid, 'WINE', 'NEEDS_DETAILS', '{"name":"Front"}'::jsonb,
+            ${front}::uuid, now() - interval '1 day', now() - interval '1 day')
+        `);
+        const draft = await activate(newOnboardingActor(id, db));
+        const before = await draft.get(ctx);
+        const { dto } = await addBack(db, ctx, user, front);
+        await draft.onActorMethodPre();
+        const after = await draft.get(ctx);
+        expect(after.updatedAt).not.toBe(before.updatedAt);
+        expect(dto).toMatchObject({ id, updatedAt: after.updatedAt });
       });
     });
   });

@@ -304,6 +304,9 @@ export const DraftNowQuery = graphql(
         cellarId
         noCellar
         quantity
+        draftFields
+        confirmedFields
+        vintageAnswer
         frontLabelImageId
         updatedAt
       }

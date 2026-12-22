@@ -150,7 +150,7 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
                 }
               : {
                   __typename: typename,
-                  code: "CONFLICT",
+                  code: typename === "ConflictError" ? "CONFLICT" : "NOT_FOUND",
                   reason: null,
                   retryAt: null,
                   message: "not finished",
@@ -300,10 +300,28 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
 
   test("a refused reopen is an error that says the bottle is out", async () => {
     const { takeBack } = taker();
-    const { reopen } = reopenStub("ConflictError");
+    const { reopen } = reopenStub("NotFoundError");
     await assert.rejects(
       undoFinish({ ...no, takeBack, reopen }, draftBottle),
       /bottle is out, but the draft isn’t back/,
+    );
+  });
+
+  test("R-308: a session that was never a draft: the bottle is out, and that is all of it", async () => {
+    const { takeBack } = taker();
+    const { reopen } = reopenStub("ConflictError");
+    const progress: UndoProgress = {};
+    assert.equal(
+      await undoFinish({ ...no, takeBack, reopen }, draftBottle, progress),
+      "Taken back out",
+    );
+    assert.equal(progress.noDraft, true);
+    assert.equal(
+      await undoFinish(
+        { ...no, takeBack, reopen },
+        { cellarId: null, draftId: "draft-1" },
+      ),
+      "Undone",
     );
   });
 
@@ -644,6 +662,23 @@ describe("Undo tried again", () => {
     });
     assert.equal(await undo(), null);
     assert.deepEqual(calls, ["takeBack", "takeBack", "reopen"]);
+  });
+
+  test("R-307: once it is over, the same bottles filed again are taken out again", async () => {
+    const all = { removed: 2, kept: 0, missing: 0 };
+    const { calls, lose, undo } = run([all, all]);
+    lose(true);
+    await assert.rejects(undo());
+    lose(false);
+    assert.equal(await undo(), null);
+    assert.equal(await undo(), null);
+    assert.deepEqual(calls, [
+      "takeBack",
+      "reopen",
+      "reopen",
+      "takeBack",
+      "reopen",
+    ]);
   });
 
   test("XA-4: a request that never arrived is sent again", async () => {

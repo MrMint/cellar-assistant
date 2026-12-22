@@ -363,6 +363,42 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
     });
   });
 
+  it("R-305: a failed read leaves once any session of its photo is filed, and is back with its Undo", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const image = await seedFile(db, viewer);
+      const older = await seedOnboarding(db, {
+        userId: viewer,
+        status: "COMPLETED",
+        frontLabelImageId: image,
+        secondsAgo: 120,
+      });
+      const failed = await seedOnboarding(db, {
+        userId: viewer,
+        status: "FAILED",
+        frontLabelImageId: image,
+        secondsAgo: 60,
+      });
+      const ctx = userCtx(viewer, "r");
+      const actor = await activate(
+        createActor(DraftsCollectionActor, viewer, db),
+      );
+      const listed = async () => {
+        const rows = await actor.toFinish(ctx, {});
+        expect(await actor.toFinishCount(ctx, {})).toBe(rows.length);
+        return rows.map((row) => row.id);
+      };
+      expect(await listed()).toEqual([failed]);
+      const session = await activate(
+        createActor(ItemOnboardingActor, older, db),
+      );
+      await session.closeAsMatched(ctx, {});
+      expect(await listed()).toEqual([]);
+      await session.reopenDraft(ctx);
+      expect((await listed()).sort()).toEqual([failed, older].sort());
+    });
+  });
+
   it("resuming a To finish row is its owner's alone: a stranger's write answers NotFound and changes nothing", async () => {
     await withTestDb(async (db) => {
       const viewer = await seedUser(db);
