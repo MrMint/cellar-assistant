@@ -239,7 +239,7 @@ describe("reorderTierListBand", () => {
       },
     ];
     const { invoke, calls } = stubSidecar({
-      "TierListActor.reorderBand": () => items,
+      "TierListActor.reorderBand": () => ({ items, seq: 7 }),
     });
     const result = await run(
       `mutation {
@@ -251,6 +251,7 @@ describe("reorderTierListBand", () => {
           __typename
           ... on ReorderBandPayload {
             band
+            seq
             items(first: 10) { edges { node { id position } } }
           }
         }
@@ -261,6 +262,7 @@ describe("reorderTierListBand", () => {
     expect(result.data?.reorderTierListBand).toEqual({
       __typename: "ReorderBandPayload",
       band: 2,
+      seq: 7,
       items: {
         edges: [
           { node: { id: items[0]?.id, position: 0 } },
@@ -281,7 +283,7 @@ describe("reorderTierListBand", () => {
       "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     ];
     const { invoke, calls } = stubSidecar({
-      "TierListActor.reorderBand": () => [],
+      "TierListActor.reorderBand": () => ({ items: [], seq: null }),
     });
     const mutate = (movedId: string) =>
       run(
