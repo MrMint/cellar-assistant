@@ -50,7 +50,12 @@ import {
 } from "@/lib/api/cellars";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql, readFragment } from "@/lib/api/graphql";
-import { unwrapResult } from "@/lib/api/result";
+import {
+  type ApiFailure,
+  failureFromTransport,
+  unwrapResult,
+} from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { canAddToCellar, editCoOwnerOptions, userFromProfile } from "./adapter";
@@ -62,6 +67,15 @@ export type Permission_Type_Enum = "FRIENDS" | "PRIVATE" | "PUBLIC";
 
 /** A cellar's location (L29, H5-186): a place, by id, with its name. */
 export type CellarPlace = { id: string; name: string };
+
+/** A place as a kept draft stored it: one, none, or `undefined` (not one). */
+const keptPlace = (value: unknown): CellarPlace | null | undefined => {
+  if (value === null) return null;
+  const { id, name } = (value ?? {}) as Partial<CellarPlace>;
+  return typeof id === "string" && typeof name === "string"
+    ? { id, name }
+    : undefined;
+};
 
 interface IFormInput {
   name: string;
@@ -141,7 +155,7 @@ export type CellarFormProps = {
 
 /**
  * A new cellar's starting values (F-13, FR-4): its privacy is the account's
- * Settings › "Who sees your cellars". Until that is read (or when the read
+ * Settings › "Who sees new cellars". Until that is read (or when the read
  * fails) it starts Private, the server's own default, so the form never
  * shows a cellar more widely than the person asked for.
  */
@@ -154,7 +168,7 @@ export const newCellarDefaults = (
   place: null,
 });
 
-/** Settings › "Who sees your cellars", for New cellar's first chip (F-13). */
+/** Settings › "Who sees new cellars", for New cellar's first chip (F-13). */
 export const NewCellarPrivacyQuery = graphql(`
   query NewCellarPrivacy {
     me {
@@ -223,7 +237,8 @@ export const cellarPrimaryLabel = (editing: boolean, busy: boolean): string =>
  *
  * `createCellar` / `updateCellar` take the complete co-owner set and diff it
  * server-side, so a co-owner can save a rename. The spinner runs only while
- * submitting or after success; a failure shows as the root error line.
+ * submitting or after success; a failure says why, and Sign in when the
+ * session ended. What is typed is kept until Save or Cancel.
  */
 export const CellarForm = ({
   id,
@@ -234,15 +249,17 @@ export const CellarForm = ({
   coOwnersSetBy,
   children,
   // The bare form's own default; New cellar passes the account's (F-13).
-  defaults = newCellarDefaults("FRIENDS"),
+  defaults: current = newCellarDefaults("FRIENDS"),
 }: CellarFormProps) => {
+  // What it opened on: a newer read behind the form is not the person's edit.
+  const [defaults] = useState(current);
   const {
     control,
     handleSubmit,
     setError,
     clearErrors,
-    getFieldState,
-    formState: { isSubmitting, errors, isSubmitSuccessful },
+    reset,
+    formState: { isSubmitting, isSubmitSuccessful },
   } = useForm<IFormInput>({ defaultValues: defaults });
 
   const nameId = useId();
@@ -253,7 +270,53 @@ export const CellarForm = ({
   const [placeText, setPlaceText] = useState("");
   const busy = isSubmitting || isSubmitSuccessful;
   const [step, setStep] = useState<"form" | "co">("form");
-  const name = useWatch({ control, name: "name" }) ?? "";
+  const [failure, setFailure] = useState<ApiFailure | null>(null);
+  // L7, DESK-13: only what was changed is kept, so a cellar changed elsewhere
+  // meanwhile is not put back by it (RESILIENCE-8).
+  const values = useWatch({ control }) as IFormInput;
+  const placeChanged = values.place?.id !== defaults.place?.id;
+  const {
+    coOwnerIds,
+    placeId: _,
+    ...edited
+  } = cellarWriteInput(
+    { ...values, name: values.name ?? "" },
+    { editing: true, placeChanged, was: defaults },
+  );
+  const typed = {
+    ...edited,
+    ...(coOwnerIds !== undefined && { co_owners: coOwnerIds }),
+    ...(placeChanged && { place: values.place }),
+    ...(placeText.trim() !== "" && { placeText }),
+  };
+  const { restored, forget } = useKeptDraft(
+    `cellar:${id ?? "new"}`,
+    Object.keys(typed).length === 0 ? null : typed,
+    (kept) => {
+      const draft = (kept ?? {}) as Partial<Record<string, unknown>>;
+      const place = keptPlace(draft.place);
+      const privacy = PRIVACY_OPTIONS.find((o) => o.value === draft.privacy);
+      reset(
+        {
+          ...defaults,
+          ...(typeof draft.name === "string" && { name: draft.name }),
+          ...(privacy !== undefined && { privacy: privacy.value }),
+          ...(Array.isArray(draft.co_owners) && {
+            co_owners: friends
+              .map((friend) => friend.id)
+              .filter((friend) =>
+                (draft.co_owners as unknown[]).includes(friend),
+              ),
+          }),
+          ...(place !== undefined && defaults.place !== undefined && { place }),
+        },
+        { keepDefaultValues: true },
+      );
+      setPlaceText(typeof draft.placeText === "string" ? draft.placeText : "");
+      return kept !== null;
+    },
+  );
+  const name = values.name ?? "";
   const named = name.trim() !== "";
   const tooLong = name.trim().length > NAME_MAX;
   const canSave = named && !tooLong;
@@ -278,36 +341,35 @@ export const CellarForm = ({
   const onSubmit: SubmitHandler<IFormInput> = async (values) => {
     const input = cellarWriteInput(values, {
       editing: !isNil(id),
-      placeChanged: getFieldState("place").isDirty,
+      placeChanged: values.place?.id !== defaults.place?.id,
       was: defaults,
     });
     if (!isNil(id) && Object.keys(input).length === 0) {
       onSubmitted(id);
       return;
     }
-    const result = isNil(id)
-      ? unwrapResult(
-          (
-            await createCellar({
-              input: { ...input, name: values.name.trim() },
-            })
-          ).data?.createCellar ?? undefined,
-          "Cellar",
-        )
-      : unwrapResult(
-          (await updateCellar({ cellarId: id, input })).data?.updateCellar ??
-            undefined,
-          "Cellar",
-        );
+    setFailure(null);
+    const write = async () => {
+      if (isNil(id)) {
+        const { data, error } = await createCellar({
+          input: { ...input, name: values.name.trim() },
+        });
+        return { answer: data?.createCellar, error };
+      }
+      const { data, error } = await updateCellar({ cellarId: id, input });
+      return { answer: data?.updateCellar, error };
+    };
+    const { answer, error } = await write();
+    const result =
+      error === undefined
+        ? unwrapResult(answer, "Cellar")
+        : { ok: false as const, error: failureFromTransport(error) };
 
     if (result.ok) {
+      forget();
       onSubmitted(readFragment(CellarRowFragment, result.data).id);
     } else {
-      setError("root", {
-        type: "custom",
-        message:
-          "Couldn’t save this cellar. Check your connection and try again.",
-      });
+      setFailure(result.error);
       // Throwing keeps `isSubmitSuccessful` false, so the button stops.
       throw new Error(result.error.message);
     }
@@ -339,7 +401,7 @@ export const CellarForm = ({
           return;
         }
         handleSubmit(onSubmit)(event).catch(() => {
-          // Already shown as the root error.
+          // Already shown as the failure.
         });
       }}
     >
@@ -394,6 +456,7 @@ export const CellarForm = ({
               )}
             </div>
           )}
+          {restored && <p className="t-cap -mb-3 m-0 text-ink-2">Your draft</p>}
           <Field>
             <FieldLabel htmlFor={nameId} className={CELLAR_FIELD_LABEL}>
               Name
@@ -526,10 +589,8 @@ export const CellarForm = ({
               )
             }
           />
-          {errors.root !== undefined && (
-            <p role="alert" className="t-body m-0 text-danger">
-              {errors.root.message}
-            </p>
+          {failure !== null && (
+            <ApiError title="Couldn’t save this cellar" error={failure} />
           )}
           {/* From md (Cellars-desktop `index-new`): the reason on the left,
               Cancel and the primary on the right at their own widths. */}
@@ -541,7 +602,9 @@ export const CellarForm = ({
                   variant="outline"
                   aria-disabled={busy || undefined}
                   onClick={() => {
-                    if (!busy) onCancel();
+                    if (busy) return;
+                    forget();
+                    onCancel();
                   }}
                 >
                   Cancel

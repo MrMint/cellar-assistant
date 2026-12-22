@@ -3,7 +3,11 @@
 import { ErrorIcon } from "@/components/app/icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { type ApiFailure, signInAgainHref } from "@/lib/api/result";
+import {
+  type ApiFailure,
+  SIGNED_OUT_MESSAGE,
+  signInAgainHref,
+} from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 
 /**
@@ -26,7 +30,7 @@ export function ApiError({
   error: ApiFailure;
   title?: string;
 }) {
-  const signedOut = error.reason === "SIGNED_OUT";
+  const signedOut = error.message === SIGNED_OUT_MESSAGE;
   const forbidden = signedOut || error.code === "FORBIDDEN";
   return (
     <Alert

@@ -45,7 +45,11 @@ import {
   AddItemReviewMutation,
   UpdateItemReviewMutation,
 } from "@/lib/api/items";
-import { type ApiFailure, unwrapResult } from "@/lib/api/result";
+import {
+  type ApiFailure,
+  failureFromTransport,
+  unwrapResult,
+} from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { PourLevel } from "./PourLevel";
@@ -845,7 +849,7 @@ function ListBand({
   const failure = fetching
     ? null
     : readError !== undefined
-      ? readError.message
+      ? failureFromTransport(readError).message
       : data !== undefined && !list.ok
         ? list.error.message
         : null;

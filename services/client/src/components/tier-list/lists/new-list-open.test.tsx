@@ -8,7 +8,7 @@
  * - Focus arriving at the kind chips from outside lands on the checked chip,
  *   the group's one tab stop, never an unchecked chip (tabindex -1), so the
  *   dialog's opening focus reads the kind that is picked.
- * - From my ratings is drawn under who can see it whether or not the kind has
+ * - From my ratings is drawn under who sees it whether or not the kind has
  *   ratings (Lists-desktop `new-list`); with none it is off and disabled, and
  *   says so, rather than missing.
  */
@@ -240,14 +240,14 @@ describe("New list, opened again", () => {
     }
   });
 
-  test("F-218: From my ratings sits under who can see it with no ratings, off and disabled", async () => {
+  test("F-218: From my ratings sits under who sees it with no ratings, off and disabled", async () => {
     const view = await mount(<TierListForm onSubmitted={() => {}} />);
     const text = view.host.textContent ?? "";
     assert.match(text, /From my ratings/);
     assert.match(text, /No wines rated yet/);
     assert.ok(
-      text.indexOf("Who can see it") < text.indexOf("From my ratings"),
-      "under who can see it",
+      text.indexOf("Who sees it") < text.indexOf("From my ratings"),
+      "under who sees it",
     );
     const toggle = view.host.querySelector('[role="switch"]');
     assert.ok(toggle, "no switch");

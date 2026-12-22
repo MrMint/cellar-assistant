@@ -5,6 +5,7 @@
  *
  * happy-dom and a real urql client whose `fetch` records each write.
  */
+import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -15,6 +16,16 @@ if (!GlobalRegistrator.isRegistered) {
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = false;
+
+const viewer = { id: "a" as string | null };
+const realAuth = { ...(await import("@/lib/api/auth-client")) };
+mock.module("@/lib/api/auth-client", () => ({
+  ...realAuth,
+  useSession: () => ({
+    session: viewer.id === null ? null : { user: { id: viewer.id } },
+    status: "ready",
+  }),
+}));
 
 const { Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -85,6 +96,8 @@ let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   writes = [];
   refused = new Set();
+  window.sessionStorage.clear();
+  viewer.id = "a";
   resetLayers();
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -266,9 +279,9 @@ const mine: Parameters<typeof RecipeDetails>[0]["recipe"] = {
   is_draft: false,
 };
 
-test("Change opens who can see it and writes only that; a refusal puts it back (FRESH-17)", async () => {
+test("Change opens who sees it and writes only that; a refusal puts it back (FRESH-17)", async () => {
   await show(<RecipeDetails recipe={mine} viewerId="me" />);
-  await press("Change who can see it");
+  await press("Change who sees it");
   const option = (label: string) => {
     const found = [
       ...document.querySelectorAll<HTMLElement>('[role="radio"]'),
@@ -288,4 +301,29 @@ test("Change opens who can see it and writes only that; a refusal puts it back (
   option("Public").click();
   await wait(80);
   assert.equal(option("Friends").getAttribute("aria-checked"), "true");
+});
+
+test("RESILIENCE-12: a reload keeps a new recipe for the person who typed it", async () => {
+  await show(typed());
+  await type(nameField(), "Negroni");
+  await type(ingredient(1), "Gin");
+  const reload = async () => {
+    root.unmount();
+    await wait(20);
+    const container = document.createElement("div");
+    document.body.replaceChildren(container);
+    root = createRoot(container);
+    await show(typed());
+  };
+  viewer.id = "b";
+  await reload();
+  assert.equal(nameField().value, "");
+  viewer.id = "a";
+  await reload();
+  assert.equal(nameField().value, "Negroni");
+  assert.equal(ingredient(1).value, "Gin");
+  assert.match(document.body.textContent ?? "", /started earlier/);
+  await submit();
+  await reload();
+  assert.equal(nameField().value, "", "a saved recipe is not a draft");
 });

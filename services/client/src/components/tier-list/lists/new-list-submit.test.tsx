@@ -20,7 +20,9 @@ type Call = { kind: "add" | "edit"; args: unknown[] };
 const calls: Call[] = [];
 let release: () => void = () => {};
 
+const { validateTierListInput } = await import("../actions");
 mock.module("../actions", () => ({
+  validateTierListInput,
   useTierListActions: () => ({
     addTierListAction: (...args: unknown[]) => {
       calls.push({ kind: "add", args });

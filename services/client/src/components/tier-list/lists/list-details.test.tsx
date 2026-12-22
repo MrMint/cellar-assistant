@@ -36,7 +36,9 @@ mock.module("@/components/app/useNavigate", () => ({
 mock.module("@/components/app/notify", () => ({
   notify: (text: string) => toasts.push(text),
 }));
+const { validateTierListInput } = await import("../actions");
 mock.module("../actions", () => ({
+  validateTierListInput,
   useTierListActions: () => ({
     addTierListAction: () => Promise.resolve({ success: true }),
     editTierListAction: (...args: unknown[]) => {
@@ -171,6 +173,15 @@ describe("List details keeps what you typed (LISTS-9)", () => {
     viewer.id = "u-2";
     unmount = await mount(form());
     assert.equal(nameField().value, "Fridge beers");
+    await unmount();
+  });
+  test("RESILIENCE-18: a name over the limit is refused on the field and not sent", async () => {
+    const unmount = await mount(form());
+    await type(nameField(), "x".repeat(201));
+    await press("Save");
+    assert.match(document.body.textContent ?? "", /200 characters or less/);
+    assert.equal(nameField().getAttribute("aria-invalid"), "true");
+    assert.deepEqual(edits, []);
     await unmount();
   });
   test("another list never opens on this one's draft", async () => {
