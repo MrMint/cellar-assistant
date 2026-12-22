@@ -232,7 +232,11 @@ describe("useNavigate with the View Transition API", () => {
 describe("a push from inside a sheet (VH-9)", () => {
   for (const method of ["push", "replace"] as const)
     test(`a ${method} that lands nowhere gives the closed sheet's entry back`, async () => {
-      const { useOverlayLayer } = await import("./overlays/layers");
+      const { resetLayers, useOverlayLayer } =
+        await import("./overlays/layers");
+      // A page of its own: the case before left a Back that never lands.
+      resetLayers();
+      window.history.replaceState(null, "");
       let navigate: Navigate | undefined;
       const Page = ({ open }: { open: boolean }) => {
         navigate = useNavigate();
