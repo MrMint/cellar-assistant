@@ -640,7 +640,8 @@ describe("enum domains (A7d items 4, 8)", () => {
 
   it("exposes every ACTOR_ERROR_REASONS value, including the three recipe ones", () => {
     expect(valuesOf("ActorErrorReason")).toEqual(
-      [...ACTOR_ERROR_REASONS].sort(),
+      // `SIGNED_OUT` is this layer's own (`errors.ts`); no actor throws it.
+      [...ACTOR_ERROR_REASONS, "SIGNED_OUT"].sort(),
     );
     for (const reason of [
       "REVIEW_ALREADY_EXISTS",

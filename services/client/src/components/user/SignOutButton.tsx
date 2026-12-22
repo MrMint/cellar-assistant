@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/api/auth-client";
 import { completeSignOut } from "@/lib/auth/sign-out";
+import { forgetKeptDrafts } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { purgeUserCaches } from "@/lib/pwa/purge-caches";
 import { cn } from "@/lib/utils";
@@ -50,6 +51,9 @@ export function SignOutButton({ className }: { className?: string }) {
         setPending(false);
         return;
       }
+      // Here and not in the purge below, which /sign-in also runs for someone
+      // whose session merely ended: their drafts must still be there.
+      forgetKeptDrafts();
       await purgeUserCaches();
       // Best effort, and it must not keep the viewer here: the session
       // cookie is already gone, so the proxy answers this server action's

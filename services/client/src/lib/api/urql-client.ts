@@ -18,6 +18,7 @@ import type { Exchange } from "urql";
 import { GRAPHQL_PROXY_PATH } from "./endpoints.ts";
 import { graphcacheKeys } from "./graphcache-keys.generated.ts";
 import { graphcacheSchema } from "./graphcache-schema.generated.ts";
+import { signInAgainHref } from "./result.ts";
 
 /**
  * The proxy attaches a token from the session cookie itself (carried in the
@@ -44,7 +45,7 @@ const createSessionExchange = (): Exchange =>
       ),
     refreshAuth: async () => {
       // `replace`, so the back button does not walk into the dead page.
-      window.location.replace("/sign-in");
+      window.location.replace(signInAgainHref());
     },
   }));
 

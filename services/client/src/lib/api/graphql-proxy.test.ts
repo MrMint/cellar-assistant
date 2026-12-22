@@ -159,11 +159,15 @@ describe("makeApiClient over the real proxy", () => {
   });
 
   /** The browser half: the client's fetch lands on the route handler. */
-  const clientOver = (cookie: string | null, tokenStatus: number) => {
+  const clientOver = (
+    cookie: string | null,
+    tokenStatus: number,
+    at = { pathname: "/cellars/c-1", search: "?edit=1" },
+  ) => {
     const upstream = stubUpstreams(tokenStatus);
     const replaced: string[] = [];
     (globalThis as { window?: unknown }).window = {
-      location: { replace: (to: string) => replaced.push(to) },
+      location: { ...at, replace: (to: string) => replaced.push(to) },
     };
     const { client } = makeApiClient({
       fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -181,14 +185,90 @@ describe("makeApiClient over the real proxy", () => {
     return { client, replaced, upstream };
   };
 
-  test("a revoked session sends the viewer to /sign-in", async () => {
+  test("a revoked session sends the viewer to /sign-in, and back here after", async () => {
     const { client, replaced, upstream } = clientOver(SESSION, 401);
     const result = await client
       .query(PingQuery, {}, { requestPolicy: "network-only" })
       .toPromise();
     assert.equal(result.error?.response?.status, 401);
-    assert.deepEqual(replaced, ["/sign-in"]);
+    assert.deepEqual(replaced, [
+      `/sign-in?returnTo=${encodeURIComponent("/cellars/c-1?edit=1")}`,
+    ]);
     assert.equal(upstream.toApi(), undefined);
+  });
+
+  test("from /sign-in itself it nests no returnTo", async () => {
+    const { client, replaced } = clientOver(SESSION, 401, {
+      pathname: "/sign-in",
+      search: "?returnTo=%2Fme",
+    });
+    await client
+      .query(PingQuery, {}, { requestPolicy: "network-only" })
+      .toPromise();
+    assert.deepEqual(replaced, ["/sign-in"]);
+  });
+
+  // RESILIENCE-9: an expired token is not an ended session.
+  test('a save with an expired token is refreshed and resent, never "sign in"', async () => {
+    const Save = graphql(`
+      mutation ProxyExpiredTokenSave($id: ID!) {
+        deleteCellar(cellarId: $id) {
+          __typename
+        }
+      }
+    `);
+    const old = jwt("viewer", 600);
+    const bearers: (string | null)[] = [];
+    const replaced: string[] = [];
+    (globalThis as { window?: unknown }).window = {
+      location: {
+        pathname: "/cellars/c-1",
+        search: "",
+        replace: (to: string) => replaced.push(to),
+      },
+    };
+    const jar = new Map([["better-auth.session_token", "abc.def"]]);
+    let minted = old;
+    const { client } = makeApiClient({
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        headers.set(
+          "cookie",
+          [...jar].map(([name, value]) => `${name}=${value}`).join("; "),
+        );
+        const response = await proxyGraphqlRequest(
+          new Request(new URL(String(input), APP_ORIGIN), { ...init, headers }),
+          async (url, upstream) => {
+            if (String(url) === TOKEN_URL) {
+              return Response.json({ token: minted });
+            }
+            const bearer = new Headers(upstream?.headers).get("authorization");
+            bearers.push(bearer);
+            return bearer === `Bearer ${old}` && minted !== old
+              ? new Response(null, { status: 401 })
+              : Response.json({
+                  data: { deleteCellar: { __typename: "DeletedCellar" } },
+                });
+          },
+        );
+        for (const cookie of response.headers.getSetCookie()) {
+          const [pair = ""] = cookie.split(";");
+          jar.set(
+            pair.slice(0, pair.indexOf("=")),
+            pair.slice(pair.indexOf("=") + 1),
+          );
+        }
+        return response;
+      }) as typeof globalThis.fetch,
+    });
+    const save = () => client.mutation(Save, { id: "c-1" }).toPromise();
+    await save();
+    minted = jwt("viewer", 900);
+    const result = await save();
+    assert.equal(result.error, undefined);
+    assert.equal(result.data?.deleteCellar.__typename, "DeletedCellar");
+    assert.deepEqual(bearers.slice(1), [`Bearer ${old}`, `Bearer ${minted}`]);
+    assert.deepEqual(replaced, []);
   });
 
   test("an anonymous viewer is not redirected", async () => {

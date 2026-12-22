@@ -8,6 +8,7 @@ import {
   type ToggleCommitResult,
   useOptimisticToggle,
 } from "@/hooks/useOptimisticToggle";
+import { signInAgain } from "@/lib/api/result";
 import { visitToastText } from "../places/place-utils";
 
 /** The patch `usePlaceDetails().setInteraction` writes. */
@@ -74,6 +75,7 @@ export function usePlaceToggles({
       notify("Couldn't update Favorite", {
         tone: "error",
         description: message,
+        ...signInAgain(message),
       }),
   });
   const visit = useOptimisticToggle({
@@ -83,6 +85,7 @@ export function usePlaceToggles({
       notify("Couldn't update Visited", {
         tone: "error",
         description: message,
+        ...signInAgain(message),
       }),
   });
   return { love, visit };

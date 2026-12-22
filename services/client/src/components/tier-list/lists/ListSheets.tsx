@@ -16,21 +16,25 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
+import { useDraftOwner } from "@/lib/drafts/use-kept-draft";
 import { DeleteTierListButton } from "../DeleteTierListButton";
 import { FALLBACK_KIND, TierListForm } from "../TierListForm";
 import { landOnCreatedList } from "./land-on-list";
 import { asPrivacy, canEditList } from "./model";
 import {
-  clearDraft,
   detailsDraftKey,
   draftStorage,
+  isWorthKeeping,
   keepDraft,
   type NewListDraft,
-  readDetailsDraft,
+  newListDraftKey,
   readDraft,
   sameDetails,
-  storeDetailsDraft,
+  storeDraft,
 } from "./new-list-draft";
+
+/** A kept draft, and whose turn it was read for (`useDraftOwner`). */
+type ReadDraft = { turn: number; draft: NewListDraft };
 
 export function NewListSheet({
   open,
@@ -43,48 +47,44 @@ export function NewListSheet({
   listType?: string;
 }) {
   const navigate = useNavigate();
-  // LST-77: the draft a dismissed sheet kept, read as the sheet opens. A
-  // draft of another kind is not offered where a kind was asked for.
-  const [draft, setDraft] = useState<NewListDraft | null>(null);
-  const latest = useRef<{ values: NewListDraft; kind: string } | null>(null);
-  const created = useRef(false);
+  // LST-77: the kept draft, read as the sheet opens. A draft of another kind
+  // is not offered where a kind was asked for.
+  const { owner, turn } = useDraftOwner();
+  const draftKey = newListDraftKey(owner);
+  const [read, setRead] = useState<ReadDraft | null>(null);
+  const draft = read?.turn === turn ? read.draft : null;
+  /** The person who changed it since it opened; untouched clears nothing. */
+  const touchedBy = useRef<number | null>(null);
   useEffect(() => {
-    if (!open) return;
-    const kept = readDraft(draftStorage());
-    setDraft(
+    if (!open) {
+      touchedBy.current = null;
+      setRead(null);
+      return;
+    }
+    if (touchedBy.current === turn) return;
+    const kept = readDraft(draftStorage(), draftKey);
+    setRead(
       kept !== null && (listType === undefined || kept.list_type === listType)
-        ? kept
+        ? { turn, draft: kept }
         : null,
     );
-    latest.current = null;
-    created.current = false;
-  }, [open, listType]);
-  const close = useCallback(
-    (next: boolean) => {
-      if (!next && !created.current && latest.current !== null) {
-        keepDraft(draftStorage(), latest.current.values, latest.current.kind);
-      }
-      onOpenChange(next);
-    },
-    [onOpenChange],
-  );
+  }, [open, listType, draftKey, turn]);
   const onSubmitted = useCallback(
     (id: string) => {
       // WALK-17 / LST-76: land on the new list; the draft is spent.
-      created.current = true;
-      clearDraft(draftStorage());
+      storeDraft(draftStorage(), draftKey, null);
       landOnCreatedList(
         id,
         () => onOpenChange(false),
         (href) => navigate.push(href),
       );
     },
-    [navigate, onOpenChange],
+    [navigate, onOpenChange, draftKey],
   );
   return (
     <ResponsiveDialog
       open={open}
-      onOpenChange={close}
+      onOpenChange={onOpenChange}
       title="New list"
       description={draft !== null ? "Your draft" : undefined}
       // Lists-desktop `new-list` (DSB-52, RA-20): a 560 form dialog.
@@ -93,21 +93,22 @@ export function NewListSheet({
       {open && (
         <TierListForm
           // A draft read after mount re-seeds the form once.
-          key={draft === null ? "blank" : "draft"}
+          key={`${turn}:${draft === null ? "blank" : "draft"}`}
           onSubmitted={onSubmitted}
           // F-223 (V2-b-8): Cancel is a discard, so the next New list opens
           // blank. A dismissal (Esc, outside, a swipe) keeps the draft.
           onCancel={() => {
-            clearDraft(draftStorage());
-            latest.current = null;
+            storeDraft(draftStorage(), draftKey, null);
             onOpenChange(false);
           }}
           onValuesChange={(values, startKind) => {
             // A restored draft's own kind is not a blank form's.
-            latest.current = {
-              values,
-              kind: draft === null ? startKind : (listType ?? FALLBACK_KIND),
-            };
+            const kind =
+              draft === null ? startKind : (listType ?? FALLBACK_KIND);
+            const kept = draft !== null || isWorthKeeping(values, kind);
+            if (!kept && touchedBy.current !== turn) return;
+            touchedBy.current = turn;
+            keepDraft(draftStorage(), draftKey, values, kind);
           }}
           fromRatings={draft?.fromRatings ?? false}
           defaults={
@@ -209,17 +210,24 @@ export function ListDetailsForm({
     list_type: tierList.listType,
     fromRatings: false,
   };
-  const [draft, setDraft] = useState<NewListDraft | null>(null);
-  /** Changed since it opened; an untouched form never clears a draft. */
-  const touched = useRef(false);
+  const { owner, turn } = useDraftOwner();
+  const draftKey = detailsDraftKey(owner, id);
+  const [read, setRead] = useState<ReadDraft | null>(null);
+  const draft = read?.turn === turn ? read.draft : null;
+  /** The person who changed it since it opened; untouched clears nothing. */
+  const touchedBy = useRef<number | null>(null);
   // After mount, so the page's first client render matches the server's.
-  useEffect(() => setDraft(readDetailsDraft(draftStorage(), id)), [id]);
-  const spend = () => clearDraft(draftStorage(), detailsDraftKey(id));
+  useEffect(() => {
+    if (touchedBy.current === turn) return;
+    const kept = readDraft(draftStorage(), draftKey);
+    setRead(kept === null ? null : { turn, draft: kept });
+  }, [draftKey, turn]);
+  const spend = () => storeDraft(draftStorage(), draftKey, null);
   return (
     <div className="flex flex-col gap-2">
       {draft !== null && <p className="t-cap m-0 text-ink-2">Your draft</p>}
       <TierListForm
-        key={draft === null ? "saved" : "draft"}
+        key={`${turn}:${draft === null ? "saved" : "draft"}`}
         id={id}
         onSubmitted={(savedId) => {
           spend();
@@ -235,9 +243,9 @@ export function ListDetailsForm({
         }
         onValuesChange={(values) => {
           const changed = !sameDetails(values, saved);
-          if (!changed && !touched.current) return;
-          touched.current = true;
-          storeDetailsDraft(draftStorage(), id, changed ? values : null);
+          if (!changed && touchedBy.current !== turn) return;
+          touchedBy.current = turn;
+          storeDraft(draftStorage(), draftKey, changed ? values : null);
         }}
         defaults={draft ?? saved}
       />

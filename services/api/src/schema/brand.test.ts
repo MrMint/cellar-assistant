@@ -226,7 +226,7 @@ describe("resolveBrand mutation", () => {
     expect(result.data?.resolveBrand).toEqual({
       __typename: "ForbiddenError",
       code: "FORBIDDEN",
-      message: "sign in to resolve a brand",
+      message: "You’re signed out. Sign in again.",
     });
   });
 });

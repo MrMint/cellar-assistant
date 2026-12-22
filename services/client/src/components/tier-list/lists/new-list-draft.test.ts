@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  clearDraft,
   isWorthKeeping,
   keepDraft,
-  NEW_LIST_DRAFT_KEY,
   type NewListDraft,
+  newListDraftKey,
   readDraft,
+  storeDraft,
 } from "./new-list-draft";
+
+const KEY = newListDraftKey("u-1") ?? "";
 
 const memory = () => {
   const map = new Map<string, string>();
@@ -30,8 +32,8 @@ const blank: NewListDraft = {
 describe("New list draft (LST-77)", () => {
   test("an untouched form leaves no draft", () => {
     const storage = memory();
-    keepDraft(storage, blank, "place");
-    assert.equal(readDraft(storage), null);
+    keepDraft(storage, KEY, blank, "place");
+    assert.equal(readDraft(storage, KEY), null);
     assert.equal(isWorthKeeping({ ...blank, name: "" }, "place"), false);
   });
 
@@ -56,30 +58,39 @@ describe("New list draft (LST-77)", () => {
       list_type: "place",
       fromRatings: false,
     };
-    keepDraft(storage, draft, "place");
-    assert.deepEqual(readDraft(storage), draft);
-    clearDraft(storage);
-    assert.equal(readDraft(storage), null);
+    keepDraft(storage, KEY, draft, "place");
+    assert.deepEqual(readDraft(storage, KEY), draft);
+    storeDraft(storage, KEY, null);
+    assert.equal(readDraft(storage, KEY), null);
   });
 
   test("dismissing a form put back to blank forgets the old draft", () => {
     const storage = memory();
-    keepDraft(storage, { ...blank, name: "Old" }, "place");
-    keepDraft(storage, blank, "place");
-    assert.equal(storage.map.has(NEW_LIST_DRAFT_KEY), false);
+    keepDraft(storage, KEY, { ...blank, name: "Old" }, "place");
+    keepDraft(storage, KEY, blank, "place");
+    assert.equal(storage.map.has(KEY), false);
+  });
+
+  test("nobody else opens it, and it is not kept for nobody", () => {
+    const storage = memory();
+    keepDraft(storage, KEY, { ...blank, name: "Mine" }, "place");
+    assert.equal(readDraft(storage, newListDraftKey("u-2")), null);
+    keepDraft(storage, null, { ...blank, name: "Whose" }, "place");
+    assert.equal(storage.map.size, 1);
+    assert.equal(readDraft(storage, null), null);
   });
 
   test("a corrupt or foreign value reads as no draft, privacy as Only me", () => {
     const storage = memory();
-    storage.setItem(NEW_LIST_DRAFT_KEY, "{not json");
-    assert.equal(readDraft(storage), null);
-    storage.setItem(NEW_LIST_DRAFT_KEY, JSON.stringify({ name: 3 }));
-    assert.equal(readDraft(storage), null);
+    storage.setItem(KEY, "{not json");
+    assert.equal(readDraft(storage, KEY), null);
+    storage.setItem(KEY, JSON.stringify({ name: 3 }));
+    assert.equal(readDraft(storage, KEY), null);
     storage.setItem(
-      NEW_LIST_DRAFT_KEY,
+      KEY,
       JSON.stringify({ name: "x", list_type: "beer", privacy: "ROOT" }),
     );
-    assert.equal(readDraft(storage)?.privacy, "PRIVATE");
-    assert.equal(readDraft(null), null);
+    assert.equal(readDraft(storage, KEY)?.privacy, "PRIVATE");
+    assert.equal(readDraft(null, KEY), null);
   });
 });
