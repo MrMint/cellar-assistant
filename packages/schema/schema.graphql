@@ -10862,7 +10862,7 @@ type Viewer {
     last: Int
 
     """
-    How many hits the actor returns — 1 to 50, 50 when omitted. Not pagination: `first`/`after` page this set.
+    How many hits the actor returns — 1 to 100, 100 when omitted. Not pagination: `first`/`after` page this set.
     """
     limit: Int
     term: String!

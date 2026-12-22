@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   Add,
+  ChevronRight,
   CloudOff,
   ErrorIcon,
   ICON_STROKE,
@@ -144,6 +145,10 @@ function SectionHeader({
   );
 }
 
+// DESK-38: See all is plain ink words and a chevron, as on Cellars.
+const SEE_ALL_LINK =
+  "t-head flex min-h-11 min-w-11 shrink-0 items-center gap-0.5 rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60";
+
 const QUIET_LINK =
   // FR-1 / F-183: a worded control keeps a 3:1 edge-2 outline.
   "t-head relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink";
@@ -177,10 +182,15 @@ function PreviewSection({
             <Link
               href={seeAllHref(model.section, query)}
               underline="none"
-              className={QUIET_LINK}
+              className={SEE_ALL_LINK}
             >
               See all
               <span className="sr-only"> {model.label.toLowerCase()}</span>
+              <ChevronRight
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4 text-ink-3"
+              />
             </Link>
           ) : undefined
         }
@@ -227,13 +237,14 @@ function Notice({
 }
 
 /**
- * "Add it" (HOM-46): the catalog's door, with the words already typed. The
+ * "Add it" (HOM-46): Type it, with the words already in its Name (HOME-10;
+ * `/add` opens a camera, which drops them). The
  * screen's one way on, so it is the filled primary.
  */
 export function AddQueryLink({ query }: { query: string }) {
   return (
     <Link
-      href={`/add?name=${encodeURIComponent(query)}`}
+      href={`/add/import?mode=type&name=${encodeURIComponent(query)}`}
       underline="none"
       className={cn(buttonVariants({ variant: "default" }), "min-h-11")}
     >
@@ -250,11 +261,13 @@ function OpenSection({
   model,
   query,
   unanswered,
+  showMore,
 }: {
   section: SearchKind;
   model: SectionModel | undefined;
   query: string;
   unanswered: boolean;
+  showMore: string | null;
 }) {
   const label = SECTION_LABELS[section];
   if (model === undefined) {
@@ -314,10 +327,23 @@ function OpenSection({
       {(model.total > model.rows.length || model.totalIsLowerBound) &&
         model.rows.length > 0 && (
           <p className="t-cap m-0 text-ink-2" data-search-capped>
-            The first {model.rows.length} of {totalLabel(model)}. Add a word to
-            narrow them.
+            The first {model.rows.length} of {totalLabel(model)}.
+            {showMore === null && " Add a word to narrow them."}
           </p>
         )}
+      {/* HOME-20: in place, so Back from a row returns to the longer list. */}
+      {showMore !== null && (
+        <Link
+          href={showMore}
+          replace
+          scroll={false}
+          underline="none"
+          className={cn(QUIET_LINK, "self-start")}
+        >
+          Show more
+          <span className="sr-only"> {label.toLowerCase()}</span>
+        </Link>
+      )}
     </section>
   );
 }
@@ -340,6 +366,7 @@ export function SearchSections({
   sections,
   focus,
   semanticSearch,
+  showMore = null,
   unanswered = false,
   failed = [],
 }: {
@@ -347,6 +374,8 @@ export function SearchSections({
   sections: readonly SectionModel[];
   /** `?in=`: the kind "See all" opened, or null for every kind. */
   focus: SearchKind | null;
+  /** Where Show more goes under an opened kind, when it would load rows. */
+  showMore?: string | null;
   /** D25: false says the deployment matches names only. */
   semanticSearch: boolean | null;
   /**
@@ -380,6 +409,7 @@ export function SearchSections({
             model={sections.find((model) => model.section === focus)}
             query={query}
             unanswered={unanswered}
+            showMore={showMore}
           />
         </SearchQuickLook>
       </div>

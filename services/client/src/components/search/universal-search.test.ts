@@ -28,7 +28,11 @@ import {
   SECTION_PREVIEW_SIZE,
   searchUnanswered,
   sectionAnswered,
+  canShowMore,
+  readLimit,
   sectionFromParam,
+  showFromParam,
+  showMoreHref,
   sectionsToRead,
   seeAllHref,
   semanticSearchFrom,
@@ -80,8 +84,10 @@ const places = (
   ...nodes: {
     name: string;
     textRank?: number;
+    id?: string;
     trigram?: number;
     entries?: RankEntry[];
+    mine?: { isFavorite?: boolean; isVisited?: boolean; wantToVisit?: boolean };
   }[]
 ) =>
   ({
@@ -90,7 +96,7 @@ const places = (
       __typename: "PlaceSearchConnection",
       edges: nodes.map((n, i) => ({
         node: {
-          id: `p${i}`,
+          id: n.id ?? `p${i}`,
           name: n.name,
           primaryCategory: "wine_bar",
           locality: "Columbus",
@@ -100,7 +106,8 @@ const places = (
           trigramSimilarity: n.trigram ?? 0,
           reviewStatus: "APPROVED",
           place: {
-            id: `p${i}`,
+            id: n.id ?? `p${i}`,
+            myInteraction: n.mine ?? null,
             tierListEntries: {
               edges: (n.entries ?? []).map((node) => ({ node })),
             },
@@ -153,6 +160,51 @@ describe("sections and their links", () => {
   });
 });
 
+describe("HOME-20: Show more", () => {
+  test("?show= is a whole number from 1 to the last length", () => {
+    for (const bad of ["0", "-1", "abc", "1.5", "", undefined])
+      assert.equal(showFromParam(bad, "brands"), 1, String(bad));
+    assert.equal(showFromParam("2", "brands"), 2);
+    assert.equal(showFromParam("9999", "brands"), 5);
+    assert.equal(showFromParam("9999", "items"), 3);
+    assert.equal(showFromParam("9999", "people"), 1);
+    assert.equal(showFromParam("9999", null), 1);
+  });
+
+  test("a read never asks for more than the API takes", () => {
+    assert.equal(readLimit("bottles", 1), 50);
+    assert.equal(readLimit("bottles", 3), 100);
+    assert.equal(readLimit("items", 3), 50);
+    assert.equal(readLimit("brands", 5), 100);
+    assert.equal(readLimit("people", 2), 10);
+  });
+
+  test("offered only when it would load rows", () => {
+    const data = (shown: number, totalCount: number) =>
+      ({
+        items: {
+          itemSearch: {
+            __typename: "ItemSearchConnection",
+            edges: Array.from({ length: shown }, () => ({})),
+            totalCount,
+            totalIsLowerBound: false,
+          },
+        },
+      }) as never;
+    assert.equal(canShowMore("items", data(20, 155), 1), true);
+    assert.equal(canShowMore("items", data(20, 20), 1), false);
+    assert.equal(canShowMore("items", data(50, 155), 3), false, "at the cap");
+    assert.equal(canShowMore("lists", {} as never, 1), false);
+  });
+
+  test("the link keeps the section and the words", () => {
+    assert.equal(
+      showMoreHref("items", "red wine", 2),
+      "/search?q=red%20wine&in=items&show=2",
+    );
+  });
+});
+
 describe("rows", () => {
   test("an item: name and vintage, type and variety, its score, its page", () => {
     const [row] = itemRows(items(item())).rows;
@@ -164,8 +216,19 @@ describe("rows", () => {
       // F-42: the desktop pane opens the item's page body.
       look: { kind: "item", itemId: "w1", itemType: "WINE" },
       thumb: { kind: "item", itemType: "WINE" },
+      myScore: null,
       score: 4.5,
     });
+  });
+
+  test("FRESH-6: your own rating is kept apart from everyone's average", () => {
+    const [row] = itemRows(
+      items(
+        item({ myReview: { __typename: "ItemReview", id: "r", score: 3 } }),
+      ),
+    ).rows;
+    assert.equal(row?.myScore, 3);
+    assert.equal(row?.score, 4.5);
   });
 
   test("an item with a photo shows it", () => {
@@ -256,10 +319,10 @@ describe("rows", () => {
       [
         [
           "Lagavulin 16",
-          "Spirit · Bar Cart · 2 bottles",
+          "Bar Cart · 2 bottles · Spirit",
           "/cellars/c1/spirits/ci1",
         ],
-        ["Lagavulin 16", "Spirit · Garage", "/cellars/c2/spirits/ci2"],
+        ["Lagavulin 16", "Garage · Spirit", "/cellars/c2/spirits/ci2"],
       ],
     );
   });
@@ -280,6 +343,37 @@ describe("rows", () => {
     // HOM-44: the kind in sentence case.
     assert.equal(row?.description, "Wine bar · Columbus");
     assert.equal(row?.href, "/places/p0");
+  });
+
+  test("HOME-2: your own places by name join the near ones, wherever they are", () => {
+    const near = places({ id: "n1", name: "Near Bar" });
+    const anywhere = places(
+      {
+        id: "s1",
+        name: "Copper Saved",
+        textRank: 0.2,
+        mine: { wantToVisit: true },
+      },
+      {
+        id: "v1",
+        name: "Copper Visited",
+        trigram: 0.9,
+        mine: { isVisited: true },
+      },
+      { id: "x1", name: "Copper Stranger", textRank: 0.2 },
+      { id: "c1", name: "Same Category Only", mine: { isFavorite: true } },
+      { id: "n1", name: "Near Bar", textRank: 0.2, mine: { isFavorite: true } },
+    );
+    const options = { bounded: true, anywhere };
+    assert.deepEqual(
+      placeRows(near, options).rows.map((row) => row.title),
+      ["Copper Saved", "Copper Visited", "Near Bar"],
+    );
+    // Nothing near still finds them.
+    assert.deepEqual(
+      placeRows(places(), options).rows.map((row) => row.title),
+      ["Copper Saved", "Copper Visited", "Near Bar"],
+    );
   });
 
   test("a place under review says so", () => {

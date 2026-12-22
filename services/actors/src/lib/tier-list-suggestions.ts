@@ -781,9 +781,9 @@ const neighboursOf = async (
       join ${table} st on st.id = s.seed_id
       cross join lateral (
         select t.id as entry_id,
-               strict_word_similarity(st.name, t.name)::float8 as score
+               strict_word_similarity(public.fold_accents(st.name), public.fold_accents(t.name))::float8 as score
         from ${table} t
-        where st.name <<% t.name and t.id <> s.seed_id
+        where public.fold_accents(st.name) <<% public.fold_accents(t.name) and t.id <> s.seed_id
         order by score desc, t.name, t.id
         limit ${NEIGHBOURS_PER_SEED}
       ) n

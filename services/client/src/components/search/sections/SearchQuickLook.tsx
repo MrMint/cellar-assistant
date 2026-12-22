@@ -11,7 +11,10 @@ import {
 } from "react";
 import { Place } from "@/components/app/icons";
 import { DesktopPane } from "@/components/app/overlays/DesktopPane";
-import { useListSelection } from "@/components/app/overlays/list-selection";
+import {
+  rowFocusTarget,
+  useListSelection,
+} from "@/components/app/overlays/list-selection";
 import { itemTypeTokens, TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -78,8 +81,9 @@ const rowKeyOf = (target: EventTarget | null): string | null => {
 
 /**
  * The results' list and preview (Home-desktop `search`, DSA-30; MC-sel):
- * from `md` up the first result arrives selected and shown in the 440 pane
- * beside the one column of results. J and K move the selection and the pane
+ * from `md` up the first result arrives selected, and from `lg` shown in the
+ * 440 pane beside the one column of results; below `lg` the pane has no
+ * room of its own, so it waits to be opened (DESK-23) and the rows shrink. J and K move the selection and the pane
  * follows; Enter opens the pane, or the page when the pane is already on it;
  * O opens the page; Esc closes the pane, then clears the selection
  * (`useListSelection`). A plain click on a drink's or a place's row shows it
@@ -96,6 +100,7 @@ export function SearchQuickLook({
   children: ReactNode;
 }) {
   const desktop = useMediaQuery(breakpointUp("md"));
+  const roomy = useMediaQuery(breakpointUp("lg"));
   const navigate = useNavigate();
   const box = useRef<HTMLDivElement>(null);
   // Whether the pane was open before this open: J onto a row with no pane
@@ -106,6 +111,11 @@ export function SearchQuickLook({
     items: rows,
     getId: (row) => row.key,
     enabled: desktop,
+    // DESK-22: focus moves with the ring, as on the other lists.
+    rowElement: (id) =>
+      box.current?.querySelector<HTMLElement>(
+        `[data-search-row="${CSS.escape(id)}"]`,
+      ) ?? null,
     onOpen: (row) => {
       if (row.look !== undefined) return;
       selectionRef.current?.closePane();
@@ -131,7 +141,7 @@ export function SearchQuickLook({
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new first row, or the width, re-selects.
   useEffect(() => {
     if (!desktop || firstKey === null) return;
-    if (firstHasPane) openPane(firstKey);
+    if (firstHasPane && roomy) openPane(firstKey);
     else select(firstKey);
   }, [desktop, firstKey]);
 
@@ -139,16 +149,19 @@ export function SearchQuickLook({
   useEffect(() => {
     const root = box.current;
     if (root === null) return;
-    root.querySelectorAll("[data-search-selected]").forEach((element) => {
-      element.removeAttribute("data-search-selected");
-      element.removeAttribute("aria-selected");
-    });
+    root
+      .querySelectorAll<HTMLElement>("[data-search-selected]")
+      .forEach((element) => {
+        element.removeAttribute("data-search-selected");
+        rowFocusTarget(element).removeAttribute("aria-current");
+      });
     if (!desktop || selectedId === null) return;
-    const element = root.querySelector(
+    const element = root.querySelector<HTMLElement>(
       `[data-search-row="${CSS.escape(selectedId)}"]`,
     );
     if (element === null) return;
     element.setAttribute("data-search-selected", "");
+    rowFocusTarget(element).setAttribute("aria-current", "true");
     element.scrollIntoView?.({ block: "nearest" });
   }, [desktop, selectedId]);
 
@@ -157,6 +170,9 @@ export function SearchQuickLook({
     const key = rowKeyOf(event.target);
     const row = rows.find((candidate) => candidate.key === key);
     if (row?.look === undefined) return;
+    // Enter on the focused row (a click with no pointer) with the pane
+    // already on it: the page, as Enter does from anywhere else.
+    if (event.detail === 0 && paneRow?.key === row.key) return;
     event.preventDefault();
     feedback("press");
     openPane(row.key);
@@ -174,7 +190,12 @@ export function SearchQuickLook({
   const at = paneRow === undefined ? -1 : rows.indexOf(paneRow);
 
   return (
-    <div className="flex items-start gap-10">
+    <div
+      className={cn(
+        "flex items-start gap-10",
+        paneRow !== undefined && "max-lg:pr-110",
+      )}
+    >
       <div
         ref={box}
         onClickCapture={onClickCapture}

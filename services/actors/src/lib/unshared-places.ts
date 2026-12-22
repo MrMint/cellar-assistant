@@ -166,7 +166,7 @@ export const ownUnsharedDuplicates = async (
   },
 ): Promise<readonly DuplicateCandidate[]> => {
   const point = sql`ST_SetSRID(ST_MakePoint(${args.location.lng}::float8, ${args.location.lat}::float8), 4326)::geography`;
-  const similarity = sql<number>`similarity(${places.name}, ${args.name})`;
+  const similarity = sql<number>`similarity(public.fold_accents(${places.name}), public.fold_accents(${args.name}))`;
   const distance = sql<number>`ST_Distance(${places.location}, ${point})`;
   const rows = await db
     .select({
@@ -357,11 +357,11 @@ export const ownUnsharedMatching = async (
   const query = args.query.trim();
   if (query === "") return [];
   const escaped = query.replace(/[\\%_]/g, (c) => `\\${c}`);
-  const similarity = sql<number>`word_similarity(${query}, ${places.name})`;
+  const similarity = sql<number>`word_similarity(public.fold_accents(${query}), public.fold_accents(${places.name}))`;
   const filters: SQL[] = [
     ownUnshared(viewerId),
     or(
-      sql`${places.name} ilike ${`%${escaped}%`}`,
+      sql`public.fold_accents(${places.name}) ilike public.fold_accents(${`%${escaped}%`})`,
       sql`${similarity} >= ${UNSHARED_SEARCH_MIN_SIMILARITY}::float8`,
     ) as SQL,
   ];

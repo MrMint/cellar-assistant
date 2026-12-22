@@ -271,7 +271,7 @@ export type BottleSearchInput = {
 };
 
 /** How many hits `findBottles` returns at most. */
-export const BOTTLE_SEARCH_RESULT_CAP = 50;
+export const BOTTLE_SEARCH_RESULT_CAP = 100;
 
 export type BottleSearchHit = {
   /** The oldest open bottle of the item in that cellar: where a tap goes. */

@@ -21,6 +21,7 @@ export const rowFromResult = (item: SearchResultItem): SearchRow => ({
           placeholder: item.placeholder ?? null,
         }
       : { kind: "item", itemType: item.type },
+  myScore: item.myScore ?? null,
   score: item.score ?? null,
 });
 
