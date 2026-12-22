@@ -16,6 +16,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import { RetrySearchButton } from "./RetrySearchButton";
 import { RecentOnOpen } from "./SearchRecents";
+import { addBarcodeHref, typedBarcode } from "./search-navigation";
 import { lookOrder } from "./search-quick-look";
 import { PersonResultRow } from "./sections/PersonAction";
 import { ResultRow } from "./sections/ResultRow";
@@ -239,13 +240,19 @@ function Notice({
 
 /**
  * "Add it" (HOM-46): Type it, with the words already in its Name (HOME-10;
- * `/add` opens a camera, which drops them). The
+ * `/add` opens a camera, which drops them). A barcode's digits go to the
+ * camera as a barcode, never as a name (V3-10). The
  * screen's one way on, so it is the filled primary.
  */
 export function AddQueryLink({ query }: { query: string }) {
+  const code = typedBarcode(query);
   return (
     <Link
-      href={`/add/import?mode=type&name=${encodeURIComponent(query)}`}
+      href={
+        code === null
+          ? `/add/import?mode=type&name=${encodeURIComponent(query)}`
+          : addBarcodeHref(code)
+      }
       underline="none"
       className={cn(buttonVariants({ variant: "default" }), "min-h-11")}
     >
@@ -329,7 +336,8 @@ function OpenSection({
         model.rows.length > 0 && (
           <p className="t-cap m-0 text-ink-2" data-search-capped>
             The first {model.rows.length} of {totalLabel(model)}.
-            {showMore === null && " Add a word to narrow them."}
+            {showMore === null &&
+              " To see others, add the maker, style or year to your search."}
           </p>
         )}
       {/* HOME-20: in place, so Back from a row returns to the longer list. */}
@@ -446,7 +454,11 @@ export function SearchSections({
     return (
       <Notice
         glyph={<Search aria-hidden strokeWidth={1.5} />}
-        title={`Nothing called “${query}”`}
+        title={
+          typedBarcode(query) === null
+            ? `Nothing called “${query}”`
+            : `No drink matches barcode ${query}`
+        }
         action={<AddQueryLink query={query} />}
       />
     );

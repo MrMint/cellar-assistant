@@ -20,6 +20,10 @@ import type { BandCount } from "./insights-facts";
 const ROW =
   "grid min-h-11 w-full grid-cols-[6.5rem_1fr_2.5rem] items-center gap-3 text-left";
 
+/** "wines" → "wine", "entries" → "entry", for a band of one (V3-26). */
+const oneOf = (noun: string): string =>
+  noun.replace(/ies$/, "y").replace(/s$/, "");
+
 export function BandDistributionChart({
   rows,
   noun = "entries",
@@ -66,7 +70,7 @@ export function BandDistributionChart({
             ) : (
               <button
                 type="button"
-                aria-label={`${name}: ${row.count} ${noun}. Show them`}
+                aria-label={`${name}: ${row.count} ${row.count === 1 ? oneOf(noun) : noun}. Show them`}
                 className={cn(
                   ROW,
                   "rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised",

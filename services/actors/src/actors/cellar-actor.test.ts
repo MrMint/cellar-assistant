@@ -1258,10 +1258,45 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       });
     });
 
+    it("a public cellar's place goes to its owners and the creator's friends, never a stranger (V3-4)", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const coOwner = await seedUser(db);
+        const friend = await seedUser(db);
+        const coOwnersFriend = await seedUser(db);
+        const stranger = await seedUser(db);
+        await seedFriendship(db, owner, friend);
+        await seedFriendship(db, coOwner, coOwnersFriend);
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          privacy: "PUBLIC",
+          coOwnerIds: [coOwner],
+        });
+        // Approved: anybody may see the place itself, so only the cellar's
+        // own rule can keep it back.
+        const place = await placeFor(db, null, "approved");
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.update(userCtx(owner, "r"), { placeId: place });
+
+        for (const id of [owner, coOwner, friend]) {
+          expect((await actor.get(userCtx(id, "r"))).placeId).toBe(place);
+        }
+        for (const ctx of [
+          userCtx(stranger, "r"),
+          userCtx(coOwnersFriend, "r"),
+          anonymousCtx("r"),
+        ]) {
+          // Exactly what a cellar with no place reads as: no hint.
+          expect((await actor.get(ctx)).placeId).toBeNull();
+        }
+      });
+    });
+
     it("a viewer who may not see the owner's unshared place reads no place", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
         const viewer = await seedUser(db);
+        await seedFriendship(db, owner, viewer);
         const cellarId = await seedCellar(db, {
           createdById: owner,
           privacy: "PUBLIC",

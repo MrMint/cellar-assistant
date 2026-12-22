@@ -722,7 +722,9 @@ export function LocationField({
             onChange={(event) => onTextChange(event.target.value)}
             aria-invalid={refusal !== undefined || undefined}
             aria-describedby={
-              refusal === undefined ? undefined : `${ids}-refusal`
+              refusal === undefined
+                ? `${ids}-readers`
+                : `${ids}-refusal ${ids}-readers`
             }
             placeholder="A place, if it has one"
             autoComplete="off"
@@ -787,6 +789,9 @@ export function LocationField({
           )}
         </>
       )}
+      <p id={`${ids}-readers`} className="t-cap m-0 text-ink-2">
+        Only you, co-owners and friends see this.
+      </p>
     </fieldset>
   );
 }

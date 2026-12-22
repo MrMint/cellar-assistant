@@ -2,6 +2,7 @@
 
 import { LabelPlate } from "@/components/app/LabelPlate";
 import type { RecipeDetailsItem } from "@/components/recipe/adapter";
+import { RecipePlate } from "@/components/recipe/RecipePlate";
 import { Button } from "@/components/ui/button";
 import { RateIt } from "./RateIt";
 import { ingredientName } from "./scaling";
@@ -68,6 +69,7 @@ export function MadeIt({
       ? null
       : (recipe.recipe_reviews?.find((r) => r.userId === viewerId) ?? null);
   const bottles = usedBottles(recipe.ingredients);
+  const food = recipe.type === "food";
   return (
     <div
       data-slot="made-it"
@@ -75,20 +77,26 @@ export function MadeIt({
     >
       <div className="flex justify-center bg-gradient-to-b from-raised to-background px-4 pt-8 pb-6">
         <div className="size-40 overflow-hidden rounded-md">
-          <LabelPlate
-            type="SPIRIT"
-            face="recipe"
-            plate={{ name: recipe.name }}
-            labelled
-            className="bg-transparent"
-          />
+          {food ? (
+            <RecipePlate name={recipe.name} type="food" labelled />
+          ) : (
+            <LabelPlate
+              type="SPIRIT"
+              face="recipe"
+              plate={{ name: recipe.name }}
+              labelled
+              className="bg-transparent"
+            />
+          )}
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-5 px-4 pb-6">
         <div className="flex flex-col gap-1">
           <h1 className="t-title m-0 text-ink">Made it</h1>
           <p className="t-body m-0 text-ink-2">
-            {recipe.name} is in your drinks
+            {food
+              ? `You made ${recipe.name}`
+              : `${recipe.name} is in your drinks`}
           </p>
         </div>
         <RateIt

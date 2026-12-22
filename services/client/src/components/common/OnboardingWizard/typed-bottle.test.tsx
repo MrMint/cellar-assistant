@@ -58,6 +58,12 @@ const answers: Record<string, () => unknown> = {
   ConfirmItemOnboarding: () => ({ confirmItemOnboarding: confirmAnswer }),
   DiscardNeedsDetailsDraft: () => ({ discardDraft: session }),
 };
+/**
+ * What the fields read for themselves: their option lists, and the brand
+ * field's search, which goes out 300 ms after it mounts, so on a busy machine
+ * it lands inside a test and on a quiet one after it. Neither is the subject.
+ */
+const FIELD_READS = new Set(["ReferenceOptions", "BrandPickerSearch"]);
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as {
     query?: string;
@@ -68,8 +74,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     body.operationName ??
     /(?:mutation|query)\s+(\w+)/.exec(body.query ?? "")?.[1] ??
     "";
-  // The fields' own option lists are not the subject.
-  if (operationName !== "ReferenceOptions") {
+  if (!FIELD_READS.has(operationName)) {
     sent.push({ operationName, variables: body.variables ?? {} });
   }
   return new Response(

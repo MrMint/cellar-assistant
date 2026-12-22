@@ -172,6 +172,20 @@ describe("SearchSections", () => {
     assert.match(html, /href="\/search\?q=zzz"[^>]*>Search all</);
   });
 
+  test("a barcode's digits go to Add as a barcode, never a name (V3-10)", () => {
+    const html = renderToStaticMarkup(
+      <SearchSections
+        query="0 12345 67890 5"
+        sections={[]}
+        focus={null}
+        semanticSearch={true}
+      />,
+    );
+    assert.match(textOf(html), /No drink matches barcode 0 12345 67890 5/);
+    assert.match(html, /href="\/add\?mode=bottle&amp;barcode=012345678905"/);
+    assert.doesNotMatch(html, /name=/);
+  });
+
   test("nothing anywhere is one empty state with one action (KIT wording)", () => {
     const html = renderToStaticMarkup(
       <SearchSections
@@ -271,7 +285,7 @@ describe("SearchSections", () => {
       ),
     );
     assert.match(capped, /first 20 of 200\+/);
-    assert.match(capped, /Add a word to narrow them/);
+    assert.match(capped, /To see others, add the maker, style or year/);
     assert.doesNotMatch(capped, /Show more/);
     // HOME-20: with more to load it offers them instead of the advice.
     const more = renderToStaticMarkup(

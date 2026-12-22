@@ -69,7 +69,7 @@ const BAGGED = new Set(["coffee", "tea"]);
 /**
  * The boards' `unitOf`, as `where.ts`'s `cellarNoun` says it for the where
  * sheet (that module is a client one, so this server read can't import it):
- * only coffee and tea are bags, one kind is bottles, more are items.
+ * only coffee and tea are bags, everything else bottles (L8, V3-26).
  */
 export const nounOf = (counts: KindCounts): CellarCounts["noun"] => {
   const kinds = Object.entries(counts)
@@ -78,7 +78,7 @@ export const nounOf = (counts: KindCounts): CellarCounts["noun"] => {
   if (kinds.length > 0 && kinds.every((kind) => BAGGED.has(kind))) {
     return "bags";
   }
-  return kinds.length === 1 ? "bottles" : "items";
+  return "bottles";
 };
 
 /** One count node as the picker's row needs it (H5-181: `Cellar.openCount`). */

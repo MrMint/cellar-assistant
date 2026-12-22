@@ -471,7 +471,7 @@ function TableRow({
       data-picked={picked === true ? "" : undefined}
       aria-selected={picked === true}
       className={cn(
-        "relative h-15 scroll-mt-40 border-edge border-b text-ink last:border-b-0 [@media(hover:hover)]:hover:bg-raised",
+        "relative h-15 scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 border-edge border-b text-ink last:border-b-0 [@media(hover:hover)]:hover:bg-raised",
         selected && "outline-2 outline-act-ink -outline-offset-2",
         picked === true && "bg-sel",
       )}

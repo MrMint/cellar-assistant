@@ -39,6 +39,34 @@
  * packages/db/baseline/test-db.sh --rebuild   # after a schema change
  * ```
  *
+ * ## A test file with a database of its own
+ *
+ * Test files run in parallel, and a rolled-back transaction still holds its
+ * locks until it ends. In one database, files waited on each other:
+ * `updated-at-triggers.test.ts` locks 32 tables ACCESS EXCLUSIVE in turn, and a
+ * map-index test rebuilds, swaps and stamps `map_index_state` inside one
+ * transaction, so its row lock and its advisory lock outlive the short
+ * transactions production takes them in. The waits passed the 5 s test
+ * timeout, and two such files could deadlock.
+ *
+ * Your file needs its own database when a test in it locks or alters a whole
+ * table, builds the map index or writes `map_index_state`, or asserts on rows
+ * it did not seed itself. Then add a tag to {@link OWN_DATABASES} and ask for
+ * it: `resolveTestDatabase({ own: "<tag>" })`. Every other file shares the
+ * run's.
+ *
+ * Do not ask for one otherwise. A clone is some 850 files that Postgres must
+ * fsync at its next checkpoint, and every DROP DATABASE on the server waits
+ * for that. A clone per worker tripled the files synced per run, in an hour
+ * whose slowest checkpoint took 40 s.
+ *
+ * The clones are made before any test starts, from the run's own database.
+ * Copying the shared template later in the run took whatever schema another
+ * worktree had rebuilt it with by then.
+ *
+ * They go with the run's database when it ends. A killed run leaves them,
+ * and `test-db.sh` clears them on a later build, once they are two hours old.
+ *
  * ## Writing an actor test
  *
  * ```ts
@@ -58,12 +86,14 @@
  * });
  * ```
  */
+import { randomBytes } from "node:crypto";
 import type { Ctx } from "@cellar-assistant/contracts";
 import { ActorError } from "@cellar-assistant/contracts";
 import type { Db } from "@cellar-assistant/db";
 import { createDb, outbox } from "@cellar-assistant/db";
 import { sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
+import { Client } from "pg";
 import { deliveryArgs } from "../actors/outbox-actor.ts";
 import type { ActorBase } from "./actor-base.ts";
 import type { DbOrTx } from "./db.ts";
@@ -89,6 +119,78 @@ export const testDatabaseName = (
   const name = new URL(url).pathname.replace(/^\//, "");
   return name === "" ? undefined : name;
 };
+
+/**
+ * `url`'s database name with `_<tag>` before the run suffix, inside Postgres'
+ * 63-byte limit. The suffix stays last because `test-db.sh` finds a run's
+ * databases, to drop or reap them, by how their names end.
+ */
+export const taggedDatabaseName = (
+  runDatabase: string,
+  suffix: string,
+  tag: string,
+): string => {
+  const tail = `_${tag}${suffix}`;
+  const base = runDatabase.endsWith(suffix)
+    ? runDatabase.slice(0, runDatabase.length - suffix.length)
+    : runDatabase;
+  return `${base.slice(0, 63 - tail.length)}${tail}`;
+};
+
+/** One statement from the server's `postgres` database, with no time limit. */
+const onServer = async <T>(fn: (client: Client) => Promise<T>): Promise<T> => {
+  const url = new URL(testDatabaseUrl());
+  url.pathname = "/postgres";
+  const client = new Client({ connectionString: url.toString() });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
+};
+
+/** The databases a run makes for the files that need their own (the header). */
+export const OWN_DATABASES = [
+  "map_index",
+  "map_index_actor",
+  // The one map-index test that commits.
+  "map_swap",
+  "map_tiles",
+  "triggers",
+] as const;
+export type OwnDatabase = (typeof OWN_DATABASES)[number];
+
+/**
+ * The URL of this run's `own` database, or `undefined` when the run built none
+ * because `ACTORS_TEST_DATABASE_URL` names one somebody else manages.
+ */
+export const ownDatabaseUrl = (own: OwnDatabase): string | undefined => {
+  const runUrl = process.env.ACTORS_TEST_RUN_DATABASE_URL;
+  const suffix = process.env.ACTORS_TEST_RUN_SUFFIX;
+  if (runUrl === undefined || suffix === undefined) return undefined;
+  const url = new URL(runUrl);
+  const runDatabase = testDatabaseName(runUrl) ?? "";
+  url.pathname = `/${taggedDatabaseName(runDatabase, suffix, own)}`;
+  return url.toString();
+};
+
+/**
+ * Clone the run's database once per {@link OWN_DATABASES}. Called by
+ * `test-db-setup.ts` before any test connects: Postgres refuses to copy a
+ * database that has connections.
+ */
+export const createOwnDatabases = (): Promise<void> =>
+  onServer(async (client) => {
+    const source = testDatabaseName(process.env.ACTORS_TEST_RUN_DATABASE_URL);
+    for (const own of OWN_DATABASES) {
+      const url = ownDatabaseUrl(own);
+      if (url === undefined || source === undefined) return;
+      await client.query(
+        `create database "${testDatabaseName(url)}" template "${source}"`,
+      );
+    }
+  });
 
 let db: Db | undefined;
 
@@ -132,12 +234,22 @@ const SETUP = [
  * `skip` is now always `false` when this resolves at all — it never resolves
  * `true`.
  */
-export const resolveTestDatabase = async (): Promise<{
+export const resolveTestDatabase = async (
+  options: {
+    /** The database this file has to itself (see the header). */
+    readonly own?: OwnDatabase;
+  } = {},
+): Promise<{
   skip: boolean;
   reason: string | null;
 }> => {
   let reason: string | null = null;
   try {
+    if (options.own !== undefined) {
+      const url = ownDatabaseUrl(options.own);
+      // Each test file runs in a process of its own, so this moves only it.
+      if (url !== undefined) process.env.ACTORS_TEST_DATABASE_URL = url;
+    }
     const probe = createDb(testDatabaseUrl());
     try {
       await probe.execute(sql`select 1 from public.cellars limit 0`);
@@ -158,7 +270,7 @@ export const resolveTestDatabase = async (): Promise<{
 /**
  * Run `fn` inside a transaction that is **always** rolled back.
  *
- * This is the isolation mechanism: no truncation, no per-test database, no
+ * This is the isolation between tests: no truncation, no per-test database, no
  * ordering constraints between test files. The handle `fn` receives is a
  * transaction, and an actor given it opens savepoints rather than real
  * transactions — so `ActorBase.tx()` behaves identically and commits nothing.
@@ -241,10 +353,17 @@ export const refusalOf = async (
 /* Fixtures                                                                    */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * This test file's own mark. The time and a counter are not enough: two files
+ * seeding in the same millisecond made the same email, and the second waited
+ * for the first's transaction, or failed on the unique key if that committed.
+ */
+const FILE_MARK = randomBytes(4).toString("hex");
+
 let seq = 0;
 const unique = (): string => {
   seq += 1;
-  return `${Date.now().toString(36)}-${seq}`;
+  return `${Date.now().toString(36)}-${FILE_MARK}-${seq}`;
 };
 
 /**

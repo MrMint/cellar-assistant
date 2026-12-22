@@ -16,7 +16,24 @@ import {
   type SearchNavState,
   syncFromUrl,
   textSearchHref,
+  typedBarcode,
 } from "./search-navigation";
+
+test("a typed barcode is 8, 12, 13 or 14 digits (V3-10)", () => {
+  for (const code of ["01234565", "012345678905", "4006381333931"]) {
+    assert.equal(typedBarcode(code), code);
+  }
+  assert.equal(typedBarcode("4 006381 333931"), "4006381333931");
+  for (const words of [
+    "2019",
+    "1234567",
+    "chateau 12345678",
+    "",
+    "20192020x",
+  ]) {
+    assert.equal(typedBarcode(words), null);
+  }
+});
 
 /**
  * Feed a sequence of debounced values through, collecting navigations. By

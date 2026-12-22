@@ -46,12 +46,20 @@ import {
   withTestDb,
 } from "../lib/testing.ts";
 import {
+  kindWordCategories,
   PLACE_SEARCH_BUDGET,
   PlaceSearchActor,
   type PlaceSearchBudget,
 } from "./place-search-actor.ts";
 
 const { skip } = await resolveTestDatabase();
+
+it("a kind word is found with its accent or without (V3-7)", () => {
+  const cafe = kindWordCategories("cafe");
+  expect(cafe.length).toBeGreaterThan(0);
+  expect(kindWordCategories("café")).toEqual(cafe);
+  expect(kindWordCategories("CAFE\u0301 near me")).toEqual(cafe);
+});
 
 const userCtx = (viewerId: string | null): Ctx => ({
   viewerId,

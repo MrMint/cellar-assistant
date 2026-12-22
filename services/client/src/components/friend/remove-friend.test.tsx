@@ -157,12 +157,12 @@ describe("removing a friend (X23, Social-Friends 07)", () => {
     assert.equal(refreshes, 1, "the profile they had is read again");
   });
 
-  test("Keep it leaves the friendship alone", async () => {
+  test("Keep friend leaves the friendship alone", async () => {
     await act(async () =>
       root.render(<RemoveFriend userId="u-2" name="Test Two" />),
     );
     await click(button("Remove friend"));
-    await click(button("Keep it"));
+    await click(button("Keep friend"));
     assert.deepEqual(removed, []);
     assert.deepEqual(pushed, []);
   });

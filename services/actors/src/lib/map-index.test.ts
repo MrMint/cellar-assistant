@@ -41,14 +41,12 @@ import {
 import { seedPlace } from "./search-testing.ts";
 import {
   closeTestDb,
+  ownDatabaseUrl,
   resolveTestDatabase,
-  testDatabaseName,
-  testDatabaseUrl,
-  testDb,
   withTestDb,
 } from "./testing.ts";
 
-const { skip } = await resolveTestDatabase();
+const { skip } = await resolveTestDatabase({ own: "map_index" });
 
 /* -------------------------------------------------------------------------- */
 /* Pure clustering                                                             */
@@ -471,58 +469,8 @@ const moveTo = (db: DbOrTx, id: string, lng: number, lat: number) =>
     where id = ${id}::uuid`);
 
 /**
- * A database of its own, cloned from this run's template (`test-db-setup.ts`
- * names the run database `<base><suffix>` and the template `<base>_template`),
- * for a test that must commit. Dropped by `drop`.
- */
-const isolatedDatabase = async (tag: string) => {
-  const suffix = process.env.ACTORS_TEST_RUN_SUFFIX ?? "";
-  const runDb = testDatabaseName() ?? "cellar_test";
-  const base =
-    suffix !== "" && runDb.endsWith(suffix)
-      ? runDb.slice(0, -suffix.length)
-      : runDb;
-  const name = `${runDb.slice(0, 50)}_${tag}`;
-  const admin = testDb();
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await admin.execute(
-        sql.raw(`create database "${name}" template "${base}_template"`),
-      );
-      break;
-    } catch (error) {
-      // Another run may be cloning the template this instant.
-      if (attempt >= 20) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  }
-  const url = new URL(testDatabaseUrl());
-  url.pathname = `/${name}`;
-  const db = createDb(url.toString());
-  return {
-    db,
-    url: url.toString(),
-    drop: async () => {
-      await db.$client.end();
-      // DROP DATABASE cannot run in a transaction, so the pool's statement
-      // timeout is lifted on one session rather than with SET LOCAL.
-      const session = await admin.$client.connect();
-      try {
-        await session.query("set statement_timeout = 0");
-        await session.query(`drop database if exists "${name}" with (force)`);
-      } finally {
-        await session.query("reset statement_timeout");
-        session.release();
-      }
-    },
-  };
-};
-
-/**
- * The harness's rollback transaction, at repeatable read: other files commit
- * places while this one runs (measured in the full suite: a place committed
- * between a rebuild and its check read as 75 points against 74 leaves), and
- * the invariants are about one snapshot of `map_points`.
+ * The harness's rollback transaction, at repeatable read: the invariants are
+ * about one snapshot of `map_points`, whatever else commits to the database.
  */
 const inSnapshot = <T>(fn: (db: DbOrTx) => Promise<T>): Promise<T> =>
   withTestDb(async (db) => {
@@ -535,6 +483,14 @@ const inSnapshot = <T>(fn: (db: DbOrTx) => Promise<T>): Promise<T> =>
  * (measured: load average 54 on 14 cores) that passes vitest's 5 s default.
  */
 const DB_TEST_MS = 30_000;
+
+/**
+ * The C2-4 test replays 101 places in batches of two: 9,078 statements, one
+ * after another (counted), against 200 to 1,300 in the others here. About 2 s
+ * alone; at load average 27 on 14 cores a statement's round trip took over
+ * 3 ms and the test passed {@link DB_TEST_MS}.
+ */
+const BACKLOG_TEST_MS = 120_000;
 
 describe.skipIf(skip)("the cluster index in the database", () => {
   afterAll(closeTestDb);
@@ -731,7 +687,7 @@ describe.skipIf(skip)("the cluster index in the database", () => {
         expect(state.failures).toBe(1);
       });
     },
-    DB_TEST_MS,
+    BACKLOG_TEST_MS,
   );
 
   it(
@@ -958,75 +914,83 @@ describe.skipIf(skip)("the cluster index in the database", () => {
     DB_TEST_MS,
   );
 
-  it("never shows a concurrent reader a mix of two indexes", async () => {
-    // Committed, because the point is a second connection — so in a database
-    // of its own, cloned from this run's template, where no other test file's
-    // transactions (or its lock) can see it or hold it up.
-    const { db, url, drop } = await isolatedDatabase("swap");
-    const reader = new pg.Client({ connectionString: url });
-    await reader.connect();
-    const seeded: string[] = [];
-    try {
-      for (let i = 0; i < 40; i += 1) {
-        seeded.push(
-          await seedPlace(db, {
-            name: `Swap ${i}`,
-            lng: -150 + (i % 8) * 0.3,
-            lat: -50 + Math.floor(i / 8) * 0.3,
-          }),
+  it(
+    "never shows a concurrent reader a mix of two indexes",
+    async () => {
+      // Committed, because the point is a second connection — so in a database
+      // of its own, which nothing else in this file or any other uses.
+      const url = ownDatabaseUrl("map_swap");
+      if (url === undefined) {
+        throw new Error(
+          "this test needs a database the run owns (cellar_test*)",
         );
       }
-      await rebuildMapIndex(db);
-      const total = async () =>
-        (
-          await db.execute<{ n: string }>(
-            sql`select count(*) as n from public.map_points`,
-          )
-        ).rows[0]?.n;
-      const first = Number(await total());
-      for (let i = 0; i < 40; i += 1) {
-        seeded.push(
-          await seedPlace(db, {
-            name: `Swap more ${i}`,
-            lng: -140 + i * 0.01,
-            lat: -45,
-          }),
-        );
-      }
-      const second = Number(await total());
+      const db = createDb(url);
+      const reader = new pg.Client({ connectionString: url });
+      await reader.connect();
+      const seeded: string[] = [];
+      try {
+        for (let i = 0; i < 40; i += 1) {
+          seeded.push(
+            await seedPlace(db, {
+              name: `Swap ${i}`,
+              lng: -150 + (i % 8) * 0.3,
+              lat: -50 + Math.floor(i / 8) * 0.3,
+            }),
+          );
+        }
+        await rebuildMapIndex(db);
+        const total = async () =>
+          (
+            await db.execute<{ n: string }>(
+              sql`select count(*) as n from public.map_points`,
+            )
+          ).rows[0]?.n;
+        const first = Number(await total());
+        for (let i = 0; i < 40; i += 1) {
+          seeded.push(
+            await seedPlace(db, {
+              name: `Swap more ${i}`,
+              lng: -140 + i * 0.01,
+              lat: -45,
+            }),
+          );
+        }
+        const second = Number(await total());
 
-      const seen = new Set<string>();
-      let reading = true;
-      const loop = (async () => {
-        while (reading) {
-          // One statement, one snapshot: every zoom's sum and the leaves.
-          const { rows } = await reader.query<{
-            sums: string;
-            leaves: string;
-          }>(`
+        const seen = new Set<string>();
+        let reading = true;
+        const loop = (async () => {
+          while (reading) {
+            // One statement, one snapshot: every zoom's sum and the leaves.
+            const { rows } = await reader.query<{
+              sums: string;
+              leaves: string;
+            }>(`
             select (select string_agg(s::text, ',' order by z)
                     from (select z, sum(n) as s from public.map_clusters group by z) t) as sums,
                    (select count(*) from public.map_place_leaf)::text as leaves`);
-          seen.add(`${rows[0]?.sums}|${rows[0]?.leaves}`);
-        }
-      })();
-      await rebuildMapIndex(db);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      reading = false;
-      await loop;
+            seen.add(`${rows[0]?.sums}|${rows[0]?.leaves}`);
+          }
+        })();
+        await rebuildMapIndex(db);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        reading = false;
+        await loop;
 
-      const whole = (n: number) =>
-        `${Array(INDEX_MAX_ZOOM + 1)
-          .fill(n)
-          .join(",")}|${n}`;
-      for (const snapshot of seen) {
-        expect([whole(first), whole(second)]).toContain(snapshot);
+        const whole = (n: number) =>
+          `${Array(INDEX_MAX_ZOOM + 1)
+            .fill(n)
+            .join(",")}|${n}`;
+        for (const snapshot of seen) {
+          expect([whole(first), whole(second)]).toContain(snapshot);
+        }
+        expect(seen.has(whole(second))).toBe(true);
+      } finally {
+        await reader.end();
+        await db.$client.end();
       }
-      expect(seen.has(whole(second))).toBe(true);
-    } finally {
-      await reader.end();
-      await drop();
-    }
-    // Cloning and dropping a database dominate: 35 s alone at load average 37.
-  }, 180_000);
+    },
+    DB_TEST_MS,
+  );
 });

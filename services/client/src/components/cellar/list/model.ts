@@ -337,6 +337,10 @@ const byLocation = (bottles: readonly ListBottle[]): ListSection[] => {
   ];
 };
 
+/** V3-12: some variety holds two tiles or more; else grouping by it is one heap. */
+export const hasSharedStyle = (bottles: readonly ListBottle[]): boolean =>
+  groupBy(bottles, (b) => b.style).some((group) => group.key !== OTHERS_KEY);
+
 /** The name "Others" collects groups of one (Shelves ruling 3). */
 export const OTHERS = "Others";
 /** The same under By maker, where they run in maker order (CELLAR-32). */
@@ -461,7 +465,14 @@ export const arrange = (
           },
     );
   }
-  if (arrangement === "style") return groupBy(bottles, (b) => b.style);
+  if (arrangement === "style") {
+    return groupBy(bottles, (b) => b.style).map((section, _, all) =>
+      // "Others" only beside a variety of its own (V3-12).
+      all.length === 1 && section.key === OTHERS_KEY
+        ? { ...section, title: undefined }
+        : section,
+    );
+  }
   if (arrangement === "location" && hasLocations(bottles)) {
     return byLocation(bottles);
   }
@@ -569,11 +580,14 @@ export const KIND_ORDER: readonly ApiItemType[] = [
  * The strip's cells: Open, then each kind, counted over the bottles shown
  * (a search's matches, not the whole cellar: Shelves ruling 3). Bottles,
  * not tiles: a ×2 tile counts two, and two open ones are "2 Open" (HOME-14).
+ * While Open is on, All and the kinds count the open ones (V3-11).
  */
 export const stripCounts = (
   bottles: readonly ListBottle[],
+  openOnly = false,
 ): {
   open: { value: "OPEN"; label: string; count: number };
+  all: { label: string; count: number };
   kinds: { value: ApiItemType; label: string; count: number }[];
 } => ({
   open: {
@@ -581,24 +595,27 @@ export const stripCounts = (
     label: "Open",
     count: openTotal(bottles),
   },
+  all: { label: "All", count: countedTotal(bottles, openOnly) },
   kinds: KIND_ORDER.map((type) => ({
     value: type,
     label: itemTypeLabel(type),
-    count: bottles
-      .filter((b) => b.type === type)
-      .reduce((total, b) => total + b.count, 0),
+    count: countedTotal(
+      bottles.filter((b) => b.type === type),
+      openOnly,
+    ),
   })),
 });
 
 /** The wine styles here with their bottles, most first (FRESH-2). */
 export const wineStyleCounts = (
   bottles: readonly ListBottle[],
+  openOnly = false,
 ): { value: string; label: string; count: number }[] => {
   const counts = new Map<string, number>();
   for (const b of bottles) {
     const style = b.wineStyle ?? null;
     if (b.type !== "WINE" || style === null) continue;
-    counts.set(style, (counts.get(style) ?? 0) + b.count);
+    counts.set(style, (counts.get(style) ?? 0) + countedTotal([b], openOnly));
   }
   return Array.from(counts, ([value, count]) => ({
     value,
@@ -614,6 +631,12 @@ export const bottleTotal = (bottles: readonly ListBottle[]): number =>
 /** The open bottles in the tiles. */
 export const openTotal = (bottles: readonly ListBottle[]): number =>
   bottles.reduce((total, b) => total + (b.openCount ?? Number(b.open)), 0);
+
+/** The bottles, or only the open ones while Open is on. */
+export const countedTotal = (
+  bottles: readonly ListBottle[],
+  openOnly: boolean,
+): number => (openOnly ? openTotal(bottles) : bottleTotal(bottles));
 
 /* ------------------------------------------------------------------ */
 /* Jump to a letter                                                    */
@@ -797,9 +820,10 @@ export const bottlesLabel = (
 
 /**
  * The shelf header's count line (D18, CEL-31, CEL-42): "27 bottles · 5 open"
- * on your own shelf, "Test Two · 10 bottles" on a friend's (the owner named,
- * as the board draws it), "2 finished" under Finished. Null on an empty
- * cellar, which draws no count (CEL-38).
+ * on your own shelf, "Test Two · 10 bottles · 2 open" on a friend's (the
+ * owner named, and what its card says, V3-23), "2 finished" under Finished.
+ * An empty cellar draws no count (CEL-38): the owner alone on somebody
+ * else's (V3-24), null on your own.
  */
 export const shelfCountLine = ({
   count,
@@ -832,12 +856,11 @@ export const shelfCountLine = ({
     match !== null && match > 0 ? ` · ${COUNT.format(match)} match` : "";
   if (status === "finished")
     return `${COUNT.format(count)} finished${narrowed}`;
-  if (count === 0 && !capped) return null;
-  const bottles = bottlesLabel(count, capped, noun);
-  if (owner) return `${owner} · ${bottles}${narrowed}`;
-  return open !== null && open > 0
-    ? `${bottles} · ${COUNT.format(open)} open${narrowed}`
-    : `${bottles}${narrowed}`;
+  if (count === 0 && !capped) return owner || null;
+  const whose = owner ? `${owner} · ` : "";
+  const opened =
+    open !== null && open > 0 ? ` · ${COUNT.format(open)} open` : "";
+  return `${whose}${bottlesLabel(count, capped, noun)}${opened}${narrowed}`;
 };
 
 /** The badge on an open bottle's photo: "Open · 16%". */

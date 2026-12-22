@@ -333,6 +333,17 @@ describe("desktop cellar keys (MC-sel)", () => {
     }
   });
 
+  test("H-81: a tile in view at a desk stays put: only a bar over it asks for room", async () => {
+    const tile = container.querySelector('[data-slot="cellar-list-tile"]');
+    const shelf = container.querySelector('[data-slot="cellar-list"]');
+    assert.match(tile?.className ?? "", /(^| )md:scroll-mt-4( |$)/);
+    assert.equal(shelf?.hasAttribute("data-picking"), false);
+    await press("j");
+    await press("x");
+    assert.equal(shelf?.hasAttribute("data-picking"), true);
+    await press("Escape");
+  });
+
   test("V1-23: the bulk bar sticks while ticking, and only then", async () => {
     const top = () =>
       container.querySelector('[data-slot="cellar-list-top"]')?.className ?? "";
@@ -781,5 +792,105 @@ describe("desktop cellar keys (MC-sel)", () => {
         `after ${close}, focus is on the row's rating button, not <body>`,
       );
     }
+  });
+});
+
+describe("the arrangement is kept on the device (V3-13)", () => {
+  const writes: string[] = [];
+  const mount = async (address = "", without?: { styles: string[] }) => {
+    writes.length = 0;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const own = createRoot(host);
+    await act(async () =>
+      own.render(
+        <TooltipProvider>
+          <NuqsTestingAdapter
+            hasMemory
+            searchParams={address}
+            onUrlUpdate={(event) => writes.push(event.queryString)}
+          >
+            <CellarList
+              cellarId="c2"
+              cellarName="Away"
+              bottles={[1, 2, 3].map((i) => ({
+                ...bottle(i),
+                style: without?.styles[i - 1] ?? "Pale ale",
+              }))}
+              bottleCount={3}
+              capped={false}
+              search=""
+              status="in-cellar"
+              statusCounts={{ "in-cellar": 3, finished: 0, all: 3 }}
+              needsDetails={0}
+              canEdit
+            />
+          </NuqsTestingAdapter>
+        </TooltipProvider>,
+      ),
+    );
+    return {
+      sort: () =>
+        host
+          .querySelector('[data-slot="cellar-arrange"]')
+          ?.getAttribute("aria-label"),
+      choose: async (label: string) => {
+        await act(async () =>
+          host
+            .querySelector<HTMLElement>('[data-slot="cellar-arrange"]')
+            ?.click(),
+        );
+        await act(async () =>
+          document
+            .querySelector<HTMLElement>(
+              `[role="menuitemradio"][aria-label="${label}"]`,
+            )
+            ?.click(),
+        );
+        await act(async () => new Promise((r) => setTimeout(r, 400)));
+      },
+      done: async () => {
+        await act(async () => own.unmount());
+        host.remove();
+      },
+    };
+  };
+
+  test("a sort chosen in the sheet holds on the next shelf, until A to Z is chosen", async () => {
+    const first = await mount();
+    assert.equal(first.sort(), "Arrange: Name, A to Z");
+    await first.choose("My rating, best first");
+    assert.equal(first.sort(), "Arrange: My rating, best first");
+    await first.done();
+
+    const next = await mount();
+    assert.equal(next.sort(), "Arrange: My rating, best first");
+    await next.choose("Name, A to Z");
+    assert.equal(next.sort(), "Arrange: Name, A to Z");
+    await next.done();
+
+    const last = await mount();
+    assert.equal(last.sort(), "Arrange: Name, A to Z");
+    await last.done();
+  });
+
+  test("the address wins, and what this shelf can't offer is A to Z", async () => {
+    window.localStorage.setItem("ca.cellar.sort", "style");
+    const named = await mount("?sort=newest");
+    assert.equal(named.sort(), "Arrange: Newest first");
+    await named.done();
+    const oneOffs = await mount("", { styles: ["Porter", "Gose", "Helles"] });
+    assert.equal(oneOffs.sort(), "Arrange: Name, A to Z");
+    await oneOffs.done();
+  });
+
+  test("activity is the server's order, so a kept one asks it", async () => {
+    window.localStorage.setItem("ca.cellar.sort", "activity");
+    const shelf = await mount();
+    assert.equal(shelf.sort(), "Arrange: Latest activity first");
+    await act(async () => new Promise((r) => setTimeout(r, 100)));
+    // The adapter reports one write twice; the app fetches once.
+    assert.deepEqual([...new Set(writes)], ["?sort=activity"]);
+    await shelf.done();
   });
 });

@@ -12,12 +12,9 @@
  *
  * The behavioural half fires each trigger for real. A generic fixture row
  * cannot satisfy thirty tables' foreign keys and CHECKs, so each table gets a
- * transaction of its own (rolled back; a few milliseconds, so the lock it
- * takes — ACCESS EXCLUSIVE, first, see below — never sits in front of another
- * suite for long) in which foreign keys
- * and other triggers are off (`session_replication_role = replica`), CHECKs are
- * dropped, and only the trigger under test is switched to fire anyway
- * (`ENABLE ALWAYS`). A row is inserted with a placeholder for every required
+ * transaction of its own (rolled back) in which foreign keys and other triggers
+ * are off (`session_replication_role = replica`), CHECKs are dropped, and only
+ * the trigger under test is switched to fire anyway (`ENABLE ALWAYS`). A row is inserted with a placeholder for every required
  * column, `updated_at` is set to the year 2000, and the trigger must put it
  * back to `now()`.
  */
@@ -26,7 +23,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { DbOrTx } from "./db.ts";
 import { closeTestDb, resolveTestDatabase, withTestDb } from "./testing.ts";
 
-const { skip } = await resolveTestDatabase();
+const { skip } = await resolveTestDatabase({ own: "triggers" });
 
 const TRIGGER_FUNCTION = "set_current_timestamp_updated_at";
 
@@ -113,6 +110,19 @@ const placeholder = (type: string, enumLabel: string | null): string => {
 describe.skipIf(skip)("updated_at triggers", () => {
   afterAll(closeTestDb);
 
+  // The locks below stop every reader of a table. A URL somebody else
+  // manages has no such database.
+  it.skipIf(process.env.ACTORS_TEST_RUN_DATABASE_URL === undefined)(
+    "run in a database no other test file uses",
+    async () => {
+      const { rows } = await withTestDb((db) =>
+        db.execute<{ name: string }>(sql`select current_database() as name`),
+      );
+      const suffix = process.env.ACTORS_TEST_RUN_SUFFIX ?? "";
+      expect(rows[0]?.name.endsWith(`_triggers${suffix}`)).toBe(true);
+    },
+  );
+
   it("stamp every updated_at table with the one function, or the table is named as writer-stamped", async () => {
     await withTestDb(async (db) => {
       const rows = await updatedAtTables(db);
@@ -166,13 +176,9 @@ describe.skipIf(skip)("updated_at triggers", () => {
       await withTestDb(async (db) => {
         const t = sql.identifier(table);
         await db.execute(sql`set local lock_timeout = '10s'`);
-        // The strongest lock this transaction will need, taken FIRST. Taking
-        // ALTER TABLE's weaker lock and then DROP CONSTRAINT's ACCESS
-        // EXCLUSIVE is a lock upgrade, and a concurrent suite holding
-        // ACCESS SHARE on the same table (a read earlier in its transaction)
-        // then deadlocks with it — measured: item-actor.test.ts's
-        // item_vectors insert died with 40P01. Waiting for the lock up front
-        // can only queue behind that suite, never deadlock with it.
+        // The strongest lock this transaction needs, taken first: no upgrade
+        // from ALTER TABLE's weaker one. No other test file waits behind it,
+        // because this file has its own database (testing.ts).
         await db.execute(sql`lock table ${t} in access exclusive mode`);
         await db.execute(sql`set local session_replication_role = replica`);
         await db.execute(

@@ -9,7 +9,8 @@ import type { GlassIngredient } from "./glass-colors";
  * amendments, "Recipe face"), a label plate holding the tumbler glyph and the
  * recipe's name on the raised well. Recipes-Browse, -Page and -Make all draw
  * it (lead's ruling 3, FIX-recipes-a). Decorative (`aria-hidden`) unless
- * `labelled`, when it is an image named by the recipe.
+ * `labelled`, when it is an image named by the recipe. Food has a fork and
+ * knife, as its thumb does, never a glass (V3-32).
  *
  * `type` and `ingredients` are kept for callers: the plate no longer draws a
  * coupe coloured by what is in it, but `glass-colors.ts` still answers that.
@@ -35,7 +36,11 @@ export function RecipePlate({
         : { "aria-hidden": true })}
       className={cn("relative size-full", className)}
     >
-      <LabelPlate type="SPIRIT" face="recipe" plate={{ name }} />
+      {type === "food" ? (
+        <RecipeThumb type="food" glyphOnly />
+      ) : (
+        <LabelPlate type="SPIRIT" face="recipe" plate={{ name }} />
+      )}
     </div>
   );
 }
