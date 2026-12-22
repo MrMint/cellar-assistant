@@ -104,6 +104,8 @@ export type SearchParams = {
   activity?: string | string[];
   /** X12: the one section "See all" opened (`universal-search.ts`). */
   in?: string | string[];
+  /** HOME-20: how many lengths of that section to show (`showFromParam`). */
+  show?: string | string[];
   /** Home's Scan / Photo: the sheet to open (`scanModeFromParam`). */
   with?: string | string[];
 };

@@ -11,7 +11,7 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
-import { Stars } from "@/components/app/parts/Stars";
+import { PublicRating, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens, TypeGlyph } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { DistanceText } from "@/components/user/units";
@@ -36,13 +36,13 @@ const ICONS = {
 } as const;
 
 /**
- * The row's lead (Shell-Home "Search results"): a photo at 56, or a 40 well
- * on the raised fill holding the kind's glyph, or a place's rank tile in its
- * band's colour (HOM-43).
+ * The row's lead (Shell-Home "Search results"): a photo, a well on the
+ * raised fill holding the kind's glyph, or a place's rank tile in its band's
+ * colour (HOM-43). All are 56, so the titles line up (HOME-24).
  */
 export function Plate({ thumb }: { thumb: RowThumb }) {
   const well =
-    "relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised text-glyph";
+    "relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised text-glyph";
   const photo =
     "relative size-14 shrink-0 overflow-hidden rounded-sm bg-raised";
   switch (thumb.kind) {
@@ -76,7 +76,7 @@ export function Plate({ thumb }: { thumb: RowThumb }) {
       return (
         <span className={well}>
           {isItemType(thumb.itemType) && (
-            <TypeGlyph type={thumb.itemType} className="size-5" />
+            <TypeGlyph type={thumb.itemType} className="size-6" />
           )}
         </span>
       );
@@ -84,7 +84,7 @@ export function Plate({ thumb }: { thumb: RowThumb }) {
       const Glyph = ICONS[thumb.icon];
       return (
         <span className={well}>
-          <Glyph aria-hidden strokeWidth={ICON_STROKE} className="size-5" />
+          <Glyph aria-hidden strokeWidth={ICON_STROKE} className="size-6" />
         </span>
       );
     }
@@ -94,7 +94,7 @@ export function Plate({ thumb }: { thumb: RowThumb }) {
           data-search-rank={thumb.rank}
           data-band={thumb.band}
           className={cn(
-            "t-head tabular flex size-10 shrink-0 items-center justify-center rounded-sm text-on-band ring-1 ring-band-edge ring-inset",
+            "t-head tabular flex size-14 shrink-0 items-center justify-center rounded-sm text-on-band ring-1 ring-band-edge ring-inset",
             BAND_FILL[thumb.band],
           )}
         >
@@ -186,12 +186,14 @@ function LineParts({ parts }: { parts: readonly LinePart[] }) {
 }
 
 /**
- * One result (Shell-Home "Search results"): the lead, the name, then the
- * stars when it has a score and its line ("Whiskey · Chattanooga Whiskey
+ * One result (Shell-Home "Search results"): the lead, the name, then your
+ * own stars in gold, or everyone's average in ink with the people glyph
+ * when you have not rated it (FRESH-6), and its line ("Whiskey · Chattanooga Whiskey
  * Co.", "Whiskey bar · Milwaukee · Outstanding"). The whole row is the link.
  */
 export function ResultRow({ row }: { row: SearchRow }) {
-  const hasLine = row.description !== undefined || row.score != null;
+  const hasLine =
+    row.description !== undefined || row.myScore != null || row.score != null;
   return (
     <SearchListRow
       rowKey={row.key}
@@ -201,7 +203,11 @@ export function ResultRow({ row }: { row: SearchRow }) {
       line={
         hasLine ? (
           <span className="flex min-w-0 items-center gap-1.5">
-            {row.score != null && <Stars value={row.score} size="sm" />}
+            {row.myScore != null ? (
+              <Stars value={row.myScore} size="sm" />
+            ) : (
+              <PublicRating value={row.score} />
+            )}
             {row.description !== undefined && (
               <span className="t-cap min-w-0 truncate text-ink-2">
                 {row.lineParts === undefined ? (

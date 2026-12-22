@@ -11,6 +11,7 @@
 import type { ItemType } from "@cellar-assistant/contracts";
 import { NON_VINTAGE } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
+import { foldText } from "./cellar-search.ts";
 import type { DbOrTx } from "./db.ts";
 import { ITEM_TABLES } from "./item-bindings.ts";
 
@@ -113,8 +114,9 @@ export const sameVintage = (
   return ours === theirs;
 };
 
+/** A name as compared for "the same name": spacing, case and accents aside. */
 export const normalisedName = (name: string): string =>
-  name.trim().replace(/\s+/g, " ").toLowerCase();
+  foldText(name.trim().replace(/\s+/g, " "));
 
 /**
  * The items of `types` whose name has `name` as a run of whole words, scored
@@ -150,10 +152,10 @@ export const lookAlikeRows = async (
                 where ${ITEM_BRAND_COLUMN[type]} = t.id
                 order by ib.is_primary desc, b.name asc limit 1) as brand,
                ${STYLE_SQL[type]} as style,
-               ((strict_word_similarity(${phrase}, t.name)
-                 + similarity(${phrase}, t.name)) / 2)::float8 as score
+               ((strict_word_similarity(public.fold_accents(${phrase}), public.fold_accents(t.name))
+                 + similarity(public.fold_accents(${phrase}), public.fold_accents(t.name))) / 2)::float8 as score
         from ${ITEM_TABLES[type]} t
-        where ${phrase} <<% t.name`,
+        where public.fold_accents(${phrase}) <<% public.fold_accents(t.name)`,
     ),
     sql` union all `,
   );

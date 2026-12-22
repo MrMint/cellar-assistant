@@ -61,8 +61,11 @@ export function RecentOnOpen({
 export function useSearchRecents() {
   const viewerId = useViewerId();
   const [recents, setRecents] = useState<readonly RecentEntry[]>([]);
+  // Whether the account's own recents were read, so "none" is known.
+  const [loaded, setLoaded] = useState(false);
   const reload = useCallback(() => {
     setRecents(readRecents(viewerId));
+    setLoaded(viewerId !== null);
   }, [viewerId]);
   useEffect(reload, [reload]);
 
@@ -83,19 +86,25 @@ export function useSearchRecents() {
     save([]);
     notify("Recent cleared", { undo: () => save(kept) });
   }, [save, viewerId]);
-  return { recents, reload, remember, clear };
+  return { recents, loaded, reload, remember, clear };
 }
 
 /**
  * Search's landing (HOM-27, Shell-Home "Search"): "Recent" with Clear, and
  * the things you last opened from a search in one grouped card. Clear takes
- * them all away with Undo. Nothing kept: nothing drawn, the field is the
- * screen.
+ * them all away with Undo. Nothing kept: a line on what search finds
+ * (HOME-16); from `md` the field's own landing says it.
  */
 export function SearchRecents() {
-  const { recents, clear } = useSearchRecents();
+  const { recents, loaded, clear } = useSearchRecents();
   const press = pressFeedback();
-  if (recents.length === 0) return null;
+  if (recents.length === 0) {
+    return loaded ? (
+      <p data-search-hint className="t-body m-0 text-ink-2 md:hidden">
+        Find items, places, lists, recipes and people.
+      </p>
+    ) : null;
+  }
 
   return (
     <section aria-labelledby="search-recent" className="flex flex-col gap-2">
