@@ -100,26 +100,32 @@ export type MapListBar = {
   /** "Friends · 113 places"; null until the list is read. */
   readonly meta: string | null;
   readonly count: number | null;
+  /** VL-7: the name could not be read. */
+  readonly failed?: boolean;
 };
 
 /** The top bar of a `/map?list=<id>` link (PLC-20); null without one. */
 export function useListBar(listId: string | null): MapListBar | null {
-  const [{ data }] = useQuery({
+  const [{ data, error, fetching }] = useQuery({
     query: MapListChipQuery,
     variables: { id: listId ?? "" },
     pause: listId === null,
   });
   const list = data?.tierList?.__typename === "TierList" ? data.tierList : null;
+  const failed = error !== undefined && !fetching;
   return useMemo(() => {
     if (listId === null) return null;
-    if (list === null) return { id: listId, name: "", meta: null, count: null };
+    if (list === null) {
+      const none = { id: listId, name: "", meta: null, count: null };
+      return failed ? { ...none, failed } : none;
+    }
     return {
       id: listId,
       name: list.name,
       meta: listBarMeta(list.privacy, list.itemCount),
       count: list.itemCount,
     };
-  }, [listId, list]);
+  }, [listId, list, failed]);
 }
 
 /**

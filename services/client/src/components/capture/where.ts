@@ -15,7 +15,9 @@ import * as urql from "urql";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import { now } from "@/lib/clock";
+import { subscribeGeolocationCookie } from "@/lib/geo-cookie/client";
 import {
+  type CachedLocation,
   GEOLOCATION_COOKIE_NAME,
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
@@ -623,7 +625,6 @@ const NoUrql = createContext<Partial<Client>>({});
 const UrqlContext: Context<Partial<Client>> =
   (urql as { Context?: Context<Partial<Client>> }).Context ?? NoUrql;
 
-const noSubscribe = () => () => {};
 const onServer = (): null => null;
 /**
  * The cellar last visited or picked in this visit; on a new one, only a pick
@@ -639,6 +640,19 @@ const readCookieLocation = (): string | null =>
   typeof document === "undefined"
     ? null
     : (cookieValue(document.cookie, GEOLOCATION_COOKIE_NAME) ?? null);
+
+/**
+ * Where the location cookie says the viewer is, and again each time the live
+ * location rewrites it (VL-1). Settles after mount.
+ */
+export function useCookieLocation(): CachedLocation | null {
+  const cookie = useSyncExternalStore(
+    subscribeGeolocationCookie,
+    readCookieLocation,
+    onServer,
+  );
+  return useMemo(() => parseGeolocationCookie(cookie ?? undefined), [cookie]);
+}
 
 /**
  * Enough features that a 150 m box is never clustered: `mapBrowse` folds
@@ -740,28 +754,30 @@ export function useWhere(): Where {
     onServer,
   );
   const pick = useWherePick();
-  // The cookie changes only with the map's location watch; read per render.
-  const cookie = useSyncExternalStore(
-    noSubscribe,
-    readCookieLocation,
-    onServer,
-  );
-  const location = useMemo(
-    () => parseGeolocationCookie(cookie ?? undefined),
-    [cookie],
-  );
+  const location = useCookieLocation();
   // Read through the client directly, not `useQuery`: the shell renders
   // Plus in trees with no urql provider (tests, the kit gallery), where
   // there is simply no place.
   const client = useContext(UrqlContext);
-  const [guess, setNearby] = useState<Where["place"]>();
+  const [guess, setNearby] = useState<
+    NonNullable<Where["place"]> & { readonly location: LngLat }
+  >();
   const nearby = pick?.kind === "none" ? undefined : guess;
   useEffect(() => {
-    setNearby(undefined);
-    if (location === null || typeof client.query !== "function") return;
+    if (location === null || typeof client.query !== "function") {
+      setNearby(undefined);
+      return;
+    }
     const query = client.query.bind(client);
     let live = true;
     const here = { lat: location.latitude, lng: location.longitude };
+    // A few steps keep the place while they are read; leaving it does not.
+    setNearby((was) =>
+      was !== undefined &&
+      metersBetween(was.location, here) <= WHERE_PLACE_WITHIN_METERS
+        ? was
+        : undefined,
+    );
     (async () => {
       const browse = await query(WherePlacesHereQuery, {
         bounds: boundsAround(here),
@@ -797,7 +813,14 @@ export function useWhere(): Where {
           };
         }),
       );
-      if (live) setNearby(nearestOwnPlace(candidates));
+      if (!live) return;
+      const own = nearestOwnPlace(candidates);
+      const at = near.find((place) => place.id === own?.id)?.location;
+      setNearby(
+        own === undefined || at === undefined
+          ? undefined
+          : { ...own, location: at },
+      );
     })().catch(() => undefined);
     return () => {
       live = false;

@@ -11,6 +11,7 @@ import {
   ShortcutChips,
 } from "@/components/home/HomeLayout";
 import { NearHold, NearPending } from "@/components/home/NearbySection";
+import { NearLimit } from "@/components/home/NearLimit";
 import {
   CollectionLine,
   ContinueSectionServer,
@@ -154,6 +155,7 @@ export default async function Today() {
               }
               right={
                 <>
+                  <NearLimit />
                   {where}
                   {/* Landing `bar` (F-182): at a place, Near comes right
                       under To finish (on a phone) or You're at; else after
