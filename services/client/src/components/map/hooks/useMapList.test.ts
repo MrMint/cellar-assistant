@@ -9,6 +9,7 @@ import {
   inViewCounts,
   inViewVariablesFor,
   listReadsOn,
+  rowsShown,
   worldBox,
 } from "./useMapList";
 
@@ -124,5 +125,15 @@ describe("In view's box inside WGS-84 (W2-D4)", () => {
   });
   it("an ordinary box is unchanged", () => {
     expect(worldBox(box)).toEqual(box);
+  });
+});
+
+describe("offline keeps the last rows (MAP-14)", () => {
+  const row = (id: string) => ({ id }) as never;
+
+  it("lists what was loaded when the view's read brings nothing", () => {
+    const last = [row("a"), row("b")];
+    expect(rowsShown({ loaded: [], last, offline: true })).toBe(last);
+    expect(rowsShown({ loaded: [], last, offline: false })).toEqual([]);
   });
 });

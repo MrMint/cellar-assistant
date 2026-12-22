@@ -1,10 +1,17 @@
 "use client";
 
-import type { WheelEvent } from "react";
+import { useEffect, useRef, useState, type WheelEvent } from "react";
 import { FilterChip } from "@/components/app/FilterChip";
-import { Check, Lists } from "@/components/app/icons";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ICON_STROKE,
+  Lists,
+} from "@/components/app/icons";
 import { BeerGlyph, WineGlyph } from "@/components/app/parts/glyphs";
 import { BANDS, type Band, BandMarker } from "@/components/app/parts/Rank";
+import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { FILTER_KINDS, type FilterKind } from "./map-places";
@@ -46,12 +53,37 @@ export const onWheelSideways = (event: WheelEvent<HTMLElement>) => {
   row.scrollLeft += event.deltaY;
 };
 
+/** How far the row scrolls, for the desktop arrow; null when it all fits. */
+function useRowEnd(ref: React.RefObject<HTMLElement | null>, active: boolean) {
+  const [at, setAt] = useState<"start" | "end" | null>(null);
+  // Every render: which chips the row holds changes what fits.
+  useEffect(() => {
+    const row = ref.current;
+    if (!active || row === null) return;
+    const read = () => {
+      const over = row.scrollWidth - row.clientWidth;
+      setAt(over <= 1 ? null : row.scrollLeft >= over - 1 ? "end" : "start");
+    };
+    read();
+    row.addEventListener("scroll", read, { passive: true });
+    window.addEventListener("resize", read);
+    return () => {
+      row.removeEventListener("scroll", read);
+      window.removeEventListener("resize", read);
+    };
+  });
+  return at;
+}
+
 /**
  * The map's filter row (Map board; desktop/Places): "Mine" (the owner's own
  * place lists, the list glyph), then the kinds, each a 16 px neutral glyph
  * and a word. No counts on the chips (W-2, PLC-4): the heading counts once.
  * One sideways row of 44 chips with an edge fade. Desktop draws the same
  * set: the board has no All chip (DSB-2; none lit is every place).
+ * MAP-15: the kinds lit when the row opens come first, so a filter is never
+ * on out of sight, and Clear stays at the row's end while any is. DESK-39:
+ * desktop has an arrow to the chips the row cuts off.
  */
 export function PlaceFilters({
   kinds,
@@ -88,6 +120,21 @@ export function PlaceFilters({
   variant?: "phone" | "desktop";
   className?: string;
 }) {
+  // Ordered once: a chip never moves from under the finger that lit it.
+  const [first] = useState(kinds);
+  const order = [
+    ...FILTER_KINDS.filter((kind) => first.includes(kind)),
+    ...FILTER_KINDS.filter((kind) => !first.includes(kind)),
+  ];
+  const row = useRef<HTMLFieldSetElement | null>(null);
+  const end = useRowEnd(row, variant === "desktop");
+  const filtered = kinds.length > 0 || mine || visited;
+  const clear = () => {
+    feedback("tick");
+    if (kinds.length > 0) onKindsChange([]);
+    if (mine) onMineChange(false);
+    if (visited) onVisitedClear?.();
+  };
   const toggle = (kind: FilterKind) => {
     feedback("tick");
     onKindsChange(
@@ -96,63 +143,101 @@ export function PlaceFilters({
   };
 
   return (
-    <fieldset
-      aria-label="Filter places"
-      data-slot="map-filters"
-      className={cn(ROW, className)}
-      onWheel={variant === "desktop" ? onWheelSideways : undefined}
-    >
-      {visited && (
-        <FilterChip
-          selected
-          icon={<Check aria-hidden />}
-          onClick={() => {
-            feedback("tick");
-            onVisitedClear?.();
-          }}
-        >
-          Visited
-        </FilterChip>
-      )}
-      {listName !== null ? (
-        <FilterChip
-          selected
-          icon={<Lists aria-hidden />}
-          onClick={() => {
-            feedback("tick");
-            onMineChange(false);
-          }}
-        >
-          {listName}
-        </FilterChip>
-      ) : (
-        mineAvailable && (
+    <div className={cn("flex min-w-0 items-center gap-1", className)}>
+      <fieldset
+        ref={row}
+        aria-label="Filter places"
+        data-slot="map-filters"
+        className={cn(
+          ROW,
+          "flex-1",
+          // The phone's row runs to the screen's edge, or up to Clear.
+          variant === "phone" && "-ml-4 pl-4",
+          variant === "phone" && !filtered && "-mr-4 pr-4",
+        )}
+        onWheel={variant === "desktop" ? onWheelSideways : undefined}
+      >
+        {visited && (
           <FilterChip
-            selected={mine}
+            selected
+            icon={<Check aria-hidden />}
+            onClick={() => {
+              feedback("tick");
+              onVisitedClear?.();
+            }}
+          >
+            Visited
+          </FilterChip>
+        )}
+        {listName !== null ? (
+          <FilterChip
+            selected
             icon={<Lists aria-hidden />}
             onClick={() => {
               feedback("tick");
-              onMineChange(!mine);
+              onMineChange(false);
             }}
           >
-            Mine
+            {listName}
           </FilterChip>
-        )
+        ) : (
+          mineAvailable && (
+            <FilterChip
+              selected={mine}
+              icon={<Lists aria-hidden />}
+              onClick={() => {
+                feedback("tick");
+                onMineChange(!mine);
+              }}
+            >
+              Mine
+            </FilterChip>
+          )
+        )}
+        {order.map((kind) => {
+          const Glyph = FILTER_GLYPH[kind];
+          return (
+            <FilterChip
+              key={kind}
+              selected={kinds.includes(kind)}
+              icon={<Glyph aria-hidden />}
+              onClick={() => toggle(kind)}
+            >
+              {KIND_WORDS[kind]}
+            </FilterChip>
+          );
+        })}
+      </fieldset>
+      {end !== null && (
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-11 shrink-0"
+          aria-label={end === "end" ? "First filters" : "More filters"}
+          onClick={() => {
+            feedback("press");
+            const at = row.current;
+            if (at) at.scrollLeft = end === "end" ? 0 : at.scrollWidth;
+          }}
+        >
+          {end === "end" ? (
+            <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
+          ) : (
+            <ChevronRight aria-hidden strokeWidth={ICON_STROKE} />
+          )}
+        </Button>
       )}
-      {FILTER_KINDS.map((kind) => {
-        const Glyph = FILTER_GLYPH[kind];
-        return (
-          <FilterChip
-            key={kind}
-            selected={kinds.includes(kind)}
-            icon={<Glyph aria-hidden />}
-            onClick={() => toggle(kind)}
-          >
-            {KIND_WORDS[kind]}
-          </FilterChip>
-        );
-      })}
-    </fieldset>
+      {filtered && (
+        <Button
+          variant="outline"
+          className="shrink-0 px-3"
+          aria-label="Clear filters"
+          onClick={clear}
+        >
+          Clear
+        </Button>
+      )}
+    </div>
   );
 }
 

@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -20,6 +21,7 @@ import {
   kindCounts,
   listStatus,
   matchesKinds,
+  orderHits,
   type PlaceKind,
   placesInView,
 } from "../core/map-places";
@@ -30,6 +32,7 @@ import {
   type TownChip,
   townChips,
 } from "../core/own-places";
+import { KIND_WORDS } from "../core/PlaceFilters";
 import { rankFromListId } from "../core/place-ranks";
 import { tileFiltersFor } from "../maplibre/tile-view";
 import { MAP_IN_VIEW_PAGE_SIZE, MapInViewQuery } from "../queries";
@@ -122,6 +125,11 @@ export type MapList = {
    */
   visited?: boolean;
   clearVisited?: () => void;
+  /** MAP-1: the filters a search is limited by, as words; empty for none. */
+  searchFilters?: readonly string[];
+  clearFilters?: () => void;
+  /** MAP-14: no connection: the rows are the last ones loaded. */
+  offline?: boolean;
   /** Your places (the list's, on a list link) wherever they are (F-33). */
   own: { points: OwnPoint[]; loaded: boolean };
   /** Yours outside the view, and past which edge (F-33, F-34). */
@@ -139,7 +147,8 @@ export type MapList = {
  * In view: the places inside the map's bounds, nearest the viewer first,
  * counted with the places the map folds into clusters there, so the count
  * agrees with the pins (FR-6).
- * Searching: the search's results, in their own order. The kind chips filter
+ * Searching: the search's results, the named ones first, then nearest
+ * (`orderHits`). The kind chips filter
  * both on the client and live in the URL (`kinds`); "Mine" is the owner's
  * place lists (`tierLists`, or a list's `/map?list=<id>` link, L40).
  */
@@ -324,7 +333,7 @@ export function useMapList({
         ? []
         : query !== ""
           ? answered
-            ? [...(semanticResults ?? [])]
+            ? orderHits(semanticResults ?? [], origin, query)
             : []
           : placesInView(
               inView?.places ?? [],
@@ -346,7 +355,7 @@ export function useMapList({
   const kinds = params.kinds;
   const bar = useListBar(params.list);
   const [bands, setBands] = useState<Band[]>([]);
-  const places = useMemo(
+  const loaded = useMemo(
     () =>
       base.filter(
         (place) =>
@@ -357,6 +366,17 @@ export function useMapList({
       ),
     [base, kinds, bar, bands, ranks],
   );
+  // MAP-14: offline a view's read fails; the last rows stay, never "No
+  // places in view" under the pins they are.
+  const lastLoaded = useRef<PlaceResult[]>([]);
+  if (online && query === "" && !status.loading && !status.failed) {
+    lastLoaded.current = loaded;
+  }
+  const places = rowsShown({
+    loaded,
+    last: lastLoaded.current,
+    offline: !online && query === "",
+  });
   const counts = useMemo(() => kindCounts(base), [base]);
   const { clustered, inView: inViewCount } = inViewCounts({
     total: query !== "" ? null : (inView?.total ?? null),
@@ -372,10 +392,11 @@ export function useMapList({
             points: own.points,
             view: bounds,
             kinds,
+            ofList: params.list !== null,
             onlyIds:
               query !== "" ? new Set(places.map((place) => place.id)) : null,
           }),
-    [own.points, bounds, kinds, query, places],
+    [own.points, bounds, kinds, params.list, query, places],
   );
 
   const { setSearch: setSearchParam, setTierLists } = params;
@@ -383,6 +404,9 @@ export function useMapList({
     void setSearchParam("");
     setResetKey((key) => key + 1);
   }, [setSearchParam]);
+
+  const mine = params.tierLists.length > 0;
+  const visited = visitedOnly(params.visitStatuses);
 
   return {
     places,
@@ -412,7 +436,7 @@ export function useMapList({
     setBands,
     kinds,
     setKinds: (value) => void params.setKinds(value),
-    mine: params.tierLists.length > 0,
+    mine,
     mineAvailable: allTierListIds.length > 0 || params.tierLists.length > 0,
     setMine: (on) => void setTierLists(on ? allTierListIds : []),
     search: params.search,
@@ -422,12 +446,36 @@ export function useMapList({
     globalSearch: params.globalSearch,
     setGlobalSearch: (value) => void params.setGlobalSearch(value),
     listName: chip?.name ?? null,
-    visited: visitedOnly(params.visitStatuses),
+    visited,
+    searchFilters: [
+      ...(visited ? ["Visited"] : []),
+      ...(mine && params.list === null ? ["Mine"] : []),
+      ...kinds.map((kind) => KIND_WORDS[kind]),
+    ],
+    clearFilters: () => {
+      if (visited) void params.setVisitStatuses([]);
+      if (mine && params.list === null) void setTierLists([]);
+      if (kinds.length > 0) void params.setKinds([]);
+    },
+    offline: !online,
     clearVisited: () => void params.setVisitStatuses([]),
     own,
     beyond,
     towns,
   };
+}
+
+/** MAP-14: the rows to list: offline, the last loaded when they hold more. */
+export function rowsShown({
+  loaded,
+  last,
+  offline,
+}: {
+  loaded: PlaceResult[];
+  last: PlaceResult[];
+  offline: boolean;
+}): PlaceResult[] {
+  return offline && last.length > loaded.length ? last : loaded;
 }
 
 type InViewVariables = {

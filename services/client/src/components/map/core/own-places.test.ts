@@ -50,8 +50,11 @@ describe("the town chips (H5-156 / F-144, Map board places)", () => {
   test("a town partly in view says +N and fits the whole town", () => {
     const home = chips()[0];
     assert.equal(home?.fit, true);
-    assert.equal(home?.label, "+2");
-    assert.equal(home?.aria, "2 places more in Hometown, fit them all in view");
+    assert.equal(home?.label, "+2 yours");
+    assert.equal(
+      home?.aria,
+      "2 more of your places in Hometown, fit them all in view",
+    );
     assert.deepEqual(home?.points.map((p) => p.id).sort(), ["h1", "h2", "h3"]);
   });
 
@@ -59,9 +62,12 @@ describe("the town chips (H5-156 / F-144, Map board places)", () => {
     const byTown = new Map(chips().map((chip) => [chip.town, chip]));
     const north = byTown.get("Northtown");
     assert.equal(north?.fit, false);
-    assert.equal(north?.label, "1");
+    assert.equal(north?.label, "1 yours");
     assert.equal(north?.turn, 0);
-    assert.equal(north?.aria, "1 place in Northtown, move the map there");
+    assert.equal(
+      north?.aria,
+      "1 of your places in Northtown, move the map there",
+    );
     assert.equal(byTown.get("Westtown")?.turn, -90);
     assert.equal(byTown.get(NO_TOWN)?.turn, 180);
     assert.deepEqual(
@@ -92,8 +98,18 @@ describe("the town chips (H5-156 / F-144, Map board places)", () => {
       at(`m${i}`, -95, 43.05, "Bigtown"),
     );
     const big = chips({ points: many })[0];
-    assert.equal(big?.label, "1,234");
-    assert.equal(big?.aria, "1,234 places in Bigtown, move the map there");
+    assert.equal(big?.label, "1,234 yours");
+    assert.equal(
+      big?.aria,
+      "1,234 of your places in Bigtown, move the map there",
+    );
+    // A list's map counts the list's places, whoever's they are.
+    const list = chips({ points: many, ofList: true })[0];
+    assert.equal(list?.label, "1,234");
+    assert.equal(
+      list?.aria,
+      "1,234 places on the list in Bigtown, move the map there",
+    );
   });
 
   test("nothing beyond the view, no chips", () => {

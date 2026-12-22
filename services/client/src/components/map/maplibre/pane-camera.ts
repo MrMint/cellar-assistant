@@ -31,6 +31,8 @@ export type PaneView = {
   height: number;
   /** How much of the canvas's left the pane covers. */
   paneWidth: number;
+  /** MAP-7: how much of the canvas's foot the phone's card covers. */
+  coveredBottom?: number;
   /** How far inside the open part a place must sit to count as in sight. */
   margin?: number;
 };
@@ -40,7 +42,13 @@ export const PANE_MARGIN = 48;
 
 export function paneMoveFor(
   point: CanvasPoint,
-  { width, height, paneWidth, margin = PANE_MARGIN }: PaneView,
+  {
+    width,
+    height,
+    paneWidth,
+    coveredBottom = 0,
+    margin = PANE_MARGIN,
+  }: PaneView,
 ): PaneMove {
   const { x, y } = point;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return "fly";
@@ -50,7 +58,7 @@ export function paneMoveFor(
     x >= paneWidth + margin &&
     x <= width - margin &&
     y >= margin &&
-    y <= height - margin;
+    y <= height - coveredBottom - margin;
   return inSight ? "stay" : "pan";
 }
 
@@ -82,12 +90,18 @@ export function paneViewOf(map: PaneMap, paneWidth: number): PaneView {
  */
 export function panePanBy(
   { x, y }: CanvasPoint,
-  { width, height, paneWidth, margin = PANE_MARGIN }: PaneView,
+  {
+    width,
+    height,
+    paneWidth,
+    coveredBottom = 0,
+    margin = PANE_MARGIN,
+  }: PaneView,
 ): [number, number] {
   const left = paneWidth + margin;
   const right = width - margin;
   const top = margin;
-  const bottom = height - margin;
+  const bottom = height - coveredBottom - margin;
   const dx = x < left ? x - left : x > right ? x - right : 0;
   const dy = y < top ? y - top : y > bottom ? y - bottom : 0;
   return [dx, dy];
@@ -103,8 +117,9 @@ export function paneCameraFor(
   map: PaneMap,
   lngLat: [number, number],
   paneWidth: number,
+  coveredBottom = 0,
 ): PaneCamera {
-  const view = paneViewOf(map, paneWidth);
+  const view = { ...paneViewOf(map, paneWidth), coveredBottom };
   const point = map.project(lngLat);
   const move = paneMoveFor(point, view);
   if (move === "stay") return { kind: "stay" };
