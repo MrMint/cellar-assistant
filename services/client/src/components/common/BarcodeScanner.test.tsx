@@ -20,6 +20,17 @@ if (typeof document === "undefined") {
 
 const SHOT = "data:image/jpeg;base64,AA==";
 
+// What a still read finds; decoding a picture needs a real browser.
+let still: (picture: Blob | string) => Promise<Barcode | null> = async () =>
+  null;
+const reads: (Blob | string)[] = [];
+mock.module("@/hooks/useBarcodeScanner", () => ({
+  readBarcodeInPicture: (picture: Blob | string) => {
+    reads.push(picture);
+    return still(picture);
+  },
+}));
+
 // The live camera is not what this checks: its shutter hands over a photo.
 mock.module("@/components/capture/CaptureCamera", () => ({
   CaptureCamera: ({
@@ -36,6 +47,10 @@ mock.module("@/components/capture/CaptureCamera", () => ({
     <div data-camera="">
       {overlay}
       {leftAction}
+      <input
+        type="file"
+        onChange={() => setTimeout(() => onCapture(SHOT), 0)}
+      />
       <button
         type="button"
         aria-label={shutterLabel}
@@ -44,6 +59,8 @@ mock.module("@/components/capture/CaptureCamera", () => ({
     </div>
   ),
 }));
+
+type Barcode = import("@/constants").Barcode;
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -57,14 +74,18 @@ afterEach(() => {
   host?.remove();
   host = undefined;
   root = undefined;
+  still = async () => null;
+  reads.length = 0;
 });
 
+const codes: string[] = [];
 const mount = (props: {
   mode: "barcode" | "photo";
   photoOffered?: boolean;
   photoTo?: "search" | "add";
 }) => {
   const photos: string[] = [];
+  codes.length = 0;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -75,7 +96,7 @@ const mount = (props: {
         onModeChange={() => {}}
         photoOffered={props.photoOffered ?? true}
         photoTo={props.photoTo}
-        onBarcode={() => {}}
+        onBarcode={(barcode) => codes.push(barcode.text)}
         onPhoto={(image) => photos.push(image)}
         onClose={() => {}}
       />,
@@ -95,45 +116,108 @@ const click = (name: string) => {
   act(() => target.click());
 };
 
+const settle = (ms = 0) =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+/** The shutter, and the read of its picture. */
+const shoot = async () => {
+  click("Read the barcode");
+  await settle();
+};
+
 const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 
 describe("BarcodeScanner: no barcode in view (F-64)", () => {
-  test("the shutter says No barcode found and sends nothing anywhere", () => {
+  test("the shutter says No barcode found and sends nothing anywhere", async () => {
     const photos = mount({ mode: "barcode", photoTo: "add" });
-    click("Read the barcode");
+    await shoot();
     assert.deepEqual(photos, []);
     assert.match(alertText() ?? "", /No barcode found/);
   });
 
-  test("Try again is the camera again", () => {
+  test("Try again is the camera again", async () => {
     mount({ mode: "barcode" });
-    click("Read the barcode");
+    await shoot();
     click("Try again");
     assert.equal(alertText(), undefined);
     assert.ok(button("Read the barcode"), "the shutter is back");
   });
 
-  test("the photo's way out names Add when the photo goes there", () => {
+  test("the photo's way out names Add when the photo goes there", async () => {
     const photos = mount({ mode: "barcode", photoTo: "add" });
-    click("Read the barcode");
+    await shoot();
     assert.match(alertText() ?? "", /read as a label in Add/);
     click("Read the label in Add");
     assert.deepEqual(photos, [SHOT]);
   });
 
-  test("with photo search, the way out is Search by this photo", () => {
+  test("with photo search, the way out is Search by this photo", async () => {
     const photos = mount({ mode: "barcode", photoTo: "search" });
-    click("Read the barcode");
+    await shoot();
     click("Search by this photo");
     assert.deepEqual(photos, [SHOT]);
   });
 
-  test("with no photo path at all, only Try again", () => {
+  test("with no photo path at all, only Try again", async () => {
     mount({ mode: "barcode", photoOffered: false });
-    click("Read the barcode");
+    await shoot();
     assert.equal(button("Search by this photo"), undefined);
     assert.equal(button("Read the label in Add"), undefined);
     assert.ok(button("Try again"));
+  });
+});
+
+describe("BarcodeScanner: a picture is read, not only shown (V3-9)", () => {
+  const pick = async (file: File) => {
+    const input = document.querySelector<HTMLInputElement>("input[type=file]");
+    assert.ok(input);
+    Object.defineProperty(input, "files", { value: [file] });
+    act(() => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle(5);
+  };
+
+  test("a picked picture's code is looked up, read from the file itself", async () => {
+    still = async () => ({ text: "5000267013602" });
+    mount({ mode: "barcode" });
+    const file = new File(["x"], "back.jpg", { type: "image/jpeg" });
+    await pick(file);
+    assert.equal(reads.length, 1);
+    assert.ok(reads[0] === file, "the full-size file, not the camera's copy");
+    assert.deepEqual(codes, ["5000267013602"]);
+    assert.equal(alertText(), undefined);
+  });
+
+  test("it says it is reading, and no miss until the read is over", async () => {
+    let done: (found: null) => void = () => {};
+    still = () => new Promise((resolve) => (done = resolve));
+    mount({ mode: "barcode" });
+    await shoot();
+    assert.match(
+      document.querySelector('[role="status"]')?.textContent ?? "",
+      /Reading the barcode/,
+    );
+    assert.equal(alertText(), undefined);
+    done(null);
+    await settle();
+    assert.match(alertText() ?? "", /No barcode found/);
+  });
+
+  test("a picture that could not be read is not called empty", async () => {
+    still = async () => {
+      throw new Error("no decoder");
+    };
+    mount({ mode: "barcode" });
+    await shoot();
+    assert.match(alertText() ?? "", /couldn’t be read/);
+    assert.doesNotMatch(alertText() ?? "", /No barcode found/);
+  });
+
+  test("Photo mode reads no barcode", async () => {
+    const photos = mount({ mode: "photo", photoTo: "add" });
+    await pick(new File(["x"], "front.jpg", { type: "image/jpeg" }));
+    assert.deepEqual(photos, [SHOT]);
+    assert.equal(reads.length, 0);
   });
 });
 
@@ -261,21 +345,21 @@ describe("BarcodeScanner: focus stays in the sheet (F-80, WALK-A-R2-2)", () => {
     );
   };
 
-  test("a miss moves focus to Try again, and Esc closes", () => {
+  test("a miss moves focus to Try again, and Esc closes", async () => {
     const { closed } = mountClosable();
     const shutter = button("Read the barcode");
     assert.ok(shutter);
     act(() => shutter.focus());
-    click("Read the barcode");
+    await shoot();
     focusIn();
     assert.equal(document.activeElement?.textContent, "Try again");
     pressEsc();
     assert.equal(closed.length, 1);
   });
 
-  test("Try again keeps focus in the sheet, and Esc closes", () => {
+  test("Try again keeps focus in the sheet, and Esc closes", async () => {
     const { closed } = mountClosable();
-    click("Read the barcode");
+    await shoot();
     const retry = button("Try again");
     assert.ok(retry);
     act(() => retry.focus());

@@ -90,6 +90,111 @@ const formatMap: Record<string, BarcodeType> = {
   upc_e: BarcodeType.UPC_E,
 };
 
+/**
+ * Native `BarcodeDetector` first (fast, OS-accelerated, zero-download on
+ * Chrome/Edge/Android), the WASM ponyfill as a universal fallback (iOS
+ * Safari, Firefox).
+ */
+const makeDetector = async (): Promise<{
+  detector: BarcodeDetectorLike;
+  native: boolean;
+}> => {
+  if ("BarcodeDetector" in window && window.BarcodeDetector) {
+    try {
+      const supported = await window.BarcodeDetector.getSupportedFormats();
+      const formats = SUPPORTED_FORMATS.filter((format) =>
+        supported.includes(format),
+      );
+      if (formats.length > 0) {
+        return {
+          detector: new window.BarcodeDetector({ formats }),
+          native: true,
+        };
+      }
+    } catch {
+      // Fall through to the WASM reader.
+    }
+  }
+  // Point the ponyfill at the self-hosted reader. `fireImmediately: false`
+  // only registers the override: the ~1MB WASM binary is not fetched until
+  // the first detect() call, so native users never download it.
+  prepareZXingModule({
+    overrides: {
+      locateFile: (path: string, prefix: string) =>
+        path.endsWith(".wasm") ? WASM_URL : prefix + path,
+    },
+    fireImmediately: false,
+  });
+  return {
+    detector: new WasmBarcodeDetector({ formats: SUPPORTED_FORMATS }),
+    native: false,
+  };
+};
+
+/** The longest side a still is read at: under iOS's canvas limit. */
+const STILL_MAX_SIDE = 4096;
+
+/** Turns tried on a still: people photograph a bottle on its side. */
+const STILL_TURNS = [0, 90, 45, 135] as const;
+
+const decodePicture = async (
+  picture: Blob | string,
+): Promise<ImageBitmap | HTMLImageElement> => {
+  if (typeof picture !== "string") return createImageBitmap(picture);
+  const image = new Image();
+  image.src = picture;
+  await image.decode();
+  return image;
+};
+
+/**
+ * The barcode in a still picture (V3-9): a picked file at its own size, or a
+ * captured frame's data URL. `null` when it was read and holds none; rejects
+ * when the picture or the reader could not be used, which is not the same.
+ */
+export const readBarcodeInPicture = async (
+  picture: Blob | string,
+): Promise<Barcode | null> => {
+  const image = await decodePicture(picture);
+  const { width: w, height: h } = fitWithin(
+    image.width,
+    image.height,
+    STILL_MAX_SIDE,
+  );
+  const { detector } = await makeDetector();
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (context === null) throw new Error("The picture could not be read.");
+  for (const turn of STILL_TURNS) {
+    const angle = (turn * Math.PI) / 180;
+    const [sin, cos] = [Math.sin(angle), Math.abs(Math.cos(angle))];
+    const box = fitWithin(
+      Math.round(w * cos + h * sin),
+      Math.round(w * sin + h * cos),
+      STILL_MAX_SIDE,
+    );
+    // Setting the size clears the canvas and its transform.
+    canvas.width = box.width;
+    canvas.height = box.height;
+    context.fillStyle = "white";
+    context.fillRect(0, 0, box.width, box.height);
+    const scale = box.width / Math.max(1, w * cos + h * sin);
+    context.translate(box.width / 2, box.height / 2);
+    context.rotate(angle);
+    context.scale(scale, scale);
+    context.drawImage(image, -w / 2, -h / 2, w, h);
+    const found = pickBarcode(
+      await detector.detect(canvas),
+      box.width,
+      box.height,
+    );
+    if (found !== undefined) {
+      return { text: found.rawValue, type: formatMap[found.format] };
+    }
+  }
+  return null;
+};
+
 interface UseBarcodeScannerOptions {
   onDetect: (barcode: Barcode) => void;
   constraints?: MediaStreamConstraints;
@@ -240,53 +345,15 @@ export const useBarcodeScanner = ({
     undefined,
   );
 
-  // Select the detector once on mount: native `BarcodeDetector` first (fast,
-  // OS-accelerated, zero-download on Chrome/Edge/Android), the WASM ponyfill as
-  // a universal fallback (iOS Safari, Firefox).
+  // Select the detector once on mount.
   useEffect(() => {
     let cancelled = false;
 
     const setup = async () => {
-      let nativeFormats: string[] | null = null;
-
-      if ("BarcodeDetector" in window && window.BarcodeDetector) {
-        try {
-          const supported = await window.BarcodeDetector.getSupportedFormats();
-          const usable = SUPPORTED_FORMATS.filter((format) =>
-            supported.includes(format),
-          );
-          if (usable.length > 0) {
-            nativeFormats = usable;
-          }
-        } catch {
-          nativeFormats = null;
-        }
-      }
-
+      const { detector, native } = await makeDetector();
       if (cancelled) return;
-
-      if (nativeFormats && window.BarcodeDetector) {
-        detectorRef.current = new window.BarcodeDetector({
-          formats: nativeFormats,
-        });
-        setUsingNativeAPI(true);
-      } else {
-        // WASM fallback. Point the ponyfill at the self-hosted reader.
-        // `fireImmediately: false` only registers the override — the ~1MB WASM
-        // binary is not fetched until the first detect() call, so native users
-        // (where this branch never runs) never download it.
-        prepareZXingModule({
-          overrides: {
-            locateFile: (path: string, prefix: string) =>
-              path.endsWith(".wasm") ? WASM_URL : prefix + path,
-          },
-          fireImmediately: false,
-        });
-        detectorRef.current = new WasmBarcodeDetector({
-          formats: SUPPORTED_FORMATS,
-        });
-        setUsingNativeAPI(false);
-      }
+      detectorRef.current = detector;
+      setUsingNativeAPI(native);
 
       canvasRef.current = document.createElement("canvas");
       setIsReady(true);

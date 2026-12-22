@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Barcode } from "@/constants";
+import { readBarcodeInPicture } from "@/hooks/useBarcodeScanner";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
 import { feedback } from "@/lib/feedback";
 import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
@@ -151,11 +152,49 @@ export const BarcodeScanner = ({
 
   // F-64: the shutter's photo in Barcode mode, which held no code.
   const [missed, setMissed] = useState<string | null>(null);
+  // V3-9: the picture being read, and whether the read itself failed.
+  const [reading, setReading] = useState<string | null>(null);
+  const [unread, setUnread] = useState(false);
+  // The file just picked, at its own size: the camera hands on a smaller copy.
+  const picked = useRef<File | null>(null);
+  // Only the last read counts: Close or a mode change drops it.
+  const read = useRef(0);
+  useEffect(
+    () => () => {
+      read.current += 1;
+    },
+    [],
+  );
+  const readPicture = async (photo: string) => {
+    const source = picked.current ?? photo;
+    picked.current = null;
+    read.current += 1;
+    const mine = read.current;
+    setReading(photo);
+    let found: Barcode | null = null;
+    let failed = false;
+    try {
+      found = await readBarcodeInPicture(source);
+    } catch {
+      failed = true;
+    }
+    if (read.current !== mine) return;
+    setReading(null);
+    if (found !== null) {
+      onBarcode(found);
+      return;
+    }
+    setUnread(failed);
+    setMissed(photo);
+  };
   // HOME-28: "Type it" in Barcode mode, the number instead of the camera.
   const [typing, setTyping] = useState(false);
   // A mode change is a fresh camera, with no miss in hand.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `mode` is the trigger.
   useEffect(() => {
+    read.current += 1;
+    picked.current = null;
+    setReading(null);
     setMissed(null);
     setTyping(false);
   }, [mode]);
@@ -164,7 +203,7 @@ export const BarcodeScanner = ({
   // view and unmount the control that had focus, which then fell to
   // <body>, where Esc (handled on this element) no longer reached. Focus
   // stays in the sheet: on a miss, Try again; otherwise the sheet itself.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `missed`, `mode` and `typing` are the triggers.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `missed`, `reading`, `mode` and `typing` are the triggers.
   useEffect(() => {
     const sheet = root.current;
     if (body === null || sheet === null) return;
@@ -175,7 +214,7 @@ export const BarcodeScanner = ({
     } else if (!sheet.contains(document.activeElement)) {
       sheet.focus();
     }
-  }, [body, missed, mode, typing]);
+  }, [body, missed, reading, mode, typing]);
 
   const modes: ScanMode[] = photoOffered ? ["barcode", "photo"] : ["barcode"];
   const title = typing
@@ -197,6 +236,16 @@ export const BarcodeScanner = ({
       aria-label={title}
       tabIndex={-1}
       data-search-scan={mode}
+      // The library's input is inside the camera, which shrinks what it reads.
+      onClickCapture={() => {
+        picked.current = null;
+      }}
+      onChangeCapture={(event) => {
+        const { target } = event;
+        if (target instanceof HTMLInputElement && target.type === "file") {
+          picked.current = target.files?.[0] ?? null;
+        }
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
@@ -223,14 +272,27 @@ export const BarcodeScanner = ({
             onSubmit={(text) => onBarcode({ text })}
             onCamera={() => setTyping(false)}
           />
+        ) : reading !== null ? (
+          <CapturePhotoPreview photo={reading} alt="Your photo">
+            <p
+              role="status"
+              className="w-fit rounded-2xl bg-glass px-3 py-1.5 font-semibold t-cap text-on-glass"
+            >
+              Reading the barcode…
+            </p>
+          </CapturePhotoPreview>
         ) : missed !== null ? (
           <div className="flex flex-col gap-4" data-search-scan-missed="">
             <CapturePhotoPreview
               photo={missed}
-              alt="Your photo, where no barcode was found"
+              alt={
+                unread ? "Your photo" : "Your photo, where no barcode was found"
+              }
             />
             <div role="alert" className="flex flex-col gap-1 px-4">
-              <h2 className="t-title">No barcode found</h2>
+              <h2 className="t-title">
+                {unread ? "This photo couldn’t be read" : "No barcode found"}
+              </h2>
               <p className="t-body text-ink-2">
                 {photoOffered
                   ? NO_BARCODE_LINE[photoTo]
@@ -262,7 +324,7 @@ export const BarcodeScanner = ({
                 mode === "barcode"
                   ? // The shutter's own tap already gave its feedback; a
                     // held shot (`ShutterCheck`) lands later, outside it.
-                    setMissed
+                    (photo) => void readPicture(photo)
                   : onPhoto
               }
               overlay={

@@ -724,12 +724,9 @@ describe("Lists-desktop add (F-88, F-91, F-92)", () => {
   test("F-92: Edit order's ⌘Z stays off behind Add places and the pairwise step", async () => {
     await render(places);
     await editOrder();
-    // An edit made in this session, which ⌘Z would take back.
-    const moved = { ...edit, seq: 8, entryName: "Bar One" };
-    await render({
-      ...places,
-      history: { canUndo: true, canRedo: false, undo: moved, redo: null },
-    });
+    // An edit made here, which ⌘Z would take back.
+    await key(button("Reorder Bar One"), { key: "5" });
+    assert.equal(button(/^Undo/).disabled, false, "there is an edit to undo");
     await click(button("Add a place"));
     assert.ok(addPlacesOpen());
     await cmdZ();
