@@ -29,9 +29,25 @@ const present = (value: string | null | undefined): boolean =>
 export const wantsToTry = (read: Read): boolean =>
   read("cellar") === "none" && read("want") === "1";
 
+/**
+ * H-78: `?barcode=<8 to 14 digits>`, the code Search didn't know, in hand as
+ * if the camera had just read it. Anything else is no barcode.
+ */
+export const barcodeInHand = (read: Read): string | undefined => {
+  const code = read("barcode");
+  const mode = read("mode");
+  return code != null &&
+    /^\d{8,14}$/.test(code) &&
+    (!present(mode) || mode === "bottle")
+    ? code
+    : undefined;
+};
+
 /** Whether this `/add` carries work the capture surface resumes (F-10). */
 export const addCarriesWork = (read: Read): boolean =>
-  wantsToTry(read) || ADD_WORK_PARAMS.some((name) => present(read(name)));
+  wantsToTry(read) ||
+  barcodeInHand(read) !== undefined ||
+  ADD_WORK_PARAMS.some((name) => present(read(name)));
 
 /** Where "Type it" and "Import a spreadsheet" go (imports' screen, J-44). */
 export const importHref = (

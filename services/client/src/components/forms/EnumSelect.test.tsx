@@ -12,10 +12,10 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useForm, useWatch } from "react-hook-form";
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { stripStyleBlocks } from "@/test-support/markup";
 
 GlobalRegistrator.register({ url: "http://localhost/wines/1/edit" });

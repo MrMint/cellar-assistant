@@ -70,6 +70,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { ADD_WANTED_HREF } from "@/components/want-to-try/adapter";
 import { useWantAdded } from "@/components/want-to-try/useWantAdded";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { useOnHide } from "@/hooks/useOnHide";
@@ -101,6 +102,7 @@ import {
   type OnboardingDefaults,
   routedAnswerOf,
 } from "./adapter";
+import { spendAddressBarcode } from "./address-barcode";
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { catalogMatchSummary } from "./catalog-match";
 import {
@@ -181,6 +183,8 @@ export type ItemOnboardingProps = {
    * a cellar is having it, so then it doesn't.
    */
   want?: boolean;
+  /** `?barcode=` (H-78): a code in hand, as if the camera had read it. */
+  barcode?: string;
   /**
    * `?retry=<file id>` (Capture-Place `resume-failed`, `Try again`): read a
    * failed draft's stored label again, in a new session.
@@ -552,8 +556,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   // entry is followed the next time the page is shown.
   const halfTyped = useRef<HalfTyped>(null);
   const askedDraft = draftIdFrom(props.resumeId);
-  const { retryFileId: askedRetry, replaces: askedReplaces } = props;
-  const askedKey = [askedDraft, askedRetry, askedReplaces].join("|");
+  const {
+    retryFileId: askedRetry,
+    replaces: askedReplaces,
+    barcode: askedBarcode,
+  } = props;
+  const askedKey = [askedDraft, askedRetry, askedReplaces, askedBarcode].join(
+    "|",
+  );
   const followed = useRef(askedKey);
   // The run an entry's one-time props (`?retry=`) belong to.
   const [entryRun, setEntryRun] = useState(0);
@@ -568,7 +578,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     if (
       askedDraft === showing.current &&
       askedRetry === undefined &&
-      askedReplaces === undefined
+      askedReplaces === undefined &&
+      askedBarcode === undefined
     ) {
       // `resumeDraft` or `restart` got here first; this is their address.
       follow();
@@ -603,15 +614,22 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     return () => {
       live = false;
     };
-  }, [askedKey, askedDraft, askedRetry, askedReplaces]);
-  const restart = useCallback(() => {
+  }, [askedKey, askedDraft, askedRetry, askedReplaces, askedBarcode]);
+  const nextRun = useCallback(() => {
     if (latestRun.current !== run) return;
-    // Drop `?draft=`: the next run is a new bottle.
-    if (resumeId !== undefined) navigate.replace(pathname);
+    // Drop `?draft=`: the next run is a new bottle, still for Want to try
+    // when Add came from there (H-47).
+    if (resumeId !== undefined)
+      navigate.replace(props.want === true ? ADD_WANTED_HREF : pathname);
     setResumeId(undefined);
     setKind(undefined);
     setRun((n) => n + 1);
-  }, [run, resumeId, navigate, pathname]);
+  }, [run, resumeId, navigate, pathname, props.want]);
+  const restart = useCallback(() => {
+    // H-78: the barcode in hand went with the drink this run put away.
+    if (latestRun.current === run) spendAddressBarcode();
+    nextRun();
+  }, [run, nextRun]);
   // A resumed draft put away saved or filed is read afresh when the same
   // address opens again; its `?draft=` stays.
   const reread = useCallback(() => {
@@ -719,7 +737,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         onVisitOver={() => {
           setPicked(undefined);
           setRefused(undefined);
-          restart();
+          // Left at the camera: a barcode in the address wasn't used.
+          nextRun();
         }}
         strip={strip}
         shotCount={entries.length}
@@ -962,6 +981,7 @@ const ItemOnboardingRun = ({
   refusedCellar,
   onCellarRefused,
   want = false,
+  barcode: barcodeInHand,
 }: ItemOnboardingProps & {
   /** What the draft form holds, for X and for a new entry to keep first. */
   halfTypedRef: RefObject<HalfTyped | null>;
@@ -1380,6 +1400,7 @@ const ItemOnboardingRun = ({
   useEffect(() => {
     if (state.value !== "finalPrompt") return;
     captureDrafts.release(context.itemOnboardingId);
+    spendAddressBarcode();
     // V1-10: filed, its draft is off To finish.
     refresh();
     // From any add path: the last cellar a bottle went into is the default
@@ -1938,6 +1959,7 @@ const ItemOnboardingRun = ({
                     ? undefined
                     : "Label reading isn’t set up"
                 }
+                barcodeInHand={barcodeInHand}
               />
             )}
           </div>

@@ -3,7 +3,11 @@ import {
   NotYoursOverCellar,
   notYoursSheetFor,
 } from "@/app/(authenticated)/cellars/[cellarId]/items/add/not-yours-view";
-import { addCarriesWork, wantsToTry } from "@/components/capture/add/cold-add";
+import {
+  addCarriesWork,
+  barcodeInHand,
+  wantsToTry,
+} from "@/components/capture/add/cold-add";
 import {
   foreignCellarParam,
   loadAddableCellars,
@@ -32,7 +36,8 @@ export const metadata: Metadata = { title: "Add a bottle" };
  * (photo search's fallback, a label read that said "menu"); `?place=` is
  * where ＋ was pressed (the "At <place>" chip); `?back=1` beside `?draft=`
  * opens that draft's back-label camera (H5-5, To finish's `Back label`);
- * `?cellar=none&want=1` adds a drink to Want to try, in no cellar (H-47).
+ * `?cellar=none&want=1` adds a drink to Want to try, in no cellar (H-47);
+ * `?barcode=` is a code Search didn't know, saved with the drink (H-78).
  */
 const one = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
@@ -106,6 +111,7 @@ export default async function AddPage({
         photoToken={photoTokenFrom(params.photo)}
         contextPlace={place}
         want={want}
+        barcode={barcodeInHand((name) => one(params[name]))}
         {...(want ? { closeHref: "/want-to-try" } : {})}
         // A failed read's stored label (To finish's `Try again`); the server
         // reads only a file the viewer may use.

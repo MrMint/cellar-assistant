@@ -63,6 +63,8 @@ export type CaptureSurfaceProps = {
    * cellar unless one is picked.
    */
   want?: boolean;
+  /** `?barcode=` (H-78): a code in hand, as if the camera had read it. */
+  barcode?: string;
   /**
    * `?back=1` beside `?draft=` (H5-5): the resumed draft opens with its
    * back-label camera open. Without a draft to resume it asks nothing.
@@ -127,6 +129,7 @@ export function CaptureSurface({
   retryFileId,
   replaces,
   want = false,
+  barcode,
   openBackLabel = false,
   pinned,
   closeHref,
@@ -139,7 +142,13 @@ export function CaptureSurface({
   // or after a switch. It belongs to the label mode's run on screen then:
   // `ItemOnboarding` follows it from there, strip and typed text and all.
   const [entryRun, setEntryRun] = useState(0);
-  const entry = [resumeId, retryFileId, replaces, want ? "want" : ""].join("|");
+  const entry = [
+    resumeId,
+    retryFileId,
+    replaces,
+    want ? "want" : "",
+    barcode,
+  ].join("|");
   const entered = useRef(entry);
   // Decisions I: the photo router, when this deployment has it. `/add`
   // opens without waiting for the answer; a late one lights Auto (below).
@@ -179,7 +188,7 @@ export function CaptureSurface({
   useEffect(() => {
     if (resolved === null || entered.current === entry) return;
     entered.current = entry;
-    const asked = entry !== "|||";
+    const asked = entry !== "||||";
     if (!asked || resolved.modes.mode === "bottle") {
       setEntryRun(run);
       return;
@@ -331,6 +340,7 @@ export function CaptureSurface({
                 retryFileId={run === entryRun ? retryFileId : undefined}
                 replaces={run === entryRun ? replaces : undefined}
                 want={want && run === entryRun}
+                barcode={barcode}
                 leading={leading}
                 modeRow={modeRow}
                 initialPhoto={resolved.photo}

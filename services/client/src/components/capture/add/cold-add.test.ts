@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   addCarriesWork,
+  barcodeInHand,
   coldAdd,
   coldAddLeave,
   importHref,
@@ -76,6 +77,26 @@ describe("coldAdd", () => {
       assert.equal(addCarriesWork(reader(query)), false, query);
       assert.deepEqual(coldAdd(reader(query)), { kind: "dialog", cellar });
     }
+  });
+
+  test("H-78: 8 to 14 digits are a barcode in hand; nothing else is", () => {
+    for (const code of ["01234567", "012345678905", "00012345678905"]) {
+      const read = reader(`mode=bottle&barcode=${code}`);
+      assert.equal(barcodeInHand(read), code);
+      assert.deepEqual(coldAdd(read), { kind: "route" });
+    }
+    for (const code of [
+      "",
+      "1234567",
+      "123456789012345",
+      "12345678x",
+      "-1234567",
+    ]) {
+      const read = reader(`mode=bottle&barcode=${code}`);
+      assert.equal(barcodeInHand(read), undefined, code);
+      assert.deepEqual(coldAdd(read), { kind: "dialog", cellar: undefined });
+    }
+    assert.equal(coldAdd(reader("mode=type&barcode=01234567")).kind, "import");
   });
 
   test("an empty param is no param", () => {

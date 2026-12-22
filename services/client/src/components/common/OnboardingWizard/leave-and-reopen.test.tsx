@@ -645,3 +645,56 @@ describe("Add from Want to try (H-47)", () => {
     assert.ok(toasts.some((t) => /isn’t on Want to try/.test(t.title)));
   });
 });
+
+describe("a barcode Search didn't know (H-78)", () => {
+  const CODE = "012345678905";
+  const add = <ItemOnboarding type="BEER" leading={close} barcode={CODE} />;
+  const at = (query: string) =>
+    window.history.replaceState(null, "", `/add${query}`);
+  const starts = () =>
+    sent
+      .filter((s) => s.operationName === "OnboardingStart")
+      .map((s) => (s.variables.input as { barcode: string | null }).barcode);
+  const barcodeField = () =>
+    document.querySelector<HTMLInputElement>('[data-field="barcode"] input')
+      ?.value;
+  afterEach(() => at(""));
+
+  test("it is in hand at the camera, saved with the drink, and never its name", async () => {
+    at(`?mode=bottle&barcode=${CODE}`);
+    await render(add);
+    assert.match(document.body.textContent ?? "", /barcode is saved with it/);
+    assert.equal(
+      (document.body.textContent ?? "").split(`Barcode ${CODE}`).length,
+      2,
+      "said once",
+    );
+    await click(button(/Type it/), "Type it");
+    assert.deepEqual(starts(), [CODE]);
+    assert.equal(barcodeField(), CODE);
+    assert.equal(nameInput()?.value, "");
+    assert.match(window.location.search, /barcode/, "a refresh keeps it");
+  });
+
+  test("once that drink is added, the next one doesn't have it", async () => {
+    at(`?mode=bottle&barcode=${CODE}`);
+    read = {
+      itemType: "BEER",
+      defaults: { name: "Spotted Cow", beer: { style: "ALE" } },
+    };
+    await render(add);
+    await click(button(/Type it/), "Type it");
+    await typeName("Spotted Cow Ale");
+    await click(button(/Add (a bottle|to catalog)/), "Add");
+    assert.equal(
+      count("ConfirmItemOnboarding"),
+      1,
+      document.body.textContent + JSON.stringify(sent),
+    );
+    assert.equal(window.location.search, "?mode=bottle");
+    await click(button(/Add something else/), "Add something else");
+    await click(button(/Type it/), "Type it");
+    assert.deepEqual(starts(), [CODE, null]);
+    assert.equal(barcodeField(), "");
+  });
+});

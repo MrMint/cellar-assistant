@@ -3,8 +3,8 @@
 import { useCallback } from "react";
 import { useMutation } from "urql";
 import { notify } from "@/components/app/notify";
-import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import type { ApiItemType } from "@/components/item-api/itemTypes";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { unwrapResult } from "@/lib/api/result";
 import { targetInput, wantToTryMessage } from "./adapter";
 import { announceWantToTry } from "./changes";

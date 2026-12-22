@@ -26,6 +26,7 @@ import type { Page as ListPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { getNextPlaceholder } from "@/utilities";
 import {
+  ADD_WANTED_HREF,
   filterOfRow,
   type WantToTryFilter,
   type WantToTryRow,
@@ -41,9 +42,6 @@ type WantToTryListProps = {
   /** `?kind=places|recipes` (an old link) opens on that cell. */
   initialFilter: WantToTryFilter;
 };
-
-/** H-47: Add, on "Don't add to a cellar", saving to Want to try. */
-export const ADD_WANTED_HREF = "/add?cellar=none&want=1";
 
 type Cell = Exclude<WantToTryFilter, null>;
 

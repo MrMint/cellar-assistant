@@ -728,6 +728,21 @@ export function CaptureCamera({
         )}
       </div>
 
+      {words !== null && barcode !== undefined && (
+        // H-78: no picture to lay the chip on, so the code in hand and what
+        // is known of it go under the frame.
+        <div
+          data-slot="barcode-held"
+          className="flex flex-col items-center gap-1.5 px-3 pt-2 text-center"
+        >
+          <p role="status" className={glassChip}>
+            <Check aria-hidden className="size-4 text-act-on-glass" />
+            Barcode {barcode.text}
+          </p>
+          {overlay}
+        </div>
+      )}
+
       {footer !== undefined && words !== null && (
         // No picture to sit on: the card follows the page, under it.
         <div data-slot="viewfinder-footer" className="px-3 pt-2">
