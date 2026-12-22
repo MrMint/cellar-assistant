@@ -246,6 +246,35 @@ describe("ListTile, the whole tile is the link (OWNER-1)", () => {
 });
 
 describe("ListRow", () => {
+  test("k-cellars-3: a count and what is left have two lines, so neither is cut", async () => {
+    const held = { location: null, open: false, percent: 100 };
+    const later = { ...held, drinkBy: "2031-06-01", due: null };
+    await act(async () =>
+      root.render(
+        <ListRow
+          bottle={{
+            ...bottle,
+            count: 2,
+            due: "soon",
+            bottles: [
+              { ...later, id: "b1" },
+              { ...later, id: "b2", open: true, percent: 40, due: "soon" },
+            ],
+          }}
+          onPeek={() => {}}
+        />,
+      ),
+    );
+    const line = [...document.querySelectorAll("span")].find((el) =>
+      /^1 of 2 to drink soon · Open 40%/.test(el.textContent ?? ""),
+    );
+    assert.ok(line);
+    assert.match(
+      [...line.querySelectorAll("span"), line].map((el) => el.className).join(),
+      /line-clamp-2/,
+    );
+  });
+
   test("CELLAR-37, CELLAR-10: two lines for the name; the maker and the place keep theirs", async () => {
     await act(async () =>
       root.render(

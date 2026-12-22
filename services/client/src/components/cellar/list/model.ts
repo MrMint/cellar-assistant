@@ -953,10 +953,12 @@ export const dueLabel = (bottle: ListBottle): string | null => {
 export const tileBadge = (bottle: ListBottle): string | null => {
   const due = dueLabel(bottle);
   if (due === null) return openBadge(bottle);
-  if (!bottle.open) return due;
-  const left = `${Math.round(bottle.percent)}%`;
-  // A count is about several bottles, what is left about the open one.
-  return allDue(bottle) ? `${due} · ${left}` : `${due} · Open ${left}`;
+  const percent = (of: { percent: number }) => `${Math.round(of.percent)}%`;
+  if (allDue(bottle)) return bottle.open ? `${due} · ${percent(bottle)}` : due;
+  // A count is about several bottles, what is left about the open one, which
+  // need not be the one that leads the tile.
+  const open = bottle.open ? bottle : heldOf(bottle).find((b) => b.open);
+  return open === undefined ? due : `${due} · Open ${percent(open)}`;
 };
 
 /** The To finish link's count (IA §3: drafts are "To finish"). */

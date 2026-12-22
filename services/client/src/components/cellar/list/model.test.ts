@@ -651,6 +651,11 @@ describe("VA-2: a line about several bottles speaks for all of them", () => {
       "1 of 3 to drink soon · Open 40%",
     );
     assert.equal(
+      tileBadge(three(later, { ...soon, ...lead }, later)),
+      "1 of 3 to drink soon · Open 40%",
+      "the open one need not lead the tile",
+    );
+    assert.equal(
       tileBadge({ ...three(soon, soon), ...lead }),
       "Drink soon · 40%",
     );
