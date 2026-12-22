@@ -219,6 +219,7 @@ describe("Undo on a display photo (CAPTURE-23)", () => {
   test("puts the photo before it back, then takes the new one off the item", async () => {
     sent.length = 0;
     toasts.length = 0;
+    window.history.replaceState(null, "", "/wines/i1?photo=1");
     await act(async () =>
       root.render(
         <ItemImageWithCaptureClient
@@ -240,6 +241,8 @@ describe("Undo on a display photo (CAPTURE-23)", () => {
       toasts.map((toast) => toast.title),
       ["Photo saved"],
     );
+    // Undo leaves no photo; `?photo=1` must not open the camera again.
+    assert.equal(window.location.search, "");
     sent.length = 0;
     await act(async () => {
       toasts[0]?.undo?.();

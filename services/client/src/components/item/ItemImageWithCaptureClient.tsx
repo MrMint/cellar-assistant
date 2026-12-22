@@ -153,9 +153,15 @@ export function ItemImageWithCaptureClient({
     if (shown !== null && !shown.ok) {
       throw new PhotoRefusedError(shown.error.code);
     }
+    if (startOpen) {
+      // The link that opened the camera is answered: with no photo again
+      // after Undo, the page must not open it a second time.
+      const url = new URL(window.location.href);
+      url.searchParams.delete("photo");
+      window.history.replaceState(null, "", url);
+    }
     refreshAfterWrite();
     notify("Photo saved", {
-      description: "Everyone sees it.",
       tone: "success",
       undo: before === undefined ? undefined : () => void undo(imageId, before),
     });
