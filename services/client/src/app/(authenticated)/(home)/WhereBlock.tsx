@@ -179,8 +179,8 @@ const NAME = "t-screen min-w-0 text-ink";
 /** A guessed place's: two lines of it fit where one of {@link NAME} does. */
 const GUESS_NAME = "t-head min-w-0 text-ink md:t-screen";
 
-/** VQ-11: under 360 px "Rate a drink here" fits only without its star. */
-const NO_ROOM_FOR_ICON = "max-[359px]:hidden";
+/** VQ-11, R-273: under 375 px "Rate a drink here" has room only without its star. */
+const NO_ROOM_FOR_ICON = "max-[374px]:hidden";
 
 /**
  * The picked cellar's trigger ("You're at Home Cellar ▾"): a control, so a
