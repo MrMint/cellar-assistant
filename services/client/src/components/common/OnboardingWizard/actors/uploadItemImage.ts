@@ -30,6 +30,28 @@ const displayFileId = async (
 };
 
 /**
+ * The image row's id for a photo already uploaded: the same file on the same
+ * item always asks for the same row, so a try sent again adds no second photo
+ * (`ItemActor.attachImage` answers with the row it holds). R-47.
+ */
+export const itemPhotoId = (fileId: string, itemId: string): string => {
+  const other = itemId.replaceAll("-", "");
+  const hex = Array.from(fileId.replaceAll("-", ""), (digit, index) =>
+    (
+      Number.parseInt(digit, 16) ^ Number.parseInt(other[index] ?? "0", 16)
+    ).toString(16),
+  ).join("");
+  // Version 8: an id of our own making, with the variant every uuid carries.
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `8${hex.slice(13, 16)}`,
+    `a${hex.slice(17, 20)}`,
+    hex.slice(20),
+  ].join("-");
+};
+
+/**
  * Attach a display photo to the item as a public image —
  * `item_image_upload(image: base64)` as it is now: presigned PUT, then
  * `attachItemImage`, which verifies the file before writing the row. A photo
@@ -51,7 +73,13 @@ export const attachDisplayImage = async (
     .mutation(AttachItemImageMutation, {
       itemId,
       type: itemType,
-      input: { fileId, isPublic: true },
+      input: {
+        fileId,
+        isPublic: true,
+        ...(uploadedFileId === undefined
+          ? {}
+          : { imageId: itemPhotoId(uploadedFileId, itemId) }),
+      },
     })
     .toPromise();
   const attached = unwrapResult(response.data?.attachItemImage, "ItemImage");

@@ -395,6 +395,14 @@ export const ItemOnboardingType = builder
           "CAPTURE-13: how many bottles the draft lands as when it is " +
           "finished, 1 to 99: an imported row's count, else 1.",
       }),
+      itemId: t.id({
+        nullable: true,
+        description:
+          "R-47: the item this session made, once `CONFIRMED`. Answered by " +
+          "`itemOnboarding(id:)` only. Null means not known (not finished, " +
+          "not written yet), never that there is none.",
+        resolve: (onboarding) => onboarding.itemId ?? null,
+      }),
     }),
   });
 
