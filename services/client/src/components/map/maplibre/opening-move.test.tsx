@@ -154,11 +154,12 @@ mock.module("../actions", () => ({
   ...realActions,
   usePlaceActions: () => placeActions,
 }));
+const isManualSelectionRef = { current: false };
 mock.module("../hooks/useMapPlaceSelection", () => ({
   useMapPlaceSelection: () => ({
     handleSelectPlace: noop,
     handleCloseDrawer: noop,
-    isManualSelectionRef: { current: false },
+    isManualSelectionRef,
   }),
 }));
 mock.module("../../want-to-try/useWantToGoPlaceIds", () => ({
