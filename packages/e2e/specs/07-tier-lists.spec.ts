@@ -21,7 +21,7 @@ import {
  * **reload**. A board that only reorders in React state looks identical.
  *
  * X23 / D4: the board is read-only until **Edit order**, so the add and the drag
- * both start from the page (an empty list's own "Add from what you've tasted"
+ * both start from the page (an empty list's own "Add a wine"
  * opens the picker, the dock's "Add a wine" after it), and a picker row is one control — the
  * whole row.
  *
@@ -111,15 +111,12 @@ test("adds entries to it", async ({ api, primary }) => {
   );
 
   await primary.goto(`/tier-lists/${tierListId}`);
-  for (const [index, item] of items.slice(0, 2).entries()) {
-    // The empty list's own button first (N15's "Add from what you've
-    // tasted"), then the dock's "Add a wine": one at a time either way.
+  for (const item of items.slice(0, 2)) {
+    // The empty list's own button first, then the dock's: one at a time
+    // either way. ("Add from what you’ve tasted" is there only for an
+    // account with something tasted to offer, LISTS-10.)
     await primary
-      .getByRole("button", {
-        // LST-9 (typographic apostrophe), beside the empty list's "Add a wine".
-        name: index === 0 ? "Add from what you’ve tasted" : "Add a wine",
-        exact: true,
-      })
+      .getByRole("button", { name: "Add a wine", exact: true })
       .click();
     const dialog = primary.getByRole("dialog");
     // Each open starts from an empty search — no rows left over from the
@@ -201,9 +198,8 @@ test("a drag between bands survives a reload", async ({ api, primary }) => {
   await expect(
     primary.locator('[aria-roledescription="sortable"]'),
   ).toHaveCount(0);
-  // A desktop has Edit order on the page; Arrange holds it on a phone.
+  // From md it is the toolbar's own button (Arrange is the phone's).
   await primary
-    .getByRole("main")
     .getByRole("button", { name: "Edit order", exact: true })
     .click();
   const handle = primary.locator('[aria-roledescription="sortable"]').first();

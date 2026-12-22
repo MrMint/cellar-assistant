@@ -128,7 +128,7 @@ mock.module("@/components/tier-list/actions", () => ({
   }),
 }));
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
@@ -137,9 +137,43 @@ const { KEEP_IN_VIEW_GAP, MOVE_TOAST_PX } = await import("./keep-in-view");
 const { TierListInsightsPanel } =
   await import("./insights/TierListInsightsPanel");
 
+/** LISTS-10: what the list's add suggestions answer; null never answers. */
+let suggestions: unknown = null;
 const client = new Client({
   url: "http://test.invalid/graphql",
-  exchanges: [],
+  exchanges: [fetchExchange],
+  fetch: (async (url: unknown, init?: { body?: unknown }) =>
+    suggestions !== null &&
+    `${String(url)}${String(init?.body)}`.includes("TierListAddSuggestions")
+      ? new Response(JSON.stringify({ data: suggestions }), {
+          headers: { "content-type": "application/json" },
+        })
+      : new Promise<Response>(() => {})) as typeof fetch,
+});
+const suggested = (section: string, id: string, name: string) => ({
+  cursor: id,
+  node: {
+    section,
+    entryType: "ITEM",
+    myScore: null,
+    cellarName: section === "IN_CELLARS" ? "Garage" : null,
+    bottleCount: 1,
+    logCount: 1,
+    lastTastedAt: null,
+    friendBand: null,
+    friendCount: null,
+    friend: null,
+    place: null,
+    item: {
+      __typename: "ItemCard",
+      id,
+      type: "WINE",
+      name,
+      brandName: null,
+      vintage: null,
+      displayImage: null,
+    },
+  },
 });
 
 const items = ["Barolo", "Rioja", "Chianti"].map((name, i) => ({
@@ -184,6 +218,7 @@ beforeEach(() => {
   calls.length = 0;
   movedIds.length = 0;
   addParam = null;
+  suggestions = null;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -292,12 +327,20 @@ describe("Arrange (X23 / D4)", () => {
     assert.equal(document.querySelector('[aria-label^="Reorder "]'), null);
   });
 
-  test("FR-8 / F-91: a fresh Edit order offers no Undo, and the bar draws none", async () => {
+  test("LISTS-14 / FR-8: the bar's Undo and Redo step only this session's moves", async () => {
     // The list's history already holds an edit (#7) from before.
     await render();
     await editOrder();
-    assert.throws(() => button(/^Undo/), "no Undo in the edit bar");
-    assert.throws(() => button(/^Redo/), "no Redo in the edit bar");
+    assert.equal(button(/^Undo/).disabled, true, "nothing to undo yet");
+    assert.equal(button(/^Redo/).disabled, true, "nothing to redo yet");
+    await render({ ...data, history: { ...data.history, undo: move } });
+    await click(button(/^Undo/));
+    assert.deepEqual(calls, ["undo tl-1 #8", "refresh"]);
+  });
+
+  test("FR-8: ⌘Z in a fresh Edit order takes nothing back", async () => {
+    await render();
+    await editOrder();
     await pressZ();
     assert.deepEqual(calls, [], "⌘Z reaches nothing made before the session");
   });
@@ -460,16 +503,37 @@ describe("Arrange (X23 / D4)", () => {
     assert.deepEqual(calls, ["undo tl-1 #8", "refresh"]);
   });
 
-  test("an empty list's Add from what you've tasted opens the picker", async () => {
+  test("LISTS-10: the tasted way in is there only with something in it, and opens on that", async () => {
     await render({ ...data, items: [], itemCount: 0 });
     // Nothing to put in order: no Arrange, and the empty state's two Adds.
     assert.throws(() => button(/^Arrange: /));
     assert.ok(button("Add a wine"));
+    assert.throws(() => button("Add from what you’ve tasted"));
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    suggestions = {
+      tierList: {
+        __typename: "TierList",
+        id: "tl-1",
+        addSuggestions: {
+          edges: [
+            suggested("IN_CELLARS", "w-1", "Cellared"),
+            suggested("TASTED", "w-2", "Tasted"),
+          ],
+        },
+      },
+    };
+    await render({ ...data, items: [], itemCount: 0 });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    const sections = () =>
+      [...document.querySelectorAll('[role="dialog"] h3')].map(
+        (h) => h.textContent,
+      );
     await click(button("Add from what you’ve tasted"));
-    assert.ok(
-      document.querySelector('[role="dialog"]'),
-      "the picker did not open",
-    );
+    assert.deepEqual(sections(), ["Tasted, not ranked", "In your cellars"]);
   });
 
   test("SPEC 16/17: a dock move is one band order, its rank said once, and #1 is New #1", async () => {
@@ -587,6 +651,45 @@ describe("Share and Details open L2's sheets (F-22 / H-33)", () => {
       0,
       "a toast instead of the sheet: the link was copied",
     );
+  });
+
+  test("LISTS-13: Edit order is in the ⋯ menu too, and only the owner's", async () => {
+    await render();
+    await more();
+    await click(button("Edit order"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    assert.ok(editBar(), "Edit order opened");
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render({ ...data, privacy: "PUBLIC", isOwner: false });
+    await more();
+    assert.throws(() => button("Edit order"), "a reader is never offered it");
+  });
+
+  test("LISTS-8: the ⋯ menu is closed when the page comes back from the map", async () => {
+    const page = (mode: "visible" | "hidden") =>
+      act(async () => {
+        root.render(
+          <Provider value={client}>
+            <TooltipProvider>
+              <Activity mode={mode}>
+                <TierListViewPage data={data} insightsData={insights} />
+              </Activity>
+            </TooltipProvider>
+          </Provider>,
+        );
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    await page("visible");
+    await more();
+    assert.ok(button("Share"));
+    // Its Show on the map row navigates: the router hides this page.
+    await page("hidden");
+    await page("visible");
+    assert.throws(() => button("Share"), "the menu was still open");
   });
 
   test("Details opens the details sheet on the page, with the list's values", async () => {
