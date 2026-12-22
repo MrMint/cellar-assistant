@@ -278,8 +278,11 @@ async function axe(page: Page): Promise<Finding[]> {
     let nodes = v.nodes.map((n) => n.target.join(" "));
     if (v.id === "label-content-name-mismatch") {
       const real: string[] = [];
-      for (const node of nodes) {
-        if (!(await nameHoldsRenderedText(page, node))) real.push(node);
+      for (const node of v.nodes) {
+        const target = node.target.join(" ");
+        if (!(await nameHoldsRenderedText(page, target, node.html))) {
+          real.push(`${target} ${node.html}`);
+        }
       }
       nodes = real;
     }
@@ -303,16 +306,23 @@ async function axe(page: Page): Promise<Finding[]> {
  * "2 menu matches") read as "62 to finish2 menu matches" and miss a name that
  * says exactly what is on screen. `innerText` puts the line break back. Only
  * that rule's own findings are asked again, and one whose words really differ
- * still fails.
+ * still fails. A control that has left the page since (the map's town chips go
+ * as it moves) is judged by the markup axe saw, never let off.
  */
 async function nameHoldsRenderedText(
   page: Page,
   selector: string,
+  html: string,
 ): Promise<boolean> {
-  return page
-    .locator(selector)
-    .first()
-    .evaluate((el) => {
+  return page.evaluate(
+    ({ selector, html }) => {
+      const here = document.querySelector<HTMLElement>(selector);
+      const seen = new DOMParser().parseFromString(html, "text/html").body;
+      const el = here ?? seen.firstElementChild;
+      if (el === null) return false;
+      const texts: string[] = [];
+      const walker = document.createTreeWalker(seen, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) texts.push(walker.currentNode.nodeValue ?? "");
       const words = (text: string) =>
         text
           .normalize("NFKD")
@@ -325,9 +335,11 @@ async function nameHoldsRenderedText(
         .join(" ")
         .trim();
       const name = words(labelledBy || (el.getAttribute("aria-label") ?? ""));
-      const drawn = words((el as HTMLElement).innerText);
+      const drawn = words(here?.innerText ?? texts.join(" "));
       return ` ${name.join(" ")} `.includes(` ${drawn.join(" ")} `);
-    });
+    },
+    { selector, html },
+  );
 }
 
 /** Fail on serious/critical; record the rest on the test. */
