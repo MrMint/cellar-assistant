@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogClose,
@@ -20,6 +20,7 @@ import {
 import { IconButton } from "./IconButton";
 import { Close } from "./icons";
 import { useOverlayLayer } from "./overlays/layers";
+import { VAUL_SETTLE_MS } from "./sheet-physics";
 import { keepOpenForToasts } from "./toastLayer";
 import { useReturnFocus } from "./useReturnFocus";
 
@@ -74,9 +75,39 @@ export function holdTallest(node: HTMLElement): (() => void) | undefined {
 }
 
 /**
- * One API for every modal (the 13 Joy `Modal` sites): a `BottomSheet` below
- * `md`, a centred `ui/dialog` from `md` up. Before hydration it renders the
- * sheet, which is what a phone — the first target — wants anyway.
+ * Whether an overlay takes its desktop shape: from `md` up as it opens, and
+ * then until it has closed, whatever the width does. The sheet and the
+ * dialog are two trees, so swapping them under an open form (a large phone
+ * turned on its side) mounted it anew and lost what was typed (VQ-2 to VQ-8).
+ *
+ * The width is unknown until the first effects have run, so one already open
+ * then (a cold load) still moves from the sheet to the dialog once.
+ */
+export function useHeldDesktop(open: boolean): boolean {
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const [known, setKnown] = useState(false);
+  useEffect(() => setKnown(true), []);
+  const [held, setHeld] = useState<{ open: boolean; desktop: boolean } | null>(
+    null,
+  );
+  // The sets below render again at once, before anything is on the page.
+  if (known && open && held?.open !== true) setHeld({ open, desktop });
+  if (!open && held?.open === true) setHeld({ ...held, open });
+  // Held through the close too: a sheet unmounted mid-close skips its exit.
+  const closing = held !== null && !open;
+  useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(() => setHeld(null), VAUL_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [closing]);
+  return held?.desktop ?? desktop;
+}
+
+/**
+ * One API for every modal (the 13 Joy `Modal` sites): a `BottomSheet` when it
+ * opens below `md`, a centred `ui/dialog` when it opens from `md` up; it keeps
+ * that shape until it closes (`useHeldDesktop`). Before hydration it renders
+ * the sheet, which is what a phone — the first target — wants anyway.
  */
 export function ResponsiveDialog({
   open,
@@ -91,7 +122,7 @@ export function ResponsiveDialog({
   role = "dialog",
   holdHeight = false,
 }: ResponsiveDialogProps) {
-  const desktop = useMediaQuery(breakpointUp("md"));
+  const desktop = useHeldDesktop(open);
   const returnFocus = useReturnFocus(open && desktop);
   // KIT § 4: back closes the dialog on top (Radix answers its own Escape).
   // Below md the BottomSheet registers itself.

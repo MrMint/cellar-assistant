@@ -25,7 +25,14 @@ import { useUnits } from "@/components/user/units";
  */
 
 import { useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useQuery } from "urql";
 import { AppBar, type AppBarOverflowItem } from "@/components/app/AppBar";
 import { EmptyState } from "@/components/app/EmptyState";
@@ -533,7 +540,9 @@ export function PlaceDetails({
   );
 
   const overlays = (
-    <>
+    // Keyed: the phone's page and the desktop's both hold it, so one that is
+    // open keeps what is typed as the width crosses md (VQ-5).
+    <Fragment key="overlays">
       <PlacePageKeys
         url={placeUrl}
         offered={{
@@ -600,7 +609,7 @@ export function PlaceDetails({
           onOpenChange={setDeleteOpen}
         />
       )}
-    </>
+    </Fragment>
   );
 
   if (pane) {

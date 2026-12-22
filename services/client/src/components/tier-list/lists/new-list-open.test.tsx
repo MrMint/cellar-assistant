@@ -51,7 +51,8 @@ mock.module("@/lib/api/auth-client", () => ({
 }));
 
 const { act } = React;
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
 const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TierListForm } = await import("../TierListForm");
@@ -337,10 +338,10 @@ describe("New list, opened again", () => {
 
 /**
  * R-190: a cold load on a desktop draws the phone's sheet, then the dialog,
- * so the form typed into is replaced by another. A window dragged across
- * 900 px does the same.
+ * so the form typed into is replaced by another. Once the width is known, an
+ * open form stays the same one as the window crosses 900 px (VQ-2 to VQ-8).
  */
-describe("R-190: New list drawn again at another width keeps what was typed", () => {
+describe("R-190: New list keeps what was typed, whatever the width does", () => {
   const width = Object.assign(new EventTarget(), { matches: false });
   const resize = (wide: boolean) =>
     act(async () => {
@@ -385,8 +386,10 @@ describe("R-190: New list drawn again at another width keeps what was typed", ()
       await type("name", "Fridays");
       await type("description", "With Ana");
       await act(async () => chip("Beers").click());
+      first.focus();
       await resize(true);
-      assert.notEqual(field("name"), first, "the form was not drawn again");
+      assert.equal(field("name"), first, "the form is the same one");
+      assert.equal(document.activeElement, first);
       assert.equal(field("name").value, "Fridays");
       assert.equal(field("description").value, "With Ana");
       assert.equal(chip("Beers").getAttribute("aria-checked"), "true");
@@ -405,6 +408,53 @@ describe("R-190: New list drawn again at another width keeps what was typed", ()
       await view.unmount();
     });
   }
+
+  test("a cold desktop load: typed in the sheet, it is in the dialog drawn after", async () => {
+    viewer.id = "u-1";
+    width.matches = true;
+    const page = (
+      <React.Suspense fallback={null}>
+        <Provider value={client}>
+          <TooltipProvider>{sheet()}</TooltipProvider>
+        </Provider>
+      </React.Suspense>
+    );
+    const host = document.body.appendChild(document.createElement("div"));
+    host.innerHTML = renderToString(page);
+    // Typed as soon as the field shows, before the width's own render.
+    const drawn: { field: Element; shape: string | null | undefined }[] = [];
+    const watch = new MutationObserver(() => {
+      const input =
+        document.querySelector<HTMLInputElement>('input[id$="-name"]');
+      if (input === null || drawn.some((d) => d.field === input)) return;
+      const shape = input.closest('[role="dialog"]')?.getAttribute("data-slot");
+      drawn.push({ field: input, shape });
+      if (drawn.length > 1) return;
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(input),
+        "value",
+      )?.set?.call(input, "Fridays");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    // Outside act, which would run both renders before anyone could type.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    const root = hydrateRoot(host, page);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.deepEqual(
+        drawn.map((d) => d.shape),
+        ["bottom-sheet", "dialog-content"],
+      );
+      assert.equal(field("name").value, "Fridays");
+    } finally {
+      watch.disconnect();
+      root.unmount();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+  });
 
   test("a name the form wrote still follows the kind", async () => {
     viewer.id = "u-1";
