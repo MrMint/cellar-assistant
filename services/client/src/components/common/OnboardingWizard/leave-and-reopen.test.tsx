@@ -2364,6 +2364,40 @@ describe("a draft opened by an address that names no kind (VM-1)", () => {
     assert.match(shownText(), /Brewery/);
   });
 
+  test("kept with Don't add to a cellar: its own kind, and no cellar (VN-4)", async () => {
+    read = lager({ cellarId: null, noCellar: true });
+    await open(newDraft());
+    assert.match(shownText(), /Brewery/);
+    assert.equal(button(/Add to Home/), undefined, shownText());
+    await click(button(/\|(Add|Save) to catalog/), "Add");
+    assert.equal(count("ConfirmItemOnboarding"), 1);
+    assert.equal(shelf.size, 0);
+  });
+
+  test("details its kind can't hold are refused in plain words, and stay (R-191)", async () => {
+    const confirm = answers.ConfirmItemOnboarding;
+    answers.ConfirmItemOnboarding = () => ({
+      confirmItemOnboarding: {
+        ...notFound,
+        __typename: "ValidationError",
+        code: "VALIDATION",
+        message: "style is not one in the list of beer_style",
+      },
+    });
+    try {
+      read = lager();
+      await open(newDraft());
+      await click(button(/Add a (beer|bottle|can)/), "Add");
+      const said = document.querySelector('[role="alert"]')?.textContent ?? "";
+      assert.match(said, /[A-Z].*\./, shownText());
+      assert.doesNotMatch(said, /beer_style|VALIDATION/);
+      assert.equal(nameInput()?.value, "Case Lager");
+      assert.equal(shelf.size, 0);
+    } finally {
+      if (confirm !== undefined) answers.ConfirmItemOnboarding = confirm;
+    }
+  });
+
   test("no kind is shown while it is being read", async () => {
     const start = answers.OnboardingStart;
     const real = globalThis.fetch;
