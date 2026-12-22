@@ -300,6 +300,8 @@ describe("finishBottles", () => {
             id: vars.cellarItemId,
             emptyAt: at,
             openAt: opened[vars.cellarItemId] ?? at,
+            // R-255: b1 stood at 0, so the server kept no level.
+            levelBeforeEmpty: vars.cellarItemId === "b1" ? null : 60,
           },
         },
       };
@@ -317,7 +319,7 @@ describe("finishBottles", () => {
       [
         ["home", "a1", { emptyAt: null, openAt: null }],
         ["home", "a2", { emptyAt: null }],
-        ["home", "b1", { emptyAt: null, openAt: null }],
+        ["home", "b1", { emptyAt: null, openAt: null, percentageRemaining: 0 }],
       ],
     );
   });

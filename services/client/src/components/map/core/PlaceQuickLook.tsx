@@ -378,13 +378,19 @@ export function PlaceQuickLook({
     onRankChanged?.();
   };
   const [listOpen, setListOpen] = useState(false);
+  // The place that sheet is for. The card goes at a desktop width and the
+  // sheet over it stays (R-253), so it can't follow `places`.
+  const [listed, setListed] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const row = places[shown];
   const showing = open && row !== undefined;
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   // Escape and Back close the card; a sheet opened from it closes first, and
   // the Escape that closes the list picker leaves the card open (F-211).
   const closeOnEscape = useEscapeOnTop(listOpen, close);
-  useOverlayLayer(showing, closeOnEscape, { escape: true });
+  // Held under an open sheet, or turning back would put the card's on top.
+  useOverlayLayer(showing || listOpen, closeOnEscape, { escape: true });
   const cardRef = useRef<HTMLElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   // Focus moves into the card when it opens and back to the pin's opener
@@ -401,7 +407,29 @@ export function PlaceQuickLook({
       if (back?.isConnected) back.focus({ preventScroll: true });
     };
   }, [showing]);
-  if (row === undefined) return null;
+  const listFor = listed ?? row;
+  const listSheet = listFor !== undefined && (
+    <AddToTierListModal
+      open={listOpen}
+      onClose={() => {
+        setListOpen(false);
+        onListed();
+      }}
+      onUndone={onListed}
+      entityId={listFor.id}
+      entityType="place"
+      entityName={listFor.name}
+    />
+  );
+  // One shape whatever is drawn, so the sheet keeps its place in the tree.
+  if (row === undefined) {
+    return (
+      <>
+        {false}
+        {listSheet}
+      </>
+    );
+  }
   const place = withCard(
     row,
     card,
@@ -429,20 +457,13 @@ export function PlaceQuickLook({
           }}
           onClose={close}
           onChanged={onChanged}
-          onAddToList={() => setListOpen(true)}
+          onAddToList={() => {
+            setListed({ id: place.id, name: place.name });
+            setListOpen(true);
+          }}
         />
       )}
-      <AddToTierListModal
-        open={listOpen}
-        onClose={() => {
-          setListOpen(false);
-          onListed();
-        }}
-        onUndone={onListed}
-        entityId={place.id}
-        entityType="place"
-        entityName={place.name}
-      />
+      {listSheet}
     </>
   );
 }

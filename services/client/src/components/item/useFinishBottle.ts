@@ -13,9 +13,9 @@ import {
   type FinishDeps,
   type FinishSnapshot,
   type FinishState,
+  finishedFrom,
   finishReducer,
   initialFinishState,
-  openedByFinishing,
   performFinish,
   performRefinish,
   performRestore,
@@ -68,7 +68,7 @@ export function useFinishBottle({
       );
       if (!result.ok) return { ok: false, message: result.error.message };
       const row = readFragment(CellarItemRowFragment, result.data);
-      return { ok: true, sealed: openedByFinishing(row) };
+      return { ok: true, ...finishedFrom(row, result.data.levelBeforeEmpty) };
     },
     update: async (input): Promise<WriteOutcome> => {
       const result = unwrapResult(
@@ -111,7 +111,7 @@ export function useFinishBottle({
       }
       if (state.phase !== "finished" && state.phase !== "undoFailed") return;
       dispatch({ type: "UNDO" });
-      void performUndo(deps, state.sealed);
+      void performUndo(deps, state);
     },
     dismiss: () => dispatch({ type: "DISMISS" }),
     restore: (percentageRemaining, levelBeforeEmpty) => {

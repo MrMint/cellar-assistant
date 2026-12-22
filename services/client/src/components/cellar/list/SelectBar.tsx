@@ -7,6 +7,11 @@ import { Add, Close, Lists, Success } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
+  type FinishedFrom,
+  finishedFrom,
+  undoFinishInput,
+} from "@/components/item/finish-bottle";
+import {
   type TierListPick,
   useTierListActions,
 } from "@/components/tier-list/actions";
@@ -574,19 +579,20 @@ export async function finishBottles(
   if (ids.length === 0) return refused("They are already finished");
   // F-67: a sealed bottle is stamped opened as it is finished (the server
   // sets `openAt` to the same instant as `emptyAt`), so Undo clears that
-  // `openAt` again; the server restores the level it was finished at.
-  const sealed = new Set<string>();
+  // `openAt` again; the server restores the level it was finished at, and
+  // Undo names a 0 (R-255).
+  const from = new Map<string, FinishedFrom>();
   const { moved, failed } = await loop(ids, async (id) => {
     const response = await deps.empty({ cellarId, cellarItemId: id });
     const result = unwrapResult(response.data?.emptyCellarItem, "CellarItem");
     if (response.error !== undefined || !result.ok) return false;
-    const { openAt, emptyAt } = readFragment(
-      CellarItemRowFragment,
-      result.data,
+    from.set(
+      id,
+      finishedFrom(
+        readFragment(CellarItemRowFragment, result.data),
+        result.data.levelBeforeEmpty,
+      ),
     );
-    if (openAt !== undefined && openAt !== null && openAt === emptyAt) {
-      sealed.add(id);
-    }
     return true;
   });
   return {
@@ -598,9 +604,7 @@ export async function finishBottles(
         const response = await deps.update({
           cellarId,
           cellarItemId: id,
-          input: sealed.has(id)
-            ? { emptyAt: null, openAt: null }
-            : { emptyAt: null },
+          input: undoFinishInput(from.get(id) ?? { sealed: false }),
         });
         return (
           response.error === undefined &&
