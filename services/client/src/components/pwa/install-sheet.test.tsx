@@ -28,6 +28,7 @@ window.matchMedia = ((query: string) => ({
 const toasts: { message: string; undo?: () => void }[] = [];
 
 mock.module("urql", () => ({
+  useClient: () => ({ query: () => ({ toPromise: async () => ({}) }) }),
   useQuery: () => [{ data: undefined, fetching: false }, () => {}],
 }));
 mock.module("@vercel/analytics/react", () => ({ track: () => {} }));

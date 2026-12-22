@@ -309,7 +309,7 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
   const sheet = primary.getByRole("dialog", { name: "Steep" });
   await sheet.getByRole("radio", { name: /^Cup/ }).click();
   await sheet.getByRole("button", { name: "Steep 3 g" }).click();
-  await expect(primary.getByText("Steeped 3 g · 97% left")).toBeVisible({
+  await expect(primary.getByText("Steeped and checked in")).toBeVisible({
     timeout: 20_000,
   });
 

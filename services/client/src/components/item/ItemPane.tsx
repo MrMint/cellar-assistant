@@ -8,6 +8,7 @@ import { Link } from "@/components/app/Link";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { blockNoun } from "@/components/cellar/bottle-state";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { useReread } from "@/hooks/useReread";
 import { itemPageHref } from "./adapter";
 import { ItemPageQuery } from "./fragments";
 import { ItemPageView } from "./ItemPageView";
@@ -58,17 +59,16 @@ export function useItemPaneSource(
   // `live` below), and a write in the pane's sections re-runs this query
   // (`PaneRefreshProvider`), since `router.refresh()` never reaches it.
   const client = useClient();
-  const [result, reexecute] = useQuery({
+  const variables = { itemId, type: itemType };
+  const [result] = useQuery({
     query: ItemPageQuery,
-    variables: { itemId, type: itemType },
+    variables,
     requestPolicy: "cache-and-network",
     pause,
   });
   const [state, setState] = useState<State>({ phase: "loading" });
-  const refresh = useCallback(
-    () => reexecute({ requestPolicy: "network-only" }),
-    [reexecute],
-  );
+  const reread = useReread(ItemPageQuery, variables);
+  const refresh = useCallback(() => void reread(), [reread]);
   const { data, error } = result;
 
   useEffect(() => {

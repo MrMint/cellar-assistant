@@ -29,6 +29,7 @@ import {
 // The query Home already runs for its stats line: one document, one cache entry.
 import { SearchCollectionStatsQuery } from "@/components/search/queries";
 import { Button } from "@/components/ui/button";
+import { useReread } from "@/hooks/useReread";
 import { feedback } from "@/lib/feedback";
 
 /** `localStorage`, or nothing where reading it throws (private mode). */
@@ -75,7 +76,7 @@ function useFirstSave(enabled: boolean): boolean {
   // `collectionStats` counts bottles still in the viewer's own and co-owned
   // cellars (G36) — exactly "has put something away". Network-only: a save
   // made elsewhere since the last read must count.
-  const [{ data }, reread] = useQuery({
+  const [{ data }] = useQuery({
     query: SearchCollectionStatsQuery,
     pause: !enabled || saved,
     requestPolicy: "network-only",
@@ -85,12 +86,13 @@ function useFirstSave(enabled: boolean): boolean {
     if (total > 0) markSaved();
   }, [total, markSaved]);
 
+  const reread = useReread(SearchCollectionStatsQuery, {});
   // The save itself happens on another screen: ask again on each route change.
   const asked = useRef(pathname);
   useEffect(() => {
     if (asked.current === pathname) return;
     asked.current = pathname;
-    if (enabled && !saved) reread({ requestPolicy: "network-only" });
+    if (enabled && !saved) void reread();
   }, [pathname, enabled, saved, reread]);
 
   return saved;
