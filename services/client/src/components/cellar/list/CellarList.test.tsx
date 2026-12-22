@@ -124,7 +124,7 @@ describe("a search on the shelf", () => {
       "?sort=maker",
     );
     const trigger = arrangeTrigger(html);
-    assert.match(trigger, /aria-label="Arrange: By maker"/);
+    assert.match(trigger, /aria-label="Arrange: Maker"/);
     assert.doesNotMatch(textOf(trigger), /Match/);
   });
 

@@ -97,19 +97,22 @@ export function ArrangeSheet({
   // FI2-23 (H5-160): Finished is a diary in finish order, so the button
   // names the view, as the board's `finished` state draws it.
   const finished = status === "finished";
+  // The words drawn on the button, which its name holds as they are: a voice
+  // user says what they see (WCAG 2.5.3).
+  const drawn = searching
+    ? "Match"
+    : finished
+      ? "Finished"
+      : (sortedBy ?? current.short);
   const trigger = (
     <Button
       variant="outline"
-      aria-label={`Arrange: ${finished ? "Finished" : (sortedBy ?? current.label)}`}
+      aria-label={`Arrange: ${drawn}`}
       data-slot="cellar-arrange"
       className="tabular"
     >
       <Arrange aria-hidden />
-      {searching
-        ? "Match"
-        : finished
-          ? "Finished"
-          : (sortedBy ?? current.short)}
+      {drawn}
     </Button>
   );
   const jumpButton = (

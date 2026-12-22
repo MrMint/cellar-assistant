@@ -360,7 +360,7 @@ export const ClientSearchInterface = ({
           <button
             type="button"
             aria-label={
-              photoSearchOffered ? "Search by photo" : "Photograph a label"
+              photoSearchOffered ? "Search by photo" : "Photo of a label"
             }
             disabled={working !== null}
             onClick={() => setSheet("photo")}

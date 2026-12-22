@@ -322,7 +322,9 @@ function RankRow({
   };
 
   const word = band === null ? "Unrated" : bandName(band);
-  const label = `Your rank: ${rank === null ? "" : `#${rank} `}on ${list.name}, ${word}. Change band or remove`;
+  const place = `of ${total} · ${list.name}`;
+  // The row's drawn words, in order, inside its name (WCAG 2.5.3).
+  const label = `Your rank: ${rank === null ? "" : `#${rank}, `}${word}, ${place}. Change band or remove`;
   const sheetOpen = (open: boolean) => setMode(open ? "band" : null);
 
   const row = (
@@ -355,9 +357,7 @@ function RankRow({
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="t-head truncate">{word}</span>
-        <span className="t-cap tabular truncate text-ink-2">
-          {`of ${total} · ${list.name}`}
-        </span>
+        <span className="t-cap tabular truncate text-ink-2">{place}</span>
       </span>
     </button>
   );

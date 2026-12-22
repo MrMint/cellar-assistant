@@ -257,7 +257,7 @@ test("identical bottles are one tile with ×2; Arrange sorts least left first", 
   await sheet.getByRole("menuitemradio", { name: "Least left first" }).click();
   await expect(page).toHaveURL(/[?&]sort=least-left/);
   await expect(
-    page.getByRole("button", { name: "Arrange: Least left first" }),
+    page.getByRole("button", { name: "Arrange: Least left" }),
   ).toBeVisible({ timeout: 20_000 });
   // The Lapsang at 20 % leads the Jasmine at 100 %.
   await expect(tiles(page).first()).toContainText(names.lapsang);

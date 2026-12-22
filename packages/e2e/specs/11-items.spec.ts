@@ -118,7 +118,7 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
   // You · Friends · Everyone: the viewer's own review is the "You" score.
   const ratings = primary.getByRole("navigation", { name: "Ratings" });
   await expect(
-    ratings.getByRole("link", { name: /^You: rated 4\.5 out of 5/ }),
+    ratings.getByRole("link", { name: /^Your rating\b.*4\.5 out of 5/ }),
   ).toBeVisible();
   // H5C-item-2 (beb28eeb): from md the header leaves the compare figures to
   // the board's "Friends and everyone" card, which carries Everyone's score.

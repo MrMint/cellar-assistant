@@ -62,7 +62,7 @@ export type ItemImageProps = {
  * to the item's LabelPlate, which replaced the type's clip art (N28).
  *
  * Editable with a photo, "Update photo" under it is the button; with
- * none, the whole tile is one "Add a photo" button (the Joy card was a
+ * none, the whole tile is one "Add photo" button (the Joy card was a
  * clickable `div` a keyboard could not reach).
  */
 export const ItemImage = ({
@@ -174,7 +174,7 @@ export const ItemImage = ({
       ) : (
         <button
           type="button"
-          aria-label="Add a photo"
+          aria-label="Add photo"
           onClick={() => setOpen(true)}
           className={cn(
             tile,
