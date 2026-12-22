@@ -119,8 +119,11 @@ afterEach(async () => {
 test("a number that fails its check digit is refused on the field, nothing sent", async () => {
   await render();
   await typeCode("4006381333932");
+  field().blur();
   await add();
   assert.equal(added.length, 0);
+  // It sits under the footer, so the refusal has to bring it into view.
+  assert.equal(document.activeElement, field());
   assert.equal(field().getAttribute("aria-invalid"), "true");
   assert.match(
     document.body.textContent ?? "",

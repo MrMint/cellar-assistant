@@ -287,6 +287,7 @@ export const OnboardingItemForm = ({
   const barcodeRef = useRef<HTMLInputElement>(null);
   /** The number Add refused, said under the field until it changes (R-243). */
   const [badBarcode, setBadBarcode] = useState<string | null>(null);
+  const toBarcode = useRef(false);
 
   const {
     control,
@@ -628,7 +629,7 @@ export const OnboardingItemForm = ({
     ) {
       feedback("refuse");
       setBadBarcode(barcode);
-      barcodeRef.current?.focus();
+      toBarcode.current = true;
       return;
     }
     if (quantity === undefined) sayTyping(true);
@@ -698,6 +699,16 @@ export const OnboardingItemForm = ({
   // something to check, and the primary keeps its verb.
   const typed = Array.from(drafted).every((path) => settled.includes(path));
   const busy = isSubmitting || savingLater;
+
+  // The field is disabled while the form submits, and can't take focus then.
+  useEffect(() => {
+    if (busy || !toBarcode.current) return;
+    toBarcode.current = false;
+    barcodeRef.current
+      ?.closest("[data-field]")
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    barcodeRef.current?.focus({ preventScroll: true });
+  }, [busy]);
   const field = (path: string, children: ReactNode) => (
     <div data-path={path} className="relative" {...touchOn(path)}>
       <AIDraftField
