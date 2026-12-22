@@ -153,6 +153,7 @@ type ReactNode = import("react").ReactNode;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { ItemOnboarding } = await import("./ItemOnboarding");
+const { CaptureScope } = await import("@/components/capture/CaptureChrome");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
@@ -315,5 +316,47 @@ describe("a photo on the strip reopens as its draft (CAPTURE-5)", () => {
       document.querySelector('img[src="data:image/jpeg;base64,/9j/AA=="]'),
       "its photo is still shown",
     );
+  });
+});
+
+describe("the surface around the camera", () => {
+  const surface = (
+    <CaptureScope slot="around">
+      <ItemOnboarding type="WINE" chooseType leading={close} />
+    </CaptureScope>
+  );
+  const feed = () =>
+    document.querySelector('[data-slot="around"]')?.getAttribute("data-feed");
+
+  test("CAPTURE-45: the form takes the page's theme, not the camera's dark", async () => {
+    await render(surface);
+    await click(button(/Type it/), "Type it");
+    assert.ok(nameInput(), "the form");
+    assert.equal(feed(), "none");
+    assert.equal(
+      document
+        .querySelector('[data-slot="around"]')
+        ?.classList.contains("keep-dark"),
+      false,
+    );
+  });
+
+  test("CAPTURE-30: offline, the strip floats and pushes nothing down", async () => {
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => false,
+    });
+    try {
+      await render(surface);
+      const strip = document.querySelector('[data-slot="offline-strip"]');
+      assert.ok(
+        strip?.closest("[data-offline-slot]")?.classList.contains("absolute"),
+      );
+    } finally {
+      Object.defineProperty(navigator, "onLine", {
+        configurable: true,
+        get: () => true,
+      });
+    }
   });
 });
