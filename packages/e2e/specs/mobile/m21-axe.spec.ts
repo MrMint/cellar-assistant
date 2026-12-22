@@ -5,6 +5,7 @@ import { createCellar, unique } from "../../fixtures/data.ts";
 import {
   deleteCellarWithContents,
   deletePlace,
+  deleteTeas,
   insertPlace,
 } from "../../fixtures/db.ts";
 import { expect, test } from "../../fixtures/mobile.ts";
@@ -30,8 +31,7 @@ import { Gql, settleNetwork, visibleOnly } from "../../fixtures/test.ts";
  * read-only review renderer is on the page), a PRIVATE tier list ranking it,
  * a recipe group with one recipe, and **one** place inserted straight into
  * the database (no `createPlace`, so no AI review and no 25/day quota). The
- * cellar, list, recipe and place are deleted afterwards; the tea, like every
- * spec's items, has no delete and outlives the run.
+ * cellar, list, recipe, place and tea are deleted afterwards.
  */
 test.describe.configure({ mode: "serial" });
 
@@ -222,6 +222,7 @@ test.afterAll(async () => {
     await api.dispose();
   }
   if (ids.cellar !== "") deleteCellarWithContents(ids.cellar);
+  if (ids.tea !== "") deleteTeas([ids.tea]);
   await deletePlace(ids.place);
 });
 
@@ -450,9 +451,11 @@ test("touch targets: the item page's tins and the bottle page's Steep sheet pass
         .toEqual([]);
     });
   }
-  // A tea's action reads "Steep…" (W-20); its sheet is "Steep" too.
-  await page
-    .getByRole("region", { name: "In your cellar" })
+  // A sealed tin's one action is Open one; once it is open the action reads
+  // "Steep…" (W-20), and its sheet is "Steep" too.
+  const block = page.getByRole("region", { name: "In your cellar" });
+  await block.getByRole("button", { name: "Open one" }).click();
+  await block
     .getByRole("button", { name: /^Steep…$/ })
     .first()
     .click();

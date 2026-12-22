@@ -1,5 +1,5 @@
 import { aiCapabilities } from "../fixtures/data.ts";
-import { expect, test, watch } from "../fixtures/test.ts";
+import { discardOnboarding, expect, test, watch } from "../fixtures/test.ts";
 
 /**
  * Image search (G32), through the real camera path: `/search`'s Photo button
@@ -253,8 +253,11 @@ test("onboarding: the front-label photo is matched against the catalogue beside 
   const matchRequests: string[] = [];
   const uploadKinds: string[] = [];
   const labelFileIds: string[] = [];
+  const onboardingIds: string[] = [];
   primary.on("request", (request) => {
     const body = request.postData() ?? "";
+    if (request.method() === "POST" && body.includes("StartItemOnboarding"))
+      onboardingIds.push(JSON.parse(body).variables?.onboardingId);
     if (request.method() === "POST" && body.includes("OnboardingImageMatches"))
       matchRequests.push(body);
     if (request.method() === "POST" && body.includes("CreateUploadTarget")) {
@@ -292,12 +295,13 @@ test("onboarding: the front-label photo is matched against the catalogue beside 
   }
 
   // No match (a test pattern), or photo search not offered: the search runs
-  // beside the read and never holds it — the draft card opens either way.
-  // The draft's footer carries the primary ("N left to check", disabled, until
-  // the floor fields are filled), so the footer is what says the card opened.
-  await expect(primary.locator('[data-slot="draft-footer"]')).toBeVisible({
-    timeout: 120_000,
-  });
+  // beside the read and never holds it: the strip says how the read went
+  // either way (#932: a photo that read nothing opens no draft card).
+  await expect(primary.locator('[data-slot="capture-strip"]')).toHaveAttribute(
+    "data-status",
+    "failed",
+    { timeout: 120_000 },
+  );
   if (!imageSearch) {
     expect(
       matchRequests,
@@ -306,4 +310,8 @@ test("onboarding: the front-label photo is matched against the catalogue beside 
   }
   // X06: the shutter's bytes went up once, as the front label.
   expect(uploadKinds).toEqual(["label-front"]);
+
+  // The failed read is kept as a draft with its photo; take it off To finish.
+  expect(onboardingIds).toHaveLength(1);
+  for (const id of onboardingIds) await discardOnboarding(api, id);
 });

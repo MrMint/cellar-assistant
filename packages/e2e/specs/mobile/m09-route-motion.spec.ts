@@ -145,6 +145,13 @@ test("forward, back and tab switches each carry their kind", async ({
   await expect(page).toHaveURL(/\/cellars$/);
   await expect.poll(() => takeNavTypes(page)).toEqual(["nav-back"]);
 
+  // Let this slide finish too: a Forward pressed while Back is still sliding
+  // may swap with no slide of its own. Settled, not all: a slide that another
+  // commit cuts short rejects, and it is over too.
+  await page.evaluate(async () => {
+    await Promise.allSettled(document.getAnimations().map((a) => a.finished));
+  });
+
   // Browser Forward: the stack cannot see forward entries, so it slides on.
   await page.goForward();
   await expect(page).toHaveURL(/\/me$/);

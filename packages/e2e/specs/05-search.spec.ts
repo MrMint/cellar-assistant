@@ -193,13 +193,14 @@ test("Home's collection line counts only cellars you own or co-own (G36)", async
     const total = Object.values(
       after.itemCounts as Record<string, number>,
     ).reduce((a, b) => a + b, 0);
-    // Home's line is the item count alone now (`home/landing.ts`, HOM-7);
+    // Home's line is the count alone now (`home/landing.ts`, HOM-7), in bottles
+    // (V3-26: what you own is bottles);
     // the cellar count it once carried is asserted through the API above,
-    // and a new person's Home reads "No items yet", never 0.
+    // and a new person's Home reads "No bottles yet", never 0.
     if (total === 0) {
-      await expect(primary.getByText(/^[\d,]+ items?$/)).toHaveCount(0);
+      await expect(primary.getByText(/^[\d,]+ bottles?$/)).toHaveCount(0);
     } else {
-      const line = `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`;
+      const line = `${total.toLocaleString("en-US")} ${total === 1 ? "bottle" : "bottles"}`;
       await expect(
         primary.getByText(line, { exact: true }).first(),
       ).toBeVisible();
