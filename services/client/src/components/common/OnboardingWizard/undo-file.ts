@@ -3,9 +3,11 @@ import {
   type TakenBack,
   takenBackWords,
 } from "@/components/capture/import/take-back";
+import { fieldsOf } from "@/components/drafts/needs";
 import type { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import type { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
+import type { SaveDraftMutation } from "./queries";
 
 /** urql's `useMutation(RemoveItemFromCellarMutation)` executor, or a stub. */
 export type RemoveFromCellar = (
@@ -16,6 +18,16 @@ export type RemoveFromCellar = (
 export type ReopenDraft = (
   variables: VariablesOf<typeof ReopenDraftMutation>,
 ) => Promise<{ data?: ResultOf<typeof ReopenDraftMutation> | null }>;
+
+type ReopenedDraft = Extract<
+  NonNullable<ResultOf<typeof ReopenDraftMutation>["reopenDraft"]>,
+  { __typename: "ItemOnboarding" }
+>;
+
+/** urql's `useMutation(SaveDraftMutation)` executor, or a stub. */
+export type SaveDraft = (
+  variables: VariablesOf<typeof SaveDraftMutation>,
+) => Promise<{ data?: ResultOf<typeof SaveDraftMutation> | null }>;
 
 /** `useTakeBack`'s executor, or a stub. */
 export type TakeBack = (
@@ -80,34 +92,97 @@ export const undoLanding = (
     : { to: "href", href: "/to-finish" };
 
 /**
- * F-209: Undo on a finished draft. The bottle comes out first
- * ({@link undoFiledBottle}), then the draft goes back on To finish
- * (`reopenDraft`). A bottle that stays in leaves the draft finished; a draft
- * that does not come back is an error naming what did happen.
+ * Undo on a finished To finish draft, however it was finished (To finish's
+ * Add, Edit details, Which one?): its bottles come out, then it comes back to
+ * To finish. One opened, logged or moved since stays in the cellar, and the
+ * draft comes back counting only what came out, so adding it again counts
+ * nothing twice. When none came out the draft stays finished.
+ *
+ * Resolves with what to say when some stayed, else null. Throws in words when
+ * it couldn't be undone.
+ */
+export const bringDraftBack = async ({
+  takeBack,
+  reopen,
+  keepCount,
+}: {
+  takeBack: () => Promise<TakenBack | null>;
+  /** Throws, in words, when the draft did not come back. */
+  reopen: () => Promise<void>;
+  /** Whether the count was saved. */
+  keepCount: (quantity: number) => Promise<boolean> | boolean;
+}): Promise<string | null> => {
+  const out = await takeBack();
+  if (out === null) throw new Error("Nothing was taken back. Try again.");
+  if (out.removed === 0) throw new Error(takenBackWords(out));
+  await reopen();
+  if (out.kept + out.missing === 0) return null;
+  const words = takenBackWords(out);
+  return (await keepCount(out.removed))
+    ? words
+    : `${words} The draft’s count may be wrong. Check it before you add it.`;
+};
+
+/**
+ * F-209: Undo from the camera. A finished draft comes back
+ * ({@link bringDraftBack}); a fresh capture's bottles just come out.
  *
  * A +1 closes its session fire-and-forget (`closeOnboarding`). Undo waits for
  * that close to settle (`closeSettled`, which never rejects) before the
  * reopen, so a close that lands late cannot re-close the draft.
  */
 export const undoFinish = async (
-  remove: RemoveFromCellar,
-  reopen: ReopenDraft,
+  {
+    remove,
+    takeBack,
+    reopen,
+    save,
+    closeSettled = async () => {},
+  }: {
+    remove: RemoveFromCellar;
+    takeBack: TakeBack;
+    reopen: ReopenDraft;
+    save: SaveDraft;
+    closeSettled?: (onboardingId: string) => Promise<void>;
+  },
   filed: FiledBottle,
-  closeSettled: (onboardingId: string) => Promise<void> = async () => {},
-  takeBack?: TakeBack,
-): Promise<void> => {
-  await undoFiled(remove, takeBack, filed);
-  if (filed.draftId === undefined) return;
-  await closeSettled(filed.draftId).catch(() => undefined);
-  const reopened = unwrapResult(
-    (await reopen({ onboardingId: filed.draftId })).data?.reopenDraft,
-    "ItemOnboarding",
-  );
-  if (!reopened.ok) {
-    throw new Error(
-      `${filed.cellarItemIds === undefined ? "The bottle is" : "The bottles are"} out, but the draft did not come back: ${reopened.error.message}`,
-    );
+): Promise<string | null> => {
+  const { draftId, cellarId, cellarItemId, cellarItemIds } = filed;
+  if (draftId === undefined) {
+    await undoFiled(remove, takeBack, filed);
+    return null;
   }
+  let draft: ReopenedDraft | undefined;
+  return bringDraftBack({
+    takeBack: () => takeBack(cellarId, cellarItemIds ?? [cellarItemId]),
+    reopen: async () => {
+      await closeSettled(draftId).catch(() => undefined);
+      const reopened = unwrapResult(
+        (await reopen({ onboardingId: draftId })).data?.reopenDraft,
+        "ItemOnboarding",
+      );
+      if (!reopened.ok) {
+        throw new Error(
+          `${cellarItemIds === undefined ? "The bottle is" : "The bottles are"} out, but the draft isn’t back on To finish.`,
+        );
+      }
+      draft = reopened.data;
+    },
+    keepCount: async (quantity) => {
+      if (draft === undefined) return false;
+      const saved = await save({
+        input: {
+          onboardingId: draftId,
+          cellarId: draft.cellarId,
+          fields: fieldsOf(draft.draftFields),
+          confirmedFields: draft.confirmedFields,
+          vintageAnswer: draft.vintageAnswer,
+          quantity,
+        },
+      });
+      return unwrapResult(saved.data?.saveDraft, "ItemOnboarding").ok;
+    },
+  });
 };
 
 /**
@@ -137,14 +212,14 @@ export const undoFiledBottle = async (
 /**
  * H-77: Undo for whatever one add filed. Several bottles go back in one call
  * (`useTakeBack`). When some stayed (opened, logged or moved since) it throws
- * in words that count them, so the draft is not reopened to add them twice.
+ * in words that count them.
  */
 export const undoFiled = async (
   remove: RemoveFromCellar,
-  takeBack: TakeBack | undefined,
+  takeBack: TakeBack,
   filed: FiledBottle,
 ): Promise<void> => {
-  if (filed.cellarItemIds === undefined || takeBack === undefined) {
+  if (filed.cellarItemIds === undefined) {
     return undoFiledBottle(remove, filed);
   }
   const out = await takeBack(filed.cellarId, filed.cellarItemIds);

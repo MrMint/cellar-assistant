@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { AI } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
@@ -61,11 +61,6 @@ export type WhichOneOptions = {
    * hand. Absent, the draft opens on the capture page (`/add?draft=`).
    */
   onNoneOfThese?: () => void;
-  /**
-   * Either answer saved (added or None of these), beside the defaults: To
-   * finish takes the row off its list.
-   */
-  onAnswered?: () => void;
   /** Close the sheet or leave the inline ask. */
   close: () => void;
 };
@@ -84,7 +79,6 @@ export function useWhichOne({
   read,
   onAdded,
   onNoneOfThese,
-  onAnswered,
   close,
 }: WhichOneOptions) {
   const navigate = useNavigate();
@@ -100,9 +94,9 @@ export function useWhichOne({
   const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // One bottle id per ask: a retried Add after a refused answer files the
-  // same bottle again, not a second one.
-  const bottleId = useMemo(() => crypto.randomUUID(), []);
+  // The same bottle ids on a retried Add after a refused answer, so it files
+  // the same bottles again, not more.
+  const bottleIds = useRef<string[]>([]);
 
   const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   const onboarding = session.ok ? session.data : null;
@@ -139,10 +133,10 @@ export function useWhichOne({
         cellarId: target,
         item,
         candidates,
-        mintId: () => bottleId,
+        quantity: onboarding?.quantity,
+        mintId: (index) => (bottleIds.current[index] ??= crypto.randomUUID()),
       });
       feedback("success");
-      onAnswered?.();
       // The answer first, then the close: a caller can tell a close that
       // answered from Finish later.
       if (onAdded !== undefined) onAdded(filed);
@@ -179,7 +173,6 @@ export function useWhichOne({
     try {
       await answerNone({ resolve, onboardingId });
       feedback("press");
-      onAnswered?.();
       if (onNoneOfThese !== undefined) onNoneOfThese();
       else navigate.push(`/add?draft=${onboardingId}`);
       close();
@@ -202,6 +195,8 @@ export function useWhichOne({
     problem,
     busy,
     rows,
+    // H-86: how many each Add lands: the draft's count, when a cellar has them.
+    quantity: target === null ? 1 : (onboarding?.quantity ?? 1),
     ranked,
     loaded: onboarding !== null,
     fetching,
@@ -229,8 +224,18 @@ export function WhichOneBody({
   state: WhichOneState;
   primaryFirst?: boolean;
 }) {
-  const { title, sub, photo, problem, busy, rows, ranked, loaded, fetching } =
-    state;
+  const {
+    title,
+    sub,
+    photo,
+    problem,
+    busy,
+    rows,
+    quantity,
+    ranked,
+    loaded,
+    fetching,
+  } = state;
   return (
     <div data-slot="which-one" className="flex flex-col gap-3 pb-2">
       <AskHead
@@ -268,7 +273,12 @@ export function WhichOneBody({
           className="flex flex-col overflow-hidden rounded-lg bg-card"
         >
           {rows.map((row, index) => {
-            const verb = row.inCellar ? "Add one more" : "Add";
+            const verb =
+              quantity > 1
+                ? `Add ${quantity}${row.inCellar ? " more" : ""}`
+                : row.inCellar
+                  ? "Add one more"
+                  : "Add";
             // Decisions G: one word on the first row, from the duplicate
             // check's order (none when it did not run: closeness is no claim).
             const word =

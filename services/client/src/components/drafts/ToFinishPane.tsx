@@ -18,6 +18,7 @@ import { TypeGlyph } from "@/components/app/TypeChip";
 import type { AddableCellar } from "@/components/capture/CellarPicker";
 import { CountField } from "@/components/capture/import/CountField";
 import { IntoCellar } from "@/components/capture/import/IntoCellar";
+import type { FiledCandidate } from "@/components/capture/which-one/file-candidate";
 import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
   useWhichOne,
@@ -130,7 +131,7 @@ export function ToFinishPane({
   /** Replace photo (A89): the camera, replacing this draft. */
   onRetake: (row: PaneRow) => void;
   /** Which one? answered with a look-alike: the bottle is filed. */
-  onAdded: (row: PaneRow, name: string) => void;
+  onAdded: (row: PaneRow, filed: FiledCandidate) => void;
   /** Which one? answered None of these: it becomes a draft. */
   onNoneOfThese: (row: PaneRow) => void;
   /** Delete draft (F-65): the list offers Undo. */
@@ -339,7 +340,7 @@ function WhichPane({
   onNoneOfThese,
 }: {
   row: PaneRow;
-  onAdded: (row: PaneRow, name: string) => void;
+  onAdded: (row: PaneRow, filed: FiledCandidate) => void;
   onNoneOfThese: (row: PaneRow) => void;
 }) {
   const state = useWhichOne({
@@ -348,7 +349,7 @@ function WhichPane({
     // The bottle goes into the draft's own cellar, never the list's scope.
     cellarId: row.draft.cellarId,
     ...(row.imageUrl ? { photo: row.imageUrl } : {}),
-    onAdded: (filed) => onAdded(row, filed.item.name),
+    onAdded: (filed) => onAdded(row, filed),
     onNoneOfThese: () => onNoneOfThese(row),
     close: () => {},
   });

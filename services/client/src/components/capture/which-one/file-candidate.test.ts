@@ -67,6 +67,39 @@ describe("fileCandidate (MC-whichone, L66)", () => {
     expect(filed).toEqual({ item: B, cellarItemId: "bottle-1" });
   });
 
+  test("H-86: a counted draft lands its count once, a retry included", async () => {
+    const r = recorder();
+    const shelf = new Set<string>();
+    let failing = true;
+    const add: AddBottle = async (variables) => {
+      const id = variables.input.cellarItemId;
+      if (failing && id === "bottle-7") {
+        return { data: { addItemToCellar: { __typename: "ConflictError" } } };
+      }
+      shelf.add(id);
+      return r.add(variables);
+    };
+    const file = () =>
+      fileCandidate({
+        add,
+        resolve: r.resolve,
+        onboardingId: "ob-1",
+        cellarId: "cellar-mine",
+        item: B,
+        candidates: [A, B],
+        quantity: 8,
+        mintId: (index) => `bottle-${index}`,
+      });
+    await expect(file()).rejects.toThrow();
+    expect(r.resolves).toEqual([]);
+    failing = false;
+    const filed = await file();
+    expect(shelf.size).toBe(8);
+    expect(filed.cellarItemId).toBe("bottle-0");
+    expect(filed.cellarItemIds).toEqual([...shelf].sort());
+    expect(r.resolves).toHaveLength(1);
+  });
+
   test("refuses an item that isn't one of the candidates, before any write", async () => {
     const r = recorder();
     await expect(

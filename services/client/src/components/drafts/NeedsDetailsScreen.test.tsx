@@ -280,11 +280,14 @@ const candidate = (id: string, name: string) => ({
     },
   },
 });
+/** The count on the draft that asks `Which one?`. */
+let whichQuantity = 1;
 const whichOneAnswer = (id: string) => ({
   __typename: "ItemOnboarding",
   id,
   status: "COMPLETED",
   cellarId: "c-home",
+  quantity: whichQuantity,
   itemType: "WINE",
   displayName: null,
   displayMaker: "Hillside",
@@ -747,6 +750,73 @@ describe("NeedsDetailsScreen", () => {
     assert.deepEqual(rowTitles(), []);
   });
 
+  describe("H-86: a counted draft that asks Which one?", () => {
+    const addThree = async () => {
+      whichQuantity = 3;
+      await render(
+        <NeedsDetailsScreen
+          cellar={null}
+          count={1}
+          drafts={[
+            {
+              ...DRAFTS[0],
+              reason: "WHICH_ONE",
+              quantity: 3,
+            } as (typeof DRAFTS)[number],
+          ]}
+          endCursor={null}
+          failed={false}
+        />,
+      );
+      await click(document.querySelector('[data-slot="draft-row"]'));
+      await flush(20);
+      await click(button("Add 3, Second look-alike"));
+      await flush(20);
+      whichQuantity = 1;
+      const ids = sent
+        .filter((s) => s.operationName === "AddItemToCellarFromItem")
+        .map(
+          (s) => (s.variables.input as { cellarItemId: string }).cellarItemId,
+        );
+      assert.equal(new Set(ids).size, 3);
+      assert.equal(ids.length, 3);
+      assert.deepEqual(rowTitles(), []);
+      sent.length = 0;
+      return ids;
+    };
+    const undo = async () => {
+      await act(async () => toasts.at(-1)?.undo?.());
+      await flush(20);
+    };
+
+    test("it lands all three, and Undo takes all three back", async () => {
+      const ids = await addThree();
+      await undo();
+      assert.deepEqual(
+        sent.map((s) => [s.operationName, s.variables]),
+        [
+          ["TakeBackCellarItems", { cellarId: "c-home", cellarItemIds: ids }],
+          ["ReopenDraft", { onboardingId: GARNACHA_ID }],
+        ],
+      );
+      assert.equal(rowTitles().length, 1);
+    });
+
+    test("one opened since stays, and the draft comes back counting two", async () => {
+      const ids = await addThree();
+      openedSince = [ids[0] ?? ""];
+      await undo();
+      assert.match(toasts.at(-1)?.message ?? "", /Took back 2\. 1 has been/);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 900));
+      });
+      const save = sent.find(
+        (s) => s.operationName === "SaveNeedsDetailsDraft",
+      );
+      assert.equal((save?.variables.input as { quantity: number }).quantity, 2);
+    });
+  });
+
   test("F-177 (Capture-Place resume): Adding to, Read from the label, Kind, Edit details; no form", async () => {
     await render(screen(null, CELLARS));
     await openDraft("Morning Field");
@@ -884,6 +954,20 @@ describe("NeedsDetailsScreen", () => {
       "Dockside Rosé",
       "Morning Field",
     ]);
+  });
+
+  test("H-85: bottles that never came are not called gone, and the draft stays finished", async () => {
+    bottlesFiled = [false, false, false, false];
+    await render(screen(null, [], NV_DRAFTS));
+    await openDraft("Dockside Rosé");
+    await click(button("Add a bottle"));
+    await flush(10);
+    await act(async () => toasts.at(-1)?.undo?.());
+    await flush(2600);
+    assert.equal(ops("TakeBackCellarItems").length, 4);
+    assert.match(toasts.at(-1)?.message ?? "", /Couldn’t take it back yet/);
+    assert.equal(ops("ReopenDraft").length, 0);
+    assert.ok(!rowTitles().includes("Dockside Rosé"));
   });
 
   const ROSE_X3 = NV_DRAFTS.map((d) =>
