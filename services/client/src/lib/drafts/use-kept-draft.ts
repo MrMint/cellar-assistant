@@ -10,7 +10,13 @@
  * it, and signing out on purpose forgets it (`forgetKeptDrafts`). Photos are
  * not kept: a blob URL does not outlive its page.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useSession } from "@/lib/api/auth-client";
 
 /**
@@ -97,6 +103,44 @@ export function useDraftOwner(): { owner: string | null; turn: number } {
 }
 
 /**
+ * What was typed before the page was ready (H-102). A server-rendered field
+ * takes keys at once, but React is not listening yet: the field shows the
+ * text and the form's state still holds what the server sent. On mount, each
+ * text field that no longer holds the server's value (`defaultValue`) says
+ * so again, as the `input` event React missed. Call it after the form's own
+ * state hooks. The ref it returns says whether anything was typed that early.
+ */
+export function useTypedEarly(
+  form: RefObject<HTMLFormElement | null>,
+): RefObject<boolean> {
+  const early = useRef(false);
+  const looked = useRef(false);
+  useEffect(() => {
+    if (looked.current || form.current === null) return;
+    looked.current = true;
+    for (const field of form.current.querySelectorAll<
+      HTMLInputElement | HTMLTextAreaElement
+    >("input:not([type=file], [type=checkbox], [type=radio]), textarea")) {
+      const typed = field.value;
+      if (typed === field.defaultValue) continue;
+      early.current = true;
+      const caret = [field.selectionStart, field.selectionEnd] as const;
+      // React drops an `input` event whose value it has already seen, so it
+      // sees the server's first; the prototype's setter is the one it does
+      // not watch.
+      field.value = field.defaultValue;
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(field),
+        "value",
+      )?.set?.call(field, typed);
+      if (caret[0] !== null) field.setSelectionRange(...caret);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }, [form]);
+  return early;
+}
+
+/**
  * Keeps `draft` under `form` for the signed-in person. `null` is a form with
  * nothing worth keeping, which forgets what was kept.
  *
@@ -105,14 +149,17 @@ export function useDraftOwner(): { owner: string | null; turn: number } {
  * something this form can't open. It gets `null` when somebody else signs in
  * over a form still on the page: go back to an untouched form. `restored`
  * says the form opened on a draft; `forget` drops it once it is saved or
- * thrown away.
+ * thrown away. `element` is the form, for what was typed into it before the
+ * page was ready ({@link useTypedEarly}): that stands over an older draft.
  */
 export function useKeptDraft(
   form: string,
   draft: object | null,
   restore: (kept: unknown) => boolean,
+  element: RefObject<HTMLFormElement | null>,
 ): { restored: boolean; forget: () => void } {
   const { owner } = useDraftOwner();
+  const early = useTypedEarly(element);
   const key = owner === null ? null : draftKey(owner, form);
   const text = draft === null ? null : JSON.stringify(draft);
   const [restored, setRestored] = useState(false);
@@ -131,7 +178,7 @@ export function useKeptDraft(
       skip.current = latest.current.text;
       setRestored(false);
       latest.current.restore(null);
-    } else if (latest.current.text !== null) {
+    } else if (latest.current.text !== null || early.current) {
       // Typed before the session answered, or a page shown again: it stands.
       return;
     }
@@ -139,7 +186,7 @@ export function useKeptDraft(
     if (kept === null || !latest.current.restore(kept)) return;
     setRestored(true);
     skip.current = undefined;
-  }, [key, owner]);
+  }, [early, key, owner]);
 
   useEffect(() => {
     if (key === null) return;

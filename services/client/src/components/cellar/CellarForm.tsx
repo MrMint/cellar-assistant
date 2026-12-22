@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { isNil } from "ramda";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
   Controller,
   type SubmitHandler,
@@ -289,6 +289,7 @@ export const CellarForm = ({
     ...(placeChanged && { place: values.place }),
     ...(placeText.trim() !== "" && { placeText }),
   };
+  const formRef = useRef<HTMLFormElement>(null);
   const { restored, forget } = useKeptDraft(
     `cellar:${id ?? "new"}`,
     Object.keys(typed).length === 0 ? null : typed,
@@ -315,6 +316,7 @@ export const CellarForm = ({
       setPlaceText(typeof draft.placeText === "string" ? draft.placeText : "");
       return kept !== null;
     },
+    formRef,
   );
   const name = values.name ?? "";
   const named = name.trim() !== "";
@@ -377,6 +379,7 @@ export const CellarForm = ({
 
   return (
     <form
+      ref={formRef}
       className="flex max-w-150 flex-col gap-5"
       data-slot="cellar-form"
       onSubmit={(event) => {

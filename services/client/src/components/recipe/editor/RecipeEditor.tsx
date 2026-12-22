@@ -135,6 +135,7 @@ function EditorForm({
   dirtyRef.current = dirty;
   useEffect(() => setReturned(dirtyRef.current), []);
   // A reload or a full page left (L7): what was typed comes back too.
+  const formRef = useRef<HTMLFormElement>(null);
   const { restored, forget } = useKeptDraft(
     `recipe:${props.mode === "edit" ? props.recipeId : "new"}`,
     dirty ? ({ opened, form } satisfies KeptRecipe) : null,
@@ -145,6 +146,7 @@ function EditorForm({
       setForm(recipe?.form ?? fresh);
       return recipe !== null;
     },
+    formRef,
   );
   const [recipeId, setRecipeId] = useState<string | null>(
     props.mode === "edit" ? props.recipeId : null,
@@ -171,7 +173,6 @@ function EditorForm({
   const nameProblem = shownProblems.find((p) => p.field === "name");
   const rowProblems = (key: string) =>
     shownProblems.filter((p) => p.field !== "name" && p.key === key);
-  const formRef = useRef<HTMLFormElement>(null);
 
   const updateLine = (
     key: string,

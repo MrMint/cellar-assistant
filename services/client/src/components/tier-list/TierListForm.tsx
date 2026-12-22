@@ -38,6 +38,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { failureFromTransport, SIGNED_OUT_MESSAGE } from "@/lib/api/result";
+import { useTypedEarly } from "@/lib/drafts/use-kept-draft";
 import {
   type Permission_Type_Enum,
   type TierListResult,
@@ -232,6 +233,8 @@ export function TierListForm({
       startKind,
     );
   }, [values, fromRatings, startKind]);
+  const formRef = useRef<HTMLFormElement>(null);
+  useTypedEarly(formRef);
   const startsFromRatings = !isEditing && fromRatings && ratedCount > 0;
   const privacy = useWatch({ control, name: "privacy" });
 
@@ -290,6 +293,7 @@ export function TierListForm({
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit(onSubmit)}
       onKeyDown={(event) => {
         // ⌘↩ / Ctrl↩: Create list (or Save) from any field.

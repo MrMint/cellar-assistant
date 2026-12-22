@@ -136,6 +136,7 @@ export function ProfileEditor({
   const shownPhoto = removing ? null : (preview ?? profile.avatarUrl);
   const nameError = nameProblem(trimmed);
   // The name only: a photo's preview does not outlive the page.
+  const formRef = useRef<HTMLFormElement>(null);
   const { restored, forget } = useKeptDraft(
     "profile",
     nameChanged ? { name } : null,
@@ -148,6 +149,7 @@ export function ProfileEditor({
       }
       return typeof typed === "string";
     },
+    formRef,
   );
 
   const save = async () => {
@@ -213,6 +215,7 @@ export function ProfileEditor({
 
   return (
     <form
+      ref={formRef}
       className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();

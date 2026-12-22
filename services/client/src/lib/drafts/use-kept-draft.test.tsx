@@ -20,8 +20,9 @@ mock.module("@/lib/api/auth-client", () => ({
   }),
 }));
 
-const { act, useState } = await import("react");
-const { createRoot } = await import("react-dom/client");
+const { act, useRef, useState } = await import("react");
+const { renderToString } = await import("react-dom/server");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
 const { useKeptDraft } = await import("./use-kept-draft");
 
 let form: {
@@ -32,6 +33,7 @@ let form: {
 };
 function Form() {
   const [name, setName] = useState("");
+  const element = useRef<HTMLFormElement>(null);
   const { restored, forget } = useKeptDraft(
     "cellar:new",
     name === "" ? null : { name },
@@ -40,9 +42,18 @@ function Form() {
       setName(typeof next === "string" ? next : "");
       return typeof next === "string";
     },
+    element,
   );
   form = { name, setName, restored, forget };
-  return null;
+  return (
+    <form ref={element}>
+      <input
+        aria-label="Name"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+    </form>
+  );
 }
 
 const open = async () => {
@@ -111,4 +122,25 @@ describe("a kept draft", () => {
     assert.equal(form.name, "Quick");
     await page.close();
   });
+});
+
+test("H-102: what was typed before the page was ready stands, and is kept", async () => {
+  const first = await open();
+  await type("An older draft");
+  await first.close();
+  const host = document.createElement("div");
+  host.innerHTML = renderToString(<Form />);
+  document.body.append(host);
+  const field = host.querySelector("input");
+  assert.ok(field);
+  field.value = "Garage";
+  let root: ReturnType<typeof hydrateRoot> | undefined;
+  await act(async () => {
+    root = hydrateRoot(host, <Form />);
+  });
+  assert.equal(form.name, "Garage");
+  assert.equal(field.value, "Garage");
+  await act(async () => root?.unmount());
+  await open();
+  assert.equal(form.name, "Garage");
 });
