@@ -43,7 +43,7 @@ With one cellar there is nothing to gather: the Cellars row is not drawn, and bo
 
 ## States
 
-`list` 225 bottles in 7 cellars · `open` 34, the kinds recounted, each badge its open bottle's · `arrange` · `by-cellar` · `rows` · `scrolled` long names under the short bar · `no-match` · `empty` · `loading` · `one-failed` the cellar is named with its count, the total says "165 of 225", the rest works · `error` nothing loaded · `door-cellars` · `door-home` · `desktop` list · `desktop-pane` list and pane.
+`list` 225 bottles in 7 cellars · `open` 34, the kinds recounted, each badge its open bottle's · `arrange` (Select there is board Select-phone) · `by-cellar` · `rows` · `scrolled` long names under the short bar · `no-match` · `empty` · `loading` · `one-failed` the cellar is named with its count, the total says "165 of 225", the rest works · `error` nothing loaded · `door-cellars` · `door-home` · `desktop` list · `desktop-pane` list and pane.
 
 Fixtures: `full` for all but `empty`, which is `first-run`. A missing one: no fixture makes one cellar fail, so `one-failed` needs a stubbed answer.
 

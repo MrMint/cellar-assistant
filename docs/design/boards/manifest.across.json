@@ -233,6 +233,123 @@
         "width": 1440
       },
       "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "some",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "none",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "all",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "rows",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "way-in",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "hold",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "move-to",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "moving",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "moved",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "part-failed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "one-cellar",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "to-list",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "finished",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
     }
   ]
 }
