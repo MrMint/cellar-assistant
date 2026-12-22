@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { inViewCountText, inViewRestWords } from "../core/in-view-count";
 import { MapOfflineEmpty } from "../core/MapOfflineEmpty";
 import { MapOptions } from "../core/MapOptions";
+import { ListNameFailed, RetryListName } from "../core/MapPlaces";
 import { MapSearchRow } from "../core/MapSearchRow";
 import {
   googleMapsSearchHref,
@@ -580,7 +581,9 @@ export function MapPanel({
               </Link>
             </Button>
             <div className="flex min-w-0 flex-1 flex-col">
-              {list.bar.name === "" ? (
+              {list.bar.failed ? (
+                <ListNameFailed />
+              ) : list.bar.name === "" ? (
                 <Skeleton className="h-6 w-2/3 rounded-sm" />
               ) : (
                 <h2 className="t-title m-0 line-clamp-2 font-light text-ink">
@@ -593,6 +596,9 @@ export function MapPanel({
                 </span>
               )}
             </div>
+            {list.bar.failed && list.retryBar && (
+              <RetryListName onRetry={list.retryBar} />
+            )}
             <MapOptions
               theme={theme}
               onThemeChange={onThemeChange}

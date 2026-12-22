@@ -3,6 +3,18 @@ import {
   GEOLOCATION_COOKIE_NAME,
 } from "./parse.ts";
 
+const listeners = new Set<() => void>();
+
+/** Hear that {@link setGeolocationCookie} wrote; the browser tells no one. */
+export const subscribeGeolocationCookie = (
+  listener: () => void,
+): (() => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
 /**
  * Write the user's location to a cookie (client-side only).
  *
@@ -30,4 +42,5 @@ export function setGeolocationCookie(lat: number, lng: number): void {
   const secure = globalThis.location?.protocol === "https:" ? "; Secure" : "";
   // biome-ignore lint/suspicious/noDocumentCookie: Cookie Store API is unusable here — see JSDoc above.
   document.cookie = `${GEOLOCATION_COOKIE_NAME}=${value}; path=/; max-age=${GEOLOCATION_COOKIE_MAX_AGE}; SameSite=Strict${secure}`;
+  for (const listener of Array.from(listeners)) listener();
 }

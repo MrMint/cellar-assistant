@@ -26,6 +26,7 @@ const { fetchExchange } = await import("@urql/core");
 const { rememberWherePick } = await import("@/components/capture/where");
 const { NearbySection, NearHold, NearPending, nearMapHref } =
   await import("./NearbySection");
+const { nearPlacesFromNodes } = await import("./near");
 const { renderToString } = await import("react-dom/server");
 const { HomeColumns, HomeSlot } = await import("./HomeLayout");
 
@@ -92,6 +93,13 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 30));
   });
 const cachedLocation = { latitude: 45, longitude: -93 } as never;
+/** What the server read: Old Bar at your feet. */
+const served = nearPlacesFromNodes(
+  [
+    near("p-bar", "Old Bar", -93, 0),
+    near("p-tea", "Tea House", -92.995, 390),
+  ].map((edge) => edge.node) as never,
+);
 const slotOf = () =>
   container.querySelector("[data-near-slot]")?.getAttribute("data-near-slot");
 
@@ -102,8 +110,16 @@ beforeEach(async () => {
   await act(async () =>
     root.render(
       <Provider value={client}>
-        <NearbySection slot="at-place" cachedLocation={cachedLocation} />
-        <NearbySection slot="after-open" cachedLocation={cachedLocation} />
+        <NearbySection
+          slot="at-place"
+          cachedLocation={cachedLocation}
+          initialPlaces={served}
+        />
+        <NearbySection
+          slot="after-open"
+          cachedLocation={cachedLocation}
+          initialPlaces={served}
+        />
       </Provider>,
     ),
   );

@@ -168,8 +168,11 @@ function SearchRow({
 export function MapListBar({
   bar,
   options,
+  onRetry,
 }: {
   bar: NonNullable<MapList["bar"]>;
+  /** The name could not be read: ask again (VL-7). */
+  onRetry?: () => void;
   /** F-67: the bar's ⋯, Map options (Map board `list-map`). */
   options?: ReactNode;
 }) {
@@ -184,7 +187,9 @@ export function MapListBar({
         </Link>
       </Button>
       <div className="flex min-w-0 flex-1 flex-col">
-        {bar.name === "" ? (
+        {bar.failed ? (
+          <ListNameFailed />
+        ) : bar.name === "" ? (
           <Skeleton className="h-5 w-2/3 rounded-sm" />
         ) : (
           <h2 className="t-head m-0 truncate font-normal text-ink">
@@ -195,8 +200,33 @@ export function MapListBar({
           <span className="t-cap truncate text-ink-2">{bar.meta}</span>
         )}
       </div>
+      {bar.failed && onRetry && <RetryListName onRetry={onRetry} />}
       {options}
     </header>
+  );
+}
+
+/** VL-7: a list's map whose name could not be read says so. */
+export function ListNameFailed() {
+  return (
+    <p role="status" className="t-body m-0 text-ink-2">
+      Couldn't load the name
+    </p>
+  );
+}
+
+export function RetryListName({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Button
+      variant="outline"
+      className="shrink-0"
+      onClick={() => {
+        feedback("press");
+        onRetry();
+      }}
+    >
+      Try again
+    </Button>
   );
 }
 
@@ -360,6 +390,7 @@ export function MapPlacesDock({
         {list.bar !== null && (
           <MapListBar
             bar={list.bar}
+            onRetry={list.retryBar}
             options={
               <MapOptions
                 theme={props.theme}

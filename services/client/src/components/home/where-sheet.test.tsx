@@ -275,8 +275,13 @@ describe("Not at a place (V3-5)", () => {
       </>,
     );
     await settle();
-    assert.match(container.textContent ?? "", /Corner Bar/);
+    assert.match(container.textContent ?? "", /At Corner Bar/);
     assert.match(plus() ?? "", /place=p-own/);
+    // VL-2: as tall as "Where are you?" (88), whichever came first.
+    assert.match(
+      container.querySelector("[data-slot=where-guess]")?.className ?? "",
+      /\bh-22\b/,
+    );
 
     const notHere = Array.from(container.querySelectorAll("button")).find(
       (button) => button.textContent === "Not here?",
