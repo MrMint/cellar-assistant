@@ -2,7 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { isNil } from "ramda";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   Controller,
   type SubmitHandler,
@@ -42,6 +51,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useSession } from "@/lib/api/auth-client";
 import {
   CellarCardFragment as CellarRowFragment,
@@ -215,6 +225,52 @@ export const CELLAR_FORM_TITLE =
  */
 export const CELLAR_FIELD_LABEL = "t-head text-ink md:t-cap md:text-ink-2";
 
+/** Where `CellarForm` draws Cancel and Save: the dialog's footer, or null. */
+const FormFooterContext = createContext<HTMLElement | null>(null);
+
+/**
+ * The sheet New cellar and Edit cellar share: a bottom sheet, centred at 560
+ * where it is wider than a phone (VA-4), and from `md` a dialog whose footer
+ * holds the form's buttons, so only the fields scroll in a short window
+ * (VA-3, DESK-9).
+ */
+export function CellarSheet({
+  title,
+  open,
+  onOpenChange,
+  className,
+  children,
+}: CellarSheetProps & {
+  title: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      hideTitle
+      className={cn("sm:max-md:max-w-[560px]", className)}
+      footer={
+        desktop ? (
+          <div
+            ref={setFooter}
+            data-slot="cellar-form-footer"
+            className="w-full"
+          />
+        ) : undefined
+      }
+    >
+      <FormFooterContext.Provider value={footer}>
+        {children}
+      </FormFooterContext.Provider>
+    </ResponsiveDialog>
+  );
+}
+
 /** The server's own limit on a cellar's name (`requireName`). */
 const NAME_MAX = 200;
 
@@ -262,6 +318,8 @@ export const CellarForm = ({
     formState: { isSubmitting, isSubmitSuccessful },
   } = useForm<IFormInput>({ defaultValues: defaults });
 
+  const footer = useContext(FormFooterContext);
+  const formId = useId();
   const nameId = useId();
   const coOwnersId = useId();
   const whyId = useId();
@@ -381,8 +439,52 @@ export const CellarForm = ({
     }
   };
 
+  // From md (Cellars-desktop `index-new`): the reason on the left, Cancel and
+  // the primary on the right at their own widths.
+  const buttons = (
+    <div className="flex flex-col gap-2 md:flex-row-reverse md:items-center md:justify-between md:gap-4">
+      <div className="flex items-center gap-2">
+        {onCancel !== undefined && (
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (busy) return;
+              forget();
+              onCancel();
+            }}
+          >
+            Cancel
+          </Button>
+        )}
+        <Button
+          type="submit"
+          form={formId}
+          className={cn(
+            "flex-1 md:flex-none",
+            // D15: off until named, `raised` with an ink-3 label.
+            !canSave && "bg-raised text-ink-3 hover:bg-raised",
+          )}
+          aria-disabled={!canSave || undefined}
+          aria-describedby={tooLong ? nameNoteId : named ? undefined : whyId}
+          aria-busy={busy || undefined}
+        >
+          {busy && <Spinner aria-hidden />}
+          {cellarPrimaryLabel(!isNil(id), busy)}
+        </Button>
+      </div>
+      {!named && (
+        <p id={whyId} className="t-cap m-0 text-ink-2">
+          Add a name first
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <form
+      id={formId}
       ref={formRef}
       autoComplete="off"
       className="flex max-w-150 flex-col gap-5"
@@ -454,7 +556,8 @@ export const CellarForm = ({
         <>
           {head !== undefined && (
             // DESK-28: the count under the title, both clear of the dialog's X.
-            <div className="flex min-w-0 flex-col gap-1 pt-2 md:pr-11">
+            // From md it stays put over the scrolling fields, under that X.
+            <div className="flex min-w-0 flex-col gap-1 pt-2 md:sticky md:-top-1 md:z-10 md:-mx-6 md:bg-surface-1 md:pr-17 md:pb-2 md:pl-6">
               {/* The dialog's own (sr-only) title is the heading; this is its face. */}
               <p className={CELLAR_FORM_TITLE}>{head.title}</p>
               {head.count !== undefined && (
@@ -600,47 +703,7 @@ export const CellarForm = ({
           {failure !== null && (
             <ApiError title="Couldn’t save this cellar" error={failure} />
           )}
-          {/* From md (Cellars-desktop `index-new`): the reason on the left,
-              Cancel and the primary on the right at their own widths. */}
-          <div className="flex flex-col gap-2 md:flex-row-reverse md:items-center md:justify-between md:gap-4">
-            <div className="flex items-center gap-2">
-              {onCancel !== undefined && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-disabled={busy || undefined}
-                  onClick={() => {
-                    if (busy) return;
-                    forget();
-                    onCancel();
-                  }}
-                >
-                  Cancel
-                </Button>
-              )}
-              <Button
-                type="submit"
-                className={cn(
-                  "flex-1 md:flex-none",
-                  // D15: off until named, `raised` with an ink-3 label.
-                  !canSave && "bg-raised text-ink-3 hover:bg-raised",
-                )}
-                aria-disabled={!canSave || undefined}
-                aria-describedby={
-                  tooLong ? nameNoteId : named ? undefined : whyId
-                }
-                aria-busy={busy || undefined}
-              >
-                {busy && <Spinner aria-hidden />}
-                {cellarPrimaryLabel(!isNil(id), busy)}
-              </Button>
-            </div>
-            {!named && (
-              <p id={whyId} className="t-cap m-0 text-ink-2">
-                Add a name first
-              </p>
-            )}
-          </div>
+          {footer === null ? buttons : createPortal(buttons, footer)}
           {children}
         </>
       )}
@@ -991,11 +1054,10 @@ export function NewCellarSheet({
 }) {
   const opened = useOpenCount(open);
   return (
-    <ResponsiveDialog
+    <CellarSheet
       open={open}
       onOpenChange={onOpenChange}
       title="New cellar"
-      hideTitle
       className="sm:max-w-[560px]"
     >
       <div data-slot="new-cellar-sheet">
@@ -1007,7 +1069,7 @@ export function NewCellarSheet({
           />
         )}
       </div>
-    </ResponsiveDialog>
+    </CellarSheet>
   );
 }
 
@@ -1180,12 +1242,7 @@ export function EditCellarSheet({
 }: CellarSheetProps & { cellarId: string }) {
   const opened = useOpenCount(open);
   return (
-    <ResponsiveDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Edit cellar"
-      hideTitle
-    >
+    <CellarSheet open={open} onOpenChange={onOpenChange} title="Edit cellar">
       <div data-slot="edit-cellar-sheet">
         {open && (
           <EditCellarFetch
@@ -1195,7 +1252,7 @@ export function EditCellarSheet({
           />
         )}
       </div>
-    </ResponsiveDialog>
+    </CellarSheet>
   );
 }
 

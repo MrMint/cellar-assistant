@@ -35,12 +35,14 @@ import { getNextPlaceholder } from "@/utilities";
 import { ShelfHrefContext, ShelfVisitorContext } from "./ListTile";
 import {
   type Arrangement,
+  drinkByLine,
   dueLabel,
   hasDrinkBy,
   hasLocations,
   type ListBottle,
   type ListSection,
   locationLabel,
+  locationsOf,
 } from "./model";
 import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
 
@@ -233,7 +235,7 @@ const keyOf = (bottle: ListBottle, column: TableColumn): Key => {
     case "drink":
       return bottle.drinkBy ?? null;
     case "location":
-      return locationLabel(bottle)?.toLocaleLowerCase() ?? null;
+      return locationsOf(bottle)[0]?.toLocaleLowerCase() ?? null;
     case "added":
       return bottle.addedAt === null ? null : Date.parse(bottle.addedAt);
   }
@@ -567,11 +569,11 @@ function TableRow({
       {columns.includes("drink") && (
         <td className="tabular">
           <span className="t-body block truncate">
-            {drinkByLabel(bottle.drinkBy)}
+            {drinkByLine(bottle, drinkByLabel) ?? "–"}
           </span>
           {bottle.due && (
             <span className="t-cap block truncate text-ink-2">
-              {dueLabel(bottle.due)}
+              {dueLabel(bottle)}
             </span>
           )}
         </td>

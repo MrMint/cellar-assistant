@@ -195,8 +195,16 @@ describe("F-261: before the page hydrates at a desk", () => {
     // page hydrates the phone field would sit in a desk's toolbar beside the
     // header's (walk-b N4). From `md` it is display:none in the markup.
     const html = render(<CellarList {...props({ search: "red" })} />);
-    const field = html.match(/<div[^>]*data-slot="search-field"[^>]*>/)?.[0];
+    const field = html.match(
+      /<div[^>]*><div[^>]*data-slot="search-field"/,
+    )?.[0];
     assert.ok(field, "the phone field is in the server markup");
+    // VA-8: with no room for "Search" (320 wide) the magnifier stands alone.
+    assert.match(field, /class="@container /);
+    assert.match(
+      html,
+      /@max-\[7\.5rem\]:\[&amp;_input\]:placeholder:text-transparent/,
+    );
     assert.match(field, /class="[^"]*\bmd:hidden\b/);
   });
 });

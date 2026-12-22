@@ -366,7 +366,9 @@ export function ItemPageView({
         ratedAt={item.myReview?.ratedAt ?? null}
         wide={!pane}
       />
-      <div className="relative">
+      {/* VD-2: the stars row keeps the heart's room, so at 320 the score
+          wraps under the stars instead of running under the heart. */}
+      <div className="relative [&_[data-slot=rating-input]]:pr-10">
         <AddReview
           itemId={item.itemId}
           type={item.type}

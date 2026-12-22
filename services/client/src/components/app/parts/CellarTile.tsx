@@ -59,6 +59,26 @@ export const usePhoto = (
 };
 
 /**
+ * The score beside a tile's stars. Under 152 wide (a 320 phone) the stars,
+ * the score and the 44 heart do not fit, so the score goes: the stars carry
+ * the rating (VD-2). A wide tile's photo half is half of it, hence twice.
+ */
+export const TILE_SCORE_CLASS =
+  "t-head tabular @max-[9.5rem]/tile:hidden @max-[19rem]/wide:hidden";
+
+/**
+ * The caption over a photo (VD-1). The fade is the caption's own background,
+ * so it starts above the name however many lines the name takes: at least
+ * 75% black behind every line, 90% behind the foot, which holds white at
+ * 4.5:1 over a pure white photo; above the caption the photo is untouched.
+ * The glyph and second ink are the light ones in both themes here, for the
+ * heart's outline and the stars. A background, never a positioned layer: see
+ * OWNER-1 below.
+ */
+const PHOTO_CAPTION =
+  "bg-linear-to-t from-black/90 from-[2.75rem] via-black/75 via-[calc(100%-2.5rem)] to-transparent pt-11 text-on-glass [--ca-glyph:var(--ca-on-glass)] [--ca-ink-2:var(--ca-on-glass)]";
+
+/**
  * KIT § 2 "Cellar tile", as Cellars-Shelves draws it (N-05, N-06, CEL-23): no
  * outline; the photo fills the tile, 173 by 300, with the caption on its
  * fade. A tile without a photo is the raised face with the kind's glyph at
@@ -109,21 +129,15 @@ export function CellarTile({
         )}
       >
         {photoUrl ? (
-          <>
-            <Image
-              src={photoUrl}
-              alt=""
-              fill
-              sizes={wide ? "180px" : "(min-width: 600px) 240px, 50vw"}
-              placeholder={getNextPlaceholder(photoPlaceholder)}
-              onError={onError}
-              className="object-cover"
-            />
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black/85 via-black/60 to-transparent"
-            />
-          </>
+          <Image
+            src={photoUrl}
+            alt=""
+            fill
+            sizes={wide ? "180px" : "(min-width: 600px) 240px, 50vw"}
+            placeholder={getNextPlaceholder(photoPlaceholder)}
+            onError={onError}
+            className="object-cover"
+          />
         ) : Glyph !== undefined ? (
           <span className="absolute inset-x-0 top-0 flex h-3/5 items-center justify-center">
             <Glyph
@@ -137,14 +151,14 @@ export function CellarTile({
         )}
       </div>
       {badge && (
-        <span className="t-micro tabular pointer-events-none absolute top-2 left-2 z-10 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass">
+        <span className="t-micro tabular pointer-events-none absolute top-2 left-2 z-10 max-w-[calc(100%-3.5rem)] rounded-sm bg-glass px-[7px] py-[3px] text-on-glass">
           {badge}
         </span>
       )}
       <div
         className={cn(
-          "flex flex-col pt-2 pr-1.5 pl-3",
-          photo ? "text-on-glass" : "text-ink",
+          "flex flex-col pr-1.5 pl-3",
+          photo ? PHOTO_CAPTION : "pt-2 text-ink",
         )}
       >
         {/* FI2-23 (H5-160): up to two lines, none reserved (the board's
@@ -165,7 +179,9 @@ export function CellarTile({
             (rated && (
               <>
                 <Stars value={rating} tone={ratingTone} size="sm" />
-                <span className="t-head tabular">{formatKitScore(rating)}</span>
+                <span className={TILE_SCORE_CLASS}>
+                  {formatKitScore(rating)}
+                </span>
               </>
             ))}
           {heart !== undefined && (
@@ -185,7 +201,9 @@ export function CellarTile({
       data-wide={wide !== undefined ? "" : undefined}
       className={cn(
         "touch-none-select relative isolate overflow-hidden rounded-md bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 motion-reduce:has-[a[data-slot=link]:active]:scale-100",
-        wide !== undefined && "col-span-2 grid grid-cols-2",
+        wide === undefined
+          ? "@container/tile"
+          : "@container/wide col-span-2 grid grid-cols-2",
         className,
       )}
     >

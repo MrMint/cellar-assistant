@@ -14,8 +14,9 @@ GlobalRegistrator.register({ url: "http://localhost/cellars" });
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+let desk = false;
 window.matchMedia = ((query: string) => ({
-  matches: false,
+  matches: desk,
   media: query,
   onchange: null,
   addEventListener: () => {},
@@ -89,6 +90,7 @@ const { resetLayers, useOverlayLayer } =
   await import("@/components/app/overlays/layers");
 const {
   CellarForm,
+  CellarSheet,
   NewCellarSheet,
   cellarCountLine,
   cellarWriteInput,
@@ -566,5 +568,74 @@ describe("what is typed is kept (L7)", () => {
     viewer.id = "a";
     await edit("back", { name: "Home", privacy: "PRIVATE" });
     assert.equal(nameField()?.value, "House");
+  });
+});
+
+describe("the form's sheet (VA-3, VA-4)", () => {
+  const open = async () => {
+    await act(async () =>
+      root.render(
+        <CellarSheet open onOpenChange={() => {}} title="Edit cellar">
+          <CellarForm
+            id="c1"
+            friends={[]}
+            defaults={{ name: "Home", privacy: "PRIVATE", co_owners: [] }}
+            onSubmitted={() => {}}
+            onCancel={() => {}}
+          />
+        </CellarSheet>,
+      ),
+    );
+    await settle();
+  };
+  const save = () =>
+    [...document.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "Save",
+    );
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    viewer.id = "a";
+    sent.length = 0;
+    answer = {};
+  });
+
+  test("VA-3: from md Cancel and Save sit in the footer, outside what scrolls, and still save", async () => {
+    desk = true;
+    try {
+      await open();
+      const button = save();
+      assert.ok(button?.closest('[data-slot="dialog-footer"]'));
+      assert.equal(button.closest('[data-slot="dialog-body"]'), null);
+      assert.match(
+        document.querySelector('[data-slot="dialog-body"]')?.className ?? "",
+        /overflow-y-auto/,
+      );
+      assert.equal(
+        button.getAttribute("form"),
+        document.querySelector("form")?.id,
+      );
+      await act(async () => {
+        const input = document.querySelector<HTMLInputElement>(
+          'input[aria-label="Name"]',
+        );
+        assert.ok(input);
+        Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(input),
+          "value",
+        )?.set?.call(input, "House");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => button.click());
+      await settle();
+      assert.deepEqual(sent, [{ cellarId: "c1", input: { name: "House" } }]);
+    } finally {
+      desk = false;
+    }
+  });
+
+  test("VA-4: below md the sheet is a centred 560 at most, its buttons in the form", async () => {
+    await open();
+    assert.ok(save()?.closest("form"));
+    assert.ok(document.querySelector('[class*="sm:max-md:max-w-[560px]"]'));
   });
 });

@@ -71,6 +71,7 @@ import {
   type CellarAccessProps,
 } from "./CellarAccess";
 import { EmptyShelf } from "./EmptyShelf";
+import { CELLARS_SECTION_HEAD } from "./index-card";
 import { type JumpLetter, JumpSheet } from "./JumpSheet";
 import {
   ListBody,
@@ -1081,19 +1082,25 @@ export function CellarList({
                         {/* F-211: phone only; on desktop the header's
                             field searches the shelf. */}
                         {!desktop && (
-                          <SearchField
-                            aria-label="Search this cellar"
-                            placeholder="Search"
-                            defaultValue={search}
-                            debounceTimeout={300}
-                            searching={pending}
-                            onDebounced={(value) =>
-                              void setSearch(value.trim() === "" ? null : value)
-                            }
-                            // F-261: the server renders with `desktop`
-                            // false, so CSS hides it from md until then.
-                            className="min-w-0 flex-1 md:hidden"
-                          />
+                          // F-261: the server renders with `desktop`
+                          // false, so CSS hides it from md until then.
+                          <div className="@container min-w-0 flex-1 md:hidden">
+                            <SearchField
+                              aria-label="Search this cellar"
+                              placeholder="Search"
+                              defaultValue={search}
+                              debounceTimeout={300}
+                              searching={pending}
+                              onDebounced={(value) =>
+                                void setSearch(
+                                  value.trim() === "" ? null : value,
+                                )
+                              }
+                              // VA-8: with no room for the whole word
+                              // (320 wide), the magnifier says it alone.
+                              className="@max-[7.5rem]:[&_input]:placeholder:text-transparent"
+                            />
+                          </div>
                         )}
                         {canPick && !finishedView && (
                           <Button
@@ -1499,9 +1506,7 @@ export function AddedToday({
       className="flex flex-col gap-3"
     >
       <h2 className="m-0 flex min-h-11 items-center gap-2">
-        <span className="font-light text-ink text-xl leading-6">
-          Added today
-        </span>
+        <span className={CELLARS_SECTION_HEAD}>Added today</span>
         <span className="t-cap tabular text-ink-3">{bottleTotal(bottles)}</span>
       </h2>
       {view === "rows" ? (

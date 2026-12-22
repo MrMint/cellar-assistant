@@ -12,7 +12,11 @@ import { Check, ChevronRight } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
-import { CellarTile, usePhoto } from "@/components/app/parts/CellarTile";
+import {
+  CellarTile,
+  TILE_SCORE_CLASS,
+  usePhoto,
+} from "@/components/app/parts/CellarTile";
 import { Heart } from "@/components/app/parts/Heart";
 import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
 import { RatingInput } from "@/components/app/RatingInput";
@@ -247,7 +251,9 @@ export function ListTile({
                 className="flex min-w-0 items-center gap-1.5"
               >
                 <Stars value={shown} tone="other" size="sm" />
-                <span className="t-head tabular">{formatKitScore(shown)}</span>
+                <span className={TILE_SCORE_CLASS}>
+                  {formatKitScore(shown)}
+                </span>
               </span>
             )
           ) : overlay === null || bottle.rating === null ? undefined : (
@@ -367,7 +373,7 @@ function RateButton({
       className="relative z-10 -ml-1.5 flex h-11 min-w-0 items-center gap-1.5 rounded-md pl-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
     >
       <Stars value={bottle.rating} size="sm" />
-      <span className="t-head tabular">{score}</span>
+      <span className={TILE_SCORE_CLASS}>{score}</span>
     </button>
   );
 }

@@ -34,7 +34,10 @@ describe("LabelPlate (kit no-photo plate)", () => {
     assert.match(html, /@min-\[75px\]:flex/);
     assert.match(openTag(html, 'data-slot="label-plate-paper"'), /rounded-md/);
     assert.match(openTag(html, 'data-slot="label-plate-paper"'), /bg-card/);
-    assert.equal(textOf(html), "Vietti Barolo Castiglione 2016");
+    assert.equal(
+      textOf(html).replaceAll("\u00AD", ""),
+      "Vietti Barolo Castiglione 2016",
+    );
   });
 
   test("H5-128: each line stays inside the paper, a long word broken, never centred past its edges", () => {

@@ -115,7 +115,7 @@ export function ContinueSection({
             )}
           >
             <CellarTile
-              className="@container h-full"
+              className="h-full"
               name={
                 <PressLink href={bottle.href} overlay>
                   {bottle.title}
