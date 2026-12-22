@@ -2,7 +2,6 @@ import { eventually, unique } from "../fixtures/data.ts";
 import {
   bodyText,
   expect,
-  openEditOrder,
   settleNetwork,
   test,
   watch,
@@ -199,7 +198,10 @@ test("a drag between bands survives a reload", async ({ api, primary }) => {
   await expect(
     primary.locator('[aria-roledescription="sortable"]'),
   ).toHaveCount(0);
-  await openEditOrder(primary);
+  // From md it is the toolbar's own button (Arrange is the phone's).
+  await primary
+    .getByRole("button", { name: "Edit order", exact: true })
+    .click();
   const handle = primary.locator('[aria-roledescription="sortable"]').first();
   await expect(handle, "no drag handle on the board").toBeVisible({
     timeout: 20_000,
