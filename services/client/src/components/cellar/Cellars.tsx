@@ -1,6 +1,13 @@
 "use client";
 
-import { type ReactNode, useId, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, Cellar, ICON_STROKE } from "@/components/app/icons";
 import {
@@ -28,6 +35,7 @@ import { type Page, pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { NewCellarSheet } from "./CellarForm";
 import { CellarSegments, CellarsDesktopHeader } from "./CellarSegments";
+import { CellarsSearchDoor } from "./CellarsShell";
 import { type CellarIndexCardFragment, GetCellarIndexQuery } from "./fragments";
 import { CellarIndexCard } from "./list/CellarIndexCard";
 import {
@@ -88,10 +96,11 @@ function NewCellarButton({
       variant={variant}
       aria-haspopup="dialog"
       onClick={onOpen}
-      className="pr-3.5 pl-2.5"
+      // RESILIENCE-31: under 360 px it is the glyph, so "Cellars" stays whole.
+      className="pr-3.5 pl-2.5 max-[359px]:size-11 max-[359px]:p-0"
     >
       <Add aria-hidden strokeWidth={ICON_STROKE} />
-      New cellar
+      <span className="max-[359px]:sr-only">New cellar</span>
     </Button>
   );
 }
@@ -176,6 +185,15 @@ function CellarSectionList({
     initialFailure: seed.failure,
     initialArgs: section,
   });
+  // CELLAR-13: a refresh (a delete, its Undo) brings a new first page to this
+  // mounted list; the seed alone is read once.
+  const shown = useRef(seed.page);
+  const { replace } = list;
+  useEffect(() => {
+    if (shown.current === seed.page || seed.failure !== null) return;
+    shown.current = seed.page;
+    replace(seed.page, section);
+  }, [replace, section, seed]);
   const cards = useMemo(
     () => emptyCellarsLast(uniqueCellarCards(list.rows, userId)),
     [list.rows, userId],
@@ -353,12 +371,15 @@ export function Cellars({ userId, sections, drinkSoon }: CellarsProps) {
         actions={<NewCellarButton onOpen={openNew} />}
       />
       <header className="flex min-h-11 items-center gap-3 md:hidden">
-        <h1 className="t-large m-0 min-w-0 flex-1 text-ink">Cellars</h1>
+        <h1 className="t-large m-0 min-w-0 flex-1 whitespace-nowrap text-ink">
+          Cellars
+        </h1>
         <NewCellarButton onOpen={openNew} />
         {/* Me on a phone (RA-18 (1), L41); the rail has it from `md`. */}
         <MeAvatar className="-mr-1.5 md:hidden" />
       </header>
       <CellarSegments current="cellars" className="md:hidden" />
+      <CellarsSearchDoor />
       {drinkSoon}
       {(["MINE", "FRIENDS", "DISCOVER"] as const).map((section) => (
         <CellarSectionList
