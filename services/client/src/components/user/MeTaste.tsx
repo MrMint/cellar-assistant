@@ -1,6 +1,5 @@
 "use client";
 
-import { Award as StampGlyph, ChartPie as TasteGlyph } from "lucide-react";
 /**
  * Me's "Your taste" block (Shell-Home Me, RA-18 (2)): Taste profile with how
  * many ratings it is drawn from, Your recap naming the last complete month
@@ -13,6 +12,7 @@ import { Award as StampGlyph, ChartPie as TasteGlyph } from "lucide-react";
  * and the counts from `MeTasteQuery`, which the hub never waits on.
  */
 import type { RecapPeriod } from "@cellar-assistant/contracts/recap";
+import { Award as StampGlyph, ChartPie as TasteGlyph } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useQuery } from "urql";
 import { CalendarDays } from "@/components/app/icons";

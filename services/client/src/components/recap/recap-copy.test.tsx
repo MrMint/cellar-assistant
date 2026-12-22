@@ -12,7 +12,6 @@ import { RecapStamp } from "./RecapStamp";
 import {
   currentRecapPeriod,
   lastCompleteRecapMonth,
-  recapRowMonth,
   type RecapCardView,
   recapCardCopy,
   recapEndStats,
@@ -20,6 +19,7 @@ import {
   recapPeriodFoot,
   recapPeriodLabel,
   recapPeriodList,
+  recapRowMonth,
   recapTotalsLine,
 } from "./recap-copy";
 

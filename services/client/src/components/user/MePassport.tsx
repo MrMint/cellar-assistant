@@ -27,8 +27,8 @@ import {
 } from "@/components/app/icons";
 import { ListRow } from "@/components/app/Page";
 import { StatGrid, StatTile } from "@/components/app/parts/StatTile";
-import type { PalatePassportStats } from "@/components/tier-list/insights/computeInsightsStats";
 import type { PalatePassportBadge } from "@/components/tier-list/insights/badges";
+import type { PalatePassportStats } from "@/components/tier-list/insights/computeInsightsStats";
 import { Badge } from "@/components/ui/badge";
 import { formatPlaceCategory } from "@/utilities/formatters";
 
