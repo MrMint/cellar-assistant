@@ -23,7 +23,9 @@ mock.module("../ItemAppBar", () => ({
   ItemDesktopBack: () => null,
   ItemMoreButton: () => null,
 }));
-mock.module("./ItemMenu", () => ({ ItemMenu: () => null }));
+mock.module("./ItemMenu", () => ({
+  ItemMenu: ({ bar }: { bar: (more: null) => unknown }) => bar(null),
+}));
 
 const { ItemTop } = await import("./ItemTop");
 

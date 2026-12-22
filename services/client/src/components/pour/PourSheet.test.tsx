@@ -1126,6 +1126,63 @@ describe("PourSheet from md, under its Pour… button (DSA-93)", () => {
     assert.equal(levels[0]?.variables.cellarItemId, "b1");
   });
 
+  for (const [from, to] of [
+    [430, 932],
+    [1440, 700],
+  ] as const) {
+    test(`R-276: opened at ${from}, it keeps its shape and the amount at ${to}`, async () => {
+      width = from;
+      const anchor = document.body.appendChild(
+        document.createElement("button"),
+      );
+      const Bottle = () => (
+        <PourSheet
+          open
+          onOpenChange={(next) => {
+            if (!next) closes += 1;
+          }}
+          bottle={{
+            cellarId: "c1",
+            cellarItemId: "b1",
+            percentageRemaining: 100,
+            openAt: "2026-10-01T00:00:00Z",
+            anchor,
+          }}
+          subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
+        />
+      );
+      await render(<Bottle />);
+      await flush(20);
+      const shape = () =>
+        document.querySelector('[data-slot="pour-popover"]') !== null
+          ? "popover"
+          : document.querySelector('[data-slot="pour-sheet"]') !== null
+            ? "sheet"
+            : "none";
+      const opened = shape();
+      assert.equal(opened, from === 430 ? "sheet" : "popover");
+      const presets = () =>
+        [...document.querySelectorAll<HTMLElement>("[data-preset]")].map(
+          (one) => one.getAttribute("aria-checked"),
+        );
+      const large = presets().lastIndexOf("false");
+      await click(document.querySelectorAll("[data-preset]")[large]);
+      const picked = presets();
+      assert.equal(picked[large], "true");
+      for (const px of [to, from]) {
+        width = px;
+        await act(async () => {
+          for (const tell of turned) tell();
+        });
+        await flush(40);
+        assert.equal(shape(), opened, `${px}`);
+        assert.deepEqual(presets(), picked, `${px}`);
+      }
+      assert.equal(closes, 0);
+      assert.equal(ops("LogDrink").length, 0);
+    });
+  }
+
   test("without its button it stays the dialog", async () => {
     width = 1440;
     await render(sheet({ percentageRemaining: 60, openAt: null }));

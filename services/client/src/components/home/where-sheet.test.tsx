@@ -288,13 +288,13 @@ describe("Not at a place (V3-5)", () => {
         "",
       /(^| )t-head .*line-clamp-2/,
     );
-    // VQ-11: under 360 px the star gives its room to the words.
+    // VQ-11, R-273: under 375 px the star gives its room to the words.
     assert.match(
       Array.from(container.querySelectorAll("a"))
         .find((link) => link.textContent === "Rate a drink here")
         ?.querySelector("svg")
         ?.getAttribute("class") ?? "",
-      /max-\[359px\]:hidden/,
+      /max-\[375px\]:hidden/,
     );
 
     const notHere = Array.from(container.querySelectorAll("button")).find(
