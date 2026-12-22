@@ -13,6 +13,7 @@ import {
 import { useClient, useQuery } from "urql";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import type { Band } from "@/components/app/parts/Rank";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import { type MapEntryNode, mapItemsFromBrowse } from "../adapter";
 import { IN_VIEW_COUNT_CAP, IN_VIEW_LIST_CAP } from "../core/in-view-count";
@@ -251,10 +252,14 @@ export function useMapList({
   // FR-3 (mapperf fix): page 1 when the map settles; every later page only
   // when the list asks (`loadMore`, open and scrolled near its end).
   const inViewPaused = bounds === null || query !== "" || !viewReady;
-  const [inViewResult, refetchInView] = useQuery({
+  const [inViewResult] = useQuery({
     query: MapInViewQuery,
     variables: { ...inViewVariables, after: null },
     pause: inViewPaused,
+  });
+  const rereadInView = useReread(MapInViewQuery, {
+    ...inViewVariables,
+    after: null,
   });
   const more = useInViewMore(inViewVariables, inViewResult, inViewPaused);
   // C2-9: the places in a small box (a tapped dot's), with the map's filters,
@@ -348,9 +353,9 @@ export function useMapList({
   });
   const retry = useCallback(() => {
     refreshPlaces();
-    refetchInView({ requestPolicy: "network-only" });
+    if (!inViewPaused) void rereadInView();
     refetchRanks();
-  }, [refreshPlaces, refetchInView, refetchRanks]);
+  }, [refreshPlaces, inViewPaused, rereadInView, refetchRanks]);
 
   const online = useOnline();
   const kinds = params.kinds;

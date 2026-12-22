@@ -21,8 +21,6 @@ const SRC = fileURLToPath(new URL("../..", import.meta.url));
 
 /** A Try again button: no write and no page refresh runs beside it. */
 const RETRY = "Try again after a failed read; nothing else is refreshing.";
-/** Still to move to `useReread`: it re-reads after a write or on a poll. */
-const TO_CONVERT = "Re-reads after a write or on a poll; move to useReread.";
 
 /** Files under `src/` that may still take `useQuery`'s second element. */
 const EXEMPT: Readonly<Record<string, string>> = {
@@ -35,18 +33,6 @@ const EXEMPT: Readonly<Record<string, string>> = {
   "components/taste/TasteProfileView.tsx": RETRY,
   "components/tier-list/AddEntryModal.tsx": RETRY,
   "components/want-to-try/TryThisNext.tsx": RETRY,
-  "components/friend/FriendsClient.tsx": TO_CONVERT,
-  "components/item/BrewGuideSection.tsx": TO_CONVERT,
-  "components/map/discovery/DiscoveryDashboard.tsx": TO_CONVERT,
-  "components/map/hooks/useMapList.ts": TO_CONVERT,
-  "components/map/hooks/usePlaceDetails.ts": TO_CONVERT,
-  "components/map/hooks/usePlaceRanks.ts": TO_CONVERT,
-  "components/map/hooks/useRereadPlace.ts": TO_CONVERT,
-  "components/map/places/PlaceEntryEdit.tsx": TO_CONVERT,
-  "components/map/scanning/HeaderRenameOffer.tsx": TO_CONVERT,
-  "components/map/scanning/MenuScanResults.tsx": TO_CONVERT,
-  "components/map/scanning/place-scan.ts": TO_CONVERT,
-  "components/share/InviteFriendsCard.tsx": TO_CONVERT,
 };
 
 const sourceFiles = (dir: string): string[] =>

@@ -221,7 +221,8 @@ export const RecipeDetails = ({
   );
 
   return (
-    <div data-slot="recipe-page" className="flex flex-col gap-4">
+    // V3-21: from `md` 32 at each side, as the header.
+    <div data-slot="recipe-page" className="flex flex-col gap-4 md:px-4">
       {desktop ? (
         <AppBar
           parent={parent}

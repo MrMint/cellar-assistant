@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useClient, useMutation, useQuery } from "urql";
+import { useMutation, useQuery } from "urql";
 import { Check, ErrorIcon, ICON_STROKE } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
@@ -65,7 +65,6 @@ import {
   type ListPlacement,
   levelAfterPreset,
   levelStops,
-  movedEditSeq,
   ownPlacements,
   pourAmount,
   pourBottleInput,
@@ -75,14 +74,9 @@ import {
   presetAmount,
   rankAfterMove,
   rankOf,
-  removedEditSeq,
   undoPourBottleInput,
 } from "./pour-plan";
-import {
-  PourFollowUpQuery,
-  PourTierListBandQuery,
-  PourTierListHistoryQuery,
-} from "./queries";
+import { PourFollowUpQuery, PourTierListBandQuery } from "./queries";
 
 export type PourBottle = {
   readonly cellarId: string;
@@ -833,7 +827,6 @@ function ListBand({
   const [, reorder] = useMutation(ReorderBandMutation);
   const [, removeEntry] = useMutation(RemoveItemFromTierListMutation);
   const [, undoEdit] = useMutation(UndoTierListEditMutation);
-  const client = useClient();
   const navigate = useNavigate();
 
   const list = unwrapResult(data?.tierList, "TierList");
@@ -874,25 +867,11 @@ function ListBand({
   const rank = rankOf(items, placement.entryId) ?? 1;
   const listHref = `/tier-lists/${placement.tierListId}`;
 
-  // D4: an Undo names the edit it takes back. Neither the move's nor the
-  // removal's payload carries its `seq`, so read the list's top edit now.
-  const topEdit = async () => {
-    const history = unwrapResult(
-      (
-        await client
-          .query(
-            PourTierListHistoryQuery,
-            { tierListId: placement.tierListId },
-            { requestPolicy: "network-only" },
-          )
-          .toPromise()
-      ).data?.tierList,
-      "TierList",
-    );
-    return history.ok ? history.data.editHistory?.undo : null;
-  };
-  const undoFor = (seq: number | null, what: string) =>
-    seq === null
+  // D4: an Undo names the edit it takes back, by the `seq` its write answered
+  // with, so a newer edit from another device is never the one undone (H-30).
+  // An answer without one (an older API, mid-deploy) offers no Undo.
+  const undoFor = (seq: number | null | undefined, what: string) =>
+    seq == null
       ? undefined
       : () => {
           void (async () => {
@@ -935,12 +914,10 @@ function ListBand({
       });
       return;
     }
-    // Offer Undo only when the list's top edit is this move.
-    const seq = movedEditSeq(await topEdit(), band, to);
     const landed = rankAfterMove(items, placement.entryId, to);
     notify(`Moved to ${bandName(to)} · #${landed} · ${subject.itemName}`, {
       tone: "success",
-      undo: undoFor(seq, "move"),
+      undo: undoFor(moved.data.seq, "move"),
     });
   };
 
@@ -964,8 +941,9 @@ function ListBand({
       return;
     }
     // BandSheet has already closed itself (and moved on to the next list).
-    const seq = removedEditSeq(await topEdit(), subject.itemId);
-    notify(`Removed from ${placement.name}`, { undo: undoFor(seq, "removal") });
+    notify(`Removed from ${placement.name}`, {
+      undo: undoFor(removed.data.seq, "removal"),
+    });
   };
 
   return (

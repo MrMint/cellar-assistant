@@ -65,7 +65,7 @@ export function RecipesShell() {
 export function RecipeDetailShell() {
   return (
     <LoadingShell label="the recipe">
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 md:px-4">
         <div className="flex min-h-11 items-center gap-1">
           {/* AppBar's Back: its chevron, at its -ml-3 (F-49). */}
           <span className="-ml-3 flex size-11 shrink-0 items-center justify-center text-ink-2">

@@ -6,6 +6,10 @@ import { useState } from "react";
 import { type OperationResult, useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
 import { AddPhotoModal } from "@/components/item/AddPhoto";
+import {
+  PhotoRefusedError,
+  photoSaveWords,
+} from "@/components/item/save-words";
 import { uploadFile } from "@/lib/api/files";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
@@ -113,9 +117,9 @@ export function PlacePhotoStrip({
 }
 
 /**
- * The attached photo from `addPlacePhoto`'s answer, or an Error carrying the
- * server's words: the add dialog and Undo's toast read `.message` off an
- * Error, so a refusal must be one.
+ * The attached photo from `addPlacePhoto`'s answer, or a `PhotoRefusedError`
+ * with its code: the add dialog and Undo's toast say it in the app's words,
+ * never the server's (H-38).
  */
 export const attachedPhoto = (
   response: Pick<
@@ -124,10 +128,10 @@ export const attachedPhoto = (
   >,
 ) => {
   if (response.error) {
-    throw new Error(failureFromTransport(response.error).message);
+    throw new PhotoRefusedError(failureFromTransport(response.error).code);
   }
   const result = unwrapResult(response.data?.addPlacePhoto, "PlaceUserPhoto");
-  if (!result.ok) throw new Error(result.error.message);
+  if (!result.ok) throw new PhotoRefusedError(result.error.code);
   return result.data;
 };
 
@@ -157,13 +161,7 @@ export function usePlacePhotos({
     const fileId = await uploadFile(client, file, "place-photo", {
       verify: true,
     });
-    try {
-      await attach(fileId);
-    } catch (cause) {
-      throw new Error(
-        cause instanceof Error ? cause.message : "Couldn’t add the photo.",
-      );
-    }
+    await attach(fileId);
     setAdding(false);
     feedback("success");
     notify("Photo added");
@@ -179,7 +177,7 @@ export function usePlacePhotos({
     if (!result.ok) {
       feedback("refuse");
       notify("Couldn’t remove the photo", {
-        description: result.error.message,
+        description: photoSaveWords(new PhotoRefusedError(result.error.code)),
         tone: "error",
       });
       return;
@@ -189,7 +187,7 @@ export function usePlacePhotos({
       undo: () => {
         void attach(photo.fileId).then(onChanged, (cause: unknown) =>
           notify("Couldn’t put the photo back", {
-            description: cause instanceof Error ? cause.message : undefined,
+            description: photoSaveWords(cause),
             tone: "error",
           }),
         );

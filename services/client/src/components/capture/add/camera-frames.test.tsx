@@ -31,6 +31,7 @@ let failure: { name: string } | null = null;
 let torchSupported = false;
 let starts = 0;
 mock.module("@/hooks/useBarcodeScanner", () => ({
+  useReaderFailed: () => false,
   useBarcodeScanner: () => ({
     videoRef: { current: null },
     isSupported: true,
