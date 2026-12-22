@@ -50,7 +50,12 @@ import { PlaceActor } from "./place-actor.ts";
 const daprClient = (): DaprClient =>
   new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
 
-const SAN_FRANCISCO = { lng: -122.4194, lat: 37.7749 };
+/**
+ * This file's own city (H-56): a test holds its places' geocell locks until it
+ * ends, so two files at one spot can deadlock. Keep it over 1 degree from the
+ * other place tests'.
+ */
+const DENVER = { lng: -104.9903, lat: 39.7392 };
 
 let seq = 0;
 const fixtureName = (): string => {
@@ -79,7 +84,7 @@ const placeActor = (
 const createPlace = async (
   db: DbOrTx,
   creator: string,
-  location = SAN_FRANCISCO,
+  location = DENVER,
 ): Promise<string> => {
   const id = crypto.randomUUID();
   await (
@@ -151,7 +156,7 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
         a.editUnshared(ctx, {
           name: fixtureName(),
           categories: ["bar"],
-          location: SAN_FRANCISCO,
+          location: DENVER,
         }),
     ],
     ["deleteUnshared", (a, ctx) => a.deleteUnshared(ctx)],
@@ -265,7 +270,7 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       ).editUnshared(userCtx(creator, "r-edit"), {
         name,
         categories: ["cocktail_bar"],
-        location: SAN_FRANCISCO,
+        location: DENVER,
         streetAddress: "1 Market St",
         website: "example.com",
       });
@@ -303,14 +308,14 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
         (await placeActor(db, id)).editUnshared(ctx, {
           name: "x",
           categories: ["bar"],
-          location: SAN_FRANCISCO,
+          location: DENVER,
         }),
       ).rejects.toBeInstanceOf(ValidationError);
       await expect(
         (await placeActor(db, id)).editUnshared(ctx, {
           name: fixtureName(),
           categories: [],
-          location: SAN_FRANCISCO,
+          location: DENVER,
         }),
       ).rejects.toBeInstanceOf(ValidationError);
 
@@ -319,7 +324,7 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
         (await placeActor(db, id)).editUnshared(ctx, {
           name: fixtureName(),
           categories: ["bar"],
-          location: SAN_FRANCISCO,
+          location: DENVER,
         }),
       ).rejects.toBeInstanceOf(ConflictError);
     });
@@ -373,23 +378,23 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       const creator = await seedUser(db);
       const stranger = await seedUser(db);
       const elsewhere = {
-        lng: SAN_FRANCISCO.lng + 0.05,
-        lat: SAN_FRANCISCO.lat,
+        lng: DENVER.lng + 0.05,
+        lat: DENVER.lat,
       };
       const mine = await createPlace(db, creator, elsewhere);
       const [mineRow] = await db
         .select({ name: places.name })
         .from(places)
         .where(eq(places.id, mine));
-      const theirs = await createPlace(db, stranger, SAN_FRANCISCO);
+      const theirs = await createPlace(db, stranger, DENVER);
       const [theirRow] = await db
         .select({ name: places.name })
         .from(places)
         .where(eq(places.id, theirs));
 
       const moving = await createPlace(db, creator, {
-        lng: SAN_FRANCISCO.lng + 0.1,
-        lat: SAN_FRANCISCO.lat,
+        lng: DENVER.lng + 0.1,
+        lat: DENVER.lat,
       });
       await expect(
         (await placeActor(db, moving)).editUnshared(userCtx(creator, "r1"), {
@@ -404,7 +409,7 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       ).editUnshared(userCtx(creator, "r2"), {
         name: theirRow?.name ?? "",
         categories: ["bar"],
-        location: SAN_FRANCISCO,
+        location: DENVER,
       });
       expect(edited.reviewStatus).toBe("pending");
     });
@@ -547,8 +552,8 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       ).rejects.toBeInstanceOf(ConflictError);
 
       const listed = await createPlace(db, creator, {
-        lng: SAN_FRANCISCO.lng + 0.05,
-        lat: SAN_FRANCISCO.lat,
+        lng: DENVER.lng + 0.05,
+        lat: DENVER.lat,
       });
       const tierListId = await seedTierList(db, {
         createdById: creator,
@@ -560,8 +565,8 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       ).rejects.toThrow(/tier lists/);
 
       const scanned = await createPlace(db, creator, {
-        lng: SAN_FRANCISCO.lng + 0.1,
-        lat: SAN_FRANCISCO.lat,
+        lng: DENVER.lng + 0.1,
+        lat: DENVER.lat,
       });
       const fileId = crypto.randomUUID();
       await db.insert(files).values({
@@ -629,8 +634,8 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       expect(filled.suggestedDescription).toBeNull();
 
       const own = await createPlace(db, creator, {
-        lng: SAN_FRANCISCO.lng + 0.05,
-        lat: SAN_FRANCISCO.lat,
+        lng: DENVER.lng + 0.05,
+        lat: DENVER.lat,
       });
       await setStatus(db, own, {
         description: "Ours.",
@@ -682,7 +687,7 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
       ).create(userCtx(creator, "r"), {
         name: fixtureName(),
         categories: ["bar"],
-        location: SAN_FRANCISCO,
+        location: DENVER,
         createdById: creator,
       });
       expect(again.id).toBe(id);
@@ -690,7 +695,7 @@ describe.skipIf(skip)("PlaceActor — places under review (X27)", () => {
         (await placeActor(db, id)).create(userCtx(other, "r"), {
           name: fixtureName(),
           categories: ["bar"],
-          location: SAN_FRANCISCO,
+          location: DENVER,
           createdById: other,
         }),
       ).rejects.toBeInstanceOf(ConflictError);
