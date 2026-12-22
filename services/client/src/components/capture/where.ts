@@ -513,7 +513,9 @@ export type WherePick =
       readonly id: string;
       readonly name: string;
       readonly at: number;
-    };
+    }
+  /** "Not at a place" (V3-5): the location guess stays quiet while it counts. */
+  | { readonly kind: "none"; readonly at: number };
 
 /** How long a pick outweighs the app's own guess. */
 export const PICK_TTL_MS = 3 * 60 * 60 * 1000;
@@ -535,11 +537,12 @@ export const parseWherePick = (
   }
   if (typeof value !== "object" || value === null) return undefined;
   const pick = value as Record<string, unknown>;
-  if (typeof pick.id !== "string" || pick.id === "") return undefined;
   if (typeof pick.at !== "number" || !Number.isFinite(pick.at)) {
     return undefined;
   }
   if (pick.at > at || at - pick.at > PICK_TTL_MS) return undefined;
+  if (pick.kind === "none") return { kind: "none", at: pick.at };
+  if (typeof pick.id !== "string" || pick.id === "") return undefined;
   if (pick.kind === "cellar") {
     return { kind: "cellar", id: pick.id, at: pick.at };
   }
@@ -739,7 +742,8 @@ export function useWhere(): Where {
   // Plus in trees with no urql provider (tests, the kit gallery), where
   // there is simply no place.
   const client = useContext(UrqlContext);
-  const [nearby, setNearby] = useState<Where["place"]>();
+  const [guess, setNearby] = useState<Where["place"]>();
+  const nearby = pick?.kind === "none" ? undefined : guess;
   useEffect(() => {
     setNearby(undefined);
     if (location === null || typeof client.query !== "function") return;

@@ -172,8 +172,22 @@ export function HeaderSearch({
     };
   };
 
+  // V3-17: Search with nothing asked is for typing, so its field has the
+  // focus. Recent waits for a click or a word, clear of the page's own.
+  const quietFocus = useRef(false);
+  const searchStart =
+    pathname === "/search" &&
+    Array.from(params?.keys() ?? []).every((key) => key === "in");
+  useEffect(() => {
+    if (!searchStart || inPage) return;
+    if (document.activeElement?.matches("input, textarea, select")) return;
+    quietFocus.current = true;
+    input.current?.focus({ preventScroll: true });
+    quietFocus.current = false;
+  }, [searchStart, inPage]);
+
   const show = () => {
-    if (inPage) return;
+    if (inPage || quietFocus.current) return;
     reload();
     setActive(-1);
     setOpen(true);

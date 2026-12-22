@@ -887,21 +887,9 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
     assert.match(text(html), /Near/);
   });
 
-  test("the where popover's rows: Your cellar for the home cellar; Y is Home's key", async () => {
-    const { whereCellarLine } =
-      await import("@/app/(authenticated)/(home)/WherePopover");
+  test("Y is Home's key", async () => {
     const { HOME_WHERE_KEYS } =
       await import("@/app/(authenticated)/(home)/WhereBlock");
-    const cellar = {
-      id: "c1",
-      name: "Home Cellar",
-      itemCount: 12,
-      noun: "items" as const,
-      with: [],
-      home: true,
-    };
-    assert.equal(whereCellarLine(cellar), "Your cellar");
-    assert.match(whereCellarLine({ ...cellar, home: false }), /12 items/);
     assert.deepEqual(HOME_WHERE_KEYS.rows, [
       { keys: "Y", does: "Where you are" },
     ]);

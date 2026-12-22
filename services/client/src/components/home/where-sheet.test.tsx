@@ -35,13 +35,16 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider } = await import("urql");
 const { fetchExchange } = await import("@urql/core");
-const { rememberWherePick } = await import("@/components/capture/where");
+const { captureHrefFor, PICK_TTL_MS, rememberWherePick, useWhere } =
+  await import("@/components/capture/where");
 const { WhereBlock, WhereSheet } =
   await import("@/app/(authenticated)/(home)/WhereBlock");
 const { NearbySection } = await import("./NearbySection");
 
 type Sent = { query: string; variables: Record<string, unknown> };
 let sent: Sent[] = [];
+/** Your own place, a few steps from where the phone says it is. */
+let atOwnPlace = false;
 /** Whether the shop's own point can be read. */
 let shopFound = true;
 
@@ -98,6 +101,41 @@ const answer = ({ query, variables }: Sent): unknown => {
       },
     };
   }
+  if (atOwnPlace && query.includes("mapBrowse"))
+    return {
+      mapBrowse: {
+        __typename: "MapEntryConnection",
+        edges: [
+          {
+            node: {
+              __typename: "MapPlace",
+              id: "p-own",
+              name: "Corner Bar",
+              location: { __typename: "LngLat", lat: 45, lng: -93 },
+            },
+          },
+        ],
+      },
+    };
+  if (query.includes("placeCard"))
+    return {
+      place: { __typename: "NotFoundError", message: "", code: "NOT_FOUND" },
+      placeCard: {
+        __typename: "NotFoundError",
+        message: "",
+        code: "NOT_FOUND",
+      },
+    };
+  if (atOwnPlace && query.includes("myInteraction"))
+    return {
+      me: { __typename: "Me", id: "me" },
+      place: {
+        __typename: "Place",
+        id: "p-own",
+        createdById: "me",
+        myInteraction: null,
+      },
+    };
   return { me: null };
 };
 
@@ -132,6 +170,7 @@ beforeEach(() => {
   root = createRoot(container);
   sent = [];
   shopFound = true;
+  atOwnPlace = false;
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -173,6 +212,8 @@ describe("the phone's where sheet", () => {
           },
         ]}
         selected="c-home"
+        nowhere={false}
+        onPickNowhere={() => {}}
         onPickCellar={() => {}}
         onPickPlace={(picked) => picks.push(picked)}
       />,
@@ -202,6 +243,52 @@ describe("the phone's where sheet", () => {
     if (words.includes("Where are you?")) {
       assert.doesNotMatch(words, /You're at/);
     } else assert.fail(words);
+  });
+});
+
+describe("Not at a place (V3-5)", () => {
+  afterEach(() => {
+    // biome-ignore lint/suspicious/noDocumentCookie: the app's own location cookie
+    document.cookie = "user_location=; path=/; max-age=0";
+  });
+
+  test("takes back the location's guess, on Home and on Add's link", async () => {
+    // biome-ignore lint/suspicious/noDocumentCookie: the app's own location cookie
+    document.cookie = "user_location=45,-93; path=/";
+    atOwnPlace = true;
+    function PlusHref() {
+      return <i data-plus="">{captureHrefFor(useWhere())}</i>;
+    }
+    const plus = () => container.querySelector("[data-plus]")?.textContent;
+    await render(
+      <>
+        <WhereBlock />
+        <PlusHref />
+      </>,
+    );
+    await settle();
+    assert.match(container.textContent ?? "", /Corner Bar/);
+    assert.match(plus() ?? "", /place=p-own/);
+
+    const notHere = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Not here?",
+    );
+    await act(async () => notHere?.click());
+    await settle();
+    const nowhere = document.querySelector<HTMLElement>("[role=option]");
+    assert.equal(nowhere?.textContent, "Not at a place");
+    await act(async () => nowhere?.click());
+    await settle();
+    assert.match(container.textContent ?? "", /Where are you\?/);
+    assert.doesNotMatch(container.textContent ?? "", /Corner Bar/);
+    assert.doesNotMatch(plus() ?? "", /place=/);
+
+    // It ends on its own, as every pick does.
+    await act(async () =>
+      rememberWherePick({ kind: "none", at: Date.now() - PICK_TTL_MS - 1 }),
+    );
+    await settle();
+    assert.match(container.textContent ?? "", /Corner Bar/);
   });
 });
 

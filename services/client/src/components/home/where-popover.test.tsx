@@ -133,6 +133,11 @@ function Harness() {
       }
       cellars={CELLARS}
       selected="c-home"
+      nowhere={false}
+      onPickNowhere={() => {
+        picks.push("nowhere");
+        setOpen(false);
+      }}
       location={null}
       onPickCellar={(cellar) => {
         picks.push(cellar.id);
@@ -189,6 +194,19 @@ describe("WherePopover", () => {
     await act(async () => options()[1]?.click());
     await act(frame);
     assert.equal(popover(), null);
+    assert.equal(document.activeElement, trigger());
+  });
+
+  test("Not at a place leads, and Home Cellar says its count (V3-5, V3-30)", async () => {
+    await openIt();
+    assert.deepEqual(
+      options().map((option) => option.textContent),
+      ["Not at a place", "Home Cellar34 bottles", "Shed3 bottles"],
+    );
+    picks.length = 0;
+    await act(async () => options()[0]?.click());
+    await act(frame);
+    assert.deepEqual(picks, ["nowhere"]);
     assert.equal(document.activeElement, trigger());
   });
 

@@ -20,9 +20,10 @@ import { type SearchResultItem, searchResultsFromNodes } from "./adapter";
 import { BARCODE_SEARCH_LIMIT, SearchBarcodeQuery } from "./queries";
 import { RetrySearchButton } from "./RetrySearchButton";
 import { SearchResultGrid } from "./SearchResultGrid";
+import { addBarcodeHref } from "./search-navigation";
 import { fetchedTotalLabel } from "./universal-search";
 
-/** Where an unknown code goes: Add, to photograph the bottle. */
+/** "Not this one?": Add, without the code, which another drink holds. */
 const ADD_HREF = "/add?mode=bottle";
 
 /** One drink for the code (Recipes-Search 33): its card, Open page, and a way out. */
@@ -155,7 +156,7 @@ export async function ServerBarcodeResults({ code }: { code: string }) {
       description={displayBarcode(code)}
       action={
         <Link
-          href={ADD_HREF}
+          href={addBarcodeHref(code)}
           underline="none"
           className={cn(buttonVariants({ variant: "outline" }), "text-ink")}
         >
