@@ -52,7 +52,11 @@ import {
   PRIVACY_OPTIONS,
   whoSeesLine,
 } from "./lists/model";
-import type { NewListDraft } from "./lists/new-list-draft";
+import {
+  changedDetails,
+  type ListDetails,
+  type NewListDraft,
+} from "./lists/new-list-draft";
 import { TierListTemplatesQuery } from "./queries";
 
 interface IFormInput {
@@ -74,6 +78,8 @@ export type TierListFormProps = {
     /** Absent: the kind you have rated most (START-31). */
     list_type?: string;
   };
+  /** An edit's list as it was when the form opened: Save sends what differs. */
+  saved?: ListDetails;
   /** From my ratings' first position (a restored draft's); off by default. */
   fromRatings?: boolean;
   /**
@@ -160,6 +166,7 @@ export function TierListForm({
     description: "",
     privacy: "PRIVATE" as Permission_Type_Enum,
   },
+  saved,
   fromRatings: initialFromRatings = false,
   onValuesChange,
 }: TierListFormProps) {
@@ -273,11 +280,10 @@ export function TierListForm({
         startsFromRatings ? "RATINGS" : "EMPTY",
       );
     } else {
+      const details = { name, description, privacy };
       result = await editTierListAction(
         id,
-        name,
-        description || undefined,
-        privacy,
+        saved === undefined ? details : changedDetails(details, saved),
       );
     }
 

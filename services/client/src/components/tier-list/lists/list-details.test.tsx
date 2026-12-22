@@ -64,7 +64,7 @@ const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { ListDetailsForm } = await import("./ListSheets");
 const { DeleteTierListButton } = await import("../DeleteTierListButton");
-const { detailsDraftKey, draftStorage, readDraft } =
+const { detailsDraftKey, draftStorage, readDetailsDraft } =
   await import("./new-list-draft");
 
 const FORBIDDEN = {
@@ -157,7 +157,7 @@ describe("List details keeps what you typed (LISTS-9)", () => {
     assert.deepEqual(edits, [], "a draft was saved to the list");
     await press("Cancel");
     assert.equal(
-      readDraft(draftStorage(), detailsDraftKey("u-1", "tl-1")),
+      readDetailsDraft(draftStorage(), detailsDraftKey("u-1", "tl-1")),
       null,
     );
     await unmount();
@@ -189,9 +189,90 @@ describe("List details keeps what you typed (LISTS-9)", () => {
     await type(nameField(), "Garage beers");
     await unmount();
     assert.equal(
-      readDraft(draftStorage(), detailsDraftKey("u-1", "tl-2")),
+      readDetailsDraft(draftStorage(), detailsDraftKey("u-1", "tl-2")),
       null,
     );
+  });
+});
+
+describe("List details sends and keeps only what was changed (R-22, L6)", () => {
+  const form = (now: object = {}) => (
+    <ListDetailsForm
+      tierList={{ ...(list as object), privacy: "PUBLIC", ...now } as never}
+      onSubmitted={() => {}}
+    />
+  );
+  const about = () => {
+    const input = document.querySelector<HTMLInputElement>(
+      "input[id$='-description']",
+    );
+    assert.ok(input, "no description field");
+    return input;
+  };
+  const audience = (label: string) => {
+    const found = [
+      ...document.querySelectorAll<HTMLElement>('[role="radio"]'),
+    ].find((each) => each.textContent?.trim() === label);
+    assert.ok(found, `no ${label}`);
+    return found;
+  };
+
+  test("a kept description never makes a list made private public again", async () => {
+    let unmount = await mount(form());
+    await type(about(), "For Sam");
+    await unmount();
+    unmount = await mount(form({ privacy: "PRIVATE", name: "Cold beers" }));
+    assert.match(document.body.textContent ?? "", /Your draft/);
+    assert.equal(about().value, "For Sam");
+    assert.equal(nameField().value, "Cold beers");
+    assert.equal(audience("Private").getAttribute("aria-checked"), "true");
+    await press("Save");
+    assert.deepEqual(edits, [["tl-1", { description: "For Sam" }]]);
+    await unmount();
+  });
+
+  test("an audience the person did change is kept and sent", async () => {
+    let unmount = await mount(form());
+    await act(async () => audience("Friends").click());
+    await unmount();
+    unmount = await mount(form());
+    assert.equal(audience("Friends").getAttribute("aria-checked"), "true");
+    await press("Save");
+    assert.deepEqual(edits, [["tl-1", { privacy: "FRIENDS" }]]);
+    await unmount();
+  });
+
+  test("an emptied description is sent, to clear it", async () => {
+    const unmount = await mount(form({ description: "Old" }));
+    await type(about(), "");
+    await press("Save");
+    assert.deepEqual(edits, [["tl-1", { description: "" }]]);
+    await unmount();
+  });
+
+  test("R-24: what was typed before the session answered is kept", async () => {
+    viewer.id = null;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const render = () =>
+      act(async () =>
+        root.render(
+          <Provider value={client}>
+            <TooltipProvider>{form()}</TooltipProvider>
+          </Provider>,
+        ),
+      );
+    await render();
+    await type(about(), "For Sam");
+    assert.equal(window.sessionStorage.length, 0);
+    viewer.id = "u-1";
+    await render();
+    assert.deepEqual(
+      readDetailsDraft(draftStorage(), detailsDraftKey("u-1", "tl-1")),
+      { description: "For Sam" },
+    );
+    await act(async () => root.unmount());
   });
 });
 

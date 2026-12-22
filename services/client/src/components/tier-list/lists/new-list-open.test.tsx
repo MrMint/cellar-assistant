@@ -176,6 +176,38 @@ describe("New list, opened again", () => {
     await again.unmount();
   });
 
+  test("R-24: a name typed before the session answered is kept", async () => {
+    viewer.id = null;
+    const sheet = (open: boolean) => (
+      <NewListSheet open={open} onOpenChange={() => {}} />
+    );
+    const name = () => {
+      const input =
+        document.querySelector<HTMLInputElement>('input[id$="-name"]');
+      assert.ok(input, "no name field");
+      return input;
+    };
+    const view = await mount(sheet(true));
+    await settle();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(name()),
+        "value",
+      )?.set?.call(name(), "Fridays");
+      name().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    assert.equal(window.sessionStorage.length, 0, "kept for nobody");
+    viewer.id = "u-1";
+    await view.render(sheet(true));
+    await view.render(sheet(false));
+    await settle();
+    await view.render(sheet(true));
+    await settle();
+    assert.equal(name().value, "Fridays");
+    assert.match(document.body.textContent ?? "", /Your draft/);
+    await view.unmount();
+  });
+
   test("F-223: focus arriving at the chips lands on the checked one", async () => {
     const view = await mount(
       <TierListForm

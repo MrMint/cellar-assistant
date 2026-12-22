@@ -22,14 +22,16 @@ import { FALLBACK_KIND, TierListForm } from "../TierListForm";
 import { landOnCreatedList } from "./land-on-list";
 import { asPrivacy, canEditList } from "./model";
 import {
+  changedDetails,
   detailsDraftKey,
   draftStorage,
   isWorthKeeping,
   keepDraft,
+  type ListDetails,
   type NewListDraft,
   newListDraftKey,
+  readDetailsDraft,
   readDraft,
-  sameDetails,
   storeDraft,
 } from "./new-list-draft";
 
@@ -53,15 +55,31 @@ export function NewListSheet({
   const draftKey = newListDraftKey(owner);
   const [read, setRead] = useState<ReadDraft | null>(null);
   const draft = read?.turn === turn ? read.draft : null;
-  /** The person who changed it since it opened; untouched clears nothing. */
-  const touchedBy = useRef<number | null>(null);
+  /** What was changed since it opened, and whose; untouched clears nothing. */
+  const typed = useRef<{
+    turn: number;
+    values: NewListDraft;
+    kind: string;
+  } | null>(null);
+  const keyNow = useRef(draftKey);
+  keyNow.current = draftKey;
+  /** A create sent before the session answered ends after it. */
+  const spend = useCallback(() => {
+    typed.current = null;
+    storeDraft(draftStorage(), draftKey ?? keyNow.current, null);
+  }, [draftKey]);
   useEffect(() => {
     if (!open) {
-      touchedBy.current = null;
+      typed.current = null;
       setRead(null);
       return;
     }
-    if (touchedBy.current === turn) return;
+    if (typed.current?.turn === turn) {
+      // Typed before the session answered: kept from now on.
+      const { values, kind } = typed.current;
+      keepDraft(draftStorage(), draftKey, values, kind);
+      return;
+    }
     const kept = readDraft(draftStorage(), draftKey);
     setRead(
       kept !== null && (listType === undefined || kept.list_type === listType)
@@ -72,14 +90,14 @@ export function NewListSheet({
   const onSubmitted = useCallback(
     (id: string) => {
       // WALK-17 / LST-76: land on the new list; the draft is spent.
-      storeDraft(draftStorage(), draftKey, null);
+      spend();
       landOnCreatedList(
         id,
         () => onOpenChange(false),
         (href) => navigate.push(href),
       );
     },
-    [navigate, onOpenChange, draftKey],
+    [navigate, onOpenChange, spend],
   );
   return (
     <ResponsiveDialog
@@ -98,7 +116,7 @@ export function NewListSheet({
           // F-223 (V2-b-8): Cancel is a discard, so the next New list opens
           // blank. A dismissal (Esc, outside, a swipe) keeps the draft.
           onCancel={() => {
-            storeDraft(draftStorage(), draftKey, null);
+            spend();
             onOpenChange(false);
           }}
           onValuesChange={(values, startKind) => {
@@ -106,8 +124,8 @@ export function NewListSheet({
             const kind =
               draft === null ? startKind : (listType ?? FALLBACK_KIND);
             const kept = draft !== null || isWorthKeeping(values, kind);
-            if (!kept && touchedBy.current !== turn) return;
-            touchedBy.current = turn;
+            if (!kept && typed.current?.turn !== turn) return;
+            typed.current = { turn, values, kind };
             keepDraft(draftStorage(), draftKey, values, kind);
           }}
           fromRatings={draft?.fromRatings ?? false}
@@ -191,7 +209,9 @@ function OwnersListDetailsSheet({
 /**
  * The details form with the list's values (the edit route draws it too).
  * LISTS-9: what you typed is kept as you type and offered when you come back
- * ("Your draft"), as New list does; Save and Cancel clear it.
+ * ("Your draft"), as New list does; Save and Cancel clear it. The draft and
+ * the save carry only what was changed (L6): a list made private meanwhile
+ * stays private.
  */
 export function ListDetailsForm({
   tierList,
@@ -203,31 +223,53 @@ export function ListDetailsForm({
   onCancel?: () => void;
 }) {
   const { id } = tierList;
-  const saved: NewListDraft = {
+  const saved: ListDetails = {
     name: tierList.name,
     description: tierList.description ?? "",
     privacy: asPrivacy(tierList.privacy),
-    list_type: tierList.listType,
-    fromRatings: false,
   };
+  const savedText = JSON.stringify(saved);
   const { owner, turn } = useDraftOwner();
   const draftKey = detailsDraftKey(owner, id);
-  const [read, setRead] = useState<ReadDraft | null>(null);
-  const draft = read?.turn === turn ? read.draft : null;
-  /** The person who changed it since it opened; untouched clears nothing. */
-  const touchedBy = useRef<number | null>(null);
+  /** What the form opened on: the draft, over the list as it was then. */
+  const [read, setRead] = useState<{
+    turn: number;
+    draft: Partial<ListDetails> | null;
+    base: ListDetails;
+  } | null>(null);
+  const { draft, base } =
+    read?.turn === turn ? read : { draft: null, base: saved };
+  /** What was changed since it opened, and whose; untouched clears nothing. */
+  const typed = useRef<{
+    turn: number;
+    changes: Partial<ListDetails> | null;
+  } | null>(null);
+  const keyNow = useRef(draftKey);
+  keyNow.current = draftKey;
   // After mount, so the page's first client render matches the server's.
+  // Again when the list changes under a form nobody has touched.
   useEffect(() => {
-    if (touchedBy.current === turn) return;
-    const kept = readDraft(draftStorage(), draftKey);
-    setRead(kept === null ? null : { turn, draft: kept });
-  }, [draftKey, turn]);
-  const spend = () => storeDraft(draftStorage(), draftKey, null);
+    if (typed.current?.turn === turn) {
+      // Typed before the session answered: kept from now on.
+      storeDraft(draftStorage(), draftKey, typed.current.changes);
+      return;
+    }
+    setRead({
+      turn,
+      draft: readDetailsDraft(draftStorage(), draftKey),
+      base: JSON.parse(savedText) as ListDetails,
+    });
+  }, [draftKey, turn, savedText]);
+  /** A save sent before the session answered ends after it. */
+  const spend = () => {
+    typed.current = null;
+    storeDraft(draftStorage(), draftKey ?? keyNow.current, null);
+  };
   return (
     <div className="flex flex-col gap-2">
       {draft !== null && <p className="t-cap m-0 text-ink-2">Your draft</p>}
       <TierListForm
-        key={`${turn}:${draft === null ? "saved" : "draft"}`}
+        key={`${turn}:${draft === null ? "saved" : "draft"}:${JSON.stringify(base)}`}
         id={id}
         onSubmitted={(savedId) => {
           spend();
@@ -242,12 +284,17 @@ export function ListDetailsForm({
               }
         }
         onValuesChange={(values) => {
-          const changed = !sameDetails(values, saved);
-          if (!changed && touchedBy.current !== turn) return;
-          touchedBy.current = turn;
-          storeDraft(draftStorage(), draftKey, changed ? values : null);
+          const changed = changedDetails(values, base);
+          // Saved by now: nothing is left to keep.
+          const left =
+            Object.keys(changed).length > 0 &&
+            Object.keys(changedDetails(values, saved)).length > 0;
+          if (!left && typed.current?.turn !== turn) return;
+          typed.current = { turn, changes: left ? changed : null };
+          storeDraft(draftStorage(), draftKey, typed.current.changes);
         }}
-        defaults={draft ?? saved}
+        defaults={{ ...base, ...draft, list_type: tierList.listType }}
+        saved={base}
       />
     </div>
   );

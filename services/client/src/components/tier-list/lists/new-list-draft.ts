@@ -83,7 +83,7 @@ export const readDraft = (
 export const storeDraft = (
   storage: DraftStorage | null,
   key: string | null,
-  draft: NewListDraft | null,
+  draft: object | null,
 ): void => {
   if (key === null) return;
   try {
@@ -108,8 +108,48 @@ export const detailsDraftKey = (
   id: string,
 ): string | null => (userId === null ? null : draftKey(userId, `list:${id}`));
 
-/** Whether the details form still says what is saved. */
-export const sameDetails = (a: NewListDraft, b: NewListDraft): boolean =>
-  a.name.trim() === b.name.trim() &&
-  a.description.trim() === b.description.trim() &&
-  a.privacy === b.privacy;
+/** What List details edits. */
+export type ListDetails = Pick<
+  NewListDraft,
+  "name" | "description" | "privacy"
+>;
+
+/**
+ * L6: the details that say something else than `was`, and nothing more. It is
+ * what a draft keeps and what Save sends, so neither puts back a name, a
+ * description or an audience the person didn't touch.
+ */
+export const changedDetails = (
+  now: ListDetails,
+  was: ListDetails,
+): Partial<ListDetails> => ({
+  ...(now.name.trim() !== was.name.trim() && { name: now.name }),
+  ...(now.description.trim() !== was.description.trim() && {
+    description: now.description,
+  }),
+  ...(now.privacy !== was.privacy && { privacy: now.privacy }),
+});
+
+/** The details changed and not saved yet, or `null`. A blank name is none. */
+export const readDetailsDraft = (
+  storage: DraftStorage | null,
+  key: string | null,
+): Partial<ListDetails> | null => {
+  dropOldDrafts();
+  const raw = key === null ? null : (storage?.getItem(key) ?? null);
+  if (raw === null) return null;
+  try {
+    const value = JSON.parse(raw) as Record<string, unknown> | null;
+    const { name, description, privacy } = value ?? {};
+    const audience = asPrivacy(typeof privacy === "string" ? privacy : null);
+    const draft: Partial<ListDetails> = {
+      ...(typeof name === "string" && name.trim() !== "" && { name }),
+      ...(typeof description === "string" && { description }),
+      // Only an audience we know: never one guessed from a damaged draft.
+      ...(audience === privacy && { privacy: audience }),
+    };
+    return Object.keys(draft).length === 0 ? null : draft;
+  } catch {
+    return null;
+  }
+};
