@@ -18,7 +18,7 @@ type MatchRow = Pick<
   "rowIndex" | "name" | "itemType" | "vintage" | "quantity"
 >;
 
-const REFUSED = "Couldn’t check these against the catalog. Try again.";
+const REFUSED = "Couldn’t check these against the catalog.";
 
 const toInput = (row: MatchRow) => ({
   rowIndex: row.rowIndex,

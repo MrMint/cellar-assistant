@@ -5,6 +5,8 @@ import { beforeEach, test } from "node:test";
 import { isValidElement } from "react";
 
 const reads: unknown[] = [];
+// Each unread section is logged, on purpose.
+console.error = () => {};
 mock.module("@/lib/api/urql-server", () => ({
   apiServerQuery: async (_query: unknown, variables: unknown) => {
     reads.push(variables);

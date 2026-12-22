@@ -623,10 +623,7 @@ describe("ImportScreen", () => {
     await offline(async () => {
       await load("Name\nAlpha\n");
       const text = document.body.textContent ?? "";
-      assert.match(
-        text,
-        /Couldn’t check these against the catalog\. Try again/,
-      );
+      assert.match(text, /Couldn’t check these against the catalog\./);
       assert.match(text, /Not checked/);
       button(/^Try again$/);
       assert.equal(queries.length, 1);
