@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  addedAt,
   type BlockBottle,
   blockNoun,
   bottleBlock,
@@ -97,22 +98,60 @@ describe("rows and their one act (ITM-2, ITM-3, ITM-29)", () => {
     assert.notEqual(block.rows[0]?.act, "pour");
   });
 
-  test("with a bottle open, the open row pours and the sealed one waits", () => {
+  test("with a bottle open, the open row pours and a sealed one can still be opened (ITEM-28)", () => {
     const block = bottleBlock("WINE", [opened("b-1"), sealed("b-2")]);
     assert.deepEqual(
       block.rows.map((row) => [row.title, row.act]),
       [
-        ["This bottle", "pour"],
-        ["This bottle", null],
+        ["Bottle 1", "pour"],
+        ["Bottle 2", "open"],
       ],
     );
     assert.equal(block.rows[0]?.date?.label, "Opened");
   });
 
-  test("an open single-serve beer has no verb: Check in finishes it", () => {
-    const block = bottleBlock("BEER", [opened("b-1")]);
+  test("an open beer is Open with no level, and its row finishes it (ITEM-6)", () => {
+    const block = bottleBlock("BEER", [opened("b-1", 100)]);
+    assert.equal(block.status, "Open");
+    assert.equal(block.level, null);
     assert.equal(block.rows[0]?.title, "This beer");
-    assert.equal(block.rows[0]?.act, null);
+    assert.equal(block.rows[0]?.act, "finish");
+  });
+
+  test("several rows are told apart by place, else by number (CELLAR-36)", () => {
+    const at = (id: string, location: string | null): BlockBottle => ({
+      ...sealed(id),
+      location,
+    });
+    const block = bottleBlock("WINE", [
+      at("b-1", "Rack C"),
+      at("b-2", "Rack D"),
+      at("b-3", null),
+    ]);
+    assert.deepEqual(
+      block.rows.map((row) => [row.title, row.titleIsPlace]),
+      [
+        ["Rack C", true],
+        ["Rack D", true],
+        ["Bottle 3", false],
+      ],
+    );
+  });
+
+  test("on someone else's page yours is Your bottle (ITEM-30)", () => {
+    const block = bottleBlock("WINE", [sealed("b-1")], { visiting: true });
+    assert.equal(block.rows[0]?.title, "Your bottle");
+  });
+
+  test("the date the person set is the Added date, not the record's (CELLAR-39)", () => {
+    assert.equal(
+      addedAt({ acquiredOn: "2020-05-01", createdAt: "2026-12-08T09:00:00Z" }),
+      "2020-05-01T12:00:00Z",
+    );
+    assert.equal(
+      addedAt({ acquiredOn: null, createdAt: "2026-12-08T09:00:00Z" }),
+      "2026-12-08T09:00:00Z",
+    );
   });
 
   test("a finished bottle stays as a row with Put back", () => {
@@ -136,7 +175,7 @@ describe("rows and their one act (ITM-2, ITM-3, ITM-29)", () => {
       block.rows.map((row) => [row.title, row.bottles[0]?.id, row.act]),
       [
         ["2 bottles", "b-1", "open"],
-        ["This bottle", "b-3", null],
+        ["Bottle 2", "b-3", null],
       ],
     );
     assert.equal(block.status, "3 sealed");

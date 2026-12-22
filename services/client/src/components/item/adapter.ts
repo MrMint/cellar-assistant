@@ -48,6 +48,7 @@ import {
   ItemPageRelationsFragment,
   ItemPageReviewFragment,
 } from "./fragments";
+import type { FreshnessItem } from "./freshness";
 import type { ItemBrand } from "./ItemBrands";
 import { plateStyleFields } from "./ItemCard/adapter";
 import type { ItemRecipeIngredient } from "./ItemRecipes";
@@ -100,6 +101,7 @@ export const bottleHref = (
  * - a bottle of another type → that bottle's own segment;
  * - a catalog item id with exactly one bottle here (`Cellar.bottleFor`) → that
  *   bottle;
+ * - a bottle of yours that was moved (`movedTo`) → its address now (ITEM-5);
  * - anything else → the item page, which says "not found" itself when the id
  *   is not an item either.
  *
@@ -111,12 +113,14 @@ export const cellarItemRedirect = ({
   id,
   bottle,
   bottleForId,
+  movedTo = null,
 }: {
   cellarId: string;
   type: ApiItemType;
   id: string;
   bottle: { id: string; itemType: ApiItemType } | null;
   bottleForId: string | null;
+  movedTo?: { cellarId: string; id: string; itemType: ApiItemType } | null;
 }): string | null => {
   if (bottle !== null) {
     return bottle.itemType === type
@@ -124,6 +128,9 @@ export const cellarItemRedirect = ({
       : bottleHref(cellarId, bottle.itemType, bottle.id);
   }
   if (bottleForId !== null) return bottleHref(cellarId, type, bottleForId);
+  if (movedTo !== null) {
+    return bottleHref(movedTo.cellarId, movedTo.itemType, movedTo.id);
+  }
   return itemPageHref(type, id);
 };
 
@@ -683,6 +690,8 @@ export type ItemView = {
   isFavorite: boolean;
   /** X08: on the viewer's Want to try list. */
   isWantToTry: boolean;
+  /** The item's keys into the shelf-life table (the drink window's line). */
+  freshness?: FreshnessItem;
   subTitlePhrases: Array<string | undefined>;
   /** The hero's meta line, before the maker: "2019 · Zinfandel · 14.5%". */
   meta?: readonly string[];
@@ -755,6 +764,31 @@ export const itemPlateStyle = (
   });
 
 /** `...ItemPageItem` → {@link ItemView}. */
+/** `freshnessItemOf` over the page's own attributes read. */
+const itemFreshness = (
+  type: ApiItemType,
+  attributes: ItemAttributesSource,
+): FreshnessItem => {
+  const text = (value: unknown): string | null =>
+    typeof value === "string" ? value : null;
+  const year =
+    type === "WINE" ? attributes.vintage : (attributes.vintageYear ?? null);
+  return {
+    type,
+    style:
+      type === "SPIRIT"
+        ? text(attributes.spiritType)
+        : type === "SAKE" || type === "TEA"
+          ? text(attributes.category)
+          : text(attributes.wineStyle ?? attributes.beerStyle),
+    form: type === "TEA" ? text(attributes.form) : null,
+    vintageYear:
+      year === null || year === undefined
+        ? null
+        : Number(String(year).slice(0, 4)) || null,
+  };
+};
+
 export const itemViewFromFragment = (
   data: FragmentOf<typeof ItemPageItemFragment>,
 ): ItemView => {
@@ -788,6 +822,7 @@ export const itemViewFromFragment = (
       (brands.find((brand) => brand.is_primary === true) ?? brands[0])?.brand
         .name ?? null,
     ),
+    freshness: itemFreshness(type, attributes),
     facts: itemFacts(type, core, attributes),
     flavorProfile: tea.flavorProfile,
     ingredients: tea.ingredients,
@@ -815,23 +850,51 @@ export const itemViewFromFragment = (
   };
 };
 
+/**
+ * One bottle row, for the block's list and for the bottle the URL names: one
+ * mapping, so neither can miss a field the other has (ITEM-12).
+ */
+export const yourBottleFromNode = (
+  node: {
+    id: string;
+    cellarId: string;
+    openAt?: string | null;
+    emptyAt?: string | null;
+    percentageRemaining: number;
+    levelBeforeEmpty?: number | null;
+    createdAt?: string | null;
+    location?: string | null;
+    acquiredOn?: string | null;
+    packagedOn?: string | null;
+    drinkFrom?: string | null;
+    drinkUntil?: string | null;
+  },
+  cellarName: string | null,
+): YourBottle => ({
+  id: node.id,
+  cellarId: node.cellarId,
+  cellarName,
+  openAt: node.openAt ?? null,
+  emptyAt: node.emptyAt ?? null,
+  percentageRemaining: node.percentageRemaining,
+  levelBeforeEmpty: node.levelBeforeEmpty ?? null,
+  createdAt: node.createdAt ?? null,
+  location: node.location ?? null,
+  acquiredOn: node.acquiredOn ?? null,
+  packagedOn: node.packagedOn ?? null,
+  drinkFrom: node.drinkFrom ?? null,
+  drinkUntil: node.drinkUntil ?? null,
+});
+
 /** `...ItemPageBottles` → X09's "Your bottles", in the API's order. */
 export const yourBottlesFromFragment = (
   data: FragmentOf<typeof ItemPageBottlesFragment>,
 ): { bottles: YourBottle[]; total: number | null } => {
   const connection = readFragment(ItemPageBottlesFragment, data).myBottles;
   return {
-    bottles: connection.edges.map(({ node }) => ({
-      id: node.id,
-      cellarId: node.cellarId,
-      cellarName: node.cellar?.name ?? null,
-      openAt: node.openAt ?? null,
-      emptyAt: node.emptyAt ?? null,
-      percentageRemaining: node.percentageRemaining,
-      levelBeforeEmpty: node.levelBeforeEmpty ?? null,
-      createdAt: (node.createdAt as string | null) ?? null,
-      location: node.location ?? null,
-    })),
+    bottles: connection.edges.map(({ node }) =>
+      yourBottleFromNode(node, node.cellar?.name ?? null),
+    ),
     total: connection.totalCount ?? null,
   };
 };

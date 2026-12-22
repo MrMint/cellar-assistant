@@ -268,13 +268,7 @@ export function YourLog({
         data-slot="your-log"
         className={cn("flex min-w-0 flex-col gap-2", className)}
       >
-        <h2
-          id="your-log-heading"
-          className={cn(
-            "t-micro m-0 px-4 text-ink-3",
-            wide && "md:t-quote md:px-0 md:font-light md:text-ink",
-          )}
-        >
+        <h2 id="your-log-heading" className="t-quote m-0 font-light text-ink">
           Your log
           {wide && rows.length > 0 && (
             // The count is read out by "All N check-ins"; the heading keeps

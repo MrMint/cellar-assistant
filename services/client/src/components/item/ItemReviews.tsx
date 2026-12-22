@@ -175,10 +175,7 @@ export const ItemReviews = ({
       <div className="flex min-h-7 items-center justify-between gap-3">
         <h2
           id={wide ? "everyone-label" : undefined}
-          className={cn(
-            "t-cap text-ink-2",
-            wide && "md:t-quote md:font-light md:text-ink",
-          )}
+          className="t-quote font-light text-ink"
         >
           {wide ? (
             <>

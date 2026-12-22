@@ -51,32 +51,39 @@ let removedSeq: number | null = 9;
 let removeTransportDown = false;
 /** The list's top edit, which the page must no longer read (H5-187). */
 let topEditReads = 0;
+/** LISTS-1: a rank is never read from this page's cache alone. */
+const policies: (string | undefined)[] = [];
 mock.module("urql", () => ({
   ...realUrql,
   useQuery: ({
     pause,
     variables,
+    requestPolicy,
   }: {
+    requestPolicy?: string;
     pause?: boolean;
     variables?: { id?: string };
-  }) => [
-    {
-      data:
-        pause === true
-          ? undefined
-          : variables?.id !== undefined
-            ? ranks(variables.id)
-            : {
-                me: { __typename: "UserProfile", id: "me" },
-                myTierLists: {
-                  __typename: "TierListConnection",
-                  edges: [list("l-big", 113), list("l-small", 9)],
+  }) => {
+    policies.push(requestPolicy);
+    return [
+      {
+        data:
+          pause === true
+            ? undefined
+            : variables?.id !== undefined
+              ? ranks(variables.id)
+              : {
+                  me: { __typename: "UserProfile", id: "me" },
+                  myTierLists: {
+                    __typename: "TierListConnection",
+                    edges: [list("l-big", 113), list("l-small", 9)],
+                  },
                 },
-              },
-      fetching: false,
-    },
-    () => {},
-  ],
+        fetching: false,
+      },
+      () => {},
+    ];
+  },
   useMutation: () => [
     { fetching: false },
     async (variables: { tierListId: string; id: string }) => {
@@ -185,6 +192,15 @@ describe("Your rank from a list's link (F-124)", () => {
     assert.equal(listFromSearch("?list=l-small"), "l-small");
     assert.equal(listFromSearch("?from=c1&list=%20"), null);
     assert.equal(listFromSearch(""), null);
+  });
+
+  test("each rank is read again, not only from this page's cache (LISTS-1)", async () => {
+    policies.length = 0;
+    await act(async () => {
+      root.render(<ItemTierLists entries={entries} itemName="Stout" />);
+    });
+    assert.ok(policies.length > 0);
+    assert.deepEqual([...new Set(policies)], ["cache-and-network"]);
   });
 
   test("the URL's list leads, not the biggest", async () => {

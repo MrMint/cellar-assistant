@@ -185,6 +185,7 @@ export function ItemTierLists({
   const [{ data }] = useQuery({
     query: MyRankListsQuery,
     pause: entries.length === 0,
+    requestPolicy: "cache-and-network",
   });
   const viewerId = data?.me?.id ?? null;
   const lists: OwnList[] =
@@ -244,6 +245,9 @@ function RankRow({
   const [{ data }, reexecute] = useQuery({
     query: ListRanksQuery,
     variables: { id: list.id },
+    // The list is edited on its own page, which this cache never hears of
+    // (LISTS-1): draw what is held, then the rank as it is now.
+    requestPolicy: "cache-and-network",
   });
   // F-81 (C-core-5): removal goes through the shared action, which turns a
   // transport failure into words (`transportError`) and returns the

@@ -62,18 +62,22 @@ describe("itemMenu (Cellars-Pour's menu, CROSS-LOT)", () => {
     assert.ok(!owned.includes("removeRating"));
   });
 
-  test("no bottle in the URL but one held: Delete this bottle, for the next-up one (H5-46, Cellars-Bottles `delete`)", () => {
+  test("no bottle in the URL but one held: Mark finished and Remove, for the next-up one (H5-46, OWNER-4)", () => {
     const entries = itemMenu({
       ...base,
       heldBottle: true,
+      canFinish: true,
       canRemoveRating: true,
     });
-    assert.deepEqual(entries.at(-1), {
-      action: "delete",
-      label: "Delete this bottle",
-      last: true,
-      destructive: true,
-    });
+    assert.deepEqual(entries.slice(-2), [
+      { action: "finish", label: "Mark finished", last: true },
+      {
+        action: "delete",
+        label: "Remove, added by mistake",
+        last: true,
+        destructive: true,
+      },
+    ]);
     assert.ok(!actions(entries).includes("removeRating"));
     assert.ok(
       !actions(entries).includes("move"),
@@ -81,11 +85,10 @@ describe("itemMenu (Cellars-Pour's menu, CROSS-LOT)", () => {
     );
   });
 
-  test("the noun follows the kind: Delete this bag", () => {
-    assert.equal(
-      itemMenu({ ...base, heldBottle: true, noun: "bag" }).at(-1)?.label,
-      "Delete this bag",
-    );
+  test("a finished bottle can only be removed", () => {
+    const entries = actions(itemMenu({ ...base, ownedBottle: true }));
+    assert.ok(!entries.includes("finish"));
+    assert.equal(entries.at(-1), "delete");
   });
 });
 

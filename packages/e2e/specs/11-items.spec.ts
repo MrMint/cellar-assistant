@@ -13,9 +13,9 @@ import {
  * X09's one item page: the item URL, the edit form, and the **bottle** URL —
  * which is the same page with that bottle selected ("Your bottles" marks it
  * and carries its level). There is no bottom bar any more (Cellars-Bottles
- * 01): the open row holds Check in, Pour and Log, Want to try sits beside the
- * heart, and the bar's `⋯` menu holds Add to a list, the add, Share, Edit
- * details and, for your own bottle, Delete this bottle (last).
+ * 01): the open row holds Check in, Pour and Log, Want to try sits in
+ * the bottle block while you hold none, and the bar's `⋯` menu holds Add to a list, the add, Share, Edit
+ * details and, for your own bottle, Mark finished and Remove (last).
  *
  * A tea, because sake and tea are the two types `createItem` can write
  * without the onboarding flow (`item_onboarding_id NOT NULL` on the other
@@ -202,8 +202,9 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
     }),
   ).toBeVisible();
   // H5-46 (dd5d426f): on the item URL, the next-up bottle you hold here is
-  // the one Delete names, in the kind's own noun.
-  await expect(menuEntry(menu, "Delete this bag")).toBeVisible();
+  // the one Mark finished and Remove act on (OWNER-4).
+  await expect(menuEntry(menu, "Mark finished")).toBeVisible();
+  await expect(menuEntry(menu, "Remove, added by mistake")).toBeVisible();
   await primary.keyboard.press("Escape");
   expect(noise.pageErrors).toEqual([]);
 });
@@ -220,7 +221,7 @@ const menuEntry = (menu: Locator, name: string): Locator =>
   });
 
 /**
- * Edit details, Share, Add to a list and Delete this bottle live behind the
+ * Edit details, Share, Add to a list, Mark finished and Remove live behind the
  * desktop header's "More" (DSA-89): a popover of menu items
  * (`parts/ItemMenu`).
  */
@@ -316,11 +317,16 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
     log.locator('[data-slot="drink-log-entry"]').first(),
   ).toBeVisible({ timeout: 20_000 });
 
-  await overflowAction(primary, "Delete this bag");
-  await primary
-    .getByRole("alertdialog", { name: /^Delete this/ })
-    .getByRole("button", { name: "Delete", exact: true })
-    .click();
+  // Marked finished and undone: the same open bag, no check-in of its own.
+  await overflowAction(primary, "Mark finished");
+  await expect(bottles.getByRole("button", { name: "Put back" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await primary.getByRole("button", { name: /^Undo/ }).last().click();
+  await expect(steep).toBeVisible({ timeout: 20_000 });
+
+  // Removed at once, with Undo in the toast instead of a question (OWNER-4).
+  await overflowAction(primary, "Remove, added by mistake");
   await expect(primary).toHaveURL(new RegExp(`/cellars/${cellarId}/items$`), {
     timeout: 20_000,
   });
