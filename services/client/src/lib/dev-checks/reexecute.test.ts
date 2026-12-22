@@ -26,7 +26,6 @@ const RETRY = "Try again after a failed read; nothing else is refreshing.";
 const EXEMPT: Readonly<Record<string, string>> = {
   "components/capture/which-one/useWhichOne.tsx": RETRY,
   "components/friend/FriendPane.tsx": RETRY,
-  "components/home/NearbySection.tsx": RETRY,
   "components/item/friends/FriendsRatingsSheet.tsx": RETRY,
   "components/menu-lines/MenuLineSheet.tsx": RETRY,
   "components/recap/RecapDeck.tsx": RETRY,
