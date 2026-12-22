@@ -388,8 +388,8 @@ describe("the kind chips (H-1, FR-8) and the want-to-try badge", () => {
     assert.equal(passes(all.placeDots.filter, bar), false);
     assert.equal(passes(all.dots.filter, { k: 4 }), true);
     assert.equal(passes(all.dots.filter, { k: 0 }), false);
-    // Beer is its own slot now (FR-8): a beer bar is not a Bar pin.
-    assert.equal(passes(layers(["bar"]).places.filter, pub), false);
+    // Beer is its own slot (FR-8), and Bar holds it too (FRESH-16).
+    assert.equal(passes(layers(["bar"]).places.filter, pub), true);
     assert.equal(passes(layers(["beer"]).places.filter, pub), true);
   });
 

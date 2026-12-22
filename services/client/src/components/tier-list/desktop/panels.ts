@@ -36,7 +36,7 @@ export const LIST_ORDERS: readonly { value: ListOrder; label: string }[] = [
   { value: "rank", label: "By rank" },
   { value: "near", label: "Nearest" },
   { value: "city", label: "By city" },
-  { value: "crowd", label: "Crowd’s rating" },
+  { value: "crowd", label: "Everyone’s rating" },
 ];
 
 export const listOrderLabel = (order: ListOrder): string =>

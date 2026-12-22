@@ -16,7 +16,12 @@ import {
   MAP_KIND_CATEGORIES,
   type MapKind,
 } from "@cellar-assistant/contracts/map-tiles";
-import { type FilterKind, filterKindOfCategory } from "../core/map-places";
+import {
+  type FilterKind,
+  filterKindOfCategory,
+  kindPasses,
+  withBarKinds,
+} from "../core/map-places";
 import { KNOWN_CATEGORIES } from "../maplibre/pin-art";
 import type { PlaceCategory } from "../types";
 
@@ -38,11 +43,12 @@ const ALL: readonly string[] = Array.from(
  * FR-8: the chips as the tile request's `kinds=` (every chip is a
  * `MapKind`), sorted; undefined for no chips. The server then matches a
  * place by its primary category's kind, and at z ≤ 12 reads the counts from
- * the index rather than every place.
+ * the index rather than every place. Bar asks for beer and wine places too
+ * (FRESH-16).
  */
 export function chipKinds(kinds: readonly FilterKind[]): MapKind[] | undefined {
   if (kinds.length === 0) return undefined;
-  return Array.from(new Set<MapKind>(kinds)).sort();
+  return Array.from(new Set<MapKind>(withBarKinds(kinds))).sort();
 }
 
 /** The categories a set of chips holds, sorted; undefined for no chips. */
@@ -50,8 +56,7 @@ export function kindCategories(
   kinds: readonly FilterKind[],
 ): PlaceCategory[] | undefined {
   if (kinds.length === 0) return undefined;
-  const wanted = new Set<string>(kinds);
-  return ALL.filter((c) => wanted.has(filterKindOfCategory(c)))
+  return ALL.filter((c) => kindPasses(filterKindOfCategory(c), kinds))
     .sort()
     .map((c) => c as PlaceCategory);
 }

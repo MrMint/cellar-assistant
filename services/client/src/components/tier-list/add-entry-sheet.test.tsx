@@ -314,10 +314,46 @@ describe("Adding places it (F-175)", () => {
       ...document.querySelectorAll<HTMLElement>('[aria-label="Band"] button'),
     ].find((el) => /^Good\d/.test(el.textContent?.trim() ?? ""));
     assert.ok(good, "no Good row");
-    assert.match(good?.textContent ?? "", /7/);
+    // LISTS-11: the stars it stands for, and a count that says of what.
+    assert.equal(good?.textContent, "Good2.5 to 3 stars7 wines");
+    assert.match(
+      document.body.textContent ?? "",
+      /all go in the band you pick/,
+    );
+    const veryGood = [
+      ...document.querySelectorAll('[aria-label="Band"] button'),
+    ][1];
+    assert.equal(veryGood?.textContent, "Very good3.5 to 4 stars");
     await click(good as HTMLElement);
     assert.deepEqual(added, [["w2", "w3"]]);
     assert.deepEqual(bands, [3]);
+  });
+
+  test("RESILIENCE-20: the second tap of a double tap never reaches the next step", async () => {
+    await render();
+    await click(named("Rioja"));
+    await click(named("Chianti"));
+    const tap = (el: Element, x: number) =>
+      act(async () => {
+        el.dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true,
+            detail: 1,
+            clientX: x,
+            clientY: 700,
+          }),
+        );
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    await tap(footer(), 200);
+    const band = document.querySelector('[aria-label="Band"] button');
+    assert.ok(band, "no band step");
+    await tap(band, 205);
+    assert.deepEqual(added, [], "the double tap picked a band");
+    // A press somewhere else is a choice, however soon.
+    await tap(band, 20);
+    assert.equal(added.length, 1);
   });
 
   test("the band step's back returns to the picks", async () => {
