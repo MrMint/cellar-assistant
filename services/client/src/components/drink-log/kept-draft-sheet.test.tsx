@@ -47,6 +47,8 @@ const LOGGED = {
 let logged: object = LOGGED;
 /** What the check-ins sent said. */
 const sent: { note?: string | null; photoFileId?: string | null }[] = [];
+/** What the edits sent said. */
+const updates: { id: string; input: Record<string, unknown> }[] = [];
 /** The photo on its way up: `land` ends it, with a refusal if it has one. */
 let land: (refusal?: Error) => void = () => {};
 const realFiles = { ...(await import("@/lib/api/files")) };
@@ -61,7 +63,17 @@ mock.module("@/lib/api/files", () => ({
 /** Runs while the check-in is on its way. */
 let meanwhile: () => Promise<void> = async () => {};
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
-  const isLog = String(init?.body ?? "").includes("mutation LogDrink");
+  const body = String(init?.body ?? "");
+  const isLog = body.includes("mutation LogDrink");
+  if (body.includes("mutation UpdateDrinkLog")) {
+    updates.push(JSON.parse(body).variables);
+    return new Response(
+      JSON.stringify({
+        data: { updateDrinkLog: { __typename: "ItemCheckIn", id: "e1" } },
+      }),
+      { headers: { "content-type": "application/json" } },
+    );
+  }
   if (isLog) {
     sent.push(JSON.parse(String(init?.body)).variables.input);
     await meanwhile();
@@ -79,6 +91,7 @@ const { forgetKeptDrafts } = await import("@/lib/drafts/use-kept-draft");
 const { LogDrinkSheet } = await import("./LogDrinkSheet");
 const { keepDraft, readKeptDraft } = await import("./kept-draft");
 const { EMPTY_DRAFT } = await import("./log-draft");
+type Mode = import("./LogDrinkSheet").LogDrinkMode;
 
 const client = new Client({
   url: "http://localhost/api/graphql",
@@ -89,7 +102,11 @@ let root: ReturnType<typeof createRoot>;
 let saved = 0;
 const opens: boolean[] = [];
 
-const render = async (open: boolean, visible = true) => {
+const render = async (
+  open: boolean,
+  visible = true,
+  { itemId = "w1", mode }: { itemId?: string; mode?: Mode } = {},
+) => {
   await act(async () =>
     root.render(
       <Provider value={client}>
@@ -97,7 +114,8 @@ const render = async (open: boolean, visible = true) => {
           <LogDrinkSheet
             open={open}
             onOpenChange={(next) => opens.push(next)}
-            subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo" }}
+            subject={{ itemType: "WINE", itemId, itemName: "Barolo" }}
+            mode={mode}
             onSaved={() => {
               saved += 1;
             }}
@@ -134,11 +152,13 @@ const send = () =>
   });
 
 beforeEach(() => {
+  forgetKeptDrafts();
   viewer.id = "a";
   logged = LOGGED;
   meanwhile = async () => {};
   saved = 0;
   sent.length = 0;
+  updates.length = 0;
   opens.length = 0;
   sessionStorage.clear();
   const host = document.createElement("div");
@@ -333,16 +353,9 @@ test("R-42: Check in waits for the photo and says so; a failed one lets it go", 
   assert.equal(readKeptDraft("a", "w1"), null);
 });
 
-test("R-42: a photo that lands after the sheet closed, or after Clear, changes nothing", async () => {
+test("R-42: a photo that lands after Clear changes nothing", async () => {
   await render(true);
   await write("First");
-  await pick();
-  await render(false);
-  await end();
-  assert.equal(readKeptDraft("a", "w1")?.note, "First");
-  await render(true);
-  assert.ok(button("Photo"), "no photo was added");
-
   await pick();
   await act(async () => button("Clear").click());
   assert.equal(button("Check in").disabled, false);
@@ -350,4 +363,168 @@ test("R-42: a photo that lands after the sheet closed, or after Clear, changes n
   assert.equal(note().value, "");
   assert.equal(readKeptDraft("a", "w1"), null);
   assert.ok(button("Photo"));
+});
+
+const picture = () =>
+  document.querySelector<HTMLImageElement>('img[alt="What you drank"]');
+
+test("R-86: a photo goes on uploading while the sheet is closed, and is there on return", async () => {
+  await render(true);
+  await write("First");
+  await pick();
+  await render(false);
+  await render(true);
+  assert.equal(button("Adding photo").disabled, true, "still on its way");
+  await render(false);
+  await end();
+  await render(true);
+  assert.equal(note().value, "First");
+  assert.ok(picture(), "the photo is not shown");
+  await send();
+  assert.equal(sent[0]?.photoFileId, "photo-1");
+  await render(false);
+  await render(true);
+  assert.equal(picture(), null, "sent: it is not on the next one");
+});
+
+test("R-86: a photo that failed while the sheet was closed says so, once", async () => {
+  await render(true);
+  await write("First");
+  await pick();
+  await render(false);
+  await end(new Error("The photo wasn’t added."));
+  await render(true);
+  assert.match(document.body.textContent ?? "", /The photo wasn’t added/);
+  await render(false);
+  await render(true);
+  assert.doesNotMatch(document.body.textContent ?? "", /The photo wasn’t/);
+  await send();
+  assert.equal(sent[0]?.photoFileId ?? null, null);
+});
+
+test("R-86: a photo comes back on its own drink only", async () => {
+  await render(true);
+  await pick();
+  await render(false);
+  await end();
+  await render(true, true, { itemId: "w2" });
+  assert.equal(picture(), null);
+  await send();
+  assert.equal(sent[0]?.photoFileId ?? null, null);
+});
+
+test("R-86: the next person never gets the last one's photo", async () => {
+  await render(true);
+  await pick();
+  await render(false);
+  viewer.id = "b";
+  await render(true);
+  await end();
+  assert.equal(picture(), null);
+  await send();
+  assert.equal(sent[0]?.photoFileId ?? null, null);
+});
+
+test("R-86: a photo that lands after signing out is not kept for anybody", async () => {
+  await render(true);
+  await pick();
+  await render(false);
+  forgetKeptDrafts();
+  await end();
+  await render(true);
+  assert.equal(picture(), null);
+});
+
+test("R-87: a kept photo can be removed, and is then not sent", async () => {
+  await render(true);
+  await write("First");
+  await pick();
+  await end();
+  await render(false);
+  await render(true);
+  assert.ok(picture(), "the kept photo is not shown");
+  await act(async () => button("Remove photo").click());
+  assert.equal(picture(), null);
+  await send();
+  assert.equal(sent[0]?.note, "First");
+  assert.equal(sent[0]?.photoFileId ?? null, null);
+});
+
+const editing = (over: Partial<typeof EMPTY_DRAFT> = {}, entryId = "e1") => ({
+  mode: {
+    kind: "edit",
+    entryId,
+    initial: {
+      ...EMPTY_DRAFT,
+      note: "Saved",
+      drankAt: "2026-10-01T18:00:00.000Z",
+      ...over,
+    },
+  } satisfies Mode,
+});
+const saveEdit = () =>
+  act(async () => {
+    button("Save").click();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+
+test("R-89: an unsaved edit is there on return, and goes once saved", async () => {
+  await render(true, true, editing());
+  await write("Better");
+  await render(false, true, editing());
+  await render(true, true, editing());
+  assert.equal(note().value, "Better");
+  assert.match(document.body.textContent ?? "", /Your draft/);
+  await saveEdit();
+  assert.deepEqual(updates, [{ id: "e1", input: { note: "Better" } }]);
+  await render(false, true, editing());
+  await render(true, true, editing());
+  assert.equal(note().value, "Saved");
+});
+
+test("R-89: Discard brings the saved check-in back", async () => {
+  await render(true, true, editing());
+  await write("Better");
+  await act(async () => button("Discard").click());
+  assert.equal(note().value, "Saved");
+  await render(false, true, editing());
+  await render(true, true, editing());
+  assert.equal(note().value, "Saved");
+});
+
+test("R-89: a check-in saved again since shows as saved, and the draft can be taken", async () => {
+  await render(true, true, editing());
+  await write("Better");
+  await render(false, true, editing());
+  const now = editing({ note: "From my phone", score: 4 });
+  await render(true, true, now);
+  assert.equal(note().value, "From my phone");
+  await act(async () => button("Use my draft").click());
+  assert.equal(note().value, "Better");
+  await saveEdit();
+  // The score saved meanwhile is not taken back.
+  assert.deepEqual(updates, [{ id: "e1", input: { note: "Better" } }]);
+});
+
+test("R-89: an edit is its writer's, on its own check-in", async () => {
+  await render(true, true, editing());
+  await write("Better");
+  await render(false, true, editing());
+  await render(true, true, editing({}, "e2"));
+  assert.equal(note().value, "Saved");
+  await render(false, true, editing());
+  viewer.id = "b";
+  await render(true, true, editing());
+  assert.equal(note().value, "Saved");
+});
+
+test("R-89: a photo added to an edit is kept with it, and saved", async () => {
+  await render(true, true, editing());
+  await pick();
+  await render(false, true, editing());
+  await end();
+  await render(true, true, editing());
+  assert.ok(picture(), "the photo is not shown");
+  await saveEdit();
+  assert.deepEqual(updates, [{ id: "e1", input: { photoFileId: "photo-1" } }]);
 });
