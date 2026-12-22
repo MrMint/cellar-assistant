@@ -1,8 +1,8 @@
 /**
  * The Made it screen rates in place (Recipes-Make board, F-120): five stars
  * in the "Rate it" card, a tap saves the score as the viewer's review (one
- * per viewer per recipe), and "Add a note" sits beside them. No "Write a
- * review" detour.
+ * per viewer per recipe), and "Write a review" sits beside them, naming
+ * who will read it (RECIPES-16).
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
@@ -98,13 +98,14 @@ const render = async (
               id: "r1",
               name: "Negroni",
               type: "cocktail",
+              privacy: "PUBLIC",
               serving_size: 1,
               instructions: [],
               ingredients: [],
               recipe_reviews: reviews,
             } as unknown as Parameters<typeof MadeIt>[0]["recipe"]
           }
-          onRecipe={() => {}}
+          onAnother={() => {}}
           onDone={() => {}}
         />
       </Provider>,
@@ -133,11 +134,17 @@ const buttonNamed = (name: string) =>
   );
 
 describe("Made it: Rate it in place (F-120)", () => {
-  test("five stars and Add a note, no Write a review", async () => {
+  test("five stars, and Write a review says who reads it", async () => {
     await render();
     for (const n of [1, 2, 3, 4, 5]) assert.ok(star(n));
-    assert.ok(buttonNamed("Add a note"));
-    assert.equal(buttonNamed("Write a review"), undefined);
+    const write = buttonNamed("Write a review");
+    assert.ok(write);
+    await tap(write);
+    assert.match(document.body.textContent ?? "", /Your review/);
+    assert.match(
+      document.body.textContent ?? "",
+      /Everyone can read your review/,
+    );
   });
 
   test("a tap saves the score as a new review; the next tap updates that one", async () => {

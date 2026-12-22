@@ -4,14 +4,19 @@
  * A recipe states how many it serves (`serving_size`, 1 when it says
  * nothing). Choosing `servings` multiplies every measured line by
  * `servings / base`; a line with no number ("a dash", "to top") cannot be
- * scaled, so it keeps its words and says how many times over.
+ * scaled, so it keeps its words.
  */
 import { formatQuantity } from "@cellar-assistant/contracts/quantity";
 import type { RecipeIngredient } from "@/components/recipe/adapter";
 
-/** The stepper's bounds: one glass to a party pitcher. */
+/**
+ * The stepper's bounds: one glass to a party pitcher, or what the recipe
+ * serves as written when that is more (a tray of 24).
+ */
 export const MIN_SERVINGS = 1;
 export const MAX_SERVINGS = 12;
+export const maxServings = (base: number): number =>
+  Math.max(MAX_SERVINGS, base);
 
 /** What the recipe serves as written — 1 when it does not say. */
 export const baseServings = (servingSize: number | null | undefined): number =>
@@ -21,9 +26,9 @@ export const baseServings = (servingSize: number | null | undefined): number =>
     ? Math.round(servingSize)
     : 1;
 
-export const clampServings = (servings: number): number =>
+export const clampServings = (servings: number, base = 1): number =>
   Math.min(
-    MAX_SERVINGS,
+    maxServings(base),
     Math.max(
       MIN_SERVINGS,
       Math.round(Number.isFinite(servings) ? servings : 1),
@@ -32,16 +37,28 @@ export const clampServings = (servings: number): number =>
 
 /** The multiplier for `servings`, from what the recipe serves. */
 export const scaleFactor = (servings: number, base: number): number =>
-  clampServings(servings) / Math.max(1, base);
+  clampServings(servings, base) / Math.max(1, base);
+
+/** "1 drink", "3 drinks"; a dish counts "servings". */
+export const servingsText = (servings: number, food = false): string => {
+  const word = food ? "serving" : "drink";
+  return `${servings} ${servings === 1 ? word : `${word}s`}`;
+};
 
 /**
- * A quantity times `factor`, rounded so it prints cleanly: to 1/4 for
- * imperial-sized numbers below 10, otherwise to one decimal place (`formatQuantity`
+ * A quantity times `factor`, rounded so it prints cleanly: below 10 to the
+ * nearest eighth or third, otherwise to one decimal place (`formatQuantity`
  * prints metric units as decimals and the rest with Unicode fractions).
  */
 export const scaleQuantity = (quantity: number, factor: number): number => {
   const scaled = quantity * factor;
-  if (scaled < 10) return Math.round(scaled * 4) / 4 || scaled;
+  if (scaled < 10) {
+    const eighth = Math.round(scaled * 8) / 8;
+    const third = Math.round(scaled * 3) / 3;
+    const nearest =
+      Math.abs(third - scaled) < Math.abs(eighth - scaled) ? third : eighth;
+    return nearest || scaled;
+  }
   return Math.round(scaled * 10) / 10;
 };
 
@@ -82,31 +99,50 @@ export const leadingNumber = (
   return { value, rest: (rest ?? "").trim() };
 };
 
-/** One line's amount at `factor`, as Make mode prints it. */
+/** `"30 ml"` × 2 → `"60 ml"`; null when it does not start with a number. */
+const scaledText = (text: string, factor: number): string | null => {
+  const printed = leadingNumber(text);
+  if (printed === null) return null;
+  const [unit = "", ...rest] = printed.rest.split(/\s+/);
+  const head = formatQuantity(scaleQuantity(printed.value, factor), unit);
+  return rest.length === 0 ? head : `${head} ${rest.join(" ")}`;
+};
+
+/**
+ * A printed range, both ends scaled: `"2-3 dashes"` × 2 → `"4-6 dashes"`.
+ * Null when it is not one; the second number must be the larger, so
+ * `"1-1/2 oz"` stays one and a half.
+ */
+const scaledRange = (text: string, factor: number): string | null => {
+  const match = /^(.+?)(\s*[-–—]\s*|\s+to\s+)(.+)$/.exec(text);
+  if (match === null) return null;
+  const [, from = "", between = "", to = ""] = match;
+  const low = leadingNumber(from);
+  const high = leadingNumber(to);
+  if (low === null || high === null || high.value <= low.value) return null;
+  return `${scaledText(from, factor)}${between}${scaledText(to, factor)}`;
+};
+
+/** One line's amount at `factor`, as the recipe page and Make mode print it. */
 export const scaledAmount = (
   ingredient: Pick<RecipeIngredient, "quantity" | "unit" | "amount">,
   factor: number,
 ): string => {
   const { quantity, unit, amount } = ingredient;
+  const words = amount?.trim() ?? "";
+  const range = factor === 1 ? null : scaledRange(words, factor);
+  if (range !== null) return range;
   if (typeof quantity === "number" && Number.isFinite(quantity)) {
     if (factor === 1) {
-      return amount?.trim() ? amount.trim() : formatQuantity(quantity, unit);
+      return words === "" ? formatQuantity(quantity, unit) : words;
     }
     return formatQuantity(scaleQuantity(quantity, factor), unit);
   }
-  const words = amount?.trim() ?? "";
   if (factor === 1 || words === "") return words;
   // W-3: a line whose only measure is its printed text ("30 ml", "2 dashes",
   // "1 1/2 oz") still starts with a number, so scale that number rather than
   // print "30 ml × 2".
-  const printed = leadingNumber(words);
-  if (printed !== null) {
-    const [unit = "", ...rest] = printed.rest.split(/\s+/);
-    const head = formatQuantity(scaleQuantity(printed.value, factor), unit);
-    return rest.length === 0 ? head : `${head} ${rest.join(" ")}`;
-  }
-  const times = Number.isInteger(factor) ? String(factor) : factor.toFixed(1);
-  return `${words} × ${times}`;
+  return scaledText(words, factor) ?? words;
 };
 
 /** What Make mode lists for a line: its item, its generic kind, or its label. */
