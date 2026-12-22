@@ -9,6 +9,7 @@ import { activityHref } from "@/components/home/activity-chips";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { ServerUser } from "@/utilities/auth-server";
+import { AddYourName } from "./AddYourName";
 import { MeHeader, MeInviteRow, MeRequestRow } from "./MeLinks";
 import { MeLinkRow, MeSection, SeeAllLink } from "./MeRow";
 import { MeTaste, MeTasteRows } from "./MeTaste";
@@ -175,7 +176,10 @@ export function MeHub({
   data?: MeHubData;
   extras?: MeExtras;
 }) {
-  const name = user.displayName?.trim() || user.email;
+  // The saved profile over the session's copy, which can be a minute old
+  // (PEOPLE-3, PEOPLE-4).
+  const { displayName, avatarUrl } = extras.profile ?? user;
+  const name = displayName?.trim() || user.email;
   const moreRequests = Math.max(
     0,
     data.pendingFriendRequests - extras.requests.length,
@@ -186,8 +190,9 @@ export function MeHub({
         <MeHeader
           name={name}
           email={user.email}
-          avatarUrl={user.avatarUrl ?? null}
+          avatarUrl={avatarUrl ?? null}
         />
+        <AddYourName displayName={name} />
         <MeCountRow counts={data.counts} className={COUNTS_DESKTOP} />
       </MeTop>
       <MeColumns

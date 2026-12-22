@@ -13,7 +13,7 @@ import { BarRecipeRow } from "./BarRecipeRow";
 import type { YourBarMatch } from "./queries";
 import { barRowDetail } from "./your-bar/detail";
 import { countText, readinessLine, splitBar } from "./your-bar/sections";
-import { WorthPickingUp } from "./your-bar/WorthPickingUp";
+import { type WorthBottle, WorthPickingUp } from "./your-bar/WorthPickingUp";
 
 export type WhatCanIMakeData = {
   makeNow: readonly YourBarMatch[];
@@ -28,6 +28,8 @@ export type WhatCanIMakeData = {
 type Section = "now" | "away";
 
 type MissingLike = {
+  readonly recipeId: string;
+  readonly name: string;
   readonly makeability: {
     readonly missing: readonly string[];
     readonly missingKinds?: readonly BarKind[] | null;
@@ -47,11 +49,8 @@ type MissingLike = {
 export const nextBottles = (
   oneAway: readonly MissingLike[],
   limit = 3,
-): { name: string; unlocks: number; kind: BarKind | null }[] => {
-  const counts = new Map<
-    string,
-    { name: string; unlocks: number; kind: BarKind | null }
-  >();
+): WorthBottle[] => {
+  const counts = new Map<string, WorthBottle>();
   for (const match of oneAway) {
     const missing = match.makeability.missing[0];
     if (missing === undefined) continue;
@@ -61,13 +60,19 @@ export const nextBottles = (
     const entry = counts.get(key);
     counts.set(key, {
       name: entry?.name ?? name,
-      unlocks: (entry?.unlocks ?? 0) + 1,
+      drinks: [
+        ...(entry?.drinks ?? []),
+        { recipeId: match.recipeId, name: match.name },
+      ],
       kind,
     });
   }
   return Array.from(counts.values())
-    .filter((entry) => entry.unlocks > 1)
-    .sort((a, b) => b.unlocks - a.unlocks || a.name.localeCompare(b.name))
+    .filter((entry) => entry.drinks.length > 1)
+    .sort(
+      (a, b) =>
+        b.drinks.length - a.drinks.length || a.name.localeCompare(b.name),
+    )
     .slice(0, limit);
 };
 

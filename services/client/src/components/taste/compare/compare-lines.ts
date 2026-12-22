@@ -162,7 +162,3 @@ export const compareRow = (node: CompareRowNode): CompareRow | null => {
     apart: gap > 0.5 ? `${gap.toFixed(1)} apart` : null,
   };
 };
-
-/** "Maya" from "Maya Chen": the column head and the screen's title. */
-export const firstName = (name: string): string =>
-  name.trim().split(/\s+/)[0] ?? name;

@@ -51,6 +51,13 @@ export const MyFriendsQuery = graphql(
                 name
                 displayName
               }
+              checkIn {
+                id
+                recipe {
+                  id
+                  name
+                }
+              }
             }
             user {
               ...UserSummary

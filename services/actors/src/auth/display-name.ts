@@ -44,6 +44,12 @@ const EMAIL_SHAPED = /[^\s@]+@[^\s@]+\.[^\s@]+/;
 export const EMAIL_SHAPED_SQL =
   "[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+";
 
+/**
+ * The most a name may hold, the same as `UserActor.updateProfile`'s own
+ * limit: an account never starts with a name its owner could not save again.
+ */
+export const MAX_DISPLAY_NAME = 200;
+
 export const isEmailShaped = (name: string): boolean => EMAIL_SHAPED.test(name);
 
 /** `member-` and six hex characters. Not unique, and it need not be. */
@@ -52,11 +58,20 @@ export const neutralHandle = (): string =>
 
 /**
  * The name a new user row is stored with: theirs, trimmed, unless it is empty
- * or email-shaped, in which case a {@link neutralHandle}.
+ * or email-shaped, in which case a {@link neutralHandle}. One over
+ * {@link MAX_DISPLAY_NAME} is cut rather than refused: a provider's name is
+ * not the person's to fix, and the sign-up form says so before it sends one.
  */
 export const displayNameForNewUser = (name: unknown): string => {
   const trimmed = typeof name === "string" ? name.trim() : "";
-  return trimmed === "" || isEmailShaped(trimmed) ? neutralHandle() : trimmed;
+  if (trimmed === "" || isEmailShaped(trimmed)) return neutralHandle();
+  return (
+    trimmed
+      .slice(0, MAX_DISPLAY_NAME)
+      // A cut through an emoji leaves half of it.
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .trimEnd()
+  );
 };
 
 /**
@@ -100,6 +115,9 @@ export const displayNameUpdateRefusal = (name: unknown): string | null => {
   }
   if (isEmailShaped(name)) {
     return "display name must not be an email address: it is shown to other users, and your email is not";
+  }
+  if (name.trim().length > MAX_DISPLAY_NAME) {
+    return `display name must be ${MAX_DISPLAY_NAME} characters or fewer`;
   }
   return null;
 };

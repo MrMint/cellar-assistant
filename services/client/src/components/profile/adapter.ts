@@ -7,7 +7,11 @@ import { entryContext } from "@/components/drink-log/log-draft";
 import { itemHref } from "@/components/item-api/itemTypes";
 import { type BandStrip, bandStrip } from "@/components/tier-list/lists/model";
 import type { ResultOf } from "@/lib/api/graphql";
-import { type ApiResult, unwrapResult } from "@/lib/api/result";
+import {
+  type ApiResult,
+  failureFromTransport,
+  unwrapResult,
+} from "@/lib/api/result";
 import { type Page, toPage } from "@/lib/paging/paged-connection";
 import { formatVintage } from "@/utilities";
 import { displayItemName } from "@/utilities/smart-title-case";
@@ -19,6 +23,7 @@ import type {
   FriendProfileQuery,
   FriendTierListRowFragment,
   FriendTierListsPageQuery,
+  PublicTierListsQuery,
 } from "./queries";
 
 type Profile = Extract<
@@ -261,6 +266,18 @@ export const listPageResult = (
   return result.ok
     ? { ok: true, data: listPage(result.data.tierLists) }
     : result;
+};
+
+/** `PublicTierLists`' answer (PEOPLE-25) → a page, or its refusal. */
+export const publicListPageResult = (
+  answer: ResultOf<typeof PublicTierListsQuery>["user"] | undefined,
+): ApiResult<Page<ProfileListRow>> => {
+  const result = unwrapResult(answer, "UserProfile");
+  if (!result.ok) return result;
+  const lists = result.data.publicTierLists;
+  return lists === null
+    ? { ok: false, error: failureFromTransport({ message: "No lists" }) }
+    : { ok: true, data: listPage(lists) };
 };
 
 /** `FriendCellarsPage`'s answer → the next page, or its refusal. */

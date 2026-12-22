@@ -112,6 +112,27 @@ mock.module("@/lib/paging/use-whole-connection", () => ({
     };
   },
 }));
+const publicRows: { id: string; name: string }[] = [];
+let publicPolicy: unknown;
+mock.module("@/lib/paging/use-paged-connection", () => ({
+  usePagedConnection: (options: { requestPolicy?: string }) => {
+    publicPolicy = options.requestPolicy;
+    return {
+      rows: publicRows.map((list) => ({
+        ...list,
+        href: `/tier-lists/${list.id}`,
+        description: "",
+      })),
+      totalCount: publicRows.length,
+      status: "idle",
+      failure: null,
+      canLoadMore: false,
+    };
+  },
+}));
+mock.module("@/components/taste/CloneTierListButton", () => ({
+  CloneTierListButton: () => null,
+}));
 mock.module("next/navigation", () => ({
   useRouter: () => ({
     push: () => {},
@@ -149,6 +170,7 @@ beforeEach(() => {
   calls.length = 0;
   toasts.length = 0;
   refreshed = 0;
+  publicRows.length = 0;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -196,6 +218,20 @@ describe("LockedProfile (Social-Friends 17, 18)", () => {
     ]);
     assert.equal(toasts[0]?.message, "Request sent to Test Two");
     assert.match(container.textContent ?? "", /Request sent/);
+  });
+
+  test("their public lists show, and friends see the rest (PEOPLE-25)", async () => {
+    publicRows.push({ id: "l-1", name: "Best reds" });
+    await act(async () => root.render(<LockedProfile person={person} />));
+    const text = container.textContent ?? "";
+    assert.match(text, /Friends see the rest/);
+    assert.doesNotMatch(text, /Only friends see/);
+    assert.equal(
+      container.querySelector('a[href="/tier-lists/l-1"]')?.textContent,
+      "Best reds",
+    );
+    // A list made private since is not kept on show from the cache.
+    assert.equal(publicPolicy, "cache-and-network");
   });
 
   test("Cancel request cancels the request to this person, not another one", async () => {

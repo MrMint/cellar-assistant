@@ -25,6 +25,11 @@ window.matchMedia = ((query: string) => ({
 })) as unknown as typeof window.matchMedia;
 URL.createObjectURL = () => "blob:photo";
 URL.revokeObjectURL = () => {};
+let readable = true;
+globalThis.createImageBitmap = (async () => {
+  if (!readable) throw new Error("The source image could not be decoded.");
+  return { close: () => {} };
+}) as unknown as typeof createImageBitmap;
 
 mock.module("next/navigation", () => ({
   useRouter: () => ({
@@ -46,7 +51,18 @@ mock.module("@/components/app/notify", () => ({
   },
 }));
 
+let signedIn = true;
+mock.module("@/lib/api/auth-client", () => ({
+  authClient: {
+    getSession: async () => ({
+      data: signedIn ? { user: { id: "u1" } } : null,
+      error: null,
+    }),
+  },
+}));
+
 let uploads = 0;
+let uploadError: string | null = null;
 let releaseUpload: (() => void) | null = null;
 let holdUpload = false;
 // Without --isolate, Bun's module mocks leak into avatar.test.ts, which
@@ -59,6 +75,7 @@ mock.module("./avatar", () => ({
   saveAvatar: async (...args: Parameters<typeof realAvatar.saveAvatar>) => {
     if (!fake) return realAvatar.saveAvatar(...args);
     uploads += 1;
+    if (uploadError !== null) throw new Error(uploadError);
     if (holdUpload) await new Promise<void>((r) => (releaseUpload = r));
     return "file1";
   },
@@ -78,6 +95,9 @@ let refuseName = 0;
 beforeEach(() => {
   notices = [];
   uploads = 0;
+  uploadError = null;
+  readable = true;
+  signedIn = true;
   nameWrites = 0;
   refuseName = 0;
   holdUpload = false;
@@ -148,6 +168,7 @@ const pickPhoto = async () => {
       value: [new File(["x"], "me.jpg", { type: "image/jpeg" })],
     });
     input.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
   });
 };
 
@@ -193,7 +214,9 @@ describe("ProfileEditor save (F-131)", () => {
     await save();
     assert.ok(
       notices.some(
-        (n) => n.tone === "error" && /That name is taken/.test(n.message),
+        (n) =>
+          n.tone === "error" &&
+          n.message === "Couldn't save your name. Try again.",
       ),
       JSON.stringify(notices),
     );
@@ -217,6 +240,69 @@ describe("ProfileEditor save (F-131)", () => {
     assert.equal(uploads, 1, "the photo is not uploaded twice");
     assert.equal(nameWrites, 2);
     assert.ok(notices.some((n) => n.message === "Profile saved"));
+  });
+});
+
+describe("ProfileEditor in plain words (PEOPLE-5, RESILIENCE-26)", () => {
+  const show = () =>
+    act(async () =>
+      root.render(
+        <Provider value={client()}>
+          <ProfileEditor profile={profile} />
+        </Provider>,
+      ),
+    );
+  const text = () => document.body.textContent ?? "";
+  const saveButton = () =>
+    [...document.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Save",
+    );
+
+  test("a file that is no photo is refused when picked, with no preview", async () => {
+    readable = false;
+    await show();
+    await pickPhoto();
+    assert.match(text(), /That file isn't a photo we can read\. Try another\./);
+    assert.equal(document.querySelector('img[src^="blob:"]'), null);
+    assert.equal(saveButton()?.disabled, true);
+    readable = true;
+    await pickPhoto();
+    assert.doesNotMatch(text(), /isn't a photo/);
+  });
+
+  test("a refused upload says what to do, not what the server said", async () => {
+    uploadError = "file 88bb75a9: the uploaded object's format is refused";
+    await show();
+    await pickPhoto();
+    await save();
+    assert.match(text(), /Couldn't save your photo\. Try another one\./);
+    assert.doesNotMatch(text() + JSON.stringify(notices), /88bb75a9/);
+  });
+
+  test("an ended session says Sign in again, and keeps the name typed", async () => {
+    uploadError = "The server did not answer.";
+    signedIn = false;
+    await show();
+    await pickPhoto();
+    await typeName("New");
+    await save();
+    assert.match(text(), /Sign in again to save/);
+    assert.equal(
+      document.querySelector<HTMLInputElement>('input[name="displayName"]')
+        ?.value,
+      "New",
+    );
+  });
+
+  test("a name too long, or an email, is refused on the field and not sent", async () => {
+    await show();
+    await typeName("a".repeat(201));
+    assert.match(text(), /Keep it to 200 characters/);
+    await save();
+    await typeName("me@example.test");
+    assert.match(text(), /Can't be an email address/);
+    await save();
+    assert.equal(nameWrites, 0);
   });
 });
 

@@ -181,6 +181,29 @@ describe("MeHub (Shell-Home Me)", () => {
     assert.ok(html.includes("Name, photo, email"));
   });
 
+  test("the saved profile's name and picture win over the session's old copy (PEOPLE-3, PEOPLE-4)", () => {
+    const markup = render(
+      <MeHub
+        user={user}
+        data={noData}
+        extras={{
+          ...EMPTY_ME_EXTRAS,
+          profile: { displayName: "Patricia", avatarUrl: null },
+        }}
+      />,
+    );
+    assert.match(markup, /<h1\b[^>]*>Patricia<\/h1>/);
+    assert.doesNotMatch(markup, />Pat</);
+  });
+
+  test("a code for a name asks for one (START-9)", () => {
+    const markup = render(
+      <MeHub user={{ ...user, displayName: "member-c38853" }} data={noData} />,
+    );
+    assert.ok(linksOf(markup).includes("Add your name -> /users/edit"));
+    assert.ok(!html.includes("Add your name"));
+  });
+
   test("H5C-me-1: from lg the Friends column draws the people, each opening their profile", () => {
     const markup = render(
       <MeHub

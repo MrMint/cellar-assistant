@@ -22,7 +22,6 @@ import {
   compareKinds,
   compareRow,
   compareTile,
-  firstName,
 } from "./compare-lines";
 import { COMPARE_PAGE_SIZE, TasteCompareQuery } from "./queries";
 
@@ -120,14 +119,13 @@ function Tile({
  */
 export function CompareView({
   userId,
-  name,
+  name: them,
   className,
 }: {
   userId: string;
   name: string;
   className?: string;
 }) {
-  const them = firstName(name);
   const [kind, setKind] = useState<ApiItemType | null>(null);
   const [{ data }] = useQuery({
     query: TasteAgreementQuery,
@@ -226,12 +224,14 @@ export function CompareView({
         <div className="flex flex-col">
           <div
             aria-hidden
-            className="t-micro flex items-center gap-3 pb-1 text-ink-2"
+            className="t-micro flex items-end gap-3 pb-1 text-ink-2"
           >
             <span className="w-11 shrink-0" />
             <span className="flex-1">Drink</span>
             <span className="w-14 text-right">You</span>
-            <span className="w-14 truncate text-right">{them}</span>
+            <span className="line-clamp-2 w-14 wrap-anywhere text-right">
+              {them}
+            </span>
           </div>
           <ul
             aria-label={`Drinks you and ${them} both rated`}
