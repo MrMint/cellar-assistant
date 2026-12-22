@@ -665,6 +665,7 @@ export const OnboardingMachine = createMachine(
               frontLabel,
               resumed,
               cellarId,
+              noCellar,
               routedItemType,
             },
           }) => ({
@@ -677,6 +678,7 @@ export const OnboardingMachine = createMachine(
             resumed,
             // A resumed draft already has its cellar.
             ...(resumed || !isNotNil(cellarId) ? {} : { cellarId }),
+            ...(noCellar && !resumed ? { noCellar } : {}),
             ...(routedItemType === undefined ? {} : { routedItemType }),
             draft:
               draft === undefined
@@ -1053,6 +1055,7 @@ export const OnboardingMachine = createMachine(
                 frontLabelFileId: context.frontLabelFileId,
                 backLabel: context.backLabel ?? "",
                 cellarId: context.cellarId,
+                noCellar: context.noCellar,
               }),
               onDone: {
                 target: "idle",

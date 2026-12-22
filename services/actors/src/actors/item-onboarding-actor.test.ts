@@ -2327,6 +2327,167 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
     });
   });
 
+  it("VN-4: Don't add to a cellar, picked at the camera, is kept from the start", async () => {
+    await withOnboardingDb(async (db) => {
+      const owner = await seedUser(db);
+      const cellarId = await seedCellar(db, owner);
+      const ctx = userCtx(owner, "r");
+      const started = async (
+        input: { cellarId?: string; noCellar?: boolean },
+        read: ItemDefaultsProvider = provider(),
+      ) => {
+        const actor = await activate(
+          newOnboardingActor(randomUUID(), db, read),
+        );
+        await actor.start(ctx, { itemType: "WINE", ...input }).catch(() => {});
+        const { cellarId: into, noCellar } = await actor.get(ctx);
+        return [into, noCellar];
+      };
+      expect(await started({ noCellar: true })).toEqual([null, true]);
+      // A photo nobody could read keeps it too.
+      expect(
+        await started({ noCellar: true }, () =>
+          Promise.reject(new Error("unreadable")),
+        ),
+      ).toEqual([null, true]);
+      // A released client says nothing, and a cellar named wins.
+      expect(await started({})).toEqual([null, false]);
+      expect(await started({ cellarId, noCellar: true })).toEqual([
+        cellarId,
+        false,
+      ]);
+    });
+  });
+
+  /** Two kinds whose lists share a key and no word. */
+  const seedKinds = (db: DbOrTx) =>
+    db.execute(sql`
+      with beer as (
+        insert into public.beer_style (value) values ('ALTBIER')
+        on conflict do nothing
+      ), sake as (
+        insert into public.sake_category (value) values ('JUNMAI')
+        on conflict do nothing
+      )
+      insert into public.tea_category (value) values ('GREEN')
+      on conflict do nothing
+    `);
+
+  it("R-191: a draft that becomes another kind keeps only what that kind has", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, actor } = await openWineDraft(db);
+      await seedKinds(db);
+      const ctx = userCtx(owner, "r");
+      const save = async (
+        itemType: "WINE" | "BEER" | "SAKE" | "TEA",
+        attributes: Record<string, unknown>,
+      ) => {
+        const saved = await actor.saveDraft(ctx, {
+          itemType,
+          fields: { name: "Demo", brandName: "Demo Maker", attributes },
+          confirmedFields: ["name", ...Object.keys(attributes)],
+          vintageAnswer: "VINTAGE",
+        });
+        return {
+          fields: JSON.parse(saved.draftFields ?? "null"),
+          confirmed: saved.confirmedFields,
+          vintage: saved.vintageAnswer,
+        };
+      };
+      const wine = {
+        style: "RED",
+        vintage: "2015-01-01",
+        region: "Margaux",
+        alcoholContentPercentage: 13,
+      };
+      // As its own kind nothing is dropped.
+      expect((await save("WINE", wine)).fields.attributes).toEqual(wine);
+      expect(await save("BEER", wine)).toEqual({
+        fields: {
+          name: "Demo",
+          description: null,
+          country: null,
+          brandName: "Demo Maker",
+          attributes: { vintage: "2015-01-01", alcoholContentPercentage: 13 },
+        },
+        confirmed: ["name", "vintage", "alcoholContentPercentage"],
+        vintage: "VINTAGE",
+      });
+      expect(await save("SAKE", { category: "GREEN", vintage: "x" })).toEqual({
+        fields: expect.objectContaining({ attributes: {} }),
+        confirmed: ["name"],
+        vintage: "UNANSWERED",
+      });
+      // The new kind's own words, typed in the form with it, stay.
+      expect(
+        (await save("TEA", { category: "GREEN" })).fields.attributes,
+      ).toEqual({ category: "GREEN" });
+    });
+  });
+
+  it("R-191: a finish the item can't be made from is refused, and queues nothing", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, cellarId, onboardingId, actor } = await openWineDraft(db);
+      await seedKinds(db);
+      const ctx = userCtx(owner, "r");
+      await actor.saveDraft(ctx, {
+        itemType: "BEER",
+        fields: { name: "Demo" },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+      });
+      for (const wrong of [
+        { attributes: { style: "RED", vintage: "2015-01-01" } },
+        { attributes: { style: { value: "ALTBIER" } } },
+        { country: "ATLANTIS" },
+      ]) {
+        await expect(
+          actor.confirm(ctx, { name: "Demo", cellarId, ...wrong }),
+        ).rejects.toBeInstanceOf(ValidationError);
+      }
+      expect((await actor.get(ctx)).status).toBe("NEEDS_DETAILS");
+      expect(await db.select().from(outbox)).toEqual([]);
+      const made = await actor.confirm(ctx, {
+        name: "Demo",
+        cellarId,
+        attributes: { style: "ALTBIER", vintage: "" },
+      });
+      await drain(db);
+      const { rows } = await db.execute<{ style: string }>(sql`
+        select b.style from public.beers b
+        join public.cellar_items c on c.beer_id = b.id
+        where b.item_onboarding_id = ${onboardingId}::uuid
+      `);
+      expect(rows).toEqual([{ style: "ALTBIER" }]);
+      expect(made.cellarItemIds).toHaveLength(1);
+    });
+  });
+
+  it("VM-2: a finish with no name uses the draft's own, as it is now", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, actor } = await openWineDraft(db);
+      const ctx = userCtx(owner, "r");
+      const { name: _none, ...unnamed } = RIOJA;
+      // It has none yet.
+      await expect(
+        actor.confirm(ctx, { ...unnamed, cellarId: null }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      await actor.saveDraft(ctx, {
+        fields: { name: "Renamed elsewhere" },
+        confirmedFields: ["name"],
+        vintageAnswer: "UNANSWERED",
+      });
+      const stranger = await seedUser(db);
+      await expect(
+        actor.confirm(userCtx(stranger, "r"), { ...unnamed, cellarId: null }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await actor.confirm(ctx, { ...unnamed, cellarId: null });
+      expect(await actor.reopenDraft(ctx)).toMatchObject({
+        displayName: "Renamed elsewhere",
+      });
+    });
+  });
+
   /** CAPTURE-13: a wine draft of three, and how many bottles its cellar holds. */
   const openCountedDraft = async (db: DbOrTx) => {
     const draft = await openWineDraft(db);
@@ -2715,6 +2876,13 @@ describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
     await withOnboardingDb(async (db) => {
       const { owner, onboardingId, actor, ctx } = await savedDraft(db);
       const other = await seedCellar(db, owner);
+      await db.execute(sql`
+        with style as (
+          insert into public.wine_style (value) values ('SPARKLING')
+          on conflict do nothing
+        )
+        insert into public.country (value) values ('ES') on conflict do nothing
+      `);
       await actor.saveDraft(ctx, {
         fields: { name: "Demo" },
         confirmedFields: [],

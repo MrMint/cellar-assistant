@@ -39,6 +39,7 @@ export * from "./reference.ts";
 export * from "./search.ts";
 export * from "./share.ts";
 export * from "./shelf-life.ts";
+export * from "./smart-title-case.ts";
 export * from "./stored-failure.ts";
 export * from "./taste.ts";
 export * from "./tier-lists.ts";

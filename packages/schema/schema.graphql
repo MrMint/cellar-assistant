@@ -2114,7 +2114,11 @@ input ConfirmItemOnboardingInput {
   Mint it to pin the idempotency key yourself; otherwise the actor derives it deterministically from the onboarding id.
   """
   itemId: ID
-  name: String!
+
+  """
+  Absent: the saved draft's own name, as it is now. A draft with none is refused.
+  """
+  name: String
 
   """
   VH-11: with no `cellarId`, the person chose no cellar. Absent keeps what the draft has.
@@ -9430,6 +9434,11 @@ input StartItemOnboardingInput {
   """
   frontLabelImageId: ID
   itemType: ItemType!
+
+  """
+  VN-4: with no `cellarId`, the person chose no cellar, kept with the session from the start.
+  """
+  noCellar: Boolean
 
   """
   F-6: the photo router's kind for this front label, or null when the router asked and was not sure. Present means the router already asked (and charged) the type question, so the label read reuses its answer. Leave it out when no router ran, as for a kind the person picked.

@@ -25,6 +25,7 @@
     "./proxy": "./src/proxy.ts",
     "./quantity": "./src/quantity.ts",
     "./shelf-life": "./src/shelf-life.ts",
+    "./smart-title-case": "./src/smart-title-case.ts",
     "./recap": "./src/recap.ts",
     "./bands": "./src/bands.ts",
     "./taste": "./src/taste.ts"
