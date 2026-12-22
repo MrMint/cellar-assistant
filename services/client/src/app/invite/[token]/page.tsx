@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ShellViewerFeed } from "@/components/app/overlays/ShellViewer";
 import { Page } from "@/components/app/Page";
 import { InviteHero } from "@/components/share/InviteHero";
 import { InviteView } from "@/components/share/InviteView";
 import { FriendInvitePreviewQuery } from "@/components/share/queries";
 import { ShareFrame } from "@/components/share/ShareFrame";
 import { AppShell } from "@/components/shell/AppShell";
+import { MyProfileQuery } from "@/components/user/fragments";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { anonymousApiQuery } from "@/lib/api/urql-anonymous";
 import { apiServerQuery } from "@/lib/api/urql-server";
@@ -30,6 +32,15 @@ const loadPreview = async (token: string, signedIn: boolean) => {
     : await anonymousApiQuery(FriendInvitePreviewQuery, variables);
   return unwrapResult(data.friendInvitePreview, "FriendInvitePreview");
 };
+
+/** Your name and picture as saved now; null leaves the session's copy. */
+const loadProfile = () =>
+  apiServerQuery(MyProfileQuery)
+    .then((data) => data.me?.profile ?? null)
+    .catch((error: unknown) => {
+      console.error("Viewer profile read failed:", error);
+      return null;
+    });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { token } = await params;
@@ -59,7 +70,10 @@ export default async function InvitePage({ params }: Props) {
   const { token: raw } = await params;
   const token = raw;
   const viewer = await getOptionalServerUser();
-  const result = await loadPreview(token, viewer !== null);
+  const [result, profile] = await Promise.all([
+    loadPreview(token, viewer !== null),
+    viewer === null ? null : loadProfile(),
+  ]);
   if (!result.ok) {
     if (isNotFound(result.error)) notFound();
     throw new Error(result.error.message);
@@ -82,8 +96,15 @@ export default async function InvitePage({ params }: Props) {
     );
   }
 
+  // START-9: the page asks for a name when yours is still a code, so the
+  // shell has to be told who you are, as the signed-in layout tells it.
+  const { displayName, avatarUrl } = profile ?? viewer;
   return (
-    <AppShell>
+    <AppShell
+      viewerFeed={
+        <ShellViewerFeed displayName={displayName} avatarUrl={avatarUrl} />
+      }
+    >
       <Page>
         <InviteView
           token={token}

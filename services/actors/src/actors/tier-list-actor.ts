@@ -491,27 +491,35 @@ const bandOrderOf = (
  * had in `seen`. Rows `seen` does not hold (added meanwhile) have no say, and
  * the others keep their order.
  */
-const placeAmong = (
+export const placeAmong = (
   current: readonly string[],
   seen: readonly string[],
   moved: string,
 ): string[] => {
   const others = current.filter((id) => id !== moved);
-  const goal = seen.indexOf(moved);
-  const known = seen.filter((id) => id === moved || others.includes(id));
+  const there = new Set(others);
+  const rankOf = new Map(seen.map((id, rank) => [id, rank]));
+  const goal = rankOf.get(moved) ?? -1;
+  const known = seen.filter((id) => id === moved || there.has(id));
   const at = known.indexOf(moved);
-  const misplaced = (slot: number): number =>
-    others.filter((id, index) => {
-      const rank = seen.indexOf(id);
-      return rank !== -1 && rank < goal !== index < slot;
-    }).length;
   const beside = (slot: number): number =>
     Number(at > 0 && others[slot - 1] === known[at - 1]) +
     Number(at < known.length - 1 && others[slot] === known[at + 1]);
+  // Rows on the wrong side of the slot, less the first slot's count: each
+  // step down passes one row, which comes right or goes wrong by it.
   let best = 0;
+  let misplaced = 0;
+  let fewest = 0;
   for (let slot = 1; slot <= others.length; slot += 1) {
-    const fewer = misplaced(best) - misplaced(slot);
-    if (fewer > 0 || (fewer === 0 && beside(slot) > beside(best))) best = slot;
+    const rank = rankOf.get(others[slot - 1] ?? "");
+    if (rank !== undefined) misplaced += rank < goal ? -1 : 1;
+    if (
+      misplaced < fewest ||
+      (misplaced === fewest && beside(slot) > beside(best))
+    ) {
+      best = slot;
+      fewest = misplaced;
+    }
   }
   return others.toSpliced(best, 0, moved);
 };
@@ -1357,7 +1365,8 @@ export class TierListActor
       }
     }
 
-    const missing = currentInTarget.filter((id) => !ids.includes(id));
+    const placed = new Set(ids);
+    const missing = currentInTarget.filter((id) => !placed.has(id));
     if (missing.length > 0) {
       throw new ValidationError(
         `orderedIds is missing ${missing.length} item(s) currently in band ` +
