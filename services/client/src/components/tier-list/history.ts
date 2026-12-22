@@ -116,19 +116,6 @@ export function undoToastOptions(
 }
 
 /**
- * The edit an Undo or Redo would take, by `seq` — what the mutation's
- * `expectedSeq` names. Null when the page does not know it yet (just after an
- * edit, before the refreshed history arrives) or there is nothing to take.
- */
-export function stepSeq(
-  history: TierListHistoryView,
-  direction: "undo" | "redo",
-): number | null {
-  const edit = direction === "undo" ? history.undo : history.redo;
-  return edit?.seq ?? null;
-}
-
-/**
  * The `seq` of the add just made, read back with it: the list's newest
  * undoable edit, when that is an ADD of this very entry. Anything else (an
  * edit from another device landed in between, or the history is hidden) is
@@ -185,8 +172,9 @@ export function historyStepFailure(
   error: { code: string; reason: string | null },
 ): string {
   if (error.reason === "TIER_LIST_HISTORY_MOVED") {
-    const done = direction === "undo" ? "undone" : "redone";
-    return `This list changed somewhere else, so nothing was ${done}. Here's where it stands now.`;
+    return direction === "undo"
+      ? "This list changed somewhere else since your change, so nothing was undone. You can still change it back by hand."
+      : "This list changed somewhere else, so nothing was redone. Here's where it stands now.";
   }
   return error.code === "CONFLICT"
     ? `Nothing to ${direction} on this list any more.`

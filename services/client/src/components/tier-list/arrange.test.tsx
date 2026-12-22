@@ -303,6 +303,11 @@ const remove = async (name: string) => {
 };
 
 describe("Arrange (X23 / D4)", () => {
+  const moveRioja = async () => {
+    await click(row("Rioja"));
+    await click(button("Move up one"));
+  };
+
   test("read-only until Arrange — even with the old lock set — and Done ends it", async () => {
     await render();
     assert.equal(document.querySelector('[aria-label^="Remove "]'), null);
@@ -340,28 +345,55 @@ describe("Arrange (X23 / D4)", () => {
     await editOrder();
     assert.equal(button(/^Undo/).disabled, true, "nothing to undo yet");
     assert.equal(button(/^Redo/).disabled, true, "nothing to redo yet");
+    await moveRioja();
     await render({ ...data, history: { ...data.history, undo: move } });
+    assert.ok(button("Undo: moved Rioja to Very good"));
     await click(button(/^Undo/));
-    assert.deepEqual(calls, ["undo tl-1 #8", "refresh"]);
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
   });
 
-  test("FR-8: after a refused Undo, another device's edit is not offered to undo", async () => {
+  test("V3-2: another window's newer move is never named or taken by Undo, which says why", async () => {
     await render();
     await editOrder();
-    await render({ ...data, history: { ...data.history, undo: move } });
+    await moveRioja();
+    const theirs = { ...edit, seq: move.seq + 1, entryName: "Chianti" };
+    await render({ ...data, history: { ...data.history, undo: theirs } });
+    assert.equal(
+      button(/^Undo/).getAttribute("aria-label"),
+      "Undo",
+      "their move is not what this button takes back",
+    );
     undoRefused = true;
     try {
       await click(button(/^Undo/));
     } finally {
       undoRefused = false;
     }
-    const theirs = { ...edit, seq: move.seq + 1 };
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
+    assert.equal(toasts.at(-1)?.message, "Changed elsewhere.");
+    // Moving it back by hand is this session's own newest edit again.
+    moveSeq = 10;
+    try {
+      await click(button("Move up one"));
+    } finally {
+      moveSeq = 8;
+    }
+    await render({
+      ...data,
+      history: { ...data.history, undo: { ...move, seq: 10 } },
+    });
+    await click(button(/^Undo/));
+    assert.equal(calls.at(-2), "undo tl-1 #10");
+  });
+
+  test("V3-2: another window's move alone leaves Undo with nothing", async () => {
+    await render();
+    await editOrder();
+    const theirs = { ...edit, seq: move.seq };
     await render({ ...data, history: { ...data.history, undo: theirs } });
-    assert.equal(button(/^Undo/).disabled, true, "offers the other's edit");
-    // A move made here after that is this session's again.
-    const mine = { ...move, seq: move.seq + 2 };
-    await render({ ...data, history: { ...data.history, undo: mine } });
-    assert.equal(button(/^Undo/).disabled, false);
+    assert.equal(button(/^Undo/).disabled, true);
+    await pressZ();
+    assert.deepEqual(calls, []);
   });
 
   test("FR-8: ⌘Z in a fresh Edit order takes nothing back", async () => {
@@ -522,15 +554,17 @@ describe("Arrange (X23 / D4)", () => {
     await render({ ...data, history: { ...data.history, undo: move } });
     await pressZ();
     assert.deepEqual(calls, []);
-    // A session opened before #8 landed (another tab's edit, say) still
-    // does not reach #7; it reaches #8 only because #8 is newer.
-    await render();
     await editOrder();
     await pressZ();
-    assert.deepEqual(calls, []);
-    await render({ ...data, history: { ...data.history, undo: move } });
+    assert.deepEqual(calls, [], "#8 was made before the session");
+    moveSeq = 9;
+    try {
+      await moveRioja();
+    } finally {
+      moveSeq = 8;
+    }
     await pressZ();
-    assert.deepEqual(calls, ["undo tl-1 #8", "refresh"]);
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #9", "refresh"]);
   });
 
   test("LISTS-10: the tasted way in is there only with something in it, and opens on that", async () => {

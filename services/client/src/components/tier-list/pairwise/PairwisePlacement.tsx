@@ -147,11 +147,14 @@ export function PairwisePlacement({
   tierListId,
   candidate,
   onDone,
+  onPlaced,
   keys = false,
 }: {
   tierListId: string;
   candidate: AddEntryCandidate;
   onDone: () => void;
+  /** The placement's own edit, so the list's Undo knows it is yours (V3-2). */
+  onPlaced?: (seq: number | null) => void;
   /**
    * DSB-77 (Lists-desktop `add-pair`): the desktop dialog's keys. Left picks
    * the new one, Right the one on the list, = About the same, S Skip. Off on
@@ -211,13 +214,14 @@ export function PairwisePlacement({
         taps: finished.asked,
         editSeq: added.editSeq ?? null,
       });
+      onPlaced?.(added.editSeq ?? null);
       setTookBack(false);
       setAnnouncement(
         `${candidate.name} goes in ${bandLabel}, number ${outcome.rank}.`,
       );
       router.refresh();
     },
-    [addItemToTierListAction, board, candidate, router, tierListId],
+    [addItemToTierListAction, board, candidate, onPlaced, router, tierListId],
   );
 
   // The first question, once the board is read and the band chosen. An
