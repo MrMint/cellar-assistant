@@ -67,6 +67,7 @@ export type NearSlot = "at-place" | "after-open";
  * <place>", in the at-place slot, and leaves that place out of its rows,
  * count and chips (the where-block already shows it); else "Near <cellar>"
  * when MC-where names one of your cellars, else "Near you", after Open.
+ * "Not at a place" (R-19) is no place either: "Near you", with every place.
  */
 export const nearView = <
   P extends {
@@ -78,12 +79,15 @@ export const nearView = <
   places,
   point,
   wherePlace,
+  nowhere = false,
   whereCellarName,
   cellarPlaceId,
 }: {
   places: readonly P[];
   point: { readonly lat: number; readonly lng: number };
   wherePlace?: { readonly id: string; readonly name: string } | null;
+  /** "Not at a place" is the pick that counts: standing at one is no answer. */
+  nowhere?: boolean;
   whereCellarName?: string | null;
   /**
    * Set when {@link nearOrigin} read around the cellar's place, not you: you
@@ -95,7 +99,9 @@ export const nearView = <
   const fromCellar = cellarPlaceId != null;
   const at =
     wherePlace ??
-    (fromCellar ? null : (placeYouAreAt(places, point)?.place ?? null));
+    (fromCellar || nowhere
+      ? null
+      : (placeYouAreAt(places, point)?.place ?? null));
   if (at != null)
     return {
       slot: "at-place",
@@ -105,7 +111,9 @@ export const nearView = <
   return {
     slot: "after-open",
     title:
-      whereCellarName != null && whereCellarName !== ""
+      whereCellarName != null &&
+      whereCellarName !== "" &&
+      (fromCellar || !nowhere)
         ? `Near ${whereCellarName}`
         : "Near you",
     places: fromCellar

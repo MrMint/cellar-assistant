@@ -12,7 +12,11 @@ import {
 } from "@/components/app/icons";
 import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { ShowMore } from "@/components/app/ShowMore";
-import { useWhere, useWhereCellars } from "@/components/capture/where";
+import {
+  useWhere,
+  useWhereCellars,
+  useWherePick,
+} from "@/components/capture/where";
 import { locationPrePromptVisible } from "@/components/map/hooks/geolocation-store";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { formatCategoryName } from "@/components/map/places/place-utils";
@@ -153,6 +157,7 @@ function NearList({
   // MC-where, as the where-block reads it: the place you are at, or the
   // cellar it names (F-182).
   const where = useWhere();
+  const nowhere = useWherePick()?.kind === "none";
   const cellars = useWhereCellars();
   const whereCellar =
     cellars?.find((cellar) => cellar.id === where.cellarId) ?? null;
@@ -239,10 +244,19 @@ function NearList({
         places: read ?? [],
         point: { lat: point?.lat ?? 0, lng: point?.lng ?? 0 },
         wherePlace,
+        nowhere,
         whereCellarName,
         cellarPlaceId,
       }),
-    [read, point?.lat, point?.lng, wherePlace, whereCellarName, cellarPlaceId],
+    [
+      read,
+      point?.lat,
+      point?.lng,
+      wherePlace,
+      nowhere,
+      whereCellarName,
+      cellarPlaceId,
+    ],
   );
   const places = view.places;
   const chips = useMemo(() => nearChips(places), [places]);
