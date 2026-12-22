@@ -8,11 +8,11 @@ import {
   finishReducer,
   finishToastCopy,
   initialFinishState,
+  openedByFinishing,
   performFinish,
   performRefinish,
   performRestore,
   performUndo,
-  restoredPercentage,
   restoreFinishedInput,
   undoFinishInput,
   type WriteOutcome,
@@ -37,7 +37,11 @@ describe("finishReducer", () => {
       asked: true,
     });
     state = finishReducer(state, { type: "FINISHED" });
-    assert.deepEqual(state, { phase: "finished", snapshot: opened });
+    assert.deepEqual(state, {
+      phase: "finished",
+      snapshot: opened,
+      sealed: false,
+    });
   });
 
   test("Not yet goes back to idle, with nothing written", () => {
@@ -54,7 +58,11 @@ describe("finishReducer", () => {
       { type: "FINISHED" },
     ]);
     const undoing = finishReducer(finished, { type: "UNDO" });
-    assert.deepEqual(undoing, { phase: "undoing", snapshot: opened });
+    assert.deepEqual(undoing, {
+      phase: "undoing",
+      snapshot: opened,
+      sealed: false,
+    });
     assert.deepEqual(
       finishReducer(undoing, { type: "UNDONE" }),
       initialFinishState,
@@ -101,11 +109,13 @@ describe("finishReducer", () => {
     assert.deepEqual(failed, {
       phase: "undoFailed",
       snapshot: opened,
+      sealed: false,
       error: "offline",
     });
     assert.deepEqual(finishReducer(failed, { type: "UNDO" }), {
       phase: "undoing",
       snapshot: opened,
+      sealed: false,
     });
     assert.deepEqual(
       finishReducer(failed, { type: "DISMISS" }),
@@ -141,26 +151,19 @@ describe("finishReducer", () => {
 });
 
 describe("Undo's input", () => {
-  test("puts the last saved level back and keeps an opened bottle's date", () => {
-    assert.deepEqual(undoFinishInput(opened), {
-      emptyAt: null,
-      percentageRemaining: 30,
-    });
+  test("VJ-1: names no level, so the server's kept one comes back", () => {
+    assert.deepEqual(undoFinishInput(false), { emptyAt: null });
   });
 
-  test("a never-opened bottle is un-opened again (emptyCellarItem opened it)", () => {
-    assert.deepEqual(
-      undoFinishInput({ percentageRemaining: 100, openAt: null }),
-      { emptyAt: null, percentageRemaining: 100, openAt: null },
-    );
-  });
-
-  test("a saved level of 0 restores as full, never as a bottle at 0%", () => {
+  test("a bottle that finishing opened is sealed again", () => {
+    assert.deepEqual(undoFinishInput(true), { emptyAt: null, openAt: null });
+    const at = "2026-12-22T18:00:00.000Z";
+    assert.equal(openedByFinishing({ openAt: at, emptyAt: at }), true);
     assert.equal(
-      restoredPercentage({ percentageRemaining: 0, openAt: null }),
-      100,
+      openedByFinishing({ openAt: opened.openAt, emptyAt: at }),
+      false,
     );
-    assert.equal(restoredPercentage(opened), 30);
+    assert.equal(openedByFinishing({}), false);
   });
 });
 
@@ -190,7 +193,7 @@ describe("performFinish / performUndo", () => {
     const h = harness({ ok: true });
     await performFinish(h.deps);
     assert.deepEqual(h.calls, ["empty"]);
-    assert.deepEqual(h.events, [{ type: "FINISHED" }]);
+    assert.deepEqual(h.events, [{ type: "FINISHED", sealed: false }]);
     assert.equal(h.refreshes(), 1);
   });
 
@@ -205,17 +208,15 @@ describe("performFinish / performUndo", () => {
 
   test("undo: updateCellarItem(emptyAt: null, …), UNDONE, then a refresh", async () => {
     const h = harness({ ok: true });
-    await performUndo(h.deps, opened);
-    assert.deepEqual(h.calls, [
-      'update {"emptyAt":null,"percentageRemaining":30}',
-    ]);
+    await performUndo(h.deps, false);
+    assert.deepEqual(h.calls, ['update {"emptyAt":null}']);
     assert.deepEqual(h.events, [{ type: "UNDONE" }]);
     assert.equal(h.refreshes(), 1);
   });
 
   test("undo refused: FAILED", async () => {
     const h = harness({ ok: false, message: "gone" });
-    await performUndo(h.deps, opened);
+    await performUndo(h.deps, false);
     assert.deepEqual(h.events, [{ type: "FAILED", message: "gone" }]);
   });
 });

@@ -395,3 +395,43 @@ test("uploadFile runs create then PUT, and only verifies when asked", async () =
     "attachItemImage verifies for us; a second round trip here buys nothing",
   );
 });
+
+test("VJ-3: a stopped upload stops the PUT, and answers no id even when the bytes had landed", async () => {
+  const { client, sent } = clientFor({
+    data: {
+      createUploadTarget: targetPayload("https://files.example.com"),
+      verifyUpload: null,
+    },
+  });
+  const original = globalThis.fetch;
+  const image = new Blob(["x"], { type: "image/png" });
+  try {
+    for (const landed of [false, true]) {
+      const stop = new AbortController();
+      let puts = 0;
+      globalThis.fetch = ((_url: string, init: RequestInit) => {
+        puts += 1;
+        return new Promise<Response>((resolve, reject) => {
+          init.signal?.addEventListener("abort", () =>
+            landed
+              ? resolve(new Response(null, { status: 200 }))
+              : reject(new Error("stopped")),
+          );
+          setTimeout(() => stop.abort(), 5);
+        });
+      }) as unknown as typeof fetch;
+      const before = sent.length;
+      await assert.rejects(
+        uploadFile(client, image, "check-in-photo", {
+          verify: true,
+          signal: stop.signal,
+        }),
+        { name: "AbortError" },
+      );
+      assert.equal(puts, 1, "a stopped upload was sent again");
+      assert.equal(sent.length, before + 1, "a stopped upload was verified");
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});

@@ -1,19 +1,24 @@
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
-import type {
-  CheckInMutation,
-  EmptyCellarItemMutation,
-  OpenCellarItemMutation,
-  RemoveItemFromCellarMutation,
-  UpdateCellarItemMutation,
+import {
+  CellarItemRowFragment,
+  type CheckInMutation,
+  type EmptyCellarItemMutation,
+  type OpenCellarItemMutation,
+  type RemoveItemFromCellarMutation,
+  type UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
-import type { ResultOf, VariablesOf } from "@/lib/api/graphql";
+import {
+  type ResultOf,
+  readFragment,
+  type VariablesOf,
+} from "@/lib/api/graphql";
 import type {
   AddItemReviewMutation,
   DeleteItemReviewMutation,
 } from "@/lib/api/items";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
-import { undoFinishInput } from "../finish-bottle";
+import { openedByFinishing, undoFinishInput } from "../finish-bottle";
 import type { RestoreCellarItemMutation } from "../fragments";
 
 /**
@@ -119,7 +124,8 @@ export const movedNote = (
 
 /**
  * Finish your own bottle, open or sealed, in one write and with no check-in.
- * Undo restores the level and, for one that was sealed, that it was.
+ * Undo restores the level the server kept and, for one that was sealed, that
+ * it was (VJ-1).
  */
 export async function finishBottle(
   deps: {
@@ -130,9 +136,7 @@ export async function finishBottle(
     id: string;
     cellarId: string;
     isOwner: boolean;
-    openAt: string | null;
     emptyAt: string | null;
-    percentageRemaining: number;
   },
 ): Promise<UndoableResult> {
   if (!bottle.isOwner) return refused("Only its owner can finish this");
@@ -142,16 +146,13 @@ export async function finishBottle(
   if (response.error) return transport(response.error);
   const result = unwrapResult(response.data?.emptyCellarItem, "CellarItem");
   if (!result.ok) return refused(result.error.message);
+  const sealed = openedByFinishing(
+    readFragment(CellarItemRowFragment, result.data),
+  );
   return {
     ok: true,
     undo: async () => {
-      const back = await deps.update({
-        ...at,
-        input: {
-          ...undoFinishInput(bottle),
-          percentageRemaining: bottle.percentageRemaining,
-        },
-      });
+      const back = await deps.update({ ...at, input: undoFinishInput(sealed) });
       if (back.error) return transport(back.error);
       const restored = unwrapResult(back.data?.updateCellarItem, "CellarItem");
       return restored.ok ? { ok: true } : refused(restored.error.message);

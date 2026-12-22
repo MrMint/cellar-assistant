@@ -359,6 +359,7 @@ export const requestUploadTarget = async (
 export const putToUploadTarget = async (
   target: UploadTarget,
   file: Blob,
+  signal?: AbortSignal,
 ): Promise<void> => {
   let response: Response;
   try {
@@ -368,8 +369,11 @@ export const putToUploadTarget = async (
       headers: file.type === "" ? undefined : { "content-type": file.type },
       // A presigned URL carries its own auth; a cookie would only confuse S3.
       credentials: "omit",
+      signal,
     });
   } catch (cause) {
+    // Stopped by the person: not a failure to put into words.
+    signal?.throwIfAborted();
     throw new UploadFailedError(NOT_SENT, cause);
   }
   if (!response.ok) {
@@ -404,21 +408,28 @@ export const verifyUploadedFile = async (
  * Step 3 is left to the caller because the callers that matter get it free:
  * `attachItemImage` runs `FileActor.verify` before it writes the `item_image`
  * row. Pass `verify: true` when nothing downstream will.
+ *
+ * Aborting `signal` stops the PUT and rejects with the signal's own reason,
+ * even when the bytes had just landed: a stopped upload answers no id.
  */
 export const uploadFile = async (
   client: Client,
   file: Blob,
   kind: UploadKind,
-  options: { fileId?: string; verify?: boolean } = {},
+  options: { fileId?: string; verify?: boolean; signal?: AbortSignal } = {},
 ): Promise<string> => {
+  const { signal } = options;
   const target = await requestUploadTarget(client, {
     kind,
     contentType: file.type === "" ? undefined : file.type,
     fileId: options.fileId,
   });
-  await putToUploadTarget(target, file);
+  signal?.throwIfAborted();
+  await putToUploadTarget(target, file, signal);
+  signal?.throwIfAborted();
   if (options.verify === true) {
     await verifyUploadedFile(client, target.fileId);
+    signal?.throwIfAborted();
   }
   return target.fileId;
 };

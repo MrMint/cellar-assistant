@@ -23,7 +23,11 @@ import { useEffect, useRef } from "react";
  *   sheet was over, not to a dead copy of it.
  * - **A reload keeps the entry but not the layer** (R-91). The next layer to
  *   open there takes that entry over instead of stacking one on it, or closing
- *   it would step back onto a dead copy of the page.
+ *   it would step back onto a dead copy of the page. With none open once the
+ *   page has loaded, or once the last one closes, we step back off what is left
+ *   ourselves (VJ-5), so the person's first Back goes to the page before. Only
+ *   from an entry at the page's own address, and never on a Back or Forward of
+ *   theirs alone: that would make a page ahead unreachable.
  * - **Esc**: Radix and vaul close their own layers on Escape; a layer that
  *   is not one of theirs (`escape: true` — quick look, the desktop pane)
  *   closes on an Escape that reaches the app element (`useAppKeys`), and
@@ -38,11 +42,23 @@ type Layer = {
 };
 
 const STATE_KEY = "caOverlay";
+/** The page's address as the overlay opened, beside its id. */
+const URL_KEY = "caOverlayUrl";
 const stack: Layer[] = [];
-let nextId = 1;
+/** Never an id from before a reload: those entries are still on the history. */
+let nextId = Date.now();
 /** Pops we caused ourselves (closing by other means), to be ignored. */
 let ownPops = 0;
 let listening = false;
+
+/** The entry our last own pop left, to notice one that did not move. */
+let poppedFrom: unknown;
+
+const stepBack = (): void => {
+  poppedFrom = overlayIdOf(window.history.state);
+  ownPops += 1;
+  window.history.back();
+};
 
 /** Work waiting for our own pops to land (pushes, `afterHistorySettles`). */
 let waiting: (() => void)[] = [];
@@ -83,15 +99,14 @@ const buried = new Set<unknown>();
 /** Pops a buried entry if it is the current one now. Whether it did. */
 const popBuried = (): boolean => {
   if (!buried.delete(overlayIdOf(window.history.state))) return false;
-  ownPops += 1;
-  window.history.back();
+  stepBack();
   return true;
 };
 
 const onPopState = (): void => {
   if (ownPops > 0) {
     ownPops -= 1;
-    if (ownPops === 0 && !popBuried()) settle();
+    if (ownPops === 0 && !popBuried() && !stepOffDead()) settle();
     return;
   }
   stack.at(-1)?.close();
@@ -111,6 +126,39 @@ const onDeadEntry = (): boolean => {
     !buried.has(id) &&
     !stack.some((layer) => layer.id === id && layer.pushed)
   );
+};
+
+/**
+ * Steps back off an entry a reload left behind, if that is where we are and
+ * nothing is open (VJ-5). Whether it did; the pop then looks again.
+ */
+const stepOffDead = (): boolean => {
+  if (stack.length > 0 || ownPops > 0 || pushTakesEntry() || !onDeadEntry())
+    return false;
+  const { [URL_KEY]: url } = window.history.state as Record<string, unknown>;
+  if (url !== window.location.href) return false;
+  // A Back that left us where we were would be asked for without end.
+  if (overlayIdOf(window.history.state) === poppedFrom) return false;
+  stepBack();
+  // If it never lands, the person's next Back is not to be taken for it.
+  whenSettled(() => {});
+  return true;
+};
+
+/** This document has looked for entries from before its load. */
+let loadSettled = false;
+const settleAfterLoad = (): void => {
+  if (loadSettled || typeof window === "undefined") return;
+  loadSettled = true;
+  // Next starts listening in this same commit, so not before the next task.
+  const look = () =>
+    setTimeout(() => {
+      if (!onOverlayEntry()) return;
+      listen();
+      stepOffDead();
+    }, 0);
+  if (document.readyState === "complete") look();
+  else window.addEventListener("load", look, { once: true });
 };
 
 /** The overlay entry a navigation on its way started from (VH-9). */
@@ -143,8 +191,7 @@ export function overlayLeft(): void {
     pushTakesEntry() && !stack.some((layer) => layer.id === leaving);
   leaving = undefined;
   if (!stranded) return;
-  ownPops += 1;
-  window.history.back();
+  stepBack();
 }
 
 /** Our own pushes, which the push wrapper lets through as pushes. */
@@ -273,6 +320,8 @@ export function useOverlayLayer(
   const closeRef = useRef(close);
   closeRef.current = close;
 
+  useEffect(settleAfterLoad, []);
+
   useEffect(() => {
     if (!open || typeof window === "undefined") return;
     listen();
@@ -295,6 +344,7 @@ export function useOverlayLayer(
         const state = {
           ...(window.history.state as object | null),
           [STATE_KEY]: id,
+          [URL_KEY]: window.location.href,
         };
         if (takeOver) window.history.replaceState(state, "");
         else window.history.pushState(state, "");
@@ -314,10 +364,10 @@ export function useOverlayLayer(
       if (!layer.pushed) return;
       if (currentEntryIs(id)) {
         if (leaving === id) return;
-        ownPops += 1;
-        window.history.back();
+        stepBack();
       } else {
         buried.add(id);
+        stepOffDead();
       }
     };
   }, [open, ownEscape]);
@@ -329,6 +379,8 @@ export function resetLayers(): void {
   buried.clear();
   ownPops = 0;
   leaving = undefined;
+  loadSettled = false;
+  poppedFrom = undefined;
   waiting = [];
   forPage = [];
   if (settleTimer !== undefined) clearTimeout(settleTimer);

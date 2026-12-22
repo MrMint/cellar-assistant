@@ -159,3 +159,121 @@ describe("a sheet that navigates and closes at once (VH-9)", () => {
     assert.equal(leaveFromOverlay(), false);
   });
 });
+
+/** VJ-5: Back once, after a reload that left overlays' entries behind. */
+describe("entries a reload left behind (VJ-5)", () => {
+  const wait = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+  const left = (id: number, url = window.location.href) => ({
+    caOverlay: id,
+    caOverlayUrl: url,
+  });
+  const load = async (history: unknown[], sheet = false, onBack = () => {}) => {
+    resetLayers();
+    entries.splice(0, entries.length, ...history);
+    const root = createRoot(document.createElement("div"));
+    const One = ({ open }: { open: boolean }) => {
+      useOverlayLayer(open, onBack);
+      return null;
+    };
+    const draw = (open: boolean) =>
+      act(async () => root.render(createElement(One, { open })));
+    await draw(sheet);
+    await act(() => wait(60));
+    return { root, draw };
+  };
+
+  test("nothing open: the page steps back to its own entry, over two of them", async () => {
+    const { root } = await load(["before", "page", left(1), left(2)]);
+    assert.deepEqual(entries, ["before", "page"]);
+    // The person's Back is theirs: it is not taken for one of ours.
+    window.history.back();
+    await wait(60);
+    assert.deepEqual(entries, ["before"]);
+    await act(async () => root.unmount());
+  });
+
+  test("a sheet that opens with the page: closing it leaves the page's entry", async () => {
+    const { root, draw } = await load(["page", left(1), left(2)], true);
+    assert.equal(entries.length, 3, "the open sheet kept its entry");
+    await draw(false);
+    await act(() => wait(60));
+    assert.deepEqual(entries, ["page"]);
+    await act(async () => root.unmount());
+  });
+
+  test("the same, closed with Back", async () => {
+    let close = () => {};
+    const { root, draw } = await load(["page", left(1), left(2)], true, () =>
+      close(),
+    );
+    let asked = false;
+    close = () => {
+      asked = true;
+    };
+    window.history.back();
+    await wait(20);
+    assert.equal(asked, true);
+    await draw(false);
+    await act(() => wait(60));
+    assert.deepEqual(entries, ["page"]);
+    await act(async () => root.unmount());
+  });
+
+  test("an entry at another address stays: stepping off it would change the page", async () => {
+    const kept = left(1, "http://localhost/tier-lists/1?sort=name");
+    const { root } = await load(["page", kept]);
+    assert.deepEqual(entries, ["page", kept]);
+    await act(async () => root.unmount());
+  });
+
+  test("a Back that goes nowhere is not asked for again", async () => {
+    const back = fakeHistory.back;
+    let backs = 0;
+    fakeHistory.back = () => {
+      backs += 1;
+      setTimeout(() => window.dispatchEvent(new Event("popstate")), 5);
+    };
+    try {
+      const { root } = await load(["page", left(1)]);
+      assert.equal(backs, 1);
+      await act(async () => root.unmount());
+    } finally {
+      fakeHistory.back = back;
+    }
+  });
+
+  test("a Back that does nothing is asked for once, and the next one is the person's", async () => {
+    const back = fakeHistory.back;
+    let backs = 0;
+    let closes = 0;
+    fakeHistory.back = () => {
+      backs += 1;
+    };
+    try {
+      const { root, draw } = await load(["page", left(1)], false, () => {
+        closes += 1;
+      });
+      await wait(500);
+      assert.equal(backs, 1);
+      await draw(true);
+      window.dispatchEvent(new Event("popstate"));
+      assert.equal(closes, 1, "their Back closed the sheet");
+      await act(async () => root.unmount());
+    } finally {
+      fakeHistory.back = back;
+    }
+  });
+
+  test("Forward onto one is the person's own: it is not sent back", async () => {
+    const { root, draw } = await load(["page"]);
+    await draw(true);
+    await draw(false);
+    await act(() => wait(60));
+    entries.push(left(1));
+    window.dispatchEvent(new Event("popstate"));
+    await wait(60);
+    assert.equal(entries.length, 2);
+    await act(async () => root.unmount());
+  });
+});

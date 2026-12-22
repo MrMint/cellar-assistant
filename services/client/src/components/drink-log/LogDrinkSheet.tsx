@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useClient, useMutation, useQuery } from "urql";
+import { type OperationResult, useClient, useMutation, useQuery } from "urql";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import { IconButton } from "@/components/app/IconButton";
 import {
@@ -33,7 +33,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUnits } from "@/components/user/units";
 import { aiOutcome } from "@/lib/ai/outcome";
 import { uploadFile } from "@/lib/api/files";
-import { type ApiFailure, unwrapResult } from "@/lib/api/result";
+import { type ResultOf, readFragment } from "@/lib/api/graphql";
+import {
+  type ApiFailure,
+  failureFromTransport,
+  unwrapResult,
+} from "@/lib/api/result";
 import { layOver } from "@/lib/drafts/lay-over";
 import { useDraftOwner } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
@@ -44,7 +49,9 @@ import {
   type CheckInPhoto,
   dropFailedPhoto,
   dropPhoto,
+  heldPhoto,
   movePhoto,
+  recallPhoto,
   useCheckInPhoto,
 } from "./check-in-photo";
 import {
@@ -54,15 +61,19 @@ import {
   isEmptyDraft,
   keepDraft,
   keepEdit,
+  keepOlderEdits,
   keptDraftKey,
   keptEditKey,
+  type OlderEdit,
   readKeptDraft,
   readKeptEdit,
+  readOlderEdits,
 } from "./kept-draft";
 import {
   addTag,
   companionsChanged,
   type DraftPlace,
+  draftFromEntry,
   EMPTY_DRAFT,
   type FlavourSuggestion,
   type LogDraft,
@@ -80,7 +91,9 @@ import {
 import { announceDrinkLogChanged } from "./log-events";
 import {
   CheckInOffersQuery,
+  DrinkLogEntryFragment,
   DrinkLogPlacePickerQuery,
+  ItemDrinkLogQuery,
   LogDrinkMutation,
   SetDrinkLogCompanionsMutation,
   SuggestFlavourTagsMutation,
@@ -94,6 +107,10 @@ export type { DrinkLogFriend } from "./CompanionPicker";
 const SUGGEST_AFTER_MS = 1200;
 /** How long "Where?" waits after the last keystroke (it embeds the phrase). */
 const PLACE_SEARCH_AFTER_MS = 400;
+/** Your newest check-ins of the item, read to find the one being edited. */
+const ENTRIES_READ = 50;
+/** How long a save waits to hear what the check-in is now. */
+const READ_WITHIN_MS = 4000;
 
 export type LogDrinkMode =
   | { readonly kind: "new" }
@@ -153,6 +170,42 @@ export type LogDrinkSheetProps = {
 
 const mintId = (): string => crypto.randomUUID();
 
+/** Where the photo that Use my draft put away waits for its Undo. */
+const REPLACED = "replaced";
+
+/** A check-in as the server has it. */
+type SavedEntry = {
+  readonly entryId: string;
+  readonly draft: LogDraft;
+  readonly photoUrl: string | null;
+};
+
+/** What the server said the check-in is; `entry` null: it has none such. */
+type EntryRead =
+  | { readonly ok: true; readonly entry: SavedEntry | null }
+  | { readonly ok: false; readonly error: ApiFailure };
+
+/**
+ * VJ-4: whether saving `after` over `before` would take back something that
+ * is changed `now`. Two people's changes to different fields never do.
+ */
+const wouldOverwrite = (
+  before: LogDraft,
+  after: LogDraft,
+  now: LogDraft,
+): boolean => {
+  const theirs = updateInput(before, now);
+  const still = updateInput(now, after);
+  return (
+    Object.keys(updateInput(before, after)).some(
+      (field) => field in theirs && field in still,
+    ) ||
+    (companionsChanged(before.companionIds, after.companionIds) &&
+      companionsChanged(before.companionIds, now.companionIds) &&
+      companionsChanged(now.companionIds, after.companionIds))
+  );
+};
+
 /**
  * "Check in" (X02, RA-14) — a bottle-optional log entry in one thumb-reachable
  * sheet: this glass's score (half stars, **not** the review — D5), a note,
@@ -169,9 +222,10 @@ const mintId = (): string => crypto.randomUUID();
  * opening the sheet again picks it up, with **Clear** to start over. It goes
  * once it is sent or cleared. Its photo goes on uploading (`check-in-photo.ts`).
  *
- * An edit is kept the same way (R-89), per check-in, with **Discard**. If the
- * check-in was saved again meanwhile, the sheet opens on that and offers the
- * draft.
+ * An edit is kept the same way (R-89), per check-in, with **Discard**. It
+ * starts from the check-in as the server has it now, and a save looks once
+ * more (VJ-4). If the check-in was changed meanwhile, the sheet shows that and
+ * sets the draft aside, photo included, until it is taken or discarded.
  *
  * ## Suggested flavours
  *
@@ -197,7 +251,12 @@ export function LogDrinkSheet({
     defaultPlace === null
       ? EMPTY_DRAFT
       : { ...EMPTY_DRAFT, place: defaultPlace };
-  const initial: LogDraft = mode.kind === "edit" ? mode.initial : fresh;
+  /** The check-in as last read, once that is newer than what the page had. */
+  const [base, setBase] = useState<SavedEntry | null>(null);
+  const newer =
+    mode.kind === "edit" && base?.entryId === mode.entryId ? base : null;
+  const initial: LogDraft =
+    mode.kind === "edit" ? (newer?.draft ?? mode.initial) : fresh;
   const [draft, setDraft] = useState<LogDraft>(initial);
   // Whose draft to keep: nobody's until the session says (F-57).
   const { owner, turn } = useDraftOwner();
@@ -221,14 +280,28 @@ export function LogDrinkSheet({
   const whole: LogDraft =
     photo?.status === "added" ? { ...draft, photoFileId: photo.fileId } : draft;
   const client = useClient();
-  /** The kept edit, offered: the check-in was saved again since (R-89). */
-  const [older, setOlder] = useState<LogDraft | null>(null);
+  /** Edits set aside: the check-in was changed since. The last is offered. */
+  const [olders, setOlders] = useState<readonly OlderEdit[]>([]);
+  const older = olders.at(-1) ?? null;
+  const asideKey = (person: string | null, id: string): string =>
+    `${photoKeyOf(person)}:aside:${id}`;
+  /** What Use my draft put away, for its Undo. */
+  const [replaced, setReplaced] = useState<{
+    readonly draft: LogDraft;
+    readonly older: OlderEdit;
+    readonly photoToo: boolean;
+  } | null>(null);
   const [restored, setRestored] = useState(false);
+  /** What an answer that comes later must read as it is by then. */
+  const live = useRef({ draft, initial, olders });
+  live.current = { draft, initial, olders };
   const forget = () => {
     // A check-in sent before the session answered ends after it.
     const person = owner ?? ownerNow.current;
     dropPhoto(photoKeyOf(person));
     if (mode.kind === "edit") {
+      dropPhoto(asideKey(person, REPLACED));
+      setReplaced(null);
       forgetEdit(person, mode.entryId);
       return;
     }
@@ -243,7 +316,7 @@ export function LogDrinkSheet({
         : said;
     setDraft(next);
     if (mode.kind === "edit") {
-      keepEdit(owner, mode.entryId, mode.initial, next);
+      keepEdit(owner, mode.entryId, initial, next);
       return;
     }
     if (isEmptyDraft(next)) drafts.delete(subject.itemId);
@@ -260,23 +333,162 @@ export function LogDrinkSheet({
     feedback("press");
     forget();
     setDraft(initial);
-    setOlder(null);
     setClears((times) => times + 1);
   };
-  const takeOlder = (written: LogDraft) => {
+  const putOlders = (entryId: string, next: readonly OlderEdit[]) => {
+    setOlders(next);
+    keepOlderEdits(ownerNow.current, entryId, next);
+  };
+  /** Sets `written` aside, its photo with it, and its kept copy goes. */
+  const setAside = (
+    entryId: string,
+    now: LogDraft,
+    written: LogDraft,
+  ): OlderEdit => {
+    const person = ownerNow.current;
+    const id = mintId();
+    movePhoto(photoKeyOf(person), asideKey(person, id));
+    forgetEdit(person, entryId);
+    return { id, saved: now, draft: written };
+  };
+  const discardOlder = (entryId: string, edit: OlderEdit) => {
     feedback("press");
-    change(written);
-    setOlder(null);
+    dropPhoto(asideKey(owner, edit.id));
+    putOlders(
+      entryId,
+      olders.filter((each) => each.id !== edit.id),
+    );
+  };
+  const takeOlder = (entryId: string, edit: OlderEdit) => {
+    feedback("press");
+    const itsPhoto = asideKey(owner, edit.id);
+    const photoToo = heldPhoto(itsPhoto) !== null;
+    dropPhoto(asideKey(owner, REPLACED));
+    setReplaced(
+      draftChanged(initial, draft) || (photoToo && photo !== null)
+        ? { draft, older: edit, photoToo }
+        : null,
+    );
+    if (photoToo) {
+      movePhoto(photoKey, asideKey(owner, REPLACED));
+      movePhoto(itsPhoto, photoKey);
+    }
+    change(layOver(initial, edit.draft, edit.saved));
+    putOlders(
+      entryId,
+      olders.filter((each) => each.id !== edit.id),
+    );
     setRestored(true);
     setClears((times) => times + 1);
   };
+  /** Back to what was typed; the older draft, as it is now, is offered again. */
+  const undoTake = (entryId: string, was: NonNullable<typeof replaced>) => {
+    feedback("undo");
+    if (was.photoToo) {
+      movePhoto(photoKey, asideKey(owner, was.older.id));
+      movePhoto(asideKey(owner, REPLACED), photoKey);
+    }
+    putOlders(entryId, [
+      ...olders,
+      { id: was.older.id, saved: initial, draft },
+    ]);
+    change(was.draft);
+    setReplaced(null);
+    setClears((times) => times + 1);
+  };
   /** Edit opens on its kept draft, unless the check-in changed since. */
-  const openEdit = (entryId: string, now: LogDraft): LogDraft => {
+  const openEdit = (
+    entryId: string,
+    now: LogDraft,
+    unkept: readonly OlderEdit[] = [],
+  ): LogDraft => {
+    recallPhoto(photoKeyOf(owner));
     const edit = readKeptEdit(owner, entryId, now);
-    setOlder(edit?.stale === true ? edit.draft : null);
+    const all = [...readOlderEdits(owner, entryId), ...unkept];
+    if (edit?.stale === true) all.push(setAside(entryId, now, edit.draft));
+    putOlders(
+      entryId,
+      all.filter(({ id, saved, draft: written }) => {
+        const held = heldPhoto(asideKey(owner, id));
+        recallPhoto(asideKey(owner, id));
+        return (
+          draftChanged(now, layOver(now, written, saved)) ||
+          (held !== null && held.status !== "failed")
+        );
+      }),
+    );
     setRestored(edit?.stale === false);
     return edit?.stale === false ? edit.draft : now;
   };
+  /** The check-in as the server has it now, or why that isn't known. */
+  const readEntry = async (entryId: string): Promise<EntryRead> => {
+    const answer = client.query(
+      ItemDrinkLogQuery,
+      {
+        type: subject.itemType,
+        itemId: subject.itemId,
+        first: ENTRIES_READ,
+      },
+      { requestPolicy: "network-only" },
+    );
+    // Letting go of one that hangs also drops it from urql, which would
+    // otherwise hand the next try the same hung request.
+    const { data, error: failed } = await new Promise<
+      Partial<OperationResult<ResultOf<typeof ItemDrinkLogQuery>>>
+    >((resolve) => {
+      const late = setTimeout(() => {
+        asked.unsubscribe();
+        resolve({});
+      }, READ_WITHIN_MS);
+      const asked = answer.subscribe((result) => {
+        // The last answer, handed over while the new one is on its way.
+        if (result.stale) return;
+        clearTimeout(late);
+        resolve(result);
+      });
+    });
+    if (failed !== undefined && !data) {
+      return { ok: false, error: failureFromTransport(failed) };
+    }
+    const read = unwrapResult(data?.item, "QueryItemSuccess");
+    if (!read.ok) return read;
+    const entry = read.data.data.checkIns.edges
+      .map((edge) => readFragment(DrinkLogEntryFragment, edge.node))
+      .find((node) => node.id === entryId);
+    return {
+      ok: true,
+      entry:
+        entry === undefined
+          ? null
+          : {
+              entryId,
+              draft: draftFromEntry(entry),
+              photoUrl: entry.photo?.url ?? null,
+            },
+    };
+  };
+  /**
+   * VJ-4: the form shows the check-in as it is `now`, and what was written
+   * over the old one is set aside. `always`: even when only its photo differs.
+   */
+  const showNow = (now: SavedEntry, always = false) => {
+    const { draft: written, initial: before, olders: aside } = live.current;
+    const laid = layOver(now.draft, written, before);
+    if (always || draftChanged(now.draft, laid)) {
+      putOlders(now.entryId, [
+        ...aside,
+        setAside(now.entryId, now.draft, laid),
+      ]);
+      dropPhoto(asideKey(ownerNow.current, REPLACED));
+      setReplaced(null);
+    }
+    setBase(now);
+    setDraft(now.draft);
+    setRestored(false);
+    setClears((times) => times + 1);
+  };
+  /** Counts up to let go of a read of the check-in that is on its way. */
+  const reading = useRef(0);
   // The id `logDrink` is addressed by: minted once per opening, so a retry
   // after a dropped response is the same log, and Undo knows what to delete.
   const [logId, setLogId] = useState<string>(() =>
@@ -301,8 +513,25 @@ export function LogDrinkSheet({
       );
       setLogId(mode.kind === "edit" ? mode.entryId : mintId());
       setError(null);
+      setBase(null);
+      setReplaced(null);
+      reading.current += 1;
+      if (mode.kind === "edit") {
+        const read = reading.current;
+        // Unread, the form keeps what it has: a save asks again first.
+        void readEntry(mode.entryId).then((answer) => {
+          if (!answer.ok || read !== reading.current) return;
+          const now = answer.entry;
+          if (now === null) return;
+          if (draftChanged(live.current.initial, now.draft)) showNow(now);
+        });
+      }
     }
-    if (!open && wasOpen.current) dropFailedPhoto(photoKey);
+    if (!open && wasOpen.current) {
+      reading.current += 1;
+      dropFailedPhoto(photoKey);
+      dropPhoto(asideKey(owner, REPLACED));
+    }
     wasOpen.current = open;
     openedFor.current = turn;
   }, [open, mode, defaultPlace, turn]);
@@ -316,11 +545,14 @@ export function LogDrinkSheet({
     answered.current = true;
     movePhoto(photoKeyOf(null), photoKeyOf(owner));
     if (mode.kind === "edit") {
+      for (const id of [...olders.map((each) => each.id), REPLACED]) {
+        movePhoto(asideKey(null, id), asideKey(owner, id));
+      }
       if (!open) return;
       const written = draft;
-      const opened = openEdit(mode.entryId, mode.initial);
-      if (!draftChanged(mode.initial, written)) setDraft(opened);
-      else change(layOver(opened, written, mode.initial));
+      const opened = openEdit(mode.entryId, initial, olders);
+      if (!draftChanged(initial, written)) setDraft(opened);
+      else change(layOver(opened, written, initial));
       return;
     }
     const before = readKeptDraft(owner, subject.itemId);
@@ -335,13 +567,32 @@ export function LogDrinkSheet({
     }
   }, [owner]);
 
+  // VJ-2: a photo that went with a reload says so, once it is known whose.
+  useEffect(() => {
+    if (open && owner !== null) recallPhoto(photoKey);
+  }, [open, owner, photoKey]);
+
+  // A save that finds a change leaves the person at the sheet's end.
+  const notice = useRef<HTMLDivElement>(null);
+  const offered = older?.id;
+  useEffect(() => {
+    if (offered !== undefined) {
+      notice.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [offered]);
+
   const [logState, logDrink] = useMutation(LogDrinkMutation);
   const [updateState, updateDrinkLog] = useMutation(UpdateDrinkLogMutation);
   const [companionsState, setCompanions] = useMutation(
     SetDrinkLogCompanionsMutation,
   );
+  /** Before an edit is sent: has the check-in changed since? */
+  const [checking, setChecking] = useState(false);
   const saving =
-    logState.fetching || updateState.fetching || companionsState.fetching;
+    checking ||
+    logState.fetching ||
+    updateState.fetching ||
+    companionsState.fetching;
   const [whenProblem, setWhenProblem] = useState<string | null>(null);
   // Read as the sheet opens, so the toast knows what to offer when it closes.
   const [offersRead] = useQuery({
@@ -376,13 +627,28 @@ export function LogDrinkSheet({
   const save = async () => {
     setError(null);
     if (mode.kind === "edit") {
-      const patch = updateInput(mode.initial, whole);
+      const patch = updateInput(initial, whole);
       const restaffed =
         canEditCompanions === true &&
-        companionsChanged(mode.initial.companionIds, draft.companionIds);
+        companionsChanged(initial.companionIds, draft.companionIds);
       if (Object.keys(patch).length === 0 && !restaffed) {
         forget();
         onOpenChange(false);
+        return;
+      }
+      reading.current += 1;
+      setChecking(true);
+      const answer = await readEntry(mode.entryId).finally(() =>
+        setChecking(false),
+      );
+      // Not known is not "nothing changed": say so, and keep what is typed.
+      if (!answer.ok) {
+        setError(answer.error);
+        return;
+      }
+      const now = answer.entry;
+      if (now !== null && wouldOverwrite(initial, whole, now.draft)) {
+        showNow(now, true);
         return;
       }
       if (Object.keys(patch).length > 0) {
@@ -418,9 +684,7 @@ export function LogDrinkSheet({
         entryId: mode.entryId,
         drinkerCount: 1,
         kind: "edit",
-        offers: offersFor(
-          draft.score === mode.initial.score ? null : draft.score,
-        ),
+        offers: offersFor(draft.score === initial.score ? null : draft.score),
       });
       return;
     }
@@ -494,8 +758,26 @@ export function LogDrinkSheet({
         </div>
       }
     >
-      {open && older !== null && (
+      {open && mode.kind === "edit" && replaced !== null && (
         <div
+          role="status"
+          className="mb-3 flex items-center gap-3 rounded-md bg-raised p-3"
+        >
+          <p className="t-body m-0 mr-auto text-ink">
+            Your draft replaced what you had typed.
+          </p>
+          <Button
+            variant="outline"
+            disabled={saving}
+            onClick={() => undoTake(mode.entryId, replaced)}
+          >
+            Undo
+          </Button>
+        </div>
+      )}
+      {open && mode.kind === "edit" && older !== null && (
+        <div
+          ref={notice}
           role="status"
           className="mb-3 flex flex-col gap-3 rounded-md bg-raised p-3"
         >
@@ -506,11 +788,15 @@ export function LogDrinkSheet({
             <Button
               variant="outline"
               disabled={saving}
-              onClick={() => takeOlder(older)}
+              onClick={() => takeOlder(mode.entryId, older)}
             >
               Use my draft
             </Button>
-            <Button variant="outline" disabled={saving} onClick={clear}>
+            <Button
+              variant="outline"
+              disabled={saving}
+              onClick={() => discardOlder(mode.entryId, older)}
+            >
               Discard my draft
             </Button>
           </div>
@@ -540,14 +826,21 @@ export function LogDrinkSheet({
           onWhenProblem={setWhenProblem}
           photo={photo}
           onPickPhoto={(file) =>
-            void addPhoto(photoKey, file, (picked) =>
-              uploadFile(client, picked, "check-in-photo", { verify: true }),
+            void addPhoto(photoKey, file, (picked, signal) =>
+              uploadFile(client, picked, "check-in-photo", {
+                verify: true,
+                signal,
+              }),
             )
           }
           onRemovePhoto={removePhoto}
           friends={friends}
           initialPhotoUrl={
-            mode.kind === "edit" ? (mode.photoUrl ?? null) : null
+            mode.kind !== "edit"
+              ? null
+              : newer === null
+                ? (mode.photoUrl ?? null)
+                : newer.photoUrl
           }
           error={error}
         />
@@ -601,6 +894,11 @@ export function LogDrinkForm({
     setShown((open) => (open === picker ? null : picker));
   const [now] = useState(() => new Date());
   const companions = draft.companionIds.length;
+  // On desktop the form's end is under the fold, and so were these words.
+  const problem = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error !== null) problem.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
 
   return (
     <div className="flex flex-col gap-5 pb-2">
@@ -717,7 +1015,11 @@ export function LogDrinkForm({
         onRemove={onRemovePhoto}
       />
 
-      {error !== null && <ApiError error={error} />}
+      {error !== null && (
+        <div ref={problem}>
+          <ApiError error={error} />
+        </div>
+      )}
     </div>
   );
 }
@@ -1275,10 +1577,19 @@ function PhotoPicker({
   const busy = photo?.status === "uploading";
   const shown = photo?.status === "added" ? photo.url : savedUrl;
 
+  // The dialog's edge falls just above these: Remove, and what went wrong.
+  const section = useRef<HTMLElement>(null);
+  const status = photo?.status;
+  useEffect(() => {
+    if (status === "uploading" || status === "failed") {
+      section.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [status]);
+
   if (!opened && photo === null && shown === null) return null;
 
   return (
-    <section className="flex flex-col gap-2">
+    <section ref={section} className="flex flex-col gap-2">
       <h3 className="t-cap font-semibold">Photo</h3>
       {shown !== null ? (
         <div className="relative w-28 overflow-hidden rounded-md bg-raised">
@@ -1302,16 +1613,29 @@ function PhotoPicker({
           </IconButton>
         </div>
       ) : (
-        <Button
-          variant="outline"
-          className={cn("self-start")}
-          disabled={busy}
-          aria-busy={busy || undefined}
-          onClick={() => input.current?.click()}
-        >
-          {busy ? <Spinner aria-hidden /> : <Camera aria-hidden />}
-          Add a photo
-        </Button>
+        <div className="flex items-center gap-3">
+          {/* One button for both, so removing keeps the focus on it (VJ-3). */}
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (!busy) {
+                input.current?.click();
+                return;
+              }
+              feedback("press");
+              onRemove?.();
+            }}
+          >
+            {busy ? <Close aria-hidden /> : <Camera aria-hidden />}
+            {busy ? "Remove photo" : "Add a photo"}
+          </Button>
+          {busy && (
+            <p role="status" className="t-cap m-0 flex items-center gap-2">
+              <Spinner aria-hidden />
+              Adding photo
+            </p>
+          )}
+        </div>
       )}
       <input
         ref={input}

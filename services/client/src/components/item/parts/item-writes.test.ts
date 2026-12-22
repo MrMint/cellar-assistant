@@ -176,20 +176,22 @@ describe("moveBottle and the shelf spot (CELLAR-4)", () => {
 });
 
 describe("finishBottle (OWNER-4, ITEM-6)", () => {
-  const sealedOne = {
-    ...bottle,
-    openAt: null,
-    emptyAt: null,
-    percentageRemaining: 100,
-  };
+  const mine = { ...bottle, emptyAt: null };
+  const at = "2026-12-22T18:00:00.000Z";
+  /** What `emptyCellarItem` answers: finishing a sealed one opens it too. */
+  const finished = (openAt: string) => () => ({
+    __typename: "CellarItem",
+    openAt,
+    emptyAt: at,
+  });
   const deps = (exec: ReturnType<typeof recorder>["exec"]) => ({
     empty: exec("empty", "emptyCellarItem"),
     update: exec("update", "updateCellarItem"),
   });
 
-  test("a sealed bottle finishes in one write, and Undo seals it full again", async () => {
-    const { calls, exec } = recorder(() => ({ __typename: "CellarItem" }));
-    const result = await finishBottle(deps(exec), sealedOne);
+  test("a sealed bottle finishes in one write, and Undo seals it again", async () => {
+    const { calls, exec } = recorder(finished(at));
+    const result = await finishBottle(deps(exec), mine);
     assert.ok(result.ok);
     assert.deepEqual(calls, [
       {
@@ -198,30 +200,26 @@ describe("finishBottle (OWNER-4, ITEM-6)", () => {
       },
     ]);
     await result.undo();
-    const input = calls[1]?.variables.input as Record<string, unknown>;
-    assert.equal(input.emptyAt, null);
-    assert.equal(input.openAt, null);
-    assert.equal(input.percentageRemaining, 100);
+    assert.deepEqual(calls[1]?.variables.input, {
+      emptyAt: null,
+      openAt: null,
+    });
   });
 
-  test("Undo of an open one restores its exact level", async () => {
-    const { calls, exec } = recorder(() => ({ __typename: "CellarItem" }));
-    const result = await finishBottle(deps(exec), {
-      ...sealedOne,
-      openAt: "2026-12-02T18:00:00Z",
-      percentageRemaining: 70,
-    });
+  test("VJ-1: Undo leaves the level to the server, and an open one open", async () => {
+    // The page may have read it sealed and full: a co-owner poured since.
+    const { calls, exec } = recorder(finished("2026-12-22T17:00:00.000Z"));
+    const result = await finishBottle(deps(exec), mine);
     assert.ok(result.ok);
     await result.undo();
-    const input = calls[1]?.variables.input as Record<string, unknown>;
-    assert.equal(input.percentageRemaining, 70);
+    assert.deepEqual(calls[1]?.variables.input, { emptyAt: null });
   });
 
   test("refuses someone else's bottle and a finished one, and writes nothing", async () => {
     const { calls, exec } = recorder();
     for (const wrong of [
-      { ...sealedOne, isOwner: false },
-      { ...sealedOne, emptyAt: "2026-12-02T18:00:00Z" },
+      { ...mine, isOwner: false },
+      { ...mine, emptyAt: "2026-12-02T18:00:00Z" },
     ]) {
       assert.equal((await finishBottle(deps(exec), wrong)).ok, false);
     }

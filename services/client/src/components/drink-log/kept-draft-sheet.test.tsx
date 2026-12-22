@@ -51,11 +51,24 @@ const sent: { note?: string | null; photoFileId?: string | null }[] = [];
 const updates: { id: string; input: Record<string, unknown> }[] = [];
 /** The photo on its way up: `land` ends it, with a refusal if it has one. */
 let land: (refusal?: Error) => void = () => {};
+/** Stops that upload. */
+let upload: AbortSignal | undefined;
+/** The check-ins the server has; null: as the edit opened with them. */
+let onServer: object[] | null = null;
+let openedWith: object = {};
+/** How a read of them goes wrong, if it does. */
+let readFails: "answer" | "offline" | "hangs" | null = null;
 const realFiles = { ...(await import("@/lib/api/files")) };
 mock.module("@/lib/api/files", () => ({
   ...realFiles,
-  uploadFile: () =>
+  uploadFile: (
+    _client: unknown,
+    _file: unknown,
+    _kind: unknown,
+    options: { signal?: AbortSignal },
+  ) =>
     new Promise<string>((resolve, reject) => {
+      upload = options.signal;
       land = (refusal) =>
         refusal === undefined ? resolve("photo-1") : reject(refusal);
     }),
@@ -70,6 +83,32 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     return new Response(
       JSON.stringify({
         data: { updateDrinkLog: { __typename: "ItemCheckIn", id: "e1" } },
+      }),
+      { headers: { "content-type": "application/json" } },
+    );
+  }
+  if (body.includes("query ItemDrinkLog") && readFails !== null) {
+    if (readFails === "offline") throw new TypeError("Failed to fetch");
+    if (readFails === "hangs") await new Promise(() => {});
+    return new Response("{}", { status: 500 });
+  }
+  if (body.includes("query ItemDrinkLog")) {
+    const nodes = onServer ?? [entry(openedWith)];
+    return new Response(
+      JSON.stringify({
+        data: {
+          item: {
+            __typename: "QueryItemSuccess",
+            data: {
+              __typename: "Wine",
+              id: "w1",
+              checkIns: {
+                totalCount: nodes.length,
+                edges: nodes.map((node) => ({ node })),
+              },
+            },
+          },
+        },
       }),
       { headers: { "content-type": "application/json" } },
     );
@@ -160,6 +199,8 @@ beforeEach(() => {
   sent.length = 0;
   updates.length = 0;
   opens.length = 0;
+  onServer = null;
+  readFails = null;
   sessionStorage.clear();
   const host = document.createElement("div");
   document.body.append(host);
@@ -450,18 +491,21 @@ test("R-87: a kept photo can be removed, and is then not sent", async () => {
   assert.equal(sent[0]?.photoFileId ?? null, null);
 });
 
-const editing = (over: Partial<typeof EMPTY_DRAFT> = {}, entryId = "e1") => ({
-  mode: {
-    kind: "edit",
-    entryId,
-    initial: {
-      ...EMPTY_DRAFT,
-      note: "Saved",
-      drankAt: "2026-10-01T18:00:00.000Z",
-      ...over,
-    },
-  } satisfies Mode,
-});
+const editing = (over: Partial<typeof EMPTY_DRAFT> = {}, entryId = "e1") => {
+  openedWith = { ...over, id: entryId };
+  return {
+    mode: {
+      kind: "edit",
+      entryId,
+      initial: {
+        ...EMPTY_DRAFT,
+        note: "Saved",
+        drankAt: "2026-10-01T18:00:00.000Z",
+        ...over,
+      },
+    } satisfies Mode,
+  };
+};
 const saveEdit = () =>
   act(async () => {
     button("Save").click();
@@ -542,4 +586,256 @@ test("R-89: a photo added to an edit is kept with it, and saved", async () => {
   assert.ok(picture(), "the photo is not shown");
   await saveEdit();
   assert.deepEqual(updates, [{ id: "e1", input: { photoFileId: "photo-1" } }]);
+});
+
+/** The check-in as another device left it. */
+const entry = (over: Record<string, unknown> = {}) => ({
+  __typename: "ItemCheckIn",
+  id: "e1",
+  createdAt: "2026-10-01T18:00:00.000Z",
+  score: null,
+  note: "Saved",
+  tags: [],
+  companionIds: [],
+  companions: { edges: [] },
+  place: null,
+  photo: null,
+  ...over,
+});
+/** The page goes and comes back: the tab's store stays, the photos do not. */
+const reload = async () => {
+  await render(false);
+  const store = Object.entries({ ...sessionStorage });
+  forgetKeptDrafts();
+  for (const [key, value] of store) sessionStorage.setItem(key, value);
+};
+const says = (words: RegExp) => words.test(document.body.textContent ?? "");
+const press = (label: string) => act(async () => button(label).click());
+const CHANGED = /changed after you wrote your draft/;
+
+test("VJ-2: after a reload the form says the photo wasn't kept, until it is dealt with", async () => {
+  for (const landed of [true, false]) {
+    await render(true);
+    await write("Cherry");
+    await pick();
+    if (landed) await end();
+    await reload();
+    await render(true);
+    assert.equal(note().value, "Cherry");
+    assert.ok(says(/Your photo wasn’t kept. Add it again/), `${landed}`);
+    await press("Clear");
+    assert.ok(!says(/wasn’t kept/));
+    await reload();
+    await render(true);
+    assert.ok(!says(/wasn’t kept/), "it was cleared");
+    await render(false);
+  }
+});
+
+test("VJ-2, VJ-3: Remove, and the words for a lost photo, are scrolled into sight", async () => {
+  const seen: string[] = [];
+  const old = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function () {
+    seen.push(this.textContent ?? "");
+  };
+  try {
+    await render(true);
+    await pick();
+    assert.match(seen.at(-1) ?? "", /Remove photo/);
+    await reload();
+    await render(true);
+    assert.match(seen.at(-1) ?? "", /Your photo wasn’t kept/);
+  } finally {
+    Element.prototype.scrollIntoView = old;
+  }
+});
+
+test("VJ-2: the next person is not told of the last one's photo", async () => {
+  await render(true);
+  await pick();
+  await end();
+  await reload();
+  viewer.id = "b";
+  await render(true);
+  assert.ok(!says(/wasn’t kept/));
+});
+
+test("VJ-3: a photo can be removed while it goes up, and the note stays", async () => {
+  await render(true);
+  await write("Cherry");
+  await pick();
+  assert.equal(upload?.aborted, false);
+  await press("Remove photo");
+  assert.equal(upload?.aborted, true, "the upload goes on");
+  assert.equal(note().value, "Cherry");
+  // The bytes had landed just before: they are still not on the check-in.
+  await end();
+  assert.equal(picture(), null);
+  assert.equal(document.querySelector("[role=alert]"), null);
+  await send();
+  assert.equal(sent[0]?.note, "Cherry");
+  assert.equal(sent[0]?.photoFileId ?? null, null);
+});
+
+test("VJ-4: Edit starts from the check-in as the server has it", async () => {
+  onServer = [entry({ note: "From my phone" })];
+  await render(true, true, editing());
+  assert.equal(note().value, "From my phone");
+  assert.ok(!says(CHANGED), "nothing was written, so nothing is offered");
+  await write("Desk words");
+  await saveEdit();
+  assert.deepEqual(updates, [{ id: "e1", input: { note: "Desk words" } }]);
+});
+
+test("VJ-4: a save over a newer note writes nothing and offers the draft", async () => {
+  onServer = [entry()];
+  await render(true, true, editing());
+  await write("Desk words");
+  onServer = [entry({ note: "From my phone" })];
+  await saveEdit();
+  assert.deepEqual(updates, []);
+  assert.deepEqual(opens, [], "the sheet closed");
+  assert.equal(note().value, "From my phone");
+  assert.ok(says(CHANGED));
+  await press("Use my draft");
+  await saveEdit();
+  assert.deepEqual(updates, [{ id: "e1", input: { note: "Desk words" } }]);
+});
+
+for (const how of ["answer", "offline", "hangs"] as const) {
+  test(
+    `VJ-4: a save that can't learn what the check-in is now says so (${how})`,
+    async () => {
+      onServer = [entry()];
+      await render(true, true, editing());
+      await write("Desk words");
+      readFails = how;
+      const seen: string[] = [];
+      const old = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function () {
+        seen.push(this.textContent ?? "");
+      };
+      await saveEdit();
+      if (how === "hangs") {
+        assert.equal(button("Saving").disabled, true);
+        await act(() => new Promise((resolve) => setTimeout(resolve, 4100)));
+      }
+      Element.prototype.scrollIntoView = old;
+      assert.match(seen.at(-1) ?? "", /Try again/i, "the words are in sight");
+      assert.deepEqual(updates, [], "it was sent unchecked");
+      assert.deepEqual(opens, [], "the sheet closed");
+      assert.equal(note().value, "Desk words");
+      assert.ok(document.querySelector("[role=alert]")?.textContent);
+      assert.equal(button("Save").disabled, false);
+      // The next try is a request of its own, not the hung one again.
+      readFails = null;
+      onServer = [entry({ note: "From my phone" })];
+      await saveEdit();
+      assert.deepEqual(updates, []);
+      assert.ok(says(CHANGED), "the change made meanwhile is still caught");
+    },
+    { timeout: 15_000 },
+  );
+}
+
+test("VJ-4: a save beside somebody's change to another field goes through", async () => {
+  onServer = [entry()];
+  await render(true, true, editing());
+  await write("Desk words");
+  onServer = [entry({ score: 4 })];
+  await saveEdit();
+  assert.deepEqual(updates, [{ id: "e1", input: { note: "Desk words" } }]);
+});
+
+test("VJ-4: a new photo is set aside with its draft, and comes back with it", async () => {
+  onServer = [entry()];
+  await render(true, true, editing());
+  await pick();
+  await end();
+  onServer = [entry({ photo: { id: "theirs", url: "http://x/theirs" } })];
+  await saveEdit();
+  assert.deepEqual(updates, []);
+  assert.equal(picture()?.getAttribute("src"), "http://x/theirs");
+  await press("Use my draft");
+  assert.notEqual(picture()?.getAttribute("src"), "http://x/theirs");
+  await saveEdit();
+  assert.deepEqual(updates, [{ id: "e1", input: { photoFileId: "photo-1" } }]);
+});
+
+const staleDraft = async () => {
+  await render(true, true, editing());
+  await write("My long tasting note");
+  await render(false, true, editing());
+  const now = editing({ note: "From my phone" });
+  await render(true, true, now);
+  assert.ok(says(CHANGED));
+  return now;
+};
+
+test("o-checkin-1: the older draft outlives typing, closing and saving", async () => {
+  const now = await staleDraft();
+  await write("Typed since");
+  await render(false, true, now);
+  await render(true, true, now);
+  assert.equal(note().value, "Typed since");
+  assert.ok(says(CHANGED), "typing dropped the older draft");
+  await saveEdit();
+  await render(false, true, now);
+  const after = editing({ note: "Typed since" });
+  await render(true, true, after);
+  assert.equal(note().value, "Typed since");
+  assert.ok(says(CHANGED), "saving dropped the older draft");
+  await press("Use my draft");
+  assert.equal(note().value, "My long tasting note");
+});
+
+test("o-checkin-1: Save with nothing changed keeps the older draft", async () => {
+  const now = await staleDraft();
+  await saveEdit();
+  assert.deepEqual(updates, []);
+  await render(false, true, now);
+  await render(true, true, now);
+  assert.ok(says(CHANGED));
+});
+
+test("o-checkin-2: Discard my draft drops the older draft only", async () => {
+  const now = await staleDraft();
+  await write("Typed just now");
+  await pick();
+  await end();
+  await press("Discard my draft");
+  assert.equal(note().value, "Typed just now");
+  assert.ok(picture(), "the photo added since went too");
+  assert.ok(!says(CHANGED));
+  await render(false, true, now);
+  await render(true, true, now);
+  assert.equal(note().value, "Typed just now");
+  assert.ok(!says(CHANGED));
+});
+
+test("o-checkin-2: Use my draft over something typed can be undone", async () => {
+  await staleDraft();
+  await write("Typed just now");
+  await press("Use my draft");
+  assert.equal(note().value, "My long tasting note");
+  await press("Undo");
+  assert.equal(note().value, "Typed just now");
+  assert.ok(says(CHANGED), "the older draft is offered again");
+  await press("Use my draft");
+  assert.equal(note().value, "My long tasting note");
+});
+
+test("o-checkin-2: Use my draft over an untouched form offers no Undo", async () => {
+  await staleDraft();
+  await press("Use my draft");
+  assert.throws(() => button("Undo"));
+});
+
+test("an older draft is its writer's only", async () => {
+  const now = await staleDraft();
+  await render(false, true, now);
+  viewer.id = "b";
+  await render(true, true, now);
+  assert.equal(note().value, "From my phone");
+  assert.ok(!says(CHANGED));
 });

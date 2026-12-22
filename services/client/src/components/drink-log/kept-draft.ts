@@ -162,6 +162,58 @@ export const keepEdit = (
   }
 };
 
+/**
+ * An edit written before its check-in was changed elsewhere, set aside (R-89,
+ * VJ-4). It is kept until the person takes it or discards it, whatever is
+ * written or saved meanwhile (o-checkin-1).
+ */
+export type OlderEdit = {
+  readonly id: string;
+  readonly saved: LogDraft;
+  readonly draft: LogDraft;
+};
+
+const olderEditsKey = (userId: string, entryId: string): string =>
+  `${keptEditKey(userId, entryId)}:older`;
+
+/** The edits set aside for this check-in, oldest first. */
+export const readOlderEdits = (
+  userId: string | null,
+  entryId: string,
+): readonly OlderEdit[] => {
+  if (userId === null) return [];
+  try {
+    const kept = parsed(
+      storage()?.getItem(olderEditsKey(userId, entryId)) ?? null,
+    )?.edits;
+    return (Array.isArray(kept) ? kept : []).flatMap((value: unknown) => {
+      const edit = (value ?? {}) as Record<string, unknown>;
+      const saved = draftOf(edit.saved);
+      const draft = draftOf(edit.draft);
+      return typeof edit.id === "string" && saved !== null && draft !== null
+        ? [{ id: edit.id, saved, draft }]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+};
+
+export const keepOlderEdits = (
+  userId: string | null,
+  entryId: string,
+  edits: readonly OlderEdit[],
+): void => {
+  if (userId === null) return;
+  const key = olderEditsKey(userId, entryId);
+  try {
+    if (edits.length === 0) storage()?.removeItem(key);
+    else storage()?.setItem(key, JSON.stringify({ edits }));
+  } catch {
+    // A full or refused store: they live as long as the sheet does.
+  }
+};
+
 export const forgetEdit = (userId: string | null, entryId: string): void => {
   if (userId === null) return;
   try {
