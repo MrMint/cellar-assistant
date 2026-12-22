@@ -120,6 +120,14 @@ describe("Near <cellar> from Cellar.place (F-59, H5C-homea-1, FR-28)", () => {
     });
   });
 
+  test("a chosen place wins over both: Near <place> is measured from it (HOME-4)", () => {
+    const place = { lat: 43.1, lng: -89.3 };
+    assert.deepEqual(nearOrigin({ place, live: { lat: 1, lng: 2 }, cellar }), {
+      point: place,
+      cellarPlaceId: null,
+    });
+  });
+
   test("no location: Near reads around the cellar's place", () => {
     assert.deepEqual(nearOrigin({ live: null, cellar }), {
       point: { lat: 43.07, lng: -89.4 },

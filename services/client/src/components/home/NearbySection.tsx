@@ -21,7 +21,8 @@ import { Button } from "@/components/ui/button";
 import { useUnits } from "@/components/user/units";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
-import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
+import { SEE_ALL_CLASS, SectionHead, SeeAllChevron } from "./HomeLayout";
+import { AT_PLACE_METRES } from "./landing";
 import {
   NEAR_READ,
   type NearPlace,
@@ -32,7 +33,7 @@ import {
   nearView,
 } from "./near";
 import { PressLink } from "./PressLink";
-import { HomeNearbyPlacesQuery } from "./queries";
+import { HomeNearbyPlacesQuery, HomePlacePointQuery } from "./queries";
 
 export { NEAR_READ };
 /** Rows before Show more, and how many each Show more adds (Landing "near"). */
@@ -136,7 +137,7 @@ export function NearbySection({
  * counts; the nearest {@link NEAR_ROWS} as rows in one card, and Show more
  * growing the list in place. The server's first read (from the location
  * cookie) draws first; the client then reads {@link NEAR_READ} from the live
- * position. A failed read draws what was there, or, with nothing there,
+ * position, or around the place you said you are at (HOME-4). A failed read draws what was there, or, with nothing there,
  * the one "Couldn't load places" row with Try again (Landing "offline").
  */
 function NearList({
@@ -163,8 +164,38 @@ function NearList({
   const desktop = useMediaQuery(breakpointUp("md"));
   const latitude = geo.location?.latitude ?? cachedLocation?.latitude;
   const longitude = geo.location?.longitude ?? cachedLocation?.longitude;
+  // HOME-4: "Near <place>" reads around that place, wherever the phone is.
+  // Standing at it (the first read has it at your feet), the first read is
+  // already that one; else its point is read, and nothing draws until then.
+  const placeId = where.place?.id ?? null;
+  const here = initialPlaces?.find(
+    (place) => place.id === placeId && place.distanceMeters <= AT_PLACE_METRES,
+  );
+  const [located] = useQuery({
+    query: HomePlacePointQuery,
+    variables: { id: placeId ?? "" },
+    pause: placeId === null || here !== undefined,
+  });
+  const atPlace =
+    located.data?.place.__typename === "Place" &&
+    located.data.place.id === placeId
+      ? located.data.place.location
+      : null;
+  const placePoint =
+    placeId === null
+      ? null
+      : here !== undefined
+        ? { lat: here.coordinates[1], lng: here.coordinates[0] }
+        : atPlace && { lat: atPlace.lat, lng: atPlace.lng };
+  const locating =
+    placeId !== null &&
+    placePoint === null &&
+    (located.fetching || located.operation?.variables.id !== placeId);
+  // A place that could not be read is not named: Near you, from where you are.
+  const wherePlace = placePoint === null ? null : (where.place ?? null);
   // F-59: with no location, "Near <cellar>" reads around the cellar's place.
   const origin = nearOrigin({
+    place: placePoint,
     live:
       latitude != null && longitude != null
         ? { lat: latitude, lng: longitude }
@@ -181,8 +212,14 @@ function NearList({
       limit: NEAR_READ,
       first: NEAR_READ,
     },
-    pause: point === null,
+    pause: point === null || locating,
   });
+  // A read around somewhere else is no stand-in for a place's own.
+  const readFrom = result.operation?.variables.location;
+  const elsewhere =
+    placePoint !== null &&
+    here === undefined &&
+    (readFrom?.lat !== placePoint.lat || readFrom?.lng !== placePoint.lng);
   const fetched = useMemo(
     () =>
       result.data?.me
@@ -192,22 +229,25 @@ function NearList({
         : null,
     [result.data],
   );
-  const read = fetched ?? initialPlaces;
+  const read = elsewhere
+    ? undefined
+    : (fetched ??
+      (wherePlace === null || here !== undefined ? initialPlaces : undefined));
   const view = useMemo(
     () =>
       nearView({
         places: read ?? [],
         point: { lat: point?.lat ?? 0, lng: point?.lng ?? 0 },
-        wherePlace: where.place ?? null,
+        wherePlace,
         whereCellarName,
         cellarPlaceId,
       }),
-    [read, point?.lat, point?.lng, where.place, whereCellarName, cellarPlaceId],
+    [read, point?.lat, point?.lng, wherePlace, whereCellarName, cellarPlaceId],
   );
   const places = view.places;
   const chips = useMemo(() => nearChips(places), [places]);
 
-  if (point === null) return null;
+  if (point === null || locating) return null;
   if (view.slot !== slot) return null;
   // Landing "offline" (F-37): a failed read with nothing to show keeps the
   // section, one row: "Couldn't load places", "You're offline", Try again.
@@ -244,6 +284,7 @@ function NearList({
         action={
           <PressLink href="/map" className={SEE_ALL_CLASS}>
             Map
+            <SeeAllChevron />
           </PressLink>
         }
       />

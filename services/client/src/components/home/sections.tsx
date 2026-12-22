@@ -221,6 +221,22 @@ export async function FriendsSection({ viewerId }: { viewerId: string }) {
 }
 
 /**
+ * A new person's Activity (START-16): on a phone only when they have a
+ * friend, whose rows are then all there is to see; from `lg` always, with
+ * Invite a friend when it is empty (`home-empty`).
+ */
+export async function FirstActivity({ children }: { children: ReactNode }) {
+  const data = await readFriendsFeed();
+  const friends = unwrapResult(data?.myFriends, "FriendConnection");
+  const hasFriend = friends.ok && (friends.data.totalCount ?? 0) > 0;
+  return (
+    <div className={hasFriend ? "contents" : "hidden lg:contents"}>
+      {children}
+    </div>
+  );
+}
+
+/**
  * Nearby, pre-read from the location cookie when there is one. Home draws it
  * in both slots (F-182); each draws only when Near belongs there.
  */

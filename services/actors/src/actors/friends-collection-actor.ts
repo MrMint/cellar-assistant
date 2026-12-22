@@ -504,6 +504,12 @@ export class FriendsCollectionActor
    * appear, the viewer's own always may. Only `FRIENDS` short-circuits on
    * a viewer with no friends.
    *
+   * Two things differ from `recentActivity`. A shared round is one entry per
+   * drinker, so a person's day counts the same in All, You and on its own
+   * page (HOME-6); the client folds the round back into one row. And
+   * `REVIEWED` without `CHECKED_IN` also brings the check-ins that carry a
+   * score, still as `CHECKED_IN` entries: the Rated filter (HOME-8).
+   *
    * Each kind reads `first + 1` rows strictly after the cursor
    * (`afterFeedCursor`), the merge sorts them into the feed's order and keeps
    * `first`. Whatever a kind contributes beyond that is read again on the
@@ -564,9 +570,15 @@ export class FriendsCollectionActor
         if (kinds.includes("ADDED")) {
           entries.push(...(await this.#added(authors, scope, limit, after)));
         }
-        if (kinds.includes("CHECKED_IN")) {
+        // Rated is every row that shows stars (HOME-8): asked for reviews
+        // without check-ins, the starred check-ins come with them.
+        const starred = !kinds.includes("CHECKED_IN");
+        if (!starred || kinds.includes("REVIEWED")) {
           entries.push(
-            ...(await this.#checkedIn(authors, scope, viewer, limit, after)),
+            ...(await this.#checkedIn(authors, scope, viewer, limit, after, {
+              everyDrinker: true,
+              starred,
+            })),
           );
         }
         // `during.from`: every kind read `first + 1` rows from `until` down,
@@ -618,7 +630,9 @@ export class FriendsCollectionActor
         ...(await this.#reviews(authors, 1, null, true)),
         ...(await this.#tierListed(authors, scope, 1, null, true)),
         ...(await this.#added(authors, scope, 1, null, true)),
-        ...(await this.#checkedIn(authors, scope, viewer, 1, null, true)),
+        ...(await this.#checkedIn(authors, scope, viewer, 1, null, {
+          perAuthor: true,
+        })),
       ].sort(compareFeedEntries);
       const newest = new Map<string, ActivityEntryDto>();
       for (const entry of entries) {
@@ -861,6 +875,9 @@ export class FriendsCollectionActor
    * entry's `companionIds` name the rest. `canSeeCheckIn` runs as SQL even
    * though every author is the viewer or a friend (the friend branch admits
    * them all): the rule stays stated where the rows are read.
+   *
+   * `everyDrinker` keeps each author's own row of an occasion (the feed);
+   * `starred` only the ones whose score the viewer may read.
    */
   async #checkedIn(
     authors: SQL,
@@ -868,19 +885,31 @@ export class FriendsCollectionActor
     viewer: string,
     limit: number,
     after: ActivityFeedCursor | null = null,
-    perAuthor = false,
+    {
+      perAuthor = false,
+      everyDrinker = false,
+      starred = false,
+    }: {
+      perAuthor?: boolean;
+      everyDrinker?: boolean;
+      starred?: boolean;
+    } = {},
   ): Promise<ActivityEntryDto[]> {
     const visible = canSeeCheckInSql(scope, "ci");
+    const occasion = everyDrinker ? sql`ci.id` : sql`ci.group_id`;
+    const scored = starred
+      ? sql`occasion.score is not null and occasion.details_visible`
+      : sql`true`;
     const query = (who: SQL): SQL => sql`
       select * from (
-        select distinct on (ci.group_id)
+        select distinct on (${occasion})
           ${checkInColumns("ci", canSeeCheckInDetailsSql(scope, "ci"), scope)}
         from public.check_ins ci
         where ci.user_id = any(${who})
           and ${visible}
-        order by ci.group_id, (ci.id = ci.group_id) desc, ci.created_at, ci.id
+        order by ${occasion}, (ci.id = ci.group_id) desc, ci.created_at, ci.id
       ) occasion
-      where ${afterFeedCursor(
+      where ${scored} and ${afterFeedCursor(
         "CHECKED_IN",
         after,
         sql`occasion.created_at`,

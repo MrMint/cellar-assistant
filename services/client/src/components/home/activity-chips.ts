@@ -27,7 +27,9 @@ export const AUTHORS_OF_CHIP = {
 /**
  * `/activity`'s kind chips (L47: they live there alone): what kind of thing
  * happened, mapped to `friendsFeed(kinds:)` so the filter pages with the
- * feed. "Had" is a logged drink; "Rated" a review.
+ * feed. "Had" is a logged drink (drawn "Checked in", {@link chipLabel});
+ * "Rated" is every row with stars: the server adds the starred check-ins to
+ * `REVIEWED` when check-ins are not asked for (HOME-8).
  */
 export const ACTIVITY_CHIPS = [
   "All",
@@ -44,6 +46,10 @@ export const KINDS_OF_CHIP = {
   Had: ["CHECKED_IN"],
   Added: ["ADDED"],
 } as const satisfies Record<ActivityChip, readonly FeedKind[]>;
+
+/** A kind chip's word (HOME-9): the rows' own. The URL keeps `kind=had`. */
+export const chipLabel = (chip: ActivityChip): string =>
+  chip === "Had" ? "Checked in" : chip;
 
 /**
  * `/activity`'s chips from its URL (H5-118): `?who=you|friends` and

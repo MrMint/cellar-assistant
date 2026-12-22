@@ -15,7 +15,7 @@ import { Gql, settleNetwork, visibleOnly } from "../../fixtures/test.ts";
  *
  * - `/` is Home: one h1, a search pill that opens the full-screen search
  *   sheet (no tab bar there), whose Close comes back; a second tap on the
- *   Home tab at the top opens search too.
+ *   Home tab scrolls to the top, and at the top does nothing (L14).
  * - Open: the rail of open bottles as cellar tiles; the one past its style's
  *   window (D29) leads with "Past its best", the fresh one reads
  *   "Open · n%". No Pour in a tile's foot (CROSS-LOT).
@@ -250,12 +250,26 @@ test("/ is Home: one h1, and its search field opens the search sheet and comes b
   await expect(page.locator('nav[data-slot="tab-bar"]')).toBeVisible();
 });
 
-test("tapping Home again at the top opens search", async ({ page }) => {
+test("tapping Home on Home scrolls to the top, and at the top does nothing (L14)", async ({
+  page,
+}) => {
   await page.goto("/");
   const nav = await bottomNav(page);
   await settleNetwork(page);
-  await nav.getByRole("link", { name: "Home", exact: true }).tap();
-  await expect(page).toHaveURL(/\/search$/);
+  const home = nav.getByRole("link", { name: "Home", exact: true });
+  const scroller = page.locator("[data-app-scroller]");
+  const top = () => scroller.evaluate((el) => el.scrollTop);
+  await scroller.evaluate((el) => el.scrollTo({ top: 300 }));
+  await expect.poll(top).toBeGreaterThan(100);
+  await home.tap();
+  await expect.poll(top).toBe(0);
+  await expect(page).toHaveURL(HOME_URL);
+
+  await home.tap();
+  await settleNetwork(page);
+  await expect(page).toHaveURL(HOME_URL);
+  expect(await top()).toBe(0);
+  await expect(page.locator("input:focus, textarea:focus")).toHaveCount(0);
 });
 
 test("Open: past its best leads the rail, the fresh bottle shows its level, no Pour", async ({
