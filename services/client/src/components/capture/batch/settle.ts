@@ -142,7 +142,7 @@ export async function settleRead(
       confidence: read.confidence,
       defaults,
       match,
-      inCellar: true,
+      settled: true,
     })
   ) {
     const bottle = {

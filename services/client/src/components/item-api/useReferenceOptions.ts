@@ -115,8 +115,9 @@ export const useReferenceOptions = () => {
   });
 
   // V1-5: a list that failed to load (a form opened offline) is read again
-  // once the browser is back online: once per connection, so a server that
-  // keeps refusing is not asked in a loop.
+  // once the browser is back online, and when a picker opens on a failed list
+  // (VE-3: its kind was picked): once per connection and picker, so a server
+  // that keeps refusing is not asked in a loop.
   const readAgain = useReread(ReferenceOptionsQuery, {});
   const readMoreAgain = useReread(MoreCountriesQuery, {
     after: nextCursor ?? "",

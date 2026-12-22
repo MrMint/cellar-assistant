@@ -504,7 +504,7 @@ describe("AddDialog", () => {
     await act(async () => button("Recipe")?.click());
     await act(async () => button("Paste it")?.click());
     await settle();
-    assert.deepEqual(pushed, ["/recipes/new?source=paste"]);
+    assert.deepEqual(pushed, ["/recipes/new?from=paste"]);
     assert.deepEqual(overlayAtPush, [false]);
   });
 

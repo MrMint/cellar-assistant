@@ -334,8 +334,8 @@ export const saveBlocker = (
  * - there is an **exact** catalogue match (`catalog-match.ts`): a barcode hit,
  *   or an `itemSearch` hit with the very name read — and in both cases an
  *   equal vintage, compared explicitly;
- * - the wizard is filing into a cellar (`inCellar`), since "another bottle"
- *   means nothing anywhere else.
+ * - where it goes is settled (`settled`): a cellar, or a camera shot whose
+ *   "Don't add to a cellar" the person picked (VF-13: saved, no bottle).
  *
  * Confirming the card files the matched item (`CONFIRM` in `machines.ts`); it
  * never calls `confirmItemOnboarding`, so the countdown cannot create a
@@ -348,16 +348,16 @@ export const canQuickAdd = ({
   confidence,
   defaults,
   match,
-  inCellar,
+  settled,
 }: {
   labelSent: boolean;
   confidence: number | undefined;
   defaults: OnboardingDefaults | undefined;
   match: CatalogMatch | null | undefined;
-  inCellar: boolean;
+  settled: boolean;
 }): boolean =>
   labelSent &&
-  inCellar &&
+  settled &&
   defaults !== undefined &&
   (confidence ?? 0) >= CONFIDENCE_THRESHOLDS.HIGH &&
   match?.exact === true;

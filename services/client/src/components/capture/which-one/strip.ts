@@ -58,6 +58,8 @@ export type StripEntry = {
    * reader that failed or was unreachable says "Couldn't read the label".
    */
   reason?: string;
+  /** VF-9: the label read says this is a menu: its sheet offers Menu. */
+  menu?: boolean;
 };
 
 /** R-38: "Added" is only said of a bottle that went into a cellar. */
@@ -216,6 +218,13 @@ export const leadLine = (entry: StripEntry): LeadLine => {
           fromAi: true,
         };
       }
+      if (entry.menu === true) {
+        return {
+          name: LOOKS_LIKE_MENU,
+          status: "What is it?",
+          action: "finish",
+        };
+      }
       return {
         name: entry.name ?? null,
         status: "What is it?",
@@ -246,11 +255,17 @@ export const leadLine = (entry: StripEntry): LeadLine => {
 const newKind = (entry: StripEntry): string | undefined =>
   entry.itemType === undefined ? undefined : itemTypeLabel(entry.itemType);
 
+/** VF-9: a menu read in Label mode, on the strip and over its sheet. */
+export const LOOKS_LIKE_MENU = "Looks like a menu";
+
 /** The router's ask, under `What is it?` (with the sparkle). */
 export const COULDNT_TELL = "Couldn’t tell";
 
 /** A failed photo's second line: what to do, since the shutter retakes. */
 export const FAILED_HINT = "Shoot it again";
+
+/** VF-10: the same line where there is no camera to shoot with. */
+export const FAILED_HINT_NO_CAMERA = "Choose another photo or type it";
 
 /** A Photos sheet row's action (`Retake` drops a failed photo). */
 export const rowAction = (entry: StripEntry): StripAction =>

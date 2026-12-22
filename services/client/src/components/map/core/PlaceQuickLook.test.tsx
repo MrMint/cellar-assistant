@@ -16,7 +16,11 @@ mock.module("next/navigation", () => ({
 mock.module("urql", () => ({
   useQuery: () => [{ fetching: false, data: undefined }, () => {}],
   useMutation: () => [{ fetching: false }, async () => ({})],
+  createRequest: () => ({}),
   useClient: () => ({
+    createRequestOperation: () => ({ key: 0 }),
+    operations$: () => {},
+    reexecuteOperation: () => {},
     query: () => {
       cardReads += 1;
       return { toPromise: async () => ({}) };

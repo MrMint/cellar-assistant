@@ -273,6 +273,8 @@ export const OnboardingMachine = createMachine(
         sessionOpen: boolean;
         /** H-62: the cellar the server refused; cleared from `cellarId`. */
         refusedCellarId?: string;
+        /** VF-13: the person picked "Don't add to a cellar". */
+        noCellar: boolean;
         defaults?: OnboardingDefaults;
         /**
          * Why nothing was read, as words for a person (N07: chosen by
@@ -380,7 +382,8 @@ export const OnboardingMachine = createMachine(
             routedItemType?: ApiItemType | null;
           }
         | { type: "SET_TYPE"; itemType: ApiItemType }
-        | { type: "SET_CELLAR"; cellarId: string | null }
+        /** `chosen`: the person picked it; a default or a refusal is not. */
+        | { type: "SET_CELLAR"; cellarId: string | null; chosen?: boolean }
         | { type: "CLOSED"; closed: ClosedDraft }
         /** R-47: the draft's cellar is not one the person can add to. */
         | { type: "REFUSE_CELLAR" }
@@ -457,6 +460,7 @@ export const OnboardingMachine = createMachine(
       imageMatches: [],
       labelSent: false,
       sessionOpen: false,
+      noCellar: false,
       itemType: input.itemType,
       draft: input.draft,
       resumed: input.resumeId !== undefined,
@@ -495,6 +499,8 @@ export const OnboardingMachine = createMachine(
         guard: ({ context }) => isNil(context.cellarItemId),
         actions: assign({
           cellarId: ({ event }) => event.cellarId ?? undefined,
+          noCellar: ({ event }) =>
+            event.cellarId === null && event.chosen === true,
         }),
       },
       SET_QUANTITY: {
@@ -843,7 +849,11 @@ export const OnboardingMachine = createMachine(
                   confidence: context.confidence,
                   defaults: context.defaults,
                   match: event.output,
-                  inCellar: isNotNil(context.cellarId),
+                  // VF-13: with no cellar picked on purpose, a shot is saved
+                  // and there is nothing to ask.
+                  settled:
+                    isNotNil(context.cellarId) ||
+                    (shotHere(context) && context.noCellar),
                 }),
               target: "quickReview",
               actions: assign({

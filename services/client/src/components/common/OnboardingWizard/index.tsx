@@ -6,6 +6,7 @@ import { useClient } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { Keyboard } from "@/components/app/icons";
 import { DockSlot } from "@/components/capture/add/DockSlot";
+import { printedBarcode } from "@/components/capture/add/printed-barcode";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import { BarcodeCard } from "@/components/capture/which-one/BarcodeCard";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -211,7 +212,9 @@ export const OnboardingWizard = ({
         }}
         title="Is it one of these?"
         description={
-          barcode === undefined ? undefined : `Barcode ${barcode.text}`
+          barcode === undefined
+            ? undefined
+            : `Barcode ${printedBarcode(barcode)}`
         }
         footer={
           <Button variant="outline" onClick={() => send({ type: "SKIP" })}>

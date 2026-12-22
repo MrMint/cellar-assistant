@@ -16,8 +16,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { Bang } from "../add/camera-glyphs";
+import { useNoCamera } from "../add/no-camera";
 import {
   FAILED_HINT,
+  FAILED_HINT_NO_CAMERA,
   isToFinish,
   leadLine,
   type StripEntry,
@@ -52,6 +54,7 @@ export function CaptureStrip({
   onAddNew,
   onUndo,
 }: CaptureStripProps) {
+  const noCamera = useNoCamera().reason !== null;
   const last = entries.at(-1);
   if (last === undefined) return null;
   const line = leadLine(last);
@@ -119,7 +122,9 @@ export function CaptureStrip({
               <span className="truncate">
                 {line.name === null
                   ? failed
-                    ? FAILED_HINT
+                    ? noCamera
+                      ? FAILED_HINT_NO_CAMERA
+                      : FAILED_HINT
                     : null
                   : line.status}
               </span>

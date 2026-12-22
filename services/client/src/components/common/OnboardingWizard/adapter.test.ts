@@ -224,7 +224,7 @@ describe("canQuickAdd (Q7, the E2c guard)", () => {
     confidence: 0.95,
     defaults,
     match,
-    inCellar: true,
+    settled: true,
   };
 
   test("the old rule — confidence ≥ 0.9 — with a label actually read", () => {
@@ -300,7 +300,7 @@ describe("canQuickAdd (Q7, the E2c guard)", () => {
   });
 
   test("N02: only into a cellar — another bottle means nothing elsewhere", () => {
-    assert.equal(canQuickAdd({ ...ok, inCellar: false }), false);
+    assert.equal(canQuickAdd({ ...ok, settled: false }), false);
   });
 });
 

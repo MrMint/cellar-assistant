@@ -86,6 +86,8 @@ let down = false;
 /** This cellar is not one the viewer may add to: the server says "absent". */
 let refusedCellarId = "";
 let wantRefused = false;
+/** The label read ends without a drink, for this reason. */
+let readFails: "LOOKS_LIKE_MENU" | "NOTHING_READ" | null = null;
 const notFound = {
   __typename: "NotFoundError",
   code: "NOT_FOUND",
@@ -164,10 +166,12 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
   }),
   OnboardingStart: (v) => ({
     startItemOnboarding:
-      refusedCellarId !== "" &&
-      (v.input as { cellarId?: string }).cellarId === refusedCellarId
-        ? notFound
-        : session(v.onboardingId),
+      readFails !== null
+        ? { ...notFound, code: "VALIDATION", reason: readFails }
+        : refusedCellarId !== "" &&
+            (v.input as { cellarId?: string }).cellarId === refusedCellarId
+          ? notFound
+          : session(v.onboardingId),
   }),
   // R-6: the server files an Add new just after it answers.
   ConfirmNeedsDetailsDraft: (v) => ({
@@ -388,6 +392,7 @@ beforeEach(() => {
   toasts.length = 0;
   closed = 0;
   read = {};
+  readFails = null;
   saveRefused = false;
   refusedCellarId = "";
   wantRefused = false;
@@ -492,6 +497,85 @@ describe("a photo on the strip reopens as its draft (CAPTURE-5)", () => {
     assert.ok(
       document.querySelector('img[src="data:image/jpeg;base64,/9j/AA=="]'),
       "its photo is still shown",
+    );
+  });
+});
+
+const SHOT = "data:image/jpeg;base64,/9j/AA==";
+const readId = () =>
+  sent.filter((s) => s.operationName === "OnboardingStart").at(-1)?.variables
+    .onboardingId;
+const discarded = () =>
+  sent
+    .filter((s) => s.operationName === "DiscardNeedsDetailsDraft")
+    .map((s) => s.variables.onboardingId);
+const shoot = (photo: string, extra: object = {}) =>
+  render(
+    <ItemOnboarding
+      type="WINE"
+      chooseType
+      leading={close}
+      readNow={{ photo, itemType: "WINE" }}
+      {...extra}
+    />,
+  );
+
+describe("a menu shot in Label mode (VF-9)", () => {
+  test("it says so; Menu takes the photo on a tap and the draft goes", async () => {
+    readFails = "LOOKS_LIKE_MENU";
+    const moves: unknown[][] = [];
+    const onMove = (...args: unknown[]) => moves.push(args);
+    await shoot(SHOT, { onMove });
+    const id = readId();
+    assert.match(document.body.textContent ?? "", /Looks like a menu/);
+    assert.deepEqual(moves, [], "nothing switches by itself");
+    await click(button(/Finish/), "Finish");
+    assert.equal(nameInput(), null, "no empty wine form");
+    await click(button(/^\|?Menu$/), "Menu");
+    assert.deepEqual(moves, [["menu", SHOT, "person"]]);
+    assert.deepEqual(discarded(), [id]);
+  });
+
+  test("a kind picked instead opens its form and keeps the draft", async () => {
+    readFails = "LOOKS_LIKE_MENU";
+    await shoot(SHOT, { onMove: () => assert.fail("moved") });
+    await click(button(/Finish/), "Finish");
+    await click(button(/^\|?Beer/), "Beer");
+    assert.ok(nameInput(), `the form: ${document.body.textContent}`);
+    assert.deepEqual(discarded(), []);
+  });
+});
+
+describe("Retake on the strip (VF-8)", () => {
+  test("the failed photo goes once the new one is sent, and Undo leaves it gone", async () => {
+    readFails = "NOTHING_READ";
+    await shoot(SHOT);
+    const failedId = readId();
+    await click(button(/^Photos, /), "Photos");
+    await click(button(/Retake/), "Retake");
+    assert.deepEqual(discarded(), [], "it waits for the new shot");
+    readFails = null;
+    const library =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(library, "the camera's picker");
+    Object.defineProperty(library, "files", {
+      configurable: true,
+      value: [new File(["x"], "again.jpg", { type: "image/jpeg" })],
+    });
+    await act(async () => {
+      library.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await flush();
+    await flush();
+    assert.notEqual(readId(), failedId, "the new photo was read");
+    assert.deepEqual(discarded(), [failedId]);
+    assert.equal(
+      sent.some(
+        (s) =>
+          s.operationName === "ReopenDraft" &&
+          s.variables.onboardingId === failedId,
+      ),
+      false,
     );
   });
 });
