@@ -783,9 +783,9 @@ const itemFreshness = (
           : text(attributes.wineStyle ?? attributes.beerStyle),
     form: type === "TEA" ? text(attributes.form) : null,
     vintageYear:
-      year === null || year === undefined
-        ? null
-        : Number(String(year).slice(0, 4)) || null,
+      typeof year === "string" || typeof year === "number"
+        ? Number(`${year}`.slice(0, 4)) || null
+        : null,
   };
 };
 
