@@ -12,12 +12,9 @@
  *
  * The behavioural half fires each trigger for real. A generic fixture row
  * cannot satisfy thirty tables' foreign keys and CHECKs, so each table gets a
- * transaction of its own (rolled back; a few milliseconds, so the lock it
- * takes — ACCESS EXCLUSIVE, first, see below — never sits in front of another
- * suite for long) in which foreign keys
- * and other triggers are off (`session_replication_role = replica`), CHECKs are
- * dropped, and only the trigger under test is switched to fire anyway
- * (`ENABLE ALWAYS`). A row is inserted with a placeholder for every required
+ * transaction of its own (rolled back) in which foreign keys and other triggers
+ * are off (`session_replication_role = replica`), CHECKs are dropped, and only
+ * the trigger under test is switched to fire anyway (`ENABLE ALWAYS`). A row is inserted with a placeholder for every required
  * column, `updated_at` is set to the year 2000, and the trigger must put it
  * back to `now()`.
  */
@@ -166,13 +163,9 @@ describe.skipIf(skip)("updated_at triggers", () => {
       await withTestDb(async (db) => {
         const t = sql.identifier(table);
         await db.execute(sql`set local lock_timeout = '10s'`);
-        // The strongest lock this transaction will need, taken FIRST. Taking
-        // ALTER TABLE's weaker lock and then DROP CONSTRAINT's ACCESS
-        // EXCLUSIVE is a lock upgrade, and a concurrent suite holding
-        // ACCESS SHARE on the same table (a read earlier in its transaction)
-        // then deadlocks with it — measured: item-actor.test.ts's
-        // item_vectors insert died with 40P01. Waiting for the lock up front
-        // can only queue behind that suite, never deadlock with it.
+        // The strongest lock this transaction needs, taken first: no upgrade
+        // from ALTER TABLE's weaker one. No other test file waits behind it,
+        // because each worker has its own database (testing.ts).
         await db.execute(sql`lock table ${t} in access exclusive mode`);
         await db.execute(sql`set local session_replication_role = replica`);
         await db.execute(

@@ -39,6 +39,21 @@
  * packages/db/baseline/test-db.sh --rebuild   # after a schema change
  * ```
  *
+ * ## One database per worker
+ *
+ * Test files run in parallel, and a rolled-back transaction still holds its
+ * locks until it ends. With every file in one database, files waited on each
+ * other: `updated-at-triggers.test.ts` locks 32 tables ACCESS EXCLUSIVE in
+ * turn, and a map-index test rebuilds, swaps and stamps `map_index_state`
+ * inside one transaction, so its row lock and its advisory lock outlive the
+ * short transactions production takes them in. The waits passed the 5 s test
+ * timeout, and two such files could deadlock. Rows a file commits were visible
+ * to every other file as well.
+ *
+ * So each vitest worker slot clones the run's database for itself
+ * ({@link useWorkerDatabase}, about 0.1 s) and only runs one file at a time:
+ * no two files ever share a database at the same moment.
+ *
  * ## Writing an actor test
  *
  * ```ts
@@ -64,6 +79,7 @@ import type { Db } from "@cellar-assistant/db";
 import { createDb, outbox } from "@cellar-assistant/db";
 import { sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
+import { Client } from "pg";
 import { deliveryArgs } from "../actors/outbox-actor.ts";
 import type { ActorBase } from "./actor-base.ts";
 import type { DbOrTx } from "./db.ts";
@@ -88,6 +104,90 @@ export const testDatabaseName = (
 ): string | undefined => {
   const name = new URL(url).pathname.replace(/^\//, "");
   return name === "" ? undefined : name;
+};
+
+/**
+ * `url`'s database name with `_<tag>` before the run suffix, inside Postgres'
+ * 63-byte limit. The suffix stays last because `test-db.sh` finds a run's
+ * databases, to drop or reap them, by how their names end.
+ */
+export const taggedDatabaseName = (
+  runDatabase: string,
+  suffix: string,
+  tag: string,
+): string => {
+  const tail = `_${tag}${suffix}`;
+  const base = runDatabase.endsWith(suffix)
+    ? runDatabase.slice(0, runDatabase.length - suffix.length)
+    : runDatabase;
+  return `${base.slice(0, 63 - tail.length)}${tail}`;
+};
+
+/** One statement from the server's `postgres` database, with no time limit. */
+const onServer = async <T>(fn: (client: Client) => Promise<T>): Promise<T> => {
+  const url = new URL(testDatabaseUrl());
+  url.pathname = "/postgres";
+  const client = new Client({ connectionString: url.toString() });
+  await client.connect();
+  try {
+    return await fn(client);
+  } finally {
+    await client.end();
+  }
+};
+
+/**
+ * Clone this run's database as `<base>_<tag><suffix>`, unless it exists.
+ *
+ * The source is the run's own database, which no test connects to, and not the
+ * shared template: another worktree may be rebuilding that one. Returns
+ * `undefined` when the run has no database of its own, because
+ * `ACTORS_TEST_DATABASE_URL` names one somebody else manages.
+ */
+export const cloneRunDatabase = async (
+  tag: string,
+): Promise<{ url: string; drop: () => Promise<void> } | undefined> => {
+  const runUrl = process.env.ACTORS_TEST_RUN_DATABASE_URL;
+  const suffix = process.env.ACTORS_TEST_RUN_SUFFIX;
+  if (runUrl === undefined || suffix === undefined) return undefined;
+  const source = testDatabaseName(runUrl);
+  if (source === undefined) return undefined;
+  const name = taggedDatabaseName(source, suffix, tag);
+  await onServer(async (client) => {
+    const { rowCount } = await client.query(
+      "select 1 from pg_database where datname = $1",
+      [name],
+    );
+    if (rowCount === 0) {
+      await client.query(`create database "${name}" template "${source}"`);
+    }
+  });
+  const url = new URL(runUrl);
+  url.pathname = `/${name}`;
+  return {
+    url: url.toString(),
+    drop: () =>
+      onServer(async (client) => {
+        await client.query(`drop database if exists "${name}" with (force)`);
+      }),
+  };
+};
+
+let workerDatabase: Promise<void> | undefined;
+
+/**
+ * Point this test file at its worker slot's database, cloning it the first
+ * time the slot needs it. `VITEST_POOL_ID` numbers the slots, and a slot runs
+ * one file at a time. The databases are dropped with the run's own.
+ */
+export const useWorkerDatabase = (): Promise<void> => {
+  workerDatabase ??= (async () => {
+    const slot = process.env.VITEST_POOL_ID;
+    if (slot === undefined) return;
+    const clone = await cloneRunDatabase(`w${slot}`);
+    if (clone !== undefined) process.env.ACTORS_TEST_DATABASE_URL = clone.url;
+  })();
+  return workerDatabase;
 };
 
 let db: Db | undefined;
@@ -138,6 +238,7 @@ export const resolveTestDatabase = async (): Promise<{
 }> => {
   let reason: string | null = null;
   try {
+    await useWorkerDatabase();
     const probe = createDb(testDatabaseUrl());
     try {
       await probe.execute(sql`select 1 from public.cellars limit 0`);
@@ -158,7 +259,7 @@ export const resolveTestDatabase = async (): Promise<{
 /**
  * Run `fn` inside a transaction that is **always** rolled back.
  *
- * This is the isolation mechanism: no truncation, no per-test database, no
+ * This is the isolation between tests: no truncation, no per-test database, no
  * ordering constraints between test files. The handle `fn` receives is a
  * transaction, and an actor given it opens savepoints rather than real
  * transactions — so `ActorBase.tx()` behaves identically and commits nothing.
@@ -166,6 +267,7 @@ export const resolveTestDatabase = async (): Promise<{
 export const withTestDb = async <T>(
   fn: (db: DbOrTx) => Promise<T>,
 ): Promise<T> => {
+  await useWorkerDatabase();
   const rollback = new Error("harness rollback");
   let result: T | undefined;
   let captured = false;

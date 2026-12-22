@@ -40,11 +40,9 @@ import {
 } from "./map-index.ts";
 import { seedPlace } from "./search-testing.ts";
 import {
+  cloneRunDatabase,
   closeTestDb,
   resolveTestDatabase,
-  testDatabaseName,
-  testDatabaseUrl,
-  testDb,
   withTestDb,
 } from "./testing.ts";
 
@@ -471,58 +469,28 @@ const moveTo = (db: DbOrTx, id: string, lng: number, lat: number) =>
     where id = ${id}::uuid`);
 
 /**
- * A database of its own, cloned from this run's template (`test-db-setup.ts`
- * names the run database `<base><suffix>` and the template `<base>_template`),
- * for a test that must commit. Dropped by `drop`.
+ * A database of its own, for a test that must commit. Dropped by `drop`, or
+ * with the run's own when a killed test never gets there.
  */
 const isolatedDatabase = async (tag: string) => {
-  const suffix = process.env.ACTORS_TEST_RUN_SUFFIX ?? "";
-  const runDb = testDatabaseName() ?? "cellar_test";
-  const base =
-    suffix !== "" && runDb.endsWith(suffix)
-      ? runDb.slice(0, -suffix.length)
-      : runDb;
-  const name = `${runDb.slice(0, 50)}_${tag}`;
-  const admin = testDb();
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await admin.execute(
-        sql.raw(`create database "${name}" template "${base}_template"`),
-      );
-      break;
-    } catch (error) {
-      // Another run may be cloning the template this instant.
-      if (attempt >= 20) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
+  const clone = await cloneRunDatabase(tag);
+  if (clone === undefined) {
+    throw new Error("this test needs a database the run owns (cellar_test*)");
   }
-  const url = new URL(testDatabaseUrl());
-  url.pathname = `/${name}`;
-  const db = createDb(url.toString());
+  const db = createDb(clone.url);
   return {
     db,
-    url: url.toString(),
+    url: clone.url,
     drop: async () => {
       await db.$client.end();
-      // DROP DATABASE cannot run in a transaction, so the pool's statement
-      // timeout is lifted on one session rather than with SET LOCAL.
-      const session = await admin.$client.connect();
-      try {
-        await session.query("set statement_timeout = 0");
-        await session.query(`drop database if exists "${name}" with (force)`);
-      } finally {
-        await session.query("reset statement_timeout");
-        session.release();
-      }
+      await clone.drop();
     },
   };
 };
 
 /**
- * The harness's rollback transaction, at repeatable read: other files commit
- * places while this one runs (measured in the full suite: a place committed
- * between a rebuild and its check read as 75 points against 74 leaves), and
- * the invariants are about one snapshot of `map_points`.
+ * The harness's rollback transaction, at repeatable read: the invariants are
+ * about one snapshot of `map_points`, whatever else commits to the database.
  */
 const inSnapshot = <T>(fn: (db: DbOrTx) => Promise<T>): Promise<T> =>
   withTestDb(async (db) => {
