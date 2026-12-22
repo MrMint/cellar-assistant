@@ -905,15 +905,16 @@ const UNIT_ONE: Readonly<Record<ApiItemType, string>> = {
 
 /**
  * The empty search's title, in the board's words (CEL-36, Cellars-Shelves
- * `no-match`): "No bottle matches “zzqx”" when the cellar's kinds share a
- * unit, "No item matches …" when they don't (the kit's `unitIn`).
+ * `no-match`): "No bottle matches “zzqx”", or the cellar's one unit when its
+ * kinds share it ("No beer matches …"). Mixed kinds are bottles, as the
+ * header counts them (`cellarNoun`, CELLAR-47).
  */
 export const noMatchTitle = (
   search: string,
   types: readonly ApiItemType[] = [],
 ): string => {
   const units = Array.from(new Set(types.map((type) => UNIT_ONE[type])));
-  const unit = units.length === 1 ? units[0] : "item";
+  const unit = units.length === 1 ? units[0] : "bottle";
   return `No ${unit} matches “${search.trim()}”`;
 };
 

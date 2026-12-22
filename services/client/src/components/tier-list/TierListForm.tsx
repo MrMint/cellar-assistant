@@ -3,7 +3,7 @@
 /**
  * The New list and List details form (Social-Lists 25-27, 08): Kind as chips
  * (create only; a new list is how you start a kind you don't have yet, so
- * every kind is offered), Name ("Needs a name"), Description, Who can see it
+ * every kind is offered), Name ("Needs a name"), Description, Who sees it
  * (Only me / Friends / Everyone), and on create "From my ratings" (X16; off
  * by default, Q-87: no surprise actions; on, the server fills the list in
  * the bands your ratings give). While it saves, the primary reads
@@ -13,7 +13,7 @@
  * name of your own.
  *
  * From `md` (Lists-desktop `new-list`, DSB-52/53) it sits in the 560
- * dialog: the Kind chips wrap rather than scroll, Who can see it is the
+ * dialog: the Kind chips wrap rather than scroll, Who sees it is the
  * segmented control with its line beneath (A131), and the footer is ruled
  * off with the ⌘↩ keycap on the left, Cancel and Create list on the right.
  * ⌘↩ (Ctrl↩ off a Mac) creates from anywhere in the form, once.
@@ -32,21 +32,25 @@ import { FilterChip, FilterChipRadioGroup } from "@/components/app/FilterChip";
 import { Kbd } from "@/components/app/overlays/Kbd";
 import { FieldError, FormField } from "@/components/app/parts/Field";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
+import { ApiError } from "@/components/cellar-api/ApiError";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { failureFromTransport, SIGNED_OUT_MESSAGE } from "@/lib/api/result";
+import { useTypedEarly } from "@/lib/drafts/use-kept-draft";
 import {
   type Permission_Type_Enum,
   type TierListResult,
   useTierListActions,
+  validateTierListInput,
 } from "./actions";
 import {
   asPrivacy,
   fromRatingsLine,
   LIST_KINDS,
   PRIVACY_OPTIONS,
-  privacyLine,
+  whoSeesLine,
 } from "./lists/model";
 import type { NewListDraft } from "./lists/new-list-draft";
 import { TierListTemplatesQuery } from "./queries";
@@ -229,6 +233,8 @@ export function TierListForm({
       startKind,
     );
   }, [values, fromRatings, startKind]);
+  const formRef = useRef<HTMLFormElement>(null);
+  useTypedEarly(formRef);
   const startsFromRatings = !isEditing && fromRatings && ratedCount > 0;
   const privacy = useWatch({ control, name: "privacy" });
 
@@ -287,6 +293,7 @@ export function TierListForm({
 
   return (
     <form
+      ref={formRef}
       onSubmit={handleSubmit(onSubmit)}
       onKeyDown={(event) => {
         // ⌘↩ / Ctrl↩: Create list (or Save) from any field.
@@ -359,7 +366,10 @@ export function TierListForm({
         name="name"
         control={control}
         rules={{
-          validate: (value) => value.trim() !== "" || "Needs a name",
+          validate: (value) =>
+            value.trim() === ""
+              ? "Needs a name"
+              : (validateTierListInput(value, undefined, "PRIVATE") ?? true),
         }}
         render={({ field, fieldState }) => (
           <FormField
@@ -382,10 +392,19 @@ export function TierListForm({
       <Controller
         name="description"
         control={control}
-        render={({ field }) => (
-          <FormField label="Description" htmlFor={`${fieldId}-description`}>
+        rules={{
+          validate: (value) =>
+            validateTierListInput("-", value, "PRIVATE") ?? true,
+        }}
+        render={({ field, fieldState }) => (
+          <FormField
+            label="Description"
+            htmlFor={`${fieldId}-description`}
+            error={fieldState.error?.message}
+          >
             <Input
               id={`${fieldId}-description`}
+              aria-invalid={fieldState.invalid || undefined}
               type="text"
               autoComplete="off"
               placeholder="Optional"
@@ -398,24 +417,24 @@ export function TierListForm({
 
       <div className="flex flex-col gap-2">
         <span id={`${fieldId}-privacy`} className="t-head text-ink">
-          Who can see it
+          Who sees it
         </span>
         <Controller
           name="privacy"
           control={control}
           render={({ field: { onChange, value } }) => (
             <SegmentedControl
-              aria-label="Who can see it"
+              aria-label="Who sees it"
               options={PRIVACY_OPTIONS}
               value={value}
               onValueChange={onChange}
             />
           )}
         />
-        <span className="t-cap text-ink-2">{privacyLine(privacy)}</span>
+        <span className="t-cap text-ink-2">{whoSeesLine(privacy)}</span>
       </div>
 
-      {/* F-218: drawn under who can see it for every kind (Lists-desktop
+      {/* F-218: drawn under who sees it for every kind (Lists-desktop
           `new-list`); a kind with nothing rated is off and disabled. */}
       {!isEditing && (
         <label
@@ -438,9 +457,14 @@ export function TierListForm({
         </label>
       )}
 
-      {errors.root !== undefined && (
-        <FieldError>{errors.root.message}</FieldError>
-      )}
+      {errors.root?.message !== undefined &&
+        (errors.root.message === SIGNED_OUT_MESSAGE ? (
+          <ApiError
+            error={failureFromTransport({ message: errors.root.message })}
+          />
+        ) : (
+          <FieldError>{errors.root.message}</FieldError>
+        ))}
 
       <div className="flex items-center justify-between gap-3 pt-1 md:-mx-6 md:mt-1 md:justify-end md:gap-2 md:border-edge md:border-t md:px-6 md:pt-4">
         {/* The 560 dialog's keycap: ⌘↩ creates (DSB-53). */}

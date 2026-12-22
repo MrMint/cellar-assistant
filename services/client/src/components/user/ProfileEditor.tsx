@@ -7,10 +7,13 @@ import { Camera, Close, ICON_STROKE } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { FormField } from "@/components/app/parts/Field";
 import { UserAvatar } from "@/components/app/UserAvatar";
+import { ApiError } from "@/components/cellar-api/ApiError";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/api/auth-client";
+import { failureFromTransport, SIGNED_OUT_MESSAGE } from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { avatarDeps, saveAvatar } from "./avatar";
 import { EMAIL_SHAPED } from "./email-shaped";
@@ -62,7 +65,7 @@ const isReadablePhoto = async (file: File): Promise<boolean> => {
 const saveFailure = async (part: "photo" | "name"): Promise<string> => {
   const session = await authClient.getSession();
   if (session.error === null && session.data === null) {
-    return "Sign in again to save";
+    return SIGNED_OUT_MESSAGE;
   }
   return part === "photo"
     ? "Couldn't save your photo. Try another one."
@@ -81,7 +84,7 @@ const saveFailure = async (part: "photo" | "name"): Promise<string> => {
  * `onSavingChange` tells the sheet a save is running, so it can't be closed
  * under it (F-131).
  *
- * A refused save says so in the form and in a toast. Each write is done once:
+ * A refused save says so in the form, once (RESILIENCE-16). Each write is done once:
  * when the photo lands and the name is then refused, Save again sends only
  * the name, never a second upload (F-131).
  */
@@ -132,6 +135,22 @@ export function ProfileEditor({
   const dirty = nameChanged || photo !== null || removing;
   const shownPhoto = removing ? null : (preview ?? profile.avatarUrl);
   const nameError = nameProblem(trimmed);
+  // The name only: a photo's preview does not outlive the page.
+  const formRef = useRef<HTMLFormElement>(null);
+  const { restored, forget } = useKeptDraft(
+    "profile",
+    nameChanged ? { name } : null,
+    (kept) => {
+      const typed = (kept as { name?: unknown } | null)?.name;
+      setName(typeof typed === "string" ? typed : profile.displayName);
+      if (kept === null) {
+        setPhoto(null);
+        setRemoving(false);
+      }
+      return typeof typed === "string";
+    },
+    formRef,
+  );
 
   const save = async () => {
     if (nameChanged && nameError !== undefined) {
@@ -167,6 +186,7 @@ export function ProfileEditor({
       }
       feedback("success");
       notify("Profile saved");
+      forget();
       setPhoto(null);
       setRemoving(false);
       router.refresh();
@@ -176,7 +196,6 @@ export function ProfileEditor({
       console.error("Saving the profile failed:", cause);
       const message = await saveFailure(part);
       setError(message);
-      notify(message, { tone: "error" });
     } finally {
       setSaving(false);
       onSavingChange?.(false);
@@ -196,6 +215,7 @@ export function ProfileEditor({
 
   return (
     <form
+      ref={formRef}
       className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
@@ -264,6 +284,9 @@ export function ProfileEditor({
         )}
       </div>
 
+      {restored && nameChanged && (
+        <p className="t-cap m-0 -mb-4 text-ink-2">Your draft</p>
+      )}
       <FormField
         label="Name"
         htmlFor={nameId}
@@ -307,9 +330,7 @@ export function ProfileEditor({
       )}
 
       {error !== null && (
-        <p role="alert" className="t-cap m-0 text-destructive">
-          {error}
-        </p>
+        <ApiError error={failureFromTransport({ message: error })} />
       )}
 
       <div className="flex items-center gap-3">
@@ -318,7 +339,10 @@ export function ProfileEditor({
             type="button"
             variant="quiet-muted"
             disabled={saving}
-            onClick={onCancel}
+            onClick={() => {
+              forget();
+              onCancel();
+            }}
           >
             Not now
           </Button>

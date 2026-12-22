@@ -330,7 +330,7 @@ describe("words", () => {
     assert.equal(openBadge(bottle({})), null);
     assert.equal(needsDetailsLabel(1), "1 to finish");
     assert.equal(needsDetailsLabel(3), "3 to finish");
-    assert.equal(noMatchTitle(" ipa "), "No item matches “ipa”");
+    assert.equal(noMatchTitle(" ipa "), "No bottle matches “ipa”");
   });
 
   test("the shelf's count line (D18, CEL-31, CEL-42, CEL-38)", () => {
@@ -463,7 +463,7 @@ describe("fix-shelfb: search, header and counts", () => {
     assert.equal(noMatchTitle("zzqx", ["COFFEE"]), "No bag matches “zzqx”");
     assert.equal(
       noMatchTitle("zzqx", ["BEER", "WINE"]),
-      "No item matches “zzqx”",
+      "No bottle matches “zzqx”",
     );
   });
 

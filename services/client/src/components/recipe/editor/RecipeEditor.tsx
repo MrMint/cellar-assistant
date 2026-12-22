@@ -30,6 +30,7 @@ import {
   failureFromTransport,
   unwrapResult,
 } from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
@@ -52,11 +53,13 @@ import {
   formProblems,
   ingredientInputs,
   isDirty,
+  type KeptRecipe,
   PRIVACY_COPY,
   pendingMatches,
   RECIPE_PRIVACIES,
   type RecipeForm,
   type RecipePrivacy,
+  readKeptRecipe,
   recipeFields,
   rejectMatch,
   stepInputs,
@@ -131,6 +134,20 @@ function EditorForm({
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   useEffect(() => setReturned(dirtyRef.current), []);
+  // A reload or a full page left (L7): what was typed comes back too.
+  const formRef = useRef<HTMLFormElement>(null);
+  const { restored, forget } = useKeptDraft(
+    `recipe:${props.mode === "edit" ? props.recipeId : "new"}`,
+    dirty ? ({ opened, form } satisfies KeptRecipe) : null,
+    (kept) => {
+      const recipe = readKeptRecipe(kept);
+      const fresh = props.mode === "new" ? blankForm() : props.initial;
+      setOpened(recipe?.opened ?? fresh);
+      setForm(recipe?.form ?? fresh);
+      return recipe !== null;
+    },
+    formRef,
+  );
   const [recipeId, setRecipeId] = useState<string | null>(
     props.mode === "edit" ? props.recipeId : null,
   );
@@ -156,7 +173,6 @@ function EditorForm({
   const nameProblem = shownProblems.find((p) => p.field === "name");
   const rowProblems = (key: string) =>
     shownProblems.filter((p) => p.field !== "name" && p.key === key);
-  const formRef = useRef<HTMLFormElement>(null);
 
   const updateLine = (
     key: string,
@@ -306,14 +322,16 @@ function EditorForm({
         form.privacy === "PRIVATE" ? "Saved. Only you can see it." : "Saved.",
         { tone: "success" },
       );
+      forget();
       onFinished();
       navigate.replace(`/recipes/${id}`);
       router.refresh();
     } catch (thrown) {
+      console.error("Saving the recipe failed:", thrown);
       setFailure({
         step: "save",
         failure: failureFromTransport({
-          message: thrown instanceof Error ? thrown.message : String(thrown),
+          message: "That didn’t go through. Try again in a moment.",
         }),
       });
     } finally {
@@ -336,6 +354,7 @@ function EditorForm({
       return;
     }
     setConfirmingDelete(false);
+    forget();
     onFinished();
     notify(isDraft ? "Draft discarded." : "Recipe deleted.");
     navigate.replace("/recipes");
@@ -369,7 +388,7 @@ function EditorForm({
         </AIDraftField>
       )}
 
-      {returned && dirty && (
+      {(returned || restored) && dirty && (
         <div
           role="status"
           className="flex items-center gap-3 rounded-md border border-edge bg-card py-2 pr-2 pl-4"
@@ -601,9 +620,9 @@ function EditorForm({
         </Field>
 
         <Field>
-          <FieldLabel id={`${nameId}-privacy`}>Who can see it</FieldLabel>
+          <FieldLabel id={`${nameId}-privacy`}>Who sees it</FieldLabel>
           <SegmentedControl<RecipePrivacy>
-            aria-label="Who can see it"
+            aria-label="Who sees it"
             value={form.privacy}
             onValueChange={(privacy) =>
               setForm((current) => ({ ...current, privacy }))

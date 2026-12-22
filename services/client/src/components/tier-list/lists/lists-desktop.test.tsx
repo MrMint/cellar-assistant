@@ -251,7 +251,7 @@ describe("New list in the 560 dialog (DSB-52/53)", () => {
       <TierListForm onSubmitted={() => {}} onCancel={() => {}} />,
     );
     assert.match(html, /md:flex-wrap md:overflow-visible/);
-    assert.match(html, />Only you can open the link</);
+    assert.match(html, />Only you can see it</);
     assert.match(html, /placeholder="Optional"/);
     assert.match(html, /data-slot="submit-keys"[\s\S]*?>⌘<[\s\S]*?>↩</);
     assert.match(html, /aria-keyshortcuts="Meta\+Enter Control\+Enter"/);

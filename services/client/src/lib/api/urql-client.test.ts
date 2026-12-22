@@ -127,6 +127,26 @@ test("a typed error on a mutation keeps its code, reason, retryAt and message th
   );
 });
 
+test("a reason this build doesn't know comes through as an ordinary refusal", async () => {
+  // The API deploys first: SIGNED_OUT reaches a client that predates it.
+  const { data, error } = await makeApiClient({
+    fetch: cannedFetch({
+      data: {
+        voteOnRecipe: { ...REFUSAL, reason: "NEWER_THAN_THIS_BUILD" },
+      },
+    }),
+  })
+    .client.mutation(VoteOnRecipeMutation, {
+      recipeGroupId: "00000000-0000-4000-8000-000000000001",
+      recipeId: "00000000-0000-4000-8000-000000000002",
+      voteType: "upvote",
+    })
+    .toPromise();
+  assert.equal(error, undefined);
+  const result = unwrapResult(data?.voteOnRecipe, "RecipeVotePayload");
+  assert.equal(result.ok ? null : result.error.message, REFUSAL.message);
+});
+
 /*
  * The proxy's 429 (`RATE_LIMITED`, `Retry-After`) is refused before the API,
  * so the client waits and resends instead of failing the query

@@ -312,7 +312,7 @@ describe("the cellar list", () => {
       <CellarList {...props({ bottles: [], search: "smoky" })} />,
     );
     const text = textOf(html);
-    assert.match(text, /No item matches “smoky”/);
+    assert.match(text, /No bottle matches “smoky”/);
     assert.match(text, /Clear search/);
     // ADD-86: on your own shelf, a solid Add it and the hint.
     assert.match(text, /Check the spelling, or add it\./);
@@ -333,7 +333,7 @@ describe("the cellar list", () => {
         })}
       />,
     );
-    assert.ok(html.indexOf("In Lake") < html.indexOf("No item matches"));
+    assert.ok(html.indexOf("In Lake") < html.indexOf("No bottle matches"));
     // FRESH-4: and it is said that this cellar has none.
     assert.ok(
       html.indexOf("Nothing in Home matches “pliny”") < html.indexOf("In Lake"),

@@ -27,6 +27,8 @@ window.matchMedia = ((query: string) => ({
 
 /** F-13: what Settings › "Who sees your cellars" reads as; null = no answer. */
 let savedPrivacy: string | null = null;
+let answer: { data?: unknown } = {};
+const sent: unknown[] = [];
 const queryName = (query: unknown): string =>
   (query as { definitions?: { name?: { value?: string } }[] }).definitions?.[0]
     ?.name?.value ?? "";
@@ -48,7 +50,13 @@ mock.module("urql", () => ({
     },
     () => {},
   ],
-  useMutation: () => [{ fetching: false }, async () => ({ data: undefined })],
+  useMutation: () => [
+    { fetching: false },
+    async (variables: unknown) => {
+      sent.push(variables);
+      return answer;
+    },
+  ],
 }));
 mock.module("./useAllFriends", () => ({
   useAllFriends: () => ({ rows: [], loading: false, failure: null }),
@@ -65,11 +73,22 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+const viewer = { id: "a" as string | null };
+const realAuth = { ...(await import("@/lib/api/auth-client")) };
+mock.module("@/lib/api/auth-client", () => ({
+  ...realAuth,
+  useSession: () => ({
+    session: viewer.id === null ? null : { user: { id: viewer.id } },
+    status: "ready",
+  }),
+}));
+
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { resetLayers, useOverlayLayer } =
   await import("@/components/app/overlays/layers");
 const {
+  CellarForm,
   NewCellarSheet,
   cellarCountLine,
   cellarWriteInput,
@@ -416,5 +435,119 @@ describe("New cellar's privacy follows Settings (F-13, FR-4)", () => {
     assert.equal(newCellarDefaults(null).privacy, "PRIVATE");
     assert.equal(newCellarDefaults(undefined).privacy, "PRIVATE");
     assert.equal(newCellarDefaults("PUBLIC").privacy, "PUBLIC");
+  });
+});
+
+describe("what is typed is kept (L7)", () => {
+  const nameField = () =>
+    document.querySelector<HTMLInputElement>('input[aria-label="Name"]');
+  const type = (value: string) =>
+    act(async () => {
+      const input = nameField();
+      assert.ok(input);
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(input),
+        "value",
+      )?.set?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const press = (label: string) =>
+    act(async () => {
+      [...document.querySelectorAll("button")]
+        .find((button) => button.textContent?.trim() === label)
+        ?.click();
+    });
+  /** Edit cellar, over what the cellar reads as now. */
+  const edit = (
+    key: string,
+    now: { name: string; privacy: "PRIVATE" | "PUBLIC" },
+  ) =>
+    act(async () =>
+      root.render(
+        <CellarForm
+          key={key}
+          id="c1"
+          friends={[]}
+          defaults={{ ...now, co_owners: [], place: null }}
+          onSubmitted={() => {}}
+          onCancel={() => {}}
+        />,
+      ),
+    );
+
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    viewer.id = "a";
+    savedPrivacy = null;
+    sent.length = 0;
+    answer = {};
+  });
+
+  test("DESK-13: a name typed in New cellar survives the sheet and dialog swap", async () => {
+    const sheet = (key: string) =>
+      act(async () =>
+        root.render(<NewCellarSheet key={key} open onOpenChange={() => {}} />),
+      );
+    await sheet("dialog");
+    await settle();
+    await type("Garage");
+    await sheet("sheet");
+    await settle();
+    assert.equal(nameField()?.value, "Garage");
+    assert.match(document.body.textContent ?? "", /Your draft/);
+    await press("Cancel");
+    await sheet("again");
+    await settle();
+    assert.equal(nameField()?.value, "");
+  });
+
+  test("RESILIENCE-12: an edit comes back, and saves only what was typed", async () => {
+    await edit("first", { name: "Home", privacy: "PRIVATE" });
+    await type("House");
+    // Made Public elsewhere before the form opens again.
+    await edit("second", { name: "Home", privacy: "PUBLIC" });
+    assert.equal(nameField()?.value, "House");
+    await press("Save");
+    assert.deepEqual(sent, [{ cellarId: "c1", input: { name: "House" } }]);
+  });
+
+  test("a newer read behind the open form is not sent as an edit (RESILIENCE-8)", async () => {
+    await edit("same", { name: "Home", privacy: "PRIVATE" });
+    await type("House");
+    await edit("same", { name: "Home", privacy: "PUBLIC" });
+    await press("Save");
+    assert.deepEqual(sent, [{ cellarId: "c1", input: { name: "House" } }]);
+  });
+
+  test("RESILIENCE-9: signed out, Save says so, offers Sign in and keeps the name for its writer alone", async () => {
+    answer = {
+      data: {
+        updateCellar: {
+          __typename: "NotFoundError",
+          code: "NOT_FOUND",
+          reason: "SIGNED_OUT",
+          message: "You’re signed out. Sign in again.",
+        },
+      },
+    };
+    await edit("first", { name: "Home", privacy: "PRIVATE" });
+    await type("House");
+    await press("Save");
+    await settle();
+    const page = document.body.textContent ?? "";
+    assert.match(page, /You’re signed out\. Sign in again\./);
+    assert.doesNotMatch(page, /doesn't exist|Check your connection/);
+    assert.ok(
+      [...document.querySelectorAll("button")].some(
+        (button) => button.textContent === "Sign in",
+      ),
+    );
+    assert.equal(nameField()?.value, "House");
+    viewer.id = "b";
+    await edit("theirs", { name: "Home", privacy: "PRIVATE" });
+    assert.equal(nameField()?.value, "Home");
+    viewer.id = "a";
+    await edit("back", { name: "Home", privacy: "PRIVATE" });
+    assert.equal(nameField()?.value, "House");
   });
 });

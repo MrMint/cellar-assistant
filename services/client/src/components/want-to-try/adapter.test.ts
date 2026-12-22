@@ -194,7 +194,7 @@ describe("wantToTryRowFromEntry", () => {
     const row = wantToTryRowFromEntry(placeEntry as never);
     assert.ok(row);
     assert.equal(row.title, "Cork & Barrel");
-    assert.equal(row.description, "Wine Bar · Madison");
+    assert.equal(row.description, "Wine bar · Madison");
     assert.equal(row.href, `/places/${PLACE}`);
   });
   test("an entry whose target the server nulled is skipped", () => {

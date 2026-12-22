@@ -802,7 +802,7 @@ describe("distance from you", () => {
     });
     assert.equal(placesSection.context, "from you");
     assert.equal(placesSection.total, 79);
-    assert.equal(placesSection.rows[0]?.description, "Cafe · 111\u202fm");
+    assert.equal(placesSection.rows[0]?.description, "Café · 111\u202fm");
     assert.equal(placesSection.rows[0]?.rating, 4.7);
     assert.ok(
       Math.abs(

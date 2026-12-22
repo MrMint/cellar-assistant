@@ -51,8 +51,10 @@ mock.module("@/components/app/notify", () => ({
   },
 }));
 
+let viewerId = "u1";
 let signedIn = true;
 mock.module("@/lib/api/auth-client", () => ({
+  useSession: () => ({ session: { user: { id: viewerId } }, status: "ready" }),
   authClient: {
     getSession: async () => ({
       data: signedIn ? { user: { id: "u1" } } : null,
@@ -98,6 +100,8 @@ beforeEach(() => {
   uploadError = null;
   readable = true;
   signedIn = true;
+  viewerId = "u1";
+  window.sessionStorage.clear();
   nameWrites = 0;
   refuseName = 0;
   holdUpload = false;
@@ -201,7 +205,7 @@ describe("ProfileEditor email (FR-1)", () => {
 });
 
 describe("ProfileEditor save (F-131)", () => {
-  test("a refused name says so in a toast, not only in the form", async () => {
+  test("a refused name says so once, in the form (RESILIENCE-16)", async () => {
     refuseName = 1;
     await act(async () =>
       root.render(
@@ -212,14 +216,11 @@ describe("ProfileEditor save (F-131)", () => {
     );
     await typeName("New");
     await save();
-    assert.ok(
-      notices.some(
-        (n) =>
-          n.tone === "error" &&
-          n.message === "Couldn't save your name. Try again.",
-      ),
-      JSON.stringify(notices),
+    assert.match(
+      container.ownerDocument.body.textContent ?? "",
+      /Couldn't save your name\. Try again\./,
     );
+    assert.deepEqual(notices, []);
   });
 
   test("the photo landed and the name was refused: Save again sends only the name", async () => {
@@ -286,12 +287,31 @@ describe("ProfileEditor in plain words (PEOPLE-5, RESILIENCE-26)", () => {
     await pickPhoto();
     await typeName("New");
     await save();
-    assert.match(text(), /Sign in again to save/);
+    assert.match(text(), /You’re signed out\. Sign in again\./);
     assert.equal(
       document.querySelector<HTMLInputElement>('input[name="displayName"]')
         ?.value,
       "New",
     );
+  });
+
+  test("RESILIENCE-12: a half-typed name comes back, for its writer alone", async () => {
+    await show();
+    await typeName("New na");
+    await act(async () => root.unmount());
+    const name = () =>
+      document.querySelector<HTMLInputElement>('input[name="displayName"]')
+        ?.value;
+    viewerId = "u2";
+    root = createRoot(container);
+    await show();
+    assert.notEqual(name(), "New na");
+    await act(async () => root.unmount());
+    viewerId = "u1";
+    root = createRoot(container);
+    await show();
+    assert.equal(name(), "New na");
+    assert.match(text(), /Your draft/);
   });
 
   test("a name too long, or an email, is refused on the field and not sent", async () => {

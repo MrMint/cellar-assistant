@@ -47,7 +47,7 @@ export function RecipePrivacySheet({
     if (!result.ok) {
       setPrivacy(before);
       feedback("refuse");
-      notify("Couldn't change who can see it. Try again.", { tone: "error" });
+      notify("Couldn't change who sees it. Try again.", { tone: "error" });
       return;
     }
     onChanged();
@@ -57,12 +57,12 @@ export function RecipePrivacySheet({
     <ResponsiveDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Who can see it"
+      title="Who sees it"
       description={PRIVACY_COPY[privacy].line}
     >
       <div className="pb-4">
         <SegmentedControl<RecipePrivacy>
-          aria-label="Who can see it"
+          aria-label="Who sees it"
           value={privacy}
           onValueChange={(next) => void change(next)}
           options={RECIPE_PRIVACIES.map((value) => ({

@@ -8,7 +8,7 @@
  * - Focus arriving at the kind chips from outside lands on the checked chip,
  *   the group's one tab stop, never an unchecked chip (tabindex -1), so the
  *   dialog's opening focus reads the kind that is picked.
- * - From my ratings is drawn under who can see it whether or not the kind has
+ * - From my ratings is drawn under who sees it whether or not the kind has
  *   ratings (Lists-desktop `new-list`); with none it is off and disabled, and
  *   says so, rather than missing.
  */
@@ -40,13 +40,23 @@ mock.module("../actions", () => ({
 }));
 
 const React = await import("react");
+const viewer = { id: "u-1" as string | null };
+const realAuth = { ...(await import("@/lib/api/auth-client")) };
+mock.module("@/lib/api/auth-client", () => ({
+  ...realAuth,
+  useSession: () => ({
+    session: viewer.id === null ? null : { user: { id: viewer.id } },
+    status: "ready",
+  }),
+}));
+
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TierListForm } = await import("../TierListForm");
 const { NewListSheet } = await import("./ListSheets");
-const { NEW_LIST_DRAFT_KEY, readDraft } = await import("./new-list-draft");
+const { newListDraftKey, readDraft } = await import("./new-list-draft");
 
 /** What every query answers; null leaves it unanswered. */
 let answers: object | null = null;
@@ -103,7 +113,8 @@ const button = (label: string) => {
 
 describe("New list, opened again", () => {
   beforeEach(() => {
-    window.sessionStorage.removeItem(NEW_LIST_DRAFT_KEY);
+    window.sessionStorage.clear();
+    viewer.id = "u-1";
     document.body.innerHTML = "";
   });
 
@@ -118,7 +129,11 @@ describe("New list, opened again", () => {
     assert.equal(chip("Beers").getAttribute("aria-checked"), "true");
     await act(async () => button("Cancel").click());
     assert.deepEqual(opens, [false]);
-    assert.equal(readDraft(window.sessionStorage), null, "the draft is kept");
+    assert.equal(
+      readDraft(window.sessionStorage, newListDraftKey("u-1")),
+      null,
+      "the draft is kept",
+    );
     await view.render(sheet(false));
     await settle();
     await view.render(sheet(true));
@@ -126,6 +141,39 @@ describe("New list, opened again", () => {
     assert.equal(chip("Wines").getAttribute("aria-checked"), "true");
     assert.equal(chip("Beers").getAttribute("aria-checked"), "false");
     await view.unmount();
+  });
+
+  test("kept as you type, for the person who typed it", async () => {
+    const sheet = <NewListSheet open onOpenChange={() => {}} />;
+    window.sessionStorage.setItem(
+      "ca:new-list-draft",
+      JSON.stringify({ name: "Whose?", list_type: "beer" }),
+    );
+    const view = await mount(sheet);
+    await settle();
+    assert.equal(window.sessionStorage.length, 0, "the unkeyed draft is left");
+    await act(async () => chip("Beers").click());
+    // The session ends and somebody else signs in, on the same open sheet.
+    viewer.id = null;
+    await view.render(<NewListSheet open onOpenChange={() => {}} />);
+    await act(async () => chip("Spirits").click());
+    viewer.id = "u-2";
+    await view.render(<NewListSheet open onOpenChange={() => {}} />);
+    await settle();
+    assert.equal(chip("Wines").getAttribute("aria-checked"), "true");
+    assert.doesNotMatch(document.body.textContent ?? "", /Your draft/);
+    assert.equal(
+      readDraft(window.sessionStorage, newListDraftKey("u-2")),
+      null,
+    );
+    await view.unmount();
+    // A reload, and the first person back.
+    viewer.id = "u-1";
+    const again = await mount(sheet);
+    await settle();
+    assert.equal(chip("Spirits").getAttribute("aria-checked"), "true");
+    assert.match(document.body.textContent ?? "", /Your draft/);
+    await again.unmount();
   });
 
   test("F-223: focus arriving at the chips lands on the checked one", async () => {
@@ -192,14 +240,14 @@ describe("New list, opened again", () => {
     }
   });
 
-  test("F-218: From my ratings sits under who can see it with no ratings, off and disabled", async () => {
+  test("F-218: From my ratings sits under who sees it with no ratings, off and disabled", async () => {
     const view = await mount(<TierListForm onSubmitted={() => {}} />);
     const text = view.host.textContent ?? "";
     assert.match(text, /From my ratings/);
     assert.match(text, /No wines rated yet/);
     assert.ok(
-      text.indexOf("Who can see it") < text.indexOf("From my ratings"),
-      "under who can see it",
+      text.indexOf("Who sees it") < text.indexOf("From my ratings"),
+      "under who sees it",
     );
     const toggle = view.host.querySelector('[role="switch"]');
     assert.ok(toggle, "no switch");
