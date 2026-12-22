@@ -525,6 +525,8 @@ export type UserActorInterface = {
     ctx: Ctx,
     page: PageArgs,
   ): Promise<Page<PlaceInteractionDto>>;
+  /** LISTS-3: the places you favorited and can still see. Self only. */
+  favoritePlaces(ctx: Ctx, page: PageArgs): Promise<Page<PlaceInteractionDto>>;
   placeInteraction(
     ctx: Ctx,
     placeId: string,
@@ -660,6 +662,7 @@ export const UserActorDescriptor: ActorDescriptor<UserActorInterface> = {
     favoriteCounts: {},
     setFavorite: {},
     placeInteractions: {},
+    favoritePlaces: {},
     placeInteraction: {},
     placeInteractionsFor: {},
     recordPlaceInteraction: {},

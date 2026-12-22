@@ -3,6 +3,7 @@
  * favourited `Item` → the old `FavoritesClient`'s `{ item, type }` grid row.
  */
 
+import { Place } from "@/components/app/icons";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
   itemCardFromFragment,
@@ -10,8 +11,14 @@ import {
 } from "@/components/item/ItemCard/adapter";
 import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import type { ItemCardItem } from "@/components/item/ItemCard/types";
-import { type FragmentOf, readFragment } from "@/lib/api/graphql";
-import { FAVORITES_PAGE_SIZE } from "./fragments";
+import { categoryWords } from "@/components/map/core/map-places";
+import {
+  type FragmentOf,
+  type ResultOf,
+  readFragment,
+} from "@/lib/api/graphql";
+import { FAVORITES_PAGE_SIZE, type FavoritePlacesQuery } from "./fragments";
+import { metaLine, type PinnedRowModel } from "./pinned-rows";
 
 export type FavoriteGridRow = {
   item: ItemCardItem;
@@ -31,6 +38,28 @@ export const favoriteRowFromNode = (
     maker: primaryBrandName(item),
   };
 };
+
+type FavoritePlaceNode = NonNullable<
+  ResultOf<typeof FavoritePlacesQuery>["me"]
+>["favoritePlaces"]["edges"][number]["node"];
+
+/** LISTS-3: a favorite place → "Cocktail bar · Madison", its photo or the pin. */
+export const favoritePlaceRow = ({
+  place,
+}: FavoritePlaceNode): PinnedRowModel => ({
+  key: `place:${place.id}`,
+  href: `/places/${place.id}`,
+  name: place.displayName ?? place.name,
+  meta:
+    metaLine([
+      place.primaryCategory === null || place.primaryCategory === "unknown"
+        ? null
+        : categoryWords(place.primaryCategory),
+      place.locality,
+    ]) || "Place",
+  photoUrl: place.photos.edges[0]?.node.file?.url ?? null,
+  glyph: Place,
+});
 
 /**
  * The variables for one page. No filter (or every type, which the old hook

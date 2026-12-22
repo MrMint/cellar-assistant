@@ -2664,6 +2664,50 @@ describe.skipIf(skip)("UserActor (B4)", () => {
       });
     });
 
+    it("favoritePlaces (LISTS-3): the favorited ones you can still see, owner only", async () => {
+      await withUserDb(async (db) => {
+        const alice = await seedPerson(db, "Alice");
+        const bob = await seedPerson(db, "Bob");
+        await befriend(db, alice, bob);
+        const [loved, unloved, visited, hidden] = [
+          await seedPlace(db),
+          await seedPlace(db),
+          await seedPlace(db),
+          await seedPlace(db),
+        ];
+        const actor = await userActor(alice, db);
+        const ctx = userCtx(alice, "r");
+        for (const placeId of [loved, unloved, hidden]) {
+          await actor.recordPlaceInteraction(ctx, {
+            placeId,
+            isFavorite: true,
+          });
+        }
+        await actor.recordPlaceInteraction(ctx, {
+          placeId: unloved,
+          isFavorite: false,
+        });
+        await actor.recordPlaceInteraction(ctx, {
+          placeId: visited,
+          isVisited: true,
+        });
+        // X27: gone back under review, so only its creator may see it.
+        await db
+          .update(places)
+          .set({ reviewStatus: "pending", createdBy: bob })
+          .where(eq(places.id, hidden));
+
+        const answer = await actor.favoritePlaces(ctx, firstPage);
+        expect(nodes(answer).map((row) => row.placeId)).toEqual([loved]);
+        expect(answer.totalCount).toBe(1);
+        for (const viewer of [userCtx(bob, "r"), anonymousCtx("r")]) {
+          await expect(actor.favoritePlaces(viewer, firstPage)).rejects.toThrow(
+            ForbiddenError,
+          );
+        }
+      });
+    });
+
     it("placeInteractionsFor (UI parity G16) answers a page of places from memory, owner only", async () => {
       await withUserDb(async (db) => {
         const alice = await seedPerson(db, "Alice");

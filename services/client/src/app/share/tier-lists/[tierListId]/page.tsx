@@ -50,7 +50,11 @@ export default async function SharedTierListPage({ params }: Props) {
   return (
     <ShareFrame
       canonicalPath={canonical}
-      pitch="Rank what you drink, too."
+      pitch={
+        list.listType === "place"
+          ? "Rank the places you go, too."
+          : "Rank what you drink, too."
+      }
       cta="Join"
     >
       <SharedTierListView

@@ -133,7 +133,7 @@ describe("F-182: Rewrite on a READY Insights card", () => {
     assert.ok(document.querySelector('[aria-label="Writing insights"]'));
   });
 
-  test("a refusal from the AI allowance reads Limit reached", async () => {
+  test("a refusal from the AI allowance names the limit", async () => {
     answer = {
       success: false,
       failure: {
@@ -146,7 +146,10 @@ describe("F-182: Rewrite on a READY Insights card", () => {
     const button = rewriteButton();
     assert.ok(button);
     await tap(button);
-    assert.match(document.body.textContent ?? "", /Limit reached/);
+    assert.match(
+      document.body.textContent ?? "",
+      /You've used your AI insights for now/,
+    );
     assert.equal(
       document.querySelector('[aria-label="Writing insights"]'),
       null,
@@ -163,6 +166,28 @@ describe("F-182: Rewrite on a READY Insights card", () => {
       calls.filter((c) => c.startsWith("rewrite")),
       ["rewrite tl-1"],
     );
+  });
+
+  test("LISTS-18: a failed first write offers the owner Try again, and a second failure offers it once more", async () => {
+    const failed = { status: "FAILED", aiInsights: null };
+    const tryAgain = () =>
+      Array.from(document.querySelectorAll("button")).find(
+        (b) => b.textContent?.trim() === "Try again",
+      );
+    await renderPanel(failed, false);
+    assert.equal(tryAgain(), undefined, "a visitor is offered a retry");
+    await renderPanel(failed);
+    const button = tryAgain();
+    assert.ok(button, "no Try again after a failed write");
+    await tap(button);
+    assert.deepEqual(
+      calls.filter((c) => c.startsWith("rewrite")),
+      ["rewrite tl-1"],
+    );
+    assert.ok(document.querySelector('[aria-label="Writing insights"]'));
+    await renderPanel({ status: "PENDING", aiInsights: null });
+    await renderPanel(failed);
+    assert.ok(tryAgain(), "the second failure still reads as working");
   });
 
   test("a visitor, or a card with no read to rewrite, offers no Rewrite", async () => {

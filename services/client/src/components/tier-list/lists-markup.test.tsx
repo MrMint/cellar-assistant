@@ -246,7 +246,7 @@ describe("TierListForm (Social-Lists 25, 08)", () => {
     for (const option of ["Private", "Friends", "Public"]) {
       assert.match(html, new RegExp(`>${option}<`));
     }
-    assert.match(html, /value="My places"/);
+    assert.match(html, /value="My wines"/);
     assert.match(html, />Cancel</);
     assert.match(html, />Create list</);
   });

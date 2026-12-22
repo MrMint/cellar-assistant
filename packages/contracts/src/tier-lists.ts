@@ -578,8 +578,11 @@ export type TierListActorInterface = {
    * what "batch-renumbers the affected band(s)" (§6 B7) means: a cross-band
    * drag is one call, not two.
    *
-   * `movedId` names the row the caller moved (H5-49): when two neighbours
-   * swap, the history's Undo label names that row rather than guessing.
+   * `movedId` names the row the caller moved (H5-49), and then only that row
+   * moves (RESILIENCE-21): `orderedIds` is the order the caller saw, and says
+   * where the row goes among its neighbours. The others stay where they are
+   * now, whatever another device did meanwhile, and an omitted or deleted id
+   * is passed over. `NotFoundError` when the moved row itself is gone.
    */
   reorderBand(
     ctx: Ctx,
@@ -625,7 +628,7 @@ export type TierListActorInterface = {
 
   /**
    * F-86: "Rewrite" — ask for a fresh write of insights that are READY,
-   * without waiting out the once-a-day throttle. Creator only, like
+   * or whose last attempt FAILED (LISTS-18's "Try again"), without waiting out the once-a-day throttle. Creator only, like
    * `requestInsights`; from any other status it is a no-op that returns the
    * list as it is. The list reads `PENDING` until the new write lands. The
    * generation is attributed to the caller and counts against their
@@ -675,7 +678,7 @@ export const TierListActorDescriptor: ActorDescriptor<TierListActorInterface> =
       redo: { modelBacked: true },
       // SV-A: enqueues `generateInsights` from IDLE.
       requestInsights: { modelBacked: true },
-      // F-86: enqueues `generateInsights` past the throttle, from READY.
+      // F-86: enqueues `generateInsights` past the throttle, from READY or FAILED.
       rewriteInsights: { modelBacked: true },
       generateInsights: {},
     },
