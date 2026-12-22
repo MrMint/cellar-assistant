@@ -191,6 +191,7 @@ import {
   importWrittenBefore,
   matchImportRows,
   planImportRows,
+  withWhatIsHere,
 } from "../lib/cellar-import.ts";
 import {
   CELLAR_CLOSE_NAME_THRESHOLD,
@@ -1181,7 +1182,13 @@ export class CellarActor
     requireSignedIn(ctx, "import into a cellar");
     const aggregate = this.requireAggregate();
     await this.#requireOwner(ctx, aggregate);
-    return await this.tx((tx) => matchImportRows(tx, rows));
+    const userId = ctx.viewerId;
+    return await this.tx(async (tx) => {
+      const matches = await matchImportRows(tx, rows);
+      return userId === null
+        ? matches
+        : await withWhatIsHere(tx, this.key, userId, rows, matches);
+    });
   }
 
   /**

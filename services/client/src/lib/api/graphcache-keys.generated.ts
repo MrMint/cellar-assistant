@@ -254,6 +254,7 @@ export const KEYLESS_TYPES = [
   "SharedTierListEntryConnection",
   "SharedTierListEntryEdge",
   "TakenBackCellarItems",
+  "TakenBackImportDrafts",
   "TasteAgreement",
   "TasteAgreementByType",
   "TasteAgreementByTypeConnection",
