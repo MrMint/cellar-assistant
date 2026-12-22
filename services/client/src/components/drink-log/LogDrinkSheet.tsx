@@ -1,7 +1,13 @@
 "use client";
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { type OperationResult, useClient, useMutation, useQuery } from "urql";
+import {
+  createRequest,
+  type OperationResult,
+  useClient,
+  useMutation,
+  useQuery,
+} from "urql";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import { IconButton } from "@/components/app/IconButton";
 import {
@@ -54,6 +60,7 @@ import {
   recallPhoto,
   useCheckInPhoto,
 } from "./check-in-photo";
+import { type EntryReads, entryReads } from "./entry-reads";
 import {
   draftChanged,
   forgetDraft,
@@ -107,10 +114,14 @@ export type { DrinkLogFriend } from "./CompanionPicker";
 const SUGGEST_AFTER_MS = 1200;
 /** How long "Where?" waits after the last keystroke (it embeds the phrase). */
 const PLACE_SEARCH_AFTER_MS = 400;
-/** Your newest check-ins of the item, read to find the one being edited. */
-const ENTRIES_READ = 50;
-/** How long a save waits to hear what the check-in is now. */
-const READ_WITHIN_MS = 4000;
+/**
+ * Your check-ins of the item, newest first, read to find the one being edited:
+ * a page's worth (the server's most), and how many pages before giving up.
+ */
+const ENTRIES_READ = 100;
+const PAGES_READ = 20;
+/** Each read's own urql key: two with one key share a request. */
+let readKey = 0;
 
 export type LogDrinkMode =
   | { readonly kind: "new" }
@@ -188,23 +199,39 @@ type EntryRead =
 /**
  * VJ-4: whether saving `after` over `before` would take back something that
  * is changed `now`. Two people's changes to different fields never do.
+ * `befores`: what it was, then each save of ours whose answer was lost: a
+ * field that says what one of those said is ours (u-checkin-3).
  */
 const wouldOverwrite = (
-  before: LogDraft,
+  befores: readonly LogDraft[],
   after: LogDraft,
   now: LogDraft,
 ): boolean => {
-  const theirs = updateInput(before, now);
+  const theirs = befores.map((before) => updateInput(before, now));
   const still = updateInput(now, after);
   return (
-    Object.keys(updateInput(before, after)).some(
-      (field) => field in theirs && field in still,
+    Object.keys(changedFrom(befores, after)).some(
+      (field) => theirs.every((each) => field in each) && field in still,
     ) ||
-    (companionsChanged(before.companionIds, after.companionIds) &&
-      companionsChanged(before.companionIds, now.companionIds) &&
+    (restaffedFrom(befores, after) &&
+      befores.every((before) =>
+        companionsChanged(before.companionIds, now.companionIds),
+      ) &&
       companionsChanged(now.companionIds, after.companionIds))
   );
 };
+
+/** What `after` says that any of `befores` doesn't. */
+const changedFrom = (befores: readonly LogDraft[], after: LogDraft) =>
+  Object.assign(
+    {},
+    ...befores.map((before) => updateInput(before, after)),
+  ) as ReturnType<typeof updateInput>;
+
+const restaffedFrom = (befores: readonly LogDraft[], after: LogDraft) =>
+  befores.some((before) =>
+    companionsChanged(before.companionIds, after.companionIds),
+  );
 
 /**
  * "Check in" (X02, RA-14) — a bottle-optional log entry in one thumb-reachable
@@ -420,53 +447,78 @@ export function LogDrinkSheet({
     setRestored(edit?.stale === false);
     return edit?.stale === false ? edit.draft : now;
   };
-  /** The check-in as the server has it now, or why that isn't known. */
-  const readEntry = async (entryId: string): Promise<EntryRead> => {
-    const answer = client.query(
-      ItemDrinkLogQuery,
-      {
-        type: subject.itemType,
-        itemId: subject.itemId,
-        first: ENTRIES_READ,
+  /** One page of your check-ins of the item, in a request of its own. */
+  const askPage = (after: string | null, letGo: AbortSignal) =>
+    new Promise<OperationResult<ResultOf<typeof ItemDrinkLogQuery>>>(
+      (resolve) => {
+        const request = createRequest(ItemDrinkLogQuery, {
+          type: subject.itemType,
+          itemId: subject.itemId,
+          first: ENTRIES_READ,
+          after,
+        });
+        readKey -= 1;
+        const asked = client
+          .executeQuery(
+            { ...request, key: readKey },
+            { requestPolicy: "network-only" },
+          )
+          .subscribe((result) => {
+            if (!result.stale) resolve(result);
+          });
+        letGo.addEventListener("abort", () => asked.unsubscribe());
       },
-      { requestPolicy: "network-only" },
     );
-    // Letting go of one that hangs also drops it from urql, which would
-    // otherwise hand the next try the same hung request.
-    const { data, error: failed } = await new Promise<
-      Partial<OperationResult<ResultOf<typeof ItemDrinkLogQuery>>>
-    >((resolve) => {
-      const late = setTimeout(() => {
-        asked.unsubscribe();
-        resolve({});
-      }, READ_WITHIN_MS);
-      const asked = answer.subscribe((result) => {
-        // The last answer, handed over while the new one is on its way.
-        if (result.stale) return;
-        clearTimeout(late);
-        resolve(result);
-      });
-    });
-    if (failed !== undefined && !data) {
-      return { ok: false, error: failureFromTransport(failed) };
+  /** The check-in as the server has it now, or why that isn't known. */
+  const askEntry = async (
+    entryId: string,
+    letGo: AbortSignal,
+  ): Promise<EntryRead> => {
+    let after: string | null = null;
+    for (let page = 0; page < PAGES_READ; page += 1) {
+      const { data, error: failed } = await askPage(after, letGo);
+      if (failed !== undefined && !data) {
+        return { ok: false, error: failureFromTransport(failed) };
+      }
+      const read = unwrapResult(data?.item, "QueryItemSuccess");
+      if (!read.ok) return read;
+      const { edges, pageInfo } = read.data.data.checkIns;
+      const entry = edges
+        .map((edge) => readFragment(DrinkLogEntryFragment, edge.node))
+        .find((node) => node.id === entryId);
+      if (entry !== undefined) {
+        return {
+          ok: true,
+          entry: {
+            entryId,
+            draft: draftFromEntry(entry),
+            photoUrl: entry.photo?.url ?? null,
+          },
+        };
+      }
+      if (edges.length < ENTRIES_READ || !pageInfo.hasNextPage) break;
+      after = pageInfo.endCursor;
     }
-    const read = unwrapResult(data?.item, "QueryItemSuccess");
-    if (!read.ok) return read;
-    const entry = read.data.data.checkIns.edges
-      .map((edge) => readFragment(DrinkLogEntryFragment, edge.node))
-      .find((node) => node.id === entryId);
-    return {
-      ok: true,
-      entry:
-        entry === undefined
-          ? null
-          : {
-              entryId,
-              draft: draftFromEntry(entry),
-              photoUrl: entry.photo?.url ?? null,
-            },
-    };
+    return { ok: true, entry: null };
   };
+  /** This opening's reads of the check-in; none while the sheet is closed. */
+  const reads = useRef<EntryReads<EntryRead> | null>(null);
+  const readEntry = async (entryId: string): Promise<EntryRead> => {
+    reads.current ??= entryReads((letGo) => askEntry(entryId, letGo));
+    const answer = await reads.current.next();
+    if (answer !== null) return answer;
+    // Not heard in time: the words for no answer at all.
+    const none = unwrapResult<{ __typename: "None" }, "None">(null, "None");
+    return none.ok ? { ok: true, entry: null } : none;
+  };
+  const stopReading = () => {
+    reads.current?.stop();
+    reads.current = null;
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as the sheet goes away; it reads only a ref.
+  useEffect(() => stopReading, []);
+  /** What this opening sent and has no answer for: it may be saved. */
+  const tried = useRef<readonly LogDraft[]>([]);
   /**
    * VJ-4: the form shows the check-in as it is `now`, and what was written
    * over the old one is set aside. `always`: even when only its photo differs.
@@ -482,6 +534,7 @@ export function LogDrinkSheet({
       dropPhoto(asideKey(ownerNow.current, REPLACED));
       setReplaced(null);
     }
+    tried.current = [];
     setBase(now);
     setDraft(now.draft);
     setRestored(false);
@@ -516,6 +569,8 @@ export function LogDrinkSheet({
       setBase(null);
       setReplaced(null);
       reading.current += 1;
+      stopReading();
+      tried.current = [];
       if (mode.kind === "edit") {
         const read = reading.current;
         // Unread, the form keeps what it has: a save asks again first.
@@ -529,6 +584,7 @@ export function LogDrinkSheet({
     }
     if (!open && wasOpen.current) {
       reading.current += 1;
+      stopReading();
       dropFailedPhoto(photoKey);
       dropPhoto(asideKey(owner, REPLACED));
     }
@@ -627,10 +683,10 @@ export function LogDrinkSheet({
   const save = async () => {
     setError(null);
     if (mode.kind === "edit") {
-      const patch = updateInput(initial, whole);
+      const befores = [initial, ...tried.current];
+      const patch = changedFrom(befores, whole);
       const restaffed =
-        canEditCompanions === true &&
-        companionsChanged(initial.companionIds, draft.companionIds);
+        canEditCompanions === true && restaffedFrom(befores, whole);
       if (Object.keys(patch).length === 0 && !restaffed) {
         forget();
         onOpenChange(false);
@@ -647,10 +703,11 @@ export function LogDrinkSheet({
         return;
       }
       const now = answer.entry;
-      if (now !== null && wouldOverwrite(initial, whole, now.draft)) {
+      if (now !== null && wouldOverwrite(befores, whole, now.draft)) {
         showNow(now, true);
         return;
       }
+      tried.current = [...tried.current, whole];
       if (Object.keys(patch).length > 0) {
         const result = unwrapResult(
           (await updateDrinkLog({ id: mode.entryId, input: patch })).data
