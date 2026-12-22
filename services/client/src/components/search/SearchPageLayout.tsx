@@ -5,11 +5,12 @@ import {
   ClientSearchInterface,
   type SearchToken,
 } from "./ClientSearchInterface";
+import { NearbyPlaces } from "./NearbyPlaces";
 import {
   SearchNavigationProvider,
   SearchResultsRegion,
 } from "./SearchNavigation";
-import type { SearchKind } from "./universal-search";
+import { SECTION_LABELS, type SearchKind } from "./universal-search";
 
 type SearchPageLayoutProps = {
   /** The `?q=` this render is for (trimmed), or null. */
@@ -107,6 +108,15 @@ export function SearchPageLayout({
           showingResults={urlQuery !== null || token !== null}
         >
           {children}
+          {/* HOME-16: a chosen section with nothing typed yet. */}
+          {scope !== null && urlQuery === null && token === null && (
+            <div data-search-hint className="flex flex-col gap-6 pt-4">
+              <p className="t-body m-0 text-ink-2">
+                Type above to find {SECTION_LABELS[scope].toLowerCase()}.
+              </p>
+              {scope === "places" && <NearbyPlaces />}
+            </div>
+          )}
         </SearchResultsRegion>
       </div>
     </SearchNavigationProvider>

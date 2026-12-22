@@ -84,7 +84,8 @@ export const itemTypeTokens: Readonly<Record<ApiItemType, ItemTypeToken>> = {
 export const ITEM_TYPES_IN_ORDER: readonly ApiItemType[] = ITEM_TYPE_ORDER;
 
 /**
- * A type's glyph in its text-safe hue. Decorative by default; on touch a
+ * A type's glyph in the neutral glyph ink: a type hue reads as the rating's
+ * gold (FRESH-35). Decorative by default; on touch a
  * glyph never stands alone, so pair it with the word (`TypeChip`) unless
  * the type is already written next to it.
  */
@@ -93,14 +94,14 @@ export function TypeGlyph({
   className,
   ...props
 }: { type: ApiItemType } & Omit<ComponentProps<"svg">, "ref">) {
-  const { glyph: Glyph, textClass } = itemTypeTokens[type];
+  const { glyph: Glyph } = itemTypeTokens[type];
   return (
     <Glyph
       aria-hidden
       strokeWidth={ICON_STROKE}
       data-slot="type-glyph"
       data-type={type}
-      className={cn("size-4 shrink-0", textClass, className)}
+      className={cn("size-4 shrink-0 text-glyph", className)}
       {...props}
     />
   );
@@ -125,7 +126,7 @@ export function TypeChip({
       )}
       {...props}
     >
-      <TypeGlyph type={type} className="size-3.5" />
+      <TypeGlyph type={type} className="size-3.5 text-current" />
       {label}
     </span>
   );
