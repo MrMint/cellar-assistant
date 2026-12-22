@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useMemo } from "react";
 import { ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { formatKitScore, StarGlyph } from "@/components/app/parts/Stars";
@@ -50,11 +50,23 @@ export function FinishedDiary({
   initialHasNextPage: boolean;
   totalCount: number | null;
 }) {
-  const args: DiaryArgs = { search, types };
+  // A refresh hands the same filter in as a new object; the key tells them apart.
+  const filterKey = JSON.stringify({ search, types } satisfies DiaryArgs);
+  // A new server page (a pour or a heart elsewhere) keeps the pages Show more
+  // loaded (R-28); one for another search or filter replaces the list.
+  const initial = useMemo(
+    () => ({
+      rows: initialEntries,
+      endCursor: initialCursor,
+      hasNextPage: initialHasNextPage,
+      totalCount,
+    }),
+    [initialEntries, initialCursor, initialHasNextPage, totalCount],
+  );
   const list = usePagedConnection({
     query: GetCellarDiaryQuery,
-    variables: (current: DiaryArgs, after) =>
-      cellarDiaryVariables(cellarId, current, after),
+    variables: (key: string, after) =>
+      cellarDiaryVariables(cellarId, JSON.parse(key) as DiaryArgs, after),
     select: (data) => {
       const cellar = unwrapResult(data?.cellar, "Cellar");
       return cellar.ok
@@ -66,29 +78,10 @@ export function FinishedDiary({
           }
         : cellar;
     },
-    initial: {
-      rows: initialEntries,
-      endCursor: initialCursor,
-      hasNextPage: initialHasNextPage,
-      totalCount,
-    },
-    initialArgs: args,
+    initial,
+    followInitial: true,
+    initialArgs: filterKey,
   });
-
-  // A new server page (a search, a filter, a pour elsewhere) replaces the
-  // list rather than appending to a stale one.
-  const prevInitial = useRef(initialEntries);
-  const { replace } = list;
-  useEffect(() => {
-    if (prevInitial.current === initialEntries) return;
-    prevInitial.current = initialEntries;
-    replace({
-      rows: initialEntries,
-      endCursor: initialCursor,
-      hasNextPage: initialHasNextPage,
-      totalCount,
-    });
-  }, [initialEntries, initialCursor, initialHasNextPage, totalCount, replace]);
 
   const entries = list.rows;
   if (entries.length === 0) {
@@ -130,7 +123,7 @@ export function FinishedDiary({
       ))}
 
       {list.failure !== null && <ApiError error={list.failure} />}
-      {list.hasNextPage && (
+      {list.hasMore && (
         <ShowMore
           pending={list.status === "loadingMore"}
           onClick={() => void list.loadMore()}

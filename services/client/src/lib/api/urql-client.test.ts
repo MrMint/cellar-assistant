@@ -37,7 +37,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GetCellarsQuery } from "@/components/cellar/fragments";
-import { LeaveCellarMutation } from "@/components/cellar-api/DeleteCellarButton";
+import {
+  LeaveCellarMutation,
+  RestoreCellarMutation,
+} from "@/components/cellar-api/DeleteCellarButton";
 import { VoteOnRecipeMutation } from "@/components/recipe/queries";
 import { DeleteCellarMutation } from "./cellars.ts";
 import { unwrapResult } from "./result.ts";
@@ -249,8 +252,11 @@ const listAround = async (
   mutation: typeof DeleteCellarMutation | typeof LeaveCellarMutation,
   answer: Record<string, unknown>,
   after: string[],
+  /** The Undo sent after the list was read again, and what is held then. */
+  undo?: { answer: Record<string, unknown>; after: string[] },
 ) => {
   let held = ["home", "garage"];
+  let next = { answer, after };
   let reads = 0;
   // As a browser builds it: with no window the SSR exchange keeps every answer
   // for the page and serves it again, whatever graphcache dropped.
@@ -261,8 +267,10 @@ const listAround = async (
     fetch: (async (_url: unknown, init?: RequestInit) => {
       const { query } = JSON.parse(String(init?.body)) as { query: string };
       if (query.trimStart().startsWith("mutation")) {
-        held = after;
-        return Response.json({ data: { __typename: "Mutation", ...answer } });
+        held = next.after;
+        return Response.json({
+          data: { __typename: "Mutation", ...next.answer },
+        });
       }
       reads += 1;
       return Response.json({
@@ -300,6 +308,13 @@ const listAround = async (
   await read();
   assert.equal(reads, 1, "the list is held");
   await client.mutation(mutation, { cellarId: "garage" }).toPromise();
+  if (undo !== undefined) {
+    assert.deepEqual(await read(), after);
+    next = undo;
+    await client
+      .mutation(RestoreCellarMutation, { cellarId: "garage" })
+      .toPromise();
+  }
   return { list: await read(), reads };
 };
 
@@ -335,5 +350,39 @@ test("a deleted or left cellar goes from the lists held; a refused one stays (R-
       ["home", "garage"],
     ),
     { list: ["home", "garage"], reads: 1 },
+  );
+});
+
+test("a restored cellar is back in a list read since its delete; a refused one asks for nothing (R-30)", async () => {
+  const deleteThen = (answer: Record<string, unknown>, after: string[]) =>
+    listAround(
+      DeleteCellarMutation,
+      { deleteCellar: { __typename: "DeletedCellar", id: "garage" } },
+      ["home"],
+      { answer, after },
+    );
+  assert.deepEqual(
+    await deleteThen(
+      {
+        restoreCellar: { __typename: "Cellar", id: "garage", name: "Garage" },
+      },
+      ["home", "garage"],
+    ),
+    { list: ["home", "garage"], reads: 3 },
+  );
+  assert.deepEqual(
+    await deleteThen(
+      {
+        restoreCellar: {
+          __typename: "NotFoundError",
+          code: "NOT_FOUND",
+          reason: null,
+          retryAt: null,
+          message: "not yours",
+        },
+      },
+      ["home"],
+    ),
+    { list: ["home"], reads: 2 },
   );
 });

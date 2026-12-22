@@ -20,6 +20,9 @@ const { createRoot } = await import("react-dom/client");
 const nothing = () => null;
 const noop = () => {};
 
+/** The page's query: a camera (`?lat=&lng=&z=`) opens the map there. */
+let address = "";
+
 // ── A map that records where it is sent ─────────────────────────────────
 type Move = { how: string; zoom?: number };
 let moves: Move[] = [];
@@ -70,7 +73,7 @@ mock.module("react-map-gl/maplibre", () => ({
 mock.module("next/navigation", () => ({
   useRouter: () => ({ push: noop, replace: noop, prefetch: noop }),
   usePathname: () => "/map",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(address),
 }));
 
 // ── The reads ───────────────────────────────────────────────────────────
@@ -99,11 +102,12 @@ mock.module("../hooks/useMapList", () => ({
   }),
 }));
 let requests = 0;
+let permission = "prompt";
 mock.module("../hooks/useGeolocation", () => ({
   useGeolocation: () => ({
     location: fix,
     loading: false,
-    permission: "prompt",
+    permission,
     requested: requests > 0,
     dismissed: true,
     request: () => {
@@ -129,9 +133,10 @@ mock.module("../hooks/useMapMachine", () => ({
   useMapData: () => ({ geocodeTarget: null }),
 }));
 let placeId: string | null = null;
+let listId: string | null = null;
 mock.module("../hooks/useMapSearchParams", () => ({
   useMapSearchParams: () => ({
-    list: null,
+    list: listId,
     placeId,
     tierLists: [],
     add: false,
@@ -240,6 +245,9 @@ beforeEach(() => {
   requests = 0;
   opened = [];
   placeId = null;
+  listId = null;
+  address = "";
+  permission = "prompt";
   sessionStorage.clear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -313,6 +321,85 @@ describe("the map a person has moved stays where they put it (R-17)", () => {
     fix = HOME;
     await draw(HOME);
     assert.deepEqual(moves, []);
+  });
+});
+
+describe("Go to my location, tapped before there is one (R-31)", () => {
+  const OPENINGS = {
+    "a list's link": () => {
+      listId = "l1";
+    },
+    "a camera in the address": () => {
+      address = "lat=44&lng=-90&z=12";
+    },
+  };
+  for (const [name, arrive] of Object.entries(OPENINGS)) {
+    test(`on ${name}, the tap moves the map when the location comes, once`, async () => {
+      arrive();
+      await open();
+      await tapLocate();
+      assert.equal(requests, 1);
+      assert.deepEqual(moves, []);
+      fix = HOME;
+      await draw();
+      assert.deepEqual(moves, [{ how: "fly", zoom: 14 }]);
+      // The watch goes on: walking about is not a tap.
+      fix = { latitude: 45.1, longitude: -93 };
+      await draw();
+      assert.equal(moves.length, 1);
+    });
+
+    test(`on ${name}, a location nobody tapped for moves nothing`, async () => {
+      arrive();
+      await open();
+      fix = HOME;
+      await draw();
+      assert.deepEqual(moves, []);
+    });
+
+    test(`on ${name}, a drag between the tap and the location cancels it`, async () => {
+      arrive();
+      await open();
+      await tapLocate();
+      await drag();
+      fix = HOME;
+      await draw();
+      assert.deepEqual(moves, []);
+    });
+  }
+
+  test("refused, then allowed later in the settings: no tap, no move", async () => {
+    listId = "l1";
+    await open();
+    await tapLocate();
+    permission = "denied";
+    await draw();
+    permission = "granted";
+    fix = HOME;
+    await draw();
+    assert.deepEqual(moves, []);
+  });
+
+  test("your places answering with the location do not pull it off you", async () => {
+    listId = "l1";
+    await open();
+    await tapLocate();
+    fix = HOME;
+    own = SPREAD;
+    await draw();
+    assert.deepEqual(
+      moves.map((move) => move.how),
+      ["fly"],
+    );
+  });
+
+  test("while the location is awaited, the list's places are still fitted", async () => {
+    listId = "l1";
+    await open();
+    await tapLocate();
+    own = SPREAD;
+    await draw();
+    assert.deepEqual(moves, [{ how: "fit" }]);
   });
 });
 

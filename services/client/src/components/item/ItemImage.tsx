@@ -48,7 +48,10 @@ export type ItemImageProps = {
    * photo" link lands here asking for it. Only when editable.
    */
   startOpen?: boolean;
-  /** The camera has closed, its history entry on the way off. */
+  /**
+   * The camera has closed, its history entry on the way off. Called again when
+   * a photo is saved after the camera closed.
+   */
   onCameraClosed?: () => void;
   /**
    * The item page's big photo (OWNER-2): the whole picture, never cropped; a
@@ -86,18 +89,22 @@ export const ItemImage = ({
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [viewing, setViewing] = useState(false);
 
+  const wasOpen = useRef(open);
+
   const handleEdit = useCallback(
     async (image: File) => {
       if (onCaptureImage !== undefined) {
         await onCaptureImage(image);
+        // Closed while it was saving (R-26): the close went by with nothing
+        // saved yet, so it is told again.
+        if (!wasOpen.current) onCameraClosed?.();
         setOpen(false);
       }
     },
-    [onCaptureImage],
+    [onCaptureImage, onCameraClosed],
   );
 
   // After the commit that closed it, so the camera's layer has let go first.
-  const wasOpen = useRef(open);
   useEffect(() => {
     if (wasOpen.current && !open) onCameraClosed?.();
     wasOpen.current = open;

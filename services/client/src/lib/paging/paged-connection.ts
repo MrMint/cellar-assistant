@@ -78,7 +78,25 @@ export type PagedState<TRow, TArgs, TMeta = undefined> = {
   readonly failure: ApiFailure | null;
   /** True exactly when {@link PagedConnection.loadMore} would fetch. */
   readonly canLoadMore: boolean;
+  /**
+   * There is something for `loadMore` to do, now or once what is in flight
+   * lands: a next page, or a failed `adopt` to finish (when `hasNextPage` is
+   * still the older rows' answer). Draw "Show more" by this.
+   */
+  readonly hasMore: boolean;
+  /**
+   * The first page the rows were read from: `initial`, or the one a `reset`,
+   * `replace` or finished `adopt` put in its place. Until an `adopt` is done
+   * it is still the older one, as the rows are.
+   */
+  readonly firstPage: Page<TRow, TMeta> | null;
 };
+
+/** The state `set` takes; the rest is derived from it. */
+type Held<TRow, TArgs, TMeta> = Omit<
+  PagedState<TRow, TArgs, TMeta>,
+  "canLoadMore" | "hasMore"
+>;
 
 /**
  * Fetch one page for `args` after `after` (`null` for the first page).
@@ -164,9 +182,10 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
   let unfinished: { page: Page<TRow, TMeta>; args: TArgs } | null = null;
 
   const derive = (
-    next: Omit<PagedState<TRow, TArgs, TMeta>, "canLoadMore">,
+    next: Held<TRow, TArgs, TMeta>,
   ): PagedState<TRow, TArgs, TMeta> => ({
     ...next,
+    hasMore: unfinished !== null || next.hasNextPage,
     canLoadMore:
       next.status === "idle" &&
       (unfinished !== null || (next.hasNextPage && next.endCursor !== null)),
@@ -182,11 +201,10 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
     args: options.initialArgs,
     status: initial === null ? "resetting" : "idle",
     failure: options.initialFailure ?? null,
+    firstPage: initial,
   });
 
-  const set = (
-    patch: Partial<Omit<PagedState<TRow, TArgs, TMeta>, "canLoadMore">>,
-  ) => {
+  const set = (patch: Partial<Held<TRow, TArgs, TMeta>>) => {
     state = derive({ ...state, ...patch });
     listeners.forEach((listener) => {
       listener();
@@ -206,13 +224,18 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
     }
   };
 
-  const replace = (page: Page<TRow, TMeta>, args: TArgs) => {
+  const replace = (
+    page: Page<TRow, TMeta>,
+    args: TArgs,
+    firstPage: Page<TRow, TMeta> = page,
+  ) => {
     gate.invalidate();
     unfinished = null;
     set({
       args,
       status: "idle",
       failure: null,
+      firstPage,
       rows: page.rows,
       endCursor: page.endCursor,
       hasNextPage: page.hasNextPage,
@@ -255,7 +278,7 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
         hasNextPage: next.data.hasNextPage,
       };
     }
-    replace(whole, args);
+    replace(whole, args, page);
     return true;
   };
 
@@ -293,6 +316,7 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
       }
       set({
         status: "idle",
+        firstPage: result.data,
         rows: result.data.rows,
         endCursor: result.data.endCursor,
         hasNextPage: result.data.hasNextPage,
