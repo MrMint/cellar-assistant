@@ -15,9 +15,9 @@ import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
 import {
   CellarTile,
   TILE_SCORE_CLASS,
-  usePhoto,
 } from "@/components/app/parts/CellarTile";
 import { Heart } from "@/components/app/parts/Heart";
+import { usePhoto } from "@/components/app/parts/Photo";
 import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
 import { RatingInput } from "@/components/app/RatingInput";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";

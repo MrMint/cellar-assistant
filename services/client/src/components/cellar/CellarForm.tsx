@@ -333,6 +333,13 @@ export const CellarForm = ({
   const busy = isSubmitting || isSubmitSuccessful;
   const [step, setStep] = useState<"form" | "co">("form");
   const [failure, setFailure] = useState<ApiFailure | null>(null);
+  // VK-5: a phone's sheet has no footer, so on a short one the reason pushed
+  // Save out of view: bring both back.
+  const buttonsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (failure !== null)
+      buttonsRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [failure]);
   // L7, DESK-13: only what was changed is kept, so a cellar changed elsewhere
   // meanwhile is not put back by it (RESILIENCE-8).
   const values = useWatch({ control }) as IFormInput;
@@ -711,12 +718,20 @@ export const CellarForm = ({
               )
             }
           />
-          {footer === null
-            ? buttons
-            : createPortal(
-                <div className="flex flex-col gap-4">{buttons}</div>,
-                footer,
-              )}
+          {footer === null ? (
+            <div
+              ref={buttonsRef}
+              data-slot="cellar-form-buttons"
+              className="flex scroll-mb-4 flex-col gap-5"
+            >
+              {buttons}
+            </div>
+          ) : (
+            createPortal(
+              <div className="flex flex-col gap-4">{buttons}</div>,
+              footer,
+            )
+          )}
           {children}
         </>
       )}

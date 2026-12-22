@@ -65,6 +65,21 @@ export const HomeContinueQuery = graphql(`
               unconfirmedFields
               # HOM-55: the Open tile's heart.
               isFavorite
+              # VK-2: the drink's photo, for a bottle with none of its own.
+              images(first: 1) {
+                edges {
+                  node {
+                    __typename
+                    id
+                    placeholder
+                    file {
+                      __typename
+                      id
+                      url
+                    }
+                  }
+                }
+              }
               myReview {
                 __typename
                 id

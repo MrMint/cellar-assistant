@@ -38,8 +38,8 @@ import {
   QuickLook,
   type QuickLookItem,
 } from "@/components/app/overlays/QuickLook";
-import { usePhoto } from "@/components/app/parts/CellarTile";
 import { CountFilters } from "@/components/app/parts/CountStrip";
+import { usePhoto } from "@/components/app/parts/Photo";
 import { Stars } from "@/components/app/parts/Stars";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { SCROLLER_SELECTOR } from "@/components/app/TabBar";
@@ -1382,7 +1382,11 @@ export function CellarList({
             </div>
 
             {desktop && paneBottle !== undefined && (
-              <div className="sticky -top-4 -my-4 -mr-4 h-[calc(100dvh-4.75rem)] shrink-0">
+              <div
+                // VK-4: a picked row with no pane open leaves this empty, and
+                // its negative margin then widened the shelf past the gutter.
+                className="sticky -top-4 -my-4 -mr-4 h-[calc(100dvh-4.75rem)] shrink-0 empty:hidden"
+              >
                 <BottlePane
                   bottle={paneBottle}
                   cellarId={cellarId}

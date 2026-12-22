@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
 import { FilterChip, FilterChipRadioGroup } from "@/components/app/FilterChip";
 import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
+import { Photo } from "@/components/app/parts/Photo";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { CELLARS_SECTION_HEAD } from "@/components/cellar/list/index-card";
 import { PressLink } from "@/components/home/PressLink";
@@ -24,18 +24,15 @@ function Thumb({ row }: { row: SoonRow }) {
       aria-hidden
       className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised"
     >
-      {row.photoUrl !== null ? (
-        <Image
-          src={row.photoUrl}
-          alt=""
-          fill
-          sizes="40px"
-          placeholder={getNextPlaceholder(row.placeholder)}
-          className="object-cover"
-        />
-      ) : (
-        <Glyph strokeWidth={ICON_STROKE} className="size-5 text-glyph" />
-      )}
+      <Photo
+        url={row.photoUrl}
+        fallback={
+          <Glyph strokeWidth={ICON_STROKE} className="size-5 text-glyph" />
+        }
+        sizes="40px"
+        placeholder={getNextPlaceholder(row.placeholder)}
+        className="object-cover"
+      />
     </span>
   );
 }
