@@ -37,6 +37,8 @@ window.matchMedia = ((query: string) => ({
 // L02: the selected bottle's freshness reads this; Save lands in `updates`.
 let queryData: unknown;
 const updates: unknown[] = [];
+/** The level the server says a bottle has after a write that names none. */
+let keptLevel = 40;
 mock.module("urql", () => ({
   useQuery: () => [{ data: queryData, fetching: false }, () => {}],
   useMutation: () => [
@@ -45,7 +47,11 @@ mock.module("urql", () => ({
       updates.push(variables);
       return {
         data: {
-          updateCellarItem: { __typename: "CellarItem", id: "b-1" },
+          updateCellarItem: {
+            __typename: "CellarItem",
+            id: "b-1",
+            percentageRemaining: keptLevel,
+          },
           checkIn: { __typename: "CheckIn", id: "k-1" },
           openCellarItem: { __typename: "CellarItem", id: "b-1" },
           emptyCellarItem: { __typename: "CellarItem", id: "b-1" },
@@ -279,7 +285,7 @@ describe("rows and their one act (ITM-3, ITM-27, ITM-29, ITM-32)", () => {
     assert.deepEqual(updates.at(-1), {
       cellarId: "c-1",
       cellarItemId: "b-9",
-      input: { emptyAt: null, percentageRemaining: 40 },
+      input: { emptyAt: null },
     });
     assert.deepEqual(toasts, ["Put back · 40% left"]);
   });
@@ -292,14 +298,13 @@ describe("rows and their one act (ITM-3, ITM-27, ITM-29, ITM-32)", () => {
       percentageRemaining: 0,
       levelBeforeEmpty: 0,
     };
+    keptLevel = 5;
     await render([finished]);
     await click(buttonNamed("Put back"));
+    keptLevel = 40;
+    // VP-2: one write that names no level; the server answers with a drop.
     assert.deepEqual(updates, [
-      {
-        cellarId: "c-1",
-        cellarItemId: "b-9",
-        input: { emptyAt: null, percentageRemaining: 5 },
-      },
+      { cellarId: "c-1", cellarItemId: "b-9", input: { emptyAt: null } },
     ]);
     assert.deepEqual(toasts, ["Put back · a drop left"]);
   });

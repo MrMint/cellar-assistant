@@ -26,6 +26,8 @@ window.matchMedia = ((query: string) => ({
 /** Each write sent: its operation and input. */
 const writes: [string, unknown][] = [];
 let refuseAfter = Number.POSITIVE_INFINITY;
+/** The level the server says a bottle has after a write that names none. */
+let keptLevel = 40;
 const toasts: { message: string; undo?: () => void }[] = [];
 mock.module("@/components/app/notify", () => ({
   UNDO_TOAST_MS: 5000,
@@ -46,7 +48,13 @@ mock.module("urql", () => ({
       const bottle =
         writes.length > refuseAfter
           ? { __typename: "ForbiddenError", message: "no", code: "FORBIDDEN" }
-          : { __typename: "CellarItem", id: "b-1" };
+          : {
+              __typename: "CellarItem",
+              id: "b-1",
+              percentageRemaining:
+                (vars.input as { percentageRemaining?: number } | undefined)
+                  ?.percentageRemaining ?? keptLevel,
+            };
       return { data: { updateCellarItem: bottle, emptyCellarItem: bottle } };
     },
   ],
@@ -273,7 +281,7 @@ describe("Undo of Put back (R-13)", () => {
   test("finishes it on the day it was finished, sealed or not as it was", async () => {
     await putBackThenUndo();
     assert.deepEqual(writes, [
-      ["UpdateCellarItem", { emptyAt: null, percentageRemaining: 40 }],
+      ["UpdateCellarItem", { emptyAt: null }],
       ["EmptyCellarItem", undefined],
       [
         "UpdateCellarItem",
@@ -281,6 +289,23 @@ describe("Undo of Put back (R-13)", () => {
       ],
     ]);
     assert.equal(toasts.at(-1)?.message, "Change undone");
+  });
+
+  test("VP-2: it comes back at the level the server kept, not the one this page read", async () => {
+    keptLevel = 25;
+    try {
+      await putBackThenUndo();
+      assert.deepEqual(writes[0], ["UpdateCellarItem", { emptyAt: null }]);
+      assert.equal(toasts[0]?.message, "Put back · 25% left");
+    } finally {
+      keptLevel = 40;
+    }
+  });
+
+  test("VP-2: a refused Put back (not yours) writes nothing more and says so", async () => {
+    await putBackThenUndo(0);
+    assert.equal(writes.length, 1);
+    assert.match(toasts[0]?.message ?? "", /^Couldn’t put this .* back$/);
   });
 
   test("a refused Undo writes no date and says so; a lost date is said too", async () => {

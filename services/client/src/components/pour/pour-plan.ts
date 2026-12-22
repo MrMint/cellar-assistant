@@ -11,6 +11,7 @@
  * mirror: `deleteDrinkLog` on the id the sheet minted, then the level (and a
  * sealed bottle's `openAt: null`) put back.
  */
+import { NOT_YET_LEVEL } from "@cellar-assistant/contracts/cellars";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 
 /* -------------------------------------------------------------------------- */
@@ -310,24 +311,9 @@ export type BottleBefore = {
  * "Not yet" after the last pour: the bottle is not finished, so it keeps a
  * drop — 5%, or what it had if that was less. The pour is still logged.
  */
-export const NOT_YET_LEVEL = 5;
+export { NOT_YET_LEVEL };
 export const notYetLevel = (before: BottleBefore): number =>
   Math.max(1, Math.min(NOT_YET_LEVEL, clampLevel(before.percentageRemaining)));
-
-/**
- * The level Put back writes (Cellars-Pour: "Put back · a drop left"): the
- * level the read still carries, else the one kept through the finish, else
- * a drop. Never full: a bottle finished at 0 was poured to the end (W2-14).
- */
-export const putBackLevel = (
-  percentageRemaining: number,
-  levelBeforeEmpty: number | null,
-): number => {
-  if (percentageRemaining > 0) return clampLevel(percentageRemaining);
-  if (levelBeforeEmpty !== null && levelBeforeEmpty > 0)
-    return clampLevel(levelBeforeEmpty);
-  return NOT_YET_LEVEL;
-};
 
 /** Put back's toast: "Put back · a drop left", "Put back · 40% left". */
 export const putBackMessage = (level: number): string =>

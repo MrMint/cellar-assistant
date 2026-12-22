@@ -30,7 +30,6 @@ import {
   pourWords,
   presetFor,
   presetPercent,
-  putBackLevel,
   putBackMessage,
   rememberedCompanions,
 } from "./pour-plan";
@@ -162,10 +161,6 @@ describe("what the writes send", () => {
     assert.equal(pourLabel("SPIRIT", 60, 47), "Pour 90 ml");
     assert.equal(pouredMessage("WINE", 40), "Poured and checked in · 40% left");
     assert.equal(pouredMessage("WINE", 0), "Poured the rest and checked in");
-    assert.equal(putBackLevel(0, 40), 40);
-    assert.equal(putBackLevel(0, 0), 5);
-    assert.equal(putBackLevel(0, null), 5);
-    assert.equal(putBackLevel(30, 80), 30);
     assert.equal(putBackMessage(5), "Put back · a drop left");
     assert.equal(putBackMessage(40), "Put back · 40% left");
   });

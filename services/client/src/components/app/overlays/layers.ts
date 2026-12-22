@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 /**
  * "Esc and back close what is on top" (KIT § 4): quick look, sheet, dialog,
@@ -27,7 +33,12 @@ import { useEffect, useRef } from "react";
  *   page has loaded, or once the last one closes, we step back off what is left
  *   ourselves (VJ-5), so the person's first Back goes to the page before. Only
  *   from an entry at the page's own address, and never on a Back or Forward of
- *   theirs alone: that would make a page ahead unreachable.
+ *   theirs alone: that would make a page ahead unreachable. Nor while a page
+ *   they asked for may be loading: Next and the browser drop it when the
+ *   history moves (`useLeaveOverlay`, `settleAfterLoad`).
+ * - **A refresh rewrites the entry** (VP-1). After a save Next writes its own
+ *   state over the current entry, without our mark; at the same address the
+ *   mark stays, or closing the layer would leave its entry behind.
  * - **Esc**: Radix and vaul close their own layers on Escape; a layer that
  *   is not one of theirs (`escape: true` — quick look, the desktop pane)
  *   closes on an Escape that reaches the app element (`useAppKeys`), and
@@ -150,13 +161,33 @@ let loadSettled = false;
 const settleAfterLoad = (): void => {
   if (loadSettled || typeof window === "undefined") return;
   loadSettled = true;
-  // Next starts listening in this same commit, so not before the next task.
+  // The browser may be loading a page of its own that our Back would cancel
+  // (history-1). A tap from before this ran can't be told from one, so then
+  // we don't step: the next overlay or page takes the entry instead.
+  let browserLeaves = navigator.userActivation?.hasBeenActive === true;
+  const onLeave = () => {
+    browserLeaves = true;
+  };
+  // iOS has no `beforeunload`: a link nobody handled is the browser's.
+  const onClick = (event: MouseEvent) => {
+    if (event.defaultPrevented || !(event.target instanceof Element)) return;
+    if (event.target.closest("a[href]") !== null) onLeave();
+  };
+  window.addEventListener("beforeunload", onLeave);
+  window.addEventListener("click", onClick);
   const look = () =>
     setTimeout(() => {
+      window.removeEventListener("beforeunload", onLeave);
+      window.removeEventListener("click", onClick);
       if (!onOverlayEntry()) return;
       listen();
-      stepOffDead();
+      if (!browserLeaves) stepOffDead();
     }, 0);
+  // Next starts listening in this same commit, so not before the next task;
+  // but before the load, so a page opened by then takes the entry (history-2).
+  setTimeout(() => {
+    if (onOverlayEntry()) listen();
+  }, 0);
   if (document.readyState === "complete") look();
   else window.addEventListener("load", look, { once: true });
 };
@@ -165,7 +196,7 @@ const settleAfterLoad = (): void => {
 let leaving: unknown;
 
 /**
- * Call just before a router push. Next adds the new page's entry only once
+ * Call just before a router push or replace. Next adds the new page's entry only once
  * the page has loaded, and drops a navigation still loading when the history
  * moves. So a sheet that navigates and closes must not step back meanwhile: it
  * leaves its entry where it is, and the push takes that entry's place. Returns
@@ -188,10 +219,37 @@ export const pushTakesEntry = (): boolean =>
  */
 export function overlayLeft(): void {
   const stranded =
-    pushTakesEntry() && !stack.some((layer) => layer.id === leaving);
+    pushTakesEntry() &&
+    // As in `stepOffDead`: a Back that left us here is not asked for again.
+    leaving !== poppedFrom &&
+    !stack.some((layer) => layer.id === leaving);
   leaving = undefined;
   if (!stranded) return;
   stepBack();
+}
+
+/**
+ * For whatever navigates (`useNavigate`, `Link`): runs `go`, the navigation to
+ * `href`, so that no Back of ours cancels it on its way, and tidies up once it
+ * is over. The page already up adds no entry, so its sheet steps back as ever.
+ */
+export function useLeaveOverlay(): (href: string, go?: () => void) => void {
+  // Set in the navigation's own transition, so it commits when that is over.
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (left > 0) overlayLeft();
+  }, [left]);
+  return useCallback((href, go) => {
+    const { href: here } = window.location;
+    if (new URL(href, here).href === here || !leaveFromOverlay()) {
+      go?.();
+      return;
+    }
+    startTransition(() => {
+      go?.();
+      setLeft((n) => n + 1);
+    });
+  }, []);
 }
 
 /** Our own pushes, which the push wrapper lets through as pushes. */
@@ -210,6 +268,8 @@ const pathnameOf = (url: string | URL | null | undefined): string | null => {
 /**
  * Wraps `history.pushState` (again, if something replaced it since): a push
  * to another page while an overlay's entry is current replaces that entry.
+ * And `history.replaceState`: an overlay's entry that Next (`__NA`) writes over
+ * at the address it has stays the overlay's (VP-1).
  */
 const wrapPush = (): void => {
   const history = window.history;
@@ -233,6 +293,28 @@ const wrapPush = (): void => {
     return (leavesOverlay ? replace : push).call(history, data, unused, url);
   };
   history.pushState = wrappedPush;
+  history.replaceState = function replaceState(
+    this: History,
+    data: unknown,
+    unused: string,
+    url?: string | URL | null,
+  ) {
+    const { href } = window.location;
+    const from = overlayIdOf(history.state);
+    const stays =
+      from !== undefined &&
+      (data as { __NA?: boolean } | null)?.__NA === true &&
+      overlayIdOf(data) === undefined &&
+      new URL(String(url ?? href), href).href === href;
+    const kept = stays
+      ? {
+          ...(data as object | null),
+          [STATE_KEY]: from,
+          [URL_KEY]: (history.state as Record<string, unknown>)[URL_KEY],
+        }
+      : data;
+    replace.call(history, kept, unused, url);
+  };
 };
 
 const listen = (): void => {

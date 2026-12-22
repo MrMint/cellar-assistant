@@ -11,6 +11,7 @@
     "./barcodes": "./src/barcodes.ts",
     "./capture-photo": "./src/capture-photo.ts",
     "./categories": "./src/categories.ts",
+    "./cellars": "./src/cellars.ts",
     "./check-ins": "./src/check-ins.ts",
     "./errors": "./src/errors.ts",
     "./flavour": "./src/flavour.ts",

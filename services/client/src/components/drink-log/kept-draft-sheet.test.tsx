@@ -75,11 +75,23 @@ mock.module("@/lib/api/files", () => ({
 }));
 /** Runs while the check-in is on its way. */
 let meanwhile: () => Promise<void> = async () => {};
+/** How long the server takes over a read, and how many were asked for. */
+let readTakes = 0;
+let readsAsked = 0;
+/** The server writes an edit down, and its answer is lost on the way. */
+let answerLost = false;
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const body = String(init?.body ?? "");
   const isLog = body.includes("mutation LogDrink");
   if (body.includes("mutation UpdateDrinkLog")) {
     updates.push(JSON.parse(body).variables);
+    if (answerLost) {
+      onServer = (onServer ?? []).map((each) => ({
+        ...each,
+        ...updates.at(-1)?.input,
+      }));
+      throw new TypeError("Failed to fetch");
+    }
     return new Response(
       JSON.stringify({
         data: { updateDrinkLog: { __typename: "ItemCheckIn", id: "e1" } },
@@ -87,13 +99,22 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
       { headers: { "content-type": "application/json" } },
     );
   }
+  if (body.includes("query ItemDrinkLog")) {
+    readsAsked += 1;
+    if (readTakes > 0) {
+      await new Promise((resolve) => setTimeout(resolve, readTakes));
+    }
+  }
   if (body.includes("query ItemDrinkLog") && readFails !== null) {
     if (readFails === "offline") throw new TypeError("Failed to fetch");
     if (readFails === "hangs") await new Promise(() => {});
     return new Response("{}", { status: 500 });
   }
   if (body.includes("query ItemDrinkLog")) {
-    const nodes = onServer ?? [entry(openedWith)];
+    const all = onServer ?? [entry(openedWith)];
+    const { first, after } = JSON.parse(body).variables;
+    const from = Number(after ?? 0);
+    const nodes = all.slice(from, from + first);
     return new Response(
       JSON.stringify({
         data: {
@@ -103,7 +124,11 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
               __typename: "Wine",
               id: "w1",
               checkIns: {
-                totalCount: nodes.length,
+                totalCount: all.length,
+                pageInfo: {
+                  hasNextPage: from + first < all.length,
+                  endCursor: String(from + first),
+                },
                 edges: nodes.map((node) => ({ node })),
               },
             },
@@ -201,6 +226,9 @@ beforeEach(() => {
   opens.length = 0;
   onServer = null;
   readFails = null;
+  readTakes = 0;
+  readsAsked = 0;
+  answerLost = false;
   sessionStorage.clear();
   const host = document.createElement("div");
   document.body.append(host);
@@ -838,4 +866,120 @@ test("an older draft is its writer's only", async () => {
   await render(true, true, now);
   assert.equal(note().value, "From my phone");
   assert.ok(!says(CHANGED));
+});
+
+const waitFor = (ms: number) =>
+  act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+test(
+  "u-checkin-1: after two saves that hang, the next one is a request of its own",
+  async () => {
+    onServer = [entry()];
+    await render(true, true, editing());
+    await write("Desk words");
+    readFails = "hangs";
+    for (const _ of [1, 2]) {
+      await saveEdit();
+      await waitFor(4100);
+      assert.equal(button("Save").disabled, false);
+    }
+    readFails = null;
+    const before = readsAsked;
+    await saveEdit();
+    assert.equal(readsAsked, before + 1);
+    assert.deepEqual(updates, [{ id: "e1", input: { note: "Desk words" } }]);
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "u-checkin-2: an answer that takes 4.5 s is the next save's",
+  async () => {
+    onServer = [entry()];
+    await render(true, true, editing());
+    await write("Desk words");
+    readTakes = 4500;
+    await saveEdit();
+    await waitFor(4100);
+    assert.match(
+      document.querySelector("[role=alert]")?.textContent ?? "",
+      /did not answer/,
+    );
+    assert.deepEqual(updates, [], "it was sent unchecked");
+    await waitFor(500);
+    const before = readsAsked;
+    await saveEdit();
+    assert.equal(readsAsked, before, "the answer was thrown away");
+    assert.deepEqual(updates, [{ id: "e1", input: { note: "Desk words" } }]);
+  },
+  { timeout: 20_000 },
+);
+
+test(
+  "u-checkin-2: a late answer still catches somebody's change",
+  async () => {
+    onServer = [entry()];
+    await render(true, true, editing());
+    await write("Desk words");
+    onServer = [entry({ note: "From my phone" })];
+    readTakes = 4500;
+    await saveEdit();
+    await waitFor(4600);
+    await saveEdit();
+    assert.deepEqual(updates, []);
+    assert.ok(says(CHANGED));
+  },
+  { timeout: 20_000 },
+);
+
+test("u-checkin-3: a save whose answer was lost is ours, not somebody's change", async () => {
+  onServer = [entry()];
+  await render(true, true, editing());
+  await write("Desk words");
+  answerLost = true;
+  await saveEdit();
+  assert.deepEqual(opens, [], "the sheet closed");
+  answerLost = false;
+  await write("Desk words, and plum");
+  await saveEdit();
+  assert.equal(updates.length, 2);
+  assert.deepEqual(updates[1]?.input, { note: "Desk words, and plum" });
+  assert.ok(!says(CHANGED));
+});
+
+test("u-checkin-3: taking the note back after a lost answer is sent too", async () => {
+  onServer = [entry()];
+  await render(true, true, editing());
+  await write("Desk words");
+  answerLost = true;
+  await saveEdit();
+  answerLost = false;
+  await write("Saved");
+  await saveEdit();
+  assert.deepEqual(updates[1]?.input, { note: "Saved" });
+});
+
+test("u-checkin-3: somebody's change after a lost answer is still caught", async () => {
+  onServer = [entry()];
+  await render(true, true, editing());
+  await write("Desk words");
+  answerLost = true;
+  await saveEdit();
+  answerLost = false;
+  onServer = [entry({ note: "From my phone" })];
+  await write("Desk words, and plum");
+  await saveEdit();
+  assert.equal(updates.length, 1);
+  assert.ok(says(CHANGED));
+});
+
+test("lead-50: a check-in older than the first page is looked up too", async () => {
+  const others = Array.from({ length: 230 }, (_, n) => entry({ id: `n${n}` }));
+  onServer = [...others, entry()];
+  await render(true, true, editing());
+  await write("Desk words");
+  onServer = [...others, entry({ note: "From my phone" })];
+  await saveEdit();
+  assert.deepEqual(updates, []);
+  assert.ok(says(CHANGED));
 });

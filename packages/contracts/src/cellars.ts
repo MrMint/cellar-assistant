@@ -171,7 +171,8 @@ export type CellarItemDto = BottleFreshness & {
   /**
    * F-150 (H-103): the level the bottle had when it was finished — what
    * "Put back" (`updateItem(emptyAt: null)` with no level) restores. Null
-   * when it is not finished, or was finished from 0.
+   * when it is not finished, or was finished from 0: then it comes back with
+   * {@link NOT_YET_LEVEL}.
    */
   readonly levelBeforeEmpty?: number | null;
   readonly displayImageId: string | null;
@@ -475,6 +476,11 @@ export type CellarDashboardArgs = {
 
 /** A bottle at or under this percentage is "almost empty". */
 export const CELLAR_ALMOST_EMPTY_AT = 25;
+/**
+ * A drop left: what a bottle that isn't finished after all keeps, on "Not yet"
+ * and on "Put back" when no level was kept (W2-14).
+ */
+export const NOT_YET_LEVEL = 5;
 /** "Recently added" means within this many days. */
 export const CELLAR_RECENT_DAYS = 30;
 /** How many months the dashboard's trend covers. */

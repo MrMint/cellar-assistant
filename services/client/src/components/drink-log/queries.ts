@@ -61,15 +61,24 @@ export const DrinkLogEntryFragment = graphql(`
 /** "Your log" (D8): the viewer's own entries on one item, newest first. */
 export const ItemDrinkLogQuery = graphql(
   `
-  query ItemDrinkLog($type: ItemType!, $itemId: ID!, $first: Int!) {
+  query ItemDrinkLog(
+    $type: ItemType!
+    $itemId: ID!
+    $first: Int!
+    $after: String
+  ) {
     item(type: $type, id: $itemId) {
       __typename
       ... on QueryItemSuccess {
         data {
           __typename
           id
-          checkIns(first: $first, scope: MINE) {
+          checkIns(first: $first, after: $after, scope: MINE) {
             totalCount
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
             edges {
               node {
                 ...DrinkLogEntry

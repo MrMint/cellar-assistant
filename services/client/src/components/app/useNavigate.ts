@@ -2,8 +2,8 @@
 
 import { useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { startTransition, useEffect, useMemo, useRef, useState } from "react";
-import { leaveFromOverlay, overlayLeft } from "./overlays/layers";
+import { useMemo, useRef } from "react";
+import { useLeaveOverlay } from "./overlays/layers";
 import {
   inferKind,
   motionEnv,
@@ -69,43 +69,29 @@ export function useNavigate(): Navigate {
   // A ref, so the returned object stays stable when the preference flips.
   const reduced = useRef(false);
   reduced.current = useReducedMotion() ?? false;
-  // Set in the push's own transition, so it commits when the push is over.
-  const [left, setLeft] = useState(0);
-  useEffect(() => {
-    if (left > 0) overlayLeft();
-  }, [left]);
+  const leave = useLeaveOverlay();
   return useMemo<Navigate>(
     () => ({
       push: (href, opts) => {
         const options = routerOptions(href, opts, reduced.current);
-        // The page already up adds no entry, so its sheet steps back as ever.
-        const leaves =
-          new URL(href, window.location.href).href !== window.location.href &&
-          leaveFromOverlay();
-        const go = () => {
+        leave(href, () => {
           if (options === undefined) router.push(href);
           else router.push(href, options);
-        };
-        if (!leaves) {
-          go();
-          return;
-        }
-        startTransition(() => {
-          go();
-          setLeft((n) => n + 1);
         });
       },
       replace: (href, opts) => {
         // A replace with no kind is in place unless it leaves the path.
         const options = routerOptions(href, opts, reduced.current);
-        if (options === undefined) router.replace(href);
-        else router.replace(href, options);
+        leave(href, () => {
+          if (options === undefined) router.replace(href);
+          else router.replace(href, options);
+        });
       },
       back: (opts) => {
         expectPop(opts?.kind ?? "back");
         router.back();
       },
     }),
-    [router],
+    [router, leave],
   );
 }

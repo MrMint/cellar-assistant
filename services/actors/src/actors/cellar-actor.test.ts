@@ -33,6 +33,7 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
+  cellarItems,
   cellars,
   cellarTrash,
   checkIns,
@@ -1250,11 +1251,44 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
         await scenario.actor.setItemPercentage(ctx, scenario.itemId, 0);
         const zero = await scenario.actor.emptyItem(ctx, scenario.itemId);
         expect(zero.levelBeforeEmpty).toBeNull();
-        const full = await scenario.actor.updateItem(ctx, scenario.itemId, {
+        // Nothing kept: a drop, never full and never empty (W2-14, VP-2).
+        const back = await scenario.actor.updateItem(ctx, scenario.itemId, {
           emptyAt: null,
         });
-        // Nothing kept: the level stays as it was saved (0), for the caller to set.
-        expect(full.percentageRemaining).toBe(0);
+        expect(back.percentageRemaining).toBe(5);
+      });
+    });
+
+    it("Put back leaves a level the row still carries, and is its owner's only (VP-2)", async () => {
+      await withTestDb(async (db) => {
+        const scenario = await seedScenario(db, "PUBLIC");
+        // Finished before levels were kept: 30% and nothing beside it.
+        await db
+          .update(cellarItems)
+          .set({
+            emptyAt: new Date(),
+            percentageRemaining: 30,
+            levelBeforeEmpty: null,
+          })
+          .where(eq(cellarItems.id, scenario.itemId));
+        const actor = await activate(newCellarActor(scenario.cellarId, db));
+        await expect(
+          actor.updateItem(userCtx(scenario.stranger, "r"), scenario.itemId, {
+            emptyAt: null,
+          }),
+        ).rejects.toThrow(ForbiddenError);
+        const [kept] = await db
+          .select()
+          .from(cellarItems)
+          .where(eq(cellarItems.id, scenario.itemId));
+        expect(kept?.emptyAt).not.toBeNull();
+
+        const back = await actor.updateItem(
+          userCtx(scenario.owner, "r"),
+          scenario.itemId,
+          { emptyAt: null },
+        );
+        expect(back.percentageRemaining).toBe(30);
       });
     });
 
