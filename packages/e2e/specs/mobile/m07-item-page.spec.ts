@@ -120,7 +120,7 @@ test("the taste header and the page's controls fit the phone, with no bottom bar
   // F-121 / F-151: a Friends cell no friend has filled, or an Everyone cell
   // that only repeats Friends, is dropped — so two cells or three.
   const cells = ratings.getByRole("link");
-  await expect(cells.nth(0)).toHaveAccessibleName("You: Rate it");
+  await expect(cells.nth(0)).toHaveAccessibleName(/^Your rating\s*, rate it$/);
   const count = await cells.count();
   expect(count).toBeGreaterThanOrEqual(2);
   expect(count).toBeLessThanOrEqual(3);
