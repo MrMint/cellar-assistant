@@ -2483,6 +2483,12 @@ describe.skipIf(skip)("CellarActor freshness (ux-c L02)", () => {
       "a currency that is not ISO 4217",
       { priceAmount: 10, priceCurrency: "EURO" },
     ],
+    [
+      "a currency that does not exist",
+      { priceAmount: 10, priceCurrency: "ZZZ" },
+    ],
+    ["an Added date in the future", { acquiredOn: "9999-12-31" }],
+    ["an Opened date in the future", { openAt: "9999-12-31T12:00:00Z" }],
     ["a location over 80 characters", { location: "x".repeat(81) }],
   ] as const)("refuses %s with a ValidationError", async (_what, input) => {
     await withTestDb(async (db) => {

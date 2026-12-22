@@ -34,7 +34,7 @@ import {
   RemoveItemFromCellarMutation,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
-import { UploadRejectedError, uploadFile } from "@/lib/api/files";
+import { uploadFile } from "@/lib/api/files";
 import {
   AddItemReviewMutation,
   AttachItemImageMutation,
@@ -49,6 +49,7 @@ import { bottleHref, restoreBottleVariables } from "../adapter";
 import { BottleForRestoreQuery, RestoreCellarItemMutation } from "../fragments";
 import { ItemEditSheet } from "../ItemForm";
 import { ItemShareSheet } from "../ItemShare";
+import { PhotoRefusedError } from "../save-words";
 import { addLabel, type ItemMenuAction, itemMenu } from "./item-menu";
 import {
   canRemoveMyRating,
@@ -246,15 +247,7 @@ export function ItemMenu({
    * item's display image. A failure stays in the camera sheet.
    */
   const savePhoto = async (image: File) => {
-    let fileId: string;
-    try {
-      fileId = await uploadFile(client, image, "item-image");
-    } catch (cause) {
-      if (cause instanceof UploadRejectedError) {
-        throw new Error(cause.failure.message);
-      }
-      throw cause;
-    }
+    const fileId = await uploadFile(client, image, "item-image");
     const attached = unwrapResult(
       (
         await attachImage({
@@ -266,7 +259,7 @@ export function ItemMenu({
       ).data?.attachItemImage,
       "ItemImage",
     );
-    if (!attached.ok) throw new Error(attached.error.message);
+    if (!attached.ok) throw new PhotoRefusedError(attached.error.code);
     setSheet(null);
     refreshAfterWrite();
     notify("Photo saved to your photos", { tone: "success" });

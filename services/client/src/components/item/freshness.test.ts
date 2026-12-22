@@ -4,6 +4,7 @@
  * no row and the owner gave no date (D29: never an estimate).
  */
 import { describe, expect, test } from "bun:test";
+import { BOTTLE_PRICE_MAX } from "@cellar-assistant/contracts";
 import {
   draftOf,
   type FreshnessBottle,
@@ -14,6 +15,8 @@ import {
   freshnessModel,
   freshnessPatch,
   localDay,
+  PRICE_MAX,
+  parsePrice,
   windowLine,
 } from "./freshness";
 
@@ -303,6 +306,90 @@ describe("freshnessPatch", () => {
     expect(
       freshnessPatch(bottle(), { ...d, location: "x".repeat(81) }).ok,
     ).toBe(false);
+    for (const [price, currency, error] of [
+      ["1,25,0", "USD", "Price is a number, 0 or more."],
+      ["cheap", "USD", "Price is a number, 0 or more."],
+      ["100000000", "USD", "That price is too high."],
+      ["10", "ZZZ", "Choose a currency for the price."],
+    ] as const) {
+      expect(freshnessPatch(bottle(), { ...d, price, currency })).toEqual({
+        ok: false,
+        error,
+      });
+    }
+  });
+
+  test("a price as people type it (ITEM-18)", () => {
+    expect(PRICE_MAX).toBe(BOTTLE_PRICE_MAX);
+    for (const [typed, amount] of [
+      ["48", 48],
+      ["12.5", 12.5],
+      ["12,50", 12.5],
+      ["1,250", 1250],
+      ["1,250.50", 1250.5],
+      ["1.250,50", 1250.5],
+      ["1 250,50", 1250.5],
+      ["1,250,000.00", 1_250_000],
+      [".5", 0.5],
+      ["1,250,50", null],
+      ["1.2.3", null],
+      ["-1", null],
+    ] as const) {
+      expect([typed, parsePrice(typed)]).toEqual([typed, amount]);
+    }
+  });
+
+  test("future dates are refused; Opened before Added is asked (ITEM-20, RESILIENCE-29)", () => {
+    const now = new Date(2026, 11, 21, 9, 0);
+    const d = draftOf(bottle());
+    const patch = (over: Partial<typeof d>) =>
+      freshnessPatch(bottle(), { ...d, ...over }, now);
+    expect(patch({ openedOn: "2026-12-22" })).toEqual({
+      ok: false,
+      error: "Opened can’t be in the future.",
+    });
+    expect(patch({ acquiredOn: "9999-12-31" })).toEqual({
+      ok: false,
+      error: "Added can’t be in the future.",
+    });
+    // Today, before noon: now, never a time still to come.
+    expect(patch({ openedOn: "2026-12-21" })).toEqual({
+      ok: true,
+      patch: { openAt: now.toISOString() },
+    });
+    const early = patch({ openedOn: "2025-01-01", acquiredOn: "2025-10-09" });
+    expect(early.ok && early.ask).toMatch(/Opened is before Added/);
+    // Dates that were already so are not asked about again.
+    const old = bottle({
+      openAt: "2025-01-01T12:00:00Z",
+      acquiredOn: "2025-10-09",
+    });
+    expect(
+      freshnessPatch(old, { ...draftOf(old), location: "Rack" }, now),
+    ).toEqual({ ok: true, patch: { location: "Rack" } });
+  });
+
+  test("the level is sent only when it changed, and only for an open bottle (ITEM-13)", () => {
+    const open = bottle({
+      openAt: "2026-12-02T12:00:00Z",
+      percentageRemaining: 80,
+    });
+    expect(freshnessPatch(open, draftOf(open))).toEqual({
+      ok: true,
+      patch: {},
+    });
+    expect(freshnessPatch(open, { ...draftOf(open), level: 35 })).toEqual({
+      ok: true,
+      patch: { percentageRemaining: 35 },
+    });
+    const sealed = bottle({ percentageRemaining: 100 });
+    expect(freshnessPatch(sealed, { ...draftOf(sealed), level: 35 })).toEqual({
+      ok: true,
+      patch: {},
+    });
+    expect(
+      freshnessPatch(open, { ...draftOf(open), openedOn: "", level: 35 }),
+    ).toEqual({ ok: true, patch: { openAt: null, percentageRemaining: 100 } });
   });
 });
 

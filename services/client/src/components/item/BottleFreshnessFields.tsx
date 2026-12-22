@@ -1,9 +1,11 @@
 "use client";
 
+import { Slider as SliderPrimitive } from "radix-ui";
 import { type ReactNode, useState } from "react";
 import { useMutation } from "urql";
-import { CalendarDays, ICON_STROKE } from "@/components/app/icons";
+import { CalendarDays, ChevronDown, ICON_STROKE } from "@/components/app/icons";
 import { typeWords } from "@/components/drink-log/type-words";
+import { POUR_LEVEL_CLASSES } from "@/components/pour/PourLevel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -12,8 +14,11 @@ import {
 } from "@/lib/api/cellars";
 import type { ResultOf } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
+import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
+  asksLevel,
+  currencyOptions,
   draftOf,
   type FreshnessBottle,
   type FreshnessDraft,
@@ -21,6 +26,7 @@ import {
   freshnessFieldText,
   freshnessPatch,
 } from "./freshness";
+import { saveWords } from "./save-words";
 
 type Data = ResultOf<typeof BottleFreshnessQuery>;
 type BottleItem = NonNullable<
@@ -140,6 +146,103 @@ function DayField({
   );
 }
 
+/** The currency last saved on this device, for the next price (ITEM-9). */
+const CURRENCY_KEY = "ca.price.currency";
+
+const usualCurrency = (): string => {
+  try {
+    return globalThis.localStorage?.getItem(CURRENCY_KEY) ?? "USD";
+  } catch {
+    return "USD";
+  }
+};
+
+const rememberCurrency = (code: string): void => {
+  try {
+    globalThis.localStorage?.setItem(CURRENCY_KEY, code);
+  } catch {
+    // Blocked storage: the next price starts in dollars.
+  }
+};
+
+/** The price's currency, picked from the real ones (CELLAR-40). */
+function CurrencyField({
+  stored,
+  value,
+  onChange,
+}: {
+  stored: string | null;
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  const [options] = useState(() => currencyOptions(stored));
+  return (
+    <div className="relative -mr-3 flex h-full min-w-11 shrink-0 items-center gap-1 rounded-md pr-3 pl-2 focus-within:ring-[3px] focus-within:ring-ring/50">
+      <span aria-hidden className="t-body text-ink">
+        {value}
+      </span>
+      <ChevronDown
+        aria-hidden
+        strokeWidth={ICON_STROKE}
+        className="size-4 shrink-0 text-glyph"
+      />
+      <select
+        id="fresh-currency"
+        aria-label="Price currency"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 size-full cursor-pointer opacity-0"
+      >
+        {options.map(({ code, name }) => (
+          <option key={code} value={code}>
+            {code} · {name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** An open bottle's level, set without a pour (ITEM-13). */
+function LevelField({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (level: number) => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <Label asChild>
+          <span id="fresh-level">How much is left</span>
+        </Label>
+        <span aria-hidden className="t-body tabular text-ink">
+          {value}%
+        </span>
+      </div>
+      <SliderPrimitive.Root
+        value={[value]}
+        min={1}
+        max={100}
+        step={1}
+        onValueChange={(next) => onChange(next[0] ?? value)}
+        className="relative flex h-11 w-full touch-none select-none items-center"
+        data-vaul-no-drag=""
+      >
+        <SliderPrimitive.Track className={POUR_LEVEL_CLASSES.track}>
+          <SliderPrimitive.Range className={POUR_LEVEL_CLASSES.range} />
+        </SliderPrimitive.Track>
+        <SliderPrimitive.Thumb
+          aria-labelledby="fresh-level"
+          aria-valuetext={`${value}% left`}
+          className={POUR_LEVEL_CLASSES.thumb}
+        />
+      </SliderPrimitive.Root>
+    </div>
+  );
+}
+
 /**
  * "This bottle"'s fields, once the bottle has been read (`ThisBottleDialog`
  * reads it). Phone: the four days two by two, the cellar row, where it
@@ -167,16 +270,29 @@ export function ThisBottleForm({
   onSaved: () => void;
   onPending: (pending: boolean) => void;
 }) {
-  const [draft, setDraft] = useState<FreshnessDraft>(() => draftOf(bottle));
+  const [draft, setDraft] = useState<FreshnessDraft>(() =>
+    draftOf(bottle, usualCurrency()),
+  );
+  // The dates already asked about: saving them again keeps them.
+  const [asked, setAsked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, update] = useMutation(UpdateCellarItemMutation);
-  const set = (key: keyof FreshnessDraft) => (value: string) =>
-    setDraft((d) => ({ ...d, [key]: value }));
+  const set =
+    (key: Exclude<keyof FreshnessDraft, "level">) => (value: string) =>
+      setDraft((d) => ({ ...d, [key]: value }));
 
   const save = async () => {
     const result = freshnessPatch(bottle, draft);
     if (!result.ok) {
+      feedback("refuse");
       setError(result.error);
+      return;
+    }
+    const dates = `${draft.openedOn} ${draft.acquiredOn}`;
+    if (result.ask !== undefined && asked !== dates) {
+      feedback("refuse");
+      setAsked(dates);
+      setError(result.ask);
       return;
     }
     if (Object.keys(result.patch).length === 0) {
@@ -191,9 +307,11 @@ export function ThisBottleForm({
     onPending(false);
     const unwrapped = unwrapResult(response, "CellarItem");
     if (!unwrapped.ok) {
-      setError(unwrapped.error.message);
+      setError(saveWords(unwrapped.error.code));
       return;
     }
+    if (result.patch.priceCurrency)
+      rememberCurrency(result.patch.priceCurrency);
     onSaved();
   };
 
@@ -219,6 +337,14 @@ export function ThisBottleForm({
             />
           </div>
         ))}
+        {asksLevel(bottle, draft) && (
+          <div className="col-span-2">
+            <LevelField
+              value={Math.max(1, draft.level ?? 100)}
+              onChange={(level) => setDraft((d) => ({ ...d, level }))}
+            />
+          </div>
+        )}
         {/* The cellar row: a door to that shelf (Cellars-Pour `freshness`);
             under the grid from md (Cellars-desktop `item-bottle`). */}
         <div className="col-span-2 md:order-last">{cellarRow}</div>
@@ -248,15 +374,10 @@ export function ThisBottleForm({
               onChange={(e) => set("price")(e.target.value)}
               className="t-body tabular h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3"
             />
-            <input
-              id="fresh-currency"
-              aria-label="Price currency"
-              maxLength={3}
-              placeholder="USD"
-              autoCapitalize="characters"
+            <CurrencyField
+              stored={bottle.priceCurrency}
               value={draft.currency}
-              onChange={(e) => set("currency")(e.target.value)}
-              className="t-body h-full w-12 shrink-0 bg-transparent text-right text-ink uppercase outline-none placeholder:text-ink-3"
+              onChange={set("currency")}
             />
           </div>
         </div>

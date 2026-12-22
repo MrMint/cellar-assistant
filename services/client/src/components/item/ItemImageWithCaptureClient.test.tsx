@@ -21,7 +21,18 @@ const opName = (doc: unknown): string =>
 const sent: { op: string; vars: Record<string, unknown> }[] = [];
 let refreshes = 0;
 mock.module("urql", () => ({
-  useClient: () => ({}),
+  useClient: () => ({
+    query: () => ({
+      toPromise: async () => ({
+        data: {
+          cellar: {
+            __typename: "Cellar",
+            item: { __typename: "CellarItem", displayImageId: "img0" },
+          },
+        },
+      }),
+    }),
+  }),
   useMutation: (doc: unknown) => [
     { fetching: false },
     async (vars: Record<string, unknown>) => {
@@ -30,6 +41,7 @@ mock.module("urql", () => ({
         data: {
           attachItemImage: { __typename: "ItemImage", id: "img1" },
           updateCellarItem: { __typename: "CellarItem", id: "b1" },
+          detachItemImage: { __typename: "DetachedItemImage", id: "img1" },
         },
       };
     },
@@ -38,6 +50,12 @@ mock.module("urql", () => ({
 mock.module("@/lib/api/files", () => ({
   uploadFile: async () => "f1",
   UploadRejectedError: class extends Error {},
+}));
+const toasts: { title: string; undo?: () => void }[] = [];
+mock.module("@/components/app/notify", () => ({
+  notify: (title: string, options?: { undo?: () => void }) => {
+    toasts.push({ title, undo: options?.undo });
+  },
 }));
 mock.module("next/navigation", () => ({
   useRouter: () => ({
@@ -194,5 +212,51 @@ describe("?photo=1 and the none page (H5-164, F-106)", () => {
     );
     assert.deepEqual(sent[0]?.vars.input, { fileId: "f1", isPublic: true });
     assert.equal(refreshes, 1);
+  });
+});
+
+describe("Undo on a display photo (CAPTURE-23)", () => {
+  test("puts the photo before it back, then takes the new one off the item", async () => {
+    sent.length = 0;
+    toasts.length = 0;
+    window.history.replaceState(null, "", "/wines/i1?photo=1");
+    await act(async () =>
+      root.render(
+        <ItemImageWithCaptureClient
+          url={null}
+          itemId="i1"
+          itemType="WINE"
+          cellarId="c1"
+          cellarItemId="b1"
+          startOpen
+        />,
+      ),
+    );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-testid="camera"]')?.click();
+      await settle();
+    });
+    assert.deepEqual(
+      toasts.map((toast) => toast.title),
+      ["Photo saved"],
+    );
+    // Undo leaves no photo; `?photo=1` must not open the camera again.
+    assert.equal(window.location.search, "");
+    sent.length = 0;
+    await act(async () => {
+      toasts[0]?.undo?.();
+      await settle();
+    });
+    assert.deepEqual(sent, [
+      {
+        op: "SetCellarItemDisplayImage",
+        vars: { cellarId: "c1", cellarItemId: "b1", displayImageId: "img0" },
+      },
+      {
+        op: "DetachItemImage",
+        vars: { imageId: "img1", itemId: "i1", type: "WINE" },
+      },
+    ]);
   });
 });

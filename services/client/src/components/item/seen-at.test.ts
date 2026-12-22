@@ -28,7 +28,7 @@ describe("L10 · Seen at wording", () => {
     );
   });
 
-  test("a log says whose and which month, a friend by first name", () => {
+  test("a log says whose and which month, a friend by full name", () => {
     expect(
       seenAtWhy(row({ kind: "OWN_LOG", at: "2026-08-03T00:00:00Z" }), NOW),
     ).toBe("You had it here · Aug");
@@ -41,7 +41,7 @@ describe("L10 · Seen at wording", () => {
         }),
         NOW,
       ),
-    ).toBe("Maya had it here · Oct 2025");
+    ).toBe("Maya Lind had it here · Oct 2025");
     expect(seenAtWhy(row({ kind: "FRIEND_LOG" }), NOW)).toBe(
       "A friend had it here",
     );
