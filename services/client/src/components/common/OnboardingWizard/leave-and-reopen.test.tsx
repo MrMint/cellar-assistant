@@ -633,6 +633,11 @@ describe("a reload over a half-typed bottle (L7)", () => {
       )?.set?.call(abv, "4.8");
       abv.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    // The browser refills nothing over it.
+    assert.equal(
+      nameInput()?.closest("form")?.getAttribute("autocomplete"),
+      "off",
+    );
     const kept = () =>
       Object.entries(window.sessionStorage).find(([k]) => k.includes("add:"));
     const before = kept();

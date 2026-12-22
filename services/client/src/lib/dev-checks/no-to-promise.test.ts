@@ -128,6 +128,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "previous one's answer; nothing here is a list, and the form's submit " +
       "is the only caller, so there is nothing for a newer request to race.",
   },
+  "common/OnboardingWizard/draft-bottles.ts": {
+    calls: 1,
+    reason:
+      "R-32: one network-only read of a draft's status and reopen count, " +
+      "awaited just before its bottles are filed or its form opens. One " +
+      "object, not a list; a repeated add asks for the same bottle ids, so " +
+      "there is nothing for a newer request to race.",
+  },
   "common/OnboardingWizard/actors/fetchDefaults.ts": {
     calls: 1,
     reason:

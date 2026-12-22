@@ -607,6 +607,8 @@ export const OnboardingItemForm = ({
           runs — so none of N03's messages would ever show. */}
       <form
         ref={formRef}
+        // The kept copy is what comes back, not the browser's own refill.
+        autoComplete="off"
         noValidate
         onSubmit={handleSubmit(onSubmit, onInvalid)}
       >
