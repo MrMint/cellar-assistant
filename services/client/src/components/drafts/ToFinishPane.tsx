@@ -567,16 +567,14 @@ function DraftPane({
           disabled={saving}
           onCount={(count) => onCount(row, count)}
         />
-        {cellars.length > 0 && (
-          <span data-slot="to-finish-into" className="flex min-w-0">
-            <AddToButton
-              cellars={cellars}
-              into={into}
-              disabled={saving}
-              onClick={() => setChoosing(true)}
-            />
-          </span>
-        )}
+        <span data-slot="to-finish-into" className="flex min-w-0">
+          <AddToButton
+            cellars={cellars}
+            into={into}
+            disabled={saving}
+            onClick={() => setChoosing(true)}
+          />
+        </span>
       </div>
       <AddToSheet
         open={choosing}

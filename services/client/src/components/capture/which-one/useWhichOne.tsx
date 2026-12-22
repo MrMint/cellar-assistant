@@ -133,11 +133,18 @@ export function useWhichOne({
   const shownPhoto = photo ?? onboarding?.imageUrl ?? undefined;
   const readKind = (onboarding?.itemType ?? read?.itemType) as
     ApiItemType | null | undefined;
+  const readName = onboarding?.displayName || read?.name;
+  const readMaker = onboarding?.displayMaker || read?.maker;
   const sub = whichOneSub({
     kind: readKind == null ? undefined : itemTypeLabel(readKind),
-    maker: onboarding?.displayMaker || read?.maker,
-    name: onboarding?.displayName || read?.name,
+    maker: readMaker,
+    name: readName,
   });
+  // R-134: an imported row has no label, so nothing was read from one.
+  const unread =
+    onboarding !== null && shownPhoto === undefined
+      ? { type: readKind, name: readMaker ? readName : undefined }
+      : undefined;
 
   const add: AddBottle = (variables) => addBottle(variables);
   const resolve: ResolveCandidate = (variables) => resolveCandidate(variables);
@@ -238,6 +245,7 @@ export function useWhichOne({
     title,
     sub,
     photo: shownPhoto,
+    unread,
     problem,
     busy,
     rows,
@@ -281,6 +289,7 @@ export function WhichOneBody({
     title,
     sub,
     photo,
+    unread,
     problem,
     busy,
     rows,
@@ -295,7 +304,9 @@ export function WhichOneBody({
         photo={photo}
         title={title}
         sub={sub}
-        from="Read from the label"
+        {...(unread === undefined
+          ? { from: "Read from the label" }
+          : { unread })}
       />
       {problem !== null && (
         <p role="alert" className="t-cap text-danger">

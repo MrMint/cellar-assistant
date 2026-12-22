@@ -36,6 +36,7 @@ mock.module("next/navigation", () => ({
 type Toast = {
   message: string;
   id?: string;
+  keepOnAction?: boolean;
   actionLabel?: string;
   undo?: () => void;
   onAutoClose?: () => void;
@@ -1169,6 +1170,7 @@ describe("NeedsDetailsScreen", () => {
       "No answer yet. Dockside Rosé may not be added.",
     );
     assert.equal(toasts.at(-1)?.actionLabel, "Try again");
+    assert.equal(toasts.at(-1)?.keepOnAction, true, "or its Added closes too");
     assert.ok(rowTitles().includes("Dockside Rosé"));
     await act(async () => toasts.at(-1)?.undo?.());
     await flush(20);
@@ -1530,6 +1532,18 @@ describe("NeedsDetailsScreen", () => {
       } finally {
         whichQuantity = 1;
       }
+    });
+
+    test("R-134: a Which one? from a spreadsheet claims no label", async () => {
+      const loose = { ...DRAFTS[0], reason: "WHICH_ONE", imageUrl: null };
+      await render(screen(null, CELLARS, [loose] as unknown as typeof DRAFTS));
+      await click(document.querySelector('[data-slot="draft-row"]'));
+      await flush(20);
+      const head = document.querySelector('[data-slot="ask-head"]');
+      assert.ok(head);
+      assert.doesNotMatch(head.textContent ?? "", /label/);
+      assert.equal(head.querySelector("img"), null);
+      assert.ok(head.querySelector("svg"), "the kind's glyph");
     });
 
     test("R-100: Which one? in a cellar they were removed from asks for another", async () => {

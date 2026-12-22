@@ -696,6 +696,32 @@ describe("F-204 (V2-fid-17): one pane layout for draft and kind", () => {
     );
   });
 
+  test("R-100: with no cellar left to add to, the pane still offers none", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        cellars={[]}
+        count={1}
+        drafts={
+          DRAFTS.filter((d) => d.id === DRAFT_ID).map((d) => ({
+            ...d,
+            cellarId: null,
+          })) as unknown as typeof DRAFTS
+        }
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    await flush(5);
+    await click(pane()?.querySelector('[data-slot="draft-into"]'));
+    assert.deepEqual(
+      [...document.querySelectorAll('[role="option"]')].map(
+        (o) => o.textContent,
+      ),
+      ["Don’t add to a cellarJust the catalog"],
+    );
+  });
+
   test("R-103, R-104: a spirit with no type says so, on its own pane only", async () => {
     const spirit = DRAFTS.map((d) =>
       d.id === DRAFT_ID ? { ...d, itemType: "SPIRIT" as const } : d,

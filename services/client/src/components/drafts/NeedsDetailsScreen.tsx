@@ -119,7 +119,10 @@ type Landing<T> =
   | { readonly finished: string }
   | {
       readonly refused: string;
-      readonly again?: Pick<NotifyOptions, "undo" | "actionLabel">;
+      readonly again?: Pick<
+        NotifyOptions,
+        "undo" | "actionLabel" | "keepOnAction"
+      >;
       /** No answer came, so it may have landed all the same. */
       readonly unknown?: boolean;
     };
@@ -794,6 +797,8 @@ export function NeedsDetailsScreen({
             refused: `No answer yet. ${name} may not be added.`,
             again: {
               actionLabel: "Try again",
+              // The try says how it went in this same toast.
+              keepOnAction: true,
               undo: () => latestAdd.current(returns, {}, into),
             },
             unknown: true,

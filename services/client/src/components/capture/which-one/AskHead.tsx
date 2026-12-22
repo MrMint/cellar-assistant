@@ -1,4 +1,6 @@
 import { AI, ICON_STROKE } from "@/components/app/icons";
+import { TypeGlyph } from "@/components/app/TypeChip";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 
 /**
  * The ask sheets' head (Capture-Camera `.dhead`, FI1-5, FI1-18): my photo
@@ -12,16 +14,22 @@ export function AskHead({
   title,
   sub,
   from,
+  unread,
 }: {
   photo?: string;
   title: string;
   /** What the read is sure of; nothing when it is sure of nothing. */
   sub?: string;
-  from: string;
+  from?: string;
+  /** R-134: no label was photographed (an imported row): its kind and name. */
+  unread?: { type?: ApiItemType | null; name?: string | null };
 }) {
   return (
     <div data-slot="ask-head" className="flex items-start gap-3 pt-1">
-      <span className="block size-18 shrink-0 overflow-hidden rounded-lg bg-raised">
+      <span className="flex size-18 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-raised text-ink-2">
+        {photo === undefined && unread?.type != null && (
+          <TypeGlyph type={unread.type} className="size-6" />
+        )}
         {photo !== undefined && (
           // biome-ignore lint/performance/noImgElement: the capture (a data URL) or its presigned file URL.
           <img src={photo} alt="As shot" className="size-full object-cover" />
@@ -40,10 +48,15 @@ export function AskHead({
         {sub !== undefined && sub !== "" && (
           <p className="t-cap truncate text-ink-2">{sub}</p>
         )}
-        <p className="t-micro flex items-center gap-1 text-ink-2">
-          <AI aria-hidden strokeWidth={ICON_STROKE} className="size-3.5" />
-          {from}
-        </p>
+        {from !== undefined && (
+          <p className="t-micro flex items-center gap-1 text-ink-2">
+            <AI aria-hidden strokeWidth={ICON_STROKE} className="size-3.5" />
+            {from}
+          </p>
+        )}
+        {unread?.name != null && (
+          <p className="t-cap line-clamp-2 text-ink-2">{unread.name}</p>
+        )}
       </div>
     </div>
   );
