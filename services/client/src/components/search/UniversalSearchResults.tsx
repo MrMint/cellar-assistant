@@ -1,6 +1,8 @@
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getGeolocationFromCookie } from "@/lib/geo-cookie/server";
 import { SearchSections } from "./SearchSections";
+import { ServerBarcodeResults } from "./ServerBarcodeResults";
+import { checkedBarcode } from "./search-navigation";
 import {
   boundsAround,
   buildSections,
@@ -59,6 +61,9 @@ export async function UniversalSearchResults({
   /** `?show=`, clamped: how many lengths of the opened kind (HOME-20). */
   show?: number;
 }) {
+  // VI-1: a barcode typed or pasted here is a scanned one.
+  const code = checkedBarcode(query);
+  if (code !== null) return <ServerBarcodeResults code={code} />;
   const location = await getGeolocationFromCookie();
   const bounds = location === null ? null : boundsAround(location);
   const reads = sectionsToRead();

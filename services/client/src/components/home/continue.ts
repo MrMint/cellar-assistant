@@ -5,6 +5,7 @@
  */
 
 import type { PlateStyleFields } from "@/components/app/LabelPlate";
+import { bottlePhotoOf } from "@/components/cellar/bottle-photo";
 import {
   type ApiItemType,
   cellarItemHref,
@@ -66,6 +67,7 @@ export const openBottleFromNode = (node: BottleNode): OpenBottle | null => {
   }
   const type = item.type;
   const name = displayItemName(item.name);
+  const photo = bottlePhotoOf(node);
   const vintage =
     item.__typename === "Wine"
       ? formatItemVintage("WINE", item.vintage)
@@ -127,8 +129,8 @@ export const openBottleFromNode = (node: BottleNode): OpenBottle | null => {
     type,
     title: vintage === undefined ? name : `${vintage} ${name}`,
     name,
-    photoUrl: node.displayImage?.file.url ?? null,
-    placeholder: node.displayImage?.placeholder ?? null,
+    photoUrl: photo?.url ?? null,
+    placeholder: photo?.placeholder ?? null,
     plate,
     styleFields,
     openAt: node.openAt,

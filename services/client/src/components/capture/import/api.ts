@@ -5,6 +5,8 @@
  */
 import { useMemo } from "react";
 import { type CombinedError, useMutation, useQuery } from "urql";
+import { useAskAgain } from "@/hooks/useAskAgain";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import type { ImportRow } from "./columns";
 import { MAX_IMPORT_ROWS } from "./parse";
@@ -16,7 +18,7 @@ type MatchRow = Pick<
   "rowIndex" | "name" | "itemType" | "vintage" | "quantity"
 >;
 
-const REFUSED = "Couldn’t check these against the catalogue. Try again.";
+const REFUSED = "Couldn’t check these against the catalog.";
 
 const toInput = (row: MatchRow) => ({
   rowIndex: row.rowIndex,
@@ -35,15 +37,17 @@ type PageAnswer =
   | { state: "done"; matches: RowMatch[] };
 
 function usePage(cellarId: string | null, rows: PageInput | undefined) {
+  const variables = { cellarId: cellarId ?? "", rows: rows ?? [] };
+  const reread = useReread(ImportMatchesQuery, variables);
   const [result] = useQuery({
     query: ImportMatchesQuery,
-    variables: { cellarId: cellarId ?? "", rows: rows ?? [] },
+    variables,
     pause: cellarId === null || rows === undefined || rows.length === 0,
     // VF-5: what is already in the cellar changes with every import, so a
     // second one in the same visit asks again.
     requestPolicy: "network-only",
   });
-  return useMemo((): PageAnswer => {
+  const answer = useMemo((): PageAnswer => {
     if (cellarId === null || rows === undefined || rows.length === 0)
       return { state: "idle" };
     if (result.error !== undefined) return { state: "error", message: REFUSED };
@@ -68,11 +72,12 @@ function usePage(cellarId: string | null, rows: PageInput | undefined) {
       })),
     };
   }, [cellarId, rows, result]);
+  return { answer, reread };
 }
 
 export type MatchesState =
   | { state: "idle" | "waiting" }
-  | { state: "error"; message: string }
+  | { state: "error"; message: string; askAgain: () => void }
   | { state: "done"; matches: Map<number, RowMatch> };
 
 /** Every row's verdict, once all of its pages have answered. */
@@ -90,20 +95,43 @@ export function useImportMatches(
   const a2 = usePage(cellarId, pages[2]);
   const a3 = usePage(cellarId, pages[3]);
   const a4 = usePage(cellarId, pages[4]);
-  return useMemo(
-    (): MatchesState => combine(cellarId, pages.length, [a0, a1, a2, a3, a4]),
-    [cellarId, pages.length, a0, a1, a2, a3, a4],
+  // VI-3: the pages that failed are asked again, and only those.
+  const failed = [a0, a1, a2, a3, a4].filter(
+    ({ answer }) => answer.state === "error",
   );
+  const { askAgain, asking } = useAskAgain(failed.length > 0, () =>
+    Promise.all(failed.map(({ reread }) => reread())),
+  );
+  return useMemo((): MatchesState => {
+    const all = combine(
+      cellarId,
+      pages.length,
+      [a0.answer, a1.answer, a2.answer, a3.answer, a4.answer],
+      askAgain,
+    );
+    return all.state === "error" && asking ? { state: "waiting" } : all;
+  }, [
+    cellarId,
+    pages.length,
+    a0.answer,
+    a1.answer,
+    a2.answer,
+    a3.answer,
+    a4.answer,
+    askAgain,
+    asking,
+  ]);
 }
 
 function combine(
   cellarId: string | null,
   pageCount: number,
   answers: readonly PageAnswer[],
+  askAgain: () => void,
 ): MatchesState {
   if (pageCount === 0 || cellarId === null) return { state: "idle" };
   const failed = answers.find((answer) => answer.state === "error");
-  if (failed?.state === "error") return failed;
+  if (failed?.state === "error") return { ...failed, askAgain };
   if (answers.some((answer) => answer.state === "waiting"))
     return { state: "waiting" };
   const matches = new Map<number, RowMatch>();

@@ -217,6 +217,12 @@ describe("desktop cellar keys (MC-sel)", () => {
     await press("k");
     assert.equal(selected(), "b1");
     assert.equal(pane(), null, "moving only selects");
+    // VK-4: the pane's box takes no room, nor its margin, while it is empty.
+    const list = container.querySelector('[data-slot="cellar-list"]');
+    assert.match(
+      list?.querySelector(":scope > div:empty")?.className ?? "",
+      /(^| )empty:hidden( |$)/,
+    );
 
     await press("Enter");
     assert.deepEqual(

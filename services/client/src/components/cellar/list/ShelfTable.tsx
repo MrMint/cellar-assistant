@@ -19,7 +19,7 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
-import { usePhoto } from "@/components/app/parts/CellarTile";
+import { usePhoto } from "@/components/app/parts/Photo";
 import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { removeMyRating } from "@/components/item/parts/item-writes";
@@ -43,6 +43,7 @@ import {
   type ListSection,
   locationLabel,
   locationsOf,
+  spokenOf,
 } from "./model";
 import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
 
@@ -185,10 +186,10 @@ export const nextTableSort = (
     : { column, direction: FIRST[column] };
 
 /** "Sealed" for a full, unopened bottle; else what is left, "40%". */
-export const leftLabel = (bottle: ListBottle): string =>
-  !bottle.open && bottle.percent >= 100
-    ? "Sealed"
-    : `${Math.round(bottle.percent)}%`;
+export const leftLabel = (bottle: ListBottle): string => {
+  const { open, percent } = spokenOf(bottle);
+  return !open && percent >= 100 ? "Sealed" : `${Math.round(percent)}%`;
+};
 
 const ADDED = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -231,7 +232,7 @@ const keyOf = (bottle: ListBottle, column: TableColumn): Key => {
     case "rating":
       return bottle.rating;
     case "left":
-      return bottle.percent;
+      return spokenOf(bottle).percent;
     case "drink":
       return bottle.drinkBy ?? null;
     case "location":
@@ -561,7 +562,7 @@ function TableRow({
       {columns.includes("left") && (
         <td>
           <span className="flex items-center gap-2">
-            <Gauge percent={bottle.percent} />
+            <Gauge percent={spokenOf(bottle).percent} />
             <span className="t-body tabular">{leftLabel(bottle)}</span>
           </span>
         </td>

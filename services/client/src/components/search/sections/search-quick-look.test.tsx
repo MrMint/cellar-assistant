@@ -37,6 +37,7 @@ mock.module("@/components/app/overlays/DesktopPane", () => ({
     open: boolean;
     title: string;
     onClose: () => void;
+    photo?: unknown;
     children: unknown;
   }) =>
     !props.open ? null : (
@@ -44,6 +45,7 @@ mock.module("@/components/app/overlays/DesktopPane", () => ({
         <button type="button" onClick={props.onClose}>
           Close
         </button>
+        {props.photo as never}
         {props.children as never}
       </aside>
     ),
@@ -66,7 +68,7 @@ const { SearchQuickLook } = await import("./SearchQuickLook");
 
 import type { LookRow } from "../search-quick-look";
 
-const rows: LookRow[] = [
+const given: LookRow[] = [
   {
     key: "c1:b1",
     title: "Demo Red",
@@ -92,7 +94,7 @@ const rows: LookRow[] = [
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
-const mount = async () => {
+const mount = async (rows: readonly LookRow[] = given) => {
   await act(async () =>
     root.render(
       <SearchQuickLook search="demo" rows={rows}>
@@ -164,6 +166,24 @@ const paneOn = () => {
 };
 
 describe("SearchQuickLook · arrival (Home-desktop search, DSA-30)", () => {
+  test("VJ-6: the pane's photo that does not load is the kind's glyph", async () => {
+    const [first] = given;
+    assert.ok(first);
+    const thumb = {
+      kind: "image",
+      url: "http://localhost/gone.jpg",
+      placeholder: null,
+    } as const;
+    await mount([{ ...first, thumb }]);
+    const image = container.querySelector("[data-pane] img");
+    assert.ok(image);
+    await act(async () => {
+      image.dispatchEvent(new Event("error"));
+    });
+    assert.equal(container.querySelector("[data-pane] img"), null);
+    assert.ok(container.querySelector("[data-pane] svg"));
+  });
+
   test("the first result is selected and shown in the pane", async () => {
     await mount();
     assert.deepEqual(selected(), ["c1:b1"]);

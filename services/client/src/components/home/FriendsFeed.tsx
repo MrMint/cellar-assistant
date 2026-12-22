@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   type MouseEvent,
@@ -38,6 +37,7 @@ import {
   useListSelection,
 } from "@/components/app/overlays/list-selection";
 import { ActivityList, ActivityRow } from "@/components/app/parts/ActivityItem";
+import { Photo } from "@/components/app/parts/Photo";
 import { RankChip } from "@/components/app/parts/Rank";
 import { Stars } from "@/components/app/parts/Stars";
 import { ShowMore } from "@/components/app/ShowMore";
@@ -900,7 +900,7 @@ function ActivityPane({
       title={head?.eyebrow ?? row.title}
       photo={
         day || !single?.itemImageUrl ? undefined : (
-          <span className="absolute inset-0">
+          <span className="absolute inset-0 flex items-center justify-center">
             <Thumb row={row} />
           </span>
         )
@@ -1123,18 +1123,6 @@ const VERB_GLYPH = {
 function Thumb({ row }: { row: FeedRow }) {
   const [first] = row.entries;
   if (first === undefined) return null;
-  if (first.itemImageUrl) {
-    return (
-      <Image
-        src={first.itemImageUrl}
-        alt=""
-        fill
-        sizes="56px"
-        placeholder={getNextPlaceholder(first.itemPlaceholder)}
-        className="object-cover"
-      />
-    );
-  }
   // A Made-it log (L08): the recipe stands for the item (H-13).
   const Glyph = isItemType(first.itemType)
     ? itemTypeTokens[first.itemType].glyph
@@ -1147,11 +1135,19 @@ function Thumb({ row }: { row: FeedRow }) {
       ? "recipe"
       : "place";
   return (
-    <Glyph
-      aria-hidden
-      data-thumb={kind}
-      strokeWidth={ICON_STROKE}
-      className="size-6 text-glyph"
+    <Photo
+      url={first.itemImageUrl}
+      fallback={
+        <Glyph
+          aria-hidden
+          data-thumb={kind}
+          strokeWidth={ICON_STROKE}
+          className="size-6 text-glyph"
+        />
+      }
+      sizes="56px"
+      placeholder={getNextPlaceholder(first.itemPlaceholder)}
+      className="object-cover"
     />
   );
 }

@@ -33,24 +33,31 @@ const sent: unknown[] = [];
 const queryName = (query: unknown): string =>
   (query as { definitions?: { name?: { value?: string } }[] }).definitions?.[0]
     ?.name?.value ?? "";
+/** Reads go to a real client (VI-3). */
+let live = false;
 const realUrql = { ...(await import("urql")) };
 mock.module("urql", () => ({
   ...realUrql,
-  useQuery: ({ query }: { query: unknown }) => [
-    {
-      fetching: false,
-      data:
-        queryName(query) === "NewCellarPrivacy" && savedPrivacy !== null
-          ? {
-              me: {
-                id: "me",
-                settings: { defaultCellarPrivacy: savedPrivacy },
-              },
-            }
-          : undefined,
-    },
-    () => {},
-  ],
+  useQuery: (args: { query: unknown }) => {
+    // biome-ignore lint/correctness/useHookAtTopLevel: `live` holds for a whole test.
+    if (live) return realUrql.useQuery(args as never);
+    const { query } = args;
+    return [
+      {
+        fetching: false,
+        data:
+          queryName(query) === "NewCellarPrivacy" && savedPrivacy !== null
+            ? {
+                me: {
+                  id: "me",
+                  settings: { defaultCellarPrivacy: savedPrivacy },
+                },
+              }
+            : undefined,
+      },
+      () => {},
+    ];
+  },
   useMutation: () => [
     { fetching: false },
     async (variables: unknown) => {
@@ -59,8 +66,15 @@ mock.module("urql", () => ({
     },
   ],
 }));
+const friendsOk = {
+  rows: [] as unknown[],
+  loading: false,
+  failure: null as { message: string } | null,
+  retry: () => {},
+};
+let friendsRead = friendsOk;
 mock.module("./useAllFriends", () => ({
-  useAllFriends: () => ({ rows: [], loading: false, failure: null }),
+  useAllFriends: () => friendsRead,
 }));
 /** Where the router was asked to go. */
 const moves: string[] = [];
@@ -93,6 +107,7 @@ const { resetLayers, useOverlayLayer } =
 const {
   CellarForm,
   CellarSheet,
+  EditCellarSheet,
   NewCellarSheet,
   cellarCountLine,
   cellarWriteInput,
@@ -679,6 +694,46 @@ describe("the form's sheet (VA-3, VA-4)", () => {
     }
   });
 
+  test("VK-5: on a phone a refused save brings the reason and Save into view", async () => {
+    await open();
+    await act(async () => {
+      const input = document.querySelector<HTMLInputElement>(
+        'input[aria-label="Name"]',
+      );
+      assert.ok(input);
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(input),
+        "value",
+      )?.set?.call(input, "House");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    answer = {
+      data: {
+        updateCellar: {
+          __typename: "ForbiddenError",
+          code: "FORBIDDEN",
+          reason: null,
+          retryAt: null,
+          message: "Only its owners can change this cellar.",
+        },
+      },
+    };
+    const shown: Element[] = [];
+    const real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    try {
+      await act(async () => save()?.click());
+      await settle();
+    } finally {
+      Element.prototype.scrollIntoView = real;
+    }
+    const box = shown.find((element) => element.contains(save() ?? null));
+    assert.ok(box, "scrolled to Save");
+    assert.match(box.textContent ?? "", /Only its owners/);
+  });
+
   test("k-cellars-1: a refused save says why beside Save, once, and never as saved", async () => {
     desk = true;
     try {
@@ -725,5 +780,112 @@ describe("the form's sheet (VA-3, VA-4)", () => {
     await open();
     assert.ok(save()?.closest("form"));
     assert.ok(document.querySelector('[class*="sm:max-md:max-w-[560px]"]'));
+  });
+});
+
+describe("VI-3: a read that failed offline", () => {
+  const goes = (online: boolean) =>
+    act(async () => {
+      Object.defineProperty(navigator, "onLine", {
+        configurable: true,
+        get: () => online,
+      });
+      window.dispatchEvent(new Event(online ? "online" : "offline"));
+      await new Promise((r) => setTimeout(r, 40));
+    });
+  const buttonOf = (words: string) =>
+    [...document.querySelectorAll("button")].find(
+      (each) => each.textContent?.trim() === words,
+    );
+
+  test("Edit cellar says so with a way to ask again, and opens once online", async () => {
+    live = true;
+    let edits = 0;
+    const client = new realUrql.Client({
+      url: "http://test.invalid/graphql",
+      preferGetMethod: false,
+      exchanges: [realUrql.fetchExchange],
+      fetch: (async (_url: unknown, init?: RequestInit) => {
+        const { operationName } = JSON.parse(String(init?.body));
+        if (operationName === "CellarEdit") edits += 1;
+        if (!navigator.onLine) throw new TypeError("Failed to fetch");
+        const cellar = {
+          __typename: "Cellar",
+          id: "c1",
+          name: "Basement Racks",
+          privacy: "PRIVATE",
+          createdById: "a",
+          createdBy: { id: "a", displayName: "Ann" },
+          coOwnerIds: [],
+          coOwners: { edges: [] },
+          itemCount: 0,
+          finishedCount: 0,
+          place: null,
+        };
+        return new Response(JSON.stringify({ data: { cellar } }), {
+          headers: { "content-type": "application/json" },
+        });
+      }) as typeof fetch,
+    });
+    try {
+      await goes(false);
+      await act(async () => {
+        root.render(
+          <realUrql.Provider value={client}>
+            <EditCellarSheet open onOpenChange={() => {}} cellarId="c1" />
+          </realUrql.Provider>,
+        );
+        await new Promise((r) => setTimeout(r, 40));
+      });
+      assert.match(
+        document.body.textContent ?? "",
+        /Couldn’t open this cellar/,
+      );
+      assert.ok(buttonOf("Try again"));
+      const before = edits;
+      await goes(true);
+      await settle();
+      assert.equal(edits, before + 1, "asked once, not in a loop");
+      assert.equal(
+        document.querySelector<HTMLInputElement>("form input")?.value,
+        "Basement Racks",
+      );
+    } finally {
+      live = false;
+      await goes(true);
+    }
+  });
+
+  test("New cellar asks for the friends again once online, and leaves the form up", async () => {
+    let retries = 0;
+    friendsRead = {
+      ...friendsOk,
+      failure: { message: "Couldn’t reach the server." },
+      retry: () => {
+        retries += 1;
+      },
+    };
+    const sheet = () =>
+      act(async () => {
+        root.render(<NewCellarSheet open onOpenChange={() => {}} />);
+      });
+    try {
+      await goes(false);
+      await sheet();
+      await settle();
+      const name = document.querySelector("form input");
+      assert.ok(name);
+      assert.equal(retries, 0);
+      await goes(true);
+      assert.equal(retries, 1);
+      friendsRead = { ...friendsRead, loading: true };
+      await sheet();
+      assert.equal(document.querySelector("form input"), name, "still typing");
+      await act(async () => buttonOf("Try again")?.click());
+      assert.equal(retries, 2);
+    } finally {
+      friendsRead = friendsOk;
+      await goes(true);
+    }
   });
 });

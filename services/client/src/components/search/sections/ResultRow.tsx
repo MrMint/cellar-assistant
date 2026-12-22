@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { Fragment, type ReactNode } from "react";
 import {
   Cellar,
@@ -10,6 +9,7 @@ import {
   Store,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { ExternalPhoto, Photo } from "@/components/app/parts/Photo";
 import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { PublicRating, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens, TypeGlyph } from "@/components/app/TypeChip";
@@ -38,21 +38,29 @@ const ICONS = {
 /**
  * The row's lead (Shell-Home "Search results"): a photo, a well on the
  * raised fill holding the kind's glyph, or a place's rank tile in its band's
- * colour (HOM-43). All are 56, so the titles line up (HOME-24).
+ * colour (HOM-43). All are 56, so the titles line up (HOME-24). A photo that
+ * does not load is its kind's glyph (VJ-6): `itemType` says which.
  */
-export function Plate({ thumb }: { thumb: RowThumb }) {
+export function Plate({
+  thumb,
+  itemType,
+}: {
+  thumb: RowThumb;
+  itemType?: ApiItemType;
+}) {
   const well =
     "relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised text-glyph";
-  const photo =
-    "relative size-14 shrink-0 overflow-hidden rounded-sm bg-raised";
   switch (thumb.kind) {
     case "image":
       return (
-        <span className={photo}>
-          <Image
-            src={thumb.url}
-            alt=""
-            fill
+        <span className={well}>
+          <Photo
+            url={thumb.url}
+            fallback={
+              itemType === undefined ? null : (
+                <TypeGlyph type={itemType} className="size-6" />
+              )
+            }
             sizes="56px"
             placeholder={getNextPlaceholder(thumb.placeholder)}
             className="object-cover"
@@ -61,13 +69,16 @@ export function Plate({ thumb }: { thumb: RowThumb }) {
       );
     case "external":
       return (
-        <span className={photo}>
-          {/* biome-ignore lint/performance/noImgElement: a free-form URL; next/image would need its host allowlisted. */}
-          <img
-            src={thumb.url}
-            alt=""
-            loading="lazy"
-            decoding="async"
+        <span className={well}>
+          <ExternalPhoto
+            url={thumb.url}
+            fallback={
+              <Cocktail
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-6"
+              />
+            }
             className="size-full object-cover"
           />
         </span>
@@ -197,7 +208,12 @@ export function ResultRow({ row }: { row: SearchRow }) {
   return (
     <SearchListRow
       rowKey={row.key}
-      lead={<Plate thumb={row.thumb} />}
+      lead={
+        <Plate
+          thumb={row.thumb}
+          itemType={row.look?.kind === "item" ? row.look.itemType : undefined}
+        />
+      }
       title={row.title}
       href={row.href}
       line={
