@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Capture · Capture-Quantity</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
+<style>
+/* Capture-Quantity: how many, on the phone (CAPTURE-41). One count row, always over the button that adds. Drawn over Capture-Camera, Add-bottle and Cellars-Bottles as the app stands. */
+/* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
+   `.keep-dark` subtree (camera viewfinder) keeps the dark values in either theme. ------------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
+/* Today, refined (round 4 Track A, folded in 2026-12-05): today's palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+/* ==== end of the token block ==== */
+
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+.keep-dark{color:var(--ink)}
+.t-title{font-size:28px;line-height:32px;font-weight:var(--w-light);letter-spacing:-.015em}
+.t-sec{font-size:20px;line-height:24px;font-weight:var(--w-light);letter-spacing:-.01em}
+.t-head{font-size:16px;line-height:20px;font-weight:var(--w-med)}
+.t-name{font-size:16.5px;line-height:22px;font-weight:var(--w-reg)}
+.t-body{font-size:16px;line-height:22px;font-weight:var(--w-reg)}
+.t-cap{font-size:13px;line-height:16px;font-weight:var(--w-reg)}
+.t-micro{font-size:11px;line-height:14px;font-weight:var(--w-med);letter-spacing:.01em}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.grow{flex:1;min-width:0}
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ic.dots{stroke-width:2.6}
+.s14{width:14px;height:14px}.s16{width:16px;height:16px}.s20{width:20px;height:20px}.s24{width:24px;height:24px}
+/* status bar, home indicator (kit round 8) */
+.sb{position:absolute;left:0;right:0;top:0;height:54px;z-index:70;display:flex;align-items:center;justify-content:space-between;padding:4px 26px 0 52px;color:var(--ink);pointer-events:none}
+.sb-t{font-size:17px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sb-i{display:flex;align-items:center;gap:6px}
+.sb-i svg{display:block;fill:currentColor}
+.sb-i .bat-o{fill:none;stroke:currentColor;stroke-width:1;opacity:.4}
+.sb.wh{color:var(--on-glass)}
+.hind{position:absolute;left:128px;bottom:8px;width:134px;height:5px;z-index:70;display:block;border-radius:3px;background:var(--ink);pointer-events:none}
+.hind.wh{background:var(--on-glass)}
+/* buttons, as the running app draws them: 46 high, radius 8; discs are outlined */
+.btn{height:46px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 14px;border-radius:var(--r-l);font-size:16px;line-height:20px;font-weight:var(--w-med);text-align:center;white-space:nowrap}
+.btn.solid{background:var(--act);color:var(--on-act)}
+.btn.line{box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink)}
+.btn.line.go{color:var(--act-ink)}
+.btn.off{background:var(--raised);color:var(--ink-3)}
+.btn.fill{flex:1;min-width:0}
+.btn:active{transform:scale(.97)}
+.tbtn{min-height:44px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-radius:var(--r-l);color:var(--act-ink);font-size:16px;line-height:20px;font-weight:var(--w-med)}
+.tbtn:active{opacity:.6}
+.tbtn.q{color:var(--ink-2)}
+.pill{height:44px;flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 8px 0 12px;border-radius:var(--r-l);box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink);font-size:16px;line-height:20px;font-weight:var(--w-med);white-space:nowrap}
+.pill .ic{color:var(--ink-3)}
+.pill:active{background:var(--raised)}
+.disc{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink)}
+.disc.off{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--edge-2) 40%,transparent)}
+.disc.off .ic{opacity:.4}
+.spin{display:block;width:16px;height:16px;border-radius:8px;border:2px solid currentColor;border-right-color:transparent;animation:spin 700ms linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* photo plates */
+.ph{position:relative;display:flex;align-items:center;justify-content:center;flex:none;border-radius:var(--r-s);overflow:hidden;background:var(--raised);color:var(--ink-2)}
+.ph img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.ph.p56{width:56px;height:56px}.ph.p44{width:44px;height:44px}.ph.p96{width:96px;height:96px;border-radius:var(--r-l)}.ph.p72{width:72px;height:72px;border-radius:var(--r-l)}
+/* the top bar the camera and the form share */
+.top{position:absolute;left:0;right:0;top:54px;height:48px;z-index:4;display:flex;align-items:center;gap:8px;padding:0 12px}
+.top-t{flex:1;min-width:0;display:flex;justify-content:center}
+.top-e{width:44px;flex:none}
+.torch{width:44px;height:44px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--ink)}
+.where{max-width:100%;height:44px;display:flex;align-items:center;gap:6px;padding:0 10px 0 14px;border-radius:var(--r-l);box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink)}
+.where .ic{color:var(--ink-3)}
+.where-t{min-width:0;display:flex;flex-direction:column}
+.plain{height:44px;display:flex;align-items:center}
+/* the camera */
+.cam{position:absolute;left:0;right:0;top:0;bottom:0;background:var(--bg);color:var(--ink)}
+.vf{position:absolute;left:0;right:0;top:106px;bottom:180px;overflow:hidden;background:var(--card)}
+.vf>img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;display:block}
+.brk{position:absolute;left:32px;right:32px;top:24px;bottom:150px;pointer-events:none}
+.brk i{position:absolute;width:30px;height:30px;border:0 solid var(--on-glass)}
+.brk i:nth-child(1){left:0;top:0;border-width:3px 0 0 3px;border-radius:8px 0 0 0}
+.brk i:nth-child(2){right:0;top:0;border-width:3px 3px 0 0;border-radius:0 8px 0 0}
+.brk i:nth-child(3){left:0;bottom:0;border-width:0 0 3px 3px;border-radius:0 0 0 8px}
+.brk i:nth-child(4){right:0;bottom:0;border-width:0 3px 3px 0;border-radius:0 0 8px 0}
+.strip{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;gap:4px;padding:8px 4px 8px 12px;border-radius:var(--r-l);background:var(--card);box-shadow:var(--sh-pop)}
+.lead{display:flex;align-items:center;gap:8px;min-height:44px}
+.lead-m{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:10px}
+.lead-m>.ic{color:var(--ink-2)}
+.lead-m:active,.rail-b:active{opacity:.6}
+.lead.bad .lead-m>.ic{color:var(--dng)}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rail-b{display:flex;align-items:center;gap:8px;min-height:44px;padding-right:8px;color:var(--ink-2)}
+.rail{flex:1;min-width:0;display:flex;gap:5px}
+.th{width:36px;height:36px}
+.th.ask::after{content:'';position:absolute;left:0;top:0;right:0;bottom:0;border-radius:var(--r-s);border:2px solid var(--ink)}
+.modes{position:absolute;left:0;right:0;bottom:130px;height:50px;display:flex;justify-content:center;align-items:center;gap:4px}
+.mode{height:44px;padding:0 16px;display:flex;align-items:center;color:var(--ink-3)}
+.mode.on{color:var(--ink);font-weight:600}
+.shoot{position:absolute;left:0;right:0;bottom:34px;height:96px;display:grid;grid-template-columns:64px 64px minmax(0,1fr) 64px 64px;align-items:center;padding:0 16px}
+.side{width:64px;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}
+.shut{justify-self:center;width:76px;height:76px;display:flex;align-items:center;justify-content:center;border-radius:38px;border:3px solid var(--ink)}
+.shut i{display:block;width:60px;height:60px;border-radius:30px;background:var(--act)}
+/* sheets */
+.scrim{position:absolute;left:0;right:0;top:0;bottom:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+.scrim-x{position:absolute;left:0;top:0;width:100%;height:100%;background:var(--scrim)}
+.sheet{position:relative;max-height:782px;display:flex;flex-direction:column;background:var(--card);border-radius:var(--r-sheet) var(--r-sheet) 0 0;overflow:hidden}
+.grab{display:block;width:36px;height:4px;flex:none;margin:8px auto;border-radius:2px;background:var(--dash)}
+.sheet-in{min-height:0;display:flex;flex-direction:column;gap:12px;padding:8px 16px 12px;overflow:hidden}
+.foot{flex:none;display:flex;flex-direction:column;gap:12px;padding:8px 16px 42px;background:var(--card)}
+.foot.edge{box-shadow:inset 0 1px 0 var(--rule)}
+.acts{display:flex;align-items:center;gap:8px}
+.bhead{display:flex;align-items:center;gap:16px}
+.err{display:flex;align-items:center;gap:8px;color:var(--dng)}
+.ai{display:flex;align-items:center;gap:4px;color:var(--ink-2)}
+/* rows */
+.rows{display:flex;flex-direction:column}
+.row{position:relative;width:100%;display:flex;align-items:center;gap:12px;min-height:64px;padding:4px 0}
+.row+.row::before,.rows>*+.row::before{content:'';position:absolute;left:0;right:0;top:0;height:1px;background:var(--hair)}
+.row:active{background:var(--raised)}
+.row .go{color:var(--act-ink);font-size:16px;line-height:20px;font-weight:var(--w-med)}
+.row.ask .st{color:var(--ink);font-weight:600}
+.chev{color:var(--ink-3)}
+/* the form */
+.form{position:absolute;left:0;right:0;top:110px;bottom:0;overflow:hidden;padding:8px 16px;display:flex;flex-direction:column;gap:16px}
+.kinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kind{height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:var(--r-l);box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink)}
+.kind .ic{color:var(--ink-2)}
+.kind.on{background:var(--sel);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.fld{display:flex;flex-direction:column;gap:6px}
+.inp{height:46px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:var(--r-l);background:var(--card);box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink);font-size:16px;line-height:22px}
+.inp .ic{color:var(--ink-3)}
+.inp.foc{box-shadow:inset 0 0 0 2px var(--act-ink)}
+.caret{display:inline-block;width:2px;height:20px;background:var(--act-ink)}
+.pin{position:absolute;left:0;right:0;bottom:0;z-index:5}
+/* THE COUNT ROW: noun, picks, stepper. Always the first line of the foot, over the button that adds. */
+.many{display:flex;align-items:center;gap:8px;min-height:52px}
+.many .col{gap:0}
+.pick{width:48px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-l);box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink);font-size:16px;line-height:20px;font-weight:var(--w-med)}
+.pick.on{background:var(--sel);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.step{display:flex;align-items:center;gap:6px;margin-left:8px}
+.n{width:48px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:var(--r-l);box-shadow:inset 0 0 0 1px var(--edge-2);color:var(--ink);font-size:20px;line-height:24px;font-weight:var(--w-reg)}
+.n.foc{box-shadow:inset 0 0 0 2px var(--act-ink)}
+/* the phone's number pad (iOS draws it; here only for its height) */
+.pad{flex:none;height:291px;padding:8px 6px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:47px;gap:7px;background:var(--raised)}
+.pad i{display:flex;align-items:center;justify-content:center;border-radius:5px;background:var(--card);font-style:normal;font-size:24px;line-height:28px}
+.pad i.no{background:none}
+/* tab bar */
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;height:98px;padding:0 4px 34px;display:flex;align-items:stretch;background:var(--card)}
+.tabs .tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3)}
+.tabs .tab.on{color:var(--ink)}
+.tabs .tab .tg{width:56px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:15px}
+.tabs .tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+.plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:var(--r-l);background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+/* toast */
+.toast{position:absolute;left:12px;right:12px;bottom:110px;z-index:30;min-height:52px;display:flex;align-items:center;gap:4px;padding:4px 6px 4px 16px;border-radius:var(--r-l);background:var(--toast);color:var(--toast-ink);box-shadow:inset 0 0 0 1px var(--toast-edge),var(--sh-pop)}
+.toast .tbtn{color:var(--toast-act)}
+/* board mechanics only */
+.door{position:absolute;left:16px;right:16px;top:112px;z-index:80;padding:10px 12px;border-radius:var(--r-l);border:1px dashed var(--dash);background:var(--note);color:var(--ink);font-size:13px;line-height:17px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none}
+h1,h2,p{margin:0;font:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.spin{animation:none}}
+.fl{display:flex;align-items:center;justify-content:space-between;min-height:18px}
+.need{padding:2px 6px;border-radius:var(--r-s);background:var(--sel);color:var(--ink)}
+.sw{width:52px;height:32px;flex:none;display:flex;align-items:center;padding:4px;border-radius:16px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--edge-2)}
+.sw i{display:block;width:24px;height:24px;border-radius:12px;background:var(--ink-3)}
+
+</style>
+</helmet>
+<div class="app {{themeCls}}" style="width: {{w}}; height: {{h}}">
+<sc-if value="{{on.camera}}" hint-placeholder-val="{{true}}"><section class="cam keep-dark" aria-label="Camera">
+<div class="vf"><img src="{{cam.photo}}" alt="{{cam.alt}}"><span class="brk" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+<sc-if value="{{strip.show}}" hint-placeholder-val="{{true}}"><div class="strip">
+<div class="lead {{strip.cls}}" role="status"><button class="lead-m" onClick="{{strip.open}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{strip.glyph}}"></path></svg><span class="col"><span class="t-name line1">{{strip.name}}</span><span class="t-cap sub line1">{{strip.sub}}</span></span></button><sc-if value="{{strip.pill}}" hint-placeholder-val="{{true}}"><button class="pill num" aria-haspopup="dialog" aria-label="{{strip.pillAria}}" onClick="{{strip.many}}">{{strip.pillText}}<svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></sc-if><button class="tbtn" aria-label="{{strip.undoAria}}" onClick="{{strip.undo}}">{{strip.act}}</button></div>
+<button class="rail-b" aria-label="{{strip.railAria}}" onClick="{{strip.photos}}"><span class="rail" aria-hidden="true"><sc-for list="{{strip.thumbs}}" as="t" hint-placeholder-count="5"><span class="ph th {{t.cls}}"><img src="{{t.photo}}" alt=""></span></sc-for></span><span class="t-cap num">{{strip.sum}}</span><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"></path></svg></button>
+</div></sc-if>
+</div>
+<div class="top"><button class="disc" aria-label="Close" onClick="{{go.close}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><span class="top-t"><button class="where" aria-haspopup="listbox" onClick="{{go.where}}"><span class="where-t"><span class="t-head line1">{{cam.title}}</span></span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></span><button class="torch" onClick="{{go.torch}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l-1.5 5h-7zM8.5 8h7v3l-1.5 2.5V21h-4v-7.5L8.5 11zM12 15v2"></path></svg><span class="t-micro">Light</span></button></div>
+<div class="modes"><button class="mode t-body on" aria-pressed="true">Label</button><button class="mode t-body" aria-pressed="false" onClick="{{go.mode}}">Menu</button><button class="mode t-body" aria-pressed="false" onClick="{{go.mode}}">Recipe</button></div>
+<div class="shoot"><button class="side" onClick="{{go.lib}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01"></path></svg><span class="t-micro">Photos</span></button><button class="side" onClick="{{go.type}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10"></path></svg><span class="t-micro">Type it</span></button><button class="shut" aria-label="Take the photo" onClick="{{go.shoot}}"><i></i></button><span></span><button class="btn line" style="padding: 0 10px" onClick="{{go.done}}">Done</button></div>
+</section></sc-if>
+
+<sc-if value="{{on.form}}" hint-placeholder-val="{{false}}"><section aria-label="{{f.title}}">
+<div class="top"><button class="disc" aria-label="Close" onClick="{{go.close}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button><span class="top-t"><sc-if value="{{f.pick}}" hint-placeholder-val="{{true}}"><button class="where" onClick="{{go.where}}"><span class="t-head line1">{{f.title}}</span><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"></path></svg></button></sc-if><sc-if value="{{f.noPick}}" hint-placeholder-val="{{false}}"><h1 class="plain t-head">{{f.title}}</h1></sc-if></span><span class="top-e"></span></div>
+<div class="form">
+<div class="kinds" role="group" aria-label="Kind"><sc-for list="{{f.kinds}}" as="k" hint-placeholder-count="6"><button class="kind t-body {{k.cls}}" aria-pressed="{{k.on}}" onClick="{{go.kind}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="{{k.glyph}}"></path></svg>{{k.word}}</button></sc-for></div>
+<sc-for list="{{f.fields}}" as="d" hint-placeholder-count="4"><div class="fld"><span class="fl t-cap">{{d.label}}<sc-if value="{{d.need}}" hint-placeholder-val="{{false}}"><span class="need t-micro">Needed</span></sc-if></span><span class="inp"><span class="line1">{{d.val}}</span></span><sc-if value="{{d.match}}" hint-placeholder-val="{{false}}"><div class="rows"><sc-for list="{{hits}}" as="h" hint-placeholder-count="2"><button class="row" aria-label="{{h.aria}}" onClick="{{h.tap}}"><span class="ph p56"><img src="{{h.photo}}" alt=""></span><span class="col"><span class="t-name line1">{{h.name}}</span><span class="t-cap sub line1">{{h.sub}}</span></span><span class="go">{{h.go}}</span></button></sc-for></div></sc-if></div></sc-for>
+</div>
+<div class="pin foot edge"><sc-if value="{{q.show}}" hint-placeholder-val="{{true}}"><div class="many" role="group" aria-label="How many {{q.noun}}"><span class="col"><span class="t-body">{{q.Noun}}</span><sc-if value="{{q.max}}" hint-placeholder-val="{{false}}"><span class="t-cap muted">99 at most</span></sc-if></span><sc-if value="{{q.picks}}" hint-placeholder-val="{{true}}"><sc-for list="{{q.pickList}}" as="k" hint-placeholder-count="2"><button class="pick num {{k.cls}}" aria-label="{{k.aria}}" aria-pressed="{{k.on}}" onClick="{{k.tap}}">{{k.word}}</button></sc-for></sc-if><span class="step"><button class="disc {{q.lessCls}}" aria-label="One fewer" aria-disabled="{{q.lessOff}}" onClick="{{q.less}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13"></path></svg></button><button class="n num {{q.nCls}}" aria-label="{{q.nAria}}" onClick="{{q.type}}">{{q.nText}}<sc-if value="{{q.typing}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></button><button class="disc {{q.moreCls}}" aria-label="One more" aria-disabled="{{q.max}}" onClick="{{q.more}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"></path></svg></button></span></div></sc-if><div class="acts"><button class="btn line" onClick="{{go.later}}">Finish later</button><button class="btn {{q.mainCls}} fill" aria-busy="{{q.busy}}" aria-disabled="{{q.mainOff}}" onClick="{{q.main}}"><sc-if value="{{q.busy}}" hint-placeholder-val="{{false}}"><span class="spin" aria-hidden="true"></span></sc-if>{{q.mainText}}</button></div></div>
+</section></sc-if>
+
+<sc-if value="{{on.item}}" hint-placeholder-val="{{false}}"><section aria-label="{{b.name}}">
+<div class="top" style="z-index: 6"><button class="disc" aria-label="Back" onClick="{{go.close}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button><span class="grow"></span><button class="disc" aria-label="More" onClick="{{go.close}}"><svg class="ic s20 dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></button></div>
+<div class="form"><div class="bhead"><span class="ph p96"><img src="{{b.photo}}" alt=""></span><span class="col"><h1 class="t-title">{{b.name}}</h1><span class="t-cap sub">{{b.meta}}</span></span></div></div><nav class="tabs" aria-label="Main"><a href="#" class="tab" onClick="{{go.tab}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-micro">Home</span></a><a href="#" class="tab on" aria-current="page" onClick="{{go.tab}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-micro">Cellars</span></a><button class="plus" aria-label="Add a bottle" onClick="{{go.tab}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"></path></svg></button><a href="#" class="tab" onClick="{{go.tab}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="t-micro">Lists</span></a><a href="#" class="tab" onClick="{{go.tab}}"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="t-micro">Map</span></a></nav></section></sc-if>
+
+<sc-if value="{{sh.plus}}" hint-placeholder-val="{{false}}"><div class="scrim"><button class="scrim-x" aria-label="Close" onClick="{{go.shut}}"></button><section class="sheet" role="dialog" aria-label="{{b.title}}"><span class="grab" aria-hidden="true"></span><div class="sheet-in"><div class="bhead"><span class="ph p96"><img src="{{b.photo}}" alt="{{b.name}}"></span><span class="col" style="gap: 4px"><h2 class="t-title">{{b.title}}</h2><span class="t-name clamp2">{{b.name}}</span><span class="t-cap sub line1">{{b.where}}</span></span></div></div><div class="foot"><div class="many" role="group" aria-label="How many {{q.noun}}"><span class="col"><span class="t-body">{{q.Noun}}</span><sc-if value="{{q.max}}" hint-placeholder-val="{{false}}"><span class="t-cap muted">99 at most</span></sc-if></span><sc-if value="{{q.picks}}" hint-placeholder-val="{{true}}"><sc-for list="{{q.pickList}}" as="k" hint-placeholder-count="2"><button class="pick num {{k.cls}}" aria-label="{{k.aria}}" aria-pressed="{{k.on}}" onClick="{{k.tap}}">{{k.word}}</button></sc-for></sc-if><span class="step"><button class="disc {{q.lessCls}}" aria-label="One fewer" aria-disabled="{{q.lessOff}}" onClick="{{q.less}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13"></path></svg></button><button class="n num {{q.nCls}}" aria-label="{{q.nAria}}" onClick="{{q.type}}">{{q.nText}}<sc-if value="{{q.typing}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></button><button class="disc {{q.moreCls}}" aria-label="One more" aria-disabled="{{q.max}}" onClick="{{q.more}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"></path></svg></button></span></div><sc-if value="{{q.err}}" hint-placeholder-val="{{false}}"><p class="err t-cap" role="alert"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01"></path></svg>{{q.errText}}</p></sc-if><div class="acts"><button class="btn {{q.mainCls}} fill" aria-busy="{{q.busy}}" aria-disabled="{{q.mainOff}}" onClick="{{q.main}}"><sc-if value="{{q.busy}}" hint-placeholder-val="{{false}}"><span class="spin" aria-hidden="true"></span></sc-if>{{q.mainText}}</button></div><div class="acts"><button class="btn line fill" onClick="{{go.view}}">{{b.view}}</button><button class="btn line fill" onClick="{{go.undo}}">Undo</button></div></div></section></div></sc-if>
+<sc-if value="{{sh.typing}}" hint-placeholder-val="{{false}}"><div class="scrim"><button class="scrim-x" aria-label="Close" onClick="{{go.shut}}"></button><section class="sheet" role="dialog" aria-label="{{b.title}}"><span class="grab" aria-hidden="true"></span><div class="sheet-in"><div class="bhead"><span class="ph p96"><img src="{{b.photo}}" alt="{{b.name}}"></span><span class="col" style="gap: 4px"><h2 class="t-title">{{b.title}}</h2><span class="t-name clamp2">{{b.name}}</span><span class="t-cap sub line1">{{b.where}}</span></span></div></div><div class="foot" style="padding-bottom: 12px"><div class="many" role="group" aria-label="How many {{q.noun}}"><span class="col"><span class="t-body">{{q.Noun}}</span><sc-if value="{{q.max}}" hint-placeholder-val="{{false}}"><span class="t-cap muted">99 at most</span></sc-if></span><sc-if value="{{q.picks}}" hint-placeholder-val="{{true}}"><sc-for list="{{q.pickList}}" as="k" hint-placeholder-count="2"><button class="pick num {{k.cls}}" aria-label="{{k.aria}}" aria-pressed="{{k.on}}" onClick="{{k.tap}}">{{k.word}}</button></sc-for></sc-if><span class="step"><button class="disc {{q.lessCls}}" aria-label="One fewer" aria-disabled="{{q.lessOff}}" onClick="{{q.less}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13"></path></svg></button><button class="n num {{q.nCls}}" aria-label="{{q.nAria}}" onClick="{{q.type}}">{{q.nText}}<sc-if value="{{q.typing}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></button><button class="disc {{q.moreCls}}" aria-label="One more" aria-disabled="{{q.max}}" onClick="{{q.more}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"></path></svg></button></span></div><div class="acts"><button class="btn {{q.mainCls}} fill" aria-busy="{{q.busy}}" aria-disabled="{{q.mainOff}}" onClick="{{q.main}}"><sc-if value="{{q.busy}}" hint-placeholder-val="{{false}}"><span class="spin" aria-hidden="true"></span></sc-if>{{q.mainText}}</button></div></div><div class="pad" aria-hidden="true"><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i><i class="no"></i><i>0</i><i class="no"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13v12H8l-5-6zM12 9.500l5 5M17 9.500l-5 5"></path></svg></i></div></section></div></sc-if>
+<sc-if value="{{sh.which}}" hint-placeholder-val="{{false}}"><div class="scrim"><button class="scrim-x" aria-label="Close" onClick="{{go.shut}}"></button><section class="sheet" role="dialog" aria-label="Which one?"><span class="grab" aria-hidden="true"></span><div class="sheet-in"><div class="bhead"><span class="ph p72"><img src="{{b.photo}}" alt="Your photo"></span><span class="col" style="gap: 4px"><h2 class="t-title">Which one?</h2><span class="ai t-cap"><svg class="ic s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5"></path></svg>Read from the label</span></span></div><div class="rows"><sc-for list="{{hits}}" as="h" hint-placeholder-count="2"><button class="row" aria-label="{{h.aria}}" onClick="{{h.tap}}"><span class="ph p56"><img src="{{h.photo}}" alt=""></span><span class="col"><span class="t-name line1">{{h.name}}</span><span class="t-cap sub line1">{{h.sub}}</span></span><span class="go">{{h.go}}</span></button></sc-for></div></div><div class="foot edge"><div class="many" role="group" aria-label="How many {{q.noun}}"><span class="col"><span class="t-body">{{q.Noun}}</span><sc-if value="{{q.max}}" hint-placeholder-val="{{false}}"><span class="t-cap muted">99 at most</span></sc-if></span><sc-if value="{{q.picks}}" hint-placeholder-val="{{true}}"><sc-for list="{{q.pickList}}" as="k" hint-placeholder-count="2"><button class="pick num {{k.cls}}" aria-label="{{k.aria}}" aria-pressed="{{k.on}}" onClick="{{k.tap}}">{{k.word}}</button></sc-for></sc-if><span class="step"><button class="disc {{q.lessCls}}" aria-label="One fewer" aria-disabled="{{q.lessOff}}" onClick="{{q.less}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13"></path></svg></button><button class="n num {{q.nCls}}" aria-label="{{q.nAria}}" onClick="{{q.type}}">{{q.nText}}<sc-if value="{{q.typing}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></button><button class="disc {{q.moreCls}}" aria-label="One more" aria-disabled="{{q.max}}" onClick="{{q.more}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"></path></svg></button></span></div><div class="acts"><button class="btn line fill" onClick="{{go.later}}">Finish later</button><button class="btn line fill" onClick="{{go.none}}">None of these</button></div></div></section></div></sc-if>
+<sc-if value="{{sh.known}}" hint-placeholder-val="{{false}}"><div class="scrim"><button class="scrim-x" aria-label="Close" onClick="{{go.shut}}"></button><section class="sheet" role="dialog" aria-label="In Home Cellar already"><span class="grab" aria-hidden="true"></span><div class="sheet-in"><h2 class="t-title">In Home Cellar already</h2><div class="bhead" style="padding-top: 4px"><span class="ph p96"><img src="{{b.photo}}" alt=""></span><span class="col"><span class="t-name clamp2">{{b.name}}</span><span class="t-cap sub">{{b.meta}}</span><span class="t-cap sub">{{b.where}}</span></span></div></div><div class="foot"><div class="many" role="group" aria-label="How many {{q.noun}}"><span class="col"><span class="t-body">{{q.Noun}}</span><sc-if value="{{q.max}}" hint-placeholder-val="{{false}}"><span class="t-cap muted">99 at most</span></sc-if></span><sc-if value="{{q.picks}}" hint-placeholder-val="{{true}}"><sc-for list="{{q.pickList}}" as="k" hint-placeholder-count="2"><button class="pick num {{k.cls}}" aria-label="{{k.aria}}" aria-pressed="{{k.on}}" onClick="{{k.tap}}">{{k.word}}</button></sc-for></sc-if><span class="step"><button class="disc {{q.lessCls}}" aria-label="One fewer" aria-disabled="{{q.lessOff}}" onClick="{{q.less}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13"></path></svg></button><button class="n num {{q.nCls}}" aria-label="{{q.nAria}}" onClick="{{q.type}}">{{q.nText}}<sc-if value="{{q.typing}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></button><button class="disc {{q.moreCls}}" aria-label="One more" aria-disabled="{{q.max}}" onClick="{{q.more}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"></path></svg></button></span></div><div class="acts"><button class="btn line fill" onClick="{{go.none}}">Not this</button><button class="btn {{q.mainCls}} fill" aria-busy="{{q.busy}}" aria-disabled="{{q.mainOff}}" onClick="{{q.main}}"><sc-if value="{{q.busy}}" hint-placeholder-val="{{false}}"><span class="spin" aria-hidden="true"></span></sc-if>{{q.mainText}}</button></div></div></section></div></sc-if>
+<sc-if value="{{sh.add}}" hint-placeholder-val="{{false}}"><div class="scrim"><button class="scrim-x" aria-label="Close" onClick="{{go.shut}}"></button><section class="sheet" role="dialog" aria-label="Add to cellar"><span class="grab" aria-hidden="true"></span><div class="sheet-in"><h2 class="t-title">Add to cellar</h2><div class="rows"><button class="row" onClick="{{go.where}}"><span class="ph p44"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="col"><span class="t-name line1">Home Cellar</span><span class="t-cap sub num">27 bottles</span></span><span class="chev"><svg class="ic s16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></span></button><button class="row" role="switch" aria-checked="false" onClick="{{go.opened}}"><span class="col"><span class="t-body">{{q.openedText}}</span></span><span class="sw" aria-hidden="true"><i></i></span></button></div></div><div class="foot edge"><div class="many" role="group" aria-label="How many {{q.noun}}"><span class="col"><span class="t-body">{{q.Noun}}</span><sc-if value="{{q.max}}" hint-placeholder-val="{{false}}"><span class="t-cap muted">99 at most</span></sc-if></span><sc-if value="{{q.picks}}" hint-placeholder-val="{{true}}"><sc-for list="{{q.pickList}}" as="k" hint-placeholder-count="2"><button class="pick num {{k.cls}}" aria-label="{{k.aria}}" aria-pressed="{{k.on}}" onClick="{{k.tap}}">{{k.word}}</button></sc-for></sc-if><span class="step"><button class="disc {{q.lessCls}}" aria-label="One fewer" aria-disabled="{{q.lessOff}}" onClick="{{q.less}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h13"></path></svg></button><button class="n num {{q.nCls}}" aria-label="{{q.nAria}}" onClick="{{q.type}}">{{q.nText}}<sc-if value="{{q.typing}}" hint-placeholder-val="{{false}}"><span class="caret" aria-hidden="true"></span></sc-if></button><button class="disc {{q.moreCls}}" aria-label="One more" aria-disabled="{{q.max}}" onClick="{{q.more}}"><svg class="ic s20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"></path></svg></button></span></div><div class="acts"><button class="btn {{q.mainCls}} fill" aria-busy="{{q.busy}}" aria-disabled="{{q.mainOff}}" onClick="{{q.main}}"><sc-if value="{{q.busy}}" hint-placeholder-val="{{false}}"><span class="spin" aria-hidden="true"></span></sc-if>{{q.mainText}}</button></div></div></section></div></sc-if>
+<sc-if value="{{sh.photos}}" hint-placeholder-val="{{false}}"><div class="scrim"><button class="scrim-x" aria-label="Close" onClick="{{go.shut}}"></button><section class="sheet" role="dialog" aria-label="Photos"><span class="grab" aria-hidden="true"></span><div class="sheet-in"><div style="display: flex; align-items: baseline; gap: 8px"><h2 class="t-title">Photos</h2><span class="t-body sub num">{{ph.n}}</span></div><div class="rows"><sc-for list="{{ph.rows}}" as="r" hint-placeholder-count="5"><div class="row {{r.cls}}"><button class="lead-m" style="gap: 12px" onClick="{{r.open}}"><span class="ph p56"><img src="{{r.photo}}" alt=""></span><span class="col"><span class="t-name line1">{{r.name}}</span><span class="t-cap sub st num line1">{{r.status}}</span></span></button><button class="tbtn" aria-label="{{r.aria}}" onClick="{{r.act}}">{{r.word}}</button></div></sc-for></div></div><div class="foot"><div class="acts"><button class="btn solid fill" onClick="{{go.done}}">Done</button></div></div></section></div></sc-if>
+<div class="sb {{barCls}}" aria-hidden="true"><span class="sb-t">9:41</span><span class="sb-i"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1"></rect><rect x="5" y="5" width="3" height="7" rx="1"></rect><rect x="10" y="2.5" width="3" height="9.5" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 12l2.6-2.9a3.6 3.6 0 0 0-5.2 0zM3.6 7.1a6.2 6.2 0 0 1 8.8 0l1.5-1.6a8.4 8.4 0 0 0-11.8 0zM.6 3.9a10.6 10.6 0 0 1 14.8 0L16 3.2l-.6-.7A12.6 12.6 0 0 0 .6 2.5L0 3.2z"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect class="bat-o" x=".5" y=".5" width="23" height="12" rx="3.5"></rect><rect x="2" y="2" width="20" height="9" rx="2"></rect><path d="M25 4.5v4a2 2 0 0 0 0-4z"></path></svg></span></div><span class="hind {{hindCls}}" aria-hidden="true"></span>
+<sc-if value="{{doorOn}}" hint-placeholder-val="{{false}}"><p class="door" role="status">{{doorMsg}}</p></sc-if>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","options":["one","how-many","several","typing","most","adding","failed","added","fewer","photos","which-one","known","type-it","form","item","no-cellar"],"default":"one"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+
+const HAPTIC = { tick: [10] };
+const G = {"wine":"M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7","beer":"M5 7h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H15M8.5 11v5M11.5 11v5M5 7a2.5 2.5 0 0 1 2.5-3h5A2.5 2.5 0 0 1 15 7","spirit":"M10 2h4v4l2.5 3v12h-9V9L10 6zM7.5 13h9","coffee":"M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13","tea":"M5 11h11v3a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 12h1.5a2 2 0 0 1 0 4H16M8 4c-1 1.2 1 2 0 3.5M12 4c-1 1.2 1 2 0 3.5","sake":"M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.6 6-11 6-11z","x":"M6 6l12 12M18 6L6 18","back":"M15 5l-7 7 7 7","dots":"M5 12h.01M12 12h.01M19 12h.01","down":"M7 10l5 5 5-5","up":"M7 14l5-5 5 5","right":"M9 6l6 6-6 6","check":"M5 12.5l4.5 4.5L19 7.5","plus":"M12 5.5v13M5.5 12h13","minus":"M5.5 12h13","cam":"M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z","lib":"M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01","type":"M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10","torch":"M7 3h10l-1.5 5h-7zM8.5 8h7v3l-1.5 2.5V21h-4v-7.5L8.5 11zM12 15v2","spk":"M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15.5v5M16 18h5","alert":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5M12 16h.01","ask":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM9.8 9.8a2.3 2.3 0 1 1 3.4 2c-.7.4-1.2.9-1.2 1.6M12 16.2h.01","cellar":"M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2","house":"M4 20V9l8-5 8 5v11h-5v-6H9v6z","glass":"M6 4h12l-1.5 16h-9zM6.6 10h10.8","pin":"M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z","offline":"M3 3l18 18M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 3.5-2.3M19 12.9a10 10 0 0 0-5.5-2.8M2 8.8a15 15 0 0 1 4.2-2.7M22 8.8a15 15 0 0 0-11-3.7M12 20h.01","clock":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2","people":"M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.5-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c1.9.8 3 2.8 3 5.5","star":"M12 3.5l2.6 5.5 6 .8-4.4 4.2 1.1 6L12 17.1 6.7 20l1.1-6L3.400 9.800l6-.8z","search":"M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16.200 16.200L21 21","list":"M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01","map":"M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14","file":"M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"};
+const UNIT = { wine: ['bottle', 'bottles'], spirit: ['bottle', 'bottles'], sake: ['bottle', 'bottles'], beer: ['beer', 'beers'], coffee: ['bag', 'bags'], tea: ['bag', 'bags'] };
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const facts = (list) => list.filter(Boolean).join(' · ');
+const unit = (t, n) => UNIT[t][n === 1 ? 0 : 1];
+const count = (n, t) => n + ' ' + unit(t, n);
+
+// The cast: Capture-Camera's photos (fixture full). Every name, maker, year, style and photo is a cast row's.
+const CAST = {
+  aero: { t: 'beer', name: 'ÆRØ India Pale Ale', maker: 'ÆRØ', style: 'India pale ale', photo: '../photos/x_b003.jpg' },
+  norton: { t: 'wine', name: 'Norton Reserva Malbec', maker: 'Bodega Norton', year: '2006', style: 'Red wine', photo: '../photos/x_w004.jpg' },
+  zacapa: { t: 'spirit', name: 'Ron Zacapa Centenario XO', maker: 'Ron Zacapa', style: 'Rum', photo: '../photos/x_s003.jpg' },
+  reposado: { t: 'spirit', name: 'Corralejo Reposado', maker: 'Tequila Corralejo', style: 'Tequila', photo: '../photos/x_s007.jpg' },
+  blanco: { t: 'spirit', name: 'Corralejo Blanco', maker: 'Tequila Corralejo', style: 'Tequila', photo: '../photos/x_s013.jpg', have: 1 },
+  boon: { t: 'beer', name: 'Boon Oude Geuze Mariage Parfait', maker: 'Boon', style: 'Geuze', photo: '../photos/x_b051.jpg' },
+  vanilla: { t: 'coffee', name: 'Gold Emblem French Vanilla', maker: 'Gold Emblem', style: 'Light roast', photo: '../photos/x_c009.jpg' }
+};
+const CELLAR = 'Home Cellar';
+const MAX = 99;
+// where: which surface · b: the drink · put: how many this add has already put in · n: what the row reads
+const STATES = {
+  one: { b: 'aero', put: 1, n: 1 },
+  'how-many': { sh: 'plus', b: 'aero', put: 1, n: 1 },
+  several: { sh: 'plus', b: 'aero', put: 1, n: 6 },
+  typing: { sh: 'typing', b: 'aero', put: 1, n: 24 },
+  most: { sh: 'plus', b: 'aero', put: 1, n: 99 },
+  adding: { sh: 'plus', b: 'aero', put: 1, n: 6, busy: true },
+  failed: { sh: 'plus', b: 'aero', put: 1, n: 6, err: true },
+  added: { b: 'aero', put: 6, n: 6 },
+  fewer: { sh: 'plus', b: 'aero', put: 6, n: 4 },
+  photos: { sh: 'photos', b: 'aero', put: 6, n: 6 },
+  'which-one': { sh: 'which', b: 'reposado', put: 0, n: 6, ask: true },
+  known: { sh: 'known', b: 'norton', put: 0, n: 3, have: 1, stripless: true },
+  'type-it': { form: 'match', b: 'reposado', put: 0, n: 6 },
+  form: { form: 'full', b: 'boon', put: 0, n: 6 },
+  item: { item: true, sh: 'add', b: 'norton', put: 0, n: 12 },
+  'no-cellar': { form: 'none', b: 'boon', put: 0, n: 1 }
+};
+
+class Component extends DCLogic {
+  constructor() { super(...arguments); this.state = Object.assign({}, this.state, { doorMsg: '', n: null, of: '' }); this.timer = null; }
+
+  componentWillUnmount() { clearTimeout(this.timer); }
+  door(text) {
+    return (e) => {
+      if (e && e.preventDefault) e.preventDefault();
+      try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(HAPTIC.tick); } catch (err) { /* no vibration */ }
+      clearTimeout(this.timer);
+      this.setState({ doorMsg: 'Board note · ' + text });
+      this.timer = setTimeout(() => this.setState({ doorMsg: '' }), 1800);
+    };
+  }
+
+  renderVals() {
+    const st = this.props.state || 'one';
+    const s = STATES[st];
+    const n = this.state.n !== null && this.state.of === st ? this.state.n : s.n;
+    const b = CAST[s.b];
+    const u = (k) => count(k, b.t);
+    const set = (k) => (e) => { if (e && e.preventDefault) e.preventDefault(); this.setState({ n: Math.max(1, Math.min(MAX, k)), of: st }); };
+    const meta = facts([b.year, b.style, b.maker]);
+    // THE RULE: the row only counts. The button under it writes, and says how many.
+    let main;
+    if (s.sh === 'plus' || s.sh === 'typing') main = n > s.put ? 'Add ' + (n - s.put) + ' more' : n < s.put ? 'Take ' + (s.put - n) + ' back out' : 'Snap another';
+    else if (s.have) main = n === 1 ? 'Add one more' : 'Add ' + n + ' more';
+    else if (s.form === 'none') main = 'Add to catalog';
+    else main = n === 1 ? 'Add a ' + unit(b.t, 1) : 'Add ' + u(n);
+    const verb = (h) => (n === 1 ? (h.have ? 'Add one more' : 'Add') : 'Add ' + n + (h.have ? ' more' : ''));
+    const hits = [CAST.reposado, CAST.blanco].map((h) => ({ name: h.name, photo: h.photo, sub: facts([h.style, h.have ? h.have + ' in ' + CELLAR : '']), go: verb(h), aria: verb(h) + ', ' + h.name, tap: this.door(verb(h) + ' · one tap, back to where you were') }));
+    const camera = !s.form && !s.item;
+    const asks = s.ask;
+    const sum = (asks ? 0 : n) + 2 + 1 + 3;   // bottles, not photos: this one, two bags, a rum, three Malbec
+    const field = (label, val, match) => ({ label, val, match: match === true, need: match === 'need' });
+    const light = (this.props.theme ?? 'dark') === 'light';
+    return {
+      themeCls: light ? 'light' : '', w: '390px', h: '844px',
+      barCls: camera ? 'wh' : '', hindCls: camera && !s.sh ? 'wh' : '',
+      doorOn: !!this.state.doorMsg, doorMsg: this.state.doorMsg,
+      on: { camera, form: !!s.form, item: !!s.item },
+      sh: { plus: s.sh === 'plus', typing: s.sh === 'typing', which: s.sh === 'which', known: s.sh === 'known', add: s.sh === 'add', photos: s.sh === 'photos' },
+      cam: { photo: b.photo, alt: b.name, title: 'Add to ' + CELLAR },
+      strip: {
+        show: !s.stripless, cls: '', glyph: asks ? G.ask : G.check, name: asks ? 'Which Corralejo?' : b.name, sub: asks ? 'Tequila' : 'Added to ' + CELLAR,
+        pill: !asks, pillText: u(n), pillAria: u(n) + ' added. Change how many', act: asks ? 'Finish' : 'Undo', undoAria: asks ? 'Finish' : 'Undo, take ' + u(n) + ' back out',
+        many: this.door('How many · the sheet for this bottle (how-many)'), undo: this.door(asks ? 'Which one? sheet' : 'Undo · takes all ' + u(n) + ' back out'),
+        open: this.door('Photos sheet'), photos: this.door('Photos sheet'), railAria: 'Your photos, ' + sum + ' added', sum: sum + ' added',
+        thumbs: [b, CAST.vanilla, CAST.zacapa, CAST.norton].filter((x, i, l) => l.indexOf(x) === i).map((x, i) => ({ photo: x.photo, cls: asks && i === 0 ? 'ask' : '' }))
+      },
+      b: {
+        photo: b.photo, name: b.name, meta, title: s.have || s.item ? '' : s.put ? '+' + u(s.put) : '', where: s.have ? s.have + ' there now' : 'In ' + CELLAR, view: 'View ' + unit(b.t, 1)
+      },
+      q: {
+        show: s.form !== 'none', noun: unit(b.t, 2), Noun: cap(unit(b.t, 2)), max: n >= MAX,
+        picks: UNIT[b.t][1] !== 'bags', pickList: [6, 12].map((k) => ({ word: '×' + k, aria: u(k), on: n === k ? 'true' : 'false', cls: n === k ? 'on' : '', tap: set(k) })),
+        nText: String(n), nAria: u(n) + '. Type a number', nCls: s.sh === 'typing' ? 'foc' : '', typing: s.sh === 'typing', type: this.door('Type a number · the number pad (typing)'),
+        lessOff: n <= 1 ? 'true' : 'false', lessCls: n <= 1 ? 'off' : '', moreCls: n >= MAX ? 'off' : '', less: set(n - 1), more: set(n + 1),
+        mainCls: s.form === 'match' ? 'off' : 'solid', mainOff: s.form === 'match' ? 'true' : 'false', busy: !!s.busy, err: !!s.err, errText: 'Couldn’t add ' + (n - s.put) + ' more. Try again.', mainText: s.busy ? 'Adding ' + (n - s.put) : main, main: this.door(main === 'Snap another' ? 'Closes · back to the shutter' : main + ' · writes, then the strip says ' + u(n)),
+        openedText: n > 1 ? 'One is already open' : 'Already open'
+      },
+      hits,
+      f: {
+        title: s.form === 'none' ? 'Add a bottle' : 'Add to ' + CELLAR, pick: s.form !== 'none', noPick: s.form === 'none',
+        kinds: ['beer', 'wine', 'spirit', 'coffee', 'tea', 'sake'].map((k) => ({ word: cap(k), glyph: G[k], on: k === b.t ? 'true' : 'false', cls: k === b.t ? 'on' : '' })),
+        fields: s.form === 'match' ? [field('Name', 'Corralejo', true), field('Distillery', ''), field('Kind of spirit', '', 'need')] : [field('Name', b.name), field('Brewery', b.maker), field('Style', b.style), field('Country', 'Belgium'), field('Alcohol content', '8%')]
+      },
+      ph: {
+        n: 5, rows: [
+          [CAST.reposado, 'Which one?', 'Finish', 'ask'], [CAST.aero, '6 beers · Added', 'Undo'], [CAST.vanilla, '2 bags · Added', 'Undo'], [CAST.zacapa, '1 bottle · Added', 'Undo'], [CAST.norton, '3 bottles · Added', 'Undo']
+        ].map(([x, status, word, cls]) => ({ photo: x.photo, name: cls ? x.maker : x.name, status, word, cls: cls || '', aria: word + ', ' + x.name, open: this.door(cls ? 'Which one? sheet' : 'This bottle’s sheet · how many, View, Undo'), act: this.door(word === 'Undo' ? 'Undo · takes ' + status.split(' · ')[0] + ' back out' : 'Which one? sheet') }))
+      },
+      go: {
+        close: this.door('Back to where + was tapped'), where: this.door('Add to · the cellar list (Capture-Camera pick-cellar)'), torch: this.door('Light on'), mode: this.door('Capture-Camera'), lib: this.door('The phone’s photos'), type: this.door('Type it'), shoot: this.door('The next photo'), done: this.door('Done · Home Cellar'),
+        shut: this.door('Closes · nothing changes'), view: this.door('The item page'), undo: this.door('Undo · takes all ' + u(Math.max(1, s.put)) + ' back out'), later: this.door('To finish · keeps the count'), none: this.door('The form · keeps the count'), kind: this.door('Changes the kind'), opened: this.door('Marks one bottle open'), tab: this.door('Its tab')
+      }
+    };
+  }
+}
+
+</script>
+</body>
+</html>

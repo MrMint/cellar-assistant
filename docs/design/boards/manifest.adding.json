@@ -1,0 +1,257 @@
+{
+  "steps": [
+    {
+      "board": "Capture-Quantity",
+      "step": "one",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "how-many",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "several",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 bottles"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "typing",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap ~Type a number"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "most",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap ~Type a number",
+        "fill How many = 99"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "adding",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "failed",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 bottles",
+        "network offline",
+        "tap Add 5 more"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "added",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 bottles",
+        "tap Add 5 more",
+        "wait 1500"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "fewer",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 bottles",
+        "tap Add 5 more",
+        "wait 1500",
+        "tap ~Change how many",
+        "tap One fewer",
+        "tap One fewer"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "photos",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 bottles",
+        "tap Add 5 more",
+        "wait 1500",
+        "tap ~Your photos"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "which-one",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario needs-you",
+        "tap Take photo",
+        "wait 6000",
+        "tap Finish",
+        "tap 6 bottles"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "known",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap One more",
+        "tap One more"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "type-it",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "tap Type it",
+        "tap Spirit",
+        "fill Name = Corralejo",
+        "wait 1500",
+        "press Escape",
+        "tap 6 bottles"
+      ]
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "form",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "tap Type it",
+        "tap Beer",
+        "fill Name = Boon Oude Geuze Mariage Parfait",
+        "press Escape",
+        "tap 6 beers"
+      ]
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "item",
+      "route": "/wines",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "tap ~Norton Reserva Malbec",
+        "tap ~More",
+        "tap Add to cellar",
+        "tap 12 bottles"
+      ]
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "no-cellar",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "first-run",
+      "owner": "qa2",
+      "setup": [
+        "tap Type it",
+        "tap Beer",
+        "fill Name = Boon Oude Geuze Mariage Parfait",
+        "press Escape"
+      ]
+    }
+  ]
+}
