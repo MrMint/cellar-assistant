@@ -124,6 +124,17 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
   const answers: Record<string, unknown> = {
+    // Rate it reads the check-in before it saves (VJ-4).
+    ItemDrinkLog: {
+      item: {
+        __typename: "QueryItemSuccess",
+        data: {
+          __typename: "Wine",
+          id: variables.itemId,
+          checkIns: { totalCount: 0, edges: [] },
+        },
+      },
+    },
     LogDrink: {
       logDrink: {
         __typename: "LoggedDrinkPayload",
