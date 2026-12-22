@@ -136,7 +136,7 @@ describe("TierListView (rows and scrubber)", () => {
         order="crowd"
       />,
     );
-    assert.match(html, />Everyone 3\.8 · /);
+    assert.match(html, />Everyone 3\.8</);
     assert.match(html, />No ratings yet · /);
     assert.match(html, /data-slot="row-glyph"/);
     assert.doesNotMatch(html, /lucide-map-pin/);
