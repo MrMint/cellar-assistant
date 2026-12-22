@@ -20,6 +20,24 @@
     },
     {
       "board": "All-bottles",
+      "step": "open-kind",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "none-open",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
       "step": "arrange",
       "route": null,
       "viewport": "phone",
@@ -56,6 +74,18 @@
     },
     {
       "board": "All-bottles",
+      "step": "narrow",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "props": {
+        "width": 360
+      },
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
       "step": "no-match",
       "route": null,
       "viewport": "phone",
@@ -75,15 +105,6 @@
     {
       "board": "All-bottles",
       "step": "loading",
-      "route": null,
-      "viewport": "phone",
-      "fixture": "full",
-      "prop": "state",
-      "owner": "across"
-    },
-    {
-      "board": "All-bottles",
-      "step": "one-failed",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
