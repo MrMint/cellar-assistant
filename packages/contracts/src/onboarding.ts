@@ -282,6 +282,8 @@ export type StartOnboardingInput = {
    * to add to it.
    */
   readonly cellarId?: string | null;
+  /** VN-4: "Don't add to a cellar", picked at the camera, with no `cellarId`. */
+  readonly noCellar?: boolean | null;
   /**
    * F-6 (FR-3): the photo router's `itemType` for this front label
    * (`CapturePhotoActor.classify`, already cut at its 0.9 floor), or `null`
@@ -322,7 +324,8 @@ export type ConfirmOnboardingInput = {
    * without it a redelivery would create a second item.
    */
   readonly itemId?: string | null;
-  readonly name: string;
+  /** Absent or null: the saved draft's own, which may be newer (VM-2). */
+  readonly name?: string | null;
   readonly description?: string | null;
   readonly country?: string | null;
   /** Per-type attributes, same bags `CreateItemInput` carries. */
@@ -372,9 +375,14 @@ export type SaveDraftInput = {
    * keeps the draft's kind.
    */
   readonly itemType?: ItemType | null;
-  readonly fields: SaveDraftFields;
-  readonly confirmedFields: readonly string[];
-  readonly vintageAnswer: VintageAnswer;
+  /**
+   * These three go together. VM-2: with none of them only the count and the
+   * cellar are saved, and everything else about the draft stays as it is,
+   * whatever this caller last saw of it.
+   */
+  readonly fields?: SaveDraftFields | null;
+  readonly confirmedFields?: readonly string[] | null;
+  readonly vintageAnswer?: VintageAnswer | null;
   /** CAPTURE-13: bottles it lands as; absent keeps the draft's count. */
   readonly quantity?: number | null;
   /**

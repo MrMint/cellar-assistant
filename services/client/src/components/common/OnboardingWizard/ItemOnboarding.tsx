@@ -2624,7 +2624,9 @@ const ItemOnboardingRun = ({
           cellarId={context.cellarId ?? null}
           cellarName={cellarName}
           // R-1: not when no cellar is the answer already given.
-          {...(want || pickedCellarId === null ? {} : { cellars })}
+          {...(want || pickedCellarId === null || context.noCellar
+            ? {}
+            : { cellars })}
           photo={labelPhoto}
           read={{
             itemType,

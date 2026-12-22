@@ -292,7 +292,7 @@ export function FinishOneSheet({
               }}
             >
               {saving ? <Spinner aria-hidden className="size-4" /> : null}
-              {saving ? "Adding" : addWords(shown.draft)}
+              {saving ? "Adding" : addWords(shown.draft, into)}
             </Button>
           </div>
         }
@@ -353,13 +353,16 @@ export function FinishOneSheet({
               ))}
             </div>
           </div>
-          <CountField
-            key={shown.draft.id}
-            label={typeWords(type).containers}
-            count={shown.draft.quantity ?? 1}
-            disabled={saving}
-            onCount={(count) => onCount(shown, count)}
-          />
+          {/* VN-6: no bottle is filed, so there are none to count. */}
+          {into !== null && (
+            <CountField
+              key={shown.draft.id}
+              label={typeWords(type).containers}
+              count={shown.draft.quantity ?? 1}
+              disabled={saving}
+              onCount={(count) => onCount(shown, count)}
+            />
+          )}
           {why !== null && (
             <p
               id={whyId}

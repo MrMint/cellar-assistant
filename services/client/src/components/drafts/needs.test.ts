@@ -14,9 +14,12 @@ import { entryPath, formLayout } from "@/components/item/itemFormLayout";
 import { queryCostRule } from "../../../../api/src/limits.ts";
 import { blockedWords } from "./FinishOneSheet";
 import {
+  addWords,
   confirmInput,
+  countInput,
   countLine,
   type Draft,
+  draftAs,
   finishPlan,
   hasEdits,
   kindOf,
@@ -33,6 +36,7 @@ import {
   statusLine,
   verbAria,
   whenLabel,
+  withTyped,
 } from "./needs";
 import * as queries from "./queries";
 
@@ -457,8 +461,67 @@ describe("finishPlan", () => {
     assert.equal(plan.complete, true);
     assert.equal(plan.save.vintageAnswer, "NON_VINTAGE");
     const input = confirmInput(plan);
-    assert.equal(input.name, "Dockside Rosé");
+    assert.equal("name" in input, false, "VM-2: not typed here");
     assert.equal(input.attributes.vintage, null);
+  });
+
+  test("VM-2: Add sends a name only when it was typed here", () => {
+    const sent = (draft: Draft, edits: Parameters<typeof finishPlan>[1]) =>
+      confirmInput(finishPlan(draft, edits)).name;
+    assert.equal(sent(ROSE, { name: "Dockside Rosé" }), undefined);
+    assert.equal(sent(ROSE, { name: "Harbour Rosé" }), "Harbour Rosé");
+    const typed = withTyped(ROSE, { name: "Harbour Rosé" });
+    assert.equal(sent(typed, {}), "Harbour Rosé");
+    assert.equal(sent(withTyped(ROSE, { quantity: 2 }), {}), undefined);
+    // One the draft has no name for is always this page's.
+    assert.equal(sent({ ...ROSE, draftFields: {} }, { name: "Mine" }), "Mine");
+  });
+
+  test("R-191: another kind takes only what both kinds answer alike", () => {
+    const wine: Draft = {
+      ...ROSE,
+      draftFields: {
+        name: "Demo",
+        brandName: "Demo Maker",
+        attributes: {
+          style: "RED",
+          vintage: "2015-01-01",
+          region: "Margaux",
+          alcoholContentPercentage: 13,
+        },
+      },
+      confirmedFields: ["name", "style", "vintage"],
+      vintageAnswer: "VINTAGE",
+    };
+    const beer = finishPlan(draftAs(wine, "BEER"), {});
+    assert.deepEqual(beer.save.fields, {
+      name: "Demo",
+      brandName: "Demo Maker",
+      attributes: { vintage: "2015-01-01", alcoholContentPercentage: 13 },
+    });
+    assert.deepEqual(beer.save.confirmedFields, ["name", "vintage"]);
+    const coffee = draftAs(wine, "COFFEE");
+    assert.equal(coffee.vintageAnswer, "UNANSWERED");
+    assert.deepEqual(coffee.confirmedFields, ["name"]);
+    const sake: Draft = {
+      ...ROSE,
+      itemType: "SAKE",
+      draftFields: { name: "Demo", attributes: { category: "JUNMAI" } },
+    };
+    assert.deepEqual(draftAs(sake, "TEA").draftFields, { name: "Demo" });
+    assert.equal(draftAs(sake, "SAKE"), sake);
+  });
+
+  test("VN-6: going in no cellar, it is added to the catalog, with no count", () => {
+    const three = { ...ROSE, quantity: 3 };
+    assert.equal(addWords(three, null), "Add to catalog");
+    assert.equal(addWords(three, "c-lake"), "Add 3 bottles");
+    assert.equal(addWords(ROSE, undefined), "Add a bottle");
+    assert.match(rowOf(three).detail, /3 bottles/);
+    assert.doesNotMatch(
+      rowOf({ ...three, cellarId: null, noCellar: true }).detail,
+      /bottles/,
+    );
   });
 
   test("blank edits change nothing, confirm nothing, and are not edits", () => {
@@ -510,6 +573,19 @@ describe("finishPlan", () => {
       input.attributes && (input.attributes as { vintage: string }).vintage,
       "2019-01-01",
     );
+  });
+
+  test("VM-2: a count goes alone, unless something was typed here", () => {
+    assert.deepEqual(countInput({ ...ROSE, quantity: 3 }), {
+      onboardingId: ROSE.id,
+      cellarId: ROSE.cellarId,
+      noCellar: false,
+      quantity: 3,
+    });
+    for (const typed of [{ nameTyped: true }, { detailsTyped: true }]) {
+      const draft = { ...ROSE, ...typed };
+      assert.deepEqual(countInput(draft), restoreInput(draft));
+    }
   });
 
   test("Undo puts back exactly what was saved before", () => {

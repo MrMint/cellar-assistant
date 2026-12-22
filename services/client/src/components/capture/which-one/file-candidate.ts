@@ -19,7 +19,7 @@ const AT_ONCE = 6;
 
 export type CandidateItem = { id: string; type: ApiItemType; name: string };
 
-type Typename = { __typename: string; message?: string; code?: string };
+type Typename = { __typename: string; code?: string };
 
 export type AddBottle = (variables: {
   cellarId: string;
@@ -43,11 +43,21 @@ export type FiledCandidate = {
   cellarItemIds?: string[];
 };
 
-const refusal = (result: Typename | undefined, fallback: string): string =>
-  result?.__typename === "NotFoundError" ||
-  result?.__typename === "ForbiddenError"
-    ? "That draft or cellar isn't yours."
-    : (result?.message ?? fallback);
+/** L9: never the server's own message, which names ids. */
+const refusal = (result: Typename | null | undefined, filed = 0): string => {
+  switch (result?.__typename) {
+    case "NotFoundError":
+    case "ForbiddenError":
+      return "That draft or cellar isn't yours.";
+    case "ValidationError":
+    case "ConflictError":
+      return filed === 0
+        ? "This was already answered somewhere else. Nothing was added."
+        : `This was already answered somewhere else, and ${filed === 1 ? "the bottle you added is" : `the ${filed} you added are`} in the cellar too.`;
+    default:
+      return "That answer wasn't saved. Try again.";
+  }
+};
 
 /**
  * Add one of the session's candidates: its `quantity` of bottles first (into
@@ -106,7 +116,7 @@ export const fileCandidate = async ({
   const answered = (await resolve({ onboardingId, itemId: item.id })).data
     ?.resolveItemOnboardingCandidate;
   if (answered?.__typename !== "ItemOnboardingCandidateResolution") {
-    throw new Error(refusal(answered, "That answer wasn't saved."));
+    throw new Error(refusal(answered, filed.length));
   }
   const [cellarItemId] = filed;
   return {
@@ -127,6 +137,6 @@ export const answerNone = async ({
   const answered = (await resolve({ onboardingId, itemId: null })).data
     ?.resolveItemOnboardingCandidate;
   if (answered?.__typename !== "ItemOnboardingCandidateResolution") {
-    throw new Error(refusal(answered, "That answer wasn't saved."));
+    throw new Error(refusal(answered));
   }
 };

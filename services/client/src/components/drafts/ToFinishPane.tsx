@@ -394,7 +394,8 @@ function WhichPane({
     // The bottle goes into the draft's own cellar, never the list's scope.
     cellarId: row.draft.cellarId,
     ...(row.imageUrl ? { photo: row.imageUrl } : {}),
-    cellars,
+    // R-197: no cellar, already picked, isn't asked again.
+    ...(row.draft.noCellar === true ? {} : { cellars }),
     onAdded: (filed, into) => onAdded(row, filed, into),
     onFinished: () => onFinished(row),
     onCellarRefused,
@@ -541,7 +542,7 @@ function DraftPane({
             onClick={add}
           >
             {saving ? <Spinner aria-hidden className="size-4" /> : null}
-            {saving ? "Adding" : addWords(row.draft)}
+            {saving ? "Adding" : addWords(row.draft, into)}
           </Button>
         </>
       }
@@ -608,12 +609,14 @@ function DraftPane({
       </div>
       <Suggestions suggestion={suggestion} disabled={saving} />
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <CountField
-          label={typeWords(type).containers}
-          count={row.draft.quantity ?? 1}
-          disabled={saving}
-          onCount={(count) => onCount(row, count)}
-        />
+        {into !== null && (
+          <CountField
+            label={typeWords(type).containers}
+            count={row.draft.quantity ?? 1}
+            disabled={saving}
+            onCount={(count) => onCount(row, count)}
+          />
+        )}
         <span data-slot="to-finish-into" className="flex min-w-0">
           <AddToButton
             cellars={cellars}

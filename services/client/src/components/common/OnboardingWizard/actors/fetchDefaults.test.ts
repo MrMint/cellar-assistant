@@ -6,8 +6,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Client } from "urql";
+import { createActor, toPromise } from "xstate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { readDefaults } from "./fetchDefaults";
+import { fetchDefaults, readDefaults } from "./fetchDefaults";
 
 type Input = Record<string, unknown>;
 
@@ -68,5 +69,86 @@ describe("readDefaults sends the router's answer (F-6)", () => {
     const { client, sent } = stub();
     await read(client);
     assert.equal("routedItemType" in (sent[0] ?? {}), false);
+  });
+});
+
+describe("Don't add to a cellar, picked at the camera (VN-4)", () => {
+  const input = {
+    itemType: "WINE" as const,
+    itemOnboardingId: "00000000-0000-4000-8000-000000000001",
+    frontLabelFileId: "00000000-0000-4000-8000-000000000002",
+  };
+
+  test("goes with the read, and never beside a cellar", async () => {
+    const { client, sent } = stub();
+    await readDefaults({ ...input, urqlClient: client, noCellar: true });
+    await readDefaults({
+      ...input,
+      urqlClient: client,
+      cellarId: "c1",
+      noCellar: true,
+    });
+    await readDefaults({ ...input, urqlClient: client });
+    assert.deepEqual(
+      sent.map(({ noCellar }) => noCellar),
+      [true, undefined, undefined],
+    );
+  });
+
+  test("and with the second read, when the label was another kind", async () => {
+    const { client, sent } = stub("BEER");
+    const { client: empty } = {
+      client: {
+        mutation: (...args: Parameters<Client["mutation"]>) => ({
+          toPromise: async () => {
+            const answer = await client.mutation(...args).toPromise();
+            answer.data.startItemOnboarding.defaults = null;
+            return answer;
+          },
+        }),
+      } as unknown as Client,
+    };
+    await readDefaults({ ...input, urqlClient: empty, noCellar: true });
+    assert.deepEqual(
+      sent.map(({ noCellar }) => noCellar),
+      [true, true],
+    );
+  });
+
+  test("a draft whose photo is refused again still has it", async () => {
+    const urqlClient = {
+      mutation: () => ({
+        toPromise: async () => ({
+          data: {
+            startItemOnboarding: {
+              __typename: "ValidationError",
+              message: "unreadable",
+            },
+          },
+        }),
+      }),
+      query: () => ({
+        toPromise: async () => ({
+          data: {
+            itemOnboarding: {
+              __typename: "ItemOnboarding",
+              id: input.itemOnboardingId,
+              status: "FAILED",
+              noCellar: true,
+            },
+          },
+        }),
+      }),
+    } as unknown as Client;
+    const actor = createActor(fetchDefaults, {
+      input: {
+        ...input,
+        urqlClient,
+        resumed: true,
+        draft: { label: "wine", resumeHref: "/add" },
+      },
+    });
+    actor.start();
+    assert.equal((await toPromise(actor)).noCellar, true);
   });
 });
