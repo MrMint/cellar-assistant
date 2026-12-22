@@ -41,7 +41,7 @@
         "tap Take photo",
         "wait 6000",
         "tap ~Change how many",
-        "tap 6 bottles"
+        "tap 6 beers"
       ],
       "writes": true
     },
@@ -57,7 +57,25 @@
         "tap Take photo",
         "wait 6000",
         "tap ~Change how many",
-        "tap ~Type a number"
+        "tap ~Type a number",
+        "fill How many = 24"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "typing-empty",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap ~Type a number",
+        "press Backspace"
       ],
       "writes": true
     },
@@ -74,7 +92,8 @@
         "wait 6000",
         "tap ~Change how many",
         "tap ~Type a number",
-        "fill How many = 99"
+        "fill How many = 99",
+        "press Enter"
       ],
       "writes": true
     },
@@ -98,9 +117,9 @@
         "tap Take photo",
         "wait 6000",
         "tap ~Change how many",
-        "tap 6 bottles",
+        "tap 6 beers",
         "network offline",
-        "tap Add 5 more"
+        "tap ~Make it 6"
       ],
       "writes": true
     },
@@ -116,8 +135,8 @@
         "tap Take photo",
         "wait 6000",
         "tap ~Change how many",
-        "tap 6 bottles",
-        "tap Add 5 more",
+        "tap 6 beers",
+        "tap ~Make it 6",
         "wait 1500"
       ],
       "writes": true
@@ -134,8 +153,8 @@
         "tap Take photo",
         "wait 6000",
         "tap ~Change how many",
-        "tap 6 bottles",
-        "tap Add 5 more",
+        "tap 6 beers",
+        "tap ~Make it 6",
         "wait 1500",
         "tap ~Change how many",
         "tap One fewer",
@@ -155,8 +174,8 @@
         "tap Take photo",
         "wait 6000",
         "tap ~Change how many",
-        "tap 6 bottles",
-        "tap Add 5 more",
+        "tap 6 beers",
+        "tap ~Make it 6",
         "wait 1500",
         "tap ~Your photos"
       ],
@@ -224,6 +243,39 @@
         "press Escape",
         "tap 6 beers"
       ]
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "form-place",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "tap Type it",
+        "tap Beer",
+        "fill Name = Boon Oude Geuze Mariage Parfait",
+        "press Escape"
+      ]
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "form-added",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "tap Type it",
+        "tap Beer",
+        "fill Name = Boon Oude Geuze Mariage Parfait",
+        "press Escape",
+        "tap 6 beers",
+        "tap Add 6 beers",
+        "wait 1500"
+      ],
+      "writes": true
     },
     {
       "board": "Capture-Quantity",
