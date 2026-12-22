@@ -40,9 +40,8 @@ mock.module("@/lib/api/urql-server", () => ({
   },
 }));
 
-const { default: FavoritesPage } = await import(
-  "@/app/(authenticated)/favorites/page"
-);
+const { default: FavoritesPage } =
+  await import("@/app/(authenticated)/favorites/page");
 
 test("the props /favorites hands its client component can be serialised", async () => {
   const view = (await FavoritesPage({
