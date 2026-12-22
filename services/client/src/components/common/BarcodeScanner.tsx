@@ -14,7 +14,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Barcode } from "@/constants";
-import { readBarcodeInPicture } from "@/hooks/useBarcodeScanner";
+import {
+  readBarcodeInPicture,
+  useReaderFailed,
+} from "@/hooks/useBarcodeScanner";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
 import { feedback } from "@/lib/feedback";
 import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
@@ -126,6 +129,10 @@ function TypedBarcode({
  * F-2: the sheet portals to `<body>`. Search hosts it inside its sticky
  * `z-20` header, a stacking context, where `z-50` lost to the tab bar.
  */
+/** The reader itself could not be loaded: no frame or photo will do. */
+export const NO_READER_LINE =
+  "Barcode scanning isn’t working right now. Type the number instead.";
+
 export const BarcodeScanner = ({
   mode,
   onModeChange,
@@ -155,6 +162,7 @@ export const BarcodeScanner = ({
   // V3-9: the picture being read, and whether the read itself failed.
   const [reading, setReading] = useState<string | null>(null);
   const [unread, setUnread] = useState(false);
+  const noReader = useReaderFailed();
   // The file just picked, at its own size: the camera hands on a smaller copy.
   const picked = useRef<File | null>(null);
   // Only the last read counts: Close or a mode change drops it.
@@ -294,15 +302,28 @@ export const BarcodeScanner = ({
                 {unread ? "This photo couldn’t be read" : "No barcode found"}
               </h2>
               <p className="t-body text-ink-2">
-                {photoOffered
-                  ? NO_BARCODE_LINE[photoTo]
-                  : "Hold the code flat inside the frame and try again."}
+                {unread && noReader
+                  ? NO_READER_LINE
+                  : photoOffered
+                    ? NO_BARCODE_LINE[photoTo]
+                    : "Hold the code flat inside the frame and try again."}
               </p>
             </div>
             <div className="flex flex-col gap-2 px-4">
               <Button data-search-scan-retry="" onClick={tryAgain}>
                 Try again
               </Button>
+              {unread && noReader && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setMissed(null);
+                    setTyping(true);
+                  }}
+                >
+                  Type the number
+                </Button>
+              )}
               {photoOffered && (
                 <Button variant="outline" onClick={() => onPhoto(missed)}>
                   {USE_PHOTO[photoTo]}
@@ -333,6 +354,13 @@ export const BarcodeScanner = ({
                   <p className="rounded-2xl bg-glass px-3 py-1.5 text-center font-semibold t-cap text-on-glass">
                     Photo search isn&rsquo;t available here. Your photo opens in
                     Add to read the label.
+                  </p>
+                ) : mode === "barcode" && noReader ? (
+                  <p
+                    role="alert"
+                    className="rounded-2xl bg-glass px-3 py-1.5 text-center font-semibold t-cap text-on-glass"
+                  >
+                    {NO_READER_LINE}
                   </p>
                 ) : undefined
               }

@@ -24,7 +24,9 @@ const SHOT = "data:image/jpeg;base64,AA==";
 let still: (picture: Blob | string) => Promise<Barcode | null> = async () =>
   null;
 const reads: (Blob | string)[] = [];
+let readerFailed = false;
 mock.module("@/hooks/useBarcodeScanner", () => ({
+  useReaderFailed: () => readerFailed,
   readBarcodeInPicture: (picture: Blob | string) => {
     reads.push(picture);
     return still(picture);
@@ -75,6 +77,7 @@ afterEach(() => {
   host = undefined;
   root = undefined;
   still = async () => null;
+  readerFailed = false;
   reads.length = 0;
 });
 
@@ -211,6 +214,22 @@ describe("BarcodeScanner: a picture is read, not only shown (V3-9)", () => {
     await shoot();
     assert.match(alertText() ?? "", /couldn’t be read/);
     assert.doesNotMatch(alertText() ?? "", /No barcode found/);
+  });
+
+  test("no reader: the camera says so, and the number can be typed", async () => {
+    readerFailed = true;
+    mount({ mode: "barcode" });
+    assert.match(
+      alertText() ?? "",
+      /isn’t working right now\. Type the number/,
+    );
+    still = async () => {
+      throw new Error("no reader");
+    };
+    await shoot();
+    assert.match(alertText() ?? "", /isn’t working right now/);
+    click("Type the number");
+    assert.equal(document.activeElement?.tagName, "INPUT");
   });
 
   test("Photo mode reads no barcode", async () => {

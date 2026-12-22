@@ -4,7 +4,12 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { prepareZXingModule } from "barcode-detector/ponyfill";
-import { playVideo, WASM_URL } from "./useBarcodeScanner.ts";
+import {
+  playVideo,
+  ReaderUnavailableError,
+  WASM_URL,
+  wasmDetector,
+} from "./useBarcodeScanner.ts";
 
 describe("the self-hosted barcode reader (V3-9)", () => {
   test("is the installed package's own file, by version and by bytes", () => {
@@ -43,6 +48,41 @@ const named = (name: string) => {
 };
 
 const video = (play: () => Promise<void>) => ({ play });
+
+describe("a reader that cannot be loaded (V3-9)", () => {
+  const image = {} as ImageBitmapSource;
+
+  test("is said once in the log, and every read refuses", async () => {
+    const said: unknown[] = [];
+    const real = console.error;
+    console.error = (...args: unknown[]) => said.push(args[0]);
+    let loads = 0;
+    const detector = wasmDetector(
+      async () => {
+        loads += 1;
+        throw new Error("LinkError");
+      },
+      { detect: async () => [] },
+    );
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        await assert.rejects(detector.detect(image), ReaderUnavailableError);
+      }
+    } finally {
+      console.error = real;
+    }
+    assert.equal(said.length, 1);
+    assert.equal(loads, 1);
+  });
+
+  test("a loaded one reads", async () => {
+    const code = { rawValue: "1", format: "ean_13" };
+    const detector = wasmDetector(async () => {}, {
+      detect: async () => [code],
+    });
+    assert.deepEqual(await detector.detect(image), [code]);
+  });
+});
 
 describe("playVideo (F-5)", () => {
   test("an interrupted play (AbortError) settles quietly", async () => {

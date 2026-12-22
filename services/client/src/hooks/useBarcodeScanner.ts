@@ -3,7 +3,14 @@ import {
   prepareZXingModule,
   BarcodeDetector as WasmBarcodeDetector,
 } from "barcode-detector/ponyfill";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { type Barcode, BarcodeType } from "@/constants";
 import { pickBarcode } from "@/lib/camera/barcode-pick";
 import { CAPTURE_MAX_SIDE, detectRect } from "@/lib/camera/detect-region";
@@ -92,6 +99,59 @@ const formatMap: Record<string, BarcodeType> = {
   upc_e: BarcodeType.UPC_E,
 };
 
+// --- the WASM reader, and whether it could be loaded ------------------------
+
+let readerFailed = false;
+const readerListeners = new Set<() => void>();
+const setReaderFailed = (failed: boolean) => {
+  if (readerFailed === failed) return;
+  readerFailed = failed;
+  for (const listener of readerListeners) listener();
+};
+const subscribeReader = (listener: () => void) => {
+  readerListeners.add(listener);
+  return () => {
+    readerListeners.delete(listener);
+  };
+};
+
+/** The barcode reader could not be loaded, so nothing can be scanned. */
+export const useReaderFailed = (): boolean =>
+  useSyncExternalStore(
+    subscribeReader,
+    () => readerFailed,
+    () => false,
+  );
+
+/** Thrown by a read when the reader itself could not be loaded. */
+export class ReaderUnavailableError extends Error {}
+
+/**
+ * The WASM detector, which loads its reader on the first read. A load that
+ * fails is logged once and told to `useReaderFailed`; the next detector (a
+ * camera opened again) tries afresh, since it may only have been offline.
+ */
+export const wasmDetector = (
+  load: () => Promise<unknown>,
+  detector: BarcodeDetectorLike,
+): BarcodeDetectorLike => {
+  let loading: Promise<void> | undefined;
+  return {
+    detect: async (image) => {
+      loading ??= load().then(
+        () => setReaderFailed(false),
+        (error: unknown) => {
+          console.error("The barcode reader could not be loaded:", error);
+          setReaderFailed(true);
+          throw new ReaderUnavailableError("The barcode reader is unavailable");
+        },
+      );
+      await loading;
+      return detector.detect(image);
+    },
+  };
+};
+
 /**
  * Native `BarcodeDetector` first (fast, OS-accelerated, zero-download on
  * Chrome/Edge/Android), the WASM ponyfill as a universal fallback (iOS
@@ -117,18 +177,18 @@ const makeDetector = async (): Promise<{
       // Fall through to the WASM reader.
     }
   }
-  // Point the ponyfill at the self-hosted reader. `fireImmediately: false`
-  // only registers the override: the ~1MB WASM binary is not fetched until
-  // the first detect() call, so native users never download it.
-  prepareZXingModule({
-    overrides: {
-      locateFile: (path: string, prefix: string) =>
-        path.endsWith(".wasm") ? WASM_URL : prefix + path,
-    },
-    fireImmediately: false,
-  });
+  // Point the ponyfill at the self-hosted reader. The ~1MB WASM binary is not
+  // fetched until the first detect() call, so native users never download it.
+  const overrides = {
+    locateFile: (path: string, prefix: string) =>
+      path.endsWith(".wasm") ? WASM_URL : prefix + path,
+  };
+  prepareZXingModule({ overrides, fireImmediately: false });
   return {
-    detector: new WasmBarcodeDetector({ formats: SUPPORTED_FORMATS }),
+    detector: wasmDetector(
+      () => prepareZXingModule({ overrides, fireImmediately: true }),
+      new WasmBarcodeDetector({ formats: SUPPORTED_FORMATS }),
+    ),
     native: false,
   };
 };
@@ -487,8 +547,10 @@ export const useBarcodeScanner = ({
         }
         return;
       }
-    } catch (_err) {
-      // Silently continue on detection errors
+    } catch (err) {
+      // With no reader there is nothing to go on looking with (it is said by
+      // `useReaderFailed`); one frame's failure is passed over.
+      if (err instanceof ReaderUnavailableError) return;
     }
 
     // Continue scanning
