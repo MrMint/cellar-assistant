@@ -72,6 +72,8 @@ export interface TierListData {
   isOwner: boolean;
   /** The maker: L2's details sheet guards on it (`canEditList`). */
   createdById: string;
+  /** LISTS-4: whose list it is, on a list that is not the viewer's. */
+  owner?: { id: string; name: string; avatarUrl: string | null } | null;
   itemCount: number;
   items: TierListItemDisplay[];
   /** D4: where Undo / Redo stand; null when the viewer is not the owner. */

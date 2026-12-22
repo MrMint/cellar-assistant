@@ -361,6 +361,28 @@ describe("tierListDataFrom", () => {
   });
 });
 
+describe("LISTS-4: whose list it is", () => {
+  const core = {
+    id: "tl-1",
+    name: "Bars",
+    description: null,
+    createdById: "u-2",
+    createdBy: { id: "u-2", displayName: "Riley", avatarUrl: null },
+    privacy: "FRIENDS",
+    listType: "place",
+    aiInsights: null,
+    contentUpdatedAt: null,
+  };
+  test("named to a reader, and not to its own owner", () => {
+    assert.deepEqual(tierListDataFrom(core, [], "me").data.owner, {
+      id: "u-2",
+      name: "Riley",
+      avatarUrl: null,
+    });
+    assert.equal(tierListDataFrom(core, [], "u-2").data.owner, null);
+  });
+});
+
 describe("reorderCallFor (the full-band contract)", () => {
   const before = bandMapOf([
     { id: "a", band: 5 },

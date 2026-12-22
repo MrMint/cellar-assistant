@@ -18,6 +18,22 @@ export const BAND_LABELS: Record<number, string> = {
 };
 
 /**
+ * LISTS-11: the stars each band stands for (`bandForScore`: a half step
+ * rounds up into the band above), beside its word where a band is picked.
+ */
+export const BAND_STARS: Record<number, string> = {
+  5: "4.5 to 5 stars",
+  4: "3.5 to 4 stars",
+  3: "2.5 to 3 stars",
+  2: "1.5 to 2 stars",
+  1: "Up to 1 star",
+};
+
+/** LISTS-11: what a band is, said until the list has an entry. */
+export const BANDS_EXPLAINED =
+  "Bands are the same five steps as your star ratings, best first. The order inside a band counts too.";
+
+/**
  * Each band's token as a CSS colour, for what takes a colour value rather
  * than a class: a chart's SVG `fill`, an inline swatch. MapLibre paint cannot
  * read a variable; it reads `bandColor` from `lib/tokens.ts` instead.
