@@ -22,10 +22,13 @@ import {
   changedFiles,
   checkPathOf,
   commandStep,
+  failedTests,
   fmtCmds,
   harnessCli,
   lintTypesCmds,
+  logPathOf,
   NEXT_ENV_HINT,
+  namedFailures,
   ownsStep,
   parseArgs,
   parseCheck,
@@ -210,6 +213,49 @@ describe("commandStep", () => {
     assert.match(s.summary, /exited 2/);
     assert.equal(s.tail.length, 20);
     assert.equal(s.tail[19], "line 29");
+  });
+});
+
+describe("a failed run names its tests", () => {
+  const output = [
+    "@cellar-assistant/actors:test:  \u001b[31mFAIL\u001b[39m  src/lib/a.test.ts > outer > slow one",
+    "@cellar-assistant/client:test: src/lib/b.test.tsx:",
+    "@cellar-assistant/actors:test: TestTimeoutError: Test timed out in 5000ms.",
+    "@cellar-assistant/client:test: (fail) outer > bad one [12.00ms]",
+    "@cellar-assistant/board-harness:test: ✖ failing tests:",
+    "@cellar-assistant/board-harness:test: test at src/c.test.ts:3:27",
+    "@cellar-assistant/board-harness:test: ✖ inner bad (0.58ms)",
+    "@cellar-assistant/actors:test:  FAIL  src/lib/a.test.ts > outer > slow one",
+    "@cellar-assistant/client:test:  1 fail",
+  ].join("\n");
+  const names = [
+    "[@cellar-assistant/actors] src/lib/a.test.ts > outer > slow one",
+    "[@cellar-assistant/client] src/lib/b.test.tsx > outer > bad one",
+    "[@cellar-assistant/board-harness] src/c.test.ts > inner bad",
+  ];
+  it("reads vitest's, bun's and node's failures through turbo's prefix, once each", () => {
+    assert.deepEqual(failedTests(output), names);
+  });
+  it("reads them without turbo, and a green run names none", () => {
+    assert.deepEqual(failedTests("a.test.ts:\n(fail) x > y\n"), [
+      "a.test.ts > x > y",
+    ]);
+    assert.deepEqual(failedTests("✔ fine (1ms)\n 3 pass\n 0 fail\n"), []);
+  });
+  it("puts the names above the tail, and says so when there are none", () => {
+    const step = { name: "tests", ok: false, summary: "s", tail: ["last"] };
+    const { tail } = namedFailures(step, output);
+    assert.equal(tail[0], "3 failing test(s):");
+    assert.equal(tail[1], `  ${names[0]}`);
+    assert.equal(tail.at(-1), "last");
+    assert.match(namedFailures(step, "boom").tail[0] ?? "", /No failing test/);
+    assert.deepEqual(namedFailures({ ...step, ok: true }, output), {
+      ...step,
+      ok: true,
+    });
+  });
+  it("keeps each step's log beside the summary", () => {
+    assert.equal(logPathOf("lint:types"), ".review/pre-pr-lint-types.log");
   });
 });
 

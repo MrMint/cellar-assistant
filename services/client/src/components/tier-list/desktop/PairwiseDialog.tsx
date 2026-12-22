@@ -17,6 +17,8 @@ export type PairwiseDialogProps = {
    * Each is its own positioned add, so its own edit with its own Undo.
    */
   candidates: readonly AddEntryCandidate[];
+  /** A placement's own edit, by `seq` (V3-2). */
+  onPlaced?: (seq: number | null) => void;
 };
 
 /**
@@ -30,6 +32,7 @@ export function PairwiseDialog({
   onClose,
   tierListId,
   candidates,
+  onPlaced,
 }: PairwiseDialogProps) {
   const [index, setIndex] = useState(0);
   const candidate = candidates[index];
@@ -106,6 +109,7 @@ export function PairwiseDialog({
           tierListId={tierListId}
           candidate={candidate}
           onDone={next}
+          onPlaced={onPlaced}
           keys
         />
       </div>

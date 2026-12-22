@@ -14,8 +14,10 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { describeUploadBlockers } from "@/lib/api/files";
+import { RECIPE_READ_TRIES } from "@/lib/api/recipe-photos";
 import { dataUrlToFile } from "@/lib/items/data-url";
 import { DockSlot } from "./add/DockSlot";
+import { useNoCamera } from "./add/no-camera";
 import { CaptureCamera } from "./CaptureCamera";
 import {
   CaptureHeader,
@@ -84,6 +86,7 @@ export function RecipeCapture({
   notice,
 }: RecipeCaptureProps) {
   const navigate = useNavigate();
+  const noCamera = useNoCamera().reason !== null;
   const capabilities = useAiCapabilities();
   const [photo, setPhoto] = useState<string | null>(initialPhoto ?? null);
   const { phase, start, stop, reset } = useRecipePhotoJob({
@@ -97,6 +100,9 @@ export function RecipeCapture({
   // FR-8: a cap refusal is final for the month. Held once seen, so the
   // stop it triggers does not then read as "Stopped".
   const [capped, setCapped] = useState(false);
+  // VF-14: a read that failed this many times is stopped. Its reason is held,
+  // so the stop does not then read as "Stopped".
+  const [gaveUp, setGaveUp] = useState<string | null>(null);
   // A capture that does not decode to a file has nothing to send: say so
   // rather than leave "Read this recipe" doing nothing.
   const [unreadable, setUnreadable] = useState(false);
@@ -106,12 +112,13 @@ export function RecipeCapture({
     <DockSlot
       glyph={<Paste />}
       word="Paste it"
-      onClick={() => navigate.push("/recipes/new?source=paste")}
+      onClick={() => navigate.push("/recipes/new?from=paste")}
     />
   );
 
   const read = (shot: string) => {
     setPhoto(shot);
+    setGaveUp(null);
     const file = dataUrlToFile(shot, `recipe-${Date.now()}.jpg`);
     setUnreadable(file === null);
     if (file !== null) void start(file);
@@ -140,6 +147,19 @@ export function RecipeCapture({
     if (phase.kind === "running") void stop();
   }, [refusedByCap, phase.kind, stop]);
 
+  const spent =
+    phase.kind === "running" &&
+    !phase.cancelRequested &&
+    !refusedByCap &&
+    phase.attempts >= RECIPE_READ_TRIES
+      ? phase.lastError
+      : null;
+  useEffect(() => {
+    if (spent === null) return;
+    setGaveUp(spent);
+    void stop();
+  }, [spent, stop]);
+
   if (!canRead) {
     // `recipe-no-reading` (ADD-36): the kit's frame in the viewfinder's
     // place; `Write a recipe` opens the editor, and `Paste it` stays.
@@ -163,7 +183,7 @@ export function RecipeCapture({
             main: {
               word: "Write a recipe",
               look: "solid",
-              onClick: () => navigate.push("/recipes/new?source=type"),
+              onClick: () => navigate.push("/recipes/new?from=type"),
             },
           }}
         />
@@ -172,8 +192,13 @@ export function RecipeCapture({
   }
 
   const inFlight =
-    !capped && (phase.kind === "uploading" || phase.kind === "running");
-  const { label } = recipePhotoStep(phase);
+    !capped &&
+    gaveUp === null &&
+    (phase.kind === "uploading" || phase.kind === "running");
+  const again = phase.kind === "running" && phase.lastError !== null;
+  const label = again ? "Trying again" : recipePhotoStep(phase).label;
+  const failure =
+    gaveUp ?? (!capped && phase.kind === "failed" ? phase.reason : null);
 
   return (
     <div data-slot="recipe-capture" className="flex flex-col gap-3">
@@ -204,6 +229,7 @@ export function RecipeCapture({
                     setPhoto(null);
                     setUnreadable(false);
                     setCapped(false);
+                    setGaveUp(null);
                     reset();
                   }
             }
@@ -216,7 +242,7 @@ export function RecipeCapture({
               </p>
             ) : unreadable || capped ? null : phase.kind === "idle" ? (
               <Button onClick={() => read(photo)}>Read this recipe</Button>
-            ) : phase.kind === "failed" || phase.kind === "cancelled" ? (
+            ) : failure !== null || phase.kind === "cancelled" ? (
               <Button onClick={() => read(photo)}>Try again</Button>
             ) : null}
           </CapturePhotoPreview>
@@ -229,7 +255,9 @@ export function RecipeCapture({
         <Alert variant="destructive" className="border-danger/60">
           <ErrorIcon aria-hidden />
           <AlertDescription className="text-danger">
-            The photo could not be read. Retake it.
+            {noCamera
+              ? "The photo could not be read. Choose another one."
+              : "The photo could not be read. Retake it."}
           </AlertDescription>
         </Alert>
       )}
@@ -242,7 +270,7 @@ export function RecipeCapture({
             <p>You can still type it in.</p>
             <Button
               variant="outline"
-              onClick={() => navigate.push("/recipes/new?source=type")}
+              onClick={() => navigate.push("/recipes/new?from=type")}
             >
               Type it
             </Button>
@@ -250,15 +278,8 @@ export function RecipeCapture({
         </Alert>
       )}
 
-      {!capped && phase.kind === "running" && (
+      {inFlight && phase.kind === "running" && (
         <div className="flex flex-col items-center gap-1 text-center">
-          {phase.lastError !== null && (
-            // A stage that throws is retried with backoff — a note, not a
-            // failure. Only `status: FAILED` ends the job.
-            <p className="t-cap text-ink-2">
-              Retry {phase.attempts}: {phase.lastError}
-            </p>
-          )}
           <Button
             variant="ghost"
             disabled={phase.cancelRequested}
@@ -269,16 +290,23 @@ export function RecipeCapture({
         </div>
       )}
 
-      {!capped && phase.kind === "failed" && (
+      {failure !== null && (
         <Alert variant="destructive" className="border-danger/60">
           <ErrorIcon aria-hidden />
           <AlertTitle>The recipe wasn&rsquo;t read</AlertTitle>
           <AlertDescription className="text-danger">
-            {phase.reason}
+            <p>{failure}</p>
+            {/* H-61: the photo may never read; the words still can. */}
+            <Button
+              variant="outline"
+              onClick={() => navigate.push("/recipes/new?from=paste")}
+            >
+              Paste it
+            </Button>
           </AlertDescription>
         </Alert>
       )}
-      {!capped && phase.kind === "cancelled" && (
+      {!capped && gaveUp === null && phase.kind === "cancelled" && (
         <Alert>
           <Info aria-hidden />
           <AlertDescription>Stopped. Nothing was saved.</AlertDescription>

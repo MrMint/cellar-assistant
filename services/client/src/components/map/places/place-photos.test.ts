@@ -9,6 +9,10 @@ import { describe, test } from "node:test";
 import { print } from "graphql";
 import { CombinedError } from "urql";
 import {
+  PhotoRefusedError,
+  photoSaveWords,
+} from "@/components/item/save-words";
+import {
   AddPlacePhotoMutation,
   PlaceDetailsQuery,
   RemovePlacePhotoMutation,
@@ -116,20 +120,21 @@ describe("a refused attach (H5-86)", () => {
   // Before: `attach` threw the ApiFailure object itself, which is not an
   // Error, so the dialog's `cause instanceof Error` dropped the server's
   // words for "Couldn’t add the photo." and Undo's toast had no description.
-  test("a transport error throws an Error with the server's words", () => {
+  test("a transport error throws an Error in words for a person", () => {
     assert.throws(
       () =>
         attachedPhoto({
           error: new CombinedError({
-            graphQLErrors: [{ message: "That upload is not yours" }],
+            graphQLErrors: [{ message: "Unexpected error." }],
           }),
         }),
       (error: unknown) =>
-        error instanceof Error && error.message === "That upload is not yours",
+        error instanceof PhotoRefusedError &&
+        !photoSaveWords(error).includes("not yours"),
     );
   });
 
-  test("a typed refusal throws an Error with its message", () => {
+  test("a typed refusal is said in the app’s words, never the server’s (H-38)", () => {
     assert.throws(
       () =>
         attachedPhoto({
@@ -142,8 +147,8 @@ describe("a refused attach (H5-86)", () => {
           } as never,
         }),
       (error: unknown) =>
-        error instanceof Error &&
-        error.message === "You can't add photos to this place",
+        error instanceof PhotoRefusedError &&
+        /Sign in again/.test(photoSaveWords(error)),
     );
   });
 });

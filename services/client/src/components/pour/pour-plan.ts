@@ -11,6 +11,7 @@
  * mirror: `deleteDrinkLog` on the id the sheet minted, then the level (and a
  * sealed bottle's `openAt: null`) put back.
  */
+import { NOT_YET_LEVEL } from "@cellar-assistant/contracts/cellars";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 
 /* -------------------------------------------------------------------------- */
@@ -158,9 +159,27 @@ export const pourAmount = (
   return `${Math.max(0, Math.round(((from - to) / 100) * amount))} ${unit}`;
 };
 
-/** Tea steeps; everything else pours (Cellars-Pour ruling 6). */
-export const pourVerb = (type: ApiItemType): "Pour" | "Steep" =>
-  type === "TEA" ? "Steep" : "Pour";
+export type PourWords = {
+  /** The title and the button: "Brew". */
+  readonly verb: "Pour" | "Steep" | "Brew";
+  /** While it is written, and in the level's line: "Brewing". */
+  readonly doing: "Pouring" | "Steeping" | "Brewing";
+  /** On the toast: "Brewed". */
+  readonly done: "Poured" | "Steeped" | "Brewed";
+};
+
+const POURED: PourWords = { verb: "Pour", doing: "Pouring", done: "Poured" };
+
+/**
+ * Tea steeps and coffee brews (Cellars-Pour ruling 6, ITEM-29), as their
+ * buttons say (`typeWords`); everything else pours.
+ */
+export const pourWords = (type: ApiItemType): PourWords =>
+  type === "TEA"
+    ? { verb: "Steep", doing: "Steeping", done: "Steeped" }
+    : type === "COFFEE"
+      ? { verb: "Brew", doing: "Brewing", done: "Brewed" }
+      : POURED;
 
 /**
  * The levels the presets land on from `from`, and empty ("The rest"): where
@@ -266,68 +285,35 @@ export const levelForKey = (
 };
 
 /** "40% left · pouring 20%" — the level's spoken value. */
-export const levelValueText = (from: number, to: number): string =>
-  to === from
-    ? `${to}% left, nothing poured yet`
-    : to === 0
-      ? "Empty — pouring the last of it"
-      : `${to}% left, pouring ${from - to}%`;
+export const levelValueText = (
+  type: ApiItemType,
+  from: number,
+  to: number,
+): string => {
+  const { doing, done } = pourWords(type);
+  if (to === from) return `${to}% left, nothing ${done.toLowerCase()} yet`;
+  return to === 0
+    ? `Empty — ${doing.toLowerCase()} the last of it`
+    : `${to}% left, ${doing.toLowerCase()} ${from - to}%`;
+};
 
 /* -------------------------------------------------------------------------- */
 /* What the writes send                                                        */
 /* -------------------------------------------------------------------------- */
 
-/** The bottle as the sheet found it — what Undo puts back. */
+/** The bottle as the sheet found it. */
 export type BottleBefore = {
   readonly percentageRemaining: number;
   readonly openAt: string | null;
 };
 
 /**
- * The one `updateCellarItem` a pour ends with: the new
- * level, and for a sealed bottle `openAt` — the pour's time, so the bottle
- * reads as opened when it was. The last pour writes 0 too, and the bottle
- * block then asks "Finished it?" in the card (FI2-7).
- */
-export const pourBottleInput = (
-  before: BottleBefore,
-  level: number,
-  drankAt: string,
-): { percentageRemaining: number; openAt?: string } => ({
-  percentageRemaining: clampLevel(level),
-  ...(before.openAt === null ? { openAt: drankAt } : {}),
-});
-
-/** Undo's `updateCellarItem`: the level back, and a sealed bottle sealed again. */
-export const undoPourBottleInput = (
-  before: BottleBefore,
-): { percentageRemaining: number; openAt?: null } => ({
-  percentageRemaining: clampLevel(before.percentageRemaining),
-  ...(before.openAt === null ? { openAt: null } : {}),
-});
-
-/**
  * "Not yet" after the last pour: the bottle is not finished, so it keeps a
  * drop — 5%, or what it had if that was less. The pour is still logged.
  */
-export const NOT_YET_LEVEL = 5;
+export { NOT_YET_LEVEL };
 export const notYetLevel = (before: BottleBefore): number =>
   Math.max(1, Math.min(NOT_YET_LEVEL, clampLevel(before.percentageRemaining)));
-
-/**
- * The level Put back writes (Cellars-Pour: "Put back · a drop left"): the
- * level the read still carries, else the one kept through the finish, else
- * a drop. Never full: a bottle finished at 0 was poured to the end (W2-14).
- */
-export const putBackLevel = (
-  percentageRemaining: number,
-  levelBeforeEmpty: number | null,
-): number => {
-  if (percentageRemaining > 0) return clampLevel(percentageRemaining);
-  if (levelBeforeEmpty !== null && levelBeforeEmpty > 0)
-    return clampLevel(levelBeforeEmpty);
-  return NOT_YET_LEVEL;
-};
 
 /** Put back's toast: "Put back · a drop left", "Put back · 40% left". */
 export const putBackMessage = (level: number): string =>
@@ -336,17 +322,15 @@ export const putBackMessage = (level: number): string =>
     : `Put back · ${level}% left`;
 
 /**
- * The toast after a pour: "Poured 150 ml · 40% left", "Steeped 3 g · 97%
- * left"; the last of it is "Poured the rest" (Cellars-Pour `last-pour`).
+ * The toast after a pour: "Poured and checked in" (ITEM-11: a pour is an
+ * entry in your log too) and the level now, or "the rest" for the last of it
+ * (Cellars-Pour `last-pour`). The button already said how much.
  */
-export const pouredMessage = (
-  type: ApiItemType,
-  from: number,
-  to: number,
-): string => {
-  const past = type === "TEA" ? "Steeped" : "Poured";
-  if (to === 0) return `${past} the rest`;
-  return `${past} ${pourAmount(type, from, to)} · ${to}% left`;
+export const pouredMessage = (type: ApiItemType, to: number): string => {
+  const { done } = pourWords(type);
+  return to === 0
+    ? `${done} the rest and checked in`
+    : `${done} and checked in · ${to}% left`;
 };
 
 /** The primary button: "Pour 45 ml", "Steep 3 g", "Pour the last of it". */
@@ -355,7 +339,7 @@ export const pourLabel = (
   from: number,
   to: number,
 ): string => {
-  const verb = pourVerb(type);
+  const { verb } = pourWords(type);
   // An empty bottle that was never finished (0% left) can still be poured:
   // that is the last of it, and it asks "Finished?".
   if (to === 0) return `${verb} the last of it`;
@@ -471,58 +455,6 @@ export const ownPlacements = (
   }
   return out;
 };
-
-/**
- * The `seq` of the band move just made, for its toast's Undo
- * (`undoTierListEdit`'s `expectedSeq`, D4): the list's top edit, read right
- * after the move, when it is that move — a MOVE from `fromBand` to `toBand`.
- * `null` when something else is on top (another tab edited the list in
- * between), so the toast offers no Undo rather than one that would take back
- * an edit this sheet never made.
- */
-export const movedEditSeq = (
-  undo:
-    | {
-        readonly seq: number;
-        readonly kind: string;
-        readonly fromBand?: number | null;
-        readonly toBand?: number | null;
-      }
-    | null
-    | undefined,
-  fromBand: number,
-  toBand: number,
-): number | null =>
-  undo !== null &&
-  undo !== undefined &&
-  undo.kind === "MOVE" &&
-  undo.fromBand === fromBand &&
-  undo.toBand === toBand
-    ? undo.seq
-    : null;
-
-/**
- * The `seq` of the removal just made, for "Removed from Wine shelf · Undo"
- * (RSH-17): the list's top edit when it is a REMOVE of this item. `null`
- * otherwise, so the toast never offers to take back an edit it did not make.
- */
-export const removedEditSeq = (
-  undo:
-    | {
-        readonly seq: number;
-        readonly kind: string;
-        readonly entryId?: string | null;
-      }
-    | null
-    | undefined,
-  itemId: string,
-): number | null =>
-  undo !== null &&
-  undo !== undefined &&
-  undo.kind === "REMOVE" &&
-  undo.entryId === itemId
-    ? undo.seq
-    : null;
 
 /**
  * `reorderTierListBand`'s `orderedIds` for moving one entry into `band`:

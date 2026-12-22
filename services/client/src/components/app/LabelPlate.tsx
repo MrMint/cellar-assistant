@@ -1,6 +1,8 @@
+import type { CSSProperties } from "react";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { type LabelPlateData, plateSummary } from "@/lib/items/label-plate";
 import { cn } from "@/lib/utils";
+import { BreakWords, longestWord } from "./label-plate/break-words";
 import {
   type PlateStyleFields,
   VESSEL_PATHS,
@@ -141,13 +143,15 @@ export function LabelPlate({
             </p>
           )}
           {/* H5-128: `max-w-full wrap-anywhere` keep each line inside the
-              paper; a word wider than a small plate's column breaks rather
-              than centring out past both edges. */}
+              paper. VA-7: the name shrinks, to 9 px at least, until its
+              longest word fits the paper's column; only a word still wider
+              than that breaks, with a hyphen. */}
           <p
             data-slot="label-plate-name"
-            className="m-0 line-clamp-3 max-w-full wrap-anywhere font-semibold text-[length:clamp(11px,6cqw,16px)] text-ink leading-[1.2]"
+            style={{ "--plate-word": longestWord(plate.name) } as CSSProperties}
+            className="m-0 line-clamp-3 max-w-full wrap-anywhere font-semibold text-[length:min(clamp(11px,6cqw,16px),max(9px,calc((88cqw-12px)/(var(--plate-word)*0.62))))] text-ink leading-[1.2] @min-[160px]:text-[length:min(clamp(11px,6cqw,16px),max(9px,calc((52cqw-24px)/(var(--plate-word)*0.62))))]"
           >
-            {plate.name}
+            <BreakWords text={plate.name} />
           </p>
           {plate.vintage !== undefined && plate.vintage !== "" && (
             <p

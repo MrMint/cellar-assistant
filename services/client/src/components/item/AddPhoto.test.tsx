@@ -47,7 +47,7 @@ mock.module("@/components/capture/CaptureCamera", () => ({
   ),
 }));
 
-const { act } = await import("react");
+const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AddPhotoModal } = await import("./AddPhoto");
 
@@ -97,6 +97,39 @@ describe("Add photo camera (FI2-1)", () => {
     );
   });
 
+  test("Escape puts focus back on the button that opened it (VD-6)", async () => {
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Update photo
+          </button>
+          <AddPhotoModal
+            open={open}
+            onClose={() => setOpen(false)}
+            onCapture={async () => {}}
+          />
+        </>
+      );
+    }
+    await act(async () => root.render(<Page />));
+    const opener = byText("Update photo")[0];
+    await act(async () => {
+      opener?.focus();
+      opener?.click();
+    });
+    assert.ok(document.querySelector('[data-slot="add-photo"]') !== null);
+    await act(async () => {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    assert.equal(document.querySelector('[data-slot="add-photo"]'), null);
+    assert.equal(document.activeElement, opener);
+  });
+
   test("Close closes it", async () => {
     let closed = 0;
     await act(async () =>
@@ -140,13 +173,16 @@ describe("Add photo failure state (ITM-22)", () => {
     );
     assert.ok(shutter !== null);
     await act(async () => shutter.click());
+    await act(async () => byText("Use photo")[0]?.click());
     await flush();
 
     const alert = document.querySelector('[data-slot="photo-stage"]');
     assert.ok(alert !== null, "no failure stage");
     assert.equal(alert.getAttribute("role"), "alert");
     assert.match(alert.textContent ?? "", /Couldn’t save it/);
-    assert.match(alert.textContent ?? "", /The upload was refused\./);
+    // L9: never the server's own message.
+    assert.doesNotMatch(alert.textContent ?? "", /upload was refused/);
+    assert.match(alert.textContent ?? "", /Try again in a moment\./);
     // One retry, one library (the title bar's); no "Choose a photo".
     assert.equal(byText("Try again").length, 1);
     assert.equal(
@@ -167,7 +203,7 @@ describe("Add photo failure state (ITM-22)", () => {
     assert.equal(document.querySelector('[data-slot="photo-stage"]'), null);
   });
 
-  test("while saving the shutter dims and the stage says Saving", async () => {
+  test("while saving, Use photo waits and the stage says Saving", async () => {
     let finish: () => void = () => {};
     await act(async () =>
       root.render(
@@ -187,16 +223,105 @@ describe("Add photo failure state (ITM-22)", () => {
     );
     assert.ok(shutter !== null);
     await act(async () => shutter.click());
+    await act(async () => byText("Use photo")[0]?.click());
     const stage = document.querySelector('[data-slot="photo-stage"]');
     assert.equal(stage?.getAttribute("role"), "status");
     assert.match(stage?.textContent ?? "", /Saving/);
-    assert.equal(
-      document
-        .querySelector('[data-testid="shutter"]')
-        ?.getAttribute("data-dim"),
-      "yes",
-    );
+    assert.equal(byText("Use photo")[0]?.disabled, true);
     await act(async () => finish());
     await flush();
+  });
+});
+
+describe("Look before saving (CAPTURE-23, CAPTURE-22)", () => {
+  const saved: File[] = [];
+  const open = async () => {
+    saved.length = 0;
+    await act(async () =>
+      root.render(
+        <AddPhotoModal
+          open
+          onClose={() => {}}
+          onCapture={async (file) => {
+            saved.push(file);
+          }}
+        />,
+      ),
+    );
+  };
+  const shoot = () =>
+    act(async () =>
+      document
+        .querySelector<HTMLButtonElement>('[data-testid="shutter"]')
+        ?.click(),
+    );
+  const preview = () =>
+    document.querySelector<HTMLImageElement>('[data-slot="photo-preview"] img');
+  const pick = async (file: File) => {
+    const input =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(input !== null);
+    Object.defineProperty(input, "files", {
+      value: [file],
+      configurable: true,
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+  };
+
+  test("a shot is shown first; Use photo saves it as a JPEG", async () => {
+    await open();
+    await shoot();
+    assert.ok(preview()?.src.startsWith("data:image/jpeg"));
+    assert.equal(saved.length, 0, "saved before the person agreed");
+    await act(async () => byText("Use photo")[0]?.click());
+    await flush();
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0]?.type, "image/jpeg");
+    assert.equal(await saved[0]?.text(), "hello");
+    assert.match(saved[0]?.name ?? "", /^photo-\d+\.jpg$/);
+  });
+
+  test("Retake saves nothing and goes back to the camera", async () => {
+    await open();
+    await shoot();
+    await act(async () => byText("Retake")[0]?.click());
+    assert.equal(preview(), null);
+    assert.ok(document.querySelector('[data-testid="shutter"]') !== null);
+    assert.equal(saved.length, 0);
+  });
+
+  test("a file that is not a photo is refused before anything is sent", async () => {
+    await open();
+    for (const body of [[], ["%PDF-1.7 not a picture"]]) {
+      await pick(new File(body, "label.jpg", { type: "image/jpeg" }));
+      assert.match(
+        document.querySelector('[role="alert"]')?.textContent ?? "",
+        /That file isn’t a photo\. Choose another\./,
+      );
+      assert.equal(preview(), null);
+    }
+    assert.equal(saved.length, 0);
+  });
+
+  test("a photo over 20 MB that can't be made smaller says the limit", async () => {
+    await open();
+    const big = new Uint8Array(20 * 1024 * 1024 + 1);
+    big.set([0xff, 0xd8, 0xff, 0xe0]);
+    await pick(new File([big], "big.jpg", { type: "image/jpeg" }));
+    // Reading 20 MB back can take longer than the pick's own wait.
+    for (let i = 0; i < 50; i += 1) {
+      if (document.querySelector('[role="alert"]') !== null) break;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+    }
+    assert.match(
+      document.querySelector('[role="alert"]')?.textContent ?? "",
+      /too big \(20 MB at most\)/,
+    );
+    assert.equal(saved.length, 0);
   });
 });

@@ -1,11 +1,20 @@
-import Image from "next/image";
+"use client";
+
+import { useState } from "react";
+import { FilterChip, FilterChipRadioGroup } from "@/components/app/FilterChip";
 import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
+import { Photo } from "@/components/app/parts/Photo";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { CELLARS_SECTION_HEAD } from "@/components/cellar/list/index-card";
 import { PressLink } from "@/components/home/PressLink";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
-import { type SoonRow, seeAllLabel, soonRowLabel } from "./drink-soon";
+import {
+  SOON_GROUPS,
+  type SoonRow,
+  seeAllLabel,
+  soonRowLabel,
+} from "./drink-soon";
 
 /** A 40 px thumb: the bottle's photo, or its kind's glyph on raised. */
 function Thumb({ row }: { row: SoonRow }) {
@@ -15,18 +24,15 @@ function Thumb({ row }: { row: SoonRow }) {
       aria-hidden
       className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised"
     >
-      {row.photoUrl !== null ? (
-        <Image
-          src={row.photoUrl}
-          alt=""
-          fill
-          sizes="40px"
-          placeholder={getNextPlaceholder(row.placeholder)}
-          className="object-cover"
-        />
-      ) : (
-        <Glyph strokeWidth={ICON_STROKE} className="size-5 text-glyph" />
-      )}
+      <Photo
+        url={row.photoUrl}
+        fallback={
+          <Glyph strokeWidth={ICON_STROKE} className="size-5 text-glyph" />
+        }
+        sizes="40px"
+        placeholder={getNextPlaceholder(row.placeholder)}
+        className="object-cover"
+      />
     </span>
   );
 }
@@ -38,8 +44,8 @@ function Thumb({ row }: { row: SoonRow }) {
  * row fills (`index-pressed`). No row takes an action (RA-17 (8), WALK-6).
  *
  * `panel` is the index's (Cellars-desktop `index`): from `md` the rows sit
- * side by side as three cells of one panel, parted by an inset `edge` rule,
- * so the line is not two thirds empty at 1288 wide.
+ * side by side as the cells of one panel, parted by an inset `edge` rule. As
+ * many cells as rows, so one or two still fill the card (VA-5).
  */
 export function DrinkSoonRows({
   rows,
@@ -53,7 +59,8 @@ export function DrinkSoonRows({
       data-panel={panel ? "" : undefined}
       className={cn(
         "m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0",
-        panel && "md:grid md:grid-cols-3",
+        panel && rows.length === 2 && "md:grid md:grid-cols-2",
+        panel && rows.length > 2 && "md:grid md:grid-cols-3",
       )}
     >
       {rows.map((row) => (
@@ -78,10 +85,20 @@ export function DrinkSoonRows({
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               {/* F-79: the kit's row title, t-body (16/22) at every width. */}
               <span className="t-body line-clamp-2">{row.title}</span>
-              <span className="t-cap tabular truncate text-ink-2">
+              <span className="t-cap tabular line-clamp-2 text-ink-2">
                 {row.meta}
               </span>
+              {row.where !== "" && (
+                <span className="t-cap tabular truncate text-ink-3">
+                  {row.where}
+                </span>
+              )}
             </span>
+            {row.count > 1 && (
+              <span className="t-head tabular shrink-0 text-ink-2">
+                ×{row.count}
+              </span>
+            )}
             <ChevronRight
               aria-hidden
               strokeWidth={ICON_STROKE}
@@ -139,5 +156,72 @@ export function DrinkSoonPanel({
       </div>
       <DrinkSoonRows rows={rows} panel />
     </section>
+  );
+}
+
+/**
+ * See all (CELLAR-29): a chip for each kind when there are two or more, then
+ * This month, Next and Past its window, each with how many. A style's usual
+ * date says how to set your own (START-14): it is on the bottle's page.
+ */
+export function DrinkSoonList({ rows }: { rows: readonly SoonRow[] }) {
+  const [picked, setPicked] = useState<SoonRow["type"] | null>(null);
+  const kinds = [...new Set(rows.map((row) => row.type))];
+  const kind = picked !== null && kinds.includes(picked) ? picked : null;
+  const shown = rows.filter((row) => kind === null || row.type === kind);
+  return (
+    <div className="flex flex-col gap-4">
+      {kinds.length > 1 && (
+        <FilterChipRadioGroup
+          aria-label="Type"
+          className="flex min-w-0 flex-wrap gap-2"
+        >
+          <FilterChip
+            role="radio"
+            selected={kind === null}
+            count={rows.length}
+            onClick={() => setPicked(null)}
+          >
+            All
+          </FilterChip>
+          {kinds.map((type) => (
+            <FilterChip
+              key={type}
+              role="radio"
+              selected={kind === type}
+              count={rows.filter((row) => row.type === type).length}
+              onClick={() => setPicked(type)}
+            >
+              {itemTypeTokens[type].label}
+            </FilterChip>
+          ))}
+        </FilterChipRadioGroup>
+      )}
+      {shown.some((row) => row.typical) && (
+        <p className="t-cap m-0 text-ink-2">
+          “Usually best by” is typical for the style. Open a bottle to set your
+          own date.
+        </p>
+      )}
+      {SOON_GROUPS.map(({ due, title }) => {
+        const group = shown.filter((row) => row.due === due);
+        if (group.length === 0) return null;
+        return (
+          <section
+            key={due}
+            aria-labelledby={`soon-${due}`}
+            className="flex flex-col gap-3"
+          >
+            <div className="flex min-h-11 items-baseline gap-2 pt-2">
+              <h2 id={`soon-${due}`} className={CELLARS_SECTION_HEAD}>
+                {title}
+              </h2>
+              <span className="t-cap tabular text-ink-3">{group.length}</span>
+            </div>
+            <DrinkSoonRows rows={group} />
+          </section>
+        );
+      })}
+    </div>
   );
 }

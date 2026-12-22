@@ -27,10 +27,18 @@ describe("Me's taste numbers (H5-142, F-142)", () => {
       meTasteFromResult({
         me: { id: "u1", counts: { ratings: 149 } },
         breadthStamps: { __typename: "BreadthStamps", types: { count: 6 } },
+        recapPeriods: {
+          __typename: "QueryRecapPeriodsSuccess",
+          data: ["2026-11"],
+        },
       } as Parameters<typeof meTasteFromResult>[0]),
-      { ratings: 149, kinds: 6 },
+      { ratings: 149, kinds: 6, recapMonths: ["2026-11"] },
     );
-    assert.deepEqual(meTasteFromResult(null), { ratings: null, kinds: null });
+    assert.deepEqual(meTasteFromResult(null), {
+      ratings: null,
+      kinds: null,
+      recapMonths: null,
+    });
   });
 });
 

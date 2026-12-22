@@ -16,7 +16,15 @@ import type { RereadLabelsInput, RereadLabelsResult } from "./types";
  */
 export const rereadLabels = fromPromise(
   async ({
-    input: { urqlClient, itemType, barcode, frontLabelFileId, backLabel },
+    input: {
+      urqlClient,
+      itemType,
+      barcode,
+      frontLabelFileId,
+      backLabel,
+      cellarId,
+      noCellar,
+    },
   }: {
     input: RereadLabelsInput;
   }): Promise<RereadLabelsResult> => {
@@ -31,6 +39,8 @@ export const rereadLabels = fromPromise(
       barcode,
       frontLabelFileId,
       backLabelFileId,
+      ...(cellarId === undefined ? {} : { cellarId }),
+      ...(noCellar ? { noCellar } : {}),
     });
     return { ...read, backLabelFileId };
   },

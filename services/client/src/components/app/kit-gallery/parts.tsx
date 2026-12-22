@@ -387,6 +387,7 @@ export function PartsGallery() {
           rank={6}
           band={band}
           listName="Madison drinking spots"
+          listType="place"
           counts={{ 5: 4, 4: 9, 3: 7, 2: 3, 1: 1 }}
           onChoose={setBand}
           onExactPosition={() => {}}

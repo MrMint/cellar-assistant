@@ -26,9 +26,10 @@ const router = {
 };
 mock.module("next/navigation", () => ({
   useRouter: () => router,
-  usePathname: () => "/tier-lists",
+  usePathname: () => pathname,
   useSearchParams: () => params,
 }));
+let pathname = "/tier-lists";
 /** The URL's query string as the screen under the header last wrote it. */
 let params = new URLSearchParams();
 
@@ -95,6 +96,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   params = new URLSearchParams();
+  pathname = "/tier-lists";
   capabilities = ALL_ON;
   await act(async () => root.unmount());
   document.body.innerHTML = "";
@@ -155,6 +157,27 @@ describe("the header search", () => {
       );
     });
     assert.deepEqual(pushes, ["/search?q=rye&in=lists"]);
+  });
+
+  test("HOME-19: picking a chip with Enter, then Enter, searches", async () => {
+    await act(async () => root.render(<Shell lists={false} />));
+    await act(async () => field()?.focus());
+    await typeInto("rye");
+    const key = (name: string) =>
+      act(async () => {
+        field()?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: name, bubbles: true }),
+        );
+      });
+    const lit = () =>
+      host.querySelector('fieldset [aria-pressed="true"]')?.textContent;
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await key("Enter");
+    assert.equal(lit(), "Items");
+    assert.deepEqual(pushes, []);
+    await key("Enter");
+    assert.deepEqual(pushes, ["/search?q=rye&in=items"]);
   });
 
   test("search-pop: no kind chips before a query; Recent is what you opened", async () => {
@@ -558,5 +581,37 @@ describe("the header search", () => {
       '[data-slot="header-search-popover"] fieldset [aria-pressed="true"]',
     );
     assert.equal(lit?.textContent, "All");
+  });
+});
+
+describe("arriving at Search (V3-17)", () => {
+  const arrive = async (query: string) => {
+    pathname = "/search";
+    params = new URLSearchParams(query);
+    await act(async () => root.render(<HeaderSearch />));
+    return document.activeElement === field();
+  };
+  const popover = () =>
+    host.querySelector('[data-slot="header-search-popover"]');
+
+  test("nothing asked: the field has the focus, and Recent stays closed", async () => {
+    assert.equal(await arrive(""), true);
+    assert.equal(popover(), null);
+    await typeInto("sotol");
+    assert.ok(popover(), "words open it, as anywhere");
+  });
+
+  test("results, a scan or a barcode keep the focus where it was", async () => {
+    for (const query of ["q=sotol", "with=scan", "barcode=012345678905"]) {
+      assert.equal(await arrive(query), false, query);
+    }
+  });
+
+  test("a field the person is in keeps the focus", async () => {
+    const other = document.createElement("input");
+    document.body.append(other);
+    other.focus();
+    await arrive("");
+    assert.equal(document.activeElement, other);
   });
 });

@@ -22,6 +22,7 @@
 import dynamic from "next/dynamic";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import {
+  Fragment,
   type ReactNode,
   useCallback,
   useEffect,
@@ -66,14 +67,21 @@ import {
   usePageKeys,
 } from "@/components/app/overlays/app-keys";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
-import { useListSelection } from "@/components/app/overlays/list-selection";
+import {
+  rowFocusTarget,
+  useListSelection,
+} from "@/components/app/overlays/list-selection";
 import { PermissionRequest } from "@/components/app/overlays/PermissionRequest";
 import {
   BandMarker,
   type Band as RankedBand,
 } from "@/components/app/parts/Rank";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import {
+  ResponsiveDialog,
+  useHeldDesktop,
+} from "@/components/app/ResponsiveDialog";
 import { MorphTitle } from "@/components/app/RouteTransition";
+import { UserAvatar } from "@/components/app/UserAvatar";
 import { useNavigate } from "@/components/app/useNavigate";
 import { HomeNearbyPlacesQuery } from "@/components/home/queries";
 import { distanceWords } from "@/components/map/core/map-places";
@@ -91,7 +99,7 @@ import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { type AddEntryCandidate, AddEntryModal } from "./AddEntryModal";
-import { useTierListActions } from "./actions";
+import { isValidListType, useTierListActions } from "./actions";
 import {
   bandMapOf,
   distanceFrom,
@@ -114,6 +122,7 @@ import {
   withoutChip,
 } from "./adapter";
 import {
+  type AddEntrySection,
   addedMessage,
   firstPhotoOf,
   type SuggestionNode,
@@ -132,7 +141,6 @@ import {
   bandForScore,
   historyActionLabel,
   historyStepMessage,
-  stepSeq,
   type TierListHistoryView,
 } from "./history";
 import { TierListInsightsPanel } from "./insights/TierListInsightsPanel";
@@ -214,11 +222,13 @@ export function updatedWords(
  * so a beer list never promises a map.
  */
 export function moreLabel(holds: {
+  order?: boolean;
   map: boolean;
   share: boolean;
   details: boolean;
 }): string {
   const words = [
+    holds.order ? "edit order" : null,
     holds.map ? "map" : null,
     holds.share ? "share" : null,
     holds.details ? "details" : null,
@@ -257,6 +267,24 @@ const MapPlacePane = dynamic(
     ),
   { ssr: false },
 );
+
+/** DESK-18: this device's choice to keep a list's Insights column hidden. */
+const INSIGHTS_HIDDEN_KEY = "cellar.list-insights-hidden";
+const readInsightsHidden = (): boolean => {
+  try {
+    return window.localStorage.getItem(INSIGHTS_HIDDEN_KEY) === "1";
+  } catch {
+    return false; // storage unavailable: shown, as on a first visit
+  }
+};
+const keepInsightsHidden = (hidden: boolean): void => {
+  try {
+    if (hidden) window.localStorage.setItem(INSIGHTS_HIDDEN_KEY, "1");
+    else window.localStorage.removeItem(INSIGHTS_HIDDEN_KEY);
+  } catch {
+    // storage unavailable: the choice lasts this page load
+  }
+};
 
 /** Every order the desktop popover draws (`ordersFor` says which apply). */
 const ALL_ORDERS: readonly BoardOrder[] = ["rank", "near", "city", "crowd"];
@@ -369,15 +397,6 @@ const COMPACT_BAR_PX = 45;
 const ordersFor = (listType: string): readonly BoardOrder[] =>
   listType === "place" ? ["rank", "near", "city", "crowd"] : ["rank", "crowd"];
 
-/**
- * How long an Undo tapped right after an edit on this page waits for the
- * refreshed history to name that edit (`markEdited` cannot know its seq),
- * and how often it looks. The refresh is a few hundred ms; past this the
- * tap says so instead of stepping blind.
- */
-const STEP_SEQ_WAIT_MS = 4000;
-const STEP_SEQ_POLL_MS = 100;
-
 const NO_HISTORY: TierListHistoryView = {
   canUndo: false,
   canRedo: false,
@@ -411,35 +430,43 @@ function useHistory(server: TierListHistoryView | null) {
   return { history, setHistory, markEdited };
 }
 
-/**
- * The newest edit the list's history names: what an Edit order session opens
- * on. Every edit made after it carries a higher `seq`.
- */
-const newestSeq = (history: TierListHistoryView): number =>
-  Math.max(history.undo?.seq ?? 0, history.redo?.seq ?? 0);
+/** A swap's Undo that could move neither entry back (H-29). */
+const SWAP_STAYS = "This list changed somewhere else. The swap stays.";
+
+/** The edits made on this page, by `seq`: those that stand, those undone. */
+export type OwnEdits = {
+  readonly made: readonly number[];
+  readonly undone: readonly number[];
+};
+
+const NO_EDITS: OwnEdits = { made: [], undone: [] };
 
 /**
- * FR-8 (W3-2): inside an Edit order session, Undo and Redo reach only the
- * edits made since it opened (`floor`, the newest seq then). A fresh
- * session, a reload included, offers neither: one tap must never take back
- * the list's creation-time bulk add. `floor` null: no session, no limit.
- * An edit made here that the refresh has not named yet (`undo` null with
- * `canUndo`) is this session's, so it stays undoable.
+ * V3-2 (and FR-8, W3-2): inside an Edit order session, Undo and Redo reach
+ * only the edits made here since it opened. A fresh session offers neither,
+ * and another window's newer edit is never named or taken: Undo stays on this
+ * page's own last edit (`undoSeq`), which the server refuses, with the reason,
+ * while something newer lies on top of it.
  */
 export function sessionHistory(
   history: TierListHistoryView,
-  floor: number | null,
-): TierListHistoryView {
-  if (floor === null) return history;
-  const canUndo =
-    history.canUndo && (history.undo === null || history.undo.seq > floor);
+  own: OwnEdits,
+): TierListHistoryView & { undoSeq: number | null } {
+  const top = history.undo;
+  // An edit above the newest one standing was already taken back elsewhere.
+  const undoSeq = history.canUndo
+    ? (own.made.filter((seq) => top === null || seq <= top.seq).at(-1) ?? null)
+    : null;
   const canRedo =
-    history.canRedo && history.redo !== null && history.redo.seq > floor;
+    history.canRedo &&
+    history.redo !== null &&
+    own.undone.includes(history.redo.seq);
   return {
-    canUndo,
+    canUndo: undoSeq !== null,
     canRedo,
-    undo: canUndo ? history.undo : null,
+    undo: top !== null && top.seq === undoSeq ? top : null,
     redo: canRedo ? history.redo : null,
+    undoSeq,
   };
 }
 
@@ -545,6 +572,8 @@ export function TierListViewPage({
   } = useTierListActions();
   const [arranging, setArranging] = useState(false);
   const desktop = useMediaQuery(breakpointUp("md"));
+  /** DESK-7: room for a column beside the rows; under it a pane lies over. */
+  const roomy = useMediaQuery(breakpointUp("lg"));
   const isPlaceList = data.listType === "place";
   /**
    * The add surface is open. One state for every way in (the empty state's
@@ -554,7 +583,9 @@ export function TierListViewPage({
    * render, which is when `?add=1` opens it.
    */
   const [addOpen, setAddOpen] = useState(false);
-  const placesOpen = desktop && isPlaceList && addOpen;
+  /** Held while it is open: turning a phone never swaps one for the other. */
+  const addDesktop = useHeldDesktop(addOpen);
+  const placesOpen = addDesktop && isPlaceList && addOpen;
   const [placeQuery, setPlaceQuery] = useState("");
   /** What Add places handed on, ranked one at a time (PairwiseDialog). */
   const [pairs, setPairs] = useState<readonly AddEntryCandidate[]>([]);
@@ -586,55 +617,59 @@ export function TierListViewPage({
     markEdited,
   } = useHistory(data.history);
   const steppingRef = useRef(false);
-
   const canArrange = data.isOwner;
   const isArranging = canArrange && arranging;
-  /** FR-8: the newest seq when Edit order opened; null outside it. */
-  const [sessionFloor, setSessionFloor] = useState<number | null>(null);
+  /** V3-2: this session's own edits; opening Edit order starts it afresh. */
+  const [own, setOwn] = useState<OwnEdits>(NO_EDITS);
   const history = useMemo(
-    () => sessionHistory(listHistory, isArranging ? sessionFloor : null),
-    [listHistory, isArranging, sessionFloor],
+    () => sessionHistory(listHistory, own),
+    [listHistory, own],
   );
-  /** The latest history, for a step that waits on the refresh to name it. */
-  const historyRef = useRef(history);
-  useEffect(() => {
-    historyRef.current = history;
-  }, [history]);
+  /** An own edit was undone or redone: it changes sides. */
+  const stepped = useCallback((direction: "undo" | "redo", seq: number) => {
+    setOwn(({ made, undone }) => {
+      const without = (seqs: readonly number[]) =>
+        seqs.filter((other) => other !== seq);
+      return direction === "undo"
+        ? { made: without(made), undone: [...without(undone), seq] }
+        : { made: [...without(made), seq], undone: without(undone) };
+    });
+  }, []);
 
-  /**
-   * The `seq` an Undo or Redo names (`expectedSeq`): the step the page
-   * shows. Just after an edit made here the page knows *that* it can undo but
-   * not *which* edit until the refresh lands, so it waits for that — never
-   * steps blind, which is what let a stale tab take back another tab's edit.
-   *
-   * `"nothing"` when the history it now holds has no such step (a refresh
-   * after another tab's change can take it away); `"pending"` when the
-   * refresh has not named it within `STEP_SEQ_WAIT_MS`.
-   */
-  const seqToStep = useCallback(
-    async (
-      direction: "undo" | "redo",
-    ): Promise<number | "nothing" | "pending"> => {
-      for (let waited = 0; ; waited += STEP_SEQ_POLL_MS) {
-        const current = historyRef.current;
-        const seq = stepSeq(current, direction);
-        if (seq !== null) return seq;
-        const possible =
-          direction === "undo" ? current.canUndo : current.canRedo;
-        if (!possible) return "nothing";
-        if (waited >= STEP_SEQ_WAIT_MS) return "pending";
-        await new Promise((resolve) => setTimeout(resolve, STEP_SEQ_POLL_MS));
-      }
-    },
-    [],
-  );
-
+  /** LISTS-10: the section the add surface opens on, when a way in names one. */
+  const [addFrom, setAddFrom] = useState<AddEntrySection | undefined>();
   const openAdd = useCallback(() => {
+    setAddFrom(undefined);
     setAddError(null);
     setAddSession((session) => session + 1);
     setPlaceQuery("");
     setAddOpen(true);
   }, []);
+  const openTasted = () => {
+    openAdd();
+    setAddFrom("TASTED");
+  };
+  // F-91 (DSB-74): what you have tasted, or been to, and not ranked here:
+  // Add entry's own TASTED section. Read for Add places, and on an empty
+  // list to know whether that way in has anything behind it (LISTS-10).
+  const [suggested] = useQuery({
+    query: TierListAddSuggestionsQuery,
+    variables: { id: data.id, first: SUGGESTIONS_PAGE_SIZE },
+    requestPolicy: "cache-and-network",
+    pause: !(placesOpen || (data.isOwner && data.items.length === 0)),
+  });
+  const tasted = useMemo((): readonly AddEntryCandidate[] => {
+    const list = unwrapResult(suggested.data?.tierList, "TierList");
+    const nodes: SuggestionNode[] = list.ok
+      ? list.data.addSuggestions.edges.map((edge) => edge.node)
+      : [];
+    const type = isValidListType(data.listType) ? data.listType : "place";
+    return (
+      suggestionSections(nodes, type).find(
+        (section) => section.section === "TASTED",
+      )?.rows ?? []
+    );
+  }, [data.listType, suggested.data]);
   useEffect(() => {
     if (addParam !== "1") return;
     void setAddParam(null);
@@ -654,20 +689,11 @@ export function TierListViewPage({
   const step = useCallback(
     async (direction: "undo" | "redo", expected?: number) => {
       if (steppingRef.current) return;
+      const expectedSeq =
+        expected ??
+        (direction === "undo" ? history.undoSeq : history.redo?.seq);
+      if (expectedSeq === null || expectedSeq === undefined) return;
       steppingRef.current = true;
-      const expectedSeq = expected ?? (await seqToStep(direction));
-      if (typeof expectedSeq !== "number") {
-        steppingRef.current = false;
-        const verb = direction === "undo" ? "Undo" : "Redo";
-        notify(
-          expectedSeq === "nothing"
-            ? `Nothing to ${direction} on this list any more.`
-            : `Still catching up with your last change. Try ${verb} again.`,
-          { tone: "error", id: TIER_LIST_EDIT_TOAST },
-        );
-        refresh();
-        return;
-      }
       const result =
         direction === "undo"
           ? await undoAction(data.id, expectedSeq)
@@ -678,6 +704,7 @@ export function TierListViewPage({
         refresh();
         return;
       }
+      stepped(direction, expectedSeq);
       setHistory(result.history);
       const opposite = direction === "undo" ? "redo" : "undo";
       notify(historyStepMessage(direction, result.applied), {
@@ -693,7 +720,16 @@ export function TierListViewPage({
       });
       refresh();
     },
-    [data.id, redoAction, refresh, seqToStep, setHistory, undoAction],
+    [
+      data.id,
+      history.redo,
+      history.undoSeq,
+      redoAction,
+      refresh,
+      setHistory,
+      stepped,
+      undoAction,
+    ],
   );
 
   // ⌘Z / ⇧⌘Z (Ctrl on other systems) while arranging, outside text fields
@@ -723,6 +759,16 @@ export function TierListViewPage({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [addOpen, history.canRedo, history.canUndo, isArranging, pairing, step]);
+
+  const handleEdited = useCallback(
+    (seq: number | null) => {
+      // A move that moved nothing left nothing to undo.
+      if (seq === null) return;
+      setOwn(({ made }) => ({ made: [...made, seq], undone: [] }));
+      markEdited();
+    },
+    [markEdited],
+  );
 
   /**
    * X16: everything picked goes on as one multi-add — one edit, so the
@@ -757,9 +803,9 @@ export function TierListViewPage({
         notify(message, { id: TIER_LIST_EDIT_TOAST });
         return;
       }
-      markEdited();
+      handleEdited(result.editSeq);
       // The add's own edit, read back with it: the toast's Undo takes back
-      // exactly that, or is not offered (`addedEntriesEditSeq`).
+      // exactly that, or is not offered.
       const editSeq = result.editSeq;
       notify(message, {
         id: TIER_LIST_EDIT_TOAST,
@@ -767,57 +813,47 @@ export function TierListViewPage({
       });
       refresh();
     },
-    [addItemsToTierListAction, data.id, markEdited, refresh, step],
+    [addItemsToTierListAction, data.id, handleEdited, refresh, step],
   );
 
   /**
-   * F-89: takes back this page's own last `count` edits, newest first, and
-   * only while the newest is one of them: a move of one of `names` made after
-   * `floor` (the newest seq known before they were made). An edit another
-   * tab made in between is never taken back. Waits, as `seqToStep` does, for
-   * the refresh to name the newest. Whether all of them went.
+   * F-89: takes back this page's own edits, named by `seq` (H-29), newest
+   * first: all of them or none. Edits that are not in a row have another
+   * device's between them, so the older could not follow the newer back, and
+   * neither is tried. An edit made since is on top, and the first is refused.
+   * One landing between the two undos themselves is the one way to half of
+   * it, and is said. Null when all of them went, else why not.
    */
   const undoOwnEdits = useCallback(
-    async (
-      count: number,
-      names: readonly string[],
-      floor: number,
-    ): Promise<boolean> => {
-      if (steppingRef.current) return false;
+    async (seqs: readonly number[]): Promise<string | null> => {
+      if (steppingRef.current) return "Still undoing. Try again.";
+      if (seqs.some((seq, i) => i > 0 && seq !== (seqs[i - 1] ?? 0) + 1)) {
+        return SWAP_STAYS;
+      }
       steppingRef.current = true;
+      let taken = 0;
       try {
-        for (let waited = 0; ; waited += STEP_SEQ_POLL_MS) {
-          const undo = historyRef.current.undo;
-          if (undo !== null && undo.seq > floor) break;
-          if (waited >= STEP_SEQ_WAIT_MS) return false;
-          await new Promise((resolve) => setTimeout(resolve, STEP_SEQ_POLL_MS));
-        }
-        let view = historyRef.current;
-        for (let taken = 0; taken < count; taken += 1) {
-          const newest = view.undo;
-          if (
-            newest === null ||
-            newest.seq <= floor ||
-            newest.kind !== "MOVE" ||
-            !names.includes(newest.entryName ?? "")
-          ) {
-            return false;
+        for (const seq of [...seqs].reverse()) {
+          const result = await undoAction(data.id, seq);
+          if (!result.success) {
+            if (taken > 0) {
+              return "Only one of them moved back. The other stays where the swap put it.";
+            }
+            return result.moved === true ? SWAP_STAYS : result.error;
           }
-          const result = await undoAction(data.id, newest.seq);
-          if (!result.success) return false;
+          taken += 1;
+          stepped("undo", seq);
           setHistory(result.history);
-          view = result.history;
         }
-        return true;
       } finally {
         steppingRef.current = false;
         refresh();
       }
+      return null;
     },
-    [data.id, refresh, setHistory, undoAction],
+    [data.id, refresh, setHistory, stepped, undoAction],
   );
 
-  const handleEdited = useCallback(() => markEdited(), [markEdited]);
   const handleUndo = useCallback(
     (seq?: number) => void step("undo", seq),
     [step],
@@ -1031,8 +1067,20 @@ export function TierListViewPage({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const canShare = data.privacy !== "PRIVATE" || data.isOwner;
+  // LISTS-8: following a row's link hides this page with its state kept, so
+  // the menu closes as the page goes. Closing it on the tap instead would
+  // step history back under the navigation.
+  useEffect(
+    () => () => {
+      setMenuOpen(false);
+      setDeskMenuOpen(false);
+    },
+    [],
+  );
+  const canEditFromMenu = canArrange && !isEmpty && !isArranging;
   const moreAction = {
     label: moreLabel({
+      order: canEditFromMenu,
       map: isPlaceList,
       share: canShare,
       details: data.isOwner,
@@ -1043,7 +1091,7 @@ export function TierListViewPage({
   const startEditOrder = () => {
     setSortOpen(false);
     void setTab("rankings");
-    setSessionFloor(newestSeq(listHistory));
+    setOwn(NO_EDITS);
     setArranging(true);
   };
 
@@ -1064,14 +1112,52 @@ export function TierListViewPage({
           // LST-9: one solid; the tasted list is the quieter way in.
           <div className="flex flex-col items-center gap-3">
             <Button onClick={openAdd}>Add a {noun(1)}</Button>
-            <Button variant="outline" onClick={openAdd}>
-              Add from what you’ve tasted
-            </Button>
+            {tasted.length > 0 && (
+              <Button variant="outline" onClick={openTasted}>
+                {isPlaceList
+                  ? "Add from where you’ve been"
+                  : "Add from what you’ve tasted"}
+              </Button>
+            )}
           </div>
         ) : undefined
       }
     />
   );
+
+  const undoLabel =
+    history.undo === null ? "Undo" : historyActionLabel("undo", history.undo);
+  const redoLabel =
+    history.redo === null ? "Redo" : historyActionLabel("redo", history.redo);
+
+  /** LISTS-4, LISTS-7: whose list it is, and what they say about it. */
+  const owner = data.owner ?? null;
+  const description = data.description?.trim() ?? "";
+  const about =
+    owner === null && description === "" ? null : (
+      <div data-slot="list-about" className="flex max-w-180 flex-col gap-1">
+        {owner !== null && (
+          <Link
+            href={`/users/${owner.id}`}
+            underline="none"
+            className="t-body flex min-h-11 items-center gap-2 self-start text-ink"
+          >
+            <UserAvatar
+              avatarUrl={owner.avatarUrl}
+              displayName={owner.name}
+              size="sm"
+              aria-hidden
+            />
+            By {owner.name}
+          </Link>
+        )}
+        {description !== "" && (
+          <p className="t-body m-0 whitespace-pre-line break-words text-ink-2">
+            {description}
+          </p>
+        )}
+      </div>
+    );
 
   const board = isEmpty ? (
     emptyState
@@ -1094,8 +1180,25 @@ export function TierListViewPage({
       onEdited={handleEdited}
       onUndo={handleUndo}
       onAdd={openAdd}
-      // F-91: the edit bar draws no Undo / Redo; each move's toast offers
-      // Undo, and Cmd-Z / Shift-Cmd-Z step this session's moves (FR-8).
+      // LISTS-14: this session's moves (FR-8), after their toast has gone.
+      arrangeTools={
+        <>
+          <IconButton
+            aria-label={undoLabel}
+            disabled={!history.canUndo}
+            onClick={() => void step("undo")}
+          >
+            <Undo />
+          </IconButton>
+          <IconButton
+            aria-label={redoLabel}
+            disabled={!history.canRedo}
+            onClick={() => void step("redo")}
+          >
+            <Redo />
+          </IconButton>
+        </>
+      }
       onDone={() => setArranging(false)}
     />
   );
@@ -1330,6 +1433,9 @@ export function TierListViewPage({
   }, [selectRow]);
   const [swapping, setSwapping] = useState(false);
   const [insightsHidden, setInsightsHidden] = useState(false);
+  useEffect(() => setInsightsHidden(readInsightsHidden()), []);
+  /** DESK-7: under `lg` Insights waits behind its button, then lies over. */
+  const [insightsOver, setInsightsOver] = useState(false);
   const [deskSortOpen, setDeskSortOpen] = useState(false);
   const [deskMenuOpen, setDeskMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -1360,9 +1466,9 @@ export function TierListViewPage({
     if (calls === null) return;
     setSwapping(true);
     let failed: string | null = null;
-    let done = 0;
-    const floor = newestSeq(historyRef.current);
-    // Across bands the API reorders one band per call: two calls, two edits.
+    const seqs: number[] = [];
+    // The API moves one entry per call (RESILIENCE-21), so a swap is two calls
+    // and two edits, unless the two are neighbours.
     // The swap is one unit all the same (F-89): a half-done swap is taken
     // back, and its Undo takes back both.
     for (const call of calls) {
@@ -1371,17 +1477,13 @@ export function TierListViewPage({
         failed = result.error ?? "Couldn’t swap them just now.";
         break;
       }
-      done += 1;
-      markEdited();
+      if (result.editSeq != null) {
+        seqs.push(result.editSeq);
+        handleEdited(result.editSeq);
+      }
     }
-    const names = [aId, bId].flatMap((id) => {
-      const name = data.items.find((entry) => entry.id === id)?.name;
-      return name === undefined ? [] : [name];
-    });
     if (failed !== null) {
-      // The refresh names the half's edit, which the step waits for.
-      if (done > 0) refresh();
-      const undone = done === 0 || (await undoOwnEdits(done, names, floor));
+      const undone = (await undoOwnEdits(seqs)) === null;
       setSwapping(false);
       notify(
         undone
@@ -1396,13 +1498,17 @@ export function TierListViewPage({
     closeCompare();
     notify("Swapped", {
       id: TIER_LIST_EDIT_TOAST,
-      undo: () =>
-        void undoOwnEdits(done, names, floor).then((undone) => {
-          notify(undone ? "Swap undone" : "Couldn’t undo the swap.", {
-            id: TIER_LIST_EDIT_TOAST,
-            ...(undone ? {} : { tone: "error" as const }),
-          });
-        }),
+      ...(seqs.length === 0
+        ? {}
+        : {
+            undo: () =>
+              void undoOwnEdits(seqs).then((refused) => {
+                notify(refused ?? "Swap undone", {
+                  id: TIER_LIST_EDIT_TOAST,
+                  ...(refused === null ? {} : { tone: "error" as const }),
+                });
+              }),
+          }),
     });
     refresh();
   }, [
@@ -1410,8 +1516,7 @@ export function TierListViewPage({
     closeCompare,
     data.id,
     data.isOwner,
-    data.items,
-    markEdited,
+    handleEdited,
     picks,
     refresh,
     reorderBandAction,
@@ -1448,8 +1553,9 @@ export function TierListViewPage({
     variables: {
       location: point ?? { lat: 0, lng: 0 },
       categories: null,
-      limit: 30,
-      first: 30,
+      // DESK-12: 20 is the most the API gives; it refuses more.
+      limit: 20,
+      first: 20,
     },
     pause: !placesOpen || point === null,
   });
@@ -1458,27 +1564,12 @@ export function TierListViewPage({
     variables: { query: placePhrase, first: 20, filterCategories: null },
     pause: !placesOpen || placePhrase === "",
   });
-  // F-91 (DSB-74): the places you have been to and not ranked here, which
-  // need no location: Add entry's own TASTED section (a place list: rated,
-  // visited, or a drink logged there), first.
-  const [suggested] = useQuery({
-    query: TierListAddSuggestionsQuery,
-    variables: { id: data.id, first: SUGGESTIONS_PAGE_SIZE },
-    requestPolicy: "cache-and-network",
-    pause: !placesOpen,
-  });
   const placeSections = useMemo((): AddPlaceSection[] => {
     const edges = nearby.data?.me?.nearbyPlaces.edges ?? [];
-    const list = unwrapResult(suggested.data?.tierList, "TierList");
-    const nodes: SuggestionNode[] = list.ok
-      ? list.data.addSuggestions.edges.map((edge) => edge.node)
-      : [];
-    const visited =
-      suggestionSections(nodes, "place").find(
-        (section) => section.section === "TASTED",
-      )?.rows ?? [];
+    const visited = { title: "Visited, not ranked", candidates: tasted };
+    if (addFrom === "TASTED") return [visited];
     return [
-      { title: "Visited, not ranked", candidates: visited },
+      visited,
       {
         title: "Near you · not on this list",
         candidates: edges.map(({ node }) => ({
@@ -1500,7 +1591,7 @@ export function TierListViewPage({
         })),
       },
     ];
-  }, [nearby.data, suggested.data]);
+  }, [addFrom, nearby.data, tasted]);
   const placeResults = useMemo((): AddEntryCandidate[] | null => {
     if (placePhrase === "") return null;
     const result = unwrapResult(
@@ -1544,11 +1635,42 @@ export function TierListViewPage({
     deskOn ? (isArranging ? IN_EDIT_ORDER_KEYS : ON_THIS_LIST_KEYS) : null,
   );
   const reading = deskOn && !isArranging;
+  // An empty list has no toolbar to bring Insights back from, so it stays.
+  const insightsOn = roomy ? isEmpty || !insightsHidden : insightsOver;
+  const insightsShown =
+    insightsOn &&
+    !filterOpen &&
+    !compareOpen &&
+    !(isPlaceList && selection.paneOpen);
+  const showInsights = (show: boolean) => {
+    if (roomy) {
+      setInsightsHidden(!show);
+      keepInsightsHidden(!show);
+    } else setInsightsOver(show);
+    if (!show) return;
+    // They share one column: Insights takes it from whatever is there.
+    setFilterOpen(false);
+    selection.closePane();
+    if (compareOpen) closeCompare();
+  };
   useAppKey(" ", () => {
     if (!reading) return false;
     selection.openPane();
     return true;
   });
+  /**
+   * DESK-10, DESK-11: a jump to a band selects its first row and takes focus
+   * there, so J and K go on from it. Focus inside an open pane stays.
+   */
+  const goToRow = (id: string) => {
+    selection.select(id);
+    const row = document.getElementById(id);
+    const inPane = document.activeElement?.closest(
+      "[data-slot='list-place-pane'],[data-slot='compare-pane']",
+    );
+    if (row !== null && !inPane)
+      rowFocusTarget(row).focus({ preventScroll: true });
+  };
   const stepBand = (direction: 1 | -1) => {
     if (!reading || rows.length === 0) return false;
     const at = rows.findIndex((row) => row.item.id === selection.selectedId);
@@ -1563,7 +1685,9 @@ export function TierListViewPage({
     if (target === undefined) return true;
     // To the first row of that band.
     const first = rows.find((row) => row.item.band === target.item.band);
-    selection.select(first?.item.id ?? target.item.id);
+    const id = first?.item.id ?? target.item.id;
+    document.getElementById(id)?.scrollIntoView?.({ block: "start" });
+    goToRow(id);
     return true;
   };
   useAppKey("[", () => stepBand(-1));
@@ -1580,7 +1704,7 @@ export function TierListViewPage({
   });
   useAppKey("i", () => {
     if (!reading) return false;
-    setInsightsHidden((hidden) => !hidden);
+    showInsights(!insightsShown);
     return true;
   });
   useAppKey("e", () => {
@@ -1600,6 +1724,59 @@ export function TierListViewPage({
   });
   const deskPicks = useMemo(() => new Set(picks), [picks]);
 
+  // Keyed: the phone's page and the desktop's both hold it, and it keeps the
+  // surface it opened with, so turning a phone keeps the search and the picks
+  // (R-251).
+  const addSurface = data.isOwner && (
+    <Fragment key="add">
+      {isPlaceList && addDesktop ? (
+        <AddPlacesDialog
+          open={placesOpen}
+          onClose={() => setAddOpen(false)}
+          sections={placeSections}
+          onList={onList}
+          query={placeQuery}
+          onQueryChange={setPlaceQuery}
+          results={placeResults}
+          loading={nearby.fetching || found.fetching || suggested.fetching}
+          error={found.error === undefined ? null : "Couldn’t search just now."}
+          onConfirm={(chosen) => {
+            setAddOpen(false);
+            setPairs(chosen);
+          }}
+        />
+      ) : (
+        <AddEntryModal
+          key={addSession}
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          onPlaced={handleEdited}
+          onAdd={(candidates, band) => void handleAdd(candidates, band)}
+          bandCounts={bandCounts}
+          busy={adding}
+          error={addError}
+          listType={data.listType}
+          listName={data.name}
+          {...(addFrom === undefined ? {} : { startAt: addFrom })}
+          onList={onList}
+          tierListId={data.id}
+        />
+      )}
+      {isPlaceList && (
+        <PairwiseDialog
+          open={pairs.length > 0}
+          onClose={() => {
+            setPairs([]);
+            refresh();
+          }}
+          tierListId={data.id}
+          candidates={pairs}
+          onPlaced={handleEdited}
+        />
+      )}
+    </Fragment>
+  );
+
   if (desktop) {
     const paneRow =
       selection.paneOpen && isPlaceList && !isArranging
@@ -1612,10 +1789,6 @@ export function TierListViewPage({
         ? -1
         : rows.findIndex((row) => row.item.id === paneRow.item.id);
     const addLabel = `Add a ${noun(1)}`;
-    const undoLabel =
-      history.undo === null ? "Undo" : historyActionLabel("undo", history.undo);
-    const redoLabel =
-      history.redo === null ? "Redo" : historyActionLabel("redo", history.redo);
     const compareShown =
       deskOn && compareOpen && compareA !== null && compareB !== null;
     const placeShown = paneRow !== undefined && paneEntry?.kind === "place";
@@ -1668,7 +1841,7 @@ export function TierListViewPage({
           className="sticky top-4 w-90 shrink-0 self-start"
         />
       );
-    } else if (!insightsHidden) {
+    } else if (insightsOn) {
       side = (
         <ListInsightsColumn
           panel={{
@@ -1682,7 +1855,7 @@ export function TierListViewPage({
             onShowBand: (band) =>
               setFilter({ ...NO_FILTER, picked: { band: [String(band)] } }),
           }}
-          onHide={() => setInsightsHidden(true)}
+          {...(isEmpty ? {} : { onHide: () => showInsights(false) })}
           className="sticky top-4 w-90 shrink-0 self-start"
         />
       );
@@ -1691,11 +1864,14 @@ export function TierListViewPage({
     const deskHead = (
       <>
         {isArranging ? (
-          <div className="flex flex-col gap-3">
+          <>
+            {/* V3-20: Undo, Redo and Done stay in reach down a long list:
+                61 tall, over the band heads (`bandTop`), and from `md` to
+                `lg` under the row of bands. */}
             <div
               role="toolbar"
               aria-label="Edit order"
-              className="flex flex-wrap items-center gap-2 border-rule border-b pb-3"
+              className="sticky top-10 z-[11] -mt-2 flex items-center gap-2 border-rule border-b bg-background py-2 lg:-top-4"
             >
               <Button
                 variant="outline"
@@ -1739,7 +1915,7 @@ export function TierListViewPage({
             </div>
             <p
               data-slot="edit-keys"
-              className="t-cap m-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
+              className="t-cap -mt-1 mb-0 flex flex-wrap items-center gap-x-5 gap-y-2 border-rule border-b pb-3 text-ink-2"
             >
               <KeyHint keys={["J", "K"]} does="Pick next, previous" />
               <KeyHint keys={["Alt", "↑", "↓"]} does="Move" />
@@ -1747,7 +1923,7 @@ export function TierListViewPage({
               <KeyHint keys={["Delete"]} does="Remove" />
               <KeyHint keys={["⌘", "Z"]} does="Undo" />
             </p>
-          </div>
+          </>
         ) : (
           !isEmpty && (
             <div
@@ -1820,6 +1996,19 @@ export function TierListViewPage({
                       Near me
                     </Button>
                   )}
+                  {/* DESK-18: the way back from Insights' own Hide. */}
+                  <Button
+                    variant="outline"
+                    className={cn(TOOL, insightsShown && "border-ink bg-sel")}
+                    aria-pressed={insightsShown}
+                    aria-keyshortcuts="I"
+                    onClick={() => {
+                      feedback("press");
+                      showInsights(!insightsShown);
+                    }}
+                  >
+                    Insights
+                  </Button>
                 </>
               )}
               {data.isOwner && (
@@ -1915,6 +2104,8 @@ export function TierListViewPage({
           picks: deskPicks,
           onPickRow: pickRow,
           onRows: setRows,
+          onJump: goToRow,
+          wide: side === null || !roomy,
         }}
       />
     );
@@ -1971,16 +2162,34 @@ export function TierListViewPage({
           // F-148 (F-95): the header field is this list's own search.
           search={{ placeholder: "Search this list", onQuery: setQuery, query }}
         />
-        <div className="flex items-start gap-6">
+        {about}
+        <div
+          className={cn(
+            "relative flex items-start gap-6",
+            !roomy && side !== null && "min-h-[calc(100dvh-76px)]",
+          )}
+        >
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             {isEmpty && (
-              <div className="ml-48 flex max-w-180 flex-col gap-4">
+              <div className="flex lg:ml-48 max-w-180 flex-col gap-4">
                 {deskHead}
               </div>
             )}
             {deskBoard}
           </div>
-          {side}
+          {roomy || side === null ? (
+            side
+          ) : (
+            <div
+              data-slot="list-side-over"
+              className={cn(
+                "absolute top-0 -right-4 z-20 min-h-full bg-background shadow-dlg",
+                !compareShown && !placeShown && "border-edge border-l px-4",
+              )}
+            >
+              {side}
+            </div>
+          )}
         </div>
         {locationAsk}
         {wherePick}
@@ -2008,7 +2217,11 @@ export function TierListViewPage({
                 if (!deleting) setDeleteOpen(next);
               }}
               title="Delete this list?"
-              description={`${data.name} and its ${noun(data.itemCount)} go. The drinks and places stay.`}
+              description={
+                data.itemCount === 0
+                  ? `${data.name} goes.`
+                  : `${data.name} and its ${noun(data.itemCount)} go. The drinks and places stay.`
+              }
               confirmLabel="Delete"
               onConfirm={() => void confirmDelete()}
               pending={deleting}
@@ -2019,57 +2232,9 @@ export function TierListViewPage({
                 </p>
               )}
             </ConfirmSheet>
-            {isPlaceList ? (
-              <>
-                <AddPlacesDialog
-                  open={placesOpen}
-                  onClose={() => setAddOpen(false)}
-                  sections={placeSections}
-                  onList={onList}
-                  query={placeQuery}
-                  onQueryChange={setPlaceQuery}
-                  results={placeResults}
-                  loading={
-                    nearby.fetching || found.fetching || suggested.fetching
-                  }
-                  error={
-                    found.error === undefined
-                      ? null
-                      : "Couldn’t search just now."
-                  }
-                  onConfirm={(chosen) => {
-                    setAddOpen(false);
-                    setPairs(chosen);
-                  }}
-                />
-                <PairwiseDialog
-                  open={pairs.length > 0}
-                  onClose={() => {
-                    setPairs([]);
-                    markEdited();
-                    refresh();
-                  }}
-                  tierListId={data.id}
-                  candidates={pairs}
-                />
-              </>
-            ) : (
-              <AddEntryModal
-                key={addSession}
-                open={addOpen}
-                onClose={() => setAddOpen(false)}
-                onAdd={(candidates, band) => void handleAdd(candidates, band)}
-                bandCounts={bandCounts}
-                busy={adding}
-                error={addError}
-                listType={data.listType}
-                listName={data.name}
-                onList={onList}
-                tierListId={data.id}
-              />
-            )}
           </>
         )}
+        {addSurface}
       </div>
     );
   }
@@ -2118,19 +2283,21 @@ export function TierListViewPage({
       </div>
       {/* W-10: Back, like every other pushed page, named for where it goes
           (H5-32/H5-64), with the title beside it (FI3-20a): the title is the
-          page's h1 (and the morph target) and wraps, never cut. */}
+          page's h1 (and the morph target). */}
       <AppBar
         parent="/tier-lists"
         backLabel="Back to Lists"
+        // RESILIENCE-32: Back and ⋯ stay level with a long title's first line.
+        className="[&>div:first-child]:items-start"
         title={
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1 pt-1.5">
             {/* B05: the target of TierListCard's title morph (H-7). F-49:
                 AppBar's own title style (t-screen), as every pushed page;
-                it wraps rather than truncating. */}
+                it wraps, to two lines at most (RESILIENCE-32). */}
             <MorphTitle>
               <h1
                 ref={titleRef}
-                className="t-screen m-0 min-w-0 break-words text-ink"
+                className="t-screen m-0 line-clamp-2 min-w-0 break-words text-ink"
               >
                 {data.name}
               </h1>
@@ -2144,6 +2311,7 @@ export function TierListViewPage({
         }
         actions={[moreAction]}
       />
+      {about}
 
       {showSearch && (
         <div ref={search.fieldRef} className="relative">
@@ -2241,7 +2409,8 @@ export function TierListViewPage({
           aria-label="List actions"
           // Three buttons in a 358 phone row: 16 px glyphs, tight
           // padding, and Add takes what is left; opaque, so rows never show
-          // through it (LST-3). Sticky past the scroller's 16 px padding
+          // through it (LST-3). Under 375 the glyphs go, so the words fit
+          // (R-56). Sticky past the scroller's 16 px padding
           // (-bottom-4, -mb-4) and out to its edges, with a hairline top.
           className="sticky -bottom-4 -mx-4 -mb-4 mt-auto w-auto max-w-none gap-1.5 rounded-none border-rule border-t bg-background! px-4 py-1.5 [&>[data-slot=button]]:gap-1.5 [&>[data-slot=button]]:px-3"
         >
@@ -2263,7 +2432,7 @@ export function TierListViewPage({
               <Filter
                 aria-hidden
                 strokeWidth={ICON_STROKE}
-                className="size-4"
+                className="size-4 max-[374px]:hidden"
               />
             )}
             Filter
@@ -2291,14 +2460,18 @@ export function TierListViewPage({
               <MyLocation
                 aria-hidden
                 strokeWidth={ICON_STROKE}
-                className="size-4"
+                className="size-4 max-[374px]:hidden"
               />
               Near me
             </Button>
           )}
           {canArrange && (
             <Button className="min-w-0 flex-1!" onClick={openAdd}>
-              <Add aria-hidden strokeWidth={ICON_STROKE} className="size-4" />
+              <Add
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4 max-[374px]:hidden"
+              />
               Add a {noun(1)}
             </Button>
           )}
@@ -2313,9 +2486,32 @@ export function TierListViewPage({
         hideTitle
       >
         <div className="flex flex-col pb-2">
-          <h2 className="t-title m-0 pb-2 font-light break-words text-ink">
+          <h2 className="t-title m-0 mb-2 line-clamp-2 font-light break-words text-ink">
             {data.name}
           </h2>
+          {/* LISTS-13: Arrange's sheet has it too (LST-26). */}
+          {canEditFromMenu && (
+            <button
+              type="button"
+              className={SHEET_ROW}
+              onClick={() => {
+                feedback("press");
+                setMenuOpen(false);
+                // From Insights it also writes `?tab=`, which must land on
+                // the page's own history entry.
+                afterHistorySettles(startEditOrder);
+              }}
+            >
+              <Arrange
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-6 text-ink-2"
+              />
+              <span className="t-body flex min-h-14 flex-1 items-center">
+                Edit order
+              </span>
+            </button>
+          )}
           {/* L40: a place list opens on the map, filtered to it. */}
           {isPlaceList && (
             <Link
@@ -2329,7 +2525,12 @@ export function TierListViewPage({
                 strokeWidth={ICON_STROKE}
                 className="size-6 text-ink-2"
               />
-              <span className="t-body flex min-h-14 flex-1 items-center">
+              <span
+                className={cn(
+                  "t-body flex min-h-14 flex-1 items-center",
+                  canEditFromMenu && "border-line border-t",
+                )}
+              >
                 Show on the map
               </span>
               <ChevronRight
@@ -2380,7 +2581,7 @@ export function TierListViewPage({
               <span className="flex min-h-14 flex-1 items-center justify-between gap-3 border-line border-t">
                 <span className="t-body">Details</span>
                 <span className="t-cap text-ink-2">
-                  Name, note, who sees it
+                  Name, description, who sees it
                 </span>
               </span>
             </button>
@@ -2601,20 +2802,7 @@ export function TierListViewPage({
           viewerId={data.createdById}
         />
       )}
-
-      <AddEntryModal
-        key={addSession}
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        onAdd={(candidates, band) => void handleAdd(candidates, band)}
-        bandCounts={bandCounts}
-        busy={adding}
-        error={addError}
-        listType={data.listType}
-        listName={data.name}
-        onList={onList}
-        tierListId={data.id}
-      />
+      {addSurface}
     </div>
   );
 }

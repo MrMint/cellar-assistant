@@ -355,8 +355,9 @@ jobs:
         run: node --test packages/e2e/fixtures/*.test.ts
 
       # `test:unit` widened E2's `test:api` from `src/lib/api/*.test.ts` to all
-      # of `src/lib`, which is what brings X7's client-boundary scan into CI.
-      # The runner is `bun test --isolate --timeout=30000 src/lib/` — that is
+      # of `src/lib`, which is what brings X7's client-boundary scan into CI, and
+      # `test` in its package.json now lists every folder that holds tests.
+      # The runner is `bun test --isolate --timeout=30000` — that is
       # bun's own test runner, not vitest, and both flags are load-bearing:
       #
       #  - `--isolate` restores what `node --test` got for free by running one

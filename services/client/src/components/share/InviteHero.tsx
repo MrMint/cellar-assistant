@@ -1,5 +1,6 @@
 import { Check, ICON_STROKE } from "@/components/app/icons";
 import { UserAvatar } from "@/components/app/UserAvatar";
+import { APP_PITCH } from "@/components/shell/shell-copy";
 
 export type InviteStatus =
   "SIGNED_OUT" | "OWN_INVITE" | "ALREADY_FRIENDS" | "CAN_ACCEPT";
@@ -16,7 +17,7 @@ export const inviteCopy = (
     case "SIGNED_OUT":
       return {
         title: `${name} invited you`,
-        body: "Friends see each other's shared cellars, rankings and what they've been drinking.",
+        body: `${APP_PITCH} Friends see each other's shared cellars, rankings and what they've been drinking.`,
       };
     case "CAN_ACCEPT":
       return {
@@ -31,7 +32,9 @@ export const inviteCopy = (
     case "ACCEPTED":
       return {
         title: `You and ${name} are friends`,
-        body: "Their shared cellars and rankings are yours to browse now.",
+        // START-17: they may share nothing yet, so promise only what they
+        // share, and say how to share something back.
+        body: `You can see what ${name} shares with friends. To share a cellar of yours, edit it and choose Friends under “Who sees it”.`,
       };
     case "OWN_INVITE":
       return {

@@ -61,6 +61,7 @@ const pngBytes = (): Uint8Array<ArrayBuffer> => {
   );
 };
 
+const teaName = unique("E2 Photo Tea");
 let teaId: string;
 
 test("fixtures: a tea with an uploaded photo", async ({ api }) => {
@@ -82,7 +83,7 @@ test("fixtures: a tea with an uploaded photo", async ({ api }) => {
      }`,
     {
       id: crypto.randomUUID(),
-      input: { name: unique("E2 Photo Tea"), tea: { category } },
+      input: { name: teaName, tea: { category } },
     },
   );
   expect(
@@ -131,9 +132,7 @@ test("fixtures: a tea with an uploaded photo", async ({ api }) => {
 const photoSource = async (
   page: Page,
 ): Promise<{ optimized: string; source: string }> => {
-  const photo = page.locator(
-    'img[alt="A picture of a glass"][src*="/_next/image"]',
-  );
+  const photo = page.locator(`img[alt="${teaName}"][src*="/_next/image"]`);
   await expect(photo).toBeVisible();
   const src = await photo.getAttribute("src");
   expect(src).toBeTruthy();

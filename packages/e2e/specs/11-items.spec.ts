@@ -13,9 +13,9 @@ import {
  * X09's one item page: the item URL, the edit form, and the **bottle** URL —
  * which is the same page with that bottle selected ("Your bottles" marks it
  * and carries its level). There is no bottom bar any more (Cellars-Bottles
- * 01): the open row holds Check in, Pour and Log, Want to try sits beside the
- * heart, and the bar's `⋯` menu holds Add to a list, the add, Share, Edit
- * details and, for your own bottle, Delete this bottle (last).
+ * 01): the open row holds Check in, Pour and Log, Want to try sits in
+ * the bottle block while you hold none, and the bar's `⋯` menu holds Add to a list, the add, Share, Edit
+ * details and, for your own bottle, Mark finished and Remove (last).
  *
  * A tea, because sake and tea are the two types `createItem` can write
  * without the onboarding flow (`item_onboarding_id NOT NULL` on the other
@@ -118,7 +118,7 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
   // You · Friends · Everyone: the viewer's own review is the "You" score.
   const ratings = primary.getByRole("navigation", { name: "Ratings" });
   await expect(
-    ratings.getByRole("link", { name: /^You: rated 4\.5 out of 5/ }),
+    ratings.getByRole("link", { name: /^Your rating\b.*4\.5 out of 5/ }),
   ).toBeVisible();
   // H5C-item-2 (beb28eeb): from md the header leaves the compare figures to
   // the board's "Friends and everyone" card, which carries Everyone's score.
@@ -139,7 +139,7 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
   await expect(facts.getByText("80°C", { exact: true })).toBeVisible();
   await expect(facts.getByText("Toasted chestnut")).toBeVisible();
 
-  // The bottle block (J-18, RA-14): the viewer's tin, sealed, in its cellar,
+  // The bottle block (J-18, RA-14): the viewer's bag, sealed, in its cellar,
   // with Check in and Open one.
   const bottles = primary.getByRole("region", { name: "In your cellar" });
   await expect(
@@ -169,7 +169,9 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
   const yours = primary.getByRole("region", { name: "Your rating" });
   await expect(yours.getByText("E2 lovely")).toBeVisible();
   await expect(
-    yours.getByRole("button", { name: "Change your rating" }),
+    yours.getByRole("button", {
+      name: `Your rating for ${teaName}, 4.5, change it`,
+    }),
   ).toBeVisible();
 
   // No bottom bar: the heart ends the stars row, the rest in ⋯. Want to
@@ -202,8 +204,9 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
     }),
   ).toBeVisible();
   // H5-46 (dd5d426f): on the item URL, the next-up bottle you hold here is
-  // the one Delete names, in the kind's own noun.
-  await expect(menuEntry(menu, "Delete this bag")).toBeVisible();
+  // the one Mark finished and Remove act on (OWNER-4).
+  await expect(menuEntry(menu, "Mark finished")).toBeVisible();
+  await expect(menuEntry(menu, "Remove, added by mistake")).toBeVisible();
   await primary.keyboard.press("Escape");
   expect(noise.pageErrors).toEqual([]);
 });
@@ -220,7 +223,7 @@ const menuEntry = (menu: Locator, name: string): Locator =>
   });
 
 /**
- * Edit details, Share, Add to a list and Delete this bottle live behind the
+ * Edit details, Share, Add to a list, Mark finished and Remove live behind the
  * desktop header's "More" (DSA-89): a popover of menu items
  * (`parts/ItemMenu`).
  */
@@ -282,7 +285,7 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
     primary.getByRole("heading", { name: "Located in", exact: true }),
   ).toHaveCount(0);
   // The bottle block (bottle #857, RA-14): the selected bottle's row is
-  // "This tin", sealed, with Open one as its one ghost act.
+  // "This bag", sealed, with Open one as its one ghost act.
   const bottles = primary.getByRole("region", { name: "In your cellar" });
   await expect(
     // 0f5afdad: the row is named "This bag, added Dec 8. Dates, price, …";
@@ -293,15 +296,22 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
 
   // Open one, then the open row's act is Steep… (X03: the sheet opens, logs
   // and sets the level in one action).
+  let friendsReads = 0;
+  primary.on("request", (request) => {
+    if (request.postData()?.includes("ItemFriendsCheckIns")) friendsReads += 1;
+  });
   await bottles.getByRole("button", { name: "Open one" }).click();
   const steep = bottles.getByRole("button", { name: /^Steep…$/ });
   await expect(steep).toBeVisible({ timeout: 20_000 });
+  // A write re-reads the logs once. It used to do so thousands of times, until
+  // the page's own refresh could not land.
+  expect(friendsReads).toBeLessThan(5);
   await steep.click();
   // The sheet is the tea's own word ("Steep"); a preset is an option row.
   const sheet = primary.getByRole("dialog", { name: "Steep" });
   await sheet.getByRole("radio", { name: /^Cup/ }).click();
   await sheet.getByRole("button", { name: "Steep 3 g" }).click();
-  await expect(primary.getByText("Steeped 3 g · 97% left")).toBeVisible({
+  await expect(primary.getByText("Steeped and checked in")).toBeVisible({
     timeout: 20_000,
   });
 
@@ -316,11 +326,23 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
     log.locator('[data-slot="drink-log-entry"]').first(),
   ).toBeVisible({ timeout: 20_000 });
 
-  await overflowAction(primary, "Delete this bag");
+  // Marked finished and undone: the same open bag, no check-in of its own.
+  await overflowAction(primary, "Mark finished");
+  await expect(
+    bottles.getByRole("button", { name: "Put this bag back" }),
+  ).toBeVisible({
+    timeout: 20_000,
+  });
+  // Its own toast's Undo: the check-in's may still be up.
   await primary
-    .getByRole("alertdialog", { name: /^Delete this/ })
-    .getByRole("button", { name: "Delete", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: "Marked finished" })
+    .getByRole("button", { name: /^Undo/ })
     .click();
+  await expect(steep).toBeVisible({ timeout: 20_000 });
+
+  // Removed at once, with Undo in the toast instead of a question (OWNER-4).
+  await overflowAction(primary, "Remove, added by mistake");
   await expect(primary).toHaveURL(new RegExp(`/cellars/${cellarId}/items$`), {
     timeout: 20_000,
   });
@@ -337,8 +359,8 @@ test("the log outlives the bottle: the item page still lists it", async ({
   await expect(
     log.locator('[data-slot="drink-log-entry"]').first(),
   ).toBeVisible({ timeout: 20_000 });
-  // …and the tin is gone from the bottle block: it lists no bottle to act on.
-  const tins = primary.getByRole("region", { name: "In your cellar" });
-  await expect(tins.locator('[data-slot="your-bottle"]')).toHaveCount(0);
-  await expect(tins.getByRole("button", { name: /^Steep…$/ })).toHaveCount(0);
+  // …and the bag is gone from the bottle block: it lists no bottle to act on.
+  const bags = primary.getByRole("region", { name: "In your cellar" });
+  await expect(bags.locator('[data-slot="your-bottle"]')).toHaveCount(0);
+  await expect(bags.getByRole("button", { name: /^Steep…$/ })).toHaveCount(0);
 });

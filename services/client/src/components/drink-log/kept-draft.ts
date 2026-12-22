@@ -5,15 +5,31 @@
  *
  * Kept per tab (`sessionStorage`) and keyed per account and item, so a
  * second account on the same phone never opens the first one's draft (the
- * F-57 rule `remembered-companions.ts` follows). The photo is not kept: its
- * preview is a blob URL that does not outlive the page.
+ * F-57 rule `remembered-companions.ts` follows). A new photo is not in it:
+ * `check-in-photo.ts` holds it, for as long as the page lives.
+ *
+ * An edit is kept the same way, under its check-in (R-89), with what was saved
+ * when it was written: if that has changed since, the sheet can say so.
  */
-import { EMPTY_DRAFT, type LogDraft } from "./log-draft";
-
-const PREFIX = "ca.checkIn.draft";
+import { layOver } from "@/lib/drafts/lay-over";
+import { draftKey } from "@/lib/drafts/use-kept-draft";
+import {
+  companionsChanged,
+  EMPTY_DRAFT,
+  type LogDraft,
+  updateInput,
+} from "./log-draft";
 
 export const keptDraftKey = (userId: string, itemId: string): string =>
-  `${PREFIX}:${userId}:${itemId}`;
+  draftKey(userId, `check-in:${itemId}`);
+
+export const keptEditKey = (userId: string, entryId: string): string =>
+  draftKey(userId, `check-in-edit:${entryId}`);
+
+/** Whether saving `after` over `before` would write anything. */
+export const draftChanged = (before: LogDraft, after: LogDraft): boolean =>
+  Object.keys(updateInput(before, after)).length > 0 ||
+  companionsChanged(before.companionIds, after.companionIds);
 
 /** Nothing written yet: no score, note, tag, place, companion, time or photo. */
 export const isEmptyDraft = (draft: LogDraft): boolean =>
@@ -47,18 +63,22 @@ const placeOf = (value: unknown): LogDraft["place"] => {
     : null;
 };
 
-/** What was stored, read defensively: anything malformed is no draft. */
-export const parseKeptDraft = (raw: string | null): LogDraft | null => {
+const parsed = (raw: string | null): Record<string, unknown> | null => {
   if (raw === null) return null;
-  let value: unknown;
   try {
-    value = JSON.parse(raw);
+    const value: unknown = JSON.parse(raw);
+    return typeof value === "object" && value !== null
+      ? (value as Record<string, unknown>)
+      : null;
   } catch {
     return null;
   }
+};
+
+const draftOf = (value: unknown): LogDraft | null => {
   if (typeof value !== "object" || value === null) return null;
   const v = value as Record<string, unknown>;
-  const draft: LogDraft = {
+  return {
     ...EMPTY_DRAFT,
     score: typeof v.score === "number" ? v.score : null,
     note: typeof v.note === "string" ? v.note : "",
@@ -66,7 +86,15 @@ export const parseKeptDraft = (raw: string | null): LogDraft | null => {
     place: placeOf(v.place),
     companionIds: strings(v.companionIds),
     drankAt: typeof v.drankAt === "string" ? v.drankAt : null,
+    photoFileId: typeof v.photoFileId === "string" ? v.photoFileId : null,
   };
+};
+
+/** What was stored, read defensively: anything malformed is no draft. */
+export const parseKeptDraft = (raw: string | null): LogDraft | null => {
+  const read = draftOf(parsed(raw));
+  if (read === null) return null;
+  const draft = { ...read, photoFileId: null };
   return isEmptyDraft(draft) ? null : draft;
 };
 
@@ -111,4 +139,112 @@ export const forgetDraft = (userId: string | null, itemId: string): void => {
   } catch {
     // Nothing to forget.
   }
+};
+
+/**
+ * Keep an edit of `entryId` that is not saved yet, over what is `saved`; one
+ * that changes nothing is forgotten instead.
+ */
+export const keepEdit = (
+  userId: string | null,
+  entryId: string,
+  saved: LogDraft,
+  draft: LogDraft,
+): void => {
+  if (userId === null) return;
+  const key = keptEditKey(userId, entryId);
+  try {
+    if (draftChanged(saved, draft)) {
+      storage()?.setItem(key, JSON.stringify({ saved, draft }));
+    } else storage()?.removeItem(key);
+  } catch {
+    // A full or refused store: the edit lives as long as the sheet does.
+  }
+};
+
+/**
+ * An edit written before its check-in was changed elsewhere, set aside (R-89,
+ * VJ-4). It is kept until the person takes it or discards it, whatever is
+ * written or saved meanwhile (o-checkin-1).
+ */
+export type OlderEdit = {
+  readonly id: string;
+  readonly saved: LogDraft;
+  readonly draft: LogDraft;
+};
+
+const olderEditsKey = (userId: string, entryId: string): string =>
+  `${keptEditKey(userId, entryId)}:older`;
+
+/** The edits set aside for this check-in, oldest first. */
+export const readOlderEdits = (
+  userId: string | null,
+  entryId: string,
+): readonly OlderEdit[] => {
+  if (userId === null) return [];
+  try {
+    const kept = parsed(
+      storage()?.getItem(olderEditsKey(userId, entryId)) ?? null,
+    )?.edits;
+    return (Array.isArray(kept) ? kept : []).flatMap((value: unknown) => {
+      const edit = (value ?? {}) as Record<string, unknown>;
+      const saved = draftOf(edit.saved);
+      const draft = draftOf(edit.draft);
+      return typeof edit.id === "string" && saved !== null && draft !== null
+        ? [{ id: edit.id, saved, draft }]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+};
+
+export const keepOlderEdits = (
+  userId: string | null,
+  entryId: string,
+  edits: readonly OlderEdit[],
+): void => {
+  if (userId === null) return;
+  const key = olderEditsKey(userId, entryId);
+  try {
+    if (edits.length === 0) storage()?.removeItem(key);
+    else storage()?.setItem(key, JSON.stringify({ edits }));
+  } catch {
+    // A full or refused store: they live as long as the sheet does.
+  }
+};
+
+export const forgetEdit = (userId: string | null, entryId: string): void => {
+  if (userId === null) return;
+  try {
+    storage()?.removeItem(keptEditKey(userId, entryId));
+  } catch {
+    // Nothing to forget.
+  }
+};
+
+/**
+ * What Edit opens on: the kept edit over the check-in as it is `now`, or null.
+ * Only the fields that were edited are laid over, so what was saved since
+ * stays. `stale`: the check-in was saved again after the edit was written.
+ */
+export const readKeptEdit = (
+  userId: string | null,
+  entryId: string,
+  now: LogDraft,
+): { draft: LogDraft; stale: boolean } | null => {
+  if (userId === null) return null;
+  let kept: Record<string, unknown> | null = null;
+  try {
+    kept = parsed(storage()?.getItem(keptEditKey(userId, entryId)) ?? null);
+  } catch {
+    return null;
+  }
+  const saved = draftOf(kept?.saved);
+  const written = draftOf(kept?.draft);
+  if (saved === null || written === null) return null;
+  const draft = layOver(now, written, saved);
+  return draftChanged(now, draft)
+    ? { draft, stale: draftChanged(saved, now) }
+    : null;
 };

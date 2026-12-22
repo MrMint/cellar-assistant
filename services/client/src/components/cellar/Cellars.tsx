@@ -28,6 +28,7 @@ import { type Page, pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { NewCellarSheet } from "./CellarForm";
 import { CellarSegments, CellarsDesktopHeader } from "./CellarSegments";
+import { CellarsSearchDoor } from "./CellarsShell";
 import { type CellarIndexCardFragment, GetCellarIndexQuery } from "./fragments";
 import { CellarIndexCard } from "./list/CellarIndexCard";
 import {
@@ -88,10 +89,11 @@ function NewCellarButton({
       variant={variant}
       aria-haspopup="dialog"
       onClick={onOpen}
-      className="pr-3.5 pl-2.5"
+      // RESILIENCE-31: under 360 px it is the glyph, so "Cellars" stays whole.
+      className="pr-3.5 pl-2.5 max-[359px]:size-11 max-[359px]:p-0"
     >
       <Add aria-hidden strokeWidth={ICON_STROKE} />
-      New cellar
+      <span className="max-[359px]:sr-only">New cellar</span>
     </Button>
   );
 }
@@ -99,21 +101,21 @@ function NewCellarButton({
 /**
  * Every cellar of yours is empty (Cellars-desktop `index-empty`, Q-32:
  * sign-up makes the starter My Cellar): under the cards, "Nothing in My
- * Cellar yet" and one solid Add an item, which opens Add (the dialog from
+ * Cellar yet" ("Nothing left in" once bottles there are finished, as the
+ * cellar's own page, V3-22) and one solid Add an item, which opens Add (the dialog from
  * `md`, `/add` on a phone). New cellar stays outlined in the header.
  */
 function NothingYet({ cards }: { cards: readonly IndexCard[] }) {
   const navigate = useNavigate();
-  const where = cards.length === 1 ? cards[0]?.name : undefined;
+  const where = cards.length === 1 ? (cards[0]?.name ?? "") : "your cellars";
+  const finished = cards.some((card) => card.finished > 0);
   return (
     <div
       data-slot="cellars-nothing-yet"
       className="flex flex-col items-start gap-3 pt-6 md:pt-12"
     >
       <p className="t-title m-0 text-ink md:font-light">
-        {where !== undefined
-          ? `Nothing in ${where} yet`
-          : "Nothing in your cellars yet"}
+        {finished ? `Nothing left in ${where}` : `Nothing in ${where} yet`}
       </p>
       <Button
         type="button"
@@ -173,6 +175,9 @@ function CellarSectionList({
     }),
     select: (data) => pageOf(unwrapResult(data?.myCellars, "CellarConnection")),
     initial: seed.page,
+    // CELLAR-13: a refresh (a delete, its Undo) brings a new first page to this
+    // mounted list; one that failed holds no rows to take.
+    followInitial: seed.failure === null,
     initialFailure: seed.failure,
     initialArgs: section,
   });
@@ -225,14 +230,14 @@ function CellarSectionList({
       )}
       {section === "MINE" &&
         !failed &&
-        !list.canLoadMore &&
+        !list.hasNextPage &&
         cards.length > 0 &&
         cards.every((card) => card.bottles === 0) && (
           <NothingYet cards={cards} />
         )}
-      {list.canLoadMore && (
+      {list.hasNextPage && (
         <ShowMore
-          pending={list.status === "loadingMore"}
+          pending={list.status !== "idle"}
           onClick={() => void list.loadMore()}
         >
           <span className="sr-only"> in {title}</span>
@@ -353,12 +358,15 @@ export function Cellars({ userId, sections, drinkSoon }: CellarsProps) {
         actions={<NewCellarButton onOpen={openNew} />}
       />
       <header className="flex min-h-11 items-center gap-3 md:hidden">
-        <h1 className="t-large m-0 min-w-0 flex-1 text-ink">Cellars</h1>
+        <h1 className="t-large m-0 min-w-0 flex-1 whitespace-nowrap text-ink">
+          Cellars
+        </h1>
         <NewCellarButton onOpen={openNew} />
         {/* Me on a phone (RA-18 (1), L41); the rail has it from `md`. */}
         <MeAvatar className="-mr-1.5 md:hidden" />
       </header>
       <CellarSegments current="cellars" className="md:hidden" />
+      <CellarsSearchDoor />
       {drinkSoon}
       {(["MINE", "FRIENDS", "DISCOVER"] as const).map((section) => (
         <CellarSectionList

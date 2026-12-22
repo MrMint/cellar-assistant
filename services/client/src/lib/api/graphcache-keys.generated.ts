@@ -253,6 +253,8 @@ export const KEYLESS_TYPES = [
   "SharedRecipeInstructionEdge",
   "SharedTierListEntryConnection",
   "SharedTierListEntryEdge",
+  "TakenBackCellarItems",
+  "TakenBackImportDrafts",
   "TasteAgreement",
   "TasteAgreementByType",
   "TasteAgreementByTypeConnection",

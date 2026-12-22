@@ -36,24 +36,31 @@ type Exemption = { readonly calls: number; readonly reason: string };
  */
 const EXEMPT: Readonly<Record<string, Exemption>> = {
   "capture/batch/capture-deps.ts": {
-    calls: 4,
+    calls: 6,
     reason:
       "MC-captures' per-photo writes run from the batch queue, not a hook: " +
-      "the catalog match, addItemToCellar, the draft save and Undo's " +
-      "removeItemFromCellar. The queue is the gate: it runs at most 3 reads, " +
+      "the catalog match, addItemToCellar, the draft save, and Undo's " +
+      "removeItemFromCellar, reopenDraft and count save. The queue is the gate: it runs at most 3 reads, " +
       "settles each answer only onto its own row id, and Undo runs once per " +
       "filed row.",
   },
   "capture/where.ts": {
-    calls: 3,
+    calls: 4,
     reason:
       "MC-where's `useWhere()` reads through the urql context directly, " +
       "not `useQuery`: the shell draws ＋ (which calls it) in trees with no " +
       "urql provider — the kit gallery, markup tests — where `useQuery` " +
-      "throws. Three gated reads, each inside an effect whose `live` flag " +
+      "throws. Four gated reads, each inside an effect whose `live` flag " +
       "drops a stale answer: the writable-cellars read (F-12, once per " +
       "client), the 150 m `mapBrowse` box (once per cookie position), and " +
       "the is-it-yours place read for its nearest few (F-13).",
+  },
+  "drafts/NeedsDetailsScreen.tsx": {
+    calls: 1,
+    reason:
+      "R-101: one network-only read of the draft None of these left, awaited " +
+      "before its pane opens as a form. One object, taken into its own row " +
+      "by id, and the pane's answers are held while it is on its way.",
   },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
@@ -87,15 +94,6 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "to page. Both are behind one `searchGate`, so a resubmit retires the " +
       "search before it.",
   },
-  "pour/PourSheet.tsx": {
-    calls: 1,
-    reason:
-      "After the band move (a submit-driven write behind the row's `moving` " +
-      "flag, so one at a time), one network-only read of the list's top edit " +
-      "names the move's `seq` for its toast's Undo (D4 `expectedSeq`) — the " +
-      "move payload does not carry it. Its answer is used once, inside that " +
-      "move, and only when it is that move (`movedEditSeq`).",
-  },
   "home/AiJobWatcher.tsx": {
     calls: 1,
     reason:
@@ -104,6 +102,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "only after the last one answered, a `running` flag the effect's " +
       "cleanup clears drops any answer that lands after it, and it stops when " +
       "nothing runs. A poll is a loop over one small set, not a list to page.",
+  },
+  "pour/PourSheet.tsx": {
+    calls: 1,
+    reason:
+      "VC-3: one network-only read of one bottle's level, not a list. As the " +
+      "sheet opens it sits in an effect whose `live` flag drops a stale " +
+      "answer; before a pour's single resend it is awaited inside that " +
+      "write, which a hook can't do.",
   },
   "recipe/editor/useRecipeJob.ts": {
     calls: 1,
@@ -136,6 +142,22 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "ensureBarcode + linkBarcodeItem for a typed code. Each step needs the " +
       "previous one's answer; nothing here is a list, and the form's submit " +
       "is the only caller, so there is nothing for a newer request to race.",
+  },
+  "common/OnboardingWizard/draft-bottles.ts": {
+    calls: 1,
+    reason:
+      "R-32: one network-only read of a draft's status and reopen count, " +
+      "awaited just before its bottles are filed or its form opens. One " +
+      "object, not a list; a repeated add asks for the same bottle ids, so " +
+      "there is nothing for a newer request to race.",
+  },
+  "common/OnboardingWizard/finished-draft.ts": {
+    calls: 2,
+    reason:
+      "R-47: a finished draft's bottles, looked up by id, and the item it " +
+      "made. Network-only reads, each one object. The screen that shows them " +
+      "takes the newest answer only (`runLatest`), and Add reads again " +
+      "before it files, with the draft's own bottle ids.",
   },
   "common/OnboardingWizard/actors/fetchDefaults.ts": {
     calls: 1,

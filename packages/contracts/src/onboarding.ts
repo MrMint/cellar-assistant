@@ -64,6 +64,37 @@ export const ONBOARDING_STATUSES = [
 ] as const;
 export type OnboardingStatus = (typeof ONBOARDING_STATUSES)[number];
 
+/** Finished or deleted: no longer a draft. */
+export const CLOSED_ONBOARDING_STATUSES = [
+  "CONFIRMED",
+  "MATCHED",
+  "DISCARDED",
+] as const satisfies readonly OnboardingStatus[];
+
+/**
+ * R-32: the id of the draft's nth bottle, whoever files it and wherever it
+ * goes. A bottle's id is its idempotency key (`CellarActor.addItem`), so two
+ * devices finishing one draft file one bottle, and a retry files it only if it
+ * never landed. In a second cellar the id is taken, which is a conflict and
+ * not a second bottle. `reopenCount` moves the ids on after an Undo: read it
+ * just before filing, or a page opened before the Undo names the old bottle.
+ *
+ * The draft's own uuid with the two counts mixed into its last 32 bits and
+ * version 8 (RFC 9562, custom), rather than a hash: the browser has no
+ * synchronous one.
+ */
+export const draftBottleId = (
+  onboardingId: string,
+  reopenCount: number,
+  index = 0,
+): string => {
+  const id = onboardingId.toLowerCase();
+  // 7 bits hold ONBOARDING_QUANTITY_MAX.
+  const mixed =
+    Number.parseInt(id.slice(-8), 16) ^ ((reopenCount << 7) | index);
+  return `${id.slice(0, 14)}8${id.slice(15, -8)}${(mixed >>> 0).toString(16).padStart(8, "0")}`;
+};
+
 export const isOnboardingStatus = (value: string): value is OnboardingStatus =>
   (ONBOARDING_STATUSES as readonly string[]).includes(value);
 
@@ -153,7 +184,27 @@ export type ItemOnboardingDto = {
    * photo; every other path is `capture`.
    */
   readonly source: OnboardingSource;
+  /**
+   * CAPTURE-13: how many bottles the draft lands as, 1 to
+   * {@link ONBOARDING_QUANTITY_MAX}; 1 unless the person gave a count. On a
+   * `CONFIRMED` session, how many its finish added.
+   */
+  readonly quantity: number;
+  /**
+   * VH-11: the person chose "Don't add to a cellar". `false` with no
+   * `cellarId` is nobody having chosen yet.
+   */
+  readonly noCellar: boolean;
+  /**
+   * R-47: the item a `CONFIRMED` session made. Only `get` looks it up; it is
+   * `null` on any other status, until the item is written, and when which
+   * item it was can't be told. So `null` is "not known", never "none".
+   */
+  readonly itemId?: string | null;
 };
+
+/** CAPTURE-13: the most bottles one draft lands as, the import's own cap. */
+export const ONBOARDING_QUANTITY_MAX = 99;
 
 /** J-44: how an onboarding session began (`item_onboardings.source`). */
 export const ONBOARDING_SOURCES = ["capture", "import"] as const;
@@ -226,6 +277,14 @@ export type StartOnboardingInput = {
   readonly barcode?: string | null;
   readonly barcodeType?: string | null;
   /**
+   * H-43: the cellar the bottle is going into, kept with the session from the
+   * start so a draft saved by leaving still knows it. The person must be able
+   * to add to it.
+   */
+  readonly cellarId?: string | null;
+  /** VN-4: "Don't add to a cellar", picked at the camera, with no `cellarId`. */
+  readonly noCellar?: boolean | null;
+  /**
    * F-6 (FR-3): the photo router's `itemType` for this front label
    * (`CapturePhotoActor.classify`, already cut at its 0.9 floor), or `null`
    * when the router asked and was not sure. Present means the router already
@@ -265,7 +324,8 @@ export type ConfirmOnboardingInput = {
    * without it a redelivery would create a second item.
    */
   readonly itemId?: string | null;
-  readonly name: string;
+  /** Absent or null: the saved draft's own, which may be newer (VM-2). */
+  readonly name?: string | null;
   readonly description?: string | null;
   readonly country?: string | null;
   /** Per-type attributes, same bags `CreateItemInput` carries. */
@@ -282,6 +342,10 @@ export type ConfirmOnboardingInput = {
    * what a saved draft recorded.
    */
   readonly confirmedFields?: readonly string[] | null;
+  /** CAPTURE-13: bottles to add to the cellar; absent keeps the draft's. */
+  readonly quantity?: number | null;
+  /** VH-11: as on {@link SaveDraftInput}, for a finish with no `cellarId`. */
+  readonly noCellar?: boolean | null;
 };
 
 /**
@@ -303,7 +367,10 @@ export type SaveDraftFields = {
  * until `confirm` — floor met or not, since a beer's floor is just a name.
  */
 export type SaveDraftInput = {
-  /** The cellar it is aimed at; the owner must be able to write it. */
+  /**
+   * The cellar it is aimed at; the owner must be able to write it. Absent
+   * keeps the draft's own; null is none (WM-5).
+   */
   readonly cellarId?: string | null;
   /**
    * H5-4: the kind the person chose in the draft sheet — an `UNKNOWN_KIND`
@@ -311,17 +378,37 @@ export type SaveDraftInput = {
    * keeps the draft's kind.
    */
   readonly itemType?: ItemType | null;
-  readonly fields: SaveDraftFields;
-  readonly confirmedFields: readonly string[];
-  readonly vintageAnswer: VintageAnswer;
+  /**
+   * These three go together. VM-2: with none of them only the count and the
+   * cellar are saved, and everything else about the draft stays as it is,
+   * whatever this caller last saw of it.
+   */
+  readonly fields?: SaveDraftFields | null;
+  readonly confirmedFields?: readonly string[] | null;
+  readonly vintageAnswer?: VintageAnswer | null;
+  /** CAPTURE-13: bottles it lands as; absent keeps the draft's count. */
+  readonly quantity?: number | null;
+  /**
+   * VH-11: "Don't add to a cellar", chosen; absent keeps what the draft has.
+   * A `cellarId` always clears it.
+   */
+  readonly noCellar?: boolean | null;
 };
 
 export type ConfirmOnboardingResult = {
   readonly onboardingId: string;
   readonly item: ItemRef;
   readonly brandId: string | null;
+  /** The first bottle added. */
   readonly cellarItemId: string | null;
+  /** CAPTURE-13: every bottle added, the first one first; none for no cellar. */
+  readonly cellarItemIds: readonly string[];
   readonly barcode: string | null;
+  /**
+   * R-98: the draft was finished before this call, which changed nothing: a
+   * retry of the caller's own, or another tab or device that finished first.
+   */
+  readonly alreadyFinished: boolean;
 };
 
 /**
@@ -380,10 +467,30 @@ export type OpenDraftInput = {
  */
 export type OpenImportDraftInput = {
   readonly cellarId: string;
-  readonly itemType: ItemType;
+  /** V2-1: `null` when nobody said the kind; To finish asks for it. */
+  readonly itemType: ItemType | null;
   readonly name: string;
+  /** VF-2: the maker the file named, kept as a read's is; no brand is made. */
+  readonly maker?: string | null;
   /** A year; kept as the draft's vintage where the kind has one. */
   readonly vintage?: number | null;
+  /** CAPTURE-13: the row's bottles, kept as the draft's count; 1 if absent. */
+  readonly quantity?: number | null;
+  /**
+   * R-121: the preview said "Which one?" and nobody answered. The row's
+   * look-alikes are looked up again, by the preview's rule, and kept on the
+   * draft, so To finish asks it.
+   */
+  readonly askWhichOne?: boolean;
+};
+
+/**
+ * VF-3: what Undo did with one draft an import made. `removed`: off To finish.
+ * `kept`: changed or finished since, or not an import's. `gone`: already
+ * deleted.
+ */
+export type TakenBackDraft = {
+  readonly outcome: "removed" | "kept" | "gone";
 };
 
 /**
@@ -458,6 +565,12 @@ export type ItemOnboardingActorInterface = {
     ctx: Ctx,
     input: OpenImportDraftInput,
   ): Promise<ItemOnboardingDto>;
+  /**
+   * VF-3: Undo on an import, for one of the drafts it made. Discards it
+   * unless its owner has changed or finished it since. Owner only: someone
+   * else's, a co-owner of the cellar's too, is a `NotFoundError`.
+   */
+  takeBackImportDraft(ctx: Ctx): Promise<TakenBackDraft>;
   /**
    * SV-B · MC-drafts: keep an unfinished bottle on the account. Owner only;
    * refused once the session has `CONFIRMED` or `MATCHED`. Idempotent: the
@@ -565,11 +678,23 @@ export const DRAFT_IMAGE_BATCH_MAX_IDS = 100;
 export const draftImageBatchActorId = (viewerId: string): string =>
   viewerId.toLowerCase();
 
+/** {@link InternalItemOnboardingActorInterface.returnToCellar}'s payload. */
+export type ReturnToCellarInput = {
+  readonly cellarId: string;
+};
+
 /**
- * Delivered by the outbox from `OnboardingReprocessJobActor` — never by a
- * resolver, which cannot name it.
+ * Delivered by the outbox, or called by `OnboardingReprocessJobActor` — never
+ * by a resolver, which cannot name it.
  */
 export type InternalItemOnboardingActorInterface = {
+  /**
+   * CELLAR-14: Undo on a deleted cellar puts its draft back in it. `system`
+   * only; enqueued by `CellarActor.restore`. Does nothing unless the draft is
+   * still open, still has no cellar, and its person may still add to that
+   * cellar, so a repeated or late delivery changes nothing.
+   */
+  returnToCellar(ctx: Ctx, input: ReturnToCellarInput): Promise<void>;
   /** `system`; called by `OnboardingReprocessJobActor` (C4). */
   reprocess(ctx: Ctx, input: Record<string, unknown>): Promise<ReprocessResult>;
 };
@@ -589,6 +714,8 @@ export const ItemOnboardingActorDescriptor: ActorDescriptor<
     // One insert, no model (X07).
     openDraft: {},
     openImportDraft: {},
+    // One conditional status write (VF-3).
+    takeBackImportDraft: {},
     // One update, no model (SV-B).
     saveDraft: {},
     // Enqueues the new item's `regenerateVector` (an embedding).
@@ -616,5 +743,7 @@ export const ItemOnboardingActorDescriptor: ActorDescriptor<
     // A vision call per row, from `OnboardingReprocessJobActor`; "over a
     // few seconds" is the norm here.
     reprocess: { timeoutMs: 90_000 },
+    // One conditional update; no model, no outbox (CELLAR-14).
+    returnToCellar: {},
   },
 };

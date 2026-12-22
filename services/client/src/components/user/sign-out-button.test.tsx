@@ -34,6 +34,7 @@ mock.module("@/lib/api/auth-client", () => ({
       return { error: signOutError };
     },
   },
+  useSession: () => ({ session: null, status: "ready" }),
 }));
 mock.module("@/lib/pwa/purge-caches", () => ({
   purgeUserCaches: async () => {
@@ -86,6 +87,31 @@ const signOut = async () => {
     await new Promise((r) => setTimeout(r, 0));
   });
 };
+
+describe("what was typed (L7)", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    for (const key of [
+      "ca.draft:u-1:cellar:new",
+      "ca.draft:u-1:check-in:i-1",
+      "ca.draft:u-1:new-list",
+      "ca:list-details-draft:tl-1",
+      "other",
+    ]) {
+      window.sessionStorage.setItem(key, "{}");
+    }
+  });
+  test("signing out forgets every kept draft and nothing else", async () => {
+    await signOut();
+    assert.equal(window.sessionStorage.length, 1);
+    assert.equal(window.sessionStorage.getItem("other"), "{}");
+  });
+  test("a failed sign-out keeps them", async () => {
+    signOutError = { message: "no" };
+    await signOut();
+    assert.equal(window.sessionStorage.length, 5);
+  });
+});
 
 describe("SignOutButton", () => {
   test("signs out, purges, completes, then replaces with /sign-in", async () => {

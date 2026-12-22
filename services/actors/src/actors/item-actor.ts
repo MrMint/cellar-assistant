@@ -99,6 +99,7 @@ import {
   ItemActorDescriptor,
   isGenericItemKind,
   itemActorId,
+  itemAttributeEntries,
   NotFoundError,
   offsetPage,
   parseItemActorKey,
@@ -373,6 +374,80 @@ const brandRowToDto = (type: ItemType, row: ItemBrandRow): ItemBrandDto => ({
 /* -------------------------------------------------------------------------- */
 /* The actor                                                                   */
 /* -------------------------------------------------------------------------- */
+
+/** The longest name an item may have. The client's `ITEM_NAME_MAX` matches. */
+export const ITEM_NAME_MAX = 200;
+
+/** The oldest vintage an item may have. The client's `EARLIEST_YEAR` matches. */
+const EARLIEST_YEAR = 1700;
+
+/** This year, or the next one where the day has already turned. */
+const isPastYear = (year: number): boolean =>
+  Number.isInteger(year) &&
+  year >= EARLIEST_YEAR &&
+  year <= new Date(Date.now() + 86_400_000).getUTCFullYear();
+
+const isRealDate = (value: unknown): value is string => {
+  const date = typeof value === "string" ? value.slice(0, 10) : "";
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !Number.isNaN(Date.parse(date)) &&
+    new Date(date).toISOString().startsWith(date)
+  );
+};
+
+/**
+ * Refuses a name or an attribute its column cannot hold (RESILIENCE-5, -28).
+ *
+ * `confirm` reaches `create` through the outbox, so a value Postgres refuses
+ * is refused after the person was told "Added". `confirm` calls this before
+ * it enqueues, as it does `requireItemAttributes`.
+ */
+export const requireItemLimits = (
+  type: ItemType,
+  input: { readonly name?: string; readonly attributes?: unknown },
+): void => {
+  if (input.name !== undefined && input.name.trim().length > ITEM_NAME_MAX) {
+    throw new ValidationError(
+      `item name must be ${ITEM_NAME_MAX} characters or fewer`,
+    );
+  }
+  const bag = (input.attributes ?? {}) as Readonly<Record<string, unknown>>;
+  for (const [key, { kind }] of itemAttributeEntries(type)) {
+    const value = bag[key];
+    if (value === undefined || value === null || value === "") continue;
+    const number = Number(value);
+    if (kind === "date") {
+      if (!isRealDate(value)) {
+        throw new ValidationError(`${key} must be a date`);
+      }
+      if (!isPastYear(new Date(value).getUTCFullYear())) {
+        throw new ValidationError(
+          `${key} must be from ${EARLIEST_YEAR} to this year`,
+        );
+      }
+    } else if (kind === "year") {
+      if (!isPastYear(number)) {
+        throw new ValidationError(
+          `${key} must be a year from ${EARLIEST_YEAR} to this one`,
+        );
+      }
+    } else if (kind === "integer") {
+      if (!Number.isInteger(number) || number < 0 || number > 1000) {
+        throw new ValidationError(
+          `${key} must be a whole number from 0 to 1000`,
+        );
+      }
+    } else if (kind === "decimal") {
+      // Sake's decimals are all `numeric(4,2)`: rounded to 100, they overflow.
+      const max = type === "SAKE" ? 99.99 : 100;
+      const min = key === "alcoholContentPercentage" ? 0 : -max;
+      if (!(number >= min && number <= max)) {
+        throw new ValidationError(`${key} must be ${min} to ${max}`);
+      }
+    }
+  }
+};
 
 export class ItemActor
   extends EntityActorBase<ItemAggregate>
@@ -743,8 +818,8 @@ export class ItemActor
   /**
    * X17's public share page: the one read here an anonymous caller may make.
    * Items are catalog data — what makes this safe is the shape, a closed
-   * whitelist (`SharedItemDto`): the name, the type's spec attributes, the
-   * newest **public** photo and the everyone score. Not `createdById`, not the
+   * whitelist (`SharedItemDto`): the name, the maker's name (START-20), the
+   * type's spec attributes, the newest **public** photo and the everyone score. Not `createdById`, not the
    * barcode, not a review, and never a private upload, whoever asks — the
    * answer does not depend on `ctx` at all (`canShareAnonymously`).
    */
@@ -765,6 +840,7 @@ export class ItemActor
       id: aggregate.row.id,
       type,
       name: aggregate.row.name,
+      maker: await this.#makerName(aggregate.brands),
       description: aggregate.row.description,
       country: aggregate.row.country,
       attributes,
@@ -861,6 +937,12 @@ export class ItemActor
       ...input,
       description: input.description,
     });
+    // A delivery's name was accepted where it was enqueued: refused here it
+    // would dead-letter, and the item would silently never appear.
+    requireItemLimits(ref.type, {
+      ...(bypassesPolicy(ctx) ? {} : { name }),
+      attributes: input[ITEM_TYPE_SPECS[ref.type].bag as keyof CreateItemInput],
+    });
     const row = { id: ref.id, name, createdById };
     const values = <T extends ItemType>(type: T): ItemInsertOf<T> =>
       itemInsertValues(type, input, row);
@@ -939,6 +1021,14 @@ export class ItemActor
     const aggregate = this.#requireItem();
     this.#requireCreator(ctx, aggregate.row.createdById, "update it");
 
+    requireItemLimits(aggregate.ref.type, {
+      // An older, longer name sent back unchanged is not this edit's fault.
+      ...(input.name === undefined || input.name === aggregate.row.name
+        ? {}
+        : { name: input.name }),
+      attributes:
+        input[ITEM_TYPE_SPECS[aggregate.ref.type].bag as keyof UpdateItemInput],
+    });
     const patch = this.#updateValues(aggregate.ref.type, input);
     if (Object.keys(patch).length === 0) {
       return itemRowToDto(aggregate.ref.type, aggregate.row);
@@ -1830,6 +1920,22 @@ export class ItemActor
             ? "embedding changed"
             : "item changed",
     };
+  }
+
+  /**
+   * The one brand the item page names as its maker (`shownBrand`): the
+   * primary link, else the newest. `brands` is `BrandActor`'s table and any
+   * signed-in stranger may read all of it, so it is read fresh and only its
+   * name leaves here.
+   */
+  async #makerName(links: readonly ItemBrandRow[]): Promise<string | null> {
+    const link = links.find((row) => row.isPrimary === true) ?? links[0];
+    if (link === undefined) return null;
+    const [row] = await this.db
+      .select({ name: brandsTable.name })
+      .from(brandsTable)
+      .where(eq(brandsTable.id, link.brandId));
+    return row?.name ?? null;
   }
 
   /**

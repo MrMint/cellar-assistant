@@ -16,6 +16,7 @@
  * Every write goes into the batch's own `cellarId` and names the session
  * this read opened: there is no other cellar or session in reach here.
  */
+import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { DefaultValuesResult } from "@/components/common/OnboardingWizard/actors/types";
 import {
@@ -27,12 +28,18 @@ import { isSureNew } from "../which-one/add-new";
 import type { CaptureOutcome } from "./captures";
 
 export type SettleDeps = {
-  /** The catalogue's exact match for the read, or null. */
+  /**
+   * The catalogue's exact match for the read, or null when it has none.
+   * Throws {@link LostAnswer} when no answer came back.
+   */
   lookUp: (
     itemType: ApiItemType,
     defaults: OnboardingDefaults,
   ) => Promise<CatalogMatch | null>;
-  /** File one bottle of `itemId` into `cellarId`; resolves the bottle's id. */
+  /**
+   * File one bottle of `itemId` into `cellarId`; resolves the bottle's id.
+   * Throws {@link LostAnswer} when no answer came back.
+   */
   addBottle: (args: {
     cellarId: string;
     itemId: string;
@@ -49,11 +56,16 @@ export type SettleDeps = {
     defaults: OnboardingDefaults;
     keepKind: boolean;
   }) => Promise<unknown>;
-  mintId?: () => string;
 };
 
 /** L24: these stop the queue rather than fail one photo. */
 const STOPS = new Set(["user-cap", "service-budget", "unavailable"]);
+
+/**
+ * R-36: no answer came back. A write may have landed: it is not a refusal, and
+ * is sent again as the same bottle. A lookup (R-48) is not "no match".
+ */
+export class LostAnswer extends Error {}
 
 const trimmed = (value: string | undefined): string | undefined => {
   const text = value?.trim();
@@ -69,7 +81,14 @@ export async function settleRead(
   const itemType = read.itemType ?? picked;
   const outcome = read.extractionError;
   if (outcome !== undefined && STOPS.has(outcome.kind)) {
-    return { kind: "stop", title: outcome.title, detail: outcome.message };
+    // `start` keeps a refused read as a failed draft with its photo.
+    return {
+      kind: "stop",
+      title: outcome.title,
+      detail: outcome.message,
+      onboardingId,
+      kept: true,
+    };
   }
   // ADD-44 (`machines.ts` `unreadable`): nothing on the photo to read.
   if (outcome?.kind === "nothing-read" || outcome?.kind === "rejected") {
@@ -110,7 +129,12 @@ export async function settleRead(
   }
 
   const labelSent = read.labelSent ?? true;
-  const match = await deps.lookUp(itemType, defaults).catch(() => null);
+  const match = await deps
+    .lookUp(itemType, defaults)
+    .catch((failure: unknown) => {
+      if (failure instanceof LostAnswer) throw failure;
+      return null;
+    });
   if (
     match !== null &&
     canQuickAdd({
@@ -118,16 +142,22 @@ export async function settleRead(
       confidence: read.confidence,
       defaults,
       match,
-      inCellar: true,
+      settled: true,
     })
   ) {
+    const bottle = {
+      cellarId,
+      itemId: match.item.itemId,
+      itemType: match.type,
+      cellarItemId: draftBottleId(onboardingId, 0),
+    };
     try {
-      const cellarItemId = await deps.addBottle({
-        cellarId,
-        itemId: match.item.itemId,
-        itemType: match.type,
-        cellarItemId: (deps.mintId ?? (() => crypto.randomUUID()))(),
-      });
+      const cellarItemId = await deps
+        .addBottle(bottle)
+        .catch((failure: unknown) => {
+          if (failure instanceof LostAnswer) return deps.addBottle(bottle);
+          throw failure;
+        });
       await deps.close(onboardingId).catch(() => undefined);
       return {
         kind: "added",
@@ -137,7 +167,8 @@ export async function settleRead(
         name: match.item.name,
         cellarItemId,
       };
-    } catch {
+    } catch (failure) {
+      if (failure instanceof LostAnswer) throw failure;
       // Refused: it waits as a draft instead, below.
     }
   }

@@ -209,7 +209,15 @@ export function DesktopPane({
       ) : (
         <div className="relative h-80 shrink-0 overflow-hidden bg-raised">
           {photo}
-          <div className="absolute inset-x-3 top-3 flex items-center gap-2">
+          <div
+            data-slot="pane-discs"
+            className={cn(
+              "absolute inset-x-3 top-3 flex items-center",
+              // H-31: with a count and "Open page" the row is full; at the
+              // wider gap a count such as "113 of 335" pushed ⋯ off the edge.
+              position === undefined ? "gap-2" : "gap-1",
+            )}
+          >
             <GlassDisc aria-label="Close" onClick={onClose}>
               <Close aria-hidden />
             </GlassDisc>
@@ -230,7 +238,7 @@ export function DesktopPane({
             {position !== undefined && (
               <span
                 data-slot="pane-position"
-                className="t-cap tabular rounded-disc bg-glass px-3 py-1.5 text-on-glass backdrop-blur-md"
+                className="t-cap tabular whitespace-nowrap rounded-disc bg-glass px-2 py-1.5 text-on-glass backdrop-blur-md"
               >
                 {position}
               </span>
@@ -242,7 +250,9 @@ export function DesktopPane({
                 onClick={onExpand}
                 className={
                   expandLabel !== undefined
-                    ? "t-cap h-11 w-auto gap-1.5 px-3.5"
+                    ? // `has-[>svg]` too: the disc's own `has-[>svg]:p-0` wins
+                      // over a plain padding (DESK-25).
+                      "t-cap h-11 w-auto gap-1.5 px-3.5 has-[>svg]:px-3.5"
                     : undefined
                 }
               >

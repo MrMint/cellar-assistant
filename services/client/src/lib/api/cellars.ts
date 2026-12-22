@@ -197,6 +197,8 @@ export const EmptyCellarItemMutation = graphql(
       __typename
       ... on CellarItem {
         ...CellarItemRow
+        # Null when it stood at 0, which Undo then names (R-255).
+        levelBeforeEmpty
       }
       ...ActorErrorFields
     }
@@ -301,11 +303,15 @@ export const SetCellarItemPercentageMutation = graphql(
     $cellarId: ID!
     $cellarItemId: ID!
     $percentageRemaining: Float!
+    $expectedPercentage: Float
+    $openAt: DateTime
   ) {
     setCellarItemPercentage(
       cellarId: $cellarId
       cellarItemId: $cellarItemId
       percentageRemaining: $percentageRemaining
+      expectedPercentage: $expectedPercentage
+      openAt: $openAt
     ) {
       __typename
       ... on CellarItem {

@@ -1,7 +1,7 @@
 "use client";
 
 import { type ClipboardEvent, useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useClient, useQuery } from "urql";
 import { DropZone } from "@/components/app/DropZone";
 import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
@@ -9,10 +9,17 @@ import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
+import {
+  AlreadyAddedError,
+  whyRefused,
+} from "@/components/common/OnboardingWizard/draft-bottles";
 import { TO_FINISH_HREF } from "@/components/common/OnboardingWizard/draft-save";
+import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
+import { useDraftWrite } from "@/components/common/OnboardingWizard/useDraftWrite";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { addNew } from "../which-one/add-new";
@@ -25,17 +32,12 @@ import {
   MAX_BATCH,
   runCountLine,
 } from "./captures";
+import { photosOnly } from "./photos-only";
 import { CaptureRunToFinishQuery } from "./queries";
 import { useCaptureSnapshot, useFinishRun } from "./useCaptures";
 
 /** Photos a drop or a paste may hold. */
 export const PHOTO_ACCEPT = ["image/*"] as const;
-
-/** Image files out of a paste (⌘ V). */
-export const pastedImages = (data: DataTransfer | null): File[] =>
-  Array.from(data?.files ?? []).filter((file) =>
-    file.type.startsWith("image/"),
-  );
 
 const kindLabel = (row: CaptureRow): string | undefined =>
   row.itemType === undefined ? undefined : itemTypeLabel(row.itemType);
@@ -85,7 +87,10 @@ export const rowLines = (row: CaptureRow): RowLines => {
     case "added":
       return withMeta({ title: name ?? row.fileName, status: "Added" });
     case "undone":
-      return withMeta({ title: name ?? row.fileName, status: "Undone" });
+      return withMeta({
+        title: name ?? row.fileName,
+        status: row.draftDone === true ? "Undone, back in To finish" : "Undone",
+      });
   }
 };
 
@@ -140,6 +145,8 @@ export type CaptureRunProps = {
   cellarName: string;
   /** After Done has landed: the host closes its dialog. */
   onDone?: () => void;
+  /** CAPTURE-25: offered beside a stopped run, to type the bottle instead. */
+  onType?: () => void;
   className?: string;
 };
 
@@ -155,18 +162,22 @@ export function CaptureRun({
   queue,
   cellarName,
   onDone,
+  onType,
   className,
 }: CaptureRunProps) {
   const snapshot = useCaptureSnapshot(queue);
   const rows = snapshot?.rows ?? [];
   const navigate = useNavigate();
   const finish = useFinishRun();
-  const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
+  const confirmOnboarding = useDraftWrite(ConfirmNeedsDetailsDraftMutation);
+  const refresh = useBackgroundRefresh();
   const [asking, setAsking] = useState<string | null>(null);
   const replacing = useRef<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   // What already waited in To finish before this run ("3 earlier").
+  const client = useClient();
+  const alreadyAdded = useAlreadyAdded();
   const [{ data }] = useQuery({
     query: CaptureRunToFinishQuery,
     variables: { cellarId: queue.cellarId },
@@ -202,16 +213,39 @@ export function CaptureRun({
   );
 
   const onPaste = (event: ClipboardEvent) => {
-    const files = pastedImages(event.clipboardData);
-    if (files.length === 0) return;
+    if (event.clipboardData.files.length === 0) return;
     event.preventDefault();
+    const files = photosOnly(event.clipboardData.files);
+    if (files.length === 0) return;
     queue.add(files);
     notify(`${files.length} ${files.length === 1 ? "photo" : "photos"} pasted`);
+  };
+
+  // CAPTURE-11: a stopped run's photos are kept in To finish first; what
+  // can't be is said, and leaving without it takes a second press.
+  const [keeping, setKeeping] = useState(false);
+  const [unsent, setUnsent] = useState(0);
+  const stopped = snapshot?.stopped != null;
+  useEffect(() => {
+    if (!stopped) setUnsent(0);
+  }, [stopped]);
+  const done = async () => {
+    if (keeping) return;
+    if (stopped && unsent === 0) {
+      setKeeping(true);
+      const left = await queue.keep();
+      setKeeping(false);
+      setUnsent(left);
+      if (left > 0) return;
+    }
+    finish(queue);
+    onDone?.();
   };
 
   const undo = async (row: CaptureRow) => {
     try {
       await queue.undo(row.id);
+      refresh();
       feedback("success");
     } catch (error) {
       feedback("refuse");
@@ -244,14 +278,20 @@ export function CaptureRun({
       queue.settle(row.id, {
         status: "added",
         busy: false,
+        draftDone: true,
         itemId: made.itemId,
         ...(made.cellarItemId === undefined
           ? {}
           : { cellarItemId: made.cellarItemId }),
       });
-    } catch (error) {
+    } catch (caught) {
+      const error = await whyRefused(client, row.onboardingId, caught);
       feedback("refuse");
       queue.settle(row.id, { busy: false });
+      if (error instanceof AlreadyAddedError) {
+        alreadyAdded.say(error);
+        return;
+      }
       notify(error instanceof Error ? error.message : "It wasn't added.", {
         tone: "error",
       });
@@ -277,7 +317,9 @@ export function CaptureRun({
             variant="outline"
             aria-label={`Finish ${name}`}
             onClick={() =>
-              navigate.push(draftHref(queue.cellarId, row.onboardingId ?? ""))
+              navigate.push(
+                draftHref(queue.cellarId, row.onboardingId ?? "", row.itemType),
+              )
             }
           >
             Finish
@@ -329,7 +371,7 @@ export function CaptureRun({
   if (askingRow?.onboardingId !== undefined) {
     const row = askingRow;
     return (
-      <div className={cn("flex min-h-0 flex-col", className)}>
+      <div className={cn("flex min-h-0 flex-col overflow-y-auto", className)}>
         <WhichOneInline
           onboardingId={row.onboardingId ?? ""}
           cellarId={queue.cellarId}
@@ -346,15 +388,21 @@ export function CaptureRun({
               itemId: filed.item.id,
               itemType: filed.item.type,
               name: filed.item.name,
+              // R-34: the answer finished the draft, so Undo reopens it.
+              draftDone: true,
               ...(filed.cellarItemId === undefined
                 ? {}
                 : { cellarItemId: filed.cellarItemId }),
             });
             notify(`Added ${filed.item.name}`);
           }}
+          // Its bottle is in already, and not this run's to take back out.
+          onFinished={() => queue.settle(row.id, { status: "added" })}
           onNoneOfThese={() => {
             queue.settle(row.id, { status: "what" });
-            navigate.push(draftHref(queue.cellarId, row.onboardingId ?? ""));
+            navigate.push(
+              draftHref(queue.cellarId, row.onboardingId ?? "", row.itemType),
+            );
           }}
           onBack={() => setAsking(null)}
         />
@@ -401,8 +449,9 @@ export function CaptureRun({
           event.target.value = "";
           const [first] = files;
           if (id !== null) {
-            if (first !== undefined) queue.replace(id, first);
-          } else if (files.length > 0) queue.add(files);
+            if (first !== undefined && photosOnly([first]).length > 0)
+              queue.replace(id, first);
+          } else if (files.length > 0) queue.add(photosOnly(files));
         }}
       />
       {snapshot?.stopped != null && (
@@ -412,11 +461,22 @@ export function CaptureRun({
         >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="t-body text-ink">{snapshot.stopped.title}</span>
-            <span className="t-cap text-ink-2">{snapshot.stopped.detail}</span>
+            <span className="t-cap text-ink-2">
+              {unsent > 0
+                ? `${unsent} ${unsent === 1 ? "photo isn't" : "photos aren't"} sent yet. Press Done again to leave without ${unsent === 1 ? "it" : "them"}.`
+                : snapshot.stopped.detail}
+            </span>
           </span>
-          <Button variant="outline" onClick={() => queue.resume()}>
-            Try again
-          </Button>
+          <span className="flex shrink-0 gap-2">
+            <Button variant="outline" onClick={() => queue.resume()}>
+              Try again
+            </Button>
+            {onType !== undefined && (
+              <Button variant="outline" onClick={onType}>
+                Type it
+              </Button>
+            )}
+          </span>
         </div>
       )}
       <p className="t-cap tabular text-ink-2">{count}</p>
@@ -430,7 +490,7 @@ export function CaptureRun({
       )}
       <ul
         aria-label="Photos"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg bg-card"
+        className="flex min-h-32 flex-1 flex-col overflow-y-auto rounded-lg bg-card"
       >
         {runOrder(rows).map((row, index) => {
           const lines = rowLines(row);
@@ -487,13 +547,8 @@ export function CaptureRun({
         ) : (
           <span />
         )}
-        <Button
-          onClick={() => {
-            finish(queue);
-            onDone?.();
-          }}
-        >
-          Done
+        <Button aria-busy={keeping || undefined} onClick={() => void done()}>
+          {keeping ? "Keeping your photos…" : "Done"}
         </Button>
       </div>
     </div>

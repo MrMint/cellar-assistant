@@ -30,6 +30,7 @@ import {
 } from "@/components/item/ItemCard/adapter";
 import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import { itemHref } from "@/components/item-api/itemTypes";
+import { CLOSED_FOR_GOOD } from "@/components/map/core/map-places";
 import { formatDistanceIn, type Units } from "@/components/user/distance";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import {
@@ -38,7 +39,7 @@ import {
   type ResultOf,
   readFragment,
 } from "@/lib/api/graphql";
-import { formatEnum, formatPlaceCategory } from "@/utilities/formatters";
+import { formatDrinkStyle, formatPlaceCategory } from "@/utilities/formatters";
 import { formatBrandType } from "../brand/brand-type-display";
 import { kindCount } from "../brand/shelf";
 import { searchResultFromCard } from "./adapter";
@@ -87,7 +88,7 @@ export const SECTION_PREVIEW_SIZE = 3;
 export type SearchRead = SearchKind | "bottles";
 
 /**
- * What each read holds — also what "See all" shows. `people` is
+ * What each read holds — also what "See all" first shows. `people` is
  * `userSearch`'s cap; lists and cellars are read whole and matched here
  * (no server search covers them); the rest are a phone's long scroll.
  */
@@ -101,6 +102,51 @@ export const SECTION_LIMITS: Readonly<Record<SearchRead, number>> = {
   brands: 20,
   cellars: 100,
 };
+
+/** The most each read can hold: the API's caps, in one page of at most 100. */
+const SECTION_MAX: Readonly<Record<SearchRead, number>> = {
+  bottles: 100,
+  items: 50,
+  places: 50,
+  lists: 100,
+  recipes: 50,
+  people: 10,
+  brands: 100,
+  cellars: 100,
+};
+
+/** What a read asks for once Show more was pressed `show - 1` times (HOME-20). */
+export const readLimit = (read: SearchRead, show: number): number =>
+  Math.min(SECTION_LIMITS[read] * show, SECTION_MAX[read]);
+
+/** The reads one kind's rows come from: Items is your bottles too. */
+const readsOf = (section: SearchKind): readonly SearchRead[] =>
+  section === "items" ? ["bottles", "items"] : [section];
+
+/**
+ * `?show=<n>` beside `?in=`: how many lengths of the opened kind to show, a
+ * whole number from 1 to the last one that reads more. Anything else is 1.
+ */
+export const showFromParam = (
+  value: string | string[] | undefined,
+  section: SearchKind | null,
+): number => {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (section === null || raw === undefined || !/^\d+$/.test(raw)) return 1;
+  const last = Math.max(
+    ...readsOf(section).map((read) =>
+      Math.ceil(SECTION_MAX[read] / SECTION_LIMITS[read]),
+    ),
+  );
+  return Math.min(Math.max(Number(raw), 1), last);
+};
+
+/** Show more: the opened kind, one length longer. */
+export const showMoreHref = (
+  section: SearchKind,
+  query: string,
+  show: number,
+): string => `${seeAllHref(section, query)}&show=${show}`;
 
 /** `?in=<kind>`: the one kind "See all" opened, or null. */
 export const sectionFromParam = (
@@ -223,8 +269,15 @@ export const SearchPlacesSectionQuery = graphql(
             textRank
             trigramSimilarity
             reviewStatus
+            closedPermanently
             place {
               id
+              myInteraction {
+                id
+                isFavorite
+                isVisited
+                wantToVisit
+              }
               tierListEntries(first: 20) {
                 edges {
                   node {
@@ -461,7 +514,9 @@ export type SearchRow = {
   /** Where the row goes; absent for a person you are not connected to. */
   readonly href?: string;
   readonly thumb: RowThumb;
-  /** An item's score: the row's third line of stars. */
+  /** Your own rating of an item: gold stars. */
+  readonly myScore?: number | null;
+  /** Everyone's average, shown when you have not rated it: never gold. */
   readonly score?: number | null;
   /** A place's raw primary category, for its kind glyph (F-184). */
   readonly placeCategory?: string | null;
@@ -494,7 +549,7 @@ export type SectionModel = {
    * at least that many, so it reads "200+" (CROSS-LOT, totals).
    */
   readonly totalIsLowerBound: boolean;
-  /** Words after the count: "in Garage" for bottles, "from you" for places. */
+  /** Words after the count: "from you" for places. */
   readonly context?: string;
 };
 
@@ -550,9 +605,7 @@ const itemLine = (node: ItemCardNode): string | undefined => {
       ? (item.spiritType ?? item.spiritStyle)
       : subtitleDescriptor(item);
   return joinLine([
-    style != null && style !== ""
-      ? formatEnum(style)
-      : itemTypeLabel(item.type),
+    formatDrinkStyle(item.type, style) ?? itemTypeLabel(item.type),
     primaryBrandName(item),
   ]);
 };
@@ -604,19 +657,18 @@ export const bottleRows = (
   const found = data?.me?.bottleSearch;
   if (found === undefined) return { ...NO_ROWS, itemKeys: new Set() };
   const itemKeys = new Set<string>();
-  const cellars = new Set(found.edges.map(({ node }) => node.cellarName));
   const rows = found.edges.map(({ node }): SearchRow => {
     const { card, line, title, thumb } = itemRowParts(node.item);
     itemKeys.add(itemKey(card.type, card.itemId));
     return {
       key: `${node.cellarId}:${node.cellarItemId}`,
       title,
-      // Several cellars are named on each row. Counts name their noun, and
-      // one bottle needs none.
+      // The cellar leads: it says you own it (HOME-29), and it is what tells
+      // one wine in two cellars apart (HOME-30). One bottle needs no count.
       description: joinLine([
-        line,
-        cellars.size > 1 ? node.cellarName : null,
+        node.cellarName,
         node.bottleCount > 1 ? `${node.bottleCount} bottles` : null,
+        line,
       ]),
       href: cellarItemHref(node.cellarId, card.type, node.cellarItemId),
       look: {
@@ -626,16 +678,15 @@ export const bottleRows = (
         cellarId: node.cellarId,
       },
       thumb,
+      myScore: card.myScore ?? null,
       score: card.score ?? null,
     };
   });
-  const onlyCellar = cellars.size === 1 ? Array.from(cellars)[0] : undefined;
   return {
     rows,
     // Bottles are counted exactly (the cellar is the viewer's own).
     total: Math.max(found.totalCount ?? 0, rows.length),
     totalIsLowerBound: false,
-    ...(onlyCellar !== undefined ? { context: `in ${onlyCellar}` } : {}),
     itemKeys,
   };
 };
@@ -666,6 +717,7 @@ export const itemRows = (
         href: itemHref(card.type, card.itemId),
         look: { kind: "item", itemId: card.itemId, itemType: card.type },
         thumb,
+        myScore: card.myScore ?? null,
         score: card.score ?? null,
       },
     ];
@@ -769,10 +821,40 @@ export const placeRank = (
   return { rank: above + chosen.position + 1, band: chosen.band };
 };
 
-/** "Whiskey Bar" → "Whiskey bar" (HOM-44): a kind reads in sentence case. */
-export const sentenceCase = (words: string | null | undefined) => {
-  if (words == null || words === "") return null;
-  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+type PlacesData = ResultOf<typeof SearchPlacesSectionQuery> | undefined;
+
+const placeHits = (data: PlacesData) => {
+  const hits = data?.placeSearch;
+  return hits?.__typename === "PlaceSearchConnection" ? hits : null;
+};
+
+const matchedByName = (node: {
+  readonly textRank: number;
+  readonly trigramSimilarity: number;
+}): boolean => node.textRank > 0 || node.trigramSimilarity >= PLACE_NAME_MATCH;
+
+/**
+ * HOME-2: your own places (ranked on a list of yours, saved or visited) that
+ * the words name, from the search with no area, less the ones already in
+ * the near results.
+ */
+const ownPlacesBeyond = (anywhere: PlacesData, near: ReadonlySet<string>) => {
+  const viewerId = anywhere?.me?.id ?? null;
+  return (placeHits(anywhere)?.edges ?? [])
+    .map(({ node }) => node)
+    .filter((node) => {
+      if (near.has(node.id) || !matchedByName(node)) return false;
+      const { myInteraction: mine, tierListEntries } = node.place;
+      return (
+        mine?.isFavorite === true ||
+        mine?.isVisited === true ||
+        mine?.wantToVisit === true ||
+        tierListEntries.edges.some(
+          ({ node: entry }) =>
+            viewerId !== null && entry.tierList?.createdById === viewerId,
+        )
+      );
+    });
 };
 
 /**
@@ -782,9 +864,11 @@ export const sentenceCase = (words: string | null | undefined) => {
  * town), and the band.
  */
 export const placeRows = (
-  data: ResultOf<typeof SearchPlacesSectionQuery> | undefined,
+  data: PlacesData,
   options: {
     readonly bounded: boolean;
+    /** The same words with no area, for your own places (HOME-2). */
+    readonly anywhere?: PlacesData;
     readonly origin?: {
       readonly latitude: number;
       readonly longitude: number;
@@ -793,18 +877,17 @@ export const placeRows = (
     readonly units?: Units;
   },
 ): SectionRows => {
-  const hits = data?.placeSearch;
-  if (hits?.__typename !== "PlaceSearchConnection") return NO_ROWS;
+  const hits = placeHits(data);
+  if (hits === null) return NO_ROWS;
   const origin = options.origin ?? null;
   const viewerId = data?.me?.id ?? null;
-  const ranked = hits.edges
+  const near = hits.edges
     .map(({ node }) => node)
-    .filter(
-      (node) =>
-        options.bounded ||
-        node.textRank > 0 ||
-        node.trigramSimilarity >= PLACE_NAME_MATCH,
-    )
+    .filter((node) => options.bounded || matchedByName(node));
+  const beyond = options.bounded
+    ? ownPlacesBeyond(options.anywhere, new Set(near.map(({ id }) => id)))
+    : [];
+  const ranked = [...beyond, ...near]
     .map((node, order) => ({
       node,
       order,
@@ -821,7 +904,9 @@ export const placeRows = (
         ? metresBetween(origin, node.location)
         : null;
     const parts: (LinePart | null | undefined)[] = [
-      sentenceCase(formatPlaceCategory(node.primaryCategory)),
+      // R-53: said first, as the map's rows do.
+      node.closedPermanently === true ? CLOSED_FOR_GOOD : null,
+      formatPlaceCategory(node.primaryCategory),
       metres !== null ? { metres } : (node.locality ?? node.region),
       rank === null ? null : bandName(rank.band),
       node.reviewStatus === "APPROVED" ? null : "Under review",
@@ -853,7 +938,11 @@ export const placeRows = (
   // Name-only filtering drops rows the API counted, so its count would
   // overstate: without a position the count is the rows shown.
   const counted = options.bounded
-    ? withTotal(rows, hits)
+    ? withTotal(rows, {
+        totalCount:
+          hits.totalCount == null ? null : hits.totalCount + beyond.length,
+        totalIsLowerBound: hits.totalIsLowerBound,
+      })
     : { rows, total: rows.length, totalIsLowerBound: false };
   // CROSS-LOT: name the origin always.
   return origin !== null ? { ...counted, context: "from you" } : counted;
@@ -1082,6 +1171,8 @@ export type SectionData = {
   readonly bottles?: ResultOf<typeof SearchBottlesQuery>;
   readonly items?: ResultOf<typeof SearchItemsSectionQuery>;
   readonly places?: ResultOf<typeof SearchPlacesSectionQuery>;
+  /** Places by the same words with no area, when `places` had one (HOME-2). */
+  readonly placesAnywhere?: ResultOf<typeof SearchPlacesSectionQuery>;
   readonly lists?: ResultOf<typeof SearchListsSectionQuery>;
   readonly recipes?: ResultOf<typeof SearchRecipesSectionQuery>;
   readonly people?: ResultOf<typeof SearchPeopleSectionQuery>;
@@ -1125,7 +1216,10 @@ export const buildSections = (
   const term = options.term ?? "";
   const rows: Record<SearchKind, SectionRows> = {
     items: itemsWithBottles(data),
-    places: placeRows(data.places, options),
+    places: placeRows(data.places, {
+      ...options,
+      anywhere: data.placesAnywhere,
+    }),
     lists: listRows(data.lists, term),
     recipes: recipeRows(data.recipes),
     people: peopleRows(data.people),
@@ -1203,6 +1297,38 @@ export const sectionsToRead = (): SearchRead[] => [
 /** Whether a previewed section needs "See all": it holds more than it shows. */
 export const hasMore = (model: SectionModel): boolean =>
   model.total > SECTION_PREVIEW_SIZE;
+
+/**
+ * Whether one more length of `section` would read more rows: a read that
+ * filled its limit, has more matches than that, and is not at its cap.
+ */
+export const canShowMore = (
+  section: SearchKind,
+  data: SectionData,
+  show: number,
+): boolean => {
+  const found = {
+    bottles: data.bottles?.me?.bottleSearch,
+    items: data.items?.itemSearch,
+    places: data.places?.placeSearch,
+    lists: undefined,
+    recipes: data.recipes?.recipeSearch,
+    people: data.people?.userSearch,
+    brands: data.brands?.brandSearch,
+    cellars: undefined,
+  } satisfies Record<SearchRead, unknown>;
+  return readsOf(section).some((read) => {
+    const hits = found[read];
+    if (hits === undefined || !("edges" in hits)) return false;
+    const limit = readLimit(read, show);
+    const more =
+      (hits.totalCount ?? 0) > hits.edges.length ||
+      ("totalIsLowerBound" in hits && hits.totalIsLowerBound === true);
+    return (
+      more && hits.edges.length >= limit && readLimit(read, show + 1) > limit
+    );
+  });
+};
 
 /**
  * D25: whether this deployment searches by meaning. `null` when unknown

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useMemo, useRef, useState } from "react";
+import { useClient, useMutation, useQuery } from "urql";
 import { AI } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
@@ -11,6 +11,20 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
+import {
+  AlreadyAddedError,
+  addRefusedWords,
+  CellarRefused,
+  closedDraft,
+  DraftClosedError,
+  draftBottleIds,
+  readDraftNow,
+  whyRefused,
+} from "@/components/common/OnboardingWizard/draft-bottles";
+import { readFinishedDraft } from "@/components/common/OnboardingWizard/finished-draft";
+import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
+import type { DraftCellar } from "@/components/drafts/FinishOneSheet";
+import { addedWords, draftCellarId } from "@/components/drafts/needs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -29,6 +43,7 @@ import {
   fileCandidate,
   type ResolveCandidate,
 } from "./file-candidate";
+import { readSoon, readsSoon } from "./read-soon";
 import { candidateRows, candidateWord } from "./which-one-rows";
 
 export type WhichOneOptions = {
@@ -44,6 +59,11 @@ export type WhichOneOptions = {
   cellarId?: string | null;
   /** That cellar's name, for `In Home Cellar already` on a single hit. */
   cellarName?: string;
+  /**
+   * R-1: where it could go. With them, `Add` on a draft with no cellar asks
+   * first (`placing`); without them it is just picked, as `cellarId` says.
+   */
+  cellars?: readonly DraftCellar[];
   /** The photo as taken, when the page still has it. */
   photo?: string;
   /**
@@ -53,19 +73,18 @@ export type WhichOneOptions = {
   read?: { itemType?: ApiItemType; maker?: string; name?: string };
   /**
    * Added: the camera puts it on its strip. Absent, a toast says so, with
-   * View to the item.
+   * View to the item. `cellarId` is where it went: null for no cellar.
    */
-  onAdded?: (filed: FiledCandidate) => void;
+  onAdded?: (filed: FiledCandidate, cellarId: string | null) => void;
+  /** It was already finished somewhere else: nothing was added from here. */
+  onFinished?: () => void;
+  /** A cellar that refused the bottle: it isn't offered here again. */
+  onCellarRefused?: (cellarId: string) => void;
   /**
    * None of these: the candidates are cleared and the draft is finished by
    * hand. Absent, the draft opens on the capture page (`/add?draft=`).
    */
-  onNoneOfThese?: () => void;
-  /**
-   * Either answer saved (added or None of these), beside the defaults: To
-   * finish takes the row off its list.
-   */
-  onAnswered?: () => void;
+  onNoneOfThese?: () => void | Promise<void>;
   /** Close the sheet or leave the inline ask. */
   close: () => void;
 };
@@ -80,17 +99,19 @@ export function useWhichOne({
   active,
   cellarId,
   cellarName,
+  cellars,
   photo,
   read,
   onAdded,
+  onFinished,
+  onCellarRefused,
   onNoneOfThese,
-  onAnswered,
   close,
 }: WhichOneOptions) {
   const navigate = useNavigate();
   // F-9 (FR-2): the words only when the check answered for this read.
   const ranked = useDuplicateChecked(onboardingId, active);
-  const [{ data, fetching, error }, refetch] = useQuery({
+  const [{ data, fetching }, refetch] = useQuery({
     query: WhichOneQuery,
     variables: { onboardingId },
     pause: !active,
@@ -100,14 +121,27 @@ export function useWhichOne({
   const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // One bottle id per ask: a retried Add after a refused answer files the
-  // same bottle again, not a second one.
-  const bottleId = useMemo(() => crypto.randomUUID(), []);
+  const client = useClient();
+  const alreadyAdded = useAlreadyAdded();
+  /** For what is asked before a bottle is filed: a hung read is let go. */
+  const soon = useMemo(() => readsSoon(client), [client]);
+  /** The look-alike whose `Add` is asking where. */
+  const [placing, setPlacing] = useState<CandidateItem | null>(null);
+  // The answer stands for a retry, whose bottles may be in there already.
+  const placed = useRef<string | null | undefined>(undefined);
+
+  // R-100: the cellars that refused it, so the next Add asks for another.
+  const [refusedBy, setRefusedBy] = useState<ReadonlySet<string>>(new Set());
+  const open = cellars?.filter(({ id }) => !refusedBy.has(id)) ?? [];
 
   const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   const onboarding = session.ok ? session.data : null;
-  const target =
+  const aimed =
     cellarId === undefined ? (onboarding?.cellarId ?? null) : cellarId;
+  const target =
+    aimed !== null && refusedBy.has(aimed)
+      ? null
+      : draftCellarId({ cellarId: aimed }, open);
   const rows = onboarding === null ? [] : candidateRows(onboarding, target);
   const candidates: CandidateItem[] = rows.map((row) => row.item);
   const single = rows.length === 1 ? rows[0] : undefined;
@@ -118,50 +152,183 @@ export function useWhichOne({
   const shownPhoto = photo ?? onboarding?.imageUrl ?? undefined;
   const readKind = (onboarding?.itemType ?? read?.itemType) as
     ApiItemType | null | undefined;
+  const readName = onboarding?.displayName || read?.name;
+  const readMaker = onboarding?.displayMaker || read?.maker;
   const sub = whichOneSub({
     kind: readKind == null ? undefined : itemTypeLabel(readKind),
-    maker: onboarding?.displayMaker || read?.maker,
-    name: onboarding?.displayName || read?.name,
+    maker: readMaker,
+    name: readName,
   });
+  // R-134: an imported row has no label, so nothing was read from one.
+  const unread =
+    onboarding !== null && shownPhoto === undefined
+      ? { type: readKind, name: readMaker ? readName : undefined }
+      : undefined;
 
   const add: AddBottle = (variables) => addBottle(variables);
-  const resolve: ResolveCandidate = (variables) => resolveCandidate(variables);
+  /** The look-alike picked here whose answer never came back. */
+  const unheard = useRef<string | null>(null);
+  const resolve: ResolveCandidate = async (variables) => {
+    const answer = await resolveCandidate(variables);
+    if (answer.data == null) unheard.current = variables.itemId;
+    return answer;
+  };
+
+  /**
+   * Where the draft's drink is, when the server says it was already finished
+   * and not by this sheet's own pick, whose answer got lost. Else null.
+   */
+  const finishedElsewhere = async (
+    item: CandidateItem | null,
+  ): Promise<string | null> => {
+    const now = await readDraftNow(soon, onboardingId);
+    const closed = closedDraft(onboardingId, now);
+    if (closed?.how === "deleted") throw new DraftClosedError(closed);
+    if (closed?.how !== "finished") return null;
+    const placed = await readFinishedDraft(soon, onboardingId).then(
+      (found) => found.placed,
+      () => undefined,
+    );
+    const ours =
+      item !== null &&
+      unheard.current === item.id &&
+      (placed === undefined || placed.item.id === item.id);
+    if (ours) return null;
+    return placed === undefined
+      ? `/add?draft=${onboardingId}`
+      : finishedHref({
+          type: placed.item.type,
+          itemId: placed.item.id,
+          cellarId: placed.cellarId,
+          cellarItemId: placed.cellarItemId,
+        });
+  };
+
+  /** VM-3: it was finished somewhere else: nothing is written, and View. */
+  const sayFinished = (name: string, href: string) => {
+    feedback("refuse");
+    notify(`${name} was already finished`, {
+      actionLabel: "View",
+      undo: () => navigate.push(href),
+    });
+    onFinished?.();
+    close();
+  };
+
+  /**
+   * VM-4: whether `item` is still a look-alike of this draft, asked before a
+   * bottle of it is filed. "answered": None of these was picked already,
+   * somewhere else or here with its answer lost.
+   */
+  const stillAsked = async (
+    item: CandidateItem,
+  ): Promise<"asked" | "answered" | "gone"> => {
+    const answer = await readSoon(client, WhichOneQuery, { onboardingId });
+    const now = unwrapResult(answer.data?.itemOnboarding, "ItemOnboarding");
+    if (!now.ok) throw new Error(addRefusedWords("TRANSPORT"));
+    // Finished: by this page's own pick, whose answer got lost.
+    if (["CONFIRMED", "MATCHED"].includes(now.data.status)) return "asked";
+    const left = candidateRows(now.data, null);
+    if (left.some((row) => row.item.id === item.id)) return "asked";
+    return left.length === 0 && now.data.status === "NEEDS_DETAILS"
+      ? "answered"
+      : "gone";
+  };
+
+  /** None of these is the answer: the draft as it is now, to finish by hand. */
+  const toDraft = async () => {
+    if (onNoneOfThese !== undefined) await onNoneOfThese();
+    else navigate.push(`/add?draft=${onboardingId}`);
+    close();
+  };
 
   const choose = async (item: CandidateItem) => {
-    if (busy !== null) return;
+    if (busy !== null || placing !== null || onboarding === null) return;
+    if (
+      target === null &&
+      cellars !== undefined &&
+      placed.current === undefined
+    ) {
+      feedback("press");
+      setPlacing(item);
+      return;
+    }
+    await file(item, target ?? placed.current ?? null);
+  };
+
+  /** Where the look-alike goes, answered: null is no cellar. */
+  const place = (into: string | null) => {
+    if (placing === null) return;
+    placed.current = into;
+    setPlacing(null);
+    void file(placing, into);
+  };
+
+  const file = async (item: CandidateItem, into: string | null) => {
     setBusy(item.id);
     setProblem(null);
     try {
+      const finished = await finishedElsewhere(item);
+      if (finished !== null) {
+        sayFinished(readName || item.name, finished);
+        return;
+      }
+      const asked = await stillAsked(item);
+      if (asked === "gone") {
+        throw new Error(
+          `${item.name} isn't one of the look-alikes any more. Nothing was added.`,
+        );
+      }
+      if (asked === "answered") {
+        feedback("refuse");
+        notify("None of these was already picked. Nothing was added.");
+        await toDraft();
+        return;
+      }
       const filed = await fileCandidate({
         add,
         resolve,
         onboardingId,
-        cellarId: target,
+        cellarId: into,
         item,
         candidates,
-        mintId: () => bottleId,
+        quantity: onboarding?.quantity,
+        bottleIds: (count) =>
+          draftBottleIds(soon, onboardingId, count, false, item.id),
       });
       feedback("success");
-      onAnswered?.();
       // The answer first, then the close: a caller can tell a close that
       // answered from Finish later.
-      if (onAdded !== undefined) onAdded(filed);
+      if (onAdded !== undefined) onAdded(filed, into);
       else {
         const href = finishedHref({
           type: item.type,
           itemId: item.id,
-          ...(target === null || filed.cellarItemId === undefined
+          ...(into === null || filed.cellarItemId === undefined
             ? {}
-            : { cellarId: target, cellarItemId: filed.cellarItemId }),
+            : { cellarId: into, cellarItemId: filed.cellarItemId }),
         });
-        notify(`Added ${item.name}`, {
+        notify(addedWords(item.name, into !== null), {
           actionLabel: "View",
           undo: () => navigate.push(href),
         });
       }
       close();
-    } catch (failure) {
+    } catch (caught) {
+      const failure = await whyRefused(soon, onboardingId, caught, item.id);
       feedback("refuse");
+      if (failure instanceof AlreadyAddedError) {
+        alreadyAdded.say(failure);
+        refetch({ requestPolicy: "network-only" });
+        return;
+      }
+      if (failure instanceof CellarRefused && cellars !== undefined) {
+        if (into !== null) {
+          setRefusedBy((now) => new Set(now).add(into));
+          onCellarRefused?.(into);
+        }
+        placed.current = undefined;
+      }
       setProblem(
         failure instanceof Error
           ? failure.message
@@ -177,12 +344,14 @@ export function useWhichOne({
     setBusy("none");
     setProblem(null);
     try {
+      const finished = await finishedElsewhere(null);
+      if (finished !== null) {
+        sayFinished(readName || "This draft", finished);
+        return;
+      }
       await answerNone({ resolve, onboardingId });
       feedback("press");
-      onAnswered?.();
-      if (onNoneOfThese !== undefined) onNoneOfThese();
-      else navigate.push(`/add?draft=${onboardingId}`);
-      close();
+      await toDraft();
     } catch (failure) {
       feedback("refuse");
       setProblem(
@@ -199,18 +368,27 @@ export function useWhichOne({
     title,
     sub,
     photo: shownPhoto,
+    unread,
     problem,
     busy,
     rows,
+    // H-86, R-106: how many each Add lands: the draft's count, in a cellar or
+    // in the one Add will ask for.
+    quantity:
+      target !== null || (cellars !== undefined && placed.current !== null)
+        ? (onboarding?.quantity ?? 1)
+        : 1,
     ranked,
     loaded: onboarding !== null,
     fetching,
-    loadError:
-      session.ok === false && !error
-        ? session.error.message
-        : "Couldn’t load the look-alikes.",
+    loadError: "Couldn’t load the look-alikes.",
     retry: () => refetch({ requestPolicy: "network-only" }),
     choose,
+    /** The cellars it can still go into. */
+    cellars: open,
+    placing: placing !== null,
+    place,
+    stopPlacing: () => setPlacing(null),
     none,
   };
 }
@@ -229,15 +407,28 @@ export function WhichOneBody({
   state: WhichOneState;
   primaryFirst?: boolean;
 }) {
-  const { title, sub, photo, problem, busy, rows, ranked, loaded, fetching } =
-    state;
+  const {
+    title,
+    sub,
+    photo,
+    unread,
+    problem,
+    busy,
+    rows,
+    quantity,
+    ranked,
+    loaded,
+    fetching,
+  } = state;
   return (
     <div data-slot="which-one" className="flex flex-col gap-3 pb-2">
       <AskHead
         photo={photo}
         title={title}
         sub={sub}
-        from="Read from the label"
+        {...(unread === undefined
+          ? { from: "Read from the label" }
+          : { unread })}
       />
       {problem !== null && (
         <p role="alert" className="t-cap text-danger">
@@ -268,7 +459,12 @@ export function WhichOneBody({
           className="flex flex-col overflow-hidden rounded-lg bg-card"
         >
           {rows.map((row, index) => {
-            const verb = row.inCellar ? "Add one more" : "Add";
+            const verb =
+              quantity > 1
+                ? `Add ${quantity}${row.inCellar ? " more" : ""}`
+                : row.inCellar
+                  ? "Add one more"
+                  : "Add";
             // Decisions G: one word on the first row, from the duplicate
             // check's order (none when it did not run: closeness is no claim).
             const word =

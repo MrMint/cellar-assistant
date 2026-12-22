@@ -20,7 +20,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
 import { useAutoShutter } from "@/hooks/useAutoShutter";
-import { useBarcodeScanner } from "@/hooks/useBarcodeScanner";
+import { useBarcodeScanner, useReaderFailed } from "@/hooks/useBarcodeScanner";
 import { useCameraConsent } from "@/hooks/useCameraConsent";
 import { useCameraStatus } from "@/hooks/useCameraStatus";
 import { useLightMeter } from "@/hooks/useLightMeter";
@@ -48,6 +48,8 @@ import {
 } from "./add/camera-words";
 import { DockSlot } from "./add/DockSlot";
 import { NoFeedFrame, type NoFeedFrameProps } from "./add/NoFeedFrame";
+import { isNoCamera, useNoCamera } from "./add/no-camera";
+import { printedBarcode } from "./add/printed-barcode";
 import { useViewfinderFill } from "./add/viewfinder-fill";
 import { CaptureScope } from "./CaptureChrome";
 import { ShutterCheckCard, useShutterCheck } from "./ShutterCheck";
@@ -186,6 +188,8 @@ export function CaptureCamera({
   // The first time, the app says what the camera is for before the
   // browser asks (`lib/camera/camera-permission.ts`).
   const consent = useCameraConsent();
+  // VF-10: an earlier camera on this screen found there is none.
+  const noCamera = useNoCamera();
   const off = unavailable !== undefined;
   const camera = useCameraStatus(undefined, consent.state !== "go" || off);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -250,7 +254,16 @@ export function CaptureCamera({
     deviceId: lensId,
   });
 
-  const consented = consent.state === "go";
+  // H-83: only where a barcode is looked for and none is in hand; a caller's
+  // own `overlay` (Search's scanner) says it in its place.
+  const readerFailed = useReaderFailed();
+  const noReader =
+    readerFailed &&
+    onBarcode !== undefined &&
+    barcode === undefined &&
+    overlay === undefined;
+
+  const consented = consent.state === "go" || noCamera.reason !== null;
   useEffect(() => {
     if (!isSupported || !consented || off) return;
     void startScanning();
@@ -258,6 +271,13 @@ export function CaptureCamera({
   }, [isSupported, consented, off, startScanning, stopScanning]);
 
   const { onError, onStream, retry } = camera;
+  const { report } = noCamera;
+  const failedAs =
+    camera.status.kind === "failed" ? camera.status.reason : undefined;
+  useEffect(() => {
+    if (isNoCamera(failedAs)) report(failedAs);
+    else if (videoReady) report(null);
+  }, [failedAs, videoReady, report]);
   useEffect(() => {
     if (failure !== null) onError(failure);
   }, [failure, onError]);
@@ -284,6 +304,12 @@ export function CaptureCamera({
     feedback("press");
     libraryRef.current?.click();
   };
+  const { setPicker } = noCamera;
+  useEffect(() => {
+    if (off || !library) return;
+    setPicker(() => libraryRef.current?.click());
+    return () => setPicker(null);
+  }, [off, library, setPicker]);
   const handleLibraryPick = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
@@ -403,7 +429,12 @@ export function CaptureCamera({
     void focusAt(point.x, point.y);
   };
 
-  const failed = camera.status.kind === "failed" ? camera.status : null;
+  const failed =
+    camera.status.kind === "failed"
+      ? camera.status
+      : noCamera.reason !== null && !videoReady
+        ? { reason: noCamera.reason }
+        : null;
   const live = videoReady && failed === null;
   // Auto-shutter (Settings, off by default): with a barcode in hand, the
   // label is photographed once the picture is steady and fine — once per
@@ -440,13 +471,18 @@ export function CaptureCamera({
 
   // A no-feed page (Capture-Camera § Theme): the first ask, a camera that
   // failed, or a mode whose reading is not set up.
+  const photoPage = libraryWords !== undefined;
   const asking = consent.state === "ask" && failed === null && !off;
   const words: NoFeedWords | null = off
     ? null
     : failed !== null
       ? withLibraryWords(failureWords(failed.reason), libraryWords)
       : asking
-        ? firstAskWords(subject, onNotNow !== undefined)
+        ? firstAskWords(
+            // VG-11: Add photo's camera reads nothing.
+            photoPage ? "photo" : subject,
+            onNotNow !== undefined,
+          )
         : null;
   const act: Record<NoFeedAction, () => void> = {
     allow: () => consent.accept(),
@@ -460,7 +496,6 @@ export function CaptureCamera({
   // words is Add photo, whose board draws no shutter under "Camera is off"
   // and its own help steps. The scan cameras keep the dimmed shutter
   // (Capture-Camera `blocked`).
-  const photoPage = libraryWords !== undefined;
   const noShutter = photoPage && failed?.reason === "blocked";
 
   const light =
@@ -664,7 +699,17 @@ export function CaptureCamera({
               {barcode !== undefined && (
                 <p role="status" className={glassChip}>
                   <Check aria-hidden className="size-4 text-act-on-glass" />
-                  Barcode {barcode.text}
+                  Barcode {printedBarcode(barcode)}
+                </p>
+              )}
+              {noReader && (
+                <p
+                  role="alert"
+                  data-slot="no-reader"
+                  className="max-w-80 rounded-lg bg-glass px-3 py-2 font-semibold t-cap text-on-glass"
+                >
+                  Barcode scanning isn’t working right now. Take a photo of the
+                  label or type it in.
                 </p>
               )}
               {autoWaiting && (
@@ -727,6 +772,21 @@ export function CaptureCamera({
           </p>
         )}
       </div>
+
+      {words !== null && barcode !== undefined && (
+        // H-78: no picture to lay the chip on, so the code in hand and what
+        // is known of it go under the frame.
+        <div
+          data-slot="barcode-held"
+          className="flex flex-col items-center gap-1.5 px-3 pt-2 text-center"
+        >
+          <p role="status" className={glassChip}>
+            <Check aria-hidden className="size-4 text-act-on-glass" />
+            Barcode {printedBarcode(barcode)}
+          </p>
+          {overlay}
+        </div>
+      )}
 
       {footer !== undefined && words !== null && (
         // No picture to sit on: the card follows the page, under it.

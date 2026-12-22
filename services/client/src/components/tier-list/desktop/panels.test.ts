@@ -202,9 +202,20 @@ describe("compareFacts", () => {
 describe("swapCalls", () => {
   const board = { 5: ["a", "b", "c"], 4: ["d"], 3: [], 2: [], 1: ["e"], 0: [] };
 
-  test("two in one band trade places in one call: one edit, one Undo", () => {
+  test("two in one band trade places, each call moving one entry (RESILIENCE-21)", () => {
     assert.deepEqual(swapCalls(board, "a", "c"), [
+      { band: 5, orderedIds: ["b", "c", "a"], movedId: "a" },
+      { band: 5, orderedIds: ["c", "b", "a"], movedId: "c" },
+    ]);
+    assert.deepEqual(swapCalls(board, "c", "a"), [
+      { band: 5, orderedIds: ["c", "a", "b"], movedId: "c" },
       { band: 5, orderedIds: ["c", "b", "a"], movedId: "a" },
+    ]);
+  });
+
+  test("neighbours trade places in one call: one edit, one Undo", () => {
+    assert.deepEqual(swapCalls(board, "b", "a"), [
+      { band: 5, orderedIds: ["b", "a", "c"], movedId: "b" },
     ]);
   });
 

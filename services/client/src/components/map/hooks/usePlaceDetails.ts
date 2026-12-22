@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useMutation, useQuery } from "urql";
+import { useReread } from "@/hooks/useReread";
 import {
   type ApiFailure,
   failureFromTransport,
@@ -86,14 +87,15 @@ export type PlaceDetailsData = {
 };
 
 export function usePlaceDetails(placeId: string | undefined) {
-  const [{ data, fetching, error }, reexecute] = useQuery({
+  const variables = {
+    id: placeId ?? "",
+    menuItems: MENU_ITEMS_PAGE_SIZE,
+    photos: PLACE_PHOTOS_PAGE_SIZE,
+    tierListEntries: PLACE_TIER_LIST_ENTRIES_PAGE_SIZE,
+  };
+  const [{ data, fetching, error }] = useQuery({
     query: PlaceDetailsQuery,
-    variables: {
-      id: placeId ?? "",
-      menuItems: MENU_ITEMS_PAGE_SIZE,
-      photos: PLACE_PHOTOS_PAGE_SIZE,
-      tierListEntries: PLACE_TIER_LIST_ENTRIES_PAGE_SIZE,
-    },
+    variables,
     // N06a — the place page's refetch race. A menu scan files its lines on
     // the place through the outbox *after* the scan reports `completed`, and
     // the scanner now hands off to the results page; coming back, the cached
@@ -110,10 +112,10 @@ export function usePlaceDetails(placeId: string | undefined) {
     if (placeId) void recordAccess({ placeId });
   }, [placeId, recordAccess]);
 
-  const refetch = useCallback(
-    () => reexecute({ requestPolicy: "network-only" }),
-    [reexecute],
-  );
+  const reread = useReread(PlaceDetailsQuery, variables);
+  const refetch = useCallback(() => {
+    if (placeId) void reread();
+  }, [placeId, reread]);
 
   const result = useMemo(() => unwrapResult(data?.place, "Place"), [data]);
   const raw = result.ok ? result.data : null;
@@ -229,6 +231,7 @@ export function usePlaceDetails(placeId: string | undefined) {
     async (patch: {
       isFavorite?: boolean;
       isVisited?: boolean;
+      wantToVisit?: boolean;
     }): Promise<string | null> => {
       if (!placeId) return "No place";
       const response = await recordInteraction({

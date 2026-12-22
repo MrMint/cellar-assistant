@@ -137,7 +137,7 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
     assert.match(text(html), /\bAdd\b/);
   });
 
-  test("F-60: typed, the open floor fields say Check this and Add counts them", () => {
+  test("START-10: typed, the empty floor fields say Needed and Add keeps its verb", () => {
     const html = render(
       <OnboardingItemForm
         type="WINE"
@@ -149,7 +149,9 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
     );
     const marks = html.match(/data-slot="floor-mark"/g) ?? [];
     assert.ok(marks.length >= 2, `open floor fields marked (${marks.length})`);
-    assert.match(text(html), new RegExp(`${marks.length} left to check`));
+    assert.match(text(html), /Needed/);
+    assert.match(text(html), /Add a bottle/);
+    assert.doesNotMatch(text(html), /to check|Check this/);
     assert.doesNotMatch(text(html), /Read from label/);
   });
 
@@ -209,7 +211,7 @@ describe("OnboardingItemForm: the old create forms' required stars (gap #14b)", 
       (match) => match[1],
     );
 
-  test("sake: Name, Vintage and Category starred, as SakeForm.tsx:192,238", () => {
+  test("sake: only Name is starred (H-44)", () => {
     const html = render(
       <OnboardingItemForm
         type="SAKE"
@@ -218,10 +220,10 @@ describe("OnboardingItemForm: the old create forms' required stars (gap #14b)", 
         onCreated={noop}
       />,
     );
-    assert.deepEqual(starred(html), ["Name", "Vintage", "Category"]);
+    assert.deepEqual(starred(html), ["Name"]);
   });
 
-  test("tea: Name and Category starred, as TeaForm.tsx:236", () => {
+  test("tea: only Name is starred (H-44)", () => {
     const html = render(
       <OnboardingItemForm
         type="TEA"
@@ -230,7 +232,7 @@ describe("OnboardingItemForm: the old create forms' required stars (gap #14b)", 
         onCreated={noop}
       />,
     );
-    assert.deepEqual(starred(html), ["Name", "Category"]);
+    assert.deepEqual(starred(html), ["Name"]);
   });
 
   test("the form opts out of native validation, so N03's own messages show", () => {

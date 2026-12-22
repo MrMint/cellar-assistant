@@ -134,11 +134,11 @@ describe("PlaceReviewPanel", () => {
     assert.match(html, /aria-label="Suggestions"/);
     assert.match(
       html,
-      /<button[^>]*>(?:(?!<\/button>).)*Cocktail Bar<\/button>/,
+      /<button[^>]*>(?:(?!<\/button>).)*Cocktail bar<\/button>/,
     );
     // Already on the place: not offered again.
     assert.doesNotMatch(html, />Wine Bar</);
-    assert.match(html, />Beer, Wine &amp; Spirits</);
+    assert.match(html, />Beer, wine &amp; spirits</);
     assert.match(html, /border-dashed/);
     // F-185 (RV1-7): the dash is full ai (3:1 in both themes); ai/60 measured
     // 1.07:1 in dark.
@@ -379,12 +379,39 @@ describe("the place page's parts (J-36)", () => {
     assert.match(ghost, />Directions<\/a>/);
     // The card is the Address region; the street opens the map (outline).
     assert.match(ghost, /aria-label="Address"/);
-    assert.match(ghost, /aria-label="Show Copper Lantern on the map"/);
+    // The link's name starts with the address it draws (WCAG 2.5.3).
+    assert.match(
+      ghost,
+      /aria-label="118 King St, show Copper Lantern on the map"/,
+    );
+    assert.match(
+      render(
+        <PlaceWhereCard
+          place={{
+            ...place,
+            street_address: null,
+            locality: null,
+            region: null,
+          }}
+          distance={null}
+        />,
+      ),
+      /aria-label="No street address, show Copper Lantern on the map"/,
+    );
     const solid = render(
       <PlaceWhereCard place={place} distance={null} directions="solid" />,
     );
     assert.match(directionsOf(solid), /data-variant="default"/);
     assert.doesNotMatch(solid, / · /);
+  });
+
+  test("the address's link is 44 px tall (VD-10)", () => {
+    const html = render(<PlaceWhereCard place={place} distance={null} />);
+    // The link lies over the whole of its box (`overlay`).
+    assert.match(
+      html,
+      /<div class="relative [^"]*min-h-11[^"]*"><a[^>]*show Copper Lantern on the map/,
+    );
   });
 
   test("a closed place has no Directions (PLC-39)", () => {

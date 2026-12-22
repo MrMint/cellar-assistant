@@ -118,7 +118,11 @@ const render = async (myReview: Review) => {
 };
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find(
-    (b) => b.textContent === name || b.getAttribute("aria-label") === name,
+    (b) =>
+      b.textContent === name ||
+      b.getAttribute("aria-label") === name ||
+      // The note's button is named "Edit your note: " and the note.
+      b.getAttribute("aria-label")?.startsWith(`${name}: `) === true,
   );
 const click = async (name: string) => {
   const found = button(name);

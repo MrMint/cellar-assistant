@@ -94,6 +94,8 @@ export interface PlaceResult {
    * creator's own map, for their own places.
    */
   review_status?: "PENDING" | "APPROVED" | "REJECTED";
+  /** MAP-3: true when the place closed for good; absent when not known. */
+  closed_permanently?: boolean;
   /** F-196: the viewer's own best band (0–5) across their lists; else absent. */
   my_band?: number;
   /** F-196: how many ratings `rating` stands on. */

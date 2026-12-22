@@ -35,6 +35,7 @@ import {
   brands,
   files,
   menuItemRecipes,
+  menuScans,
   outbox,
   placeGoogleEnrichments,
   placeGooglePhotos,
@@ -65,7 +66,12 @@ import {
   unconfiguredGooglePlacesClient,
 } from "../lib/google-places.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
-import { seedItemOfType, seedRecipe } from "../lib/search-testing.ts";
+import {
+  seedItemOfType,
+  seedRecipe,
+  seedTierList,
+  seedTierListPlace,
+} from "../lib/search-testing.ts";
 import {
   activate,
   closeTestDb,
@@ -77,6 +83,7 @@ import {
   withTestDb,
 } from "../lib/testing.ts";
 import { BudgetActor } from "./budget-actor.ts";
+import { MenuScanActor } from "./menu-scan-actor.ts";
 import type { PlacePhotoStore } from "./place-actor.ts";
 import { PlaceActor, REMOVED_PLACE_PHOTO_GRACE_MS } from "./place-actor.ts";
 
@@ -186,6 +193,7 @@ const dbVerifyFile =
     return { id: fileId, verifiedAt: row.verifiedAt?.toISOString() ?? null };
   };
 
+/** This file's own city (H-56): see `place-actor-unshared.test.ts`. */
 const SAN_FRANCISCO = { lng: -122.4194, lat: 37.7749 };
 
 const seedPlace = async (
@@ -1581,6 +1589,117 @@ describe.skipIf(skip)("PlaceActor (B5)", () => {
       );
       const result = await actor.enrichFromGoogle(adminCtx(admin, "r"));
       expect(result.status).toBe("enriched");
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+  /* Delete, with the creator's menu scans (MAP-12)                          */
+  /* ---------------------------------------------------------------------- */
+
+  describe("deleteUnshared and menu scans (MAP-12)", () => {
+    const setup = async (db: DbOrTx) => {
+      const creator = await seedUser(db);
+      const stranger = await seedUser(db);
+      const placeId = crypto.randomUUID();
+      await db.insert(places).values({
+        id: placeId,
+        name: "Corner Wine Room",
+        location: { lng: -83, lat: 40 },
+        categories: ["wine_bar"],
+        confidence: "0.5",
+        source: "user",
+        reviewStatus: "pending",
+        createdBy: creator,
+      });
+      const scanAt = async (
+        userId: string,
+        at: Partial<typeof menuScans.$inferInsert>,
+      ) => {
+        const id = await seedMenuScan(db, userId);
+        await db.update(menuScans).set(at).where(eq(menuScans.id, id));
+        return id;
+      };
+      const actor = await activate(
+        new PlaceActor(
+          daprClient(),
+          new ActorId(placeId),
+          db,
+          fakeGoogle(),
+          allowAll,
+          noPhotoStore,
+          undefined,
+          undefined,
+          async (ctx, id) =>
+            (
+              await activate(
+                new MenuScanActor(daprClient(), new ActorId(id), db),
+              )
+            ).delete(ctx),
+        ),
+      );
+      const left = async () => ({
+        places: (
+          await db
+            .select({ id: places.id })
+            .from(places)
+            .where(eq(places.id, placeId))
+        ).length,
+        scans: (await db.select({ id: menuScans.id }).from(menuScans)).map(
+          (row) => row.id,
+        ),
+      });
+      return { creator, stranger, placeId, scanAt, actor, left };
+    };
+
+    it("takes the creator's own scans of the place with it, and no other scan", async () => {
+      await withTestDb(async (db) => {
+        const s = await setup(db);
+        await s.scanAt(s.creator, { placeId: s.placeId });
+        await s.scanAt(s.creator, { estimatedPlaceId: s.placeId });
+        const elsewhere = await seedMenuScan(db, s.creator);
+        await s.actor.deleteUnshared(userCtx(s.creator, "r"));
+        const left = await s.left();
+        expect(left.places).toBe(0);
+        expect(left.scans).toEqual([elsewhere]);
+      });
+    });
+
+    it("someone else can delete neither the place nor its scans", async () => {
+      await withTestDb(async (db) => {
+        const s = await setup(db);
+        const scan = await s.scanAt(s.creator, { placeId: s.placeId });
+        await expect(
+          s.actor.deleteUnshared(userCtx(s.stranger, "r")),
+        ).rejects.toThrow();
+        expect(await s.left()).toEqual({ places: 1, scans: [scan] });
+      });
+    });
+
+    it("another person's scan is left alone, and refuses the delete", async () => {
+      await withTestDb(async (db) => {
+        const s = await setup(db);
+        const scan = await s.scanAt(s.stranger, { placeId: s.placeId });
+        await expect(
+          s.actor.deleteUnshared(userCtx(s.creator, "r")),
+        ).rejects.toThrow(/^A menu scan/);
+        expect(await s.left()).toEqual({ places: 1, scans: [scan] });
+      });
+    });
+
+    it("a place on a tier list keeps its scans too", async () => {
+      await withTestDb(async (db) => {
+        const s = await setup(db);
+        const scan = await s.scanAt(s.creator, { placeId: s.placeId });
+        const listId = await seedTierList(db, {
+          createdById: s.creator,
+          privacy: "PRIVATE",
+        });
+        await seedTierListPlace(db, listId, s.placeId);
+        await expect(
+          s.actor.deleteUnshared(userCtx(s.creator, "r")),
+        ).rejects.toThrow(/^This place is on one of your tier lists/);
+        expect(await s.left()).toEqual({ places: 1, scans: [scan] });
+      });
     });
   });
 });

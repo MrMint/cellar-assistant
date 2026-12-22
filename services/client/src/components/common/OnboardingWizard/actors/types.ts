@@ -34,8 +34,12 @@ export type InsertCellarItemInput = {
   itemId: string;
   itemType: ApiItemType;
   cellarId: string;
-  /** Minted once per wizard, so a retry files one bottle, not two. */
-  cellarItemId: string;
+  /** R-32: the draft the bottles are filed from, which names them. */
+  draftId: string;
+  /** How many. */
+  quantity: number;
+  /** A catalogue item's bottles, not one the draft's own confirm made. */
+  isMatch?: boolean;
   displayImage?: string;
   /**
    * The display photo, already uploaded (the front label, N21): attached as
@@ -45,8 +49,8 @@ export type InsertCellarItemInput = {
 };
 
 export type InsertCellarItemResult = {
-  /** The new bottle's id (client-minted, so a retry adds one bottle). */
-  itemId: string;
+  /** The new bottles' ids. */
+  cellarItemIds: readonly string[];
 };
 
 export type UploadFilesInput = {
@@ -68,6 +72,10 @@ export type FetchDefaultsInput = {
   barcode?: Barcode;
   frontLabelFileId?: string;
   backLabelFileId?: string;
+  /** H-43: the cellar it is going into, stored with the session. */
+  cellarId?: string;
+  /** VN-4: "Don't add to a cellar", picked before the shot. */
+  noCellar?: boolean;
   /**
    * F-6 (FR-3): the photo router's kind for this front label, or null when
    * it asked and was unsure; absent when no router saw the photo. Sent as
@@ -86,6 +94,11 @@ export type FetchDefaultsInput = {
    * typed (`draftFields`) and the cellar it was aimed at are read back too.
    */
   resumed?: boolean;
+  /**
+   * VM-1: `itemType` was said (`?type=`, or `What is it?`'s answer), so it is
+   * the kind of a draft that has none of its own. Else it is only a guess.
+   */
+  kindGiven?: boolean;
 };
 
 /** X05/N21: the optional back label, read with the front under a new session. */
@@ -97,6 +110,9 @@ export type RereadLabelsInput = {
   frontLabelFileId?: string;
   /** The back-label capture, as a data URL. */
   backLabel: string;
+  /** H-43: the re-read is a new session, so it is told the cellar too. */
+  cellarId?: string;
+  noCellar?: boolean;
 };
 
 export type RereadLabelsResult = DefaultValuesResult & {
@@ -110,6 +126,11 @@ export type SearchCatalogInput = {
   defaults: OnboardingDefaults;
   /** Items the person already declined (the barcode chooser's "Create New"). */
   excludeItemIds: readonly string[];
+};
+
+export type ClosedDraft = {
+  how: "finished" | "deleted";
+  onboardingId: string;
 };
 
 export interface DefaultValuesResult {
@@ -136,12 +157,26 @@ export interface DefaultValuesResult {
   frontLabelFileId?: string;
   /** F-59: the cellar a resumed draft was saved against, when it has one. */
   draftCellarId?: string;
+  /** VH-11: the resumed draft was told "Don't add to a cellar". */
+  noCellar?: boolean;
+  /** R-95: when the resumed draft last changed, as it was read. */
+  readAt?: string;
+  /** H-77: how many bottles a resumed draft lands as, 1 to 99. */
+  quantity?: number;
   /**
    * F-227: the kind the label was read as when the read moved it off the
    * picked one (F-77's `detectedItemType`): the wizard goes on as this kind,
    * in the session `itemOnboardingId` names. Absent: the picked kind stands.
    */
   itemType?: ApiItemType;
+  /**
+   * H-62: the server refused the cellar this was aimed at (it is not one the
+   * viewer may add to). It was read with no cellar instead, so the person
+   * picks another; the photo is not at fault.
+   */
+  cellarRefused?: boolean;
+  /** The kind the server's session holds, when it is not `itemType`'s. */
+  sessionItemType?: ApiItemType;
   /**
    * MC-whichone: how many catalogue look-alikes the session holds
    * (`ItemOnboarding.candidates`). Two or more is `Which one?`; the sheet
@@ -155,6 +190,11 @@ export interface DefaultValuesResult {
   unknownKind?: boolean;
   /** The session's `reopenCount` as the read returned it (H5-202). */
   reopenCount?: number;
+  /**
+   * R-32: the saved draft was finished or deleted already, here or on another
+   * device: it has no form to show.
+   */
+  closed?: ClosedDraft;
   /**
    * Decisions G: the first look-alike, in the duplicate check's order, with
    * how likely it is the same item. With one at p ≥ 0.9 that is not an exact

@@ -29,8 +29,9 @@ import {
  * Open the add flow's camera, and prove it asked for the camera itself.
  *
  * Since X05 there is one camera and no step before it: `/add/wines` opens on
- * the live viewfinder that reads a barcode while it frames the label. So
- * the page asking for the camera *is* the label camera asking.
+ * the live viewfinder that reads a barcode while it frames the label. The
+ * app asks in its own words first (`useCameraConsent`), and the request that
+ * follows "Allow camera" *is* the label camera asking.
  */
 async function openLabelCamera(page: Page): Promise<void> {
   await page.goto("/add/wines");
@@ -38,6 +39,9 @@ async function openLabelCamera(page: Page): Promise<void> {
     page.getByRole("button", { name: "Type it" }),
     "the add flow did not open on its camera",
   ).toBeVisible();
+  // The first camera on a device is asked for in the app's own words before
+  // the browser asks (`useCameraConsent`); no stream starts until then.
+  await page.getByRole("button", { name: "Allow camera" }).tap();
   await expect
     .poll(() => cameraCalls(page), {
       message: "the label camera never asked for the camera",

@@ -4,8 +4,10 @@ import {
   Fragment,
   type MouseEvent,
   type ReactNode,
+  type Ref,
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
 } from "react";
@@ -15,7 +17,7 @@ import {
   useForm,
   useWatch,
 } from "react-hook-form";
-import { useClient, useMutation } from "urql";
+import { useClient } from "urql";
 import {
   AIDraftField,
   type DraftConfidence,
@@ -23,7 +25,13 @@ import {
 import { Info } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BrandPicker } from "@/components/brand/BrandPicker";
+import { CountField } from "@/components/capture/import/CountField";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { goesAlong } from "@/components/drafts/needs";
+import {
+  containerCountLabel,
+  typeWords,
+} from "@/components/drink-log/type-words";
 import { requiredSummary } from "@/components/item/form-errors";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { ItemFormField } from "@/components/item/ItemFormField";
@@ -33,11 +41,15 @@ import {
   formLayout,
   toCheckLabel,
 } from "@/components/item/itemFormLayout";
+import { itemProblems } from "@/components/item-api/itemFormRules";
+import { mistypedBarcode } from "@/components/search/search-navigation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { SIGNED_OUT_MESSAGE, signInAgain } from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import {
   draftedPaths,
@@ -46,16 +58,25 @@ import {
 } from "@/lib/forms/ai-draft";
 import { cn } from "@/lib/utils";
 import { createOnboardedItem } from "./actors/createItem";
+import type { ClosedDraft } from "./actors/types";
 import {
   type ExistingItem,
   type OnboardingDefaults,
   saveBlocker,
   skippedNotes,
 } from "./adapter";
+import { sayTyping } from "./address-barcode";
+import {
+  AlreadyAddedError,
+  DraftClosedError,
+  type Looked,
+  throwIfClosed,
+} from "./draft-bottles";
 import {
   asksVintage,
   confirmedFieldsFrom,
   differsFrom,
+  draftInputFrom,
   isDuplicateOfDeclined,
   openFloorPaths,
   saveOnboardingDraft,
@@ -63,12 +84,116 @@ import {
 import { guessedLineOf } from "./guessed-line";
 import { SaveDraftMutation } from "./queries";
 import { TypeAheadRow } from "./TypeAheadRow";
+import type { ChosenDraft } from "./undo-file";
+import { useAlreadyAdded } from "./use-already-added";
+import { useDraftWrite } from "./useDraftWrite";
 
 const NO_IDS: readonly string[] = [];
 
+/** What the page does with a half-filled form before it leaves it. */
+export type HalfTyped = {
+  /** The person changed something that is saved nowhere yet. */
+  typed: boolean;
+  /**
+   * Saves it to To finish; false when it wasn't, and the form said why.
+   * "closed": the draft ended somewhere else, and the page says so (VH-4).
+   */
+  keep: () => Promise<boolean | "closed">;
+  /** R-105: that failed because the session ended; what was typed stays. */
+  signedOut: () => boolean;
+  /** Left without it: what this tab kept of it goes. */
+  forget: () => void;
+  /** VH-1: what it holds now, for the Undo of an add made from it. */
+  chosen: () => ChosenDraft;
+  /**
+   * n-drafts-client-4: the draft changed elsewhere. Each field the person
+   * didn't touch, and the count, takes what it holds now. VN-1: answers
+   * whether anything differs from what was here, and then says so.
+   */
+  follow: (now: {
+    defaults: OnboardingDefaults;
+    quantity?: number;
+    /** The defaults are another kind's, and the form keeps its own. */
+    otherKind: boolean;
+    /** The kind the form takes with it, when that changed there. */
+    newKind?: ApiItemType;
+    /** Its kind or its cellar changed. */
+    moved: boolean;
+  }) => boolean;
+  /** It is being added or saved. */
+  busy: boolean;
+  /** An add from here went through, or lost its answer. */
+  ours: () => boolean;
+};
+
+type KeptBottle = {
+  over: string;
+  type: ApiItemType;
+  fields: Readonly<Record<string, string>>;
+  /** The barcode field, as typed. */
+  typedCode: string;
+  quantity: number;
+  touched: readonly string[];
+  /** The cellar the person picked for it (null: none); absent, they didn't. */
+  cellarId?: string | null;
+};
+
+const isText = (value: unknown): value is string => typeof value === "string";
+
+/** Stored text, read back as a bottle; null when it isn't one. */
+const readKeptBottle = (kept: unknown): KeptBottle | null => {
+  const bottle = (kept ?? {}) as Partial<Record<keyof KeptBottle, unknown>>;
+  if (
+    !isText(bottle.over) ||
+    !isText(bottle.type) ||
+    !isText(bottle.typedCode) ||
+    typeof bottle.quantity !== "number" ||
+    !Array.isArray(bottle.touched) ||
+    typeof bottle.fields !== "object" ||
+    bottle.fields === null
+  ) {
+    return null;
+  }
+  return {
+    over: bottle.over,
+    type: bottle.type as ApiItemType,
+    typedCode: bottle.typedCode,
+    quantity: bottle.quantity,
+    touched: bottle.touched.filter(isText),
+    ...(isText(bottle.cellarId) || bottle.cellarId === null
+      ? { cellarId: bottle.cellarId }
+      : {}),
+    fields: Object.fromEntries(
+      Object.entries(bottle.fields).filter(([, value]) => isText(value)),
+    ),
+  };
+};
+
 type OnboardingItemFormProps = {
   type: ApiItemType;
+  /**
+   * ITEM-1: the kind the server's session holds. When the person has picked
+   * another, the draft is saved in theirs before the confirm, which creates
+   * the item in the session's kind.
+   */
+  sessionItemType?: ApiItemType;
+  /** R-33: change the kind, while it is the person's to pick. */
+  onKind?: (type: ApiItemType) => void;
+  /** START-1: what leaving now would lose, and how to keep it. */
+  halfTypedRef?: Ref<HalfTyped>;
   itemOnboardingId: string;
+  /**
+   * V1-4: starts this form's session when the server has none yet (it was
+   * opened offline), before the first save. Throws, in words, when it can't.
+   */
+  openSession?: () => Promise<void>;
+  /**
+   * L7: which drink this is, for what a reload brings back: a draft's or a
+   * read photo's own id, else a typed one's ("new", with its scanned code).
+   */
+  keptAs: string;
+  /** H-47: with no cellar, what is added goes on Want to try. */
+  want?: boolean;
   defaultValues: OnboardingDefaults;
   /**
    * X05: a later read (the optional back label) to fill in. Applied once per
@@ -82,6 +207,21 @@ type OnboardingItemFormProps = {
   onCreated: (createdId: string, name: string) => void;
   /** Where the bottle is aimed: `saveDraft`'s cellar (null: just the catalog). */
   cellarId?: string | null;
+  /** VH-11: with no cellar, the person chose that. */
+  noCellar?: boolean;
+  /** n-drafts-client-2: `cellarId` is the person's own pick. */
+  cellarPicked?: boolean;
+  /** The cellar a kept draft was picked for, put back with its text. */
+  onKeptCellar?: (cellarId: string | null) => void;
+  /** VN-1: reads the draft again before it is added or kept. */
+  lookAgain?: () => Promise<Looked>;
+  /** A look-alike's Add is reading it again. */
+  checking?: boolean;
+  /** VE-9: the draft was finished or deleted elsewhere: it has no form. */
+  onClosed?: (closed: ClosedDraft) => void;
+  /** H-77: a resumed draft's count. Absent: one bottle, and no field. */
+  quantity?: number;
+  onQuantity?: (quantity: number) => void;
   /** "Finish later" saved the draft (MC-drafts). */
   onSavedForLater?: (status: string) => void;
   /**
@@ -121,6 +261,11 @@ export const refillWrites = (
   return writes;
 };
 
+/** WM-3: a detail of `was` that `now` has no such thing as. */
+const lostTo = (was: ApiItemType, now: ApiItemType, path: string): boolean =>
+  path.startsWith("attributes.") &&
+  !goesAlong(was, now, path.slice("attributes.".length));
+
 /**
  * The six `82450ad1:src/components/{type}/{T}Form.tsx` in **create** mode —
  * what the onboarding wizard's `form` step rendered. Same column capped at the
@@ -135,21 +280,36 @@ export const refillWrites = (
  */
 export const OnboardingItemForm = ({
   type,
+  sessionItemType = type,
+  onKind,
+  halfTypedRef,
   itemOnboardingId,
+  openSession,
+  keptAs,
+  want = false,
   defaultValues,
   refill,
   sessionBarcode,
   onCreated,
   cellarId = null,
+  noCellar = false,
+  cellarPicked = false,
+  onKeptCellar,
+  lookAgain,
+  checking = false,
+  onClosed,
   onSavedForLater,
   declinedMatch,
   onUseDeclined,
   onUseTypedMatch,
   inCellar = false,
+  quantity,
+  onQuantity,
   declinedItemIds = NO_IDS,
 }: OnboardingItemFormProps) => {
   const client = useClient();
-  const [, executeSaveDraft] = useMutation(SaveDraftMutation);
+  const alreadyAdded = useAlreadyAdded();
+  const executeSaveDraft = useDraftWrite(SaveDraftMutation);
   // DECISIONS 34 (3): a beer is never asked for a vintage.
   const layout = formLayout(type, "create").filter(
     (entry) => entry.kind !== "attribute" || asksVintage(type, entry.field.key),
@@ -157,6 +317,10 @@ export const OnboardingItemForm = ({
   const [brandName, setBrandName] = useState(defaultValues.brandName);
   const [barcode, setBarcode] = useState(sessionBarcode ?? "");
   const barcodeId = useId();
+  const barcodeRef = useRef<HTMLInputElement>(null);
+  /** The number Add refused, said under the field until it changes (R-243). */
+  const [badBarcode, setBadBarcode] = useState<string | null>(null);
+  const toBarcode = useRef(false);
 
   const {
     control,
@@ -164,6 +328,7 @@ export const OnboardingItemForm = ({
     getValues,
     setValue,
     setError,
+    clearErrors,
     formState: { isSubmitting, errors },
   } = useForm<ItemFormValues>({ defaultValues: defaultValues.values });
 
@@ -178,6 +343,12 @@ export const OnboardingItemForm = ({
   >(defaultValues.confidences);
   const [notFilledFrom, setNotFilledFrom] = useState(defaultValues.skipped);
 
+  // CAPTURE-27: what a resumed draft's person already settled starts so.
+  const settled = defaultValues.settled ?? NO_IDS;
+  const [touched, setTouched] = useState<ReadonlySet<string>>(
+    () => new Set(settled),
+  );
+
   const appliedRefill = useRef<string | null>(null);
   useEffect(() => {
     if (refill === undefined || appliedRefill.current === refill.id) return;
@@ -190,7 +361,11 @@ export const OnboardingItemForm = ({
       ...flattenFormValues(getValues()),
       brandName,
     };
-    const writes = refillWrites(baseline, now, next);
+    // R-280: what the person settled is theirs, though a label named it first.
+    const unsettled = Object.fromEntries(
+      Object.entries(baseline).filter(([path]) => !touched.has(path)),
+    );
+    const writes = refillWrites(unsettled, now, next);
     for (const [path, value] of Object.entries(writes)) {
       if (path === "brandName") setBrandName(value);
       else setValue(path as FieldPath<ItemFormValues>, value);
@@ -206,7 +381,7 @@ export const OnboardingItemForm = ({
       return merged;
     });
     setNotFilledFrom(refill.defaults.skipped);
-  }, [refill, baseline, brandName, getValues, setValue]);
+  }, [refill, baseline, touched, brandName, getValues, setValue]);
 
   // N19: a field is marked "From label" while it still holds what was read.
   const current = useWatch({ control });
@@ -224,7 +399,6 @@ export const OnboardingItemForm = ({
       )
       .map(([path]) => path),
   );
-  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const touch = (path: string) =>
     setTouched((before) =>
       before.has(path) ? before : new Set([...Array.from(before), path]),
@@ -264,32 +438,330 @@ export const OnboardingItemForm = ({
   );
   const differs = differing !== null && differsFrom(differing, flat);
 
+  // The kind the server's session holds, once a save here has moved it.
+  const sessionType = useRef(sessionItemType);
+  useEffect(() => {
+    sessionType.current = sessionItemType;
+  }, [sessionItemType]);
+  const held = () => ({
+    type,
+    onboardingId: itemOnboardingId,
+    cellarId,
+    noCellar,
+    values: getValues(),
+    brandName,
+    guessed,
+    touched,
+    quantity,
+  });
+  const saveDraft = async () => {
+    await openSession?.();
+    const saved = await saveOnboardingDraft({
+      save: (variables) => executeSaveDraft(variables),
+      onConflict: () => throwIfClosed(client, itemOnboardingId),
+      ...held(),
+    });
+    sessionType.current = type;
+    return saved;
+  };
+
+  /** Says each value the item can't hold on its field; false when any. */
+  const holds = (): boolean => {
+    clearErrors();
+    const problems = itemProblems(
+      type,
+      getValues(),
+      Object.fromEntries(
+        layout.map((entry) => [entryPath(entry), entry.label]),
+      ),
+    );
+    problems.forEach(({ path, message }, index) => {
+      setError(path, { type: "custom", message }, { shouldFocus: index === 0 });
+    });
+    if (problems.length > 0) feedback("refuse");
+    return problems.length === 0;
+  };
+
   const [savingLater, setSavingLater] = useState(false);
-  const finishLater = async () => {
+  const signedOut = useRef(false);
+  /** VE-9, VH-4: it ended elsewhere: its own screen says so, not the form. */
+  const leaveClosed = (cause: unknown): boolean => {
+    if (!(cause instanceof DraftClosedError) || onClosed === undefined) {
+      return false;
+    }
+    sayTyping(false);
+    forget();
+    onClosed(cause.closed);
+    return true;
+  };
+  /** The draft's status once kept, or null when it wasn't (and it says so). */
+  const keepDraft = async (): Promise<string | null | "closed"> => {
+    if (!holds()) return null;
     setSavingLater(true);
+    signedOut.current = false;
+    if (quantity === undefined) sayTyping(true);
     try {
-      const { status } = await saveOnboardingDraft({
-        save: (variables) => executeSaveDraft(variables),
-        type,
-        onboardingId: itemOnboardingId,
-        cellarId,
-        values: getValues(),
-        brandName,
-        guessed,
-        touched,
-      });
-      feedback("success");
-      onSavedForLater?.(status);
+      const { status } = await saveDraft();
+      sayTyping(false);
+      forget();
+      return status;
     } catch (cause) {
       feedback("refuse");
-      notify(
-        cause instanceof Error ? cause.message : "The draft wasn't saved.",
-        { tone: "error" },
-      );
+      if (leaveClosed(cause)) return "closed";
+      const message =
+        cause instanceof Error ? cause.message : "The draft wasn't saved.";
+      signedOut.current = message === SIGNED_OUT_MESSAGE;
+      if (!signedOut.current) sayTyping(false);
+      notify(message, { tone: "error", ...signInAgain(message) });
+      return null;
     } finally {
       setSavingLater(false);
     }
   };
+  // VN-1: the draft was changed somewhere else, and the form followed it.
+  const [elsewhere, setElsewhere] = useState(false);
+  /**
+   * VN-1: one more look before anything is added or kept. A draft finished
+   * elsewhere goes on: the add or the save finds out, and it knows a confirm
+   * of its own whose answer was lost.
+   */
+  const look = async (): Promise<"go" | "changed" | "closed"> => {
+    let found: Looked = "same";
+    try {
+      found = (await lookAgain?.()) ?? "same";
+    } catch {
+      // A look that broke says nothing of the draft: the tap goes on.
+    }
+    if (found === "same") return "go";
+    if (found === "changed") return "changed";
+    // R-280: with a back label read, the add goes to another session, which
+    // would not find out.
+    return (found.how === "deleted" ||
+      found.onboardingId !== itemOnboardingId) &&
+      leaveClosed(new DraftClosedError(found))
+      ? "closed"
+      : "go";
+  };
+  const finishLater = async () => {
+    // First, while the field it names can still take the focus.
+    if (!holds()) return;
+    setSavingLater(true);
+    try {
+      const looked = await look();
+      if (looked !== "go") {
+        feedback("refuse");
+        return;
+      }
+      const status = await keepDraft();
+      if (status === null || status === "closed") return;
+      feedback("success");
+      onSavedForLater?.(status);
+    } finally {
+      // R-247: however it ended, or the form stays disabled for good.
+      setSavingLater(false);
+    }
+  };
+
+  // START-1: what the person changed since the form opened.
+  const opened = useRef({
+    ...flattenFormValues(defaultValues.values),
+    brandName: defaultValues.brandName,
+  } as Readonly<Record<string, string>>);
+  const openedQuantity = useRef(quantity);
+  const halfTyped =
+    quantity !== openedQuantity.current ||
+    barcode.trim() !== (sessionBarcode ?? "").trim() ||
+    Object.entries(flat).some(
+      ([path, value]) =>
+        value.trim() !== (opened.current[path] ?? "").trim() &&
+        value.trim() !== (baseline[path] ?? "").trim(),
+    );
+  // WM-3: another kind keeps only the details it has too, as on To finish.
+  const detailsOf = useRef(type);
+  /** R-281: the new kind's own details, when it was changed elsewhere. */
+  const arrived = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const was = detailsOf.current;
+    detailsOf.current = type;
+    if (was === type) return;
+    const theirs = arrived.current;
+    arrived.current = new Set();
+    const dropped = (path: string) =>
+      !theirs.has(path) && lostTo(was, type, path);
+    for (const path of Object.keys(flattenFormValues(getValues()))) {
+      if (dropped(path)) setValue(path as FieldPath<ItemFormValues>, "");
+    }
+    setTouched(
+      (before) => new Set(Array.from(before).filter((path) => !dropped(path))),
+    );
+    // Nor is one left to check: the "Guessed" line would still name it.
+    const kept = <T,>(before: Readonly<Record<string, T>>) =>
+      Object.fromEntries(
+        Object.entries(before).filter(([path]) => !dropped(path)),
+      );
+    setBaseline(kept);
+    setConfidences(kept);
+  }, [type, getValues, setValue]);
+  // L7: a reload opens the form on what was typed. `over` is what it was
+  // typed over: a draft saved since, or read differently, opens as it is.
+  const over = JSON.stringify([opened.current, openedQuantity.current ?? 1]);
+  const { restored, forget } = useKeptDraft(
+    `add:${keptAs}`,
+    halfTyped
+      ? ({
+          over,
+          type,
+          fields: flat,
+          typedCode: barcode,
+          quantity: quantity ?? 1,
+          touched: Array.from(touched),
+          ...(cellarPicked ? { cellarId } : {}),
+        } satisfies KeptBottle)
+      : null,
+    (kept) => {
+      const bottle = readKeptBottle(kept);
+      if (kept !== null && bottle?.over !== over) return false;
+      const fields = bottle?.fields ?? opened.current;
+      // R-33: the kind it was typed as comes back too, with that kind's
+      // details, which this form's layout doesn't have yet.
+      const typedAs =
+        bottle !== null && bottle.type !== type && onKind !== undefined
+          ? bottle.type
+          : null;
+      if (typedAs !== null) {
+        onKind?.(typedAs);
+        // Its details come with it, just below.
+        detailsOf.current = typedAs;
+        for (const [path, value] of Object.entries(fields)) {
+          if (path === "brandName") continue;
+          setValue(path as FieldPath<ItemFormValues>, value);
+        }
+      }
+      for (const entry of typedAs === null ? layout : []) {
+        const path = entryPath(entry);
+        // Another kind has other details; the name and the rest carry over.
+        if (
+          entry.kind === "attribute" &&
+          bottle !== null &&
+          bottle.type !== type
+        ) {
+          continue;
+        }
+        setValue(path as FieldPath<ItemFormValues>, fields[path] ?? "");
+      }
+      setBrandName(fields.brandName ?? "");
+      setBarcode(bottle?.typedCode ?? sessionBarcode ?? "");
+      setTouched(new Set(bottle?.touched ?? settled));
+      const count = bottle?.quantity ?? openedQuantity.current;
+      if (count !== undefined && count !== quantity) onQuantity?.(count);
+      if (bottle?.cellarId !== undefined && !cellarPicked) {
+        onKeptCellar?.(bottle.cellarId);
+      }
+      return bottle !== null;
+    },
+    formRef,
+  );
+  const follow: HalfTyped["follow"] = ({
+    defaults,
+    quantity: count,
+    otherKind,
+    newKind,
+    moved,
+  }) => {
+    const next: Record<string, string> = {
+      ...flattenFormValues(defaults.values),
+      brandName: defaults.brandName,
+    };
+    // R-248: an answer with nothing in it (a refused read) empties no field.
+    const saysNothing = Object.values(next).every((value) => !value.trim());
+    const paths = Array.from(
+      new Set([...Object.keys(next), ...Object.keys(opened.current)]),
+    ).filter(
+      (path) => !saysNothing && (!otherKind || !path.startsWith("attributes.")),
+    );
+    const said = (from: Readonly<Record<string, string>>, path: string) =>
+      (from[path] ?? "").trim();
+    // R-281: what was typed for the old kind doesn't stand over these.
+    const theirs = new Set(
+      newKind === undefined
+        ? []
+        : paths.filter(
+            (path) => said(next, path) !== "" && lostTo(type, newKind, path),
+          ),
+    );
+    arrived.current = theirs;
+    const followed = paths.filter(
+      (path) =>
+        (theirs.has(path) || said(flat, path) === said(opened.current, path)) &&
+        said(flat, path) !== said(next, path),
+    );
+    const changed =
+      moved ||
+      paths.some(
+        (path) =>
+          said(next, path) !== said(opened.current, path) &&
+          said(next, path) !== said(flat, path),
+      ) ||
+      (count !== undefined &&
+        count !== openedQuantity.current &&
+        count !== quantity);
+    if (changed) setElsewhere(true);
+    const writes: Record<string, string> = {};
+    for (const path of followed) {
+      const value = next[path] ?? "";
+      writes[path] = value;
+      if (path === "brandName") setBrandName(value);
+      else setValue(path as FieldPath<ItemFormValues>, value);
+    }
+    opened.current = {
+      ...opened.current,
+      ...Object.fromEntries(paths.map((path) => [path, next[path] ?? ""])),
+    };
+    setBaseline((before) => ({ ...before, ...writes }));
+    setConfidences((before) => {
+      const merged: Record<string, DraftConfidence> = { ...before };
+      for (const path of followed) {
+        const level = defaults.confidences[path];
+        if (level === undefined) delete merged[path];
+        else merged[path] = level;
+      }
+      return merged;
+    });
+    const nowSettled = (defaults.settled ?? NO_IDS).filter(
+      (path) => theirs.has(path) || followed.includes(path),
+    );
+    setTouched(
+      (before) =>
+        new Set([
+          ...Array.from(before).filter((path) => !theirs.has(path)),
+          ...nowSettled,
+        ]),
+    );
+    if (count === undefined) return changed;
+    if (quantity === openedQuantity.current) onQuantity?.(count);
+    openedQuantity.current = count;
+    return changed;
+  };
+  // Following re-renders the form; what is kept is what it holds then.
+  const latestKeep = useRef(keepDraft);
+  latestKeep.current = keepDraft;
+  // VE-9: a confirm from here that went through or lost its answer.
+  const finish = useRef({ ours: false });
+  const busy = isSubmitting || savingLater || checking;
+  useImperativeHandle(halfTypedRef, () => ({
+    typed: halfTyped,
+    keep: async () => {
+      if ((await look()) === "closed") return "closed";
+      const status = await latestKeep.current();
+      return status === "closed" ? status : status !== null;
+    },
+    signedOut: () => signedOut.current,
+    forget,
+    chosen: () => ({ input: draftInputFrom(held()), typed: halfTyped }),
+    follow,
+    busy,
+    ours: () => finish.current.ours,
+  }));
 
   const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
     if (openFloor.length > 0) {
@@ -301,7 +773,27 @@ export const OnboardingItemForm = ({
       setError("root", { type: "custom", message: blocker });
       return;
     }
+    if (!holds()) return;
+    // R-243: what this drink came with is saved already; one typed here isn't.
+    if (
+      barcode.trim() !== (sessionBarcode ?? "").trim() &&
+      mistypedBarcode(barcode)
+    ) {
+      feedback("refuse");
+      setBadBarcode(barcode);
+      toBarcode.current = true;
+      return;
+    }
+    const looked = await look();
+    if (looked !== "go") {
+      feedback("refuse");
+      return;
+    }
+    setElsewhere(false);
+    if (quantity === undefined) sayTyping(true);
     try {
+      await openSession?.();
+      if (sessionType.current !== type) await saveDraft();
       const itemId = await createOnboardedItem({
         urqlClient: client,
         type,
@@ -311,16 +803,27 @@ export const OnboardingItemForm = ({
         barcode,
         sessionBarcode,
         confirmedFields: confirmedFieldsFrom(guessed, touched),
+        quantity,
+        noCellar: cellarId === null && noCellar,
+        finish: finish.current,
       });
+      sayTyping(false);
+      forget();
       onCreated(itemId, values.name.trim());
     } catch (cause) {
-      setError("root", {
-        type: "custom",
-        message:
-          cause instanceof Error
-            ? cause.message
-            : "Something went wrong please try again...",
-      });
+      if (leaveClosed(cause)) return;
+      if (cause instanceof AlreadyAddedError) {
+        sayTyping(false);
+        feedback("refuse");
+        alreadyAdded.say(cause);
+        return;
+      }
+      const message =
+        cause instanceof Error
+          ? cause.message
+          : "That didn't go through. Try again in a moment.";
+      if (message !== SIGNED_OUT_MESSAGE) sayTyping(false);
+      setError("root", { type: "custom", message });
     }
   };
 
@@ -341,13 +844,33 @@ export const OnboardingItemForm = ({
     });
   };
 
-  const guessedLine = guessedLineOf(layout, guessed, baseline);
-  // W1-10: one noun with the draft sheet and To finish ("Add a bottle").
-  const verb = cellarId === null ? "Add to catalog" : "Add a bottle";
-  // F-60: typed in (nothing read), the primary counts the open floor fields
-  // as the board's "3 left to check"; after a read it keeps its verb.
-  const typedLeft = drafted.size === 0 ? openFloor.length : 0;
-  const busy = isSubmitting || savingLater;
+  const guessedLine = guessedLineOf(
+    layout,
+    new Set(Array.from(guessed).filter((path) => !settled.includes(path))),
+    baseline,
+  );
+  // W1-10, V1-13: one noun with the draft sheet and To finish, and it is the
+  // kind's own ("Add a bag" of coffee).
+  const verb =
+    cellarId === null
+      ? want
+        ? "Add to Want to try"
+        : "Add to catalog"
+      : (quantity ?? 1) > 1
+        ? `Add ${containerCountLabel(type, quantity ?? 1)}`
+        : `Add a ${typeWords(type).container}`;
+  // START-10: with nothing read, an empty floor field is "Needed", not
+  // something to check, and the primary keeps its verb.
+  const typed = Array.from(drafted).every((path) => settled.includes(path));
+  // The field is disabled while the form submits, and can't take focus then.
+  useEffect(() => {
+    if (busy || !toBarcode.current) return;
+    toBarcode.current = false;
+    barcodeRef.current
+      ?.closest("[data-field]")
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    barcodeRef.current?.focus({ preventScroll: true });
+  }, [busy]);
   const field = (path: string, children: ReactNode) => (
     <div data-path={path} className="relative" {...touchOn(path)}>
       <AIDraftField
@@ -360,13 +883,13 @@ export const OnboardingItemForm = ({
         {children}
       </AIDraftField>
       {/* F-60 (board add-bottle-17): a floor field still open, with no
-          read behind it, is marked plainly; the footer counts them. */}
+          read behind it, is marked plainly. */}
       {openFloor.includes(path) && !drafted.has(path) && (
         <span
           data-slot="floor-mark"
           className="t-micro pointer-events-none absolute top-0 right-0 inline-flex h-5 items-center rounded-sm bg-raised px-1.5 text-ink"
         >
-          Check this
+          {typed ? "Needed" : "Check this"}
         </span>
       )}
     </div>
@@ -379,10 +902,13 @@ export const OnboardingItemForm = ({
           runs — so none of N03's messages would ever show. */}
       <form
         ref={formRef}
+        // The kept copy is what comes back, not the browser's own refill.
+        autoComplete="off"
         noValidate
         onSubmit={handleSubmit(onSubmit, onInvalid)}
       >
         <div className="flex flex-col gap-6 pb-4">
+          {restored && <p className="t-cap m-0 text-ink-2">Your draft</p>}
           {toCheck.length > 0 && guessedLine !== "" && (
             <div className="flex items-center gap-3 rounded-lg bg-raised p-3">
               <p className="t-body min-w-0 flex-1 text-ink-2">
@@ -447,6 +973,7 @@ export const OnboardingItemForm = ({
                     type={type}
                     name={current.name ?? ""}
                     inCellar={inCellar}
+                    quantity={quantity}
                     excludeItemIds={declinedItemIds}
                     disabled={busy}
                     onAdd={onUseTypedMatch}
@@ -468,28 +995,43 @@ export const OnboardingItemForm = ({
                   )}
               </Fragment>
             ))}
+            {inCellar && quantity !== undefined && onQuantity !== undefined && (
+              <CountField
+                label={typeWords(type).containers}
+                count={quantity}
+                disabled={busy}
+                onCount={onQuantity}
+              />
+            )}
             {/* F-186: flush with the other fields (no left inset). */}
             <Field
               data-field="barcode"
               data-disabled={busy || undefined}
+              data-invalid={badBarcode === barcode || undefined}
               className="gap-2 text-ink"
             >
               <FieldLabel htmlFor={barcodeId}>Barcode</FieldLabel>
               <Input
+                ref={barcodeRef}
                 id={barcodeId}
+                aria-invalid={badBarcode === barcode || undefined}
+                aria-describedby={
+                  badBarcode === barcode ? `${barcodeId}-error` : undefined
+                }
                 disabled={busy}
                 type="text"
                 inputMode="numeric"
                 value={barcode}
                 onChange={(event) => setBarcode(event.target.value)}
               />
+              {badBarcode === barcode && (
+                <FieldError id={`${barcodeId}-error`}>
+                  This doesn’t look like a barcode. Check the number, or clear
+                  it to add the drink without it.
+                </FieldError>
+              )}
             </Field>
           </div>
-          {errors.root !== undefined && (
-            <p role="alert" className="t-body text-danger">
-              {errors.root.message}
-            </p>
-          )}
         </div>
         {/* CROSS-LOT form-sheet footer: quiet "Finish later" left, the
             primary right with its verb and an "n to check" chip. W1-10:
@@ -498,8 +1040,29 @@ export const OnboardingItemForm = ({
             padding), so no field shows under it. */}
         <div
           data-slot="draft-footer"
-          className="sticky -bottom-4 z-10 -mx-4 flex items-center gap-2 border-hair border-t bg-background px-4 py-3"
+          className="sticky -bottom-4 z-10 -mx-4 flex flex-wrap items-center gap-2 border-hair border-t bg-background px-4 py-3"
         >
+          {elsewhere && (
+            <p role="status" className="t-body m-0 w-full text-ink">
+              This draft was changed somewhere else. Check it before you add it.
+            </p>
+          )}
+          {/* CAPTURE-21: beside the button that was tapped, so it is seen. */}
+          {errors.root !== undefined && (
+            <p role="alert" className="t-body w-full text-danger">
+              {errors.root.message}
+              {errors.root.message === SIGNED_OUT_MESSAGE && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="ml-3"
+                  onClick={signInAgain(SIGNED_OUT_MESSAGE).undo}
+                >
+                  Sign in
+                </Button>
+              )}
+            </p>
+          )}
           {duplicate && differing === null ? (
             <>
               <Button
@@ -514,7 +1077,7 @@ export const OnboardingItemForm = ({
                 type="button"
                 className="flex-1"
                 disabled={busy}
-                onClick={() => onUseDeclined?.()}
+                onClick={onUseDeclined}
               >
                 Add that one instead
               </Button>
@@ -525,7 +1088,7 @@ export const OnboardingItemForm = ({
                 type="button"
                 variant="quiet-muted"
                 disabled={busy}
-                onClick={() => onUseDeclined?.()}
+                onClick={onUseDeclined}
               >
                 Use that one
               </Button>
@@ -561,8 +1124,8 @@ export const OnboardingItemForm = ({
                 onClick={openFloor.length > 0 ? jumpToOpen : undefined}
               >
                 {isSubmitting && <Spinner aria-hidden />}
-                {typedLeft > 0 ? `${typedLeft} left to check` : verb}
-                {typedLeft === 0 && toCheck.length > 0 && (
+                {verb}
+                {toCheck.length > 0 && (
                   <span className="t-cap rounded-sm bg-background/20 px-1.5 py-0.5">
                     {toCheckLabel(toCheck.length)}
                   </span>

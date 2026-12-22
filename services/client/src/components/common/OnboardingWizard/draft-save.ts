@@ -6,7 +6,7 @@ import {
   ITEM_FORM_RULES,
   isNonVintageText,
 } from "@/components/item-api/itemFormRules";
-import { unwrapResult } from "@/lib/api/result";
+import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { confirmInputFrom } from "./adapter";
 import type { SaveDraftMutation } from "./queries";
 
@@ -99,16 +99,19 @@ export type SaveDraftArgs = {
    * (the camera's `What is it?`), not given the kind the form defaulted to.
    */
   keepKind?: boolean;
+  /** H-77: the count it lands as. Absent keeps the draft's own. */
+  quantity?: number;
+  /** VH-11: with no cellar, the person chose that; else nobody did. */
+  noCellar?: boolean;
+  /**
+   * VH-4: called when the draft is closed already. Throws in words when that
+   * is so; the general refusal stands otherwise.
+   */
+  onConflict?: () => Promise<void>;
 };
 
-/**
- * "Finish later" (MC-drafts, L41): `saveDraft`, and nothing else. It never
- * files a bottle or creates an item. A refusal — someone else's onboarding,
- * a cellar the viewer cannot write — throws with the server's words, so the
- * caller never reports a save that did not happen.
- */
-export const saveOnboardingDraft = async ({
-  save,
+/** What the form holds, as `saveDraft` takes it. */
+export const draftInputFrom = ({
   type,
   onboardingId,
   cellarId,
@@ -117,32 +120,49 @@ export const saveOnboardingDraft = async ({
   guessed,
   touched,
   keepKind = false,
+  quantity,
+  noCellar = false,
+}: Omit<SaveDraftArgs, "save" | "onConflict">): VariablesOf<
+  typeof SaveDraftMutation
+>["input"] => ({
+  onboardingId,
+  cellarId,
+  ...(cellarId === null && noCellar ? { noCellar } : {}),
+  // H5-22: the kind the draft sheet holds. An `UNKNOWN_KIND` draft
+  // (the read named none) is finished as this kind; for any other
+  // draft it is the kind it already has.
+  ...(keepKind ? {} : { itemType: type }),
+  ...(quantity === undefined ? {} : { quantity }),
+  fields: draftFieldsFrom(type, values, brandName),
+  confirmedFields: confirmedFieldsFrom(guessed, touched),
+  vintageAnswer: vintageAnswerFor(type, values),
+});
+
+/**
+ * "Finish later" (MC-drafts, L41): `saveDraft`, and nothing else. It never
+ * files a bottle or creates an item. A refusal — someone else's onboarding,
+ * a cellar the viewer cannot write — throws with a plain sentence, so the
+ * caller never reports a save that did not happen.
+ */
+export const saveOnboardingDraft = async ({
+  save,
+  onConflict,
+  ...draft
 }: SaveDraftArgs): Promise<{ status: string }> => {
   const result = unwrapResult(
-    (
-      await save({
-        input: {
-          onboardingId,
-          cellarId,
-          // H5-22: the kind the draft sheet holds. An `UNKNOWN_KIND` draft
-          // (the read named none) is finished as this kind; for any other
-          // draft it is the kind it already has.
-          ...(keepKind ? {} : { itemType: type }),
-          fields: draftFieldsFrom(type, values, brandName),
-          confirmedFields: confirmedFieldsFrom(guessed, touched),
-          vintageAnswer: vintageAnswerFor(type, values),
-        },
-      })
-    ).data?.saveDraft,
+    (await save({ input: draftInputFrom(draft) })).data?.saveDraft,
     "ItemOnboarding",
   );
   if (!result.ok) {
+    if (result.error.code === "CONFLICT") await onConflict?.();
     throw new Error(
-      result.error.code === "NOT_FOUND"
-        ? "That draft or cellar isn't yours to save to."
-        : result.error.code === "TRANSPORT"
-          ? "Offline · changes wait. Try again when you're back."
-          : result.error.message,
+      result.error.reason === "SIGNED_OUT"
+        ? SIGNED_OUT_MESSAGE
+        : result.error.code === "NOT_FOUND"
+          ? "That draft or cellar isn't yours to save to."
+          : result.error.code === "TRANSPORT"
+            ? "Couldn't reach the server. Try again when you're online."
+            : "The draft wasn't saved. Try again in a moment.",
     );
   }
   return { status: result.data.status };

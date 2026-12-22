@@ -1,8 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { stringifyDocument, useMutation, useQuery } from "urql";
+import {
+  type MouseEvent as ReactMouseEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { type OperationContext, useClient, useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState, ErrorState } from "@/components/app/EmptyState";
 import {
@@ -14,7 +20,7 @@ import {
   Success,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { notify } from "@/components/app/notify";
+import { type NotifyOptions, notify } from "@/components/app/notify";
 import {
   type KeyGroup,
   useAppKey,
@@ -27,9 +33,24 @@ import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { captureDrafts } from "@/components/capture/drafts";
+import { useTakeBack } from "@/components/capture/import/take-back";
+import type { FiledCandidate } from "@/components/capture/which-one/file-candidate";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
+import { readsSoon } from "@/components/capture/which-one/read-soon";
+import {
+  cellarParam,
+  failedDraftDoors,
+} from "@/components/capture/which-one/resume-failed";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
+import {
+  addRefusedWords,
+  findAlreadyAdded,
+  readDraftNow,
+} from "@/components/common/OnboardingWizard/draft-bottles";
+import { bringDraftBack } from "@/components/common/OnboardingWizard/undo-file";
+import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -40,15 +61,20 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
-import { GRAPHQL_PROXY_PATH } from "@/lib/api/endpoints";
 import { ReopenDraftMutation } from "@/lib/api/items";
-import { unwrapResult } from "@/lib/api/result";
+import {
+  SIGNED_OUT_MESSAGE,
+  signInAgain,
+  unwrapResult,
+} from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
 import {
+  AddToSheet,
   blockedWords,
   type DraftCellar,
   FinishOneSheet,
@@ -56,13 +82,18 @@ import {
 import { MenuGlyph } from "./glyphs";
 import type { LoadedDraft } from "./load";
 import {
+  addedWords,
+  changedInput,
   confirmInput,
   countLine,
   type Draft,
   type DraftRow,
+  draftAs,
+  draftCellarId,
+  draftOf,
   type Edits,
-  type FinishPlan,
   finishPlan,
+  hasEdits,
   type MenuMatch,
   menuMatchAria,
   menuMatchHref,
@@ -71,12 +102,17 @@ import {
   rowAria,
   rowOf,
   statusLine,
+  type Typed,
+  typedHere,
   verbAria,
+  waitsToRead,
   whenLabel,
+  withTyped,
 } from "./needs";
 import {
   ConfirmNeedsDetailsDraftMutation,
   DiscardNeedsDetailsDraftMutation,
+  NeedsDetailsDraftQuery,
   NeedsDetailsQuery,
   SaveNeedsDetailsDraftMutation,
 } from "./queries";
@@ -84,50 +120,31 @@ import { ToFinishPane } from "./ToFinishPane";
 
 type Row = DraftRow & { imageUrl?: string | null };
 
-/**
- * An added draft waiting out its Undo before it is filed as a bottle. A
- * deleted one is not held: it is discarded at once (F-7).
- */
-type Pending = {
-  readonly row: Row;
-  readonly plan: FinishPlan;
-  readonly index: number;
-};
-
 /** A label still being read on this device (the capture store). */
 type Reading = { readonly id: string; readonly photo: string | null };
 
-const SAVE_TOAST = "to-finish-save";
+/** How an add or a delete came out. */
+type Landing<T> =
+  | { readonly done: T }
+  /** R-98: finished elsewhere already; nothing here to undo. */
+  | { readonly finished: string }
+  | {
+      readonly refused: string;
+      readonly again?: Pick<
+        NotifyOptions,
+        "undo" | "actionLabel" | "keepOnAction"
+      >;
+      /** No answer came, so it may have landed all the same. */
+      readonly unknown?: boolean;
+    };
 
-/**
- * A pending add sent as the page goes, outside urql (its exchanges start the
- * request too late for an unloading page): a same-origin, cookie-authed POST,
- * as a beacon so the browser finishes it. Deletes never get here: F-7 sends
- * each one the moment it is made.
- */
-const sendOnLeave = (id: string, plan: FinishPlan): void => {
-  const body = JSON.stringify({
-    query: stringifyDocument(ConfirmNeedsDetailsDraftMutation),
-    operationName: "ConfirmNeedsDetailsDraft",
-    variables: { onboardingId: id, input: confirmInput(plan) },
-  });
-  // A beacon is the browser's own way to send as the page goes; where it
-  // is missing or refused, a `keepalive` fetch.
-  const queued =
-    typeof navigator.sendBeacon === "function" &&
-    navigator.sendBeacon(
-      GRAPHQL_PROXY_PATH,
-      new Blob([body], { type: "application/json" }),
-    );
-  if (queued) return;
-  void fetch(GRAPHQL_PROXY_PATH, {
-    method: "POST",
-    keepalive: true,
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body,
-  }).catch(() => undefined);
-};
+const SAVE_TOAST = "to-finish-save";
+/** A typed count settles before it is saved ("1", then "12"). */
+const TYPED_SAVE_MS = 600;
+
+/** When a draft last changed, to tell a newer read from an older one. */
+const since = ({ updatedAt }: Draft): number =>
+  Date.parse(updatedAt ?? "") || 0;
 
 const rowId = (row: Row): string => row.draft.id;
 
@@ -164,7 +181,7 @@ export const cameraHref = (
   replaces?: string,
 ): string => {
   const query = new URLSearchParams();
-  if (cellarId) query.set("cellar", cellarId);
+  if (cellarId != null) query.set("cellar", cellarId);
   if (replaces !== undefined) query.set("replaces", replaces);
   const search = query.toString();
   return search === "" ? "/add" : `/add?${search}`;
@@ -205,8 +222,8 @@ const VERB = cn(
  * photos, then labels still reading on this device. Each row is a status
  * line (`status · when`) and one verb: `Finish` opens the draft sheet, `Add
  * new` lands a named draft as it is, `Retake` goes back to the camera. Adding
- * says `Added <name> · Undo`; a draft is filed only when its Undo runs out, so
- * Undo never has to delete a bottle.
+ * says `Added <name> · Undo`: the bottle is filed at once, and Undo takes it
+ * back out and lists the draft again.
  */
 export function NeedsDetailsScreen({
   cellar,
@@ -218,7 +235,7 @@ export function NeedsDetailsScreen({
   menuMatches = [],
 }: {
   cellar: { id: string; name: string } | null;
-  /** The viewer's cellars a draft can go into (the sheet's `Adding to`). */
+  /** The viewer's cellars a draft can go into (the sheet's `Add to`). */
   cellars?: readonly DraftCellar[];
   count: number;
   drafts: readonly LoadedDraft[];
@@ -228,15 +245,20 @@ export function NeedsDetailsScreen({
   menuMatches?: readonly MenuMatch[];
 }) {
   const now = useMountedNow();
+  const client = useClient();
+  const alreadyAdded = useAlreadyAdded();
   const [, runSave] = useMutation(SaveNeedsDetailsDraftMutation);
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
   const [, runReopen] = useMutation(ReopenDraftMutation);
+  const takeBack = useTakeBack();
   const router = useRouter();
   const navigate = useNavigate();
-  // A ref: a new router object must not re-run the leave-the-page effect.
-  const routerRef = useRef(router);
-  routerRef.current = router;
+  // V1-10: every page's "N to finish", not only this list. A ref: a new
+  // router object must not re-run the reads-in-flight effect.
+  const refresh = useBackgroundRefresh();
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
   const [rows, setRows] = useState<Row[]>(() =>
     orderRows(drafts.map((draft) => rowWith(draft, draft.imageUrl))),
   );
@@ -247,13 +269,63 @@ export function NeedsDetailsScreen({
   const [whichId, setWhichId] = useState<string | null>(null);
   // F-4 (W1-4): a `What is it?` row asks only the kind first.
   const [kindId, setKindId] = useState<string | null>(null);
+  // R-1: Add on a draft with no cellar asks where first.
+  const [placing, setPlacing] = useState<{ row: Row; edits: Edits } | null>(
+    null,
+  );
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // R-104: what is wrong, and the draft it is about.
+  const [error, setError] = useState<{ id: string; words: string } | null>(
+    null,
+  );
+  const errorOf = (row: Row | null): string | null =>
+    row !== null && error?.id === row.draft.id ? error.words : null;
+  const clearError = (id: string) =>
+    setError((now) => (now?.id === id ? null : now));
+  // R-35: where a draft with no cellar was told to go; null is "none", picked.
+  const [placed, setPlaced] = useState<ReadonlyMap<string, string | null>>(
+    new Map(),
+  );
+  const place = (id: string, into: string | null | undefined) =>
+    setPlaced((now) => {
+      const next = new Map(now);
+      if (into === undefined) next.delete(id);
+      else next.set(id, into);
+      return next;
+    });
+  // R-100: a cellar that refused an add is none of theirs any more, though
+  // the list it came in still names it.
+  const [refusedCellars, setRefusedCellars] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  useEffect(() => {
+    if (cellars.length === 0) return;
+    const named = new Set(cellars.map(({ id }) => id));
+    setRefusedCellars((now) =>
+      [...now].every((id) => named.has(id))
+        ? now
+        : new Set([...now].filter((id) => named.has(id))),
+    );
+  }, [cellars]);
+  const refuseCellar = (id: string) =>
+    setRefusedCellars((now) => new Set(now).add(id));
+  const addable = cellars.filter(({ id }) => !refusedCellars.has(id));
+  /** The draft's own cellar, when it can still go there. */
+  const ownCellar = ({ cellarId }: Draft): string | null =>
+    cellarId !== null && refusedCellars.has(cellarId)
+      ? null
+      : draftCellarId({ cellarId }, cellars);
+  const intoOf = ({ draft }: Row): string | null | undefined =>
+    ownCellar(draft) ??
+    (placed.has(draft.id)
+      ? placed.get(draft.id)
+      : draft.noCellar === true
+        ? null
+        : undefined);
   const [cursor, setCursor] = useState(endCursor);
   // "Show more" asks for the page after this cursor; null when not asking.
   const [after, setAfter] = useState<string | null>(null);
   const loadingMore = after !== null;
-  const pending = useRef(new Map<string, Pending>());
 
   // Add-desktop `to-finish` (DSA-48, MC-sel): from `md` up the list keeps a
   // selection and the 440 pane beside it, in place of the phone's sheets.
@@ -348,7 +420,7 @@ export function NeedsDetailsScreen({
         .then(() => {
           if (!live) return;
           setReading(readingNow());
-          routerRef.current.refresh();
+          refreshRef.current();
         });
     }
     return () => {
@@ -356,195 +428,514 @@ export function NeedsDetailsScreen({
     };
   }, []);
 
-  const putBack = useCallback((entry: Omit<Pending, "plan">) => {
-    setRows((current) => {
-      if (current.some((row) => row.draft.id === entry.row.draft.id)) {
-        return current;
-      }
-      const next = [...current];
-      next.splice(Math.min(entry.index, next.length), 0, entry.row);
-      return next;
-    });
-    setCount((n) => n + 1);
-  }, []);
-
-  /**
-   * File one added draft whose Undo ran out. A refusal puts its row back.
-   */
-  const confirm = useCallback(
-    (id: string) => {
-      const entry = pending.current.get(id);
-      if (entry === undefined) return;
-      pending.current.delete(id);
-      const { plan } = entry;
-      void runConfirm({
-        onboardingId: id,
-        input: confirmInput(plan),
-      }).then((result) => {
-        const filed = unwrapResult(
-          result.data?.confirmItemOnboarding,
-          "ConfirmedItemOnboarding",
-        );
-        if (!filed.ok) {
-          putBack(entry);
-          notify(`Couldn't add ${entry.row.title}`, { tone: "error" });
-        }
-      });
-    },
-    [runConfirm, putBack],
-  );
-
-  const confirmAll = useCallback(() => {
-    for (const id of Array.from(pending.current.keys())) confirm(id);
-  }, [confirm]);
-
-  /**
-   * The page is going (a reload, a link away, the tab shut) with an add's
-   * Undo still running. A write through the urql client never left the page,
-   * so each pending add is sent here, at once, as a beacon, which the browser
-   * lets outlive the page. Deletes are not pending: see `discard`.
-   */
-  const flushOnLeave = useCallback(() => {
-    for (const [id, entry] of Array.from(pending.current)) {
-      pending.current.delete(id);
-      sendOnLeave(id, entry.plan);
-    }
-  }, []);
-
-  // Leaving the page (or the tab) never loses an added draft.
+  // A fresh read of the list: a draft it now has (one back from Undo on its
+  // cellar) is listed, and one changed since says what it holds now (R-95). A row added or
+  // deleted here stays off, whatever a read from before that write says.
+  const off = useRef(new Set<string>());
+  /** Rows put back by an Undo the server hasn't answered yet. */
+  const undoing = useRef(new Set<string>());
+  const read = useRef(drafts);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a fresh read runs it, against the rows and sheets as they are then.
   useEffect(() => {
-    window.addEventListener("pagehide", flushOnLeave);
-    return () => {
-      window.removeEventListener("pagehide", flushOnLeave);
-      confirmAll();
-    };
-  }, [confirmAll, flushOnLeave]);
-
-  /**
-   * Take an added row off the list until its Undo runs out. One toast at a
-   * time, so the last one's Undo ends here.
-   */
-  const setAside = (row: Row, plan: FinishPlan, message: string) => {
-    confirmAll();
-    followFrom(row.draft.id);
-    const index = rows.findIndex((r) => r.draft.id === row.draft.id);
-    pending.current.set(row.draft.id, { row, plan, index });
-    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
-    setCount((n) => Math.max(0, n - 1));
-    setOpenId(null);
-    const id = row.draft.id;
-    notify(message, {
-      id: SAVE_TOAST,
-      undo: () => {
-        const entry = pending.current.get(id);
-        pending.current.delete(id);
-        if (entry !== undefined) putBack(entry);
-      },
-      onAutoClose: () => confirm(id),
-      onClose: () => confirm(id),
-    });
-  };
-
-  /**
-   * Land a draft (the sheet's `Add a bottle`, a row's `Add new`). Nothing is
-   * written until Undo runs out: then one confirm carries the edits, onto the
-   * draft's own cellar. Something still blocking is refused in words.
-   */
-  const add = (row: Row, edits: Edits) => {
-    const plan = finishPlan(row.draft, edits);
-    if (!plan.complete) {
-      feedback("refuse");
-      setError(blockedWords(plan.needs));
-      if (!desktop) setOpenId(row.draft.id);
-      return;
+    if (read.current === drafts) return;
+    read.current = drafts;
+    // R-32: finished or deleted somewhere else, a row goes. Only a row this
+    // page of the list would hold: a later page's isn't in it, and one whose
+    // Undo is on its way is still finished there.
+    const last = drafts.at(-1)?.updatedAt ?? null;
+    const listedNow = new Set(drafts.map(({ id }) => id));
+    const gone = rows.filter(
+      ({ draft }) =>
+        // A read that failed lists nothing, and says nothing of any row.
+        !failed &&
+        !listedNow.has(draft.id) &&
+        !undoing.current.has(draft.id) &&
+        (drafts.length >= initialCount ||
+          (last !== null &&
+            draft.updatedAt != null &&
+            Date.parse(draft.updatedAt) > Date.parse(last))),
+    );
+    const goneIds = new Set(gone.map(({ draft }) => draft.id));
+    for (const { draft, title } of gone) {
+      window.clearTimeout(unsaved.current.get(draft.id)?.timer);
+      unsaved.current.delete(draft.id);
+      followFrom(draft.id);
+      if ([openId, whichId, kindId, placing?.row.draft.id].includes(draft.id)) {
+        setPlacing(null);
+        notify(`${title} was already finished or deleted`);
+      }
     }
-    feedback("success");
-    setError(null);
-    const name = plan.save.fields.name ?? row.title;
-    setAside(row, plan, `Added ${name}`);
-  };
+    setRows((rowsNow) => {
+      const current = rowsNow.filter(({ draft }) => !goneIds.has(draft.id));
+      const known = new Set(current.map((row) => row.draft.id));
+      const now = new Map(drafts.map((draft) => [draft.id, draft]));
+      const added = drafts.filter(
+        ({ id }) => !known.has(id) && !off.current.has(id),
+      );
+      const moved = (row: Row) => {
+        const draft = now.get(row.draft.id);
+        if (draft === undefined || undoing.current.has(draft.id)) return row;
+        const newer = since(draft) - since(row.draft);
+        if (newer < 0 || (newer === 0 && draft.cellarId === row.draft.cellarId))
+          return row;
+        const fresh =
+          newer === 0 ? { ...row.draft, cellarId: draft.cellarId } : draft;
+        // A count or a name typed here and not saved yet stands.
+        const typed = unsaved.current.get(draft.id)?.typed ?? {};
+        return rowWith(withTyped(fresh, typed), draft.imageUrl ?? row.imageUrl);
+      };
+      return orderRows([
+        ...current.map(moved),
+        ...added.map((draft) => rowWith(draft, draft.imageUrl)),
+      ]);
+    });
+    for (const waiting of unsaved.current.values()) {
+      const draft = drafts.find(({ id }) => id === waiting.draft.id);
+      if (draft === undefined) continue;
+      waiting.draft =
+        since(draft) > since(waiting.draft)
+          ? withTyped(draft, waiting.typed)
+          : { ...waiting.draft, cellarId: draft.cellarId };
+    }
+    setCount(
+      initialCount - drafts.filter(({ id }) => off.current.has(id)).length,
+    );
+  }, [drafts, initialCount]);
 
-  /**
-   * `Finish later`, or the sheet closed any other way: the draft stays in To
-   * finish as it is. The sheet has no form (F-177, RA-2), and its Kind and
-   * `Adding to` choices are written when they are made, so nothing is sent.
-   */
-  const later = () => {
-    setOpenId(null);
-    setError(null);
-  };
+  /** The server's own answer for a listed draft, in its row. */
+  const take = (id: string, draft: LoadedDraft, imageUrl?: string | null) =>
+    setRows((current) =>
+      orderRows(
+        current.map((r) =>
+          r.draft.id === id
+            ? rowWith(draft, imageUrl ?? draft.imageUrl ?? r.imageUrl)
+            : r,
+        ),
+      ),
+    );
 
-  /**
-   * F-65, F-7 (WALK-B-1): delete a draft. `discardDraft` is sent the moment
-   * the person deletes, so nothing is pending when the page goes (two quick
-   * deletes and a reload used to lose the second, whose discard waited on its
-   * toast). Undo is `reopenDraft`, which takes a discarded draft back to To
-   * finish as it was; it waits for the discard to land, so it cannot be
-   * overtaken by it.
-   */
-  const discard = (row: Row) => {
-    // The sheet's Button gives the press cue.
-    setError(null);
-    // One toast at a time: an add whose Undo was running files now.
-    confirmAll();
-    followFrom(row.draft.id);
-    const entry = {
-      row,
-      index: rows.findIndex((r) => r.draft.id === row.draft.id),
-    };
-    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
+  const drop = (id: string) => {
+    setRows((current) => current.filter((r) => r.draft.id !== id));
     setCount((n) => Math.max(0, n - 1));
-    setOpenId(null);
+  };
+
+  /** Whose toast is up: the draft added or deleted last. */
+  const lastSaid = useRef<string | null>(null);
+
+  /**
+   * Add or delete a draft: its row leaves the list and the write goes at
+   * once, so a reload or a link away never loses it (F-7, RESILIENCE-6).
+   * `keepalive` lets the browser finish it after the page has gone. A
+   * refusal puts the row back; so does Undo, which waits for the write to
+   * land, so it can't be overtaken by it, then reverses it. One toast says it
+   * all: what came of the write takes the place of what was said (R-99).
+   */
+  const takeOff = <T,>(
+    row: Row,
+    act: {
+      said: string;
+      /** Where the toast's View goes, beside Undo. */
+      view?: string;
+      write: (context: Partial<OperationContext>) => Promise<Landing<T>>;
+      /** The draft as it comes back, when not as it was. */
+      returns?: Row;
+      /** What to say when it couldn't be reversed, else null. */
+      reverse: (done: T) => Promise<string | null>;
+    },
+  ) => {
     const id = row.draft.id;
-    // Whether the row is back on the list (Undo, or a refused delete).
+    clearError(id);
+    followFrom(id);
+    const index = rows.findIndex((r) => r.draft.id === id);
+    off.current.add(id);
+    drop(id);
+    setOpenId(null);
+    // Whether the row is back on the list (Undo, or a refusal).
     let back = false;
     const restore = () => {
       if (back) return;
       back = true;
-      putBack(entry);
+      off.current.delete(id);
+      setRows((current) => {
+        if (current.some((r) => r.draft.id === id)) return current;
+        const next = [...current];
+        next.splice(Math.min(index, next.length), 0, act.returns ?? row);
+        return next;
+      });
+      setCount((n) => n + 1);
     };
-    // `keepalive`: a reload right after the tap must not cancel it; the
-    // request is already out, and the browser lets it outlive the page.
-    const sent = runDiscard(
-      { onboardingId: id },
-      { fetchOptions: { keepalive: true } },
-    ).then((result) => {
-      const discarded = unwrapResult(
-        result.data?.discardDraft,
-        "ItemOnboarding",
-      );
-      if (!discarded.ok) {
-        restore();
-        notify(`Couldn't delete ${row.title}`, { tone: "error" });
-        return false;
-      }
-      // The list and the count come from the server, so read them again.
-      routerRef.current.refresh();
-      return true;
-    });
-    notify("Draft deleted", {
+    /** In this write's own toast, unless another one has taken its place. */
+    const say = (words: string, options: NotifyOptions) =>
+      notify(words, {
+        ...options,
+        ...(lastSaid.current === id ? { id: SAVE_TOAST } : {}),
+      });
+    const sent = act
+      .write({ fetchOptions: { keepalive: true } })
+      .then((landing) => {
+        const undone = back;
+        if ("refused" in landing) {
+          restore();
+          // Undone meanwhile, what never landed needs no word.
+          if (!undone) {
+            say(landing.refused, { tone: "error", ...landing.again });
+          } else if (landing.unknown) {
+            say(`${row.title} may still have been added`, { tone: "error" });
+          }
+        } else if ("finished" in landing) {
+          const { finished } = landing;
+          if (undone) {
+            off.current.add(id);
+            drop(id);
+          }
+          say(`${row.title} was already finished`, {
+            actionLabel: "View",
+            undo: () => navigate.push(finished),
+          });
+        }
+        // The list and the count come from the server: read them again.
+        refreshRef.current();
+        return "done" in landing ? landing : null;
+      });
+    const { view } = act;
+    lastSaid.current = id;
+    notify(act.said, {
       id: SAVE_TOAST,
+      ...(view === undefined
+        ? {}
+        : {
+            secondAction: {
+              label: "View",
+              onClick: () => navigate.push(view),
+            },
+          }),
       undo: () => {
         if (back) return;
         restore();
-        void sent.then(async (deleted) => {
-          if (!deleted) return;
-          const result = await runReopen({ onboardingId: id });
-          const reopened = unwrapResult(
-            result.data?.reopenDraft,
-            "ItemOnboarding",
-          );
-          if (!reopened.ok) {
-            setRows((current) => current.filter((r) => r.draft.id !== id));
-            setCount((n) => Math.max(0, n - 1));
-            notify(`Couldn't bring back ${row.title}`, { tone: "error" });
-            return;
+        undoing.current.add(id);
+        void sent.then(async (done) => {
+          const stuck = done === null ? null : await act.reverse(done.done);
+          undoing.current.delete(id);
+          if (done === null) return;
+          if (stuck !== null) {
+            off.current.add(id);
+            drop(id);
+            notify(stuck, { tone: "error" });
           }
-          routerRef.current.refresh();
+          refreshRef.current();
         });
       },
     });
   };
+
+  const reopen = async (onboardingId: string): Promise<boolean> => {
+    const result = await runReopen({ onboardingId });
+    return unwrapResult(result.data?.reopenDraft, "ItemOnboarding").ok;
+  };
+
+  /**
+   * CAPTURE-13: a new count, or a name typed in the pane, shows at once and is
+   * kept a moment later, so it is still there whichever way the draft is left.
+   * `Add` and the draft's other writes carry both themselves, so they drop one
+   * still waiting.
+   */
+  const unsaved = useRef(
+    new Map<string, { timer: number; draft: Draft; typed: Typed }>(),
+  );
+  const keeping = useRef<Promise<unknown>>(Promise.resolve());
+  const keepTyped = (id: string) => {
+    const waiting = unsaved.current.get(id);
+    if (waiting === undefined) return;
+    window.clearTimeout(waiting.timer);
+    unsaved.current.delete(id);
+    keeping.current = keeping.current
+      .then(() =>
+        runSave(
+          {
+            input: changedInput(waiting.draft, {
+              quantity: waiting.typed.quantity,
+            }),
+          },
+          { fetchOptions: { keepalive: true } },
+        ),
+      )
+      .then((result) => {
+        const saved = unwrapResult(result.data?.saveDraft, "ItemOnboarding");
+        if (saved.ok) {
+          if (!unsaved.current.has(id)) take(id, draftOf(saved.data));
+          return;
+        }
+        const { name, quantity } = waiting.typed;
+        notify(
+          name === undefined
+            ? "The count isn’t saved. Change it again."
+            : quantity === undefined
+              ? "The name isn’t saved. Change it again."
+              : "The name and the count aren’t saved. Change them again.",
+          { tone: "error" },
+        );
+      });
+  };
+  const dropTyped = (id: string) => {
+    window.clearTimeout(unsaved.current.get(id)?.timer);
+    unsaved.current.delete(id);
+    return keeping.current;
+  };
+  const latestKeep = useRef(keepTyped);
+  latestKeep.current = keepTyped;
+  useEffect(() => {
+    const waiting = unsaved.current;
+    return () => {
+      for (const id of [...waiting.keys()]) latestKeep.current(id);
+    };
+  }, []);
+  const change = (row: Row, now: Typed) => {
+    const id = row.draft.id;
+    const typed = { ...unsaved.current.get(id)?.typed, ...now };
+    const next: Draft = withTyped(row.draft, typed);
+    // Saving a draft's fields drops its look-alikes, so it no longer asks. A
+    // count alone answers nothing.
+    const draft: Draft =
+      next.reason === "WHICH_ONE" && typedHere(next)
+        ? { ...next, reason: "UNFINISHED" }
+        : next;
+    setRows((current) =>
+      current.map((r) => (r.draft.id === id ? rowWith(draft, r.imageUrl) : r)),
+    );
+    window.clearTimeout(unsaved.current.get(id)?.timer);
+    unsaved.current.set(id, {
+      draft,
+      typed,
+      timer: window.setTimeout(() => keepTyped(id), TYPED_SAVE_MS),
+    });
+  };
+  const changeCount = (row: Row, quantity: number) => change(row, { quantity });
+
+  /**
+   * A finished draft comes back with its bottles out ({@link bringDraftBack}).
+   * What to say when it couldn't, else null.
+   */
+  const comeBack = async (
+    row: Row,
+    cellarItemIds: readonly string[],
+    awaitFiling: boolean,
+    /** Where the bottles went. */
+    cellarId: string | null = row.draft.cellarId,
+  ): Promise<string | null> => {
+    const { id } = row.draft;
+    const reopenRow = async () => {
+      if (!(await reopen(id))) {
+        throw new Error(`${row.title} is out, but isn't back in To finish`);
+      }
+    };
+    try {
+      if (cellarId === null || cellarItemIds.length === 0) {
+        await reopenRow();
+        return null;
+      }
+      const stayed = await bringDraftBack({
+        takeBack: () => takeBack(cellarId, cellarItemIds, { awaitFiling }),
+        reopen: reopenRow,
+        keepCount: (quantity) => {
+          // Shown now; a save that fails says so itself.
+          changeCount(row, quantity);
+          return true;
+        },
+      });
+      if (stayed !== null) notify(stayed);
+      return null;
+    } catch (error) {
+      return error instanceof Error
+        ? error.message
+        : `Couldn't take ${row.title} back out`;
+    }
+  };
+
+  /**
+   * Land a draft (the sheet's `Add a bottle`, a row's `Add new`): one confirm
+   * carries the edits and the count, onto the draft's own cellar. A draft with
+   * none asks where first: `into` is the answer, null for no cellar, and then
+   * no bottle is claimed (R-1). Undo takes those bottles back out and reopens
+   * the draft. Something still blocking is refused in words.
+   */
+  /** R-98: adds of ours whose answer never came: a retry finds its own. */
+  const unheard = useRef(new Set<string>());
+  const add = (row: Row, edits: Edits, picked?: string | null) => {
+    const plan = finishPlan(row.draft, edits);
+    if (!plan.complete) {
+      feedback("refuse");
+      setError({
+        id: row.draft.id,
+        words: blockedWords(plan.needs, row.draft.itemType),
+      });
+      if (!desktop) setOpenId(row.draft.id);
+      return;
+    }
+    const id = row.draft.id;
+    // R-35: the answer to where stands for a retry, whose bottles may be in
+    // there already.
+    const into = picked === undefined ? intoOf(row) : picked;
+    if (into === undefined) {
+      feedback("press");
+      setPlacing({ row, edits });
+      return;
+    }
+    place(id, into);
+    feedback("success");
+    // What was typed and picked comes back with it, whatever came of the add.
+    const { fields, confirmedFields, vintageAnswer } = plan.save;
+    const returns = rowWith(
+      {
+        ...row.draft,
+        draftFields: fields,
+        confirmedFields,
+        vintageAnswer,
+        cellarId: into ?? row.draft.cellarId,
+        noCellar: into === null,
+        nameTyped: plan.nameTyped,
+        detailsTyped: row.draft.detailsTyped === true || hasEdits(edits),
+      },
+      row.imageUrl,
+    );
+    const name = fields.name ?? row.title;
+    takeOff<{ readonly cellarItemIds: readonly string[] }>(row, {
+      said: addedWords(name, into !== null),
+      returns,
+      write: async (context) => {
+        await dropTyped(id);
+        const confirm = async () => {
+          const result = await runConfirm(
+            { onboardingId: id, input: confirmInput(plan, into) },
+            context,
+          );
+          return unwrapResult(
+            result.data?.confirmItemOnboarding,
+            "ConfirmedItemOnboarding",
+          );
+        };
+        let filed = await confirm();
+        if (!filed.ok && filed.error.code === "TRANSPORT") {
+          // R-96: it may have landed. Asked again it files nothing twice,
+          // and says what it filed.
+          unheard.current.add(id);
+          filed = await confirm();
+        }
+        if (filed.ok) {
+          const ours = unheard.current.delete(id);
+          const { itemType, itemId, alreadyFinished } = filed.data;
+          return alreadyFinished && !ours
+            ? { finished: finishedHref({ type: itemType, itemId }) }
+            : { done: filed.data };
+        }
+        const { code, reason } = filed.error;
+        if (code === "TRANSPORT") {
+          return {
+            refused: `No answer yet. ${name} may not be added.`,
+            again: {
+              actionLabel: "Try again",
+              // The try says how it went in this same toast.
+              keepOnAction: true,
+              undo: () => latestAdd.current(returns, {}, into),
+            },
+            unknown: true,
+          };
+        }
+        if (reason === "SIGNED_OUT") {
+          return {
+            refused: SIGNED_OUT_MESSAGE,
+            again: signInAgain(SIGNED_OUT_MESSAGE),
+          };
+        }
+        if (
+          into !== null &&
+          (code === "NOT_FOUND" || code === "FORBIDDEN") &&
+          (await readDraftNow(client, id).catch(() => null)) !== null
+        ) {
+          const words = addRefusedWords(code);
+          refuseCellar(into);
+          place(id, undefined);
+          setError({ id, words });
+          return {
+            refused: words,
+            again: {
+              actionLabel: "Pick a cellar",
+              undo: () => setPlacing({ row: returns, edits: {} }),
+            },
+          };
+        }
+        if (code === "VALIDATION") {
+          // R-191: the item can't be made from what the draft holds.
+          const words = `Couldn't add ${name}. Check it in Edit details.`;
+          setError({ id, words });
+          return {
+            refused: desktop
+              ? words.replace("Edit details", "More fields")
+              : words,
+          };
+        }
+        const inAlready =
+          code === "CONFLICT"
+            ? await findAlreadyAdded(readsSoon(client), id)
+            : null;
+        if (inAlready !== null) {
+          return {
+            refused: inAlready.message,
+            again: { undo: () => void alreadyAdded.undo(inAlready) },
+          };
+        }
+        return { refused: `Couldn't add ${name}` };
+      },
+      reverse: ({ cellarItemIds }) =>
+        comeBack(returns, cellarItemIds, true, into),
+    });
+  };
+
+  const latestAdd = useRef(add);
+  latestAdd.current = add;
+
+  /**
+   * `Finish later`, or the sheet closed any other way: the draft stays in To
+   * finish as it is. The sheet has no form (F-177, RA-2), and its Kind and
+   * `Add to` choices are written when they are made, so nothing is sent.
+   */
+  const later = () => {
+    if (openId !== null) clearError(openId);
+    setOpenId(null);
+  };
+
+  // Left for Edit details (or anywhere): Next keeps this page's state while it
+  // is hidden, so coming back would find the old sheet open with its old error.
+  // Cleared as the page hides, not in the link's click: closing the sheet pops
+  // its history entry, which could undo the navigation the click just started.
+  useEffect(
+    () => () => {
+      setOpenId(null);
+      setError(null);
+    },
+    [],
+  );
+
+  /**
+   * F-65, F-7 (WALK-B-1): delete a draft. Undo is `reopenDraft`, which takes
+   * a discarded draft back to To finish as it was.
+   */
+  const discard = (row: Row) =>
+    takeOff(row, {
+      said: "Draft deleted",
+      write: async (context) => {
+        const result = await runDiscard(
+          { onboardingId: row.draft.id },
+          context,
+        );
+        return unwrapResult(result.data?.discardDraft, "ItemOnboarding").ok
+          ? { done: true }
+          : { refused: `Couldn't delete ${row.title}` };
+      },
+      reverse: async () =>
+        (await reopen(row.draft.id))
+          ? null
+          : `Couldn't bring back ${row.title}`,
+    });
 
   /**
    * F-4 / C-1: the kind picked in `What is it?`, or a Kind chip in the draft
@@ -557,27 +948,45 @@ export function NeedsDetailsScreen({
     return rewrite(row, { itemType: kind, name });
   };
 
-  /** F-177: the sheet's `Adding to` moves the draft to another cellar. */
-  const moveTo = (row: Row, cellarId: string) => rewrite(row, { cellarId });
+  /** F-177: `Add to` moves the draft to another cellar, or to none. */
+  const moveTo = async (row: Row, cellarId: string | null) => {
+    clearError(row.draft.id);
+    place(row.draft.id, cellarId ?? null);
+    // VH-11: no cellar is kept as a pick, over one nobody chose too.
+    if (
+      cellarId === row.draft.cellarId &&
+      (cellarId !== null || row.draft.noCellar === true)
+    ) {
+      return;
+    }
+    return rewrite(row, { cellarId });
+  };
 
   /** Write the draft's kind or cellar now, and keep its sheet open. */
   const rewrite = async (
     row: Row,
-    patch: { itemType?: ApiItemType; cellarId?: string; name?: string },
+    patch: { itemType?: ApiItemType; cellarId?: string | null; name?: string },
   ) => {
-    setError(null);
+    clearError(row.draft.id);
+    const waiting = unsaved.current.get(row.draft.id)?.typed;
+    await dropTyped(row.draft.id);
     const kind = patch.itemType ?? row.draft.itemType;
     // The desktop kind ask carries the name typed beside it (to-finish-kind).
     const plan = finishPlan(
-      { ...row.draft, itemType: kind },
+      draftAs(row.draft, kind),
       patch.name === undefined ? {} : { name: patch.name },
     );
+    // A kind goes with the details as that kind; a cellar goes alone.
+    const details = patch.itemType !== undefined || plan.nameTyped;
+    const { fields, confirmedFields, vintageAnswer } = plan.save;
     setSaving(true);
     const result = await runSave({
       input: {
-        onboardingId: row.draft.id,
-        ...plan.save,
-        ...(patch.cellarId === undefined ? {} : { cellarId: patch.cellarId }),
+        ...changedInput(row.draft, {
+          quantity: waiting?.quantity,
+          cellarId: patch.cellarId,
+        }),
+        ...(details ? { fields, confirmedFields, vintageAnswer } : {}),
         ...(patch.itemType === undefined ? {} : { itemType: patch.itemType }),
       },
     });
@@ -587,32 +996,14 @@ export function NeedsDetailsScreen({
       feedback("refuse");
       notify(
         saved.error.code === "TRANSPORT"
-          ? "Not saved. Offline · changes wait."
+          ? "Not saved. Check your connection and try again."
           : "Not saved. Try again.",
         { tone: "error" },
       );
       return;
     }
-    const node = saved.data;
-    const updated = rowWith(
-      {
-        id: node.id,
-        itemType: node.itemType,
-        cellarId: node.cellarId ?? null,
-        displayName: node.displayName ?? null,
-        displayMaker: node.displayMaker ?? null,
-        draftFields: node.draftFields,
-        confirmedFields: node.confirmedFields,
-        vintageAnswer: node.vintageAnswer,
-        imageId: node.imageId ?? null,
-        reason: node.toFinishReason ?? "UNFINISHED",
-        updatedAt: row.draft.updatedAt ?? null,
-      },
-      row.imageUrl,
-    );
-    setRows((current) =>
-      current.map((r) => (r.draft.id === row.draft.id ? updated : r)),
-    );
+    refresh();
+    take(row.draft.id, draftOf(saved.data), row.imageUrl);
     // The phone reopens the draft sheet as that kind; the pane just redraws.
     if (!desktop) setOpenId(row.draft.id);
   };
@@ -622,10 +1013,14 @@ export function NeedsDetailsScreen({
    * F-178 (no surprise): nothing is dropped on the tap. The camera is told
    * which draft the shot `replaces`, and discards it only once that shot
    * exists; closing the camera without one keeps the failed draft listed.
+   * CAPTURE-11: `Try again` reads the photo it already has.
    */
   const retake = (row: Row) => {
     feedback("press");
-    navigate.push(cameraHref(row.draft.cellarId, row.draft.id));
+    const again = waitsToRead(row.draft)
+      ? failedDraftDoors(row.draft).retryHref
+      : undefined;
+    navigate.push(again ?? cameraHref(cellarParam(row.draft), row.draft.id));
   };
 
   /** The row in the pane, and focus on the first control of its body. */
@@ -654,23 +1049,70 @@ export function NeedsDetailsScreen({
     intoPane(row.draft.id);
   };
 
-  /** Which one? answered with a look-alike in the pane: it leaves. */
-  const whichAdded = (row: Row, name: string) => {
-    followFrom(row.draft.id);
-    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
-    setCount((n) => Math.max(0, n - 1));
-    notify(`Added ${name}`);
+  /** Which one? answered with a look-alike: its bottles are in. */
+  const whichAdded = (
+    row: Row,
+    filed: FiledCandidate,
+    /** Where they went: the draft's cellar, or the one picked for it. */
+    cellarId: string | null,
+  ) => {
+    const { item, cellarItemId } = filed;
+    takeOff(row, {
+      said: addedWords(item.name, cellarItemId !== undefined),
+      view: finishedHref({
+        type: item.type,
+        itemId: item.id,
+        ...(cellarId === null || cellarItemId === undefined
+          ? {}
+          : { cellarId, cellarItemId }),
+      }),
+      write: async () => ({ done: filed }),
+      reverse: ({ cellarItemIds, cellarItemId }) =>
+        comeBack(
+          row,
+          cellarItemIds ?? (cellarItemId === undefined ? [] : [cellarItemId]),
+          false,
+          cellarId,
+        ),
+    });
   };
 
-  /** None of these in the pane: the row stays, as a draft to finish. */
-  const whichNone = (row: Row) => {
-    const draft: Draft = { ...row.draft, reason: "UNFINISHED" };
-    setRows((current) =>
-      orderRows(
-        current.map((r) =>
-          r.draft.id === row.draft.id ? rowWith(draft, row.imageUrl) : r,
-        ),
-      ),
+  /** Which one? was answered somewhere else, so its row is done here too. */
+  const whichFinished = (row: Row) => {
+    const { id } = row.draft;
+    followFrom(id);
+    off.current.add(id);
+    drop(id);
+    refresh();
+  };
+
+  /**
+   * None of these: the row stays, as a draft to finish, holding
+   * what the server kept of the read (R-101).
+   */
+  const whichNone = async (row: Row) => {
+    const { id, displayName } = row.draft;
+    const answer = await client
+      .query(
+        NeedsDetailsDraftQuery,
+        { onboardingId: id },
+        { requestPolicy: "network-only" },
+      )
+      .toPromise();
+    const found = unwrapResult(answer.data?.itemOnboarding, "ItemOnboarding");
+    take(
+      id,
+      found.ok
+        ? draftOf(found.data)
+        : {
+            ...row.draft,
+            draftFields: {
+              ...(displayName === null ? {} : { name: displayName }),
+              ...row.fields,
+            },
+            reason: "UNFINISHED",
+          },
+      row.imageUrl,
     );
   };
 
@@ -690,23 +1132,7 @@ export function NeedsDetailsScreen({
       return;
     }
     const more = page.data.edges.map(({ node }) =>
-      rowWith(
-        {
-          id: node.id,
-          itemType: node.itemType,
-          cellarId: node.cellarId ?? null,
-          displayName: node.displayName ?? null,
-          displayMaker: node.displayMaker ?? null,
-          draftFields: node.draftFields,
-          confirmedFields: node.confirmedFields,
-          vintageAnswer: node.vintageAnswer,
-          imageId: node.imageId ?? null,
-          reason: node.toFinishReason ?? null,
-          readFailure: node.readFailure ?? null,
-          updatedAt: node.updatedAt,
-        },
-        node.imageUrl ?? null,
-      ),
+      rowWith(draftOf(node), node.imageUrl ?? null),
     );
     setRows((current) => {
       const seen = new Set(current.map((row) => row.draft.id));
@@ -909,7 +1335,9 @@ export function NeedsDetailsScreen({
                     className={cn(
                       ROW_LI,
                       desktop && "hover:bg-raised",
-                      "data-selected:z-10 data-selected:bg-raised data-selected:ring-2 data-selected:ring-ink data-selected:ring-inset data-selected:before:hidden data-[selected=keyboard]:ring-act-ink",
+                      "data-selected:z-10 data-selected:bg-raised data-selected:before:hidden",
+                      // DESK-21: drawn over the row, whose own button fills when focused.
+                      "data-selected:after:pointer-events-none data-selected:after:absolute data-selected:after:inset-0 data-selected:after:rounded-[inherit] data-selected:after:ring-2 data-selected:after:ring-ink data-selected:after:ring-inset data-[selected=keyboard]:after:ring-act-ink",
                     )}
                   >
                     <RowBody
@@ -922,15 +1350,19 @@ export function NeedsDetailsScreen({
                             rowRef: sel.rowProps(row.draft.id).ref,
                           }
                         : {})}
-                      onOpen={() => {
+                      onOpen={(event) => {
                         if (desktop) {
+                          // DESK-20: J leaves focus on the row, so Enter is
+                          // this button's own click, with no pointer.
+                          if (event.detail === 0) {
+                            intoPane(row.draft.id);
+                            return;
+                          }
                           pointAt(row.draft.id);
-                          setError(null);
                           sel.openPane(row.draft.id);
                           return;
                         }
                         feedback("press");
-                        setError(null);
                         if (row.kind === "which") setWhichId(row.draft.id);
                         else if (row.kind === "failed") retake(row);
                         else if (row.draft.reason === "UNKNOWN_KIND") {
@@ -961,7 +1393,7 @@ export function NeedsDetailsScreen({
                           data-slot="draft-verb"
                           aria-label={verbAria(row)}
                           onClick={() => add(row, {})}
-                          className={VERB}
+                          className={cn(VERB, "mr-3")}
                         >
                           Add new
                         </button>
@@ -1000,13 +1432,14 @@ export function NeedsDetailsScreen({
       </Page>
 
       {paneRow !== null && (
-        <div className="sticky top-0 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
+        // CAPTURE-49: up over the scroller's padding, which sticky keeps to.
+        <div className="sticky -top-4 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
           <ToFinishPane
             row={paneRow}
             open={sel.paneOpen}
             onClose={sel.closePane}
             saving={saving}
-            error={error}
+            error={errorOf(paneRow)}
             onAdd={(row, edits) => {
               const target = rows.find((r) => r.draft.id === row.draft.id);
               if (target !== undefined) add(target, edits);
@@ -1016,8 +1449,18 @@ export function NeedsDetailsScreen({
               if (target !== undefined) void pickKind(target, kind, name);
             }}
             onRetake={(row) => retake(row)}
-            onAdded={(row, name) => whichAdded(row, name)}
-            onNoneOfThese={(row) => whichNone(row)}
+            onAdded={whichAdded}
+            onFinished={whichFinished}
+            onCellarRefused={refuseCellar}
+            onNoneOfThese={whichNone}
+            cellars={addable}
+            into={intoOf(paneRow)}
+            onCellar={(row, cellarId) => {
+              const target = rows.find((r) => r.draft.id === row.draft.id);
+              if (target !== undefined) void moveTo(target, cellarId);
+            }}
+            onCount={changeCount}
+            onName={(row, name) => change(row, { name })}
             onDelete={(row) => {
               const target = rows.find((r) => r.draft.id === row.draft.id);
               if (target !== undefined) discard(target);
@@ -1035,13 +1478,19 @@ export function NeedsDetailsScreen({
           }}
           cellarId={whichRow.draft.cellarId}
           {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
-          onAnswered={() => {
-            // Answered rows leave the list: added, or gone to the capture
-            // page as a draft finished by hand.
-            setRows((current) =>
-              current.filter((r) => r.draft.id !== whichRow.draft.id),
-            );
-            setCount((n) => Math.max(0, n - 1));
+          // R-197: no cellar, already picked, isn't asked again.
+          {...(whichRow.draft.noCellar === true ? {} : { cellars: addable })}
+          onAdded={(filed, into) => whichAdded(whichRow, filed, into)}
+          onFinished={() => whichFinished(whichRow)}
+          onCellarRefused={refuseCellar}
+          onNoneOfThese={() => {
+            // Back from its form finds it here still, as a draft to finish.
+            void whichNone(whichRow);
+            navigate.push(`/add?draft=${whichRow.draft.id}`);
+          }}
+          onDelete={() => {
+            setWhichId(null);
+            discard(whichRow);
           }}
         />
       )}
@@ -1055,17 +1504,35 @@ export function NeedsDetailsScreen({
           {...(kindRow.imageUrl ? { photo: kindRow.imageUrl } : {})}
           {...(kindRow.fields.name ? { name: kindRow.fields.name } : {})}
           onPick={(kind) => void pickKind(kindRow, kind)}
+          onDelete={() => {
+            setKindId(null);
+            discard(kindRow);
+          }}
         />
       )}
 
+      <AddToSheet
+        open={placing !== null}
+        onOpenChange={(open) => {
+          if (!open) setPlacing(null);
+        }}
+        cellars={cellars.length === 0 ? sheetCellars : addable}
+        value={undefined}
+        onPick={(cellarId) => {
+          setPlacing(null);
+          if (placing !== null) add(placing.row, placing.edits, cellarId);
+        }}
+      />
+
       <FinishOneSheet
         row={openRow}
-        cellars={sheetCellars}
+        cellars={addable}
+        into={openRow === null ? undefined : intoOf(openRow)}
         saving={saving}
-        error={error}
-        onAdd={(row, edits) => {
+        error={errorOf(openRow)}
+        onAdd={(row, edits, into) => {
           const target = rows.find((r) => r.draft.id === row.draft.id);
-          if (target !== undefined) add(target, edits);
+          if (target !== undefined) add(target, edits, into);
         }}
         onLater={later}
         onDelete={(row) => {
@@ -1076,6 +1543,7 @@ export function NeedsDetailsScreen({
           const target = rows.find((r) => r.draft.id === row.draft.id);
           if (target !== undefined) void pickKind(target, kind);
         }}
+        onCount={changeCount}
         onCellar={(row, cellarId) => {
           const target = rows.find((r) => r.draft.id === row.draft.id);
           if (target !== undefined) void moveTo(target, cellarId);
@@ -1087,15 +1555,17 @@ export function NeedsDetailsScreen({
 
 /** Desktop rows' verb: Replace photo for a failed read (A89). */
 const deskVerb = (row: DraftRow): string =>
-  row.kind === "failed" ? "Replace photo" : row.verb;
+  row.kind === "failed" && !waitsToRead(row.draft) ? "Replace photo" : row.verb;
 
 /** Its accessible name (Add-desktop Accessibility, "Row verb"). */
 const deskVerbAria = (row: DraftRow): string =>
-  row.kind === "failed"
-    ? "Replace photo, too blurry to read"
-    : row.verb === "Add new"
-      ? `Add new · ${row.title}`
-      : `Finish ${row.title}`;
+  waitsToRead(row.draft)
+    ? verbAria(row)
+    : row.kind === "failed"
+      ? "Replace photo, too blurry to read"
+      : row.verb === "Add new"
+        ? `Add new · ${row.title}`
+        : `Finish ${row.title}`;
 
 /**
  * Add-desktop header's cellar scope (`Home Cellar ▾`): the cellar popover,
@@ -1167,16 +1637,17 @@ function RowBody({
   desktop?: boolean;
   selected?: boolean;
   rowRef?: (element: HTMLElement | null) => void;
-  onOpen: () => void;
+  onOpen: (event: ReactMouseEvent) => void;
 }) {
   const failed = row.kind === "failed";
+  const bad = failed && !waitsToRead(row.draft);
   const verbInBody =
     !desktop && !(row.kind === "new" && row.verb === "Add new");
   const content = (
     <>
       <DraftThumb
         imageUrl={row.imageUrl}
-        blurred={failed}
+        blurred={bad}
         glyph={
           row.draft.imageId === null ? (
             <Keyboard aria-hidden className="size-5 text-glyph" />
@@ -1196,17 +1667,25 @@ function RowBody({
         <span className="t-body line-clamp-2 text-ink">{row.title}</span>{" "}
         {row.detail !== "" && (
           <>
-            <span className="t-cap truncate text-ink-2">{row.detail}</span>{" "}
+            <span className="t-cap flex items-center gap-1 text-ink-2">
+              {row.kindKnown && (
+                <TypeGlyph
+                  type={row.draft.itemType}
+                  className="size-4 shrink-0 text-glyph"
+                />
+              )}
+              <span className="min-w-0 truncate">{row.detail}</span>
+            </span>{" "}
           </>
         )}
         <span
           data-slot="draft-status"
           className={cn(
             "t-cap flex items-center gap-1 font-semibold",
-            failed ? "text-danger" : "text-ink",
+            bad ? "text-danger" : "text-ink",
           )}
         >
-          {failed && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
+          {bad && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
           {statusLine(row.status, whenLabel(row.draft.updatedAt, now))}
         </span>
       </span>{" "}

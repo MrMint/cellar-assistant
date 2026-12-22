@@ -32,6 +32,7 @@ const { CompareView } = await import("./CompareView");
 type Body = { operationName?: string; variables?: Record<string, unknown> };
 let requests: Body[] = [];
 let friend = true;
+let thin = false;
 
 const NOT_FOUND = {
   __typename: "NotFoundError",
@@ -59,13 +60,15 @@ const answer = (body: Body) => {
             userId: "u-2",
             name: "Test Two",
             avatarUrl: null,
-            shared: 6,
-            agreed: 5,
+            shared: thin ? 0 : 6,
+            agreed: thin ? null : 5,
             byType: {
-              edges: [
-                { node: { itemType: "BEER", shared: 5, agreed: 4 } },
-                { node: { itemType: "WINE", shared: 1, agreed: null } },
-              ],
+              edges: thin
+                ? []
+                : [
+                    { node: { itemType: "BEER", shared: 5, agreed: 4 } },
+                    { node: { itemType: "WINE", shared: 1, agreed: null } },
+                  ],
             },
           }
         : NOT_FOUND,
@@ -75,11 +78,12 @@ const answer = (body: Body) => {
     tasteCompare: {
       __typename: "TasteCompare",
       rows: {
-        totalCount: friend ? 2 : 0,
+        totalCount: friend && !thin ? 2 : 0,
         pageInfo: { hasNextPage: false, endCursor: null },
-        edges: friend
-          ? [edge("b1", "Demo Stout", 4.5, 3), edge("b2", "Demo Lager", 3, 3)]
-          : [],
+        edges:
+          friend && !thin
+            ? [edge("b1", "Demo Stout", 4.5, 3), edge("b2", "Demo Lager", 3, 3)]
+            : [],
       },
     },
   };
@@ -106,6 +110,7 @@ let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   requests = [];
   friend = true;
+  thin = false;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -139,7 +144,7 @@ describe("CompareView", () => {
     const first = rows[0];
     assert.match(first?.textContent ?? "", /Demo Stout/);
     assert.match(first?.textContent ?? "", /1\.5 apart/);
-    assert.match(first?.textContent ?? "", /You 4\.5, Test 3\.0/);
+    assert.match(first?.textContent ?? "", /You 4\.5, Test Two 3\.0/);
     const fills = [...(first?.querySelectorAll("[data-fraction] svg") ?? [])];
     assert.deepEqual(
       fills.map((svg) => svg.getAttribute("class")?.includes("text-gold")),
@@ -160,6 +165,20 @@ describe("CompareView", () => {
     const compare = requests.find((r) => r.operationName === "TasteCompare");
     assert.equal(compare?.variables?.itemType, "BEER");
     assert.equal(compare?.variables?.userId, "u-2");
+  });
+
+  test("PEOPLE-24: too few in common: the count it takes, a way on, no chips", async () => {
+    thin = true;
+    await render();
+    assert.match(
+      container.textContent ?? "",
+      /Rate 5 of the same drinks to compare\. You have 0\./,
+    );
+    assert.equal(container.querySelector("fieldset"), null);
+    assert.equal(
+      container.querySelector("a")?.getAttribute("href"),
+      "/users/u-2",
+    );
   });
 
   test("a non-friend: no rows, no scores, one empty state", async () => {

@@ -35,15 +35,62 @@ mock.module("@/components/app/notify", () => ({
 
 // `toFinishCount` answers 5: three waited before this run's two.
 globalThis.fetch = (async () =>
-  new Response(JSON.stringify({ data: { toFinishCount: 5 } }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  })) as typeof fetch;
+  new Response(
+    JSON.stringify({
+      data: {
+        toFinishCount: 5,
+        myCellars: { __typename: "CellarConnection", edges: [] },
+        confirmItemOnboarding: {
+          __typename: "ConfirmedItemOnboarding",
+          itemId: "i-new",
+          itemType: "WINE",
+          cellarItemId: "ci-new",
+        },
+        // Which one? (R-34): one look-alike, and its answers.
+        itemOnboarding: {
+          __typename: "ItemOnboarding",
+          id: "ob-1",
+          status: "COMPLETED",
+          reopenCount: 0,
+          cellarId: "c1",
+          itemType: "SPIRIT",
+          displayName: "Reposado",
+          displayMaker: null,
+          imageUrl: null,
+          candidates: {
+            edges: [
+              {
+                node: {
+                  confidence: 0.9,
+                  item: {
+                    __typename: "Spirit",
+                    id: "i-rep",
+                    type: "SPIRIT",
+                    name: "Corralejo Reposado",
+                    vintage: null,
+                    brands: { edges: [] },
+                    myBottles: { edges: [] },
+                  },
+                },
+              },
+            ],
+          },
+        },
+        addItemToCellar: { __typename: "CellarItem", id: "ci-picked" },
+        resolveItemOnboardingCandidate: {
+          __typename: "ItemOnboardingCandidateResolution",
+        },
+      },
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  )) as typeof fetch;
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { CaptureRun } = await import("./CaptureRun");
+const { emptyDefaults } =
+  await import("@/components/common/OnboardingWizard/adapter");
 const { createCaptureQueue } = await import("./captures");
 type Outcome = import("./captures").CaptureOutcome;
 
@@ -78,7 +125,11 @@ const boardRun = async () => {
       itemType: "SPIRIT",
       name: "Tequila Corralejo",
     },
-    "2.jpg": { kind: "failed", reason: "Too blurry to read" },
+    "2.jpg": {
+      kind: "failed",
+      onboardingId: "ob-2",
+      reason: "Too blurry to read",
+    },
     "3.jpg": {
       kind: "added",
       onboardingId: "ob-3",
@@ -117,6 +168,22 @@ const boardRun = async () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   return { queue, undos };
+};
+
+const draw = async (
+  queue: ReturnType<typeof createCaptureQueue>,
+  onType?: () => void,
+) => {
+  await act(async () => {
+    root.render(
+      <Provider value={client}>
+        <CaptureRun queue={queue} cellarName="Home Cellar" onType={onType} />
+      </Provider>,
+    );
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
 };
 
 const button = (name: string): HTMLButtonElement => {
@@ -160,6 +227,63 @@ describe("CaptureRun", () => {
     assert.match(container.textContent ?? "", /Undone/);
   });
 
+  test("Undo of an Add new sends its draft back, and says where it is", async () => {
+    const undos: object[] = [];
+    const queue = createCaptureQueue("c1", {
+      capture: async () => ({
+        kind: "new",
+        onboardingId: "ob-9",
+        itemType: "WINE",
+        name: "Quay Red",
+        defaults: {
+          ...emptyDefaults(),
+          values: { ...emptyDefaults().values, name: "Quay Red" },
+        },
+      }),
+      undo: async (bottle) => {
+        undos.push(bottle);
+      },
+    });
+    queue.add([photo("9.jpg")]);
+    await draw(queue);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      button("Add new, Quay Red").click();
+      await settle();
+    });
+    await act(async () => {
+      button("Undo adding Quay Red").click();
+      await settle();
+    });
+    assert.deepEqual(undos, [
+      { cellarId: "c1", cellarItemId: "ci-new", draftId: "ob-9" },
+    ]);
+    assert.match(container.textContent ?? "", /Undone, back in To finish/);
+  });
+
+  test("R-34: Undo of a bottle picked in Which one? sends its draft back", async () => {
+    const { undos } = await boardRun();
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      button("Finish Tequila Corralejo").click();
+      await settle();
+    });
+    await act(async () => {
+      button("Add, Corralejo Reposado").click();
+      await settle();
+    });
+    await act(async () => {
+      button("Undo adding Corralejo Reposado").click();
+      await settle();
+    });
+    assert.equal(undos.length, 1);
+    assert.partialDeepStrictEqual(undos[0], {
+      cellarId: "c1",
+      draftId: "ob-1",
+    });
+    assert.match(container.textContent ?? "", /Undone, back in To finish/);
+  });
+
   test("Done lands on the shelf with this run's bottles, kept in To finish", async () => {
     await boardRun();
     await act(async () => {
@@ -169,6 +293,70 @@ describe("CaptureRun", () => {
     assert.deepEqual(toasts, [
       { message: "4 kept in To finish", actionLabel: "View" },
     ]);
+  });
+
+  test("CAPTURE-9: Finish opens the draft in the kind that was read", async () => {
+    const queue = createCaptureQueue("c1", {
+      capture: async () => ({
+        kind: "what",
+        onboardingId: "ob-9",
+        itemType: "SPIRIT",
+        name: "Los Arcos Tequila",
+      }),
+      undo: async () => {},
+    });
+    queue.add([photo("a.jpg")]);
+    await draw(queue);
+    await act(async () => button("Finish Los Arcos Tequila").click());
+    assert.deepEqual(pushed, ["/cellars/c1/items/add?draft=ob-9&type=SPIRIT"]);
+  });
+
+  /** A run whose reads all stop at the limit. */
+  const limited = async (kept: boolean) => {
+    const queue = createCaptureQueue("c1", {
+      capture: async (file) => ({
+        kind: "stop",
+        title: "You've reached your limit for now",
+        detail: "You can try again later.",
+        onboardingId: `ob-${file.name}`,
+        kept,
+      }),
+      undo: async () => {},
+    });
+    queue.add(["1", "2", "3", "4", "5", "6"].map((n) => photo(`${n}.jpg`)));
+    let typed = 0;
+    await draw(queue, () => {
+      typed += 1;
+    });
+    await act(async () => button("Type it").click());
+    assert.equal(typed, 1, "CAPTURE-25: a way to type it, beside the words");
+  };
+  const done = async () => {
+    await act(async () => button("Done").click());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+
+  test("CAPTURE-11: Done at the limit keeps every photo in To finish", async () => {
+    await limited(true);
+    await done();
+    assert.deepEqual(toasts, [
+      { message: "6 kept in To finish", actionLabel: "View" },
+    ]);
+  });
+
+  test("CAPTURE-11: photos that can't be kept are said before leaving", async () => {
+    await limited(false);
+    await done();
+    assert.deepEqual(pushed, []);
+    assert.match(
+      container.querySelector('[role="alert"]')?.textContent ?? "",
+      /6 photos aren't sent yet\. Press Done again to leave without them/,
+    );
+    await done();
+    assert.equal(pushed.length, 1);
+    assert.equal(toasts[0]?.message, "6 photos not sent");
   });
 
   test("a stopped run says why and offers Try again", async () => {

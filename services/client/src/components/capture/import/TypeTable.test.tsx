@@ -1,7 +1,8 @@
 /**
  * DSA-55 · the type table's keys and lines, rendered inside the import
- * dialog: Return only writes a match that answers the row as typed and that
- * the person chose (F-23); one Escape never throws typed rows away (F-24);
+ * dialog: Return only writes a match that answers the row as typed (F-23),
+ * the first listed until the arrows move it (V1-16); Escape keeps typed rows
+ * in To finish (F-24, V2-1);
  * each row's line belongs to its own name cell (F-25); a row left unanswered
  * is said, in the row and the footer (F-26); `?name=` fills row 1 (F-131).
  */
@@ -41,6 +42,17 @@ mock.module("@/hooks/useMediaQuery", () => ({
   breakpointUp: () => "(min-width: 900px)",
 }));
 
+const auth = await import("@/lib/api/auth-client");
+let viewer = "viewer-1";
+mock.module("@/lib/api/auth-client", () => ({
+  ...auth,
+  useSession: () => ({
+    session: { user: { id: viewer } },
+    status: "ready",
+    refresh: async () => {},
+  }),
+}));
+
 type Vars = Record<string, unknown>;
 type Row = { rowIndex: number; name: string };
 let answer: (row: Row) => { status: string; ids: string[] } = () => ({
@@ -61,7 +73,29 @@ const client = new Client({
     };
     if (/^\s*mutation\b/.test(body.query)) {
       mutations.push(body.variables);
-      return new Response(JSON.stringify({ data: null }), {
+      const input = body.variables.input as
+        { rows: { rowIndex: number }[] } | undefined;
+      const data =
+        input === undefined
+          ? null
+          : {
+              importCellarItems: {
+                __typename: "ImportCellarItemsPayload",
+                added: 0,
+                toFinish: input.rows.length,
+                rows: {
+                  edges: input.rows.map(({ rowIndex }) => ({
+                    node: {
+                      rowIndex,
+                      cellarItemId: null,
+                      cellarItemIds: [],
+                      draftId: `d-${rowIndex}`,
+                    },
+                  })),
+                },
+              },
+            };
+      return new Response(JSON.stringify({ data }), {
         headers: { "content-type": "application/json" },
       });
     }
@@ -157,6 +191,8 @@ describe("TypeTable", () => {
     search = new URLSearchParams();
     leaves = 0;
     mutations.length = 0;
+    viewer = "viewer-1";
+    sessionStorage.clear();
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -174,6 +210,63 @@ describe("TypeTable", () => {
         </Provider>,
       ),
     );
+
+  /** The page gone and opened again: nothing of the table is left in memory. */
+  const reload = async () => {
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render();
+    await settle(20);
+  };
+
+  test("R-123: typed rows are there again after a reload, for that person only, and go on with the same send", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    await render();
+    await settle(20);
+    await type(nameCell(1), "Quillmarsh");
+    await reload();
+    assert.equal(nameCell(1).value, "Quillmarsh");
+    assert.equal(nameCell(2).value, "", "and an empty row to type into");
+    await type(nameCell(2), "Ashcombe");
+    await reload();
+    assert.deepEqual(
+      [1, 2, 3].map((n) => nameCell(n).value),
+      ["Quillmarsh", "Ashcombe", ""],
+    );
+    viewer = "viewer-2";
+    await reload();
+    assert.equal(nameCell(1).value, "", "never another person's");
+    viewer = "viewer-1";
+    await reload();
+    assert.equal(nameCell(1).value, "Quillmarsh");
+  });
+
+  test("R-123: signing out forgets them, and so does adding them", async () => {
+    const { forgetKeptDrafts } = await import("@/lib/drafts/use-kept-draft");
+    answer = () => ({ status: "NEW", ids: [] });
+    await render();
+    await settle(20);
+    await type(nameCell(1), "Quillmarsh");
+    act(() => root.unmount());
+    root = createRoot(host);
+    forgetKeptDrafts();
+    await render();
+    await settle(20);
+    assert.equal(nameCell(1).value, "");
+
+    // Closing keeps the rows in To finish, so the table starts empty again.
+    await type(nameCell(1), "Quillmarsh");
+    await settle(300);
+    await act(async () => {
+      document.body
+        .querySelector<HTMLButtonElement>('[aria-label="Back to Add"]')
+        ?.click();
+    });
+    await settle(20);
+    assert.equal(mutations.length, 1);
+    await reload();
+    assert.equal(nameCell(1).value, "");
+  });
 
   test("F-253: Type it opens with focus on the first Name cell", async () => {
     await render();
@@ -199,28 +292,65 @@ describe("TypeTable", () => {
     assert.doesNotMatch(commitButton(), /^Add 1/);
   });
 
-  test("F-23: Return on a row to check takes no candidate the person did not choose", async () => {
+  test("V1-16: Return on a half-typed name takes the first match listed, or the one the arrows chose", async () => {
     answer = () => ({ status: "CHECK", ids: ["b1", "b2"] });
     render();
     const first = nameCell(1);
     await type(first, "Beta");
     await settle(300);
     assert.ok(document.body.querySelector('[role="listbox"]'));
-    await press(first, "Enter");
-    await settle();
-    assert.doesNotMatch(document.body.textContent ?? "", /Item b1 · Wine/);
-    assert.match(commitButton(), /^Send 1 to To finish$/);
-
-    // A choice made with the arrows is still Return's to take.
-    await act(async () => first.focus());
-    await press(first, "ArrowDown");
+    // The first match is shown as the one Return takes.
+    assert.equal(
+      document.body
+        .querySelector('[role="option"][aria-selected="true"]')
+        ?.textContent?.includes("Item b1"),
+      true,
+    );
     await press(first, "Enter");
     await settle();
     assert.match(document.body.textContent ?? "", /Item b1 · Wine/);
     assert.match(commitButton(), /^Add 1 to Home Cellar$/);
+
+    const second = nameCell(2);
+    await type(second, "Bet");
+    await settle(300);
+    await press(second, "ArrowDown");
+    await press(second, "Enter");
+    await settle();
+    assert.match(document.body.textContent ?? "", /Item b2 · Wine/);
+    assert.match(commitButton(), /^Add 2 to Home Cellar$/);
   });
 
-  test("F-24: one Escape keeps typed rows and says so; a second leaves", async () => {
+  test("V1-16: an exact name fills its kind", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render();
+    await type(nameCell(1), "Alpha");
+    await settle(300);
+    const kind = document.body.querySelector<HTMLSelectElement>(
+      'select[aria-label="Kind, row 1"]',
+    );
+    assert.equal(kind?.value, "WINE");
+  });
+
+  test("CAPTURE-14, V1-31: Bottles are counted, and one out of range says what it adds", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render();
+    await type(nameCell(1), "Alpha");
+    await settle(300);
+    const bottles = document.body.querySelector<HTMLInputElement>(
+      'input[aria-label="Bottles, row 1"]',
+    );
+    assert.ok(bottles);
+    await type(bottles, "4");
+    assert.match(commitButton(), /^Add 4 to Home Cellar$/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Check bottles/);
+    await type(bottles, "5000");
+    assert.match(document.body.textContent ?? "", /Check bottles: adds 99/);
+    assert.equal(bottles.getAttribute("aria-invalid"), "true");
+    assert.match(commitButton(), /^Add 99 to Home Cellar$/);
+  });
+
+  test("F-24, V2-1: Escape keeps typed rows in To finish, then leaves", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
     render();
     await type(nameCell(1), "Alpha");
@@ -231,11 +361,16 @@ describe("TypeTable", () => {
     assert.equal(document.activeElement, second);
     await press(second, "Escape");
     await settle();
-    assert.equal(leaves, 0, "one Escape must not discard the typed row");
-    assert.equal(nameCell(1).value, "Alpha");
-    assert.match(footerText(), /Escape again discards 1 row/);
-    await press(second, "Escape");
-    await settle();
+    await settle(20);
+    const kept = mutations[0]?.input as {
+      cellarId: string;
+      rows: { name: string; itemId?: string; itemType?: string }[];
+    };
+    assert.equal(kept.cellarId, "home");
+    assert.deepEqual(
+      kept.rows.map((r) => [r.name, r.itemId, r.itemType]),
+      [["Item a", undefined, "WINE"]],
+    );
     assert.equal(leaves, 1);
   });
 
@@ -309,6 +444,30 @@ describe("TypeTable", () => {
       /No match/,
     );
     assert.match(footerText(), /1 needs a kind/);
+  });
+
+  test("R-160, VI-5: the button never offers to leave a row out; it is off, and says which row", async () => {
+    answer = (row) =>
+      row.name === "Muga"
+        ? { status: "MATCH", ids: ["muga"] }
+        : { status: "NEW", ids: [] };
+    await render();
+    await type(nameCell(1), "Muga");
+    await press(nameCell(1), "Enter");
+    await type(nameCell(2), "Homemade");
+    await settle(320);
+    const button = [
+      ...document.body.querySelectorAll<HTMLButtonElement>("footer button"),
+    ].at(-1);
+    assert.equal(button?.textContent, "Add 1 to Home Cellar");
+    assert.equal(button?.getAttribute("aria-disabled"), "true");
+    const why = button?.getAttribute("aria-describedby") ?? "";
+    assert.equal(
+      document.getElementById(why)?.textContent,
+      "Pick a kind for row 2",
+    );
+    await act(async () => button?.click());
+    assert.equal(mutations.length, 0);
   });
 
   test("F-131: ?name= fills row 1", async () => {

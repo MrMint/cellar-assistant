@@ -11,7 +11,10 @@ import {
   AddRecipeReviewMutation,
   UpdateRecipeReviewMutation,
 } from "@/components/recipe/queries";
-import type { OwnReview } from "@/components/recipe/review-plan";
+import {
+  type OwnReview,
+  reviewAudience,
+} from "@/components/recipe/review-plan";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { unwrapResult } from "@/lib/api/result";
@@ -21,7 +24,7 @@ type Saved = { score?: number; text?: string };
 
 /**
  * Made it's "Rate it" card (Recipes-Make board, F-120): five stars that save
- * on the tap, and a quiet "Add a note" beside the title. Both write the
+ * on the tap, and a quiet "Write a review" beside the title. Both write the
  * viewer's one review of the recipe (the API allows one per viewer): the
  * first write adds it under an id minted here, every later one updates that
  * id. Writes go one after another, so a quick second tap never lands before
@@ -29,9 +32,12 @@ type Saved = { score?: number; text?: string };
  */
 export function RateIt({
   recipeId,
+  privacy,
   myReview,
 }: {
   recipeId: string;
+  /** The recipe's, which decides who reads the review. */
+  privacy?: string | null;
   myReview: OwnReview | null;
 }) {
   const [, addReview] = useMutation(AddRecipeReviewMutation);
@@ -103,7 +109,7 @@ export function RateIt({
     setSavingNote(false);
     if (!ok) return;
     feedback("success");
-    notify("Note saved");
+    notify("Review saved");
     setNoteOpen(false);
   };
 
@@ -123,14 +129,14 @@ export function RateIt({
       <div className="flex items-center justify-between gap-3">
         <h2 className="t-head m-0 text-ink">Rate it</h2>
         <Button variant="quiet" onClick={() => openNote(true)}>
-          {hasNote ? "Edit note" : "Add a note"}
+          {hasNote ? "Edit review" : "Write a review"}
         </Button>
       </div>
       <RatingInput value={score} onChange={rate} label="Rate it" />
       <ResponsiveDialog
         open={noteOpen}
         onOpenChange={openNote}
-        title="Your note"
+        title="Your review"
         footer={
           <div className="flex w-full items-center justify-between gap-2">
             <Button
@@ -147,16 +153,18 @@ export function RateIt({
               aria-busy={savingNote || undefined}
             >
               {savingNote && <Spinner aria-hidden />}
-              Save note
+              Save review
             </Button>
           </div>
         }
       >
         <RichTextEditor
+          label="Your note"
           placeholder="How was it? Anything you changed?"
           onChange={setDraft}
           initialText={draft}
         />
+        <p className="t-cap m-0 pt-2 text-ink-2">{reviewAudience(privacy)}</p>
       </ResponsiveDialog>
     </section>
   );

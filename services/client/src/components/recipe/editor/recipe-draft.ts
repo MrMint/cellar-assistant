@@ -25,6 +25,7 @@ import {
   isBarKind,
   isIngredientRole,
 } from "@cellar-assistant/contracts/bar";
+import { layOver } from "@/lib/drafts/lay-over";
 
 export const RECIPE_PRIVACIES = ["PRIVATE", "FRIENDS", "PUBLIC"] as const;
 export type RecipePrivacy = (typeof RECIPE_PRIVACIES)[number];
@@ -308,10 +309,19 @@ export const pendingMatches = (form: RecipeForm): number =>
 
 export const NAME_MAX = 300;
 export const AMOUNT_MAX = 80;
+/** `RecipeActor`'s `INSTRUCTION_TEXT_MAX`. */
+export const STEP_MAX = 1000;
 
 export type FormProblem =
   | { readonly field: "name"; readonly message: string }
-  | { readonly field: "ingredients"; readonly message: string };
+  /** One row of the form: `key` is the row's, and `part` the box to fix. */
+  | {
+      readonly field: "ingredient";
+      readonly key: string;
+      readonly part: "name" | "amount";
+      readonly message: string;
+    }
+  | { readonly field: "step"; readonly key: string; readonly message: string };
 
 /** Lines with something in them; blank rows are the form's, not the recipe's. */
 export const filledIngredients = (form: RecipeForm) =>
@@ -331,20 +341,60 @@ export const formProblems = (form: RecipeForm): FormProblem[] => {
   } else if (name.length > NAME_MAX) {
     problems.push({
       field: "name",
-      message: `Keep the name under ${NAME_MAX} characters.`,
+      message: `Keep the name to ${NAME_MAX} characters or less.`,
     });
   }
-  if (filledIngredients(form).length === 0) {
+  const first = form.ingredients[0];
+  if (
+    first !== undefined &&
+    form.ingredients.every(
+      (line) =>
+        line.match === null &&
+        line.name.trim() === "" &&
+        line.amount.trim() === "",
+    )
+  ) {
     problems.push({
-      field: "ingredients",
+      field: "ingredient",
+      key: first.key,
+      part: "name",
       message: "Add at least one ingredient.",
     });
   }
-  if (form.ingredients.some((line) => line.amount.trim().length > AMOUNT_MAX)) {
-    problems.push({
-      field: "ingredients",
-      message: `Keep each amount under ${AMOUNT_MAX} characters.`,
-    });
+  for (const line of form.ingredients) {
+    const row = { field: "ingredient", key: line.key } as const;
+    if (line.amount.trim().length > AMOUNT_MAX) {
+      problems.push({
+        ...row,
+        part: "amount",
+        message: `Keep the amount to ${AMOUNT_MAX} characters or less.`,
+      });
+    }
+    if (line.match !== null) continue;
+    if (line.name.trim() === "" && line.amount.trim() !== "") {
+      // Never dropped without a word (RECIPES-9).
+      problems.push({
+        ...row,
+        part: "name",
+        message: "Say what this ingredient is, or remove the row.",
+      });
+    } else if (line.name.trim().length > NAME_MAX) {
+      problems.push({
+        ...row,
+        part: "name",
+        message: `Keep the ingredient to ${NAME_MAX} characters or less.`,
+      });
+    }
+  }
+  for (const step of form.steps) {
+    const length = step.text.trim().length;
+    if (length > STEP_MAX) {
+      problems.push({
+        field: "step",
+        key: step.key,
+        message: `This step is ${length} characters. Keep it to ${STEP_MAX} or less, or split it in two.`,
+      });
+    }
   }
   return problems;
 };
@@ -465,6 +515,36 @@ export const recipeFields = (form: RecipeForm) => ({
   privacy: form.privacy,
 });
 
+const same = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * What an edit changed since the form was opened (L6, RESILIENCE-7): only
+ * these parts are written, so a change saved on another device meanwhile is
+ * not put back. The ingredients and the method are each one part, since the
+ * API replaces the whole list.
+ */
+export const changedParts = (opened: RecipeForm, form: RecipeForm) => {
+  const before = recipeFields(opened);
+  const after = recipeFields(form);
+  return {
+    fields: {
+      ...(after.name !== before.name && { name: after.name }),
+      ...(after.type !== before.type && { type: after.type }),
+      ...(after.description !== before.description && {
+        description: after.description,
+      }),
+      ...(after.privacy !== before.privacy && { privacy: after.privacy }),
+    } satisfies Partial<typeof after>,
+    ingredients: !same(ingredientInputs(opened), ingredientInputs(form)),
+    steps: !same(stepInputs(opened), stepInputs(form)),
+  };
+};
+
+/** Whether the form holds anything typed since it was opened. */
+export const isDirty = (opened: RecipeForm, form: RecipeForm): boolean =>
+  !same(opened, form);
+
 /**
  * The `createRecipe` input for a new recipe: always **Private**, whatever
  * the form says. A save is several writes (recipe, ingredients, method), and
@@ -481,6 +561,70 @@ export const createFields = (form: RecipeForm) => ({
 /** Whether a new recipe still needs its privacy set once everything else is written. */
 export const widenAfterCreate = (form: RecipeForm): boolean =>
   form.privacy !== "PRIVATE";
+
+/** What the editor keeps of an unfinished recipe (L7): both sides of a save. */
+export type KeptRecipe = {
+  readonly opened: RecipeForm;
+  readonly form: RecipeForm;
+};
+
+const isRecipeForm = (value: unknown): value is RecipeForm => {
+  if (typeof value !== "object" || value === null) return false;
+  const form = value as Partial<RecipeForm>;
+  return (
+    typeof form.name === "string" &&
+    typeof form.description === "string" &&
+    (form.type === "cocktail" || form.type === "food") &&
+    RECIPE_PRIVACIES.some((privacy) => privacy === form.privacy) &&
+    Array.isArray(form.ingredients) &&
+    form.ingredients.every((line) => typeof line?.name === "string") &&
+    Array.isArray(form.steps) &&
+    form.steps.every((step) => typeof step?.text === "string")
+  );
+};
+
+/**
+ * A kept recipe, its rows keyed again: this page's counter started over. What
+ * was `typed` before it could be read is laid over it (R-43), and the rows
+ * added since come after its own, so neither one's text is lost.
+ */
+export const readKeptRecipe = (
+  kept: unknown,
+  typed: KeptRecipe | null = null,
+): KeptRecipe | null => {
+  const { opened, form } = (kept ?? {}) as Partial<KeptRecipe>;
+  if (!isRecipeForm(opened) || !isRecipeForm(form)) return null;
+  const keys = new Map<string, string>();
+  const rekey = <Row extends { readonly key: string }>(row: Row): Row => {
+    if (!row.key.includes("-new-")) return row;
+    const key = keys.get(row.key) ?? newKey("kept");
+    keys.set(row.key, key);
+    return { ...row, key };
+  };
+  const again = (each: RecipeForm): RecipeForm => ({
+    ...each,
+    ingredients: each.ingredients.map(rekey),
+    steps: each.steps.map(rekey),
+  });
+  const recipe = { opened: again(opened), form: again(form) };
+  if (typed === null) return recipe;
+  const added = <Row extends { readonly key: string }>(
+    rows: readonly Row[],
+    text: (row: Row) => string,
+  ) => rows.filter((row) => row.key.includes("-new-") && text(row) !== "");
+  const { ingredients, steps } = recipe.form;
+  return {
+    ...recipe,
+    form: {
+      ...layOver(recipe.form, typed.form, typed.opened),
+      ingredients: [
+        ...ingredients,
+        ...added(typed.form.ingredients, (line) => line.name.trim()),
+      ],
+      steps: [...steps, ...added(typed.form.steps, (step) => step.text.trim())],
+    },
+  };
+};
 
 /* -------------------------------------------------------------------------- */
 /* Words                                                                       */
@@ -499,11 +643,4 @@ export const PRIVACY_COPY: Readonly<
     label: "Public",
     line: "Anyone can see it, and you can share a link to it.",
   },
-};
-
-/** Who sees a recipe, in the rows' and the page's words ("Everyone · 3 ingredients"). */
-export const PRIVACY_WHO: Readonly<Record<RecipePrivacy, string>> = {
-  PRIVATE: "Only you",
-  FRIENDS: "Friends",
-  PUBLIC: "Everyone",
 };

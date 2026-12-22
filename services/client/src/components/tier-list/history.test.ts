@@ -6,13 +6,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   addedEditSeq,
-  addedEntriesEditSeq,
   bandForScore,
   editPhrase,
   historyActionLabel,
   historyStepFailure,
   historyStepMessage,
-  stepSeq,
   type TierListEditView,
 } from "./history";
 
@@ -110,30 +108,7 @@ describe("history wording", () => {
   });
 });
 
-describe("stepSeq and historyStepFailure (expectedSeq, wave B)", () => {
-  const edit: TierListEditView = {
-    seq: 4,
-    kind: "ADD",
-    entryName: "Barolo",
-    fromBand: null,
-    toBand: 5,
-  };
-
-  test("names the edit each direction would take, or null when unknown", () => {
-    const history = { canUndo: true, canRedo: true, undo: edit, redo: null };
-    assert.equal(stepSeq(history, "undo"), 4);
-    assert.equal(stepSeq(history, "redo"), null);
-    // Just after an edit on this page: undoable, but which edit is not
-    // known until the refresh — null, so the page waits rather than guess.
-    assert.equal(
-      stepSeq(
-        { canUndo: true, canRedo: false, undo: null, redo: null },
-        "undo",
-      ),
-      null,
-    );
-  });
-
+describe("historyStepFailure (expectedSeq, wave B)", () => {
   test("a moved history says the list changed elsewhere and nothing was done", () => {
     const moved = { code: "CONFLICT", reason: "TIER_LIST_HISTORY_MOVED" };
     assert.match(historyStepFailure("undo", moved), /changed somewhere else/);
@@ -210,40 +185,6 @@ describe("history wording for several entries at once (X16)", () => {
         edit({ kind: "ADD", fromBand: null, toBand: 3, entryCount: 1 }),
       ),
       "added Barolo Riserva to Good",
-    );
-  });
-});
-
-describe("addedEntriesEditSeq (a multi-add's own Undo, X16 x expectedSeq)", () => {
-  test("several added: the newest edit when it is an ADD of that many", () => {
-    const undo = { seq: 12, kind: "ADD", entryId: null, entryCount: 3 };
-    assert.equal(addedEntriesEditSeq(undo, ["a", "b", "c", "d"], 3), 12);
-    assert.equal(
-      addedEntriesEditSeq({ ...undo, entryCount: 2 }, ["a", "b", "c"], 3),
-      null,
-    );
-    assert.equal(
-      addedEntriesEditSeq({ ...undo, kind: "MOVE" }, ["a", "b", "c"], 3),
-      null,
-    );
-  });
-
-  test("one added: an ADD of one of the entries asked for", () => {
-    const one = { seq: 7, kind: "ADD", entryId: "W-2", entryCount: 1 };
-    assert.equal(addedEntriesEditSeq(one, ["w-1", "w-2"], 1), 7);
-    assert.equal(addedEntriesEditSeq(one, ["w-1", "w-3"], 1), null);
-  });
-
-  test("nothing added, or no history, is no Undo", () => {
-    assert.equal(addedEntriesEditSeq(null, ["a"], 1), null);
-    assert.equal(addedEntriesEditSeq(undefined, ["a"], 1), null);
-    assert.equal(
-      addedEntriesEditSeq(
-        { seq: 1, kind: "ADD", entryId: "a", entryCount: 1 },
-        ["a"],
-        0,
-      ),
-      null,
     );
   });
 });

@@ -64,8 +64,8 @@
  * `confirm` mints **deterministic** ids from the onboarding id, via
  * `derivedUuid` (`../lib/derived-uuid.ts` — hoisted there by C4c; see that
  * module for why the separator it uses matters): `itemId =
- * derivedUuid(onboardingId, "item")`, `cellarItemId =
- * derivedUuid(onboardingId, cellarId)`. So even if the short-circuit below is
+ * derivedUuid(onboardingId, "item")`, and each bottle's `draftBottleId`,
+ * which the client's own ways of finishing the draft use too (R-32). So even if the short-circuit below is
  * bypassed entirely — a redelivery racing itself, two tabs, a retried
  * mutation — every downstream call addresses the *same* actor id and the same
  * row id, and `ItemActor.create`, `BrandRegistryActor.resolve` and
@@ -95,11 +95,13 @@ import type {
   ReadTarget,
   ReprocessResult,
   RereadLabelInput,
+  ReturnToCellarInput,
   SaveDraftFields,
   SaveDraftInput,
   StartOnboardingInput,
   SuggestItemDetailsInput,
   SuggestNewItemDetailsInput,
+  TakenBackDraft,
   VintageAnswer,
 } from "@cellar-assistant/contracts";
 import {
@@ -109,11 +111,13 @@ import {
   barcodeActorId,
   CATALOG_CANDIDATES_KEY,
   CHOSEN_ITEM_TYPE_KEY,
+  CLOSED_ONBOARDING_STATUSES,
   CONFIRMED_FIELDS_MAX,
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
   DUPLICATE_CHECKED_KEY,
   DUPLICATE_SURE,
+  draftBottleId,
   draftImageBatchActorId,
   FINISHES_UNDONE_KEY,
   ForbiddenError,
@@ -129,14 +133,17 @@ import {
   isVintageAnswer,
   itemActorId,
   itemAttributeKeys,
+  itemAttributeSpec,
   normalizeBrandName,
   ONBOARDING_CANDIDATES_MAX,
+  ONBOARDING_QUANTITY_MAX,
   type OnboardingCandidateDto,
+  type ReferenceKind,
   requireItemAttributes,
   storedCandidatesOf,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { files, itemOnboardings } from "@cellar-assistant/db";
+import { cellarItems, files, itemOnboardings } from "@cellar-assistant/db";
 import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
@@ -157,6 +164,7 @@ import {
   VINTAGE_READ_KEY,
   vintageOf,
 } from "../lib/catalog-look-alikes.ts";
+import { matchImportRows } from "../lib/cellar-import.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
 import { getDuplicateDecider } from "../lib/decisions.ts";
@@ -166,7 +174,7 @@ import {
   requireVerifiedFile,
   type VerifyFile,
 } from "../lib/file-verification.ts";
-import { requireSignedIn } from "../lib/guards.ts";
+import { requireSignedIn, requireSystem } from "../lib/guards.ts";
 import { internal } from "../lib/internal-client.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import type {
@@ -181,6 +189,7 @@ import {
 } from "../lib/item-suggestions.ts";
 import { enqueueOutbox } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
+import { selectReferenceRows } from "../lib/reference-rows.ts";
 import {
   filesS3Config,
   presignedStableGetUrl,
@@ -190,6 +199,7 @@ import {
 } from "../lib/s3-presign.ts";
 import { isUuid, requireUuid } from "../lib/uuid.ts";
 import { isCellarOwner, loadCellarAccess } from "../lib/visibility.ts";
+import { requireItemLimits } from "./item-actor.ts";
 
 type OnboardingRow = typeof itemOnboardings.$inferSelect;
 
@@ -401,6 +411,103 @@ const detectedItemTypeOf = (raw: string | null): ItemType | null => {
       ? (answer as { labelItemType?: unknown }).labelItemType
       : undefined;
   return typeof value === "string" && isItemType(value) ? value : null;
+};
+
+/**
+ * A bare year in a date column as that year's first day, how every form
+ * stores one. An imported draft kept `"2019"` before CAPTURE-1, and Postgres
+ * refuses that as a date after `confirm` has answered.
+ */
+const datedAttributes = (
+  type: ItemType,
+  attributes: Readonly<Record<string, unknown>>,
+): Record<string, unknown> => {
+  const vintage = attributes.vintage;
+  return itemAttributeSpec(type, "vintage")?.kind === "date" &&
+    /^\d{4}$/.test(String(vintage))
+    ? { ...attributes, vintage: `${String(vintage)}-01-01` }
+    : { ...attributes };
+};
+
+/** An emptied box is no answer: `""` is no word a column would take. */
+const answered = (
+  attributes: Readonly<Record<string, unknown>>,
+): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(attributes).filter(([, value]) => value !== ""),
+  );
+
+/**
+ * Whether an item of `type` can hold `value` as its `key`. Its row is written
+ * in delivery, where Postgres refuses a word that isn't in the kind's own list
+ * after `confirm` has said it was added (R-191).
+ */
+const attributeFits = async (
+  db: DbOrTx,
+  type: ItemType,
+  key: string,
+  value: unknown,
+): Promise<boolean> => {
+  const spec = itemAttributeSpec(type, key);
+  if (spec === undefined) return false;
+  if (value === null || value === undefined) return true;
+  if (spec.kind === "boolean") return typeof value === "boolean";
+  if (typeof value !== "string" && typeof value !== "number") return false;
+  const { vocabulary } = spec;
+  if (vocabulary === null) return true;
+  return vocabulary.kind === "static"
+    ? vocabulary.values.includes(String(value))
+    : inReference(db, vocabulary.reference, value);
+};
+
+const inReference = async (
+  db: DbOrTx,
+  kind: ReferenceKind,
+  value: unknown,
+): Promise<boolean> =>
+  (await selectReferenceRows(db, kind)).some((row) => row.value === value);
+
+/** Refuses, before anything is queued, what the item's row can't hold. */
+const requireItemFits = async (
+  db: DbOrTx,
+  type: ItemType,
+  country: string | null,
+  attributes: Readonly<Record<string, unknown>>,
+): Promise<void> => {
+  if (country !== null && !(await inReference(db, "country", country))) {
+    throw new ValidationError("country is not one in the list");
+  }
+  for (const key of itemAttributeKeys(type)) {
+    if (!(await attributeFits(db, type, key, attributes[key]))) {
+      throw new ValidationError(
+        `${key} is not one a ${type.toLowerCase()} can have`,
+      );
+    }
+  }
+};
+
+/**
+ * R-191: the attributes that go along when a draft becomes another kind: the
+ * ones that kind has, with a value it accepts.
+ */
+const attributesAs = async (
+  db: DbOrTx,
+  type: ItemType,
+  attributes: Readonly<Record<string, unknown>>,
+): Promise<Record<string, unknown>> => {
+  const kept: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(
+    answered(datedAttributes(type, attributes)),
+  )) {
+    try {
+      requireItemLimits(type, { attributes: { [key]: value } });
+    } catch (error) {
+      if (error instanceof ValidationError) continue;
+      throw error;
+    }
+    if (await attributeFits(db, type, key, value)) kept[key] = value;
+  }
+  return kept;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -696,6 +803,59 @@ const withinDeadline = async <T>(
   }
 };
 
+/** The id `confirm` gives the item it makes, after `undone` undone finishes. */
+const finishItemId = (onboardingId: string, undone: number): string =>
+  derivedUuid(onboardingId, undone === 0 ? "item" : `item:${undone}`);
+
+/**
+ * R-111 (VF-12): what a draft nobody has saved yet is shown as: the name and
+ * maker its read gave. Once saved, the draft's own words stand, blank or not.
+ */
+const readWords = (row: OnboardingRow, key: string): string | null => {
+  if (row.draftFields !== null || !isPlainObject(row.defaults)) return null;
+  const value = row.defaults[key];
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+};
+
+/**
+ * R-95, R-97: what a finish was given, as `saveDraft` stores it, so Undo
+ * (`reopenDraft`) puts back everything the person chose, not what the draft
+ * held before they chose it. A cellar is kept only when the finish names one:
+ * the form files its bottle itself and passes `null`.
+ */
+const finishedAs = (
+  itemType: ItemType,
+  row: OnboardingRow,
+  input: ConfirmOnboardingInput,
+  name: string,
+  cellarId: string | null,
+) => {
+  const words = (value: string | null | undefined): string | null =>
+    value?.trim() ? value.trim() : null;
+  const stored = isPlainObject(row.draftFields) ? row.draftFields : {};
+  const attributes = input.attributes ?? stored.attributes ?? null;
+  const vintage =
+    itemType === "WINE" && isPlainObject(input.attributes)
+      ? input.attributes.vintage
+      : undefined;
+  const brandName = words(input.brandName);
+  return {
+    draftFields: {
+      name,
+      description: words(input.description),
+      country: words(input.country),
+      brandName,
+      attributes,
+    },
+    displayName: name,
+    displayMaker: brandName,
+    ...(vintage === undefined
+      ? {}
+      : { vintageAnswer: vintage === null ? "NON_VINTAGE" : "VINTAGE" }),
+    ...(cellarId === null ? {} : { cellarId }),
+  };
+};
+
 export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   id: row.id,
   userId: row.userId,
@@ -723,13 +883,42 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   cellarId: row.cellarId,
   confirmedFields: row.confirmedFields,
   vintageAnswer: vintageAnswerOf(row.vintageAnswer),
-  displayName: row.displayName,
-  displayMaker: row.displayMaker,
-  imageId: row.imageId,
+  displayName: row.displayName ?? readWords(row, "name"),
+  displayMaker: row.displayMaker ?? readWords(row, "brandName"),
+  // R-111: a read the person never answered shows its label too.
+  imageId: row.imageId ?? row.frontLabelImageId,
   draftFields: jsonOrNull(row.draftFields),
   reopenCount: row.reopenCount,
   source: isOnboardingSource(row.source) ? row.source : "capture",
+  quantity: row.quantity,
+  noCellar: row.cellarId === null && row.noCellar === true,
 });
+
+/** VH-11: `no_cellar` as a write leaves it: a named cellar clears it. */
+const noCellarOf = (
+  cellarId: string | null,
+  asked: boolean | null | undefined,
+): { noCellar?: boolean | null } => {
+  if (cellarId !== null) return { noCellar: null };
+  return asked === undefined || asked === null
+    ? {}
+    : { noCellar: asked ? true : null };
+};
+
+/** CAPTURE-13: a count as sent, or `null` when none was; anything else is refused. */
+const quantityOf = (value: number | null | undefined): number | null => {
+  if (value === undefined || value === null) return null;
+  if (
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > ONBOARDING_QUANTITY_MAX
+  ) {
+    throw new ValidationError(
+      `quantity must be a whole number from 1 to ${ONBOARDING_QUANTITY_MAX}`,
+    );
+  }
+  return value;
+};
 
 /* -------------------------------------------------------------------------- */
 /* The actor                                                                   */
@@ -1007,7 +1196,38 @@ export class ItemOnboardingActor
   async get(ctx: Ctx): Promise<ItemOnboardingDto> {
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
-    return onboardingRowToDto(aggregate.row);
+    return {
+      ...onboardingRowToDto(aggregate.row),
+      itemId: await this.#itemMade(aggregate.row),
+    };
+  }
+
+  /**
+   * R-47: the item this session's finish made, read from the item itself
+   * (`item_onboarding_id`). A finish undone leaves its item behind with the
+   * same link, so the id `confirm` derives for this finish is looked for
+   * first; a caller's own id is told apart only when nothing was undone.
+   */
+  async #itemMade(row: OnboardingRow): Promise<string | null> {
+    if (row.status !== "CONFIRMED") return null;
+    const table = ITEM_TABLES[onboardingRowToDto(row).itemType];
+    const made = and(
+      eq(table.itemOnboardingId, this.key),
+      eq(table.createdById, row.userId),
+    );
+    const undone = finishesUndoneOf(row.defaults);
+    const [derived] = await this.db
+      .select({ id: table.id })
+      .from(table)
+      .where(and(eq(table.id, finishItemId(this.key, undone)), made));
+    if (derived !== undefined) return derived.id;
+    if (undone > 0) return null;
+    const own = await this.db
+      .select({ id: table.id })
+      .from(table)
+      .where(made)
+      .limit(2);
+    return own.length === 1 ? (own[0]?.id ?? null) : null;
   }
 
   /**
@@ -1106,6 +1326,15 @@ export class ItemOnboardingActor
       );
     }
 
+    // H-43: a caller-supplied cellar is checked before it is stored.
+    const cellarId =
+      input.cellarId == null
+        ? null
+        : requireUuid(input.cellarId, "cellarId").toLowerCase();
+    if (cellarId !== null) {
+      await this.#requireCellarWriteAccess(cellarId, userId);
+    }
+
     if (existing === null) {
       await this.tx(async (tx) => {
         await tx
@@ -1113,6 +1342,8 @@ export class ItemOnboardingActor
           .values({
             id: this.key,
             userId,
+            cellarId,
+            ...noCellarOf(cellarId, input.noCellar),
             itemType: input.itemType,
             status: "START",
             barcode: input.barcode ?? null,
@@ -1160,6 +1391,8 @@ export class ItemOnboardingActor
             // F-84 (FR-12): in its own column; `defaults` holds only what a
             // read produced, so a refused read writes none.
             readFailure: readFailureOf(error),
+            // H-45: an unread photo is still the draft's picture.
+            imageId: frontLabelImageId,
             updatedAt: new Date(),
           })
           .where(eq(itemOnboardings.id, this.key));
@@ -1277,9 +1510,13 @@ export class ItemOnboardingActor
     if (userId === null) {
       throw new ForbiddenError("sign in to import into a cellar");
     }
-    if (!isItemType(input.itemType)) {
+    if (input.itemType !== null && !isItemType(input.itemType)) {
       throw new ValidationError(`"${input.itemType}" is not an item type`);
     }
+    // V2-1: with no kind the row is stored as a wine, the kind a year is kept
+    // as, and its name as what was read, which is what makes To finish ask
+    // "What is it?" (`toFinishReasonOf`) before it can be added.
+    const itemType = input.itemType ?? "WINE";
     // The cellar checked the row's name with its spacing collapsed
     // (`cellar-import.ts`'s `nameOf`), so the draft keeps that name: raw, a
     // name the cellar passed could fail here on every retry (F-2).
@@ -1292,6 +1529,12 @@ export class ItemOnboardingActor
     if (name === null) {
       throw new ValidationError("an imported draft needs a name");
     }
+    const maker = draftText(
+      typeof input.maker === "string"
+        ? input.maker.replace(/\s+/g, " ")
+        : input.maker,
+      "brandName",
+    );
     const vintage = input.vintage ?? null;
     if (
       vintage !== null &&
@@ -1299,31 +1542,58 @@ export class ItemOnboardingActor
     ) {
       throw new ValidationError("vintage must be a year");
     }
+    const quantity = quantityOf(input.quantity) ?? 1;
     const cellarId = requireUuid(input.cellarId, "cellarId").toLowerCase();
     if (this.aggregate === null) {
       await this.#requireCellarWriteAccess(cellarId, userId);
-      const vintageKey = VINTAGE_READ_KEY[input.itemType];
+      const vintageKey = VINTAGE_READ_KEY[itemType];
       const dated = vintage !== null && vintageKey !== null;
       const fields: SaveDraftFields = {
         name,
         description: null,
         country: null,
-        brandName: null,
-        attributes: dated ? { [vintageKey]: String(vintage) } : null,
+        brandName: maker,
+        attributes: dated
+          ? datedAttributes(itemType, { [vintageKey]: String(vintage) })
+          : null,
       };
       await this.tx(async (tx) => {
+        // R-121: the preview's own lookup, so the draft asks about the same
+        // look-alikes; a row that is sure or new by now keeps none.
+        const [match] =
+          input.askWhichOne === true
+            ? await matchImportRows(tx, [
+                { rowIndex: 0, name, itemType: input.itemType, vintage },
+              ])
+            : [];
+        const unsure = match?.status === "CHECK" ? match.candidates : [];
+        const defaults = {
+          ...(input.itemType === null ? { name } : {}),
+          ...(unsure.length === 0
+            ? {}
+            : {
+                [CATALOG_CANDIDATES_KEY]: unsure.map((candidate) => ({
+                  type: candidate.itemType,
+                  id: candidate.itemId,
+                  confidence: candidate.score,
+                })),
+              }),
+        };
         await tx
           .insert(itemOnboardings)
           .values({
             id: this.key,
             userId,
-            itemType: input.itemType,
+            itemType,
             status: "NEEDS_DETAILS",
             source: "import",
+            ...(Object.keys(defaults).length === 0 ? {} : { defaults }),
             cellarId,
             draftFields: fields,
             displayName: name,
+            displayMaker: maker,
             vintageAnswer: dated ? "VINTAGE" : "UNANSWERED",
+            quantity,
           })
           .onConflictDoNothing({ target: itemOnboardings.id });
       });
@@ -1357,15 +1627,27 @@ export class ItemOnboardingActor
     if (row.status === "DISCARDED") {
       throw new ConflictError(`draft ${this.key} was deleted`);
     }
-    if (!isVintageAnswer(input.vintageAnswer)) {
+    const details = [
+      input.fields,
+      input.confirmedFields,
+      input.vintageAnswer,
+    ].filter((part) => part != null).length;
+    const countOnly = details === 0 && input.itemType == null;
+    if (!countOnly && details !== 3) {
       throw new ValidationError(
-        "vintageAnswer must be VINTAGE, NON_VINTAGE or UNANSWERED",
+        "fields, confirmedFields and vintageAnswer go together, and an itemType needs them",
       );
     }
-    const cellarId =
-      input.cellarId === undefined || input.cellarId === null
+    // WM-5: a caller that names no cellar keeps the draft's own, which may be
+    // newer than its page. "No cellar", chosen, is one it has no more.
+    const asked =
+      input.cellarId === undefined && input.noCellar === true
         ? null
-        : requireUuid(input.cellarId, "cellarId");
+        : input.cellarId;
+    const cellarId =
+      asked === undefined || asked === null
+        ? null
+        : requireUuid(asked, "cellarId");
     if (cellarId !== null) {
       await this.#requireCellarWriteAccess(cellarId, row.userId);
     }
@@ -1378,8 +1660,44 @@ export class ItemOnboardingActor
     if (itemType !== null && !isItemType(itemType)) {
       throw new ValidationError(`"${itemType}" is not an item type`);
     }
-    const fields = draftFieldsOf(input.fields);
-    const confirmedFields = confirmedFieldsOf(input.confirmedFields);
+    const quantity = quantityOf(input.quantity);
+    const aim = {
+      ...(quantity === null ? {} : { quantity }),
+      ...(asked === undefined ? {} : { cellarId }),
+      ...noCellarOf(cellarId, input.noCellar),
+      updatedAt: new Date(),
+    };
+    // VM-2: a count or a cellar says nothing of the rest, `Which one?`
+    // included, so a page that is behind can't write it over.
+    if (countOnly) {
+      await this.tx(async (tx) => {
+        await tx
+          .update(itemOnboardings)
+          .set(aim)
+          .where(eq(itemOnboardings.id, this.key));
+      });
+      await this.reload();
+      return onboardingRowToDto(this.requireAggregate().row);
+    }
+    let { vintageAnswer } = input;
+    if (!isVintageAnswer(vintageAnswer)) {
+      throw new ValidationError(
+        "vintageAnswer must be VINTAGE, NON_VINTAGE or UNANSWERED",
+      );
+    }
+    let fields = draftFieldsOf(input.fields);
+    let confirmedFields = confirmedFieldsOf(input.confirmedFields);
+    const had = fields.attributes;
+    if (itemType !== null && itemType !== row.itemType && had != null) {
+      const attributes = await attributesAs(this.db, itemType, had);
+      fields = { ...fields, attributes };
+      confirmedFields = confirmedFields.filter(
+        (key) => !(key in had) || key in attributes,
+      );
+      if (vintageAnswer === "VINTAGE" && "vintage" in had) {
+        vintageAnswer = "vintage" in attributes ? "VINTAGE" : "UNANSWERED";
+      }
+    }
     // FR-1: every draft set aside is listed until it is finished or deleted,
     // whatever the floor says. Beer, coffee, sake and tea need only a name to
     // confirm, so a floor check here hid a named one from Needs details; what
@@ -1422,19 +1740,42 @@ export class ItemOnboardingActor
           ...defaults,
           readFailure: null,
           ...(itemType === null ? {} : { itemType }),
-          cellarId,
+          ...aim,
           confirmedFields,
-          vintageAnswer: input.vintageAnswer,
+          vintageAnswer,
           draftFields: fields,
           displayName: fields.name ?? null,
           displayMaker: fields.brandName ?? null,
           imageId: row.frontLabelImageId,
-          updatedAt: new Date(),
         })
         .where(eq(itemOnboardings.id, this.key));
     });
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /**
+   * WM-1: an open draft whose bottles are in a cellar already was answered
+   * another way (`Which one?`) and its close is still to land. Finishing it
+   * now would create an item its bottles can't be filed as. Any cellar counts,
+   * so the refusal names neither it nor the item. An undone finish moved the
+   * ids on (`reopenCount`), so what it left behind doesn't count.
+   */
+  async #requireNoBottleYet(alsoIds: readonly string[]): Promise<void> {
+    const { reopenCount } = this.requireAggregate().row;
+    const ids = Array.from({ length: ONBOARDING_QUANTITY_MAX }, (_, n) =>
+      draftBottleId(this.key, reopenCount, n),
+    );
+    const [filed] = await this.db
+      .select({ id: cellarItems.id })
+      .from(cellarItems)
+      .where(inArray(cellarItems.id, [...new Set([...ids, ...alsoIds])]))
+      .limit(1);
+    if (filed !== undefined) {
+      throw new ConflictError(
+        `onboarding ${this.key} has a bottle filed already`,
+      );
+    }
   }
 
   /** The stored proposal. Never calls the model — that is `start`'s job. */
@@ -1463,21 +1804,38 @@ export class ItemOnboardingActor
     if (aggregate.row.status === "DISCARDED") {
       throw new ConflictError(`draft ${this.key} was deleted`);
     }
+    // R-32: its bottle is a catalogue item's, filed already.
+    if (aggregate.row.status === "MATCHED") {
+      throw new ConflictError(
+        `onboarding ${this.key} is closed (MATCHED): its bottle is filed already`,
+      );
+    }
 
     const itemType = onboardingRowToDto(aggregate.row).itemType;
-    const name = input.name.trim();
+    // VM-2: a caller with no new name leaves the draft's own.
+    const stored = aggregate.row.draftFields;
+    const name = (
+      input.name ??
+      draftText(isPlainObject(stored) ? stored.name : null, "name") ??
+      ""
+    ).trim();
     if (name.length === 0) {
       throw new ValidationError("item name must not be blank");
     }
+    // Before anything is registered or enqueued: a refusal leaves the draft
+    // open, where the same value refused in delivery loses the bottle.
+    const attributes = answered(
+      datedAttributes(itemType, input.attributes ?? {}),
+    );
+    requireItemLimits(itemType, { name, attributes });
 
     // F-209: a finish undone (`reopenDraft`) left its item behind, and
     // `ItemActor.create` is a no-op on an id it already holds; each undone
     // finish moves the derived ids on, so finishing again creates the item
     // from the fields as they now stand. Still a pure function of the row.
     const undone = finishesUndoneOf(aggregate.row.defaults);
-    const generation = undone === 0 ? "" : `:${undone}`;
     const itemId = requireUuid(
-      input.itemId ?? derivedUuid(this.key, `item${generation}`),
+      input.itemId ?? finishItemId(this.key, undone),
       "itemId",
     );
     const item: ItemRef = { type: itemType, id: itemId };
@@ -1491,14 +1849,23 @@ export class ItemOnboardingActor
       input.confirmedFields === undefined || input.confirmedFields === null
         ? null
         : confirmedFieldsOf(input.confirmedFields);
-    const cellarItemId =
+    // CAPTURE-13: a finished session answers with the count its finish wrote,
+    // so a second tap or a retry never names (or adds) more bottles.
+    const asked = quantityOf(input.quantity);
+    const quantity =
+      asked === null || aggregate.row.status === "CONFIRMED"
+        ? aggregate.row.quantity
+        : asked;
+    // R-32: the same ids every way of finishing this draft uses.
+    const cellarItemIds =
       cellarId === null
-        ? null
-        : requireUuid(
-            input.cellarItemId ??
-              derivedUuid(this.key, `cellar-item:${cellarId}${generation}`),
-            "cellarItemId",
+        ? []
+        : Array.from({ length: quantity }, (_, n) =>
+            n === 0 && input.cellarItemId != null
+              ? requireUuid(input.cellarItemId, "cellarItemId")
+              : draftBottleId(this.key, aggregate.row.reopenCount, n),
           );
+    const cellarItemId = cellarItemIds[0] ?? null;
 
     // Only when the caller supplied one: the derived id is minted from
     // `this.key`, so it can only ever name this onboarding's own item.
@@ -1539,9 +1906,16 @@ export class ItemOnboardingActor
             ? null
             : (await this.#resolveBrand(ctx, input.brandName)).id,
         cellarItemId,
+        cellarItemIds,
         barcode,
+        alreadyFinished: true,
       };
     }
+
+    await this.#requireNoBottleYet(cellarItemIds);
+
+    const country = input.country?.trim() ? input.country : null;
+    await requireItemFits(this.db, itemType, country, attributes);
 
     // §8.5's synchronous allow-list, both find-or-create and therefore safe to
     // repeat. Done before the transaction because both are remote calls.
@@ -1558,13 +1932,13 @@ export class ItemOnboardingActor
     const createPayload: CreateItemInput = {
       name,
       description: input.description ?? null,
-      country: input.country ?? null,
+      country,
       barcodeCode: barcode,
       itemOnboardingId: this.key,
       // `create` runs as `system` from the outbox, and a system call has no
       // viewer to attribute the row to — hence `createdById` on the payload.
       createdById: aggregate.row.userId,
-      [ITEM_ATTRIBUTE_KEY[itemType]]: input.attributes ?? {},
+      [ITEM_ATTRIBUTE_KEY[itemType]]: attributes,
     };
 
     /**
@@ -1586,6 +1960,12 @@ export class ItemOnboardingActor
         .update(itemOnboardings)
         .set({
           status: "CONFIRMED",
+          quantity,
+          ...finishedAs(itemType, aggregate.row, input, name, cellarId),
+          ...noCellarOf(cellarId, input.noCellar),
+          ...(cellarId === null && input.noCellar === true
+            ? { cellarId: null }
+            : {}),
           ...(confirmedFields === null ? {} : { confirmedFields }),
           updatedAt: new Date(),
         })
@@ -1615,15 +1995,15 @@ export class ItemOnboardingActor
           { attributeTo: ctx },
         );
       }
-      if (cellarId !== null && cellarItemId !== null) {
+      for (const id of cellarId === null ? [] : cellarItemIds) {
         await enqueueOutbox(
           tx,
           OUTBOX_TARGETS["CellarActor.addItem"],
           {
-            targetId: cellarId,
+            targetId: cellarId ?? "",
             payload: {
               item: { type: item.type, id: item.id },
-              cellarItemId,
+              cellarItemId: id,
               createdBy: aggregate.row.userId,
               // `cellar_item_source`'s allowed values (contracts
               // `CELLAR_ITEM_SOURCES`) have no "onboarding" member; the
@@ -1642,7 +2022,9 @@ export class ItemOnboardingActor
       item,
       brandId,
       cellarItemId,
+      cellarItemIds,
       barcode,
+      alreadyFinished: false,
     };
   }
 
@@ -1697,7 +2079,7 @@ export class ItemOnboardingActor
    * F-209: Undo on a finished To finish row (contract doc). The bottle is the
    * caller's to take out first; this puts the session back to `NEEDS_DETAILS`
    * with its read, draft fields, kind and cellar untouched, so it lists on To
-   * finish again as it was. A `CONFIRMED` session's item stays (nothing
+   * finish again as it was finished (R-97). A `CONFIRMED` session's item stays (nothing
    * deletes items), so the undone count moves `confirm`'s derived ids on.
    *
    * F-7: Undo on a deleted draft too. To finish sends `discardDraft` the
@@ -1750,6 +2132,38 @@ export class ItemOnboardingActor
   }
 
   /**
+   * CELLAR-14: Undo on a deleted cellar (contract doc). Every way it cannot
+   * apply is a quiet return, never a throw: the outbox would retry a refusal
+   * that can't clear. Read fresh, since the deleted cellar's foreign key
+   * emptied `cellar_id` behind this activation's copy. `updated_at` stays:
+   * the draft is as it was.
+   */
+  async returnToCellar(ctx: Ctx, input: ReturnToCellarInput): Promise<void> {
+    requireSystem(ctx, "only the outbox puts a draft back in its cellar");
+    const cellarId = requireUuid(input.cellarId, "cellarId").toLowerCase();
+    await this.reload();
+    const row = this.aggregate?.row;
+    if (
+      row === undefined ||
+      row.cellarId !== null ||
+      // VH-11: they have since said it goes in none.
+      row.noCellar === true ||
+      CLOSED_ONBOARDING_STATUSES.some((status) => status === row.status)
+    ) {
+      return;
+    }
+    const cellar = await loadCellarAccess(this.db, cellarId);
+    if (cellar === null || !isCellarOwner(cellar, row.userId)) return;
+    await this.tx(async (tx) => {
+      await tx
+        .update(itemOnboardings)
+        .set({ cellarId })
+        .where(eq(itemOnboardings.id, this.key));
+    });
+    await this.reload();
+  }
+
+  /**
    * H-133 (F-65): the owner deletes a draft (contract doc). Owner only, as
    * absent for anyone else. A status write, not a row delete: an item row
    * references its onboarding (`ON DELETE RESTRICT`), and a kept row is what
@@ -1775,6 +2189,35 @@ export class ItemOnboardingActor
     });
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /**
+   * VF-3: Undo on an import, one draft (contract doc). Untouched is decided in
+   * the write itself: an import writes its draft once, so any later write
+   * moved `updated_at` off `created_at`. A status write like `discardDraft`,
+   * so a replay of the import still finds the row and does not bring it back.
+   */
+  async takeBackImportDraft(ctx: Ctx): Promise<TakenBackDraft> {
+    const aggregate = this.requireAggregate();
+    await this.requireVisible(ctx, aggregate);
+    if (aggregate.row.status === "DISCARDED") return { outcome: "gone" };
+    const taken = await this.tx((tx) =>
+      tx
+        .update(itemOnboardings)
+        .set({ status: "DISCARDED", updatedAt: new Date() })
+        .where(
+          and(
+            eq(itemOnboardings.id, this.key),
+            eq(itemOnboardings.source, "import"),
+            eq(itemOnboardings.status, "NEEDS_DETAILS"),
+            eq(itemOnboardings.updatedAt, itemOnboardings.createdAt),
+          ),
+        )
+        .returning({ id: itemOnboardings.id }),
+    );
+    if (taken.length === 0) return { outcome: "kept" };
+    await this.reload();
+    return { outcome: "removed" };
   }
 
   /**
@@ -1807,7 +2250,13 @@ export class ItemOnboardingActor
     const rows = await this.db
       .select({ id: itemOnboardings.id, key: files.key })
       .from(itemOnboardings)
-      .innerJoin(files, eq(files.id, itemOnboardings.imageId))
+      .innerJoin(
+        files,
+        eq(
+          files.id,
+          sql`coalesce(${itemOnboardings.imageId}, ${itemOnboardings.frontLabelImageId})`,
+        ),
+      )
       .where(
         and(
           inArray(itemOnboardings.id, [...new Set(ids)]),

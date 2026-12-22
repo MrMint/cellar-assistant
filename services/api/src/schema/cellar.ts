@@ -45,6 +45,7 @@ import type {
   ItemReviewDto,
   ItemType,
   ItemTypeCountsDto,
+  LeftCellar,
   LoggedDrinkDto,
   PermissionType,
   RemovedCellarItem,
@@ -75,6 +76,7 @@ import {
 } from "@cellar-assistant/contracts";
 import DataLoader from "dataloader";
 import type { ApiContext } from "../context.ts";
+import { emit } from "../telemetry.ts";
 import { builder } from "./builder.ts";
 import { CollectionSectionEnum, PermissionTypeEnum } from "./enums.ts";
 import { ItemInterface, ItemReviewType, ItemTypeEnum } from "./item.ts";
@@ -440,6 +442,51 @@ export const CellarItemGroupType = builder
         description: "Every bottle in the group, lead first, in list order.",
         resolve: (group) => [...group.bottleIds],
       }),
+      // One fact per bottle, each list in `bottleIds` order. Lists of
+      // scalars, not of bottles: a list of objects would be an unpaged read
+      // (§1.5) that a query could multiply through each bottle's item. Dates
+      // and locations are null for anyone but the owners, as on the bottle.
+      bottleOpenAt: t.field({
+        type: ["DateTime"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.openAt),
+      }),
+      bottleEmptyAt: t.field({
+        type: ["DateTime"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.emptyAt),
+      }),
+      bottlePercentages: t.floatList({
+        resolve: (group) =>
+          group.bottles.map((bottle) => bottle.percentageRemaining),
+      }),
+      bottlePackagedOn: t.field({
+        type: ["Date"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.packagedOn),
+      }),
+      bottleAcquiredOn: t.field({
+        type: ["Date"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.acquiredOn),
+      }),
+      bottleDrinkFrom: t.field({
+        type: ["Date"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.drinkFrom),
+      }),
+      bottleDrinkUntil: t.field({
+        type: ["Date"],
+        nullable: { list: false, items: true },
+        resolve: (group) => group.bottles.map((bottle) => bottle.drinkUntil),
+      }),
+      bottleLocations: t.stringList({
+        nullable: { list: false, items: true },
+        description:
+          "Where each bottle lives, in `bottleIds` order. Null where none is " +
+          "set, and for anyone but the cellar's owners.",
+        resolve: (group) => group.bottles.map((bottle) => bottle.location),
+      }),
       count: t.exposeInt("count", { description: "Bottles in the group." }),
       openCount: t.exposeInt("openCount", {
         description: "How many of them are open.",
@@ -600,7 +647,9 @@ export const CellarType = CellarLoadable.implement({
       nullable: true,
       description:
         "H5-186: where the cellar is; its point is the place's. Null when " +
-        "unset, or when it is somebody's unshared place you may not see.",
+        "unset, when it is somebody's unshared place you may not see, or " +
+        "when you are not an owner or a friend of the creator (it can be a " +
+        "home address).",
       resolve: (cellar) =>
         cellar.placeId === null ? null : { id: cellar.placeId },
     }),
@@ -838,6 +887,10 @@ builder.objectField(CellarItemType, "ownerScore", (t) =>
   }),
 );
 
+const LeftCellarType = builder
+  .objectRef<LeftCellar>("LeftCellar")
+  .implement({ fields: (t) => ({ id: t.exposeID("id") }) });
+
 const DeletedCellarType = builder
   .objectRef<DeletedCellar>("DeletedCellar")
   .implement({
@@ -982,7 +1035,8 @@ const UpdateCellarItemInput = builder.inputType("UpdateCellarItemInput", {
       required: false,
       description:
         "Move the bottle to this cellar, which the viewer must be able to " +
-        "write. A move clears `location`; the bottle's logs follow it. Its " +
+        "write. A move clears `location` unless the same input sets it; the " +
+        "bottle's logs follow it. Its " +
         "own cellar is a no-op.",
     }),
   }),
@@ -1280,6 +1334,34 @@ builder.mutationField("deleteCellar", (t) =>
   }),
 );
 
+builder.mutationField("restoreCellar", (t) =>
+  t.field({
+    type: CellarType,
+    description:
+      "CELLAR-14: Undo for `deleteCellar`, for a day, under the same id: the " +
+      "name, privacy, place and co-owners (those still your friends). The " +
+      "creator's alone; `NotFoundError` for anyone else, and after the day. " +
+      "Again is a no-op.",
+    errors: {},
+    args: { cellarId: t.arg.id({ required: true }) },
+    resolve: (_root, args, context) =>
+      context.actor(CellarActorDescriptor, String(args.cellarId)).restore(),
+  }),
+);
+
+builder.mutationField("leaveCellar", (t) =>
+  t.field({
+    type: LeftCellarType,
+    description:
+      "CELLAR-19: a co-owner takes themselves out of a cellar. Its bottles " +
+      "stay. `ConflictError` for the creator, who deletes it instead.",
+    errors: {},
+    args: { cellarId: t.arg.id({ required: true }) },
+    resolve: (_root, args, context) =>
+      context.actor(CellarActorDescriptor, String(args.cellarId)).leave(),
+  }),
+);
+
 builder.mutationField("addItemToCellar", (t) =>
   t.field({
     type: CellarItemType,
@@ -1304,8 +1386,8 @@ builder.mutationField("updateCellarItem", (t) =>
       cellarItemId: t.arg.id({ required: true }),
       input: t.arg({ type: UpdateCellarItemInput, required: true }),
     },
-    resolve: (_root, args, context) =>
-      context
+    resolve: async (_root, args, context) => {
+      const bottle = await context
         .actor(CellarActorDescriptor, String(args.cellarId))
         .updateItem(
           String(args.cellarItemId),
@@ -1313,7 +1395,25 @@ builder.mutationField("updateCellarItem", (t) =>
             args.input,
             UPDATE_CELLAR_ITEM,
           ) satisfies UpdateCellarItemInputType,
-        ),
+        );
+      // DESK-3: a move is written by the cellar it leaves, so the one it
+      // enters could answer the next read from its old list. The bottle has
+      // moved either way, so a failure here only leaves that window open.
+      if (bottle.cellarId !== String(args.cellarId).toLowerCase()) {
+        await context
+          .actor(CellarActorDescriptor, bottle.cellarId)
+          .bottleMovedIn()
+          .catch((error: unknown) =>
+            emit({
+              name: "cellar.moved_in_failed",
+              severity: "WARN",
+              message: `cellar ${bottle.cellarId} was not told of a bottle moved into it`,
+              attributes: { "error.message": String(error) },
+            }),
+          );
+      }
+      return bottle;
+    },
   }),
 );
 
@@ -1362,16 +1462,40 @@ builder.mutationField("restoreCellarItem", (t) =>
 builder.mutationField("setCellarItemPercentage", (t) =>
   t.field({
     type: CellarItemType,
+    description:
+      "With `expectedPercentage`, a bottle at another level (or finished) is " +
+      "left alone: a `ConflictError` with reason LEVEL_CHANGED or " +
+      "BOTTLE_FINISHED. Without it the level is set whatever it was.",
     errors: {},
     args: {
       cellarId: t.arg.id({ required: true }),
       cellarItemId: t.arg.id({ required: true }),
       percentageRemaining: t.arg.float({ required: true }),
+      expectedPercentage: t.arg.float({
+        description: "The level this change was worked out from.",
+      }),
+      openAt: t.arg({
+        type: "DateTime",
+        description:
+          "Opens a sealed bottle at this time; one already open keeps its " +
+          "own. An explicit null seals it again (Undo of a first pour).",
+      }),
     },
     resolve: (_root, args, context) =>
       context
         .actor(CellarActorDescriptor, String(args.cellarId))
-        .setItemPercentage(String(args.cellarItemId), args.percentageRemaining),
+        .setItemPercentage(
+          String(args.cellarItemId),
+          args.percentageRemaining,
+          {
+            ...(present(args.expectedPercentage)
+              ? { expected: args.expectedPercentage }
+              : {}),
+            ...(args.openAt === undefined
+              ? {}
+              : { openAt: args.openAt === null ? null : String(args.openAt) }),
+          },
+        ),
   }),
 );
 

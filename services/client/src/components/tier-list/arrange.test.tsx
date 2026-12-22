@@ -66,6 +66,8 @@ mock.module("next/navigation", () => ({
   usePathname: () => "/tier-lists/tl-1",
   useSearchParams: () => new URLSearchParams(),
 }));
+/** Another device edited the list first, so an Undo is refused. */
+let undoRefused = false;
 /** H5-92: what `?add=` holds; the page clears it once read. */
 let addParam: string | null = null;
 /** The page's `?tab=` (H5-73's tests open Insights), and the tabs it set. */
@@ -89,12 +91,14 @@ mock.module("@/components/app/notify", () => ({
   dismissNotification: () => {},
   UNDO_TOAST_MS: 5000,
 }));
+/** The `seq` a move answers with; null for one that moved nothing. */
+let moveSeq: number | null = 8;
 mock.module("@/components/tier-list/actions", () => ({
   isValidListType: () => true,
   useTierListActions: () => ({
     removeItemFromTierListAction: async (id: string) => {
       calls.push(`remove ${id}`);
-      return { success: true };
+      return { success: true, editSeq: 8 };
     },
     reorderBandAction: async (
       call: { band: number; orderedIds: string[]; movedId?: string },
@@ -102,7 +106,7 @@ mock.module("@/components/tier-list/actions", () => ({
     ) => {
       calls.push(`reorder ${id} ${call.band} ${call.orderedIds.join(",")}`);
       movedIds.push(call.movedId);
-      return { success: true };
+      return { success: true, editSeq: moveSeq };
     },
     requestInsightsAction: async (id: string) => {
       calls.push(`insights ${id}`);
@@ -111,6 +115,9 @@ mock.module("@/components/tier-list/actions", () => ({
     addItemToTierListAction: async () => ({ success: true }),
     undoAction: async (id: string, expectedSeq: number) => {
       calls.push(`undo ${id} #${expectedSeq}`);
+      if (undoRefused) {
+        return { success: false, error: "Changed elsewhere.", moved: true };
+      }
       return {
         success: true,
         applied: edit,
@@ -128,18 +135,53 @@ mock.module("@/components/tier-list/actions", () => ({
   }),
 }));
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TierListViewPage } = await import("./TierListViewPage");
-const { KEEP_IN_VIEW_GAP, MOVE_TOAST_PX } = await import("./keep-in-view");
+const { KEEP_IN_VIEW_GAP, keepRowInView, MOVE_TOAST_PX } =
+  await import("./keep-in-view");
 const { TierListInsightsPanel } =
   await import("./insights/TierListInsightsPanel");
 
+/** LISTS-10: what the list's add suggestions answer; null never answers. */
+let suggestions: unknown = null;
 const client = new Client({
   url: "http://test.invalid/graphql",
-  exchanges: [],
+  exchanges: [fetchExchange],
+  fetch: (async (url: unknown, init?: { body?: unknown }) =>
+    suggestions !== null &&
+    `${String(url)}${String(init?.body)}`.includes("TierListAddSuggestions")
+      ? new Response(JSON.stringify({ data: suggestions }), {
+          headers: { "content-type": "application/json" },
+        })
+      : new Promise<Response>(() => {})) as typeof fetch,
+});
+const suggested = (section: string, id: string, name: string) => ({
+  cursor: id,
+  node: {
+    section,
+    entryType: "ITEM",
+    myScore: null,
+    cellarName: section === "IN_CELLARS" ? "Garage" : null,
+    bottleCount: 1,
+    logCount: 1,
+    lastTastedAt: null,
+    friendBand: null,
+    friendCount: null,
+    friend: null,
+    place: null,
+    item: {
+      __typename: "ItemCard",
+      id,
+      type: "WINE",
+      name,
+      brandName: null,
+      vintage: null,
+      displayImage: null,
+    },
+  },
 });
 
 const items = ["Barolo", "Rioja", "Chianti"].map((name, i) => ({
@@ -184,6 +226,7 @@ beforeEach(() => {
   calls.length = 0;
   movedIds.length = 0;
   addParam = null;
+  suggestions = null;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -261,6 +304,11 @@ const remove = async (name: string) => {
 };
 
 describe("Arrange (X23 / D4)", () => {
+  const moveRioja = async () => {
+    await click(row("Rioja"));
+    await click(button("Move up one"));
+  };
+
   test("read-only until Arrange — even with the old lock set — and Done ends it", async () => {
     await render();
     assert.equal(document.querySelector('[aria-label^="Remove "]'), null);
@@ -292,12 +340,66 @@ describe("Arrange (X23 / D4)", () => {
     assert.equal(document.querySelector('[aria-label^="Reorder "]'), null);
   });
 
-  test("FR-8 / F-91: a fresh Edit order offers no Undo, and the bar draws none", async () => {
+  test("LISTS-14 / FR-8: the bar's Undo and Redo step only this session's moves", async () => {
     // The list's history already holds an edit (#7) from before.
     await render();
     await editOrder();
-    assert.throws(() => button(/^Undo/), "no Undo in the edit bar");
-    assert.throws(() => button(/^Redo/), "no Redo in the edit bar");
+    assert.equal(button(/^Undo/).disabled, true, "nothing to undo yet");
+    assert.equal(button(/^Redo/).disabled, true, "nothing to redo yet");
+    await moveRioja();
+    await render({ ...data, history: { ...data.history, undo: move } });
+    assert.ok(button("Undo: moved Rioja to Very good"));
+    await click(button(/^Undo/));
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
+  });
+
+  test("V3-2: another window's newer move is never named or taken by Undo, which says why", async () => {
+    await render();
+    await editOrder();
+    await moveRioja();
+    const theirs = { ...edit, seq: move.seq + 1, entryName: "Chianti" };
+    await render({ ...data, history: { ...data.history, undo: theirs } });
+    assert.equal(
+      button(/^Undo/).getAttribute("aria-label"),
+      "Undo",
+      "their move is not what this button takes back",
+    );
+    undoRefused = true;
+    try {
+      await click(button(/^Undo/));
+    } finally {
+      undoRefused = false;
+    }
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
+    assert.equal(toasts.at(-1)?.message, "Changed elsewhere.");
+    // Moving it back by hand is this session's own newest edit again.
+    moveSeq = 10;
+    try {
+      await click(button("Move up one"));
+    } finally {
+      moveSeq = 8;
+    }
+    await render({
+      ...data,
+      history: { ...data.history, undo: { ...move, seq: 10 } },
+    });
+    await click(button(/^Undo/));
+    assert.equal(calls.at(-2), "undo tl-1 #10");
+  });
+
+  test("V3-2: another window's move alone leaves Undo with nothing", async () => {
+    await render();
+    await editOrder();
+    const theirs = { ...edit, seq: move.seq };
+    await render({ ...data, history: { ...data.history, undo: theirs } });
+    assert.equal(button(/^Undo/).disabled, true);
+    await pressZ();
+    assert.deepEqual(calls, []);
+  });
+
+  test("FR-8: ⌘Z in a fresh Edit order takes nothing back", async () => {
+    await render();
+    await editOrder();
     await pressZ();
     assert.deepEqual(calls, [], "⌘Z reaches nothing made before the session");
   });
@@ -328,6 +430,40 @@ describe("Arrange (X23 / D4)", () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     assert.deepEqual(calls.slice(4), [`redo tl-1 #${edit.seq}`, "refresh"]);
+  });
+
+  test("H-29: a move's Undo names that move, not what another device put on top", async () => {
+    const theirs = { ...edit, seq: move.seq + 1 };
+    await render();
+    await editOrder();
+    await click(row("Rioja"));
+    await click(button("Move up one"));
+    const undoMove = toasts.at(-1)?.options?.undo;
+    assert.ok(undoMove);
+    // The bar's Undo, before the refresh has named anything.
+    await click(button(/^Undo/));
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
+    // The refresh brings another device's edit on top of the move.
+    await render({ ...data, history: { ...data.history, undo: theirs } });
+    await act(async () => {
+      undoMove();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    assert.deepEqual(calls.slice(4), ["undo tl-1 #8", "refresh"]);
+  });
+
+  test("H-29: a move that moved nothing offers no Undo", async () => {
+    await render();
+    await editOrder();
+    await click(row("Rioja"));
+    moveSeq = null;
+    try {
+      await click(button("Move up one"));
+    } finally {
+      moveSeq = 8;
+    }
+    assert.match(toasts.at(-1)?.message ?? "", /^(Moved to|New) #/);
+    assert.equal(toasts.at(-1)?.options?.undo, undefined);
   });
 
   test("F-220 (V2-fid-30): Filter ends in a solid Show n, before a pick and after", async () => {
@@ -389,59 +525,29 @@ describe("Arrange (X23 / D4)", () => {
       "Undo removing Rioja",
     );
 
-    // The toast's Undo, tapped before the refresh says which edit the
-    // removal was: it waits for that instead of stepping blind…
-    let tapped: Promise<void> | undefined;
+    // Tapped before the refresh: it names the removal by its own seq.
     await act(async () => {
-      tapped = Promise.resolve(toasts.at(-1)?.options?.undo?.());
+      toasts.at(-1)?.options?.undo?.();
       await new Promise((r) => setTimeout(r, 0));
-    });
-    assert.deepEqual(calls, ["remove row-1", "refresh"], "nothing sent yet");
-    // …and names the edit once the refreshed history arrives.
-    const removal = {
-      seq: 8,
-      kind: "REMOVE" as const,
-      entryName: "Rioja",
-      fromBand: 3,
-      toBand: null,
-    };
-    await render({
-      ...data,
-      history: { canUndo: true, canRedo: false, undo: removal, redo: null },
-    });
-    await act(async () => {
-      await tapped;
-      await new Promise((r) => setTimeout(r, 250));
     });
     assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
   });
 
-  test("a removal's Undo whose refresh shows nothing left to undo sends nothing, and says so", async () => {
-    await render({
-      ...data,
-      history: { canUndo: false, canRedo: false, undo: null, redo: null },
-    });
+  test("a removal's Undo refused elsewhere says so", async () => {
+    await render();
     await editOrder();
     await remove("Rioja");
-    let tapped: Promise<void> | undefined;
-    await act(async () => {
-      tapped = Promise.resolve(toasts.at(-1)?.options?.undo?.());
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    // Another tab already took the removal back: the refresh has no Undo.
-    await render({
-      ...data,
-      history: { canUndo: false, canRedo: true, undo: null, redo: edit },
-    });
-    await act(async () => {
-      await tapped;
-      await new Promise((r) => setTimeout(r, 250));
-    });
-    assert.deepEqual(calls, ["remove row-1", "refresh", "refresh"]);
-    assert.equal(
-      toasts.at(-1)?.message,
-      "Nothing to undo on this list any more.",
-    );
+    undoRefused = true;
+    try {
+      await act(async () => {
+        toasts.at(-1)?.options?.undo?.();
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    } finally {
+      undoRefused = false;
+    }
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
+    assert.equal(toasts.at(-1)?.message, "Changed elsewhere.");
     assert.equal(toasts.at(-1)?.options?.tone, "error");
   });
 
@@ -449,27 +555,50 @@ describe("Arrange (X23 / D4)", () => {
     await render({ ...data, history: { ...data.history, undo: move } });
     await pressZ();
     assert.deepEqual(calls, []);
-    // A session opened before #8 landed (another tab's edit, say) still
-    // does not reach #7; it reaches #8 only because #8 is newer.
-    await render();
     await editOrder();
     await pressZ();
-    assert.deepEqual(calls, []);
-    await render({ ...data, history: { ...data.history, undo: move } });
+    assert.deepEqual(calls, [], "#8 was made before the session");
+    moveSeq = 9;
+    try {
+      await moveRioja();
+    } finally {
+      moveSeq = 8;
+    }
     await pressZ();
-    assert.deepEqual(calls, ["undo tl-1 #8", "refresh"]);
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #9", "refresh"]);
   });
 
-  test("an empty list's Add from what you've tasted opens the picker", async () => {
+  test("LISTS-10: the tasted way in is there only with something in it, and opens on that", async () => {
     await render({ ...data, items: [], itemCount: 0 });
     // Nothing to put in order: no Arrange, and the empty state's two Adds.
     assert.throws(() => button(/^Arrange: /));
     assert.ok(button("Add a wine"));
+    assert.throws(() => button("Add from what you’ve tasted"));
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    suggestions = {
+      tierList: {
+        __typename: "TierList",
+        id: "tl-1",
+        addSuggestions: {
+          edges: [
+            suggested("IN_CELLARS", "w-1", "Cellared"),
+            suggested("TASTED", "w-2", "Tasted"),
+          ],
+        },
+      },
+    };
+    await render({ ...data, items: [], itemCount: 0 });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    const sections = () =>
+      [...document.querySelectorAll('[role="dialog"] h3')].map(
+        (h) => h.textContent,
+      );
     await click(button("Add from what you’ve tasted"));
-    assert.ok(
-      document.querySelector('[role="dialog"]'),
-      "the picker did not open",
-    );
+    assert.deepEqual(sections(), ["Tasted, not ranked", "In your cellars"]);
   });
 
   test("SPEC 16/17: a dock move is one band order, its rank said once, and #1 is New #1", async () => {
@@ -589,6 +718,45 @@ describe("Share and Details open L2's sheets (F-22 / H-33)", () => {
     );
   });
 
+  test("LISTS-13: Edit order is in the ⋯ menu too, and only the owner's", async () => {
+    await render();
+    await more();
+    await click(button("Edit order"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    assert.ok(editBar(), "Edit order opened");
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render({ ...data, privacy: "PUBLIC", isOwner: false });
+    await more();
+    assert.throws(() => button("Edit order"), "a reader is never offered it");
+  });
+
+  test("LISTS-8: the ⋯ menu is closed when the page comes back from the map", async () => {
+    const page = (mode: "visible" | "hidden") =>
+      act(async () => {
+        root.render(
+          <Provider value={client}>
+            <TooltipProvider>
+              <Activity mode={mode}>
+                <TierListViewPage data={data} insightsData={insights} />
+              </Activity>
+            </TooltipProvider>
+          </Provider>,
+        );
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    await page("visible");
+    await more();
+    assert.ok(button("Share"));
+    // Its Show on the map row navigates: the router hides this page.
+    await page("hidden");
+    await page("visible");
+    assert.throws(() => button("Share"), "the menu was still open");
+  });
+
   test("Details opens the details sheet on the page, with the list's values", async () => {
     await render();
     await more();
@@ -688,7 +856,7 @@ describe("Insights writes itself on first open (L12, MC-quota)", () => {
     );
   });
 
-  test("a quota refusal shows Limit reached with the reset", async () => {
+  test("a quota refusal names the limit, with the reset", async () => {
     insightsAnswer = {
       success: false,
       failure: {
@@ -699,7 +867,7 @@ describe("Insights writes itself on first open (L12, MC-quota)", () => {
     };
     await renderPanel();
     const text = document.body.textContent ?? "";
-    assert.match(text, /Limit reached/);
+    assert.match(text, /You've used your AI insights for now/);
     assert.match(text, /try again/i);
     assert.equal(
       document.querySelector('[aria-label="Writing insights"]'),
@@ -770,7 +938,7 @@ describe("H5-73 / F-94: the page hands Insights its rows, its add and the band d
   test("a Shape bar opens Rankings showing only that band", async () => {
     tabValue = "insights";
     await renderInsights(data, ready);
-    await click(button(/^Outstanding: 1 wines\. Show them/));
+    await click(button(/^Outstanding: 1 wine\. Show them/));
     assert.deepEqual(tabSets, ["rankings"]);
     tabValue = "rankings";
     await renderInsights(data, ready);
@@ -1117,5 +1285,21 @@ describe("F-214 / F-215: geometry on a phone", () => {
     rioja = rect(540, 604);
     await click(button("Move up one"));
     assert.deepEqual(scrolls.slice(1), [604 - clearBottom + KEEP_IN_VIEW_GAP]);
+  });
+
+  test("V3-20: with no dock, as on a desktop, the row still clears the toast", () => {
+    let row = rect(560, 624);
+    rectOf = (el) => {
+      if (el === container) return rect(0, 700);
+      if (el.firstElementChild?.id === "row-1") return row;
+      return null;
+    };
+    container.innerHTML = '<div><div id="row-1"></div></div>';
+    keepRowInView("row-1");
+    // The toast is 24 up and about 68 tall: its top is at 608.
+    assert.deepEqual(scrolls, [624 - 608 + KEEP_IN_VIEW_GAP]);
+    row = rect(400, 464);
+    keepRowInView("row-1");
+    assert.equal(scrolls.length, 1);
   });
 });

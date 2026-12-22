@@ -12,6 +12,7 @@
  * yours to see" — and a page that renders "not found" is the correct response
  * to it, not an error boundary.
  */
+import { withReturnTo } from "../../utilities/sanitize-return-to.ts";
 import type {
   ActorErrorCode,
   ActorErrorFields,
@@ -60,6 +61,51 @@ const UNREACHABLE: ApiFailure = {
   message: "The server did not answer. Check your connection and try again.",
 };
 
+/** What a save says once the session has ended (`reason: SIGNED_OUT`). */
+export const SIGNED_OUT_MESSAGE = "You’re signed out. Sign in again.";
+
+/** Whether a mutation's answer is a refusal because the session ended. */
+export const signedOutOf = (data: unknown): boolean =>
+  typeof data === "object" &&
+  data !== null &&
+  Object.values(data).some(
+    (field: unknown) =>
+      typeof field === "object" &&
+      field !== null &&
+      "reason" in field &&
+      field.reason === "SIGNED_OUT",
+  );
+
+const onSignIn = (): boolean =>
+  /^\/sign-(in|up)(\/|$)/.test(window.location.pathname ?? "");
+
+/** `/sign-in`, coming back to this page: a kept draft opens there again. */
+export const signInAgainHref = (): string => {
+  const { pathname = "", search = "" } = window.location;
+  return onSignIn()
+    ? "/sign-in"
+    : withReturnTo("/sign-in", `${pathname}${search}`);
+};
+
+/** A toast's Sign in, when `message` says the session ended; else nothing. */
+export const signInAgain = (
+  message: string,
+): { undo?: () => void; actionLabel?: string } =>
+  message === SIGNED_OUT_MESSAGE
+    ? {
+        actionLabel: "Sign in",
+        // VH-13: there already, the way back that page was given stays.
+        undo: () => {
+          const back = onSignIn()
+            ? new URLSearchParams(window.location.search).get("returnTo")
+            : null;
+          window.location.assign(
+            back === null ? signInAgainHref() : withReturnTo("/sign-in", back),
+          );
+        },
+      }
+    : {};
+
 /**
  * Narrow a result union to its success branch.
  *
@@ -95,7 +141,10 @@ export const unwrapResult = <
       code: failure.code ?? "UNKNOWN",
       reason: failure.reason ?? null,
       retryAt: failure.retryAt ?? null,
-      message: failure.message ?? "Something went wrong.",
+      message:
+        failure.reason === "SIGNED_OUT"
+          ? SIGNED_OUT_MESSAGE
+          : (failure.message ?? "Something went wrong."),
     },
   };
 };
@@ -108,17 +157,43 @@ export const unwrapResult = <
  * comes back as a GraphQL error with `data: null`, and `unwrapResult` would
  * report it as "the server did not answer", which is both wrong and unhelpful.
  * Prefer this when URQL hands you an `error`.
+ *
+ * L9: neither URQL's words ("[Network] Failed to fetch") nor a masked
+ * resolver's are for a person, so they never show. A bare `{ message }` is
+ * the caller's own sentence and stands.
  */
 export const failureFromTransport = (error: {
   message: string;
-  graphQLErrors?: readonly { message: string }[];
-}): ApiFailure => ({
-  __typename: "TransportError",
-  code: "TRANSPORT",
-  reason: null,
-  retryAt: null,
-  message: error.graphQLErrors?.[0]?.message ?? error.message,
-});
+  networkError?: unknown;
+  graphQLErrors?: readonly {
+    message: string;
+    extensions?: { code?: unknown };
+  }[];
+  response?: { status?: number };
+}): ApiFailure => {
+  const first = error.graphQLErrors?.[0];
+  const code = first?.extensions?.code;
+  if (error.response?.status === 401 || code === "UNAUTHENTICATED") {
+    return {
+      ...UNREACHABLE,
+      reason: "SIGNED_OUT",
+      message: SIGNED_OUT_MESSAGE,
+    };
+  }
+  // The proxy's own sentence: how long to wait.
+  if (first !== undefined && code === "RATE_LIMITED") {
+    return { ...UNREACHABLE, message: first.message };
+  }
+  if (first !== undefined) {
+    return {
+      ...UNREACHABLE,
+      message: "That didn’t go through. Try again in a moment.",
+    };
+  }
+  return error.networkError
+    ? UNREACHABLE
+    : { ...UNREACHABLE, message: error.message };
+};
 
 /** True for the one error code a page should render as "not found" (§1.6). */
 export const isNotFound = (error: ApiFailure): boolean =>

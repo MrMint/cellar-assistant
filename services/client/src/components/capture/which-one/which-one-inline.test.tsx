@@ -60,12 +60,13 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
   };
   sent.push(body);
   const data =
-    body.operationName === "WhichOne"
+    body.operationName === "WhichOne" || body.operationName === "DraftNow"
       ? {
           itemOnboarding: {
             __typename: "ItemOnboarding",
             id: "ob-1",
             status: "PENDING",
+            reopenCount: 0,
             cellarId: "c-other",
             itemType: "SPIRIT",
             displayName: "Reposado",
@@ -88,6 +89,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
             },
           }
         : {
+            myCellars: { __typename: "CellarConnection", edges: [] },
             resolveItemOnboardingCandidate: {
               __typename: "ItemOnboardingCandidateResolution",
             },

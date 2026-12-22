@@ -1,6 +1,5 @@
 "use client";
 
-import NextImage from "next/image";
 import {
   type FormEvent,
   type ReactNode,
@@ -24,6 +23,7 @@ import {
   Search,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { Photo } from "@/components/app/parts/Photo";
 import {
   BandMarker,
   BANDS as RANKED_BANDS,
@@ -75,7 +75,13 @@ import {
   suggestionSections,
   togglePick,
 } from "./add-entry";
-import { BAND_LABELS, entryNoun, type TierListEntityType } from "./constants";
+import {
+  BAND_LABELS,
+  BAND_STARS,
+  BANDS_EXPLAINED,
+  entryNoun,
+  type TierListEntityType,
+} from "./constants";
 import { bandForScore } from "./history";
 import { PairwisePlacement } from "./pairwise/PairwisePlacement";
 import {
@@ -85,6 +91,7 @@ import {
   TierListItemPickerQuery,
   TierListPlacePickerQuery,
 } from "./queries";
+import { dropSecondTap } from "./second-tap";
 
 export type { AddEntryCandidate } from "./add-entry";
 
@@ -115,7 +122,7 @@ const ENTITY_LABELS: Record<TierListEntityType, string> = {
  * pickable the same way, and picks made in the sections survive a search.
  *
  * Kept from X23: the **whole row** is the control, each row says where it
- * will land — your rating's band, or Unrated — and what is already on the
+ * will land (your rating's band, when you have rated it) and what is already on the
  * board reads **On this list**, disabled. The parent remounts the sheet on
  * every open (`key`), so a reopened one starts with nothing picked and no
  * stale search.
@@ -128,6 +135,7 @@ const ENTITY_LABELS: Record<TierListEntityType, string> = {
 export function AddEntryModal({
   open,
   onClose,
+  onPlaced,
   onAdd,
   busy,
   error,
@@ -136,9 +144,12 @@ export function AddEntryModal({
   onList,
   tierListId,
   bandCounts,
+  startAt,
 }: {
   open: boolean;
   onClose: () => void;
+  /** A placement's own edit, by `seq` (V3-2). */
+  onPlaced?: (seq: number | null) => void;
   /**
    * The picks, in the order picked. `band` is the band step's answer for
    * the picks your rating gives none (F-175); a rated pick keeps its own.
@@ -154,6 +165,8 @@ export function AddEntryModal({
   tierListId: string;
   /** How many sit in each band now: the band step's counts. */
   bandCounts?: Readonly<Record<number, number>>;
+  /** LISTS-10: the section drawn first, for a way in that names one. */
+  startAt?: AddEntrySection;
 }) {
   const client = useClient();
   const entityType: TierListEntityType = isValidListType(listType)
@@ -341,6 +354,7 @@ export function AddEntryModal({
           tierListId={tierListId}
           candidate={placing}
           onDone={onClose}
+          onPlaced={onPlaced}
         />
       </ResponsiveDialog>
     );
@@ -386,8 +400,9 @@ export function AddEntryModal({
             <Button
               className="flex-[2]"
               disabled={picked.length === 0 || busy}
-              onClick={() => {
+              onClick={(event) => {
                 feedback("press");
+                dropSecondTap(event);
                 if (picked.length === 1 && onlyPick !== undefined) {
                   setPlacing(onlyPick);
                 } else if (picked.some(isUnratedPick)) {
@@ -492,6 +507,7 @@ export function AddEntryModal({
             picks={picks}
             busy={busy}
             onToggle={toggle}
+            startAt={startAt}
           />
         )}
       </div>
@@ -512,6 +528,7 @@ function Suggestions({
   picks,
   busy,
   onToggle,
+  startAt,
 }: {
   open: boolean;
   tierListId: string;
@@ -520,6 +537,7 @@ function Suggestions({
   picks: Picks;
   busy: boolean;
   onToggle: (candidate: AddEntryCandidate) => void;
+  startAt?: AddEntrySection | undefined;
 }) {
   const [{ data, fetching, error }, reexecute] = useQuery({
     query: TierListAddSuggestionsQuery,
@@ -541,8 +559,12 @@ function Suggestions({
     const nodes: SuggestionNode[] = result.data.addSuggestions.edges.map(
       (edge) => edge.node,
     );
-    return suggestionSections(nodes, entityType);
-  }, [data, entityType]);
+    const drawn = suggestionSections(nodes, entityType);
+    return [
+      ...drawn.filter(({ section }) => section === startAt),
+      ...drawn.filter(({ section }) => section !== startAt),
+    ];
+  }, [data, entityType, startAt]);
 
   if (fetching && sections === null) {
     return (
@@ -572,7 +594,7 @@ function Suggestions({
     return (
       <p className="t-body m-0 text-center text-ink-3">
         {`Search for ${entityType === "place" ? "a place" : "an item"} to add.`}{" "}
-        It lands in the band your rating gives it, or Unrated.
+        It lands in the band your rating gives it, or you pick one.
       </p>
     );
   }
@@ -810,16 +832,13 @@ export function CandidateThumb({
           className="size-5 text-glyph"
         />
       )}
-      {photoUrl !== null && photoUrl !== "" && (
-        <NextImage
-          src={photoUrl}
-          alt=""
-          fill
-          sizes="40px"
-          draggable={false}
-          className="object-cover"
-        />
-      )}
+      <Photo
+        url={photoUrl}
+        fallback={null}
+        sizes="40px"
+        draggable={false}
+        className="object-cover"
+      />
     </span>
   );
 }
@@ -935,6 +954,14 @@ function BandStep({
           </span>
         </div>
       </div>
+      <p className="t-body m-0 text-ink-2">
+        {picks.every(isUnratedPick)
+          ? "They all go in the one band you pick."
+          : "The ones you haven’t rated all go in the band you pick. The rest keep the band your rating gives them."}
+      </p>
+      {Object.values(counts ?? {}).every((count) => count === 0) && (
+        <p className="t-body m-0 text-ink-2">{BANDS_EXPLAINED}</p>
+      )}
       <fieldset aria-label="Band" className="m-0 flex flex-col border-0 p-0">
         {RANKED_BANDS.map(({ band, name }) => (
           <button
@@ -945,15 +972,20 @@ function BandStep({
               feedback("tick");
               onChoose(band);
             }}
-            className="-mx-2 flex h-[52px] items-center gap-3 rounded-md px-2 text-left outline-none active:bg-raised focus-visible:bg-raised disabled:opacity-50"
+            className="-mx-2 flex min-h-14 items-center gap-3 rounded-md px-2 text-left outline-none active:bg-raised focus-visible:bg-raised disabled:opacity-50"
           >
             <BandMarker band={band} />
-            <span className="t-head min-w-0 flex-1 truncate text-ink">
-              {name}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="t-head truncate text-ink">{name}</span>
+              <span className="t-cap tabular text-ink-2">
+                {BAND_STARS[band]}
+              </span>
             </span>
-            <span className="t-cap tabular text-ink-3">
-              {counts?.[band] ?? 0}
-            </span>
+            {(counts?.[band] ?? 0) > 0 && (
+              <span className="t-cap tabular text-ink-2">
+                {counts?.[band]} {noun(counts?.[band] ?? 0)}
+              </span>
+            )}
             <ChevronRight
               aria-hidden
               strokeWidth={ICON_STROKE}

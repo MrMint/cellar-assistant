@@ -67,6 +67,19 @@ describe("isSureMatch and To finish (FR-3)", () => {
     ).toBe(false);
   });
 
+  it("R-121: an import's one look-alike is a question; a label read's is its match", () => {
+    const row = {
+      status: "NEEDS_DETAILS",
+      defaults: defaults({ catalogCandidates: one(0.85) }),
+      detectedItemType: null,
+    } as const;
+    expect(isWhichOne({ ...row, source: "import" })).toBe(true);
+    expect(isWhichOne({ ...row, source: "capture" })).toBe(false);
+    expect(
+      isWhichOne({ ...row, defaults: defaults({}), source: "import" }),
+    ).toBe(false);
+  });
+
   it("lists a read left at Is this it? as WHICH_ONE, open or saved", () => {
     const sure = defaults({
       duplicateChecked: true,

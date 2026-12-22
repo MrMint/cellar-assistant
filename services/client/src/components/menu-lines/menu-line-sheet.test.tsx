@@ -294,3 +294,95 @@ describe("MenuLineSheet — an unmatched line", () => {
     assert.ok(button(/Add to catalog/));
   });
 });
+
+describe("MenuLineSheet: a cocktail (MAP-28)", () => {
+  const cocktail = menuItemFrom({
+    id: "55555555-5555-4555-8555-555555555555",
+    name: "LAKESIDE OLD FASHIONED",
+    detectedItemType: "cocktail",
+    extractedAttributes: { search_name: "old fashioned" },
+  });
+  const RECIPE = "66666666-6666-4666-8666-666666666666";
+  const recipes = (found: boolean, log: unknown) => (sent: Sent) =>
+    opName(sent) === "MenuLineRecipes"
+      ? {
+          recipeSearch: {
+            __typename: "RecipeSearchConnection",
+            edges: found
+              ? [
+                  {
+                    node: {
+                      __typename: "RecipeSearchHit",
+                      recipeId: RECIPE,
+                      name: "Old Fashioned",
+                      type: "cocktail",
+                      recipe: {
+                        __typename: "Recipe",
+                        id: RECIPE,
+                        isDraft: false,
+                        isWantToTry: false,
+                      },
+                    },
+                  },
+                ]
+              : [],
+          },
+        }
+      : opName(sent) === "LogDrink"
+        ? { logDrink: log }
+        : {};
+
+  test("I'm having this checks the recipe in at this place; a refusal keeps the same id to retry", async () => {
+    const { client, seen } = recording(
+      recipes(true, {
+        __typename: "ValidationError",
+        code: "VALIDATION",
+        reason: null,
+        message: "no",
+        retryAt: null,
+      }),
+    );
+    await mount(client, cocktail);
+    assert.match(document.body.textContent ?? "", /Which recipe is it\?/);
+    assert.ok(button(/Want to try/));
+    await act(async () => button(/I'm having this/)?.click());
+    await flush();
+    await act(async () => button(/I'm having this/)?.click());
+    await flush();
+    const logs = seen.filter((op) => opName(op) === "LogDrink");
+    assert.equal(logs.length, 2);
+    assert.deepEqual(logs[0]?.variables.input, {
+      recipeId: RECIPE,
+      placeId: "p1",
+    });
+    assert.equal(logs[0]?.variables.id, logs[1]?.variables.id);
+  });
+
+  test("with no recipe it says why, and still offers the search", async () => {
+    const { client } = recording(recipes(false, null));
+    await mount(client, cocktail);
+    assert.match(document.body.textContent ?? "", /No recipe here matches/);
+    assert.equal(button(/I'm having this/), undefined);
+    assert.ok(document.querySelector('a[href="/recipes?q=old%20fashioned"]'));
+  });
+});
+
+describe("MenuLineSheet: from md up (MAP-30, MAP-31)", () => {
+  test("it is a dialog with a Close button, and Not this has room", async () => {
+    const phone = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      ...phone(query),
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as typeof window.matchMedia;
+    try {
+      const { client } = recording(() => ({}));
+      await mount(client, matchedLine(true));
+      assert.ok(document.querySelector('button[aria-label="Close"]'));
+      assert.doesNotMatch(button(/^Not this$/)?.className ?? "", /\bpx-0\b/);
+    } finally {
+      window.matchMedia = phone;
+    }
+  });
+});

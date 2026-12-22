@@ -8,12 +8,16 @@ import { NoResults, People } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { useAppKey } from "@/components/app/overlays/app-keys";
+import { useOnline } from "@/components/app/overlays/OfflineStrip";
+import { useShellViewer } from "@/components/app/overlays/ShellViewer";
 import { PersonRow } from "@/components/app/parts/PersonRow";
 import { useNavigate } from "@/components/app/useNavigate";
 import { friendsSinceLine } from "@/components/profile/adapter";
 import { SearchField } from "@/components/shell/SearchField";
 import { Button } from "@/components/ui/button";
+import { AddYourName } from "@/components/user/AddYourName";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import type { ActorErrorReason } from "@/lib/api/errors";
 import type { ResultOf } from "@/lib/api/graphql";
 import type { ApiFailure } from "@/lib/api/result";
@@ -69,7 +73,12 @@ export const classifySendFriendRequestError = (
 const usePolledRefresh = (refresh: () => void) => {
   const saved = useRef(refresh);
   saved.current = refresh;
+  const opened = useRef(false);
   useEffect(() => {
+    // A page left and come back to keeps its state and runs its effects
+    // again (Activity): read then too, not up to 15 s later (PEOPLE-2).
+    if (opened.current) saved.current();
+    opened.current = true;
     const id = window.setInterval(() => saved.current(), POLL_INTERVAL_MS);
     return () => window.clearInterval(id);
   }, []);
@@ -82,7 +91,8 @@ function Section({
   children,
 }: {
   label: string;
-  count: number;
+  /** Null while it isn't known: no number is drawn. */
+  count: number | null;
   children: ReactNode;
 }) {
   const id = `friends-${label.toLowerCase()}`;
@@ -92,7 +102,9 @@ function Section({
         <h2 id={id} className="t-head text-ink">
           {label}
         </h2>
-        <span className="t-cap tabular-nums text-ink-2">{count}</span>
+        {count !== null && (
+          <span className="t-cap tabular-nums text-ink-2">{count}</span>
+        )}
       </div>
       <ul className="flex flex-col divide-y divide-hair">{children}</ul>
     </section>
@@ -157,6 +169,8 @@ export const searchRelation =
 export const FriendsClient = () => {
   const navigate = useNavigate();
   const desktop = useMediaQuery(breakpointUp("md"));
+  const online = useOnline();
+  const viewer = useShellViewer();
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [searchTerm, setSearchTerm] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
@@ -174,11 +188,12 @@ export const FriendsClient = () => {
   const incomingList = useAllFriendRequests("INCOMING");
   const outgoingList = useAllFriendRequests("OUTGOING");
   const searching = searchTerm.trim().length > 0;
-  const [searchResult, reexecuteSearch] = useQuery({
+  const [searchResult] = useQuery({
     query: UserSearchQuery,
     variables: { term: searchTerm },
     pause: !searching,
   });
+  const rereadSearch = useReread(UserSearchQuery, { term: searchTerm });
 
   const refreshLists = () => {
     friendsList.refresh();
@@ -285,7 +300,7 @@ export const FriendsClient = () => {
         const requestId = payload.id;
         markSent(userId, true);
         refreshLists();
-        reexecuteSearch({ requestPolicy: "network-only" });
+        void rereadSearch();
         notify(`Request sent to ${name}`, {
           undo: () => {
             markSent(userId, false);
@@ -341,6 +356,13 @@ export const FriendsClient = () => {
     searchData?.userSearch.__typename === "UserSearchConnection"
       ? searchData.userSearch.edges.map((edge) => edge.node)
       : [];
+  const searchFailed =
+    !searchResult.fetching &&
+    (searchResult.error !== undefined ||
+      (searchData !== undefined &&
+        searchData.userSearch.__typename !== "UserSearchConnection"));
+  const noMatch =
+    !searchResult.fetching && !searchFailed && searchRows.length === 0;
   const relation = searchRelation({
     friends: friendRows.map((row) => row.user.id),
     outgoing: outgoing.map((row) => row.user.id),
@@ -367,11 +389,27 @@ export const FriendsClient = () => {
       />
 
       {searching ? (
-        <Section label="People" count={searchRows.length}>
+        <Section
+          label="People"
+          count={
+            searchFailed || (searchResult.fetching && searchRows.length === 0)
+              ? null
+              : searchRows.length
+          }
+        >
           {searchRows.map((person) => (
             <li key={person.userId}>
               <PersonRow
-                name={person.displayName}
+                name={
+                  <Link
+                    href={`/users/${person.userId}`}
+                    overlay
+                    underline="none"
+                    className="text-ink"
+                  >
+                    {person.displayName}
+                  </Link>
+                }
                 displayName={person.displayName}
                 avatarUrl={person.avatarUrl}
                 actions={
@@ -401,11 +439,30 @@ export const FriendsClient = () => {
               />
             </li>
           ))}
-          {!searchResult.fetching && searchRows.length === 0 && (
+          {searchFailed && (
+            <li className="list-none">
+              <ErrorState
+                title="Couldn't search"
+                reason={
+                  online
+                    ? undefined
+                    : "You're offline. Search again when you're connected."
+                }
+                action={
+                  <Button variant="ghost" onClick={() => void rereadSearch()}>
+                    Try again
+                  </Button>
+                }
+              />
+            </li>
+          )}
+          {noMatch && (
             <li className="list-none">
               <EmptyState
                 illustration={<NoResults aria-hidden strokeWidth={1.5} />}
                 title={`No one matches “${searchTerm.trim()}”`}
+                description="Not on here yet? Send them an invite."
+                action={<InviteFriendButton />}
               />
             </li>
           )}
@@ -414,6 +471,7 @@ export const FriendsClient = () => {
         <EmptyState
           illustration={<People aria-hidden strokeWidth={1.5} />}
           title="No friends yet"
+          description="Friends see each other's lists and check-ins, and can compare taste."
           action={<InviteFriendButton />}
           className="py-10"
         />
@@ -573,8 +631,12 @@ export const FriendsClient = () => {
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
         <AppBar title="Friends" parent="/me" className="min-w-0 flex-1" />
-        <InviteFriendButton variant="outline" className="shrink-0" />
+        {/* One Invite at a time: an empty page draws its own (PEOPLE-35). */}
+        {!(searching ? noMatch : nobody) && (
+          <InviteFriendButton variant="outline" className="shrink-0" />
+        )}
       </div>
+      <AddYourName displayName={viewer.displayName} />
       {/* One tree on both sides of the breakpoint: `desktop` is false on the
           first render and turns true after mount, and swapping the list's
           parent then remounted it, dropping what was typed (F-39). */}

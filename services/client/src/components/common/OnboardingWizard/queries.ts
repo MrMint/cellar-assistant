@@ -197,8 +197,13 @@ export const OnboardingStartMutation = graphql(
       ... on ItemOnboarding {
         ...ItemOnboardingRow
         cellarId
+        noCellar
+        quantity
         draftFields
+        confirmedFields
+        vintageAnswer
         detectedItemType
+        toFinishReason
         duplicateChecked
         candidates(first: 4) {
           edges {
@@ -240,6 +245,138 @@ export const DuplicateCheckedQuery = graphql(
       ... on ItemOnboarding {
         id
         duplicateChecked
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** CAPTURE-42: bottles of an item you still have, across your cellars. */
+export const OwnedBottlesQuery = graphql(
+  `
+  query OnboardingOwnedBottles($itemId: ID!, $type: ItemType!) {
+    item(id: $itemId, type: $type) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          myBottles(first: 1) {
+            totalCount
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** R-32: how the draft stands, read just before it is filed or reopened. */
+export const DraftBottleFragment = graphql(`
+  fragment DraftBottle on CellarItem @_unmask {
+    __typename
+    id
+    item {
+      __typename
+      id
+      type
+      name
+    }
+  }
+`);
+
+export const DraftNowQuery = graphql(
+  `
+  query DraftNow($onboardingId: ID!) {
+    itemOnboarding(id: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+        reopenCount
+        itemType
+        displayName
+        cellarId
+        noCellar
+        quantity
+        frontLabelImageId
+        updatedAt
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * WM-1: which of six bottles, by id, are in the person's cellars, and what of.
+ * An id that is nowhere, or in a cellar that isn't theirs, answers nothing.
+ */
+export const DraftBottlesQuery = graphql(
+  `
+  query DraftBottles(
+    $id0: ID!
+    $id1: ID!
+    $id2: ID!
+    $id3: ID!
+    $id4: ID!
+    $id5: ID!
+  ) {
+    myCellars(first: 100, section: MINE) {
+      __typename
+      ... on CellarConnection {
+        edges {
+          node {
+            __typename
+            id
+            bottle0: item(id: $id0) {
+              ...DraftBottle
+            }
+            bottle1: item(id: $id1) {
+              ...DraftBottle
+            }
+            bottle2: item(id: $id2) {
+              ...DraftBottle
+            }
+            bottle3: item(id: $id3) {
+              ...DraftBottle
+            }
+            bottle4: item(id: $id4) {
+              ...DraftBottle
+            }
+            bottle5: item(id: $id5) {
+              ...DraftBottle
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [DraftBottleFragment, ActorErrorFieldsFragment],
+);
+
+/**
+ * R-47: the item a finished draft made. Its own request, so an API without
+ * `itemId` yet refuses this and not `DraftNow`, which every add reads.
+ */
+export const DraftItemQuery = graphql(
+  `
+  query DraftItem($onboardingId: ID!) {
+    itemOnboarding(id: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+        reopenCount
+        itemType
+        itemId
       }
       ...ActorErrorFields
     }

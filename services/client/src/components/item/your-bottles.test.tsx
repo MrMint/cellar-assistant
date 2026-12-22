@@ -37,6 +37,8 @@ window.matchMedia = ((query: string) => ({
 // L02: the selected bottle's freshness reads this; Save lands in `updates`.
 let queryData: unknown;
 const updates: unknown[] = [];
+/** The level the server says a bottle has after a write that names none. */
+let keptLevel = 40;
 mock.module("urql", () => ({
   useQuery: () => [{ data: queryData, fetching: false }, () => {}],
   useMutation: () => [
@@ -45,7 +47,11 @@ mock.module("urql", () => ({
       updates.push(variables);
       return {
         data: {
-          updateCellarItem: { __typename: "CellarItem", id: "b-1" },
+          updateCellarItem: {
+            __typename: "CellarItem",
+            id: "b-1",
+            percentageRemaining: keptLevel,
+          },
           checkIn: { __typename: "CheckIn", id: "k-1" },
           openCellarItem: { __typename: "CellarItem", id: "b-1" },
           emptyCellarItem: { __typename: "CellarItem", id: "b-1" },
@@ -55,7 +61,7 @@ mock.module("urql", () => ({
       };
     },
   ],
-  useClient: () => ({}),
+  useClient: () => ({ query: () => ({ toPromise: async () => ({}) }) }),
 }));
 mock.module("next/navigation", () => ({
   useRouter: () => ({
@@ -69,12 +75,15 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 const toasts: string[] = [];
+const raised: { id?: string | number; undo?: () => void }[] = [];
+const dismissed: (string | number)[] = [];
 mock.module("@/components/app/notify", () => ({
-  notify: (message: string) => {
+  notify: (message: string, options: (typeof raised)[number] = {}) => {
     toasts.push(message);
+    raised.push(options);
     return message;
   },
-  dismissNotification: () => {},
+  dismissNotification: (id: string | number) => dismissed.push(id),
   UNDO_TOAST_MS: 5000,
 }));
 
@@ -82,7 +91,6 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { YourBottles } = await import("./YourBottles");
 const { ItemActionsProvider } = await import("./ItemActions");
-const { DeleteBottleDialog } = await import("./DeleteBottleDialog");
 const { PaneRefreshProvider } = await import("./parts/pane-refresh");
 const { useItemActions } = await import("./ItemActions");
 
@@ -100,6 +108,8 @@ afterEach(async () => {
   updates.length = 0;
   toasts.length = 0;
   await act(async () => root.unmount());
+  raised.length = 0;
+  dismissed.length = 0;
   document.body.innerHTML = "";
 });
 
@@ -280,7 +290,7 @@ describe("rows and their one act (ITM-3, ITM-27, ITM-29, ITM-32)", () => {
     assert.deepEqual(updates.at(-1), {
       cellarId: "c-1",
       cellarItemId: "b-9",
-      input: { emptyAt: null, percentageRemaining: 40 },
+      input: { emptyAt: null },
     });
     assert.deepEqual(toasts, ["Put back · 40% left"]);
   });
@@ -293,14 +303,13 @@ describe("rows and their one act (ITM-3, ITM-27, ITM-29, ITM-32)", () => {
       percentageRemaining: 0,
       levelBeforeEmpty: 0,
     };
+    keptLevel = 5;
     await render([finished]);
     await click(buttonNamed("Put back"));
+    keptLevel = 40;
+    // VP-2: one write that names no level; the server answers with a drop.
     assert.deepEqual(updates, [
-      {
-        cellarId: "c-1",
-        cellarItemId: "b-9",
-        input: { emptyAt: null, percentageRemaining: 5 },
-      },
+      { cellarId: "c-1", cellarItemId: "b-9", input: { emptyAt: null } },
     ]);
     assert.deepEqual(toasts, ["Put back · a drop left"]);
   });
@@ -323,17 +332,46 @@ describe("rows and their one act (ITM-3, ITM-27, ITM-29, ITM-32)", () => {
       opened?.querySelector("button")?.getAttribute("aria-label") ?? "";
     assert.match(
       openedName,
-      /^This bag, opened \S+ \d+(, \d{4})? · Rack A\. Dates, price, where it lives$/,
+      /^Rack A, opened \S+ \d+(, \d{4})?\. Dates, price, where it lives$/,
     );
     assert.doesNotMatch(openedName, / \./, "no stray ' .'");
-    // The open row leads, so only it names where the bottle lives.
-    assert.match(opened?.textContent ?? "", /Opened .* · Rack A/);
+    // Its place is its name (CELLAR-36), so it is written once.
+    assert.match(opened?.textContent ?? "", /Rack A.*Opened /);
+    assert.doesNotMatch(opened?.textContent ?? "", /Rack A.*Rack A/);
     assert.match(sealed?.textContent ?? "", /Added /);
     assert.doesNotMatch(sealed?.textContent ?? "", /Rack A/);
     assert.match(
       sealed?.querySelector("button")?.getAttribute("aria-label") ?? "",
-      /^This bag, added Oct 9, 2025\. Dates, price, where it lives$/,
+      /^Bag 2, added Oct 9, 2025\. Dates, price, where it lives$/,
     );
+  });
+
+  test("several at one place say it first; no date leaves no stray separator (CELLAR-36, ITEM-19)", async () => {
+    const at = {
+      ...open,
+      openAt: null,
+      percentageRemaining: 100,
+      createdAt: "2025-10-09T12:00:00Z",
+      location: "Rack C",
+    } as typeof open;
+    await render([at, { ...at, id: "b-2" }]);
+    const row = document.querySelector('[data-slot="your-bottle"]');
+    assert.match(row?.textContent ?? "", /2 bags.*Rack C · Added /);
+    await render([
+      { ...open, openAt: null, percentageRemaining: 0 } as typeof open,
+    ]);
+    const undated = document.querySelector('[data-slot="your-bottle"]');
+    assert.doesNotMatch(undated?.textContent ?? "", /· *(·|$)/);
+  });
+
+  test("a tap that lands on the row just after Open one does not open the sheet (RESILIENCE-19)", async () => {
+    const sealed = { ...open, openAt: null, percentageRemaining: 100 };
+    await render([sealed]);
+    await click(buttonNamed("Open one"));
+    await click(
+      document.querySelector<HTMLElement>('[data-slot="your-bottle"] button'),
+    );
+    assert.equal(document.querySelector('[role="dialog"]'), null);
   });
 
   test("a sealed bottle alone reads Added <date> · <location> (H5-89)", async () => {
@@ -377,6 +415,54 @@ describe("Finished it? in the block (ITM-28)", () => {
       },
     ]);
     assert.deepEqual(toasts, ["Kept · a drop left"]);
+  });
+
+  const gone = { ...empty, emptyAt: "2026-12-20T18:00:00.000Z" };
+  const finishThenRefresh = async () => {
+    await render([empty]);
+    await click(buttonNamed("Finished"));
+    await render([gone]);
+    assert.equal(buttonNamed("Not yet"), undefined);
+    assert.equal(toasts[0], "Finished. Moved out of the cellar.");
+  };
+
+  test("R-277: the toast outlives the question, and its Undo still works", async () => {
+    await finishThenRefresh();
+    assert.deepEqual(dismissed, []);
+    updates.length = 0;
+    await act(async () => {
+      raised[0]?.undo?.();
+      await settle();
+    });
+    assert.deepEqual(updates, [
+      {
+        cellarId: "c-1",
+        cellarItemId: "b-1",
+        input: { emptyAt: null },
+      },
+    ]);
+    // Asked again, answered again: it is a new finish.
+    await render([empty]);
+    await click(buttonNamed("Finished"));
+    assert.equal(toasts.at(-1), "Finished. Moved out of the cellar.");
+  });
+
+  test("R-277: it goes once the bottle is back some other way", async () => {
+    await finishThenRefresh();
+    await render([{ ...empty, percentageRemaining: 40 }]);
+    assert.deepEqual(dismissed, [raised[0]?.id]);
+    updates.length = 0;
+    await act(async () => {
+      raised[0]?.undo?.();
+      await settle();
+    });
+    assert.deepEqual(updates, [], "its Undo writes nothing now");
+  });
+
+  test("R-277: it goes with the page", async () => {
+    await finishThenRefresh();
+    await act(async () => root.render(null));
+    assert.deepEqual(dismissed, [raised[0]?.id]);
   });
 
   test("Finished finishes that bottle, then opens How was it? (FI2-7)", async () => {
@@ -471,69 +557,6 @@ describe("This bottle (ITM-74)", () => {
     assert.deepEqual(updates, [
       { cellarId: "c-1", cellarItemId: "b-1", input: { location: "Rack B" } },
     ]);
-  });
-});
-
-describe("Delete this bottle (Cellars-Bottles 22)", () => {
-  test("deleting it raises the board's Bottle deleted toast (F-153)", async () => {
-    await act(async () => {
-      root.render(
-        <DeleteBottleDialog
-          open
-          onOpenChange={() => {}}
-          itemType="TEA"
-          itemName="Sencha"
-          cellarId="c-1"
-          bottleId="b-1"
-          bottle={{ openAt: null, emptyAt: null, percentageRemaining: 100 }}
-        />,
-      );
-      await settle();
-    });
-    const del = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "Delete",
-    );
-    assert.ok(del, "no Delete button");
-    await act(async () => {
-      del.click();
-      await settle();
-    });
-    assert.deepEqual(updates.at(-1), { cellarId: "c-1", cellarItemId: "b-1" });
-    assert.deepEqual(toasts, ["Bottle deleted"]);
-  });
-});
-
-describe("Delete confirm sub-line (ITM-34)", () => {
-  const sublineText = async (createdAt?: string): Promise<string | null> => {
-    const { deleteSubline } = await import("./DeleteBottleDialog");
-    await act(async () => {
-      root.render(
-        <p>
-          {deleteSubline({
-            openAt: null,
-            emptyAt: null,
-            percentageRemaining: 100,
-            createdAt,
-          })}
-        </p>,
-      );
-      await settle();
-    });
-    return container.textContent;
-  };
-
-  test("the state and the day it was added, with the year when not this year", async () => {
-    const thisYear = new Date().getFullYear();
-    assert.equal(
-      await sublineText(new Date(2025, 9, 9, 12).toISOString()),
-      "Sealed · Oct 9, 2025",
-    );
-    assert.equal(
-      await sublineText(new Date(thisYear, 1, 3, 12).toISOString()),
-      "Sealed · Feb 3",
-    );
-    // No date read: the state alone, never a blank fact.
-    assert.equal(await sublineText(), "Sealed");
   });
 });
 

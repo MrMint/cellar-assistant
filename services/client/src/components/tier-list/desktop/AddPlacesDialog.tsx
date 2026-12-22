@@ -27,6 +27,7 @@ import {
   type Picks,
   togglePick,
 } from "../add-entry";
+import { dropSecondTap } from "../second-tap";
 import { markPairReturn } from "./pair-return-focus";
 import { type AddPlaceSection, addPlaceSections } from "./panels";
 
@@ -162,9 +163,10 @@ export function AddPlacesDialog({
           </Button>
           <Button
             disabled={picked.length === 0 || busy}
-            onClick={() => {
+            onClick={(event) => {
               if (picked.length === 0) return;
               feedback("primary");
+              dropSecondTap(event);
               markPairReturn(opener.current);
               onConfirm(picked);
             }}

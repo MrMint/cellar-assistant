@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   Add,
+  ChevronRight,
   CloudOff,
   ErrorIcon,
   ICON_STROKE,
@@ -15,6 +16,12 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import { RetrySearchButton } from "./RetrySearchButton";
 import { RecentOnOpen } from "./SearchRecents";
+import {
+  addBarcodeHref,
+  MISTYPED_WORDS,
+  mistypedBarcode,
+  typedBarcode,
+} from "./search-navigation";
 import { lookOrder } from "./search-quick-look";
 import { PersonResultRow } from "./sections/PersonAction";
 import { ResultRow } from "./sections/ResultRow";
@@ -144,6 +151,11 @@ function SectionHeader({
   );
 }
 
+// DESK-38: See all as Cellars draws it: ink words and a chevron, in the 3:1
+// outline every worded control keeps (F-183).
+const SEE_ALL_LINK =
+  "t-head flex min-h-11 min-w-11 shrink-0 items-center gap-1 rounded-md border border-edge-2 pr-2 pl-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60";
+
 const QUIET_LINK =
   // FR-1 / F-183: a worded control keeps a 3:1 edge-2 outline.
   "t-head relative inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink";
@@ -177,10 +189,15 @@ function PreviewSection({
             <Link
               href={seeAllHref(model.section, query)}
               underline="none"
-              className={QUIET_LINK}
+              className={SEE_ALL_LINK}
             >
               See all
               <span className="sr-only"> {model.label.toLowerCase()}</span>
+              <ChevronRight
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4 text-ink-3"
+              />
             </Link>
           ) : undefined
         }
@@ -227,13 +244,20 @@ function Notice({
 }
 
 /**
- * "Add it" (HOM-46): the catalog's door, with the words already typed. The
+ * "Add it" (HOM-46): Type it, with the words already in its Name (HOME-10;
+ * `/add` opens a camera, which drops them). A barcode's digits go to the
+ * camera as a barcode, never as a name (V3-10). The
  * screen's one way on, so it is the filled primary.
  */
 export function AddQueryLink({ query }: { query: string }) {
+  const code = typedBarcode(query);
   return (
     <Link
-      href={`/add?name=${encodeURIComponent(query)}`}
+      href={
+        code === null
+          ? `/add/import?mode=type&name=${encodeURIComponent(query)}`
+          : addBarcodeHref(code)
+      }
       underline="none"
       className={cn(buttonVariants({ variant: "default" }), "min-h-11")}
     >
@@ -250,11 +274,13 @@ function OpenSection({
   model,
   query,
   unanswered,
+  showMore,
 }: {
   section: SearchKind;
   model: SectionModel | undefined;
   query: string;
   unanswered: boolean;
+  showMore: string | null;
 }) {
   const label = SECTION_LABELS[section];
   if (model === undefined) {
@@ -314,10 +340,24 @@ function OpenSection({
       {(model.total > model.rows.length || model.totalIsLowerBound) &&
         model.rows.length > 0 && (
           <p className="t-cap m-0 text-ink-2" data-search-capped>
-            The first {model.rows.length} of {totalLabel(model)}. Add a word to
-            narrow them.
+            The first {model.rows.length} of {totalLabel(model)}.
+            {showMore === null &&
+              " To see others, add the maker, style or year to your search."}
           </p>
         )}
+      {/* HOME-20: in place, so Back from a row returns to the longer list. */}
+      {showMore !== null && (
+        <Link
+          href={showMore}
+          replace
+          scroll={false}
+          underline="none"
+          className={cn(QUIET_LINK, "self-start")}
+        >
+          Show more
+          <span className="sr-only"> {label.toLowerCase()}</span>
+        </Link>
+      )}
     </section>
   );
 }
@@ -340,6 +380,7 @@ export function SearchSections({
   sections,
   focus,
   semanticSearch,
+  showMore = null,
   unanswered = false,
   failed = [],
 }: {
@@ -347,6 +388,8 @@ export function SearchSections({
   sections: readonly SectionModel[];
   /** `?in=`: the kind "See all" opened, or null for every kind. */
   focus: SearchKind | null;
+  /** Where Show more goes under an opened kind, when it would load rows. */
+  showMore?: string | null;
   /** D25: false says the deployment matches names only. */
   semanticSearch: boolean | null;
   /**
@@ -374,12 +417,16 @@ export function SearchSections({
     return (
       <div className="flex flex-col gap-4">
         {rail}
-        <SearchQuickLook rows={lookOrder(sections, focus)}>
+        <SearchQuickLook
+          search={`${focus}:${query}`}
+          rows={lookOrder(sections, focus)}
+        >
           <OpenSection
             section={focus}
             model={sections.find((model) => model.section === focus)}
             query={query}
             unanswered={unanswered}
+            showMore={showMore}
           />
         </SearchQuickLook>
       </div>
@@ -412,10 +459,18 @@ export function SearchSections({
   }
 
   if (sections.length === 0) {
+    const mistyped = mistypedBarcode(query);
     return (
       <Notice
         glyph={<Search aria-hidden strokeWidth={1.5} />}
-        title={`Nothing called “${query}”`}
+        title={
+          typedBarcode(query) === null
+            ? `Nothing called “${query}”`
+            : mistyped
+              ? `No drink matches ${query}`
+              : `No drink matches barcode ${query}`
+        }
+        {...(mistyped ? { line: MISTYPED_WORDS } : {})}
         action={<AddQueryLink query={query} />}
       />
     );
@@ -430,7 +485,7 @@ export function SearchSections({
         </p>
       )}
       {/* F-42: J/K, Enter and the desktop pane over these rows. */}
-      <SearchQuickLook rows={lookOrder(sections, null)}>
+      <SearchQuickLook search={query} rows={lookOrder(sections, null)}>
         <div className="flex flex-col gap-6">
           {sections.map((model, index) => (
             <PreviewSection

@@ -6,6 +6,7 @@ import {
   makeabilityDetail,
   makeabilityHeadline,
 } from "@/components/bar/copy";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
 /**
@@ -45,7 +46,7 @@ export function RecipeTitle({
   title: string;
   titleLevel?: "h1" | "h2";
   actions?: ReactNode;
-  meta?: string;
+  meta?: ReactNode;
 }) {
   return (
     <div data-slot="recipe-title" className="flex flex-col gap-1.5">
@@ -53,13 +54,13 @@ export function RecipeTitle({
         <div className="t-cap text-ink-2">{eyebrow}</div>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Title className="t-title m-0 min-w-0 flex-1 break-words text-ink">
+        {/* At least its longest word wide, so the actions wrap below before a
+            word splits (R-56); a word wider than the line still breaks. */}
+        <Title className="t-title m-0 w-min min-w-0 grow break-words text-ink">
           {title}
         </Title>
         {actions !== undefined && (
-          <div className="-mr-2 flex shrink-0 items-center gap-1">
-            {actions}
-          </div>
+          <div className="flex shrink-0 items-center gap-2">{actions}</div>
         )}
       </div>
       {meta !== undefined && meta !== "" && (
@@ -84,7 +85,7 @@ export function RecipeInfoCard({
   glyph: ReactNode;
   title: ReactNode;
   detail?: ReactNode;
-  /** A quiet text link or button, act-ink, at least 44 × 44. */
+  /** An outlined link or button, at least 44 × 44. */
   action?: ReactNode;
   className?: string;
 } & { [key: `data-${string}`]: string | undefined }) {
@@ -113,13 +114,13 @@ export function RecipeInfoCard({
   );
 }
 
-/** The quiet act-ink text action inside a card: 44 × 44 at least. */
-export const QUIET_ACTION =
-  "relative -mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 t-head text-act-ink";
+/** The small outlined action inside a card or under a review (F-55). */
+export const QUIET_ACTION = buttonVariants({ variant: "quiet" });
 
 /**
  * The recipe's verdict above its ingredients (X14): "You can make this",
- * "One bottle away", "Missing 3" with what is missing, and Your bar.
+ * "One bottle away", "Missing 3" with what is missing. What is missing leads
+ * to the pantry, where it can be ticked; a full bar to everything it makes.
  */
 export function MakeabilityCard({
   makeability,
@@ -127,6 +128,7 @@ export function MakeabilityCard({
   makeability: MakeabilityLike;
 }) {
   const status = makeability.status;
+  const short = missingCount(makeability) > 0;
   const Glyph =
     status === "MAKE_NOW" ? Check : status === "ONE_AWAY" ? Swap : Missing;
   return (
@@ -136,8 +138,12 @@ export function MakeabilityCard({
       title={makeabilityHeadline(makeability)}
       detail={makeabilityDetail(makeability)}
       action={
-        <Link href="/recipes/bar" underline="none" className={QUIET_ACTION}>
-          Make now
+        <Link
+          href={short ? "/recipes/bar/pantry" : "/recipes/bar"}
+          underline="none"
+          className={QUIET_ACTION}
+        >
+          {short ? "Pantry" : "What can I make"}
         </Link>
       }
     />

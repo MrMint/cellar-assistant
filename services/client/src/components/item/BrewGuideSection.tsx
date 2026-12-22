@@ -12,6 +12,7 @@ import {
 import { formatClock } from "@/components/make/timer";
 import { useCountdown } from "@/components/make/useCountdown";
 import { Button } from "@/components/ui/button";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import type { ItemView } from "./adapter";
@@ -40,10 +41,9 @@ import {
  * user enters their own.
  */
 export function BrewGuideSection({ item }: { item: ItemView }) {
-  const [{ data }, reexecute] = useQuery({
-    query: BrewGuideQuery,
-    variables: { id: item.itemId, type: item.type },
-  });
+  const variables = { id: item.itemId, type: item.type };
+  const [{ data }] = useQuery({ query: BrewGuideQuery, variables });
+  const reread = useReread(BrewGuideQuery, variables);
   const result = unwrapResult(data?.item, "QueryItemSuccess");
   if (!result.ok) return null;
   const node = result.data.data;
@@ -59,7 +59,7 @@ export function BrewGuideSection({ item }: { item: ItemView }) {
       itemId={item.itemId}
       guide={brewGuide(typicalBrew(item.type, style), prefs)}
       prefs={prefs}
-      onSaved={() => reexecute({ requestPolicy: "network-only" })}
+      onSaved={() => void reread()}
     />
   );
 }
@@ -147,7 +147,7 @@ export function BrewGuideView({
       className="flex flex-col gap-4 rounded-md border border-edge bg-card p-4"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="t-head m-0 text-ink">{title}</h2>
+        <h2 className="t-quote m-0 font-light text-ink">{title}</h2>
         <Button
           variant="quiet"
           className="-mr-2.5 min-h-11"

@@ -9,7 +9,7 @@
  */
 
 import type { MapBounds, MapDataItem } from "../types";
-import type { FilterKind } from "./map-places";
+import { type FilterKind, kindPasses } from "./map-places";
 
 export type OwnPoint = {
   readonly lng: number;
@@ -129,9 +129,6 @@ export type TownChip = {
 const grouped = (n: number): string =>
   String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-const placesCount = (n: number): string =>
-  `${grouped(n)} ${n === 1 ? "place" : "places"}`;
-
 /**
  * The town chips row: your places beyond `view`, grouped by town, nearest
  * first. Only places that pass the kind chips (`kinds`, none = all) count,
@@ -142,15 +139,17 @@ export function townChips({
   view,
   kinds,
   onlyIds,
+  ofList = false,
 }: {
   points: readonly OwnPoint[];
   view: MapBounds;
   kinds: readonly FilterKind[];
   onlyIds: ReadonlySet<string> | null;
+  /** The points are a list's (`/map?list=`), not all of yours. */
+  ofList?: boolean;
 }): TownChip[] {
   const passes = (point: OwnPoint) =>
-    (kinds.length === 0 ||
-      kinds.some((kind) => kind === (point.kind ?? "other"))) &&
+    kindPasses(point.kind ?? "other", kinds) &&
     (onlyIds === null || (point.id !== undefined && onlyIds.has(point.id)));
   const here = new Set<string>();
   const all = new Map<string, OwnPoint[]>();
@@ -180,6 +179,8 @@ export function townChips({
       const dy = group.y / group.n - cy;
       const fit = here.has(town);
       const townPoints = all.get(town) ?? [];
+      // MAP-16: the chips count your places (or the list's), and say so.
+      const label = `${fit ? "+" : ""}${grouped(group.n)}${ofList ? "" : " yours"}`;
       return {
         town,
         count: group.n,
@@ -188,10 +189,10 @@ export function townChips({
         points: fit
           ? townPoints
           : townPoints.filter((point) => !inside(point, view)),
-        label: `${fit ? "+" : ""}${grouped(group.n)}`,
-        aria: fit
-          ? `${placesCount(group.n)} more in ${town}, fit them all in view`
-          : `${placesCount(group.n)} in ${town}, move the map there`,
+        label,
+        // Starts with the chip's drawn words, the town then the count, so a
+        // voice user can say what they see (WCAG 2.5.3).
+        aria: `${town} ${label}${ofList ? " on the list" : ""}, ${fit ? "fit them all in view" : "move the map there"}`,
         distance: Math.hypot(dx, dy),
       };
     })

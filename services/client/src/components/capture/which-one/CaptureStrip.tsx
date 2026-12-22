@@ -16,8 +16,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { Bang } from "../add/camera-glyphs";
+import { useNoCamera } from "../add/no-camera";
 import {
   FAILED_HINT,
+  FAILED_HINT_NO_CAMERA,
   isToFinish,
   leadLine,
   type StripEntry,
@@ -52,6 +54,7 @@ export function CaptureStrip({
   onAddNew,
   onUndo,
 }: CaptureStripProps) {
+  const noCamera = useNoCamera().reason !== null;
   const last = entries.at(-1);
   if (last === undefined) return null;
   const line = leadLine(last);
@@ -66,7 +69,7 @@ export function CaptureStrip({
     <div
       data-slot="capture-strip"
       data-status={last.status}
-      className="flex flex-col gap-1 overflow-hidden rounded-lg bg-card py-2 pr-1 pl-3 text-ink shadow-pop"
+      className="flex flex-col gap-1 overflow-hidden rounded-lg bg-card px-3 py-2 text-ink shadow-pop"
     >
       <div role="status" className="flex min-h-11 items-center gap-1">
         <button
@@ -119,7 +122,9 @@ export function CaptureStrip({
               <span className="truncate">
                 {line.name === null
                   ? failed
-                    ? FAILED_HINT
+                    ? noCamera
+                      ? FAILED_HINT_NO_CAMERA
+                      : FAILED_HINT
                     : null
                   : line.status}
               </span>
@@ -134,7 +139,7 @@ export function CaptureStrip({
               if (last.busy) return;
               onAddNew(last);
             }}
-            className="relative mr-1.5 h-11 shrink-0 px-3.5"
+            className="relative h-11 shrink-0 px-3.5"
           >
             {/* ADD-56: the label keeps the button's width; a 16 px spinner
                 stands in for it while the add is in flight. */}
@@ -176,7 +181,7 @@ export function CaptureStrip({
           feedback("press");
           onOpenPhotos();
         }}
-        className="flex min-h-11 items-center gap-1 pr-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
+        className="flex min-h-11 items-center gap-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
       >
         <span aria-hidden className="flex min-w-0 flex-1 gap-1 overflow-hidden">
           {stripOrder(entries).map((entry) => (

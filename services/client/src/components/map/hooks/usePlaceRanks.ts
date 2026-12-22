@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useQuery } from "urql";
+import { useReread } from "@/hooks/useReread";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import {
@@ -104,7 +105,11 @@ export function usePlaceRanks({
   placeIds: readonly string[];
   fromListId: string | null;
   active: boolean;
-}): ReadonlyMap<string, MapRank> {
+}): {
+  readonly ranks: ReadonlyMap<string, MapRank>;
+  /** Ask again: a list write changed a rank (MAP-4). */
+  readonly refetch: () => void;
+} {
   const ids = useMemo(
     () => [...(rankIdBatches(placeIds)[0] ?? [])],
     [placeIds],
@@ -114,6 +119,10 @@ export function usePlaceRanks({
     variables: { placeIds: ids, fromListId },
     pause: !active || ids.length === 0,
   });
+  const reread = useReread(MapPlaceRanksAddedQuery, {
+    placeIds: ids,
+    fromListId,
+  });
   const answer = data?.myPlaceRanks;
   const last = useRef<ReadonlyMap<string, MapRank>>(NONE);
   const ranks = useMemo(() => {
@@ -121,5 +130,9 @@ export function usePlaceRanks({
     return mapRanks(answer.edges.map((edge) => edge.node));
   }, [answer]);
   if (ranks !== null) last.current = ranks;
-  return active ? last.current : NONE;
+  const asking = active && ids.length > 0;
+  const refetch = useCallback(() => {
+    if (asking) void reread();
+  }, [asking, reread]);
+  return { ranks: active ? last.current : NONE, refetch };
 }

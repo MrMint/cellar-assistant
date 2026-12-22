@@ -24,6 +24,7 @@ import { MapDock } from "./MapDock";
 import { MapOptions } from "./MapOptions";
 import { MapSearchRow } from "./MapSearchRow";
 import { MapStatusPill, mapListStatus, mapPillStatus } from "./MapStatusPill";
+import { searchViewGroups } from "./map-places";
 import type { OwnPoint } from "./own-places";
 import { BandFilters, PlaceFilters } from "./PlaceFilters";
 import { PlaceList } from "./PlaceList";
@@ -37,6 +38,8 @@ type MapPlacesProps = {
   onAddPlace: () => void;
   /** F-33, H5-156: take the map to some of your places (a town chip). */
   onShowPoints: (points: readonly OwnPoint[]) => void;
+  /** MAP-2: move the map to a search's hits. */
+  onShowHits?: () => void;
   selectedId?: string | null;
 };
 
@@ -88,14 +91,17 @@ function Rows({
   origin,
   onOpen,
   onAddPlace,
+  onShowPoints,
   selectedId,
   onShowOnMap,
-}: MapPlacesProps & { onShowOnMap?: () => void }) {
+  headed,
+}: MapPlacesProps & { onShowOnMap?: () => void; headed?: boolean }) {
   return (
     <PlaceList
       places={list.places}
       origin={origin}
       title={list.title}
+      headed={headed}
       loading={list.loading}
       failed={list.failed}
       query={list.query}
@@ -119,6 +125,11 @@ function Rows({
       }
       visited={list.visited}
       onClearVisited={list.clearVisited}
+      filters={list.searchFilters}
+      onClearFilters={list.clearFilters}
+      nearest={list.towns[0]}
+      onShowPoints={onShowPoints}
+      offline={list.offline}
     />
   );
 }
@@ -159,8 +170,11 @@ function SearchRow({
 export function MapListBar({
   bar,
   options,
+  onRetry,
 }: {
   bar: NonNullable<MapList["bar"]>;
+  /** The name could not be read: ask again (VL-7). */
+  onRetry?: () => void;
   /** F-67: the bar's ⋯, Map options (Map board `list-map`). */
   options?: ReactNode;
 }) {
@@ -175,7 +189,9 @@ export function MapListBar({
         </Link>
       </Button>
       <div className="flex min-w-0 flex-1 flex-col">
-        {bar.name === "" ? (
+        {bar.failed ? (
+          <ListNameFailed />
+        ) : bar.name === "" ? (
           <Skeleton className="h-5 w-2/3 rounded-sm" />
         ) : (
           <h2 className="t-head m-0 truncate font-normal text-ink">
@@ -186,8 +202,33 @@ export function MapListBar({
           <span className="t-cap truncate text-ink-2">{bar.meta}</span>
         )}
       </div>
+      {bar.failed && onRetry && <RetryListName onRetry={onRetry} />}
       {options}
     </header>
+  );
+}
+
+/** VL-7: a list's map whose name could not be read says so. */
+export function ListNameFailed() {
+  return (
+    <p role="status" className="t-body m-0 text-ink-2">
+      Couldn't load the name
+    </p>
+  );
+}
+
+export function RetryListName({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Button
+      variant="outline"
+      className="shrink-0"
+      onClick={() => {
+        feedback("press");
+        onRetry();
+      }}
+    >
+      Try again
+    </Button>
   );
 }
 
@@ -202,23 +243,26 @@ function CountHead({
 }: {
   title: string;
   count: ReactNode;
-  onShowList: () => void;
+  /** Absent once the list is up (VQ-14). */
+  onShowList?: () => void;
 }) {
   return (
     <div className="flex min-h-11 items-center gap-2">
       <h2 className="t-title m-0 font-light text-ink">{title}</h2>
       <span className="t-cap tabular text-ink-2">{count}</span>
-      <Button
-        variant="outline"
-        className="ml-auto"
-        onClick={() => {
-          feedback("press");
-          onShowList();
-        }}
-      >
-        <Lists aria-hidden strokeWidth={ICON_STROKE} />
-        Show list
-      </Button>
+      {onShowList && (
+        <Button
+          variant="outline"
+          className="ml-auto"
+          onClick={() => {
+            feedback("press");
+            onShowList();
+          }}
+        >
+          <Lists aria-hidden strokeWidth={ICON_STROKE} />
+          Show list
+        </Button>
+      )}
     </div>
   );
 }
@@ -230,8 +274,9 @@ function CountHead({
 function useDockDetent(
   detent: DockDetent,
   onDetentChange: (detent: DockDetent) => void,
+  start: DockDetent,
 ): [DockDetent, (detent: DockDetent) => void] {
-  const [shown, setShown] = useState<DockDetent>(DOCK_START);
+  const [shown, setShown] = useState<DockDetent>(start);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -266,6 +311,16 @@ export function isEmptyListMap(list: MapList): boolean {
   );
 }
 
+/** "3", or "1 of 3" while hits lie beyond the view (MAP-2). */
+function hitsInViewText(list: MapList): string {
+  const total = list.places.length;
+  const shown =
+    searchViewGroups(list.places, list.bounds).find(
+      (group) => group.title === "In view",
+    )?.places.length ?? 0;
+  return shown === 0 || shown === total ? `${total}` : `${shown} of ${total}`;
+}
+
 /** The empty list's frame: the pin, the line, a solid Add a place. */
 function EmptyListFrame({ listId }: { listId: string }) {
   return (
@@ -292,6 +347,7 @@ export function MapPlacesDock({
   mapHeight,
   detent: askedDetent,
   onDetentChange,
+  startDetent = DOCK_START,
   hidden,
   above,
   ...props
@@ -299,11 +355,17 @@ export function MapPlacesDock({
   mapHeight: number;
   detent: DockDetent;
   onDetentChange: (detent: DockDetent) => void;
+  /** MAP-13: where Back left the dock, else its start. */
+  startDetent?: DockDetent;
   hidden: boolean;
   above?: ReactNode;
 }) {
   const { list } = props;
-  const [detent, setDetent] = useDockDetent(askedDetent, onDetentChange);
+  const [detent, setDetent] = useDockDetent(
+    askedDetent,
+    onDetentChange,
+    startDetent,
+  );
   // PLC-18: a search's hits shown on the map, the list put away.
   const [onMap, setOnMap] = useState(false);
   const searching = list.query !== "";
@@ -333,6 +395,7 @@ export function MapPlacesDock({
         {list.bar !== null && (
           <MapListBar
             bar={list.bar}
+            onRetry={list.retryBar}
             options={
               <MapOptions
                 theme={props.theme}
@@ -360,7 +423,7 @@ export function MapPlacesDock({
     ) : searching && onMap ? (
       <CountHead
         title="Places"
-        count={list.places.length}
+        count={hitsInViewText(list)}
         onShowList={() => {
           setOnMap(false);
           setDetent("full");
@@ -376,7 +439,7 @@ export function MapPlacesDock({
               ? `${inViewCountText(list.inView)} of ${list.bar.count}`
               : inViewCountText(list.inView)
           }
-          onShowList={() => setDetent(detent === "peek" ? "rest" : "full")}
+          onShowList={detent === "peek" ? () => setDetent("rest") : undefined}
         />
         <Filters {...props} variant="phone" />
       </div>
@@ -402,9 +465,11 @@ export function MapPlacesDock({
       {!emptyList && !(listMap && !searching && detent === "peek") && (
         <Rows
           {...props}
+          headed={listMap && !searching}
           onShowOnMap={() => {
             setOnMap(true);
             setDetent("peek");
+            props.onShowHits?.();
           }}
         />
       )}
@@ -425,6 +490,7 @@ export function MapPlacesColumn(props: MapPlacesProps) {
       onThemeChange={props.onThemeChange}
       onOpen={props.onOpen}
       onAddPlace={props.onAddPlace}
+      onShowPoints={props.onShowPoints}
       selectedId={props.selectedId}
     />
   );

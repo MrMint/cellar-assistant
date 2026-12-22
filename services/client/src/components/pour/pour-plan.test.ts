@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { typeWords } from "@/components/drink-log/type-words";
 import {
   canPourTo,
   clampLevel,
@@ -21,20 +22,16 @@ import {
   levelValueText,
   liquidTop,
   meAndLabel,
-  movedEditSeq,
   notYetLevel,
   parseCompanions,
   pourAmount,
-  pourBottleInput,
   pouredMessage,
   pourLabel,
+  pourWords,
   presetFor,
   presetPercent,
-  putBackLevel,
   putBackMessage,
   rememberedCompanions,
-  removedEditSeq,
-  undoPourBottleInput,
 } from "./pour-plan";
 
 const glassOf = (type: keyof typeof GLASS_PRESETS) => {
@@ -129,34 +126,20 @@ describe("the level", () => {
   });
 
   test("the spoken value says what is left and what is poured", () => {
-    assert.equal(levelValueText(60, 60), "60% left, nothing poured yet");
-    assert.equal(levelValueText(60, 40), "40% left, pouring 20%");
-    assert.equal(levelValueText(60, 0), "Empty — pouring the last of it");
+    assert.equal(
+      levelValueText("WINE", 60, 60),
+      "60% left, nothing poured yet",
+    );
+    assert.equal(levelValueText("WINE", 60, 40), "40% left, pouring 20%");
+    assert.equal(
+      levelValueText("WINE", 60, 0),
+      "Empty — pouring the last of it",
+    );
   });
 });
 
 describe("what the writes send", () => {
-  const sealed = { percentageRemaining: 100, openAt: null };
   const open = { percentageRemaining: 60, openAt: "2026-10-01T18:00:00.000Z" };
-  const at = "2026-10-08T20:00:00.000Z";
-
-  test("the first pour opens the bottle when it was poured", () => {
-    assert.deepEqual(pourBottleInput(sealed, 80, at), {
-      percentageRemaining: 80,
-      openAt: at,
-    });
-    assert.deepEqual(pourBottleInput(open, 40, at), {
-      percentageRemaining: 40,
-    });
-  });
-
-  test("Undo puts the level back, and a sealed bottle sealed again", () => {
-    assert.deepEqual(undoPourBottleInput(sealed), {
-      percentageRemaining: 100,
-      openAt: null,
-    });
-    assert.deepEqual(undoPourBottleInput(open), { percentageRemaining: 60 });
-  });
 
   test("Not yet after the last pour leaves a drop", () => {
     assert.equal(notYetLevel(open), 5);
@@ -174,15 +157,10 @@ describe("what the writes send", () => {
     assert.equal(canPourTo(60, 60), false);
     assert.equal(canPourTo(60, 59), true);
     assert.equal(canPourTo(0, 0), true);
-    assert.equal(pouredMessage("WINE", 60, 40), "Poured 150 ml · 40% left");
-    assert.equal(pouredMessage("SPIRIT", 60, 48), "Poured 84 ml · 48% left");
-    assert.equal(pouredMessage("SPIRIT", 60, 47), "Poured 90 ml · 47% left");
-    assert.equal(pouredMessage("WINE", 15, 0), "Poured the rest");
-    assert.equal(pouredMessage("TEA", 15, 0), "Steeped the rest");
-    assert.equal(putBackLevel(0, 40), 40);
-    assert.equal(putBackLevel(0, 0), 5);
-    assert.equal(putBackLevel(0, null), 5);
-    assert.equal(putBackLevel(30, 80), 30);
+    assert.equal(pourLabel("SPIRIT", 60, 48), "Pour 84 ml");
+    assert.equal(pourLabel("SPIRIT", 60, 47), "Pour 90 ml");
+    assert.equal(pouredMessage("WINE", 40), "Poured and checked in · 40% left");
+    assert.equal(pouredMessage("WINE", 0), "Poured the rest and checked in");
     assert.equal(putBackMessage(5), "Put back · a drop left");
     assert.equal(putBackMessage(40), "Put back · 40% left");
   });
@@ -190,7 +168,18 @@ describe("what the writes send", () => {
   test("tea steeps, in grams (ruling 6)", () => {
     assert.equal(pourLabel("TEA", 100, 97), "Steep 3 g");
     assert.equal(pourLabel("TEA", 10, 0), "Steep the last of it");
-    assert.equal(pouredMessage("TEA", 100, 97), "Steeped 3 g · 97% left");
+    assert.equal(pouredMessage("TEA", 97), "Steeped and checked in · 97% left");
+  });
+
+  test("coffee brews everywhere its button does (ITEM-29)", () => {
+    assert.equal(pourWords("COFFEE").verb, typeWords("COFFEE").pour);
+    assert.equal(pourWords("TEA").verb, typeWords("TEA").pour);
+    assert.equal(pourLabel("COFFEE", 100, 89), "Brew 36 g");
+    assert.equal(levelValueText("COFFEE", 100, 89), "89% left, brewing 11%");
+    assert.equal(
+      pouredMessage("COFFEE", 89),
+      "Brewed and checked in · 89% left",
+    );
   });
 
   test("the rest names what is left; the container is named under the level", () => {
@@ -246,46 +235,5 @@ describe("who with", () => {
       ),
       [sam, ana],
     );
-  });
-});
-
-describe("removedEditSeq", () => {
-  test("names the removal of this item, for its Undo (RSH-17)", () => {
-    assert.equal(
-      removedEditSeq({ seq: 9, kind: "REMOVE", entryId: "w1" }, "w1"),
-      9,
-    );
-  });
-  test("no Undo for another item's removal or another kind of edit", () => {
-    assert.equal(
-      removedEditSeq({ seq: 9, kind: "REMOVE", entryId: "w2" }, "w1"),
-      null,
-    );
-    assert.equal(
-      removedEditSeq({ seq: 9, kind: "MOVE", entryId: "w1" }, "w1"),
-      null,
-    );
-    assert.equal(removedEditSeq(null, "w1"), null);
-  });
-});
-
-describe("movedEditSeq", () => {
-  test("names the move just made, for its Undo", () => {
-    assert.equal(
-      movedEditSeq({ seq: 7, kind: "MOVE", fromBand: 3, toBand: 5 }, 3, 5),
-      7,
-    );
-  });
-  test("no Undo when another edit is on top", () => {
-    assert.equal(
-      movedEditSeq({ seq: 8, kind: "ADD", fromBand: null, toBand: 5 }, 3, 5),
-      null,
-    );
-    assert.equal(
-      movedEditSeq({ seq: 8, kind: "MOVE", fromBand: 5, toBand: 2 }, 3, 5),
-      null,
-    );
-    assert.equal(movedEditSeq(null, 3, 5), null);
-    assert.equal(movedEditSeq(undefined, 3, 5), null);
   });
 });

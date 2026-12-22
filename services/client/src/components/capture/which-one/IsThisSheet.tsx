@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useRef, useState } from "react";
+import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import {
@@ -9,6 +9,16 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import type { OnboardingDefaults } from "@/components/common/OnboardingWizard/adapter";
+import {
+  AlreadyAddedError,
+  draftBottleIds,
+  whyRefused,
+} from "@/components/common/OnboardingWizard/draft-bottles";
+import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
+import {
+  AddToSheet,
+  type DraftCellar,
+} from "@/components/drafts/FinishOneSheet";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,10 +58,21 @@ export type IsThisSheetProps = {
   itemType: ApiItemType;
   /** The read, which `Add the <year>` creates the new vintage from. */
   defaults?: OnboardingDefaults;
-  /** The label's vintage was added as an item of its own. */
-  onAddedRead: (added: AddedNew & { name: string }) => void;
+  /**
+   * R-38: where it could go. With them, the primary asks first when there is
+   * no `cellarId`.
+   */
+  cellars?: readonly DraftCellar[];
+  /**
+   * The label's vintage was added as an item of its own. `into` is where it
+   * went: null for no cellar.
+   */
+  onAddedRead: (
+    added: AddedNew & { name: string },
+    into: string | null,
+  ) => void;
   /** A bottle of the look-alike was added. */
-  onAddedCandidate: (filed: FiledCandidate) => void;
+  onAddedCandidate: (filed: FiledCandidate, into: string | null) => void;
   /** `Not this`: the read becomes New (Capture-Camera `add-new`). */
   onNotThis: () => void;
   /** `Edit`: the draft with every field, filled from this read. */
@@ -72,6 +93,7 @@ export function IsThisSheet({
   onOpenChange,
   cellarId,
   cellarName,
+  cellars,
   photo,
   itemType,
   defaults,
@@ -91,8 +113,13 @@ export function IsThisSheet({
   const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [busy, setBusy] = useState<"primary" | "not" | "edit" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // One bottle id per sheet: a retried add files the same bottle again.
-  const bottleId = useMemo(() => crypto.randomUUID(), []);
+  const client = useClient();
+  const alreadyAdded = useAlreadyAdded();
+  /** The look-alike being filed, when it is one. */
+  const filing = useRef<string | undefined>(undefined);
+  // R-38: the primary asked where; the answer stands for a retry.
+  const [placing, setPlacing] = useState(false);
+  const placed = useRef<string | null | undefined>(undefined);
 
   const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   const onboarding = session.ok ? session.data : null;
@@ -129,8 +156,18 @@ export function IsThisSheet({
     try {
       await act();
       onOpenChange(false);
-    } catch (failure) {
+    } catch (caught) {
+      const failure = await whyRefused(
+        client,
+        onboardingId,
+        caught,
+        filing.current,
+      );
       feedback("refuse");
+      if (failure instanceof AlreadyAddedError) {
+        alreadyAdded.say(failure);
+        return;
+      }
       setProblem(
         failure instanceof Error ? failure.message : "That wasn't saved.",
       );
@@ -139,23 +176,40 @@ export function IsThisSheet({
     }
   };
 
-  const accept = () =>
+  const accept = () => {
+    if (
+      cellarId === null &&
+      cellars !== undefined &&
+      placed.current === undefined
+    ) {
+      feedback("press");
+      setPlacing(true);
+      return;
+    }
+    void addTo(cellarId ?? placed.current ?? null);
+  };
+
+  const addTo = (into: string | null) =>
     run("primary", async () => {
       if (row === undefined || primary === null) return;
       if (primary.kind === "add-candidate") {
+        filing.current = row.item.id;
         const filed = await fileCandidate({
           add,
           resolve,
           onboardingId,
-          cellarId,
+          cellarId: into,
           item: row.item,
           candidates: [row.item],
-          mintId: () => bottleId,
+          quantity: onboarding?.quantity,
+          bottleIds: (count) =>
+            draftBottleIds(client, onboardingId, count, false, row.item.id),
         });
         feedback("success");
-        onAddedCandidate(filed);
+        onAddedCandidate(filed, into);
         return;
       }
+      filing.current = undefined;
       if (defaults === undefined) throw new Error("The read isn't here.");
       // The look-alike is not it: say so, then add the label as it reads.
       await answerNone({ resolve, onboardingId });
@@ -164,10 +218,10 @@ export function IsThisSheet({
         onboardingId,
         itemType,
         defaults,
-        cellarId,
+        cellarId: into,
       });
       feedback("success");
-      onAddedRead({ ...added, name: read.name || row.item.name });
+      onAddedRead({ ...added, name: read.name || row.item.name }, into);
     });
 
   const notThis = () =>
@@ -187,109 +241,127 @@ export function IsThisSheet({
   const held = row === undefined ? null : heldLine(row.bottlesHere, cellarName);
 
   return (
-    <BottomSheet
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Is this it?"
-      hideTitle
-    >
-      <div data-slot="is-this" className="flex flex-col gap-3 pb-2">
-        <AskHead
-          photo={photo}
-          title="Is this it?"
-          sub={readLine(read)}
-          from="Read from the label"
-        />
-        {problem !== null && (
-          <p role="alert" className="t-cap text-danger">
-            {problem}
-          </p>
-        )}
-        {row === undefined ? (
-          fetching ? (
-            <Skeleton className="h-20 w-full rounded-lg" />
-          ) : (
-            <p role="alert" className="t-body text-ink-2">
-              Couldn’t load the look-alike.
+    <>
+      <BottomSheet
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Is this it?"
+        hideTitle
+      >
+        <div data-slot="is-this" className="flex flex-col gap-3 pb-2">
+          <AskHead
+            photo={photo}
+            title="Is this it?"
+            sub={readLine(read)}
+            from="Read from the label"
+          />
+          {problem !== null && (
+            <p role="alert" className="t-cap text-danger">
+              {problem}
             </p>
-          )
-        ) : (
-          <div
-            data-slot="is-this-candidate"
-            className="flex items-center gap-3 rounded-lg bg-raised p-3"
-          >
-            <span
-              aria-hidden
-              className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-raised text-ink-2"
+          )}
+          {row === undefined ? (
+            fetching ? (
+              <Skeleton className="h-20 w-full rounded-lg" />
+            ) : (
+              <p role="alert" className="t-body text-ink-2">
+                Couldn’t load the look-alike.
+              </p>
+            )
+          ) : (
+            <div
+              data-slot="is-this-candidate"
+              className="flex items-center gap-3 rounded-lg bg-raised p-3"
             >
-              {row.photo === undefined ? (
-                <TypeGlyph type={row.item.type} className="size-6" />
-              ) : (
-                // biome-ignore lint/performance/noImgElement: the catalogue photo's presigned URL.
-                <img
-                  src={row.photo}
-                  alt=""
-                  className="size-full object-cover"
+              <span
+                aria-hidden
+                className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-raised text-ink-2"
+              >
+                {row.photo === undefined ? (
+                  <TypeGlyph type={row.item.type} className="size-6" />
+                ) : (
+                  // biome-ignore lint/performance/noImgElement: the catalogue photo's presigned URL.
+                  <img
+                    src={row.photo}
+                    alt=""
+                    className="size-full object-cover"
+                  />
+                )}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="t-head line-clamp-2 text-ink">
+                  {row.item.name}
+                </span>
+                <span className="t-cap text-ink-2">
+                  {row.year !== undefined && (
+                    <b className="font-semibold text-ink">{row.year}</b>
+                  )}
+                  {row.year !== undefined && " · "}
+                  {itemTypeLabel(row.item.type)}
+                </span>
+                {held !== null && (
+                  <span className="t-cap text-ink-2">{held}</span>
+                )}
+              </span>
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <Button
+              variant="quiet-muted"
+              aria-busy={busy === "not" || undefined}
+              onClick={() => void notThis()}
+              className="h-11 px-3"
+            >
+              Not this
+            </Button>
+            <Button
+              variant="outline"
+              aria-busy={busy === "edit" || undefined}
+              onClick={() => void edit()}
+              className="h-11 px-3.5"
+            >
+              Edit
+            </Button>
+            <Button
+              disabled={primary === null}
+              aria-busy={busy === "primary" || undefined}
+              aria-label={primary?.ariaLabel}
+              onClick={accept}
+              className="relative h-11 flex-1"
+            >
+              <span className={cn(busy === "primary" && "invisible")}>
+                {primary?.label ?? "Add"}
+              </span>
+              {busy === "primary" && (
+                <Spinner
+                  aria-hidden
+                  className="absolute inset-0 m-auto size-4"
                 />
               )}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="t-head line-clamp-2 text-ink">
-                {row.item.name}
-              </span>
-              <span className="t-cap text-ink-2">
-                {row.year !== undefined && (
-                  <b className="font-semibold text-ink">{row.year}</b>
-                )}
-                {row.year !== undefined && " · "}
-                {itemTypeLabel(row.item.type)}
-              </span>
-              {held !== null && (
-                <span className="t-cap text-ink-2">{held}</span>
-              )}
-            </span>
+            </Button>
           </div>
-        )}
-        <div className="flex items-center gap-2">
           <Button
             variant="quiet-muted"
-            aria-busy={busy === "not" || undefined}
-            onClick={() => void notThis()}
-            className="h-11 px-3"
+            className="self-center"
+            onClick={() => onOpenChange(false)}
           >
-            Not this
-          </Button>
-          <Button
-            variant="outline"
-            aria-busy={busy === "edit" || undefined}
-            onClick={() => void edit()}
-            className="h-11 px-3.5"
-          >
-            Edit
-          </Button>
-          <Button
-            disabled={primary === null}
-            aria-busy={busy === "primary" || undefined}
-            aria-label={primary?.ariaLabel}
-            onClick={() => void accept()}
-            className="relative h-11 flex-1"
-          >
-            <span className={cn(busy === "primary" && "invisible")}>
-              {primary?.label ?? "Add"}
-            </span>
-            {busy === "primary" && (
-              <Spinner aria-hidden className="absolute inset-0 m-auto size-4" />
-            )}
+            Finish later
           </Button>
         </div>
-        <Button
-          variant="quiet-muted"
-          className="self-center"
-          onClick={() => onOpenChange(false)}
-        >
-          Finish later
-        </Button>
-      </div>
-    </BottomSheet>
+      </BottomSheet>
+      <AddToSheet
+        open={open && placing}
+        onOpenChange={(next) => {
+          if (!next) setPlacing(false);
+        }}
+        cellars={cellars ?? []}
+        value={undefined}
+        onPick={(into) => {
+          placed.current = into;
+          setPlacing(false);
+          void addTo(into);
+        }}
+      />
+    </>
   );
 }

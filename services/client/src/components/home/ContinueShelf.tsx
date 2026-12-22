@@ -14,7 +14,7 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { type OpenBottle, openSeeAllHref } from "./continue";
 import { openRail } from "./drink-soon";
-import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
+import { SEE_ALL_CLASS, SectionHead, SeeAllChevron } from "./HomeLayout";
 import { PressLink } from "./PressLink";
 
 /** How many open bottles the rail carries. */
@@ -79,6 +79,7 @@ export function ContinueSection({
               aria-label="See all open items"
             >
               See all
+              <SeeAllChevron />
             </Link>
             {pages > 1 && (
               <div className="hidden items-center gap-2 lg:flex">
@@ -114,7 +115,7 @@ export function ContinueSection({
             )}
           >
             <CellarTile
-              className="@container h-full"
+              className="h-full"
               name={
                 <PressLink href={bottle.href} overlay>
                   {bottle.title}
@@ -206,11 +207,7 @@ function OpenHeart({ bottle }: { bottle: OpenBottle }) {
   return (
     <Heart
       on={favorite.on}
-      label={
-        favorite.on
-          ? `Remove ${bottle.name} from favorites`
-          : `Add ${bottle.name} to favorites`
-      }
+      label={`Favorite ${bottle.name}`}
       onToggle={(next) => {
         favorite.set(next);
         notify(

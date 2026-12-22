@@ -16,16 +16,23 @@ import {
 import { readFragment } from "@/lib/api/graphql";
 import { feedback } from "@/lib/feedback";
 import { ThisBottleForm } from "./BottleFreshnessFields";
-import type { FreshnessBottle } from "./freshness";
+import { dayOf, type FreshnessBottle } from "./freshness";
 import { LoadingButton } from "./LoadingButton";
 import {
   type MoveTarget,
   moveBottle,
+  movedNote,
   moveTargets,
   type UndoableResult,
 } from "./parts/item-writes";
 
-type MoveBottle = { id: string; cellarId: string; emptyAt: string | null };
+type MoveBottle = {
+  id: string;
+  cellarId: string;
+  emptyAt: string | null;
+  location?: string | null;
+  percentageRemaining?: number | null;
+};
 
 /**
  * The cellars "This bottle"'s Move offers: your other cellars, and none for
@@ -61,7 +68,7 @@ export async function moveFromDialog(
     };
   }
   return moveBottle(update, {
-    bottle: { id: bottle.id, cellarId: bottle.cellarId, isOwner: true },
+    bottle: { ...bottle, isOwner: true },
     to,
     targets,
   });
@@ -80,15 +87,21 @@ export function ThisBottleDialog({
   bottle: row,
   itemType,
   cellars = [],
+  others = 0,
   onSaved,
   onMoved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  bottle: MoveBottle & { cellarName: string | null };
+  bottle: MoveBottle & {
+    cellarName: string | null;
+    createdAt?: string | null;
+  };
   itemType: string;
   /** Your cellars, which Move may use (`addableCellars`). */
   cellars?: readonly MoveTarget[];
+  /** How many more of it you hold: the dialog says they stay as they are. */
+  others?: number;
   /** After a save that wrote something: the page re-reads. */
   onSaved?: () => void;
   /** After a move (and after its Undo, with the cellar it is back in). */
@@ -125,12 +138,14 @@ export function ThisBottleDialog({
             openAt: f.openAt ?? null,
             emptyAt: f.emptyAt ?? null,
             packagedOn: f.packagedOn ?? null,
-            acquiredOn: f.acquiredOn ?? null,
+            // The day its row shows, until the person sets another (CELLAR-39).
+            acquiredOn: f.acquiredOn ?? (dayOf(row.createdAt ?? null) || null),
             drinkFrom: f.drinkFrom ?? null,
             drinkUntil: f.drinkUntil ?? null,
             priceAmount: f.priceAmount ?? null,
             priceCurrency: f.priceCurrency ?? null,
             location: f.location ?? null,
+            percentageRemaining: row.percentageRemaining ?? null,
           };
         })();
   const noun = blockNoun(itemType);
@@ -153,6 +168,7 @@ export function ThisBottleDialog({
     onOpenChange(false);
     onMoved?.(target.id);
     notify(`Moved to ${target.name}`, {
+      description: movedNote(row.location),
       undo: () => {
         void result.undo().then((undone) => {
           if (!undone.ok) {
@@ -238,6 +254,12 @@ export function ThisBottleDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`This ${noun.one}`}
+      // V1-34: opened from "4 beers", it changes one of them.
+      description={
+        others > 0
+          ? `Changes this one, not your other ${others === 1 ? noun.one : `${others} ${noun.many}`}.`
+          : undefined
+      }
       className="md:max-w-[560px]"
       footer={
         // CROSS-LOT form-sheet footer: the quiet way out left, primary right;

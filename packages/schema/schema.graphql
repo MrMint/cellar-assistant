@@ -143,16 +143,19 @@ enum ActorErrorReason {
   AI_BILLING
   AI_UNCONFIGURED
   ALREADY_FRIENDS
+  BOTTLE_FINISHED
   CANNOT_FRIEND_SELF
   FRIEND_REQUEST_ALREADY_RECEIVED
   FRIEND_REQUEST_ALREADY_SENT
   IMAGE_SEARCH_UNAVAILABLE
+  LEVEL_CHANGED
   LOOKS_LIKE_MENU
   NOTHING_READ
   NOT_REVIEW_AUTHOR
   RECIPE_NOT_IN_GROUP
   REVIEW_ALREADY_EXISTS
   SERVICE_BUDGET
+  SIGNED_OUT
   STATEMENT_TIMEOUT
   TIER_LIST_HISTORY_MOVED
   USER_CAP
@@ -256,6 +259,11 @@ type AddTierListItemsPayload {
     """
     last: Int
   ): TierListItemConnection!
+
+  """
+  The ADD edit's own seq, to undo exactly this add (`undoTierListEdit`'s expectedSeq). Null when it recorded none.
+  """
+  seq: Int
 
   """
   Entries not added: already on the list, named twice, or no longer readable.
@@ -1370,7 +1378,7 @@ type Cellar {
   openCount: Int!
 
   """
-  H5-186: where the cellar is; its point is the place's. Null when unset, or when it is somebody's unshared place you may not see.
+  H5-186: where the cellar is; its point is the place's. Null when unset, when it is somebody's unshared place you may not see, or when you are not an owner or a friend of the creator (it can be a home address).
   """
   place: Place
   privacy: PermissionType!
@@ -1551,8 +1559,21 @@ type CellarItemEdge {
 Identical bottles — every bottle of one catalog item in the list — as one grid cell. The lead is the bottle the list's order put highest. Keyless on purpose: one bottle leads different groups in different lists (grouped, per bottle, a search), so a normalised cache keyed by the lead would let one list's count overwrite another's.
 """
 type CellarItemGroup {
+  bottleAcquiredOn: [Date]!
+  bottleDrinkFrom: [Date]!
+  bottleDrinkUntil: [Date]!
+  bottleEmptyAt: [DateTime]!
+
   """Every bottle in the group, lead first, in list order."""
   bottleIds: [ID!]!
+
+  """
+  Where each bottle lives, in `bottleIds` order. Null where none is set, and for anyone but the cellar's owners.
+  """
+  bottleLocations: [String]!
+  bottleOpenAt: [DateTime]!
+  bottlePackagedOn: [Date]!
+  bottlePercentages: [Float!]!
 
   """Bottles in the group."""
   count: Int!
@@ -2093,7 +2114,21 @@ input ConfirmItemOnboardingInput {
   Mint it to pin the idempotency key yourself; otherwise the actor derives it deterministically from the onboarding id.
   """
   itemId: ID
-  name: String!
+
+  """
+  Absent: the saved draft's own name, as it is now. A draft with none is refused.
+  """
+  name: String
+
+  """
+  VH-11: with no `cellarId`, the person chose no cellar. Absent keeps what the draft has.
+  """
+  noCellar: Boolean
+
+  """
+  CAPTURE-13: bottles to add to the cellar, 1 to 99. Absent adds the draft's own count, which is 1 unless one was given.
+  """
+  quantity: Int
 }
 
 union ConfirmItemOnboardingResult = BudgetExceededError | ConfirmedItemOnboarding | ConflictError | ForbiddenError | NotFoundError | ValidationError
@@ -2102,9 +2137,18 @@ union ConfirmItemOnboardingResult = BudgetExceededError | ConfirmedItemOnboardin
 What `confirmItemOnboarding` set in motion. The item, brand link and cellar item are written by the outbox, so the ids here name rows that are being created rather than rows that already exist — deliberately, because they are deterministic and therefore safe to name early.
 """
 type ConfirmedItemOnboarding {
+  """
+  R-98: the draft was finished before this call, which changed nothing: the caller's own retry, or another tab or device.
+  """
+  alreadyFinished: Boolean!
   barcode: String
   brandId: ID
   cellarItemId: ID
+
+  """
+  CAPTURE-13: every bottle added, `cellarItemId` first: as many as the draft's count. Empty when it went into no cellar.
+  """
+  cellarItemIds: [ID!]!
 
   """
   Null until the outbox has delivered `ItemActor.create`. Poll `item(type:, id:)` with the ids above rather than this, if you need to wait for it.
@@ -3145,6 +3189,16 @@ type ImportMatch {
     """
     last: Int
   ): ImportCandidateConnection!
+
+  """
+  VF-5: for a row that is not a MATCH, whether a draft of yours with this name and year is already in To finish.
+  """
+  draftWaiting: Boolean!
+
+  """
+  VF-5: for a MATCH, that item's unfinished bottles already in this cellar; 0 for any other row.
+  """
+  inCellar: Int!
   rowIndex: Int!
   status: ImportMatchStatus!
 }
@@ -3210,9 +3264,23 @@ input ImportRowInput {
 }
 
 input ImportWriteRow {
+  """
+  R-121: the row was a CHECK nobody answered. Its draft keeps the look-alikes and To finish asks Which one?
+  """
+  askWhichOne: Boolean
+
   """The catalogue item to add; omit to save a draft instead."""
   itemId: ID
-  itemType: ItemType!
+
+  """
+  Required with an `itemId`. Omitted on a draft, To finish asks what it is.
+  """
+  itemType: ItemType
+
+  """
+  VF-2: the maker the file named, kept on the row's draft. No brand is made from it until you finish the draft.
+  """
+  maker: String
   name: String!
 
   """Bottles, 1 to 99."""
@@ -3225,6 +3293,11 @@ input ImportWriteRow {
 type ImportedRow {
   """The row's first bottle, for a row with an `itemId`."""
   cellarItemId: ID
+
+  """
+  CAPTURE-15: every bottle the row holds, so Undo can take back the whole import. Empty for a draft.
+  """
+  cellarItemIds: [ID!]!
 
   """
   The draft (an `ItemOnboarding`, source `import`), for a row with no `itemId`.
@@ -4021,7 +4094,22 @@ type ItemOnboarding {
   H-133 (F-71): a browser URL for `imageId`, signed with every other draft picture in this response in one batch. Null when the draft has no picture, or its file is not a verified upload of yours.
   """
   imageUrl: String
+
+  """
+  R-47: the item this session made, once `CONFIRMED`. Answered by `itemOnboarding(id:)` only. Null means not known (not finished, not written yet), never that there is none.
+  """
+  itemId: ID
   itemType: ItemType!
+
+  """
+  VH-11: the person chose "Don't add to a cellar". False with a null `cellarId` means nobody has chosen one yet.
+  """
+  noCellar: Boolean!
+
+  """
+  CAPTURE-13: how many bottles the draft lands as when it is finished, 1 to 99: an imported row's count, else 1.
+  """
+  quantity: Int!
 
   """
   F-79: why the label read failed, on a `FAILED` session; null on any other, and on a failed session stored before this was kept.
@@ -4192,6 +4280,12 @@ enum JobStatus {
   FAILED
   PENDING
   RUNNING
+}
+
+union LeaveCellarResult = BudgetExceededError | ConflictError | ForbiddenError | LeftCellar | NotFoundError | ValidationError
+
+type LeftCellar {
+  id: ID!
 }
 
 union LinkBarcodeItemResult = BudgetExceededError | ConflictError | ForbiddenError | LinkedBarcodeItem | NotFoundError | ValidationError
@@ -4391,6 +4485,11 @@ type MapPlace {
   The whole `places.categories` array — the marker's colour is a match against the viewer's item types, not a single category.
   """
   categories: [String!]!
+
+  """
+  MAP-3: true when the place closed for good, false when it is known not to have, null when nothing is known (show nothing).
+  """
+  closedPermanently: Boolean
 
   """Marker-quality input, with `rating` and `isVerified`."""
   confidence: Float
@@ -4970,7 +5069,7 @@ type Mutation {
   deleteMenuScan(menuScanId: ID!): DeleteMenuScanResult!
 
   """
-  Delete a PENDING or REJECTED place you added. A shared place cannot be deleted, nor one a tier list or menu scan still points at (Conflict, naming which).
+  Delete a PENDING or REJECTED place you added. A shared place cannot be deleted, nor one a tier list or someone else's menu scan still points at (Conflict, naming which). Your own menu scans there are deleted with it.
   """
   deletePlace(placeId: ID!): DeletePlaceResult!
 
@@ -5028,6 +5127,11 @@ type Mutation {
   The stored proposal, without re-running the model. A mutation only because §8.3 keeps the command vocabulary on `Mutation`; it writes nothing.
   """
   itemOnboardingDefaults(onboardingId: ID!): ItemOnboardingDefaultsResult!
+
+  """
+  CELLAR-19: a co-owner takes themselves out of a cellar. Its bottles stay. `ConflictError` for the creator, who deletes it instead.
+  """
+  leaveCellar(cellarId: ID!): LeaveCellarResult!
 
   """
   Point an item at a code. The item's creator only — this is the write today's empty-filter `barcodes` update permission lets anybody make.
@@ -5126,7 +5230,7 @@ type Mutation {
   reopenDraft(onboardingId: ID!): ReopenDraftResult!
 
   """
-  orderedIds is the complete post-reorder membership of `band`, in order. An id not currently in `band` is moved into it — a cross-band drag is one call, and the band it moved out of is renumbered too, in the same transaction. movedId, when given, names the row the caller moved, so the edit history's Undo names it (a swap of neighbours is otherwise ambiguous); it must be one of orderedIds.
+  orderedIds is the complete post-reorder membership of `band`, in order. An id not currently in `band` is moved into it — a cross-band drag is one call, and the band it moved out of is renumbered too, in the same transaction. movedId, when given, names the row the caller moved, and only that row moves: orderedIds then says where it goes among its neighbours, and every other row stays where it is now, so a move made meanwhile on another device is kept. It must be one of orderedIds.
   """
   reorderTierListBand(band: Int!, movedId: ID, orderedIds: [ID!]!, tierListId: ID!): ReorderTierListBandResult!
 
@@ -5157,6 +5261,11 @@ type Mutation {
   MC-whichone (H-44): answer a `WHICH_ONE` session. `itemId` must be one of its `candidates` (anything else is a `ValidationError`); the session becomes `MATCHED` and leaves To finish. File the bottle with `addItemToCellar` first. `itemId: null` is None of these: the candidates are cleared and the session becomes a `NEEDS_DETAILS` draft to finish in the form (`UNKNOWN_KIND` when the read named no kind). Yours alone: someone else's session is a `NotFoundError`. A session with no candidates, or one already filed as its own item, is a `ConflictError`. Idempotent for the same answer.
   """
   resolveItemOnboardingCandidate(itemId: ID, onboardingId: ID!): ResolveItemOnboardingCandidateResult!
+
+  """
+  CELLAR-14: Undo for `deleteCellar`, for a day, under the same id: the name, privacy, place and co-owners (those still your friends). The creator's alone; `NotFoundError` for anyone else, and after the day. Again is a no-op.
+  """
+  restoreCellar(cellarId: ID!): RestoreCellarResult!
 
   """
   F-79: Undo for `removeItemFromCellar` — the bottle back under its own id and `createdAt`, so it returns to its place in the list. Creator or co-owner; again is a no-op. The check-ins the removal detached stay detached.
@@ -5222,7 +5331,23 @@ type Mutation {
     """°C, 1–100. Null or absent: typical."""
     waterTempC: Int
   ): SetBrewPrefsResult!
-  setCellarItemPercentage(cellarId: ID!, cellarItemId: ID!, percentageRemaining: Float!): SetCellarItemPercentageResult!
+
+  """
+  With `expectedPercentage`, a bottle at another level (or finished) is left alone: a `ConflictError` with reason LEVEL_CHANGED or BOTTLE_FINISHED. Without it the level is set whatever it was.
+  """
+  setCellarItemPercentage(
+    cellarId: ID!
+    cellarItemId: ID!
+
+    """The level this change was worked out from."""
+    expectedPercentage: Float
+
+    """
+    Opens a sealed bottle at this time; one already open keeps its own. An explicit null seals it again (Undo of a first pour).
+    """
+    openAt: DateTime
+    percentageRemaining: Float!
+  ): SetCellarItemPercentageResult!
 
   """
   H-119 / FR-21: the privacy new cellars get by default. Existing cellars keep their own.
@@ -5312,6 +5437,16 @@ type Mutation {
   X07 “Add to catalog”: the `suggestItemDetails` pass for a draft that is not an item yet — a menu line nobody has filed. Any signed-in viewer; `draftId` is minted by the client, or is one of your own onboardings' ids — a To finish row's — asked about as the kind it was opened as (an id that names someone else's onboarding is not found). May abstain; writes nothing — the draft becomes an item only through `openItemDraft` then `confirmItemOnboarding`, on the person's tap.
   """
   suggestNewItemDetails(draftId: ID!, input: SuggestItemDetailsInput!, type: ItemType!): SuggestNewItemDetailsResult!
+
+  """
+  CAPTURE-15: Undo for an add of several bottles. Takes the named bottles back out of a cellar that is yours or one you co-own, leaving any that was opened, part drunk, finished or logged since. At most 1,000 a call. Safe to repeat: a bottle already out is `missingIds`.
+  """
+  takeBackCellarItems(cellarId: ID!, cellarItemIds: [ID!]!): TakeBackCellarItemsResult!
+
+  """
+  VF-3: Undo for an import's drafts (`ImportedRow.draftId`). Deletes each one you have not changed or finished since; `reopenDraft` would bring one back. Yours alone: another person's draft is `missingIds`, a co-owner's too. At most 500 a call. Safe to repeat.
+  """
+  takeBackImportDrafts(draftIds: [ID!]!): TakeBackImportDraftsResult!
 
   """
   D4: takes back the latest edit not already undone (an add, a removal, a move) and records that in the list's append-only history. Creator only. `expectedSeq` is the `editHistory.undo.seq` the caller showed: if anything else is on top (the list changed in another tab, or there is nothing left to undo) it is a `ConflictError` with reason TIER_LIST_HISTORY_MOVED and nothing is written.
@@ -6083,6 +6218,11 @@ One hybrid-search match. The four score fields are the ranking terms `search_pla
 type PlaceSearchResult {
   categories: [String!]!
   categoryScore: Float!
+
+  """
+  MAP-3: true when the place closed for good, false when it is known not to have, null when nothing is known (show nothing).
+  """
+  closedPermanently: Boolean
 
   """What the results are ordered by, descending."""
   combinedScore: Float!
@@ -7619,7 +7759,7 @@ type RecipeGroup {
   id: ID!
   imageUrl: String
 
-  """Follows the canonical recipe's name whenever voting moves it."""
+  """The group's own name. Voting moves the canonical recipe, never this."""
   name: String!
   recipeCount: Int!
 
@@ -8224,6 +8364,11 @@ type ReorderBandPayload {
     """
     last: Int
   ): TierListItemConnection!
+
+  """
+  The MOVE edit's own seq, to undo exactly this move (`undoTierListEdit`'s expectedSeq). Null when nothing moved.
+  """
+  seq: Int
 }
 
 union ReorderTierListBandResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ReorderBandPayload | ValidationError
@@ -8241,6 +8386,8 @@ union ResolveBrandResult = Brand | BudgetExceededError | ConflictError | Forbidd
 union ResolveItemOnboardingCandidateResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboardingCandidateResolution | NotFoundError | ValidationError
 
 union RestoreCellarItemResult = BudgetExceededError | CellarItem | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
+union RestoreCellarResult = BudgetExceededError | Cellar | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 union RestoreDrinkLogResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RestoredDrinkLogPayload | ValidationError
 
@@ -8635,21 +8782,31 @@ SV-B: an unfinished bottle, kept on the account. Every saved draft is `NEEDS_DET
 input SaveDraftInput {
   """The cellar it is aimed at; yours to write."""
   cellarId: ID
-  confirmedFields: [String!]!
+  confirmedFields: [String!]
 
   """
-  `{ name, description, country, brandName, attributes }`, any of them missing — `ConfirmItemOnboardingInput`'s item fields.
+  `{ name, description, country, brandName, attributes }`, any of them missing — `ConfirmItemOnboardingInput`'s item fields. Goes with `confirmedFields` and `vintageAnswer`: with all three left out only the count and the cellar are saved, and with some of them it is a `ValidationError`.
   """
-  fields: JSON!
+  fields: JSON
 
   """
   H5-4: the kind chosen in the draft sheet. An `UNKNOWN_KIND` draft (the read named none) is finished as this kind. Omitted keeps the draft's kind.
   """
   itemType: ItemType
 
+  """
+  VH-11: with no `cellarId`, the person chose no cellar. Omitted keeps what the draft has; a `cellarId` clears it.
+  """
+  noCellar: Boolean
+
   """From `startItemOnboarding` or `openItemDraft`."""
   onboardingId: ID!
-  vintageAnswer: VintageAnswer!
+
+  """
+  CAPTURE-13: bottles it lands as when finished, 1 to 99. Omitted keeps the draft's count.
+  """
+  quantity: Int
+  vintageAnswer: VintageAnswer
 }
 
 union SaveDraftResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError
@@ -8775,6 +8932,9 @@ type SharedItem {
   id: ID!
   imagePlaceholder: String
   imageUrl: String
+
+  """Who makes it: the winery, the brewery. A name only."""
+  maker: String
   name: String!
   scoreAverage: Float
   scoreCount: Int!
@@ -8920,6 +9080,11 @@ One ranked entry on a public tier list, described for a viewer who may not be si
 """
 type SharedTierListEntry {
   band: Int!
+
+  """
+  A place's kind, such as cocktail_bar. Null for a drink, and for a place not everyone can see.
+  """
+  category: String
   entryId: ID!
   entryType: TierListEntryType!
   id: ID!
@@ -8934,6 +9099,11 @@ type SharedTierListEntry {
   name: String
   notes: String
   position: Int!
+
+  """
+  A place's street. Null for a drink, and for a place not everyone can see.
+  """
+  streetAddress: String
 }
 
 type SharedTierListEntryConnection {
@@ -9255,10 +9425,20 @@ input StartItemOnboardingInput {
   barcodeType: String
 
   """
+  The cellar the bottle is going into, kept with the session so a draft left unfinished still knows it. Needs write access to it.
+  """
+  cellarId: ID
+
+  """
   A `files.id`. Both label images are optional — a barcode-only onboarding has neither.
   """
   frontLabelImageId: ID
   itemType: ItemType!
+
+  """
+  VN-4: with no `cellarId`, the person chose no cellar, kept with the session from the start.
+  """
+  noCellar: Boolean
 
   """
   F-6: the photo router's kind for this front label, or null when the router asked and was not sure. Present means the router already asked (and charged) the type question, so the label read reuses its answer. Leave it out when no router ran, as for a kind the person picked.
@@ -9319,6 +9499,34 @@ input SuggestItemDetailsInput {
 union SuggestItemDetailsResult = BudgetExceededError | ConflictError | ForbiddenError | ItemDetailSuggestions | NotFoundError | ValidationError
 
 union SuggestNewItemDetailsResult = BudgetExceededError | ConflictError | ForbiddenError | ItemDetailSuggestions | NotFoundError | ValidationError
+
+union TakeBackCellarItemsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TakenBackCellarItems | ValidationError
+
+union TakeBackImportDraftsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TakenBackImportDrafts | ValidationError
+
+"""What Undo did with each bottle it named."""
+type TakenBackCellarItems {
+  """Still in it: opened, part drunk, finished or logged since."""
+  keptIds: [ID!]!
+
+  """Not in this cellar: moved, already out, or never in it."""
+  missingIds: [ID!]!
+
+  """Out of the cellar."""
+  removedIds: [ID!]!
+}
+
+"""What Undo did with each draft it named."""
+type TakenBackImportDrafts {
+  """Left as they are: changed or finished since."""
+  keptIds: [ID!]!
+
+  """Already deleted, or not a draft of yours."""
+  missingIds: [ID!]!
+
+  """Off To finish."""
+  removedIds: [ID!]!
+}
 
 """
 Items you and this user both rated, counting only ratings you may see, and how many of them you agree on. `agreed` is null below 5 shared items. Never a percentage.
@@ -10532,7 +10740,7 @@ input UpdateCellarItemInput {
   acquiredOn: Date
 
   """
-  Move the bottle to this cellar, which the viewer must be able to write. A move clears `location`; the bottle's logs follow it. Its own cellar is a no-op.
+  Move the bottle to this cellar, which the viewer must be able to write. A move clears `location` unless the same input sets it; the bottle's logs follow it. Its own cellar is a no-op.
   """
   cellarId: ID
   displayImageId: ID
@@ -10713,6 +10921,29 @@ type UserProfile {
   email: String
   id: ID!
   locale: String
+
+  """
+  PEOPLE-25: the PUBLIC tier lists of someone who is not your friend, most recently changed first: their part of `myTierLists(section: DISCOVER)`. `totalCount` counts PUBLIC lists only. Empty for a friend (read `friendProfile.tierLists`) and for yourself.
+  """
+  publicTierLists(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): TierListConnection
 }
 
 type UserProfileConnection {
@@ -10849,7 +11080,7 @@ type Viewer {
     last: Int
 
     """
-    How many hits the actor returns — 1 to 50, 50 when omitted. Not pagination: `first`/`after` page this set.
+    How many hits the actor returns — 1 to 100, 100 when omitted. Not pagination: `first`/`after` page this set.
     """
     limit: Int
     term: String!
@@ -10887,6 +11118,29 @@ type Viewer {
   ): DrinkSoonConnection!
   email: String
   emailVerified: Boolean!
+
+  """
+  The places the viewer favorited, newest first (LISTS-3): the places half of `favorites`, which is drinks only.
+  """
+  favoritePlaces(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): PlaceInteractionConnection!
 
   """The viewer's favourited items (/favorites)."""
   favorites(
@@ -10970,7 +11224,7 @@ type Viewer {
   lovedCounts: LovedCounts!
 
   """
-  The /search Nearby Places strip: places in a ±0.018° box around `location` (the old strip's ~2km), nearest first. The same browse `mapBrowse` runs, on your own map actor; cluster bubbles are dropped, as the old strip dropped them.
+  The /search Nearby Places strip: places in a ±0.018° box around `location` (the old strip's ~2km), nearest first. The same browse `mapBrowse` runs, on your own map actor; cluster bubbles are dropped, as the old strip dropped them, and so are permanently closed places.
   """
   nearbyPlaces(
     """

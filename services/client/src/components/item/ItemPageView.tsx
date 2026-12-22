@@ -8,6 +8,7 @@ import { ItemCocktails } from "@/components/bar/ItemCocktails";
 import { blockNoun } from "@/components/cellar/bottle-state";
 import { YourLog } from "@/components/drink-log/YourLog";
 import { AddReview } from "@/components/review/AddReview";
+import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
 import { cn } from "@/lib/utils";
 import type { ItemCellar, ItemView } from "./adapter";
 import { BrewGuideSection } from "./BrewGuideSection";
@@ -141,8 +142,6 @@ function Columns({
         data-slot="item-left"
         className={cn(
           "contents md:flex md:flex-col md:gap-6",
-          // The board's plate beside the title: 96 wide, photo or not.
-          "md:[&_[data-slot=item-hero-picture]]:w-24 md:[&_[data-testid=item-hero]]:flex-row md:[&_[data-testid=item-hero]]:items-start md:[&_[data-testid=item-hero]]:gap-4",
           // The description is the right column's (below).
           "md:[&_[data-slot=item-description]]:hidden",
         )}
@@ -242,12 +241,14 @@ export function ItemPageView({
       ? (bottles.find((bottle) => bottle.emptyAt === null) ?? null)
       : null;
 
+  // L2: half a phone's screen; from `md` the left column's whole width.
   const heroShape =
-    "h-[240px] rounded-none md:aspect-square md:h-auto md:rounded-lg";
+    "aspect-auto h-[50svh] rounded-none md:aspect-[4/5] md:h-auto md:rounded-lg";
   const picture =
     photoUrl === null ? null : photoBottle !== null ? (
       <ItemImageWithCaptureClient
         url={photoUrl}
+        name={item.name}
         placeholder={photoPlaceholder}
         fallback={null}
         itemId={item.itemId}
@@ -255,10 +256,12 @@ export function ItemPageView({
         cellarId={photoBottle.cellarId}
         cellarItemId={photoBottle.id}
         className={heroShape}
+        hero
       />
     ) : (
       <ItemImage
         url={photoUrl}
+        name={item.name}
         placeholder={photoPlaceholder}
         fallback={
           <LabelPlate
@@ -269,6 +272,7 @@ export function ItemPageView({
           />
         }
         className={heroShape}
+        hero
       />
     );
   // The board's plate, the type's glyph over "Add photo": on your bottle,
@@ -278,6 +282,7 @@ export function ItemPageView({
     photoBottle !== null || selected === null ? (
       <ItemImageWithCaptureClient
         url={null}
+        name={item.name}
         fallback={
           <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-raised">
             <TypeGlyph type={item.type} className="size-7 text-glyph" />
@@ -364,10 +369,13 @@ export function ItemPageView({
         ratedAt={item.myReview?.ratedAt ?? null}
         wide={!pane}
       />
-      <div className="relative">
+      {/* VD-2: the row holding the score keeps the heart's room, so at 320 the score
+          wraps under the stars instead of running under the heart. */}
+      <div className="relative [&_:has(>.t-score)]:flex-wrap [&_:has(>.t-score)]:gap-y-0 [&_:has(>.t-score)]:pr-10">
         <AddReview
           itemId={item.itemId}
           type={item.type}
+          name={item.name}
           myReview={item.myReview}
         />
         <div
@@ -385,11 +393,20 @@ export function ItemPageView({
     </div>
   );
 
+  // FRESH-12 (L14): one tap to save it for later, while you hold none of it.
+  const wantToTry =
+    held > 0 ? null : (
+      <WantToTryButton
+        target={{ kind: "ITEM", itemType: item.type, itemId: item.itemId }}
+        saved={item.isWantToTry}
+        name={item.name}
+        variant="button"
+      />
+    );
+  const visiting = selected !== null && !selected.isOwner;
   const bottleBlock = (
     <>
-      {selected !== null && !selected.isOwner && (
-        <VisitorBottle itemType={item.type} bottle={selected} />
-      )}
+      {visiting && <VisitorBottle itemType={item.type} bottle={selected} />}
       {(shownBottles.length > 0 || selected === null || selected.isOwner) && (
         <YourBottles
           itemId={item.itemId}
@@ -403,7 +420,13 @@ export function ItemPageView({
           hideCheckIn={lead}
           cellarsFirst={lead}
           paired={pane}
+          freshness={item.freshness ?? null}
+          visiting={visiting}
+          wantToTry={visiting ? null : wantToTry}
         />
+      )}
+      {visiting && wantToTry !== null && (
+        <div className="flex">{wantToTry}</div>
       )}
     </>
   );
@@ -444,7 +467,7 @@ export function ItemPageView({
                   openAt: selected.openAt,
                   emptyAt: selected.emptyAt,
                   percentageRemaining: selected.percentageRemaining,
-                  createdAt: selected.createdAt ?? null,
+                  location: selected.location ?? null,
                 }
           }
           nextUp={nextUp}

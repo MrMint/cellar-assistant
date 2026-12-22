@@ -13,8 +13,13 @@
  * action would have to forward `Set-Cookie` by hand.
  */
 
-import { CircleAlert } from "lucide-react";
-import { type FormEvent, useCallback, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Spinner } from "@/components/ui/spinner";
@@ -26,11 +31,13 @@ import { cn } from "@/lib/utils";
 import { HOME_PATH, withReturnTo } from "@/utilities/sanitize-return-to";
 import {
   AuthBrand,
+  AuthError,
   AuthField,
   AuthPage,
   AuthPanel,
   WordDivider,
 } from "./AuthCard";
+import { takeCarriedEmail } from "./carried-email";
 import { formText } from "./form-text";
 import {
   FORMER_PASSWORD_USER_NOTE,
@@ -51,17 +58,6 @@ import { useLanding } from "./useLanding";
  *     so the form is for a minority and is not the first thing on the page.
  *   - `disabled` — social buttons and the note for former password users.
  */
-/** The server says "Invalid email or password"; the board says it plainly
- * and leaves both labels neutral (the glyph and the words carry the error). */
-function signInErrorLine(
-  error: { message: string; code?: string } | null,
-): string | null {
-  if (error === null) return null;
-  return error.code === "INVALID_EMAIL_OR_PASSWORD"
-    ? "That email and password don't match"
-    : error.message;
-}
-
 export function SignInApiClient({
   returnTo,
   passwordMode = "enabled",
@@ -97,12 +93,22 @@ export function SignInApiClient({
 
   const submitting = pending || landing;
   const busy = submitting || redirectingTo !== null;
-  const formError = signInErrorLine(error ?? null);
+  // Both labels stay neutral: the glyph and the words carry the error.
+  const formError = error?.message ?? null;
+
+  // START-4: the email sign-up refused, typed once. An effect, not a default
+  // value: Back to this page shows it again without mounting it again.
+  const emailRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const email = takeCarriedEmail();
+    if (email !== null && emailRef.current) emailRef.current.value = email;
+  }, []);
 
   const passwordForm = (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <AuthField
         id="sign-in-email"
+        ref={emailRef}
         label="Email"
         type="email"
         name="email"
@@ -120,15 +126,7 @@ export function SignInApiClient({
         required
         aria-invalid={formError !== null || undefined}
         description={
-          formError === null ? undefined : (
-            <span
-              role="alert"
-              className="flex items-center gap-1.5 text-destructive"
-            >
-              <CircleAlert aria-hidden className="size-4 shrink-0" />
-              {formError}
-            </span>
-          )
+          formError === null ? undefined : <AuthError>{formError}</AuthError>
         }
         disabled={busy}
       />
@@ -142,7 +140,7 @@ export function SignInApiClient({
   return (
     <AuthPage>
       <AuthPanel>
-        <AuthBrand line="Sign in to your cellars" />
+        <AuthBrand line="Sign in to your cellars." />
         <div className="flex flex-col gap-2">
           <SocialButtons
             busy={busy}

@@ -102,6 +102,18 @@ const SharedTierListEntryType = builder
         description: "Null only when the ranked row could not be read.",
       }),
       location: t.exposeString("location", { nullable: true }),
+      category: t.exposeString("category", {
+        nullable: true,
+        description:
+          "A place's kind, such as cocktail_bar. Null for a drink, and for " +
+          "a place not everyone can see.",
+      }),
+      streetAddress: t.exposeString("streetAddress", {
+        nullable: true,
+        description:
+          "A place's street. Null for a drink, and for a place not everyone " +
+          "can see.",
+      }),
       imageUrl: t.field({
         type: "String",
         nullable: true,
@@ -169,6 +181,10 @@ const SharedItemType = builder
       id: t.exposeID("id"),
       type: t.field({ type: ItemTypeEnum, resolve: (item) => item.type }),
       name: t.exposeString("name"),
+      maker: t.exposeString("maker", {
+        nullable: true,
+        description: "Who makes it: the winery, the brewery. A name only.",
+      }),
       description: t.exposeString("description", { nullable: true }),
       country: t.exposeString("country", { nullable: true }),
       attributes: t.field({

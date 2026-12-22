@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   type FieldPath,
   type SubmitHandler,
@@ -24,10 +31,13 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ItemUncheckedFieldsQuery } from "@/components/drink-log/queries";
 import {
   ATTRIBUTE_INPUT_KEY,
+  attributeChanges,
   attributesFrom,
   attributesToSave,
   ITEM_FORM_RULES,
   isNonVintageText,
+  isUnusualStrength,
+  itemProblems,
   missingRequiredAttributes,
   NON_VINTAGE,
   staticOptionValues,
@@ -44,6 +54,7 @@ import {
   UpdateItemMutation,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
+import { useTypedEarly } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { isDrafted } from "@/lib/forms/ai-draft";
 import {
@@ -52,6 +63,7 @@ import {
 } from "@/lib/items/correction";
 import type { ExtractionValues } from "@/lib/items/extraction-merge";
 import { cn } from "@/lib/utils";
+import { formatItemType } from "@/utilities";
 import { smartTitleCase } from "@/utilities/smart-title-case";
 import {
   brandChangeMessage,
@@ -80,6 +92,7 @@ import {
 } from "./itemFormLayout";
 import { LoadingButton } from "./LoadingButton";
 import { confirmedFields } from "./parts/item-writes";
+import { saveWords } from "./save-words";
 import { shownBrandOf } from "./shown-brand";
 
 export type ItemFormValues = {
@@ -134,6 +147,15 @@ const heldIn = (values: ExtractionValues, path: string): string =>
     ? (values.attributes[path.slice("attributes.".length)] ?? "")
     : (values[path as Exclude<keyof ExtractionValues, "attributes">] ?? "");
 
+/** What the form's `values` hold at a path. */
+const valueIn = (
+  values: ItemFormValues,
+  path: "name" | `attributes.${string}`,
+): string =>
+  path === "name"
+    ? values.name
+    : (values.attributes[path.slice("attributes.".length)] ?? "");
+
 /** The attribute keys a text suggestion can fill (`SUGGESTIBLE_ITEM_FIELDS`). */
 const suggestibleKeys = (type: ApiItemType): string[] =>
   ITEM_FORM_RULES[type].attributes
@@ -151,14 +173,12 @@ const suggestibleKeys = (type: ApiItemType): string[] =>
  * the old `Box` was, labelled fields (`ItemFormField`, on `ui/field`),
  * `EnumSelect` for reference and enum columns, checkboxes for tea's two
  * flags, the same order
- * and labels, and the same "Something went wrong please try again..." root
- * error. A vintage is a year, as it was (see `dateFromYear`) — or, for a wine,
+ * and labels. A vintage is a year, as it was (see `dateFromYear`) — or, for a wine,
  * "NV" (X19).
  *
- * What it sends is the rewrite's `updateItem` patch, unchanged: name blank is
- * ignored by the API (NOT NULL), description and country blank clear, an
- * attribute left blank is omitted (`attributesToSave`), and a column the
- * database requires is checked here first so the message names it.
+ * What it sends is what changed (L6): a field left alone is omitted, an
+ * emptied one is `null` (`attributeChanges`), and a value the item cannot hold
+ * is said on its field first (`itemProblems`).
  *
  * **X19, the correction loop.** The edit form now carries the item's brand
  * (the onboarding form's `BrandPicker`, saved with `replaceItemBrand` after
@@ -215,6 +235,7 @@ export const ItemForm = ({
     getValues,
     setValue,
     setError,
+    clearErrors,
     formState: { isSubmitting, errors },
   } = useForm<ItemFormValues>({
     defaultValues: {
@@ -223,6 +244,9 @@ export const ItemForm = ({
     },
   });
   const watched = useWatch({ control });
+  // H-125: what was typed before the page woke up.
+  const formRef = useRef<HTMLFormElement>(null);
+  useTypedEarly(formRef);
 
   /** What a path holds now — the brand lives outside react-hook-form. */
   const valueAt = (path: string): string => {
@@ -431,7 +455,42 @@ export const ItemForm = ({
   /* Save                                                                */
   /* ------------------------------------------------------------------ */
 
+  // The strength already asked about: saving it again keeps it.
+  const [askedStrength, setAskedStrength] = useState<string | null>(null);
+
+  /** Says each changed value the item can't hold on its field (H-15). */
+  const holds = (values: ItemFormValues): boolean => {
+    clearErrors();
+    const strengthPath = "attributes.alcoholContentPercentage";
+    const labels = Object.fromEntries(
+      layout.map((entry) => [entryPath(entry), entry.label]),
+    );
+    // A bad value from before the limits, left alone, is not sent.
+    const problems = itemProblems(type, values, labels).filter(
+      ({ path }) => valueIn(values, path) !== initialAt(path),
+    );
+    const strength = valueIn(values, strengthPath);
+    if (
+      problems.length === 0 &&
+      strength !== initialAt(strengthPath) &&
+      strength !== askedStrength &&
+      isUnusualStrength(type, strength)
+    ) {
+      setAskedStrength(strength);
+      problems.push({
+        path: strengthPath,
+        message: `${strength}% is unusually strong for a ${formatItemType(type).toLowerCase()}. Save again if that’s right.`,
+      });
+    }
+    problems.forEach(({ path, message }, index) => {
+      setError(path, { type: "custom", message }, { shouldFocus: index === 0 });
+    });
+    if (problems.length > 0) feedback("refuse");
+    return problems.length === 0;
+  };
+
   const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
+    if (!holds(values)) return;
     const attributes: Record<string, string> = { ...values.attributes };
     for (const key of Object.keys(yearDefaults)) {
       attributes[key] = dateFromYear(
@@ -460,11 +519,21 @@ export const ItemForm = ({
       type,
       ...(confirmed.length === 0 ? {} : { confirmedFields: confirmed }),
       input: {
-        name: values.name.trim() === "" ? null : values.name.trim(),
-        description:
-          values.description.trim() === "" ? null : values.description.trim(),
-        country: values.country === "" ? null : values.country,
-        [ATTRIBUTE_INPUT_KEY[type]]: attributesToSave(type, attributes),
+        // L6: only what changed; an emptied field is null.
+        ...(values.name === defaultValues.name
+          ? {}
+          : { name: values.name.trim() || null }),
+        ...(values.description === defaultValues.description
+          ? {}
+          : { description: values.description.trim() || null }),
+        ...(values.country === defaultValues.country
+          ? {}
+          : { country: values.country || null }),
+        [ATTRIBUTE_INPUT_KEY[type]]: attributeChanges(
+          type,
+          defaultValues.attributes,
+          attributes,
+        ),
       },
     });
     const saved = unwrapResult(
@@ -474,10 +543,7 @@ export const ItemForm = ({
     if (!saved.ok) {
       setError("root", {
         type: "custom",
-        message:
-          saved.error.code === "VALIDATION" || saved.error.code === "FORBIDDEN"
-            ? saved.error.message
-            : "Something went wrong please try again...",
+        message: saveWords(saved.error.code),
       });
       return;
     }
@@ -561,7 +627,12 @@ export const ItemForm = ({
       {/* noValidate: required fields carry a native `required`, and the
           browser's own check would cancel the submit before react-hook-form
           runs — so none of N03's messages would ever show. */}
-      <form noValidate onSubmit={handleSubmit(onSubmit, onInvalid)}>
+      <form
+        ref={formRef}
+        noValidate
+        autoComplete="off"
+        onSubmit={handleSubmit(onSubmit, onInvalid)}
+      >
         <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-4">
             {rows.map((row) =>

@@ -260,7 +260,8 @@ export const ClientSearchInterface = ({
 
   const press = pressFeedback();
   const placeholder =
-    scope === null ? "Search" : `Search ${SECTION_LABELS[scope].toLowerCase()}`;
+    // HOME-23: the word alone; "Search places" is cut off beside Scan and Photo.
+    scope === null ? "Search" : SECTION_LABELS[scope];
   const showToken = token !== null && searchQuery === "";
   const canClear = searchQuery !== "" || token !== null;
 
@@ -359,7 +360,7 @@ export const ClientSearchInterface = ({
           <button
             type="button"
             aria-label={
-              photoSearchOffered ? "Search by photo" : "Photograph a label"
+              photoSearchOffered ? "Search by photo" : "Photo of a label"
             }
             disabled={working !== null}
             onClick={() => setSheet("photo")}

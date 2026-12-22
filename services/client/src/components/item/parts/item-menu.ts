@@ -5,16 +5,17 @@
  * - **Add to a list**, the **add** ("Add another to Home Cellar") and
  *   **Share** for everyone; the add is left out when you have no cellar to
  *   add to.
- * - **Add photo** when you hold a bottle of it (Cellars-Bottles `menu`,
- *   ITM-96: the photo of your bottle is asked for here, not after an add).
+ * - **Add a private photo** when you hold a bottle of it (Cellars-Bottles
+ *   `menu`, ITM-96: the photo of your bottle is asked for here, not after an
+ *   add). Not the page's own photo, which Update photo changes (V1-34).
  * - **Move to another cellar** for your own bottle on its URL, when you have
  *   another cellar (MC-move, L13).
  * - **Edit details** for the item's creator (D7): `updateItem` refuses anyone
  *   else, so it is left out rather than drawn disabled.
- * - Last, after a rule: **Delete this bottle** for your own bottle (the
- *   URL's, else the next-up one you hold here, H5-46), else
- *   **Remove my rating** for an item you rated and own none of (L7). Never
- *   both: owned bottles keep Delete.
+ * - Last, after a rule: **Mark finished** (unless it is) and **Remove, added
+ *   by mistake** for your own bottle (OWNER-4; the URL's, else the next-up
+ *   one you hold here, H5-46), else **Remove my rating** for an item you rated
+ *   and own none of (L7). Never both.
  */
 export type ItemMenuAction =
   | "list"
@@ -23,6 +24,7 @@ export type ItemMenuAction =
   | "photo"
   | "move"
   | "edit"
+  | "finish"
   | "delete"
   | "removeRating";
 
@@ -63,20 +65,19 @@ export function itemMenu({
   canRemoveRating,
   canAddPhoto = false,
   heldBottle = false,
-  noun = "bottle",
+  canFinish = false,
 }: {
   addLabel: string | null;
   editHref: string | null;
   /** The bottle the URL names is yours. */
   ownedBottle: boolean;
   /**
-   * You hold a bottle of it here though the URL names none: Delete then
-   * takes the next-up one, as the board's menu does (Cellars-Bottles
-   * `delete` selects `nextUp`, H5-46).
+   * You hold a bottle of it here though the URL names none: Mark finished
+   * and Remove then take the next-up one (Cellars-Bottles `delete`, H5-46).
    */
   heldBottle?: boolean;
-  /** The kind's word for one: "bottle", "bag", "beer" (`blockNoun`). */
-  noun?: string;
+  /** That bottle is not finished yet. */
+  canFinish?: boolean;
   /** You have a cellar other than the bottle's. */
   canMove: boolean;
   canRemoveRating: boolean;
@@ -86,16 +87,20 @@ export function itemMenu({
   const entries: ItemMenuEntry[] = [{ action: "list", label: "Add to a list" }];
   if (add !== null) entries.push({ action: "add", label: add });
   entries.push({ action: "share", label: "Share" });
-  if (canAddPhoto) entries.push({ action: "photo", label: "Add photo" });
+  if (canAddPhoto)
+    entries.push({ action: "photo", label: "Add a private photo" });
   if (ownedBottle && canMove) {
     entries.push({ action: "move", label: "Move to another cellar" });
   }
   if (editHref !== null)
     entries.push({ action: "edit", label: "Edit details" });
   if (ownedBottle || heldBottle) {
+    if (canFinish) {
+      entries.push({ action: "finish", label: "Mark finished", last: true });
+    }
     entries.push({
       action: "delete",
-      label: `Delete this ${noun}`,
+      label: "Remove, added by mistake",
       last: true,
       destructive: true,
     });

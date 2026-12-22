@@ -18,6 +18,7 @@ mock.module("next/navigation", () => ({
 const { SignInApiClient } = await import("./SignInApiClient");
 const { SignUpApiClient } = await import("./SignUpApiClient");
 const { FORMER_PASSWORD_USER_NOTE } = await import("./SocialButtons");
+const { APP_PITCH } = await import("@/components/shell/shell-copy");
 const { readPasswordMode } = await import("@/lib/auth/password-mode");
 
 const render = (node: React.ReactNode) =>
@@ -79,6 +80,7 @@ describe("sign-in page", () => {
     assert.ok(html.includes('type="email"'));
     assert.match(html, /<h1\b[^>]*>Cellar Assistant<\/h1>/);
     assert.ok(html.includes("Sign in to your cellars"));
+    assert.ok(html.includes(APP_PITCH), "START-7: what the app is");
     assert.match(html, /<a\b[^>]*href="\/sign-up"[^>]*>Create an account<\/a>/);
     // Shell-Entry: the providers come before the password form.
     assert.ok(
@@ -138,7 +140,9 @@ describe("sign-up page", () => {
     );
     assert.match(html, /<label\b[^>]*for="sign-up-name"[^>]*>Name<\/label>/);
     assert.ok(html.includes("Optional"));
-    assert.ok(html.includes("Friends see this, never your email"));
+    assert.ok(
+      html.includes("Anyone using the app can see this, never your email"),
+    );
     assert.ok(html.includes("9 or more characters"));
     assert.match(
       html,

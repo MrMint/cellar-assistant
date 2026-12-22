@@ -181,6 +181,14 @@ export const SENT_REQUESTS_PAGE = 20;
 export const MeExtrasQuery = graphql(
   `
   query MeExtras {
+    me {
+      id
+      profile {
+        id
+        displayName
+        avatarUrl
+      }
+    }
     myFriends(first: 5) {
       __typename
       ... on FriendConnection {
@@ -270,6 +278,11 @@ export type MeExtras = {
    * viewer is waiting on (Home-desktop `me`). Empty when unread.
    */
   people: HubPerson[];
+  /**
+   * The viewer's saved name and picture. The session's copy can be a minute
+   * old, so the header takes these first (PEOPLE-3). Null when unread.
+   */
+  profile: { displayName: string; avatarUrl: string | null } | null;
 };
 
 export const EMPTY_ME_EXTRAS: MeExtras = {
@@ -277,6 +290,7 @@ export const EMPTY_ME_EXTRAS: MeExtras = {
   sent: null,
   requests: [],
   people: [],
+  profile: null,
 };
 
 /** The extras' result → the hub's props; any failed part reads as absent. */
@@ -309,10 +323,18 @@ export const meExtrasFromResult = (
     data.myFriendRequests.__typename === "FriendRequestConnection"
       ? data.myFriendRequests.edges
       : [];
+  const profile = data.me?.profile ?? null;
   return {
     friends: friends?.totalCount ?? null,
     sent,
     people,
+    profile:
+      profile === null
+        ? null
+        : {
+            displayName: profile.displayName,
+            avatarUrl: profile.avatarUrl ?? null,
+          },
     requests: requests
       .filter(
         ({ node }) =>
@@ -365,7 +387,7 @@ export const friendsLine = ({
  */
 export const MeTasteQuery = graphql(
   `
-  query MeTaste {
+  query MeTaste($timeZone: String!) {
     me {
       id
       counts {
@@ -381,6 +403,13 @@ export const MeTasteQuery = graphql(
       }
       ...ActorErrorFields
     }
+    recapPeriods(kind: MONTH, timeZone: $timeZone) {
+      __typename
+      ... on QueryRecapPeriodsSuccess {
+        data
+      }
+      ...ActorErrorFields
+    }
   }
 `,
   [ActorErrorFieldsFragment],
@@ -391,6 +420,8 @@ export type MeTaste = {
   ratings: number | null;
   /** Distinct kinds of drink tried (the TYPES stamp's count), or null. */
   kinds: number | null;
+  /** The months with a recap, newest first, or null when unread. */
+  recapMonths: readonly string[] | null;
 };
 
 export const meTasteFromResult = (
@@ -401,13 +432,21 @@ export const meTasteFromResult = (
     data?.breadthStamps.__typename === "BreadthStamps"
       ? (data.breadthStamps.types?.count ?? 0)
       : null,
+  recapMonths:
+    data?.recapPeriods.__typename === "QueryRecapPeriodsSuccess"
+      ? data.recapPeriods.data
+      : null,
 });
 
-/** "149 ratings", "1 rating"; nothing when unread. */
+/**
+ * "149 ratings, check-ins included"; nothing when unread. The count takes
+ * scores given in check-ins too (decisions.md, "What counts as a rating"),
+ * and Top rated does not, so it says so (FRESH-31).
+ */
 export const ratingsLine = (ratings: number | null): string | undefined =>
   ratings === null
     ? undefined
-    : `${ratings} ${ratings === 1 ? "rating" : "ratings"}`;
+    : `${ratings} ${ratings === 1 ? "rating" : "ratings"}, check-ins included`;
 
 /** "6 kinds tried"; nothing when unread or none yet. */
 export const kindsLine = (kinds: number | null): string | undefined =>
@@ -416,7 +455,7 @@ export const kindsLine = (kinds: number | null): string | undefined =>
     : `${kinds} ${kinds === 1 ? "kind" : "kinds"} tried`;
 
 /**
- * The Palate Passport and its badges on Me's Stamps page (LST-22, RA-18:
+ * The Palate passport and its badges on Me's Stamps page (LST-22, RA-18:
  * they left the place list's Insights for Me). Drawn from every place the
  * viewer has ranked on their own place lists: the first ten lists, a
  * hundred entries each (10 × 100 rows, well under the row limit).
@@ -551,11 +590,11 @@ export type Use = { used: number; limit: number };
 const GROUPED = new Intl.NumberFormat("en-US");
 
 /**
- * Usage's value (W3-13): "2,143 of 56,200 calls", grouped the same on the
- * server and the client, with its unit (each allowance counts calls).
+ * Usage's value (W3-13): "2,143 of 56,200", grouped the same on the
+ * server and the client.
  */
 export const usageLine = ({ used, limit }: Use): string =>
-  `${GROUPED.format(used)} of ${GROUPED.format(limit)} calls`;
+  `${GROUPED.format(used)} of ${GROUPED.format(limit)}`;
 
 /**
  * One wording for each Account row (W3-13), on Me and on Settings, in the
@@ -584,8 +623,8 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   suggestion_decision: "Suggestion checks",
   menu_match_decision: "Menu matching",
   place_review_decision: "Place review checks",
-  flavour_tag_decision: "Flavour tags",
-  flavour_profile_decision: "Flavour profile",
+  flavour_tag_decision: "Flavor tags",
+  flavour_profile_decision: "Flavor profile",
   duplicate_decision: "Duplicate checks",
   recipe_decision: "Recipe checks",
 };

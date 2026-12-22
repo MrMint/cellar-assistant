@@ -85,7 +85,9 @@ test("New recipe › Type: private first, and saving opens it", async ({
   recipeId = page.url().split("/").at(-1) ?? "";
 
   // The recipe page's privacy line (Recipes-Page 01).
-  await expect(page.getByText("Only you can see it")).toBeVisible();
+  await expect(
+    page.getByText("Who sees it: Private", { exact: true }),
+  ).toBeVisible();
   // Exact: the bar's "Missing 2 · Gin, Lemon juice" line (X14) names it too.
   await expect(page.getByText("Lemon juice", { exact: true })).toBeVisible();
   // A cocktail with no photo is drawn as a cocktail, never a wine bottle.
@@ -159,20 +161,21 @@ test("signed out, its share URL reads exactly like a made-up one", async ({
   }
 });
 
-test("made Public in the editor, it has a share page that names the drink", async ({
+test("made Public from its page, it has a share page that names the drink", async ({
   page,
   browser,
 }) => {
   test.skip(recipeId === "", "no recipe");
   await page.goto(`/recipes/${recipeId}`);
-  await page.getByRole("link", { name: "Change" }).click();
-  await expect(page).toHaveURL(new RegExp(`/recipes/${recipeId}/edit$`));
-  await page.getByRole("radio", { name: "Public" }).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page).toHaveURL(new RegExp(`/recipes/${recipeId}$`), {
+  await page.getByRole("button", { name: "Change who sees it" }).click();
+  await page
+    .getByRole("dialog", { name: "Who sees it" })
+    .getByRole("radio", { name: "Public" })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Who sees it: Public")).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText("Everyone can see it")).toBeVisible();
 
   const context = await browser.newContext({
     storageState: { cookies: [], origins: [] },

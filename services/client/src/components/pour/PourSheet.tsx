@@ -8,16 +8,25 @@ import { BandSheet } from "@/components/app/parts/BandSheet";
 import { type Band, bandName } from "@/components/app/parts/Rank";
 import { formatKitScore } from "@/components/app/parts/Stars";
 import { RatingInput } from "@/components/app/RatingInput";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import {
+  ResponsiveDialog,
+  useHeldDesktop,
+} from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import { gaugeCells } from "@/components/cellar/bottle-state";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
+  type LogDrinkMode,
+  LogDrinkSheet,
+} from "@/components/drink-log/LogDrinkSheet";
+import { draftFromEntry } from "@/components/drink-log/log-draft";
+import {
   DeleteDrinkLogMutation,
   DrinkLogEntryFragment,
   LogDrinkMutation,
 } from "@/components/drink-log/queries";
+import { useDrinkLogFeedback } from "@/components/drink-log/useDrinkLogFeedback";
 import { historyStepFailure } from "@/components/tier-list/history";
 import {
   RemoveItemFromTierListMutation,
@@ -31,17 +40,35 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
-import { UpdateCellarItemMutation } from "@/lib/api/cellars";
+import { useReread } from "@/hooks/useReread";
+import {
+  CellarItemRowFragment,
+  SetCellarItemPercentageMutation,
+} from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import {
   AddItemReviewMutation,
   UpdateItemReviewMutation,
 } from "@/lib/api/items";
-import { type ApiFailure, unwrapResult } from "@/lib/api/result";
+import {
+  type ApiFailure,
+  failureFromTransport,
+  unwrapResult,
+} from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { PourLevel } from "./PourLevel";
+import {
+  type BottleLevel,
+  FINISHED,
+  giveBack,
+  giveBackProblem,
+  type LevelDeps,
+  levelProblem,
+  levelStayed,
+  pourFrom,
+  startPour,
+} from "./pour-level-write";
 import {
   type BottleBefore,
   bandCounts,
@@ -54,23 +81,19 @@ import {
   type ListPlacement,
   levelAfterPreset,
   levelStops,
-  movedEditSeq,
   ownPlacements,
   pourAmount,
-  pourBottleInput,
   pouredMessage,
   pourLabel,
-  pourVerb,
+  pourWords,
   presetAmount,
   rankAfterMove,
   rankOf,
-  removedEditSeq,
-  undoPourBottleInput,
 } from "./pour-plan";
 import {
+  PourBottleLevelQuery,
   PourFollowUpQuery,
   PourTierListBandQuery,
-  PourTierListHistoryQuery,
 } from "./queries";
 
 export type PourBottle = {
@@ -110,9 +133,10 @@ const mintId = (): string => crypto.randomUUID();
  *    presets move it — a glass of wine is 150 ml of 750 — and "The rest"
  *    empties it. Who and when are not asked here (RA-14, ITM-57): they are
  *    the Check in sheet's. The button writes `logDrink` (with the bottle) and
- *    then one `updateCellarItem` — the level, and `openAt` for a sealed
- *    bottle, which is how the first pour opens it. A toast offers Undo:
- *    the log deleted and the level (and the seal) put back.
+ *    then one `setCellarItemPercentage` — the level, and `openAt` for a
+ *    sealed bottle, which is how the first pour opens it — worked out from
+ *    the level the bottle is at then (VC-3, `pour-level-write.ts`). A toast
+ *    offers Undo: the log deleted and what it took given back.
  * 2. **The last pour** (level 0) writes 0% and closes, with Undo; the
  *    bottle block then asks "Finished it?" in the card (Cellars-Pour
  *    `last-pour`, FI2-7). Its Finished opens this sheet on step 3
@@ -146,8 +170,7 @@ export function PourSheet({
   const type = subject.itemType;
   const startStep: Step = bottle.start ?? "pour";
 
-  // What the bottle was when the sheet opened: what the level starts from
-  // and what Undo puts back.
+  // What the bottle was when the sheet opened: what the level starts from.
   const [before, setBefore] = useState<BottleBefore>({
     percentageRemaining: clampLevel(bottle.percentageRemaining),
     openAt: bottle.openAt,
@@ -158,6 +181,86 @@ export function PourSheet({
   const [logId, setLogId] = useState(mintId);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
+  const progress = useRef(startPour(from));
+
+  const client = useClient();
+  const { cellarId, cellarItemId } = bottle;
+  const [, setPercentage] = useMutation(SetCellarItemPercentageMutation);
+  const levels = useMemo(
+    (): LevelDeps => ({
+      write: async (input) => {
+        const written = unwrapResult(
+          (await setPercentage({ cellarId, cellarItemId, ...input })).data
+            ?.setCellarItemPercentage,
+          "CellarItem",
+        );
+        return written.ok
+          ? {
+              ok: true,
+              data: readFragment(CellarItemRowFragment, written.data),
+            }
+          : written;
+      },
+      read: async () => {
+        const answer = await client
+          .query(
+            PourBottleLevelQuery,
+            { cellarId, cellarItemId },
+            { requestPolicy: "network-only" },
+          )
+          .toPromise();
+        const cellar = unwrapResult(answer.data?.cellar, "Cellar");
+        if (!cellar.ok) return cellar;
+        const item = cellar.data.item;
+        return item == null
+          ? {
+              ok: false,
+              error: { ...FINISHED, code: "NOT_FOUND", reason: null },
+            }
+          : { ok: true, data: item };
+      },
+    }),
+    [cellarId, cellarItemId, client, setPercentage],
+  );
+
+  // VC-3: what the page holds may be old, so the sheet reads the level as it
+  // opens. An amount already picked is kept, off the new level.
+  const picked = useRef(false);
+  const pressed = useRef(false);
+  const pick = (next: number) => {
+    picked.current = true;
+    setLevel(next);
+  };
+  const freshen = (read: BottleLevel) => {
+    if (pressed.current) return;
+    if (read.emptyAt !== null) {
+      setError(FINISHED);
+      return;
+    }
+    const now = clampLevel(read.percentageRemaining);
+    progress.current = startPour(read.percentageRemaining);
+    setBefore({ percentageRemaining: now, openAt: read.openAt });
+    if (now === from) return;
+    setLevel(
+      !picked.current
+        ? defaultPour(type, now)
+        : level === 0
+          ? 0
+          : clampLevel(now - (from - level)),
+    );
+  };
+  const onFresh = useRef(freshen);
+  onFresh.current = freshen;
+  useEffect(() => {
+    if (!open || startStep !== "pour") return;
+    let live = true;
+    void levels.read().then((read) => {
+      if (live && read.ok) onFresh.current(read.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, startStep, levels]);
 
   // A fresh pour every time the sheet opens.
   const wasOpen = useRef(false);
@@ -172,54 +275,65 @@ export function PourSheet({
       setLevel(defaultPour(type, snapshot.percentageRemaining));
       setLogId(mintId());
       setError(null);
+      progress.current = startPour(bottle.percentageRemaining);
+      picked.current = false;
+      pressed.current = false;
     }
     wasOpen.current = open;
   }, [open, bottle.percentageRemaining, bottle.openAt, type, startStep]);
   const [, logDrink] = useMutation(LogDrinkMutation);
   const [, deleteDrinkLog] = useMutation(DeleteDrinkLogMutation);
-  const [, updateItem] = useMutation(UpdateCellarItemMutation);
 
-  const setBottle = useCallback(
-    async (input: { percentageRemaining: number; openAt?: string | null }) =>
-      unwrapResult(
-        (
-          await updateItem({
-            cellarId: bottle.cellarId,
-            cellarItemId: bottle.cellarItemId,
-            input,
-          })
-        ).data?.updateCellarItem,
-        "CellarItem",
-      ),
-    [bottle.cellarId, bottle.cellarItemId, updateItem],
+  // The pour's check-in, opened to rate from its toast (ITEM-11).
+  const [rating, setRating] = useState<LogDrinkMode | null>(null);
+  const [ratingOpen, setRatingOpen] = useState(false);
+  const onRatedPour = useDrinkLogFeedback({
+    itemName: subject.itemName,
+    onChanged,
+  });
+  // Keyed: the popover's return and the sheet's both hold it, so one that is
+  // open keeps what is typed as the width crosses md (R-252).
+  const ratePour = rating !== null && (
+    <LogDrinkSheet
+      key="rate"
+      open={ratingOpen}
+      onOpenChange={setRatingOpen}
+      subject={subject}
+      mode={rating}
+      onSaved={onRatedPour}
+    />
   );
 
   const undoPour = useCallback(
-    async (id: string, snapshot: BottleBefore) => {
+    async (
+      id: string,
+      /** What the pour took, or null when it only checked in (R-133). */
+      pour: { taken: number; left: number; sealed: boolean } | null,
+    ) => {
       const removed = unwrapResult(
         (await deleteDrinkLog({ id })).data?.deleteDrinkLog,
         "DeletedDrinkLogPayload",
       );
-      const restored = await setBottle(undoPourBottleInput(snapshot));
+      const restored = pour === null ? null : await giveBack(levels, pour);
       onChanged?.();
-      if (!removed.ok || !restored.ok) {
+      if (!removed.ok || restored?.ok === false) {
         notify("Couldn't undo all of that pour", {
           tone: "error",
-          description: (!removed.ok
-            ? removed.error
-            : restored.ok
-              ? null
-              : restored.error
-          )?.message,
+          description: !removed.ok
+            ? removed.error.message
+            : restored?.ok === false
+              ? giveBackProblem(restored.error)
+              : undefined,
         });
         return;
       }
-      notify("Pour undone");
+      notify(pour === null ? "Check-in removed" : "Pour undone");
     },
-    [deleteDrinkLog, onChanged, setBottle],
+    [deleteDrinkLog, onChanged, levels],
   );
 
   const pour = async () => {
+    pressed.current = true;
     setBusy(true);
     setError(null);
     const logged = unwrapResult(
@@ -246,9 +360,18 @@ export function PourSheet({
 
     // The last of it writes 0% too: the bottle block then asks "Finished
     // it?" in the card (FI2-7), never this sheet.
-    const saved = await setBottle(pourBottleInput(before, level, at));
+    const saved = await pourFrom(
+      levels,
+      {
+        amount: from - level,
+        ...(before.openAt === null ? { openAt: at } : {}),
+      },
+      progress.current,
+    );
     setBusy(false);
-    if (!saved.ok) {
+    // R-133: checked in, and no trying again can set the level. It is done.
+    if (!saved.ok && !levelProblem(saved.error).final) {
+      progress.current = saved.progress;
       // The drink is logged; the level is not. "Pour" again is the same log
       // (its id) and then the level.
       setError(saved.error);
@@ -258,20 +381,60 @@ export function PourSheet({
     onOpenChange(false);
     onChanged?.();
     const id = logId;
-    const snapshot = before;
-    notify(pouredMessage(type, from, level), {
+    let message = "Checked in";
+    let description: string | undefined;
+    let undone: Parameters<typeof undoPour>[1] = null;
+    if (saved.ok) {
+      const { percentageRemaining: left, openAt } = saved.bottle;
+      message = pouredMessage(type, clampLevel(left));
+      undone = {
+        taken: saved.taken,
+        left,
+        // Sealed again only if it was this pour that opened it.
+        sealed:
+          before.openAt === null &&
+          openAt !== null &&
+          Date.parse(openAt) === Date.parse(at),
+      };
+    } else description = levelStayed(saved.error);
+    notify(message, {
       tone: "success",
-      undo: () => void undoPour(id, snapshot),
+      description,
+      undo: () => void undoPour(id, undone),
+      // ITEM-11: the pour's own entry, so rating the glass is not a second.
+      secondAction: {
+        label: "Rate it",
+        ariaLabel: `Rate it: ${subject.itemName}`,
+        onClick: () => {
+          setRating({
+            kind: "edit",
+            entryId: id,
+            initial: draftFromEntry({
+              score: null,
+              note: null,
+              tags: [],
+              place: null,
+              photo: null,
+              createdAt: at,
+              companionIds: [],
+            }),
+            canEditCompanions: true,
+          });
+          setRatingOpen(true);
+        },
+      },
     });
   };
 
   // After the last pour: your rating and the lists it is on.
-  const [followUp, refetchFollowUp] = useQuery({
+  const followUpFor = { type: subject.itemType, itemId: subject.itemId };
+  const [followUp] = useQuery({
     query: PourFollowUpQuery,
-    variables: { type: subject.itemType, itemId: subject.itemId },
+    variables: followUpFor,
     requestPolicy: "network-only",
     pause: !open || (step !== "rate" && step !== "band"),
   });
+  const rereadFollowUp = useReread(PourFollowUpQuery, followUpFor);
   const followed = unwrapResult(followUp.data?.item, "QueryItemSuccess");
   const followItem = followed.ok ? followed.data.data : null;
   const kept = followItem?.myReview?.score ?? null;
@@ -280,23 +443,22 @@ export function PourSheet({
     followUp.data?.me?.id ?? null,
   ).filter((placement) => isBand(placement.band));
 
-  const verb = pourVerb(type);
+  const { verb, doing } = pourWords(type);
   const title = step === "pour" ? verb : "How was it?";
 
-  const desktop = useMediaQuery(breakpointUp("md"));
+  // R-276: the shape it opened in, so turning the phone keeps the amount.
+  const desktop = useHeldDesktop(open);
   const anchor = bottle.anchor ?? null;
   const popover = desktop && anchor !== null && startStep === "pour";
   const anchorRef = useMemo(() => ({ current: anchor }), [anchor]);
 
   const moveLevel = (next: number) => {
     if (crossesStop(level, next, levelStops(type, from))) feedback("detent");
-    setLevel(next);
+    pick(next);
   };
 
   const submitLabel = busy
-    ? verb === "Steep"
-      ? "Steeping"
-      : "Pouring"
+    ? doing
     : error !== null
       ? "Try again"
       : pourLabel(type, from, level);
@@ -305,67 +467,75 @@ export function PourSheet({
       ? "left · the last of it"
       : level >= from
         ? "left · slide the level down"
-        : `left · ${verb === "Steep" ? "steeping" : "pouring"} ${pourAmount(type, from, level)}`;
-  const levelError = error !== null && (
+        : `left · ${doing.toLowerCase()} ${pourAmount(type, from, level)}`;
+  const problem = error === null ? null : levelProblem(error);
+  const stuck = busy || problem?.final === true || !canPourTo(from, level);
+  const levelError = problem !== null && (
     <p
       role="alert"
       className="t-cap m-0 flex items-center gap-1.5 text-danger"
       data-slot="pour-level-error"
     >
       <ErrorIcon aria-hidden className="size-4 shrink-0" />
-      The level didn’t save.
+      {problem.words}
     </p>
   );
 
   if (popover) {
     return (
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          if (busy) return;
-          onOpenChange(next);
-        }}
-      >
-        <PopoverAnchor virtualRef={anchorRef} />
-        <PopoverContent
-          align="end"
-          sideOffset={8}
-          aria-label={verb}
-          data-slot="pour-popover"
-          className="flex w-70 flex-col gap-3 p-4"
-          onCloseAutoFocus={(event) => {
-            // No trigger of its own: focus goes back to the Pour… button.
-            event.preventDefault();
-            anchorRef.current?.focus();
+      <>
+        {ratePour}
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            if (busy) return;
+            onOpenChange(next);
           }}
         >
-          <p className="m-0 flex flex-col" aria-live="polite">
-            <span className="t-title tabular font-light text-ink">
-              {level}%
-            </span>
-            <span className="t-cap text-ink-2">{levelLine}</span>
-          </p>
-          <PourCells from={from} level={level} />
-          <GlassPresets
-            type={type}
-            from={from}
-            level={level}
-            onPick={setLevel}
-            compact
-          />
-          {levelError}
-          <Button
-            className="w-full"
-            disabled={busy || !canPourTo(from, level)}
-            aria-busy={busy || undefined}
-            onClick={() => void pour()}
-            data-slot="pour-submit"
+          <PopoverAnchor virtualRef={anchorRef} />
+          <PopoverContent
+            align="end"
+            sideOffset={8}
+            aria-label={verb}
+            data-slot="pour-popover"
+            collisionPadding={8}
+            // A short window has room on neither side: the panel takes what
+            // there is and scrolls.
+            className="flex max-h-(--radix-popover-content-available-height) w-70 flex-col gap-3 overflow-y-auto p-4"
+            onCloseAutoFocus={(event) => {
+              // No trigger of its own: focus goes back to the Pour… button.
+              event.preventDefault();
+              anchorRef.current?.focus();
+            }}
           >
-            {busy && <Spinner aria-hidden />}
-            {submitLabel}
-          </Button>
-        </PopoverContent>
-      </Popover>
+            <p className="m-0 flex flex-col" aria-live="polite">
+              <span className="t-title tabular font-light text-ink">
+                {level}%
+              </span>
+              <span className="t-cap text-ink-2">{levelLine}</span>
+            </p>
+            <PourCells from={from} level={level} />
+            <GlassPresets
+              type={type}
+              from={from}
+              level={level}
+              onPick={pick}
+              compact
+            />
+            {levelError}
+            <Button
+              className="w-full"
+              disabled={stuck}
+              aria-busy={busy || undefined}
+              onClick={() => void pour()}
+              data-slot="pour-submit"
+            >
+              {busy && <Spinner aria-hidden />}
+              {submitLabel}
+            </Button>
+          </PopoverContent>
+        </Popover>
+      </>
     );
   }
 
@@ -400,7 +570,7 @@ export function PourSheet({
               </Button>
               <Button
                 className="min-w-0 flex-1 md:flex-none"
-                disabled={busy || !canPourTo(from, level)}
+                disabled={stuck}
                 aria-busy={busy || undefined}
                 onClick={() => void pour()}
                 data-slot="pour-submit"
@@ -424,12 +594,7 @@ export function PourSheet({
               value={level}
               onChange={moveLevel}
             />
-            <GlassPresets
-              type={type}
-              from={from}
-              level={level}
-              onPick={setLevel}
-            />
+            <GlassPresets type={type} from={from} level={level} onPick={pick} />
 
             {levelError}
           </div>
@@ -442,7 +607,7 @@ export function PourSheet({
             reviewId={followItem?.myReview?.id ?? null}
             kept={kept}
             onRated={() => {
-              refetchFollowUp({ requestPolicy: "network-only" });
+              void rereadFollowUp();
               if (placements.length > 0) setStep("band");
               else onOpenChange(false);
             }}
@@ -454,6 +619,8 @@ export function PourSheet({
           />
         )}
       </ResponsiveDialog>
+
+      {ratePour}
 
       {step === "band" && (
         <BandStep
@@ -775,7 +942,6 @@ function ListBand({
   const [, reorder] = useMutation(ReorderBandMutation);
   const [, removeEntry] = useMutation(RemoveItemFromTierListMutation);
   const [, undoEdit] = useMutation(UndoTierListEditMutation);
-  const client = useClient();
   const navigate = useNavigate();
 
   const list = unwrapResult(data?.tierList, "TierList");
@@ -791,7 +957,7 @@ function ListBand({
   const failure = fetching
     ? null
     : readError !== undefined
-      ? readError.message
+      ? failureFromTransport(readError).message
       : data !== undefined && !list.ok
         ? list.error.message
         : null;
@@ -816,25 +982,11 @@ function ListBand({
   const rank = rankOf(items, placement.entryId) ?? 1;
   const listHref = `/tier-lists/${placement.tierListId}`;
 
-  // D4: an Undo names the edit it takes back. Neither the move's nor the
-  // removal's payload carries its `seq`, so read the list's top edit now.
-  const topEdit = async () => {
-    const history = unwrapResult(
-      (
-        await client
-          .query(
-            PourTierListHistoryQuery,
-            { tierListId: placement.tierListId },
-            { requestPolicy: "network-only" },
-          )
-          .toPromise()
-      ).data?.tierList,
-      "TierList",
-    );
-    return history.ok ? history.data.editHistory?.undo : null;
-  };
-  const undoFor = (seq: number | null, what: string) =>
-    seq === null
+  // D4: an Undo names the edit it takes back, by the `seq` its write answered
+  // with, so a newer edit from another device is never the one undone (H-30).
+  // An answer without one (an older API, mid-deploy) offers no Undo.
+  const undoFor = (seq: number | null | undefined, what: string) =>
+    seq == null
       ? undefined
       : () => {
           void (async () => {
@@ -877,12 +1029,10 @@ function ListBand({
       });
       return;
     }
-    // Offer Undo only when the list's top edit is this move.
-    const seq = movedEditSeq(await topEdit(), band, to);
     const landed = rankAfterMove(items, placement.entryId, to);
     notify(`Moved to ${bandName(to)} · #${landed} · ${subject.itemName}`, {
       tone: "success",
-      undo: undoFor(seq, "move"),
+      undo: undoFor(moved.data.seq, "move"),
     });
   };
 
@@ -906,8 +1056,9 @@ function ListBand({
       return;
     }
     // BandSheet has already closed itself (and moved on to the next list).
-    const seq = removedEditSeq(await topEdit(), subject.itemId);
-    notify(`Removed from ${placement.name}`, { undo: undoFor(seq, "removal") });
+    notify(`Removed from ${placement.name}`, {
+      undo: undoFor(removed.data.seq, "removal"),
+    });
   };
 
   return (
@@ -919,6 +1070,7 @@ function ListBand({
       subject={subject.itemName}
       rank={rank}
       band={band}
+      listType={subject.itemType}
       listName={placement.name}
       counts={counts}
       onChoose={(to) => void move(to)}

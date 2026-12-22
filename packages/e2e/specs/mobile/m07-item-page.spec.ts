@@ -15,7 +15,7 @@ import { Gql } from "../../fixtures/test.ts";
  *    logs the drink in one tap), and the row's Log opens "Log a drink" for
  *    that bottle.
  * 3. The bottle URL is the same page with that bottle selected, its row open
- *    with Check in, and ⋯ ends with Delete this bottle.
+ *    with Check in, and ⋯ ends with Mark finished and Remove.
  *
  * Creates one cellar (deleted after) and one tea; no places.
  */
@@ -120,7 +120,7 @@ test("the taste header and the page's controls fit the phone, with no bottom bar
   // F-121 / F-151: a Friends cell no friend has filled, or an Everyone cell
   // that only repeats Friends, is dropped — so two cells or three.
   const cells = ratings.getByRole("link");
-  await expect(cells.nth(0)).toHaveAccessibleName("You: Rate it");
+  await expect(cells.nth(0)).toHaveAccessibleName(/^Your rating\s*, rate it$/);
   const count = await cells.count();
   expect(count).toBeGreaterThanOrEqual(2);
   expect(count).toBeLessThanOrEqual(3);
@@ -194,7 +194,7 @@ test("In your cellar: Steep… is X03's sheet, Check in logs from the bottle", a
   await expect(bottles.getByText("100% left").first()).toBeVisible();
 
   // X03: open + log + level in one action — a cup of tea is 3 g of a 100 g
-  // tin, so the level goes to 97 and the drink is logged from this bottle.
+  // bag, so the level goes to 97 and the drink is logged from this bottle.
   await bottles.getByRole("button", { name: /^Steep…$/ }).click();
   // The sheet is the tea's own word, and a preset is an option row.
   const pour = page.getByRole("dialog", { name: "Steep" });
@@ -240,11 +240,11 @@ test("the bottle URL is this page with that bottle selected", async ({
   await expect(
     page.getByRole("button", { name: `Back to ${cellarName}` }),
   ).toBeVisible();
-  // The bottle block marks the selected bottle as "This tin", with its
+  // The bottle block marks the selected bottle as "This bag", with its
   // level, Check in and the open bottle's one ghost act, Steep….
   const bottles = page.getByRole("region", { name: "In your cellar" });
   await expect(
-    // 0f5afdad: the row is named "This tin, opened …. Dates, price, …".
+    // 0f5afdad: the row is named "This bag, opened …. Dates, price, …".
     bottles.getByRole("button", { name: /^This \w+, opened\b/ }),
   ).toBeVisible();
   await expect(bottles.getByText(/\d+% left/).first()).toBeVisible();
@@ -252,16 +252,15 @@ test("the bottle URL is this page with that bottle selected", async ({
     bottles.getByRole("button", { name: "Check in", exact: true }),
   ).toBeVisible();
   await expect(bottles.getByRole("button", { name: /^Steep…$/ })).toBeVisible();
-  // Delete this bottle is in ⋯, last.
+  // Mark finished and Remove are in ⋯, last (OWNER-4).
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   const menu = page.getByTestId("item-menu");
-  // dd5d426f: in the kind's own noun ("Delete this bag").
   await expect(
-    menu.getByRole("button", { name: /^Delete this \w+$/ }),
+    menu.getByRole("button", { name: "Mark finished" }),
   ).toBeVisible();
   const labels = (await menu.getByRole("button").allTextContents())
     .map((label) => label.trim())
     .filter((label) => label !== "");
-  expect(labels.at(-1)).toMatch(/^Delete this \w+$/);
+  expect(labels.at(-1)).toBe("Remove, added by mistake");
   expect(noise.pageErrors).toEqual([]);
 });

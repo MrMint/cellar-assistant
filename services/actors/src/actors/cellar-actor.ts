@@ -118,12 +118,15 @@ import type {
   ItemRef,
   ItemType,
   ItemTypeCountsDto,
+  LeftCellar,
   Page,
   PageArgs,
   PermissionType,
   RemovedCellarItem,
   RestoreCellarItemInput,
+  SetItemPercentageOptions,
   StarterCellarInput,
+  TakenBackItemsDto,
   UpdateCellarInput,
   UpdateCellarItemInput,
 } from "@cellar-assistant/contracts";
@@ -135,15 +138,19 @@ import {
   CELLAR_ALMOST_EMPTY_AT,
   CELLAR_LOG_MONTHS,
   CELLAR_RECENT_DAYS,
+  CELLAR_RESTORE_WINDOW_MS,
   CellarActorDescriptor,
+  CLOSED_ONBOARDING_STATUSES,
   ConflictError,
   compareDrinkSoon,
   type DrinkSoonDto,
   declaredMethods,
   ForbiddenError,
+  IMPORT_BOTTLES_MAX,
   ITEM_TYPES,
   isCellarItemSource,
   isItemType,
+  NOT_YET_LEVEL,
   NotFoundError,
   offsetPage,
   openedDrinkSoon,
@@ -159,10 +166,20 @@ import {
   cellarItems,
   cellarOwners,
   cellars,
+  cellarTrash,
   checkIns,
+  itemOnboardings,
   userSettings,
 } from "@cellar-assistant/db";
-import { and, eq, inArray, sql } from "@cellar-assistant/db/orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  notInArray,
+  sql,
+} from "@cellar-assistant/db/orm";
 import {
   bypassesPolicy,
   canSeeCellar,
@@ -175,11 +192,14 @@ import {
   importWrittenBefore,
   matchImportRows,
   planImportRows,
+  withWhatIsHere,
 } from "../lib/cellar-import.ts";
 import {
+  CELLAR_CLOSE_NAME_THRESHOLD,
   CELLAR_NAME_THRESHOLD,
   countByMonth,
   groupInOrder,
+  holdsWords,
   monthKey,
   monthsEndingAt,
   nameScores,
@@ -195,6 +215,8 @@ import { requireSignedIn, requireSystem } from "../lib/guards.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import { itemNames } from "../lib/item-names.ts";
+import { enqueueOutbox } from "../lib/outbox.ts";
+import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 import { starterCellarId } from "../lib/starter-cellar.ts";
 import { placeIsVisible } from "../lib/unshared-places.ts";
 import { requireUuid } from "../lib/uuid.ts";
@@ -202,6 +224,8 @@ import { vectorDistances } from "../lib/vectors.ts";
 import {
   type CellarAccess,
   cellarVisibility,
+  friendIdsOf,
+  friendshipsOf,
   isCellarOwner,
   loadCellarAccess,
 } from "../lib/visibility.ts";
@@ -718,7 +742,7 @@ export class CellarActor
       );
     }
     const rows = aggregate.items.filter((row) => row.emptyAt === null);
-    const matches = await this.#namedOnly(rows, query);
+    const matches = await this.#namedOnly(ctx, rows, query);
     const shown = this.#shown(ctx, aggregate);
     const groups = toGroups(
       matches.map((hit) => ({
@@ -754,9 +778,15 @@ export class CellarActor
       ),
     ]);
     return {
-      matches: narrowCandidates(candidatesOf(rows), scores, distances, {
-        nameThreshold: CELLAR_NAME_THRESHOLD,
-      }),
+      matches: narrowCandidates(
+        candidatesOf(rows, this.#ownersPhrase(ctx, query)),
+        scores,
+        distances,
+        {
+          nameThreshold: CELLAR_NAME_THRESHOLD,
+          closeNameThreshold: CELLAR_CLOSE_NAME_THRESHOLD,
+        },
+      ),
       meaning: distances === null ? "UNAVAILABLE" : "USED",
     };
   }
@@ -767,14 +797,23 @@ export class CellarActor
    * `#embed`).
    */
   async #namedOnly(
+    ctx: Ctx,
     rows: readonly CellarItemRow[],
     query: string,
   ): Promise<readonly SearchMatch<CellarItemRow>[]> {
     if (rows.length === 0) return [];
     const scores = await nameScores(this.db, rows.map(itemRefOf), query);
-    return narrowCandidates(candidatesOf(rows), scores, null, {
-      nameThreshold: CELLAR_NAME_THRESHOLD,
-    });
+    return narrowCandidates(
+      candidatesOf(rows, this.#ownersPhrase(ctx, query)),
+      scores,
+      null,
+      { nameThreshold: CELLAR_NAME_THRESHOLD },
+    );
+  }
+
+  /** A location is its owners' to read (`#shown`), so also to search. */
+  #ownersPhrase(ctx: Ctx, query: string): string | null {
+    return this.#isOwner(ctx, this.requireAggregate()) ? query : null;
   }
 
   /* ---------------------------------------------------------------------- */
@@ -795,6 +834,7 @@ export class CellarActor
     }
     const name = requireName(input.name);
     const coOwnerIds = normaliseOwners(input.coOwnerIds ?? [], creator);
+    await this.#requireFriends(creator, coOwnerIds);
     // H-119 / FR-21: no privacy given is the creator's account default
     // (`user_settings`, UserActor's — read fresh, never cached, §1.3); no
     // settings row is the column default, PRIVATE. Only a new cellar reads
@@ -879,9 +919,8 @@ export class CellarActor
    *
    * The header write and both halves of the owner diff are one `this.tx()`, so
    * a co-owner id that does not resolve (the FK rejects it) rolls the rename
-   * back with it. Nothing here pre-checks that a co-owner exists: the foreign
-   * key is the check, and a `select` first would only be a TOCTOU race with a
-   * friendlier message.
+   * back with it. An added co-owner must be the creator's friend (L10); one
+   * already in the set is kept whatever has happened since.
    */
   async update(ctx: Ctx, input: UpdateCellarInput): Promise<CellarDto> {
     const aggregate = this.requireAggregate();
@@ -918,6 +957,7 @@ export class CellarActor
       // does (module doc: only the creator decides who can see the cellar).
       if (added.length > 0 || removed.length > 0) {
         await this.#requireCreator(ctx, aggregate, "change a cellar's owners");
+        await this.#requireFriends(aggregate.cellar.createdById, added);
         diff = { added, removed };
       }
     }
@@ -976,11 +1016,141 @@ export class CellarActor
       );
     }
 
+    const { name, privacy, placeId, createdById, createdAt } = aggregate.cellar;
+    const trashed = {
+      name,
+      privacy,
+      placeId,
+      createdById,
+      createdAt,
+      coOwnerIds: [...aggregate.coOwnerIds],
+      deletedAt: new Date(),
+    };
     await this.tx(async (tx) => {
+      await purgeExpiredTrash(tx, createdById);
+      // Locked first, so no draft can join the cellar after they are read.
+      await tx
+        .select({ id: cellars.id })
+        .from(cellars)
+        .where(eq(cellars.id, this.key))
+        .for("update");
+      // The foreign key takes each draft out of the cellar (SET NULL).
+      const drafts = await tx
+        .select({ id: itemOnboardings.id })
+        .from(itemOnboardings)
+        .where(
+          and(
+            eq(itemOnboardings.cellarId, this.key),
+            notInArray(itemOnboardings.status, [...CLOSED_ONBOARDING_STATUSES]),
+          ),
+        );
+      const kept = { ...trashed, draftIds: drafts.map((draft) => draft.id) };
+      await tx
+        .insert(cellarTrash)
+        .values({ id: this.key, ...kept })
+        .onConflictDoUpdate({ target: cellarTrash.id, set: kept });
       await tx.delete(cellarOwners).where(eq(cellarOwners.cellarId, this.key));
       await tx.delete(cellars).where(eq(cellars.id, this.key));
     });
     this.setAggregate(null);
+    return { id: this.key };
+  }
+
+  /**
+   * CELLAR-14: Undo for `delete`, under the cellar's own id, so links to it
+   * work again. Anyone but its creator gets the answer an unknown id gets,
+   * and so does the creator once the window has passed.
+   *
+   * Its To finish drafts follow through the outbox, a moment later: a draft
+   * is `ItemOnboardingActor`'s row to write (`returnToCellar`).
+   */
+  async restore(ctx: Ctx): Promise<CellarDto> {
+    if (this.aggregate !== null) {
+      // A second Undo: it is back already.
+      await this.#requireCreator(ctx, this.aggregate, "restore a cellar");
+      return this.#visibleDto(ctx, this.aggregate);
+    }
+    const viewer = ctx.viewerId;
+    if (viewer !== null) {
+      await purgeExpiredTrash(this.db, viewer);
+      const [gone] = await this.db
+        .select()
+        .from(cellarTrash)
+        .where(
+          and(
+            eq(cellarTrash.id, this.key),
+            eq(cellarTrash.createdById, viewer),
+          ),
+        );
+      if (gone !== undefined) {
+        const friendIds = new Set(
+          friendIdsOf(viewer, await friendshipsOf(this.db, viewer)),
+        );
+        const coOwnerIds = gone.coOwnerIds.filter((id) => friendIds.has(id));
+        const placeId =
+          gone.placeId !== null &&
+          (await placeIsVisible(this.db, ctx, gone.placeId))
+            ? gone.placeId
+            : null;
+        await this.tx(async (tx) => {
+          await tx.insert(cellars).values({
+            id: this.key,
+            name: gone.name,
+            privacy: gone.privacy,
+            createdById: viewer,
+            createdAt: gone.createdAt,
+            placeId,
+          });
+          if (coOwnerIds.length > 0) {
+            await tx
+              .insert(cellarOwners)
+              .values(
+                coOwnerIds.map((userId) => ({ cellarId: this.key, userId })),
+              );
+          }
+          for (const draftId of gone.draftIds) {
+            await enqueueOutbox(
+              tx,
+              OUTBOX_TARGETS["ItemOnboardingActor.returnToCellar"],
+              { targetId: draftId, payload: { cellarId: this.key } },
+              { attributeTo: ctx },
+            );
+          }
+          await tx.delete(cellarTrash).where(eq(cellarTrash.id, this.key));
+        });
+        await this.reload();
+      }
+    }
+    return this.#visibleDto(ctx, this.requireAggregate());
+  }
+
+  /**
+   * CELLAR-19: a co-owner takes themselves out; `update` keeps the owner set
+   * the creator's. Their bottles stay: they belong to the cellar.
+   */
+  async leave(ctx: Ctx): Promise<LeftCellar> {
+    const aggregate = this.requireAggregate();
+    const viewer = ctx.viewerId;
+    await this.requireAllowed(
+      ctx,
+      isCellarOwner(access(aggregate), viewer),
+      `cellar ${this.key} is not yours to leave`,
+      aggregate,
+    );
+    if (viewer === null || viewer === aggregate.cellar.createdById) {
+      throw new ConflictError("the cellar's creator cannot leave it");
+    }
+    await this.tx(async (tx) => {
+      await tx
+        .delete(cellarOwners)
+        .where(
+          and(
+            eq(cellarOwners.cellarId, this.key),
+            eq(cellarOwners.userId, viewer),
+          ),
+        );
+    });
+    await this.reload();
     return { id: this.key };
   }
 
@@ -1013,7 +1183,13 @@ export class CellarActor
     requireSignedIn(ctx, "import into a cellar");
     const aggregate = this.requireAggregate();
     await this.#requireOwner(ctx, aggregate);
-    return await this.tx((tx) => matchImportRows(tx, rows));
+    const userId = ctx.viewerId;
+    return await this.tx(async (tx) => {
+      const matches = await matchImportRows(tx, rows);
+      return userId === null
+        ? matches
+        : await withWhatIsHere(tx, this.key, userId, rows, matches);
+    });
   }
 
   /**
@@ -1150,7 +1326,7 @@ export class CellarActor
     );
 
     const existing = aggregate.items.find((row) => row.id === cellarItemId);
-    if (existing !== undefined) return toItemDto(existing, null);
+    if (existing !== undefined) return this.#sameBottle(existing, itemId);
 
     const percentage =
       input.percentageRemaining === undefined
@@ -1201,6 +1377,17 @@ export class CellarActor
         `cellar item ${cellarItemId} is not in cellar ${this.key}`,
       );
     }
+    return this.#sameBottle(row, itemId);
+  }
+
+  /**
+   * WM-1: an id already here answers a retry of the same add. Holding another
+   * item, it is somebody's earlier add under this id, and nothing was added.
+   */
+  #sameBottle(row: CellarItemRow, itemId: string): CellarItemDto {
+    if (itemRefOf(row).id.toLowerCase() !== itemId.toLowerCase()) {
+      throw new ConflictError(`cellar item ${row.id} holds another item`);
+    }
     return toItemDto(row, null);
   }
 
@@ -1218,6 +1405,15 @@ export class CellarActor
       input,
       current,
     );
+    // A day of slack: the person's own day may be ahead of this clock's.
+    const tomorrow = Date.now() + 86_400_000;
+    if (
+      patch.acquiredOn != null &&
+      patch.acquiredOn !== current.acquiredOn &&
+      Date.parse(patch.acquiredOn) > tomorrow
+    ) {
+      throw new ValidationError("acquiredOn must not be in the future");
+    }
     if (input.percentageRemaining !== undefined) {
       patch.percentageRemaining = requirePercentage(input.percentageRemaining);
     }
@@ -1226,18 +1422,28 @@ export class CellarActor
     }
     if (input.openAt !== undefined) {
       patch.openAt = parseInstant(input.openAt, "openAt");
+      if (
+        patch.openAt !== null &&
+        patch.openAt.getTime() !== current.openAt?.getTime() &&
+        patch.openAt.getTime() > tomorrow
+      ) {
+        throw new ValidationError("openAt must not be in the future");
+      }
     }
     if (input.emptyAt !== undefined) {
       patch.emptyAt = parseInstant(input.emptyAt, "emptyAt");
       // F-150 (H-103): "Put back" — un-finishing a bottle — restores the
-      // level it was finished at unless the caller names one, and either
+      // level it was finished at unless the caller names one (a drop when
+      // none was kept, never an empty bottle: VP-2), and either
       // way the kept level is spent.
       if (patch.emptyAt === null && current.emptyAt !== null) {
-        if (
-          input.percentageRemaining === undefined &&
-          current.levelBeforeEmpty !== null
-        ) {
-          patch.percentageRemaining = Number(current.levelBeforeEmpty);
+        if (input.percentageRemaining === undefined) {
+          if (current.levelBeforeEmpty !== null) {
+            patch.percentageRemaining = Number(current.levelBeforeEmpty);
+          } else if (Number(current.percentageRemaining) === 0) {
+            // W2-14: poured to 0, or finished before levels were kept.
+            patch.percentageRemaining = NOT_YET_LEVEL;
+          }
         }
         patch.levelBeforeEmpty = null;
       }
@@ -1247,22 +1453,23 @@ export class CellarActor
 
     // SV-B · MC-move (L13). The row keeps its id, so `check_ins.cellar_item_id`
     // still points at it: the logs, rating and history follow the bottle. The
-    // shelf is a place inside the old cellar, so it goes, whatever the patch
-    // said about it.
+    // shelf is a place inside the old cellar, so it goes, unless this same
+    // write names one in the new cellar (CELLAR-4: Undo puts the bottle back
+    // where it was).
     await this.tx(async (tx) => {
       await tx
         .update(cellarItems)
         .set({
+          location: null,
           ...patch,
           cellarId: destination,
-          location: null,
           updatedAt: new Date(),
         })
         .where(and(eq(cellarItems.id, id), eq(cellarItems.cellarId, this.key)));
     });
     await this.reload();
-    // The destination's activation, if it has one, notices on its next turn
-    // (`#freshen` below): its row count and newest `updated_at` moved.
+    // The destination's activation has not seen this. The API tells it
+    // (`bottleMovedIn`) before it answers.
     const [row] = await this.db
       .select()
       .from(cellarItems)
@@ -1273,17 +1480,74 @@ export class CellarActor
     return toItemDto(row, null);
   }
 
+  /**
+   * DESK-3. The work is `#freshen`'s: this is not in {@link READ_METHODS}, so
+   * calling it probes now, whatever was read a moment ago.
+   */
+  async bottleMovedIn(ctx: Ctx): Promise<void> {
+    await this.#requireOwner(ctx, this.requireAggregate());
+  }
+
   async setItemPercentage(
     ctx: Ctx,
     cellarItemId: string,
     percentageRemaining: number,
+    { expected, openAt }: SetItemPercentageOptions = {},
   ): Promise<CellarItemDto> {
     const aggregate = this.requireAggregate();
     await this.#requireOwner(ctx, aggregate);
     const { id } = this.#requireItem(cellarItemId);
-    return this.#patchItem(id, {
-      percentageRemaining: requirePercentage(percentageRemaining),
-    });
+    const level = requirePercentage(percentageRemaining);
+    const opened =
+      openAt === undefined ? undefined : parseInstant(openAt, "openAt");
+    // A day of slack, as `updateItem`.
+    if (opened != null && opened.getTime() > Date.now() + 86_400_000) {
+      throw new ValidationError("openAt must not be in the future");
+    }
+    // VC-3: the check is in the write itself, so nothing lands between them.
+    const written = await this.tx((tx) =>
+      tx
+        .update(cellarItems)
+        .set({
+          percentageRemaining: level,
+          ...(opened === undefined
+            ? {}
+            : {
+                openAt:
+                  opened === null
+                    ? null
+                    : sql`coalesce(${cellarItems.openAt}, ${opened.toISOString()}::timestamptz)`,
+              }),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(cellarItems.id, id),
+            eq(cellarItems.cellarId, this.key),
+            ...(expected === undefined
+              ? []
+              : [
+                  eq(cellarItems.percentageRemaining, expected),
+                  isNull(cellarItems.emptyAt),
+                ]),
+          ),
+        )
+        .returning({ id: cellarItems.id }),
+    );
+    await this.reload();
+    // Throws NotFoundError when the bottle has since been removed or moved.
+    const item = this.#requireItem(id);
+    if (written.length > 0) return toItemDto(item, null);
+    if (item.emptyAt !== null) {
+      throw new ConflictError(
+        "this bottle was finished since you opened it",
+        "BOTTLE_FINISHED",
+      );
+    }
+    throw new ConflictError(
+      "this bottle's level changed since you opened it",
+      "LEVEL_CHANGED",
+    );
   }
 
   /** Idempotent: an already-open item keeps its original `open_at`. */
@@ -1309,7 +1573,7 @@ export class CellarActor
       percentageRemaining: 0,
       // F-150 (H-103): keep the level it was finished at, so "Put back"
       // (`updateItem(emptyAt: null)`) restores it. A bottle finished from 0
-      // keeps nothing and comes back full, as before.
+      // keeps nothing and comes back with a drop left.
       levelBeforeEmpty: level > 0 ? level : null,
     });
   }
@@ -1329,6 +1593,70 @@ export class CellarActor
     });
     await this.reload();
     return { id };
+  }
+
+  /**
+   * CAPTURE-15: Undo for an add of several bottles. Touched is decided in the
+   * delete itself, against rows locked first, so a bottle opened or logged
+   * while Undo is on its way stays. Only this cellar's rows are named: a
+   * bottle moved away is `missing`, as is an id that names nothing or a
+   * bottle in a cellar the caller cannot see.
+   */
+  async takeBackItems(
+    ctx: Ctx,
+    cellarItemIds: readonly string[],
+  ): Promise<TakenBackItemsDto> {
+    const aggregate = this.requireAggregate();
+    await this.#requireOwner(ctx, aggregate);
+    const ids = [
+      ...new Set(
+        cellarItemIds.map((id) =>
+          requireUuid(id, "cellarItemIds").toLowerCase(),
+        ),
+      ),
+    ];
+    if (ids.length > IMPORT_BOTTLES_MAX) {
+      throw new ValidationError(
+        `at most ${IMPORT_BOTTLES_MAX} bottles a call; this one names ${ids.length}`,
+      );
+    }
+    if (ids.length === 0) return { removed: [], kept: [], missing: [] };
+
+    const here = and(
+      eq(cellarItems.cellarId, this.key),
+      inArray(cellarItems.id, ids),
+    );
+    const { held, gone } = await this.tx(async (tx) => {
+      // The lock makes a check-in on one of these wait, or be seen below.
+      const locked = await tx
+        .select({ id: cellarItems.id })
+        .from(cellarItems)
+        .where(here)
+        .orderBy(cellarItems.id)
+        .for("update");
+      const deleted = await tx
+        .delete(cellarItems)
+        .where(
+          and(
+            here,
+            sql`${cellarItems.openAt} is null`,
+            sql`${cellarItems.emptyAt} is null`,
+            sql`${cellarItems.percentageRemaining} = 100`,
+            sql`not exists (select 1 from ${checkIns} where ${checkIns.cellarItemId} = ${cellarItems.id})`,
+          ),
+        )
+        .returning({ id: cellarItems.id });
+      return {
+        held: new Set(locked.map((row) => row.id.toLowerCase())),
+        gone: new Set(deleted.map((row) => row.id.toLowerCase())),
+      };
+    });
+    if (gone.size > 0) await this.reload();
+    return {
+      removed: ids.filter((id) => gone.has(id)),
+      kept: ids.filter((id) => held.has(id) && !gone.has(id)),
+      missing: ids.filter((id) => !held.has(id)),
+    };
   }
 
   /* ---------------------------------------------------------------------- */
@@ -1474,6 +1802,20 @@ export class CellarActor
    */
   expireFreshnessWindow(): void {
     this.#probedAt = null;
+  }
+
+  /** L10: a cellar's creator shares it with friends, never with a stranger. */
+  async #requireFriends(
+    creatorId: string,
+    ids: readonly string[],
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    const friendIds = new Set(
+      friendIdsOf(creatorId, await friendshipsOf(this.db, creatorId)),
+    );
+    if (ids.some((id) => !friendIds.has(id))) {
+      throw new ForbiddenError("Co-owners are chosen from your friends.");
+    }
   }
 
   /** Creator or co-owner. */
@@ -1683,15 +2025,26 @@ export class CellarActor
 
   /**
    * The DTO as `ctx` may read it: a cellar shared with somebody who may not
-   * see its owner's unshared place reads as having none (H5-186).
+   * see its owner's unshared place reads as having none (H5-186), and so does
+   * a public one to anybody but its owners and the creator's friends: the
+   * place can be a home address (qa2 L18).
    */
   async #visibleDto(ctx: Ctx, aggregate: CellarAggregate): Promise<CellarDto> {
     const { placeId } = aggregate.cellar;
     const visible =
-      placeId !== null && (await placeIsVisible(this.db, ctx, placeId))
+      placeId !== null &&
+      (await this.#maySeePlace(ctx, aggregate)) &&
+      (await placeIsVisible(this.db, ctx, placeId))
         ? placeId
         : null;
     return this.#toDto(aggregate, visible);
+  }
+
+  async #maySeePlace(ctx: Ctx, aggregate: CellarAggregate): Promise<boolean> {
+    const target = access(aggregate);
+    if (bypassesPolicy(ctx) || isCellarOwner(target, ctx.viewerId)) return true;
+    return (await cellarVisibility(this.db, ctx, target))
+      .viewerIsFriendOfCreator;
   }
 
   #toDto(
@@ -2128,8 +2481,20 @@ const isOpenDto = (dto: CellarItemDto): boolean =>
   (dto.openAt !== null || dto.percentageRemaining < 100);
 
 /** Rows as `narrowCandidates` takes them. */
-const candidatesOf = (rows: readonly CellarItemRow[]) =>
-  rows.map((row) => ({ value: row, itemId: itemRefOf(row).id, id: row.id }));
+const candidatesOf = (
+  rows: readonly CellarItemRow[],
+  /** The phrase, for a viewer who may read where a bottle lives; else null. */
+  ownersPhrase: string | null,
+) =>
+  rows.map((row) => ({
+    value: row,
+    itemId: itemRefOf(row).id,
+    id: row.id,
+    located:
+      ownersPhrase !== null &&
+      row.location !== null &&
+      holdsWords(row.location, ownersPhrase),
+  }));
 
 /** A bottle in a list, and how it answered a search (null without one). */
 type Matched = {
@@ -2157,6 +2522,7 @@ const toGroups = (
     group,
   ).map(({ lead, members }) => ({
     lead: lead.dto,
+    bottles: members.map((member) => member.dto),
     bottleIds: members.map((member) => member.dto.id),
     count: members.length,
     openCount: members.filter((member) => isOpenDto(member.dto)).length,
@@ -2182,6 +2548,21 @@ const summariseLogs = (
     lastScore: scored?.score ?? null,
     lastNote: noted?.note?.trim() ?? null,
   };
+};
+
+/** One person's deleted cellars past their Undo: gone, with no sweeper. */
+const purgeExpiredTrash = async (db: DbOrTx, creatorId: string) => {
+  await db
+    .delete(cellarTrash)
+    .where(
+      and(
+        eq(cellarTrash.createdById, creatorId),
+        lt(
+          cellarTrash.deletedAt,
+          new Date(Date.now() - CELLAR_RESTORE_WINDOW_MS),
+        ),
+      ),
+    );
 };
 
 const requireName = (name: string): string => {
@@ -2217,7 +2598,7 @@ const parseInstant = (
 /* ux-c L02: a bottle's own dates, price and place ------------------------- */
 
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const CURRENCY = /^[A-Z]{3}$/;
+const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 
 /** A `yyyy-mm-dd` that names a real day, or null; anything else refuses. */
 const parseCalendarDate = (
@@ -2287,7 +2668,7 @@ const freshnessColumns = (
   }
   if (input.priceCurrency !== undefined && input.priceCurrency !== null) {
     const code = String(input.priceCurrency).trim().toUpperCase();
-    if (!CURRENCY.test(code)) {
+    if (code !== current?.priceCurrency && !CURRENCIES.has(code)) {
       throw new ValidationError(
         "priceCurrency must be a three-letter ISO 4217 code",
       );

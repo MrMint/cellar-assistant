@@ -9,6 +9,8 @@ export type RichTextEditorProps = {
   value?: string;
   placeholder?: string;
   readonly?: boolean;
+  /** The box's accessible name; a placeholder is not one. */
+  label?: string;
   onChange: (editorState: string) => void;
 };
 

@@ -1,10 +1,11 @@
-import Image from "next/image";
 import { Cellar } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
+import { Photo } from "@/components/app/parts/Photo";
 import { UserAvatar } from "@/components/app/UserAvatar";
 import { feedback } from "@/lib/feedback";
 import { getNextPlaceholder } from "@/utilities";
+import { CellarAccess } from "./CellarAccess";
 import {
   cardCountLine,
   cardKindsLine,
@@ -59,22 +60,19 @@ function Mosaic({
           <div key={`well-${i}`} className="bg-raised" />
         ) : (
           <div key={cell.key} className="relative overflow-hidden bg-raised">
-            {cell.photoUrl ? (
-              <Image
-                src={cell.photoUrl}
-                alt=""
-                fill
-                sizes="(min-width: 900px) 100px, 25vw"
-                placeholder={getNextPlaceholder(cell.photoPlaceholder)}
-                className="object-cover transition-transform duration-(--ca-dur-short) ease-standard group-hover/card:scale-103 motion-reduce:group-hover/card:scale-100"
-              />
-            ) : (
-              <LabelPlate
-                type={cell.type}
-                plate={cell.plate ?? { name: cell.name }}
-                className="absolute inset-0"
-              />
-            )}
+            <Photo
+              url={cell.photoUrl}
+              fallback={
+                <LabelPlate
+                  type={cell.type}
+                  plate={cell.plate ?? { name: cell.name }}
+                  className="absolute inset-0"
+                />
+              }
+              sizes="(min-width: 900px) 100px, 25vw"
+              placeholder={getNextPlaceholder(cell.photoPlaceholder)}
+              className="object-cover transition-transform duration-(--ca-dur-short) ease-standard group-hover/card:scale-103 motion-reduce:group-hover/card:scale-100"
+            />
           </div>
         ),
       )}
@@ -84,10 +82,11 @@ function Mosaic({
 
 /**
  * A card of the cellars index (Cellars-Shelves card, RA-17): the picture
- * strip, the name (the card's link, one line, truncated), then two lines so
- * every card is the same height: the count, "27 bottles · 5 open" (D18),
+ * strip, the name (the card's link, two lines at most, CELLAR-38), then the
+ * count, "27 bottles · 5 open" (D18),
  * after whose it is on a friend's card or who keeps it with you on a shared
- * one; then the kinds, "3 beers · 21 wines", or "Wine" for one kind. No
+ * one; the kinds, "3 beers · 21 wines", or "Wine" for one kind; then who can
+ * look and where it is (CELLAR-21). No
  * outline (containers lose theirs) and no Edit: Edit lives on the shelf
  * (CEL-5, DSA-64). The whole card is the one door to the shelf.
  *
@@ -112,7 +111,7 @@ export function CellarIndexCard({ card }: { card: IndexCard }) {
           underline="none"
           href={`/cellars/${card.id}/items`}
           onClick={() => feedback("press")}
-          className="t-title min-w-0 truncate font-light tracking-[-0.015em] text-ink outline-none md:t-section"
+          className="t-title line-clamp-2 min-w-0 font-light tracking-[-0.015em] text-ink outline-none md:t-section"
         >
           {card.name}
         </Link>
@@ -142,6 +141,11 @@ export function CellarIndexCard({ card }: { card: IndexCard }) {
             >
               {cardKindsLine(card)}
             </p>
+            <CellarAccess
+              privacy={card.privacy}
+              place={card.place}
+              className="truncate text-ink-3"
+            />
           </div>
         </div>
       </div>

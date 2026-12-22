@@ -42,6 +42,10 @@ const exact: CatalogMatch = {
   exact: true,
 };
 
+/** The bottles the add would file: the draft's own ids. */
+const bottlesOf = (input: InsertCellarItemInput) =>
+  Array.from({ length: input.quantity }, (_, n) => `${input.draftId}:${n}`);
+
 const run = ({
   confidence = 0.95,
   match = null as CatalogMatch | null,
@@ -134,7 +138,7 @@ const run = ({
         async ({ input }: { input: InsertCellarItemInput }) => {
           if (addFails) throw new Error("refused");
           filed.push(input);
-          return { itemId: input.cellarItemId };
+          return { cellarItemIds: bottlesOf(input) };
         },
       ),
       closeOnboarding: fromPromise(
@@ -258,13 +262,21 @@ describe("the read sorts before anything is looked up (RA-2, MC-whichone)", () =
     assert.equal(unreadableReason(blank), undefined);
   });
 
-  test("a limit is not unreadable: the form says which", async () => {
-    const capped = aiOutcome(
-      { code: "BUDGET_EXCEEDED", reason: "USER_CAP" },
-      { fallback: "fill in the details yourself below" },
-    );
+  test("CAPTURE-10: a limit or a paused reader goes to the strip, which says which", async () => {
+    const outcomeOf = (reason: "USER_CAP" | "SERVICE_BUDGET") =>
+      aiOutcome({ code: "BUDGET_EXCEEDED", reason }, {});
+    const capped = outcomeOf("USER_CAP");
     const { actor } = run({ extractionError: capped });
-    assert.notEqual(String((await sorted(actor)).value), "unreadable");
+    assert.equal(String((await sorted(actor)).value), "unreadable");
+    assert.match(unreadableReason(capped) ?? "", /^Limit reached\. Try again/);
+    const paused = aiOutcome(
+      { code: "CONFLICT", reason: "AI_UNCONFIGURED" },
+      {},
+    );
+    assert.equal(paused.kind, "unavailable");
+    const off = run({ extractionError: paused });
+    assert.equal(String((await sorted(off.actor)).value), "unreadable");
+    assert.match(unreadableReason(paused) ?? "", /paused/);
   });
 
   test("a resumed draft with no kind is never asked again here", async () => {
@@ -544,6 +556,30 @@ describe("quick add (N02: only another bottle of a known item)", () => {
     assert.ok((await settled(actor)).matches("form"));
   });
 
+  test("VF-13: a shot with no cellar picked on purpose is saved with no question", async () => {
+    const { actor, filed } = run({
+      confidence: 1,
+      match: exact,
+      inCellar: false,
+    });
+    actor.send({ type: "SET_CELLAR", cellarId: null, chosen: true });
+    assert.equal((await settled(actor)).value, "quickReview");
+    actor.send({ type: "CONFIRM" });
+    await waitFor(actor, (s) => s.value === "finalPrompt");
+    assert.deepEqual(filed, [], "no bottle anywhere");
+  });
+
+  test("VF-13: a cellar refused or not settled is still asked about", async () => {
+    const { actor, filed } = run({
+      confidence: 1,
+      match: exact,
+      inCellar: false,
+    });
+    actor.send({ type: "SET_CELLAR", cellarId: null, chosen: false });
+    assert.ok((await settled(actor)).matches("form"));
+    assert.deepEqual(filed, []);
+  });
+
   test("'No cellar' chosen on the card: CONFIRM uses the match, files no bottle", async () => {
     const { actor, filed, photographed } = run({
       confidence: 0.95,
@@ -650,6 +686,22 @@ describe("the onboarding is closed when an existing item is filed", () => {
     await waitFor(actor, (s) => s.value === "addFailed");
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.deepEqual(closed, []);
+  });
+
+  test("VH-7: then no cellar picked, Try again finishes with none and files nothing", async () => {
+    const { actor, filed } = run({
+      confidence: 0.95,
+      match: exact,
+      addFails: true,
+    });
+    await settled(actor);
+    actor.send({ type: "CONFIRM" });
+    await waitFor(actor, (s) => s.value === "addFailed");
+    const tried = filed.length;
+    actor.send({ type: "SET_CELLAR", cellarId: null, chosen: true });
+    actor.send({ type: "RETRY" });
+    await waitFor(actor, (s) => s.value === "finalPrompt");
+    assert.equal(filed.length, tried);
   });
 });
 
@@ -812,19 +864,19 @@ describe("the real ending (N21's success sheet)", () => {
     assert.equal(actor.getSnapshot().status, "done");
   });
 
-  test("Open it now shows the bottle's page and uncorks nothing (X06)", async () => {
+  test("View bottle shows the bottle's page and uncorks nothing (START-13)", async () => {
     const { actor, pushed } = run({ confidence: 0.5 });
     await settled(actor);
     actor.send({ type: "CREATED", itemId: "new" });
     const filed = await waitFor(actor, (s) => s.value === "finalPrompt");
-    actor.send({ type: "OPEN_NOW" });
+    actor.send({ type: "DONE" });
     assert.equal(
       pushed[0],
       `/cellars/cellar-1/wines/${filed.context.cellarItemId}`,
     );
   });
 
-  test("F-36: Open it now keeps the success sheet up until the page changes", async () => {
+  test("F-36: View bottle keeps the success sheet up until the page changes", async () => {
     // The sheet holds a history entry (overlays/layers.ts). Closing it in the
     // same commit as the push takes that entry back off with history.back(),
     // which lands before Next's pushState and undoes the navigation: the URL
@@ -833,7 +885,7 @@ describe("the real ending (N21's success sheet)", () => {
     await settled(actor);
     actor.send({ type: "CREATED", itemId: "new" });
     await waitFor(actor, (s) => s.value === "finalPrompt");
-    actor.send({ type: "OPEN_NOW" });
+    actor.send({ type: "DONE" });
     assert.equal(actor.getSnapshot().value, "leaving");
     assert.equal(actor.getSnapshot().status, "active");
     assert.equal(pushed.length, 1);
@@ -846,19 +898,8 @@ describe("the real ending (N21's success sheet)", () => {
     await waitFor(actor, (s) => s.value === "finalPrompt");
     actor.send({ type: "DONE" });
     actor.send({ type: "DONE" });
-    actor.send({ type: "OPEN_NOW" });
     assert.equal(actor.getSnapshot().value, "leaving");
     assert.equal(pushed.length, 1);
-  });
-
-  test("no Open it now without a cellar", async () => {
-    const { actor, pushed } = run({ confidence: 0.5, inCellar: false });
-    await settled(actor);
-    actor.send({ type: "CREATED", itemId: "new" });
-    await waitFor(actor, (s) => s.value === "finalPrompt");
-    actor.send({ type: "OPEN_NOW" });
-    assert.equal(actor.getSnapshot().value, "finalPrompt");
-    assert.deepEqual(pushed, []);
   });
 });
 
@@ -882,7 +923,7 @@ describe("defaults the person can change (X05)", () => {
           insertCellarItem: fromPromise(
             async ({ input }: { input: InsertCellarItemInput }) => {
               filed.push(input);
-              return { itemId: input.cellarItemId };
+              return { cellarItemIds: bottlesOf(input) };
             },
           ),
         },
@@ -906,6 +947,67 @@ describe("defaults the person can change (X05)", () => {
     assert.equal(state.context.itemType, "BEER");
     assert.equal(filed.at(-1)?.itemType, "BEER");
     assert.equal(state.context.itemName, "Spotted Cow");
+  });
+});
+
+describe("R-4: a read that never answers", () => {
+  const unanswered = async (resumeId?: string) => {
+    let asks = 0;
+    let answers = false;
+    const actor = createActor(
+      OnboardingMachine.provide({
+        actors: {
+          uploadFiles: fromPromise(async () => ({})),
+          searchCatalog: fromPromise(async () => null),
+          fetchDefaults: fromPromise(async (): Promise<DefaultValuesResult> => {
+            asks += 1;
+            if (!answers) throw new Error("no answer");
+            return {
+              defaults: labelRead,
+              itemOnboardingId: resumeId ?? "onb",
+              confidence: 0,
+            };
+          }),
+        },
+      }),
+      {
+        input: {
+          urqlClient: {} as Client,
+          navigate: { push: () => {} },
+          itemType: "WINE",
+          resumeId,
+        },
+      },
+    );
+    actor.start();
+    if (resumeId === undefined) actor.send({ type: "COMPLETE" });
+    const state = await waitFor(
+      actor,
+      (s) => s.matches("form") || s.matches("unopened"),
+    );
+    return {
+      actor,
+      state,
+      asked: () => asks,
+      answer: () => {
+        answers = true;
+      },
+    };
+  };
+
+  test("a saved draft has no form, and Try again asks afresh", async () => {
+    const { actor, state, asked, answer } = await unanswered("draft-1");
+    assert.equal(state.value, "unopened");
+    assert.equal(asked(), 3);
+    answer();
+    actor.send({ type: "RETRY" });
+    await waitFor(actor, (s) => s.matches("matching") || s.matches("form"));
+    assert.equal(asked(), 4);
+  });
+
+  test("a new bottle still gets its empty form", async () => {
+    const { state } = await unanswered();
+    assert.ok(state.matches("form"));
   });
 });
 
@@ -1042,6 +1144,11 @@ describe("the router's answer reaches the label read (F-6, FR-3)", () => {
     );
     assert.equal(sure?.routedItemType, "BEER");
     assert.equal(unsure?.routedItemType, null);
+  });
+
+  test("H-43: the read is told the cellar the bottle is going into", async () => {
+    const [read] = await reads({});
+    assert.equal(read?.cellarId, "c");
   });
 
   test("a shot no router saw sends no answer, so the read asks", async () => {

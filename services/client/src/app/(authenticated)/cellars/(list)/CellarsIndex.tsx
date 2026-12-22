@@ -13,6 +13,7 @@ import {
   CellarsDrinkSoonQuery,
   DRINK_SOON_PANEL_ROWS,
   DRINK_SOON_READ,
+  readDrinkSoonNodes,
   soonRowsFromNodes,
 } from "./drink-soon";
 
@@ -50,9 +51,9 @@ async function sectionSeed(section: SectionKey): Promise<CellarSectionSeed> {
  * leaves the panel out: it is the index's extra, and the cellars still load.
  */
 const readDrinkSoon = () =>
-  apiServerQuery(CellarsDrinkSoonQuery, { first: DRINK_SOON_READ }).catch(
-    () => null,
-  );
+  readDrinkSoonNodes((after) =>
+    apiServerQuery(CellarsDrinkSoonQuery, { first: DRINK_SOON_READ, after }),
+  ).catch(() => []);
 
 export async function CellarsIndex() {
   const [viewerId, soon, ...seeds] = await Promise.all([
@@ -65,11 +66,7 @@ export async function CellarsIndex() {
   ) as Record<SectionKey, CellarSectionSeed>;
   // After the reads, which waited for the request (F-25, H-43).
   const today = localDay(new Date(now()));
-  const drinkSoon = soon?.me?.drinkSoon;
-  const rows = soonRowsFromNodes(
-    drinkSoon?.edges.map((edge) => edge.node) ?? [],
-    today,
-  );
+  const rows = soonRowsFromNodes(soon, today);
 
   return (
     <Cellars

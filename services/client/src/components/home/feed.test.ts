@@ -287,24 +287,83 @@ describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
     assert.equal(yesterday?.title, "D");
   });
 
-  test("ratings, adds and rankings are never grouped", () => {
+  test("ratings and adds are never grouped", () => {
     const out = rows([
       added(SAM, 1, "A"),
       added(SAM, 2, "B"),
       reviewed(SAM, 3, "C", 4),
       reviewed(SAM, 4, "D", 3),
-      ranked(SAM, 5, "E", 1),
-      ranked(SAM, 6, "F", 2),
     ]);
-    assert.equal(out.length, 6);
+    assert.equal(out.length, 4);
   });
 
-  test("one add of quantity 2 is one row: the same item into the same cellar that day (F-65, W-a-14)", () => {
-    const [pair, other, elsewhere, ana, yesterday, ...rest] = rows([
+  test("a list's rankings in one day are one row, naming the list and going to it (FRESH-25)", () => {
+    const [list, single, ...rest] = rows([
+      ranked(SAM, 5, "E", 1),
+      ranked(SAM, 6, "F", 2),
+      ranked(ANA, 7, "G", 1),
+    ]);
+    assert.equal(rest.length, 0);
+    assert.equal(list?.eyebrow, "Sam Lee ranked 2");
+    assert.equal(list?.title, "Reds, ranked");
+    assert.equal(list?.href, "/tier-lists/l1");
+    assert.equal(list?.where, null, "the title says the list already");
+    assert.equal(list?.verdict, null);
+    assert.equal(list?.save, null);
+    assert.equal(list !== undefined && isDayRow(list), false);
+    assert.equal(single?.eyebrow, "Ana ranked");
+  });
+
+  test("a day of check-ins and made drinks says checked in; all made says made (HOME-7)", () => {
+    const [mixed] = rows([made(SAM, 1, "Negroni"), drank(SAM, 2, "A")]);
+    assert.equal(mixed?.eyebrow, "Sam Lee checked in 2");
+    const [all] = rows([made(SAM, 1, "Negroni"), made(SAM, 2, "Spritz")]);
+    assert.equal(all?.eyebrow, "Sam Lee made 2");
+  });
+
+  test("a shared round counts in each person's day; alone it is one row naming both (HOME-6)", () => {
+    const me = { ...SAM, id: VIEWER, displayName: "Riley" };
+    const theirs = drank(SAM, 1, "A", { companionIds: [VIEWER] });
+    const mine = drank(me, 1, "A", { companionIds: ["sam"] });
+    const alone = rows([theirs, mine]);
+    assert.deepEqual(
+      alone.map((row) => row.eyebrow),
+      ["You and Sam Lee checked in"],
+    );
+    // With more that day, each day says its own whole count.
+    assert.deepEqual(
+      rows([theirs, mine, drank(me, 2, "B")]).map((row) => row.eyebrow),
+      ["Sam Lee checked in", "You checked in 2"],
+    );
+  });
+
+  test("a day the next page may add to says no count until it is read (HOME-6, V3-15)", () => {
+    const entries = feedEntriesFromNodes(
+      [
+        drank(SAM, 1, "A"),
+        drank(SAM, 2, "B"),
+        drank(SAM, DAY, "C"),
+        drank(SAM, DAY + 1, "D"),
+      ],
+      VIEWER,
+    );
+    const eyebrows = (more: boolean) =>
+      groupRows(entries, utcDay, more).map((row) => row.eyebrow);
+    assert.deepEqual(eyebrows(true), [
+      "Sam Lee checked in 2",
+      "Sam Lee checked in",
+    ]);
+    assert.deepEqual(eyebrows(false), [
+      "Sam Lee checked in 2",
+      "Sam Lee checked in 2",
+    ]);
+  });
+
+  test("one add of quantity 2 is one row: the same item that day (F-65, W-a-14)", () => {
+    const [pair, other, ana, yesterday, ...rest] = rows([
       added(SAM, 1, "Barolo"),
       added(SAM, 2, "Barolo"),
       added(SAM, 3, "Pliny"),
-      added(SAM, 4, "Barolo", { id: "c2", name: "Cabin" }),
       added(ANA, 5, "Barolo"),
       added(SAM, DAY, "Barolo"),
     ]);
@@ -317,9 +376,34 @@ describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
     assert.equal(pair?.sources.length, 2);
     assert.notEqual(pair?.save, null, "a friend's add keeps the bookmark");
     assert.deepEqual(
-      [other?.title, elsewhere?.where, ana?.eyebrow, yesterday?.eyebrow],
-      ["Pliny", "Cabin", "Ana added", "Sam Lee added"],
+      [other?.title, ana?.eyebrow, yesterday?.eyebrow],
+      ["Pliny", "Ana added", "Sam Lee added"],
     );
+  });
+
+  test("V1-24: a bottle moved since is no second row, and no one cellar is named", () => {
+    const cabin = { id: "c2", name: "Cabin" };
+    const [split, ...rest] = rows([
+      added(SAM, 1, "Barolo", cabin),
+      added(SAM, 2, "Barolo"),
+    ]);
+    assert.equal(rest.length, 0);
+    assert.equal(split?.eyebrow, "Sam Lee added 2");
+    assert.equal(split?.where, null);
+    const [moved] = rows([
+      added(SAM, 1, "Barolo", cabin),
+      added(SAM, 2, "Barolo", cabin),
+    ]);
+    assert.equal(moved?.where, "Cabin");
+  });
+
+  test("V3-15: adds a page boundary may have cut say no number either", () => {
+    const entries = feedEntriesFromNodes(
+      [added(SAM, 1, "Barolo"), added(SAM, 2, "Barolo")],
+      VIEWER,
+    );
+    assert.equal(groupRows(entries, utcDay, true)[0]?.eyebrow, "Sam Lee added");
+    assert.equal(groupRows(entries)[0]?.eyebrow, "Sam Lee added 2");
   });
 
   test("a day a page boundary cut in two joins up when the next page lands", () => {

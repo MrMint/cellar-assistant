@@ -1,6 +1,10 @@
 import type { Page } from "@playwright/test";
 import { createCellar, unique } from "../../fixtures/data.ts";
-import { deleteCellarWithContents } from "../../fixtures/db.ts";
+import {
+  deleteCellarWithContents,
+  deleteTeas,
+  teaIdsInCellar,
+} from "../../fixtures/db.ts";
 import { expect, test } from "../../fixtures/mobile.ts";
 import { Gql, settleNetwork } from "../../fixtures/test.ts";
 
@@ -20,9 +24,8 @@ import { Gql, settleNetwork } from "../../fixtures/test.ts";
  * and Arrange's least-left sort, the Finished diary with your log, then a
  * search that narrows and says where else the Lapsang is.
  *
- * Teas, because `createItem` writes one without the onboarding flow; items
- * have no delete, so the three teas outlive the run, the cellars and their
- * bottles and logs do not. No places are created.
+ * Teas, because `createItem` writes one without the onboarding flow; the
+ * cellars, their bottles and logs, and the teas are deleted afterwards. No places are created.
  */
 test.describe.configure({ mode: "serial" });
 
@@ -197,13 +200,21 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(() => {
+  const teas = new Set<string>();
   for (const id of [homeId, cartId]) {
-    if (id !== undefined) deleteCellarWithContents(id);
+    if (id === undefined) continue;
+    for (const tea of teaIdsInCellar(id)) teas.add(tea);
+    deleteCellarWithContents(id);
   }
+  deleteTeas([...teas]);
 });
 
+// In the page itself: while it streams, the grid's hidden copy sits outside
+// <main> and doubles every tile (e2e-2).
 const tiles = (page: Page) =>
-  page.locator('[data-slot="cellar-grid"] [data-slot="cellar-list-tile"]');
+  page.locator(
+    '#main-content [data-slot="cellar-grid"] [data-slot="cellar-list-tile"]',
+  );
 const openArrange = async (page: Page) => {
   await page.getByRole("button", { name: /^Arrange: / }).click();
   return page.getByRole("dialog", { name: "Arrange" });
@@ -219,15 +230,16 @@ test("the old overview lands on the cellar list: name, count, strip, tiles", asy
   // C1 (combined-01): no dashboard; the count strip leads with Open.
   await expect(tiles(page)).toHaveCount(2, { timeout: 30_000 });
   await expect(page.locator('[data-slot="cellar-dashboard"]')).toHaveCount(0);
-  // #904: one count line by the name in the kind's own noun, "3 bags · 1 open".
+  // #904: one count line by the name in the kind's own noun, "3 bags · 2 open":
+  // Open counts bottles (#1131), and both Lapsangs are open.
   await expect(
-    page.locator('[data-slot="cellar-list-count"]').first(),
-  ).toHaveText(/^3 bags · 1 open$/);
+    page.locator('#main-content [data-slot="cellar-list-count"]').first(),
+  ).toHaveText(/^3 bags · 2 open$/);
   const strip = page.getByRole("group", { name: "Show only" });
-  await expect(strip.getByRole("button", { name: /Open/ })).toContainText("1");
+  await expect(strip.getByRole("button", { name: /Open/ })).toContainText("2");
   await expect(strip.getByRole("button", { name: /Tea/ })).toContainText("3");
 
-  // Open only: the open Lapsang, badged with what is left.
+  // Open only: the pair of open Lapsangs on one tile, badged with what is left.
   await strip.getByRole("button", { name: /Open/ }).click();
   await expect(page).toHaveURL(/[?&]open=1/);
   await expect(tiles(page)).toHaveCount(1);
@@ -257,7 +269,7 @@ test("identical bottles are one tile with ×2; Arrange sorts least left first", 
   await sheet.getByRole("menuitemradio", { name: "Least left first" }).click();
   await expect(page).toHaveURL(/[?&]sort=least-left/);
   await expect(
-    page.getByRole("button", { name: "Arrange: Least left first" }),
+    page.getByRole("button", { name: "Arrange: Least left" }),
   ).toBeVisible({ timeout: 20_000 });
   // The Lapsang at 20 % leads the Jasmine at 100 %.
   await expect(tiles(page).first()).toContainText(names.lapsang);
@@ -276,7 +288,7 @@ test("Finished is a diary: the date, how long, your log and your note", async ({
   await expect(page).toHaveURL(/[?&]status=finished/);
   await page.keyboard.press("Escape");
 
-  const entry = page.locator('[data-slot="diary-entry"]');
+  const entry = page.locator('#main-content [data-slot="diary-entry"]');
   await expect(entry).toHaveCount(1, { timeout: 20_000 });
   await expect(entry).toContainText(names.sencha);
   // The kit's month-first date, no year this year (CEL-33, ITM-11).

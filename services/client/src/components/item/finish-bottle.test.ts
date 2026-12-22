@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  deleteBottleWarning,
   type FinishDeps,
   type FinishEvent,
   type FinishSnapshot,
   type FinishState,
+  finishedFrom,
   finishReducer,
   finishToastCopy,
   initialFinishState,
+  openedByFinishing,
   performFinish,
   performRefinish,
   performRestore,
   performUndo,
-  restoredPercentage,
   restoreFinishedInput,
   undoFinishInput,
   type WriteOutcome,
@@ -38,7 +38,11 @@ describe("finishReducer", () => {
       asked: true,
     });
     state = finishReducer(state, { type: "FINISHED" });
-    assert.deepEqual(state, { phase: "finished", snapshot: opened });
+    assert.deepEqual(state, {
+      phase: "finished",
+      snapshot: opened,
+      sealed: false,
+    });
   });
 
   test("Not yet goes back to idle, with nothing written", () => {
@@ -55,7 +59,11 @@ describe("finishReducer", () => {
       { type: "FINISHED" },
     ]);
     const undoing = finishReducer(finished, { type: "UNDO" });
-    assert.deepEqual(undoing, { phase: "undoing", snapshot: opened });
+    assert.deepEqual(undoing, {
+      phase: "undoing",
+      snapshot: opened,
+      sealed: false,
+    });
     assert.deepEqual(
       finishReducer(undoing, { type: "UNDONE" }),
       initialFinishState,
@@ -102,11 +110,13 @@ describe("finishReducer", () => {
     assert.deepEqual(failed, {
       phase: "undoFailed",
       snapshot: opened,
+      sealed: false,
       error: "offline",
     });
     assert.deepEqual(finishReducer(failed, { type: "UNDO" }), {
       phase: "undoing",
       snapshot: opened,
+      sealed: false,
     });
     assert.deepEqual(
       finishReducer(failed, { type: "DISMISS" }),
@@ -142,26 +152,58 @@ describe("finishReducer", () => {
 });
 
 describe("Undo's input", () => {
-  test("puts the last saved level back and keeps an opened bottle's date", () => {
-    assert.deepEqual(undoFinishInput(opened), {
+  test("VJ-1: names no level, so the server's kept one comes back", () => {
+    assert.deepEqual(undoFinishInput({ sealed: false }), { emptyAt: null });
+  });
+
+  test("a bottle that finishing opened is sealed again", () => {
+    assert.deepEqual(undoFinishInput({ sealed: true }), {
       emptyAt: null,
-      percentageRemaining: 30,
+      openAt: null,
+    });
+    const at = "2026-12-22T18:00:00.000Z";
+    assert.equal(openedByFinishing({ openAt: at, emptyAt: at }), true);
+    assert.equal(
+      openedByFinishing({ openAt: opened.openAt, emptyAt: at }),
+      false,
+    );
+    assert.equal(openedByFinishing({}), false);
+  });
+});
+
+describe("R-255: a bottle that stood at 0", () => {
+  const at = "2026-12-22T18:00:00.000Z";
+  const wasOpen = { openAt: opened.openAt, emptyAt: at };
+
+  test("the server kept no level: Undo names the 0", () => {
+    assert.deepEqual(undoFinishInput(finishedFrom(wasOpen, null)), {
+      emptyAt: null,
+      percentageRemaining: 0,
     });
   });
 
-  test("a never-opened bottle is un-opened again (emptyCellarItem opened it)", () => {
-    assert.deepEqual(
-      undoFinishInput({ percentageRemaining: 100, openAt: null }),
-      { emptyAt: null, percentageRemaining: 100, openAt: null },
-    );
+  test("a level kept, or an answer that doesn't say: Undo names none", () => {
+    for (const kept of [40, undefined]) {
+      assert.deepEqual(undoFinishInput(finishedFrom(wasOpen, kept)), {
+        emptyAt: null,
+      });
+    }
   });
 
-  test("a saved level of 0 restores as full, never as a bottle at 0%", () => {
-    assert.equal(
-      restoredPercentage({ percentageRemaining: 0, openAt: null }),
-      100,
-    );
-    assert.equal(restoredPercentage(opened), 30);
+  test("it is held from the finish to Undo, and to a second try at it", () => {
+    let state = run([
+      { type: "FINISH_NOW", snapshot: opened },
+      { type: "FINISHED", sealed: false, atZero: true },
+      { type: "UNDO" },
+      { type: "FAILED", message: "offline" },
+    ]);
+    assert.equal(state.phase === "undoFailed" && state.atZero, true);
+    state = finishReducer(state, { type: "UNDO" });
+    assert.equal(state.phase === "undoing" && state.atZero, true);
+  });
+
+  test("Put back on it still names no 0", () => {
+    assert.notEqual(restoreFinishedInput(0, null).percentageRemaining, 0);
   });
 });
 
@@ -191,7 +233,7 @@ describe("performFinish / performUndo", () => {
     const h = harness({ ok: true });
     await performFinish(h.deps);
     assert.deepEqual(h.calls, ["empty"]);
-    assert.deepEqual(h.events, [{ type: "FINISHED" }]);
+    assert.deepEqual(h.events, [{ type: "FINISHED", sealed: false }]);
     assert.equal(h.refreshes(), 1);
   });
 
@@ -206,17 +248,15 @@ describe("performFinish / performUndo", () => {
 
   test("undo: updateCellarItem(emptyAt: null, …), UNDONE, then a refresh", async () => {
     const h = harness({ ok: true });
-    await performUndo(h.deps, opened);
-    assert.deepEqual(h.calls, [
-      'update {"emptyAt":null,"percentageRemaining":30}',
-    ]);
+    await performUndo(h.deps, { sealed: false });
+    assert.deepEqual(h.calls, ['update {"emptyAt":null}']);
     assert.deepEqual(h.events, [{ type: "UNDONE" }]);
     assert.equal(h.refreshes(), 1);
   });
 
   test("undo refused: FAILED", async () => {
     const h = harness({ ok: false, message: "gone" });
-    await performUndo(h.deps, opened);
+    await performUndo(h.deps, { sealed: false });
     assert.deepEqual(h.events, [{ type: "FAILED", message: "gone" }]);
   });
 });
@@ -350,44 +390,6 @@ describe("Put back's toast and its Undo (F-150)", () => {
       emptyAt: null,
       percentageRemaining: 70,
     });
-  });
-});
-
-describe("deleteBottleWarning", () => {
-  test("keeps the drink log, and offers finishing instead", () => {
-    assert.deepEqual(
-      deleteBottleWarning({
-        itemName: "Castello di Monterosso",
-        isFinished: false,
-      }),
-      {
-        body:
-          "Delete Castello di Monterosso from your cellar? Drinks you logged " +
-          "from it stay in your log. If you drank it, mark it finished " +
-          "instead: it stays in the cellar's history and can be restored.",
-        suggestFinish: true,
-      },
-    );
-  });
-
-  test("never says the logs are deleted (X02 keeps them)", () => {
-    for (const isFinished of [true, false]) {
-      assert.doesNotMatch(
-        deleteBottleWarning({ itemName: "X", isFinished }).body,
-        /deleted too/,
-      );
-    }
-    assert.deepEqual(deleteBottleWarning({ itemName: "X", isFinished: true }), {
-      body: "Delete X from your cellar? Drinks you logged from it stay in your log.",
-      suggestFinish: false,
-    });
-  });
-
-  test("an unnamed bottle still reads", () => {
-    assert.match(
-      deleteBottleWarning({ itemName: undefined, isFinished: false }).body,
-      /^Delete this bottle from your cellar\?/,
-    );
   });
 });
 

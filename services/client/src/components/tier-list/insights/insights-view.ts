@@ -142,9 +142,11 @@ export const insightsView = (
               ? {
                   ...outcome,
                   title: "Couldn't generate insights",
-                  message:
-                    "That attempt didn't finish. Insights are asked for again whenever the list changes.",
-                  canRetry: false,
+                  // LISTS-18: the owner can ask again; a visitor can't.
+                  message: input.isOwner
+                    ? "That attempt didn't finish."
+                    : "That attempt didn't finish. Insights are asked for again whenever the list changes.",
+                  canRetry: input.isOwner ?? false,
                 }
               : outcome.kind === "nothing-read"
                 ? {
@@ -188,17 +190,17 @@ export const shouldRequestInsights = (input: {
   input.status === "IDLE" &&
   input.itemCount >= MIN_INSIGHT_ENTRIES;
 
-/** MC-quota: the kit's "Limit reached", with when it resets. */
+/** MC-quota: which limit it is (LISTS-18), with when it resets. */
 const limitReached = (outcome: AiOutcome): AiOutcome => ({
   ...outcome,
-  title: "Limit reached",
+  title: "You've used your AI insights for now",
   message: outcome.message,
 });
 
 /**
  * What the panel says when its own request was refused: a quota refusal
- * (`BudgetExceededError`, reason USER_CAP) is "Limit reached" with the reset
- * (`retryAt`); anything else is the plain couldn't-write notice.
+ * (`BudgetExceededError`, reason USER_CAP) names the limit, with the reset
+ * (`retryAt`); anything else is the couldn't-write notice, with Try again.
  */
 export const insightsLimitNotice = (
   failure: {
@@ -219,8 +221,8 @@ export const insightsLimitNotice = (
   return {
     ...outcome,
     title: "Couldn't write insights",
-    message: "Try again later.",
-    canRetry: false,
+    message: "That request didn't go through.",
+    canRetry: true,
   };
 };
 

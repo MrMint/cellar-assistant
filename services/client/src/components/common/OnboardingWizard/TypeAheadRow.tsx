@@ -4,7 +4,14 @@ import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "urql";
 import { TypeGlyph } from "@/components/app/TypeChip";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import {
+  type ApiItemType,
+  itemTypeLabel,
+} from "@/components/cellar-api/itemTypes";
+import {
+  containerCountLabel,
+  typeWords,
+} from "@/components/drink-log/type-words";
 import {
   itemCardFromFragment,
   primaryBrandName,
@@ -35,6 +42,8 @@ const TYPE_AHEAD_DELAY_MS = 300;
  * F-60 (board add-bottle-17): under Name, the catalog item the person is
  * typing, as one row with "Add". A tap files another bottle of it (or opens
  * it, with no cellar) through the machine's match path; nothing is created.
+ * CAPTURE-40: every kind is searched, not only the chosen one, and the pick
+ * brings its own kind, so the row names a kind that isn't the chosen one.
  * Quiet while the name is short, while the search is out, and when nothing
  * fits.
  */
@@ -42,6 +51,7 @@ export function TypeAheadRow({
   type,
   name,
   inCellar,
+  quantity = 1,
   excludeItemIds,
   disabled,
   onAdd,
@@ -49,6 +59,8 @@ export function TypeAheadRow({
   type: ApiItemType;
   name: string;
   inCellar: boolean;
+  /** How many the tap adds: the draft's count. */
+  quantity?: number;
   excludeItemIds: readonly string[];
   disabled?: boolean;
   onAdd: (match: ExistingItem) => void;
@@ -64,7 +76,6 @@ export function TypeAheadRow({
     query: OnboardingCatalogMatchQuery,
     variables: {
       text,
-      itemTypes: [type],
       first: CATALOG_MATCH_LIMIT,
       limit: CATALOG_MATCH_LIMIT,
       maxDistance: CATALOG_MATCH_MAX_DISTANCE,
@@ -84,10 +95,19 @@ export function TypeAheadRow({
         brandName: primaryBrandName(card),
       };
     });
+    // The chosen kind's match wins over another kind's.
+    candidates.sort(
+      (a, b) => Number(b.type === type) - Number(a.type === type),
+    );
     return typeAheadMatch({ typed: name, candidates, excludeItemIds });
-  }, [data, short, name, excludeItemIds]);
+  }, [data, short, name, type, excludeItemIds]);
   if (match === null) return null;
-  const line = typeAheadLine(match);
+  const line = [
+    ...(match.type === type ? [] : [itemTypeLabel(match.type)]),
+    typeAheadLine(match) ?? "",
+  ]
+    .filter((part) => part !== "")
+    .join(" · ");
   return (
     <div
       data-slot="type-ahead-match"
@@ -109,7 +129,7 @@ export function TypeAheadRow({
       )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="t-head truncate text-ink">{match.item.name}</span>
-        {line !== undefined && (
+        {line !== "" && (
           <span className="t-cap truncate text-ink-2">{line}</span>
         )}
       </span>
@@ -117,7 +137,7 @@ export function TypeAheadRow({
         type="button"
         variant="quiet"
         disabled={disabled}
-        aria-label={`${inCellar ? "Add a bottle of" : "Use"} ${match.item.name}`}
+        aria-label={`${inCellar ? `Add ${quantity > 1 ? containerCountLabel(match.type, quantity) : `a ${typeWords(match.type).container}`} of` : "Use"} ${match.item.name}`}
         onClick={() => {
           feedback("press");
           onAdd(match);

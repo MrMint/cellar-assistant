@@ -12,6 +12,7 @@ import {
   Lock,
   People,
   Public,
+  Restaurant,
   Share,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
@@ -20,6 +21,12 @@ import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { TumblerGlyph } from "@/components/app/parts/glyphs";
 import { useNavigate } from "@/components/app/useNavigate";
 import { ApiError } from "@/components/cellar-api/ApiError";
+import { ServingsStepper } from "@/components/make/MakeChecklist";
+import {
+  baseServings,
+  clampServings,
+  scaleFactor,
+} from "@/components/make/scaling";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
@@ -28,17 +35,17 @@ import { type ApiFailure, unwrapResult } from "@/lib/api/result";
 import { AddRecipeReview } from "./AddRecipeReview";
 import type { RecipeDetailsItem } from "./adapter";
 import { DeleteRecipeMutation } from "./editor/documents";
-import { PRIVACY_WHO } from "./editor/recipe-draft";
+import { PRIVACY_COPY } from "./editor/recipe-draft";
 import { RecipeIngredientList } from "./RecipeIngredientList";
 import { RecipeLoveButton } from "./RecipeLoveButton";
 import {
   MakeabilityCard,
   missingCount,
-  QUIET_ACTION,
   RecipeHeroPhoto,
   RecipeTitle,
 } from "./RecipePageParts";
 import { RecipePlate, RecipeThumb } from "./RecipePlate";
+import { RecipePrivacySheet } from "./RecipePrivacySheet";
 import { RecipeReviews } from "./RecipeReviews";
 import { RecipeShareSheet, useRecipeShareItem } from "./RecipeShare";
 import { minutesLabel, recipeMetaLine } from "./recipe-meta";
@@ -123,6 +130,7 @@ export const RecipeDetails = ({
   const [deleting, setDeleting] = useState(false);
   const [deleteFailure, setDeleteFailure] = useState<ApiFailure | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [choosingPrivacy, setChoosingPrivacy] = useState(false);
   const [, deleteRecipe] = useMutation(DeleteRecipeMutation);
   const mine =
     viewerId === null
@@ -188,7 +196,18 @@ export const RecipeDetails = ({
       label: isNotNil(variation.version) ? `v${variation.version}` : null,
     })),
   ];
-  const canMake = !isDraft && recipe.instructions.length > 0;
+  const base = baseServings(recipe.serving_size);
+  const [servings, setServings] = useState(base);
+  const meta = recipeMetaLine({
+    type: recipe.type,
+    difficulty: recipe.difficulty_level,
+    minutes: recipe.prep_time_minutes,
+    serves: recipe.serving_size,
+  });
+  const author =
+    !isOwner && isNotNil(recipe.created_by_id) && recipe.created_by_name
+      ? { id: recipe.created_by_id, name: recipe.created_by_name }
+      : null;
 
   const photo = isNotNil(recipe.image_url) ? (
     // biome-ignore lint/performance/noImgElement: a free-form URL; next/image would need its host allowlisted.
@@ -202,7 +221,8 @@ export const RecipeDetails = ({
   );
 
   return (
-    <div data-slot="recipe-page" className="flex flex-col gap-4">
+    // V3-21: from `md` 32 at each side, as the header.
+    <div data-slot="recipe-page" className="flex flex-col gap-4 md:px-4">
       {desktop ? (
         <AppBar
           parent={parent}
@@ -231,12 +251,19 @@ export const RecipeDetails = ({
             eyebrow={eyebrow}
             title={recipe.name}
             titleLevel={titleLevel}
-            meta={recipeMetaLine({
-              type: recipe.type,
-              difficulty: recipe.difficulty_level,
-              minutes: recipe.prep_time_minutes,
-              serves: recipe.serving_size,
-            })}
+            meta={
+              author === null ? (
+                meta
+              ) : (
+                <>
+                  By{" "}
+                  <Link href={`/users/${author.id}`} underline="always">
+                    {author.name}
+                  </Link>
+                  {meta !== "" && ` · ${meta}`}
+                </>
+              )
+            }
             actions={
               isDraft ? undefined : (
                 <>
@@ -280,21 +307,36 @@ export const RecipeDetails = ({
             </AIDraftField>
           )}
           {isOwner && !isDraft && privacy !== null && (
-            <PrivacyLine privacy={privacy} recipeId={recipe.id} />
+            <PrivacyLine
+              privacy={privacy}
+              onChange={() => setChoosingPrivacy(true)}
+            />
           )}
 
           {aside}
 
           {/* ux-c L08: the recipe, full screen, step by step. The one
               primary, even when the bar is short (lead's ruling 1). */}
-          {canMake && (
-            <Button asChild size="lg" className="w-full">
+          {!isDraft && (
+            <Button
+              asChild
+              size="lg"
+              className="w-full md:w-auto md:self-start"
+            >
               <Link
-                href={`/recipes/${recipe.id}/make`}
+                href={
+                  servings === base
+                    ? `/recipes/${recipe.id}/make`
+                    : `/recipes/${recipe.id}/make?servings=${servings}`
+                }
                 underline="none"
                 data-testid="make-it"
               >
-                <TumblerGlyph aria-hidden strokeWidth={1.75} />
+                {recipe.type === "food" ? (
+                  <Restaurant aria-hidden strokeWidth={1.75} />
+                ) : (
+                  <TumblerGlyph aria-hidden strokeWidth={1.75} />
+                )}
                 Make it
                 {missing > 0 && (
                   <span className="t-cap font-normal">· {missing} missing</span>
@@ -311,17 +353,28 @@ export const RecipeDetails = ({
             aria-labelledby="recipe-ingredients"
             className="flex flex-col gap-2"
           >
-            <h2
-              id="recipe-ingredients"
-              className="t-head m-0 flex items-baseline gap-2 text-ink"
-            >
-              Ingredients
-              <span className="t-cap tabular text-ink-3">
-                {recipe.ingredients.length}
-              </span>
-            </h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2
+                id="recipe-ingredients"
+                className="t-head m-0 flex items-baseline gap-2 text-ink"
+              >
+                Ingredients
+                <span className="t-cap tabular text-ink-3">
+                  {recipe.ingredients.length}
+                </span>
+              </h2>
+              {!isDraft && recipe.ingredients.length > 0 && (
+                <ServingsStepper
+                  servings={servings}
+                  base={base}
+                  food={recipe.type === "food"}
+                  onChange={(next) => setServings(clampServings(next, base))}
+                />
+              )}
+            </div>
             <RecipeIngredientList
               ingredients={recipe.ingredients}
+              factor={scaleFactor(servings, base)}
               // The bar vocabulary is drinks: on a dish every line would
               // read "Not tracked", which is noise, not information.
               showAvailability={recipe.type === "cocktail"}
@@ -432,6 +485,7 @@ export const RecipeDetails = ({
                 key={mine?.id ?? "new"}
                 recipeId={recipe.id}
                 viewerId={viewerId}
+                privacy={recipe.privacy}
                 hasReviews={reviews.some(
                   (review) => review.userId !== viewerId,
                 )}
@@ -473,7 +527,21 @@ export const RecipeDetails = ({
         type={recipe.type}
         about={recipe.description}
         photoUrl={recipe.image_url}
+        onWhoSeesIt={() => {
+          setSharing(false);
+          setChoosingPrivacy(true);
+        }}
       />
+
+      {isOwner && !isDraft && privacy !== null && (
+        <RecipePrivacySheet
+          open={choosingPrivacy}
+          onOpenChange={setChoosingPrivacy}
+          recipeId={recipe.id}
+          privacy={privacy}
+          onChanged={changed}
+        />
+      )}
 
       {isOwner && (
         <ConfirmSheet
@@ -502,10 +570,10 @@ export const RecipeDetails = ({
 /** Who can see your recipe, with the way to change it (X15 / D22). */
 function PrivacyLine({
   privacy,
-  recipeId,
+  onChange,
 }: {
   privacy: "PRIVATE" | "FRIENDS" | "PUBLIC";
-  recipeId: string;
+  onChange: () => void;
 }) {
   const Icon = PRIVACY_ICON[privacy];
   return (
@@ -515,15 +583,17 @@ function PrivacyLine({
     >
       <Icon aria-hidden className="size-5 shrink-0 text-glyph" />
       <p className="t-cap m-0 min-w-0 flex-1 text-ink-2">
-        {PRIVACY_WHO[privacy]} can see it
+        Who sees it: {PRIVACY_COPY[privacy].label}
       </p>
-      <Link
-        href={`/recipes/${recipeId}/edit`}
-        underline="none"
-        className={QUIET_ACTION}
+      <Button
+        type="button"
+        variant="outline"
+        aria-haspopup="dialog"
+        aria-label="Change who sees it"
+        onClick={onChange}
       >
         Change
-      </Link>
+      </Button>
     </div>
   );
 }

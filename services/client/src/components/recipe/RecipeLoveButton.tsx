@@ -5,7 +5,9 @@ import { useMutation } from "urql";
 import { notify } from "@/components/app/notify";
 import { Heart } from "@/components/app/parts/Heart";
 import { SetRecipeLoveMutation } from "@/components/bar/queries";
+import { refreshPages } from "@/hooks/useBackgroundRefresh";
 import { unwrapResult } from "@/lib/api/result";
+import { cn } from "@/lib/utils";
 
 /**
  * D9: **Love replaces the recipe heart.** The old heart beside the title was
@@ -53,6 +55,8 @@ export function RecipeLoveButton({
       );
       if (result.ok) {
         setIsLoved(result.data.loved);
+        // Favorites, visited before the tap, follows it (R-14).
+        refreshPages();
       } else {
         setIsLoved(before);
         notify(`Couldn't save that: ${result.error.message}`, {
@@ -69,16 +73,9 @@ export function RecipeLoveButton({
       onToggle={toggle}
       size="page"
       disabled={isPending}
-      label={
-        name === undefined
-          ? isLoved
-            ? "Favorite — tap to remove"
-            : "Favorite this recipe"
-          : isLoved
-            ? `${name}: favorite — tap to remove`
-            : `Favorite ${name}`
-      }
-      className={className}
+      // One name on or off: `aria-pressed` says which (VD-8).
+      label={`Favorite ${name ?? "this recipe"}`}
+      className={cn("border border-edge-2", className)}
     />
   );
 }

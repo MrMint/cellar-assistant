@@ -896,8 +896,12 @@ briefly a `test:e2e:stack` script pinning that URL; it was collapsed into the
 default and is gone. To drive a host dev server instead:
 
 ```bash
-E2E_BASE_URL=http://localhost:3000 bun run test:e2e
+E2E_BASE_URL=http://localhost:3000 E2E_POSTGRES_CONTAINER=cellar-stack-postgres-1 bun run test:e2e
 ```
+
+Name the Postgres container behind the API that dev server uses, because the
+specs' cleanup deletes rows there: `cellar-stack-postgres-1` on the shared
+stack, `cellar-<slug>-postgres-1` on a worktree's.
 
 ### Why 3003 and not 3000
 

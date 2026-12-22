@@ -36,7 +36,7 @@ export type WherePlace = { readonly id: string; readonly name: string };
 export type WhereState =
   | { readonly kind: "place"; readonly place: WherePlace }
   | { readonly kind: "cellar"; readonly cellar: WhereCellar }
-  /** "Where are you?", with "At <fallback>" when the viewer has a cellar. */
+  /** "Where are you?" (also after "Not at a place"), with "At <fallback>" when the viewer has a cellar. */
   | { readonly kind: "unknown"; readonly fallback: WhereCellar | null };
 
 /** The viewer's cellars A to Z, as the sheet lists them. */
@@ -71,6 +71,9 @@ export const whereState = ({
   if (pick?.kind === "place") {
     return { kind: "place", place: { id: pick.id, name: pick.name } };
   }
+  if (pick?.kind === "none") {
+    return { kind: "unknown", fallback: homeCellar(cellars) };
+  }
   const picked = cellarById(pick?.id);
   if (picked !== undefined) return { kind: "cellar", cellar: picked };
   if (where.place !== undefined) return { kind: "place", place: where.place };
@@ -80,7 +83,6 @@ export const whereState = ({
 };
 
 const ONE: Record<KeptCellar["noun"], string> = {
-  items: "item",
   bottles: "bottle",
   bags: "bag",
 };
@@ -95,12 +97,12 @@ export const withLine = (people: readonly string[]): string | null => {
 
 /**
  * A cellar's line in the sheet (Landing where-sheet): "27 bottles",
- * "3 bags", "12 items · With Sam", "Empty".
+ * "3 bags", "12 bottles · With Sam", "Empty".
  */
 export const cellarCountLine = (
   cellar: Pick<WhereCellar, "itemCount" | "noun" | "with">,
 ): string => {
-  const noun = cellar.noun ?? "items";
+  const noun = cellar.noun ?? "bottles";
   const count =
     cellar.itemCount <= 0
       ? "Empty"

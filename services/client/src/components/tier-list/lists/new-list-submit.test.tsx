@@ -20,7 +20,9 @@ type Call = { kind: "add" | "edit"; args: unknown[] };
 const calls: Call[] = [];
 let release: () => void = () => {};
 
+const { validateTierListInput } = await import("../actions");
 mock.module("../actions", () => ({
+  validateTierListInput,
   useTierListActions: () => ({
     addTierListAction: (...args: unknown[]) => {
       calls.push({ kind: "add", args });
@@ -38,7 +40,8 @@ mock.module("../actions", () => ({
 
 const React = await import("react");
 const { act } = React;
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
 const { Client, Provider } = await import("urql");
 const { TierListForm } = await import("../TierListForm");
 
@@ -75,6 +78,74 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
+describe("New list's suggested name (R-54)", () => {
+  const nameField = (host: HTMLElement) => {
+    const field = host.querySelector("input");
+    assert.ok(field);
+    return field;
+  };
+  const picked = (field: HTMLInputElement) =>
+    field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0);
+  /** Focus, then the tap's own caret at the end, then its click. */
+  const tap = (field: HTMLInputElement) =>
+    act(async () => {
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.click();
+    });
+  const type = (field: HTMLInputElement, text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(field, text);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  test("focus selects it, by key or tap; a second tap places the caret", async () => {
+    const view = await mount(<TierListForm onSubmitted={() => {}} />);
+    const field = nameField(view.host);
+    await act(async () => field.focus());
+    assert.equal(picked(field), "My wines");
+    await act(async () => field.blur());
+    await tap(field);
+    assert.equal(picked(field), "My wines");
+    await tap(field);
+    assert.equal(picked(field), "");
+    await view.unmount();
+  });
+
+  test("a name you typed is never selected, even the same words", async () => {
+    const view = await mount(<TierListForm onSubmitted={() => {}} />);
+    const field = nameField(view.host);
+    for (const name of ["Fridays", "My wines"]) {
+      await type(field, name);
+      await act(async () => field.blur());
+      await tap(field);
+      assert.equal(picked(field), "");
+    }
+    await view.unmount();
+  });
+
+  test("a restored draft's name is never selected", async () => {
+    const draft = {
+      name: "My wines",
+      description: "For the holidays",
+      privacy: "PRIVATE" as const,
+      list_type: "wine",
+    };
+    for (const props of [{ defaults: draft }, { returned: draft }]) {
+      const view = await mount(
+        <TierListForm onSubmitted={() => {}} {...(props as object)} />,
+      );
+      const field = nameField(view.host);
+      await tap(field);
+      assert.equal(picked(field), "");
+      await view.unmount();
+    }
+  });
+});
+
 describe("New list's ⌘↩", () => {
   beforeEach(() => {
     calls.length = 0;
@@ -95,7 +166,43 @@ describe("New list's ⌘↩", () => {
     await act(async () => release());
     await settle();
     assert.deepEqual(landed, ["tl-new"]);
+    // A create sends its name, description and audience, changed or not.
+    assert.deepEqual(calls[0]?.args.slice(0, 3), [
+      "My wines",
+      undefined,
+      "PRIVATE",
+    ]);
     await view.unmount();
+  });
+
+  test("H-102: a name typed before the page is ready is the list's name", async () => {
+    const form = (
+      <Provider value={client}>
+        <TierListForm onSubmitted={() => {}} />
+      </Provider>
+    );
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(form);
+    document.body.append(host);
+    const [name, about] = host.querySelectorAll("input");
+    assert.ok(name && about);
+    assert.equal(name.value, "My wines");
+    name.value = "Cellar picks";
+    about.value = "For the holidays";
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(host, form);
+    });
+    await settle();
+    assert.equal(name.value, "Cellar picks");
+    commandEnter(name);
+    await settle();
+    assert.deepEqual(calls[0]?.args.slice(0, 2), [
+      "Cellar picks",
+      "For the holidays",
+    ]);
+    await act(async () => release());
+    await act(async () => root?.unmount());
   });
 
   test("with no name, ⌘↩ writes nothing", async () => {

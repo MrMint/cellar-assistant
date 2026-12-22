@@ -58,7 +58,7 @@ mock.module("urql", () => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { ListTile, ShelfVisitorContext } = await import("./ListTile");
+const { ListRow, ListTile, ShelfVisitorContext } = await import("./ListTile");
 const { ListOverlayContext } = await import("./rate");
 type Bottle = Parameters<typeof ListTile>[0]["bottle"];
 
@@ -174,7 +174,7 @@ describe("ListTile verdict foot", () => {
     ) as HTMLElement | null;
     assert.equal(
       button?.getAttribute("aria-label"),
-      "Your rating 4.5, change it",
+      "Your rating for Demo Ale, 4.5, change it",
     );
     await act(async () => button?.click());
     await settle();
@@ -189,5 +189,117 @@ describe("ListTile verdict foot", () => {
       radios.filter((radio) => radio.checked).map((radio) => radio.value),
       ["4.5"],
     );
+  });
+});
+
+describe("ListTile, the whole tile is the link (OWNER-1)", () => {
+  beforeEach(() => {
+    mount += 1;
+  });
+  const positioned = /(^|\s)(relative|absolute|fixed|sticky)(\s|$)/;
+
+  for (const [face, given] of [
+    ["a photo", { photoUrl: "/p.jpg" }],
+    ["no photo", {}],
+    ["a note", { photoUrl: "/p.jpg", note: "Bright, then dusty" }],
+  ] as const) {
+    test(`${face}: the link's overlay is held by the tile, not a box inside it`, async () => {
+      await render({ ...bottle, ...given }, null);
+      const tile = container.querySelector('[data-slot="cellar-tile"]');
+      const links = tile?.querySelectorAll("a") ?? [];
+      assert.equal(links.length, 1, "one link per tile");
+      const link = links[0];
+      assert.match(link.className, /after:absolute after:inset-0/);
+      assert.match(tile?.className ?? "", positioned);
+      for (let el = link.parentElement; el !== tile; el = el.parentElement) {
+        assert.ok(el, "the link is inside the tile");
+        assert.doesNotMatch(el.className, positioned);
+      }
+      // What a tap could land on over the picture lets it through.
+      const layer = tile?.querySelector("img, svg")?.closest(".-z-10");
+      assert.ok(layer, "the picture is behind the link");
+    });
+  }
+
+  test("DESK-26: a selected tile's link draws no ring of its own", async () => {
+    const draw = (selected: "keyboard" | null) =>
+      act(async () =>
+        root.render(
+          <ListTile bottle={bottle} onPeek={() => {}} selected={selected} />,
+        ),
+      );
+    await draw("keyboard");
+    const ring = () => container.querySelector("a")?.className ?? "";
+    assert.match(ring(), /focus-visible:after:outline-0/);
+    assert.doesNotMatch(ring(), /focus-visible:after:outline-2/);
+    await draw(null);
+    assert.match(ring(), /focus-visible:after:outline-2/);
+  });
+
+  test("CELLAR-9: a due bottle says so to its owner, not to a friend", async () => {
+    const due = { ...bottle, due: "past", drinkBy: "2025-01-01" } as const;
+    await render(due, null);
+    assert.match(container.textContent ?? "", /Past its best/);
+    await render(due, { ownerName: "Sam" });
+    assert.doesNotMatch(container.textContent ?? "", /Past its best/);
+  });
+});
+
+describe("ListRow", () => {
+  test("k-cellars-3: a count and what is left have two lines, so neither is cut", async () => {
+    const held = { location: null, open: false, percent: 100 };
+    const later = { ...held, drinkBy: "2031-06-01", due: null };
+    await act(async () =>
+      root.render(
+        <ListRow
+          bottle={{
+            ...bottle,
+            count: 2,
+            due: "soon",
+            bottles: [
+              { ...later, id: "b1" },
+              { ...later, id: "b2", open: true, percent: 40, due: "soon" },
+            ],
+          }}
+          onPeek={() => {}}
+        />,
+      ),
+    );
+    const line = [...document.querySelectorAll("span")].find((el) =>
+      /^1 of 2 to drink soon · Open 40%/.test(el.textContent ?? ""),
+    );
+    assert.ok(line);
+    assert.match(
+      [...line.querySelectorAll("span"), line].map((el) => el.className).join(),
+      /line-clamp-2/,
+    );
+  });
+
+  test("CELLAR-37, CELLAR-10: two lines for the name; the maker and the place keep theirs", async () => {
+    await act(async () =>
+      root.render(
+        <ListRow
+          bottle={{
+            ...bottle,
+            maker: "Clos Delorme",
+            bottles: [
+              {
+                id: "b1",
+                location: "Rack C, row 8",
+                open: false,
+                percent: 100,
+                drinkBy: null,
+                due: null,
+              },
+            ],
+          }}
+          onPeek={() => {}}
+        />,
+      ),
+    );
+    const name = container.querySelector("a")?.className ?? "";
+    assert.match(name, /line-clamp-2/);
+    assert.doesNotMatch(name, /truncate/);
+    assert.match(container.textContent ?? "", /Clos Delorme · Rack C, row 8/);
   });
 });

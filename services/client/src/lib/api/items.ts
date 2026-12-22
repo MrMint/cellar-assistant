@@ -575,6 +575,11 @@ export const ReopenDraftMutation = graphql(
         id
         status
         reopenCount
+        cellarId
+        draftFields
+        confirmedFields
+        vintageAnswer
+        toFinishReason
       }
       ...ActorErrorFields
     }
@@ -614,6 +619,7 @@ export const ConfirmItemOnboardingMutation = graphql(
         brandId
         cellarItemId
         barcode
+        alreadyFinished
       }
       ...ActorErrorFields
     }

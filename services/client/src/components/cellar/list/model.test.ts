@@ -9,28 +9,49 @@ import {
   arrange,
   bottlesLabel,
   cellarNoun,
+  drinkByLine,
+  dueLabel,
   filterBottles,
+  type HeldBottle,
+  hasSharedStyle,
   kindsHeld,
   kindsLine,
   type ListBottle,
   letterOf,
   lettersOf,
   listSortOf,
+  locationLabel,
   makerHitOf,
+  NO_FILTER,
   needsDetailsLabel,
   noMatchTitle,
+  OTHER_MAKERS,
   OTHERS,
   openBadge,
   parseArrangement,
   parseListFilter,
+  positionLabel,
   shelfCountLine,
   shelfItemHref,
   shelvesOf,
+  soonestOf,
   sortBottles,
   stripCounts,
+  tileBadge,
+  wineStyleCounts,
   withOwnerNotes,
   withoutMaker,
 } from "./model";
+
+const held = (over: Partial<HeldBottle>): HeldBottle => ({
+  id: "h",
+  location: null,
+  open: false,
+  percent: 100,
+  drinkBy: null,
+  due: null,
+  ...over,
+});
 
 let n = 0;
 const bottle = (over: Partial<ListBottle>): ListBottle => {
@@ -99,11 +120,12 @@ describe("arrangements", () => {
     );
   });
 
-  test("by maker: groups A to Z, a group of one joins Others at the end", () => {
+  test("by maker: groups A to Z, then makers of one in maker order (CELLAR-32)", () => {
     const list = [
       bottle({ name: "Dance Math", maker: "Young Blood", rating: 5 }),
       bottle({ name: "Bathtub", maker: "young blood", rating: 3 }),
-      bottle({ name: "Lone", maker: "Allagash" }),
+      bottle({ name: "Nice", maker: "Allagash" }),
+      bottle({ name: "Best", maker: "Zero Gravity" }),
       bottle({ name: "Nameless", maker: null }),
       bottle({ name: "Apple", maker: "Bells" }),
       bottle({ name: "Two Hearted", maker: "Bells" }),
@@ -114,11 +136,37 @@ describe("arrangements", () => {
       [
         ["Bells", ["Apple", "Two Hearted"]],
         ["Young Blood", ["Bathtub", "Dance Math"]],
-        [OTHERS, ["Lone", "Nameless"]],
+        [OTHER_MAKERS, ["Nice", "Best", "Nameless"]],
       ],
     );
     assert.equal(sections[1]?.average, 4);
     assert.equal(sections[0]?.average, null);
+  });
+
+  test("makers with one bottle each need no heading", () => {
+    const list = [
+      bottle({ name: "A", maker: "Zed" }),
+      bottle({ name: "B", maker: "Ash" }),
+    ];
+    assert.deepEqual(
+      arrange(list, "maker").map((s) => [
+        s.title,
+        s.bottles.map((b) => b.name),
+      ]),
+      [[undefined, ["B", "A"]]],
+    );
+  });
+
+  test("by variety: a group of one joins Others at the end", () => {
+    const list = [
+      bottle({ name: "A", style: "Pilsner" }),
+      bottle({ name: "B", style: "Amber" }),
+      bottle({ name: "C", style: "Pilsner" }),
+    ];
+    assert.deepEqual(
+      arrange(list, "style").map((s) => s.title),
+      ["Pilsner", OTHERS],
+    );
   });
 
   test("a sort is one untitled section; an empty list has none", () => {
@@ -130,10 +178,60 @@ describe("arrangements", () => {
 });
 
 describe("filters and the count strip", () => {
-  test("Open and a kind are one choice; ?open=1 wins", () => {
-    assert.equal(parseListFilter(["WINE"], "1"), "OPEN");
-    assert.equal(parseListFilter(["NOPE", "WINE"], null), "WINE");
-    assert.equal(parseListFilter([], null), null);
+  test("CELLAR-22: Open combines with a kind, a style only with Wine", () => {
+    const openWine = parseListFilter(["WINE"], "1", "Red");
+    assert.deepEqual(openWine, { type: "WINE", style: "Red", open: true });
+    assert.equal(parseListFilter(["BEER"], null, "Red").style, null);
+    assert.equal(parseListFilter(["NOPE", "WINE"], null).type, "WINE");
+    assert.deepEqual(parseListFilter([], null), NO_FILTER);
+    const list = [
+      bottle({ name: "a", type: "WINE", wineStyle: "Red", open: true }),
+      bottle({ name: "b", type: "WINE", wineStyle: "White", open: true }),
+      bottle({ name: "c", type: "WINE", wineStyle: "Red" }),
+      bottle({ name: "d", type: "BEER", open: true }),
+    ];
+    const names = (filter: typeof openWine) =>
+      filterBottles(list, filter).map((b) => b.name);
+    assert.deepEqual(names(openWine), ["a"]);
+    assert.deepEqual(names({ ...openWine, style: null }), ["a", "b"]);
+    assert.deepEqual(names({ ...openWine, open: false }), ["a", "c"]);
+  });
+
+  test("DESK-27: the pane counts bottles, as the header does", () => {
+    const list = [bottle({ count: 2 }), bottle({}), bottle({ count: 3 })];
+    assert.deepEqual(
+      [0, 1, 2].map((at) => positionLabel(at, list)),
+      ["1 of 6", "3 of 6", "4 of 6"],
+    );
+  });
+
+  test("FRESH-2: wine styles are counted in bottles, most first", () => {
+    const counts = wineStyleCounts([
+      bottle({ type: "WINE", wineStyle: "White" }),
+      bottle({ type: "WINE", wineStyle: "Red", count: 3 }),
+      bottle({ type: "WINE", wineStyle: null }),
+      bottle({ type: "BEER", wineStyle: "Red" }),
+    ]);
+    assert.deepEqual(
+      counts.map((c) => [c.label, c.count]),
+      [
+        ["Red", 3],
+        ["White", 1],
+      ],
+    );
+  });
+
+  test("HOME-14, CELLAR-23: every count is bottles, not tiles", () => {
+    const list = [
+      bottle({ name: "A", maker: "M", count: 3, open: true, openCount: 2 }),
+      bottle({ name: "B", maker: "M" }),
+    ];
+    assert.equal(stripCounts(list).open.count, 2);
+    assert.equal(arrange(list, "a-z")[0]?.count, 4);
+    assert.equal(arrange(list, "maker")[0]?.count, 4);
+    assert.equal(lettersOf(list)[0]?.count, 3);
+    const open = shelvesOf(list)[0];
+    assert.deepEqual([open?.count, open?.more], [2, false]);
   });
 
   test("counts are bottles within what is shown, in the owner's kind order", () => {
@@ -155,9 +253,9 @@ describe("filters and the count strip", () => {
         ["Sake", 0],
       ],
     );
-    assert.equal(filterBottles(list, "OPEN").length, 1);
-    assert.equal(filterBottles(list, "TEA").length, 1);
-    assert.equal(filterBottles(list, null).length, 3);
+    assert.equal(filterBottles(list, { ...NO_FILTER, open: true }).length, 1);
+    assert.equal(filterBottles(list, { ...NO_FILTER, type: "TEA" }).length, 1);
+    assert.equal(filterBottles(list, NO_FILTER).length, 3);
   });
 });
 
@@ -200,8 +298,24 @@ describe("shelves", () => {
     );
     assert.deepEqual(shelves[0]?.seeAll, {
       arrangement: "least-left",
-      filter: "OPEN",
+      filter: { ...NO_FILTER, open: true },
     });
+  });
+
+  test("under Open every shelf counts the open ones, as the strip does (R-11)", () => {
+    const list = [
+      bottle({ name: "A", open: true, openCount: 1, count: 6, rating: 4.5 }),
+    ];
+    assert.equal(stripCounts(list, true).all.count, 1);
+    assert.deepEqual(
+      shelvesOf(list, true).map((s) => [s.title, s.count]),
+      [
+        ["Open now", 1],
+        ["Your best", 1],
+        ["Newest", 1],
+      ],
+    );
+    assert.equal(shelvesOf(list)[1]?.count, 6);
   });
 });
 
@@ -218,7 +332,7 @@ describe("words", () => {
     assert.equal(openBadge(bottle({})), null);
     assert.equal(needsDetailsLabel(1), "1 to finish");
     assert.equal(needsDetailsLabel(3), "3 to finish");
-    assert.equal(noMatchTitle(" ipa "), "No item matches “ipa”");
+    assert.equal(noMatchTitle(" ipa "), "No bottle matches “ipa”");
   });
 
   test("the shelf's count line (D18, CEL-31, CEL-42, CEL-38)", () => {
@@ -229,10 +343,30 @@ describe("words", () => {
     assert.equal(line({ open: null }), "27 bottles");
     assert.equal(
       line({ owner: "Test Two", count: 10 }),
-      "Test Two · 10 bottles",
+      // V3-23: what its card says, open ones too.
+      "Test Two · 10 bottles · 5 open",
     );
     assert.equal(line({ status: "finished", count: 2 }), "2 finished");
     assert.equal(line({ count: 0, open: 0 }), null);
+    // V3-24: an empty one still says whose it is.
+    assert.equal(line({ owner: "Test Two", count: 0, open: 0 }), "Test Two");
+  });
+
+  test("V3-12: by variety, a heap of one-offs has no title and is not offered", () => {
+    const a = bottle({ name: "A", style: "Riesling" });
+    const b = bottle({ name: "B", style: "Gamay" });
+    const c = bottle({ name: "C", style: "Gamay" });
+    assert.equal(hasSharedStyle([a, b]), false);
+    assert.equal(hasSharedStyle([a, b, c]), true);
+    const alone = arrange([a, b], "style");
+    assert.deepEqual(
+      alone.map((s) => s.title),
+      [undefined],
+    );
+    assert.deepEqual(
+      arrange([a, b, c], "style").map((s) => s.title),
+      ["Gamay", "Others"],
+    );
   });
 
   test("Activity keeps the server's order; the shelf link carries it (CEL-26, MC-pager)", () => {
@@ -271,7 +405,7 @@ describe("words", () => {
       ["Alte Reben", "Kabinett trocken"],
     );
     assert.equal(lindenhof?.href, "/makers/m9");
-    assert.equal(others?.title, "Others");
+    assert.equal(others?.title, OTHER_MAKERS);
     assert.equal(others?.average, null);
     assert.equal(withoutMaker("Ridge", "Ridge"), "Ridge");
     assert.equal(withoutMaker("Ridgeline Red", "Ridge"), "Ridgeline Red");
@@ -331,7 +465,7 @@ describe("fix-shelfb: search, header and counts", () => {
     assert.equal(noMatchTitle("zzqx", ["COFFEE"]), "No bag matches “zzqx”");
     assert.equal(
       noMatchTitle("zzqx", ["BEER", "WINE"]),
-      "No item matches “zzqx”",
+      "No bottle matches “zzqx”",
     );
   });
 
@@ -371,5 +505,227 @@ describe("fix-shelfb: search, header and counts", () => {
     const [seen] = withOwnerNotes([both]);
     assert.equal(seen?.note, "Their words");
     assert.equal(seen?.noteDate, "2026-02-02");
+  });
+});
+
+describe("Jump to a letter", () => {
+  test("CELLAR-45: Æ, Ø and Ł file where the A to Z order has them", () => {
+    assert.deepEqual(
+      ["ÆRØ India Pale Ale", "ørsted", "Łódź", "Éclair", "16 Mile"].map(
+        letterOf,
+      ),
+      ["A", "O", "L", "E", "#"],
+    );
+  });
+});
+
+describe("where it lives, when to drink it", () => {
+  test("CELLAR-9: Drink by puts the soonest first and no date last", () => {
+    const list = [
+      bottle({ name: "None" }),
+      bottle({ name: "Later", drinkBy: "2031-01-01" }),
+      bottle({ name: "Soon", drinkBy: "2027-01-01" }),
+    ];
+    assert.deepEqual(
+      sortBottles(list, "drink-by").map((b) => b.name),
+      ["Soon", "Later", "None"],
+    );
+    assert.equal(parseArrangement("drink-by"), "drink-by");
+  });
+
+  test("CELLAR-9: a tile of several is as due as its first", () => {
+    assert.deepEqual(
+      soonestOf([
+        held({ drinkBy: "2030-01-01" }),
+        held({ drinkBy: "2026-01-01", due: "soon" }),
+      ]),
+      { drinkBy: "2026-01-01", due: "soon" },
+    );
+    assert.equal(tileBadge(bottle({ due: "soon" })), "Drink soon");
+    assert.equal(
+      tileBadge(bottle({ due: "past", open: true, percent: 16 })),
+      "Past its best · 16%",
+    );
+    assert.equal(tileBadge(bottle({ open: true, percent: 16 })), "Open · 16%");
+  });
+
+  test("CELLAR-10: By location, in natural order, a tile per place it is in", () => {
+    const pair = bottle({
+      key: "p1",
+      name: "Pair",
+      count: 3,
+      href: "/cellars/c/beers/p1",
+      bottles: [
+        held({ id: "p1", location: "Rack 10" }),
+        held({ id: "p2", location: "Rack 2", open: true, percent: 40 }),
+        held({ id: "p3", location: "Rack 2" }),
+      ],
+    });
+    const loose = bottle({ name: "Loose", bottles: [held({ id: "l" })] });
+    assert.equal(locationLabel(pair), "2 locations");
+    assert.deepEqual(
+      arrange([pair, loose], "location").map((section) => [
+        section.title,
+        section.bottles.map((b) => [b.key, b.count, b.bottleIds, b.href]),
+      ]),
+      [
+        ["Rack 2", [["p2", 2, ["p2", "p3"], "/cellars/c/beers/p2"]]],
+        ["Rack 10", [["p1", 1, ["p1"], "/cellars/c/beers/p1"]]],
+        ["No location", [[loose.key, 1, undefined, loose.href]]],
+      ],
+    );
+    // No location anywhere (a friend's shelf): plain A to Z.
+    assert.equal(arrange([loose], "location")[0]?.title, undefined);
+  });
+});
+
+describe("V1-18: Drink by, bottles of one drink with different dates", () => {
+  const pair = () =>
+    bottle({
+      key: "p1",
+      name: "Pair",
+      count: 3,
+      href: "/cellars/c/beers/p1",
+      bottles: [
+        held({ id: "p1", drinkBy: "2031-01-01" }),
+        held({ id: "p2", drinkBy: "2027-01-01", due: "soon" }),
+        held({ id: "p3", drinkBy: "2027-01-01", due: "soon" }),
+      ],
+    });
+  test("are a tile per date, each with its own count, in date order", () => {
+    const mid = bottle({ name: "Mid", drinkBy: "2029-01-01" });
+    assert.deepEqual(
+      arrange([pair(), mid], "drink-by").flatMap((section) =>
+        section.bottles.map((b) => [b.name, b.count, b.drinkBy, b.due ?? null]),
+      ),
+      [
+        ["Pair", 2, "2027-01-01", "soon"],
+        ["Mid", 1, "2029-01-01", null],
+        ["Pair", 1, "2031-01-01", null],
+      ],
+    );
+  });
+  test("stay one tile under every other arrangement", () => {
+    for (const by of ["a-z", "location"] as const) {
+      const tiles = arrange([pair()], by).flatMap((s) => s.bottles);
+      assert.deepEqual(
+        tiles.map((b) => b.count),
+        [3],
+        by,
+      );
+    }
+  });
+});
+
+describe("VA-2: a line about several bottles speaks for all of them", () => {
+  const RACK = "Rack B, row 3";
+  const three = (...helds: Parameters<typeof held>[0][]) => {
+    const bottles = helds.map((over, i) => held({ id: `v${i}`, ...over }));
+    return bottle({
+      key: "v0",
+      count: bottles.length,
+      bottles,
+      ...soonestOf(bottles),
+    });
+  };
+  const past = { drinkBy: "2026-01-01", due: "past" } as const;
+  const later = { drinkBy: "2031-06-01", due: null } as const;
+
+  test("some past their best are counted, all of them are not", () => {
+    const mixed = three(past, past, { ...later, location: RACK });
+    assert.equal(tileBadge(mixed), "2 of 3 past their best");
+    assert.equal(dueLabel(mixed), "2 of 3 past their best");
+    assert.equal(tileBadge(three(past, later)), "1 of 2 past its best");
+    assert.equal(tileBadge(three(past, past)), "Past its best");
+    assert.equal(
+      tileBadge(three({ drinkBy: "2027-01-01", due: "soon" }, later)),
+      "1 of 2 to drink soon",
+    );
+  });
+
+  test("k-cellars-3: an open one still says so, and what is left, when some are due", () => {
+    const soon = { drinkBy: "2027-01-01", due: "soon" } as const;
+    const lead = { open: true, percent: 40 };
+    assert.equal(
+      tileBadge({ ...three(soon, later, later), ...lead }),
+      "1 of 3 to drink soon · Open 40%",
+    );
+    assert.equal(
+      tileBadge(three(later, { ...soon, ...lead }, later)),
+      "1 of 3 to drink soon · Open 40%",
+      "the open one need not lead the tile",
+    );
+    assert.equal(
+      tileBadge({ ...three(soon, soon), ...lead }),
+      "Drink soon · 40%",
+    );
+  });
+
+  test("VK-1: with none due, or all of them, the open one is still the one spoken about", () => {
+    const soon = { drinkBy: "2027-01-01", due: "soon" } as const;
+    const open = { open: true, percent: 67 };
+    const line = three(later, { ...later, ...open });
+    assert.equal(tileBadge(line), "Open · 67%");
+    assert.equal(openBadge(line), "Open · 67%", "a friend's shelf too");
+    assert.equal(
+      tileBadge(three(soon, { ...soon, ...open })),
+      "Drink soon · 67%",
+    );
+    assert.equal(tileBadge(three(later, later)), null);
+    assert.equal(
+      tileBadge(three(later, { ...later, ...open, open: false })),
+      null,
+    );
+    // The Open filter shows what the line calls open.
+    assert.deepEqual(
+      filterBottles([line, three(later, later)], { ...NO_FILTER, open: true }),
+      [line],
+    );
+    // Least left: before a full one, after an emptier one.
+    const full = bottle({ name: "A" });
+    const low = bottle({ name: "Z", open: true, percent: 20 });
+    assert.deepEqual(sortBottles([full, line, low], "least-left"), [
+      low,
+      line,
+      full,
+    ]);
+  });
+
+  test("a location shows alone only when every bottle has it", () => {
+    assert.equal(
+      locationLabel(three(past, past, { ...later, location: RACK })),
+      "1 of 3 in Rack B, row 3",
+    );
+    assert.equal(
+      locationLabel(three({ location: RACK }, { location: RACK })),
+      RACK,
+    );
+    assert.equal(
+      locationLabel(three({ location: RACK }, { location: "Attic" }, {})),
+      "2 locations",
+    );
+    assert.equal(locationLabel(three({}, {})), null);
+  });
+
+  test("a finished bottle is not counted", () => {
+    const line = three(
+      past,
+      { ...past, location: RACK },
+      {
+        finished: true,
+        location: "Attic",
+      },
+    );
+    assert.equal(tileBadge(line), "Past its best");
+    assert.equal(locationLabel(line), "1 of 2 in Rack B, row 3");
+  });
+
+  test("the table's date is one date only when they share it", () => {
+    const day = (iso: string) => iso.slice(0, 4);
+    assert.equal(drinkByLine(three(past, past, later), day), "2 dates");
+    assert.equal(drinkByLine(three(past, past), day), "2026");
+    assert.equal(drinkByLine(three(later, {}, {}), day), "1 of 3 by 2031");
+    assert.equal(drinkByLine(three(past), day), "2026");
+    assert.equal(drinkByLine(three({}, {}), day), null);
   });
 });

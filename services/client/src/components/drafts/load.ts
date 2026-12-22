@@ -1,7 +1,7 @@
 import "server-only";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
-import type { Draft, MenuMatch } from "./needs";
+import { type Draft, draftOf, type MenuMatch } from "./needs";
 import {
   NeedsDetailsCellarQuery,
   NeedsDetailsQuery,
@@ -89,21 +89,7 @@ export async function loadNeedsDetails(
   const nodes = page.data.edges.map(({ node }) => node);
   return {
     count: data.toFinishCount,
-    drafts: nodes.map((node) => ({
-      id: node.id,
-      itemType: node.itemType,
-      cellarId: node.cellarId ?? null,
-      displayName: node.displayName ?? null,
-      displayMaker: node.displayMaker ?? null,
-      draftFields: node.draftFields,
-      confirmedFields: node.confirmedFields,
-      vintageAnswer: node.vintageAnswer,
-      imageId: node.imageId ?? null,
-      imageUrl: node.imageUrl ?? null,
-      reason: node.toFinishReason ?? null,
-      readFailure: node.readFailure ?? null,
-      updatedAt: node.updatedAt,
-    })),
+    drafts: nodes.map((node) => draftOf(node)),
     menuMatches,
     endCursor: page.data.pageInfo.hasNextPage
       ? (page.data.pageInfo.endCursor ?? null)

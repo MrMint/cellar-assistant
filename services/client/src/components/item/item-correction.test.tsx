@@ -378,6 +378,69 @@ describe('"Check this" on the label read’s guesses (C3, CROSS-LOT)', () => {
     );
   });
 
+  const editBeer = async (attributes: Record<string, string>) => {
+    const { client, sent } = clientAnswering({
+      UpdateItem: {
+        updateItem: {
+          __typename: "MutationUpdateItemSuccess",
+          data: { __typename: "Beer", id: "b1" },
+        },
+      },
+    });
+    await mount(
+      <Provider value={client}>
+        <ItemForm
+          id="b1"
+          type="BEER"
+          defaultValues={{
+            name: "Pliny",
+            description: "Hops",
+            country: "",
+            attributes,
+          }}
+          onSavedHref="/beers/b1"
+        />
+      </Provider>,
+    );
+    return {
+      updates: () => sent.filter((op) => op.operationName === "UpdateItem"),
+      strength: () =>
+        document.querySelector<HTMLInputElement>(
+          'input[name="attributes.alcoholContentPercentage"]',
+        ),
+      save: async () => {
+        await click(button("Save"));
+        await flush(30);
+      },
+    };
+  };
+
+  test("Save sends only what changed, and an emptied field as null (ITEM-3)", async () => {
+    const form = await editBeer({
+      alcoholContentPercentage: "8",
+      internationalBitternessUnit: "40",
+    });
+    await typeInto(form.strength(), "");
+    await form.save();
+    assert.deepEqual(form.updates()[0]?.variables.input, {
+      beer: { alcoholContentPercentage: null },
+    });
+  });
+
+  test("an impossible strength is refused on its field; an unlikely one is asked once (ITEM-8, ITEM-16)", async () => {
+    const form = await editBeer({ alcoholContentPercentage: "8" });
+    await typeInto(form.strength(), "126.4");
+    await form.save();
+    assert.match(document.body.textContent ?? "", /from 0 to 100/);
+    assert.equal(form.updates().length, 0);
+    await typeInto(form.strength(), "45");
+    await form.save();
+    assert.match(document.body.textContent ?? "", /unusually strong/);
+    assert.equal(form.updates().length, 0);
+    await form.save();
+    assert.equal(form.updates().length, 1);
+  });
+
   test("nothing to check: no marks and no counter", async () => {
     const { client } = clientAnswering({});
     await mount(checkForm(client, []));

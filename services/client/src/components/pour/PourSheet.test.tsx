@@ -31,13 +31,21 @@ mock.module("next/navigation", () => ({
 /** A phone: no min-width query matches; motion is not reduced. */
 // The viewport's width: a phone unless a test says desktop.
 let width = 390;
+const turned = new Set<() => void>();
 window.matchMedia = ((query: string) => {
   const min = /min-width:\s*(\d+)px/.exec(query);
   return {
     matches: min !== null && width >= Number(min[1]),
     media: query,
     onchange: null,
-    addEventListener: () => {},
+    addEventListener: (
+      _: string,
+      heard: (event: { matches: boolean }) => void,
+    ) => {
+      turned.add(() =>
+        heard({ matches: min !== null && width >= Number(min[1]) }),
+      );
+    },
     removeEventListener: () => {},
     addListener: () => {},
     removeListener: () => {},
@@ -53,6 +61,33 @@ const sent: Sent[] = [];
 let override: Record<string, unknown> = {};
 /** Who `/api/auth/get-session` says is signed in (F-57). */
 let viewer: string | null = "me";
+/** The bottle as the server holds it, which refuses a write from another level. */
+type Stored = {
+  __typename: "CellarItem";
+  id: string;
+  percentageRemaining: number;
+  openAt: string | null;
+  emptyAt: string | null;
+};
+let stored: Stored | null = null;
+const poured = (v: Record<string, unknown>) => {
+  const conflict = (code: string, reason: string | null) => ({
+    __typename: code === "CONFLICT" ? "ConflictError" : "NotFoundError",
+    code,
+    reason,
+    retryAt: null,
+    message: "no",
+  });
+  if (stored === null) return conflict("NOT_FOUND", null);
+  if (stored.emptyAt !== null) return conflict("CONFLICT", "BOTTLE_FINISHED");
+  if (v.expectedPercentage !== stored.percentageRemaining) {
+    return conflict("CONFLICT", "LEVEL_CHANGED");
+  }
+  stored.percentageRemaining = Number(v.percentageRemaining);
+  if (v.openAt === null) stored.openAt = null;
+  else stored.openAt ??= (v.openAt as string | undefined) ?? null;
+  return { ...stored };
+};
 globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
   if (String(url).includes("/get-session")) {
     const session =
@@ -97,6 +132,17 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
   const answers: Record<string, unknown> = {
+    // Rate it reads the check-in before it saves (VJ-4).
+    ItemDrinkLog: {
+      item: {
+        __typename: "QueryItemSuccess",
+        data: {
+          __typename: "Wine",
+          id: variables.itemId,
+          checkIns: { totalCount: 0, edges: [] },
+        },
+      },
+    },
     LogDrink: {
       logDrink: {
         __typename: "LoggedDrinkPayload",
@@ -122,10 +168,12 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
         },
       },
     },
-    UpdateCellarItem: {
-      updateCellarItem: {
-        __typename: "CellarItem",
-        id: variables.cellarItemId,
+    SetCellarItemPercentage: { setCellarItemPercentage: poured(variables) },
+    PourBottleLevel: {
+      cellar: {
+        __typename: "Cellar",
+        id: variables.cellarId,
+        item: stored === null ? null : { ...stored },
       },
     },
     DeleteDrinkLog: {
@@ -230,8 +278,13 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
       },
     },
     ReorderBand: {
-      reorderTierListBand: { __typename: "ReorderBandPayload", band: 5 },
+      reorderTierListBand: {
+        __typename: "ReorderBandPayload",
+        band: 5,
+        seq: 6,
+      },
     },
+    // Another device made the same move just after: its edit is on top (H-30).
     PourTierListHistory: {
       tierList: {
         __typename: "TierList",
@@ -329,25 +382,30 @@ const sheet = (bottle: {
   start?: "rate";
   percentageRemaining: number;
   openAt: string | null;
-}) => (
-  <>
-    <PourSheet
-      open
-      onOpenChange={(next) => {
-        if (!next) closes += 1;
-      }}
-      bottle={{ cellarId: "c1", cellarItemId: "b1", ...bottle }}
-      subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
-      friends={[{ id: "sam", displayName: "Sam", avatarUrl: null }]}
-      onChanged={() => {
-        changes += 1;
-      }}
-    />
-    <Toaster />
-  </>
-);
+}) => {
+  const { start: _start, ...held } = bottle;
+  stored ??= { __typename: "CellarItem", id: "b1", emptyAt: null, ...held };
+  return (
+    <>
+      <PourSheet
+        open
+        onOpenChange={(next) => {
+          if (!next) closes += 1;
+        }}
+        bottle={{ cellarId: "c1", cellarItemId: "b1", ...bottle }}
+        subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
+        friends={[{ id: "sam", displayName: "Sam", avatarUrl: null }]}
+        onChanged={() => {
+          changes += 1;
+        }}
+      />
+      <Toaster />
+    </>
+  );
+};
 
 beforeEach(() => {
+  stored = null;
   width = 390;
   sent.length = 0;
   changes = 0;
@@ -426,13 +484,19 @@ describe("PourSheet", () => {
       item: { type: "WINE", id: "w1" },
       bottle: { cellarId: "c1", cellarItemId: "b1" },
     });
-    const [level] = ops("UpdateCellarItem");
+    const [level] = ops("SetCellarItemPercentage");
     assert.ok(level, "then the level");
-    assert.deepEqual(level.variables.input, {
+    assert.deepEqual(level.variables, {
+      cellarId: "c1",
+      cellarItemId: "b1",
       percentageRemaining: 80,
+      expectedPercentage: 100,
       openAt: POURED_AT,
     });
-    assert.match(document.body.textContent ?? "", /Poured 150 ml · 80% left/);
+    assert.match(
+      document.body.textContent ?? "",
+      /Poured and checked in · 80% left/,
+    );
     assert.ok(changes > 0, "the page is re-read");
 
     await click(button("Undo"));
@@ -440,10 +504,8 @@ describe("PourSheet", () => {
     assert.deepEqual(ops("DeleteDrinkLog")[0]?.variables, {
       id: log.variables.id,
     });
-    assert.deepEqual(ops("UpdateCellarItem")[1]?.variables.input, {
-      percentageRemaining: 100,
-      openAt: null,
-    });
+    assert.equal(stored?.percentageRemaining, 100);
+    assert.equal(stored?.openAt, null);
   });
 
   test("the last pour writes 0% and closes with Undo; Finished it? is the card's, not the sheet's (FI2-7)", async () => {
@@ -457,8 +519,13 @@ describe("PourSheet", () => {
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
     assert.deepEqual(
-      ops("UpdateCellarItem")[0]?.variables,
-      { cellarId: "c1", cellarItemId: "b1", input: { percentageRemaining: 0 } },
+      ops("SetCellarItemPercentage")[0]?.variables,
+      {
+        cellarId: "c1",
+        cellarItemId: "b1",
+        percentageRemaining: 0,
+        expectedPercentage: 15,
+      },
       "this bottle's level, at 0, so the card behind is not stale",
     );
     assert.equal(ops("EmptyCellarItem").length, 0, "never finished here");
@@ -466,14 +533,97 @@ describe("PourSheet", () => {
     assert.equal(button("Not yet"), undefined);
     assert.ok(closes > 0, "the sheet closes");
     assert.ok(changes > 0, "the page is re-read");
-    assert.match(document.body.textContent ?? "", /Poured the rest/);
+    assert.match(
+      document.body.textContent ?? "",
+      /Poured the rest and checked in/,
+    );
 
     await click(button("Undo"));
     await flush(50);
     assert.equal(ops("DeleteDrinkLog").length, 1);
-    assert.deepEqual(ops("UpdateCellarItem")[1]?.variables.input, {
-      percentageRemaining: 15,
+    assert.equal(stored?.percentageRemaining, 15);
+  });
+
+  test("Rate it on the toast rates the pour's own check-in (ITEM-11)", async () => {
+    await render(sheet({ percentageRemaining: 100, openAt: null }));
+    await flush(20);
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    const [log] = ops("LogDrink");
+    await click(
+      [...document.querySelectorAll("button")].find((b) =>
+        /Rate it: /.test(b.textContent ?? ""),
+      ),
+    );
+    await flush(50);
+    await click(document.querySelector('input[aria-label^="4 stars,"]'));
+    await click(button("Save"));
+    await flush(50);
+    assert.deepEqual(ops("UpdateDrinkLog")[0]?.variables, {
+      id: log?.variables.id,
+      input: { score: 4 },
     });
+    assert.equal(ops("LogDrink").length, 1, "no second entry");
+  });
+
+  test("R-252: a flavor being typed after Rate it is kept as the phone is turned", async () => {
+    const anchor = document.body.appendChild(document.createElement("button"));
+    // The bottle as the server holds it.
+    sheet({ percentageRemaining: 100, openAt: null });
+    function Bottle() {
+      const [open, setOpen] = React.useState(true);
+      return (
+        <PourSheet
+          open={open}
+          onOpenChange={setOpen}
+          bottle={{
+            cellarId: "c1",
+            cellarItemId: "b1",
+            percentageRemaining: 100,
+            openAt: null,
+            anchor,
+          }}
+          subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
+        />
+      );
+    }
+    await render(
+      <>
+        <Bottle />
+        <Toaster />
+      </>,
+    );
+    await flush(20);
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    await click(
+      [...document.querySelectorAll("button")].find((b) =>
+        /Rate it: /.test(b.textContent ?? ""),
+      ),
+    );
+    await flush(50);
+    await click(button("Add flavor"));
+    const flavor = () =>
+      document.querySelector<HTMLInputElement>(
+        'input[aria-label="Add flavor"]',
+      );
+    const field = flavor();
+    assert.ok(field);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(field),
+        "value",
+      )?.set?.call(field, "Leather");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    for (const px of [932, 390]) {
+      width = px;
+      await act(async () => {
+        for (const tell of turned) tell();
+      });
+      await flush(40);
+      assert.equal(flavor()?.value, "Leather", `${px}`);
+    }
   });
 
   test("a bottle at 0% that was never finished pours the last of it", async () => {
@@ -486,13 +636,116 @@ describe("PourSheet", () => {
     await click(pour);
     await flush(50);
     assert.equal(ops("LogDrink").length, 1);
-    assert.deepEqual(ops("UpdateCellarItem")[0]?.variables.input, {
-      percentageRemaining: 0,
+    assert.equal(stored?.percentageRemaining, 0);
+    assert.equal(ops("SetCellarItemPercentage").length, 1);
+  });
+
+  test("VC-3: the sheet starts from the level the bottle is at now", async () => {
+    const node = sheet({ percentageRemaining: 100, openAt: null });
+    stored = {
+      __typename: "CellarItem",
+      id: "b1",
+      percentageRemaining: 80,
+      openAt: "2026-10-01T00:00:00Z",
+      emptyAt: null,
+    };
+    await render(node);
+    await flush(20);
+    assert.equal(slider().getAttribute("aria-valuemax"), "80");
+    assert.equal(slider().getAttribute("aria-valuenow"), "60");
+  });
+
+  test("VC-3: a pour made while the sheet was open keeps its glass, and Undo gives back only this one", async () => {
+    await render(
+      sheet({ percentageRemaining: 100, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    assert.ok(stored);
+    stored.percentageRemaining = 80;
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    assert.equal(stored.percentageRemaining, 60);
+    assert.equal(ops("LogDrink").length, 1, "one check-in for the one pour");
+    assert.match(document.body.textContent ?? "", /60% left/);
+    await click(button("Undo"));
+    await flush(50);
+    assert.equal(stored.percentageRemaining, 80);
+    assert.match(document.body.textContent ?? "", /Pour undone/);
+  });
+
+  test("VC-3: Undo on a bottle finished since says so and leaves it finished", async () => {
+    await render(
+      sheet({ percentageRemaining: 15, openAt: "2026-10-01T00:00:00Z" }),
+    );
+    await flush(20);
+    await click(button("Pour the last of it"));
+    await flush(50);
+    assert.ok(stored);
+    stored.emptyAt = POURED_AT;
+    await click(button("Undo"));
+    await flush(50);
+    assert.equal(stored.percentageRemaining, 0);
+    assert.match(document.body.textContent ?? "", /was finished since/);
+  });
+
+  for (const [since, words] of [
+    ["finished", /Checked in.*finished since, so its level stayed as it is/],
+    ["taken out of the cellar", /Checked in.*isn’t in the cellar any more/],
+  ] as const) {
+    test(`R-133: a pour on a bottle ${since} while the sheet was open closes, says it checked in, and Undo takes back only that`, async () => {
+      await render(
+        sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
+      );
+      await flush(20);
+      assert.ok(stored);
+      if (since === "finished") stored.emptyAt = POURED_AT;
+      else stored = null;
+      await click(button("Pour 150 ml"));
+      await flush(50);
+      assert.ok(closes > 0, "the sheet stayed open");
+      const toast = document.querySelector("[data-sonner-toast]");
+      assert.match(toast?.textContent ?? "", words);
+      const [log] = ops("LogDrink");
+      const writes = ops("SetCellarItemPercentage").length;
+      await click(button("Undo"));
+      await flush(50);
+      assert.deepEqual(
+        ops("DeleteDrinkLog").map((o) => o.variables),
+        [{ id: log?.variables.id }],
+      );
+      assert.equal(
+        ops("SetCellarItemPercentage").length,
+        writes,
+        "Undo wrote a level",
+      );
+      assert.match(document.body.textContent ?? "", /Check-in removed/);
     });
+  }
+
+  test("R-133: a bottle found finished as the sheet opens saves nothing and says so there", async () => {
+    stored = {
+      __typename: "CellarItem",
+      id: "b1",
+      percentageRemaining: 60,
+      openAt: null,
+      emptyAt: POURED_AT,
+    };
+    await render(sheet({ percentageRemaining: 60, openAt: null }));
+    await flush(20);
+    assert.match(
+      document.querySelector('[data-slot="pour-level-error"]')?.textContent ??
+        "",
+      /finished since, so there is no level to change/,
+    );
+    assert.equal(button("Try again")?.disabled, true);
+    assert.equal(ops("LogDrink").length, 0);
+    assert.equal(closes, 0);
   });
 
   test("a failed level says so inline and the primary becomes Try again (FI2-20)", async () => {
-    override = { UpdateCellarItem: { errors: [{ message: "offline" }] } };
+    override = {
+      SetCellarItemPercentage: { errors: [{ message: "offline" }] },
+    };
     await render(
       sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
     );
@@ -527,7 +780,7 @@ describe("PourSheet", () => {
     assert.match(document.body.textContent ?? "", /The level didn’t save\./);
     assert.doesNotMatch(document.body.textContent ?? "", /offline/);
     assert.ok(button("Try again"));
-    assert.equal(ops("UpdateCellarItem").length, 0);
+    assert.equal(ops("SetCellarItemPercentage").length, 0);
   });
 
   test("the slider is the board's: ink fill and a white ringed thumb, no type hue (FI2-26)", async () => {
@@ -619,7 +872,7 @@ describe("PourSheet", () => {
     assert.equal(
       radios.find((r) => r.getAttribute("aria-checked") === "true")
         ?.textContent,
-      "Good1 item",
+      "Good1 wine",
       "the current band is checked, with its count",
     );
     await click(radios.find((r) => r.textContent?.startsWith("Outstanding")));
@@ -632,8 +885,8 @@ describe("PourSheet", () => {
       movedId: "e1",
     });
 
-    // Its Undo names the move it made (D4's expectedSeq), read back from the
-    // list's history — never "whatever is on top".
+    // Its Undo names the move it made (D4's expectedSeq), never the other
+    // device's identical one on top (H-30).
     const toast = [
       ...document.querySelectorAll<HTMLElement>("[data-sonner-toast]"),
     ].find((t) => /Moved to Outstanding · #3 · /.test(t.textContent ?? ""));
@@ -646,7 +899,7 @@ describe("PourSheet", () => {
     await flush(50);
     assert.deepEqual(ops("UndoTierListEdit")[0]?.variables, {
       tierListId: "t1",
-      expectedSeq: 7,
+      expectedSeq: 6,
     });
   });
 
@@ -666,25 +919,10 @@ describe("PourSheet", () => {
     override = {
       RemoveItemFromTierList: {
         data: {
-          removeTierListItem: { __typename: "RemovedTierListItem", id: "e1" },
-        },
-      },
-      PourTierListHistory: {
-        data: {
-          tierList: {
-            __typename: "TierList",
-            id: "t1",
-            editHistory: {
-              __typename: "TierListEditHistory",
-              undo: {
-                __typename: "TierListEdit",
-                seq: 9,
-                kind: "REMOVE",
-                entryId: "w1",
-                fromBand: 3,
-                toBand: null,
-              },
-            },
+          removeTierListItem: {
+            __typename: "RemovedTierListItem",
+            id: "e1",
+            seq: 9,
           },
         },
       },
@@ -718,7 +956,7 @@ describe("PourSheet", () => {
     });
   });
 
-  test("a removal whose top edit is someone else's offers no Undo", async () => {
+  test("a removal answered without its edit's number offers no Undo (H-30)", async () => {
     override = {
       RemoveItemFromTierList: {
         data: {
@@ -726,7 +964,7 @@ describe("PourSheet", () => {
         },
       },
     };
-    // The default history's top edit is a MOVE, not this removal.
+    // An older API: which edit it was is not guessed from the list's history.
     await toBandStep();
     await click(button("Remove from list"));
     await flush(50);
@@ -853,7 +1091,14 @@ describe("PourSheet from md, under its Pour… button (DSA-93)", () => {
       />,
     );
     await flush(20);
-    assert.ok(document.querySelector('[data-slot="pour-popover"]'));
+    const popover = document.querySelector('[data-slot="pour-popover"]');
+    assert.ok(popover);
+    // V1-27: never taller than its room in a low window, and it scrolls.
+    assert.match(
+      popover.className,
+      /max-h-\(--radix-popover-content-available-height\)/,
+    );
+    assert.match(popover.className, /overflow-y-auto/);
     // No dialog, and no silhouette slider: the sizes are the control.
     assert.equal(document.querySelector('[role="slider"]'), null);
     assert.equal(document.querySelector('[data-slot="pour-sheet"]'), null);
@@ -873,11 +1118,70 @@ describe("PourSheet from md, under its Pour… button (DSA-93)", () => {
         cellarItemId: "b1",
       },
     );
-    const levels = sent.filter((op) => op.operationName === "UpdateCellarItem");
+    const levels = sent.filter(
+      (op) => op.operationName === "SetCellarItemPercentage",
+    );
     assert.equal(levels.length, 1);
     assert.equal(levels[0]?.variables.cellarId, "c1");
     assert.equal(levels[0]?.variables.cellarItemId, "b1");
   });
+
+  for (const [from, to] of [
+    [430, 932],
+    [1440, 700],
+  ] as const) {
+    test(`R-276: opened at ${from}, it keeps its shape and the amount at ${to}`, async () => {
+      width = from;
+      const anchor = document.body.appendChild(
+        document.createElement("button"),
+      );
+      const Bottle = () => (
+        <PourSheet
+          open
+          onOpenChange={(next) => {
+            if (!next) closes += 1;
+          }}
+          bottle={{
+            cellarId: "c1",
+            cellarItemId: "b1",
+            percentageRemaining: 100,
+            openAt: "2026-10-01T00:00:00Z",
+            anchor,
+          }}
+          subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
+        />
+      );
+      await render(<Bottle />);
+      await flush(20);
+      const shape = () =>
+        document.querySelector('[data-slot="pour-popover"]') !== null
+          ? "popover"
+          : document.querySelector('[data-slot="pour-sheet"]') !== null
+            ? "sheet"
+            : "none";
+      const opened = shape();
+      assert.equal(opened, from === 430 ? "sheet" : "popover");
+      const presets = () =>
+        [...document.querySelectorAll<HTMLElement>("[data-preset]")].map(
+          (one) => one.getAttribute("aria-checked"),
+        );
+      const large = presets().lastIndexOf("false");
+      await click(document.querySelectorAll("[data-preset]")[large]);
+      const picked = presets();
+      assert.equal(picked[large], "true");
+      for (const px of [to, from]) {
+        width = px;
+        await act(async () => {
+          for (const tell of turned) tell();
+        });
+        await flush(40);
+        assert.equal(shape(), opened, `${px}`);
+        assert.deepEqual(presets(), picked, `${px}`);
+      }
+      assert.equal(closes, 0);
+      assert.equal(ops("LogDrink").length, 0);
+    });
+  }
 
   test("without its button it stays the dialog", async () => {
     width = 1440;

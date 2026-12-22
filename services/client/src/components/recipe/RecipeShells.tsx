@@ -1,6 +1,7 @@
 import { Add, ChevronLeft, More } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
+import { MeAvatar } from "@/components/app/TabBar";
 import {
   CellarSegments,
   CellarsDesktopHeader,
@@ -31,11 +32,12 @@ function InertNewRecipe() {
 export function RecipesShell() {
   return (
     <LoadingShell label="recipes">
-      <Page wide>
+      <Page wide className="gap-4">
         <CellarsDesktopHeader current="bar" actions={<InertNewRecipe />} />
-        <div className="flex min-h-11 items-center justify-between gap-3 md:hidden">
-          <p className="t-title m-0 truncate text-ink">Recipes</p>
+        <div className="flex min-h-11 items-center gap-3 md:hidden">
+          <p className="t-large m-0 min-w-0 flex-1 text-ink">Recipes</p>
           <InertNewRecipe />
+          <MeAvatar className="-mr-1.5" />
         </div>
         {/* The Cellars · Recipes pair, real from the first frame, as on the
             page and on the Cellars shell (RA-18 (3), H5-119). */}
@@ -63,7 +65,7 @@ export function RecipesShell() {
 export function RecipeDetailShell() {
   return (
     <LoadingShell label="the recipe">
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 md:px-4">
         <div className="flex min-h-11 items-center gap-1">
           {/* AppBar's Back: its chevron, at its -ml-3 (F-49). */}
           <span className="-ml-3 flex size-11 shrink-0 items-center justify-center text-ink-2">

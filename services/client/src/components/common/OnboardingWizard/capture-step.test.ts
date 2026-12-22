@@ -165,6 +165,40 @@ describe("capture step (X05: one camera, the read starts at the shutter)", () =>
     assert.equal(actor.getSnapshot().context.replaced, "Spotted Cow");
   });
 
+  test("CAPTURE-6: another code takes the first card down, so Add can't file it", async () => {
+    const done: OnboardingResult[] = [];
+    let found: ExistingItem[] = [known];
+    const actor = createActor(
+      pictureOnboardingMachine.provide({
+        actors: { searchByBarcode: fromPromise(async () => found) },
+        actions: {
+          handleDone: ({ context }) => {
+            done.push({ existingItemId: context.chosen?.item.itemId });
+          },
+        },
+      }),
+      { input: { urqlClient: client, itemType: "WINE" } },
+    ).start();
+    actor.send({ type: "BARCODE", barcode: code });
+    await waitFor(actor, (s) => s.context.card !== undefined);
+    found = [];
+    actor.send({ type: "BARCODE", barcode: other });
+    actor.send({ type: "ADD" });
+    await waitFor(actor, (s) => s.value === "framing");
+    actor.send({ type: "ADD" });
+    assert.equal(actor.getSnapshot().context.card, undefined);
+    assert.deepEqual(done, []);
+    // CAPTURE-31: and it says the new code names nothing.
+    assert.equal(actor.getSnapshot().context.unknown, true);
+  });
+
+  test("CAPTURE-31: a lookup that failed does not say the code is unknown", async () => {
+    const actor = step(new Error("offline"));
+    actor.send({ type: "BARCODE", barcode: code });
+    await waitFor(actor, (s) => s.value === "framing");
+    assert.notEqual(actor.getSnapshot().context.unknown, true);
+  });
+
   test("ADD without a card does nothing", () => {
     const done: OnboardingResult[] = [];
     const actor = step([], done);

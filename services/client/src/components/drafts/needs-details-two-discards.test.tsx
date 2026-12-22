@@ -109,26 +109,6 @@ globalThis.fetch = (async (
   });
 }) as typeof fetch;
 
-// A beacon, recorded like a request the page outlives: nothing a delete
-// sends should go this way any more.
-Object.defineProperty(navigator, "sendBeacon", {
-  configurable: true,
-  value: (_url: string, data: Blob) => {
-    void data.text().then((text) => {
-      const body = JSON.parse(text) as {
-        operationName: string;
-        variables: Record<string, unknown>;
-      };
-      sent.push({
-        operationName: body.operationName,
-        variables: body.variables,
-        keepalive: true,
-      });
-    });
-    return true;
-  },
-});
-
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");

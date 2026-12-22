@@ -9,14 +9,38 @@ import {
   cellarBottleForId,
   cellarItemRedirect,
   isCellarOwner,
+  yourBottleFromNode,
 } from "./adapter";
-import { CellarBottleForQuery, CellarItemPageQuery } from "./fragments";
+import {
+  CellarBottleForQuery,
+  CellarItemPageQuery,
+  MovedBottleQuery,
+} from "./fragments";
 import { ItemPage, itemPageMetadata } from "./ItemPage";
 
 /** One `CellarItemPageQuery` per request, for the page and its title (X21). */
 const loadCellarItemPage = cache((cellarId: string, bottleId: string) =>
   apiServerQuery(CellarItemPageQuery, { cellarId, bottleId }),
 );
+
+/** ITEM-5: the cellar of the viewer's own that holds this bottle now. */
+async function findMovedBottle(bottleId: string) {
+  const mine = unwrapResult(
+    (await apiServerQuery(MovedBottleQuery, { bottleId })).myCellars,
+    "CellarConnection",
+  );
+  if (!mine.ok) return null;
+  for (const { node } of mine.data.edges) {
+    if (node.item != null) {
+      return {
+        cellarId: node.id,
+        id: node.item.id,
+        itemType: node.item.item.type,
+      };
+    }
+  }
+  return null;
+}
 
 /**
  * X21: the bottle's item name as the document title — the item page's own
@@ -88,6 +112,8 @@ export async function CellarItemPage({
   const bottle = cellar.item ?? null;
 
   let bottleForId: string | null = null;
+  let movedTo: { cellarId: string; id: string; itemType: ApiItemType } | null =
+    null;
   if (bottle === null) {
     const lookup = await apiServerQuery(CellarBottleForQuery, {
       cellarId,
@@ -98,6 +124,7 @@ export async function CellarItemPage({
     bottleForId = found.ok
       ? cellarBottleForId(found.data, data.me?.id ?? null)
       : null;
+    if (bottleForId === null) movedTo = await findMovedBottle(id);
   }
 
   const target = cellarItemRedirect({
@@ -107,6 +134,7 @@ export async function CellarItemPage({
     bottle:
       bottle === null ? null : { id: bottle.id, itemType: bottle.item.type },
     bottleForId,
+    movedTo,
   });
   if (target !== null) redirect(target);
   if (bottle === null) notFound();
@@ -122,16 +150,7 @@ export async function CellarItemPage({
       fromListId={fromListId}
       startPhoto={startPhoto}
       selected={{
-        id: bottle.id,
-        cellarId,
-        cellarName: cellar.name,
-        openAt: bottle.openAt ?? null,
-        emptyAt: bottle.emptyAt ?? null,
-        percentageRemaining: bottle.percentageRemaining,
-        // H5-40/H5-44: the delete sheet's "Sealed · <date>", the row's
-        // "Added <date> · <place>".
-        createdAt: bottle.createdAt ?? null,
-        location: bottle.location ?? null,
+        ...yourBottleFromNode({ ...bottle, cellarId }, cellar.name),
         isOwner: isCellarOwner(cellar, viewerId),
         // F-208: a visitor's card counts the sealed ones ("2 sealed").
         sealedHere: bottle.sealedHere,

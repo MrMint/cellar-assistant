@@ -212,6 +212,25 @@ export const cellarOwners = pgTable("cellar_owners", {
 	index("idx_cellar_owners_cellar").using("btree", table.cellarId.asc().nullsLast(), table.userId.asc().nullsLast()),
 ]);
 
+// CELLAR-14: a deleted (so empty) cellar, kept a day for its Undo
+// (`restoreCellar`). No reader of `cellars` sees it. Written only by
+// `CellarActor`. Added by `db:generate`, in the shape `pull` emits.
+export const cellarTrash = pgTable("cellar_trash", {
+	id: uuid().primaryKey(),
+	name: text().notNull(),
+	privacy: permissionType().notNull(),
+	placeId: uuid("place_id").references(() => places.id, { onDelete: "set null" } ),
+	coOwnerIds: uuid("co_owner_ids").array().default([]).notNull(),
+	createdById: uuid("created_by_id").notNull().references(() => user.id, { onDelete: "cascade" } ),
+	createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true }).default(sql`now()`).notNull(),
+	// The open drafts that were in it (`item_onboardings`), for Undo to put back.
+	draftIds: uuid("draft_ids").array().default([]).notNull(),
+}, (table) => [
+	index("idx_cellar_trash_created_by_id").using("btree", table.createdById.asc().nullsLast()),
+	index("idx_cellar_trash_place_id").using("btree", table.placeId.asc().nullsLast()),
+]);
+
 export const cellars = pgTable("cellars", {
 	id: uuid().defaultRandom().primaryKey(),
 	createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`).notNull(),
@@ -516,12 +535,17 @@ export const itemOnboardings = pgTable("item_onboardings", {
 	// F-84 (FR-12): why the last label read failed, on a FAILED row (`PHOTO`
 	// or `READER`); `defaults` holds only what a read produced.
 	readFailure: text("read_failure"),
+	// CAPTURE-13: how many bottles the draft lands as when it is finished (an
+	// imported or typed row's count); 1 for everything else.
+	quantity: integer().default(1).notNull(),
+	noCellar: boolean("no_cellar"),
 }, (table) => [
 	index("idx_item_onboardings_needs_details").using("btree", table.userId.asc().nullsLast(), table.cellarId.asc().nullsLast()).where(sql`(status = 'NEEDS_DETAILS'::text)`),
 	index("idx_item_onboardings_cellar_id").using("btree", table.cellarId.asc().nullsLast()),
 	check("item_onboardings_vintage_answer_check", sql`(vintage_answer = ANY (ARRAY['VINTAGE'::text, 'NON_VINTAGE'::text, 'UNANSWERED'::text]))`),
 	check("item_onboardings_source_check", sql`(source = ANY (ARRAY['capture'::text, 'import'::text]))`),
 	check("item_onboardings_read_failure_check", sql`(read_failure = ANY (ARRAY['PHOTO'::text, 'READER'::text]))`),
+	check("item_onboardings_quantity_check", sql`((quantity >= 1) AND (quantity <= 99))`),
 ]);
 
 export const itemReviews = pgTable("item_reviews", {
@@ -953,6 +977,7 @@ export const places = pgTable("places", {
 	index("idx_places_locality_trgm").using("gin", table.locality.asc().nullsLast().op("gin_trgm_ops")),
 	index("idx_places_location").using("gist", table.location.asc().nullsLast()),
 	index("idx_places_name_compact_trgm").using("gin", sql`regexp_replace(lower(name), '[^a-z0-9]'::text, ''::text, 'g'::text) gin_trgm_ops`),
+	index("idx_places_name_folded_trgm").using("gin", sql`public.fold_accents(name) gin_trgm_ops`).where(sql`name <> public.fold_accents(name)`),
 	index("idx_places_name_trgm").using("gin", table.name.asc().nullsLast().op("gin_trgm_ops")),
 	index("idx_places_primary_category").using("btree", table.primaryCategory.asc().nullsLast()),
 	index("idx_places_search_text").using("gin", table.searchText.asc().nullsLast()),

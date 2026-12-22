@@ -15,6 +15,9 @@ import { useAppKey } from "@/components/app/overlays/app-keys";
 import { DesktopPane } from "@/components/app/overlays/DesktopPane";
 import { openLayers } from "@/components/app/overlays/layers";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import type { AddableCellar } from "@/components/capture/CellarPicker";
+import { CountField } from "@/components/capture/import/CountField";
+import type { FiledCandidate } from "@/components/capture/which-one/file-candidate";
 import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
   useWhichOne,
@@ -35,8 +38,21 @@ import { feedback } from "@/lib/feedback";
 import type { CorrectionProposal } from "@/lib/items/correction";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
-import { blockedWords, labelRead, resumeHref } from "./FinishOneSheet";
-import { type DraftRow, type Edits, fieldsOf, newTitle } from "./needs";
+import {
+  AddToButton,
+  AddToSheet,
+  blockedWords,
+  labelRead,
+  resumeHref,
+} from "./FinishOneSheet";
+import {
+  addWords,
+  type DraftRow,
+  type Edits,
+  fieldsOf,
+  newTitle,
+  waitsToRead,
+} from "./needs";
 import { draftSuggestions, suggestInput } from "./suggest";
 
 export type PaneRow = DraftRow & { imageUrl?: string | null };
@@ -58,11 +74,12 @@ export const paneHeading = (row: DraftRow): string => {
       return row.title;
     case "new":
     case "what":
-      return row.draft.reason === "UNKNOWN_KIND"
-        ? "New item"
-        : row.nameInQuestion
-          ? newTitle(row.draft.itemType)
-          : row.title;
+      // V1-12: the draft's name whenever it has one, as its row says.
+      return row.fields.name !== undefined
+        ? row.title
+        : row.draft.reason === "UNKNOWN_KIND"
+          ? "New item"
+          : newTitle(row.draft.itemType);
   }
 };
 
@@ -103,6 +120,13 @@ export function ToFinishPane({
   onAdded,
   onNoneOfThese,
   onDelete,
+  cellars = [],
+  into,
+  onCellar,
+  onCount,
+  onName,
+  onFinished,
+  onCellarRefused,
 }: {
   row: PaneRow;
   open: boolean;
@@ -115,12 +139,30 @@ export function ToFinishPane({
   onKind: (row: PaneRow, kind: ApiItemType, name?: string) => void;
   /** Replace photo (A89): the camera, replacing this draft. */
   onRetake: (row: PaneRow) => void;
-  /** Which one? answered with a look-alike: the bottle is filed. */
-  onAdded: (row: PaneRow, name: string) => void;
+  /** Which one? answered with a look-alike, and the cellar it went to. */
+  onAdded: (
+    row: PaneRow,
+    filed: FiledCandidate,
+    cellarId: string | null,
+  ) => void;
   /** Which one? answered None of these: it becomes a draft. */
-  onNoneOfThese: (row: PaneRow) => void;
+  onNoneOfThese: (row: PaneRow) => void | Promise<void>;
   /** Delete draft (F-65): the list offers Undo. */
   onDelete: (row: PaneRow) => void;
+  /** The cellars it can go into (V1-30). */
+  cellars?: readonly AddableCellar[];
+  /** Where it goes: null for no cellar, undefined to be asked. */
+  into?: string | null;
+  /** `Add to`: the draft moves to that cellar, or to none. */
+  onCellar: (row: PaneRow, cellarId: string | null) => void;
+  /** How many it lands as (CAPTURE-13). */
+  onCount: (row: PaneRow, count: number) => void;
+  /** Its name as typed, kept as the count is. */
+  onName: (row: PaneRow, name: string) => void;
+  /** Which one? was already answered somewhere else. */
+  onFinished: (row: PaneRow) => void;
+  /** A cellar that refused a look-alike. */
+  onCellarRefused: (cellarId: string) => void;
 }) {
   return (
     <DesktopPane
@@ -150,7 +192,10 @@ export function ToFinishPane({
           <WhichPane
             key={row.draft.id}
             row={row}
+            cellars={cellars}
             onAdded={onAdded}
+            onFinished={onFinished}
+            onCellarRefused={onCellarRefused}
             onNoneOfThese={onNoneOfThese}
           />
         ) : row.kind === "failed" ? (
@@ -161,6 +206,7 @@ export function ToFinishPane({
             row={row}
             saving={saving}
             onKind={onKind}
+            onName={onName}
           />
         ) : (
           <DraftPane
@@ -169,6 +215,11 @@ export function ToFinishPane({
             saving={saving}
             error={error}
             onAdd={onAdd}
+            cellars={cellars}
+            into={into}
+            onCellar={onCellar}
+            onCount={onCount}
+            onName={onName}
           />
         )}
       </PaneRemove.Provider>
@@ -232,7 +283,7 @@ function PaneHead({
   sub?: string;
   read: boolean;
 }) {
-  const failed = row.kind === "failed";
+  const failed = row.kind === "failed" && !waitsToRead(row.draft);
   return (
     <div className="flex items-start gap-4">
       <DraftThumb
@@ -256,7 +307,15 @@ function PaneHead({
           {paneHeading(row)}
         </h2>
         {sub !== undefined && sub !== "" && (
-          <p className="t-cap m-0 truncate text-ink-2">{sub}</p>
+          <p className="t-cap m-0 flex items-center gap-1 text-ink-2">
+            {row.kindKnown && (
+              <TypeGlyph
+                type={row.draft.itemType}
+                className="size-4 shrink-0 text-glyph"
+              />
+            )}
+            <span className="min-w-0 truncate">{sub}</span>
+          </p>
         )}
         {read && (
           <p className="t-cap m-0 flex items-center gap-1 text-ink-2">
@@ -312,12 +371,22 @@ function usePaneKeys({
 /** `to-finish`: Which one?, the look-alikes, and None of these. */
 function WhichPane({
   row,
+  cellars = [],
   onAdded,
+  onFinished,
+  onCellarRefused,
   onNoneOfThese,
 }: {
   row: PaneRow;
-  onAdded: (row: PaneRow, name: string) => void;
-  onNoneOfThese: (row: PaneRow) => void;
+  cellars?: readonly AddableCellar[];
+  onAdded: (
+    row: PaneRow,
+    filed: FiledCandidate,
+    cellarId: string | null,
+  ) => void;
+  onFinished: (row: PaneRow) => void;
+  onCellarRefused: (cellarId: string) => void;
+  onNoneOfThese: (row: PaneRow) => void | Promise<void>;
 }) {
   const state = useWhichOne({
     onboardingId: row.draft.id,
@@ -325,7 +394,11 @@ function WhichPane({
     // The bottle goes into the draft's own cellar, never the list's scope.
     cellarId: row.draft.cellarId,
     ...(row.imageUrl ? { photo: row.imageUrl } : {}),
-    onAdded: (filed) => onAdded(row, filed.item.name),
+    // R-197: no cellar, already picked, isn't asked again.
+    ...(row.draft.noCellar === true ? {} : { cellars }),
+    onAdded: (filed, into) => onAdded(row, filed, into),
+    onFinished: () => onFinished(row),
+    onCellarRefused,
     onNoneOfThese: () => onNoneOfThese(row),
     close: () => {},
   });
@@ -352,8 +425,43 @@ function WhichPane({
       }
     >
       <WhichOneBody state={state} primaryFirst />
+      <AddToSheet
+        open={state.placing}
+        onOpenChange={(open) => {
+          if (!open) state.stopPlacing();
+        }}
+        cellars={state.cellars}
+        value={undefined}
+        onPick={state.place}
+      />
     </PaneBody>
   );
+}
+
+/**
+ * The name box: what the draft holds now, and what is typed over it, which
+ * the list keeps as it keeps the count. A name the draft was given somewhere
+ * else shows here, so Add never sends the one it had before.
+ */
+function useNameBox(
+  row: PaneRow,
+  onName: (row: PaneRow, name: string) => void,
+): readonly [string, (name: string) => void] {
+  const held = row.fields.name ?? "";
+  const [box, setBox] = useState({ held, text: held });
+  let { text } = box;
+  if (box.held !== held) {
+    // The spaces around a name being typed stay while it is.
+    if (text.trim() !== held) text = held;
+    setBox({ held, text });
+  }
+  return [
+    text,
+    (next) => {
+      setBox({ held, text: next });
+      if (next.trim() !== held) onName(row, next);
+    },
+  ];
 }
 
 /** `to-finish-draft`: the name to check, Back label, More fields, Add. */
@@ -362,17 +470,28 @@ function DraftPane({
   saving,
   error,
   onAdd,
+  cellars,
+  into,
+  onCellar,
+  onCount,
+  onName,
 }: {
   row: PaneRow;
   saving: boolean;
   error: string | null;
   onAdd: (row: PaneRow, edits: Edits) => void;
+  cellars: readonly AddableCellar[];
+  into: string | null | undefined;
+  onCellar: (row: PaneRow, cellarId: string | null) => void;
+  onCount: (row: PaneRow, count: number) => void;
+  onName: (row: PaneRow, name: string) => void;
 }) {
-  const [name, setName] = useState(row.fields.name ?? "");
+  const [name, setName] = useNameBox(row, onName);
   const named = name.trim() !== "";
   const read = labelRead(row);
   const type = row.draft.itemType;
   const suggestion = useSuggestDetails(row, name);
+  const [choosing, setChoosing] = useState(false);
   const add = () => {
     if (saving) return;
     if (!named) {
@@ -423,14 +542,14 @@ function DraftPane({
             onClick={add}
           >
             {saving ? <Spinner aria-hidden className="size-4" /> : null}
-            {saving ? "Adding" : `Add a ${typeWords(type).container}`}
+            {saving ? "Adding" : addWords(row.draft, into)}
           </Button>
         </>
       }
     >
       <PaneHead
         row={row}
-        sub={row.nameInQuestion ? row.title : row.detail}
+        sub={paneHeading(row) === row.title ? row.detail : row.title}
         read={read}
       />
       <div className="flex flex-col gap-2">
@@ -489,9 +608,40 @@ function DraftPane({
         )}
       </div>
       <Suggestions suggestion={suggestion} disabled={saving} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        {into !== null && (
+          <CountField
+            label={typeWords(type).containers}
+            count={row.draft.quantity ?? 1}
+            disabled={saving}
+            onCount={(count) => onCount(row, count)}
+          />
+        )}
+        <span data-slot="to-finish-into" className="flex min-w-0">
+          <AddToButton
+            cellars={cellars}
+            into={into}
+            disabled={saving}
+            onClick={() => setChoosing(true)}
+          />
+        </span>
+      </div>
+      <AddToSheet
+        open={choosing}
+        onOpenChange={setChoosing}
+        cellars={cellars}
+        value={into}
+        onPick={(cellarId) => {
+          setChoosing(false);
+          if (cellarId !== into) onCellar(row, cellarId);
+        }}
+      />
       {row.needs.some((need) => need !== "name") && (
         <p className="t-cap m-0 text-ink-2">
-          {blockedWords(row.needs).replace("Edit details", "More fields")}
+          {blockedWords(row.needs, row.draft.itemType).replace(
+            "Edit details",
+            "More fields",
+          )}
         </p>
       )}
     </PaneBody>
@@ -627,12 +777,14 @@ function KindPane({
   row,
   saving,
   onKind,
+  onName,
 }: {
   row: PaneRow;
   saving: boolean;
   onKind: (row: PaneRow, kind: ApiItemType, name?: string) => void;
+  onName: (row: PaneRow, name: string) => void;
 }) {
-  const [name, setName] = useState(row.fields.name ?? "");
+  const [name, setName] = useNameBox(row, onName);
   const pick = (kind: ApiItemType) => {
     if (saving) return;
     feedback("detent");
@@ -723,7 +875,10 @@ function KindPane({
   );
 }
 
-/** A failed read: the blurred photo and Replace photo (A89). */
+/**
+ * A failed read: the blurred photo and Replace photo (A89). One the reader
+ * never got to: the photo as it is, and Try again (CAPTURE-11).
+ */
 function FailedPane({
   row,
   onRetake,
@@ -731,16 +886,23 @@ function FailedPane({
   row: PaneRow;
   onRetake: (row: PaneRow) => void;
 }) {
+  const waits = waitsToRead(row.draft);
   return (
     <PaneBody>
       <PaneHead row={row} read={false} />
-      <p className="t-body m-0 flex items-center gap-1.5 text-danger">
-        <ErrorIcon aria-hidden className="size-4 shrink-0" />
-        The label couldn't be read.
-      </p>
+      {waits ? (
+        <p className="t-body m-0 text-ink">
+          The label reader didn't get to this photo.
+        </p>
+      ) : (
+        <p className="t-body m-0 flex items-center gap-1.5 text-danger">
+          <ErrorIcon aria-hidden className="size-4 shrink-0" />
+          The label couldn't be read.
+        </p>
+      )}
       <div>
         <Button variant="outline" onClick={() => onRetake(row)}>
-          Replace photo
+          {waits ? "Try again" : "Replace photo"}
         </Button>
       </div>
     </PaneBody>

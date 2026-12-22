@@ -14,6 +14,19 @@ export const SECOND_ACTION_CLASS =
 /** How long a toast with Undo stays (SPEC movement 25): five seconds. */
 export const UNDO_TOAST_MS = toastMs;
 
+/**
+ * Gives focus back to where it was before the toast took it. sonner keeps
+ * that element and focuses it when its last toast leaves, which may be seconds
+ * after the person has gone on: a popover opened since then loses focus to it,
+ * and closes (R-90). Leaving the toast now makes sonner do it now, once.
+ */
+const giveFocusBack = (): void => {
+  const at = typeof document === "undefined" ? null : document.activeElement;
+  if (at instanceof HTMLElement && at.closest("[data-sonner-toaster]")) {
+    at.blur();
+  }
+};
+
 export type NotifyOptions = {
   /** Offers Undo; the toast then lives `UNDO_TOAST_MS`. */
   undo?: () => void;
@@ -100,6 +113,7 @@ export function notify(
             label: actionLabelNode(actionLabel, actionAriaLabel),
             onClick: (event) => {
               if (keepOnAction) event.preventDefault();
+              giveFocusBack();
               // KIT § 2: the undo haptic, inside the tap that asked for it.
               if (actionLabel === "Undo") feedback("undo");
               undo();
@@ -112,7 +126,10 @@ export function notify(
         ? undefined
         : {
             label: actionLabelNode(secondAction.label, secondAction.ariaLabel),
-            onClick: () => secondAction.onClick(),
+            onClick: () => {
+              giveFocusBack();
+              secondAction.onClick();
+            },
           },
     classNames: { cancelButton: SECOND_ACTION_CLASS },
     ...(undo === undefined || tone === "loading"
@@ -123,13 +140,30 @@ export function notify(
       : { duration: durationMs }),
     onAutoClose: () => {
       forget(toastId);
+      giveFocusBack();
       onAutoClose?.();
     },
     onDismiss: () => {
       forget(toastId);
+      giveFocusBack();
       onClose?.();
     },
   };
+  // VH-2: sonner starts a toast's clock again only when its duration changes,
+  // so an outcome shown in place got what was left of the last one's time.
+  // New words alone leave the clock running.
+  const last = current?.id === toastId ? current : null;
+  const newOutcome =
+    last !== null &&
+    (tone !== last.tone ||
+      undo !== last.undo ||
+      secondAction?.label !== last.secondLabel);
+  if (newOutcome && tone !== "loading") {
+    const next = options.duration ?? DEFAULT_TOAST_MS;
+    if (next === last.durationMs) options.duration = next + 1;
+  }
+  const rewords = last !== null && !newOutcome && durationMs === undefined;
+  if (rewords) options.duration = last.durationMs;
   const raised =
     tone === "success"
       ? toast.success(message, options)
@@ -144,8 +178,13 @@ export function notify(
       message,
       tone,
       options,
-      durationMs: options.duration ?? DEFAULT_TOAST_MS,
-      shownAt: Date.now(),
+      undo,
+      secondLabel: secondAction?.label,
+      durationMs:
+        (rewords ? last.leftMs : options.duration) ??
+        options.duration ??
+        DEFAULT_TOAST_MS,
+      shownAt: rewords && last.leftMs === undefined ? last.shownAt : Date.now(),
     };
   }
   if (pauses > 0) holdCurrent();
@@ -178,6 +217,8 @@ let current: {
   message: string;
   tone: "default" | "success" | "error";
   options: ExternalToast;
+  undo: (() => void) | undefined;
+  secondLabel: string | undefined;
   durationMs: number;
   shownAt: number;
   /** Set while paused: what was left when it stopped. */

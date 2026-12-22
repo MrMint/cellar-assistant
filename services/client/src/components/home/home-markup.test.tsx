@@ -25,6 +25,7 @@ mock.module("next/navigation", () => ({
     prefetch: () => {},
   }),
   usePathname: () => "/",
+  useServerInsertedHTML: () => {},
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -122,7 +123,9 @@ describe("TodayHeader", () => {
     const words = text(html);
     assert.match(words, /No items yet/);
     assert.match(words, /Start with one item/);
-    assert.match(words, /Snap its label and it lands here\./);
+    assert.match(words, /Snap its label or type it, and it lands here\./);
+    assert.match(html, /href="\/tier-lists\/add"/);
+    assert.match(html, /href="\/map"/);
     assert.match(words, /Add an item/);
     assert.doesNotMatch(words, /Open camera|Start with a bottle/);
     assert.match(html, /href="\/add\?mode=bottle"/);
@@ -261,7 +264,7 @@ describe("ContinueSection", () => {
     const foot = /data-slot="cellar-tile-foot"[^>]*>(.*?)<\/div>/s.exec(html);
     assert.ok(foot, "a foot");
     assert.match(foot[1] ?? "", /@max-\[10\.5rem\]:hidden[^>]*>4\.5</);
-    assert.match(foot[1] ?? "", /aria-label="[^"]*[Ff]avorites"/);
+    assert.match(foot[1] ?? "", /aria-label="Favorite [^"]+"/);
   });
 
   test("from lg: three tiles a page, paged with ‹ ›; ‹ disabled on the first (Home-desktop home)", () => {
@@ -299,7 +302,7 @@ describe("ContinueSection", () => {
     // The tiles' hearts are the only buttons; nothing opens a bottle.
     assert.doesNotMatch(html, /aria-label="Open [^"]*"/);
     for (const label of html.match(/<button[^>]*aria-label="[^"]*"/g) ?? []) {
-      assert.match(label, /favorites/, label);
+      assert.match(label, /aria-label="Favorite /, label);
     }
   });
 
@@ -336,14 +339,8 @@ describe("ContinueSection", () => {
         serverNow={NOW}
       />,
     );
-    assert.match(
-      html,
-      /aria-pressed="true" aria-label="Remove Wine loved from favorites"/,
-    );
-    assert.match(
-      html,
-      /aria-pressed="false" aria-label="Add Wine plain to favorites"/,
-    );
+    assert.match(html, /aria-pressed="true" aria-label="Favorite Wine loved"/);
+    assert.match(html, /aria-pressed="false" aria-label="Favorite Wine plain"/);
   });
 
   test("nothing open, nothing drawn", () => {
@@ -427,6 +424,11 @@ describe("FriendsFeed", () => {
     // The board's row, in its card, under the whose chips only (L47).
     assert.match(html, /data-slot="activity-row"/);
     assert.match(html, /data-slot="activity-list"/);
+    // FRESH-23: a row's own z-index stays inside it, under the page's bar.
+    assert.match(
+      html,
+      /data-slot="activity-row"[^>]*class="[^"]*\bisolate\b|class="[^"]*\bisolate\b[^"]*"[^>]*data-slot="activity-row"/,
+    );
     assert.deepEqual(
       [
         ...html.matchAll(
@@ -451,7 +453,7 @@ describe("FriendsFeed", () => {
     assert.deepEqual(
       [
         ...html.matchAll(
-          /aria-pressed="(true|false)"[^>]*>(?:<[^>]+>)*([A-Za-z]+)</g,
+          /aria-pressed="(true|false)"[^>]*>(?:<[^>]+>)*([A-Za-z ]+)</g,
         ),
       ].map((m) => `${m[2]}:${m[1]}`),
       [
@@ -460,7 +462,7 @@ describe("FriendsFeed", () => {
         "Friends:false",
         "Rated:false",
         "Ranked:false",
-        "Had:false",
+        "Checked in:false",
         "Added:false",
       ],
     );
@@ -479,9 +481,9 @@ describe("FriendsFeed", () => {
       />,
     );
     const pressed = [
-      ...html.matchAll(/aria-pressed="true"[^>]*>(?:<[^>]+>)*([A-Za-z]+)</g),
+      ...html.matchAll(/aria-pressed="true"[^>]*>(?:<[^>]+>)*([A-Za-z ]+)</g),
     ].map((m) => m[1]);
-    assert.deepEqual(pressed, ["You", "Had"]);
+    assert.deepEqual(pressed, ["You", "Checked in"]);
   });
 
   test("/activity's bar: Back on its own row, the large title under it; rows' names regular (F-137)", async () => {
@@ -825,12 +827,12 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
     assert.match(html, /data-slot="home-slot-where" class="[^"]*\border-1\b/);
     assert.match(
       html,
-      /data-slot="home-slot-activity" class="[^"]*\border-7\b/,
+      /data-slot="home-slot-activity" class="[^"]*\border-8\b/,
     );
     assert.match(html, /data-slot="home-main" class="contents lg:flex/);
   });
 
-  test("at a bar the right column draws no Open, only You're at and Near <bar> (F-57, FR-5, home-bar)", () => {
+  test("at a bar the right column keeps Open, under Near <bar> (HOME-22, L14)", () => {
     const html = render(
       <HomeColumns
         left={<HomeSlot at="chips">chips</HomeSlot>}
@@ -844,18 +846,10 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
         }
       />,
     );
-    // From lg the right column hides the Open slot while the at-place Near
-    // is drawn; a phone keeps Open under Near (F-182).
-    const side = (/data-slot="home-side" class="([^"]*)"/.exec(html)?.[1] ?? "")
-      .replaceAll("&gt;", ">")
-      .replaceAll("&amp;", "&");
+    const side = /data-slot="home-side" class="([^"]*)"/.exec(html)?.[1] ?? "";
+    assert.doesNotMatch(side, /hidden/);
     assert.ok(
-      side
-        .split(" ")
-        .includes(
-          "lg:[&:has([data-near-slot=at-place])>[data-slot=home-slot-open]]:hidden",
-        ),
-      side,
+      html.indexOf("home-slot-nearAtPlace") < html.indexOf("home-slot-open"),
     );
   });
 
@@ -869,9 +863,12 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
     const html = render(<NewPersonHero />);
     assert.match(
       html,
-      /class="hidden lg:inline">Snap its label, or drop a photo here\.</,
+      /class="hidden lg:inline">Snap its label, type it, or drop a photo here\.</,
     );
-    assert.match(html, /class="lg:hidden">Snap its label and it lands here\.</);
+    assert.match(
+      html,
+      /class="lg:hidden">Snap its label or type it, and it lands here\.</,
+    );
     assert.match(html, /<svg[^>]*aria-hidden="true"[^>]*>[\s\S]*Add an item/);
   });
 
@@ -885,21 +882,9 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
     assert.match(text(html), /Near/);
   });
 
-  test("the where popover's rows: Your cellar for the home cellar; Y is Home's key", async () => {
-    const { whereCellarLine } =
-      await import("@/app/(authenticated)/(home)/WherePopover");
+  test("Y is Home's key", async () => {
     const { HOME_WHERE_KEYS } =
       await import("@/app/(authenticated)/(home)/WhereBlock");
-    const cellar = {
-      id: "c1",
-      name: "Home Cellar",
-      itemCount: 12,
-      noun: "items" as const,
-      with: [],
-      home: true,
-    };
-    assert.equal(whereCellarLine(cellar), "Your cellar");
-    assert.match(whereCellarLine({ ...cellar, home: false }), /12 items/);
     assert.deepEqual(HOME_WHERE_KEYS.rows, [
       { keys: "Y", does: "Where you are" },
     ]);

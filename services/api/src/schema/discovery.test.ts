@@ -14,6 +14,7 @@ import {
   NotFoundError,
   offsetPage,
   type PageArgs,
+  viewerCollectionActorId,
 } from "@cellar-assistant/contracts";
 import { execute, GraphQLObjectType, parse } from "graphql";
 import { describe, expect, it } from "vitest";
@@ -576,6 +577,40 @@ describe("Viewer.nearbyPlaces (UI parity G31)", () => {
     expect(ids).toEqual([NEAREST, "far-0", "far-1"]);
   });
 
+  it("leaves out places closed for good and still fills its limit (H-50)", async () => {
+    const place = (id: string, dLng: number, closed: boolean | null) => ({
+      ...mapPlace(id, near(dLng, 0)),
+      closedPermanently: closed,
+    });
+    const { invoke } = stubSidecar({
+      "MapActor.browse": (_id, _ctx, _input, args) =>
+        offsetPage(
+          [
+            place("closed-1", 0.0001, true),
+            place("closed-2", 0.0002, true),
+            place("open", 0.001, false),
+            place("unknown", 0.002, null),
+            place("too-far", 0.003, false),
+          ],
+          args as PageArgs,
+        ),
+      "PlaceActor.get": (id) => ({ id, name: `Place ${id}` }),
+    });
+    const result = await run(
+      `{ me { nearbyPlaces(location: { lng: ${HERE.lng}, lat: ${HERE.lat} }, limit: 2) {
+           edges { node { place { id } } }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const ids = (
+      result.data as {
+        me: { nearbyPlaces: { edges: { node: { place: { id: string } } }[] } };
+      }
+    ).me.nearbyPlaces.edges.map((e) => e.node.place.id);
+    expect(ids).toEqual(["open", "unknown"]);
+  });
+
   it("refuses an out-of-range point or limit before addressing any actor", async () => {
     for (const args of [
       "location: { lng: 200, lat: 0 }",
@@ -599,5 +634,36 @@ describe("Viewer.nearbyPlaces (UI parity G31)", () => {
       111_195,
       -1,
     );
+  });
+});
+
+describe("UserProfile.publicTierLists (PEOPLE-25)", () => {
+  it("asks the viewer's own collection for that person's lists", async () => {
+    const STRANGER = "22222222-2222-4222-8222-222222222222";
+    const { invoke, calls } = stubSidecar({
+      "UserActor.getProfile": (id) => ({
+        id,
+        displayName: "Sam",
+        avatarUrl: null,
+        locale: null,
+        email: null,
+      }),
+      "TierListsCollectionActor.publicOf": () => ({
+        entries: [],
+        hasNextPage: false,
+        hasPreviousPage: false,
+        totalCount: 0,
+      }),
+    });
+    const result = await run(
+      `{ user(id: "${STRANGER}") { ... on UserProfile {
+           publicTierLists(first: 5) { totalCount } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.user).toEqual({ publicTierLists: { totalCount: 0 } });
+    const call = calls.find((c) => c.method === "publicOf");
+    expect(call?.actorId).toBe(viewerCollectionActorId(viewer.id));
+    expect(JSON.stringify(call)).toContain(STRANGER);
   });
 });

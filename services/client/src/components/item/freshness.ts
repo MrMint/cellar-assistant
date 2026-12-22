@@ -33,6 +33,8 @@ export type FreshnessBottle = {
   readonly priceAmount: number | null;
   readonly priceCurrency: string | null;
   readonly location: string | null;
+  /** Set where the sheet edits it (ITEM-13). */
+  readonly percentageRemaining?: number | null;
 };
 
 /** The item's keys into the table. */
@@ -312,6 +314,44 @@ export const freshnessModel = (
   };
 };
 
+/**
+ * ITEM-7: the item page's one line on when to drink the bottle, in the words
+ * Drink soon uses: "Drink by Jan 2016, typical for this style". Null with no
+ * window.
+ */
+export const windowLine = (
+  bottle: FreshnessBottle,
+  item: FreshnessItem,
+  today: string,
+): string | null => {
+  const { window, status } = freshnessModel(bottle, item, today);
+  if (window === null || status === null || bottle.emptyAt !== null) {
+    return null;
+  }
+  const { from, until } = window;
+  if (bottle.openAt !== null) {
+    const best = until ?? from;
+    if (best === null) return null;
+    const day = formatDay(best, today);
+    return status.tone === "past"
+      ? `Past its best since ${day}, typical once open`
+      : `Best by ${day}, typical once open`;
+  }
+  const line =
+    status.tone === "wait" && from !== null
+      ? { words: `Drink from ${formatMonth(from)}`, source: window.fromSource }
+      : until === null
+        ? { words: "Ready to drink", source: window.fromSource }
+        : {
+            words:
+              status.tone === "past"
+                ? `Past its window, ended ${formatMonth(until)}`
+                : `Drink by ${formatMonth(until)}`,
+            source: window.untilSource,
+          };
+  return `${line.words}, ${line.source === "user" ? "your date" : "typical for this style"}`;
+};
+
 function windowRow(
   field: "drinkFrom" | "drinkUntil",
   label: string,
@@ -454,27 +494,42 @@ export type FreshnessDraft = {
   readonly price: string;
   readonly currency: string;
   readonly location: string;
+  /** How much is left, 1 to 100; null when the reader did not ask for it. */
+  readonly level: number | null;
 };
 
 /** An instant's day in the person's own zone ("" for none). */
-const dayOf = (iso: string | null): string => {
+export const dayOf = (iso: string | null): string => {
   if (iso === null) return "";
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? "" : localDay(at);
 };
 
-export const draftOf = (bottle: FreshnessBottle): FreshnessDraft => ({
+/** A saved price in its field: "48", "1250.50", never "1250.5" (V2-7). */
+const priceText = (amount: number): string =>
+  Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+
+/**
+ * The sheet's first draft. A bottle with no price yet starts in the currency
+ * the person last used, as a real value (ITEM-9).
+ */
+export const draftOf = (
+  bottle: FreshnessBottle,
+  usualCurrency = "",
+): FreshnessDraft => ({
   openedOn: dayOf(bottle.openAt),
   packagedOn: bottle.packagedOn ?? "",
   acquiredOn: bottle.acquiredOn ?? "",
   drinkFrom: bottle.drinkFrom ?? "",
   drinkUntil: bottle.drinkUntil ?? "",
-  price: bottle.priceAmount === null ? "" : String(bottle.priceAmount),
-  currency: bottle.priceCurrency ?? "",
+  price: bottle.priceAmount === null ? "" : priceText(bottle.priceAmount),
+  currency: bottle.priceCurrency ?? usualCurrency,
   location: bottle.location ?? "",
+  level: bottle.percentageRemaining ?? null,
 });
 
 export type FreshnessPatch = {
+  percentageRemaining?: number;
   openAt?: string | null;
   packagedOn?: string | null;
   acquiredOn?: string | null;
@@ -485,6 +540,75 @@ export type FreshnessPatch = {
   location?: string | null;
 };
 
+/** The dearest price: `BOTTLE_PRICE_MAX` in the contracts. */
+export const PRICE_MAX = 99_999_999.99;
+
+/** The currency codes a price may use, as the server checks them. */
+const CURRENCIES: ReadonlySet<string> = new Set(
+  Intl.supportedValuesOf("currency"),
+);
+
+/** The currencies to choose from, by name; retired ones ("(1863–1963)") out. */
+export const currencyOptions = (
+  stored: string | null,
+): { code: string; name: string }[] => {
+  const names = new Intl.DisplayNames("en", { type: "currency" });
+  return [...CURRENCIES]
+    .map((code) => ({ code, name: names.of(code) ?? code }))
+    .filter(({ code, name }) => code === stored || !/\d{4}/.test(name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+};
+
+/**
+ * A price as people type it (ITEM-18): "1,250.50", "1.250,50", "12,50" and
+ * "1 250,50" are all amounts. A lone separator before three digits groups
+ * thousands. `null` when it is not an amount.
+ */
+export const parsePrice = (raw: string): number | null => {
+  const text = raw.replace(/[\s\u00a0\u202f'’]/g, "").replace(/^[.,]/, "0$&");
+  const match =
+    /^(\d+)(?:[.,](\d{0,2}))?$/.exec(text) ??
+    /^([1-9]\d{0,2}(?:,\d{3})+)(?:\.(\d{0,2}))?$/.exec(text) ??
+    /^([1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{0,2}))?$/.exec(text);
+  if (match === null) return null;
+  return Number(`${match[1]?.replace(/[.,]/g, "")}.${match[2] || "0"}`);
+};
+
+/** "$48" and "48 €" as the sign and the rest; no sign is null (V2-7). */
+const splitSign = (raw: string): { sign: string | null; rest: string } => {
+  const match = /^(\p{Sc})\s*([^\p{Sc}]*)$|^([^\p{Sc}]*?)\s*(\p{Sc})$/u.exec(
+    raw,
+  );
+  return match === null
+    ? { sign: null, rest: raw }
+    : { sign: match[1] ?? match[4] ?? null, rest: match[2] ?? match[3] ?? "" };
+};
+
+/** "$" for USD and CAD, "€" for EUR. */
+const signOf = (currency: string): string | undefined => {
+  try {
+    return new Intl.NumberFormat("en", {
+      style: "currency",
+      currency,
+      currencyDisplay: "narrowSymbol",
+    })
+      .formatToParts(0)
+      .find((part) => part.type === "currency")?.value;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Whether the sheet asks how much is left: an open bottle's level. */
+export const asksLevel = (
+  bottle: FreshnessBottle,
+  draft: FreshnessDraft,
+): boolean =>
+  bottle.emptyAt === null &&
+  draft.level !== null &&
+  (draft.openedOn !== "" ||
+    (bottle.openAt === null && (bottle.percentageRemaining ?? 100) < 100));
+
 /**
  * Only what changed, empty as null (a clear). The price pair travels
  * together, as the server takes it. The server re-checks all of it; this is
@@ -493,8 +617,14 @@ export type FreshnessPatch = {
 export const freshnessPatch = (
   bottle: FreshnessBottle,
   draft: FreshnessDraft,
+  now: Date = new Date(),
 ):
-  | { readonly ok: true; readonly patch: FreshnessPatch }
+  | {
+      readonly ok: true;
+      readonly patch: FreshnessPatch;
+      /** Possible but unlikely: say it, and save if they save again. */
+      readonly ask?: string;
+    }
   | { readonly ok: false; readonly error: string } => {
   const patch: FreshnessPatch = {};
   const date = (value: string): string | null =>
@@ -509,7 +639,11 @@ export const freshnessPatch = (
     if (next !== null && parts(next) === null) {
       return { ok: false, error: "Use a full date." };
     }
-    if (next !== bottle[field]) patch[field] = next;
+    if (next === bottle[field]) continue;
+    if (field === "acquiredOn" && next !== null && next > localDay(now)) {
+      return { ok: false, error: "Added can’t be in the future." };
+    }
+    patch[field] = next;
   }
   // Opened is a day on the sheet and an instant on the bottle: a new day is
   // sent as that day's local noon, so it reads back as the same day; the
@@ -519,8 +653,23 @@ export const freshnessPatch = (
     return { ok: false, error: "Use a full date." };
   }
   if ((opened ?? "") !== dayOf(bottle.openAt)) {
+    if (opened !== null && opened > localDay(now)) {
+      return { ok: false, error: "Opened can’t be in the future." };
+    }
+    const noon = new Date(`${opened}T12:00:00`);
     patch.openAt =
-      opened === null ? null : new Date(`${opened}T12:00:00`).toISOString();
+      opened === null ? null : (noon < now ? noon : now).toISOString();
+    // A sealed bottle is full: a level left under 100 would still read as
+    // open here and as sealed in the cellar (ITEM-19).
+    if (opened === null) patch.percentageRemaining = 100;
+  }
+  if (
+    patch.percentageRemaining === undefined &&
+    draft.level !== null &&
+    draft.level !== bottle.percentageRemaining &&
+    asksLevel(bottle, draft)
+  ) {
+    patch.percentageRemaining = draft.level;
   }
 
   const from = date(draft.drinkFrom);
@@ -529,15 +678,30 @@ export const freshnessPatch = (
     return { ok: false, error: "Drink from comes before drink until." };
   }
 
-  const priceText = draft.price.trim();
-  const amount = priceText === "" ? null : Number(priceText);
+  const typed = draft.price.trim();
+  const { sign, rest } = splitSign(typed);
+  const amount = typed === "" ? null : parsePrice(rest);
   const currency =
     amount === null ? null : draft.currency.trim().toUpperCase() || null;
-  if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
+  if (typed !== "" && amount === null) {
     return { ok: false, error: "Price is a number, 0 or more." };
   }
-  if (amount !== null && (currency === null || !/^[A-Z]{3}$/.test(currency))) {
-    return { ok: false, error: "Add a three-letter currency, like EUR." };
+  if (amount !== null && amount > PRICE_MAX) {
+    return { ok: false, error: "That price is too high." };
+  }
+  if (
+    amount !== null &&
+    (currency === null ||
+      (currency !== bottle.priceCurrency && !CURRENCIES.has(currency)))
+  ) {
+    return { ok: false, error: "Choose a currency for the price." };
+  }
+  // "€48" beside USD is one or the other: never saved as a guess.
+  if (sign !== null && currency !== null && sign !== signOf(currency)) {
+    return {
+      ok: false,
+      error: `The price says ${sign} but the currency is ${currency}. Change one of them.`,
+    };
   }
   if (amount !== bottle.priceAmount || currency !== bottle.priceCurrency) {
     patch.priceAmount = amount;
@@ -549,6 +713,18 @@ export const freshnessPatch = (
     return { ok: false, error: "Keep where it lives to 80 characters." };
   }
   if (location !== bottle.location) patch.location = location;
+  if (
+    opened !== null &&
+    draft.acquiredOn !== "" &&
+    opened < draft.acquiredOn &&
+    (patch.openAt !== undefined || patch.acquiredOn !== undefined)
+  ) {
+    return {
+      ok: true,
+      patch,
+      ask: "Opened is before Added. Save again if that’s right.",
+    };
+  }
   return { ok: true, patch };
 };
 

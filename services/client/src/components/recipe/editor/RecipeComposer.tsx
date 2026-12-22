@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useClient, useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import {
@@ -32,6 +32,7 @@ import {
 import {
   CancelRecipePhotoJobMutation,
   RECIPE_PHOTO_STAGE_LABEL,
+  RECIPE_READ_TRIES,
   StartRecipePhotoJobMutation,
 } from "@/lib/api/recipe-photos";
 import { unwrapResult } from "@/lib/api/result";
@@ -41,6 +42,7 @@ import { RecipeLeftoverQuery, StartRecipeTextJobMutation } from "./documents";
 import { takeRecipePhoto } from "./pending-photo";
 import { RecipeEditor } from "./RecipeEditor";
 import { blankForm } from "./recipe-draft";
+import { useFreshVisit } from "./useFreshVisit";
 import { useRecipeJob } from "./useRecipeJob";
 
 export type ComposerSource = "photo" | "paste" | "type" | null;
@@ -97,10 +99,13 @@ export const readFailureCopy = (
  */
 export function RecipeComposer({ source }: { source: ComposerSource }) {
   const aiOffered = isOffered(useAiCapabilities(), "recipePhoto");
+  const { visit, finish } = useFreshVisit();
   if (source === "type")
     return <RecipeEditor mode="new" initial={blankForm()} />;
-  if (source === "photo" && aiOffered) return <PhotoComposer />;
-  if (source === "paste" && aiOffered) return <PasteComposer />;
+  if (source === "photo" && aiOffered)
+    return <PhotoComposer key={visit} onFinished={finish} />;
+  if (source === "paste" && aiOffered)
+    return <PasteComposer key={visit} onFinished={finish} />;
   return <ComposerChoices aiOffered={aiOffered} />;
 }
 
@@ -184,12 +189,11 @@ type Start =
     };
 
 /** The photo half: take the parked photo, or ask for one, then read it. */
-function PhotoComposer() {
+function PhotoComposer({ onFinished }: { onFinished: () => void }) {
   const client = useClient();
   const [, startPhotoJob] = useMutation(StartRecipePhotoJobMutation);
   const [start, setStart] = useState<Start>({ kind: "idle" });
   const inputId = useId();
-  const took = useRef(false);
   const blockers = describeUploadBlockers();
 
   const read = useCallback(
@@ -239,10 +243,9 @@ function PhotoComposer() {
     [client, startPhotoJob],
   );
 
-  // The photo the sheet was handed: reading starts as the page opens.
+  // The photo the sheet was handed: reading starts as the page opens, and
+  // again on a later visit with another photo (taking it empties the slot).
   useEffect(() => {
-    if (took.current) return;
-    took.current = true;
     const parked = takeRecipePhoto();
     if (parked !== null) void read(parked);
   }, [read]);
@@ -254,6 +257,7 @@ function PhotoComposer() {
         <Reading
           jobId={start.jobId}
           source="photo"
+          onFinished={onFinished}
           onAgain={() => setStart({ kind: "idle" })}
         />
       ) : start.kind === "starting" ? (
@@ -314,7 +318,7 @@ function PhotoComposer() {
 }
 
 /** The paste half: the text, then the same reading. */
-function PasteComposer() {
+function PasteComposer({ onFinished }: { onFinished: () => void }) {
   const [, startTextJob] = useMutation(StartRecipeTextJobMutation);
   const [text, setText] = useState("");
   const [start, setStart] = useState<Start>({ kind: "idle" });
@@ -353,6 +357,7 @@ function PasteComposer() {
         <Reading
           jobId={start.jobId}
           source="paste"
+          onFinished={onFinished}
           onAgain={() => setStart({ kind: "idle" })}
         />
       ) : (
@@ -438,26 +443,79 @@ function ReadingProgress({
   );
 }
 
+/** Past the wait (`RECIPE_PHOTO_TIMEOUT_MS`): it may finish, or start over. */
+export function StillReading({ onAgain }: { onAgain: () => void }) {
+  return (
+    <div className="flex flex-col gap-3">
+      <Alert>
+        <AlertTitle>Still reading</AlertTitle>
+        <AlertDescription>
+          <p>
+            This is taking longer than usual. You can leave: your draft will be
+            in{" "}
+            <Link href="/recipes" underline="always" className="text-ink">
+              Your drafts
+            </Link>{" "}
+            when it's done. Trying again stops this one.
+          </p>
+        </AlertDescription>
+      </Alert>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={onAgain}>
+          Try again
+        </Button>
+        <Button variant="ghost" asChild>
+          <Link href="/recipes/new?from=type" underline="none">
+            Type it instead
+          </Link>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** A running job: progress, Stop, and on done the draft's editor. */
 function Reading({
   jobId,
   source,
+  onFinished,
   onAgain,
 }: {
   jobId: string;
   source: "photo" | "paste";
+  onFinished: () => void;
   onAgain: () => void;
 }) {
   const navigate = useNavigate();
   const phase = useRecipeJob(jobId);
   const [, cancel] = useMutation(CancelRecipePhotoJobMutation);
+  // VF-14: failed this many times, it is stopped and said; the stop itself
+  // may only land minutes later.
+  const [gaveUp, setGaveUp] = useState<{
+    reason: string;
+    recipeId: string | null;
+  } | null>(null);
+  const spent =
+    phase?.kind === "running" &&
+    !phase.cancelRequested &&
+    phase.attempts >= RECIPE_READ_TRIES
+      ? phase.lastError
+      : null;
+  const spentId = phase?.kind === "running" ? phase.recipeId : null;
+  useEffect(() => {
+    if (spent === null || gaveUp !== null) return;
+    setGaveUp({ reason: spent, recipeId: spentId });
+    void cancel({ jobId });
+  }, [spent, spentId, gaveUp, cancel, jobId]);
   const doneId = phase?.kind === "done" ? phase.recipeId : null;
   // A Stop or a failure after the job wrote the recipe row leaves a partial
   // draft behind; ask before saying "Nothing was saved".
   const endedId =
-    phase?.kind === "cancelled" || phase?.kind === "failed"
-      ? phase.recipeId
-      : null;
+    gaveUp !== null
+      ? gaveUp.recipeId
+      : phase?.kind === "cancelled" || phase?.kind === "failed"
+        ? phase.recipeId
+        : null;
   const [leftover] = useQuery({
     query: RecipeLeftoverQuery,
     variables: { recipeId: endedId ?? "" },
@@ -471,17 +529,21 @@ function Reading({
   const checkingLeftover = endedId !== null && leftover.fetching;
 
   useEffect(() => {
-    if (doneId !== null) navigate.replace(`/recipes/${doneId}/edit`);
-  }, [doneId, navigate]);
+    if (doneId === null) return;
+    onFinished();
+    navigate.replace(`/recipes/${doneId}/edit`);
+  }, [doneId, navigate, onFinished]);
 
-  if (phase === null || phase.kind === "running") {
+  if (gaveUp === null && (phase === null || phase.kind === "running")) {
     const stage = phase?.stage ?? "EXTRACT";
     const label =
-      stage === "EXTRACT"
-        ? source === "photo"
-          ? "Reading the photo"
-          : "Reading the text"
-        : (RECIPE_PHOTO_STAGE_LABEL[stage] ?? "Reading");
+      phase !== null && phase.lastError !== null
+        ? "Trying again"
+        : stage === "EXTRACT"
+          ? source === "photo"
+            ? "Reading the photo"
+            : "Reading the text"
+          : (RECIPE_PHOTO_STAGE_LABEL[stage] ?? "Reading");
     return (
       <div className="flex flex-col gap-3">
         <ReadingProgress label={label} value={stageProgress(stage)} />
@@ -496,30 +558,24 @@ function Reading({
       </div>
     );
   }
-  if (phase.kind === "done") {
+  if (phase?.kind === "done") {
     return <ReadingProgress label="Opening your draft" value={100} />;
   }
-  if (phase.kind === "stalled") {
+  if (gaveUp === null && phase?.kind === "stalled") {
     return (
-      <Alert>
-        <AlertTitle>Still reading</AlertTitle>
-        <AlertDescription>
-          <p>
-            This is taking longer than usual. Nothing was cancelled: your draft
-            will be in{" "}
-            <Link href="/recipes" underline="always" className="text-ink">
-              Your drafts
-            </Link>{" "}
-            when it's done.
-          </p>
-        </AlertDescription>
-      </Alert>
+      <StillReading
+        onAgain={() => {
+          // The slow one is stopped, or both would leave a draft.
+          void cancel({ jobId });
+          onAgain();
+        }}
+      />
     );
   }
   if (checkingLeftover) {
     return <ReadingProgress label="Checking what was saved" value={null} />;
   }
-  if (phase.kind === "cancelled") {
+  if (gaveUp === null && phase?.kind === "cancelled") {
     return (
       <div className="flex flex-col gap-3">
         <Alert>
@@ -547,7 +603,9 @@ function Reading({
       </div>
     );
   }
-  const copy = readFailureCopy(phase.reason, source, leftoverId !== null);
+  const reason =
+    gaveUp?.reason ?? (phase?.kind === "failed" ? phase.reason : "");
+  const copy = readFailureCopy(reason, source, leftoverId !== null);
   return (
     <div className="flex flex-col gap-3">
       <AiStatus

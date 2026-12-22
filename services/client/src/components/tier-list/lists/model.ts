@@ -202,6 +202,18 @@ export const hasFullStrip = (photos: readonly (string | null)[]): boolean =>
   photos.length >= STRIP_PHOTOS &&
   photos.slice(0, STRIP_PHOTOS).every((url) => url !== null && url !== "");
 
+/** New list's line under Who sees it (H-73): everywhere a list shows. */
+export const whoSeesLine = (privacy: string): string => {
+  switch (asPrivacy(privacy)) {
+    case "FRIENDS":
+      return "Your friends can see it, on your profile and by link";
+    case "PUBLIC":
+      return "Anyone can see it, in Discover, on your profile and by link";
+    case "PRIVATE":
+      return "Only you can see it";
+  }
+};
+
 /** The share sheet's subtitle: who can open the link. */
 export const privacyLine = (privacy: string): string => {
   switch (asPrivacy(privacy)) {

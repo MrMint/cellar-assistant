@@ -11,25 +11,39 @@
 
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
-import type { ReactNode } from "react";
+import { afterEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { act, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { stripStyleBlocks } from "@/test-support/markup";
 
+GlobalRegistrator.register({ url: "http://localhost/wines/1/edit" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+delete (Element.prototype as { animate?: unknown }).animate;
+
 let fetching = false;
+let countries: { value: string; comment: null }[] = [];
+let failed: Error | undefined;
 mock.module("@/components/item-api/useReferenceOptions", () => ({
   useReferenceOptions: () => ({
-    optionsFor: () => [
-      { value: "ROSE", comment: null },
-      { value: "RED", comment: null },
-    ],
-    countries: [],
+    optionsFor: () =>
+      failed === undefined
+        ? [
+            { value: "ROSE", comment: null },
+            { value: "RED", comment: null },
+          ]
+        : [],
+    countries,
     fetching,
-    error: undefined,
+    error: failed,
   }),
 }));
 
+// After the DOM is there: react-dom looks for one as it loads.
+const { createRoot } = await import("react-dom/client");
 const { EnumSelect } = await import("./EnumSelect");
 const { isDisabled, openTag } = await import("@/test-support/markup");
 
@@ -110,5 +124,114 @@ describe("EnumSelect (restored)", () => {
     );
     // A held value is not the placeholder.
     assert.doesNotMatch(html, />Choose one…</);
+  });
+});
+
+describe("choosing and clearing", () => {
+  let held: string | null = null;
+  function Live(props: {
+    enumKey: Parameters<typeof EnumSelect>[0]["enumKey"];
+    required?: boolean;
+    value: string;
+  }) {
+    const { control } = useForm<{ field: string | null }>({
+      defaultValues: { field: props.value },
+    });
+    held = useWatch({ control, name: "field" });
+    return (
+      <form>
+        <EnumSelect
+          name="field"
+          control={control}
+          enumKey={props.enumKey}
+          label="Field"
+          required={props.required}
+        />
+      </form>
+    );
+  }
+  let root: ReturnType<typeof createRoot> | undefined;
+  const mount = async (node: ReactNode) => {
+    const box = document.body.appendChild(document.createElement("div"));
+    root = createRoot(box);
+    await act(async () => root?.render(node));
+  };
+  afterEach(async () => {
+    await act(async () => root?.unmount());
+    document.body.innerHTML = "";
+    countries = [];
+    failed = undefined;
+    fetching = false;
+  });
+  const native = () =>
+    document.querySelector<HTMLSelectElement>('select[name="field"]');
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(
+      (el) => el.textContent,
+    );
+  const press = async (el: HTMLElement | null | undefined) => {
+    assert.ok(el);
+    await act(async () => el.click());
+  };
+  const COUNTRIES = Array.from({ length: 20 }, (_, i) => ({
+    value: `COUNTRY_${String.fromCharCode(65 + i)}`,
+    comment: null,
+  })).concat([{ value: "MEXICO", comment: null }]);
+
+  test("V2-5: None clears a style that isn't required", async () => {
+    await mount(<Live enumKey="wineStyle" value="RED" />);
+    await press(document.querySelector<HTMLElement>('[role="combobox"]'));
+    const select = native();
+    assert.ok(select);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLSelectElement.prototype,
+        "value",
+      )?.set?.call(select, "__none");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.equal(held, "");
+  });
+
+  test("a required one offers no None", async () => {
+    countries = COUNTRIES;
+    await mount(<Live enumKey="country" value="MEXICO" required />);
+    await press(document.querySelector<HTMLElement>('[role="combobox"]'));
+    assert.equal(rows().length, 21);
+    assert.equal(rows().includes("None"), false);
+  });
+
+  test("H-58: a long list is searched; V2-5: None clears it", async () => {
+    countries = COUNTRIES;
+    await mount(<Live enumKey="country" value="MEXICO" />);
+    const field = () =>
+      document.querySelector<HTMLElement>('[data-slot="search-select"]');
+    assert.equal(field()?.textContent, "Mexico");
+    await press(field());
+    const search = document.querySelector<HTMLInputElement>("input");
+    assert.ok(search);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(search, "country c");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.deepEqual(rows(), ["Country C"]);
+    await press(document.querySelector<HTMLElement>('[role="option"]'));
+    assert.equal(held, "COUNTRY_C");
+    await press(field());
+    assert.equal(rows()[0], "None");
+    await press(document.querySelector<HTMLElement>('[role="option"]'));
+    assert.equal(held, "");
+    assert.equal(field()?.textContent, "Choose one…");
+  });
+
+  test("V1-5: a list that failed to load never clears the value", async () => {
+    failed = new Error("offline");
+    await mount(<Live enumKey="country" value="MEXICO" />);
+    assert.equal(held, "MEXICO");
+    assert.match(document.body.textContent ?? "", /Mexico/);
   });
 });

@@ -7,6 +7,11 @@ import { Add, Close, Lists, Success } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
+  type FinishedFrom,
+  finishedFrom,
+  undoFinishInput,
+} from "@/components/item/finish-bottle";
+import {
   type TierListPick,
   useTierListActions,
 } from "@/components/tier-list/actions";
@@ -45,8 +50,8 @@ import { formatCount } from "./model";
  * filter bar's place while selecting. "N selected", Move to… (your other
  * cellars with their counts, then New cellar…), Finish, Add to a list…
  * (F-71; board order, F-212); Select all and Clear at the end. Move and Finish are client loops over the selection
- * (L30), at most {@link MAX_BULK} bottles, and each answers with a toast
- * whose Undo puts back what changed.
+ * (L30), one bottle at a time however many are ticked (CELLAR-5), and each
+ * answers with a toast whose Undo puts back what changed.
  */
 export function SelectBar({
   cellarId,
@@ -92,6 +97,7 @@ export function SelectBar({
   const count = bottleIdsOf(picked).length;
   const total = bottleIdsOf(all).length;
   const none = count === 0 || busy;
+  const finishable = unfinishedIdsOf(picked).length;
 
   // F-70: New cellar… opens the New cellar dialog in place, then moves the
   // selection into the cellar it makes (L22: the URL does not change).
@@ -123,9 +129,15 @@ export function SelectBar({
     }
     notify(`Moved ${formatCount(moved)} to ${to.name}`, {
       description:
-        result.failed.length > 0
-          ? `${formatCount(result.failed.length)} couldn't move`
-          : undefined,
+        [
+          result.failed.length > 0
+            ? `${formatCount(result.failed.length)} couldn't move`
+            : null,
+          // CELLAR-4: a place in the old cellar means nothing in the new one.
+          clearedNote(moved, result.unplaced),
+        ]
+          .filter((part) => part !== null)
+          .join(" · ") || undefined,
       undo: () =>
         void result.undo().then((back) => {
           refresh();
@@ -160,12 +172,25 @@ export function SelectBar({
     }
     notify(`Finished ${formatCount(done)}`, {
       description:
-        result.failed.length > 0
-          ? `${formatCount(result.failed.length)} couldn't finish`
-          : undefined,
+        [
+          result.failed.length > 0
+            ? `${formatCount(result.failed.length)} couldn't finish`
+            : null,
+          count > finishable
+            ? `${formatCount(count - finishable)} already finished`
+            : null,
+        ]
+          .filter((part) => part !== null)
+          .join(" · ") || undefined,
       undo: () =>
-        void result.undo().then(() => {
+        void result.undo().then((back) => {
           refresh();
+          if (back.failed.length > 0) {
+            notify("Couldn't put them all back", {
+              tone: "error",
+              description: `${formatCount(back.failed.length)} still finished`,
+            });
+          }
         }),
     });
   };
@@ -273,7 +298,7 @@ export function SelectBar({
       {/* F-212 (V2-fid-19): Move to, Finish, Add to a list, as the board. */}
       <Button
         variant="outline"
-        disabled={none}
+        disabled={none || finishable === 0}
         onClick={() => void finish()}
         data-slot="cellar-select-finish"
       >
@@ -354,7 +379,15 @@ export function SelectBar({
   );
 }
 
-export const MAX_BULK = 100;
+/** What a move says about the locations it cleared; null when it had none. */
+export const clearedNote = (moved: number, cleared: number): string | null =>
+  cleared === 0
+    ? null
+    : moved === 1
+      ? "Its location is cleared, Undo restores it"
+      : cleared === 1
+        ? "One location is cleared, Undo restores it"
+        : `${formatCount(cleared)} locations are cleared, Undo restores them`;
 
 type Exec<TDoc> = (
   variables: VariablesOf<TDoc>,
@@ -364,6 +397,15 @@ export type BulkTile = {
   key: string;
   name: string;
   bottleIds?: readonly string[];
+  /**
+   * Each bottle's location, which a move clears and its Undo restores, and
+   * whether it is finished already, which Finish leaves alone.
+   */
+  bottles?: readonly {
+    id: string;
+    location: string | null;
+    finished?: boolean;
+  }[];
   /** For Add to a list: the catalog item, its kind and your rating. */
   itemId?: string;
   type?: ApiItemType;
@@ -376,6 +418,19 @@ export type BulkTile = {
  */
 export function bottleIdsOf(tiles: readonly BulkTile[]): string[] {
   return tiles.flatMap((tile) => tile.bottleIds ?? [tile.key]);
+}
+
+/**
+ * The bottles Finish acts on. The server answers an already finished one as a
+ * success, and Undo would then put it back in the cellar and drop its date.
+ */
+export function unfinishedIdsOf(tiles: readonly BulkTile[]): string[] {
+  const finished = new Set(
+    tiles.flatMap((tile) =>
+      (tile.bottles ?? []).flatMap((b) => (b.finished === true ? [b.id] : [])),
+    ),
+  );
+  return bottleIdsOf(tiles).filter((id) => !finished.has(id));
 }
 
 /**
@@ -427,9 +482,6 @@ const refused = (message: string): Refused => ({ ok: false, message });
 const guard = (canEdit: boolean, ids: readonly string[]): Refused | null => {
   if (!canEdit) return refused("Only the cellar's owners can change it");
   if (ids.length === 0) return refused("Nothing is selected");
-  if (ids.length > MAX_BULK) {
-    return refused(`At most ${MAX_BULK} bottles at a time`);
-  }
   return null;
 };
 
@@ -461,7 +513,9 @@ export async function moveBottles(
     to: string;
     targets: readonly MoveTarget[];
   },
-): Promise<BulkResult> {
+): Promise<
+  Refused | (Extract<BulkResult, { ok: true }> & { unplaced: number })
+> {
   const ids = bottleIdsOf(bottles);
   const refusal = guard(canEdit, ids);
   if (refusal !== null) return refusal;
@@ -469,23 +523,41 @@ export async function moveBottles(
   if (!targets.some((target) => target.id === to && to !== cellarId)) {
     return refused("You can only move them to one of your cellars");
   }
-  const send = (from: string, into: string) => async (id: string) => {
-    const response = await update({
-      cellarId: from,
-      cellarItemId: id,
-      input: { cellarId: into },
-    });
+  const places = new Map(
+    bottles.flatMap((tile) =>
+      (tile.bottles ?? []).flatMap((b) =>
+        b.location === null ? [] : [[b.id, b.location] as const],
+      ),
+    ),
+  );
+  const send = async (
+    from: string,
+    id: string,
+    input: { cellarId: string; location?: string },
+  ) => {
+    const response = await update({ cellarId: from, cellarItemId: id, input });
     return (
       response.error === undefined &&
       unwrapResult(response.data?.updateCellarItem, "CellarItem").ok
     );
   };
-  const { moved, failed } = await loop(ids, send(cellarId, to));
+  const { moved, failed } = await loop(ids, (id) =>
+    send(cellarId, id, { cellarId: to }),
+  );
   return {
     ok: true,
     moved,
     failed,
-    undo: () => loop(moved, send(to, cellarId)),
+    unplaced: moved.filter((id) => places.has(id)).length,
+    // CELLAR-4: one write puts it back in the cellar and in its place.
+    undo: () =>
+      loop(moved, (id) => {
+        const location = places.get(id);
+        return send(to, id, {
+          cellarId,
+          ...(location === undefined ? {} : { location }),
+        });
+      }),
   };
 }
 
@@ -501,24 +573,26 @@ export async function finishBottles(
   }: { cellarId: string; canEdit: boolean; bottles: readonly BulkTile[] },
 ): Promise<BulkResult> {
   // F-69: every bottle a ×N tile stands for, as Move moves them all.
-  const ids = bottleIdsOf(bottles);
-  const refusal = guard(canEdit, ids);
+  const refusal = guard(canEdit, bottleIdsOf(bottles));
   if (refusal !== null) return refusal;
+  const ids = unfinishedIdsOf(bottles);
+  if (ids.length === 0) return refused("They are already finished");
   // F-67: a sealed bottle is stamped opened as it is finished (the server
   // sets `openAt` to the same instant as `emptyAt`), so Undo clears that
-  // `openAt` again; the server restores the level it was finished at.
-  const sealed = new Set<string>();
+  // `openAt` again; the server restores the level it was finished at, and
+  // Undo names a 0 (R-255).
+  const from = new Map<string, FinishedFrom>();
   const { moved, failed } = await loop(ids, async (id) => {
     const response = await deps.empty({ cellarId, cellarItemId: id });
     const result = unwrapResult(response.data?.emptyCellarItem, "CellarItem");
     if (response.error !== undefined || !result.ok) return false;
-    const { openAt, emptyAt } = readFragment(
-      CellarItemRowFragment,
-      result.data,
+    from.set(
+      id,
+      finishedFrom(
+        readFragment(CellarItemRowFragment, result.data),
+        result.data.levelBeforeEmpty,
+      ),
     );
-    if (openAt !== undefined && openAt !== null && openAt === emptyAt) {
-      sealed.add(id);
-    }
     return true;
   });
   return {
@@ -530,9 +604,7 @@ export async function finishBottles(
         const response = await deps.update({
           cellarId,
           cellarItemId: id,
-          input: sealed.has(id)
-            ? { emptyAt: null, openAt: null }
-            : { emptyAt: null },
+          input: undoFinishInput(from.get(id) ?? { sealed: false }),
         });
         return (
           response.error === undefined &&

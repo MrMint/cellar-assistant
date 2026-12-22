@@ -35,6 +35,10 @@
  *   navigations echo back as an equal query and are ignored, so the echo of an
  *   older keystroke can never overwrite newer typing.
  */
+import {
+  canonicalBarcodeCode,
+  hasValidGs1CheckDigit,
+} from "@cellar-assistant/contracts/barcodes";
 
 /** The 300 ms pause the old box waited before navigating. */
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -202,3 +206,38 @@ export const syncFromUrl = (
     value: query,
   };
 };
+
+/** Digits as long as a printed barcode (EAN-8, UPC-A, EAN-13, GTIN-14). */
+export const typedBarcode = (query: string): string | null => {
+  const digits = query.replace(/[\s-]/g, "");
+  return /^(?:\d{8}|\d{12,14})$/.test(digits) ? digits : null;
+};
+
+/**
+ * VI-1: typed digits that are a whole barcode, so they are looked up as a
+ * scanned one is. The check digit tells one from a number that is only as
+ * long, read as the server reads it: a UPC-E's is its UPC-A's.
+ */
+export const checkedBarcode = (query: string): string | null => {
+  const code = typedBarcode(query);
+  if (code === null) return null;
+  const read = canonicalBarcodeCode(code);
+  return read.length === 14 && hasValidGs1CheckDigit(read) ? code : null;
+};
+
+/** A barcode's length, but its last digit says a digit is wrong (R-243). */
+export const mistypedBarcode = (text: string): boolean =>
+  typedBarcode(text) !== null && checkedBarcode(text) === null;
+
+/**
+ * Add, to photograph the bottle this code is on (V3-10): never a name. One
+ * mistyped stays behind: Add would save it on the drink (R-243).
+ */
+export const addBarcodeHref = (code: string): string =>
+  mistypedBarcode(code)
+    ? "/add?mode=bottle"
+    : `/add?mode=bottle&barcode=${encodeURIComponent(code)}`;
+
+/** Said under a number Search found nothing for. */
+export const MISTYPED_WORDS =
+  "It doesn’t look like a barcode. Check the number, or add the drink without it.";

@@ -103,6 +103,9 @@ export function locationButtonAction(
 export const LOCATION_DENIED_MESSAGE =
   "Location is off for this site. Turn it on in your browser's settings to center the map on you.";
 
+export const LOCATION_FAILED_MESSAGE =
+  "Couldn't find where you are. Try again, or move the map yourself.";
+
 export function normalizePermission(state: string | undefined): GeoPermission {
   if (state === "granted" || state === "denied" || state === "prompt") {
     return state;
@@ -113,7 +116,10 @@ export function normalizePermission(state: string | undefined): GeoPermission {
 export interface GeolocationStore {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => GeolocationState;
-  /** Raise the browser's prompt (or just start watching, if already allowed). */
+  /**
+   * Raise the browser's prompt (or just start watching, if already allowed).
+   * After a try that failed, try once more.
+   */
   request: () => void;
   /** "Not now": hide the explanation for the rest of the session. */
   dismiss: () => void;
@@ -192,17 +198,51 @@ export function createGeolocationStore(
     });
   };
 
+  /** One answer is awaited; the watch's own errors are not that answer. */
+  let asking = false;
+  const ask = (geo: NonNullable<GeolocationDeps["geolocation"]>) => {
+    asking = true;
+    geo.getCurrentPosition(
+      (position) => {
+        asking = false;
+        handleSuccess(position);
+      },
+      (error) => {
+        asking = false;
+        handleError(error);
+      },
+      options,
+    );
+  };
+  const options = {
+    enableHighAccuracy: true,
+    timeout: deps.timeoutMs,
+    maximumAge: 300_000, // 5 minutes
+  };
+
   const watch = () => {
     const geo = deps.geolocation;
     if (geo === null || state.requested) return;
-    set({ requested: true, loading: state.location === null });
-    const options = {
-      enableHighAccuracy: true,
-      timeout: deps.timeoutMs,
-      maximumAge: 300_000, // 5 minutes
-    };
-    geo.getCurrentPosition(handleSuccess, handleError, options);
-    geo.watchPosition(handleSuccess, handleError, options);
+    set({ requested: true, loading: state.location === null, error: null });
+    ask(geo);
+    geo.watchPosition(
+      handleSuccess,
+      (error) => {
+        if (!asking || error.code === error.PERMISSION_DENIED) {
+          handleError(error);
+        }
+      },
+      options,
+    );
+  };
+
+  /** The person tapped again after a failure: the watch alone may be silent. */
+  const retry = () => {
+    const geo = deps.geolocation;
+    if (geo === null || asking || state.error === null) return;
+    if (!state.requested || state.location !== null) return;
+    set({ loading: true, error: null });
+    ask(geo);
   };
 
   const apply = (permission: GeoPermission) => {
@@ -257,6 +297,7 @@ export function createGeolocationStore(
     getSnapshot: () => state,
     request() {
       start();
+      retry();
       watch();
     },
     dismiss() {

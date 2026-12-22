@@ -7,11 +7,16 @@ import { Camera, Close, ICON_STROKE } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { FormField } from "@/components/app/parts/Field";
 import { UserAvatar } from "@/components/app/UserAvatar";
+import { ApiError } from "@/components/cellar-api/ApiError";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { authClient } from "@/lib/api/auth-client";
+import { failureFromTransport, SIGNED_OUT_MESSAGE } from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { avatarDeps, saveAvatar } from "./avatar";
+import { EMAIL_SHAPED } from "./email-shaped";
 import {
   RemoveAvatarMutation,
   SetAvatarMutation,
@@ -28,7 +33,44 @@ export type EditableProfile = {
   email?: string | null;
 };
 
-const NAME_ERROR = "Needs a name";
+/** The server's own limit (`MAX_DISPLAY_NAME` in `services/actors`). */
+export const MAX_NAME = 200;
+
+const UNREADABLE_PHOTO = "That file isn't a photo we can read. Try another.";
+
+/** What is wrong with a name, in words, or undefined. */
+const nameProblem = (name: string): string | undefined => {
+  if (name === "") return "Needs a name";
+  if (name.length > MAX_NAME) return `Keep it to ${MAX_NAME} characters`;
+  if (EMAIL_SHAPED.test(name)) return "Can't be an email address";
+  return undefined;
+};
+
+/** Whether the browser can draw this file. Yes when it has no way to tell. */
+const isReadablePhoto = async (file: File): Promise<boolean> => {
+  if (typeof createImageBitmap !== "function") return true;
+  try {
+    (await createImageBitmap(file)).close();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * A failed save in our words, never the server's (PEOPLE-5): which part
+ * failed and what to do. An upload's error carries no code, so whether the
+ * session ended is asked, not read out of its message.
+ */
+const saveFailure = async (part: "photo" | "name"): Promise<string> => {
+  const session = await authClient.getSession();
+  if (session.error === null && session.data === null) {
+    return SIGNED_OUT_MESSAGE;
+  }
+  return part === "photo"
+    ? "Couldn't save your photo. Try another one."
+    : "Couldn't save your name. Try again.";
+};
 
 /**
  * Edit profile (Shell-Me, profile): the picture, then the name, and one
@@ -42,7 +84,7 @@ const NAME_ERROR = "Needs a name";
  * `onSavingChange` tells the sheet a save is running, so it can't be closed
  * under it (F-131).
  *
- * A refused save says so in the form and in a toast. Each write is done once:
+ * A refused save says so in the form, once (RESILIENCE-16). Each write is done once:
  * when the photo lands and the name is then refused, Save again sends only
  * the name, never a second upload (F-131).
  */
@@ -71,6 +113,7 @@ export function ProfileEditor({
   const [removing, setRemoving] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   // What this editor has already written, so a retry skips it.
   const written = useRef<{ photo: File | null; removed: boolean }>({
     photo: null,
@@ -91,16 +134,46 @@ export function ProfileEditor({
   const nameChanged = trimmed !== profile.displayName.trim();
   const dirty = nameChanged || photo !== null || removing;
   const shownPhoto = removing ? null : (preview ?? profile.avatarUrl);
-  const nameError = trimmed === "" ? NAME_ERROR : undefined;
+  const nameError = nameProblem(trimmed);
+  // The name only: a photo's preview does not outlive the page.
+  const formRef = useRef<HTMLFormElement>(null);
+  const { restored, forget } = useKeptDraft(
+    "profile",
+    nameChanged ? { name } : null,
+    (kept) => {
+      const typed = (kept as { name?: unknown } | null)?.name;
+      setName(typeof typed === "string" ? typed : profile.displayName);
+      if (kept === null) {
+        setPhoto(null);
+        setRemoving(false);
+      }
+      return typeof typed === "string";
+    },
+    formRef,
+  );
+
+  /** R-92: the draft goes, and the saved profile is back in the form. */
+  const discard = () => {
+    feedback("press");
+    forget();
+    setName(profile.displayName);
+    setPhoto(null);
+    setRemoving(false);
+    setError(null);
+    setPhotoError(null);
+    // The button goes with the draft: focus stays in the form.
+    formRef.current?.focus({ preventScroll: true });
+  };
 
   const save = async () => {
-    if (nameError !== undefined) {
+    if (nameChanged && nameError !== undefined) {
       feedback("refuse");
       return;
     }
     setSaving(true);
     onSavingChange?.(true);
     setError(null);
+    let part: "photo" | "name" = "photo";
     try {
       if (photo !== null && written.current.photo !== photo) {
         await saveAvatar(photo, avatarDeps(client, setAvatar));
@@ -112,6 +185,7 @@ export function ProfileEditor({
         }
         written.current = { photo: null, removed: true };
       }
+      part = "name";
       if (nameChanged) {
         const result = await updateProfile({ input: { displayName: trimmed } });
         const payload = result.data?.updateProfile;
@@ -125,24 +199,39 @@ export function ProfileEditor({
       }
       feedback("success");
       notify("Profile saved");
+      forget();
       setPhoto(null);
       setRemoving(false);
       router.refresh();
       onDone?.();
     } catch (cause) {
       feedback("refuse");
-      const message = cause instanceof Error ? cause.message : "Couldn't save";
+      console.error("Saving the profile failed:", cause);
+      const message = await saveFailure(part);
       setError(message);
-      notify(`Couldn't save your profile: ${message}`, { tone: "error" });
     } finally {
       setSaving(false);
       onSavingChange?.(false);
     }
   };
 
+  const pickPhoto = async (file: File) => {
+    const readable = await isReadablePhoto(file);
+    setPhotoError(readable ? null : UNREADABLE_PHOTO);
+    if (!readable) {
+      feedback("refuse");
+      return;
+    }
+    setPhoto(file);
+    setRemoving(false);
+  };
+
   return (
     <form
-      className="flex flex-col gap-6"
+      ref={formRef}
+      autoComplete="off"
+      tabIndex={-1}
+      className="flex flex-col gap-6 outline-none"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -175,10 +264,7 @@ export function ProfileEditor({
           aria-hidden
           onChange={(event) => {
             const file = event.target.files?.[0] ?? null;
-            if (file !== null) {
-              setPhoto(file);
-              setRemoving(false);
-            }
+            if (file !== null) void pickPhoto(file);
             event.target.value = "";
           }}
         />
@@ -206,19 +292,38 @@ export function ProfileEditor({
             </Button>
           )}
         </div>
+        {photoError !== null && (
+          <p role="alert" className="t-cap m-0 text-center text-destructive">
+            {photoError}
+          </p>
+        )}
       </div>
 
+      {restored && nameChanged && (
+        <div className="-mb-4 flex items-center justify-between gap-3">
+          <p className="t-cap m-0 text-ink-2">Your draft</p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={discard}
+          >
+            Discard
+          </Button>
+        </div>
+      )}
       <FormField
         label="Name"
         htmlFor={nameId}
         error={nameChanged ? nameError : undefined}
-        hint="Friends see this name"
+        hint="Anyone using the app can see your name and photo"
       >
         <div className="relative">
           <Input
             id={nameId}
             name="displayName"
-            autoComplete="nickname"
+            // Not "nickname": WebKit would refill it over the draft (R-39).
+            autoComplete="off"
             value={name}
             disabled={saving}
             aria-invalid={nameChanged && nameError !== undefined}
@@ -251,9 +356,7 @@ export function ProfileEditor({
       )}
 
       {error !== null && (
-        <p role="alert" className="t-cap m-0 text-destructive">
-          {error}
-        </p>
+        <ApiError error={failureFromTransport({ message: error })} />
       )}
 
       <div className="flex items-center gap-3">
@@ -262,7 +365,10 @@ export function ProfileEditor({
             type="button"
             variant="quiet-muted"
             disabled={saving}
-            onClick={onCancel}
+            onClick={() => {
+              forget();
+              onCancel();
+            }}
           >
             Not now
           </Button>

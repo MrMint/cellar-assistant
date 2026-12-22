@@ -4,6 +4,7 @@
  * no row and the owner gave no date (D29: never an estimate).
  */
 import { describe, expect, test } from "bun:test";
+import { BOTTLE_PRICE_MAX } from "@cellar-assistant/contracts";
 import {
   draftOf,
   type FreshnessBottle,
@@ -14,6 +15,9 @@ import {
   freshnessModel,
   freshnessPatch,
   localDay,
+  PRICE_MAX,
+  parsePrice,
+  windowLine,
 } from "./freshness";
 
 const TODAY = "2026-11-22";
@@ -281,7 +285,7 @@ describe("freshnessPatch", () => {
     );
     expect(freshnessPatch(open, { ...draftOf(open), openedOn: "" })).toEqual({
       ok: true,
-      patch: { openAt: null },
+      patch: { openAt: null, percentageRemaining: 100 },
     });
     expect(draftOf(bottle()).openedOn).toBe("");
   });
@@ -302,6 +306,119 @@ describe("freshnessPatch", () => {
     expect(
       freshnessPatch(bottle(), { ...d, location: "x".repeat(81) }).ok,
     ).toBe(false);
+    for (const [price, currency, error] of [
+      ["1,25,0", "USD", "Price is a number, 0 or more."],
+      ["cheap", "USD", "Price is a number, 0 or more."],
+      ["100000000", "USD", "That price is too high."],
+      ["10", "ZZZ", "Choose a currency for the price."],
+    ] as const) {
+      expect(freshnessPatch(bottle(), { ...d, price, currency })).toEqual({
+        ok: false,
+        error,
+      });
+    }
+  });
+
+  test("a price as people type it (ITEM-18)", () => {
+    expect(PRICE_MAX).toBe(BOTTLE_PRICE_MAX);
+    for (const [typed, amount] of [
+      ["48", 48],
+      ["12.5", 12.5],
+      ["12,50", 12.5],
+      ["1,250", 1250],
+      ["1,250.50", 1250.5],
+      ["1.250,50", 1250.5],
+      ["1 250,50", 1250.5],
+      ["1,250,000.00", 1_250_000],
+      [".5", 0.5],
+      ["1,250,50", null],
+      ["1.2.3", null],
+      ["-1", null],
+    ] as const) {
+      expect([typed, parsePrice(typed)]).toEqual([typed, amount]);
+    }
+  });
+
+  test("future dates are refused; Opened before Added is asked (ITEM-20, RESILIENCE-29)", () => {
+    const now = new Date(2026, 11, 21, 9, 0);
+    const d = draftOf(bottle());
+    const patch = (over: Partial<typeof d>) =>
+      freshnessPatch(bottle(), { ...d, ...over }, now);
+    expect(patch({ openedOn: "2026-12-22" })).toEqual({
+      ok: false,
+      error: "Opened can’t be in the future.",
+    });
+    expect(patch({ acquiredOn: "9999-12-31" })).toEqual({
+      ok: false,
+      error: "Added can’t be in the future.",
+    });
+    // Today, before noon: now, never a time still to come.
+    expect(patch({ openedOn: "2026-12-21" })).toEqual({
+      ok: true,
+      patch: { openAt: now.toISOString() },
+    });
+    const early = patch({ openedOn: "2025-01-01", acquiredOn: "2025-10-09" });
+    expect(early.ok && early.ask).toMatch(/Opened is before Added/);
+    // Dates that were already so are not asked about again.
+    const old = bottle({
+      openAt: "2025-01-01T12:00:00Z",
+      acquiredOn: "2025-10-09",
+    });
+    expect(
+      freshnessPatch(old, { ...draftOf(old), location: "Rack" }, now),
+    ).toEqual({ ok: true, patch: { location: "Rack" } });
+  });
+
+  test("the level is sent only when it changed, and only for an open bottle (ITEM-13)", () => {
+    const open = bottle({
+      openAt: "2026-12-02T12:00:00Z",
+      percentageRemaining: 80,
+    });
+    expect(freshnessPatch(open, draftOf(open))).toEqual({
+      ok: true,
+      patch: {},
+    });
+    expect(freshnessPatch(open, { ...draftOf(open), level: 35 })).toEqual({
+      ok: true,
+      patch: { percentageRemaining: 35 },
+    });
+    const sealed = bottle({ percentageRemaining: 100 });
+    expect(freshnessPatch(sealed, { ...draftOf(sealed), level: 35 })).toEqual({
+      ok: true,
+      patch: {},
+    });
+    expect(
+      freshnessPatch(open, { ...draftOf(open), openedOn: "", level: 35 }),
+    ).toEqual({ ok: true, patch: { openAt: null, percentageRemaining: 100 } });
+  });
+});
+
+describe("windowLine (ITEM-7)", () => {
+  test("a wine by its vintage and style: past, or the month to drink it by", () => {
+    expect(
+      windowLine(bottle(), { ...red2020, vintageYear: 2006 }, TODAY),
+    ).toMatch(/^Past its window, ended \w{3} 20\d\d, typical for this style$/);
+    expect(windowLine(bottle(), red2020, TODAY)).toMatch(
+      /^Drink by \w{3} 20\d\d, typical for this style$/,
+    );
+  });
+
+  test("the owner's dates are theirs, and a wait says from when", () => {
+    expect(
+      windowLine(
+        bottle({ drinkFrom: "2030-03-01", drinkUntil: "2035-03-01" }),
+        red2020,
+        TODAY,
+      ),
+    ).toBe("Drink from Mar 2030, your date");
+  });
+
+  test("no window, or a finished bottle: no line", () => {
+    const unknown = { ...red2020, style: null, vintageYear: null };
+    expect(windowLine(bottle(), unknown, TODAY)).toBeNull();
+    expect(
+      windowLine(bottle({ emptyAt: "2026-01-01T00:00:00Z" }), red2020, TODAY),
+    ).toBeNull();
   });
 });
 
@@ -320,7 +437,7 @@ describe("localDay (CR-12)", () => {
   });
 });
 
-describe("W-20 · a tin of tea is not a bottle", () => {
+describe("W-20 · a bag of tea is not a bottle", () => {
   test("the rows say Packed, Best from and Best by", () => {
     const m = freshnessModel(
       bottle(),
@@ -362,5 +479,43 @@ describe("freshnessFieldText (F-84, W-b-21)", () => {
   test("unset or unreadable is empty, for Choose", () => {
     expect(freshnessFieldText("")).toBe("");
     expect(freshnessFieldText("2025-02-30")).toBe("");
+  });
+});
+
+describe("V2-7: a price as it was saved, and with its sign", () => {
+  const priced = (priceAmount: number | null, priceCurrency: string | null) =>
+    bottle({ priceAmount, priceCurrency });
+  test("a saved price reopens as money, and saving it again changes nothing", () => {
+    expect(draftOf(priced(1250.5, "USD")).price).toBe("1250.50");
+    expect(draftOf(priced(48, "USD")).price).toBe("48");
+    const b = priced(1250.5, "USD");
+    expect(freshnessPatch(b, draftOf(b))).toEqual({ ok: true, patch: {} });
+  });
+  test("a sign before or after is read", () => {
+    const b = priced(null, null);
+    for (const [price, currency, amount] of [
+      ["$48", "USD", 48],
+      ["$1,250.50", "CAD", 1250.5],
+      ["12,50 €", "EUR", 12.5],
+    ] as const) {
+      expect(freshnessPatch(b, { ...draftOf(b), price, currency })).toEqual({
+        ok: true,
+        patch: { priceAmount: amount, priceCurrency: currency },
+      });
+    }
+  });
+  test("another currency's sign is refused, never saved as this one", () => {
+    const b = priced(null, null);
+    expect(
+      freshnessPatch(b, { ...draftOf(b), price: "€48", currency: "USD" }),
+    ).toEqual({
+      ok: false,
+      error: "The price says € but the currency is USD. Change one of them.",
+    });
+    for (const price of ["$", "$$48", "$-1", "$4$8"]) {
+      expect(
+        freshnessPatch(b, { ...draftOf(b), price, currency: "USD" }).ok,
+      ).toBe(false);
+    }
   });
 });

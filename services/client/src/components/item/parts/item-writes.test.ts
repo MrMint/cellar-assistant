@@ -19,9 +19,12 @@ import {
   canRemoveMyRating,
   checkInBottle,
   confirmedFields,
+  finishBottle,
   moveBottle,
+  movedNote,
   moveTargets,
   openBottle,
+  removeBottle,
   removeMyRating,
 } from "./item-writes";
 
@@ -121,6 +124,174 @@ describe("moveBottle", () => {
       targets: moveTargets(cellars, bottle.cellarId),
     });
     assert.equal(result.ok, false);
+    assert.ok(!result.ok);
+    assert.equal(result.message, "Not your cellar");
+  });
+});
+
+describe("moveBottle and the shelf spot (CELLAR-4)", () => {
+  const placed = { ...bottle, location: "Rack A" };
+  const move = (exec: ReturnType<typeof recorder>["exec"]) =>
+    moveBottle(exec("move", "updateCellarItem"), {
+      bottle: placed,
+      to: "c-garage",
+      targets: moveTargets(cellars, bottle.cellarId),
+    });
+
+  test("Undo moves it back with the spot the move cleared, in one write", async () => {
+    const { calls, exec } = recorder(() => ({ __typename: "CellarItem" }));
+    const result = await move(exec);
+    assert.ok(result.ok);
+    assert.deepEqual(await result.undo(), { ok: true });
+    assert.deepEqual(
+      calls.slice(1).map((call) => call.variables),
+      [
+        {
+          cellarId: "c-garage",
+          cellarItemId: "b-1",
+          input: { cellarId: "c-home", location: "Rack A" },
+        },
+      ],
+    );
+  });
+
+  test("a move back that is refused says so", async () => {
+    let refuse = false;
+    const { calls, exec } = recorder(() =>
+      refuse
+        ? { __typename: "ForbiddenError", message: "Not your cellar" }
+        : { __typename: "CellarItem" },
+    );
+    const result = await move(exec);
+    assert.ok(result.ok);
+    refuse = true;
+    assert.equal((await result.undo()).ok, false);
+    assert.equal(calls.length, 2);
+  });
+
+  test("the toast says the spot was cleared, and nothing when there was none", () => {
+    assert.equal(movedNote("Rack A"), "“Rack A” was cleared.");
+    assert.equal(movedNote(null), undefined);
+  });
+});
+
+describe("finishBottle (OWNER-4, ITEM-6)", () => {
+  const mine = { ...bottle, emptyAt: null };
+  const at = "2026-12-22T18:00:00.000Z";
+  /** What `emptyCellarItem` answers: finishing a sealed one opens it too. */
+  const finished =
+    (openAt: string, levelBeforeEmpty?: number | null) => () => ({
+      __typename: "CellarItem",
+      openAt,
+      emptyAt: at,
+      levelBeforeEmpty,
+    });
+  const deps = (exec: ReturnType<typeof recorder>["exec"]) => ({
+    empty: exec("empty", "emptyCellarItem"),
+    update: exec("update", "updateCellarItem"),
+  });
+
+  test("a sealed bottle finishes in one write, and Undo seals it again", async () => {
+    const { calls, exec } = recorder(finished(at));
+    const result = await finishBottle(deps(exec), mine);
+    assert.ok(result.ok);
+    assert.deepEqual(calls, [
+      {
+        name: "empty",
+        variables: { cellarId: "c-home", cellarItemId: "b-1" },
+      },
+    ]);
+    await result.undo();
+    assert.deepEqual(calls[1]?.variables.input, {
+      emptyAt: null,
+      openAt: null,
+    });
+  });
+
+  test("VJ-1: Undo leaves the level to the server, and an open one open", async () => {
+    // The page may have read it sealed and full: a co-owner poured since.
+    const { calls, exec } = recorder(finished("2026-12-22T17:00:00.000Z"));
+    const result = await finishBottle(deps(exec), mine);
+    assert.ok(result.ok);
+    await result.undo();
+    assert.deepEqual(calls[1]?.variables.input, { emptyAt: null });
+  });
+
+  test("R-255: finished from 0, Undo names 0; from any other level, none", async () => {
+    for (const [kept, input] of [
+      [null, { emptyAt: null, percentageRemaining: 0 }],
+      [40, { emptyAt: null }],
+    ] as const) {
+      const { calls, exec } = recorder(
+        finished("2026-12-22T17:00:00.000Z", kept),
+      );
+      const result = await finishBottle(deps(exec), mine);
+      assert.ok(result.ok);
+      await result.undo();
+      assert.deepEqual(calls[1]?.variables.input, input);
+    }
+  });
+
+  test("refuses someone else's bottle and a finished one, and writes nothing", async () => {
+    const { calls, exec } = recorder();
+    for (const wrong of [
+      { ...mine, isOwner: false },
+      { ...mine, emptyAt: "2026-12-02T18:00:00Z" },
+    ]) {
+      assert.equal((await finishBottle(deps(exec), wrong)).ok, false);
+    }
+    assert.equal(calls.length, 0);
+  });
+});
+
+describe("removeBottle (OWNER-4)", () => {
+  const before = { cellarId: "c-home", id: "b-1" } as never;
+  const deps = (
+    exec: ReturnType<typeof recorder>["exec"],
+    read: () => Promise<typeof before | null> = async () => before,
+  ) => ({
+    read,
+    remove: exec("remove", "removeItemFromCellar"),
+    restore: exec("restore", "restoreCellarItem"),
+  });
+
+  test("removes that bottle, and Undo restores the row read before", async () => {
+    const { calls, exec } = recorder((name) => ({
+      __typename: name === "remove" ? "RemovedCellarItem" : "CellarItem",
+    }));
+    const result = await removeBottle(deps(exec), bottle);
+    assert.ok(result.ok);
+    assert.deepEqual(await result.undo(), { ok: true });
+    assert.deepEqual(calls, [
+      {
+        name: "remove",
+        variables: { cellarId: "c-home", cellarItemId: "b-1" },
+      },
+      { name: "restore", variables: before },
+    ]);
+  });
+
+  test("refuses someone else's bottle, and one it could not read first", async () => {
+    const { calls, exec } = recorder();
+    const theirs = await removeBottle(deps(exec), {
+      ...bottle,
+      isOwner: false,
+    });
+    const unread = await removeBottle(
+      deps(exec, async () => null),
+      bottle,
+    );
+    assert.equal(theirs.ok, false);
+    assert.equal(unread.ok, false);
+    assert.equal(calls.length, 0);
+  });
+
+  test("says what the API refused", async () => {
+    const { exec } = recorder(() => ({
+      __typename: "ForbiddenError",
+      message: "Not your cellar",
+    }));
+    const result = await removeBottle(deps(exec), bottle);
     assert.ok(!result.ok);
     assert.equal(result.message, "Not your cellar");
   });

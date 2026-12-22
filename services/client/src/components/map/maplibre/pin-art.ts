@@ -26,7 +26,9 @@ import { MAP_KIND_ORDER, type MapKind } from "@/lib/tokens";
 import {
   type FilterKind,
   filterKindOfCategory,
+  kindPasses,
   type PlaceKind,
+  withBarKinds,
 } from "../core/map-places";
 
 /* -------------------------------------------------------------------------- */
@@ -237,9 +239,7 @@ export const kindOfCategory = (
 export const passesKinds = (
   category: string | null | undefined,
   kinds: readonly FilterKind[],
-): boolean =>
-  kinds.length === 0 ||
-  (kinds as readonly string[]).includes(filterKindOfCategory(category));
+): boolean => kindPasses(filterKindOfCategory(category), kinds);
 
 /**
  * The chips as a filter over a `places` feature, or null for no chips. A
@@ -254,7 +254,7 @@ export function kindsFilter(
   return [
     "in",
     kindExpression(),
-    ["literal", Array.from(new Set(kinds)).sort()],
+    ["literal", Array.from(new Set(withBarKinds(kinds))).sort()],
   ];
 }
 
@@ -264,7 +264,7 @@ export function dotsKindsFilter(
 ): ExpressionSpecification | null {
   if (kinds.length === 0) return null;
   const slots = MAP_KINDS.flatMap((kind: ContractKind, i) =>
-    (kinds as readonly string[]).includes(kind) ? [i] : [],
+    kindPasses(kind, kinds) ? [i] : [],
   );
   return ["in", ["coalesce", ["get", "k"], -1], ["literal", slots]];
 }

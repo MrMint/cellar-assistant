@@ -22,7 +22,6 @@ import {
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { unwrapResult } from "@/lib/api/result";
-import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 
 type BrandOption = {
@@ -82,7 +81,8 @@ export function pickerWords(label: string): {
  * own beside the field's.
  */
 export function BrandPicker({
-  value,
+  // WN-1, WQ-2: the caller holds the text, so the box follows when it changes.
+  value: inputValue,
   onChange,
   disabled,
   label = "Maker",
@@ -93,7 +93,6 @@ export function BrandPicker({
   const noteId = `${id}-note`;
   const words = pickerWords(label);
   const anchorRef = useRef<HTMLDivElement>(null);
-  const [inputValue, setInputValue] = useState(value);
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
   // The highlighted option, for the option list it was made in.
@@ -151,13 +150,11 @@ export function BrandPicker({
   };
 
   const pick = (option: BrandOption) => {
-    setInputValue(option.name);
     onChange(option.name);
     setOpen(false);
   };
 
   const clear = () => {
-    setInputValue("");
     onChange("");
   };
 
@@ -219,7 +216,6 @@ export function BrandPicker({
               disabled={disabled}
               value={inputValue}
               onChange={(event) => {
-                setInputValue(event.target.value);
                 onChange(event.target.value);
                 setOpen(true);
               }}
@@ -310,19 +306,6 @@ export function BrandPicker({
         <FieldDescription id={noteId} className="break-words">
           {words.newNote(trimmedInput)}
         </FieldDescription>
-      )}
-      {showNewBrandNote && options.length === 0 && !disabled && (
-        // H-134: no brand matched, so the way back is one tap.
-        <button
-          type="button"
-          onClick={() => {
-            feedback("tick");
-            clear();
-          }}
-          className="t-body min-h-11 self-start rounded-md border border-edge-2 px-3 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2"
-        >
-          Clear search
-        </button>
       )}
     </Field>
   );

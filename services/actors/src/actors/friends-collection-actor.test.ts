@@ -872,6 +872,78 @@ describe.skipIf(skip)("FriendsCollectionActor", () => {
       });
     });
 
+    it("a shared round counts for each drinker the viewer may see (HOME-6)", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const friend = await seedUser(db);
+        const stranger = await seedUser(db);
+        await seedFriendship(db, viewer, friend);
+        const wine = await seedWine(db, viewer, "Shared round");
+        const round = await seedCheckIn(db, { userId: friend, item: wine });
+        const mine = await seedCheckIn(db, {
+          userId: viewer,
+          item: wine,
+          createdById: friend,
+          groupId: round,
+        });
+        await seedCheckIn(db, {
+          userId: stranger,
+          item: wine,
+          createdById: friend,
+          groupId: round,
+        });
+        const actor = await activate(
+          createActor(FriendsCollectionActor, viewer, db),
+        );
+        const ids = async (filter: Partial<FriendsFeedFilter>) =>
+          (
+            await actor.friendsFeed(
+              userCtx(viewer, "r"),
+              { kinds: ["CHECKED_IN"], ...filter },
+              pageArgs({ first: 10 }),
+            )
+          ).entries.map((e) => e.node.id);
+        // The stranger's row of the round never appears.
+        expect((await ids({ authors: "ALL" })).sort()).toEqual(
+          [round, mine].sort(),
+        );
+        expect(await ids({ authors: "VIEWER" })).toEqual([mine]);
+        expect(await ids({ authors: "ALL", authorId: viewer })).toEqual([mine]);
+        expect(await ids({ authors: "ALL", authorId: friend })).toEqual([
+          round,
+        ]);
+      });
+    });
+
+    it("REVIEWED alone brings the starred check-ins, never a stranger's (HOME-8)", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const friend = await seedUser(db);
+        const stranger = await seedUser(db);
+        await seedFriendship(db, viewer, friend);
+        const wine = await seedWine(db, viewer, "Starred");
+        await seedItemReview(db, friend, wine, 4);
+        const starred = await seedCheckIn(db, { userId: friend, item: wine });
+        await seedCheckIn(db, { userId: friend, item: wine });
+        const theirs = await seedCheckIn(db, { userId: stranger, item: wine });
+        await db.execute(sql`
+          update public.check_ins set score = 4
+          where id in (${starred}::uuid, ${theirs}::uuid)
+        `);
+        const actor = await activate(
+          createActor(FriendsCollectionActor, viewer, db),
+        );
+        const { entries } = await feedPage(actor, viewer, 10, null, [
+          "REVIEWED",
+        ]);
+        expect(entries.map((e) => e.node.kind).sort()).toEqual([
+          "CHECKED_IN",
+          "REVIEWED",
+        ]);
+        expect(entries.map((e) => e.node.id)).toContain(starred);
+      });
+    });
+
     /*
      * MC-feed (L28): `authors` picks whose rows. `ALL` is the viewer's and
      * their friends' in one keyset page, `VIEWER` the viewer's alone; a

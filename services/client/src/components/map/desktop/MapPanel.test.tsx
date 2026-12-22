@@ -252,7 +252,7 @@ describe("offline (F-188)", () => {
     lost = true;
     await mount(listOf({ places: [] }));
     assert.deepEqual(names(), ["Alpha Café", "Bravo Bar"]);
-    assert.match(text(), /Offline · changes wait/);
+    assert.match(text(), /Offline\. You can look, but not save/);
     assert.doesNotMatch(text(), /No places in view/);
   });
 
@@ -266,7 +266,7 @@ describe("offline (F-188)", () => {
     lost = true;
     await mount(listOf({ places: [two[1] ?? place("x", "x")] }));
     assert.deepEqual(names(), ["Alpha Café", "Bravo Bar"]);
-    assert.match(text(), /Offline · changes wait/);
+    assert.match(text(), /Offline\. You can look, but not save/);
     assert.match(text(), /In view\s*2/);
   });
 
@@ -383,5 +383,53 @@ describe("the list's foot past what it lists (W2-D3, FR-3)", () => {
   test("every place listed, no foot", async () => {
     await mount(listOf({ places: two }));
     assert.equal(container.querySelector('[data-slot="map-list-rest"]'), null);
+  });
+});
+
+describe("picking and sorting are where you can see them (MAP-20, MAP-21)", () => {
+  const rows = [place("a", "Alpha"), place("b", "Beta")];
+
+  test("a row's pick box is there before anything is picked", async () => {
+    await mount(listOf({ places: rows }));
+    const box = container.querySelector<HTMLElement>(
+      '[aria-label="Pick Alpha"]',
+    );
+    assert.ok(box);
+    await act(async () => box.click());
+    assert.match(container.textContent ?? "", /1 picked/);
+  });
+
+  test("with touch the box shows at rest, on a 44 px target (VD-10)", async () => {
+    await mount(listOf({ places: rows }));
+    const box = container.querySelector('[aria-label="Pick Alpha"]');
+    const classes = box?.className.split(" ") ?? [];
+    for (const name of [
+      "opacity-100",
+      "pointer-events-auto",
+      "size-5",
+      // 20 px less its 1 px border, and 13 px past it each way.
+      "before:-inset-3.25",
+    ])
+      assert.ok(classes.includes(`any-pointer-coarse:${name}`), name);
+  });
+
+  test("the table is sorted by its headings alone", async () => {
+    await mount(listOf({ places: rows }), { view: "table" });
+    assert.ok(container.querySelector('[data-slot="map-table"]'));
+    assert.doesNotMatch(container.textContent ?? "", /Sort/);
+  });
+});
+
+describe("a filtered search on the desktop (MAP-1)", () => {
+  test("offers to clear the filter", async () => {
+    await mount(
+      listOf({
+        query: "lantern",
+        kinds: ["coffee"],
+        searchFilters: ["Coffee"],
+      }),
+    );
+    assert.match(container.textContent ?? "", /in Coffee/);
+    assert.match(container.textContent ?? "", /Clear filter/);
   });
 });

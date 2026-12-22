@@ -1,10 +1,15 @@
 "use client";
 
 import type { ResultOf } from "gql.tada";
+import Image from "next/image";
 import { useState } from "react";
 import { type OperationResult, useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
 import { AddPhotoModal } from "@/components/item/AddPhoto";
+import {
+  PhotoRefusedError,
+  photoSaveWords,
+} from "@/components/item/save-words";
 import { uploadFile } from "@/lib/api/files";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
@@ -45,10 +50,76 @@ export function placeHeroPhoto({
   return null;
 }
 
+/** One photo the place's page can show. */
+export type PlaceShownPhoto = {
+  readonly url: string;
+  readonly google: PlaceGooglePhoto | null;
+};
+
 /**
- * The attached photo from `addPlacePhoto`'s answer, or an Error carrying the
- * server's words: the add dialog and Undo's toast read `.message` off an
- * Error, so a refusal must be one.
+ * MAP-23: every photo with a readable URL, in the hero's order: yours, then
+ * Google's, then other people's. The first is the hero.
+ */
+export function placeShownPhotos({
+  googlePhotos,
+  userPhotos,
+}: {
+  googlePhotos: readonly PlaceGooglePhoto[];
+  userPhotos: readonly PlaceUserPhoto[];
+}): PlaceShownPhoto[] {
+  const shown = (
+    url: string | null | undefined,
+    google: PlaceGooglePhoto | null = null,
+  ): PlaceShownPhoto[] => (url ? [{ url, google }] : []);
+  return [
+    ...userPhotos.filter((p) => p.mine).flatMap((p) => shown(p.url)),
+    ...googlePhotos.flatMap((p) => shown(p.url, p)),
+    ...userPhotos.filter((p) => !p.mine).flatMap((p) => shown(p.url)),
+  ];
+}
+
+/** The place's photos under its hero, when it has more than the hero's. */
+export function PlacePhotoStrip({
+  photos,
+  onOpen,
+}: {
+  photos: readonly PlaceShownPhoto[];
+  onOpen: (url: string) => void;
+}) {
+  if (photos.length < 2) return null;
+  return (
+    <ul
+      aria-label="Photos"
+      data-slot="place-photo-strip"
+      className="m-0 flex list-none gap-2 overflow-x-auto p-1"
+    >
+      {photos.map((photo, index) => (
+        <li key={photo.url} className="shrink-0">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`Open photo ${index + 1} of ${photos.length}`}
+            onClick={() => onOpen(photo.url)}
+            className="relative block size-18 overflow-hidden rounded-md bg-surface-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <Image
+              src={photo.url}
+              alt=""
+              fill
+              sizes="72px"
+              className="object-cover"
+            />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The attached photo from `addPlacePhoto`'s answer, or a `PhotoRefusedError`
+ * with its code: the add dialog and Undo's toast say it in the app's words,
+ * never the server's (H-38).
  */
 export const attachedPhoto = (
   response: Pick<
@@ -57,10 +128,10 @@ export const attachedPhoto = (
   >,
 ) => {
   if (response.error) {
-    throw new Error(failureFromTransport(response.error).message);
+    throw new PhotoRefusedError(failureFromTransport(response.error).code);
   }
   const result = unwrapResult(response.data?.addPlacePhoto, "PlaceUserPhoto");
-  if (!result.ok) throw new Error(result.error.message);
+  if (!result.ok) throw new PhotoRefusedError(result.error.code);
   return result.data;
 };
 
@@ -90,13 +161,7 @@ export function usePlacePhotos({
     const fileId = await uploadFile(client, file, "place-photo", {
       verify: true,
     });
-    try {
-      await attach(fileId);
-    } catch (cause) {
-      throw new Error(
-        cause instanceof Error ? cause.message : "Couldn’t add the photo.",
-      );
-    }
+    await attach(fileId);
     setAdding(false);
     feedback("success");
     notify("Photo added");
@@ -112,7 +177,7 @@ export function usePlacePhotos({
     if (!result.ok) {
       feedback("refuse");
       notify("Couldn’t remove the photo", {
-        description: result.error.message,
+        description: photoSaveWords(new PhotoRefusedError(result.error.code)),
         tone: "error",
       });
       return;
@@ -122,7 +187,7 @@ export function usePlacePhotos({
       undo: () => {
         void attach(photo.fileId).then(onChanged, (cause: unknown) =>
           notify("Couldn’t put the photo back", {
-            description: cause instanceof Error ? cause.message : undefined,
+            description: photoSaveWords(cause),
             tone: "error",
           }),
         );

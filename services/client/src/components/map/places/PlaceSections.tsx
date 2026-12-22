@@ -100,6 +100,8 @@ function useEntryRank(entry: PlaceListEntry): {
     query: ListRanksQuery,
     variables: { id: listId },
     pause: listId === "",
+    // MAP-4: a cached list read before the place joined it has no rank for it.
+    requestPolicy: "cache-and-network",
   });
   const list = unwrapResult(data?.tierList, "TierList");
   if (!list.ok) return { rank: null, total: null };
@@ -344,7 +346,8 @@ export type PlaceWhere = {
 export const directionsTarget = (
   place: PlaceWhere,
 ): { url: string; label: string } => {
-  if (place.street_address) {
+  // MAP-5: a street with no town could be in any city: the pin instead.
+  if (place.street_address && (place.locality || !place.location)) {
     const address = [place.street_address, place.locality, place.region]
       .filter(Boolean)
       .join(", ");
@@ -358,7 +361,7 @@ export const directionsTarget = (
     const [lng, lat] = coordinates;
     return {
       url: `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`,
-      label: "Directions to the pin",
+      label: place.street_address ? "Directions" : "To the pin",
     };
   }
   return {
@@ -392,6 +395,7 @@ export function PlaceWhereCard({
 }) {
   const directions = directionsTarget(place);
   const cityLine = [place.locality, place.region].filter(Boolean).join(", ");
+  const address = place.street_address || cityLine || "No street address";
   const meta = [place.street_address ? cityLine : "", distance ?? ""]
     .filter((part) => part !== "")
     .join(" · ");
@@ -403,15 +407,15 @@ export function PlaceWhereCard({
           strokeWidth={ICON_STROKE}
           className="size-5 shrink-0 text-glyph"
         />
-        <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-11 min-w-0 flex-1 flex-col justify-center">
           <Link
             href={`/map?placeId=${place.id}`}
             overlay
             underline="none"
-            aria-label={`Show ${place.name} on the map`}
+            aria-label={`${address}, show ${place.name} on the map`}
             className="t-body text-ink"
           >
-            {place.street_address || cityLine || "No street address"}
+            {address}
           </Link>
           {meta !== "" && <p className="t-cap m-0 text-ink-2">{meta}</p>}
         </div>
@@ -421,9 +425,14 @@ export function PlaceWhereCard({
             variant={directionsShown === "solid" ? "default" : "outline"}
             className="shrink-0"
           >
-            <a href={directions.url} target="_blank" rel="noopener noreferrer">
+            <a
+              href={directions.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-place-key="d"
+            >
               <Directions aria-hidden strokeWidth={ICON_STROKE} />
-              {directions.label === "Directions" ? "Directions" : "To the pin"}
+              {directions.label}
             </a>
           </Button>
         )}
@@ -446,6 +455,7 @@ function ActionTile({
   onPress,
   disabledWhy,
   lockedWhy,
+  placeKey,
 }: {
   label: string;
   glyph: ReactNode;
@@ -455,12 +465,15 @@ function ActionTile({
   disabledWhy?: string;
   /** Held in its state (not dimmed): names the reason's element. */
   lockedWhy?: string;
+  /** The desktop key that presses it (`PlacePageKeys`). */
+  placeKey?: string;
 }) {
   const disabled = disabledWhy !== undefined;
   const locked = lockedWhy !== undefined;
   return (
     <button
       type="button"
+      data-place-key={placeKey}
       aria-pressed={on}
       aria-busy={pending || undefined}
       aria-disabled={disabled || locked || undefined}
@@ -567,6 +580,8 @@ export function PlaceActionsRow({
     visited: visitTile.on,
     canAddPhoto: onAddPhoto !== undefined,
   });
+  // MAP-18: a closed place can't go on the list; one that is on it comes off.
+  const cantWant = closed && !want.saved && slotOne === "want-to-try";
   return (
     <div data-slot="place-actions" className="flex flex-col gap-2">
       {/* biome-ignore lint/a11y/useSemanticElements: a row of toggles, not a form; the boards' outline reads it as the Actions group. */}
@@ -591,7 +606,8 @@ export function PlaceActionsRow({
             on={want.saved}
             pending={want.pending}
             onPress={() => void want.toggle()}
-            disabledWhy={closed ? PLACE_CLOSED_WHY : undefined}
+            disabledWhy={cantWant ? PLACE_CLOSED_WHY : undefined}
+            placeKey="w"
             glyph={
               <WantToTry
                 strokeWidth={ICON_STROKE}
@@ -605,6 +621,7 @@ export function PlaceActionsRow({
           on={visitTile.on}
           pending={visited.pending}
           onPress={visited.toggle}
+          placeKey="v"
           lockedWhy={visitTile.locked ? PLACE_RANKED_VISITED_WHY : undefined}
           glyph={<Check strokeWidth={ICON_STROKE} className="size-5" />}
         />
@@ -613,6 +630,7 @@ export function PlaceActionsRow({
           on={loved.on}
           pending={loved.pending}
           onPress={loved.toggle}
+          placeKey="h"
           glyph={
             <Love
               strokeWidth={ICON_STROKE}
@@ -638,8 +656,8 @@ export function PlaceActionsRow({
           unmark it
         </p>
       )}
-      {closed && (
-        <p id={PLACE_CLOSED_WHY} className="sr-only">
+      {cantWant && (
+        <p id={PLACE_CLOSED_WHY} className="t-cap m-0 text-center text-ink-2">
           It’s closed, so it can’t go on Want to try
         </p>
       )}
@@ -648,6 +666,16 @@ export function PlaceActionsRow({
 }
 
 const PLACE_CLOSED_WHY = "place-closed-why";
+
+/**
+ * MAP-36: a phone number as Google writes the ones it gives: a North American
+ * number stored as "+16125550199" reads "(612) 555-0199". Any other number
+ * stays as it is.
+ */
+export const phoneWords = (phone: string): string => {
+  const parts = /^\+?1(\d{3})(\d{3})(\d{4})$/.exec(phone.trim());
+  return parts ? `(${parts[1]}) ${parts[2]}-${parts[3]}` : phone;
+};
 
 // ── Info ───────────────────────────────────────────────────────────────
 
@@ -788,7 +816,7 @@ export function PlaceInfoCard({
       )}
       {phone && (
         <ContactRow icon={Phone} href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
-          {phone}
+          {phoneWords(phone)}
         </ContactRow>
       )}
       {website && (

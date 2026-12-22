@@ -11,6 +11,8 @@ import { SEE_ALL_CLASS } from "./HomeLayout";
 describe("worded section actions keep a 3:1 outline (F-183)", () => {
   test("SEE_ALL_CLASS carries border border-edge-2", () => {
     assert.match(SEE_ALL_CLASS, /\bborder border-edge-2\b/);
+    // DESK-38: plain ink, as Cellars draws it.
+    assert.match(SEE_ALL_CLASS, /\btext-ink(?!-)/);
   });
 
   test("Search's See all (QUIET_LINK) carries border border-edge-2", () => {

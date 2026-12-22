@@ -128,8 +128,11 @@ export const recipeShareBlocked = ({
  */
 export function RecipeShareBlockedBody({
   blocked,
+  onWhoSeesIt,
 }: {
   blocked: RecipeShareBlocked;
+  /** Opens the "Who sees it" sheet; the edit page without it. */
+  onWhoSeesIt?: () => void;
 }) {
   const Glyph = blocked.glyph === "edit" ? Edit : Lock;
   return (
@@ -143,11 +146,22 @@ export function RecipeShareBlockedBody({
       </span>
       <span className="t-title text-ink">{blocked.title}</span>
       <span className="t-body text-ink-2">{blocked.line}</span>
-      <Button asChild size="lg" className="w-full self-stretch">
-        <Link href={blocked.action.href} underline="none">
+      {blocked.glyph === "lock" && onWhoSeesIt !== undefined ? (
+        <Button
+          type="button"
+          size="lg"
+          className="w-full self-stretch"
+          onClick={onWhoSeesIt}
+        >
           {blocked.action.label}
-        </Link>
-      </Button>
+        </Button>
+      ) : (
+        <Button asChild size="lg" className="w-full self-stretch">
+          <Link href={blocked.action.href} underline="none">
+            {blocked.action.label}
+          </Link>
+        </Button>
+      )}
     </div>
   );
 }
@@ -324,6 +338,7 @@ export function RecipeShareSheet({
   type,
   about,
   photoUrl,
+  onWhoSeesIt,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -334,13 +349,16 @@ export function RecipeShareSheet({
   /** Whether the viewer wrote it: "your friends" only for the author. */
   isOwner?: boolean;
   authorName?: string | null;
+  onWhoSeesIt?: () => void;
 } & Omit<RecipeSharePreview, "authorName">) {
   const origin = useOrigin();
   const blocked = recipeShareBlocked({ recipeId, privacy, isDraft, isOwner });
   if (blocked !== null) {
     return (
       <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Share">
-        {open && <RecipeShareBlockedBody blocked={blocked} />}
+        {open && (
+          <RecipeShareBlockedBody blocked={blocked} onWhoSeesIt={onWhoSeesIt} />
+        )}
       </ResponsiveDialog>
     );
   }

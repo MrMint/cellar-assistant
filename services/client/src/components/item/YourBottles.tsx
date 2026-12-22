@@ -12,10 +12,12 @@ import { useMutation } from "urql";
 import { ChevronRight, Home, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { LEVEL_FILL } from "@/components/cellar/BottleCard";
 import {
+  addedAt,
   type BlockBottle,
   type BlockRow,
   blockNoun,
@@ -26,27 +28,28 @@ import {
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { dateFactOptions, Timestamp } from "@/components/common/Timestamp";
 import { typeWords } from "@/components/drink-log/type-words";
-import {
-  NOT_YET_LEVEL,
-  putBackLevel,
-  putBackMessage,
-} from "@/components/pour/pour-plan";
+import { NOT_YET_LEVEL, putBackMessage } from "@/components/pour/pour-plan";
 import { Button } from "@/components/ui/button";
 import {
+  CellarItemRowFragment,
   EmptyCellarItemMutation,
   OpenCellarItemMutation,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
+import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
+import { gesture } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AddToCellarSheet } from "./AddToCellarActions";
 import { bottleHref } from "./adapter";
 import { useFinishToast } from "./FinishBottleDialogs";
+import { openedByFinishing } from "./finish-bottle";
+import { type FreshnessItem, localDay, windowLine } from "./freshness";
 import { HeldBackNote } from "./HeldBackNote";
 import { useItemActions } from "./ItemActions";
 import type { YourBottle } from "./item-page-model";
 import { LoadingButton } from "./LoadingButton";
-import { openBottle } from "./parts/item-writes";
+import { finishBottle, openBottle } from "./parts/item-writes";
 import { useRefreshAfterWrite } from "./parts/pane-refresh";
 import { ThisBottleDialog } from "./ThisBottleDialog";
 import { useFinishBottle } from "./useFinishBottle";
@@ -82,6 +85,12 @@ export type YourBottlesProps = {
    * the lead bottle's act (Pour…) sit side by side under the level.
    */
   paired?: boolean;
+  /** The item's shelf-life keys: the lead bottle's drink window (ITEM-7). */
+  freshness?: FreshnessItem | null;
+  /** The page is about someone else's bottle: yours is "Your bottle". */
+  visiting?: boolean;
+  /** FRESH-12: the bookmark, beside Add, while you hold none of it. */
+  wantToTry?: ReactNode;
 };
 
 /** A bottle's level as a small upright bottle — dashed once it is finished.
@@ -144,11 +153,13 @@ function LevelCells({ level }: { level: number }) {
 
 /**
  * The row's sub-line (Cellars-Pour L1-14, H5-89): "Opened Dec 2 · Rack A",
- * "Added Oct 9 · Rack A", "Finished May 11". `where` is only passed for the
- * row that leads (the open one, else the sealed one): the finished row never
- * names it.
+ * "Added Oct 9 · Rack A", "Finished May 11". Among several rows the title is
+ * the place (CELLAR-36), so the sub-line leaves it out; a finished row never
+ * names one.
  */
 type RowText = {
+  /** The count row's place, ahead of the date so it is never cut off. */
+  lead: string | null;
   /** "Opened", "Added", "Finished"; null for a sealed row with no date. */
   label: string | null;
   at: string | null;
@@ -160,32 +171,41 @@ type RowText = {
 const rowText = (
   row: BlockRow,
   first: YourBottle | undefined,
-  { here, severalCellars }: { here: boolean; severalCellars: boolean },
+  { severalCellars }: { severalCellars: boolean },
 ): RowText => {
-  const location = first?.location?.trim() || null;
-  const cellar = severalCellars ? (first?.cellarName ?? null) : null;
-  const where = here
-    ? (location ?? cellar)
-    : row.kind === "sealed"
-      ? cellar
+  const place =
+    row.kind === "finished" || row.titleIsPlace
+      ? null
+      : first?.location?.trim() || null;
+  const cellar =
+    severalCellars && row.kind !== "finished"
+      ? (first?.cellarName ?? null)
       : null;
+  const counted = row.bottles.length > 1;
+  const lead = counted ? place : null;
+  const where = (counted ? null : place) ?? cellar;
   if (row.date !== null) {
-    return { label: row.date.label, at: row.date.at, note: null, where };
+    return { lead, label: row.date.label, at: row.date.at, note: null, where };
   }
-  if (row.kind === "sealed" && first?.createdAt) {
-    return { label: "Added", at: first.createdAt, note: null, where };
+  const added = first === undefined ? null : addedAt(first);
+  if (row.kind === "sealed" && added !== null) {
+    return { lead, label: "Added", at: added, note: null, where };
   }
   return {
+    lead,
     label: null,
     at: null,
-    note: row.note,
-    where: here ? location : null,
+    // An open bottle with no date still says what it is.
+    note: row.note ?? (row.kind === "open" ? "Open" : "Finished"),
+    // A sealed note names its cellar already.
+    where: counted ? null : place,
   };
 };
 
 function RowSub({ text }: { text: RowText }) {
   return (
     <>
+      {text.lead !== null && `${text.lead} · `}
       {text.label !== null && text.at !== null ? (
         <>
           {text.label} <Timestamp iso={text.at} precision="date" />
@@ -199,12 +219,55 @@ function RowSub({ text }: { text: RowText }) {
 }
 
 /**
+ * ITEM-7: when to drink a bottle ("Drink by Jan 2016, typical for this
+ * style"), or null. The words turn on the viewer's day.
+ */
+const windowOf = (
+  bottle: YourBottle | undefined,
+  item: FreshnessItem | null,
+  today: string | null,
+): string | null =>
+  bottle === undefined || item === null
+    ? null
+    : windowLine(
+        {
+          openAt: bottle.openAt,
+          emptyAt: bottle.emptyAt,
+          packagedOn: bottle.packagedOn ?? null,
+          acquiredOn: bottle.acquiredOn ?? null,
+          drinkFrom: bottle.drinkFrom ?? null,
+          drinkUntil: bottle.drinkUntil ?? null,
+          priceAmount: null,
+          priceCurrency: null,
+          location: null,
+        },
+        item,
+        today ?? "1970-01-01",
+      );
+
+/** `ready` is false until the viewer's day is known; the line keeps its height. */
+function WindowLine({ line, ready }: { line: string; ready: boolean }) {
+  return (
+    <span
+      data-slot="bottle-window"
+      className={cn("t-cap tabular text-ink-2", !ready && "invisible")}
+    >
+      {line}
+    </span>
+  );
+}
+
+/**
  * The row's name, as the board writes it (W2-15): "This bottle, opened Dec 2
  * · Rack A. Dates, price, where it lives". The date is the viewer's local
  * day, so the name is set after mount; until then the row is named by its
  * text.
  */
-const useRowName = (title: string, text: RowText): string | undefined => {
+const useRowName = (
+  title: string,
+  text: RowText,
+  window: string | null,
+): string | undefined => {
   const [name, setName] = useState<string | undefined>(undefined);
   useEffect(() => {
     let sub = text.note ?? "";
@@ -219,25 +282,32 @@ const useRowName = (title: string, text: RowText): string | undefined => {
           ).format(date);
       sub = `${text.label} ${day}`.trim();
     }
+    if (text.lead !== null) sub = `${text.lead} · ${sub}`;
     if (text.where !== null) sub = `${sub} · ${text.where}`;
+    if (window !== null) sub = `${sub}. ${window}`;
     const lowered = sub.charAt(0).toLowerCase() + sub.slice(1);
     setName(`${title}, ${lowered}. Dates, price, where it lives`);
-  }, [title, text.label, text.at, text.note, text.where]);
+  }, [title, text.lead, text.label, text.at, text.note, text.where, window]);
   return name;
 };
 
 function BottleRowButton({
   title,
   text,
+  window,
+  ready,
   glyph,
   onOpen,
 }: {
   title: string;
   text: RowText;
+  /** VA-2: this row's own drink-by line, when the bottles' differ. */
+  window: string | null;
+  ready: boolean;
   glyph: ReactNode;
   onOpen: () => void;
 }) {
-  const name = useRowName(title, text);
+  const name = useRowName(title, text, ready ? window : null);
   return (
     <button
       type="button"
@@ -252,6 +322,7 @@ function BottleRowButton({
         <span className="t-cap tabular truncate text-ink-2">
           <RowSub text={text} />
         </span>
+        {window !== null && <WindowLine line={window} ready={ready} />}
       </span>
     </button>
   );
@@ -260,14 +331,20 @@ function BottleRowButton({
 /**
  * "Finished it?" in the block (ITM-28, FI2-7). Not yet keeps a drop, with
  * Undo; Finished empties it with N13a's Undo toast and then opens the Pour
- * sheet on "How was it?" (Cellars-Pour `rate`).
+ * sheet on "How was it?" (Cellars-Pour `rate`). It stays mounted once the
+ * question is answered: the toast and its Undo are its own (R-277).
  */
 function FinishAsk({
   bottle,
+  asking,
+  gone,
   onNotYet,
   onFinished,
 }: {
   bottle: BlockBottle;
+  asking: boolean;
+  /** The page has it as finished. */
+  gone: boolean;
   onNotYet: () => void;
   onFinished: () => void;
 }) {
@@ -278,13 +355,20 @@ function FinishAsk({
   useFinishToast(finish, bottle.cellarName ?? undefined);
   const phase = finish.state.phase;
   const busy = phase === "finishing";
-  const finishedOnce = useRef(false);
+  const told = useRef(phase);
   useEffect(() => {
-    if (phase === "finished" && !finishedOnce.current) {
-      finishedOnce.current = true;
-      onFinished();
-    }
+    const was = told.current;
+    told.current = phase;
+    if (phase === "finished" && was === "finishing") onFinished();
   }, [phase, onFinished]);
+  // Put back some other way: this Undo would now change it again.
+  const { dismiss } = finish;
+  const wasGone = useRef(gone);
+  useEffect(() => {
+    if (wasGone.current && !gone && phase === "finished") dismiss();
+    wasGone.current = gone;
+  }, [gone, phase, dismiss]);
+  if (!asking) return null;
   return (
     <div data-slot="finish-ask" className="grid grid-cols-2 gap-3">
       <Button variant="outline" disabled={busy} onClick={onNotYet}>
@@ -311,7 +395,7 @@ function FinishAsk({
  * "2 sealed", "No beers") beside the one solid **Check in**; the ten-cell
  * level when a bottle is open; a row per bottle (identical sealed ones
  * share one) that opens This bottle, with one ghost act — Open one, Pour…
- * (Steep…, Brew…; none on a single-serve beer) or Put back; then a row per
+ * (Steep…, Brew…; Finish on a single-serve beer) or Put back; then a row per
  * cellar with this item's count there, a door to that shelf.
  *
  * Check in opens the Check in sheet for the lead bottle (O-1: RA-14
@@ -330,6 +414,9 @@ export function YourBottles({
   hideCheckIn = false,
   cellarsFirst = false,
   paired = false,
+  freshness = null,
+  visiting = false,
+  wantToTry = null,
 }: YourBottlesProps) {
   const navigate = useNavigate();
   const actions = useItemActions();
@@ -345,6 +432,10 @@ export function YourBottles({
   const [sheetFor, setSheetFor] = useState<BlockBottle | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [finishingId, setFinishingId] = useState<string | null>(null);
+  // When a row's own act last ran: a quick second tap lands on the row once
+  // the button is gone, and must not open the sheet (RESILIENCE-19).
+  const actedAt = useRef(Number.NEGATIVE_INFINITY);
   const [puttingBackId, setPuttingBackId] = useState<string | null>(null);
   const [, startOpen] = useTransition();
   const [, openItem] = useMutation(OpenCellarItemMutation);
@@ -357,10 +448,23 @@ export function YourBottles({
   const leadId = bottleBlock(itemType, bottles).lead?.id ?? null;
   const block = bottleBlock(itemType, bottles, {
     notYet: notYetId !== null && notYetId === leadId,
+    visiting,
   });
   const lead = block.lead;
+  const asking = block.asking ? lead : null;
+  const [asked, setAsked] = useState<{
+    itemId: string;
+    bottles: readonly BlockBottle[];
+  }>({ itemId, bottles: [] });
+  if (asked.itemId !== itemId) setAsked({ itemId, bottles: [] });
+  else if (
+    asking !== null &&
+    !asked.bottles.some((bottle) => bottle.id === asking.id)
+  ) {
+    setAsked({ itemId, bottles: [...asked.bottles, asking] });
+  }
+  const hasOpen = block.rows.some((row) => row.kind === "open");
   const byId = new Map(bottles.map((bottle) => [bottle.id, bottle]));
-  const hasOpenRow = block.rows.some((row) => row.kind === "open");
   const severalCellars =
     new Set(
       bottles
@@ -368,9 +472,25 @@ export function YourBottles({
         .map((bottle) => bottle.cellarId),
     ).size > 1;
 
+  // The viewer's day, set after mount so the server and browser agree.
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => setToday(localDay(new Date())), []);
+  // VA-2: the block's line speaks for every bottle still here. When they
+  // differ, each row says its own and the block says none.
+  const windowFor = (bottle: BlockBottle) =>
+    windowOf(byId.get(bottle.id), freshness, today);
+  const windows = new Set(
+    bottles.filter((bottle) => bottle.emptyAt === null).map(windowFor),
+  );
+  const sharedWindow = windows.size === 1 ? [...windows][0] : null;
+
   const setLevel = async (
     bottle: BlockBottle,
-    input: { percentageRemaining: number; emptyAt?: null },
+    input: {
+      percentageRemaining?: number;
+      emptyAt?: string | null;
+      openAt?: string | null;
+    },
   ) =>
     unwrapResult(
       (
@@ -388,23 +508,27 @@ export function YourBottles({
 
   /**
    * Put back on a finished row (ITM-29, W2-14): this bottle, back at the
-   * level it had (else a drop), with Undo that finishes it again.
+   * level it had (else a drop), with Undo that finishes it again on the day
+   * it was finished. The write names no level: the server puts back the one it
+   * kept, which may have changed since this page read it (VP-2), or a drop.
+   * One that finishing opened comes back sealed, as Undo gives it (R-278).
    */
   const onPutBack = async (bottle: BlockBottle) => {
-    const level = putBackLevel(
-      bottle.percentageRemaining,
-      byId.get(bottle.id)?.levelBeforeEmpty ?? null,
-    );
     setPuttingBackId(bottle.id);
+    const sealed = bottle.openAt === null || openedByFinishing(bottle);
     const saved = await setLevel(bottle, {
       emptyAt: null,
-      percentageRemaining: level,
+      ...(openedByFinishing(bottle) ? { openAt: null } : {}),
     });
     setPuttingBackId(null);
     if (!saved.ok) {
       failed(`Couldn’t put this ${noun.one} back`, saved.error.message);
       return;
     }
+    const { percentageRemaining: level } = readFragment(
+      CellarItemRowFragment,
+      saved.data,
+    );
     changed();
     const undoPutBack = async () => {
       const undone = unwrapResult(
@@ -416,11 +540,30 @@ export function YourBottles({
         ).data?.emptyCellarItem,
         "CellarItem",
       );
+      if (!undone.ok) {
+        changed();
+        failed("Couldn’t undo that", undone.error.message);
+        return;
+      }
+      // Finishing keeps the level for a later Put back and stamps today; the
+      // second write puts back the dates and the level it had.
+      const dated = await setLevel(bottle, {
+        emptyAt: bottle.emptyAt,
+        percentageRemaining: bottle.percentageRemaining,
+        ...(sealed ? { openAt: bottle.openAt } : {}),
+      });
       changed();
-      if (!undone.ok) failed("Couldn’t undo that", undone.error.message);
-      else notify("Change undone");
+      if (!dated.ok) {
+        failed(
+          "Finished again, but dated today",
+          "Couldn’t bring back the day it was first finished.",
+        );
+      } else notify("Change undone");
     };
-    notify(putBackMessage(level), { undo: () => void undoPutBack() });
+    notify(
+      sealed && level === 100 ? "Put back · sealed" : putBackMessage(level),
+      { undo: () => void undoPutBack() },
+    );
   };
 
   /** Not yet on "Finished it?": it keeps a drop, with Undo (Cellars-Pour). */
@@ -459,7 +602,33 @@ export function YourBottles({
     });
   }, [actions, leadForRate]);
 
+  /** Finish on an open beer: one write, no check-in, with Undo (ITEM-6). */
+  const onFinish = async (bottle: BlockBottle) => {
+    actedAt.current = performance.now();
+    setFinishingId(bottle.id);
+    const result = await finishBottle(
+      { empty: emptyItem, update: updateItem },
+      { ...bottle, isOwner: true },
+    );
+    setFinishingId(null);
+    actedAt.current = performance.now();
+    if (!result.ok) {
+      failed(`Couldn’t finish this ${noun.one}`, result.message);
+      return;
+    }
+    changed();
+    notify("Marked finished", {
+      undo: () => {
+        void result.undo().then((undone) => {
+          if (!undone.ok) failed("Couldn’t undo that", undone.message);
+          changed();
+        });
+      },
+    });
+  };
+
   const onOpenOne = (bottle: BlockBottle) => {
+    actedAt.current = performance.now();
     setOpeningId(bottle.id);
     startOpen(async () => {
       const result = await openBottle(
@@ -467,6 +636,7 @@ export function YourBottles({
         { ...bottle, isOwner: true },
       );
       setOpeningId(null);
+      actedAt.current = performance.now();
       if (!result.ok) {
         notify(`Couldn’t open this ${noun.one}`, {
           tone: "error",
@@ -505,7 +675,22 @@ export function YourBottles({
           data-item-key="p"
           onClick={() => onOpenOne(first)}
         >
-          {busy ? "Opening" : "Open one"}
+          {busy ? "Opening" : hasOpen ? "Open another" : "Open one"}
+        </LoadingButton>
+      );
+    }
+    if (row.act === "finish") {
+      const busy = finishingId === first.id;
+      return (
+        <LoadingButton
+          variant="outline"
+          className="relative z-10 shrink-0"
+          loading={busy}
+          disabled={finishingId !== null}
+          data-item-key="p"
+          onClick={() => void onFinish(first)}
+        >
+          {busy ? "Finishing" : "Finish"}
         </LoadingButton>
       );
     }
@@ -585,16 +770,21 @@ export function YourBottles({
         {!paired && checkIn}
       </div>
 
-      {block.asking && lead !== null && (
+      {asked.bottles.map((bottle) => (
         <FinishAsk
-          key={lead.id}
-          bottle={lead}
-          onNotYet={() => onNotYet(lead)}
+          key={bottle.id}
+          bottle={asking?.id === bottle.id ? asking : bottle}
+          asking={asking?.id === bottle.id}
+          gone={(byId.get(bottle.id)?.emptyAt ?? null) !== null}
+          onNotYet={() => onNotYet(bottle)}
           onFinished={onFinished}
         />
-      )}
+      ))}
       {block.level !== null && !block.asking && (
         <LevelCells level={block.level} />
+      )}
+      {sharedWindow && !block.asking && (
+        <WindowLine line={sharedWindow} ready={today !== null} />
       )}
       {paired && (checkIn !== null || pairedAct !== null) && (
         <div data-slot="bottle-acts" className="flex flex-wrap gap-3">
@@ -607,7 +797,7 @@ export function YourBottles({
 
   const rows =
     bottles.length === 0 ? (
-      <div data-slot="your-bottles-empty" className="flex">
+      <div data-slot="your-bottles-empty" className="flex flex-wrap gap-3">
         {/* With no cellar the sheet is the door to one (F-125). */}
         <Button
           variant="outline"
@@ -616,6 +806,7 @@ export function YourBottles({
         >
           Add a {noun.one}
         </Button>
+        {wantToTry}
       </div>
     ) : (
       <div className="-mx-4 flex flex-col">
@@ -633,12 +824,18 @@ export function YourBottles({
                 <BottleRowButton
                   title={row.title}
                   text={rowText(row, byId.get(first.id), {
-                    here:
-                      row.kind === "open" ||
-                      (row.kind === "sealed" && !hasOpenRow),
                     severalCellars,
                   })}
+                  window={windows.size > 1 ? windowFor(first) : null}
+                  ready={today !== null}
                   onOpen={() => {
+                    if (
+                      openingId !== null ||
+                      finishingId !== null ||
+                      performance.now() - actedAt.current < gesture.holdMs
+                    ) {
+                      return;
+                    }
                     setSheetFor(first);
                     setSheetOpen(true);
                   }}
@@ -690,6 +887,7 @@ export function YourBottles({
             ))}
           </ul>
         )}
+        {wantToTry !== null && <div className="px-4 pt-2">{wantToTry}</div>}
         <HeldBackNote
           shown={bottles.length}
           total={total}
@@ -726,14 +924,24 @@ export function YourBottles({
           bottle={sheetFor}
           itemType={itemType}
           cellars={addableCellars}
+          others={
+            bottles.filter(
+              (bottle) => bottle.emptyAt === null && bottle.id !== sheetFor.id,
+            ).length
+          }
           onSaved={changed}
           onMoved={(to) => {
-            // The bottle's URL names its cellar: follow it there.
-            if (sheetFor.id === selectedId) {
-              navigate.replace(bottleHref(to, itemType, sheetFor.id));
-            } else {
+            // The bottle's URL names its cellar: follow it there, once the
+            // closing sheet's own history Back has landed, or that Back
+            // would cancel the replace (ITEM-4).
+            if (sheetFor.id !== selectedId) {
               changed();
+              return;
             }
+            afterHistorySettles(() => {
+              navigate.replace(bottleHref(to, itemType, sheetFor.id));
+              changed();
+            });
           }}
         />
       )}

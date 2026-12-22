@@ -7,6 +7,7 @@ import type { ItemType, RecapLogRow } from "@cellar-assistant/contracts";
 import {
   BREADTH_STAMP_KINDS,
   BREADTH_STAMP_TIERS,
+  RECAP_CARD_CHIP_LIMIT,
   RECAP_CARD_KINDS,
   RECAP_CARD_THRESHOLDS,
 } from "@cellar-assistant/contracts";
@@ -73,6 +74,19 @@ describe("selectRecapCards thresholds", () => {
       "NEW_TO_YOU",
     );
     expect(card?.count).toBe(n);
+  });
+
+  it("NEW_TO_YOU: each chip's item type, in chip order (H-59)", () => {
+    const rows = [
+      item({ name: "Etna", itemType: "WINE" }),
+      item({ name: null, itemType: "TEA" }),
+      item({ name: "Gose", itemType: "BEER" }),
+      ...times(RECAP_CARD_CHIP_LIMIT, () => item({ itemType: "SAKE" })),
+    ];
+    const card = cardOf(rows, "NEW_TO_YOU");
+    expect(card?.chips.slice(0, 2)).toEqual(["Etna", "Gose"]);
+    expect(card?.itemTypes.slice(0, 2)).toEqual(["WINE", "BEER"]);
+    expect(card?.itemTypes.length).toBe(card?.chips.length);
   });
 
   it("NEW_TO_YOU: an item logged before the period is not new", () => {

@@ -16,6 +16,7 @@ import { bandMapOf, rankOf } from "@/components/tier-list/adapter";
 import { ListRanksQuery } from "@/components/tier-list/lists/queries";
 import { UnratedBandSheet } from "@/components/tier-list/UnratedBandSheet";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
@@ -185,6 +186,7 @@ export function ItemTierLists({
   const [{ data }] = useQuery({
     query: MyRankListsQuery,
     pause: entries.length === 0,
+    requestPolicy: "cache-and-network",
   });
   const viewerId = data?.me?.id ?? null;
   const lists: OwnList[] =
@@ -241,10 +243,14 @@ function RankRow({
   const refreshAfterWrite = useRefreshAfterWrite();
   const navigate = useNavigate();
   const list = entry.tier_list;
-  const [{ data }, reexecute] = useQuery({
+  const [{ data }] = useQuery({
     query: ListRanksQuery,
     variables: { id: list.id },
+    // The list is edited on its own page, which this cache never hears of
+    // (LISTS-1): draw what is held, then the rank as it is now.
+    requestPolicy: "cache-and-network",
   });
+  const rereadRanks = useReread(ListRanksQuery, { id: list.id });
   // F-81 (C-core-5): removal goes through the shared action, which turns a
   // transport failure into words (`transportError`) and returns the
   // removal's own edit seq for Undo (H5-187).
@@ -275,7 +281,7 @@ function RankRow({
       return;
     }
     notify(`Moved to ${bandName(next)} · #${plan.rank} · ${subject}`);
-    reexecute({ requestPolicy: "network-only" });
+    void rereadRanks();
     refreshAfterWrite();
   };
 
@@ -311,12 +317,14 @@ function RankRow({
       });
       return;
     }
-    reexecute({ requestPolicy: "network-only" });
+    void rereadRanks();
     refreshAfterWrite();
   };
 
   const word = band === null ? "Unrated" : bandName(band);
-  const label = `Your rank: ${rank === null ? "" : `#${rank} `}on ${list.name}, ${word}. Change band or remove`;
+  const place = `of ${total} · ${list.name}`;
+  // The row's drawn words, in order, inside its name (WCAG 2.5.3).
+  const label = `Your rank: ${rank === null ? "" : `#${rank}, `}${word}, ${place}. Change band or remove`;
   const sheetOpen = (open: boolean) => setMode(open ? "band" : null);
 
   const row = (
@@ -349,9 +357,7 @@ function RankRow({
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="t-head truncate">{word}</span>
-        <span className="t-cap tabular truncate text-ink-2">
-          {`of ${total} · ${list.name}`}
-        </span>
+        <span className="t-cap tabular truncate text-ink-2">{place}</span>
       </span>
     </button>
   );
@@ -368,6 +374,8 @@ function RankRow({
         listName={list.name}
         band={band}
         counts={counts}
+        // An item's lists rank drinks; this read has no kind of its own.
+        listType=""
         onChoose={(next) => void choose(next)}
         onExactPosition={() => navigate.push(`/tier-lists/${list.id}`)}
         onRemove={() => void remove()}
@@ -387,6 +395,7 @@ function RankRow({
           band={band}
           listName={list.name}
           counts={counts}
+          listType=""
           onChoose={(next) => void choose(next)}
           // H5-144: "Exact position…" opens the list (Cellars-Pour doors).
           onExactPosition={() => navigate.push(`/tier-lists/${list.id}`)}

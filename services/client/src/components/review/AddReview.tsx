@@ -18,7 +18,9 @@ import {
   UpdateItemReviewMutation,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
+import { gesture } from "@/lib/motion";
 import { RichTextEditor } from "../common/RichTextEditor";
 import {
   plainTextFromRichText,
@@ -29,6 +31,8 @@ import { LoadingButton } from "../item/LoadingButton";
 export type AddReviewProps = {
   itemId: string;
   type: ApiItemType;
+  /** The item's name, said by the stars' button (VD-8). */
+  name?: string;
   /**
    * `Item.myReview` (G7): the viewer's own review, which this form edits
    * rather than adding a second — the API allows one per viewer.
@@ -60,9 +64,30 @@ export type AddReviewProps = {
  */
 type Review = NonNullable<AddReviewProps["myReview"]>;
 
-export const AddReview = ({
+/** The editor is never in the server's page, so nothing is typed early. */
+const NO_FORM = { current: null };
+
+/** A note not saved yet, and the stars picked with it. */
+type NoteDraft = { score?: number; text: string };
+
+const wordsOf = (text: string | null | undefined): string =>
+  text == null ? "" : plainTextFromRichText(text).trim();
+
+const noteDraftOf = (kept: unknown): NoteDraft | null => {
+  const { score, text } = (kept ?? {}) as { score?: unknown; text?: unknown };
+  if (typeof text !== "string") return null;
+  return { text, ...(typeof score === "number" ? { score } : {}) };
+};
+
+/** Keyed: in the desktop pane another item's page takes this one's place. */
+export const AddReview = (props: AddReviewProps) => (
+  <ReviewEditor key={`${props.type}:${props.itemId}`} {...props} />
+);
+
+const ReviewEditor = ({
   itemId,
   type,
+  name,
   myReview: given = null,
 }: AddReviewProps) => {
   const refreshAfterWrite = useRefreshAfterWrite();
@@ -91,6 +116,16 @@ export const AddReview = ({
     focusOnOpen.current = false;
     if (stars.current !== null) focusStars(stars.current);
   }, [open]);
+  // VD-7: closing takes the focused Save or Cancel away, so focus goes to
+  // the rating that took the editor's place.
+  const rating = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open && document.activeElement === document.body) {
+      rating.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = open;
+  }, [open]);
   // F-146 / F-147: the editor's draft. It is seeded from the saved review
   // each time the editor opens (`openEditor`), never once at mount, so it
   // follows every refresh (an Add, a Remove from ⋯ and its Undo) and an
@@ -98,6 +133,33 @@ export const AddReview = ({
   const [score, setScore] = useState<number | undefined>(undefined);
   const [text, setText] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  // R-279 (L7): a note left by Back is there when the editor opens again.
+  const [held, setHeld] = useState<NoteDraft | null>(null);
+  const [restores, setRestores] = useState(0);
+  const note = wordsOf(myReview?.text);
+  const written = open && wordsOf(text) !== note;
+  const { forget } = useKeptDraft(
+    `rating-note:${itemId}`,
+    open ? (written ? { score, text } : null) : held,
+    (kept, typed) => {
+      if (kept === null) {
+        setHeld(null);
+        setOpen(false);
+        return true;
+      }
+      const draft = noteDraftOf(kept);
+      // Words written before the session answered stand.
+      if (draft === null || typed !== null) return false;
+      setHeld(draft);
+      if (open) {
+        setScore((now) => now ?? draft.score);
+        setText(draft.text);
+        setRestores((count) => count + 1);
+      }
+      return true;
+    },
+    NO_FORM,
+  );
   const [, addReview] = useMutation(AddItemReviewMutation);
   const [, updateReview] = useMutation(UpdateItemReviewMutation);
   const [, deleteReview] = useMutation(DeleteItemReviewMutation);
@@ -112,12 +174,23 @@ export const AddReview = ({
 
   const finish = (review: Review | null) => {
     setSaved({ over: given, review });
+    forget();
+    setHeld(null);
     setOpen(false);
     refreshAfterWrite();
   };
 
   const handleClick = () => {
     if (!canSubmit) return;
+    // RESILIENCE-19: closing the editor moves the rows below up. It stays
+    // until a quick second tap has passed, so that tap lands on a busy Save
+    // and not on whatever slid under the finger.
+    const pressedAt = performance.now();
+    const secondTapPassed = () =>
+      new Promise<void>((resolve) => {
+        const left = gesture.holdMs - (performance.now() - pressedAt);
+        setTimeout(resolve, Math.max(0, left));
+      });
     startTransition(async () => {
       setError(null);
       if (myReview === null) {
@@ -135,6 +208,7 @@ export const AddReview = ({
           setError(result.error.message);
           return;
         }
+        await secondTapPassed();
         finish(reviewOf(result.data));
       } else {
         const result = unwrapResult(
@@ -152,6 +226,7 @@ export const AddReview = ({
           setError(result.error.message);
           return;
         }
+        await secondTapPassed();
         finish(reviewOf(result.data));
       }
     });
@@ -194,21 +269,26 @@ export const AddReview = ({
     });
   };
 
-  const note =
-    myReview?.text === null || myReview?.text === undefined
-      ? ""
-      : plainTextFromRichText(myReview.text).trim();
-  const openEditor = () => {
+  // ITEM-23: `picked` is the star tapped on an unrated item. A rated one
+  // opens on its saved score, so a stray tap changes nothing.
+  const openEditor = (picked?: number) => {
     feedback("tick");
-    setScore(myReview?.score);
-    setText(myReview?.text ?? undefined);
+    setScore(
+      (myReview === null ? picked : null) ?? held?.score ?? myReview?.score,
+    );
+    setText(held?.text ?? myReview?.text ?? undefined);
+    setHeld(null);
     setError(null);
     focusOnOpen.current = true;
     setOpen(true);
   };
-  // Button already sounds the press (KIT § 2); Cancel only closes, and the
-  // draft is re-seeded on the next open.
-  const cancel = () => setOpen(false);
+  // Button already sounds the press (KIT § 2); Cancel closes and throws the
+  // draft away: the next open is seeded again.
+  const cancel = () => {
+    forget();
+    setHeld(null);
+    setOpen(false);
+  };
 
   if (open === false) {
     // Cellars-Bottles 01: the rating and note sit under the photo — the
@@ -223,10 +303,11 @@ export const AddReview = ({
       >
         <div className="flex items-center gap-4">
           <button
+            ref={rating}
             type="button"
             data-item-key="r"
-            onClick={openEditor}
-            aria-label={editing ? "Change your rating" : "Rate it"}
+            onClick={(event) => openEditor(tappedStar(event.target))}
+            aria-label={ratingName(name, editing ? myReview.score : null)}
             className="-mx-1 inline-flex min-h-11 items-center rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
             <Stars value={myReview?.score ?? null} size="lg" />
@@ -243,14 +324,18 @@ export const AddReview = ({
         {note === "" ? (
           // F-48: the quiet button draws an outline (FR-1), so it starts on
           // the gutter like the stars, not pulled 10 px into it.
-          <Button variant="quiet" className="self-start" onClick={openEditor}>
+          <Button
+            variant="quiet"
+            className="self-start"
+            onClick={() => openEditor()}
+          >
             Add a note
           </Button>
         ) : (
           <button
             type="button"
-            onClick={openEditor}
-            aria-label="Edit your note"
+            onClick={() => openEditor()}
+            aria-label={`Edit your note: ${note}`}
             data-slot="review-note"
             className="-mx-1 block min-h-11 rounded-md px-1 pt-1 pb-0.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
           >
@@ -280,17 +365,25 @@ export const AddReview = ({
           label="Your score"
         />
       </div>
-      <RichTextEditor
-        placeholder="What did you think of it?"
-        initialText={text}
-        onChange={setText}
-      />
+      <div className="flex flex-col gap-1.5">
+        <RichTextEditor
+          key={restores}
+          label="Your note"
+          placeholder="What did you think of it?"
+          initialText={text}
+          onChange={setText}
+        />
+        {/* PEOPLE-6 (L10): who reads a rating and its note. */}
+        <p className="t-cap m-0 text-ink-2">
+          Everyone on Cellar Assistant can read this
+        </p>
+      </div>
       {error !== null && (
         <p role="alert" className="t-body text-destructive">
           {error}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <LoadingButton
           onClick={handleClick}
           disabled={!canSubmit}
@@ -301,6 +394,10 @@ export const AddReview = ({
         <Button variant="outline" disabled={isPending} onClick={cancel}>
           Cancel
         </Button>
+        {/* ITEM-24: a rating needs stars, so say why Add waits. */}
+        {!canSubmit && (
+          <p className="t-cap m-0 text-ink-2">Pick stars to save</p>
+        )}
         {editing && (
           <Button
             variant="quiet-muted"
@@ -314,6 +411,23 @@ export const AddReview = ({
       </div>
     </section>
   );
+};
+
+/** Which star was tapped, 1 to 5; undefined for a key press or the gap. */
+function tappedStar(target: EventTarget): number | undefined {
+  const star =
+    target instanceof Element ? target.closest('[data-slot="star"]') : null;
+  if (star?.parentElement == null) return undefined;
+  return Array.from(star.parentElement.children).indexOf(star) + 1;
+}
+
+/** The stars' button, named as the cellar's are. */
+const ratingName = (name: string | undefined, score: number | null): string => {
+  if (name === undefined)
+    return score === null ? "Rate it" : "Change your rating";
+  return score === null
+    ? `Rate ${name}`
+    : `Your rating for ${name}, ${formatKitScore(score)}, change it`;
 };
 
 /** The saved row, as the form reads a review. */

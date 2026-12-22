@@ -9,6 +9,7 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  BOTTLE_SEARCH_RESULT_CAP,
   ForbiddenError,
   type PermissionType,
   pageArgs,
@@ -654,6 +655,21 @@ describe.skipIf(skip)("CellarsCollectionActor", () => {
       });
     });
 
+    it("L12: ignores accents, in the name and in the term", async () => {
+      await withTestDb(async (db) => {
+        const me = await seedUser(db);
+        const cellarId = await seedOwnedCellar(db, { createdById: me });
+        const accented = await seedNamedWine(db, me, "Château Pétrus");
+        const plain = await seedNamedWine(db, me, "Cotes du Rhone");
+        const one = await seedCellarItem(db, cellarId, me, accented);
+        const two = await seedCellarItem(db, cellarId, me, plain);
+        const ids = async (term: string) =>
+          (await find(db, me, term)).hits.map((hit) => hit.cellarItemId);
+        expect(await ids("chateau")).toEqual([one]);
+        expect(await ids("côtes")).toEqual([two]);
+      });
+    });
+
     it("refuses another viewer, a blank term and an out-of-range limit", async () => {
       await withTestDb(async (db) => {
         const me = await seedUser(db);
@@ -665,7 +681,9 @@ describe.skipIf(skip)("CellarsCollectionActor", () => {
           actor.findBottles(userCtx(other), { term: "x" }),
         ).rejects.toThrow(ForbiddenError);
         await expect(find(db, me, "  ")).rejects.toThrow(ValidationError);
-        await expect(find(db, me, "x", 51)).rejects.toThrow(ValidationError);
+        await expect(
+          find(db, me, "x", BOTTLE_SEARCH_RESULT_CAP + 1),
+        ).rejects.toThrow(ValidationError);
       });
     });
   });

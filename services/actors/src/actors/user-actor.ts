@@ -217,7 +217,11 @@ import {
   isOwner,
 } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
-import { handleForId, isEmailShaped } from "../auth/display-name.ts";
+import {
+  handleForId,
+  isEmailShaped,
+  MAX_DISPLAY_NAME,
+} from "../auth/display-name.ts";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
 import { aiCapabilities } from "../lib/ai/capabilities.ts";
 import { cellarOwnedBySql } from "../lib/cellar-ownership.ts";
@@ -236,7 +240,11 @@ import type {
 } from "../lib/profile-store.ts";
 import { betterAuthProfileStore } from "../lib/profile-store.ts";
 import { visibleRecipeIds } from "../lib/recipe-visibility.ts";
-import { placeIsVisible, placeRefVisibleSql } from "../lib/unshared-places.ts";
+import {
+  hiddenPlaceIds,
+  placeIsVisible,
+  placeRefVisibleSql,
+} from "../lib/unshared-places.ts";
 import { isUuid, requireUuid } from "../lib/uuid.ts";
 
 export type FriendRow = typeof friends.$inferSelect;
@@ -303,7 +311,6 @@ const deliveredOnly = (method: string): string =>
   `UserActor.${method} is delivered by the outbox (§1.7); a request may ` +
   "never call it directly";
 
-const MAX_DISPLAY_NAME = 200;
 const MAX_NOTES = 4_000;
 const MAX_TAGS = 25;
 
@@ -1641,6 +1648,33 @@ export class UserActor
     this.#requireSelf(ctx, "view these place interactions");
     return offsetPage(
       [...aggregate.interactions].sort(byCreatedAtDesc).map(toInteractionDto),
+      page,
+    );
+  }
+
+  /**
+   * LISTS-3: the places this user favorited, for `/favorites` and its count.
+   * Owner (or admin) only. X27: a favorite whose place has gone back under
+   * review is its creator's alone, so it is left out; read fresh, since
+   * `places` is not ours to cache.
+   */
+  async favoritePlaces(
+    ctx: Ctx,
+    page: PageArgs,
+  ): Promise<Page<PlaceInteractionDto>> {
+    const aggregate = this.requireAggregate();
+    this.#requireSelf(ctx, "view these favorite places");
+    const loved = aggregate.interactions.filter((row) => row.isFavorite);
+    const hidden = await hiddenPlaceIds(
+      this.db,
+      ctx,
+      loved.map((row) => row.placeId),
+    );
+    return offsetPage(
+      loved
+        .filter((row) => !hidden.has(row.placeId))
+        .sort(byCreatedAtDesc)
+        .map(toInteractionDto),
       page,
     );
   }

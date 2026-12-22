@@ -210,7 +210,7 @@ afterEach(async () => {
 });
 
 describe("SuccessSheet (N21's real ending)", () => {
-  test("+1 bottle, then Snap another · Open it now (no second 'View bottle')", async () => {
+  test("+1 bottle, how many you have, then Snap another · View bottle", async () => {
     const calls: string[] = [];
     await render(
       <SuccessSheet
@@ -220,7 +220,7 @@ describe("SuccessSheet (N21's real ending)", () => {
         cellarName="Home Cellar"
         photo="data:image/png;base64,AAAA"
         onSnapAnother={() => calls.push("snap")}
-        onOpenNow={() => calls.push("open")}
+        owned={2}
         onDone={() => calls.push("done")}
       />,
     );
@@ -233,17 +233,16 @@ describe("SuccessSheet (N21's real ending)", () => {
     assert.equal(title?.textContent, "+1 bottle");
     assert.match(
       dialog.textContent ?? "",
-      /Ridge Lytton Springs is in Home Cellar\./,
+      /Ridge Lytton Springs is in Home Cellar\. You now have 2\./,
     );
     await click(button("Snap another"));
-    await click(button("Open it now"));
-    // X06: Open it now *is* the bottle's page; a second button saying so
-    // would be the same tap twice.
-    assert.equal(button("View bottle"), undefined);
-    assert.deepEqual(calls, ["snap", "open"]);
+    // START-13: it shows the bottle, so it doesn't say it opens one.
+    assert.equal(button("Open it now"), undefined);
+    await click(button("View bottle"));
+    assert.deepEqual(calls, ["snap", "done"]);
   });
 
-  test("without a cellar: the catalog, and no Open it now", async () => {
+  test("without a cellar: the catalog, and View item", async () => {
     await render(
       <SuccessSheet
         open
@@ -259,10 +258,10 @@ describe("SuccessSheet (N21's real ending)", () => {
       dialog?.getAttribute("aria-labelledby") ?? "",
     );
     assert.equal(title?.textContent, "Added to the catalog");
-    assert.equal(button("Open it now"), undefined);
     assert.ok(button("View item"));
     // W-21: nothing was photographed, so nothing is snapped again.
-    assert.ok(button("Add another"));
+    // CAPTURE-44: "Add another" is one more of this bottle elsewhere.
+    assert.ok(button("Add something else"));
     assert.equal(button("Snap another"), undefined);
   });
 });
@@ -323,10 +322,10 @@ describe("CellarPicker rows (ADD-58: kit row-pick)", () => {
       o.querySelector('[data-slot="pick-mark"]')?.getAttribute("data-state"),
     );
     assert.deepEqual(marks, ["on", "off", "off", "off"]);
-    assert.match(options[0]?.textContent ?? "", /27 items/);
-    assert.match(options[1]?.textContent ?? "", /1 item$/);
+    assert.match(options[0]?.textContent ?? "", /27 bottles/);
+    assert.match(options[1]?.textContent ?? "", /1 bottle$/);
     assert.match(options[2]?.textContent ?? "", /Empty$/);
-    assert.match(options[3]?.textContent ?? "", /Not kept in a cellar/);
+    assert.match(options[3]?.textContent ?? "", /^Don.t add to a cellar/);
     assert.doesNotMatch(document.body.textContent ?? "", /No bottle kept/);
   });
 
@@ -382,10 +381,10 @@ describe("TypePicker (X05: the person says the type)", () => {
     const radios = [...container.querySelectorAll('[role="radio"]')];
     assert.deepEqual(
       radios.map((r) => r.textContent?.trim()),
-      ["Wine", "Beer", "Spirit", "Sake", "Coffee", "Tea"],
+      ["Beer", "Wine", "Spirit", "Coffee", "Tea", "Sake"],
     );
-    assert.equal(radios[0]?.getAttribute("aria-checked"), "true");
-    await click(radios[1]);
+    assert.equal(radios[1]?.getAttribute("aria-checked"), "true");
+    await click(radios[0]);
     assert.deepEqual(picked, ["BEER"]);
   });
 });

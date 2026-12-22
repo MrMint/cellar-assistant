@@ -451,3 +451,26 @@ export async function openEditOrder(page: Page): Promise<void> {
   await sheet.getByRole("button", { name: /^Edit order$/ }).click();
   await expect(sheet).toBeHidden();
 }
+
+/**
+ * Take a capture's draft off To finish. A photo whose read failed is kept as a
+ * draft, so a spec that shoots the fake camera leaves one unless it calls this.
+ */
+export async function discardOnboarding(
+  api: Gql,
+  onboardingId: string,
+): Promise<void> {
+  const { discardDraft } = await api.query(
+    `mutation Discard($id: ID!) {
+       discardDraft(onboardingId: $id) {
+         __typename
+         ... on ItemOnboarding { status }
+         ... on Error { message }
+       }
+     }`,
+    { id: onboardingId },
+  );
+  if (discardDraft.status !== "DISCARDED") {
+    throw new Error(`discardDraft refused: ${JSON.stringify(discardDraft)}`);
+  }
+}

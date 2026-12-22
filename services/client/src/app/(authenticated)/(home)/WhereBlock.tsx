@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "urql";
 import {
   Cellar,
@@ -10,9 +10,9 @@ import {
   Home,
   ICON_STROKE,
   Lists,
+  LocationOff,
   Place,
   Scan,
-  Search,
   Star,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
@@ -21,11 +21,16 @@ import {
   useAppKey,
   usePageKeys,
 } from "@/components/app/overlays/app-keys";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
-import { WhereNearbyPlacesQuery } from "@/components/capture/place/queries";
 import {
-  cookieValue,
+  ResponsiveDialog,
+  useHeldDesktop,
+} from "@/components/app/ResponsiveDialog";
+import { foundLine, noMatchLine } from "@/components/capture/place/place-words";
+import { WhereNearbyPlacesQuery } from "@/components/capture/place/queries";
+import { CapturePlaceSearchQuery } from "@/components/capture/queries";
+import {
   rememberWherePick,
+  useCookieLocation,
   useWhere,
   useWhereCellars,
   useWherePick,
@@ -33,22 +38,19 @@ import {
 } from "@/components/capture/where";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { useHasMounted } from "@/components/search/useHasMounted";
+import { SearchField } from "@/components/shell/SearchField";
 import { AddToTierListModal } from "@/components/tier-list/AddToTierListModal";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   formatDistanceIn,
   type Units,
   useUnits,
 } from "@/components/user/units";
-import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { unwrapResult } from "@/lib/api/result";
 import { now } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
-import {
-  GEOLOCATION_COOKIE_NAME,
-  parseGeolocationCookie,
-} from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
+import { WhereWaiting } from "./WhereBlockFallback";
 import { WherePopover } from "./WherePopover";
 import {
   cellarCountLine,
@@ -62,14 +64,21 @@ import {
 
 /** "Cocktail bar · Madison · Not ranked" under the place's name. */
 function PlaceFacts({ id }: { id: string }) {
-  const [{ data }] = useQuery({
+  const [{ data, fetching }] = useQuery({
     query: WherePlaceFactsQuery,
     variables: { id },
   });
   const place = data?.place.__typename === "Place" ? data.place : null;
   const card =
     data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
-  if (place === null) return null;
+  if (place === null) {
+    // V3-6: the line's height is kept while it is read.
+    return fetching ? (
+      <span aria-hidden className="t-cap">
+        &nbsp;
+      </span>
+    ) : null;
+  }
   const line = placeFactsLine({
     kind:
       place.primaryCategory == null
@@ -85,12 +94,93 @@ function PlaceFacts({ id }: { id: string }) {
   );
 }
 
+/**
+ * A place the app guessed from your location, which may come (or change) when
+ * Home is already drawn (VL-2): as tall as "Where are you?", which it takes
+ * the place of, so nothing under it moves. On a phone its name is in t-head,
+ * so a long one has two lines in that height (VQ-12). The place's page has the
+ * rest.
+ */
+function GuessedPlace({
+  place,
+  onNotHere,
+  onAddToList,
+}: {
+  place: WherePlace;
+  onNotHere: () => void;
+  onAddToList: () => void;
+}) {
+  return (
+    <div data-slot="where-guess" className="flex h-22 flex-col justify-between">
+      <div className="-mt-1 flex h-10 items-center md:mt-0 md:h-8 justify-between gap-2">
+        <Link
+          href={`/places/${place.id}`}
+          underline="none"
+          aria-label={`You're at ${place.name}`}
+          onClick={() => feedback("press")}
+          className="-mx-1 -my-1.5 flex min-h-11 min-w-0 items-center gap-1 rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-sel"
+        >
+          <span className={cn(GUESS_NAME, "line-clamp-2 md:line-clamp-1")}>
+            At {place.name}
+          </span>
+          <ChevronRight
+            aria-hidden
+            strokeWidth={ICON_STROKE}
+            className="size-5 shrink-0 text-ink-3"
+          />
+        </Link>
+        <Button
+          variant="outline"
+          aria-haspopup="dialog"
+          className="-my-1.5 shrink-0"
+          onClick={onNotHere}
+        >
+          Not here?
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2 md:flex">
+        <Button asChild>
+          <Link href={placeAddHref(place.id, "bottle")} underline="none">
+            <Star
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className={NO_ROOM_FOR_ICON}
+            />
+            Rate a drink here
+          </Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href={placeAddHref(place.id, "menu")} underline="none">
+            <Scan aria-hidden strokeWidth={ICON_STROKE} />
+            Scan menu
+          </Link>
+        </Button>
+        <Button
+          variant="outline"
+          aria-haspopup="dialog"
+          className="max-md:hidden"
+          onClick={onAddToList}
+        >
+          <Lists aria-hidden strokeWidth={ICON_STROKE} />
+          Add to a list
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // --- the block ---------------------------------------------------------------
 
 const EYEBROW = "t-micro m-0 text-ink-2";
 
 /** The 28/32 light name line ("Home Cellar", the place, "Where are you?"). */
 const NAME = "t-screen min-w-0 text-ink";
+
+/** A guessed place's: two lines of it fit where one of {@link NAME} does. */
+const GUESS_NAME = "t-head min-w-0 text-ink md:t-screen";
+
+/** VQ-11, R-273: under 375 px "Rate a drink here" has room only without its star. */
+const NO_ROOM_FOR_ICON = "max-[375px]:hidden";
 
 /**
  * The picked cellar's trigger ("You're at Home Cellar ▾"): a control, so a
@@ -112,6 +202,8 @@ export const whereSheetDistance = (metres: number, units: Units): string =>
  *   sheet ("You're at Home Cellar. Change").
  * - **A place**: its name is the door to its page; "Not here?" opens the
  *   sheet; then Rate a drink here (the one solid) and Scan menu (outline).
+ *   A place the app only guessed says the same in "Where are you?"'s height
+ *   ({@link GuessedPlace}).
  * - **Neither**: "Where are you?" with "At <your biggest cellar>" and
  *   "Pick a place".
  *
@@ -122,18 +214,24 @@ export function WhereBlock() {
   const where = useWhere();
   const pick = useWherePick();
   const read = useWhereCellars();
+  const position = useCookieLocation();
   const cellars: readonly WhereCellar[] = read ?? [];
   // Settled once mounted and the viewer's cellars have answered.
   const mounted = useHasMounted() && read !== null;
   const [open, setOpen] = useState(false);
+  const nowhere = pick?.kind === "none";
   const [listOpen, setListOpen] = useState(false);
   const state = whereState({ where, pick, cellars });
   // Home-desktop `home-where`: from `md` the popover, not the sheet.
-  const desktop = useMediaQuery(breakpointUp("md"));
+  const desktop = useHeldDesktop(open);
 
   const openSheet = () => {
     feedback("press");
     setOpen(true);
+  };
+  const openList = () => {
+    feedback("press");
+    setListOpen(true);
   };
   // Home-desktop § Keys: Y opens the where popover.
   useAppKey("y", () => {
@@ -156,6 +254,10 @@ export function WhereBlock() {
     pickPlace(place);
     setOpen(false);
   };
+  const onPickNowhere = () => {
+    rememberWherePick({ kind: "none", at: now() });
+    setOpen(false);
+  };
   // MC-where keeps the pick, so ＋ files where the person said (H5-81).
   const pickCellar = (cellar: WhereCellar) => {
     rememberWherePick({ kind: "cellar", id: cellar.id, at: now() });
@@ -172,10 +274,7 @@ export function WhereBlock() {
   const block = (
     <div className="flex flex-col gap-1">
       {!mounted ? (
-        <>
-          <p className={EYEBROW}>You're at</p>
-          <Skeleton className="h-8 w-56" />
-        </>
+        <WhereWaiting />
       ) : state.kind === "cellar" ? (
         <>
           <p className={EYEBROW}>You're at</p>
@@ -207,6 +306,12 @@ export function WhereBlock() {
             />
           </button>
         </>
+      ) : state.kind === "place" && pick?.kind !== "place" ? (
+        <GuessedPlace
+          place={state.place}
+          onNotHere={openSheet}
+          onAddToList={openList}
+        />
       ) : state.kind === "place" ? (
         <>
           <div className="flex items-center justify-between gap-2">
@@ -249,7 +354,11 @@ export function WhereBlock() {
                 href={placeAddHref(state.place.id, "bottle")}
                 underline="none"
               >
-                <Star aria-hidden strokeWidth={ICON_STROKE} />
+                <Star
+                  aria-hidden
+                  strokeWidth={ICON_STROKE}
+                  className={NO_ROOM_FOR_ICON}
+                />
                 Rate a drink here
               </Link>
             </Button>
@@ -266,26 +375,15 @@ export function WhereBlock() {
               variant="outline"
               aria-haspopup="dialog"
               className="col-span-2"
-              onClick={() => {
-                feedback("press");
-                setListOpen(true);
-              }}
+              onClick={openList}
             >
               <Lists aria-hidden strokeWidth={ICON_STROKE} />
               Add to a list
             </Button>
           </div>
-          <AddToTierListModal
-            open={listOpen}
-            onClose={() => setListOpen(false)}
-            entityId={state.place.id}
-            entityType="place"
-            entityName={state.place.name}
-          />
         </>
       ) : (
         <>
-          <p className={EYEBROW}>You're at</p>
           <h2 className={cn(NAME, "m-0")}>Where are you?</h2>
           <div
             className={cn(
@@ -323,6 +421,15 @@ export function WhereBlock() {
           </div>
         </>
       )}
+      {mounted && state.kind === "place" && (
+        <AddToTierListModal
+          open={listOpen}
+          onClose={() => setListOpen(false)}
+          entityId={state.place.id}
+          entityType="place"
+          entityName={state.place.name}
+        />
+      )}
     </div>
   );
 
@@ -339,7 +446,9 @@ export function WhereBlock() {
           anchor={block}
           cellars={cellars}
           selected={selected}
-          location={open ? readLocation() : null}
+          nowhere={nowhere}
+          onPickNowhere={onPickNowhere}
+          location={open ? position : null}
           onPickCellar={onPickCellar}
           onPickPlace={onPickPlace}
         />
@@ -351,6 +460,8 @@ export function WhereBlock() {
             onOpenChange={setOpen}
             cellars={cellars}
             selected={selected}
+            nowhere={nowhere}
+            onPickNowhere={onPickNowhere}
             onPickCellar={onPickCellar}
             onPickPlace={onPickPlace}
           />
@@ -400,28 +511,24 @@ function Well({ icon: Icon }: { icon: typeof Place }) {
   );
 }
 
-const readLocation = () => {
-  if (typeof document === "undefined") return null;
-  return parseGeolocationCookie(
-    cookieValue(document.cookie, GEOLOCATION_COOKIE_NAME),
-  );
-};
-
 /** How many places "Near you" lists. */
 const NEAR_YOU_LIMIT = 8;
 
 /**
- * Landing `where-sheet`: "Where are you?", every cellar of yours A to Z,
+ * Landing `where-sheet`: "Where are you?", "Not at a place" (V3-5), every cellar of yours A to Z,
  * then the places near you by distance (from the location the map already
- * holds; this never asks for it), and Search places pinned at the foot.
- * Each part is a listbox: a row is an option, and picking one closes the
- * sheet.
+ * holds; this never asks for it), and the Search places field pinned at the
+ * foot. What it finds takes the lists' place, as in the desktop popover, so a
+ * place by name is picked here too (HOME-3). Each part is a listbox: a row is
+ * an option, and picking one closes the sheet.
  */
 export function WhereSheet({
   open,
   onOpenChange,
   cellars,
   selected,
+  nowhere,
+  onPickNowhere,
   onPickCellar,
   onPickPlace,
 }: {
@@ -429,10 +536,14 @@ export function WhereSheet({
   onOpenChange: (open: boolean) => void;
   cellars: readonly WhereCellar[];
   selected: string | null;
+  /** "Not at a place" is the pick that counts. */
+  nowhere: boolean;
+  onPickNowhere: () => void;
   onPickCellar: (cellar: WhereCellar) => void;
   onPickPlace: (place: WherePlace) => void;
 }) {
-  const location = open ? readLocation() : null;
+  const position = useCookieLocation();
+  const location = open ? position : null;
   const [units] = useUnits();
   const [{ data }] = useQuery({
     query: WhereNearbyPlacesQuery,
@@ -445,14 +556,41 @@ export function WhereSheet({
     },
     pause: location === null,
   });
-  const places =
+  const [query, setQuery] = useState("");
+  // The field unmounts with the sheet, so its words go with it.
+  if (!open && query !== "") setQuery("");
+  const searching = query.length >= 2;
+  const [search] = useQuery({
+    query: CapturePlaceSearchQuery,
+    variables: { query, first: NEAR_YOU_LIMIT },
+    pause: !open || !searching,
+  });
+  const found = useMemo(() => {
+    const result = unwrapResult(
+      search.data?.placeSearch,
+      "PlaceSearchConnection",
+    );
+    return result.ok
+      ? result.data.edges.map(({ node }) => ({
+          id: node.id,
+          name: node.name,
+          line: foundLine(
+            node.primaryCategory,
+            node.locality,
+            node.closedPermanently,
+          ),
+        }))
+      : [];
+  }, [search.data]);
+  const near =
     location === null
       ? []
       : (data?.me?.nearbyPlaces.edges.map(({ node }) => ({
           id: node.place.id,
           name: node.place.name,
-          distanceMeters: node.distanceMeters,
+          line: whereSheetDistance(node.distanceMeters, units),
         })) ?? []);
+  const places = searching ? found : near;
   const pick = (run: () => void) => {
     feedback("tick");
     run();
@@ -465,12 +603,13 @@ export function WhereSheet({
       title="Where are you?"
       hideTitle
       footer={
-        <Button asChild variant="outline" className="w-full">
-          <Link href="/search?in=places" underline="none">
-            <Search aria-hidden strokeWidth={ICON_STROKE} />
-            Search places
-          </Link>
-        </Button>
+        <SearchField
+          onDebounced={(value) => setQuery(value.trim())}
+          debounceTimeout={300}
+          placeholder="Search places"
+          searching={searching && search.fetching}
+          className="w-full"
+        />
       }
     >
       <div className="flex flex-col gap-4 pb-2">
@@ -478,11 +617,33 @@ export function WhereSheet({
             large sheet title; the dialog keeps it as its accessible name. */}
         <p
           aria-hidden
-          className="m-0 font-light text-[22px] text-ink leading-[26px]"
+          // Clear of the sheet's handle, which a hidden title leaves bare.
+          className="m-0 pt-3 font-light text-[22px] text-ink leading-[26px]"
         >
           Where are you?
         </p>
-        {cellars.length > 0 && (
+        {!searching && (
+          <div
+            role="listbox"
+            aria-label="No place"
+            className="overflow-hidden rounded-md bg-card"
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected={nowhere}
+              className={ROW}
+              onClick={() => pick(onPickNowhere)}
+            >
+              <Well icon={LocationOff} />
+              <span className="t-body min-w-0 flex-1 text-ink">
+                Not at a place
+              </span>
+              <Radio on={nowhere} />
+            </button>
+          </div>
+        )}
+        {!searching && cellars.length > 0 && (
           <div>
             <p id="where-cellars" className="t-micro m-0 mb-2 text-ink-2">
               Your cellars
@@ -522,7 +683,7 @@ export function WhereSheet({
         {places.length > 0 && (
           <div>
             <p id="where-near" className="t-micro m-0 mb-2 text-ink-2">
-              Near you
+              {searching ? "Places" : "Near you"}
             </p>
             <div
               role="listbox"
@@ -550,7 +711,7 @@ export function WhereSheet({
                         {place.name}
                       </span>
                       <span className="t-cap tabular text-ink-2">
-                        {whereSheetDistance(place.distanceMeters, units)}
+                        {place.line}
                       </span>
                     </span>
                     <Radio on={on} />
@@ -558,7 +719,17 @@ export function WhereSheet({
                 );
               })}
             </div>
+            {searching && (
+              <p className="t-cap m-0 mt-2 text-ink-3">
+                Place details from Google
+              </p>
+            )}
           </div>
+        )}
+        {searching && !search.fetching && found.length === 0 && (
+          <p role="status" className="t-body m-0 py-2 text-ink-2">
+            {noMatchLine(query)}
+          </p>
         )}
       </div>
     </ResponsiveDialog>

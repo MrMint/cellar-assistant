@@ -32,7 +32,15 @@ import {
   userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { cellars, checkIns, userSettings } from "@cellar-assistant/db";
+import {
+  cellarItems,
+  cellars,
+  cellarTrash,
+  checkIns,
+  itemOnboardings,
+  outbox,
+  userSettings,
+} from "@cellar-assistant/db";
 import { eq, sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -52,6 +60,7 @@ import {
 } from "../lib/testing.ts";
 import { toVectorLiteral } from "../lib/vectors.ts";
 import { CellarActor } from "./cellar-actor.ts";
+import { ItemOnboardingActor } from "./item-onboarding-actor.ts";
 
 const daprClient = (): DaprClient =>
   new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
@@ -284,9 +293,13 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       await withTestDb(async (db) => {
         const scenario = await seedScenario(db, "PRIVATE");
         const coOwner = await seedUser(db);
+        await seedFriendship(db, scenario.owner, coOwner);
         await scenario.actor.update(userCtx(scenario.owner, "r"), {
           coOwnerIds: [coOwner],
         });
+        await db.execute(sql`
+          delete from public.friends where friend_id = ${coOwner}::uuid
+        `);
 
         const ctx = userCtx(coOwner, "r2");
         expect((await scenario.actor.get(ctx)).coOwnerIds).toEqual([coOwner]);
@@ -359,6 +372,7 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
         const coOwner = await seedUser(db);
+        await seedFriendship(db, owner, coOwner);
         const cellarId = randomUUID();
         const actor = await activate(newCellarActor(cellarId, db));
 
@@ -473,6 +487,7 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
         const keep = await seedUser(db);
         const drop = await seedUser(db);
         const add = await seedUser(db);
+        await seedFriendship(db, add, owner);
         const cellarId = await seedCellar(db, {
           createdById: owner,
           coOwnerIds: [keep, drop],
@@ -500,8 +515,8 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
 
     /**
      * **B1 acceptance**: one transaction. The rename is issued first and the
-     * co-owner insert second, so a co-owner id no `user` row answers to
-     * fails the foreign key *after* the rename has run. If the two were
+     * co-owner insert second, so an owner row written behind the actor's back
+     * fails the primary key *after* the rename has run. If the two were
      * separate transactions the cellar would come back renamed.
      */
     it("rolls the rename back when the owner insert fails midway", async () => {
@@ -513,10 +528,15 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
           privacy: "PRIVATE",
         });
         const actor = await activate(newCellarActor(cellarId, db));
-        const ghost = randomUUID();
+        const ghost = await seedUser(db);
+        await seedFriendship(db, owner, ghost);
+        await db.execute(sql`
+          insert into public.cellar_owners (cellar_id, user_id)
+          values (${cellarId}::uuid, ${ghost}::uuid)
+        `);
 
-        // Drizzle wraps the driver error; the foreign-key violation is the
-        // `cause`, and 23503 is Postgres's `foreign_key_violation`.
+        // Drizzle wraps the driver error; the primary-key violation is the
+        // `cause`, and 23505 is Postgres's `unique_violation`.
         const failure = await actor
           .update(userCtx(owner, "r"), {
             name: "Renamed",
@@ -528,7 +548,7 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
             (error: unknown) => error as Error & { cause?: { code?: string } },
           );
         expect(failure?.message).toMatch(/insert into "cellar_owners"/);
-        expect(failure?.cause?.code).toBe("23503");
+        expect(failure?.cause?.code).toBe("23505");
 
         const [row] = await db
           .select({ name: cellars.name, privacy: cellars.privacy })
@@ -540,15 +560,20 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
           select count(*)::text as count from public.cellar_owners
           where cellar_id = ${cellarId}::uuid
         `);
-        expect(owners.rows[0]?.count).toBe("0");
+        expect(owners.rows[0]?.count).toBe("1");
 
         // The activation is still usable, and still says the old name.
         expect((await actor.get(userCtx(owner, "r2"))).name).toBe("Original");
 
+        await db.execute(sql`
+          delete from public.cellar_owners where cellar_id = ${cellarId}::uuid
+        `);
+
         // …and the assertion above is not vacuous: the identical call with a
-        // co-owner the foreign key accepts *does* rename the cellar, so the
+        // co-owner the key accepts *does* rename the cellar, so the
         // rename statement is issued, and issued before the insert that fails.
         const real = await seedUser(db);
+        await seedFriendship(db, owner, real);
         const applied = await actor.update(userCtx(owner, "r3"), {
           name: "Renamed",
           privacy: "PUBLIC",
@@ -606,11 +631,331 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
     });
   });
 
+  describe("co-owners are friends (L10, RESILIENCE-14)", () => {
+    it("refuses a stranger on create and update, and writes nothing", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const stranger = await seedUser(db);
+        const formerFriend = await seedUser(db);
+        const fresh = await activate(newCellarActor(randomUUID(), db));
+        await expect(
+          fresh.create(userCtx(owner, "r"), {
+            name: "Mine",
+            coOwnerIds: [stranger],
+          }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(fresh.get(userCtx(owner, "r"))).rejects.toBeInstanceOf(
+          NotFoundError,
+        );
+
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          name: "Mine",
+          coOwnerIds: [formerFriend],
+        });
+        const actor = await activate(newCellarActor(cellarId, db));
+        await expect(
+          actor.update(userCtx(owner, "r"), {
+            name: "Ours",
+            coOwnerIds: [formerFriend, stranger],
+          }),
+        ).rejects.toThrow("Co-owners are chosen from your friends.");
+        expect(await actor.get(userCtx(owner, "r"))).toMatchObject({
+          name: "Mine",
+          coOwnerIds: [formerFriend],
+        });
+        // Someone already in the set does not block another save.
+        expect(
+          await actor.update(userCtx(owner, "r"), {
+            name: "Ours",
+            coOwnerIds: [formerFriend],
+          }),
+        ).toMatchObject({ name: "Ours", coOwnerIds: [formerFriend] });
+      });
+    });
+  });
+
+  describe("leave (CELLAR-19)", () => {
+    it("takes the co-owner out and nobody else; the creator, a friend and a stranger are refused", async () => {
+      await withTestDb(async (db) => {
+        const { owner, friend, stranger, actor } = await seedScenario(
+          db,
+          "PRIVATE",
+        );
+        const other = await seedUser(db);
+        await seedFriendship(db, owner, other);
+        await actor.update(userCtx(owner, "r"), {
+          coOwnerIds: [friend, other],
+        });
+
+        await expect(actor.leave(userCtx(owner, "r"))).rejects.toBeInstanceOf(
+          ConflictError,
+        );
+        await expect(
+          actor.leave(userCtx(stranger, "r")),
+        ).rejects.toBeInstanceOf(NotFoundError);
+
+        await actor.leave(userCtx(friend, "r"));
+        expect(await actor.get(userCtx(owner, "r"))).toMatchObject({
+          coOwnerIds: [other],
+          itemCount: 1,
+        });
+        await expect(actor.get(userCtx(friend, "r"))).rejects.toBeInstanceOf(
+          NotFoundError,
+        );
+
+        // Who can look but does not co-own it has nothing to leave.
+        await actor.update(userCtx(owner, "r"), { privacy: "FRIENDS" });
+        await expect(actor.leave(userCtx(friend, "r"))).rejects.toBeInstanceOf(
+          ForbiddenError,
+        );
+      });
+    });
+  });
+
+  describe("restore (CELLAR-14)", () => {
+    const trashIds = async (db: DbOrTx) =>
+      (await db.select({ id: cellarTrash.id }).from(cellarTrash)).map(
+        (row) => row.id,
+      );
+
+    it("brings the creator's cellar back under its own id, less a co-owner who is no friend now", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const friend = await seedUser(db);
+        const former = await seedUser(db);
+        const stranger = await seedUser(db);
+        await seedFriendship(db, owner, friend);
+        const placeId = randomUUID();
+        await db.execute(sql`
+          insert into public.places
+            (id, name, categories, location, source, review_status, created_by)
+          values (${placeId}::uuid, 'Home', ARRAY['wine_shop']::text[],
+            ST_SetSRID(ST_MakePoint(-122.41, 37.77), 4326)::geography,
+            'user', 'pending', ${owner}::uuid)
+        `);
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          name: "Garage",
+          privacy: "FRIENDS",
+          coOwnerIds: [friend, former],
+        });
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.update(userCtx(owner, "r"), { placeId });
+        const before = await actor.get(userCtx(owner, "r"));
+        await actor.delete(userCtx(owner, "r"));
+
+        // Gone everywhere, and nobody else can bring it back: a co-owner
+        // and a stranger get the answer an unknown id gets.
+        const reopened = await activate(newCellarActor(cellarId, db));
+        for (const id of [friend, former, stranger]) {
+          await expect(
+            reopened.restore(userCtx(id, "r")),
+          ).rejects.toBeInstanceOf(NotFoundError);
+        }
+        await expect(
+          reopened.restore(anonymousCtx("r")),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        await expect(reopened.get(userCtx(owner, "r"))).rejects.toBeInstanceOf(
+          NotFoundError,
+        );
+        expect(
+          await db.select().from(cellars).where(eq(cellars.id, cellarId)),
+        ).toEqual([]);
+
+        // A name taken meanwhile is allowed: names are not unique.
+        await seedCellar(db, { createdById: owner, name: "Garage" });
+        const back = await reopened.restore(userCtx(owner, "r"));
+        expect(back).toEqual({
+          ...before,
+          coOwnerIds: [friend],
+          updatedAt: back.updatedAt,
+        });
+        expect(await trashIds(db)).toEqual([]);
+
+        // A second Undo changes nothing; a co-owner's is refused.
+        expect(await reopened.restore(userCtx(owner, "r"))).toEqual(back);
+        await expect(
+          reopened.restore(userCtx(friend, "r")),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+      });
+    });
+
+    it("refuses after a day, and clears that person's expired rows only", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const other = await seedUser(db);
+        const deleted = async (createdById: string) => {
+          const id = await seedCellar(db, { createdById });
+          const actor = await activate(newCellarActor(id, db));
+          await actor.delete(userCtx(createdById, "r"));
+          return { id, actor };
+        };
+        const mine = await deleted(owner);
+        const theirs = await deleted(other);
+        await db
+          .update(cellarTrash)
+          .set({ deletedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) });
+
+        await expect(
+          mine.actor.restore(userCtx(owner, "r")),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        expect(await trashIds(db)).toEqual([theirs.id]);
+
+        const next = await deleted(other);
+        expect(await trashIds(db)).toEqual([next.id]);
+      });
+    });
+
+    /** A live draft actor, holding its own copy of the row. */
+    const openDraftIn = async (
+      db: DbOrTx,
+      userId: string,
+      cellarId: string,
+      name = "Demo Rioja",
+    ) => {
+      const id = randomUUID();
+      const actor = await activate(
+        new ItemOnboardingActor(daprClient(), new ActorId(id), db),
+      );
+      await actor.openDraft(userCtx(userId, "r"), { itemType: "WINE" });
+      await actor.saveDraft(userCtx(userId, "r"), {
+        cellarId,
+        fields: { name },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+        quantity: 6,
+      });
+      return { id, actor };
+    };
+    type Draft = Awaited<ReturnType<typeof openDraftIn>>;
+    const returns = async (db: DbOrTx) =>
+      (
+        await db
+          .select()
+          .from(outbox)
+          .where(eq(outbox.method, "returnToCellar"))
+      ).map((row) => ({
+        id: row.id,
+        draftId: row.targetId,
+        payload: row.payload as { cellarId: string },
+      }));
+    const deliver = async (db: DbOrTx, drafts: readonly Draft[]) => {
+      for (const row of await returns(db)) {
+        const draft = drafts.find((one) => one.id === row.draftId);
+        await draft?.actor.returnToCellar(deliveryCtx(row.id), row.payload);
+      }
+    };
+    const draftRow = async (db: DbOrTx, id: string) =>
+      (
+        await db
+          .select()
+          .from(itemOnboardings)
+          .where(eq(itemOnboardings.id, id))
+      )[0];
+
+    it("puts each person's open drafts back in it, as they were", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const friend = await seedUser(db);
+        const former = await seedUser(db);
+        await seedFriendship(db, owner, friend);
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          coOwnerIds: [friend, former],
+        });
+        const elsewhere = await seedCellar(db, { createdById: owner });
+        const mine = await openDraftIn(db, owner, cellarId);
+        const theirs = await openDraftIn(db, friend, cellarId);
+        const formers = await openDraftIn(db, former, cellarId);
+        const moved = await openDraftIn(db, owner, cellarId);
+        const thrownOut = await openDraftIn(db, owner, cellarId);
+        const other = await openDraftIn(db, owner, elsewhere);
+        const all = [mine, theirs, formers, moved, thrownOut, other];
+        const before = await draftRow(db, mine.id);
+
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.delete(userCtx(owner, "r"));
+        expect((await draftRow(db, mine.id))?.cellarId).toBeNull();
+        // Since then: one moved, one deleted.
+        await moved.actor.saveDraft(userCtx(owner, "r"), {
+          cellarId: elsewhere,
+          fields: { name: "Moved" },
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+        });
+        await thrownOut.actor.discardDraft(userCtx(owner, "r"));
+
+        await actor.restore(userCtx(owner, "r"));
+        await deliver(db, all);
+        expect(await draftRow(db, mine.id)).toEqual(before);
+        expect((await draftRow(db, theirs.id))?.cellarId).toBe(cellarId);
+        // No longer a co-owner, so not a cellar they may add to.
+        expect((await draftRow(db, formers.id))?.cellarId).toBeNull();
+        expect((await draftRow(db, moved.id))?.cellarId).toBe(elsewhere);
+        expect(await draftRow(db, thrownOut.id)).toMatchObject({
+          cellarId: null,
+          status: "DISCARDED",
+        });
+        expect((await draftRow(db, other.id))?.cellarId).toBe(elsewhere);
+        // The draft's own actor knows, so its Add files into the cellar.
+        expect((await mine.actor.get(userCtx(owner, "r"))).cellarId).toBe(
+          cellarId,
+        );
+        // Again changes nothing.
+        await deliver(db, all);
+        expect(await draftRow(db, mine.id)).toEqual(before);
+      });
+    });
+
+    it("a draft's return is the outbox's alone, and quiet when the cellar has gone again", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, { createdById: owner });
+        const draft = await openDraftIn(db, owner, cellarId);
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.delete(userCtx(owner, "r"));
+        await actor.restore(userCtx(owner, "r"));
+        for (const ctx of [userCtx(owner, "r"), adminCtx(owner, "r")]) {
+          await expect(
+            draft.actor.returnToCellar(ctx, { cellarId }),
+          ).rejects.toBeInstanceOf(ForbiddenError);
+        }
+        expect((await draftRow(db, draft.id))?.cellarId).toBeNull();
+
+        await actor.delete(userCtx(owner, "r"));
+        await deliver(db, [draft]);
+        expect((await draftRow(db, draft.id))?.cellarId).toBeNull();
+        // Nor does a draft that no longer exists make it retry.
+        const gone = await activate(
+          new ItemOnboardingActor(daprClient(), new ActorId(randomUUID()), db),
+        );
+        await gone.returnToCellar(deliveryCtx(randomUUID()), { cellarId });
+      });
+    });
+
+    it("a refused restore puts no draft back", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const stranger = await seedUser(db);
+        const cellarId = await seedCellar(db, { createdById: owner });
+        await openDraftIn(db, owner, cellarId);
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.delete(userCtx(owner, "r"));
+        await expect(
+          actor.restore(userCtx(stranger, "r")),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        expect(await returns(db)).toEqual([]);
+      });
+    });
+  });
+
   describe("delete", () => {
     it("is the creator's alone, and refuses a cellar that still holds items", async () => {
       await withTestDb(async (db) => {
         const scenario = await seedScenario(db, "PRIVATE");
         const coOwner = await seedUser(db);
+        await seedFriendship(db, scenario.owner, coOwner);
         await scenario.actor.update(userCtx(scenario.owner, "r"), {
           coOwnerIds: [coOwner],
         });
@@ -753,6 +1098,87 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       });
     });
 
+    it("VC-3: a level worked out from another one changes nothing and says so", async () => {
+      await withTestDb(async (db) => {
+        const scenario = await seedScenario(db, "PUBLIC");
+        const coOwner = await seedUser(db);
+        await seedFriendship(db, scenario.owner, coOwner);
+        const owner = userCtx(scenario.owner, "o");
+        await scenario.actor.update(owner, { coOwnerIds: [coOwner] });
+        const at = "2026-10-08T19:30:00.000Z";
+        const later = "2026-10-09T19:30:00.000Z";
+        const { actor, itemId } = scenario;
+
+        // Both opened it at 100. The owner pours first and opens the bottle.
+        const first = await actor.setItemPercentage(owner, itemId, 80, {
+          expected: 100,
+          openAt: at,
+        });
+        expect([first.percentageRemaining, first.openAt]).toEqual([80, at]);
+
+        const other = userCtx(coOwner, "c");
+        await expect(
+          actor.setItemPercentage(other, itemId, 80, {
+            expected: 100,
+            openAt: later,
+          }),
+        ).rejects.toMatchObject({ code: "CONFLICT", reason: "LEVEL_CHANGED" });
+        expect((await actor.item(owner, itemId)).percentageRemaining).toBe(80);
+
+        // From the level it is at now it lands, and the bottle keeps the
+        // time it was first opened.
+        const second = await actor.setItemPercentage(other, itemId, 60, {
+          expected: 80,
+          openAt: later,
+        });
+        expect([second.percentageRemaining, second.openAt]).toEqual([60, at]);
+
+        // Undo of a first pour seals it again.
+        const sealed = await actor.setItemPercentage(owner, itemId, 100, {
+          expected: 60,
+          openAt: null,
+        });
+        expect(sealed.openAt).toBeNull();
+      });
+    });
+
+    it("VC-3: finished, removed, elsewhere and not yours are each refused", async () => {
+      await withTestDb(async (db) => {
+        const scenario = await seedScenario(db, "PUBLIC");
+        const owner = userCtx(scenario.owner, "o");
+        const { actor, itemId } = scenario;
+        for (const viewer of [scenario.stranger, scenario.friend]) {
+          await expect(
+            actor.setItemPercentage(userCtx(viewer, "s"), itemId, 80, {
+              expected: 100,
+            }),
+          ).rejects.toBeInstanceOf(ForbiddenError);
+        }
+        expect((await actor.item(owner, itemId)).percentageRemaining).toBe(100);
+
+        await actor.emptyItem(owner, itemId);
+        // At 0, the level it was finished at: still refused.
+        await expect(
+          actor.setItemPercentage(owner, itemId, 20, { expected: 0 }),
+        ).rejects.toMatchObject({
+          code: "CONFLICT",
+          reason: "BOTTLE_FINISHED",
+        });
+
+        const elsewhere = await seedScenario(db, "PUBLIC");
+        await expect(
+          actor.setItemPercentage(owner, elsewhere.itemId, 80, {
+            expected: 100,
+          }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+
+        await actor.removeItem(owner, itemId);
+        await expect(
+          actor.setItemPercentage(owner, itemId, 80, { expected: 100 }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+      });
+    });
+
     it("Undo after finishing: updateItem(emptyAt: null) puts the bottle back (N13a)", async () => {
       await withTestDb(async (db) => {
         const scenario = await seedScenario(db, "PRIVATE");
@@ -825,11 +1251,44 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
         await scenario.actor.setItemPercentage(ctx, scenario.itemId, 0);
         const zero = await scenario.actor.emptyItem(ctx, scenario.itemId);
         expect(zero.levelBeforeEmpty).toBeNull();
-        const full = await scenario.actor.updateItem(ctx, scenario.itemId, {
+        // Nothing kept: a drop, never full and never empty (W2-14, VP-2).
+        const back = await scenario.actor.updateItem(ctx, scenario.itemId, {
           emptyAt: null,
         });
-        // Nothing kept: the level stays as it was saved (0), for the caller to set.
-        expect(full.percentageRemaining).toBe(0);
+        expect(back.percentageRemaining).toBe(5);
+      });
+    });
+
+    it("Put back leaves a level the row still carries, and is its owner's only (VP-2)", async () => {
+      await withTestDb(async (db) => {
+        const scenario = await seedScenario(db, "PUBLIC");
+        // Finished before levels were kept: 30% and nothing beside it.
+        await db
+          .update(cellarItems)
+          .set({
+            emptyAt: new Date(),
+            percentageRemaining: 30,
+            levelBeforeEmpty: null,
+          })
+          .where(eq(cellarItems.id, scenario.itemId));
+        const actor = await activate(newCellarActor(scenario.cellarId, db));
+        await expect(
+          actor.updateItem(userCtx(scenario.stranger, "r"), scenario.itemId, {
+            emptyAt: null,
+          }),
+        ).rejects.toThrow(ForbiddenError);
+        const [kept] = await db
+          .select()
+          .from(cellarItems)
+          .where(eq(cellarItems.id, scenario.itemId));
+        expect(kept?.emptyAt).not.toBeNull();
+
+        const back = await actor.updateItem(
+          userCtx(scenario.owner, "r"),
+          scenario.itemId,
+          { emptyAt: null },
+        );
+        expect(back.percentageRemaining).toBe(30);
       });
     });
 
@@ -1059,10 +1518,45 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       });
     });
 
+    it("a public cellar's place goes to its owners and the creator's friends, never a stranger (V3-4)", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const coOwner = await seedUser(db);
+        const friend = await seedUser(db);
+        const coOwnersFriend = await seedUser(db);
+        const stranger = await seedUser(db);
+        await seedFriendship(db, owner, friend);
+        await seedFriendship(db, coOwner, coOwnersFriend);
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          privacy: "PUBLIC",
+          coOwnerIds: [coOwner],
+        });
+        // Approved: anybody may see the place itself, so only the cellar's
+        // own rule can keep it back.
+        const place = await placeFor(db, null, "approved");
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.update(userCtx(owner, "r"), { placeId: place });
+
+        for (const id of [owner, coOwner, friend]) {
+          expect((await actor.get(userCtx(id, "r"))).placeId).toBe(place);
+        }
+        for (const ctx of [
+          userCtx(stranger, "r"),
+          userCtx(coOwnersFriend, "r"),
+          anonymousCtx("r"),
+        ]) {
+          // Exactly what a cellar with no place reads as: no hint.
+          expect((await actor.get(ctx)).placeId).toBeNull();
+        }
+      });
+    });
+
     it("a viewer who may not see the owner's unshared place reads no place", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
         const viewer = await seedUser(db);
+        await seedFriendship(db, owner, viewer);
         const cellarId = await seedCellar(db, {
           createdById: owner,
           privacy: "PUBLIC",
@@ -1194,6 +1688,44 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       });
     });
 
+    it("WM-1: an id that holds another item is refused; the same item is a retry", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, { createdById: owner });
+        const otherCellar = await seedCellar(db, { createdById: owner });
+        const actor = await activate(newCellarActor(cellarId, db));
+        const elsewhere = await activate(newCellarActor(otherCellar, db));
+        const wine = await seedWine(db, owner);
+        const other = await seedWine(db, owner);
+        const ctx = userCtx(owner, "r");
+        const cellarItemId = randomUUID();
+
+        const once = await actor.addItem(ctx, { item: wine, cellarItemId });
+        expect(await actor.addItem(ctx, { item: wine, cellarItemId })).toEqual(
+          once,
+        );
+        await expect(
+          actor.addItem(ctx, { item: other, cellarItemId }),
+        ).rejects.toBeInstanceOf(ConflictError);
+
+        // In another cellar: refused, and the item there isn't named.
+        const refused = await elsewhere
+          .addItem(ctx, { item: other, cellarItemId })
+          .catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(ConflictError);
+        expect(String(refused)).not.toContain(wine.id);
+
+        // Someone else's try is refused before the id is looked at.
+        const stranger = await seedUser(db);
+        await expect(
+          actor.addItem(userCtx(stranger, "r"), { item: other, cellarItemId }),
+        ).rejects.not.toBeInstanceOf(ConflictError);
+
+        expect((await actor.get(systemCtx("r"))).itemCount).toBe(1);
+        expect((await elsewhere.get(systemCtx("r"))).itemCount).toBe(0);
+      });
+    });
+
     it("a system call with no createdBy is a ValidationError, not a null row", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
@@ -1313,7 +1845,8 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
         expect(after.name).toBe("Original");
         expect(after.coOwnerIds).toEqual([coOwner]);
 
-        // And the creator may make exactly that change.
+        // And the creator may make exactly that change, with a friend.
+        await seedFriendship(db, owner, outsider);
         expect(
           [
             ...(
@@ -2202,6 +2735,102 @@ describe.skipIf(skip)("CellarActor — the cellar home (X04)", () => {
     });
   });
 
+  /** A shelf with no model, searched as the viewer types. */
+  const searchShelf = async (actor: CellarActor, ctx: Ctx, search: string) => {
+    const result = await actor.itemGroups(ctx, { page, search });
+    return result.entries.map(
+      (entry) => [entry.node.lead.item.id, entry.node.match] as const,
+    );
+  };
+
+  it("L12: search ignores accents, both ways round", async () => {
+    await withTestDb(async (db) => {
+      const { owner, actor } = await seedScenario(db, "PRIVATE");
+      const ctx = userCtx(owner, "r");
+      const accented = await seedWine(db, owner, "Château Pétrus");
+      const plain = await seedWine(db, owner, "Cotes du Rhone");
+      await actor.addItem(ctx, { item: accented });
+      await actor.addItem(ctx, { item: plain });
+      expect(await searchShelf(actor, ctx, "chateau petrus")).toEqual([
+        [accented.id, "NAME"],
+      ]);
+      expect(await searchShelf(actor, ctx, "Côtes du Rhône")).toEqual([
+        [plain.id, "NAME"],
+      ]);
+    });
+  });
+
+  it("search reads the words a tile prints: kind, vintage, country", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const cellarId = await seedCellar(db, { createdById: owner });
+      const actor = await activate(newCellarActor(cellarId, db));
+      const ctx = userCtx(owner, "r");
+      const red = await seedWine(db, owner, "Pétrus");
+      const beer = {
+        type: "BEER",
+        id: await seedBeer(db, owner, "Pilsner"),
+      } as const;
+      await db.execute(sql`
+        update public.wines set country = 'FRANCE' where id = ${red.id}::uuid
+      `);
+      await actor.addItem(ctx, { item: red });
+      await actor.addItem(ctx, { item: beer });
+      for (const words of ["red", "2020", "france", "red france 2020"]) {
+        expect(await searchShelf(actor, ctx, words)).toEqual([
+          [red.id, "NAME"],
+        ]);
+      }
+      expect(await searchShelf(actor, ctx, "white")).toEqual([]);
+    });
+  });
+
+  it("an owner can search by location; a friend learns nothing from it", async () => {
+    await withTestDb(async (db) => {
+      const { owner, friend, actor, itemId, wine } = await seedScenario(
+        db,
+        "FRIENDS",
+      );
+      const ctx = userCtx(owner, "r");
+      await actor.updateItem(ctx, itemId, {
+        location: "Rack 12",
+        priceAmount: 58,
+        priceCurrency: "EUR",
+      });
+      expect(await searchShelf(actor, ctx, "rack 12")).toEqual([
+        [wine.id, "NAME"],
+      ]);
+      expect(await searchShelf(actor, userCtx(friend, "r"), "rack 12")).toEqual(
+        [],
+      );
+
+      // A tile's bottles: where each one is, and to a friend only that it is.
+      const bottlesFor = async (viewer: string) =>
+        (
+          await actor.itemGroups(userCtx(viewer, "r"), { page })
+        ).entries.flatMap((entry) => entry.node.bottles);
+      expect(await bottlesFor(owner)).toMatchObject([
+        { id: itemId, location: "Rack 12", priceAmount: 58 },
+      ]);
+      expect(await bottlesFor(friend)).toMatchObject([
+        { id: itemId, location: null, priceAmount: null, priceCurrency: null },
+      ]);
+    });
+  });
+
+  it("two swapped letters show the closest names, as Similar", async () => {
+    await withTestDb(async (db) => {
+      const { owner, actor } = await seedScenario(db, "PRIVATE");
+      const ctx = userCtx(owner, "r");
+      const wine = await seedWine(db, owner, "Sauvignon Blanc");
+      await actor.addItem(ctx, { item: wine });
+      expect(await searchShelf(actor, ctx, "sauvingon")).toEqual([
+        [wine.id, "MEANING"],
+      ]);
+      expect(await searchShelf(actor, ctx, "zzzz")).toEqual([]);
+    });
+  });
+
   it("nameMatches: bottles still here, by name, with no model call", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
@@ -2246,6 +2875,7 @@ describe.skipIf(skip)("CellarActor concealment", () => {
     ["addItem", (actor, ctx) => actor.addItem(ctx, {} as never)],
     ["drinkSoon", (actor, ctx) => actor.drinkSoon(ctx, page)],
     ["updateItem", (actor, ctx) => actor.updateItem(ctx, ITEM, {})],
+    ["bottleMovedIn", (actor, ctx) => actor.bottleMovedIn(ctx)],
     [
       "setItemPercentage",
       (actor, ctx) => actor.setItemPercentage(ctx, ITEM, 50),
@@ -2386,6 +3016,12 @@ describe.skipIf(skip)("CellarActor freshness (ux-c L02)", () => {
       "a currency that is not ISO 4217",
       { priceAmount: 10, priceCurrency: "EURO" },
     ],
+    [
+      "a currency that does not exist",
+      { priceAmount: 10, priceCurrency: "ZZZ" },
+    ],
+    ["an Added date in the future", { acquiredOn: "9999-12-31" }],
+    ["an Opened date in the future", { openAt: "9999-12-31T12:00:00Z" }],
     ["a location over 80 characters", { location: "x".repeat(81) }],
   ] as const)("refuses %s with a ValidationError", async (_what, input) => {
     await withTestDb(async (db) => {
@@ -2638,6 +3274,24 @@ describe.skipIf(skip)("CellarActor move (SV-B, MC-move)", () => {
       });
     });
 
+    it("DESK-3: told of the move, a read inside the window finds the bottle", async () => {
+      await withTestDb(async (db) => {
+        const { owner, friend, actor, cellarId, wine } = await seedScenario(
+          db,
+          "FRIENDS",
+        );
+        const ctx = userCtx(owner, "r");
+        expect(await countIn(actor, ctx)).toBe(1);
+        await moveOneIn(db, ctx, owner, cellarId, wine);
+        await actor.bottleMovedIn(ctx);
+        expect(await countIn(actor, ctx)).toBe(2);
+        // Only someone who could have moved a bottle in may say one was.
+        await expect(
+          actor.bottleMovedIn(userCtx(friend, "r")),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+      });
+    });
+
     it("never lets a write skip the probe", async () => {
       await withTestDb(async (db) => {
         const { owner, actor, cellarId, wine } = await seedScenario(
@@ -2866,13 +3520,34 @@ describe.skipIf(skip)("CellarActor move (SV-B, MC-move)", () => {
       const moved = await actor.updateItem(ctx, itemId, {
         cellarId: destId,
         percentageRemaining: 25,
-        location: "ignored on a move",
       });
       expect(moved).toMatchObject({
         cellarId: destId,
         percentageRemaining: 25,
         location: null,
       });
+    });
+  });
+
+  it("CELLAR-4: a location sent with the move is kept, so Undo is one write", async () => {
+    await withTestDb(async (db) => {
+      const { owner, stranger, cellarId, actor, itemId } = await seedScenario(
+        db,
+        "PRIVATE",
+      );
+      const ctx = userCtx(owner, "r");
+      await actor.updateItem(ctx, itemId, { location: "Rack A" });
+      const destId = await seedCellar(db, { createdById: owner });
+      const moved = await actor.updateItem(ctx, itemId, { cellarId: destId });
+      expect(moved.location).toBeNull();
+
+      const dest = await activate(newCellarActor(destId, db));
+      const undo = { cellarId, location: "Rack A" };
+      // The wrong user puts nothing back.
+      await expect(
+        dest.updateItem(userCtx(stranger, "r"), itemId, undo),
+      ).rejects.toThrow();
+      expect(await dest.updateItem(ctx, itemId, undo)).toMatchObject(undo);
     });
   });
 });

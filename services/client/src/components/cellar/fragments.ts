@@ -40,6 +40,13 @@ export const CellarCardFragment = graphql(`
     __typename
     id
     name
+    privacy
+    place {
+      __typename
+      id
+      name
+      displayName
+    }
     createdById
     coOwnerIds
     createdBy {
@@ -111,6 +118,13 @@ export const CellarInfoFragment = graphql(`
     __typename
     id
     name
+    privacy
+    place {
+      __typename
+      id
+      name
+      displayName
+    }
     createdById
     createdBy {
       __typename
@@ -482,6 +496,14 @@ export const CellarListGroupFragment = graphql(
     __typename
     ...CellarItemGroupCard
     bottleIds
+    bottleOpenAt
+    bottleEmptyAt
+    bottlePercentages
+    bottlePackagedOn
+    bottleAcquiredOn
+    bottleDrinkFrom
+    bottleDrinkUntil
+    bottleLocations
     lead {
       __typename
       id
@@ -621,6 +643,7 @@ export const CellarIndexCardFragment = graphql(
   fragment CellarIndexCard on Cellar {
     __typename
     ...CellarGridCard
+    finishedCount
     open: itemGroups(first: 1, status: OPEN) {
       bottleCount
     }

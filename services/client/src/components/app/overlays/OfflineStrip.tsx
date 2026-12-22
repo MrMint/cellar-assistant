@@ -27,7 +27,7 @@ export function useOnline(): boolean {
 
 /** The strip's words (CROSS-LOT "Offline wording and behaviour"). */
 export const OFFLINE_WORDS = {
-  offline: "Offline · changes wait",
+  offline: "Offline. You can look, but not save.",
   back: "Back online",
 } as const;
 
@@ -55,15 +55,15 @@ export function OfflineStripView({
       )}
     >
       <Icon aria-hidden className="size-5 shrink-0 text-glyph" />
-      <span className="truncate">{OFFLINE_WORDS[state]}</span>
+      <span className="min-w-0">{OFFLINE_WORDS[state]}</span>
     </div>
   );
 }
 
 /**
  * The offline strip (KIT kit-18; CROSS-LOT): while the connection is gone it
- * says "Offline · changes wait" (actions queue and nothing is lost); when it
- * comes back it says "Back online" for a toast's time, then goes. A polite
+ * says "Offline. You can look, but not save." (L13: there is no queue, so a
+ * write made now fails); when it comes back it says "Back online" for a toast's time, then goes. A polite
  * live region, so the change is heard once. Sits at the top of the content,
  * under the page's own bar.
  *

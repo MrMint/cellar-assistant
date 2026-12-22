@@ -112,7 +112,7 @@ describe("Arrange (F-136)", () => {
         />,
       ),
     );
-    await act(async () => byLabel("Arrange: Name, A to Z")?.click());
+    await act(async () => byLabel("Arrange: A–Z")?.click());
     await settle();
     assert.equal(history.index, 1, "the open sheet has its entry");
     const maker = byLabel("By maker");
@@ -122,7 +122,7 @@ describe("Arrange (F-136)", () => {
     assert.deepEqual(written, [{ value: "maker", atEntry: 0 }]);
 
     // Show: the same path from the segmented control.
-    await act(async () => byLabel("Arrange: Name, A to Z")?.click());
+    await act(async () => byLabel("Arrange: A–Z")?.click());
     await settle();
     const finished = [
       ...document.querySelectorAll<HTMLElement>("[role=radio], button"),
@@ -147,12 +147,19 @@ describe("Arrange (F-136)", () => {
         />,
       ),
     );
-    await act(async () => byLabel("Arrange: Name, A to Z")?.click());
+    await act(async () => byLabel("Arrange: A–Z")?.click());
     await settle();
     const rows = [
       ...document.querySelectorAll<HTMLElement>("[role=menuitemradio]"),
     ];
     assert.ok(rows.length >= 4, "the sheet shows its choices");
+    // FRESH-43: one choice, one list.
+    assert.deepEqual(
+      [...document.querySelectorAll("[role=menu]")].map((m) =>
+        m.getAttribute("aria-label"),
+      ),
+      ["Arrange by"],
+    );
     for (const row of rows) {
       const mark = row.querySelector<HTMLElement>('[data-slot="radio-mark"]');
       assert.ok(mark, `${row.textContent} draws a radio`);
@@ -184,7 +191,7 @@ describe("Arrange (F-136)", () => {
         />,
       ),
     );
-    await act(async () => byLabel("Arrange: Name, A to Z")?.click());
+    await act(async () => byLabel("Arrange: A–Z")?.click());
     await settle();
     const title = document.querySelector('[data-slot="cellar-arrange-title"]');
     assert.ok(title, "the sheet draws its title line");

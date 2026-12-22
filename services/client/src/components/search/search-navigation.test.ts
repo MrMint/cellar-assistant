@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { searchStateFromParams } from "./adapter";
 import {
+  addBarcodeHref,
   initialSearchNavState,
   landNavigation,
+  mistypedBarcode,
   planCommitNavigation,
   planLandedNavigation,
   planTypingNavigation,
@@ -16,7 +18,35 @@ import {
   type SearchNavState,
   syncFromUrl,
   textSearchHref,
+  typedBarcode,
 } from "./search-navigation";
+
+test("a typed barcode is 8, 12, 13 or 14 digits (V3-10)", () => {
+  for (const code of ["01234565", "012345678905", "4006381333931"]) {
+    assert.equal(typedBarcode(code), code);
+  }
+  assert.equal(typedBarcode("4 006381 333931"), "4006381333931");
+  for (const words of [
+    "2019",
+    "1234567",
+    "chateau 12345678",
+    "",
+    "20192020x",
+  ]) {
+    assert.equal(typedBarcode(words), null);
+  }
+});
+
+test("R-243: a mistyped barcode is one only by its length", () => {
+  for (const bad of ["8410123456784", "4006381333932", "4006381 333932"]) {
+    assert.equal(mistypedBarcode(bad), true, bad);
+    assert.equal(addBarcodeHref(bad), "/add?mode=bottle");
+  }
+  // Good ones, a shop's own code and words are not.
+  for (const fine of ["4006381333931", "04252614", "12345", "ABC-1", ""]) {
+    assert.equal(mistypedBarcode(fine), false, fine);
+  }
+});
 
 /**
  * Feed a sequence of debounced values through, collecting navigations. By

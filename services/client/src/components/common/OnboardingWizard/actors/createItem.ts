@@ -1,4 +1,5 @@
 import type { Client } from "urql";
+import { readsSoon } from "@/components/capture/which-one/read-soon";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { announceSave } from "@/components/pwa/install-prompt";
@@ -8,9 +9,15 @@ import {
   ItemSummaryQuery,
   LinkBarcodeItemMutation,
 } from "@/lib/api/items";
-import { unwrapResult } from "@/lib/api/result";
+import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
 import { confirmInputFrom } from "../adapter";
+import {
+  AddConflict,
+  DraftClosedError,
+  throwIfClosed,
+  whyRefused,
+} from "../draft-bottles";
 
 /**
  * How long to wait for the confirmed item to become readable, and how often to
@@ -33,6 +40,44 @@ export type CreateOnboardedItemInput = {
   sessionBarcode?: string;
   /** DECISIONS 34: the guessed fields the person touched (server names). */
   confirmedFields?: readonly string[];
+  /**
+   * H-77: kept on the session, so the draft Undo brings back has the count
+   * it was added with. The bottles themselves are filed by the next step.
+   */
+  quantity?: number;
+  /** VH-11: "Don't add to a cellar", chosen. Kept on the draft for its Undo. */
+  noCellar?: boolean;
+  /**
+   * VE-9: this form's own finish. `ours` turns true once a confirm sent here
+   * went through or lost its answer, so a retry that finds the draft finished
+   * is this form's own; found finished without that, somebody else did it.
+   */
+  finish?: { ours: boolean };
+};
+
+const BARCODE_NOT_SAVED =
+  "The bottle was added, but its barcode wasn't. Clear the barcode and tap Add again.";
+
+/**
+ * Why the confirm was refused, in words for the person (L9): never the
+ * server's message, which names columns. The session is always their own, so
+ * one that is not found most likely means they are no longer signed in.
+ */
+const refusalWords = (code: string): string => {
+  switch (code) {
+    case "NOT_FOUND":
+      return "You may be signed out. Sign in again; what you typed is still here.";
+    case "VALIDATION":
+      return "Some details can't be saved as they are. Check them and try again.";
+    case "FORBIDDEN":
+      return "You can't add to that cellar. Pick another one.";
+    case "CONFLICT":
+      return "This draft was already finished or discarded. Start a new one.";
+    case "TRANSPORT":
+      return "Couldn't reach the server. Try again when you're online.";
+    default:
+      return "That didn't go through. Try again in a moment.";
+  }
 };
 
 /**
@@ -61,6 +106,9 @@ export const createOnboardedItem = async ({
   barcode,
   sessionBarcode,
   confirmedFields,
+  quantity,
+  noCellar = false,
+  finish = { ours: false },
 }: CreateOnboardedItemInput): Promise<string> => {
   const typed = normalizeBarcode(barcode);
   const problem = typed === "" ? null : barcodeProblem(typed);
@@ -78,6 +126,8 @@ export const createOnboardedItem = async ({
             ...(confirmedFields === undefined
               ? {}
               : { confirmedFields: [...confirmedFields] }),
+            ...(quantity === undefined ? {} : { quantity }),
+            ...(noCellar ? { noCellar } : {}),
           },
         })
         .toPromise()
@@ -85,14 +135,26 @@ export const createOnboardedItem = async ({
     "ConfirmedItemOnboarding",
   );
   if (!confirmed.ok) {
+    if (confirmed.error.code === "TRANSPORT") finish.ours = true;
+    if (confirmed.error.code === "CONFLICT") {
+      await throwIfClosed(urqlClient, onboardingId);
+      throw await whyRefused(
+        readsSoon(urqlClient),
+        onboardingId,
+        new AddConflict(refusalWords(confirmed.error.code)),
+      );
+    }
     throw new Error(
-      confirmed.error.code === "VALIDATION" ||
-        confirmed.error.code === "FORBIDDEN"
-        ? confirmed.error.message
-        : "Something went wrong please try again...",
+      confirmed.error.reason === "SIGNED_OUT"
+        ? SIGNED_OUT_MESSAGE
+        : refusalWords(confirmed.error.code),
     );
   }
-  const { itemId } = confirmed.data;
+  const { itemId, alreadyFinished } = confirmed.data;
+  if (alreadyFinished && !finish.ours) {
+    throw new DraftClosedError({ how: "finished", onboardingId });
+  }
+  finish.ours = true;
 
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   for (;;) {
@@ -133,9 +195,7 @@ export const createOnboardedItem = async ({
       "Barcode",
     );
     if (!ensured.ok) {
-      throw new Error(
-        `The item was saved; the barcode was not: ${ensured.error.message}`,
-      );
+      throw new Error(BARCODE_NOT_SAVED);
     }
     const linked = unwrapResult(
       (
@@ -150,9 +210,7 @@ export const createOnboardedItem = async ({
       "LinkedBarcodeItem",
     );
     if (!linked.ok) {
-      throw new Error(
-        `The item was saved; the barcode was not: ${linked.error.message}`,
-      );
+      throw new Error(BARCODE_NOT_SAVED);
     }
   }
 

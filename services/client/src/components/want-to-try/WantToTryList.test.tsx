@@ -28,6 +28,13 @@ mock.module("next/image", () => ({
   default: (props: { alt: string }) => <span data-alt={props.alt} />,
 }));
 
+let invalidations = 0;
+mock.module("@/lib/cache/invalidate-pages", () => ({
+  invalidatePages: async () => {
+    invalidations += 1;
+  },
+}));
+
 type Toast = { message: string; undo?: () => void; tone?: string };
 const toasts: Toast[] = [];
 mock.module("@/components/app/notify", () => ({
@@ -40,6 +47,9 @@ mock.module("@/components/app/notify", () => ({
 
 type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
+/** Answers the list's later pages by hand; null answers nothing useful. */
+let answerPage: ((body: unknown) => void) | null = null;
+let holdPages = false;
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as {
     query?: string;
@@ -52,6 +62,14 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
+  if (holdPages && operationName === "WantToTryList") {
+    const body = await new Promise<unknown>((resolve) => {
+      answerPage = resolve;
+    });
+    return new Response(JSON.stringify(body), {
+      headers: { "content-type": "application/json" },
+    });
+  }
   const data =
     operationName === "SetWantToTry"
       ? {
@@ -141,6 +159,9 @@ beforeEach(async () => {
   root = createRoot(container);
   sent.length = 0;
   toasts.length = 0;
+  invalidations = 0;
+  holdPages = false;
+  answerPage = null;
   await act(async () =>
     root.render(
       <Provider value={client}>
@@ -153,6 +174,141 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
+});
+
+const draw = (initialPage: typeof page) =>
+  act(async () =>
+    root.render(
+      <Provider value={client}>
+        <WantToTryList initialPage={initialPage} initialFilter={null} />
+      </Provider>,
+    ),
+  );
+
+/** The page as the router keeps it: hidden, not unmounted, when you leave. */
+const show = (mode: "visible" | "hidden", initialPage: typeof page) =>
+  act(async () =>
+    root.render(
+      <Provider value={client}>
+        <React.Activity mode={mode}>
+          <WantToTryList initialPage={initialPage} initialFilter={null} />
+        </React.Activity>
+      </Provider>,
+    ),
+  );
+
+describe("WantToTryList: a refreshed page (R-9)", () => {
+  test("a drink added elsewhere is there when you come back", async () => {
+    await draw({ ...page, rows: [rows[1]], totalCount: 1 } as typeof page);
+    assert.deepEqual(links(), ["/places/p1"]);
+    await draw({ ...page });
+    assert.deepEqual(links(), ["/wines/w1", "/places/p1"]);
+    assert.match(text(), /2 saved/);
+  });
+
+  test("a row removed here and saved again elsewhere shows", async () => {
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await flush(20);
+    assert.deepEqual(links(), ["/places/p1"]);
+    await draw({ ...page, rows: [rows[1]], totalCount: 1 } as typeof page);
+    await draw({ ...page });
+    assert.deepEqual(links(), ["/wines/w1", "/places/p1"]);
+  });
+
+  test("R-51: Remove re-reads the pages", async () => {
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await flush(20);
+    assert.equal(invalidations, 1);
+  });
+
+  test("R-51: a page read before a second Remove does not bring its row back", async () => {
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await click(button("Remove Cork & Barrel from Want to try"));
+    await flush(20);
+    // The first Remove's page, read before the second was written.
+    await draw({ ...page, rows: [rows[1]], totalCount: 1 } as typeof page);
+    assert.deepEqual(links(), []);
+    assert.match(text(), /Nothing to try yet/);
+    await draw({ ...page, rows: [], totalCount: 0 } as typeof page);
+    assert.deepEqual(links(), []);
+  });
+
+  test("R-51: back from another page, a row saved again there shows", async () => {
+    await show("visible", page);
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await flush(20);
+    await show("hidden", page);
+    // The page read after the Remove never reached the hidden list.
+    await show("visible", { ...page });
+    assert.deepEqual(links(), ["/wines/w1", "/places/p1"]);
+    assert.match(text(), /2 saved/);
+  });
+});
+
+describe("WantToTryList: a refresh that must read later pages again (R-27)", () => {
+  const FAILED = { errors: [{ message: "down" }] };
+  const LAST_PAGE = {
+    data: {
+      me: {
+        __typename: "User",
+        id: "me",
+        wantToTry: {
+          __typename: "WantToTryConnection",
+          totalCount: 1,
+          pageInfo: {
+            __typename: "PageInfo",
+            hasNextPage: false,
+            endCursor: null,
+          },
+          edges: [],
+        },
+      },
+    },
+  };
+  /** The server's newer first page, with more after it. */
+  const newer = {
+    rows: [rows[1]],
+    endCursor: "c1",
+    hasNextPage: true,
+    totalCount: 1,
+  } as unknown as typeof page;
+
+  test("a removed drink stays away while they are read, and if that fails", async () => {
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await flush(20);
+    holdPages = true;
+    await draw(newer);
+    await flush(5);
+    assert.ok(answerPage, "the later pages are read again");
+    assert.deepEqual(links(), ["/places/p1"]);
+    assert.match(text(), /1 saved/);
+
+    await act(async () => answerPage?.(FAILED));
+    await flush(20);
+    assert.deepEqual(links(), ["/places/p1"]);
+    assert.match(text(), /1 saved/);
+
+    const again = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "Try again",
+    );
+    await click(again);
+    await flush(5);
+    await act(async () => answerPage?.(LAST_PAGE));
+    await flush(20);
+    assert.deepEqual(links(), ["/places/p1"]);
+    assert.match(text(), /1 saved/);
+  });
+
+  test("one removed while they are read stays away when they land", async () => {
+    holdPages = true;
+    await draw(newer);
+    await flush(5);
+    await click(button("Remove Cork & Barrel from Want to try"));
+    await flush(20);
+    await act(async () => answerPage?.(LAST_PAGE));
+    await flush(20);
+    assert.deepEqual(links(), []);
+  });
 });
 
 describe("WantToTryList: Remove (F-8, FR-1)", () => {

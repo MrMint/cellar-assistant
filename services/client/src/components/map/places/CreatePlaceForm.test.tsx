@@ -56,7 +56,11 @@ describe("the create sheet's copy (F-181)", () => {
 });
 
 describe("the desktop add dialog's frame (F-184, Map-desktop add/add-busy)", () => {
-  const sheet = { onCancel: () => {}, onOpenPlace: () => {} };
+  const sheet = {
+    onCancel: () => {},
+    onOpenPlace: () => {},
+    kept: { current: null },
+  };
   const html = () =>
     render(
       <CreatePlaceForm latitude={43.07} longitude={-89.4} sheet={sheet} />,

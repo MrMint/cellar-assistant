@@ -17,6 +17,23 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import type { LabelPlateData } from "@/lib/items/label-plate";
 
+/** One bottle of a tile: what can differ between identical ones. */
+export type HeldBottle = {
+  id: string;
+  /** Where it lives, in the owner's words; owners only, null to a friend. */
+  location: string | null;
+  open: boolean;
+  /** Already finished: Show All lists it beside the bottles still here. */
+  finished?: boolean;
+  /** What is left, 0 to 100. */
+  percent: number;
+  /** When to drink it by, `yyyy-mm-dd`; null when nothing says. */
+  drinkBy: string | null;
+  /** On Drink soon: its window is closing, or has closed. */
+  due: Due | null;
+};
+export type Due = "soon" | "past";
+
 /** One tile: a bottle group (identical bottles are one tile with ×N). */
 export type ListBottle = {
   /** The lead bottle's id: the tile's key and its page. */
@@ -30,6 +47,8 @@ export type ListBottle = {
   /** "2016", "NV" for a non-vintage wine; null when it has none. */
   year: string | null;
   style: string | null;
+  /** A wine's colour or make, "Red", "Sparkling" (`style` is its grape). */
+  wineStyle?: string | null;
   photoUrl: string | null;
   /** The photo's stored placeholder, blurred while it loads. */
   photoPlaceholder: string | null;
@@ -46,6 +65,8 @@ export type ListBottle = {
   favorite: boolean;
   /** The lead bottle is open (not sealed, not finished). */
   open: boolean;
+  /** How many of its bottles are open, as the index counts them. */
+  openCount?: number;
   /** What is left of the lead bottle, 0 to 100. */
   percent: number;
   /** ×N: how many identical bottles the tile stands for. */
@@ -63,6 +84,11 @@ export type ListBottle = {
   ownerNoteDate?: string | null;
   /** Every bottle the tile stands for (×N), for the bulk writes. */
   bottleIds?: readonly string[];
+  /** The same bottles, each with where it lives and when to drink it. */
+  bottles?: readonly HeldBottle[];
+  /** CELLAR-9: the first of its bottles to drink, and whether it is due. */
+  drinkBy?: string | null;
+  due?: Due | null;
   addedAt: string | null;
   href: string;
 };
@@ -92,35 +118,19 @@ export const shelfItemHref = (
 /* ------------------------------------------------------------------ */
 
 export const ARRANGEMENTS = [
-  { value: "a-z", label: "Name, A to Z", short: "A–Z", group: "order" },
-  { value: "maker", label: "By maker", short: "Maker", group: "order" },
-  { value: "style", label: "By style", short: "Style", group: "order" },
-  { value: "shelves", label: "Shelves", short: "Shelves", group: "order" },
-  { value: "newest", label: "Newest first", short: "Newest", group: "sort" },
-  {
-    value: "activity",
-    label: "Latest activity first",
-    short: "Activity",
-    group: "sort",
-  },
-  {
-    value: "rating",
-    label: "My rating, best first",
-    short: "Top rated",
-    group: "sort",
-  },
-  {
-    value: "unrated",
-    label: "Not rated yet first",
-    short: "Unrated",
-    group: "sort",
-  },
-  {
-    value: "least-left",
-    label: "Least left first",
-    short: "Least left",
-    group: "sort",
-  },
+  { value: "a-z", label: "Name, A to Z", short: "A–Z" },
+  { value: "maker", label: "By maker", short: "Maker" },
+  // A wine's is its grape; its colour is the strip's (FRESH-2).
+  { value: "style", label: "By variety", short: "Variety" },
+  { value: "location", label: "By location", short: "Location" },
+  // Picks, not places: a real shelf is a location (CELLAR-33).
+  { value: "shelves", label: "Highlights", short: "Highlights" },
+  { value: "newest", label: "Newest first", short: "Newest" },
+  { value: "activity", label: "Latest activity first", short: "Activity" },
+  { value: "rating", label: "My rating, best first", short: "Top rated" },
+  { value: "unrated", label: "Not rated yet first", short: "Unrated" },
+  { value: "drink-by", label: "Drink by, soonest first", short: "Drink by" },
+  { value: "least-left", label: "Least left first", short: "Least left" },
 ] as const;
 
 export type Arrangement = (typeof ARRANGEMENTS)[number]["value"];
@@ -164,6 +174,7 @@ export type ListSection = {
   key: string;
   /** The header; absent for a plain sorted list. */
   title?: string;
+  /** Bottles, as every count on the page (CELLAR-23). */
   count: number;
   /** The owner's average rating over the rated bottles in it. */
   average: number | null;
@@ -203,12 +214,22 @@ export const sortBottles = (
           Number(a.rating !== null) - Number(b.rating !== null) || byName(a, b),
       );
     case "least-left":
-      return list.sort((a, b) => a.percent - b.percent || byName(a, b));
+      return list.sort(
+        (a, b) => spokenOf(a).percent - spokenOf(b).percent || byName(a, b),
+      );
+    case "drink-by":
+      // No date sorts last: "9" is after every year.
+      return list.sort((a, b) => {
+        const x = a.drinkBy ?? "9";
+        const y = b.drinkBy ?? "9";
+        return x < y ? -1 : x > y ? 1 : byName(a, b);
+      });
     case "activity":
       // CEL-26: the server read the shelf by its latest check-in
       // (ACTIVITY_DESC, never-logged last); keep that order.
       return list;
     case "a-z":
+    case "location":
     case "maker":
     case "shelves":
     case "style":
@@ -216,8 +237,178 @@ export const sortBottles = (
   }
 };
 
+/* ------------------------------------------------------------------ */
+/* Where it lives, and when to drink it                                */
+/* ------------------------------------------------------------------ */
+
+/** The first of the bottles to drink: a tile's own `drinkBy` and `due`. */
+export const soonestOf = (
+  bottles: readonly HeldBottle[],
+): { drinkBy: string | null; due: Due | null } => {
+  const dates = bottles.flatMap((b) => (b.drinkBy === null ? [] : [b.drinkBy]));
+  return {
+    drinkBy: dates.length === 0 ? null : dates.sort()[0],
+    due: bottles.some((b) => b.due === "past")
+      ? "past"
+      : bottles.some((b) => b.due === "soon")
+        ? "soon"
+        : null,
+  };
+};
+
+/** The places a tile's bottles live in, in order, each once. */
+export const locationsOf = (bottle: ListBottle): string[] =>
+  Array.from(
+    new Set((bottle.bottles ?? []).flatMap((b) => b.location ?? [])),
+  ).sort(collator.compare);
+
+/** The tile's bottles still here; every one of them when all are finished. */
+const heldOf = (bottle: ListBottle): readonly HeldBottle[] => {
+  const all = bottle.bottles ?? [];
+  const here = all.filter((held) => held.finished !== true);
+  return here.length === 0 ? all : here;
+};
+
+/**
+ * VK-1: the bottle a tile's line, its Left and the least-left order speak
+ * about: of the bottles held, an open one, which need not lead the tile.
+ */
+export const spokenOf = (
+  bottle: ListBottle,
+): { open: boolean; percent: number } =>
+  bottle.open ? bottle : (heldOf(bottle).find((held) => held.open) ?? bottle);
+
+/**
+ * VA-2: a line about several bottles speaks for all of them. A value shows
+ * alone when every bottle has it; else how many have it ("1 of 3 in Rack
+ * B"), or how many values there are ("2 locations").
+ */
+const sharedValue = (
+  held: readonly HeldBottle[],
+  readValue: (held: HeldBottle) => string | null,
+  words: {
+    one: (value: string) => string;
+    some: (value: string) => string;
+    many: string;
+  },
+): string | null => {
+  const values = held.flatMap((b) => readValue(b) ?? []);
+  const distinct = Array.from(new Set(values));
+  const [first] = distinct;
+  if (first === undefined) return null;
+  if (distinct.length > 1) return `${distinct.length} ${words.many}`;
+  return values.length === held.length
+    ? words.one(first)
+    : `${values.length} of ${held.length} ${words.some(first)}`;
+};
+
+/**
+ * "Rack C, row 8" when every bottle is there; "1 of 3 in Rack C, row 8",
+ * "2 locations"; null when none is set.
+ */
+export const locationLabel = (bottle: ListBottle): string | null =>
+  sharedValue(heldOf(bottle), (held) => held.location, {
+    one: (place) => place,
+    some: (place) => `in ${place}`,
+    many: "locations",
+  });
+
+/** The table's Drink by: "Mar 2027", "1 of 3 by Mar 2027", "2 dates". */
+export const drinkByLine = (
+  bottle: ListBottle,
+  format: (iso: string) => string,
+): string | null => {
+  const held = heldOf(bottle);
+  if (held.length < 2) return bottle.drinkBy ? format(bottle.drinkBy) : null;
+  return sharedValue(
+    held,
+    (b) => (b.drinkBy === null ? null : format(b.drinkBy)),
+    { one: (day) => day, some: (day) => `by ${day}`, many: "dates" },
+  );
+};
+
+/** Whether any bottle here has a location or a drink-by date to show. */
+export const hasLocations = (bottles: readonly ListBottle[]): boolean =>
+  bottles.some((b) => (b.bottles ?? []).some((held) => held.location !== null));
+export const hasDrinkBy = (bottles: readonly ListBottle[]): boolean =>
+  bottles.some((b) => (b.drinkBy ?? null) !== null);
+
+/**
+ * Identical bottles that differ in what the arrangement sorts by are one
+ * tile per value, each standing for its own bottles: per place under By
+ * location (CELLAR-10), per date under Drink by.
+ */
+const splitTile = (
+  bottle: ListBottle,
+  groupOf: (held: HeldBottle) => string | null,
+): ListBottle[] => {
+  const parts = new Map<string | null, HeldBottle[]>();
+  for (const held of bottle.bottles ?? []) {
+    const value = groupOf(held);
+    parts.set(value, [...(parts.get(value) ?? []), held]);
+  }
+  if (parts.size < 2) return [bottle];
+  return Array.from(parts.values()).flatMap((held) => {
+    const lead = held.find((b) => b.id === bottle.key) ?? held[0];
+    if (lead === undefined) return [];
+    return [
+      {
+        ...bottle,
+        key: lead.id,
+        href: bottle.href.replace(bottle.key, lead.id),
+        open: lead.open,
+        openCount: held.filter((b) => b.open).length,
+        percent: lead.percent,
+        count: held.length,
+        bottleIds: held.map((b) => b.id),
+        bottles: held,
+        ...soonestOf(held),
+      },
+    ];
+  });
+};
+
+/** The head over the bottles with no location. */
+export const NO_LOCATION = "No location";
+
+/** One section per place, in natural order ("Rack 2" before "Rack 10"). */
+const byLocation = (bottles: readonly ListBottle[]): ListSection[] => {
+  const places = new Map<string, ListBottle[]>();
+  const nowhere: ListBottle[] = [];
+  for (const bottle of bottles.flatMap((b) =>
+    splitTile(b, (held) => held.location),
+  )) {
+    const [place] = locationsOf(bottle);
+    if (place === undefined) nowhere.push(bottle);
+    else places.set(place, [...(places.get(place) ?? []), bottle]);
+  }
+  const section = (key: string, title: string, members: ListBottle[]) => ({
+    key,
+    title,
+    count: bottleTotal(members),
+    average: null,
+    bottles: members.sort(byName),
+  });
+  return [
+    ...Array.from(places.entries())
+      .sort(([a], [b]) => collator.compare(a, b))
+      .map(([place, members]) => section(`g:${place}`, place, members)),
+    ...(nowhere.length > 0
+      ? [section("g:\0nowhere", NO_LOCATION, nowhere)]
+      : []),
+  ];
+};
+
+/** V3-12: some variety holds two tiles or more; else grouping by it is one heap. */
+export const hasSharedStyle = (bottles: readonly ListBottle[]): boolean =>
+  groupBy(bottles, (b) => b.style).some((group) => group.key !== OTHERS_KEY);
+
 /** The name "Others" collects groups of one (Shelves ruling 3). */
 export const OTHERS = "Others";
+/** The same under By maker, where they run in maker order (CELLAR-32). */
+export const OTHER_MAKERS = "Other makers";
+/** Either one's section key. */
+export const OTHERS_KEY = "g:\0others";
 
 /**
  * Groups by a key (maker or style): groups A to Z by their name, each sorted
@@ -255,7 +446,7 @@ const groupBy = (
     sections.push({
       key: `g:${title}`,
       title,
-      count: sorted.length,
+      count: bottleTotal(sorted),
       average: averageRating(sorted),
       href: doorOf?.(sorted),
       bottles: sorted,
@@ -264,9 +455,9 @@ const groupBy = (
   if (others.length > 0) {
     const sorted = others.sort(byName);
     sections.push({
-      key: "g:\0others",
+      key: OTHERS_KEY,
       title: OTHERS,
-      count: sorted.length,
+      count: bottleTotal(sorted),
       // CEL-30: the board draws no average on Others.
       average: null,
       bottles: sorted,
@@ -291,6 +482,15 @@ export const withoutMaker = (name: string, maker: string): string => {
   return trimmed === "" ? name : trimmed;
 };
 
+/** By maker, then name; bottles with no maker last. */
+const byMaker = (a: ListBottle, b: ListBottle): number => {
+  const x = a.maker?.trim() ?? "";
+  const y = b.maker?.trim() ?? "";
+  if (x === "" || y === "")
+    return Number(x === "") - Number(y === "") || byName(a, b);
+  return collator.compare(x, y) || byName(a, b);
+};
+
 /**
  * The list as the arrangement draws it: one untitled section for a sort,
  * one section per maker or style for a grouping. Shelves are drawn by
@@ -308,9 +508,14 @@ export const arrange = (
         const id = members.find((b) => b.makerId !== null)?.makerId;
         return id ? `/makers/${encodeURIComponent(id)}` : undefined;
       },
-    ).map((section) =>
-      section.title === OTHERS
-        ? section
+    ).map((section, _, all) =>
+      section.key === OTHERS_KEY
+        ? {
+            ...section,
+            // "Other" only beside a maker of its own.
+            title: all.length > 1 ? OTHER_MAKERS : undefined,
+            bottles: [...section.bottles].sort(byMaker),
+          }
         : {
             ...section,
             bottles: section.bottles
@@ -322,13 +527,28 @@ export const arrange = (
           },
     );
   }
-  if (arrangement === "style") return groupBy(bottles, (b) => b.style);
+  if (arrangement === "style") {
+    return groupBy(bottles, (b) => b.style).map((section, _, all) =>
+      // "Others" only beside a variety of its own (V3-12).
+      all.length === 1 && section.key === OTHERS_KEY
+        ? { ...section, title: undefined }
+        : section,
+    );
+  }
+  if (arrangement === "location" && hasLocations(bottles)) {
+    return byLocation(bottles);
+  }
   if (bottles.length === 0) return [];
-  const sorted = sortBottles(bottles, arrangement);
+  const sorted = sortBottles(
+    arrangement === "drink-by"
+      ? bottles.flatMap((b) => splitTile(b, (held) => held.drinkBy))
+      : bottles,
+    arrangement,
+  );
   return [
     {
       key: "all",
-      count: sorted.length,
+      count: bottleTotal(sorted),
       average: averageRating(sorted),
       bottles: sorted,
     },
@@ -365,27 +585,44 @@ export const addedTodayOf = (
 /* Filters                                                             */
 /* ------------------------------------------------------------------ */
 
-/** The count strip's value: a kind, Open, or nothing. */
-export type ListFilter = ApiItemType | "OPEN" | null;
+/** What the count strip shows only: a kind, a wine's style, open ones. */
+export type ListFilter = {
+  type: ApiItemType | null;
+  /** A wine's `wineStyle`; only while `type` is WINE. */
+  style: string | null;
+  open: boolean;
+};
+export const NO_FILTER: ListFilter = { type: null, style: null, open: false };
+
+export const isFiltered = (filter: ListFilter): boolean =>
+  filter.open || filter.type !== null;
 
 export const parseListFilter = (
   types: readonly string[],
   open: string | null | undefined,
+  style?: string | null,
 ): ListFilter => {
-  if (open === "1") return "OPEN";
   const type = types.find((t): t is ApiItemType =>
     (ITEM_TYPES as readonly string[]).includes(t),
   );
-  return type ?? null;
+  return {
+    type: type ?? null,
+    style: type === "WINE" ? (style ?? null) : null,
+    open: open === "1",
+  };
 };
 
 export const filterBottles = (
   bottles: readonly ListBottle[],
   filter: ListFilter,
 ): readonly ListBottle[] => {
-  if (filter === null) return bottles;
-  if (filter === "OPEN") return bottles.filter((b) => b.open);
-  return bottles.filter((b) => b.type === filter);
+  if (!isFiltered(filter)) return bottles;
+  return bottles.filter(
+    (b) =>
+      (!filter.open || openTotal([b]) > 0) &&
+      (filter.type === null || b.type === filter.type) &&
+      (filter.style === null || b.wineStyle === filter.style),
+  );
 };
 
 /**
@@ -404,40 +641,87 @@ export const KIND_ORDER: readonly ApiItemType[] = [
 /**
  * The strip's cells: Open, then each kind, counted over the bottles shown
  * (a search's matches, not the whole cellar: Shelves ruling 3). Bottles,
- * not tiles: a ×2 tile counts two.
+ * not tiles: a ×2 tile counts two, and two open ones are "2 Open" (HOME-14).
+ * While Open is on, All and the kinds count the open ones (V3-11).
  */
 export const stripCounts = (
   bottles: readonly ListBottle[],
+  openOnly = false,
 ): {
   open: { value: "OPEN"; label: string; count: number };
+  all: { label: string; count: number };
   kinds: { value: ApiItemType; label: string; count: number }[];
 } => ({
   open: {
     value: "OPEN",
     label: "Open",
-    count: bottles.filter((b) => b.open).length,
+    count: openTotal(bottles),
   },
+  all: { label: "All", count: countedTotal(bottles, openOnly) },
   kinds: KIND_ORDER.map((type) => ({
     value: type,
     label: itemTypeLabel(type),
-    count: bottles
-      .filter((b) => b.type === type)
-      .reduce((total, b) => total + b.count, 0),
+    count: countedTotal(
+      bottles.filter((b) => b.type === type),
+      openOnly,
+    ),
   })),
 });
+
+/** The wine styles here with their bottles, most first (FRESH-2). */
+export const wineStyleCounts = (
+  bottles: readonly ListBottle[],
+  openOnly = false,
+): { value: string; label: string; count: number }[] => {
+  const counts = new Map<string, number>();
+  for (const b of bottles) {
+    const style = b.wineStyle ?? null;
+    if (b.type !== "WINE" || style === null) continue;
+    counts.set(style, (counts.get(style) ?? 0) + countedTotal([b], openOnly));
+  }
+  return Array.from(counts, ([value, count]) => ({
+    value,
+    label: value,
+    count,
+  })).sort((a, b) => b.count - a.count || collator.compare(a.label, b.label));
+};
 
 /** Bottles, not tiles: what "240 bottles" counts. */
 export const bottleTotal = (bottles: readonly ListBottle[]): number =>
   bottles.reduce((total, b) => total + b.count, 0);
 
+/** The open bottles in the tiles. */
+export const openTotal = (bottles: readonly ListBottle[]): number =>
+  bottles.reduce(
+    (total, b) => total + (b.openCount ?? Number(spokenOf(b).open)),
+    0,
+  );
+
+/** The bottles, or only the open ones while Open is on. */
+export const countedTotal = (
+  bottles: readonly ListBottle[],
+  openOnly: boolean,
+): number => (openOnly ? openTotal(bottles) : bottleTotal(bottles));
+
 /* ------------------------------------------------------------------ */
 /* Jump to a letter                                                    */
 /* ------------------------------------------------------------------ */
 
+/** Letters NFD keeps whole, as the A to Z order files them (CELLAR-45). */
+const WHOLE_LETTERS: Readonly<Record<string, string>> = {
+  Æ: "A",
+  Œ: "O",
+  Ø: "O",
+  Ł: "L",
+  Đ: "D",
+  Þ: "T",
+  ẞ: "S",
+};
+
 /** A name's letter: A to Z without accents, "#" for anything else. */
 export const letterOf = (name: string): string => {
-  const first = name
-    .trim()
+  const letter = name.trim().charAt(0).toLocaleUpperCase("en");
+  const first = (WHOLE_LETTERS[letter] ?? letter)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .charAt(0)
@@ -445,7 +729,7 @@ export const letterOf = (name: string): string => {
   return first >= "A" && first <= "Z" ? first : "#";
 };
 
-/** The letters present, in order, with how many tiles each holds. */
+/** The letters present, in order, with how many bottles each holds. */
 export const lettersOf = (
   bottles: readonly ListBottle[],
 ): { letter: string; count: number; firstKey: string }[] => {
@@ -454,9 +738,9 @@ export const lettersOf = (
     const letter = letterOf(bottle.name);
     const entry = found.get(letter);
     if (entry === undefined) {
-      found.set(letter, { count: 1, firstKey: bottle.key });
+      found.set(letter, { count: bottle.count, firstKey: bottle.key });
     } else {
-      entry.count += 1;
+      entry.count += bottle.count;
     }
   }
   return Array.from(found.entries())
@@ -474,8 +758,10 @@ export const SHELF_SIZE = 12;
 export type Shelf = {
   key: "open" | "best" | "unrated" | "newest";
   title: string;
-  /** How many in all, not how many the shelf shows. */
+  /** Its bottles (the open ones under Open), not how many tiles it shows. */
   count: number;
+  /** It holds more tiles than it shows: "See all". */
+  more: boolean;
   bottles: readonly ListBottle[];
   /** What "See all" turns on. */
   seeAll: { arrangement: Arrangement; filter: ListFilter };
@@ -486,11 +772,15 @@ export const BEST_FROM = 4;
 
 /**
  * Shelves (combined-18): Open now, Your best, Not rated yet, Newest. An
- * empty shelf is left out.
+ * empty shelf is left out. While Open is on each counts its open bottles, as
+ * the strip above it does.
  */
-export const shelvesOf = (bottles: readonly ListBottle[]): Shelf[] => {
+export const shelvesOf = (
+  bottles: readonly ListBottle[],
+  openOnly = false,
+): Shelf[] => {
   const open = sortBottles(
-    bottles.filter((b) => b.open),
+    bottles.filter((b) => openTotal([b]) > 0),
     "least-left",
   );
   const best = sortBottles(
@@ -506,30 +796,37 @@ export const shelvesOf = (bottles: readonly ListBottle[]): Shelf[] => {
     {
       key: "open",
       title: "Open now",
-      count: open.length,
+      count: openTotal(open),
+      more: open.length > SHELF_SIZE,
       bottles: open.slice(0, SHELF_SIZE),
-      seeAll: { arrangement: "least-left", filter: "OPEN" },
+      seeAll: {
+        arrangement: "least-left",
+        filter: { ...NO_FILTER, open: true },
+      },
     },
     {
       key: "best",
       title: "Your best",
-      count: best.length,
+      count: countedTotal(best, openOnly),
+      more: best.length > SHELF_SIZE,
       bottles: best.slice(0, SHELF_SIZE),
-      seeAll: { arrangement: "rating", filter: null },
+      seeAll: { arrangement: "rating", filter: NO_FILTER },
     },
     {
       key: "unrated",
       title: "Not rated yet",
-      count: unrated.length,
+      count: countedTotal(unrated, openOnly),
+      more: unrated.length > SHELF_SIZE,
       bottles: unrated.slice(0, SHELF_SIZE),
-      seeAll: { arrangement: "unrated", filter: null },
+      seeAll: { arrangement: "unrated", filter: NO_FILTER },
     },
     {
       key: "newest",
       title: "Newest",
-      count: newest.length,
+      count: countedTotal(newest, openOnly),
+      more: newest.length > SHELF_SIZE,
       bottles: newest.slice(0, SHELF_SIZE),
-      seeAll: { arrangement: "newest", filter: null },
+      seeAll: { arrangement: "newest", filter: NO_FILTER },
     },
   ];
   return shelves.filter((shelf) => shelf.count > 0);
@@ -592,9 +889,10 @@ export const bottlesLabel = (
 
 /**
  * The shelf header's count line (D18, CEL-31, CEL-42): "27 bottles · 5 open"
- * on your own shelf, "Test Two · 10 bottles" on a friend's (the owner named,
- * as the board draws it), "2 finished" under Finished. Null on an empty
- * cellar, which draws no count (CEL-38).
+ * on your own shelf, "Test Two · 10 bottles · 2 open" on a friend's (the
+ * owner named, and what its card says, V3-23), "2 finished" under Finished.
+ * An empty cellar draws no count (CEL-38): the owner alone on somebody
+ * else's (V3-24), null on your own.
  */
 export const shelfCountLine = ({
   count,
@@ -618,7 +916,7 @@ export const shelfCountLine = ({
   /** The cellar's noun (`cellarNoun`). */
   noun?: CountNoun;
   /**
-   * F-158 (FI2-8): how many tiles a search or a filter shows, drawn as
+   * F-158 (FI2-8): how many bottles a search or a filter shows, drawn as
    * "· 1 match" after the summary; null when nothing narrows the shelf.
    */
   match?: number | null;
@@ -627,17 +925,56 @@ export const shelfCountLine = ({
     match !== null && match > 0 ? ` · ${COUNT.format(match)} match` : "";
   if (status === "finished")
     return `${COUNT.format(count)} finished${narrowed}`;
-  if (count === 0 && !capped) return null;
-  const bottles = bottlesLabel(count, capped, noun);
-  if (owner) return `${owner} · ${bottles}${narrowed}`;
-  return open !== null && open > 0
-    ? `${bottles} · ${COUNT.format(open)} open${narrowed}`
-    : `${bottles}${narrowed}`;
+  if (count === 0 && !capped) return owner || null;
+  const whose = owner ? `${owner} · ` : "";
+  const opened =
+    open !== null && open > 0 ? ` · ${COUNT.format(open)} open` : "";
+  return `${whose}${bottlesLabel(count, capped, noun)}${opened}${narrowed}`;
 };
 
 /** The badge on an open bottle's photo: "Open · 16%". */
-export const openBadge = (bottle: ListBottle): string | null =>
-  bottle.open ? `Open · ${Math.round(bottle.percent)}%` : null;
+export const openBadge = (bottle: ListBottle): string | null => {
+  const { open, percent } = spokenOf(bottle);
+  return open ? `Open · ${Math.round(percent)}%` : null;
+};
+
+/** Whether every bottle of the tile is as due as the tile says. */
+const allDue = (bottle: ListBottle): boolean =>
+  heldOf(bottle).every((held) => held.due === bottle.due);
+
+/**
+ * CELLAR-9: the words Drink soon and the item page use. VA-2: when only some
+ * of several bottles are due it counts them, "2 of 3 past their best".
+ */
+export const dueLabel = (bottle: ListBottle): string | null => {
+  const due = bottle.due ?? null;
+  if (due === null) return null;
+  if (allDue(bottle)) return due === "past" ? "Past its best" : "Drink soon";
+  const held = heldOf(bottle);
+  const count = held.filter((b) => b.due === due).length;
+  const words =
+    due === "soon"
+      ? "to drink soon"
+      : count === 1
+        ? "past its best"
+        : "past their best";
+  return `${count} of ${held.length} ${words}`;
+};
+
+/**
+ * The badge on a tile's photo: when it is due that leads, "Past its best",
+ * with what is left of an open one, "Drink soon · 40%", or "1 of 3 to drink
+ * soon · Open 40%" when only some are due; else "Open · 40%".
+ */
+export const tileBadge = (bottle: ListBottle): string | null => {
+  const due = dueLabel(bottle);
+  if (due === null) return openBadge(bottle);
+  const { open, percent } = spokenOf(bottle);
+  if (!open) return due;
+  const left = `${Math.round(percent)}%`;
+  // A count is about several bottles, what is left about the open one.
+  return allDue(bottle) ? `${due} · ${left}` : `${due} · Open ${left}`;
+};
 
 /** The To finish link's count (IA §3: drafts are "To finish"). */
 export const needsDetailsLabel = (count: number): string =>
@@ -655,15 +992,16 @@ const UNIT_ONE: Readonly<Record<ApiItemType, string>> = {
 
 /**
  * The empty search's title, in the board's words (CEL-36, Cellars-Shelves
- * `no-match`): "No bottle matches “zzqx”" when the cellar's kinds share a
- * unit, "No item matches …" when they don't (the kit's `unitIn`).
+ * `no-match`): "No bottle matches “zzqx”", or the cellar's one unit when its
+ * kinds share it ("No beer matches …"). Mixed kinds are bottles, as the
+ * header counts them (`cellarNoun`, CELLAR-47).
  */
 export const noMatchTitle = (
   search: string,
   types: readonly ApiItemType[] = [],
 ): string => {
   const units = Array.from(new Set(types.map((type) => UNIT_ONE[type])));
-  const unit = units.length === 1 ? units[0] : "item";
+  const unit = units.length === 1 ? units[0] : "bottle";
   return `No ${unit} matches “${search.trim()}”`;
 };
 
@@ -769,3 +1107,14 @@ export const noteDateLabel = (iso: string | null): string | undefined => {
 
 /** A group's average, one decimal: "4.1". */
 export const formatAverage = (value: number): string => value.toFixed(1);
+
+/**
+ * DESK-27: a tile's place in the pane, in bottles as the page counts them:
+ * the third tile after a pair and a single is "4 of 29".
+ */
+export const positionLabel = (
+  index: number,
+  order: readonly ListBottle[],
+  countOf: (bottles: readonly ListBottle[]) => number = bottleTotal,
+): string =>
+  `${COUNT.format(countOf(order.slice(0, index)) + 1)} of ${COUNT.format(countOf(order))}`;

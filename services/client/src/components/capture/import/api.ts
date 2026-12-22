@@ -3,9 +3,16 @@
  * which answer lands), the write with `useMutation`. A page of 100 rows a
  * request, because the connections page at 100.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type CombinedError, useMutation, useQuery } from "urql";
-import { unwrapResult } from "@/lib/api/result";
+import { useAskAgain } from "@/hooks/useAskAgain";
+import { useReread } from "@/hooks/useReread";
+import { authClient } from "@/lib/api/auth-client";
+import {
+  type ApiFailure,
+  SIGNED_OUT_MESSAGE,
+  unwrapResult,
+} from "@/lib/api/result";
 import type { ImportRow } from "./columns";
 import { MAX_IMPORT_ROWS } from "./parse";
 import { chunk, type ImportSend, type RowMatch } from "./plan";
@@ -16,7 +23,18 @@ type MatchRow = Pick<
   "rowIndex" | "name" | "itemType" | "vintage" | "quantity"
 >;
 
-const REFUSED = "Couldn’t check these against the catalogue. Try again.";
+const REFUSED = "Couldn’t check these against the catalog.";
+const NOT_YOURS =
+  "You can’t add to this cellar any more. Pick another one, then try again.";
+const NOT_ADDED = "These couldn’t be added. Check the rows, then try again.";
+
+/** L9: a refusal in our words, never the server's (R-244). */
+const refusalWords = ({ code, reason, message }: ApiFailure, other: string) =>
+  reason === "SIGNED_OUT"
+    ? message
+    : code === "NOT_FOUND" || code === "FORBIDDEN"
+      ? NOT_YOURS
+      : other;
 
 const toInput = (row: MatchRow) => ({
   rowIndex: row.rowIndex,
@@ -35,24 +53,32 @@ type PageAnswer =
   | { state: "done"; matches: RowMatch[] };
 
 function usePage(cellarId: string | null, rows: PageInput | undefined) {
+  const variables = { cellarId: cellarId ?? "", rows: rows ?? [] };
+  const reread = useReread(ImportMatchesQuery, variables);
   const [result] = useQuery({
     query: ImportMatchesQuery,
-    variables: { cellarId: cellarId ?? "", rows: rows ?? [] },
+    variables,
     pause: cellarId === null || rows === undefined || rows.length === 0,
+    // VF-5: what is already in the cellar changes with every import, so a
+    // second one in the same visit asks again.
+    requestPolicy: "network-only",
   });
-  return useMemo((): PageAnswer => {
+  const answer = useMemo((): PageAnswer => {
     if (cellarId === null || rows === undefined || rows.length === 0)
       return { state: "idle" };
     if (result.error !== undefined) return { state: "error", message: REFUSED };
     if (result.fetching || result.data === undefined)
       return { state: "waiting" };
     const answer = unwrapResult(result.data.importMatches, "ImportMatches");
-    if (!answer.ok) return { state: "error", message: answer.error.message };
+    if (!answer.ok)
+      return { state: "error", message: refusalWords(answer.error, REFUSED) };
     return {
       state: "done",
       matches: answer.data.matches.edges.map(({ node }) => ({
         rowIndex: node.rowIndex,
         status: node.status,
+        inCellar: node.inCellar,
+        draftWaiting: node.draftWaiting,
         candidates: node.candidates.edges.map(({ node: c }) => ({
           itemId: c.itemId,
           name: c.name,
@@ -63,11 +89,32 @@ function usePage(cellarId: string | null, rows: PageInput | undefined) {
       })),
     };
   }, [cellarId, rows, result]);
+  return { answer, reread };
+}
+
+/**
+ * R-269: a read the cellar refuses says no more than "not yours", which is
+ * also its answer to nobody. Whether that is why; null until it is known.
+ */
+function useSignedOut(refused: boolean): boolean | null {
+  const [signedOut, setSignedOut] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!refused) return;
+    let stale = false;
+    void authClient.getSession().then(({ data, error }) => {
+      if (!stale) setSignedOut(error === null && data === null);
+    });
+    return () => {
+      stale = true;
+      setSignedOut(null);
+    };
+  }, [refused]);
+  return signedOut;
 }
 
 export type MatchesState =
   | { state: "idle" | "waiting" }
-  | { state: "error"; message: string }
+  | { state: "error"; message: string; askAgain: () => void }
   | { state: "done"; matches: Map<number, RowMatch> };
 
 /** Every row's verdict, once all of its pages have answered. */
@@ -85,20 +132,53 @@ export function useImportMatches(
   const a2 = usePage(cellarId, pages[2]);
   const a3 = usePage(cellarId, pages[3]);
   const a4 = usePage(cellarId, pages[4]);
-  return useMemo(
-    (): MatchesState => combine(cellarId, pages.length, [a0, a1, a2, a3, a4]),
-    [cellarId, pages.length, a0, a1, a2, a3, a4],
+  // VI-3: the pages that failed are asked again, and only those.
+  const failed = [a0, a1, a2, a3, a4].filter(
+    ({ answer }) => answer.state === "error",
   );
+  const { askAgain, asking } = useAskAgain(failed.length > 0, () =>
+    Promise.all(failed.map(({ reread }) => reread())),
+  );
+  const signedOut = useSignedOut(
+    failed.some(
+      ({ answer }) => answer.state === "error" && answer.message === NOT_YOURS,
+    ),
+  );
+  return useMemo((): MatchesState => {
+    const all = combine(
+      cellarId,
+      pages.length,
+      [a0.answer, a1.answer, a2.answer, a3.answer, a4.answer],
+      askAgain,
+    );
+    if (all.state !== "error") return all;
+    if (asking) return { state: "waiting" };
+    if (all.message !== NOT_YOURS) return all;
+    if (signedOut === null) return { state: "waiting" };
+    return signedOut ? { ...all, message: SIGNED_OUT_MESSAGE } : all;
+  }, [
+    cellarId,
+    pages.length,
+    a0.answer,
+    a1.answer,
+    a2.answer,
+    a3.answer,
+    a4.answer,
+    askAgain,
+    asking,
+    signedOut,
+  ]);
 }
 
 function combine(
   cellarId: string | null,
   pageCount: number,
   answers: readonly PageAnswer[],
+  askAgain: () => void,
 ): MatchesState {
   if (pageCount === 0 || cellarId === null) return { state: "idle" };
   const failed = answers.find((answer) => answer.state === "error");
-  if (failed?.state === "error") return failed;
+  if (failed?.state === "error") return { ...failed, askAgain };
   if (answers.some((answer) => answer.state === "waiting"))
     return { state: "waiting" };
   const matches = new Map<number, RowMatch>();
@@ -120,10 +200,12 @@ export function useImportSender(): ImportSend {
         rows: input.rows.map((row) => ({
           rowIndex: row.rowIndex,
           itemId: row.itemId,
-          itemType: row.itemType,
+          itemType: row.itemType ?? undefined,
           name: row.name,
+          maker: row.maker,
           vintage: row.vintage ?? undefined,
           quantity: row.quantity,
+          askWhichOne: row.askWhichOne,
         })),
       },
     });
@@ -132,17 +214,28 @@ export function useImportSender(): ImportSend {
       data?.importCellarItems,
       "ImportCellarItemsPayload",
     );
-    if (!result.ok) return { ok: false, message: result.error.message };
+    if (!result.ok)
+      return { ok: false, message: refusalWords(result.error, NOT_ADDED) };
     return {
       ok: true,
       added: result.data.added,
       toFinish: result.data.toFinish,
-      cellarItemIds: result.data.rows.edges.flatMap(({ node }) =>
+      firstIds: result.data.rows.edges.flatMap(({ node }) =>
         node.cellarItemId == null ? [] : [node.cellarItemId],
+      ),
+      cellarItemIds: result.data.rows.edges.flatMap(
+        ({ node }) => node.cellarItemIds,
+      ),
+      draftIds: result.data.rows.edges.flatMap(({ node }) =>
+        node.draftId == null ? [] : [node.draftId],
       ),
     };
   };
 }
 
 const transportFailure = (_error: CombinedError) =>
-  ({ ok: false, message: "The import didn’t go through. Try again." }) as const;
+  ({
+    ok: false,
+    message: "The import didn’t go through. Try again.",
+    lost: true,
+  }) as const;

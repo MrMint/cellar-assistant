@@ -65,6 +65,21 @@ export const HomeContinueQuery = graphql(`
               unconfirmedFields
               # HOM-55: the Open tile's heart.
               isFavorite
+              # VK-2: the drink's photo, for a bottle with none of its own.
+              images(first: 1) {
+                edges {
+                  node {
+                    __typename
+                    id
+                    placeholder
+                    file {
+                      __typename
+                      id
+                      url
+                    }
+                  }
+                }
+              }
               myReview {
                 __typename
                 id
@@ -367,6 +382,27 @@ export const HomeFriendsFeedQuery = graphql(
     }
   }
 `,
+  [ActorErrorFieldsFragment],
+);
+
+/** Where the place you are at is, for Near to read around it (HOME-4). */
+export const HomePlacePointQuery = graphql(
+  `
+    query HomePlacePoint($id: ID!) {
+      place(id: $id) {
+        __typename
+        ... on Place {
+          id
+          location {
+            __typename
+            lng
+            lat
+          }
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
   [ActorErrorFieldsFragment],
 );
 

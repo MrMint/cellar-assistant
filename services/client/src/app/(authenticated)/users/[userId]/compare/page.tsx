@@ -6,7 +6,6 @@ import { ApiError } from "@/components/cellar-api/ApiError";
 import { LockedProfile } from "@/components/profile/LockedProfile";
 import { FriendshipQuery, PersonQuery } from "@/components/profile/queries";
 import { CompareView } from "@/components/taste/compare/CompareView";
-import { firstName } from "@/components/taste/compare/compare-lines";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { getServerUser } from "@/utilities/auth-server";
@@ -62,10 +61,7 @@ export default async function ComparePage({
   const name = friendship.data.user.displayName;
   return (
     <Page>
-      <AppBar
-        title={`You and ${firstName(name)}`}
-        parent={`/users/${userId}`}
-      />
+      <AppBar title={`You and ${name}`} parent={`/users/${userId}`} />
       <CompareView userId={userId} name={name} />
     </Page>
   );

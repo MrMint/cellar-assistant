@@ -60,6 +60,8 @@ export function ActivityName({ children }: { children: ReactNode }) {
  * meta line (verdict, day, where); and one end mark, the chevron or a
  * friend's bookmark. Put an `app/Link` with `overlay` in `title` and the
  * whole row presses to a full-row fill; the separator is inset to the text.
+ * `isolate` keeps the end mark's z-10 inside the row, so a scrolled row passes
+ * under the page's bar (FRESH-23).
  */
 export function ActivityRow({
   thumb,
@@ -83,7 +85,7 @@ export function ActivityRow({
     <div
       data-slot="activity-row"
       className={cn(
-        "relative flex w-full items-center gap-3 pl-3 has-[a[data-slot=link]:active]:bg-raised has-[button[data-slot=link]:active]:bg-raised",
+        "relative isolate flex w-full items-center gap-3 pl-3 has-[a[data-slot=link]:active]:bg-raised has-[button[data-slot=link]:active]:bg-raised",
         className,
       )}
     >

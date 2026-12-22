@@ -4,6 +4,7 @@
  * without rendering. Agreement is a count, never a percentage, and "agree"
  * means within half a star — the server's own rule for `agreed`.
  */
+import { AGREEMENT_MIN_SHARED } from "@cellar-assistant/contracts/taste";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemHref } from "@/components/item-api/itemTypes";
 import { formatVintage } from "@/utilities";
@@ -79,7 +80,7 @@ export const compareTile = (
     return {
       agreed: null,
       shared: row.shared,
-      line: `Not enough ${drinks(kind, 2)} in common yet`,
+      line: `Rate ${AGREEMENT_MIN_SHARED} of the same ${drinks(kind, AGREEMENT_MIN_SHARED)} to compare. You have ${row.shared}.`,
     };
   }
   return {
@@ -162,7 +163,3 @@ export const compareRow = (node: CompareRowNode): CompareRow | null => {
     apart: gap > 0.5 ? `${gap.toFixed(1)} apart` : null,
   };
 };
-
-/** "Maya" from "Maya Chen": the column head and the screen's title. */
-export const firstName = (name: string): string =>
-  name.trim().split(/\s+/)[0] ?? name;

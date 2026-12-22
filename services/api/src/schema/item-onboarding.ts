@@ -32,8 +32,11 @@ import {
   DraftsCollectionActorDescriptor,
   draftImageBatchActorId,
   duplicateCheckedOf,
+  ITEM_ATTRIBUTE_KEY,
   ItemOnboardingActorDescriptor,
   itemActorId,
+  itemAttributeSpec,
+  NON_VINTAGE,
   ONBOARDING_CANDIDATES_MAX,
   ONBOARDING_SOURCES,
   ONBOARDING_STATUSES,
@@ -42,6 +45,7 @@ import {
   parseItemActorId,
   REVERSE_EDGE_MAX_PARENTS,
   readDefaultsOf,
+  smartTitleCase,
   storedCandidatesOf,
   TO_FINISH_REASONS,
   toFinishReasonOf,
@@ -390,6 +394,24 @@ export const ItemOnboardingType = builder
           "Pass it to `closeItemOnboarding` so a close sent before a reopen " +
           "cannot re-close the draft.",
       }),
+      quantity: t.exposeInt("quantity", {
+        description:
+          "CAPTURE-13: how many bottles the draft lands as when it is " +
+          "finished, 1 to 99: an imported row's count, else 1.",
+      }),
+      noCellar: t.exposeBoolean("noCellar", {
+        description:
+          'VH-11: the person chose "Don\'t add to a cellar". False with a ' +
+          "null `cellarId` means nobody has chosen one yet.",
+      }),
+      itemId: t.id({
+        nullable: true,
+        description:
+          "R-47: the item this session made, once `CONFIRMED`. Answered by " +
+          "`itemOnboarding(id:)` only. Null means not known (not finished, " +
+          "not written yet), never that there is none.",
+        resolve: (onboarding) => onboarding.itemId ?? null,
+      }),
     }),
   });
 
@@ -422,6 +444,16 @@ const ConfirmOnboardingResultType = builder
       }),
       brandId: t.exposeID("brandId", { nullable: true }),
       cellarItemId: t.exposeID("cellarItemId", { nullable: true }),
+      cellarItemIds: t.exposeIDList("cellarItemIds", {
+        description:
+          "CAPTURE-13: every bottle added, `cellarItemId` first: as many as " +
+          "the draft's count. Empty when it went into no cellar.",
+      }),
+      alreadyFinished: t.exposeBoolean("alreadyFinished", {
+        description:
+          "R-98: the draft was finished before this call, which changed " +
+          "nothing: the caller's own retry, or another tab or device.",
+      }),
       barcode: t.exposeString("barcode", { nullable: true }),
     }),
   });
@@ -438,6 +470,18 @@ const StartItemOnboardingInput = builder.inputType("StartItemOnboardingInput", {
     backLabelImageId: t.id({ required: false }),
     barcode: t.string({ required: false }),
     barcodeType: t.string({ required: false }),
+    cellarId: t.id({
+      required: false,
+      description:
+        "The cellar the bottle is going into, kept with the session so a " +
+        "draft left unfinished still knows it. Needs write access to it.",
+    }),
+    noCellar: t.boolean({
+      required: false,
+      description:
+        "VN-4: with no `cellarId`, the person chose no cellar, kept with the " +
+        "session from the start.",
+    }),
     routedItemType: t.field({
       type: ItemTypeEnum,
       required: false,
@@ -464,7 +508,12 @@ const ConfirmItemOnboardingInput = builder.inputType(
           "Mint it to pin the idempotency key yourself; otherwise the actor " +
           "derives it deterministically from the onboarding id.",
       }),
-      name: t.string({ required: true }),
+      name: t.string({
+        required: false,
+        description:
+          "Absent: the saved draft's own name, as it is now. A draft with " +
+          "none is refused.",
+      }),
       description: t.string({ required: false }),
       country: t.string({ required: false }),
       attributes: t.field({
@@ -492,6 +541,18 @@ const ConfirmItemOnboardingInput = builder.inputType(
           "SV-B: the guessed fields the person accepted or edited, so " +
           "`Item.unconfirmedFields` can name the ones they never touched. " +
           "Absent keeps what a saved draft recorded.",
+      }),
+      quantity: t.int({
+        required: false,
+        description:
+          "CAPTURE-13: bottles to add to the cellar, 1 to 99. Absent adds " +
+          "the draft's own count, which is 1 unless one was given.",
+      }),
+      noCellar: t.boolean({
+        required: false,
+        description:
+          "VH-11: with no `cellarId`, the person chose no cellar. Absent " +
+          "keeps what the draft has.",
       }),
     }),
   },
@@ -521,13 +582,28 @@ const SaveDraftInput = builder.inputType("SaveDraftInput", {
     }),
     fields: t.field({
       type: "JSON",
-      required: true,
+      required: false,
       description:
         "`{ name, description, country, brandName, attributes }`, any of " +
-        "them missing — `ConfirmItemOnboardingInput`'s item fields.",
+        "them missing — `ConfirmItemOnboardingInput`'s item fields. Goes " +
+        "with `confirmedFields` and `vintageAnswer`: with all three left " +
+        "out only the count and the cellar are saved, and with some of " +
+        "them it is a `ValidationError`.",
     }),
-    confirmedFields: t.stringList({ required: true }),
-    vintageAnswer: t.field({ type: VintageAnswerEnum, required: true }),
+    confirmedFields: t.stringList({ required: false }),
+    vintageAnswer: t.field({ type: VintageAnswerEnum, required: false }),
+    quantity: t.int({
+      required: false,
+      description:
+        "CAPTURE-13: bottles it lands as when finished, 1 to 99. Omitted " +
+        "keeps the draft's count.",
+    }),
+    noCellar: t.boolean({
+      required: false,
+      description:
+        "VH-11: with no `cellarId`, the person chose no cellar. Omitted " +
+        "keeps what the draft has; a `cellarId` clears it.",
+    }),
   }),
 });
 
@@ -598,6 +674,12 @@ builder.mutationField("startItemOnboarding", (t) =>
               : String(args.input.backLabelImageId),
           barcode: args.input.barcode ?? null,
           barcodeType: args.input.barcodeType ?? null,
+          ...(args.input.cellarId === undefined || args.input.cellarId === null
+            ? {}
+            : { cellarId: String(args.input.cellarId) }),
+          ...(args.input.noCellar == null
+            ? {}
+            : { noCellar: args.input.noCellar }),
           // Absent and null differ: absent means no router ran (F-6).
           ...(args.input.routedItemType === undefined
             ? {}
@@ -641,7 +723,7 @@ builder.mutationField("confirmItemOnboarding", (t) =>
             args.input.itemId === undefined || args.input.itemId === null
               ? null
               : String(args.input.itemId),
-          name: args.input.name,
+          name: args.input.name ?? null,
           description: args.input.description ?? null,
           country: args.input.country ?? null,
           attributes:
@@ -666,6 +748,8 @@ builder.mutationField("confirmItemOnboarding", (t) =>
           args.input.confirmedFields === null
             ? {}
             : { confirmedFields: args.input.confirmedFields }),
+          quantity: args.input.quantity ?? null,
+          noCellar: args.input.noCellar ?? null,
         } satisfies ConfirmOnboardingInputType),
   }),
 );
@@ -728,18 +812,58 @@ const ItemOnboardingCandidateResolutionType = builder
     }),
   });
 
-/** The fields "None of these" keeps the draft with: its own, else the read's name. */
-const draftFieldsFor = (onboarding: ItemOnboardingDto): SaveDraftFields => {
-  if (onboarding.draftFields !== null) {
-    return JSON.parse(onboarding.draftFields) as SaveDraftFields;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * What "None of these" keeps the draft with: its own fields, else all the
+ * label read gave (VH-10), as the form saves a read: a year in a date column
+ * is its first day, and a name in capitals is title-cased. Nothing is confirmed by it, so a guess stays a guess.
+ */
+const keptByNone = (
+  onboarding: ItemOnboardingDto,
+): Pick<SaveDraftInputType, "fields" | "vintageAnswer"> => {
+  const { draftFields, defaults, itemType, vintageAnswer } = onboarding;
+  if (draftFields !== null) {
+    return {
+      fields: JSON.parse(draftFields) as SaveDraftFields,
+      vintageAnswer,
+    };
   }
-  const read: unknown =
-    onboarding.defaults === null ? null : JSON.parse(onboarding.defaults);
-  const name =
-    typeof read === "object" && read !== null
-      ? (read as Record<string, unknown>).name
-      : undefined;
-  return typeof name === "string" && name.trim().length > 0 ? { name } : {};
+  const read: unknown = defaults === null ? null : JSON.parse(defaults);
+  if (!isRecord(read)) return { fields: {}, vintageAnswer };
+  const fields: Record<string, unknown> = {};
+  for (const key of ["name", "description", "country", "brandName"] as const) {
+    const value = read[key];
+    if (typeof value !== "string" || value.trim() === "") continue;
+    fields[key] =
+      key === "name" || key === "brandName" ? smartTitleCase(value) : value;
+  }
+  const bag = read[ITEM_ATTRIBUTE_KEY[itemType]];
+  const attributes = Object.fromEntries(
+    Object.entries(isRecord(bag) ? bag : {}).filter(
+      ([, value]) => value !== null && value !== "",
+    ),
+  );
+  let answer = vintageAnswer;
+  const spec = itemAttributeSpec(itemType, "vintage");
+  if (spec?.kind === "date") {
+    const { vintage } = attributes;
+    const said =
+      typeof vintage === "string" || typeof vintage === "number"
+        ? String(vintage)
+        : "";
+    const year = /^\d{4}(?=$|-)/.exec(said)?.[0];
+    if (year === undefined) delete attributes.vintage;
+    else attributes.vintage = `${year}-01-01`;
+    // Only a kind that takes "No vintage" is ever asked.
+    if (spec.nonVintage === true && answer === "UNANSWERED") {
+      if (year !== undefined) answer = "VINTAGE";
+      else if (said === NON_VINTAGE) answer = "NON_VINTAGE";
+    }
+  }
+  if (Object.keys(attributes).length > 0) fields.attributes = attributes;
+  return { fields, vintageAnswer: answer };
 };
 
 /**
@@ -776,9 +900,8 @@ const resolveCandidate = async (
       .actor(ItemOnboardingActorDescriptor, onboardingId)
       .saveDraft({
         cellarId: onboarding.cellarId,
-        fields: draftFieldsFor(onboarding),
+        ...keptByNone(onboarding),
         confirmedFields: onboarding.confirmedFields,
-        vintageAnswer: onboarding.vintageAnswer,
       });
     return { onboarding: saved, item: null };
   }
@@ -847,14 +970,21 @@ builder.mutationField("saveDraft", (t) =>
       context
         .actor(ItemOnboardingActorDescriptor, String(args.input.onboardingId))
         .saveDraft({
-          cellarId:
-            args.input.cellarId === undefined || args.input.cellarId === null
-              ? null
-              : String(args.input.cellarId),
+          // WM-5: left out keeps the draft's own; null is no cellar.
+          ...(args.input.cellarId === undefined
+            ? {}
+            : {
+                cellarId:
+                  args.input.cellarId === null
+                    ? null
+                    : String(args.input.cellarId),
+              }),
           itemType: args.input.itemType ?? null,
           fields: args.input.fields as SaveDraftInputType["fields"],
-          confirmedFields: args.input.confirmedFields,
-          vintageAnswer: args.input.vintageAnswer,
+          confirmedFields: args.input.confirmedFields ?? null,
+          vintageAnswer: args.input.vintageAnswer ?? null,
+          quantity: args.input.quantity ?? null,
+          noCellar: args.input.noCellar ?? null,
         } satisfies SaveDraftInputType),
   }),
 );

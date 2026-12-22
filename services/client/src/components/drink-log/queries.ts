@@ -61,15 +61,24 @@ export const DrinkLogEntryFragment = graphql(`
 /** "Your log" (D8): the viewer's own entries on one item, newest first. */
 export const ItemDrinkLogQuery = graphql(
   `
-  query ItemDrinkLog($type: ItemType!, $itemId: ID!, $first: Int!) {
+  query ItemDrinkLog(
+    $type: ItemType!
+    $itemId: ID!
+    $first: Int!
+    $after: String
+  ) {
     item(type: $type, id: $itemId) {
       __typename
       ... on QueryItemSuccess {
         data {
           __typename
           id
-          checkIns(first: $first, scope: MINE) {
+          checkIns(first: $first, after: $after, scope: MINE) {
             totalCount
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
             edges {
               node {
                 ...DrinkLogEntry
@@ -253,6 +262,45 @@ export const ItemUncheckedFieldsQuery = graphql(
           __typename
           id
           unconfirmedFields
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * What a check-in's toast can offer (ITEM-10, ITEM-21): whether you have
+ * rated the item yourself, and which of your own bottles are still sealed.
+ * `myBottles` holds only cellars you own or co-own, so a friend's bottle is
+ * never offered.
+ */
+export const CheckInOffersQuery = graphql(
+  `
+  query CheckInOffers($type: ItemType!, $itemId: ID!) {
+    item(type: $type, id: $itemId) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          myReview {
+            __typename
+            id
+          }
+          myBottles(first: 100) {
+            edges {
+              node {
+                __typename
+                id
+                cellarId
+                openAt
+                emptyAt
+              }
+            }
+          }
         }
       }
       ...ActorErrorFields

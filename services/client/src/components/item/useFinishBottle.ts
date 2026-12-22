@@ -3,14 +3,17 @@
 import { useCallback, useReducer } from "react";
 import { useMutation } from "urql";
 import {
+  CellarItemRowFragment,
   EmptyCellarItemMutation,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
+import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import {
   type FinishDeps,
   type FinishSnapshot,
   type FinishState,
+  finishedFrom,
   finishReducer,
   initialFinishState,
   performFinish,
@@ -58,14 +61,14 @@ export function useFinishBottle({
 
   const deps: FinishDeps = {
     dispatch,
-    empty: async (): Promise<WriteOutcome> => {
+    empty: async () => {
       const result = unwrapResult(
         (await emptyItem({ cellarId, cellarItemId })).data?.emptyCellarItem,
         "CellarItem",
       );
-      return result.ok
-        ? { ok: true }
-        : { ok: false, message: result.error.message };
+      if (!result.ok) return { ok: false, message: result.error.message };
+      const row = readFragment(CellarItemRowFragment, result.data);
+      return { ok: true, ...finishedFrom(row, result.data.levelBeforeEmpty) };
     },
     update: async (input): Promise<WriteOutcome> => {
       const result = unwrapResult(
@@ -108,7 +111,7 @@ export function useFinishBottle({
       }
       if (state.phase !== "finished" && state.phase !== "undoFailed") return;
       dispatch({ type: "UNDO" });
-      void performUndo(deps, state.snapshot);
+      void performUndo(deps, state);
     },
     dismiss: () => dispatch({ type: "DISMISS" }),
     restore: (percentageRemaining, levelBeforeEmpty) => {

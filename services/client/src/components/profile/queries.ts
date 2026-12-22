@@ -302,6 +302,38 @@ export const PersonQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/**
+ * PEOPLE-25: the PUBLIC lists of someone you are not friends with, on the
+ * profile you may not open. The server's filter; its count is theirs alone.
+ */
+export const PublicTierListsQuery = graphql(
+  `
+  query PublicTierLists($userId: ID!, $first: Int!, $after: String) {
+    user(id: $userId) {
+      __typename
+      ... on UserProfile {
+        id
+        publicTierLists(first: $first, after: $after) {
+          totalCount
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          edges {
+            cursor
+            node {
+              ...FriendTierListRow
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment, FriendTierListRowFragment],
+);
+
 /** F-94: "Friend of …" on a profile you may not open. */
 export const MutualFriendsQuery = graphql(`
   query MutualFriends($userId: ID!) {
@@ -313,3 +345,29 @@ export const MutualFriendsQuery = graphql(`
     }
   }
 `);
+
+/** The viewer's own cellars and who else owns each: never anyone else's. */
+export const RemoveFriendCellarsQuery = graphql(
+  `
+  query RemoveFriendCellars {
+    myCellars(first: 100, section: MINE) {
+      __typename
+      ... on CellarConnection {
+        pageInfo {
+          hasNextPage
+        }
+        edges {
+          node {
+            id
+            name
+            createdById
+            coOwnerIds
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);

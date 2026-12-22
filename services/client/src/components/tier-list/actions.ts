@@ -43,7 +43,6 @@ import { addEntryFailureMessage, entryTypeOf } from "./adapter";
 import type { TierListEntityType } from "./constants";
 import {
   addedEditSeq,
-  addedEntriesEditSeq,
   historyStepFailure,
   type TierListEditView,
   type TierListHistoryView,
@@ -83,6 +82,8 @@ export const ReorderBandMovedMutation = graphql(
         __typename
         ... on ReorderBandPayload {
           band
+          # H-29: the move's own edit, so its toast's Undo names exactly it.
+          seq
         }
         ...ActorErrorFields
       }
@@ -142,8 +143,9 @@ export type TierListItemResult = {
   success: boolean;
   tierListItemId?: string;
   /**
-   * The add's own edit, for its toast's Undo (`expectedSeq`); null when the
-   * list's history no longer has it on top (`addedEditSeq`).
+   * The write's own edit, for its toast's Undo (`expectedSeq`). Null when
+   * there is none to name: an add no longer on top of the list's history
+   * (`addedEditSeq`), or a move that moved nothing.
    */
   editSeq?: number | null;
   error?: string;
@@ -157,8 +159,7 @@ export type TierListItemsResult =
       skipped: number;
       /**
        * The multi-add's own edit, for its toast's Undo (`expectedSeq`); null
-       * when the list's history no longer has it on top
-       * (`addedEntriesEditSeq`).
+       * when it recorded none.
        */
       editSeq: number | null;
     }
@@ -201,8 +202,9 @@ export type TierListHistoryStepResult =
       moved?: boolean;
     };
 
-const transportError = (error: { message: string } | undefined) =>
-  error === undefined ? null : error.message;
+const transportError = (
+  error: Parameters<typeof failureFromTransport>[0] | undefined,
+) => (error === undefined ? null : failureFromTransport(error).message);
 
 export function useTierListActions() {
   const [, addTierList] = useMutation(AddTierListMutation);
@@ -254,22 +256,30 @@ export function useTierListActions() {
   const editTierListAction = useCallback(
     async (
       id: string,
-      name: string,
-      description: string | undefined,
-      privacy: Permission_Type_Enum,
+      // L6: only what the person changed.
+      changes: {
+        name?: string;
+        description?: string;
+        privacy?: Permission_Type_Enum;
+      },
     ): Promise<TierListResult> => {
-      const validationError = validateTierListInput(name, description, privacy);
+      const { name, description, privacy } = changes;
+      const validationError = validateTierListInput(
+        name ?? "-",
+        description,
+        privacy ?? "PRIVATE",
+      );
       if (validationError) return { success: false, error: validationError };
-      const response = await editTierList({
-        id,
-        input: {
-          name: name.trim(),
-          // The old `_set` dropped an emptied description (`|| undefined`);
-          // an empty string clears it here, which is what the field showed.
-          description: description?.trim() ?? "",
-          privacy,
-        },
-      });
+      const input = {
+        ...(name !== undefined && { name: name.trim() }),
+        // An empty string clears it, which is what the field showed.
+        ...(description !== undefined && { description: description.trim() }),
+        ...(privacy !== undefined && { privacy }),
+      };
+      if (Object.keys(input).length === 0) {
+        return { success: true, tierListId: id };
+      }
+      const response = await editTierList({ id, input });
       const failed = transportError(response.error);
       if (failed !== null) return { success: false, error: failed };
       const result = unwrapResult(
@@ -400,11 +410,7 @@ export function useTierListActions() {
         success: true,
         added,
         skipped: result.data.skippedCount,
-        editSeq: addedEntriesEditSeq(
-          result.data.latest.edges[0]?.node.tierList?.editHistory?.undo,
-          picks.map((pick) => pick.id),
-          added,
-        ),
+        editSeq: result.data.seq ?? null,
       };
     },
     [addItems],
@@ -449,7 +455,7 @@ export function useTierListActions() {
         "ReorderBandPayload",
       );
       return result.ok
-        ? { success: true }
+        ? { success: true, editSeq: result.data.seq ?? null }
         : { success: false, error: result.error.message };
     },
     [reorderBand],

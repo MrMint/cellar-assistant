@@ -35,6 +35,8 @@ export const SharedTierListQuery = graphql(
               entryId
               name
               location
+              category
+              streetAddress
               imageUrl
             }
           }
@@ -92,6 +94,7 @@ export const SharedItemQuery = graphql(
         id
         type
         name
+        maker
         description
         country
         attributes

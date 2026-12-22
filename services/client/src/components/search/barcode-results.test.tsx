@@ -66,11 +66,49 @@ const found = (count: number, hasNextPage = false) => ({
 });
 
 describe("ServerBarcodeResults", () => {
+  test("HOME-27: no match shows the number that was read", async () => {
+    answer = {
+      __typename: "NotFoundError",
+      code: "NOT_FOUND",
+      message: "none",
+    };
+    const text = await render();
+    assert.match(text, /No drink matches this barcode/);
+    assert.match(text, /012345678905/);
+  });
+
+  test("FRESH-6: a match shows your own stars, or the average as everyone's", async () => {
+    const one = (over: object) => ({
+      ...found(1),
+      items: {
+        ...found(1).items,
+        edges: [
+          {
+            node: { ...beer("b"), score: { average: 4.5, count: 2 }, ...over },
+          },
+        ],
+      },
+    });
+    answer = one({ myReview: { __typename: "ItemReview", id: "r", score: 3 } });
+    assert.match(await render(), /\b3\.0\b/);
+    assert.doesNotMatch(await render(), /4\.5/);
+    answer = one({});
+    assert.match(await render(), /4\.5/);
+  });
+
   test("F-101: a read that throws is the barcode's failure face", async () => {
     answer = new Error("[network] fetch failed");
     const text = await render();
     assert.match(text, /Couldn(?:'|&#x27;)t search this barcode/);
     assert.match(text, /Try again/);
+  });
+
+  test("an unknown code's Add it carries the code (V3-10)", async () => {
+    answer = { __typename: "NotFoundError", message: "", code: "NOT_FOUND" };
+    const html = renderToStaticMarkup(
+      (await ServerBarcodeResults({ code: "0012345678905" })) as ReactNode,
+    );
+    assert.match(html, /href="\/add\?mode=bottle&amp;barcode=0012345678905"/);
   });
 
   test("F-100: a full page of matches reads 'n+'", async () => {

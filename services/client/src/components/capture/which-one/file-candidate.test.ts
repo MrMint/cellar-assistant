@@ -11,6 +11,8 @@ const A: CandidateItem = { id: "item-a", type: "WINE", name: "A" };
 const B: CandidateItem = { id: "item-b", type: "WINE", name: "B" };
 const STRANGER: CandidateItem = { id: "item-x", type: "WINE", name: "X" };
 
+const bottleIds = async () => ["bottle-1"];
+
 const recorder = () => {
   const calls: string[] = [];
   const adds: Parameters<AddBottle>[0][] = [];
@@ -51,7 +53,7 @@ describe("fileCandidate (MC-whichone, L66)", () => {
       cellarId: "cellar-mine",
       item: B,
       candidates: [A, B],
-      mintId: () => "bottle-1",
+      bottleIds: async () => ["bottle-1"],
     });
     expect(r.calls).toEqual(["add", "resolve"]);
     expect(r.adds).toEqual([
@@ -67,6 +69,40 @@ describe("fileCandidate (MC-whichone, L66)", () => {
     expect(filed).toEqual({ item: B, cellarItemId: "bottle-1" });
   });
 
+  test("H-86: a counted draft lands its count once, a retry included", async () => {
+    const r = recorder();
+    const shelf = new Set<string>();
+    let failing = true;
+    const add: AddBottle = async (variables) => {
+      const id = variables.input.cellarItemId;
+      if (failing && id === "bottle-7") {
+        return { data: { addItemToCellar: { __typename: "ConflictError" } } };
+      }
+      shelf.add(id);
+      return r.add(variables);
+    };
+    const file = () =>
+      fileCandidate({
+        add,
+        resolve: r.resolve,
+        onboardingId: "ob-1",
+        cellarId: "cellar-mine",
+        item: B,
+        candidates: [A, B],
+        quantity: 8,
+        bottleIds: async (count) =>
+          Array.from({ length: count }, (_, index) => `bottle-${index}`),
+      });
+    await expect(file()).rejects.toThrow();
+    expect(r.resolves).toEqual([]);
+    failing = false;
+    const filed = await file();
+    expect(shelf.size).toBe(8);
+    expect(filed.cellarItemId).toBe("bottle-0");
+    expect(filed.cellarItemIds).toEqual([...shelf].sort());
+    expect(r.resolves).toHaveLength(1);
+  });
+
   test("refuses an item that isn't one of the candidates, before any write", async () => {
     const r = recorder();
     await expect(
@@ -77,6 +113,7 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId: "cellar-mine",
         item: STRANGER,
         candidates: [A, B],
+        bottleIds,
       }),
     ).rejects.toThrow("isn't one of");
     expect(r.calls).toEqual([]);
@@ -97,8 +134,9 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId: "someone-elses",
         item: A,
         candidates: [A],
+        bottleIds,
       }),
-    ).rejects.toThrow("isn't yours");
+    ).rejects.toThrow("Pick another one");
     expect(r.resolves).toEqual([]);
   });
 
@@ -117,10 +155,42 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId: null,
         item: A,
         candidates: [A],
+        bottleIds,
       }),
     ).rejects.toThrow("isn't yours");
     // No cellar: no bottle is filed, only the answer.
     expect(r.adds).toEqual([]);
+  });
+
+  test("VM-4: a refusal never shows the server's words, and says what is in", async () => {
+    const r = recorder();
+    const resolve: ResolveCandidate = async () => ({
+      data: {
+        resolveItemOnboardingCandidate: {
+          __typename: "ValidationError",
+          ...{ message: "item 123 is not one of this onboarding's candidates" },
+        },
+      },
+    });
+    const said = (cellarId: string | null) =>
+      fileCandidate({
+        add: r.add,
+        resolve,
+        onboardingId: "ob-1",
+        cellarId,
+        item: A,
+        candidates: [A],
+        bottleIds,
+      }).catch((error: Error) => error.message);
+    expect(await said(null)).toBe(
+      "This was already answered somewhere else. Nothing was added.",
+    );
+    expect(await said("cellar-mine")).toBe(
+      "This was already answered somewhere else, and the bottle you added is in the cellar too.",
+    );
+    await expect(answerNone({ resolve, onboardingId: "ob-1" })).rejects.toThrow(
+      "already answered",
+    );
   });
 
   test("None of these answers null", async () => {

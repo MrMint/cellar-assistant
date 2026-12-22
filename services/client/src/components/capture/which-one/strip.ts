@@ -35,7 +35,9 @@ export type StripEntry = {
   itemType?: ApiItemType;
   /** New's line after the kind: the maker (`New · Geuze · Boon`). */
   maker?: string;
-  /** Added: the cellar it went into. Absent: catalogued with no bottle. */
+  /** The cellar its bottle goes into. Absent: none, so no bottle. */
+  cellarId?: string;
+  /** Added: that cellar's name. */
   cellarName?: string;
   /** Added: bottles of it in that cellar now, this one counted. */
   bottles?: number;
@@ -55,7 +57,15 @@ export type StripEntry = {
    * reader that failed or was unreachable says "Couldn't read the label".
    */
   reason?: string;
+  /** VF-9: the label read says this is a menu: its sheet offers Menu. */
+  menu?: boolean;
 };
+
+/** R-38: "Added" is only said of a bottle that went into a cellar. */
+const inCellar = (entry: StripEntry): boolean =>
+  entry.cellarId !== undefined ||
+  entry.cellarName !== undefined ||
+  entry.bottles !== undefined;
 
 /** Asks first, then reading, then added: the strip, thumbs and sheet agree. */
 const RANK: Record<StripStatus, number> = {
@@ -92,7 +102,8 @@ const counted = (entries: readonly StripEntry[]) => ({
     (entry) => entry.status === "reading" || entry.status === "routing",
   ).length,
   waiting: entries.filter((entry) => entry.status === "waiting").length,
-  added: entries.filter((entry) => entry.status === "added").length,
+  added: entries.filter((e) => e.status === "added" && inCellar(e)).length,
+  saved: entries.filter((e) => e.status === "added" && !inCellar(e)).length,
 });
 
 /**
@@ -101,21 +112,22 @@ const counted = (entries: readonly StripEntry[]) => ({
  * is never counted as to finish.
  */
 export const stripSum = (entries: readonly StripEntry[]): string => {
-  const { toFinish, reading, waiting, added } = counted(entries);
+  const { toFinish, reading, waiting, added, saved } = counted(entries);
   if (toFinish > 0) return `${toFinish} to finish`;
   if (waiting > 0) return `${waiting} waiting`;
   if (reading > 0) return `${reading} reading`;
-  return `${added} added`;
+  return added === 0 && saved > 0 ? `${saved} saved` : `${added} added`;
 };
 
 /** The Photos sheet's count line: `2 to finish · 2 reading · 2 added`. */
 export const countLine = (entries: readonly StripEntry[]): string => {
-  const { toFinish, reading, waiting, added } = counted(entries);
+  const { toFinish, reading, waiting, added, saved } = counted(entries);
   return [
     toFinish > 0 ? `${toFinish} to finish` : null,
     waiting > 0 ? `${waiting} waiting` : null,
     reading > 0 ? `${reading} reading` : null,
     added > 0 ? `${added} added` : null,
+    saved > 0 ? `${saved} saved` : null,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
@@ -132,6 +144,12 @@ export const STATUS_WORD: Record<StripStatus, string> = {
   waiting: "Waiting",
   added: "Added",
 };
+
+/** The entry's word: one with no bottle was saved, not added (R-38). */
+export const statusWord = (entry: StripEntry): string =>
+  entry.status === "added" && !inCellar(entry)
+    ? "Saved"
+    : STATUS_WORD[entry.status];
 
 /** What the lead line and a sheet row offer, at most one each. */
 export type StripAction = "finish" | "add-new" | "undo" | "retake" | null;
@@ -152,6 +170,15 @@ export type LeadLine = {
 export const leadLine = (entry: StripEntry): LeadLine => {
   switch (entry.status) {
     case "added":
+      // No bottle, so nothing to take back.
+      if (!inCellar(entry)) {
+        return {
+          // VI-7: the name can be cut short, the words can't.
+          name: entry.name ?? null,
+          status: "Saved, not in a cellar",
+          action: null,
+        };
+      }
       return {
         name: entry.name ?? null,
         status:
@@ -191,6 +218,13 @@ export const leadLine = (entry: StripEntry): LeadLine => {
           fromAi: true,
         };
       }
+      if (entry.menu === true) {
+        return {
+          name: LOOKS_LIKE_MENU,
+          status: "What is it?",
+          action: "finish",
+        };
+      }
       return {
         name: entry.name ?? null,
         status: "What is it?",
@@ -221,11 +255,17 @@ export const leadLine = (entry: StripEntry): LeadLine => {
 const newKind = (entry: StripEntry): string | undefined =>
   entry.itemType === undefined ? undefined : itemTypeLabel(entry.itemType);
 
+/** VF-9: a menu read in Label mode, on the strip and over its sheet. */
+export const LOOKS_LIKE_MENU = "Looks like a menu";
+
 /** The router's ask, under `What is it?` (with the sparkle). */
 export const COULDNT_TELL = "Couldn’t tell";
 
 /** A failed photo's second line: what to do, since the shutter retakes. */
 export const FAILED_HINT = "Shoot it again";
+
+/** VF-10: the same line where there is no camera to shoot with. */
+export const FAILED_HINT_NO_CAMERA = "Choose another photo or type it";
 
 /** A Photos sheet row's action (`Retake` drops a failed photo). */
 export const rowAction = (entry: StripEntry): StripAction =>
@@ -237,4 +277,4 @@ export const rowLabel = (
   total: number,
   entry: StripEntry,
 ): string =>
-  `Photo ${position} of ${total}, ${STATUS_WORD[entry.status].toLowerCase()}`;
+  `Photo ${position} of ${total}, ${statusWord(entry).toLowerCase()}`;

@@ -176,7 +176,7 @@ export function PlaceDeleteSheet({
       open={open}
       onOpenChange={onOpenChange}
       title={`Delete ${placeName}?`}
-      description="Nobody else can see it yet, so nothing is lost but your own copy. This can't be undone."
+      description="Nobody else can see it yet. Your photos and menu scans of it go too. This can't be undone."
       confirmLabel="Delete"
       onConfirm={() => void onDelete()}
       pending={deleteState.fetching}

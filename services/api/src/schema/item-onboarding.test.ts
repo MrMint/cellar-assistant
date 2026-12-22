@@ -60,6 +60,47 @@ const DRAFT_FIELDS = `
 `;
 
 describe("saveDraft (SV-B)", () => {
+  it("VM-2: a count and a cellar alone reach the actor with no details", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.saveDraft": () => draft,
+    });
+    const result = await run(
+      `mutation {
+         saveDraft(input: { onboardingId: "${ONBOARDING_ID}", quantity: 3 }) {
+           ... on ItemOnboarding { id }
+         }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({
+      quantity: 3,
+      itemType: null,
+      confirmedFields: null,
+      vintageAnswer: null,
+    });
+    expect(calls[0]?.args[1]).toHaveProperty("fields", undefined);
+  });
+
+  it("WM-5: a cellar left out stays left out; null is sent as none", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.saveDraft": () => draft,
+    });
+    const save = (cellar: string) =>
+      run(
+        `mutation {
+           saveDraft(input: { onboardingId: "${ONBOARDING_ID}" ${cellar} }) {
+             ... on ItemOnboarding { id }
+           }
+         }`,
+        testContext(invoke, viewer),
+      );
+    await save("");
+    await save("cellarId: null");
+    expect(calls[0]?.args[1]).not.toHaveProperty("cellarId");
+    expect(calls[1]?.args[1]).toHaveProperty("cellarId", null);
+  });
+
   it("sends the draft to the onboarding's own actor and answers the row", async () => {
     const { invoke, calls } = stubSidecar({
       "ItemOnboardingActor.saveDraft": () => draft,
@@ -89,6 +130,8 @@ describe("saveDraft (SV-B)", () => {
       fields: { name: "Demo Rioja" },
       confirmedFields: ["name"],
       vintageAnswer: "NON_VINTAGE",
+      quantity: null,
+      noCellar: null,
     });
     expect(result.data?.saveDraft).toEqual({
       __typename: "ItemOnboarding",
@@ -120,6 +163,29 @@ describe("saveDraft (SV-B)", () => {
     );
     expect(result.errors).toBeUndefined();
     expect(calls[0]?.args[1]).toMatchObject({ itemType: "BEER" });
+  });
+
+  it("VH-11: passes Don't add to a cellar, and answers it", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.saveDraft": () => ({
+        ...draft,
+        cellarId: null,
+        noCellar: true,
+      }),
+    });
+    const result = await run(
+      `mutation {
+         saveDraft(input: {
+           onboardingId: "${ONBOARDING_ID}", noCellar: true,
+           fields: { name: "Demo Rioja" }, confirmedFields: [],
+           vintageAnswer: UNANSWERED
+         }) { ... on ItemOnboarding { cellarId noCellar } }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({ noCellar: true });
+    expect(result.data?.saveDraft).toEqual({ cellarId: null, noCellar: true });
   });
 
   it("puts the actor's refusals on the result union", async () => {
@@ -947,6 +1013,85 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     });
   });
 
+  it("None of these keeps all the label read gave, and still as guesses (VH-10)", async () => {
+    const saved = async (row: Record<string, unknown>) => {
+      const { invoke, calls } = stubSidecar({
+        "ItemOnboardingActor.get": () => ({
+          ...whichOne,
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+          ...row,
+        }),
+        "ItemOnboardingActor.saveDraft": () => draft,
+      });
+      const result = await run(resolve(null), testContext(invoke, viewer));
+      expect(result.errors).toBeUndefined();
+      return calls.find((c) => c.method === "saveDraft")?.args[1];
+    };
+    const label = {
+      name: "Demo Rioja",
+      brandName: "Demo Bodega",
+      country: "SPAIN",
+      description: "Dry red.",
+      fieldConfidence: { name: "check" },
+      catalogCandidates: read.catalogCandidates,
+    };
+    expect(
+      await saved({
+        defaults: JSON.stringify({
+          ...label,
+          wine: { vintage: "2019", style: "RED", region: null },
+        }),
+      }),
+    ).toEqual({
+      cellarId: CELLAR_ID,
+      fields: {
+        name: "Demo Rioja",
+        brandName: "Demo Bodega",
+        country: "SPAIN",
+        description: "Dry red.",
+        attributes: { vintage: "2019-01-01", style: "RED" },
+      },
+      confirmedFields: [],
+      vintageAnswer: "VINTAGE",
+    });
+    expect(
+      await saved({
+        defaults: JSON.stringify({ ...label, wine: { vintage: "NV" } }),
+      }),
+    ).toMatchObject({
+      fields: expect.not.objectContaining({ attributes: expect.anything() }),
+      vintageAnswer: "NON_VINTAGE",
+    });
+    // R-192: a label in capitals is kept in the form's casing.
+    expect(
+      await saved({
+        defaults: JSON.stringify({
+          ...label,
+          name: "PINK MOON",
+          brandName: "CHATEAU MARGAUX",
+        }),
+      }),
+    ).toMatchObject({
+      fields: {
+        name: "Pink Moon",
+        brandName: "Chateau Margaux",
+        country: "SPAIN",
+      },
+      confirmedFields: [],
+    });
+    // The draft's own fields stand over the read's.
+    expect(
+      await saved({
+        defaults: JSON.stringify({ ...label, wine: { style: "RED" } }),
+        draftFields: JSON.stringify({ name: "TYPED" }),
+      }),
+    ).toMatchObject({
+      fields: { name: "TYPED" },
+      vintageAnswer: "UNANSWERED",
+    });
+  });
+
   it("is the owner's alone: a stranger's session is NotFound, and nothing is written", async () => {
     const { invoke, calls } = stubSidecar({
       "ItemOnboardingActor.get": () => {
@@ -1007,6 +1152,34 @@ describe("startItemOnboarding: the router's answer (F-6, FR-3)", () => {
       frontLabelImageId: FILE_ID,
       routedItemType: "BEER",
     });
+  });
+
+  it("H-43: forwards the cellar, and only when there is one", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.start": () => draft,
+    });
+    const sent = await run(
+      start(`, cellarId: "${FILE_ID}"`),
+      testContext(invoke, viewer),
+    );
+    await run(start(""), testContext(invoke, viewer));
+    expect(sent.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({ cellarId: FILE_ID });
+    expect(calls[1]?.args[1]).not.toHaveProperty("cellarId");
+  });
+
+  it("VN-4: forwards Don't add to a cellar, and only when it was picked", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.start": () => draft,
+    });
+    const sent = await run(
+      start(", noCellar: true"),
+      testContext(invoke, viewer),
+    );
+    await run(start(""), testContext(invoke, viewer));
+    expect(sent.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({ noCellar: true });
+    expect(calls[1]?.args[1]).not.toHaveProperty("noCellar");
   });
 
   it("an explicit null says the router asked and was unsure; absent says no router ran", async () => {

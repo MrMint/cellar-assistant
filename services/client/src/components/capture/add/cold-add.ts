@@ -22,8 +22,31 @@ type Read = (name: string) => string | null | undefined;
 const present = (value: string | null | undefined): boolean =>
   value !== null && value !== undefined && value.trim() !== "";
 
+/**
+ * H-47: Want to try's "Add a drink", exactly `?cellar=none&want=1`: no
+ * cellar, and what is saved goes on Want to try. Anything else is not it.
+ */
+export const wantsToTry = (read: Read): boolean =>
+  read("cellar") === "none" && read("want") === "1";
+
+/**
+ * H-78: `?barcode=<8 to 14 digits>`, the code Search didn't know, in hand as
+ * if the camera had just read it. Anything else is no barcode.
+ */
+export const barcodeInHand = (read: Read): string | undefined => {
+  const code = read("barcode");
+  const mode = read("mode");
+  return code != null &&
+    /^\d{8,14}$/.test(code) &&
+    (!present(mode) || mode === "bottle")
+    ? code
+    : undefined;
+};
+
 /** Whether this `/add` carries work the capture surface resumes (F-10). */
 export const addCarriesWork = (read: Read): boolean =>
+  wantsToTry(read) ||
+  barcodeInHand(read) !== undefined ||
   ADD_WORK_PARAMS.some((name) => present(read(name)));
 
 /** Where "Type it" and "Import a spreadsheet" go (imports' screen, J-44). */
@@ -73,6 +96,22 @@ export const importStartOf = (
     ...(present(name) ? { name: (name ?? "").trim() } : {}),
   };
 };
+
+let phoneAdds = 0;
+
+/**
+ * VQ-1: `/add` opened as the phone's camera is on screen, and stays that when
+ * the phone is turned past `md`, with what was typed in it: until the
+ * returned function is called, the shell leaves `/add` alone.
+ */
+export const holdPhoneAdd = (): (() => void) => {
+  phoneAdds += 1;
+  return () => {
+    phoneAdds -= 1;
+  };
+};
+
+export const phoneAddHeld = (): boolean => phoneAdds > 0;
 
 /** An `/add` URL or one of its children (`/add/import`, `/add/wine`). */
 const isAddPath = (location: string): boolean =>

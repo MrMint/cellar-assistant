@@ -6,7 +6,6 @@ import {
   compareKinds,
   compareRow,
   compareTile,
-  firstName,
 } from "./compare-lines";
 
 const counts: AgreementCounts = {
@@ -44,11 +43,11 @@ describe("compareTile", () => {
       "shared beers agree, within half a star",
     );
   });
-  test("below the gate it says so, with no number", () => {
+  test("below the gate it says how many it takes, and how many you have", () => {
     assert.deepEqual(compareTile(counts, "SAKE"), {
       agreed: null,
       shared: 1,
-      line: "Not enough sakes in common yet",
+      line: "Rate 5 of the same sakes to compare. You have 1.",
     });
   });
 });
@@ -106,9 +105,4 @@ describe("compareRow", () => {
   test("a gone item draws nothing", () => {
     assert.equal(compareRow({ myScore: 4, theirScore: 4, item: null }), null);
   });
-});
-
-test("firstName", () => {
-  assert.equal(firstName("Test Two"), "Test");
-  assert.equal(firstName("Sam"), "Sam");
 });

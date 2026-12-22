@@ -16,27 +16,90 @@ export const SHEET_ACCEPT = [
   "text/tab-separated-values",
 ] as const;
 
+/**
+ * What the drop zone and the chooser take: the files this reads, and the
+ * ones it can only name, so a workbook is answered in words rather than
+ * ignored (CAPTURE-19).
+ */
+export const SHEET_OFFERED = [
+  ...SHEET_ACCEPT,
+  ".xlsx",
+  ".xls",
+  ".numbers",
+  ".ods",
+  ".pdf",
+] as const;
+
 export type Sheet = {
   /** The file's first row, one per column ("Wine", "Producer"). */
   headers: string[];
   /** Every other row, cut or padded to the header's width; blank rows dropped. */
   rows: string[][];
+  /** Each of `rows`' number in the file, as a spreadsheet app counts it. */
+  numbers: number[];
   /** Rows the file had past {@link MAX_IMPORT_ROWS}, which are not read. */
   over: number;
 };
 
 export type ParseOutcome =
-  { ok: true; sheet: Sheet } | { ok: false; reason: "empty" | "format" };
+  | { ok: true; sheet: Sheet }
+  | { ok: false; reason: "empty" | "format" }
+  /** Not text: what it is, and what to do about it (CAPTURE-19). */
+  | { ok: false; reason: "kind"; is: string; fix: string };
 
-/** Tab when the name says so, or when the first line has more tabs than commas. */
-export const delimiterFor = (text: string, fileName: string): "," | "\t" => {
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith(".tsv")) return "\t";
-  if (lower.endsWith(".csv")) return ",";
-  const first = text.split(/\r?\n/, 1)[0] ?? "";
-  const tabs = first.split("\t").length;
-  const commas = first.split(",").length;
-  return tabs > commas ? "\t" : ",";
+const SAVE_AS_CSV = "Save it as CSV first.";
+
+/** Files people pick that hold a sheet, or look like one, but aren't text. */
+const OTHER_KINDS: readonly {
+  extension: RegExp;
+  /** How the file starts, for one with a wrong or missing extension. */
+  start?: string;
+  is: string;
+  fix: string;
+}[] = [
+  { extension: /\.numbers$/, is: "a Numbers file", fix: SAVE_AS_CSV },
+  { extension: /\.ods$/, is: "an OpenDocument file", fix: SAVE_AS_CSV },
+  {
+    extension: /\.pdf$/,
+    start: "%PDF",
+    is: "a PDF",
+    fix: "Open the spreadsheet it came from and save that as CSV first.",
+  },
+  {
+    extension: /\.xls[xmb]?$/,
+    // A workbook is a zip; the older .xls is told by its name alone.
+    start: "PK\u0003\u0004",
+    is: "an Excel file",
+    fix: SAVE_AS_CSV,
+  },
+];
+
+const otherKindOf = (text: string, fileName: string) => {
+  const name = fileName.toLowerCase();
+  return (
+    OTHER_KINDS.find((kind) => kind.extension.test(name)) ??
+    OTHER_KINDS.find(
+      (kind) => kind.start !== undefined && text.startsWith(kind.start),
+    )
+  );
+};
+
+/**
+ * The separator the header row uses most, outside quotes: a comma, a
+ * semicolon (a spreadsheet saved where the comma is the decimal mark) or a
+ * tab. A header with none is one column; a `.tsv` is then still tabs.
+ */
+export const delimiterFor = (
+  text: string,
+  fileName: string,
+): "," | ";" | "\t" => {
+  const header = (text.split(/\r?\n|\r/, 1)[0] ?? "").replace(/"[^"]*"/g, "");
+  const uses = (mark: string) => header.split(mark).length - 1;
+  const [best] = ([",", ";", "\t"] as const)
+    .map((mark) => ({ mark, count: uses(mark) }))
+    .sort((a, b) => b.count - a.count);
+  if (best !== undefined && best.count > 0) return best.mark;
+  return fileName.toLowerCase().endsWith(".tsv") ? "\t" : ",";
 };
 
 /**
@@ -93,12 +156,36 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
 const blank = (row: readonly string[]) =>
   row.every((cell) => cell.trim() === "");
 
+/**
+ * The file's text (VI-4). A spreadsheet's plain "CSV" is often Windows-1252,
+ * and read as UTF-8 its accents are lost; bytes that aren't UTF-8 say so. A
+ * byte-order mark names UTF-16, and is dropped.
+ */
+export const textOf = (bytes: Uint8Array): string => {
+  const [first, second] = bytes;
+  if (first === 0xff && second === 0xfe)
+    return new TextDecoder("utf-16le").decode(bytes);
+  if (first === 0xfe && second === 0xff)
+    return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+};
+
 /** The file's header and its rows, at most {@link MAX_IMPORT_ROWS}. */
 export function parseSheet(text: string, fileName: string): ParseOutcome {
-  const records = parseDelimited(text, delimiterFor(text, fileName)).filter(
-    (row) => !blank(row),
-  );
-  const [head, ...body] = records;
+  const other = otherKindOf(text, fileName);
+  if (other !== undefined) {
+    return { ok: false, reason: "kind", is: other.is, fix: other.fix };
+  }
+  // A null byte is never in a text file.
+  if (text.includes("\u0000")) return { ok: false, reason: "format" };
+  const [first, ...body] = parseDelimited(text, delimiterFor(text, fileName))
+    .map((cells, at) => ({ cells, number: at + 1 }))
+    .filter(({ cells }) => !blank(cells));
+  const head = first?.cells;
   if (head === undefined || body.length === 0) {
     return { ok: false, reason: "empty" };
   }
@@ -106,16 +193,16 @@ export function parseSheet(text: string, fileName: string): ParseOutcome {
     return { ok: false, reason: "format" };
   }
   const width = head.length;
-  const rows = body
-    .slice(0, MAX_IMPORT_ROWS)
-    .map((row) =>
-      Array.from({ length: width }, (_, column) => (row[column] ?? "").trim()),
-    );
+  const read = body.slice(0, MAX_IMPORT_ROWS);
+  const rows = read.map(({ cells }) =>
+    Array.from({ length: width }, (_, column) => (cells[column] ?? "").trim()),
+  );
   return {
     ok: true,
     sheet: {
       headers: head.map((cell) => cell.trim()),
       rows,
+      numbers: read.map(({ number }) => number),
       over: Math.max(0, body.length - MAX_IMPORT_ROWS),
     },
   };

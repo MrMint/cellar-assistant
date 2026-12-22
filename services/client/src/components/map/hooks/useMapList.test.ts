@@ -8,7 +8,9 @@ import { tileFiltersFor } from "../maplibre/tile-view";
 import {
   inViewCounts,
   inViewVariablesFor,
+  listedRows,
   listReadsOn,
+  rowsShown,
   worldBox,
 } from "./useMapList";
 
@@ -124,5 +126,61 @@ describe("In view's box inside WGS-84 (W2-D4)", () => {
   });
   it("an ordinary box is unchanged", () => {
     expect(worldBox(box)).toEqual(box);
+  });
+});
+
+describe("offline keeps the last rows (MAP-14)", () => {
+  const row = (id: string, primary_category: string) =>
+    ({ id, primary_category, categories: [primary_category] }) as never;
+  const last = [row("a", "coffee_shop"), row("b", "pub")];
+
+  it("lists what was loaded when the view's read brings nothing", () => {
+    const base = { loaded: [], last, kinds: [] };
+    expect(rowsShown({ ...base, offline: true })).toEqual(last);
+    expect(rowsShown({ ...base, offline: false })).toEqual([]);
+  });
+
+  it("a kind chip still narrows them", () => {
+    const rows = rowsShown({
+      loaded: [],
+      last,
+      kinds: ["coffee"],
+      offline: true,
+    });
+    expect(rows.map((place) => place.id)).toEqual(["a"]);
+  });
+});
+
+describe("a list's map reads by rank (VQ-15)", () => {
+  const place = (id: string, lat: number) =>
+    ({
+      id,
+      name: id,
+      primary_category: "pub",
+      categories: ["pub"],
+      location: { coordinates: [-89, lat] },
+    }) as never;
+  const input = {
+    base: [place("second", 43.001), place("first", 43.1)],
+    kinds: [],
+    bands: [],
+    ranks: new Map([
+      ["first", { rank: 1, band: null }],
+      ["second", { rank: 2, band: null }],
+    ]) as never,
+    ofList: true,
+    searching: false,
+    origin: { latitude: 43, longitude: -89 } as never,
+  };
+  const ids = (over: object) =>
+    listedRows({ ...input, ...over }).map((row) => row.id);
+
+  it("#1 comes first, however far", () => {
+    expect(ids({})).toEqual(["first", "second"]);
+  });
+
+  it("any other map, and a search, keep the nearest first", () => {
+    expect(ids({ ofList: false })).toEqual(["second", "first"]);
+    expect(ids({ searching: true })).toEqual(["second", "first"]);
   });
 });

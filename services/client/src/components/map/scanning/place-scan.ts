@@ -13,6 +13,7 @@
 
 import { useCallback, useMemo } from "react";
 import { useQuery } from "urql";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import { ScanHistoryQuery } from "../queries";
 
@@ -84,11 +85,12 @@ export function usePlaceScanRows(): {
   rows: readonly PlaceScanRow[];
   recheck: () => void;
 } {
-  const [{ data }, reexecute] = useQuery({
+  const [{ data }] = useQuery({
     query: ScanHistoryQuery,
     variables: { first: PLACE_SCAN_ROWS },
     requestPolicy: "cache-and-network",
   });
+  const reread = useReread(ScanHistoryQuery, { first: PLACE_SCAN_ROWS });
   const rows = useMemo(() => {
     const read = unwrapResult(data?.myMenuScans, "MenuScanConnection");
     if (!read.ok) return [];
@@ -101,9 +103,6 @@ export function usePlaceScanRows(): {
       stopped: node.stopped,
     }));
   }, [data]);
-  const recheck = useCallback(
-    () => reexecute({ requestPolicy: "network-only" }),
-    [reexecute],
-  );
+  const recheck = useCallback(() => void reread(), [reread]);
   return { rows, recheck };
 }

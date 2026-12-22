@@ -60,6 +60,12 @@ export type SharedTierListEntryDto = {
   readonly name: string | null;
   /** `locality, region, country` for a place; `region, country` for an item. */
   readonly location: string | null;
+  /**
+   * START-21: a place's kind (`cocktail_bar`) and street, so a reader can find
+   * it. `null` for a drink, and for a place only its creator sees (X27).
+   */
+  readonly category: string | null;
+  readonly streetAddress: string | null;
   /** A **public** `item_image` of the ranked item; `null` for places. */
   readonly imageFileId: string | null;
 };
@@ -88,6 +94,8 @@ export type SharedItemDto = {
   readonly id: string;
   readonly type: ItemType;
   readonly name: string;
+  /** Who makes it (the winery, the brewery): the name and nothing else. */
+  readonly maker: string | null;
   readonly description: string | null;
   readonly country: string | null;
   /**

@@ -62,11 +62,57 @@ export const nearPlacesFromNodes = (
 export type NearSlot = "at-place" | "after-open";
 
 /**
+ * Where the server drew Near, from the location cookie's read: at the place
+ * that location is at, else after Open, or null when it had no rows to draw
+ * (nothing read, or only the place at your feet, which Near leaves out).
+ */
+export const servedSlot = (
+  places: readonly {
+    readonly id: string;
+    readonly coordinates: readonly [number, number];
+  }[],
+  at: { readonly lat: number; readonly lng: number } | null,
+): NearSlot | null => {
+  const here = at === null ? null : placeYouAreAt(places, at);
+  if (places.length - (here === null ? 0 : 1) === 0) return null;
+  return here === null ? "after-open" : "at-place";
+};
+
+/**
+ * Near's place on Home, the one rule (R-181, R-229 to R-231). What you do
+ * moves Near at once; what only comes late never moves what is drawn.
+ *
+ * | Where you are                       | Near                             |
+ * | ----------------------------------- | -------------------------------- |
+ * | A place you picked                  | above Open, its room held while  |
+ * |                                     | it is read, and after the limit  |
+ * | A guessed place the server drew     | above Open, at its real height   |
+ * | "Not at a place", or the server drew| after Open                       |
+ * | Near with no place                  |                                  |
+ * | The server drew no Near             | after Open, and `late`: under    |
+ * |                                     | Activity on a phone              |
+ */
+export const nearPlacement = ({
+  picked,
+  nowhere,
+  served,
+}: {
+  picked: boolean;
+  nowhere: boolean;
+  served: NearSlot | null;
+}): { slot: NearSlot; late: boolean } => {
+  if (picked) return { slot: "at-place", late: false };
+  if (served === null) return { slot: "after-open", late: true };
+  return { slot: nowhere ? "after-open" : served, late: false };
+};
+
+/**
  * What Near draws (Landing `bar`, `near`; F-182, RV1-5): at a place — the one
  * MC-where names, else the nearest within `AT_PLACE_METRES` — it is "Near
  * <place>", in the at-place slot, and leaves that place out of its rows,
  * count and chips (the where-block already shows it); else "Near <cellar>"
  * when MC-where names one of your cellars, else "Near you", after Open.
+ * "Not at a place" (R-19) is no place either: "Near you", with every place.
  */
 export const nearView = <
   P extends {
@@ -78,12 +124,15 @@ export const nearView = <
   places,
   point,
   wherePlace,
+  nowhere = false,
   whereCellarName,
   cellarPlaceId,
 }: {
   places: readonly P[];
   point: { readonly lat: number; readonly lng: number };
   wherePlace?: { readonly id: string; readonly name: string } | null;
+  /** "Not at a place" is the pick that counts: standing at one is no answer. */
+  nowhere?: boolean;
   whereCellarName?: string | null;
   /**
    * Set when {@link nearOrigin} read around the cellar's place, not you: you
@@ -95,7 +144,9 @@ export const nearView = <
   const fromCellar = cellarPlaceId != null;
   const at =
     wherePlace ??
-    (fromCellar ? null : (placeYouAreAt(places, point)?.place ?? null));
+    (fromCellar || nowhere
+      ? null
+      : (placeYouAreAt(places, point)?.place ?? null));
   if (at != null)
     return {
       slot: "at-place",
@@ -105,7 +156,9 @@ export const nearView = <
   return {
     slot: "after-open",
     title:
-      whereCellarName != null && whereCellarName !== ""
+      whereCellarName != null &&
+      whereCellarName !== "" &&
+      (fromCellar || !nowhere)
         ? `Near ${whereCellarName}`
         : "Near you",
     places: fromCellar
@@ -115,15 +168,19 @@ export const nearView = <
 };
 
 /**
- * Where Near reads from (F-59, H5C-homea-1, FR-28): your location (live or
- * the cookie's) when there is one; else, when MC-where names a cellar with a
+ * Where Near reads from (F-59, H5C-homea-1, FR-28): the place you said you
+ * are at, so the rows are near the place the title names (HOME-4); else your
+ * location (live or the cookie's) when there is one; else, when MC-where names a cellar with a
  * place (`Cellar.place`), that place's point, so "Near <cellar>" holds with
  * location off; else nowhere, and Near draws nothing.
  */
 export const nearOrigin = ({
+  place: picked = null,
   live,
   cellar,
 }: {
+  /** The point of the place MC-where names. */
+  place?: { readonly lat: number; readonly lng: number } | null;
   live: { readonly lat: number; readonly lng: number } | null;
   cellar: {
     readonly name: string;
@@ -136,6 +193,7 @@ export const nearOrigin = ({
   point: { lat: number; lng: number };
   cellarPlaceId: string | null;
 } | null => {
+  if (picked !== null) return { point: picked, cellarPlaceId: null };
   if (live !== null) return { point: live, cellarPlaceId: null };
   const place = cellar?.place;
   if (place == null) return null;

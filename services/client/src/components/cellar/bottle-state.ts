@@ -144,9 +144,30 @@ export type BlockBottle = {
   readonly openAt: string | null;
   readonly emptyAt: string | null;
   readonly percentageRemaining: number;
-  /** When it was added: sealed bottles share a row only with their day. */
+  /** When the record was made. */
   readonly createdAt?: string | null;
+  /** The Added date the person set; `createdAt` stands in for it. */
+  readonly acquiredOn?: string | null;
+  /** Where it sits: rows of several bottles are named by it. */
+  readonly location?: string | null;
+  /** What its drink window is read from: rows of one date share a row. */
+  readonly packagedOn?: string | null;
+  readonly drinkFrom?: string | null;
+  readonly drinkUntil?: string | null;
 };
+
+/**
+ * When a bottle was added, for a row: the person's own date, else the day the
+ * record was made. A plain date is read at noon UTC, so its day holds in the
+ * viewer's zone.
+ */
+export const addedAt = (bottle: {
+  readonly acquiredOn?: string | null;
+  readonly createdAt?: string | null;
+}): string | null =>
+  bottle.acquiredOn != null
+    ? `${bottle.acquiredOn.slice(0, 10)}T12:00:00Z`
+    : (bottle.createdAt ?? null);
 
 /**
  * The day a sealed bottle joins a row by (F-205; Cellars-Bottles S13 groups
@@ -154,17 +175,31 @@ export type BlockBottle = {
  * server and the browser draw the same rows.
  */
 const addedDay = (bottle: BlockBottle): string =>
-  bottle.createdAt?.slice(0, 10) ?? "";
+  addedAt(bottle)?.slice(0, 10) ?? "";
+
+/** VA-2: sealed bottles with different drink windows are rows of their own. */
+const windowKey = (bottle: BlockBottle): string =>
+  [
+    bottle.acquiredOn,
+    bottle.packagedOn,
+    bottle.drinkFrom,
+    bottle.drinkUntil,
+  ].join("|");
+
+const placeOf = (bottle: BlockBottle | undefined): string =>
+  bottle?.location?.trim() ?? "";
 
 /** The one act a row offers, as a ghost button (Round 8 lead corrections). */
-export type RowAct = "open" | "pour" | "putBack" | null;
+export type RowAct = "open" | "pour" | "finish" | "putBack" | null;
 
 export type BlockRow = {
   /** The row's bottles: one, or identical sealed ones in one cellar. */
   readonly bottles: readonly BlockBottle[];
   readonly kind: BottleKind;
-  /** "This bottle", "2 bottles". */
+  /** "This bottle" alone; among several "Rack C" or "Bottle 2"; "2 bottles". */
   readonly title: string;
+  /** The title is the bottle's location, so the sub-line leaves it out. */
+  readonly titleIsPlace: boolean;
   /** Which date the sub-line shows: opened, finished, or none (sealed). */
   readonly date: {
     readonly label: "Opened" | "Finished";
@@ -183,7 +218,7 @@ export type BlockCellar = {
 };
 
 export type BottleBlock = {
-  /** "Sealed", "2 sealed", "70% left", "Finished it?", "Finished", "No beers". */
+  /** "Sealed", "2 sealed", "70% left", "Open" (a beer), "Finished it?", "Finished", "No beers". */
   readonly status: string;
   /** The bottle Check in logs from, and the status speaks for; null = none. */
   readonly lead: BlockBottle | null;
@@ -206,21 +241,28 @@ export type BottleBlock = {
  *   when nothing is open ("2 sealed", ITM-32).
  * - An open lead at 0% asks "Finished it?" in the status (ITM-28), unless
  *   `notYet` (the person said Not yet).
- * - Identical sealed bottles in one cellar, added the same day, are one row
- *   ("2 bottles" over "Added Nov 3"; F-205). Open
+ * - Identical sealed bottles in one cellar and one place, added the same day
+ *   and to drink by the same date, are one row ("2 bottles" over "Added Nov 3"; F-205). Open
  *   and finished bottles are a row each.
- * - Acts: a sealed row offers Open one only while nothing is open (the board
- *   draws the second bottle of `open-bottle` without one); an open row
- *   offers Pour… (none for a single-serve beer, none at 0%); a finished row
- *   offers Put back (ITM-29).
+ * - One row alone is "This bottle" ("Your bottle" with `visiting`: the page is
+ *   about someone else's). Among several, a bottle is named by where it sits,
+ *   else by its number.
+ * - Acts: a cellar's first sealed row offers Open one, also while another is
+ *   open; an open row offers Pour… (Finish for a single-serve beer, none at
+ *   0%); a finished row offers Put back (ITM-29).
  * - The cellar rows count bottles still in each cellar.
  */
 export const bottleBlock = (
   type: string,
   bottles: readonly BlockBottle[],
-  { notYet = false }: { notYet?: boolean } = {},
+  {
+    notYet = false,
+    visiting = false,
+  }: { notYet?: boolean; visiting?: boolean } = {},
 ): BottleBlock => {
   const noun = blockNoun(type);
+  // A beer is drunk in one go: open or finished, never "100% left".
+  const singleServe = type === "BEER";
   const stateOf = (bottle: BlockBottle) => bottleState(bottle, null);
   const live = bottles.filter((bottle) => stateOf(bottle).kind !== "finished");
   const open = live.filter((bottle) => stateOf(bottle).kind === "open");
@@ -237,6 +279,7 @@ export const bottleBlock = (
   if (bottles.length === 0) status = `No ${noun.many}`;
   else if (lead === null || leadState === null) status = "Finished";
   else if (asking) status = "Finished it?";
+  else if (leadState.kind === "open" && singleServe) status = "Open";
   else if (leadState.kind === "open")
     status = `${Math.round(leadState.level)}% left`;
   else status = sealed.length === 1 ? "Sealed" : `${sealed.length} sealed`;
@@ -249,7 +292,7 @@ export const bottleBlock = (
   for (const bottle of bottles) {
     const state = stateOf(bottle);
     if (state.kind === "sealed") {
-      const key = `${bottle.cellarId}\u0000${addedDay(bottle)}`;
+      const key = `${bottle.cellarId}\u0000${addedDay(bottle)}\u0000${placeOf(bottle)}\u0000${windowKey(bottle)}`;
       const group = sealedRow.get(key);
       if (group !== undefined) {
         group.push(bottle);
@@ -261,6 +304,7 @@ export const bottleBlock = (
         bottles: fresh,
         kind: "sealed",
         title: "",
+        titleIsPlace: false,
         date: null,
         note: null,
         act: null,
@@ -272,30 +316,45 @@ export const bottleBlock = (
     rows.push({
       bottles: [bottle],
       kind: state.kind,
-      title: `This ${noun.one}`,
+      title: "",
+      titleIsPlace: false,
       date:
         at === null ? null : { label: finished ? "Finished" : "Opened", at },
       note: null,
       act: finished
         ? "putBack"
-        : type === "BEER" || Math.round(state.level) === 0
+        : Math.round(state.level) === 0
           ? null
-          : "pour",
+          : singleServe
+            ? "finish"
+            : "pour",
     });
   }
   // Open one sits on a cellar's first sealed row only (the board offers it
   // on the first group of the day-split rows).
   const offeredOpen = new Set<string>();
-  const filled = rows.map((row): BlockRow => {
-    if (row.kind !== "sealed") return row;
+  const word = noun.one.charAt(0).toUpperCase() + noun.one.slice(1);
+  const filled = rows.map((row, index): BlockRow => {
     const first = row.bottles[0];
     const count = row.bottles.length;
+    const place = row.kind === "finished" ? "" : placeOf(first);
+    const titleIsPlace = count === 1 && rows.length > 1 && place !== "";
+    const title =
+      count > 1
+        ? countOf(noun, count)
+        : rows.length === 1
+          ? `${visiting ? "Your" : "This"} ${noun.one}`
+          : titleIsPlace
+            ? place
+            : `${word} ${index + 1}`;
+    if (row.kind !== "sealed") return { ...row, title, titleIsPlace };
     const cellarId = first?.cellarId ?? "";
-    const offers = open.length === 0 && !offeredOpen.has(cellarId);
+    const offers = !offeredOpen.has(cellarId);
     if (offers) offeredOpen.add(cellarId);
     return {
       ...row,
-      title: count === 1 ? `This ${noun.one}` : countOf(noun, count),
+      title,
+      titleIsPlace,
       note:
         severalCellars && first?.cellarName
           ? `Sealed · ${first.cellarName}`
@@ -317,7 +376,7 @@ export const bottleBlock = (
     status,
     lead,
     level:
-      leadState !== null && leadState.kind === "open"
+      leadState !== null && leadState.kind === "open" && !singleServe
         ? Math.round(leadState.level)
         : null,
     asking,

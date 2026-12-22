@@ -12,8 +12,12 @@ import { Check, ChevronRight } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
-import { CellarTile } from "@/components/app/parts/CellarTile";
+import {
+  CellarTile,
+  TILE_SCORE_CLASS,
+} from "@/components/app/parts/CellarTile";
 import { Heart } from "@/components/app/parts/Heart";
+import { usePhoto } from "@/components/app/parts/Photo";
 import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
 import { RatingInput } from "@/components/app/RatingInput";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
@@ -21,7 +25,13 @@ import { itemTypeTokens } from "@/components/app/TypeChip";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
-import { type ListBottle, noteDateLabel, openBadge } from "./model";
+import {
+  type ListBottle,
+  locationLabel,
+  noteDateLabel,
+  openBadge,
+  tileBadge,
+} from "./model";
 import { ListOverlayContext, useBottleKeyWrites } from "./rate";
 import { useFavorite } from "./useFavorite";
 
@@ -102,6 +112,10 @@ const selectionClass = (selected: TileSelect | undefined) =>
     : selected === "pointer"
       ? "rounded-md outline-2 outline-ring-select outline-offset-2"
       : undefined;
+
+/** DESK-26: the link's own ring goes while the tile or row draws one. */
+const linkRing = (selected: TileSelect | undefined) =>
+  cn("outline-none", selected && "focus-visible:after:outline-0");
 
 /** The no-photo face: the kit's label plate (amendments). */
 export function BottlePlate({ bottle }: { bottle: ListBottle }) {
@@ -195,7 +209,7 @@ export function ListTile({
       className={cn(
         // `touch-none-select`: no iOS link callout or text selection over a
         // hold to peek (touch audit 12), as the row tile has.
-        "touch-none-select relative scroll-mt-40 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
+        "touch-none-select relative scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
         bottle.note !== null && !flat && "col-span-2",
         picked === true
           ? "rounded-md outline-2 outline-ink outline-offset-2"
@@ -213,7 +227,7 @@ export function ListTile({
               picking: picked !== undefined,
               onPick,
             })}
-            className="outline-none"
+            className={linkRing(picked === true ? null : selected)}
           >
             {bottle.name}
           </Link>
@@ -224,7 +238,9 @@ export function ListTile({
         glyph={glyph}
         photoUrl={bottle.photoUrl}
         photoPlaceholder={bottle.photoPlaceholder}
-        badge={badge ?? openBadge(bottle)}
+        badge={
+          badge ?? (visitor === null ? tileBadge(bottle) : openBadge(bottle))
+        }
         verdict={
           visitor !== null ? (
             shown === null ? undefined : (
@@ -235,7 +251,9 @@ export function ListTile({
                 className="flex min-w-0 items-center gap-1.5"
               >
                 <Stars value={shown} tone="other" size="sm" />
-                <span className="t-head tabular">{formatKitScore(shown)}</span>
+                <span className={TILE_SCORE_CLASS}>
+                  {formatKitScore(shown)}
+                </span>
               </span>
             )
           ) : overlay === null || bottle.rating === null ? undefined : (
@@ -350,12 +368,12 @@ function RateButton({
     <button
       type="button"
       data-slot="cellar-tile-rate"
-      aria-label={`Your rating ${score}, change it`}
+      aria-label={`Your rating for ${bottle.name}, ${score}, change it`}
       onClick={onRate}
       className="relative z-10 -ml-1.5 flex h-11 min-w-0 items-center gap-1.5 rounded-md pl-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
     >
       <Stars value={bottle.rating} size="sm" />
-      <span className="t-head tabular">{score}</span>
+      <span className={TILE_SCORE_CLASS}>{score}</span>
     </button>
   );
 }
@@ -410,7 +428,7 @@ function RateChoices({
     >
       <RatingInput
         value={bottle.rating}
-        label="Your rating"
+        label={`Your rating for ${bottle.name}`}
         disabled={!writes.ready}
         onChange={(score) => {
           writes.rate(bottle, score);
@@ -423,36 +441,47 @@ function RateChoices({
 
 /**
  * A row of the rows view (Cellar-flow `list`; CEL-34, RA-17): a 64 thumb,
- * the name on one line, and one meta line led by your rating ("4.5 ★"),
- * then the open badge, year, style and maker; a chevron at the end. Unrated
- * says nothing. No heart: rows are for scanning.
+ * the name on up to two lines (CELLAR-37), a meta line led by your rating
+ * ("4.5 ★"), then the badge, year and style, and a line for the maker and
+ * where it lives (CELLAR-10); a chevron at the end. Unrated says nothing. No
+ * heart: rows are for scanning.
  */
-export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
+export function ListRow({
+  bottle,
+  onPeek,
+  onOpen,
+  selected,
+  anchor = true,
+}: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
   const shelfHref = useContext(ShelfHrefContext);
   const visitor = useContext(ShelfVisitorContext);
   // F-126: a friend's shelf leads with the owner's rating, in ink-2.
   const shown = visitor === null ? bottle.rating : (bottle.ownerRating ?? null);
-  const line = [openBadge(bottle), bottle.year, bottle.style, bottle.maker]
+  const photo = usePhoto(bottle.photoUrl);
+  const badge = visitor === null ? tileBadge(bottle) : openBadge(bottle);
+  const line = [badge, bottle.year, bottle.style].filter(Boolean).join(" · ");
+  const whose = [bottle.maker, locationLabel(bottle)]
     .filter(Boolean)
     .join(" · ");
   return (
     <div
-      id={tileId(bottle.key)}
+      id={anchor ? tileId(bottle.key) : undefined}
       data-slot="cellar-list-row"
       data-key={bottle.key}
       data-hold={hold.phase}
       data-selected={selected ?? undefined}
       {...(onOpen === undefined ? hold.handlers : {})}
       className={cn(
-        "touch-none-select relative flex min-h-[76px] scroll-mt-40 items-center gap-3 py-1.5 pr-1 pl-3 transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-99 has-[a[data-slot=link]:active]:bg-raised data-[hold=lifted]:scale-101 [@media(hover:hover)]:hover:bg-raised",
+        "touch-none-select relative flex min-h-[76px] scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 items-center gap-3 py-1.5 pr-1 pl-3 transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-99 has-[a[data-slot=link]:active]:bg-raised data-[hold=lifted]:scale-101 [@media(hover:hover)]:hover:bg-raised",
         selectionClass(selected),
       )}
     >
       <div className="relative size-16 shrink-0 overflow-hidden rounded-sm bg-raised">
-        {bottle.photoUrl ? (
+        {photo.url !== null ? (
           <Image
-            src={bottle.photoUrl}
+            src={photo.url}
+            onError={photo.onError}
             alt=""
             fill
             sizes="64px"
@@ -473,7 +502,7 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
           href={shelfHref(bottle.href)}
           overlay
           onClick={paneClick(onOpen, bottle.key)}
-          className="t-head truncate text-ink outline-none"
+          className={cn("t-head line-clamp-2 text-ink", linkRing(selected))}
         >
           {bottle.name}
         </Link>
@@ -502,8 +531,19 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
               )}
             </span>
           )}
-          <span className="truncate">{line}</span>
+          {/* A count and what is left of the open one ("1 of 3 to drink soon ·
+              Open 40%") need two lines on a narrow phone. */}
+          <span
+            className={
+              badge !== null && bottle.count > 1 ? "line-clamp-2" : "truncate"
+            }
+          >
+            {line}
+          </span>
         </span>
+        {whose !== "" && (
+          <span className="t-cap truncate text-ink-2">{whose}</span>
+        )}
       </div>
       <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
     </div>

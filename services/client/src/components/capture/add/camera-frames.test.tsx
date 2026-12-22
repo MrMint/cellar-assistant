@@ -31,6 +31,7 @@ let failure: { name: string } | null = null;
 let torchSupported = false;
 let starts = 0;
 mock.module("@/hooks/useBarcodeScanner", () => ({
+  useReaderFailed: () => false,
   useBarcodeScanner: () => ({
     videoRef: { current: null },
     isSupported: true,
@@ -60,6 +61,8 @@ const { createRoot } = await import("react-dom/client");
 const { CaptureCamera } = await import("../CaptureCamera");
 const { CaptureHeader } = await import("../CaptureChrome");
 const { CaptureStrip } = await import("../which-one/CaptureStrip");
+const { PhotosSheet } = await import("../which-one/PhotosSheet");
+const { NoCameraProvider } = await import("./no-camera");
 const { DoneButton } = await import("./DoneButton");
 const { CameraHelpSteps } =
   await import("@/components/app/overlays/PermissionRequest");
@@ -207,6 +210,69 @@ describe("no-feed pages (J-22)", () => {
     assert.match(text(), /Another app has it\./);
     assert.match(button("Try again")?.className ?? "", /border/);
     assert.doesNotMatch(button("Try again")?.className ?? "", /bg-primary/);
+  });
+
+  test("VG-11: Add photo asks to take a photo of the drink, not to read labels", async () => {
+    setPermission("prompt");
+    await mount(
+      <CaptureCamera
+        onCapture={() => {}}
+        libraryWords={{ label: "Choose a photo" }}
+      />,
+    );
+    assert.match(text(), /Take a photo of the drink/);
+    assert.doesNotMatch(text(), /Read labels|scan/);
+  });
+
+  test("VF-10: once no camera was found, the next camera says so too, and no words offer to shoot", async () => {
+    setPermission("prompt");
+    failure = { name: "NotFoundError" };
+    const failed: StripEntry = { id: "f", status: "failed" };
+    let retaken = 0;
+    const page = (key: string, entry?: StripEntry) => (
+      <NoCameraProvider>
+        <CaptureCamera key={key} onCapture={() => {}} />
+        {entry !== undefined && (
+          <>
+            <CaptureStrip
+              entries={[entry]}
+              onOpenPhotos={() => {}}
+              onAct={() => {}}
+            />
+            <PhotosSheet
+              open
+              onOpenChange={() => {}}
+              entries={[entry]}
+              onFinish={() => {}}
+              onRetake={() => (retaken += 1)}
+              onUndo={() => {}}
+              onDone={() => {}}
+            />
+          </>
+        )}
+      </NoCameraProvider>
+    );
+    await mount(page("first"));
+    await act(async () => button("Allow camera")?.click());
+    assert.match(text(), /No camera here/);
+    failure = null;
+    await act(async () => root?.render(page("second", failed)));
+    assert.match(text(), /No camera here/);
+    assert.equal(button("Allow camera"), undefined);
+    assert.match(text(), /Choose another photo or type it/);
+    assert.doesNotMatch(document.body.textContent ?? "", /Shoot it again/);
+    let picked = 0;
+    const input =
+      container.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(input);
+    input.click = () => {
+      picked += 1;
+    };
+    const again = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Choose another photo",
+    );
+    await act(async () => again?.click());
+    assert.deepEqual([picked, retaken], [1, 1]);
   });
 
   test("a page with no picture follows the theme; a picture stays dark", async () => {

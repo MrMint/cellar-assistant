@@ -10,6 +10,7 @@ import {
   kindOf,
   rowsOf,
   yearOf,
+  yearReadOf,
 } from "./columns";
 import { MAX_IMPORT_ROWS, parseDelimited, parseSheet } from "./parse";
 
@@ -35,9 +36,15 @@ describe("parseSheet", () => {
           ["A", "2"],
           ["B", ""],
         ],
+        numbers: [2, 3],
         over: 0,
       },
     });
+  });
+
+  it("R-244: a row keeps its number in the file past blank rows and line breaks", () => {
+    const outcome = parseSheet('Name,Qty\n\n"A\nB",1\n,\nC,2\n', "a.csv");
+    expect(outcome.ok && outcome.sheet.numbers).toEqual([3, 5]);
   });
 
   it("detects tabs in a file with no telling name", () => {
@@ -97,10 +104,50 @@ describe("cells", () => {
   it("reads a year and a bottle count", () => {
     expect(yearOf("2016")).toBe(2016);
     expect(yearOf("NV")).toBeNull();
-    expect(bottlesOf("6")).toBe(6);
-    expect(bottlesOf("")).toBe(1);
-    expect(bottlesOf("0")).toBe(1);
-    expect(bottlesOf("240")).toBe(99);
+    for (const [cell, quantity] of [
+      ["6", 6],
+      ["x6", 6],
+      ["6 bottles", 6],
+      ["", 1],
+    ] as const) {
+      expect(bottlesOf(cell)).toEqual({ quantity, sure: true });
+    }
+  });
+
+  it("R-84: a year it can't take as written is not sure", () => {
+    for (const [cell, vintage, sure] of [
+      ["2016", 2016, true],
+      ["Vintage 2016", 2016, true],
+      ["", null, true],
+      ["NV", null, true],
+      ["N.V.", null, true],
+      ["non-vintage", null, true],
+      ["–", null, true],
+      ["20199", null, false],
+      ["’98", null, false],
+      ["soon", null, false],
+      ["2019/2020", 2019, false],
+    ] as const) {
+      expect([cell, yearReadOf(cell)]).toEqual([cell, { vintage, sure }]);
+    }
+  });
+
+  it("CAPTURE-14: a bottle count it can't take as written is not sure", () => {
+    for (const [cell, quantity] of [
+      ["lots", 1],
+      ["-3", 1],
+      ["1.5", 1],
+      ["1,000", 1],
+      ["3-4", 3],
+      ["0", 1],
+      ["240", 99],
+      ["5000", 99],
+    ] as const) {
+      expect([cell, bottlesOf(cell)]).toEqual([
+        cell,
+        { quantity, sure: false },
+      ]);
+    }
   });
 
   it("drops rows with no name and keeps each row's place in the file", () => {
@@ -111,6 +158,7 @@ describe("cells", () => {
         ["", "Red", "1"],
         ["C", "", ""],
       ],
+      numbers: [2, 3, 4],
       over: 0,
     };
     expect(rowsOf(sheet, ["name", "kind", "bottles"])).toEqual([
@@ -121,6 +169,7 @@ describe("cells", () => {
         itemType: "WINE",
         vintage: null,
         quantity: 2,
+        checkBottles: false,
       },
       {
         rowIndex: 2,
@@ -129,6 +178,7 @@ describe("cells", () => {
         itemType: null,
         vintage: null,
         quantity: 1,
+        checkBottles: false,
       },
     ]);
   });

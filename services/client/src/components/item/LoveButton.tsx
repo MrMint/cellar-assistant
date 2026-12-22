@@ -6,9 +6,14 @@ import { notify } from "@/components/app/notify";
 import { Heart } from "@/components/app/parts/Heart";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { useOptimisticToggle } from "@/hooks/useOptimisticToggle";
 import { SetFavoriteMutation } from "@/lib/api/items";
-import { failureFromTransport, unwrapResult } from "@/lib/api/result";
+import {
+  failureFromTransport,
+  signInAgain,
+  unwrapResult,
+} from "@/lib/api/result";
 
 /**
  * The item page's heart — D27's **Love** ("Favorites" survives only in the
@@ -33,6 +38,7 @@ export function LoveButton({
   /** X08's Want to try (Save), drawn before the heart when given. */
   wantToTry?: boolean;
 }) {
+  const refresh = useBackgroundRefresh();
   const [, setFavorite] = useMutation(SetFavoriteMutation);
   const commit = useCallback(
     async (next: boolean) => {
@@ -60,6 +66,7 @@ export function LoveButton({
       notify("Couldn’t update Favorites", {
         tone: "error",
         description: message,
+        ...signInAgain(message),
       }),
   });
 
@@ -73,6 +80,8 @@ export function LoveButton({
           target={{ kind: "ITEM", itemType: type, itemId }}
           saved={wantToTry}
           name={name}
+          // The Want to try list behind this page shows it when you go back.
+          onChange={refresh}
         />
       )}
       <Heart

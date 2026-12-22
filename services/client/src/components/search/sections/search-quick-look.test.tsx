@@ -17,11 +17,13 @@ GlobalRegistrator.register({ url: "http://localhost/search?q=demo" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 let wide = true;
+let roomy = true;
 const pushed: string[] = [];
 const realMediaQuery = await import("@/hooks/useMediaQuery");
 mock.module("@/hooks/useMediaQuery", () => ({
   ...realMediaQuery,
-  useMediaQuery: () => wide,
+  useMediaQuery: (query: string) =>
+    query === realMediaQuery.breakpointUp("lg") ? wide && roomy : wide,
 }));
 mock.module("@/components/app/useNavigate", () => ({
   useNavigate: () => ({ push: (href: string) => pushed.push(href) }),
@@ -35,6 +37,7 @@ mock.module("@/components/app/overlays/DesktopPane", () => ({
     open: boolean;
     title: string;
     onClose: () => void;
+    photo?: unknown;
     children: unknown;
   }) =>
     !props.open ? null : (
@@ -42,6 +45,7 @@ mock.module("@/components/app/overlays/DesktopPane", () => ({
         <button type="button" onClick={props.onClose}>
           Close
         </button>
+        {props.photo as never}
         {props.children as never}
       </aside>
     ),
@@ -64,7 +68,7 @@ const { SearchQuickLook } = await import("./SearchQuickLook");
 
 import type { LookRow } from "../search-quick-look";
 
-const rows: LookRow[] = [
+const given: LookRow[] = [
   {
     key: "c1:b1",
     title: "Demo Red",
@@ -90,10 +94,10 @@ const rows: LookRow[] = [
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
-const mount = async () => {
+const mount = async (rows: readonly LookRow[] = given) => {
   await act(async () =>
     root.render(
-      <SearchQuickLook rows={rows}>
+      <SearchQuickLook search="demo" rows={rows}>
         <ul>
           {rows.map((row) => (
             <li key={row.key} data-search-row={row.key}>
@@ -137,6 +141,7 @@ const selected = () =>
 
 beforeEach(() => {
   wide = true;
+  roomy = true;
   pushed.length = 0;
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -161,6 +166,24 @@ const paneOn = () => {
 };
 
 describe("SearchQuickLook · arrival (Home-desktop search, DSA-30)", () => {
+  test("VJ-6: the pane's photo that does not load is the kind's glyph", async () => {
+    const [first] = given;
+    assert.ok(first);
+    const thumb = {
+      kind: "image",
+      url: "http://localhost/gone.jpg",
+      placeholder: null,
+    } as const;
+    await mount([{ ...first, thumb }]);
+    const image = container.querySelector("[data-pane] img");
+    assert.ok(image);
+    await act(async () => {
+      image.dispatchEvent(new Event("error"));
+    });
+    assert.equal(container.querySelector("[data-pane] img"), null);
+    assert.ok(container.querySelector("[data-pane] svg"));
+  });
+
   test("the first result is selected and shown in the pane", async () => {
     await mount();
     assert.deepEqual(selected(), ["c1:b1"]);
@@ -173,7 +196,30 @@ describe("SearchQuickLook · arrival (Home-desktop search, DSA-30)", () => {
   });
 });
 
+describe("SearchQuickLook · below lg (DESK-23)", () => {
+  test("the first result is selected, and the pane waits to be opened", async () => {
+    roomy = false;
+    await mount();
+    assert.deepEqual(selected(), ["c1:b1"]);
+    assert.equal(paneOn(), null);
+    await press("Enter");
+    assert.equal(paneOn(), "item:w1");
+  });
+});
+
 describe("SearchQuickLook · keys (MC-sel)", () => {
+  test("DESK-22: focus and aria-current move with the selection", async () => {
+    await mount();
+    await press("j");
+    assert.equal(document.activeElement?.getAttribute("href"), "/places/p1");
+    assert.deepEqual(
+      [...container.querySelectorAll("[aria-current]")].map((row) =>
+        row.getAttribute("href"),
+      ),
+      ["/places/p1"],
+    );
+  });
+
   test("J and K move the selection and the pane follows, holding at the ends", async () => {
     await mount();
     assert.equal(await press("j"), true);
@@ -264,6 +310,16 @@ describe("SearchQuickLook · clicks (F-42)", () => {
     assert.equal(await click('a[href="/places/p1"]'), true);
     assert.equal(paneOn(), "place:p1");
     assert.deepEqual(selected(), ["p1"]);
+  });
+
+  test("DESK-22: Enter on the focused row the pane shows is the link's", async () => {
+    await mount();
+    assert.equal(
+      await click('a[href="/cellars/c1/wines/b1"]', { detail: 0 }),
+      false,
+    );
+    assert.equal(await click('a[href="/places/p1"]', { detail: 0 }), true);
+    assert.equal(paneOn(), "place:p1");
   });
 
   test("a double-click goes to the row's page", async () => {

@@ -74,6 +74,8 @@ globalThis.IntersectionObserver = class {
 type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
 let saveAnswer: "ok" | "not-found" = "ok";
+/** The draft None of these left, as the server has it. */
+let leftDraft: object | null = null;
 
 const WHICH_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const KIND_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -113,11 +115,15 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
         onboardingId: string;
         itemType?: string;
         cellarId: string | null;
-        fields: Record<string, unknown>;
-        confirmedFields: string[];
-        vintageAnswer: string;
+        fields?: Record<string, unknown>;
+        confirmedFields?: string[];
+        vintageAnswer?: string;
       }
     | undefined;
+  // A count or a cellar alone leaves the draft's own details.
+  const own = DRAFTS.find(({ id }) => id === input?.onboardingId);
+  const fields =
+    input?.fields ?? (own?.draftFields as Record<string, unknown> | undefined);
   const data =
     operationName === "SuggestNewItemDetails"
       ? {
@@ -145,85 +151,105 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     itemType: input?.itemType ?? "BEER",
                     toFinishReason: "UNFINISHED",
                     status: "NEEDS_DETAILS",
-                    cellarId: input?.cellarId,
-                    displayName: input?.fields.name ?? null,
+                    cellarId:
+                      input?.cellarId === undefined
+                        ? (own?.cellarId ?? null)
+                        : input.cellarId,
+                    displayName: fields?.name ?? null,
                     displayMaker: null,
-                    draftFields: input?.fields,
-                    confirmedFields: input?.confirmedFields,
-                    vintageAnswer: input?.vintageAnswer,
+                    draftFields: fields,
+                    confirmedFields:
+                      input?.confirmedFields ?? own?.confirmedFields,
+                    vintageAnswer: input?.vintageAnswer ?? own?.vintageAnswer,
                     imageId: null,
                     imageUrl: null,
                     updatedAt: "2026-12-07T09:00:00Z",
+                    quantity:
+                      (input as { quantity?: number } | undefined)?.quantity ??
+                      1,
                   },
           }
-        : operationName === "DiscardNeedsDetailsDraft"
-          ? {
-              discardDraft: {
-                __typename: "ItemOnboarding",
-                id: variables.onboardingId,
-                status: "DISCARDED",
-              },
-            }
-          : operationName === "ConfirmNeedsDetailsDraft"
+        : operationName === "NeedsDetailsDraftNow" && leftDraft !== null
+          ? { itemOnboarding: leftDraft }
+          : operationName === "DraftNow"
             ? {
-                confirmItemOnboarding: {
-                  __typename: "ConfirmedItemOnboarding",
-                  onboardingId: variables.onboardingId,
-                  itemId: "i-1",
-                  itemType: "BEER",
-                  cellarItemId: "ci-1",
+                itemOnboarding: {
+                  __typename: "ItemOnboarding",
+                  id: variables.onboardingId,
+                  status: "NEEDS_DETAILS",
+                  reopenCount: 0,
                 },
               }
-            : operationName === "WhichOne"
+            : operationName === "DiscardNeedsDetailsDraft"
               ? {
-                  itemOnboarding: {
+                  discardDraft: {
                     __typename: "ItemOnboarding",
                     id: variables.onboardingId,
-                    status: "COMPLETED",
-                    cellarId: "c-lake",
-                    itemType: "WINE",
-                    displayName: "Hillside Garnacha",
-                    displayMaker: null,
-                    imageUrl: null,
-                    candidates: {
-                      __typename: "ItemOnboardingCandidateConnection",
-                      edges: [
-                        candidate("cand-1", "First look-alike"),
-                        candidate("cand-2", "Second look-alike"),
-                      ],
-                    },
+                    status: "DISCARDED",
                   },
                 }
-              : operationName === "AddItemToCellarFromItem"
+              : operationName === "ConfirmNeedsDetailsDraft"
                 ? {
-                    addItemToCellar: {
-                      __typename: "CellarItem",
-                      id: (variables.input as { cellarItemId: string })
-                        .cellarItemId,
+                    confirmItemOnboarding: {
+                      __typename: "ConfirmedItemOnboarding",
+                      onboardingId: variables.onboardingId,
+                      itemId: "i-1",
+                      itemType: "BEER",
+                      cellarItemId: "ci-1",
                     },
                   }
-                : operationName === "ResolveOnboardingCandidate"
-                  ? {
-                      resolveItemOnboardingCandidate: {
-                        __typename: "ItemOnboardingCandidateResolution",
-                        item:
-                          variables.itemId === null
-                            ? null
-                            : {
-                                __typename: "Wine",
-                                id: variables.itemId,
-                                type: "WINE",
-                                name: "First look-alike",
-                              },
-                        onboarding: {
+                : operationName === "DraftBottles"
+                  ? { myCellars: { __typename: "CellarConnection", edges: [] } }
+                  : operationName === "WhichOne"
+                    ? {
+                        itemOnboarding: {
                           __typename: "ItemOnboarding",
                           id: variables.onboardingId,
-                          status: "CONFIRMED",
-                          toFinishReason: null,
+                          status: "COMPLETED",
+                          cellarId: "c-lake",
+                          itemType: "WINE",
+                          displayName: "Hillside Garnacha",
+                          displayMaker: null,
+                          imageUrl: null,
+                          candidates: {
+                            __typename: "ItemOnboardingCandidateConnection",
+                            edges: [
+                              candidate("cand-1", "First look-alike"),
+                              candidate("cand-2", "Second look-alike"),
+                            ],
+                          },
                         },
-                      },
-                    }
-                  : {};
+                      }
+                    : operationName === "AddItemToCellarFromItem"
+                      ? {
+                          addItemToCellar: {
+                            __typename: "CellarItem",
+                            id: (variables.input as { cellarItemId: string })
+                              .cellarItemId,
+                          },
+                        }
+                      : operationName === "ResolveOnboardingCandidate"
+                        ? {
+                            resolveItemOnboardingCandidate: {
+                              __typename: "ItemOnboardingCandidateResolution",
+                              item:
+                                variables.itemId === null
+                                  ? null
+                                  : {
+                                      __typename: "Wine",
+                                      id: variables.itemId,
+                                      type: "WINE",
+                                      name: "First look-alike",
+                                    },
+                              onboarding: {
+                                __typename: "ItemOnboarding",
+                                id: variables.onboardingId,
+                                status: "CONFIRMED",
+                                toFinishReason: null,
+                              },
+                            },
+                          }
+                        : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -320,7 +346,10 @@ const flush = async (ms = 0) => {
 const click = async (el: Element | null | undefined) => {
   assert.ok(el, "element to click exists");
   await act(async () => {
-    (el as HTMLElement).click();
+    // A pointer's click: `detail` 1 (a key press's is 0).
+    el.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+    );
   });
 };
 const button = (name: string) =>
@@ -437,9 +466,9 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
     await flush(5);
     await press("j");
     assert.equal(current(), "Harbour Pale");
-    assert.equal(paneName(), "New item Harbour Pale");
+    assert.equal(paneName(), "Harbour Pale");
     await press("j");
-    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.equal(paneName(), "Quayside Stout");
     await press("k");
     assert.equal(current(), "Harbour Pale");
     const row = rowNamed("Harbour Pale")?.closest("li");
@@ -467,7 +496,7 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
       rowNamed("Quayside Stout")?.closest("li")?.getAttribute("data-selected"),
       "pointer",
     );
-    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.equal(paneName(), "Quayside Stout");
     assert.deepEqual(writes(), []);
   });
 });
@@ -481,7 +510,7 @@ describe("C-add-5 (F-34): the keys open, they never file", () => {
     assert.equal(current(), "Quayside Stout");
     await press("Enter");
     await flush(20);
-    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.equal(paneName(), "Quayside Stout");
     assert.ok(
       pane()
         ?.querySelector('[data-slot="to-finish-body"]')
@@ -495,6 +524,26 @@ describe("C-add-5 (F-34): the keys open, they never file", () => {
     assert.deepEqual(toasts, []);
     assert.deepEqual(pushed, []);
     assert.equal(current(), "Quayside Stout");
+  });
+
+  test("DESK-20: Enter with focus on the row, where J leaves it, goes into the pane", async () => {
+    await render(screen());
+    await flush(5);
+    await press("j");
+    await press("j");
+    const row = rowNamed("Quayside Stout");
+    row?.focus();
+    // The browser's own Enter on a focused button: a click with no pointer.
+    await act(async () => {
+      row?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    });
+    await flush(20);
+    assert.ok(
+      pane()
+        ?.querySelector('[data-slot="to-finish-body"]')
+        ?.contains(document.activeElement),
+    );
+    assert.deepEqual(writes(), []);
   });
 
   test("the keys dialog lists the board's On To finish group, not MC-sel's", async () => {
@@ -577,6 +626,138 @@ describe("F-204 (V2-fid-17): one pane layout for draft and kind", () => {
     assert.ok(button("Delete draft"), "A150 keeps Delete draft");
   });
 
+  test("CAPTURE-13, V1-30: the pane shows its count and its cellar; both can change, onto this draft", async () => {
+    await render(
+      screen(
+        DRAFTS.map((d) => (d.id === DRAFT_ID ? { ...d, quantity: 3 } : d)),
+      ),
+    );
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    assert.ok(button("Add 3 bottles"));
+    const count = pane()?.querySelector<HTMLInputElement>(
+      'input[type="number"]',
+    );
+    assert.ok(count);
+    assert.equal(count.value, "3");
+    await typeInto(count, "4");
+    assert.ok(button("Add 4 bottles"));
+    await click(
+      pane()?.querySelector('[aria-label="Add to Lake House, change"]'),
+    );
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find((o) =>
+        /Home Cellar/.test(o.textContent ?? ""),
+      ),
+    );
+    await flush(700);
+    const inputs = writes().map(
+      (w) =>
+        w.variables.input as {
+          onboardingId: string;
+          cellarId: string;
+          quantity: number;
+        },
+    );
+    assert.deepEqual(
+      inputs.map((i) => [i.onboardingId, i.cellarId, i.quantity]),
+      [[DRAFT_ID, "c-home", 4]],
+      "one write carries both; no count saved behind it moves it back",
+    );
+  });
+
+  test("R-109: with one cellar, Don't add to a cellar can be picked", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        cellars={[{ id: "c-lake", name: "Lake House" }]}
+        count={1}
+        drafts={
+          DRAFTS.filter((d) => d.id === DRAFT_ID) as unknown as typeof DRAFTS
+        }
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    await flush(5);
+    await click(pane()?.querySelector('[data-slot="draft-into"]'));
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find((o) =>
+        /Don’t add to a cellar/.test(o.textContent ?? ""),
+      ),
+    );
+    await flush(20);
+    assert.equal(
+      (writes()[0]?.variables.input as { cellarId: unknown } | undefined)
+        ?.cellarId,
+      null,
+    );
+    assert.equal(
+      pane()?.querySelector('[data-slot="draft-into"]')?.textContent,
+      "Not going in a cellar",
+    );
+    assert.doesNotMatch(pane()?.textContent ?? "", /Bottles/);
+    await click(button("Add to catalog"));
+    await flush(20);
+    assert.equal(
+      (writes()[1]?.variables.input as { cellarId: unknown } | undefined)
+        ?.cellarId,
+      null,
+      "asked once",
+    );
+  });
+
+  test("R-100: with no cellar left to add to, the pane still offers none", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        cellars={[]}
+        count={1}
+        drafts={
+          DRAFTS.filter((d) => d.id === DRAFT_ID).map((d) => ({
+            ...d,
+            cellarId: null,
+          })) as unknown as typeof DRAFTS
+        }
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    await flush(5);
+    await click(pane()?.querySelector('[data-slot="draft-into"]'));
+    assert.deepEqual(
+      [...document.querySelectorAll('[role="option"]')].map(
+        (o) => o.textContent,
+      ),
+      ["Don’t add to a cellarJust the catalog"],
+    );
+  });
+
+  test("R-103, R-104: a spirit with no type says so, on its own pane only", async () => {
+    const spirit = DRAFTS.map((d) =>
+      d.id === DRAFT_ID ? { ...d, itemType: "SPIRIT" as const } : d,
+    ) as unknown as typeof DRAFTS;
+    await render(screen(spirit));
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    await click(button("Add a bottle"));
+    const alert = () => pane()?.querySelector('[role="alert"]')?.textContent;
+    assert.equal(alert(), "Pick a type in More fields.");
+    assert.deepEqual(writes(), []);
+    await press("k");
+    assert.notEqual(current(), "Quayside Stout");
+    assert.equal(alert(), undefined);
+  });
+
+  test("R-108: the row and the pane say the kind, once it is known", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    assert.match(rowNamed("Quayside Stout")?.textContent ?? "", /Beer/);
+    assert.match(pane()?.textContent ?? "", /Beer/);
+    assert.doesNotMatch(rowNamed("Harbour Pale")?.textContent ?? "", /Beer/);
+  });
+
   test("kind: the same pinned foot", async () => {
     await render(screen());
     await flush(5);
@@ -613,8 +794,8 @@ describe("to-finish-kind: Add waits on the kind", () => {
     const input = saves[0]?.variables.input as Record<string, unknown>;
     assert.equal(input.onboardingId, KIND_ID);
     assert.equal(input.itemType, "WINE");
-    // Its own cellar, never another row's.
-    assert.equal(input.cellarId, "c-home");
+    // WM-5: its cellar isn't named, so it stays.
+    assert.equal("cellarId" in input, false);
     assert.equal((input.fields as { name?: string }).name, "Harbour Pale Ale");
     // The pane redraws as that kind; no sheet opens over it.
     assert.match(paneName() ?? "", /^Harbour Pale Ale|New wine/);
@@ -628,13 +809,13 @@ describe("to-finish-kind: Add waits on the kind", () => {
     await click(rowNamed("Harbour Pale"));
     await click(button("Beer"));
     await flush(5);
-    assert.equal(paneName(), "New item Harbour Pale");
+    assert.equal(paneName(), "Harbour Pale");
     assert.ok(toasts.some((t) => t.tone === "error"));
   });
 });
 
 describe("to-finish-draft: Add a bottle", () => {
-  test("files nothing until Undo runs out, then confirms the draft's own id with the name checked, and the pane moves on", async () => {
+  test("files at once: confirms the draft's own id with the name checked, and the pane moves on", async () => {
     await render(screen(DRAFTS, { id: "c-home", name: "Home Cellar" }));
     await flush(5);
     await click(rowNamed("Quayside Stout"));
@@ -642,12 +823,10 @@ describe("to-finish-draft: Add a bottle", () => {
     const name = pane()?.querySelector("input") as HTMLInputElement;
     await typeInto(name, "Quayside Oyster Stout");
     await click(button("Add a bottle"));
-    assert.deepEqual(writes(), []);
     assert.equal(rowNamed("Quayside Stout"), undefined);
     await flush(5);
     // The next row is shown.
     assert.equal(current(), "Too blurry to read");
-    await act(async () => toasts.at(-1)?.onAutoClose?.());
     await flush(5);
     const confirms = writes();
     assert.equal(confirms.length, 1);
@@ -709,9 +888,126 @@ describe("to-finish-draft: Add a bottle", () => {
     await commandEnter();
     await click(button("Add a bottle"));
     await flush(5);
-    assert.ok(rowNamed("Quayside Stout"));
+    assert.ok(rowNamed("New beer"), "still listed, with no name now");
     assert.deepEqual(writes(), []);
     assert.deepEqual(toasts, []);
+  });
+});
+
+describe("the pane's name box", () => {
+  const box = (id: string) =>
+    pane()?.querySelector<HTMLInputElement>(`#to-finish-name-${id}`);
+  const renamed = (name: string, updatedAt = "2026-12-07T10:00:00Z") =>
+    DRAFTS.map((d) =>
+      d.id === DRAFT_ID
+        ? { ...d, displayName: name, draftFields: { name }, updatedAt }
+        : d,
+    ) as unknown as typeof DRAFTS;
+  const open = async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+  };
+  const nameOf = (write: Sent | undefined) =>
+    (write?.variables.input as { name?: string } | undefined)?.name;
+
+  test("n-drafts-client-1: a name given somewhere else shows, and Add leaves it to the draft (VM-2)", async () => {
+    await open();
+    await render(screen(renamed("Quayside Porter")));
+    assert.equal(box(DRAFT_ID)?.value, "Quayside Porter");
+    await click(button("Add a bottle"));
+    await flush(5);
+    assert.equal(writes()[0]?.operationName, "ConfirmNeedsDetailsDraft");
+    assert.equal(nameOf(writes()[0]), undefined);
+  });
+
+  test("VM-2: a rename this page hasn't seen isn't written over; one typed here is sent", async () => {
+    await open();
+    await click(button("Add a bottle"));
+    await flush(5);
+    const input = writes()[0]?.variables.input as { confirmedFields: string[] };
+    assert.equal(nameOf(writes()[0]), undefined);
+    assert.deepEqual(input.confirmedFields, ["name"], "still its answer");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    sent.length = 0;
+    await open();
+    await typeInto(box(DRAFT_ID) as HTMLInputElement, "Quayside Porter");
+    await click(button("Add a bottle"));
+    await flush(5);
+    assert.equal(
+      nameOf(
+        writes().find((s) => s.operationName === "ConfirmNeedsDetailsDraft"),
+      ),
+      "Quayside Porter",
+    );
+  });
+
+  test("VI-2: a typed name is saved once it settles, on the draft's own id", async () => {
+    await open();
+    const typing = box(DRAFT_ID) as HTMLInputElement;
+    await typeInto(typing, "Quayside Oyster ");
+    assert.equal(typing.value, "Quayside Oyster ", "its last space stays");
+    await typeInto(typing, "Quayside Oyster Stout");
+    assert.ok(rowNamed("Quayside Oyster Stout"), "the row says it at once");
+    await flush(700);
+    const saves = writes();
+    assert.deepEqual(
+      saves.map((s) => s.operationName),
+      ["SaveNeedsDetailsDraft"],
+    );
+    const input = saves[0]?.variables.input as {
+      onboardingId: string;
+      fields: { name: string };
+      confirmedFields: string[];
+    };
+    assert.deepEqual(
+      [input.onboardingId, input.fields, input.confirmedFields],
+      [DRAFT_ID, { name: "Quayside Oyster Stout" }, ["name"]],
+    );
+    // WM-5: the count and the cellar weren't changed here.
+    assert.equal("cellarId" in input || "quantity" in input, false);
+    assert.equal(box(DRAFT_ID)?.value, "Quayside Oyster Stout");
+  });
+
+  test("a name being typed stands over a fresh read, with a count beside it", async () => {
+    await open();
+    await typeInto(box(DRAFT_ID) as HTMLInputElement, "Mine");
+    await render(screen(renamed("Theirs")));
+    assert.equal(box(DRAFT_ID)?.value, "Mine");
+    await flush(700);
+    const input = writes()[0]?.variables.input as {
+      fields: { name: string };
+    };
+    assert.equal(input.fields.name, "Mine");
+  });
+
+  test("a name the server refuses (not yours) is said, and saved nowhere else", async () => {
+    saveAnswer = "not-found";
+    await open();
+    await typeInto(box(DRAFT_ID) as HTMLInputElement, "Not mine");
+    await flush(700);
+    assert.equal(writes().length, 1);
+    assert.equal(
+      toasts.at(-1)?.message,
+      "The name isn’t saved. Change it again.",
+    );
+  });
+
+  test("the kind ask's name is kept the same way", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Harbour Pale"));
+    await typeInto(box(KIND_ID) as HTMLInputElement, "Harbour Bitter");
+    await flush(700);
+    const input = writes()[0]?.variables.input as {
+      onboardingId: string;
+      itemType?: string;
+    };
+    assert.deepEqual(
+      [input.onboardingId, input.itemType],
+      [KIND_ID, undefined],
+    );
   });
 });
 
@@ -751,6 +1047,45 @@ describe("Which one? in the pane", () => {
     assert.ok(rowNamed("Hillside Garnacha"));
     assert.equal(pushed.length, 0);
     assert.doesNotMatch(paneName() ?? "", /^Which one\?/);
+  });
+
+  test("R-101: None of these fills in the name that was read", async () => {
+    const unnamed = DRAFTS.map((d) =>
+      d.id === WHICH_ID ? { ...d, draftFields: null } : d,
+    ) as unknown as typeof DRAFTS;
+    for (const kept of [true, false]) {
+      leftDraft = kept
+        ? {
+            __typename: "ItemOnboarding",
+            ...base,
+            id: WHICH_ID,
+            itemType: "WINE",
+            status: "NEEDS_DETAILS",
+            cellarId: "c-lake",
+            displayName: "Hillside Garnacha",
+            draftFields: { name: "Hillside Garnacha" },
+            confirmedFields: [],
+            imageId: "f-which",
+            frontLabelImageId: "f-which",
+            toFinishReason: "UNFINISHED",
+            readFailure: null,
+            quantity: 1,
+          }
+        : null;
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await render(screen(unnamed));
+      await flush(5);
+      await click(button("None of these"));
+      await flush(20);
+      assert.equal(
+        pane()?.querySelector<HTMLInputElement>(`#to-finish-name-${WHICH_ID}`)
+          ?.value,
+        "Hillside Garnacha",
+        kept ? "as the server kept it" : "as it was read, unread since",
+      );
+    }
+    leftDraft = null;
   });
 });
 
@@ -806,6 +1141,29 @@ describe("to-finish failed pane names why the read failed (F-79)", () => {
     await click(rowNamed("Couldn't read the label"));
     await flush(5);
     assert.equal(paneName(), "Couldn't read the label");
+  });
+
+  test("CAPTURE-11: a photo the reader never got to waits, and Try again reads that photo", async () => {
+    const waiting = DRAFTS.map((d) =>
+      d.id === FAILED_ID ? { ...d, readFailure: "READER" as const } : d,
+    );
+    await render(screen(waiting));
+    await flush(5);
+    const row = rowNamed("Photo not read yet");
+    assert.match(row?.textContent ?? "", /Waiting/);
+    await click(row);
+    await flush(5);
+    assert.doesNotMatch(pane()?.textContent ?? "", /couldn't be read|Replace/);
+    await click(
+      [...(pane()?.querySelectorAll("button") ?? [])].find(
+        (b) => b.textContent?.trim() === "Try again",
+      ),
+    );
+    const failedDraft = waiting.find((d) => d.id === FAILED_ID);
+    const to = new URL(pushed.at(-1) ?? "", "http://x");
+    assert.equal(to.pathname, "/add");
+    assert.equal(to.searchParams.get("retry"), failedDraft?.imageId);
+    assert.equal(to.searchParams.get("cellar"), failedDraft?.cellarId ?? null);
   });
 
   test("a photo with nothing to read is too blurry", async () => {

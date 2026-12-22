@@ -60,6 +60,27 @@ describe("desktop item sections", () => {
     assert.doesNotMatch(pane, /md:grid-cols-5|fact-maker|md:hidden/);
   });
 
+  test("V1-26: with only the phone's rows, no empty card from md on the page", () => {
+    const none = {
+      facts: [],
+      flavorProfile: null,
+      ingredients: null,
+      maker: null,
+      editHref: "/edit",
+    };
+    const card = /<section[^>]*class="[^"]*\bmd:hidden\b/;
+    assert.match(renderToStaticMarkup(<ItemFacts {...none} wide />), card);
+    assert.doesNotMatch(
+      renderToStaticMarkup(<ItemFacts {...none} facts={facts} wide />),
+      card,
+    );
+    assert.doesNotMatch(
+      renderToStaticMarkup(<ItemFacts {...none} />),
+      card,
+      "the pane keeps its Edit row",
+    );
+  });
+
   test("the verdict leaves the compare figures to the page's lower card", () => {
     const cells = tasteCells({
       mine: 4,

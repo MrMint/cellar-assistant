@@ -1,17 +1,19 @@
 "use client";
 
 import { useMachine } from "@xstate/react";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useEffect } from "react";
 import { useClient } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { Keyboard } from "@/components/app/icons";
 import { DockSlot } from "@/components/capture/add/DockSlot";
+import { printedBarcode } from "@/components/capture/add/printed-barcode";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import { BarcodeCard } from "@/components/capture/which-one/BarcodeCard";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
+import { addressBarcode } from "./address-barcode";
 import { MatchList } from "./MatchList";
 import { pictureOnboardingMachine } from "./machines";
 
@@ -46,6 +48,12 @@ export type OnboardingWizardProps = {
   strip?: ReactNode;
   /** ADD-60: the read behind the shutter is not set up; the shutter works. */
   readingOff?: string;
+  /**
+   * H-78: `?barcode=`, a code Search didn't know, taken as if the camera had
+   * just read it. Only while the address still says so: once a drink has
+   * taken it, it leaves the address, and the next one doesn't inherit it.
+   */
+  barcodeInHand?: string;
 };
 
 /**
@@ -67,6 +75,7 @@ export const OnboardingWizard = ({
   tray,
   strip,
   readingOff,
+  barcodeInHand,
 }: OnboardingWizardProps) => {
   const urqlClient = useClient();
 
@@ -100,12 +109,19 @@ export const OnboardingWizard = ({
     { input: { urqlClient, itemType } },
   );
 
-  const { barcode, chosen, existingItems, card, replaced } = state.context;
+  const { barcode, chosen, existingItems, card, replaced, unknown } =
+    state.context;
   const framing = state.matches("framing") || state.matches("searching");
   const onBarcode = useCallback(
     (code: Barcode) => send({ type: "BARCODE", barcode: code }),
     [send],
   );
+
+  useEffect(() => {
+    if (barcodeInHand === undefined || addressBarcode() !== barcodeInHand)
+      return;
+    onBarcode({ text: barcodeInHand });
+  }, [barcodeInHand, onBarcode]);
 
   return (
     <div data-slot="capture-step" className="flex flex-col gap-3">
@@ -125,6 +141,15 @@ export const OnboardingWizard = ({
             >
               <Spinner aria-hidden className="size-3.5" />
               Looking it up
+            </p>
+          ) : unknown === true && state.matches("framing") ? (
+            <p
+              role="status"
+              data-slot="barcode-unknown"
+              className="max-w-80 rounded-lg bg-glass px-3 py-2 t-cap font-semibold text-on-glass"
+            >
+              Not in the catalog yet. Snap the label or type it in; the barcode
+              is saved with it.
             </p>
           ) : undefined
         }
@@ -187,7 +212,9 @@ export const OnboardingWizard = ({
         }}
         title="Is it one of these?"
         description={
-          barcode === undefined ? undefined : `Barcode ${barcode.text}`
+          barcode === undefined
+            ? undefined
+            : `Barcode ${printedBarcode(barcode)}`
         }
         footer={
           <Button variant="outline" onClick={() => send({ type: "SKIP" })}>

@@ -47,6 +47,8 @@ const sharedList = {
       entryId: WINE,
       name: "Ridge",
       location: "California, US",
+      category: null,
+      streetAddress: null,
       imageFileId: "66666666-6666-4666-8666-666666666666",
     },
   ],
@@ -96,6 +98,35 @@ describe("sharedTierList", () => {
     expect(calls[1]?.actorType).toBe("FileActor");
   });
 
+  it("START-21: a place carries its kind and street, signed out", async () => {
+    const { invoke } = stubSidecar({
+      "TierListActor.getShared": () => ({
+        ...sharedList,
+        entries: [
+          {
+            ...sharedList.entries[0],
+            entryType: "PLACE",
+            category: "cocktail_bar",
+            streetAddress: "12 State St",
+            imageFileId: null,
+          },
+        ],
+      }),
+    });
+    const result = await run(
+      `{ sharedTierList(id: "${LIST}") { ... on SharedTierList { entries { edges { node { category streetAddress } } } } } }`,
+      testContext(invoke, null),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.sharedTierList).toEqual({
+      entries: {
+        edges: [
+          { node: { category: "cocktail_bar", streetAddress: "12 State St" } },
+        ],
+      },
+    });
+  });
+
   it("a photo that cannot be signed is null, not a failed page", async () => {
     const { invoke } = stubSidecar({
       "TierListActor.getShared": () => sharedList,
@@ -137,6 +168,7 @@ describe("sharedItem and sharedRecipe", () => {
         id: WINE,
         type: "WINE",
         name: "Ridge Monte Bello",
+        maker: "Ridge Vineyards",
         description: null,
         country: "US",
         attributes: { vintage: "2016-01-01", style: "RED" },
@@ -148,13 +180,14 @@ describe("sharedItem and sharedRecipe", () => {
     });
     const result = await run(
       `{ sharedItem(id: "${WINE}", type: WINE) { ... on SharedItem {
-           type name attributes imageUrl scoreAverage scoreCount } } }`,
+           type name maker attributes imageUrl scoreAverage scoreCount } } }`,
       testContext(invoke, null),
     );
     expect(result.errors).toBeUndefined();
     expect(result.data?.sharedItem).toEqual({
       type: "WINE",
       name: "Ridge Monte Bello",
+      maker: "Ridge Vineyards",
       attributes: { vintage: "2016-01-01", style: "RED" },
       imageUrl: null,
       scoreAverage: 4.5,

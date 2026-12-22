@@ -26,13 +26,16 @@ const LOOK_IN_KEYS: KeyGroup = {
   rows: [{ keys: "[ ]", does: "Previous, next Look in tab" }],
 };
 
+/** The rail's side padding on a phone (`px-4`), kept clear of the lit chip. */
+const RAIL_GUTTER = 16;
+
 /**
  * The kind chips under the field (Shell-Home "Search results", HOM-40): All,
  * then each kind that found something with its count ("Items 5"); the lit
  * one is where you are looking. Each is a link, so a scope can be shared and
  * Back undoes it; 44 tall (KIT § 2 chips). On a phone the rail scrolls
  * sideways from the 16 pt gutter, and keeps the lit chip in view inside it
- * (CEL-60: scroll padding, so the first chip is never cut at the edge).
+ * (CEL-60: clear of the gutter, so the first chip is never cut at the edge).
  */
 export function ScopeRail({
   query,
@@ -45,9 +48,18 @@ export function ScopeRail({
   counts?: readonly { section: SearchKind; label: string }[];
   className?: string;
 }) {
+  const rail = useRef<HTMLElement>(null);
   const lit = useRef<HTMLAnchorElement>(null);
+  // Runs again each time the page is shown (Back), so it moves the rail alone:
+  // `scrollIntoView` scrolls the page too, and lost your place (R-52).
   useEffect(() => {
-    lit.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (rail.current === null || lit.current === null) return;
+    const view = rail.current.getBoundingClientRect();
+    const chip = lit.current.getBoundingClientRect();
+    const left = view.left + RAIL_GUTTER - chip.left;
+    const right = chip.right - (view.right - RAIL_GUTTER);
+    if (left > 0) rail.current.scrollLeft -= left;
+    else if (right > 0) rail.current.scrollLeft += right;
   }, []);
 
   // With counts in hand, only the sections that found something are offered,
@@ -88,6 +100,7 @@ export function ScopeRail({
 
   return (
     <nav
+      ref={rail}
       aria-label="Look in"
       data-search-scopes
       className={cn(

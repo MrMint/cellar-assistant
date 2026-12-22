@@ -215,10 +215,14 @@ export const isSureMatch = (defaults: unknown): boolean => {
  * ({@link isSureMatch}, FR-3: "Is this it?"), and the owner has not answered.
  */
 export const isWhichOne = (
-  row: Pick<ItemOnboardingDto, "status" | "defaults">,
+  row: Pick<ItemOnboardingDto, "status" | "defaults"> &
+    Partial<Pick<ItemOnboardingDto, "source">>,
 ): boolean =>
   (row.status === "NEEDS_DETAILS" || row.status === "COMPLETED") &&
-  (onboardingCandidatesOf(row.defaults).length >= 2 ||
+  (onboardingCandidatesOf(row.defaults).length >=
+    // R-121: an import keeps look-alikes only for a row it was unsure of, so
+    // even one is a question. A label read's single look-alike is its match.
+    (row.source === "import" ? 1 : 2) ||
     isSureMatch(row.defaults));
 
 /**
@@ -274,7 +278,8 @@ const hasRead = (defaults: string | null): boolean => {
  * the viewer's for the same image), which needs the other rows to answer.
  */
 export const toFinishReasonOf = (
-  row: Pick<ItemOnboardingDto, "status" | "defaults" | "detectedItemType">,
+  row: Pick<ItemOnboardingDto, "status" | "defaults" | "detectedItemType"> &
+    Partial<Pick<ItemOnboardingDto, "source">>,
   failedListed: boolean,
 ): ToFinishReason | null => {
   if (row.status === "FAILED") return failedListed ? "FAILED_PHOTO" : null;

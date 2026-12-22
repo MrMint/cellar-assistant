@@ -168,7 +168,7 @@ test("a sealed bottle: Open one, then Steep…, and Undo takes the pour back", a
   const sheet = page.getByRole("dialog", { name: "Steep" });
   await expect(sheet).toBeVisible();
   const level = sheet.getByRole("slider", { name: "Level after this pour" });
-  // A pot of tea is 8 g of a 100 g tin.
+  // A pot of tea is 8 g of a 100 g bag.
   await expect(level).toHaveAttribute("aria-valuenow", "92");
 
   // The level is a slider (Q-63): drag its thumb along the track. The sheet
@@ -212,7 +212,7 @@ test("a sealed bottle: Open one, then Steep…, and Undo takes the pour back", a
     .toBeLessThanOrEqual(viewport?.height ?? 844);
   await submit.click();
 
-  await expect(page.getByText("Steeped 3 g · 97% left")).toBeVisible({
+  await expect(page.getByText("Steeped and checked in")).toBeVisible({
     timeout: 20_000,
   });
   await expect
@@ -228,7 +228,7 @@ test("a sealed bottle: Open one, then Steep…, and Undo takes the pour back", a
   // open (Open one was its own step, with its own Undo).
   await page
     .locator("[data-sonner-toast]")
-    .filter({ hasText: "Steeped 3 g" })
+    .filter({ hasText: "Steeped and checked in" })
     .getByRole("button", { name: "Undo" })
     .click();
   await expect

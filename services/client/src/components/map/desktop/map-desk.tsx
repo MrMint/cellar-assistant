@@ -53,6 +53,9 @@ export type MapDesk = {
   clearPicks: () => readonly string[];
   /** Puts picks back (Undo of a Clear). */
   restorePicks: (ids: readonly string[]) => void;
+  /** MAP-21: picking was started from Map options: every row shows its box. */
+  pickMode: boolean;
+  setPickMode: (on: boolean) => void;
   /** mapb's Plan panel is open over the picks (`plan`). */
   planOpen: boolean;
   setPlanOpen: (open: boolean) => void;
@@ -165,6 +168,7 @@ function useDeskState(
   const [hoveredId, setHovered] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly string[]>(initial?.picks ?? []);
   const [planOpen, setPlanOpen] = useState(false);
+  const [pickMode, setPickMode] = useState(false);
   const [order, setOrderState] = useState<readonly string[]>([]);
   const [stepper, setStepper] = useState<MapStepper | null>(null);
   const [listLoading, setListLoading] = useState(false);
@@ -182,6 +186,7 @@ function useDeskState(
   const clearPicks = useCallback(() => {
     const dropped = picks;
     setPicks([]);
+    setPickMode(false);
     setPlanOpen(false);
     return dropped;
   }, [picks]);
@@ -208,6 +213,8 @@ function useDeskState(
       togglePick,
       clearPicks,
       restorePicks,
+      pickMode,
+      setPickMode,
       planOpen,
       setPlanOpen,
       order,
@@ -226,6 +233,7 @@ function useDeskState(
       togglePick,
       clearPicks,
       restorePicks,
+      pickMode,
       planOpen,
       order,
       setOrder,

@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { RuntimeCaching } from "serwist";
+import { WASM_URL } from "../../hooks/useBarcodeScanner";
 
 const ORIGIN = "https://cellar.example";
 
@@ -76,7 +77,9 @@ describe("runtimeCaching", () => {
   });
 
   test("the barcode reader's wasm is cached first, so scanning works offline", () => {
-    assert.equal(cacheName(route("/zxing/zxing_reader.wasm")), WASM_CACHE);
+    const entry = route(WASM_URL);
+    assert.equal(cacheName(entry), WASM_CACHE);
+    assert.equal(handlerName(entry), "CacheFirst");
   });
 
   test("CARTO styles and tiles reach the map-tile rule", () => {

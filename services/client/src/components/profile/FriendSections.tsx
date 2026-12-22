@@ -24,11 +24,13 @@ import {
   listPageResult,
   type ProfileCellarRow,
   type ProfileListRow,
+  publicListPageResult,
 } from "./adapter";
 import {
   FriendCellarsPageQuery,
   FriendTierListsPageQuery,
   PROFILE_SECTION_SIZE,
+  PublicTierListsQuery,
 } from "./queries";
 
 /**
@@ -154,49 +156,105 @@ export function FriendTierLists({
       count={paged.totalCount ?? paged.rows.length}
       busy={paged.status === "loadingMore"}
     >
-      <ul className="flex flex-col gap-2">
-        {paged.rows.map((row) => (
-          <li key={row.id} className={CARD}>
-            {row.listType !== undefined && isItemType(row.listType) ? (
-              <TypeGlyph
-                type={row.listType.toUpperCase() as ApiItemType}
-                className="size-5"
-              />
-            ) : (
-              <Ranked
-                aria-hidden
-                strokeWidth={ICON_STROKE}
-                className="size-5 shrink-0 text-glyph"
-              />
-            )}
-            <span className="flex min-w-0 flex-1 flex-col">
-              <Link
-                href={row.href}
-                overlay
-                underline="none"
-                className="t-head truncate text-ink"
-              >
-                {row.name}
-              </Link>
-              {row.description !== "" && (
-                <span className="t-cap truncate text-ink-2">
-                  {row.description}
-                </span>
-              )}
-              {row.strip !== undefined && (
-                <BandStrip strip={row.strip} className="mt-1.5" />
-              )}
-            </span>
-            <span className="relative z-10 shrink-0">
-              <CloneTierListButton tierListId={row.id} name={row.name} />
-            </span>
-          </li>
-        ))}
-      </ul>
+      <TierListCards rows={paged.rows} />
       <PagedFoot paged={paged} />
     </ProfileSection>
   );
 }
+
+/** The cards themselves, one per list, each with Copy unless it is empty. */
+function TierListCards({ rows }: { rows: readonly ProfileListRow[] }) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {rows.map((row) => (
+        <li key={row.id} className={CARD}>
+          {row.listType !== undefined && isItemType(row.listType) ? (
+            <TypeGlyph
+              type={row.listType.toUpperCase() as ApiItemType}
+              className="size-5"
+            />
+          ) : (
+            <Ranked
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 shrink-0 text-glyph"
+            />
+          )}
+          <span className="flex min-w-0 flex-1 flex-col">
+            <Link
+              href={row.href}
+              overlay
+              underline="none"
+              className="t-head truncate text-ink"
+            >
+              {row.name}
+            </Link>
+            {row.description !== "" && (
+              <span className="t-cap truncate text-ink-2">
+                {row.description}
+              </span>
+            )}
+            {row.strip !== undefined && (
+              <BandStrip strip={row.strip} className="mt-1.5" />
+            )}
+          </span>
+          {row.itemCount !== 0 && (
+            <span className="relative z-10 shrink-0">
+              <CloneTierListButton tierListId={row.id} name={row.name} />
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * A stranger's PUBLIC lists (PEOPLE-25), read by `LockedProfile`, which says
+ * what friends see besides. Nothing while it loads or when there are none.
+ */
+export function PublicTierLists({
+  paged,
+}: {
+  paged: UsePagedConnection<ProfileListRow, string>;
+}) {
+  if (paged.rows.length === 0) {
+    return paged.failure === null ? null : (
+      <ApiError error={paged.failure} title="Can’t load their public lists" />
+    );
+  }
+  return (
+    <ProfileSection
+      label="Public lists"
+      section="tier-lists"
+      count={paged.totalCount ?? paged.rows.length}
+      busy={paged.status === "loadingMore"}
+    >
+      <TierListCards rows={paged.rows} />
+      <PagedFoot paged={paged} />
+    </ProfileSection>
+  );
+}
+
+/**
+ * Read again on every open, over what is cached: a list made private since
+ * must not stay on show.
+ */
+export const usePublicTierLists = (
+  userId: string,
+): UsePagedConnection<ProfileListRow, string> =>
+  usePagedConnection({
+    query: PublicTierListsQuery,
+    variables: (_args: string, after) => ({
+      userId,
+      first: PROFILE_SECTION_SIZE,
+      after,
+    }),
+    select: (data) => publicListPageResult(data?.user),
+    initial: null,
+    initialArgs: userId,
+    requestPolicy: "cache-and-network",
+  });
 
 const KINDS: readonly string[] = [
   "wine",

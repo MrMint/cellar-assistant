@@ -69,15 +69,28 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+/** The form's part: it holds the text, and can change it by itself. */
+let setHeld: (value: string) => void;
+const Held = ({ label }: { label?: string }) => {
+  const [value, setValue] = React.useState("");
+  setHeld = setValue;
+  return (
+    <BrandPicker
+      value={value}
+      label={label}
+      onChange={(next) => {
+        changes.push(next);
+        setValue(next);
+      }}
+    />
+  );
+};
+
 const mount = async (client: InstanceType<typeof Client>, label?: string) => {
   await act(async () =>
     root.render(
       <Provider value={client}>
-        <BrandPicker
-          value=""
-          label={label}
-          onChange={(next) => changes.push(next)}
-        />
+        <Held label={label} />
       </Provider>,
     ),
   );
@@ -141,6 +154,18 @@ describe("BrandPicker (free-solo combobox)", () => {
       options().every((o) => o.getAttribute("aria-selected") === "false"),
     );
     assert.equal(input.getAttribute("aria-activedescendant"), null);
+  });
+
+  test("WN-1: it follows its form, and typing goes on from there", async () => {
+    const input = await mount(answering("Viet", ["Vietti"]));
+    await typeInto(input, "Giacosa");
+    await act(async () => setHeld("Vietti"));
+    assert.equal(input.value, "Vietti");
+    assert.equal(options().length, 0, "nobody typed, so nothing is offered");
+    await typeInto(input, "Vietti M");
+    assert.equal(input.value, "Vietti M");
+    await act(async () => setHeld(""));
+    assert.equal(input.value, "");
   });
 
   test("Enter with nothing highlighted keeps the typed text", async () => {
@@ -247,25 +272,17 @@ describe("BrandPicker (free-solo combobox)", () => {
     assert.doesNotMatch(container.textContent ?? "", /brand/i);
   });
 
-  test("Clear search shows only when nothing matched, and empties the box (H-134)", async () => {
-    const some = await mount(answering("Viet", ["Vietti"]));
-    await typeInto(some, "Viet");
+  test("a new name keeps one way to remove it, the X in the box (START-12)", async () => {
+    const input = await mount(answering("Zzyx", []));
+    await typeInto(input, "Zzyx");
     await settle();
-    const clearSearch = () =>
-      [...container.querySelectorAll("button")].find(
-        (button) => button.textContent === "Clear search",
-      );
-    assert.equal(clearSearch(), undefined, "a match is the way on, not Clear");
-
-    changes = [];
-    const none = await mount(answering("Zzyx", []));
-    await typeInto(none, "Zzyx");
-    await settle();
-    const button = clearSearch();
-    assert.ok(button, "no match: Clear search is one tap back");
-    await act(async () => button.click());
-    assert.equal(none.value, "");
+    const buttons = [...container.querySelectorAll("button")];
+    assert.deepEqual(
+      buttons.map((button) => button.getAttribute("aria-label")),
+      ["Clear"],
+    );
+    await act(async () => buttons[0]?.click());
+    assert.equal(input.value, "");
     assert.deepEqual(changes, ["Zzyx", ""]);
-    assert.equal(clearSearch(), undefined);
   });
 });

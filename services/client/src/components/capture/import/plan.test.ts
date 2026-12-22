@@ -15,7 +15,7 @@ import {
   planOf,
   type RowMatch,
   runImport,
-  tallyOf,
+  type SentIn,
 } from "./plan";
 
 const row = (rowIndex: number, over: Partial<ImportRow> = {}): ImportRow => ({
@@ -118,14 +118,50 @@ describe("planOf", () => {
     expect(plan.rows[1]?.itemId).toBeUndefined();
   });
 
-  it("tallies the three statuses", () => {
-    const rows = [row(0), row(1), row(2)];
+  it("VF-1: says how many rows are held for want of a kind", () => {
+    const rows = [row(0), row(1), row(2, { itemType: "BEER" })];
     const matches = new Map([
-      [0, match(0, "MATCH", ["a"])],
-      [1, match(1, "CHECK", ["a"])],
-      [2, match(2, "CHECK", ["b"])],
+      [0, match(0, "NEW")],
+      [2, match(2, "NEW")],
     ]);
-    expect(tallyOf(rows, matches)).toEqual({ MATCH: 1, NEW: 0, CHECK: 2 });
+    expect(planOf(rows, matches)).toMatchObject({ held: 2, noKind: 1 });
+  });
+
+  it("R-121: a CHECK nobody answered asks, under the row's own kind or none", () => {
+    const matches = new Map([
+      [0, match(0, "CHECK", ["a", "b"])],
+      [1, match(1, "CHECK", ["a"])],
+    ]);
+    const rows = [row(0), row(1, { itemType: "BEER" })];
+    for (const written of [
+      planOf(rows, matches).rows,
+      plan.draftsOf(rows, matches),
+    ]) {
+      expect(written.map((r) => [r.itemType, r.askWhichOne])).toEqual([
+        [null, true],
+        ["BEER", true],
+      ]);
+      expect(written.every((r) => r.itemId === undefined)).toBe(true);
+    }
+    const picked = new Map([[1, { kind: "new" } as const]]);
+    expect(planOf(rows, matches, picked).rows[1]?.askWhichOne).toBeUndefined();
+  });
+
+  it("VF-2: a draft takes the file's maker, a bottle doesn't need it", () => {
+    const rows = [
+      row(0, { itemType: "WINE", maker: "Quillmarsh Estate" }),
+      row(1, { maker: "Elsewhere" }),
+      row(2, { itemType: "WINE", maker: "m".repeat(600) }),
+    ];
+    const matches = new Map([
+      [0, match(0, "NEW")],
+      [1, match(1, "MATCH", ["a"])],
+      [2, match(2, "NEW")],
+    ]);
+    const written = planOf(rows, matches).rows;
+    expect(written[0]?.maker).toBe("Quillmarsh Estate");
+    expect(written[1]?.maker).toBeUndefined();
+    expect(written[2]?.maker).toHaveLength(500);
   });
 });
 
@@ -139,7 +175,14 @@ describe("the import's cellar rule", () => {
 
 describe("runImport", () => {
   const ok = (n: number): ReturnType<ImportSend> =>
-    Promise.resolve({ ok: true, added: n, toFinish: 0, cellarItemIds: [] });
+    Promise.resolve({
+      ok: true,
+      added: n,
+      toFinish: 0,
+      firstIds: [],
+      cellarItemIds: [],
+      draftIds: [],
+    });
 
   it("sends nothing when there is nothing to write", async () => {
     let calls = 0;
@@ -212,7 +255,9 @@ describe("runImport", () => {
         ok: true,
         added: 0,
         toFinish: input.rows.length,
+        firstIds: [],
         cellarItemIds: [],
+        draftIds: [],
       });
     const rows = Array.from({ length: 150 }, (_, i) => ({
       rowIndex: i,
@@ -253,7 +298,9 @@ describe("the per-call bottle cap (F-39)", () => {
         ok: true,
         added: pages.at(-1) ?? 0,
         toFinish: 0,
+        firstIds: [],
         cellarItemIds: [],
+        draftIds: [],
       });
     };
     // 100 rows of 24 is 2,400 bottles: one page by rows, three by bottles.
@@ -279,4 +326,79 @@ describe("the per-call bottle cap (F-39)", () => {
       "1,025 bottles is more than 1,000 in one go, so they go in as 2 sends",
     );
   });
+});
+
+describe("R-159: a retry after a send that failed part-way", () => {
+  /** The actor's page rule: a page it holds any of is not written again. */
+  const cellar = () => {
+    const times = new Map<number, number>();
+    let calls = 0;
+    let failOn: number | null = null;
+    const send: ImportSend = async ({ input }) => {
+      calls += 1;
+      if (calls === failOn) return { ok: false, message: "no" };
+      const replay = input.rows.some((each) => times.has(each.rowIndex));
+      if (!replay)
+        for (const { rowIndex } of input.rows)
+          times.set(rowIndex, (times.get(rowIndex) ?? 0) + 1);
+      const held = input.rows.filter((each) => times.has(each.rowIndex));
+      return {
+        ok: true,
+        added: held.length,
+        toFinish: 0,
+        firstIds: held.map((each) => String(each.rowIndex)),
+        cellarItemIds: [],
+        draftIds: [],
+      };
+    };
+    return {
+      times,
+      send,
+      failNext: (page: number) => {
+        failOn = calls + page;
+      },
+    };
+  };
+  const rowsBut = (...left: number[]) =>
+    Array.from({ length: 250 }, (_, rowIndex) => rowIndex)
+      .filter((rowIndex) => !left.includes(rowIndex))
+      .map((rowIndex) => ({
+        rowIndex,
+        itemId: `i${rowIndex}`,
+        itemType: "WINE" as const,
+        name: `Row ${rowIndex}`,
+        vintage: null,
+        quantity: 1,
+      }));
+
+  for (const [what, first, second] of [
+    ["a row joins", rowsBut(5), rowsBut()],
+    ["a row leaves", rowsBut(), rowsBut(5)],
+    ["one joins and one leaves", rowsBut(5), rowsBut(150)],
+  ] as const) {
+    it(`${what}: every row is added once, and none is missing`, async () => {
+      const { times, send, failNext } = cellar();
+      let sentIn: SentIn = new Map();
+      const run = (rows: typeof first) =>
+        runImport({
+          cellarId: "c",
+          importId: "same",
+          rows,
+          send,
+          sentIn,
+          onSend: (next) => {
+            sentIn = next;
+          },
+        });
+      failNext(2);
+      expect((await run(first)).ok).toBe(false);
+      expect(times.size).toBe(100);
+      // The retry fails part-way too, with the rows changed.
+      failNext(3);
+      expect((await run(second)).ok).toBe(false);
+      const last = await run(second);
+      expect(last).toMatchObject({ ok: true, added: second.length });
+      for (const { rowIndex } of second) expect(times.get(rowIndex)).toBe(1);
+    });
+  }
 });

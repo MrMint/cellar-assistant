@@ -36,7 +36,13 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { GetCellarsQuery } from "@/components/cellar/fragments";
+import {
+  LeaveCellarMutation,
+  RestoreCellarMutation,
+} from "@/components/cellar-api/DeleteCellarButton";
 import { VoteOnRecipeMutation } from "@/components/recipe/queries";
+import { DeleteCellarMutation } from "./cellars.ts";
 import { unwrapResult } from "./result.ts";
 import {
   makeApiClient,
@@ -124,6 +130,26 @@ test("a typed error on a mutation keeps its code, reason, retryAt and message th
   );
 });
 
+test("a reason this build doesn't know comes through as an ordinary refusal", async () => {
+  // The API deploys first: SIGNED_OUT reaches a client that predates it.
+  const { data, error } = await makeApiClient({
+    fetch: cannedFetch({
+      data: {
+        voteOnRecipe: { ...REFUSAL, reason: "NEWER_THAN_THIS_BUILD" },
+      },
+    }),
+  })
+    .client.mutation(VoteOnRecipeMutation, {
+      recipeGroupId: "00000000-0000-4000-8000-000000000001",
+      recipeId: "00000000-0000-4000-8000-000000000002",
+      voteType: "upvote",
+    })
+    .toPromise();
+  assert.equal(error, undefined);
+  const result = unwrapResult(data?.voteOnRecipe, "RecipeVotePayload");
+  assert.equal(result.ok ? null : result.error.message, REFUSAL.message);
+});
+
 /*
  * The proxy's 429 (`RATE_LIMITED`, `Retry-After`) is refused before the API,
  * so the client waits and resends instead of failing the query
@@ -191,4 +217,172 @@ test("makeApiClient resends a rate-limited operation and returns its data", asyn
     .toPromise();
   assert.equal(result.error, undefined);
   assert.equal(sent, 2);
+});
+
+/** A `Cellar` as `GetCellars` selects it. */
+const cellar = (id: string) => ({
+  __typename: "Cellar",
+  id,
+  name: id,
+  privacy: "PRIVATE",
+  place: null,
+  createdById: "u1",
+  coOwnerIds: [],
+  createdBy: {
+    __typename: "UserProfile",
+    id: "u1",
+    displayName: "Demo",
+    avatarUrl: null,
+  },
+  coOwners: { __typename: "UserProfileConnection", edges: [] },
+  itemCounts: {
+    __typename: "ItemTypeCounts",
+    beer: 0,
+    wine: 0,
+    spirit: 0,
+    coffee: 0,
+    sake: 0,
+    tea: 0,
+    total: 0,
+  },
+});
+
+/** How many times the list is read around one mutation, and what it holds. */
+const listAround = async (
+  mutation: typeof DeleteCellarMutation | typeof LeaveCellarMutation,
+  answer: Record<string, unknown>,
+  after: string[],
+  /** The Undo sent after the list was read again, and what is held then. */
+  undo?: { answer: Record<string, unknown>; after: string[] },
+) => {
+  let held = ["home", "garage"];
+  let next = { answer, after };
+  let reads = 0;
+  // As a browser builds it: with no window the SSR exchange keeps every answer
+  // for the page and serves it again, whatever graphcache dropped.
+  const scope = globalThis as { window?: unknown };
+  const had = scope.window;
+  scope.window ??= {};
+  const { client } = makeApiClient({
+    fetch: (async (_url: unknown, init?: RequestInit) => {
+      const { query } = JSON.parse(String(init?.body)) as { query: string };
+      if (query.trimStart().startsWith("mutation")) {
+        held = next.after;
+        return Response.json({
+          data: { __typename: "Mutation", ...next.answer },
+        });
+      }
+      reads += 1;
+      return Response.json({
+        data: {
+          __typename: "Query",
+          myCellars: {
+            __typename: "CellarConnection",
+            totalCount: held.length,
+            pageInfo: {
+              __typename: "PageInfo",
+              hasNextPage: false,
+              endCursor: null,
+            },
+            edges: held.map((id) => ({
+              __typename: "CellarEdge",
+              cursor: id,
+              node: cellar(id),
+            })),
+          },
+        },
+      });
+    }) as typeof globalThis.fetch,
+  });
+  if (had === undefined) delete scope.window;
+  const read = async () => {
+    const result = await client
+      .query(GetCellarsQuery, { first: 50, section: "MINE" })
+      .toPromise();
+    const list = result.data?.myCellars;
+    return list?.__typename === "CellarConnection"
+      ? list.edges.map((edge) => edge.cursor)
+      : null;
+  };
+  assert.deepEqual(await read(), ["home", "garage"]);
+  await read();
+  assert.equal(reads, 1, "the list is held");
+  await client.mutation(mutation, { cellarId: "garage" }).toPromise();
+  if (undo !== undefined) {
+    assert.deepEqual(await read(), after);
+    next = undo;
+    await client
+      .mutation(RestoreCellarMutation, { cellarId: "garage" })
+      .toPromise();
+  }
+  return { list: await read(), reads };
+};
+
+test("a deleted or left cellar goes from the lists held; a refused one stays (R-15)", async () => {
+  assert.deepEqual(
+    await listAround(
+      DeleteCellarMutation,
+      { deleteCellar: { __typename: "DeletedCellar", id: "garage" } },
+      ["home"],
+    ),
+    { list: ["home"], reads: 2 },
+  );
+  assert.deepEqual(
+    await listAround(
+      LeaveCellarMutation,
+      { leaveCellar: { __typename: "LeftCellar", id: "garage" } },
+      ["home"],
+    ),
+    { list: ["home"], reads: 2 },
+  );
+  assert.deepEqual(
+    await listAround(
+      DeleteCellarMutation,
+      {
+        deleteCellar: {
+          __typename: "ForbiddenError",
+          code: "FORBIDDEN",
+          reason: null,
+          retryAt: null,
+          message: "not yours",
+        },
+      },
+      ["home", "garage"],
+    ),
+    { list: ["home", "garage"], reads: 1 },
+  );
+});
+
+test("a restored cellar is back in a list read since its delete; a refused one asks for nothing (R-30)", async () => {
+  const deleteThen = (answer: Record<string, unknown>, after: string[]) =>
+    listAround(
+      DeleteCellarMutation,
+      { deleteCellar: { __typename: "DeletedCellar", id: "garage" } },
+      ["home"],
+      { answer, after },
+    );
+  assert.deepEqual(
+    await deleteThen(
+      {
+        restoreCellar: { __typename: "Cellar", id: "garage", name: "Garage" },
+      },
+      ["home", "garage"],
+    ),
+    { list: ["home", "garage"], reads: 3 },
+  );
+  assert.deepEqual(
+    await deleteThen(
+      {
+        restoreCellar: {
+          __typename: "NotFoundError",
+          code: "NOT_FOUND",
+          reason: null,
+          retryAt: null,
+          message: "not yours",
+        },
+      },
+      ["home"],
+    ),
+    { list: ["home"], reads: 2 },
+  );
 });

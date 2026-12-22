@@ -24,7 +24,8 @@ mock.module("next/navigation", () => ({
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
-const { Client, Provider, createRequest, ssrExchange } = await import("urql");
+const { Client, Provider, createRequest, fetchExchange, ssrExchange } =
+  await import("urql");
 const { YourLog } = await import("./YourLog");
 const { ItemFriendsCheckInsQuery } =
   await import("@/components/item/fragments");
@@ -270,6 +271,12 @@ describe("YourLog", () => {
     await act(async () => more.click());
     assert.equal(count(), 5);
     assert.equal(buttons("All 5 check-ins").length, 0);
+    // VD-7: the button is gone, so focus is on the first of the new ones.
+    const fourth = container.querySelectorAll(
+      '[data-slot="drink-log-entry"]',
+    )[3];
+    assert.match(fourth?.textContent ?? "", /note d/);
+    assert.ok(fourth?.contains(document.activeElement));
   });
 
   test("an entry the viewer may neither edit nor remove is not a button", async () => {
@@ -444,4 +451,50 @@ describe("sheet history (F-167)", () => {
     assert.equal(history.length, 2, "the page, then the place: no sheet entry");
     assert.equal(history.index, 1);
   });
+});
+
+test("VI-3: a log that couldn't be read is asked once more, then by hand", async () => {
+  let asked = 0;
+  let works = false;
+  const client = new Client({
+    url: "http://test.invalid/graphql",
+    preferGetMethod: false,
+    exchanges: [fetchExchange],
+    fetch: (async (_url: unknown, init?: RequestInit) => {
+      const { operationName } = JSON.parse(String(init?.body));
+      if (operationName === "ItemDrinkLog") asked += 1;
+      if (!works) throw new TypeError("Failed to fetch");
+      const item = {
+        __typename: "QueryItemSuccess",
+        data: {
+          __typename: "Wine",
+          id: "w1",
+          checkIns: { totalCount: 0, edges: [] },
+        },
+      };
+      return new Response(JSON.stringify({ data: { item } }), {
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch,
+  });
+  const settle = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 60));
+    });
+  await act(async () =>
+    root.render(
+      <Provider value={client}>
+        <YourLog
+          subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo" }}
+        />
+      </Provider>,
+    ),
+  );
+  await settle();
+  assert.equal(asked, 2, "one retry, no loop");
+  works = true;
+  await act(async () => buttons("Try again")[0]?.click());
+  await settle();
+  assert.equal(asked, 3);
+  assert.match(container.textContent ?? "", /Nothing logged yet/);
 });

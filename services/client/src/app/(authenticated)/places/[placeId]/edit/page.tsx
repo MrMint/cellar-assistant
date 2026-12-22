@@ -44,10 +44,8 @@ export default async function EditPlacePage({ params }: EditPlacePageProps) {
   if (data.reviewStatus === "APPROVED") redirect(`/places/${placeId}`);
 
   return (
-    <div className="mx-auto max-w-[600px] px-4 py-4 md:py-8">
-      <h1 className="t-title mb-6 text-ink">
-        {data.reviewStatus === "REJECTED" ? "Edit & resubmit" : "Edit place"}
-      </h1>
+    // MAP-32: the shell already gives the 16 px gutter.
+    <div className="mx-auto max-w-[600px] md:py-4">
       <CreatePlaceForm
         latitude={data.location.lat}
         longitude={data.location.lng}

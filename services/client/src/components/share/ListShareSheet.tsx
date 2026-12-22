@@ -177,7 +177,7 @@ export function ListShareBody({
     <div data-slot="list-share" className="flex flex-col gap-4 pb-2">
       {canEdit && (
         <SegmentedControl
-          aria-label="Who can see it"
+          aria-label="Who sees it"
           options={PRIVACY_OPTIONS}
           value={asPrivacy(privacy)}
           onValueChange={onPrivacyChange}

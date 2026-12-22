@@ -221,7 +221,7 @@ describe("tileFiltersFor", () => {
       visitStatuses: [],
       tierListIds: [],
     });
-    assert.deepEqual(two.kinds, ["bar", "wine"]);
+    assert.deepEqual(two.kinds, ["bar", "beer", "wine"]);
   });
 
   test("item types narrow by categories beside the chips; sharing nothing, the chips win", () => {

@@ -7,10 +7,15 @@
  * in"), the thing's name, and a meta line of the verdict (stars or the rank
  * chip), the day and where ("Today · Hollow Oak Brewing"). Several check-ins
  * by one person on one day are one row at the newest of them ("You checked
- * in 2"), naming the items; ratings, adds and rankings are never grouped
- * (lead rulings, 2026-12-06), except that copies of one item added to one
- * cellar that day are one row, "You added 2" (F-65). Grouping runs over everything loaded, so a day
- * a page boundary cut in two joins up when the next page lands.
+ * in 2"), naming the items; rankings on one list in one day are one row
+ * naming the list ("You ranked 65", FRESH-25). Ratings and adds are never
+ * grouped (lead rulings, 2026-12-06), except that copies of one item added
+ * that day are one row, "You added 2" (F-65), whatever cellars they are in
+ * now: a move is not news (V1-24). A round shared by
+ * people with nothing else that day is one row naming them ("You and Sam Lee
+ * checked in"). Grouping runs over everything loaded, so a day a page
+ * boundary cut in two joins up when the next page lands, and says no number
+ * until then (HOME-6, V3-15).
  *
  * Pure — `feed.test.ts`.
  */
@@ -37,6 +42,7 @@ export {
   type AuthorChip,
   activityChipsOf,
   activityHref,
+  chipLabel,
   type FeedAuthors,
   type FeedKind,
   KINDS_OF_CHIP,
@@ -60,12 +66,22 @@ export type FeedEntry = {
    * `activityEntryFromNode` builds them (H-12): the recipe stands for the item.
    */
   readonly made: boolean;
+  /** The table a shared check-in was at, the same on each drinker's row. */
+  readonly round?: string | null;
   /** MC-feed: the viewer's own row (`authors: ALL | VIEWER`), named "You". */
   readonly own?: boolean;
 };
 
 const isBand = (value: number | null | undefined): value is Band =>
   value === 1 || value === 2 || value === 3 || value === 4 || value === 5;
+
+/** One occasion has one time, one thing and one set of people. */
+const roundOf = (node: FeedNode, entry: ActivityEntry): string | null => {
+  const others = node.checkIn?.companionIds ?? [];
+  if (others.length === 0) return null;
+  const people = [entry.userId, ...others].sort().join(",");
+  return `${entry.timestamp}|${entry.itemHref}|${people}`;
+};
 
 /** The feed's nodes as entries, skipping any whose edge the server nulled. */
 /**
@@ -114,6 +130,7 @@ export const feedEntriesFromNodes = (
             : (node.checkIn.place.displayName ?? node.checkIn.place.name),
         band: isBand(node.tierListItem?.band) ? node.tierListItem.band : null,
         made: entry.kind === "drank" && entry.itemType === "RECIPE",
+        round: roundOf(node, entry),
         own: viewerId !== null && entry.userId === viewerId,
       },
     ];
@@ -146,7 +163,7 @@ export type FeedRow = {
   readonly own: boolean;
   /** The newest entry's instant. */
   readonly timestamp: string;
-  /** Newest first; more than one only for a day's check-ins. */
+  /** Newest first; more than one for a day's check-ins or a list's rankings. */
   readonly entries: readonly ActivityEntry[];
   /** "You", or the person's name: the day view's header names them. */
   readonly who: string;
@@ -163,6 +180,8 @@ export type FeedRow = {
   readonly save: ActivitySave | null;
   /** The entries with their place, cellar and band: the day pane's rows. */
   readonly sources: readonly FeedEntry[];
+  /** More of this group may be on a page not loaded yet: it says no count. */
+  readonly more: boolean;
 };
 
 /** A day key in UTC: what the server and the first render agree on. */
@@ -225,6 +244,19 @@ const verbWord = (entry: FeedEntry): string => {
   }
 };
 
+/** A group's verb: "made" only when all of it was (HOME-7). */
+const groupVerb = (group: readonly FeedEntry[], first: FeedEntry): string =>
+  verbWord(group.find((entry) => !entry.made) ?? first);
+
+/** "You and Sam Lee", "You, Sam Lee and Ana". */
+const namesLine = (names: readonly string[]): string =>
+  names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+const personOf = (entry: FeedEntry): string =>
+  entry.own === true ? "You" : entry.entry.userName || "A friend";
+
 /** Each name once, newest first. */
 const distinctNames = (entries: readonly FeedEntry[]): string[] =>
   Array.from(new Set(entries.map((e) => e.entry.itemName)));
@@ -255,7 +287,9 @@ const whereOf = (group: readonly FeedEntry[]): string | null => {
     ].filter((part): part is string => part !== null && part !== "");
     return parts.length === 0 ? null : parts.join(" · ");
   }
-  return first.target?.name ?? null;
+  // V1-24: bottles moved apart since are in no one cellar.
+  const cellars = new Set(group.map((e) => e.target?.id));
+  return cellars.size === 1 ? (first.target?.name ?? null) : null;
 };
 
 /**
@@ -278,15 +312,20 @@ export const dayViewHref = (userId: string, day: string): string =>
 const rowOf = (
   group: readonly FeedEntry[],
   dayOf: (iso: string) => string = utcDay,
+  more = false,
+  who?: string,
 ): FeedRow => {
   const [first] = group;
   if (first === undefined) throw new Error("an empty row");
   const { entry } = first;
   const own = first.own === true;
-  const who = own ? "You" : entry.userName || "A friend";
+  const person = who ?? personOf(first);
   // F-65: copies of one item added together are one thing, not a day.
   const copies = entry.kind === "added" && group.length > 1;
   const many = group.length > 1 && !copies;
+  // FRESH-25: a list's rankings name the list and go to it.
+  const list = many && entry.kind === "tier-listed" ? first.target : null;
+  const count = group.length > 1 && !more ? ` ${group.length}` : "";
   return {
     id: entry.id,
     kind: entry.kind,
@@ -295,46 +334,57 @@ const rowOf = (
     own,
     timestamp: entry.timestamp,
     entries: copies ? [entry] : group.map((e) => e.entry),
-    who,
-    eyebrow: `${who} ${verbWord(first)}${group.length > 1 ? ` ${group.length}` : ""}`,
-    title: distinctNames(group).join(", "),
+    who: person,
+    eyebrow: `${person} ${groupVerb(group, first)}${count}`,
+    title: list?.name ?? distinctNames(group).join(", "),
     verdict: many ? null : verdictOf(first),
-    where: whereOf(group),
+    where: list === null ? whereOf(group) : null,
     // A grouped check-in row opens its day view; a single one its item.
-    href: many
-      ? dayViewHref(entry.userId, dayOf(entry.timestamp))
-      : entry.itemHref,
+    href:
+      list?.href ??
+      (many
+        ? dayViewHref(entry.userId, dayOf(entry.timestamp))
+        : entry.itemHref),
     save: !many && !own ? (entry.save ?? null) : null,
     sources: group,
+    more: more && group.length > 1,
   };
 };
 
 /**
  * The feed, newest first, as rows: each person's check-ins on one day fold
- * into one row at the newest of them; everything else is a row of its own.
+ * into one row at the newest of them, and so do their rankings on one list;
+ * everything else is a row of its own. `more` says older events are not
+ * loaded yet, so the oldest day here may be cut short.
  * `dayOf` keys the day: {@link utcDay} for the server render and the first
  * client pass, {@link localDay} once mounted.
  */
 export const groupRows = (
   entries: readonly FeedEntry[],
   dayOf: (iso: string) => string = utcDay,
+  more = false,
 ): FeedRow[] => {
   const groups: FeedEntry[][] = [];
   const days = new Map<string, FeedEntry[]>();
   for (const entry of entries) {
     const { kind } = entry.entry;
-    if (kind !== "drank" && kind !== "added") {
+    if (
+      kind === "reviewed" ||
+      (kind === "tier-listed" && entry.target === null)
+    ) {
       groups.push([entry]);
       continue;
     }
     const day = `${entry.entry.userId}|${dayOf(entry.entry.timestamp)}`;
     // F-65 (W-a-14): an add of quantity 2 is two events, one per bottle;
-    // they fold when they are the same item into the same cellar that day.
+    // they fold when they are the same item that day, in any cellar (V1-24).
     // Different items stay rows of their own (lead rulings, 2026-12-06).
     const key =
       kind === "drank"
         ? day
-        : `${day}|added|${entry.entry.itemHref}|${entry.target?.id ?? ""}`;
+        : kind === "tier-listed"
+          ? `${day}|ranked|${entry.target?.id ?? ""}`
+          : `${day}|added|${entry.entry.itemHref}`;
     const group = days.get(key);
     if (group === undefined) {
       const fresh = [entry];
@@ -344,10 +394,44 @@ export const groupRows = (
       group.push(entry);
     }
   }
-  return groups.map((group) => rowOf(group, dayOf));
+  // A round whose drinkers have nothing else that day: one row, not one each.
+  const rounds = new Map<string, FeedEntry[]>();
+  const roundOfGroup = (group: readonly FeedEntry[]) =>
+    group.length === 1 ? (group[0]?.round ?? null) : null;
+  for (const group of groups) {
+    const round = roundOfGroup(group);
+    if (round !== null)
+      rounds.set(round, [...(rounds.get(round) ?? []), ...group]);
+  }
+  const last = entries.at(-1);
+  const cutDay =
+    more && last !== undefined ? dayOf(last.entry.timestamp) : null;
+  return groups.flatMap((group) => {
+    const table = rounds.get(roundOfGroup(group) ?? "") ?? [];
+    if (table.length > 1) {
+      if (table[0] !== group[0]) return [];
+      const people = [...table].sort(
+        (a, b) => Number(b.own === true) - Number(a.own === true),
+      );
+      return [
+        rowOf(
+          people.slice(0, 1),
+          dayOf,
+          false,
+          namesLine(people.map(personOf)),
+        ),
+      ];
+    }
+    const [first] = group;
+    const cut = first !== undefined && dayOf(first.entry.timestamp) === cutDay;
+    return [rowOf(group, dayOf, cut)];
+  });
 };
 
-/** The day view's rows: one per entry, never folded (H5-29). */
+/**
+ * One row per entry, never folded: the day view (H5-29), and the Rated chip,
+ * where a folded day would hide the stars (HOME-8).
+ */
 export const singleRows = (entries: readonly FeedEntry[]): FeedRow[] =>
   entries.map((entry) => rowOf([entry]));
 
@@ -418,11 +502,12 @@ export const HOME_FEED_ROWS = 6;
 export const HOME_FEED_ROWS_DESKTOP = 13;
 
 /** A grouped row: a day's check-ins, which the 440 pane opens (DSA-13). */
-export const isDayRow = (row: FeedRow): boolean => row.entries.length > 1;
+export const isDayRow = (row: FeedRow): boolean =>
+  row.kind === "drank" && row.entries.length > 1;
 
 /**
  * The day pane's head (Home-desktop `activity`): "Today · You" over
- * "2 check-ins", and the places they were had at, each once.
+ * "2 check-ins" ("Check-ins" while more may load), and the places they were had at, each once.
  */
 export const dayPaneHead = (
   row: FeedRow,
@@ -443,7 +528,9 @@ export const dayPaneHead = (
   );
   return {
     eyebrow: [day, row.who].filter((part) => part !== "").join(" · "),
-    title: `${count} check-in${count === 1 ? "" : "s"}`,
+    title: row.more
+      ? "Check-ins"
+      : `${count} check-in${count === 1 ? "" : "s"}`,
     places: places.join(" · "),
   };
 };

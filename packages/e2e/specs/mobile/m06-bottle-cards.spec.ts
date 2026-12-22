@@ -201,7 +201,7 @@ test("the sort chip reorders through a sheet, and the URL keeps it", async ({
   await page.goto(`/cellars/${cellarId}/items`);
   await expect(cards(page)).toHaveCount(2, { timeout: 30_000 });
 
-  const chip = page.getByRole("button", { name: "Arrange: Name, A to Z" });
+  const chip = page.getByRole("button", { name: "Arrange: A–Z" });
   await chip.click();
   const sheet = page.getByRole("dialog", { name: "Arrange" });
   await expect(
@@ -211,7 +211,7 @@ test("the sort chip reorders through a sheet, and the URL keeps it", async ({
 
   await expect(page).toHaveURL(/[?&]sort=least-left/);
   await expect(
-    page.getByRole("button", { name: "Arrange: Least left first" }),
+    page.getByRole("button", { name: "Arrange: Least left" }),
   ).toBeVisible();
   await expect
     .poll(() => titles(page), { timeout: 20_000 })
@@ -244,10 +244,10 @@ test("the status segment: In cellar by default, then Finished, then All", async 
   await expect(finishedSegment).toHaveText(/Finished\s*1/);
   await finishedSegment.click();
   await expect(page).toHaveURL(/[?&]status=finished/);
-  const entries = page.locator('[data-slot="diary-entry"]');
+  const entries = page.locator('#main-content [data-slot="diary-entry"]');
   await expect(entries).toHaveCount(1, { timeout: 20_000 });
   await expect(entries.first()).toContainText(names.finished);
-  await expect(entries.first()).toContainText(/Finished \d{1,2} [A-Z][a-z]{2}/);
+  await expect(entries.first()).toContainText(/Finished [A-Z][a-z]{2} \d{1,2}/);
 
   // Choosing a status closes the sheet: open it again for All.
   await page.getByRole("button", { name: /^Arrange:/ }).click();

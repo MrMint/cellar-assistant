@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Place, WantToTry } from "@/components/app/icons";
+import { Add, ChevronRight, Place, WantToTry } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { InsetSection, ListRow, Page } from "@/components/app/Page";
 import {
@@ -26,6 +26,7 @@ import type { Page as ListPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { getNextPlaceholder } from "@/utilities";
 import {
+  ADD_WANTED_HREF,
   filterOfRow,
   type WantToTryFilter,
   type WantToTryRow,
@@ -190,6 +191,7 @@ export function WantToTryList({
         : { ok: true, data: wantToTryPage(connection) };
     },
     initial: initialPage,
+    followInitial: true,
     initialArgs: "all",
   });
 
@@ -199,13 +201,43 @@ export function WantToTryList({
     if (canLoadMore && status === "idle" && failure === null) void loadMore();
   }, [canLoadMore, status, failure, loadMore]);
 
-  // F-8: rows removed here (until an Undo saves them back).
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  // F-8: rows removed here (until an Undo saves them back), and whether you
+  // have left the page since.
+  const [removed, setRemoved] = useState<ReadonlyMap<string, boolean>>(
+    new Map(),
+  );
+  // A newer page is the server's word on what is saved, once the rows are that
+  // page's (R-27: until the later pages are read again, the older rows are
+  // still on screen). While you are here, though, a page that still has a
+  // removed row was read before its write (R-51: every Remove re-reads the
+  // pages, and a second one may be on its way), so the row stays away. Once
+  // you have left, it may have been saved again elsewhere, and shows.
+  const { firstPage } = list;
+  const [seed, setSeed] = useState(firstPage);
+  if (seed !== firstPage) {
+    setSeed(firstPage);
+    setRemoved(
+      (current) =>
+        new Map(
+          [...current].filter(
+            ([key, left]) => !left && list.rows.some((row) => row.key === key),
+          ),
+        ),
+    );
+  }
+  // The page stays mounted, hidden, behind the next one: this runs on leaving.
+  useEffect(
+    () => () =>
+      setRemoved(
+        (current) => new Map([...current].map(([key]) => [key, true])),
+      ),
+    [],
+  );
   const onRowChange = useCallback((key: string, saved: boolean) => {
     setRemoved((current) => {
-      const next = new Set(current);
+      const next = new Map(current);
       if (saved) next.delete(key);
-      else next.add(key);
+      else next.set(key, false);
       return next;
     });
   }, []);
@@ -237,11 +269,26 @@ export function WantToTryList({
         title="Want to try"
         count={empty ? null : counted(total, "saved", "saved")}
       />
+      {/* H-47: a drink the catalog doesn't hold yet. */}
+      <Button asChild variant="outline" className="self-start">
+        <Link href={ADD_WANTED_HREF} underline="none">
+          <Add aria-hidden />
+          Add a drink
+        </Link>
+      </Button>
       {empty ? (
         <PinnedEmpty
           glyph={WantToTry}
           title="Nothing to try yet"
           description="Save drinks, places and recipes you want to try, and find them here."
+          action={
+            <Button asChild variant="outline" className="text-act-ink">
+              <Link href="/search" underline="none">
+                Find something to try
+                <ChevronRight aria-hidden className="size-4" />
+              </Link>
+            </Button>
+          }
         />
       ) : (
         <>

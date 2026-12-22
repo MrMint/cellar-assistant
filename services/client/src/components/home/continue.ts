@@ -4,8 +4,8 @@
  * Pure — `continue.test.ts`.
  */
 
-import { styleLabel } from "@cellar-assistant/contracts/taste";
 import type { PlateStyleFields } from "@/components/app/LabelPlate";
+import { bottlePhotoOf } from "@/components/cellar/bottle-photo";
 import {
   type ApiItemType,
   cellarItemHref,
@@ -14,6 +14,7 @@ import {
 import type { ResultOf } from "@/lib/api/graphql";
 import { type LabelPlateData, labelPlateFrom } from "@/lib/items/label-plate";
 import { formatItemVintage } from "@/utilities";
+import { formatDrinkStyle } from "@/utilities/formatters";
 import { displayItemName } from "@/utilities/smart-title-case";
 import type { HomeContinueQuery } from "./queries";
 
@@ -66,6 +67,7 @@ export const openBottleFromNode = (node: BottleNode): OpenBottle | null => {
   }
   const type = item.type;
   const name = displayItemName(item.name);
+  const photo = bottlePhotoOf(node);
   const vintage =
     item.__typename === "Wine"
       ? formatItemVintage("WINE", item.vintage)
@@ -127,15 +129,15 @@ export const openBottleFromNode = (node: BottleNode): OpenBottle | null => {
     type,
     title: vintage === undefined ? name : `${vintage} ${name}`,
     name,
-    photoUrl: node.displayImage?.file.url ?? null,
-    placeholder: node.displayImage?.placeholder ?? null,
+    photoUrl: photo?.url ?? null,
+    placeholder: photo?.placeholder ?? null,
     plate,
     styleFields,
     openAt: node.openAt,
     emptyAt: node.emptyAt,
     percentageRemaining: node.percentageRemaining,
     style: style ?? null,
-    styleName: style ? styleLabel(style) : null,
+    styleName: formatDrinkStyle(type, style) ?? null,
     form: item.__typename === "Tea" ? (item.form ?? null) : null,
     rating: item.myReview?.score ?? null,
     favorite: item.isFavorite ?? false,

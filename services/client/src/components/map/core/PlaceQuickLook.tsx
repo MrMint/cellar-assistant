@@ -23,6 +23,7 @@ import { counterLabel, stepLabels } from "@/components/app/overlays/QuickLook";
 import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { Button } from "@/components/ui/button";
 import { type Units, useUnits } from "@/components/user/units";
+import { useReread } from "@/hooks/useReread";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ import { PlaceActionsRow, rankLine } from "../places/PlaceSections";
 import { PlaceCardQuery, RecordPlaceInteractionMutation } from "../queries";
 import type { PlaceResult, UserLocation } from "../types";
 import {
+  CLOSED_FOR_GOOD,
   categoryWords,
   directionsOf,
   distanceTo,
@@ -182,6 +184,7 @@ function PlaceCardActions({
         wantToTry={viewer.wantToTry}
         ranked={ranked}
         onShare={share}
+        closed={place.closed_permanently === true}
         shareable={(place.review_status ?? "APPROVED") === "APPROVED"}
         onAddPhoto={photos.openAdd}
       />
@@ -236,17 +239,20 @@ export function PlaceLookExtra({
   return (
     <div className="flex flex-col gap-3">
       <Verdict rank={rank} onAddToList={onAddToList} />
-      {/* One order on card and page: verdict, then Directions, full width. */}
-      <Button
-        asChild
-        variant={solid ? "default" : "outline"}
-        className="w-full"
-      >
-        <a href={directions.href} target="_blank" rel="noopener noreferrer">
-          <Directions aria-hidden strokeWidth={ICON_STROKE} />
-          {directions.label}
-        </a>
-      </Button>
+      {/* One order on card and page: verdict, then Directions, full width.
+          A place that closed for good has none (MAP-3), as on its page. */}
+      {place.closed_permanently !== true && (
+        <Button
+          asChild
+          variant={solid ? "default" : "outline"}
+          className="w-full"
+        >
+          <a href={directions.href} target="_blank" rel="noopener noreferrer">
+            <Directions aria-hidden strokeWidth={ICON_STROKE} />
+            {directions.label}
+          </a>
+        </Button>
+      )}
       {/* One order on card and page: verdict, Directions, actions. */}
       {viewer !== null && (
         <PlaceCardActions
@@ -273,10 +279,18 @@ type PlaceCardData = {
  * Same fields as the row, so nothing on screen changes (5B restyles); the
  * row stands until the card answers, and wherever it does not.
  */
-function withCard(place: PlaceResult, card: PlaceCardData | null): PlaceResult {
+function withCard(
+  place: PlaceResult,
+  card: PlaceCardData | null,
+  businessStatus: string | null,
+): PlaceResult {
   if (card === null || card.id !== place.id) return place;
   return {
     ...place,
+    closed_permanently:
+      businessStatus === null
+        ? place.closed_permanently
+        : businessStatus === "CLOSED_PERMANENTLY",
     name: card.name,
     primary_category: card.primaryCategory ?? place.primary_category,
     street_address: card.address ?? place.street_address,
@@ -323,6 +337,7 @@ export function PlaceQuickLook({
   onIndexChange,
   hrefFor,
   fromListId = null,
+  onRankChanged,
 }: {
   places: readonly PlaceResult[];
   origin: UserLocation | null;
@@ -333,32 +348,49 @@ export function PlaceQuickLook({
   hrefFor: (place: PlaceResult) => string;
   /** The list the map was opened from, for the card's rank (O-2). */
   fromListId?: string | null;
+  /** The place's rank may have changed: the map's rows and pins read again. */
+  onRankChanged?: () => void;
 }) {
   const shown = Math.min(index, Math.max(0, places.length - 1));
   const currentId = places[shown]?.id ?? null;
-  const [{ data }, refetchCard] = useQuery({
+  const variables = { id: currentId ?? "", fromListId };
+  const [{ data }] = useQuery({
     query: PlaceCardQuery,
-    variables: { id: currentId ?? "", fromListId },
+    variables,
     pause: !open || currentId === null,
     requestPolicy: "cache-and-network",
   });
   const card =
     data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
   // The card is keyed by place, not by interaction: read it again after a write.
-  const onChanged = useCallback(
-    () => refetchCard({ requestPolicy: "network-only" }),
-    [refetchCard],
-  );
+  const rereadCard = useReread(PlaceCardQuery, variables);
+  const onChanged = useCallback(() => void rereadCard(), [rereadCard]);
   const placeIds = useMemo(() => places.map((place) => place.id), [places]);
-  const ranks = usePlaceRanks({ placeIds, fromListId, active: open });
+  const { ranks, refetch: refetchRanks } = usePlaceRanks({
+    placeIds,
+    fromListId,
+    active: open,
+  });
+  // MAP-4: the rank an add to a list gave it, or its Undo took back (H-71).
+  const onListed = () => {
+    onChanged();
+    refetchRanks();
+    onRankChanged?.();
+  };
   const [listOpen, setListOpen] = useState(false);
+  // The place that sheet is for. The card goes at a desktop width and the
+  // sheet over it stays (R-253), so it can't follow `places`.
+  const [listed, setListed] = useState<{ id: string; name: string } | null>(
+    null,
+  );
   const row = places[shown];
   const showing = open && row !== undefined;
   const close = useCallback(() => onOpenChange(false), [onOpenChange]);
   // Escape and Back close the card; a sheet opened from it closes first, and
   // the Escape that closes the list picker leaves the card open (F-211).
   const closeOnEscape = useEscapeOnTop(listOpen, close);
-  useOverlayLayer(showing, closeOnEscape, { escape: true });
+  // Held under an open sheet, or turning back would put the card's on top.
+  useOverlayLayer(showing || listOpen, closeOnEscape, { escape: true });
   const cardRef = useRef<HTMLElement | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   // Focus moves into the card when it opens and back to the pin's opener
@@ -375,8 +407,36 @@ export function PlaceQuickLook({
       if (back?.isConnected) back.focus({ preventScroll: true });
     };
   }, [showing]);
-  if (row === undefined) return null;
-  const place = withCard(row, card);
+  const listFor = listed ?? row;
+  const listSheet = listFor !== undefined && (
+    <AddToTierListModal
+      open={listOpen}
+      onClose={() => {
+        setListOpen(false);
+        onListed();
+      }}
+      onUndone={onListed}
+      entityId={listFor.id}
+      entityType="place"
+      entityName={listFor.name}
+    />
+  );
+  // One shape whatever is drawn, so the sheet keeps its place in the tree.
+  if (row === undefined) {
+    return (
+      <>
+        {false}
+        {listSheet}
+      </>
+    );
+  }
+  const place = withCard(
+    row,
+    card,
+    data?.place?.__typename === "Place"
+      ? (data.place.enrichment?.googleBusinessStatus ?? null)
+      : null,
+  );
   return (
     <>
       {showing && (
@@ -397,19 +457,13 @@ export function PlaceQuickLook({
           }}
           onClose={close}
           onChanged={onChanged}
-          onAddToList={() => setListOpen(true)}
+          onAddToList={() => {
+            setListed({ id: place.id, name: place.name });
+            setListOpen(true);
+          }}
         />
       )}
-      <AddToTierListModal
-        open={listOpen}
-        onClose={() => {
-          setListOpen(false);
-          onChanged();
-        }}
-        entityId={place.id}
-        entityType="place"
-        entityName={place.name}
-      />
+      {listSheet}
     </>
   );
 }
@@ -519,6 +573,11 @@ export const PlaceQuickCard = forwardRef<
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <h2 className="t-title m-0 line-clamp-2">{place.name}</h2>
+          {place.closed_permanently === true && (
+            <span data-slot="quick-closed" className="t-body font-semibold">
+              {CLOSED_FOR_GOOD}
+            </span>
+          )}
           {meta !== "" && (
             <span className="t-cap truncate text-ink-2">{meta}</span>
           )}

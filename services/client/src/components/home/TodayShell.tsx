@@ -10,6 +10,7 @@ import {
   SectionHead,
   ShortcutChips,
 } from "./HomeLayout";
+import { NearHold } from "./NearbySection";
 import { TodayHeader } from "./TodayHeader";
 
 /**
@@ -25,7 +26,7 @@ import { TodayHeader } from "./TodayHeader";
 export function TodayShell() {
   return (
     <LoadingShell label="home">
-      <Page wide className="pb-6 lg:max-w-none">
+      <Page wide className="pb-6 md:px-4 lg:max-w-none">
         <TodayHeader
           still
           collectionLine={
@@ -72,6 +73,9 @@ export function TodayShell() {
             <>
               <HomeSlot at="where">
                 <WhereBlockFallback />
+              </HomeSlot>
+              <HomeSlot at="nearAtPlace">
+                <NearHold />
               </HomeSlot>
               <HomeSlot at="open">
                 <HomeRowsFallback tiles />

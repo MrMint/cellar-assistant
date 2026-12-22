@@ -22,6 +22,7 @@ import {
 import { QUIET_ACTION } from "./RecipePageParts";
 import {
   type OwnReview,
+  reviewAudience,
   reviewDeleteWrite,
   reviewRestoreWrite,
 } from "./review-plan";
@@ -41,6 +42,8 @@ export type AddRecipeReviewProps = {
    * second: the API allows one per viewer per recipe.
    */
   myReview?: OwnReview | null;
+  /** The recipe's, which decides who reads the review. */
+  privacy?: string | null;
   /** Whether anyone else has reviewed it: "No reviews yet" when not. */
   hasReviews?: boolean;
   onReviewAdded?: (review: AddRecipeReviewResult) => void;
@@ -67,6 +70,7 @@ export const AddRecipeReview = ({
   recipeId,
   viewerId = null,
   myReview = null,
+  privacy,
   hasReviews = true,
   onReviewAdded,
 }: AddRecipeReviewProps) => {
@@ -201,7 +205,7 @@ export const AddRecipeReview = ({
               <RichTextDisplay text={myReview.text} />
             </div>
           )}
-          <div className="-ml-2 flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               className={QUIET_ACTION}
@@ -272,10 +276,12 @@ export const AddRecipeReview = ({
             label="Rate this recipe"
           />
           <RichTextEditor
+            label="Your note"
             placeholder="How was it? Anything you changed?"
             onChange={setText}
             initialText={text}
           />
+          <p className="t-cap m-0 text-ink-2">{reviewAudience(privacy)}</p>
           {error !== null && (
             <p role="alert" className="t-cap m-0 text-danger">
               {error}

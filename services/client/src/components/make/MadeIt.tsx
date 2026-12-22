@@ -2,6 +2,7 @@
 
 import { LabelPlate } from "@/components/app/LabelPlate";
 import type { RecipeDetailsItem } from "@/components/recipe/adapter";
+import { RecipePlate } from "@/components/recipe/RecipePlate";
 import { Button } from "@/components/ui/button";
 import { RateIt } from "./RateIt";
 import { ingredientName } from "./scaling";
@@ -45,7 +46,7 @@ export const usedBottles = (ingredients: readonly Ingredient[]): UsedBottle[] =>
 /**
  * The Made it screen (Recipes-Make board): the recipe's plate, "Made it",
  * "Rate it" in place (stars that save on the tap, and Add a note: `RateIt`;
- * L29, never PourSheet), the bottles it came from, and Recipe / Done. The log
+ * L29, never PourSheet), the bottles it came from, and Make another / Done. The log
  * itself and its Undo are Make mode's; this screen only shows what happened.
  *
  * Not built: the board's "Your 3rd <drink>" and "Your log" link. The API has
@@ -55,12 +56,12 @@ export const usedBottles = (ingredients: readonly Ingredient[]): UsedBottle[] =>
 export function MadeIt({
   recipe,
   viewerId,
-  onRecipe,
+  onAnother,
   onDone,
 }: {
   recipe: RecipeDetailsItem;
   viewerId: string | null;
-  onRecipe: () => void;
+  onAnother: () => void;
   onDone: () => void;
 }) {
   const mine =
@@ -68,6 +69,7 @@ export function MadeIt({
       ? null
       : (recipe.recipe_reviews?.find((r) => r.userId === viewerId) ?? null);
   const bottles = usedBottles(recipe.ingredients);
+  const food = recipe.type === "food";
   return (
     <div
       data-slot="made-it"
@@ -75,25 +77,32 @@ export function MadeIt({
     >
       <div className="flex justify-center bg-gradient-to-b from-raised to-background px-4 pt-8 pb-6">
         <div className="size-40 overflow-hidden rounded-md">
-          <LabelPlate
-            type="SPIRIT"
-            face="recipe"
-            plate={{ name: recipe.name }}
-            labelled
-            className="bg-transparent"
-          />
+          {food ? (
+            <RecipePlate name={recipe.name} type="food" labelled />
+          ) : (
+            <LabelPlate
+              type="SPIRIT"
+              face="recipe"
+              plate={{ name: recipe.name }}
+              labelled
+              className="bg-transparent"
+            />
+          )}
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-5 px-4 pb-6">
         <div className="flex flex-col gap-1">
           <h1 className="t-title m-0 text-ink">Made it</h1>
           <p className="t-body m-0 text-ink-2">
-            {recipe.name} is in your drinks
+            {food
+              ? `You made ${recipe.name}`
+              : `${recipe.name} is in your drinks`}
           </p>
         </div>
         <RateIt
           key={mine?.id ?? "new"}
           recipeId={recipe.id}
+          privacy={recipe.privacy}
           myReview={
             mine === null
               ? null
@@ -120,8 +129,8 @@ export function MadeIt({
         )}
       </div>
       <footer className="sticky bottom-0 grid grid-cols-2 gap-3 border-rule border-t bg-background px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <Button variant="outline" onClick={onRecipe}>
-          Recipe
+        <Button variant="outline" onClick={onAnother}>
+          Make another
         </Button>
         <Button onClick={onDone}>Done</Button>
       </footer>

@@ -8,10 +8,12 @@ export const LOCATE_ZOOM = 14;
 
 export type LocateTarget = { latitude: number; longitude: number };
 
-/** The camera a locate move ends at: centred on the person, neighbourhood zoom. */
+/** The camera a locate move ends at: centred on the person, neighbourhood zoom
+ * (or the wider one that holds your nearest places, `nearestZoom`). */
 export function locateCamera(
   { latitude, longitude }: LocateTarget,
+  zoom: number = LOCATE_ZOOM,
   duration = 600,
 ): { center: [number, number]; zoom: number; duration: number } {
-  return { center: [longitude, latitude], zoom: LOCATE_ZOOM, duration };
+  return { center: [longitude, latitude], zoom, duration };
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useMutation } from "urql";
 import { ActionBar } from "@/components/app/ActionBar";
 import { AIDraftField } from "@/components/app/AIDraftField";
@@ -10,12 +11,18 @@ import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { IconButton } from "@/components/app/IconButton";
 import { Add, AI, Check, Close } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { Page } from "@/components/app/Page";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { useNavigate } from "@/components/app/useNavigate";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,6 +31,7 @@ import {
   failureFromTransport,
   unwrapResult,
 } from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
@@ -34,24 +42,31 @@ import {
   UpdateRecipeMutation,
 } from "./documents";
 import {
+  blankForm,
+  changedParts,
   confirmAllMatches,
   confirmMatch,
   createFields,
   type DraftIngredient,
   emptyIngredient,
   emptyStep,
+  type FormProblem,
   formProblems,
   ingredientInputs,
+  isDirty,
+  type KeptRecipe,
   PRIVACY_COPY,
   pendingMatches,
   RECIPE_PRIVACIES,
   type RecipeForm,
   type RecipePrivacy,
+  readKeptRecipe,
   recipeFields,
   rejectMatch,
   stepInputs,
   widenAfterCreate,
 } from "./recipe-draft";
+import { useFreshVisit } from "./useFreshVisit";
 
 export type RecipeEditorProps =
   | { readonly mode: "new"; readonly initial: RecipeForm }
@@ -83,12 +98,57 @@ const TYPE_OPTIONS = [
  *   sees it in a sentence, and only Public has a share link.
  * - Saving is three writes in order — the recipe, its ingredients, its
  *   method — and a draft is published by the *last* one, so a save that
- *   fails half-way leaves a draft, never a half-written public recipe.
+ *   fails half-way leaves a draft, never a half-written public recipe. A new
+ *   recipe whose later write fails is taken back, so nothing is half saved.
+ * - **An edit sends only what changed** (`changedParts`).
  */
 export function RecipeEditor(props: RecipeEditorProps) {
+  const { visit, finish } = useFreshVisit();
+  return <EditorForm key={visit} {...props} onFinished={finish} />;
+}
+
+function EditorForm({
+  onFinished,
+  ...props
+}: RecipeEditorProps & {
+  /** The recipe was saved or deleted: the next visit starts over. */
+  onFinished: () => void;
+}) {
   const router = useRouter();
   const navigate = useNavigate();
+  /** The recipe as this form opened it, which a save is compared against. */
+  const [opened, setOpened] = useState<RecipeForm>(props.initial);
   const [form, setForm] = useState<RecipeForm>(props.initial);
+  const dirty = isDirty(opened, form);
+  // A newer read of the recipe replaces a form nobody has typed in.
+  const [seen, setSeen] = useState<RecipeForm>(props.initial);
+  if (props.mode === "edit" && props.initial !== seen) {
+    setSeen(props.initial);
+    if (!dirty) {
+      setOpened(props.initial);
+      setForm(props.initial);
+    }
+  }
+  // The page is hidden, not unmounted, when it is left: say so when typing
+  // from an earlier visit is still here.
+  const [returned, setReturned] = useState(false);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  useEffect(() => setReturned(dirtyRef.current), []);
+  // A reload or a full page left (L7): what was typed comes back too.
+  const formRef = useRef<HTMLFormElement>(null);
+  const { restored, forget } = useKeptDraft(
+    `recipe:${props.mode === "edit" ? props.recipeId : "new"}`,
+    dirty ? ({ opened, form } satisfies KeptRecipe) : null,
+    (kept, typed) => {
+      const recipe = readKeptRecipe(kept, typed as KeptRecipe | null);
+      const fresh = props.mode === "new" ? blankForm() : props.initial;
+      setOpened(recipe?.opened ?? fresh);
+      setForm(recipe?.form ?? fresh);
+      return recipe !== null;
+    },
+    formRef,
+  );
   const [recipeId, setRecipeId] = useState<string | null>(
     props.mode === "edit" ? props.recipeId : null,
   );
@@ -111,6 +171,9 @@ export function RecipeEditor(props: RecipeEditorProps) {
   const problems = formProblems(form);
   const pending = pendingMatches(form);
   const shownProblems = attempted ? problems : [];
+  const nameProblem = shownProblems.find((p) => p.field === "name");
+  const rowProblems = (key: string) =>
+    shownProblems.filter((p) => p.field !== "name" && p.key === key);
 
   const updateLine = (
     key: string,
@@ -134,14 +197,38 @@ export function RecipeEditor(props: RecipeEditorProps) {
   // flight would create a second recipe: `createRecipe` mints its own id.
   const inFlight = useRef(false);
   const save = async () => {
-    setAttempted(true);
-    if (problems.length > 0 || inFlight.current) return;
+    if (problems.length > 0) {
+      // Drawn now, so the first box with a problem can take the focus.
+      flushSync(() => setAttempted(true));
+      const first = formRef.current?.querySelector<HTMLElement>(
+        '[aria-invalid="true"]',
+      );
+      first?.focus({ preventScroll: true });
+      first?.scrollIntoView({ block: "center" });
+      return;
+    }
+    if (inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
     setFailure(null);
     try {
       let id = recipeId;
       const fields = recipeFields(form);
+      // A draft's lists are always written: an unchecked match is stored as
+      // the AI's item and saves as the words. A new recipe has nothing yet.
+      const changed =
+        props.mode === "edit" && !isDraft ? changedParts(opened, form) : null;
+      // A new recipe whose ingredients or method were refused is deleted, so
+      // leaving here never leaves half of it. If that fails too, the id stays
+      // and a retry writes to the same recipe.
+      const takeBack = async (recipe: string) => {
+        if (props.mode !== "new") return;
+        const gone = unwrapResult(
+          (await deleteRecipe({ recipeId: recipe })).data?.deleteRecipe,
+          "DeletedRecipe",
+        );
+        if (gone.ok) setRecipeId(null);
+      };
       // A new recipe is written Private and shared last (`createFields`), so
       // a later write that fails never leaves a half-written shared recipe —
       // on a retry too, since the row this editor created is still Private
@@ -160,12 +247,15 @@ export function RecipeEditor(props: RecipeEditorProps) {
         id = created.data.id;
         // A retry after a later step fails edits this recipe, never a second.
         setRecipeId(id);
-      } else if (!isDraft) {
+      } else if (
+        !isDraft &&
+        (changed === null || Object.keys(changed.fields).length > 0)
+      ) {
         const updated = unwrapResult(
           (
             await updateRecipe({
               recipeId: id,
-              input: props.mode === "new" ? createFields(form) : fields,
+              input: changed === null ? createFields(form) : changed.fields,
             })
           ).data?.updateRecipe,
           "Recipe",
@@ -176,31 +266,37 @@ export function RecipeEditor(props: RecipeEditorProps) {
         }
       }
 
-      const lines = unwrapResult(
-        (
-          await setIngredients({
-            recipeId: id,
-            ingredients: ingredientInputs(form),
-          })
-        ).data?.setRecipeIngredients,
-        "RecipeIngredientsPayload",
-      );
-      if (!lines.ok) {
-        setFailure({ step: "save the ingredients", failure: lines.error });
-        return;
+      if (changed?.ingredients !== false) {
+        const lines = unwrapResult(
+          (
+            await setIngredients({
+              recipeId: id,
+              ingredients: ingredientInputs(form),
+            })
+          ).data?.setRecipeIngredients,
+          "RecipeIngredientsPayload",
+        );
+        if (!lines.ok) {
+          setFailure({ step: "save the ingredients", failure: lines.error });
+          await takeBack(id);
+          return;
+        }
       }
-      const steps = unwrapResult(
-        (
-          await setInstructions({
-            recipeId: id,
-            instructions: stepInputs(form),
-          })
-        ).data?.setRecipeInstructions,
-        "RecipeInstructionsPayload",
-      );
-      if (!steps.ok) {
-        setFailure({ step: "save the method", failure: steps.error });
-        return;
+      if (changed?.steps !== false) {
+        const steps = unwrapResult(
+          (
+            await setInstructions({
+              recipeId: id,
+              instructions: stepInputs(form),
+            })
+          ).data?.setRecipeInstructions,
+          "RecipeInstructionsPayload",
+        );
+        if (!steps.ok) {
+          setFailure({ step: "save the method", failure: steps.error });
+          await takeBack(id);
+          return;
+        }
       }
 
       if (isDraft || shareLast) {
@@ -227,13 +323,16 @@ export function RecipeEditor(props: RecipeEditorProps) {
         form.privacy === "PRIVATE" ? "Saved. Only you can see it." : "Saved.",
         { tone: "success" },
       );
+      forget();
+      onFinished();
       navigate.replace(`/recipes/${id}`);
       router.refresh();
     } catch (thrown) {
+      console.error("Saving the recipe failed:", thrown);
       setFailure({
         step: "save",
         failure: failureFromTransport({
-          message: thrown instanceof Error ? thrown.message : String(thrown),
+          message: "That didn’t go through. Try again in a moment.",
         }),
       });
     } finally {
@@ -255,10 +354,16 @@ export function RecipeEditor(props: RecipeEditorProps) {
       setDeleteFailure(result.error);
       return;
     }
-    setConfirmingDelete(false);
+    // R-249: close first (now, not at the next render), then leave once the
+    // sheet is off the history, or Back from Recipes opens the deleted recipe.
+    flushSync(() => setConfirmingDelete(false));
+    forget();
+    onFinished();
     notify(isDraft ? "Draft discarded." : "Recipe deleted.");
-    navigate.replace("/recipes");
-    router.refresh();
+    afterHistorySettles(() => {
+      navigate.replace("/recipes");
+      router.refresh();
+    });
   };
 
   return (
@@ -288,7 +393,36 @@ export function RecipeEditor(props: RecipeEditorProps) {
         </AIDraftField>
       )}
 
+      {(returned || restored) && dirty && (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-md border border-edge bg-card py-2 pr-2 pl-4"
+        >
+          <p className="t-cap m-0 min-w-0 flex-1 text-ink-2">
+            {props.mode === "new"
+              ? "This is the recipe you started earlier."
+              : "These are changes you haven't saved."}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              const fresh = props.mode === "new" ? blankForm() : props.initial;
+              if (props.mode === "new") setRecipeId(null);
+              setOpened(fresh);
+              setForm(fresh);
+              setAttempted(false);
+              setFailure(null);
+            }}
+          >
+            Start over
+          </Button>
+        </div>
+      )}
+
       <form
+        ref={formRef}
+        autoComplete="off"
         className="flex flex-col gap-6"
         noValidate
         onSubmit={(event) => {
@@ -296,11 +430,7 @@ export function RecipeEditor(props: RecipeEditorProps) {
           void save();
         }}
       >
-        <Field
-          data-invalid={
-            shownProblems.some((p) => p.field === "name") || undefined
-          }
-        >
+        <Field data-invalid={nameProblem !== undefined || undefined}>
           <FieldLabel htmlFor={nameId}>Name</FieldLabel>
           <Input
             id={nameId}
@@ -308,13 +438,17 @@ export function RecipeEditor(props: RecipeEditorProps) {
             autoComplete="off"
             enterKeyHint="next"
             placeholder="Recipe name"
-            aria-invalid={
-              shownProblems.some((p) => p.field === "name") || undefined
+            aria-invalid={nameProblem !== undefined || undefined}
+            aria-describedby={
+              nameProblem === undefined ? undefined : `${nameId}-problem`
             }
             onChange={(event) =>
               setForm((current) => ({ ...current, name: event.target.value }))
             }
           />
+          {nameProblem !== undefined && (
+            <Problem id={`${nameId}-problem`}>{nameProblem.message}</Problem>
+          )}
         </Field>
 
         <div className="flex flex-col gap-2">
@@ -354,6 +488,7 @@ export function RecipeEditor(props: RecipeEditorProps) {
                 key={line.key}
                 line={line}
                 position={index + 1}
+                problems={rowProblems(line.key)}
                 onChange={(next) => updateLine(line.key, () => next)}
                 onRemove={() =>
                   setForm((current) => ({
@@ -393,50 +528,70 @@ export function RecipeEditor(props: RecipeEditorProps) {
             Method
           </h2>
           <ol className="flex flex-col gap-3">
-            {form.steps.map((step, index) => (
-              <li key={step.key} className="flex items-start gap-2">
-                <span
-                  aria-hidden
-                  className="tabular mt-2.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-raised t-micro text-ink"
-                >
-                  {index + 1}
-                </span>
-                <Textarea
-                  aria-label={`Step ${index + 1}`}
-                  value={step.text}
-                  rows={2}
-                  className="min-h-11 flex-1"
-                  placeholder={index === 0 ? "Stir with ice, then strain." : ""}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      steps: current.steps.map((row) =>
-                        row.key === step.key
-                          ? { ...row, text: event.target.value }
-                          : row,
-                      ),
-                    }))
-                  }
-                />
-                <IconButton
-                  type="button"
-                  variant="ghost"
-                  aria-label={`Remove step ${index + 1}`}
-                  onClick={() => {
-                    feedback("tick");
-                    setForm((current) => ({
-                      ...current,
-                      steps:
-                        current.steps.length === 1
-                          ? [emptyStep()]
-                          : current.steps.filter((row) => row.key !== step.key),
-                    }));
-                  }}
-                >
-                  <Close aria-hidden />
-                </IconButton>
-              </li>
-            ))}
+            {form.steps.map((step, index) => {
+              const problem = rowProblems(step.key)[0];
+              return (
+                <li key={step.key} className="flex items-start gap-2">
+                  <span
+                    aria-hidden
+                    className="tabular mt-2.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-raised t-micro text-ink"
+                  >
+                    {index + 1}
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <Textarea
+                      aria-label={`Step ${index + 1}`}
+                      aria-invalid={problem !== undefined || undefined}
+                      aria-describedby={
+                        problem === undefined
+                          ? undefined
+                          : `${step.key}-problem`
+                      }
+                      value={step.text}
+                      rows={2}
+                      className="min-h-11"
+                      placeholder={
+                        index === 0 ? "Stir with ice, then strain." : ""
+                      }
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          steps: current.steps.map((row) =>
+                            row.key === step.key
+                              ? { ...row, text: event.target.value }
+                              : row,
+                          ),
+                        }))
+                      }
+                    />
+                    {problem !== undefined && (
+                      <Problem id={`${step.key}-problem`}>
+                        {problem.message}
+                      </Problem>
+                    )}
+                  </div>
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    aria-label={`Remove step ${index + 1}`}
+                    onClick={() => {
+                      feedback("tick");
+                      setForm((current) => ({
+                        ...current,
+                        steps:
+                          current.steps.length === 1
+                            ? [emptyStep()]
+                            : current.steps.filter(
+                                (row) => row.key !== step.key,
+                              ),
+                      }));
+                    }}
+                  >
+                    <Close aria-hidden />
+                  </IconButton>
+                </li>
+              );
+            })}
           </ol>
           <Button
             type="button"
@@ -471,9 +626,9 @@ export function RecipeEditor(props: RecipeEditorProps) {
         </Field>
 
         <Field>
-          <FieldLabel id={`${nameId}-privacy`}>Who can see it</FieldLabel>
+          <FieldLabel id={`${nameId}-privacy`}>Who sees it</FieldLabel>
           <SegmentedControl<RecipePrivacy>
-            aria-label="Who can see it"
+            aria-label="Who sees it"
             value={form.privacy}
             onValueChange={(privacy) =>
               setForm((current) => ({ ...current, privacy }))
@@ -486,24 +641,16 @@ export function RecipeEditor(props: RecipeEditorProps) {
           <FieldDescription>{PRIVACY_COPY[form.privacy].line}</FieldDescription>
         </Field>
 
-        {shownProblems.length > 0 && (
-          <ul
-            aria-live="polite"
-            className="flex flex-col gap-1 t-cap text-danger"
-          >
-            {shownProblems.map((problem) => (
-              <li key={problem.message}>{problem.message}</li>
-            ))}
-          </ul>
-        )}
-        {failure !== null && (
-          <ApiError
-            title={`Couldn't ${failure.step}`}
-            error={failure.failure}
-          />
-        )}
-
-        <ActionBar>
+        <ActionBar className="flex-wrap">
+          {/* In the bar, so it is on screen wherever the page is scrolled. */}
+          {failure !== null && (
+            <div className="w-full shrink-0">
+              <ApiError
+                title={`Couldn't ${failure.step}`}
+                error={failure.failure}
+              />
+            </div>
+          )}
           <Button
             type="submit"
             disabled={saving}
@@ -552,6 +699,15 @@ export function RecipeEditor(props: RecipeEditorProps) {
   );
 }
 
+/** What is wrong with one box, under it. */
+function Problem({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <FieldError id={id} className="t-cap text-danger">
+      {children}
+    </FieldError>
+  );
+}
+
 /**
  * One ingredient: the amount, then what it is. A line the search matched to
  * a catalog item shows the item, and while it is the AI's suggestion it
@@ -560,21 +716,28 @@ export function RecipeEditor(props: RecipeEditorProps) {
 function IngredientRow({
   line,
   position,
+  problems,
   onChange,
   onRemove,
 }: {
   line: DraftIngredient;
   position: number;
+  problems: readonly FormProblem[];
   onChange: (next: DraftIngredient) => void;
   onRemove: () => void;
 }) {
   const label = line.name.trim() === "" ? `ingredient ${position}` : line.name;
   const suggested = line.match?.state === "suggested";
+  const invalid = (part: "name" | "amount") =>
+    problems.some((p) => p.field === "ingredient" && p.part === part)
+      ? { "aria-invalid": true, "aria-describedby": `${line.key}-problem` }
+      : {};
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-edge bg-card p-3">
       <div className="flex items-center gap-2">
         <Input
           aria-label={`Amount of ${label}`}
+          {...invalid("amount")}
           value={line.amount}
           placeholder="1 oz"
           className="w-24 shrink-0"
@@ -585,6 +748,7 @@ function IngredientRow({
         {line.match === null ? (
           <Input
             aria-label={`Ingredient ${position}`}
+            {...invalid("name")}
             value={line.name}
             placeholder="Gin"
             className="min-w-0 flex-1"
@@ -609,6 +773,11 @@ function IngredientRow({
           <Close aria-hidden />
         </IconButton>
       </div>
+      {problems.length > 0 && (
+        <Problem id={`${line.key}-problem`}>
+          {problems.map((p) => p.message).join(" ")}
+        </Problem>
+      )}
       {line.match !== null && (
         <AIDraftField source="suggested" drafted={suggested}>
           <div

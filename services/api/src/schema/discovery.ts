@@ -45,6 +45,7 @@ import {
   offsetPage,
   PlaceActorDescriptor,
   pageArgs,
+  TierListsCollectionActorDescriptor,
   ValidationError,
   viewerCollectionActorId,
 } from "@cellar-assistant/contracts";
@@ -53,7 +54,11 @@ import { CellarType } from "./cellar.ts";
 import { ItemCheckInType, ItemInterface, ItemReviewType } from "./item.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
 import { LngLatInput } from "./place.ts";
-import { PlaceStubType, TierListItemType } from "./tier-list.ts";
+import {
+  PlaceStubType,
+  TierListConnection,
+  TierListItemType,
+} from "./tier-list.ts";
 import { UserProfileType } from "./user.ts";
 import { Viewer } from "./viewer.ts";
 
@@ -374,7 +379,7 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
       "The /search Nearby Places strip: places in a ±0.018° box around " +
       "`location` (the old strip's ~2km), nearest first. The same browse " +
       "`mapBrowse` runs, on your own map actor; cluster bubbles are dropped, " +
-      "as the old strip dropped them.",
+      "as the old strip dropped them, and so are permanently closed places.",
     args: {
       ...t.arg.connectionArgs(),
       location: t.arg({ type: LngLatInput, required: true }),
@@ -438,7 +443,10 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
           (
             node,
           ): node is MapPlace & { location: { lng: number; lat: number } } =>
-            !isMapCluster(node) && node.location !== null,
+            !isMapCluster(node) &&
+            node.location !== null &&
+            // H-50: closed for good is never a place to go. Unknown stays.
+            node.closedPermanently !== true,
         )
         .map((node): NearbyPlace => ({
           distanceMeters: distanceMeters({ lng, lat }, node.location),
@@ -453,6 +461,35 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
         .sort((a, b) => a.distanceMeters - b.distanceMeters)
         .slice(0, limit);
       return connectionFromPage(offsetPage(nearby, toPageArgs(args)));
+    },
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
+/* A stranger's public lists                                                   */
+/* -------------------------------------------------------------------------- */
+
+builder.objectField(UserProfileType, "publicTierLists", (t) =>
+  t.field({
+    type: TierListConnection,
+    nullable: true,
+    description:
+      "PEOPLE-25: the PUBLIC tier lists of someone who is not your friend, " +
+      "most recently changed first: their part of `myTierLists(section: " +
+      "DISCOVER)`. `totalCount` counts PUBLIC lists only. Empty for a friend " +
+      "(read `friendProfile.tierLists`) and for yourself.",
+    args: t.arg.connectionArgs(),
+    resolve: async (person, args, context) => {
+      const viewerId = context.ctx.viewerId;
+      if (viewerId === null) return null;
+      return connectionFromPage(
+        await context
+          .actor(
+            TierListsCollectionActorDescriptor,
+            viewerCollectionActorId(viewerId),
+          )
+          .publicOf(person.id, toPageArgs(args)),
+      );
     },
   }),
 );

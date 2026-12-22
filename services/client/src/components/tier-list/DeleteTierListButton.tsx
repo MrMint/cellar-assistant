@@ -1,10 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useMutation } from "urql";
 import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { Delete, ICON_STROKE } from "@/components/app/icons";
+import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { FieldError } from "@/components/app/parts/Field";
 import { useNavigate } from "@/components/app/useNavigate";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,6 @@ export function DeleteTierListButton({
   /** Before the move to `/tier-lists` (a sheet closes itself here). */
   onDeleted?: () => void;
 }) {
-  const router = useRouter();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<ApiFailure | null>(null);
@@ -56,9 +56,14 @@ export function DeleteTierListButton({
     }
     setOpen(false);
     onDeleted?.();
-    navigate.push("/tier-lists");
-    router.refresh();
-  }, [deleteTierList, navigate, onDeleted, router, tierListId]);
+    // LISTS-2: leave once the closing sheets' own Backs have landed, or they
+    // undo the move and the deleted list's page stays. Replaced, not pushed:
+    // Back must not lead to the list that is gone.
+    notify(`Deleted ${name}`);
+    afterHistorySettles(() =>
+      navigate.replace("/tier-lists", { kind: "back" }),
+    );
+  }, [deleteTierList, name, navigate, onDeleted, tierListId]);
 
   return (
     <>
@@ -78,8 +83,10 @@ export function DeleteTierListButton({
         title="Delete this list?"
         description={
           <>
-            <strong className="text-ink">{name}</strong> and its{" "}
-            {kindNoun(listType, itemCount)} go. The drinks and places stay.
+            <strong className="text-ink">{name}</strong>
+            {itemCount === 0
+              ? " has nothing on it."
+              : ` and its ${kindNoun(listType, itemCount)} go. The drinks and places stay.`}
           </>
         }
         confirmLabel="Delete"

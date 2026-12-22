@@ -31,9 +31,11 @@
 import type { CountryCode } from "libphonenumber-js";
 import { ShoppingBag } from "lucide-react";
 import {
+  type RefObject,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useTransition,
@@ -74,6 +76,7 @@ import {
   pinAddressDraft,
   pinAddressNotFound,
 } from "../adapter";
+import { AddPlaceMapStrip, type StripPoint } from "./AddPlaceMapStrip";
 import { repinAddress } from "./add-place-sheet";
 import {
   CategoryMultiSelect,
@@ -199,8 +202,21 @@ interface CreatePlaceFormProps {
   sheet?: {
     onCancel: () => void;
     onOpenPlace: (placeId: string) => void;
+    /** VQ-4: what was typed, for the form the turned phone mounts next. */
+    kept: RefObject<KeptPlace | null>;
   };
 }
+
+/** What Add a place holds when its sheet becomes the dialog (VQ-4). */
+export type KeptPlace = {
+  values: FormFields;
+  /** The same creation, so a save sent before the turn is never made twice. */
+  creationId: string;
+  detailsOpen: boolean;
+  googlePlacesDismissed: boolean;
+  googlePlaceId: string | null;
+  pinDraft: Partial<Record<PinAddressField, string>>;
+};
 
 /**
  * The category options a place's stored categories select. A category
@@ -302,18 +318,34 @@ export function placeSaveFailureWords({
   return error ?? "Something went wrong.";
 }
 
+/**
+ * MAP-24: whether the strip's new centre is another spot. The map also
+ * settles when it is only resized, at the same centre bar rounding, and that
+ * must not send the place a new location. 1e-6° is about 10 cm.
+ */
+export const pinMoved = (from: StripPoint, to: StripPoint): boolean =>
+  Math.abs(from.latitude - to.latitude) > 1e-6 ||
+  Math.abs(from.longitude - to.longitude) > 1e-6;
+
 // =============================================================================
 // Component
 // =============================================================================
 
 export function CreatePlaceForm({
-  latitude,
-  longitude,
+  latitude: startLatitude,
+  longitude: startLongitude,
   initialName = "",
   edit,
   sheet,
 }: CreatePlaceFormProps) {
   const editing = edit !== undefined;
+  const [kept] = useState(() => sheet?.kept.current ?? null);
+  // MAP-24: editing has the create dialog's map; the pin it was moved to.
+  const [movedTo, setMovedTo] = useState<StripPoint | null>(null);
+  const { latitude, longitude } = movedTo ?? {
+    latitude: startLatitude,
+    longitude: startLongitude,
+  };
   const navigate = useNavigate();
   const fieldId = useId();
   const idOf = (name: keyof FormFields) => `${fieldId}-${name}`;
@@ -343,22 +375,24 @@ export function CreatePlaceForm({
   /** F-200: the debounced duplicate check is pending or in flight. */
   const [checking, setChecking] = useState(false);
   /** F-200: "More details" — open from the start when editing. */
-  const [detailsOpen, setDetailsOpen] = useState(editing);
+  const [detailsOpen, setDetailsOpen] = useState(kept?.detailsOpen ?? editing);
   const [addressLoading, setAddressLoading] = useState(!editing);
   /** What the pin's reverse geocode filled in — the "From pin" marks' draft. */
   const [pinDraft, setPinDraft] = useState<
     Partial<Record<PinAddressField, string>>
-  >({});
+  >(kept?.pinDraft ?? {});
   const duplicateCheckTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
   // Google Places state
   const [googlePlaces, setGooglePlaces] = useState<GoogleNearbyPlace[]>([]);
   const [googlePlacesLoading, setGooglePlacesLoading] = useState(!editing);
   // Editing starts from the place's own values; there is no listing to pick.
-  const [googlePlacesDismissed, setGooglePlacesDismissed] = useState(editing);
+  const [googlePlacesDismissed, setGooglePlacesDismissed] = useState(
+    kept?.googlePlacesDismissed ?? editing,
+  );
   const [selectedGooglePlaceId, setSelectedGooglePlaceId] = useState<
     string | null
-  >(null);
+  >(kept?.googlePlaceId ?? null);
   const [enriching, setEnriching] = useState(false);
   /** Which pick's details may still land — a later pick retires earlier ones. */
   const prefillRequest = useRef(0);
@@ -368,7 +402,7 @@ export function CreatePlaceForm({
    * same creation — the server returns the row the first attempt wrote
    * instead of refusing the retry as a duplicate of it.
    */
-  const [creationId] = useState(() => crypto.randomUUID());
+  const [creationId] = useState(() => kept?.creationId ?? crypto.randomUUID());
 
   const {
     control,
@@ -383,7 +417,7 @@ export function CreatePlaceForm({
           ...edit.values,
           categories: categoryOptionsFor(edit.values.categories),
         }
-      : {
+      : (kept?.values ?? {
           name: initialName,
           categories: [],
           street_address: "",
@@ -394,8 +428,23 @@ export function CreatePlaceForm({
           phone: "",
           website: "",
           description: "",
-        },
+        }),
   });
+
+  const keptRef = sheet?.kept;
+  const keep = useRef(() => {});
+  keep.current = () => {
+    if (keptRef === undefined) return;
+    keptRef.current = {
+      values: getValues(),
+      creationId,
+      detailsOpen,
+      googlePlacesDismissed,
+      googlePlaceId: selectedGooglePlaceId,
+      pinDraft: pinDraftRef.current,
+    };
+  };
+  useLayoutEffect(() => () => keep.current(), []);
 
   const nameValue = watch("name");
   const fromPin = (field: PinAddressField): boolean =>
@@ -404,7 +453,9 @@ export function CreatePlaceForm({
   const phoneCountry = toSupportedCountryCode(countryCodeValue) ?? "US";
 
   // The draft the last pin wrote, for re-drafting when the pin moves (FS-1).
-  const pinDraftRef = useRef<Partial<Record<PinAddressField, string>>>({});
+  const pinDraftRef = useRef<Partial<Record<PinAddressField, string>>>(
+    kept?.pinDraft ?? {},
+  );
 
   // Auto-fill address from reverse geocode + fetch Google nearby places on
   // mount, and again whenever the sheet's pin moves — a new place only: an
@@ -679,6 +730,12 @@ export function CreatePlaceForm({
     .map((part) => part.trim())
     .filter(Boolean)
     .join(", ");
+  const addressHeld = watch([
+    "street_address",
+    "locality",
+    "region",
+    "postcode",
+  ]);
   const pinLine = pinLineWords({ loading: addressLoading, editing, address });
   const detailsId = `${fieldId}-details`;
   /** F-184 / F-282: adding, from md the pin's address shows as fields. */
@@ -698,18 +755,34 @@ export function CreatePlaceForm({
       <div className="flex flex-col gap-4">
         {/* F-200 (Places-Place 25 to 28): the board's sheet, top to bottom.
             In the map's sheet (FS-1) the sheet draws this row itself. */}
-        {!sheet && (
+        {edit && (
+          <div data-slot="edit-place-head" className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <h1 className="t-title m-0 min-w-0 flex-1 text-ink">
+                {edit.reviewStatus === "REJECTED"
+                  ? "Edit & resubmit"
+                  : "Edit place"}
+              </h1>
+              <IconButton
+                aria-label="Back to place"
+                onClick={() => navigate.push(`/places/${edit.placeId}`)}
+              >
+                <Close />
+              </IconButton>
+            </div>
+            <p className="t-body m-0 text-ink-2">
+              Fix it, then send it for review again
+            </p>
+          </div>
+        )}
+        {!sheet && !edit && (
           <div className="flex items-center gap-2">
             <p className="t-body m-0 min-w-0 flex-1 text-ink-2">
-              {editing
-                ? "Fix it, then send it for review again"
-                : "At the map’s centre pin"}
+              At the map’s centre pin
             </p>
             <IconButton
-              aria-label={editing ? "Back to place" : "Back to map"}
-              onClick={() =>
-                navigate.push(edit ? `/places/${edit.placeId}` : "/map")
-              }
+              aria-label="Back to map"
+              onClick={() => navigate.push("/map")}
             >
               <Close />
             </IconButton>
@@ -738,6 +811,17 @@ export function CreatePlaceForm({
               })}
             </AlertDescription>
           </Alert>
+        )}
+
+        {edit && (
+          <div className="overflow-hidden rounded-lg">
+            <AddPlaceMapStrip
+              start={{ latitude, longitude }}
+              onMove={(point) => {
+                if (pinMoved({ latitude, longitude }, point)) setMovedTo(point);
+              }}
+            />
+          </div>
         )}
 
         {/* Name */}
@@ -967,7 +1051,7 @@ export function CreatePlaceForm({
           )}
         >
           <h2 className="t-head m-0 text-ink">Address</h2>
-          {pinAddressNotFound(addressLoading, pinDraft) && (
+          {pinAddressNotFound(addressLoading, pinDraft, addressHeld) && (
             <p className="t-cap m-0 text-ink-2">
               Couldn’t find an address for this pin. Add it below if you know
               it.
@@ -1206,24 +1290,6 @@ export function CreatePlaceForm({
           />
         </div>
 
-        {/* Why Add is waiting, then Add here */}
-        {(checking || awaitingChoice || (!ready && !editing)) && (
-          <p
-            data-slot="add-hint"
-            className={cn(
-              "t-body m-0 text-center text-ink-2",
-              sheet && "md:text-right",
-            )}
-          >
-            {awaitingChoice
-              ? "Open it, or say it’s new"
-              : checking
-                ? "Checking for it nearby"
-                : nameValue.trim() === ""
-                  ? "Name it to add it"
-                  : "Pick a kind to add it"}
-          </p>
-        )}
         {/* F-184 (Map-desktop add): in the dialog, Cancel then the commit,
             right-aligned; a phone's sheet keeps one full-width commit (its
             own close leaves). F-248: pinned to the dialog's foot while its
@@ -1231,11 +1297,30 @@ export function CreatePlaceForm({
         <div
           data-slot="create-place-foot"
           className={cn(
-            "flex gap-2",
+            "flex flex-wrap gap-2",
+            // MAP-35: the phone's sheet pins it too, clear of the tab bar.
             sheet &&
-              "md:sticky md:bottom-0 md:z-10 md:-mx-5 md:justify-end md:bg-surface-1 md:px-5 md:py-4",
+              "sticky bottom-0 z-10 -mx-4 bg-surface-1 px-4 pt-2 pb-4 md:-mx-5 md:justify-end md:px-5 md:py-4",
           )}
         >
+          {/* Why Add is waiting: in the pinned foot, never under it (VL-9). */}
+          {(checking || awaitingChoice || (!ready && !editing)) && (
+            <p
+              data-slot="add-hint"
+              className={cn(
+                "t-body m-0 basis-full text-center text-ink-2",
+                sheet && "md:text-right",
+              )}
+            >
+              {awaitingChoice
+                ? "Open it, or say it’s new"
+                : checking
+                  ? "Checking for it nearby"
+                  : nameValue.trim() === ""
+                    ? "Name it to add it"
+                    : "Pick a kind to add it"}
+            </p>
+          )}
           {sheet && (
             <Button
               type="button"

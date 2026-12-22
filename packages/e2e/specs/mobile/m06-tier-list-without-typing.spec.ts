@@ -5,7 +5,7 @@ import { Gql, openEditOrder } from "../../fixtures/test.ts";
 /**
  * X16 at 390x844 — tier lists without typing:
  *
- *  1. An empty list's "Add from what you’ve tasted" opens Add entry on its
+ *  1. An empty list's "Add a wine" opens Add entry on its
  *     sections (In your cellars first, for an account whose cellars hold
  *     wines); two rows ticked are **one** "Add 2 wines", and the toast's
  *     single Undo takes both back.
@@ -22,6 +22,9 @@ import { Gql, openEditOrder } from "../../fixtures/test.ts";
  * are created.
  */
 test.describe.configure({ mode: "serial" });
+
+/** "Good" on the Which band? step (`RANKED_BANDS`). */
+const GOOD_BAND = 3;
 
 const created: string[] = [];
 let emptyListId: string | undefined;
@@ -114,9 +117,7 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
     );
 
     await page.goto(`/tier-lists/${id}`);
-    await page
-      .getByRole("button", { name: "Add from what you’ve tasted", exact: true })
-      .tap();
+    await page.getByRole("button", { name: "Add a wine", exact: true }).tap();
     const sheet = page.getByRole("dialog", { name: "Add a wine" });
     await expect(sheet).toBeVisible();
     // No typing: the sections are there before any search.
@@ -129,7 +130,7 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
     // Each row says why it is there.
     await expect(rows.first()).toContainText(/In |Finished · /);
 
-    const add = sheet.getByRole("button", { name: /^Add \d+ entr/ });
+    const add = sheet.getByRole("button", { name: /^Add \d+ wines?$/ });
     await expect(
       sheet.getByRole("button", { name: "Pick what to add" }),
     ).toBeDisabled();
@@ -141,14 +142,34 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
 
     const toast = page
       .locator("[data-sonner-toast]")
-      .filter({ hasText: /^Added 2 entries/ });
+      .filter({ hasText: /^Added 2 wines/ });
+    // R-46: with one of them unrated, the app asks its band before it adds
+    // any; rated wines go straight to the bands their ratings give them.
+    const band = page.getByRole("group", { name: "Band" });
+    await expect(toast.or(band).first()).toBeVisible({ timeout: 15_000 });
+    const asked = await band.isVisible();
+    if (asked) {
+      expect(await entries(api, id), "added before a band was picked").toEqual(
+        [],
+      );
+      await band.getByRole("button", { name: /^Good/ }).tap();
+    }
     await expect(toast, "no toast counting the multi-add").toBeVisible({
       timeout: 15_000,
     });
-    await eventually(
-      async () => ((await entries(api, id)).length === 2 ? true : null),
+    const added = await eventually(
+      async () => {
+        const rows = await entries(api, id);
+        return rows.length === 2 ? rows : null;
+      },
       { timeoutMs: 20_000, what: "both entries to reach the server" },
     );
+    if (asked) {
+      expect(
+        added.some((row) => row.band === GOOD_BAND),
+        "none went in the band picked",
+      ).toBe(true);
+    }
 
     // One Undo takes the whole multi-add back.
     await toast.getByRole("button", { name: "Undo" }).tap();
@@ -191,8 +212,8 @@ test("a list started from your ratings lands pre-banded", async ({ page }) => {
 
     await page.goto("/tier-lists/add");
     await page
-      .getByRole("group", { name: "Kind" })
-      .getByRole("button", { name: label })
+      .getByRole("radiogroup", { name: "Kind" })
+      .getByRole("radio", { name: label })
       .tap();
     // An unnamed list takes the type's name.
     await expect(page.getByLabel("Name")).toHaveValue(
@@ -318,7 +339,7 @@ test.describe("at 320 pt", () => {
     const bar = page.getByRole("region", { name: "Rearranging" });
     await expect(bar).toBeVisible();
     // The dock (F-91): "Add a <kind>" and Done until a row is picked, then
-    // the moves; no Undo or Redo in the bar (FR-8).
+    // the moves.
     for (const name of [/^Add an? \w+$/, /^Done$/]) {
       await expect(bar.getByRole("button", { name })).toBeVisible();
     }
@@ -334,18 +355,17 @@ test.describe("at 320 pt", () => {
     ]) {
       await expect(bar.getByRole("button", { name })).toBeVisible();
     }
+    // F-91: the bar itself is flush and full width; its controls keep the
+    // 16 px gutters.
     const edges = await edgesOf(bar);
-    expect(
-      edges.left,
-      "the bar crosses the left gutter",
-    ).toBeGreaterThanOrEqual(16 - 0.5);
-    expect(edges.right, "the bar crosses the right gutter").toBeLessThanOrEqual(
-      320 - 16 + 0.5,
-    );
     for (const button of await bar.getByRole("button").all()) {
       const b = await edgesOf(button);
-      expect(b.right, "a control spills out of the bar").toBeLessThanOrEqual(
-        edges.right + 0.5,
+      expect(
+        b.left,
+        "a control crosses the left gutter",
+      ).toBeGreaterThanOrEqual(16 - 0.5);
+      expect(b.right, "a control crosses the right gutter").toBeLessThanOrEqual(
+        320 - 16 + 0.5,
       );
     }
     const overflow = await bar.evaluate(

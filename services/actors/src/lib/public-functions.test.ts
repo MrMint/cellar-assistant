@@ -40,6 +40,10 @@ const ALLOWED: Readonly<Record<string, Use>> = {
     calledFrom: "actors/place-search-actor.ts",
     why: "PlaceSearchActor's ranked text/vector/tier-list place search (hand_written_sql_lane)",
   },
+  fold_accents: {
+    calledByFunction: "search_places_hybrid",
+    why: "accent folding for name searches, and the expression idx_places_name_folded_trgm indexes (HOME-1, 20261222035002_fold_accents)",
+  },
   search_places_adaptive_cluster: {
     calledFrom: "actors/map-actor.ts",
     why: "MapActor's clustered map viewport query (hand_written_sql_lane)",

@@ -19,6 +19,8 @@ import { ItemFriendsCheckInsQuery } from "@/components/item/fragments";
 import { useItemActions } from "@/components/item/ItemActions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAskAgain } from "@/hooks/useAskAgain";
+import { useReread } from "@/hooks/useReread";
 import { type FragmentOf, readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
@@ -175,17 +177,39 @@ export function YourLog({
   const [mode, setMode] = useState<LogDrinkMode>({ kind: "new" });
   const [actionsFor, setActionsFor] = useState<DrinkLogRow | null>(null);
   const [all, setAll] = useState(false);
+  // VD-7: "All n check-ins" goes as it is pressed, so focus goes to the
+  // first check-in it brought.
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!all) return;
+    const row = list.current?.children[FIRST];
+    if (!(row instanceof HTMLElement)) return;
+    const button = row.querySelector("button");
+    if (button === null) row.tabIndex = -1;
+    (button ?? row).focus({ preventScroll: true });
+  }, [all]);
   // The ⋯ sheet is titled with the log's date and time (Cellars-Pour 28).
   const menuDate = useLocalDate(actionsFor?.createdAt ?? "", true);
 
-  const [{ data, fetching, error }, reexecute] = useQuery({
+  const variables = {
+    type: subject.itemType,
+    itemId: subject.itemId,
+    first: SHOWN,
+  };
+  const [{ data, fetching, error }] = useQuery({
     query: ItemDrinkLogQuery,
-    variables: { type: subject.itemType, itemId: subject.itemId, first: SHOWN },
+    variables,
   });
+  const reread = useReread(ItemDrinkLogQuery, variables);
+  const unread = data === undefined && error !== undefined;
+  const { askAgain, asking } = useAskAgain(unread, reread);
+  // ITEM-22: this section's own writes, for Friends' check-ins to re-read on.
+  const [writes, setWrites] = useState(0);
   const refresh = useCallback(() => {
-    reexecute({ requestPolicy: "network-only" });
+    void reread();
+    setWrites((count) => count + 1);
     router.refresh();
-  }, [reexecute, router]);
+  }, [reread, router]);
   const onSaved = useDrinkLogFeedback({
     itemName: subject.itemName,
     onChanged: refresh,
@@ -207,8 +231,8 @@ export function YourLog({
   useEffect(() => {
     if (logVersion === seenVersion.current) return;
     seenVersion.current = logVersion;
-    reexecute({ requestPolicy: "network-only" });
-  }, [logVersion, reexecute]);
+    void reread();
+  }, [logVersion, reread]);
 
   const openNew = () => {
     if (actions !== null) {
@@ -268,13 +292,7 @@ export function YourLog({
         data-slot="your-log"
         className={cn("flex min-w-0 flex-col gap-2", className)}
       >
-        <h2
-          id="your-log-heading"
-          className={cn(
-            "t-micro m-0 px-4 text-ink-3",
-            wide && "md:t-quote md:px-0 md:font-light md:text-ink",
-          )}
-        >
+        <h2 id="your-log-heading" className="t-quote m-0 font-light text-ink">
           Your log
           {wide && rows.length > 0 && (
             // The count is read out by "All N check-ins"; the heading keeps
@@ -288,14 +306,19 @@ export function YourLog({
           )}
         </h2>
         <div className="flex min-w-0 flex-col overflow-hidden rounded-lg bg-surface-1">
-          {data === undefined && fetching ? (
+          {data === undefined && (fetching || asking) ? (
             <div className="flex flex-col gap-2 p-4" aria-busy="true">
               <Skeleton className="h-5 w-2/3" />
               <Skeleton className="h-4 w-1/2" />
             </div>
           ) : !result.ok && (data !== undefined || error !== undefined) ? (
-            <div className="p-4">
+            <div className="flex flex-col items-start gap-3 p-4">
               <ApiError error={result.error} />
+              {unread && (
+                <Button variant="outline" onClick={askAgain}>
+                  Try again
+                </Button>
+              )}
             </div>
           ) : rows.length === 0 ? (
             // KIT empty state: glyph, title, one action.
@@ -313,6 +336,7 @@ export function YourLog({
           ) : (
             <>
               <ul
+                ref={list}
                 aria-label="Your log, newest first"
                 className="m-0 flex list-none flex-col divide-y divide-rule p-0"
               >
@@ -348,7 +372,7 @@ export function YourLog({
             </>
           )}
         </div>
-        <FriendsCheckIns subject={subject} version={logVersion} />
+        <FriendsCheckIns subject={subject} version={logVersion + writes} />
       </section>
 
       <LogDrinkSheet
@@ -517,16 +541,19 @@ function FriendsCheckIns({
   version: number;
 }) {
   const [open, setOpen] = useState(false);
-  const [{ data }, reexecute] = useQuery({
+  const variables = { type: subject.itemType, itemId: subject.itemId };
+  const [{ data, error }] = useQuery({
     query: ItemFriendsCheckInsQuery,
-    variables: { type: subject.itemType, itemId: subject.itemId },
+    variables,
   });
+  const reread = useReread(ItemFriendsCheckInsQuery, variables);
+  useAskAgain(data === undefined && error !== undefined, reread);
   const seen = useRef(version);
   useEffect(() => {
     if (version === seen.current) return;
     seen.current = version;
-    reexecute({ requestPolicy: "network-only" });
-  }, [version, reexecute]);
+    void reread();
+  }, [version, reread]);
   const listId = useId();
 
   const friends = unwrapResult(data?.myFriends, "FriendConnection");

@@ -37,6 +37,12 @@ export const TierListCoreFragment = graphql(`
     name
     description
     createdById
+    createdBy {
+      __typename
+      id
+      displayName
+      avatarUrl
+    }
     privacy
     listType
     itemCount

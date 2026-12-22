@@ -100,6 +100,35 @@ describe("nearView (F-182, RV1-5; Landing `bar`, `near`)", () => {
     assert.equal(view.places.length, 2);
   });
 
+  test("R-19: Not at a place, picked: Near you, and the place is a row", () => {
+    const view = nearView({
+      places,
+      point: here,
+      nowhere: true,
+      whereCellarName: "Home Cellar",
+    });
+    assert.deepEqual([view.slot, view.title], ["after-open", "Near you"]);
+    assert.deepEqual(
+      view.places.map((place) => place.id),
+      ["p0", "p1"],
+    );
+  });
+
+  test("R-19: read around a cellar's place, it is still Near <cellar>", () => {
+    const view = nearView({
+      places,
+      point: here,
+      nowhere: true,
+      whereCellarName: "Home Cellar",
+      cellarPlaceId: "p0",
+    });
+    assert.equal(view.title, "Near Home Cellar");
+    assert.deepEqual(
+      view.places.map((place) => place.id),
+      ["p1"],
+    );
+  });
+
   test("not at a place, no cellar: Near you", () => {
     const view = nearView({ places, point: { lat: 43.2, lng: -89.4 } });
     assert.deepEqual([view.slot, view.title], ["after-open", "Near you"]);
@@ -116,6 +145,14 @@ describe("Near <cellar> from Cellar.place (F-59, H5C-homea-1, FR-28)", () => {
     const live = { lat: 1, lng: 2 };
     assert.deepEqual(nearOrigin({ live, cellar }), {
       point: live,
+      cellarPlaceId: null,
+    });
+  });
+
+  test("a chosen place wins over both: Near <place> is measured from it (HOME-4)", () => {
+    const place = { lat: 43.1, lng: -89.3 };
+    assert.deepEqual(nearOrigin({ place, live: { lat: 1, lng: 2 }, cellar }), {
+      point: place,
       cellarPlaceId: null,
     });
   });

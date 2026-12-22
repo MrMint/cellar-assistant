@@ -11,6 +11,7 @@
  */
 import type { CellarItemsArgs, PageArgs } from "@cellar-assistant/contracts";
 import {
+  ConflictError,
   ForbiddenError,
   itemActorId,
   NotFoundError,
@@ -308,6 +309,27 @@ describe("cellar mutations (§8.3)", () => {
     expect(calls[1]?.args[1]).toEqual({ coOwnerIds: [] });
   });
 
+  it("restoreCellar and leaveCellar are one actor call each; a refusal comes back typed", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.restore": () => cellar,
+      "CellarActor.leave": () => {
+        throw new ForbiddenError("not yours to leave");
+      },
+    });
+    const result = await run(
+      `mutation {
+         restoreCellar(cellarId: "${CELLAR_ID}") { ... on Cellar { id } }
+         leaveCellar(cellarId: "${CELLAR_ID}") { __typename }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.data).toEqual({
+      restoreCellar: { id: CELLAR_ID },
+      leaveCellar: { __typename: "ForbiddenError" },
+    });
+    expect(calls.map((call) => call.actorId)).toEqual([CELLAR_ID, CELLAR_ID]);
+  });
+
   it("H5-186: Cellar.place reads the place id; null when there is none", async () => {
     const { invoke } = stubSidecar({
       "CellarActor.get": () => ({ ...cellar, placeId: PLACE_ID }),
@@ -512,6 +534,37 @@ describe("cellar mutations (§8.3)", () => {
     expect(calls[6]?.args).toEqual([
       { viewerId: viewer.id, kind: "user", requestId: "req-test" },
       { bottle: { cellarId: CELLAR_ID, cellarItemId: cellarItem.id } },
+    ]);
+  });
+
+  it("VC-3: setCellarItemPercentage hands on the expected level and openAt, and its conflict", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.setItemPercentage": () => {
+        throw new ConflictError("moved", "LEVEL_CHANGED");
+      },
+    });
+    const send = (args: string) =>
+      run(
+        `mutation { setCellarItemPercentage(cellarId: "${CELLAR_ID}", cellarItemId: "${cellarItem.id}", percentageRemaining: 80${args}) {
+           __typename ... on ConflictError { reason } } }`,
+        testContext(invoke, viewer),
+      );
+    const conflict = await send(
+      ', expectedPercentage: 100, openAt: "2026-10-08T19:30:00.000Z"',
+    );
+    expect(conflict.data).toEqual({
+      setCellarItemPercentage: {
+        __typename: "ConflictError",
+        reason: "LEVEL_CHANGED",
+      },
+    });
+    await send(", expectedPercentage: 0, openAt: null");
+    await send("");
+    expect(calls.map((call) => call.args.slice(2))).toEqual([
+      [80, { expected: 100, openAt: "2026-10-08T19:30:00.000Z" }],
+      [80, { expected: 0, openAt: null }],
+      // The released client names neither.
+      [80, {}],
     ]);
   });
 });
@@ -808,6 +861,34 @@ describe("SV-B MC-move: updateCellarItem(input: { cellarId })", () => {
     });
   });
 
+  it("DESK-3: tells the cellar it went into before answering; a failure there costs nothing", async () => {
+    const mutation = `mutation {
+         updateCellarItem(cellarId: "${CELLAR_ID}", cellarItemId: "${cellarItem.id}", input: { cellarId: "${DEST}" }) {
+           __typename
+         }
+       }`;
+    for (const bottleMovedIn of [
+      () => null,
+      () => {
+        throw new Error("sidecar down");
+      },
+    ]) {
+      const { invoke, calls } = stubSidecar({
+        "CellarActor.updateItem": () => ({ ...cellarItem, cellarId: DEST }),
+        "CellarActor.bottleMovedIn": bottleMovedIn,
+      });
+      const result = await run(mutation, testContext(invoke, viewer));
+      expect(calls.map((call) => [call.actorId, call.method])).toEqual([
+        [CELLAR_ID, "updateItem"],
+        [DEST, "bottleMovedIn"],
+      ]);
+      expect(result.errors).toBeUndefined();
+      expect(result.data?.updateCellarItem).toEqual({
+        __typename: "CellarItem",
+      });
+    }
+  });
+
   it("null is no move: the key is not sent", async () => {
     const { invoke, calls } = stubSidecar({
       "CellarActor.updateItem": () => cellarItem,
@@ -883,6 +964,62 @@ describe("Cellar.itemGroups(offset:) (perf-1202 C4)", () => {
     );
     expect(result.errors?.[0]?.message).toMatch(/offset and after/);
     expect(calls.filter((one) => one.method === "itemGroups")).toEqual([]);
+  });
+});
+
+describe("CellarItemGroup's bottle facts (CELLAR-9, CELLAR-10)", () => {
+  it("lists them in bottleIds order, null where the actor gives a friend null", async () => {
+    const second = {
+      ...cellarItem,
+      id: "77777777-7777-4777-8777-777777777777",
+      percentageRemaining: 40,
+      openAt: "2026-12-01T00:00:00.000Z",
+      drinkUntil: null,
+      location: null,
+    };
+    const group = {
+      lead: cellarItem,
+      bottles: [cellarItem, second],
+      bottleIds: [cellarItem.id, second.id],
+      count: 2,
+      openCount: 1,
+      match: null,
+    };
+    const { invoke } = stubSidecar({
+      "CellarActor.get": () => cellar,
+      "CellarActor.itemGroups": (_actorId, _ctx, args) => ({
+        ...offsetPage([group], (args as { page: PageArgs }).page),
+        bottleCount: 2,
+        meaning: "NOT_ASKED",
+      }),
+    });
+    const result = await run(
+      `{ cellar(id: "${CELLAR_ID}") { ... on Cellar {
+           itemGroups(first: 25) { edges { node {
+             bottleIds bottleLocations bottleDrinkUntil bottlePercentages
+             bottleOpenAt
+           } } }
+         } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toMatchObject({
+      cellar: {
+        itemGroups: {
+          edges: [
+            {
+              node: {
+                bottleIds: [cellarItem.id, second.id],
+                bottleLocations: ["Rack B, row 3", null],
+                bottleDrinkUntil: ["2036-12-31", null],
+                bottlePercentages: [100, 40],
+                bottleOpenAt: [null, "2026-12-01T00:00:00.000Z"],
+              },
+            },
+          ],
+        },
+      },
+    });
   });
 });
 

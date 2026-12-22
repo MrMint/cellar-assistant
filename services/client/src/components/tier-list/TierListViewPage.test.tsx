@@ -17,12 +17,24 @@ GlobalRegistrator.register({ url: "http://localhost/tier-lists/tl-1" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** DESK-7: from `md` but under `lg`, where a column has no room. */
+let narrow = false;
 // From md: every media query matches (the page is the desktop's).
+/** R-251: a phone, which can be turned (`turn`). */
+let phone = false;
+const turned = new Set<() => void>();
+const matches = (query: string) =>
+  !phone && !(narrow && query.includes("1200"));
 window.matchMedia = ((query: string) => ({
-  matches: true,
+  matches: matches(query),
   media: query,
   onchange: null,
-  addEventListener: () => {},
+  addEventListener: (
+    _: string,
+    heard: (event: { matches: boolean }) => void,
+  ) => {
+    turned.add(() => heard({ matches: matches(query) }));
+  },
   removeEventListener: () => {},
   addListener: () => {},
   removeListener: () => {},
@@ -36,6 +48,8 @@ const calls: string[] = [];
 let addParam: string | null = null;
 /** Which reorder calls (1-based, this test) fail. */
 let failingReorders: number[] = [];
+/** The `seq` each reorder answers with, 8 then 9 unless a test says. */
+let reorderSeqs: number[] = [];
 let reorders = 0;
 /** What each Undo answers, by the seq it names. */
 let undoReplies = new Map<number, unknown>();
@@ -181,7 +195,7 @@ mock.module("@/components/tier-list/actions", () => ({
       reorders += 1;
       return failingReorders.includes(reorders)
         ? { success: false, error: "Couldn’t move it." }
-        : { success: true };
+        : { success: true, editSeq: reorderSeqs[reorders - 1] ?? 7 + reorders };
     },
     deleteTierListAction: async (id: string) => {
       calls.push(`delete ${id}`);
@@ -206,9 +220,10 @@ mock.module("@/components/tier-list/actions", () => ({
 
 /** F-221: the location permission the page sees (no fix in these tests). */
 let geoPermission = "unknown";
+let geoLocation: { latitude: number; longitude: number } | null = null;
 mock.module("@/components/map/hooks/useGeolocation", () => ({
   useGeolocation: () => ({
-    location: null,
+    location: geoLocation,
     loading: false,
     error: null,
     permission: geoPermission,
@@ -287,7 +302,9 @@ const wherePick = {
  * The API, as far as these tests ask it: Add places' suggestions answer;
  * anything else never does (loading, as on a slow line).
  */
+const asked: string[] = [];
 const answer = async (url: unknown, init?: { body?: unknown }) => {
+  asked.push(`${decodeURIComponent(String(url))} ${String(init?.body ?? "")}`);
   const body = JSON.parse(String(init?.body ?? "{}")) as {
     operationName?: string;
     query?: string;
@@ -353,7 +370,13 @@ beforeEach(() => {
   toasts.length = 0;
   calls.length = 0;
   addParam = null;
+  narrow = false;
+  phone = false;
+  geoLocation = null;
+  asked.length = 0;
+  window.localStorage.clear();
   failingReorders = [];
+  reorderSeqs = [];
   reorders = 0;
   undoReplies = new Map();
   container = document.createElement("div");
@@ -451,7 +474,7 @@ describe("Lists-desktop page (J-48, lista)", () => {
     assert.match(note?.textContent ?? "", /first 1,000 of 1,350/);
   });
 
-  test("Swap them trades two picked rows in one call, on this list", async () => {
+  test("Swap them trades two picked rows, moving one at a time, on this list", async () => {
     await render();
     await click(rowLink("Barolo"), { metaKey: true });
     await click(rowLink("Chianti"), { metaKey: true });
@@ -459,7 +482,7 @@ describe("Lists-desktop page (J-48, lista)", () => {
     await click(button("Swap them"));
     assert.deepEqual(
       calls.filter((call) => call.startsWith("reorder")),
-      ["reorder tl-1 4 row-2,row-1,row-0"],
+      ["reorder tl-1 4 row-1,row-2,row-0", "reorder tl-1 4 row-2,row-1,row-0"],
     );
   });
 
@@ -584,6 +607,95 @@ const addPlacesOpen = () =>
   document.querySelector('[role="dialog"][aria-label="Add a place"]') !== null;
 const cmdZ = () => key(document.body, { key: "z", metaKey: true });
 
+describe("qa2 lists: the desktop page", () => {
+  /** The row holding focus, by name (never compared as a node: slow). */
+  const focusedRow = () =>
+    items.find(
+      (item) =>
+        document.activeElement?.closest(`#${item.id}`) !== null &&
+        document.activeElement?.closest(`#${item.id}`) !== undefined,
+    )?.name;
+  const insightsColumn = () => hasButton("Hide");
+  const bandNav = (band: number) => {
+    const found = document.querySelector<HTMLElement>(
+      `nav[aria-label="Jump to a band"] button[data-band="${band}"]`,
+    );
+    assert.ok(found, `no band ${band} in the index`);
+    return found;
+  };
+  const twoBands = {
+    ...data,
+    items: items.map((item, i) => ({ ...item, band: i === 0 ? 4 : 3 })),
+  };
+
+  test("DESK-10: ] selects and focuses the next band's first row", async () => {
+    await render(twoBands);
+    await pressKey("j");
+    await pressKey("]");
+    assert.equal(focusedRow(), "Rioja");
+    await pressKey("[");
+    assert.equal(focusedRow(), "Barolo");
+  });
+
+  test("DESK-11: a band in the index selects its first row", async () => {
+    await render(twoBands);
+    await click(bandNav(3));
+    assert.equal(focusedRow(), "Rioja");
+    await pressKey("j");
+    assert.equal(focusedRow(), "Chianti");
+  });
+
+  test("DESK-12: Add places asks for no more nearby places than the API gives", async () => {
+    geoLocation = { latitude: 40, longitude: -74 };
+    await render(places);
+    await click(button("Add a place"));
+    await wait(30);
+    const nearby = asked.filter((ask) => /"limit":\s*\d+/.test(ask));
+    assert.ok(nearby.length > 0, "nearby places were never asked for");
+    for (const ask of nearby)
+      assert.ok(Number(/"limit":\s*(\d+)/.exec(ask)?.[1]) <= 20, ask);
+  });
+
+  test("DESK-18: a hidden Insights has a way back, and stays hidden next time", async () => {
+    await render();
+    assert.ok(insightsColumn());
+    await click(button("Hide"));
+    assert.equal(insightsColumn(), false);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render();
+    assert.equal(insightsColumn(), false, "the choice was forgotten");
+    assert.equal(button("Insights").getAttribute("aria-pressed"), "false");
+    await click(button("Insights"));
+    assert.ok(insightsColumn());
+  });
+
+  test("DESK-7: under lg Insights waits behind its button, and lies over the list", async () => {
+    narrow = true;
+    await render();
+    assert.equal(insightsColumn(), false);
+    await click(button("Insights"));
+    assert.ok(
+      document.querySelector('[data-slot="list-side-over"]')?.textContent,
+    );
+    await click(button("Hide"));
+    assert.equal(document.querySelector('[data-slot="list-side-over"]'), null);
+  });
+
+  test("LISTS-4, LISTS-7: someone else's list says whose it is, with a link, and what it is", async () => {
+    await render({
+      ...data,
+      isOwner: false,
+      history: null as never,
+      description: "Bottles worth a detour" as never,
+      owner: { id: "u-2", name: "Riley", avatarUrl: null },
+    } as never);
+    const link = document.querySelector('a[href="/users/u-2"]');
+    assert.match(link?.textContent ?? "", /By Riley/);
+    assert.match(document.body.textContent ?? "", /Bottles worth a detour/);
+  });
+});
+
 describe("Lists-desktop add (F-88, F-91, F-92)", () => {
   test("F-88: on an empty place list, both empty-state buttons open Add places", async () => {
     await render(emptyPlaces);
@@ -592,8 +704,16 @@ describe("Lists-desktop add (F-88, F-91, F-92)", () => {
     await act(async () => root.unmount());
     root = createRoot(container);
     await render(emptyPlaces);
-    await click(button("Add from what you’ve tasted"));
-    assert.ok(addPlacesOpen(), "Add from what you’ve tasted opens it too");
+    await wait(30);
+    await click(button("Add from where you’ve been"));
+    assert.ok(addPlacesOpen(), "Add from where you’ve been opens it too");
+    // LISTS-10: and holds only that.
+    assert.deepEqual(
+      [...document.querySelectorAll('[role="dialog"] section')].map((el) =>
+        el.getAttribute("aria-label"),
+      ),
+      ["Visited, not ranked"],
+    );
   });
 
   test("F-88: ?add=1 opens Add places on a place list", async () => {
@@ -615,12 +735,9 @@ describe("Lists-desktop add (F-88, F-91, F-92)", () => {
   test("F-92: Edit order's ⌘Z stays off behind Add places and the pairwise step", async () => {
     await render(places);
     await editOrder();
-    // An edit made in this session, which ⌘Z would take back.
-    const moved = { ...edit, seq: 8, entryName: "Bar One" };
-    await render({
-      ...places,
-      history: { canUndo: true, canRedo: false, undo: moved, redo: null },
-    });
+    // An edit made here, which ⌘Z would take back.
+    await key(button("Reorder Bar One"), { key: "5" });
+    assert.equal(button(/^Undo/).disabled, false, "there is an edit to undo");
     await click(button("Add a place"));
     assert.ok(addPlacesOpen());
     await cmdZ();
@@ -631,6 +748,63 @@ describe("Lists-desktop add (F-88, F-91, F-92)", () => {
       calls.filter((c) => c.startsWith("undo")),
       [],
     );
+  });
+});
+
+describe("R-251: Add keeps its surface and its text as the phone is turned", () => {
+  const turn = async (onSide: boolean) => {
+    phone = !onSide;
+    await act(async () => {
+      for (const tell of turned) tell();
+    });
+    await wait(40);
+  };
+  const search = () =>
+    document.querySelector<HTMLInputElement>('[role="dialog"] input');
+
+  for (const [what, list] of [
+    ["a drinks list", undefined],
+    ["a place list", places],
+  ] as const) {
+    test(what, async () => {
+      phone = true;
+      addParam = "1";
+      await render(list);
+      await wait(40);
+      const field = search();
+      assert.ok(field);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(field),
+          "value",
+        )?.set?.call(field, "Muga");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      for (const onSide of [true, false]) {
+        await turn(onSide);
+        assert.equal(search()?.value, "Muga");
+        assert.equal(addPlacesOpen(), false);
+      }
+    });
+  }
+
+  test("opened on desktop, Add places stays, and what it hands on is still placed", async () => {
+    addParam = "1";
+    await render(places);
+    await wait(40);
+    await turn(false);
+    assert.ok(addPlacesOpen());
+    await click(button("Add these"));
+    assert.ok(document.querySelector('[role="dialog"][aria-label="Place it"]'));
+  });
+
+  test("not the owner: no Add at either width", async () => {
+    addParam = "1";
+    await render({ ...places, isOwner: false });
+    await wait(40);
+    assert.equal(addPlacesOpen(), false);
+    await turn(false);
+    assert.equal(search(), null);
   });
 });
 
@@ -655,16 +829,6 @@ describe("Swap them across bands (F-89)", () => {
     ...data,
     items: items.map((item, i) => ({ ...item, band: i === 0 ? 5 : 4 })),
   };
-  const named = (seq: number, entryName: string) => ({
-    ...data,
-    items: banded.items,
-    history: {
-      canUndo: true,
-      canRedo: false,
-      undo: { ...edit, seq, entryName },
-      redo: null,
-    },
-  });
   const noMore = {
     success: true,
     applied: edit,
@@ -677,63 +841,56 @@ describe("Swap them across bands (F-89)", () => {
     await click(button("Swap them"));
   };
 
+  const undoSwap = async () => {
+    const swapped = toasts.find((t) => t.message === "Swapped");
+    assert.ok(swapped?.options?.undo);
+    await act(async () => {
+      swapped.options?.undo?.();
+      await settle();
+    });
+    await wait(0);
+  };
+  const undos = () => calls.filter((c) => c.startsWith("undo"));
+
   test("a half-done swap is taken back, not left with no Undo", async () => {
     failingReorders = [2];
     undoReplies.set(8, noMore);
     await swapPair();
     assert.equal(calls.filter((c) => c.startsWith("reorder")).length, 2);
-    // The refresh names the half that landed: Barolo's move.
-    await render(named(8, "Barolo"));
-    await wait(250);
-    assert.deepEqual(
-      calls.filter((c) => c.startsWith("undo")),
-      ["undo tl-1 #8"],
-    );
+    assert.deepEqual(undos(), ["undo tl-1 #8"]);
     assert.match(toasts.at(-1)?.message ?? "", /Nothing moved\.$/);
   });
 
-  test("its Undo takes back both moves, newest first", async () => {
-    undoReplies.set(9, {
-      success: true,
-      applied: { ...edit, seq: 9, entryName: "Chianti" },
-      history: {
-        canUndo: true,
-        canRedo: true,
-        undo: { ...edit, seq: 8, entryName: "Barolo" },
-        redo: null,
-      },
-    });
+  test("H-29: its Undo takes back its own two moves, newest first", async () => {
+    undoReplies.set(9, noMore);
     undoReplies.set(8, noMore);
     await swapPair();
-    const swapped = toasts.find((t) => t.message === "Swapped");
-    assert.ok(swapped?.options?.undo);
-    await render(named(9, "Chianti"));
-    await act(async () => {
-      swapped.options?.undo?.();
-      await settle();
-    });
-    await wait(250);
-    assert.deepEqual(
-      calls.filter((c) => c.startsWith("undo")),
-      ["undo tl-1 #9", "undo tl-1 #8"],
-    );
+    await undoSwap();
+    assert.deepEqual(undos(), ["undo tl-1 #9", "undo tl-1 #8"]);
     assert.equal(toasts.at(-1)?.message, "Swap undone");
   });
 
-  test("its Undo never takes back an edit it didn't make", async () => {
+  test("H-29: an entry moved since: neither goes back, and it says so", async () => {
+    undoReplies.set(9, { success: false, error: "Changed.", moved: true });
     await swapPair();
-    const swapped = toasts.find((t) => t.message === "Swapped");
-    await render(named(9, "Rioja"));
-    await act(async () => {
-      swapped?.options?.undo?.();
-      await settle();
-    });
-    await wait(250);
-    assert.deepEqual(
-      calls.filter((c) => c.startsWith("undo")),
-      [],
+    await undoSwap();
+    assert.deepEqual(undos(), ["undo tl-1 #9"], "only its own edit is named");
+    assert.equal(
+      toasts.at(-1)?.message,
+      "This list changed somewhere else. The swap stays.",
     );
-    assert.equal(toasts.at(-1)?.message, "Couldn’t undo the swap.");
+    assert.equal(toasts.at(-1)?.options?.tone, "error");
+  });
+
+  test("H-29: another device's edit between the two: neither is tried", async () => {
+    reorderSeqs = [8, 10];
+    await swapPair();
+    await undoSwap();
+    assert.deepEqual(undos(), []);
+    assert.equal(
+      toasts.at(-1)?.message,
+      "This list changed somewhere else. The swap stays.",
+    );
   });
 });
 
@@ -957,6 +1114,7 @@ describe("fix-final-lists-a (F-214, F-215, F-216, F-221, F-224)", () => {
 
   test("F-216: an empty list has one solid Add a place, and the tasted way in", async () => {
     await render(emptyPlaces);
+    await wait(30);
     const solids = [...document.querySelectorAll("button")].filter(
       (el) =>
         (el.textContent ?? "").trim() === "Add a place" &&
@@ -964,7 +1122,7 @@ describe("fix-final-lists-a (F-214, F-215, F-216, F-221, F-224)", () => {
     );
     assert.equal(solids.length, 1, "one solid Add a place");
     assert.equal(
-      button("Add from what you’ve tasted").getAttribute("data-variant"),
+      button("Add from where you’ve been").getAttribute("data-variant"),
       "outline",
     );
   });

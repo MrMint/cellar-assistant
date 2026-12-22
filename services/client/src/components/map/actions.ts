@@ -435,28 +435,36 @@ export function usePlaceActions() {
     ): Promise<{ duplicates: DuplicatePlace[] }> => {
       const trimmed = name.trim();
       if (trimmed.length < 2) return { duplicates: [] };
-      const response = await client
-        .query(
-          DuplicatePlacesQuery,
-          {
-            name: trimmed,
-            location: { lat: latitude, lng: longitude },
-            radiusMeters: 200,
-            minSimilarity: 0.3,
-            limit: 5,
-          },
-          { requestPolicy: "network-only" },
-        )
-        .toPromise();
-      const result = unwrapResult(
-        response.data?.duplicatePlaces,
-        "DuplicatePlaceConnection",
-      );
-      return {
-        duplicates: result.ok
+      const like = async (radiusMeters: number, minSimilarity: number) => {
+        const response = await client
+          .query(
+            DuplicatePlacesQuery,
+            {
+              name: trimmed,
+              location: { lat: latitude, lng: longitude },
+              radiusMeters,
+              minSimilarity,
+              limit: 5,
+            },
+            { requestPolicy: "network-only" },
+          )
+          .toPromise();
+        const result = unwrapResult(
+          response.data?.duplicatePlaces,
+          "DuplicatePlaceConnection",
+        );
+        return result.ok
           ? result.data.edges.map((edge) => duplicateFrom(edge.node))
-          : [],
+          : [];
       };
+      // MAP-11: anything alike beside the pin, and the same or nearly the
+      // same name as far as the server looks (5 km), named ones first.
+      const [named, beside] = await Promise.all([
+        like(5000, 0.7),
+        like(200, 0.3),
+      ]);
+      const byId = new Map([...named, ...beside].map((d) => [d.id, d]));
+      return { duplicates: [...byId.values()].slice(0, 5) };
     };
 
     const fetchPlaceByIdAction = async (

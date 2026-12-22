@@ -1,8 +1,11 @@
+"use client";
+
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { type AppIcon, ICON_STROKE } from "../icons";
+import { usePhoto } from "./Photo";
 import { formatKitScore, Stars } from "./Stars";
 
 export type CellarTileProps = {
@@ -43,6 +46,26 @@ export type CellarTileProps = {
 };
 
 /**
+ * The score beside a tile's stars. Under 152 wide (a 320 phone) the stars,
+ * the score and the 44 heart do not fit, so the score goes: the stars carry
+ * the rating (VD-2). A wide tile's photo half is half of it, hence twice.
+ */
+export const TILE_SCORE_CLASS =
+  "t-head tabular @max-[9.5rem]/tile:hidden @max-[20rem]/wide:hidden";
+
+/**
+ * The caption over a photo (VD-1). The fade is the caption's own background,
+ * so it starts above the name however many lines the name takes: at least
+ * 75% black behind every line, 90% behind the foot, which holds white at
+ * 4.5:1 over a pure white photo; above the caption the photo is untouched.
+ * The glyph and second ink are the light ones in both themes here, for the
+ * heart's outline and the stars. A background, never a positioned layer: see
+ * OWNER-1 below.
+ */
+const PHOTO_CAPTION =
+  "bg-linear-to-t from-black/90 from-[2.75rem] via-black/75 via-[calc(100%-2.5rem)] to-transparent pt-11 text-on-glass [--ca-glyph:var(--ca-on-glass)] [--ca-ink-2:var(--ca-on-glass)]";
+
+/**
  * KIT § 2 "Cellar tile", as Cellars-Shelves draws it (N-05, N-06, CEL-23): no
  * outline; the photo fills the tile, 173 by 300, with the caption on its
  * fade. A tile without a photo is the raised face with the kind's glyph at
@@ -51,7 +74,12 @@ export type CellarTileProps = {
  * the stars, the score and the heart as its last mark. An unrated tile's
  * foot holds just the heart (CEL-43, L3-14). Nothing sits over the caption
  * (CEL-45). The wide tile spans two columns and sets the note in t-quote
- * beside it. Press .97 while its link is held.
+ * beside it, cut to the tile's height. Press .97 while its link is held.
+ *
+ * OWNER-1: the name's overlay link covers the nearest positioned box around
+ * it, and that must be the tile itself. So nothing between the tile and the
+ * name is positioned: the picture is a layer behind (`-z-10` inside the
+ * tile's own `isolate`) and the caption is in the flow.
  */
 export function CellarTile({
   name,
@@ -59,7 +87,7 @@ export function CellarTile({
   year,
   style,
   glyph: Glyph,
-  photoUrl,
+  photoUrl: givenUrl,
   photoPlaceholder,
   plate,
   rating,
@@ -71,50 +99,53 @@ export function CellarTile({
   className,
 }: CellarTileProps) {
   const rated = rating !== null && rating !== undefined;
-  const photo = Boolean(photoUrl);
+  const { url: photoUrl, onError } = usePhoto(givenUrl);
+  const photo = photoUrl !== null;
   const meta = [year, style].filter(Boolean).join(" · ");
   const quiet = photo ? "text-on-glass/80" : "text-ink-2";
   const face = (
     <div
       data-slot="cellar-tile-face"
       data-photo={photo ? "" : undefined}
-      className="relative flex aspect-[173/300] w-full flex-col justify-end overflow-hidden bg-raised"
+      className="flex aspect-[173/300] w-full flex-col justify-end"
     >
-      {photoUrl ? (
-        <>
+      <div
+        className={cn(
+          "-z-10 absolute inset-y-0 left-0 overflow-hidden bg-raised",
+          wide === undefined ? "w-full" : "w-1/2",
+        )}
+      >
+        {photoUrl ? (
           <Image
             src={photoUrl}
             alt=""
             fill
             sizes={wide ? "180px" : "(min-width: 600px) 240px, 50vw"}
             placeholder={getNextPlaceholder(photoPlaceholder)}
+            onError={onError}
             className="object-cover"
           />
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black/85 via-black/60 to-transparent"
-          />
-        </>
-      ) : Glyph !== undefined ? (
-        <span className="absolute inset-x-0 top-0 flex h-3/5 items-center justify-center">
-          <Glyph
-            aria-hidden
-            strokeWidth={ICON_STROKE}
-            className="size-16 text-glyph"
-          />
-        </span>
-      ) : (
-        plate
-      )}
+        ) : Glyph !== undefined ? (
+          <span className="absolute inset-x-0 top-0 flex h-3/5 items-center justify-center">
+            <Glyph
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-16 text-glyph"
+            />
+          </span>
+        ) : (
+          plate
+        )}
+      </div>
       {badge && (
-        <span className="t-micro tabular absolute top-2 left-2 z-10 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass">
+        <span className="t-micro tabular pointer-events-none absolute top-2 left-2 z-10 max-w-[calc(100%-3.5rem)] rounded-sm bg-glass px-[7px] py-[3px] text-on-glass">
           {badge}
         </span>
       )}
       <div
         className={cn(
-          "relative flex flex-col pt-2 pr-1.5 pl-3",
-          photo ? "text-on-glass" : "text-ink",
+          "flex flex-col pr-1.5 pl-3",
+          photo ? PHOTO_CAPTION : "pt-2 text-ink",
         )}
       >
         {/* FI2-23 (H5-160): up to two lines, none reserved (the board's
@@ -135,11 +166,15 @@ export function CellarTile({
             (rated && (
               <>
                 <Stars value={rating} tone={ratingTone} size="sm" />
-                <span className="t-head tabular">{formatKitScore(rating)}</span>
+                <span className={TILE_SCORE_CLASS}>
+                  {formatKitScore(rating)}
+                </span>
               </>
             ))}
           {heart !== undefined && (
-            <span className="relative z-10 -mr-1.5 ml-auto shrink-0">
+            // Only the heart itself sits over the tile's link: its box is
+            // square and the heart is round, so the corners tap through.
+            <span className="pointer-events-none relative z-10 -mr-1.5 ml-auto flex shrink-0 *:pointer-events-auto">
               {heart}
             </span>
           )}
@@ -152,15 +187,19 @@ export function CellarTile({
       data-slot="cellar-tile"
       data-wide={wide !== undefined ? "" : undefined}
       className={cn(
-        "touch-none-select relative overflow-hidden rounded-md bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 has-[a[data-slot=link]:focus-visible]:outline-2 has-[a[data-slot=link]:focus-visible]:outline-act-ink motion-reduce:has-[a[data-slot=link]:active]:scale-100",
-        wide !== undefined && "col-span-2 grid grid-cols-2",
+        "touch-none-select relative isolate overflow-hidden rounded-md bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 motion-reduce:has-[a[data-slot=link]:active]:scale-100",
+        wide === undefined
+          ? "@container/tile"
+          : "@container/wide col-span-2 grid grid-cols-2",
         className,
       )}
     >
       {face}
       {wide !== undefined && (
         <div className="flex min-w-0 flex-col justify-between gap-2 px-3.5 py-3">
-          <p className="t-quote m-0 overflow-hidden text-ink">{wide.note}</p>
+          <p className="t-quote m-0 line-clamp-6 break-words text-ink min-[375px]:line-clamp-8">
+            {wide.note}
+          </p>
           {wide.date !== undefined && (
             <span className="t-cap tabular text-ink-3">{wide.date}</span>
           )}

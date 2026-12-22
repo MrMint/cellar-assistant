@@ -8,14 +8,19 @@
  * - look up: the catalogue search `searchCatalog` runs (N19);
  * - file: `addItemToCellar`, with the label as the bottle's display image;
  * - keep: `saveDraft`, so an ask waits in To finish;
- * - undo: `removeItemFromCellar` for the bottle this run filed.
+ * - undo: the bottle this run filed comes back out, and the draft an
+ *   `Add new` finished goes back to To finish (`undoFinish`).
  */
 import type { Client } from "urql";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { sendClose } from "@/components/common/OnboardingWizard/actors/closeOnboarding";
+import {
+  closeSettled,
+  sendClose,
+} from "@/components/common/OnboardingWizard/actors/closeOnboarding";
 import { readDefaults } from "@/components/common/OnboardingWizard/actors/fetchDefaults";
 import { attachDisplayImage } from "@/components/common/OnboardingWizard/actors/uploadItemImage";
 import {
+  type CatalogMatch,
   catalogSearchText,
   findCatalogMatch,
 } from "@/components/common/OnboardingWizard/catalog-match";
@@ -26,7 +31,10 @@ import {
   OnboardingCatalogMatchQuery,
   SaveDraftMutation,
 } from "@/components/common/OnboardingWizard/queries";
-import { undoFiledBottle } from "@/components/common/OnboardingWizard/undo-file";
+import {
+  type TakeBack,
+  undoFinish,
+} from "@/components/common/OnboardingWizard/undo-file";
 import {
   itemCardFromFragment,
   primaryBrandName,
@@ -35,15 +43,41 @@ import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { uploadFile } from "@/lib/api/files";
 import { readFragment } from "@/lib/api/graphql";
-import { AddItemToCellarFromItemMutation } from "@/lib/api/items";
+import {
+  AddItemToCellarFromItemMutation,
+  ReopenDraftMutation,
+} from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { captureDrafts } from "../drafts";
-import type { CaptureDeps } from "./captures";
-import { type SettleDeps, settleRead } from "./settle";
+import type { CaptureDeps, CaptureOutcome } from "./captures";
+import { LostAnswer, type SettleDeps, settleRead } from "./settle";
 
-/** Where a batch draft reopens: the cellar's own add page (`?draft=`). */
-export const draftHref = (cellarId: string, onboardingId: string): string =>
-  `/cellars/${encodeURIComponent(cellarId)}/items/add?draft=${encodeURIComponent(onboardingId)}`;
+/**
+ * Where a batch draft reopens: the cellar's own add page (`?draft=`), in the
+ * kind the read gave it (CAPTURE-9), when it gave one.
+ */
+export const draftHref = (
+  cellarId: string,
+  onboardingId: string,
+  itemType?: ApiItemType,
+): string =>
+  `/cellars/${encodeURIComponent(cellarId)}/items/add?draft=${encodeURIComponent(onboardingId)}${itemType === undefined ? "" : `&type=${itemType}`}`;
+
+/** What a browser can always decode, so a failure means it isn't a photo. */
+const DECODES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+/** CAPTURE-24: a file named or typed as a photo may still not be one. */
+const isPhoto = async (file: File): Promise<boolean> => {
+  if (file.size === 0) return false;
+  if (!DECODES.has(file.type) || typeof createImageBitmap !== "function")
+    return true;
+  try {
+    (await createImageBitmap(file)).close();
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 export function settleDepsFor(client: Client): SettleDeps {
   return {
@@ -70,7 +104,10 @@ export function settleDepsFor(client: Client): SettleDeps {
         response.data?.itemSearch,
         "ItemSearchConnection",
       );
-      if (!result.ok) return null;
+      if (!result.ok) {
+        if (result.error.code === "TRANSPORT") throw new LostAnswer();
+        return null;
+      }
       return findCatalogMatch({
         type: itemType,
         values: defaults.values,
@@ -97,7 +134,11 @@ export function settleDepsFor(client: Client): SettleDeps {
         })
         .toPromise();
       const added = unwrapResult(response.data?.addItemToCellar, "CellarItem");
-      if (!added.ok) throw new Error(added.error.message);
+      if (!added.ok) {
+        throw added.error.code === "TRANSPORT"
+          ? new LostAnswer()
+          : new Error(added.error.code);
+      }
       return added.data.id;
     },
     close: (onboardingId) => sendClose(client, onboardingId),
@@ -124,12 +165,71 @@ export function settleDepsFor(client: Client): SettleDeps {
 export function captureDepsFor(
   client: Client,
   itemType: ApiItemType,
+  /** `useTakeBack`'s, for a bottle the server has still to file (R-6). */
+  takeBack: TakeBack,
   /** Throw out a session on the server (`discardDraft`, the caller's hook). */
   discard: (onboardingId: string) => void = () => {},
 ): CaptureDeps {
   const settle = settleDepsFor(client);
+  type Read = Awaited<ReturnType<typeof readDefaults>>;
+  /**
+   * R-36: photos read, whose bottle (or lookup) got no answer: only that is
+   * resent. R-48: `match` is the bottle decided on, never looked up again.
+   */
+  type Held = {
+    file: File;
+    fileId: string;
+    read: Read;
+    match?: CatalogMatch | null;
+  };
+  const unanswered = new Map<string, Held>();
+  const settleRow = async (
+    rowId: string,
+    held: Held,
+    cellarId: string,
+  ): Promise<CaptureOutcome> => {
+    let outcome: CaptureOutcome;
+    try {
+      outcome = await settleRead(
+        held.read,
+        { cellarId, itemType },
+        {
+          ...settle,
+          lookUp: async (...asked) => {
+            held.match ??= await settle.lookUp(...asked);
+            return held.match;
+          },
+        },
+      );
+    } catch (failure) {
+      if (!(failure instanceof LostAnswer)) throw failure;
+      unanswered.set(rowId, held);
+      return {
+        kind: "stop",
+        title: "The connection dropped",
+        detail: "This bottle may not be added yet. Try again to finish it.",
+      };
+    }
+    unanswered.delete(rowId);
+    if (outcome.kind === "added") {
+      // The label as the bottle's picture, as the phone's run does; a
+      // refusal leaves the bottle filed without one.
+      await attachDisplayImage(
+        client,
+        outcome.itemId,
+        outcome.itemType,
+        undefined,
+        held.fileId,
+      ).catch(() => undefined);
+    }
+    return outcome;
+  };
   return {
-    capture: async (file, { cellarId, photo, replaces }) => {
+    capture: async (file, { cellarId, rowId, photo, replaces }) => {
+      const held = unanswered.get(rowId);
+      if (held?.file === file) return settleRow(rowId, held, cellarId);
+      if (!(await isPhoto(file)))
+        return { kind: "failed", reason: "This file isn't a photo" };
       const fileId = await uploadFile(client, file, "label-front");
       // F-178 (F-17, F-18): the session this photo replaces goes once it is
       // sent, as the phone's Retake does; a refused discard leaves it in To
@@ -139,7 +239,7 @@ export function captureDepsFor(
         discard(replaces);
       }
       const id = crypto.randomUUID();
-      let read: Awaited<ReturnType<typeof readDefaults>>;
+      let read: Read;
       try {
         read = await captureDrafts.track(
           id,
@@ -149,12 +249,18 @@ export function captureDepsFor(
             ...(photo === undefined ? {} : { photo }),
           },
           () =>
-            readDefaults({
-              urqlClient: client,
-              itemType,
-              itemOnboardingId: id,
-              frontLabelFileId: fileId,
-            }),
+            readDefaults(
+              {
+                urqlClient: client,
+                itemType,
+                itemOnboardingId: id,
+                frontLabelFileId: fileId,
+                cellarId,
+              },
+              true,
+              // CAPTURE-25: this screen has no form "below".
+              "type it, or press Done to keep the photos in To finish",
+            ),
         );
       } catch {
         // L24: no answer from the reader at all stops the queue.
@@ -166,26 +272,35 @@ export function captureDepsFor(
           onboardingId: id,
         };
       }
-      const outcome = await settleRead(read, { cellarId, itemType }, settle);
-      if (outcome.kind === "added") {
-        // The label as the bottle's picture, as the phone's run does; a
-        // refusal leaves the bottle filed without one.
-        await attachDisplayImage(
-          client,
-          outcome.itemId,
-          outcome.itemType,
-          undefined,
-          fileId,
-        ).catch(() => undefined);
+      // H-62: the cellar is not one this person can add to, and every photo
+      // here is for it, so the run stops and says that.
+      if (read.cellarRefused === true) {
+        return {
+          kind: "stop",
+          title: "You can't add to this cellar",
+          detail: "Pick another cellar, then add these photos again.",
+          onboardingId: id,
+        };
       }
-      return outcome;
+      return settleRow(rowId, { file, fileId, read }, cellarId);
     },
-    undo: (bottle) =>
-      undoFiledBottle(
-        (variables) =>
-          client.mutation(RemoveItemFromCellarMutation, variables).toPromise(),
+    undo: async (bottle) => {
+      await undoFinish(
+        {
+          remove: (variables) =>
+            client
+              .mutation(RemoveItemFromCellarMutation, variables)
+              .toPromise(),
+          takeBack,
+          reopen: (variables) =>
+            client.mutation(ReopenDraftMutation, variables).toPromise(),
+          save: (variables) =>
+            client.mutation(SaveDraftMutation, variables).toPromise(),
+          closeSettled,
+        },
         bottle,
-      ),
+      );
+    },
     preview: (file) =>
       typeof URL.createObjectURL === "function"
         ? URL.createObjectURL(file)

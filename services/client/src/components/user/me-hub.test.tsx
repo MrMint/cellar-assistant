@@ -181,6 +181,29 @@ describe("MeHub (Shell-Home Me)", () => {
     assert.ok(html.includes("Name, photo, email"));
   });
 
+  test("the saved profile's name and picture win over the session's old copy (PEOPLE-3, PEOPLE-4)", () => {
+    const markup = render(
+      <MeHub
+        user={user}
+        data={noData}
+        extras={{
+          ...EMPTY_ME_EXTRAS,
+          profile: { displayName: "Patricia", avatarUrl: null },
+        }}
+      />,
+    );
+    assert.match(markup, /<h1\b[^>]*>Patricia<\/h1>/);
+    assert.doesNotMatch(markup, />Pat</);
+  });
+
+  test("a code for a name asks for one (START-9)", () => {
+    const markup = render(
+      <MeHub user={{ ...user, displayName: "member-c38853" }} data={noData} />,
+    );
+    assert.ok(linksOf(markup).includes("Add your name -> /users/edit"));
+    assert.ok(!html.includes("Add your name"));
+  });
+
   test("H5C-me-1: from lg the Friends column draws the people, each opening their profile", () => {
     const markup = render(
       <MeHub
@@ -331,7 +354,7 @@ describe("Your taste (Shell-Home Me)", () => {
     assert.ok(text.includes("November"));
     assert.ok(!text.includes("December"));
     assert.ok(linksOf(markup).includes("Your recap -> /recap?period=2026-11"));
-    assert.ok(text.includes("149 ratings"));
+    assert.ok(text.includes("149 ratings, check-ins included"));
     assert.ok(text.includes("6 kinds tried"));
   });
 
@@ -364,9 +387,17 @@ describe("Me's Stamps page (HOM-35, LST-22)", async () => {
   test("no stamps yet: says what stamps are", () => {
     const markup = render(<MeStampsView stamps={[]} passport={null} />);
     assert.match(textOf(markup), /Stamps count new styles/);
+    // PEOPLE-22, START-24: what each stamp needs, and somewhere to start.
+    assert.equal(markup.match(/data-slot="me-stamp-locked"/g)?.length, 4);
+    assert.match(markup, /aria-label="Not yet: 5 styles"/);
+    assert.ok(
+      linksOf(markup).some((link) =>
+        link.endsWith("Find a drink to check in -> /search"),
+      ),
+    );
   });
 
-  test("the Palate Passport and its badges, from the viewer's ranked places", async () => {
+  test("the Palate passport and its badges, from the viewer's ranked places", async () => {
     const { TooltipProvider } = await import("@/components/ui/tooltip");
     const markup = render(
       <TooltipProvider>
@@ -394,8 +425,14 @@ describe("Me's Stamps page (HOM-35, LST-22)", async () => {
       </TooltipProvider>,
     );
     assert.ok(markup.includes('data-slot="me-passport"'));
-    assert.ok(textOf(markup).includes("Palate Passport"));
+    assert.ok(textOf(markup).includes("Palate passport"));
     assert.ok(textOf(markup).includes("Badges"));
+    // PEOPLE-20, FRESH-40: each badge says what earns it, at full contrast.
+    const text = textOf(markup).replace(/\s+/g, " ");
+    assert.match(text, /Globe trotter\s*Ranked places from 5\+ countries/);
+    assert.match(text, /2 of 5/);
+    assert.match(text, /2 more (kinds of place|bands) for /);
+    assert.doesNotMatch(markup, /opacity-45|text-success/);
   });
 
   test("W3-4: the passport's numbers are real at first paint, plural-right, and say they count places", async () => {
@@ -425,7 +462,7 @@ describe("Me's Stamps page (HOM-35, LST-22)", async () => {
     // Not a count-up from 0: the static render already says 1.
     assert.match(tile("countries"), /1\s*country/);
     assert.match(tile("countries"), /Most visited: United States/);
-    assert.match(tile("regions"), /1\s*region\b/);
+    assert.match(tile("regions"), /1\s*state or area\b/);
     assert.ok(!/Regions|Countries/.test(textOf(markup)));
     assert.match(tile("kinds"), /1\s*kind of place/);
     assert.ok(textOf(markup).includes("The places on your lists"));

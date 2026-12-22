@@ -12,7 +12,7 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import type { Barcode } from "@/constants";
-import type { AiOutcome } from "@/lib/ai/outcome";
+import { type AiOutcome, retryPhrase } from "@/lib/ai/outcome";
 import { closeOnboarding } from "./actors/closeOnboarding";
 import { fetchDefaults } from "./actors/fetchDefaults";
 import { insertCellarItem } from "./actors/insertCellarItem";
@@ -21,6 +21,7 @@ import { searchByBarcode } from "./actors/searchByBarcode";
 import { searchByImage } from "./actors/searchByImage";
 import { searchCatalog } from "./actors/searchCatalog";
 import type {
+  ClosedDraft,
   CloseOnboardingInput,
   DefaultValuesResult,
   FetchDefaultsInput,
@@ -45,6 +46,7 @@ import {
   type OnboardingDefaults,
 } from "./adapter";
 import type { CatalogMatch } from "./catalog-match";
+import { CellarRefused, DraftClosedError } from "./draft-bottles";
 
 /**
  * How long `matching` waits for `itemSearch` before showing the form anyway.
@@ -87,7 +89,7 @@ type DraftInput = {
  * - **Actors** are the new API's: presigned label uploads,
  *   `startItemOnboarding`, `barcode(code).items`, `attachItemImage`,
  *   `addItemToCellar`. No `userId` anywhere (C4).
- * - **`itemOnboardingId` and the cellar-item id are minted once**, so a
+ * - **`itemOnboardingId` is minted once** and names the bottles (R-32), so a
  *   retried analysis reuses the session and a retried add files one bottle.
  * - **Quick add (Q7, N02)** is entered only through `canQuickAdd`: a label
  *   photographed and read at ≥ 0.9, an *exact* catalogue match, a cellar to
@@ -116,6 +118,11 @@ type DraftInput = {
  *   remembers the label's file (`frontLabelFileId` from the read), which is
  *   what its photo and display image come back from.
  */
+const newSession = (resumeId: string | undefined) => {
+  const id = resumeId ?? crypto.randomUUID();
+  return { itemOnboardingId: id, filedAs: id };
+};
+
 /** A photo taken in this run, not a draft reopened from To finish. */
 const shotHere = (context: {
   frontLabel?: string;
@@ -141,24 +148,39 @@ export const typedDraft = (context: {
  * reached ("Couldn't read the label"). Both read nothing, so neither may land
  * as `What is it?` in the picked kind as though the label had been read.
  * A limit or a paused reader (`user-cap`, `service-budget`, `unavailable`)
- * is not this: the form says which and the person fills it in.
+ * read nothing either, and the strip says which (CAPTURE-10).
  */
 export const unreadable = (outcome: AiOutcome | undefined): boolean =>
   outcome?.kind === "nothing-read" ||
   outcome?.kind === "rejected" ||
-  outcome?.kind === "retryable";
+  outcome?.kind === "retryable" ||
+  outcome?.kind === "user-cap" ||
+  outcome?.kind === "service-budget" ||
+  outcome?.kind === "unavailable";
 
 /**
  * F-63: what the strip says of an unreadable photo. Nothing on it to read
  * is the strip's own "Too blurry to read" (no reason); a reader that failed
- * or could not be reached says so instead (as `settle.ts` does for a batch).
+ * or could not be reached says so instead (as `settle.ts` does for a batch),
+ * and a limit says when to try again.
  */
 export const unreadableReason = (
   outcome: AiOutcome | undefined,
-): string | undefined =>
-  outcome?.kind === "nothing-read" || outcome?.kind === "rejected"
-    ? undefined
-    : "Couldn't read the label";
+): string | undefined => {
+  switch (outcome?.kind) {
+    case "nothing-read":
+    case "rejected":
+      return undefined;
+    case "user-cap":
+      return `Limit reached. Try again ${retryPhrase(outcome.retryAt) ?? "later"}`;
+    case "service-budget":
+      return `Reading is paused. Try again ${retryPhrase(outcome.retryAt) ?? "later"}`;
+    case "unavailable":
+      return "Reading labels is paused";
+    default:
+      return "Couldn't read the label";
+  }
+};
 
 /** Decisions G (P8: 100% right at p ≥ 0.9): the floor for `Is this it?`. */
 export const NEAR_MATCH_FLOOR = 0.9;
@@ -208,6 +230,8 @@ export const OnboardingMachine = createMachine(
         cellarId?: string | null;
         navigate: Navigate;
         itemType: ApiItemType;
+        /** VM-1: `itemType` was said, not only the page's default. */
+        kindGiven?: boolean;
         /** Track the read for background continuation (X05). */
         draft?: DraftInput;
         /** Reopen this onboarding's draft rather than starting a new one. */
@@ -219,6 +243,8 @@ export const OnboardingMachine = createMachine(
          * file again, in a new session (the failed one counts as retried).
          */
         retryFileId?: string;
+        /** WM-2: "Don't add to a cellar" was picked before it opened. */
+        noCellar?: boolean;
         /** "Snap another": start over in place. Default: `addAnotherHref`. */
         onRestart?: () => void;
       };
@@ -244,6 +270,15 @@ export const OnboardingMachine = createMachine(
         itemOnboardingId: string;
         /** Whether a label photograph actually reached the read. */
         labelSent: boolean;
+        /**
+         * V1-4: the server holds this session. Opened offline, the form has
+         * none yet, and nothing can be saved to it until one is started.
+         */
+        sessionOpen: boolean;
+        /** H-62: the cellar the server refused; cleared from `cellarId`. */
+        refusedCellarId?: string;
+        /** VF-13: the person picked "Don't add to a cellar". */
+        noCellar: boolean;
         defaults?: OnboardingDefaults;
         /**
          * Why nothing was read, as words for a person (N07: chosen by
@@ -279,8 +314,18 @@ export const OnboardingMachine = createMachine(
         filedMatch?: boolean;
         /** The cellar_items ID after adding item to cellar (used for redirect) */
         cellarItemId?: string;
-        /** Minted up front so a retried add files one bottle. */
-        newCellarItemId: string;
+        /**
+         * R-32: the draft whose ids the bottles get, so a retry or another
+         * device files none twice. A back-label re-read moves the session
+         * (`itemOnboardingId`), not this.
+         */
+        filedAs: string;
+        /** R-32: the draft opened here was finished or deleted already. */
+        closedDraft?: ClosedDraft;
+        /** H-77: how many bottles this lands as; a resumed draft's count. */
+        quantity: number;
+        /** Every bottle filed; `cellarItemId` is the first. */
+        cellarItemIds?: readonly string[];
         cellarId?: string;
         navigate: Navigate;
         retryCount: number;
@@ -289,6 +334,14 @@ export const OnboardingMachine = createMachine(
         /** Whether quick add mode is enabled for this session */
         quickAddEnabled: boolean;
         itemType: ApiItemType;
+        /**
+         * ITEM-1: the kind the server's session was opened as. A typed
+         * draft's kind can change on the form; the form saves it before
+         * `confirm`, which creates the item in the session's kind.
+         */
+        sessionItemType?: ApiItemType;
+        /** VM-1: `FetchDefaultsInput.kindGiven`. */
+        kindGiven: boolean;
         draft?: DraftInput;
         resumed: boolean;
         /**
@@ -296,12 +349,24 @@ export const OnboardingMachine = createMachine(
          * of a matched bottle expects it (0 for a session started here).
          */
         reopenCount: number;
+        /** R-95: `DefaultValuesResult.readAt`. */
+        readAt?: string;
+        /**
+         * VN-1: the stored draft's own kind, cellar, and "none" chosen, as last
+         * read. Like `readAt`, they are `filedAs`'s: a back-label re-read moves
+         * the session and leaves them (R-280).
+         */
+        savedKind?: ApiItemType;
+        savedIn: string | null;
+        savedNone: boolean;
         /** The page fixed the cellar (`/cellars/<id>/…/add`): a draft's own
          * cellar does not replace it. */
         cellarPinned: boolean;
         onRestart?: () => void;
         /** Why the last step failed, when it did (upload, add to cellar). */
         error?: string;
+        /** R-47: the cellar that refused the bottle: another is to be picked. */
+        addRefusedBy?: string;
         /** The display photo could not be saved; the item was. */
         imageError?: string;
         /** MC-whichone: the session's catalogue look-alikes, counted. */
@@ -333,7 +398,25 @@ export const OnboardingMachine = createMachine(
             routedItemType?: ApiItemType | null;
           }
         | { type: "SET_TYPE"; itemType: ApiItemType }
-        | { type: "SET_CELLAR"; cellarId: string | null }
+        /** `chosen`: the person picked it; a default or a refusal is not. */
+        | { type: "SET_CELLAR"; cellarId: string | null; chosen?: boolean }
+        | { type: "CLOSED"; closed: ClosedDraft }
+        /** VN-1: the draft was read again, and the form follows it. */
+        | {
+            type: "FOLLOWED";
+            readAt: string;
+            savedKind: ApiItemType;
+            savedIn: string | null;
+            savedNone: boolean;
+            /** The session's own, when that draft is still the session. */
+            reopenCount?: number;
+            sessionItemType?: ApiItemType;
+            /** Its kind, when that was changed somewhere else. */
+            itemType?: ApiItemType;
+          }
+        /** R-47: the draft's cellar is not one the person can add to. */
+        | { type: "REFUSE_CELLAR" }
+        | { type: "SET_QUANTITY"; quantity: number }
         | { type: "CREATED"; itemId: string; name?: string }
         | { type: "USE_MATCH" }
         | { type: "DISMISS_MATCH" }
@@ -342,7 +425,6 @@ export const OnboardingMachine = createMachine(
         | { type: "DISMISS_IMAGE_MATCHES" }
         | { type: "BACK_LABEL"; image: string }
         | { type: "SNAP_ANOTHER" }
-        | { type: "OPEN_NOW" }
         | { type: "DONE" }
         | { type: "CONFIRM" }
         | { type: "EDIT" }
@@ -396,8 +478,8 @@ export const OnboardingMachine = createMachine(
       delays: "catalogMatchTimeout";
     },
     context: ({ input }) => ({
-      itemOnboardingId: input.resumeId ?? crypto.randomUUID(),
-      newCellarItemId: crypto.randomUUID(),
+      ...newSession(input.resumeId),
+      quantity: 1,
       urqlClient: input.urqlClient,
       cellarId: input.cellarId ?? undefined,
       navigate: input.navigate,
@@ -406,7 +488,12 @@ export const OnboardingMachine = createMachine(
       declinedItemIds: [],
       imageMatches: [],
       labelSent: false,
+      sessionOpen: false,
+      noCellar: input.noCellar === true,
       itemType: input.itemType,
+      kindGiven: input.kindGiven === true,
+      savedIn: null,
+      savedNone: false,
       draft: input.draft,
       resumed: input.resumeId !== undefined,
       reopenCount: 0,
@@ -444,7 +531,13 @@ export const OnboardingMachine = createMachine(
         guard: ({ context }) => isNil(context.cellarItemId),
         actions: assign({
           cellarId: ({ event }) => event.cellarId ?? undefined,
+          noCellar: ({ event }) =>
+            event.cellarId === null && event.chosen === true,
         }),
+      },
+      SET_QUANTITY: {
+        guard: ({ context }) => isNil(context.cellarItemId),
+        actions: assign({ quantity: ({ event }) => event.quantity }),
       },
     },
     states: {
@@ -567,6 +660,8 @@ export const OnboardingMachine = createMachine(
                 retryCount: ({ context }) => context.retryCount + 1,
               }),
             },
+            // R-4: a blank form here would be saved over the real draft.
+            { guard: ({ context }) => context.resumed, target: "unopened" },
             {
               actions: assign({
                 defaults: () => emptyDefaults(),
@@ -574,6 +669,15 @@ export const OnboardingMachine = createMachine(
               target: "form",
             },
           ],
+        },
+      },
+      /**
+       * R-4: a saved draft that couldn't be read: only Try again. R-32: or
+       * one that was finished or deleted already (`closedDraft`).
+       */
+      unopened: {
+        on: {
+          RETRY: { target: "analyze", actions: assign({ retryCount: 0 }) },
         },
       },
       analyze: {
@@ -591,16 +695,22 @@ export const OnboardingMachine = createMachine(
               frontLabel,
               resumed,
               cellarId,
+              noCellar,
               routedItemType,
+              kindGiven,
             },
           }) => ({
             urqlClient,
+            kindGiven,
             itemType,
             itemOnboardingId,
             barcode,
             backLabelFileId,
             frontLabelFileId,
             resumed,
+            // A resumed draft already has its cellar.
+            ...(resumed || !isNotNil(cellarId) ? {} : { cellarId }),
+            ...(noCellar && !resumed ? { noCellar } : {}),
             ...(routedItemType === undefined ? {} : { routedItemType }),
             draft:
               draft === undefined
@@ -618,57 +728,97 @@ export const OnboardingMachine = createMachine(
           onError: {
             target: "retryAnalyze",
           },
-          onDone: {
-            target: "sorting",
-            actions: [
-              assign({
-                candidateCount: ({ event }) => event.output.candidateCount ?? 0,
-                unknownKind: ({ event }) => event.output.unknownKind === true,
-                // H5C-be-mig-1: only a resumed draft carries a count of its
-                // own; a session started here closes expecting 0.
-                reopenCount: ({ event, context }) =>
-                  context.resumed ? (event.output.reopenCount ?? 0) : 0,
-                topCandidate: ({ event }) => event.output.topCandidate,
-                duplicateChecked: ({ event }) =>
-                  event.output.duplicateChecked === true,
-                itemOnboardingId: ({ event }) => event.output.itemOnboardingId,
-                // F-227: the label's own kind, when the read moved to it.
-                itemType: ({ event, context }) =>
-                  event.output.itemType ?? context.itemType,
-                defaults: ({ event }) => event.output.defaults,
-                confidence: ({ event }) => event.output.confidence,
-                extractionError: ({ event }) => event.output.extractionError,
-                labelSent: ({ event, context }) =>
-                  event.output.labelSent ??
-                  (isNotNil(context.frontLabelFileId) ||
-                    isNotNil(context.backLabelFileId)),
-                // F-59: a saved draft opens on the cellar it was saved
-                // against, not the last-used default set at mount.
-                cellarId: ({ event, context }) =>
-                  context.cellarPinned || isNil(event.output.draftCellarId)
-                    ? context.cellarId
-                    : event.output.draftCellarId,
+          onDone: [
+            {
+              guard: ({ event }) => event.output.closed !== undefined,
+              target: "unopened",
+              actions: assign({
+                closedDraft: ({ event }) => event.output.closed,
               }),
-              // A resumed draft uploaded nothing here: its label's file is
-              // the one the session stored (X06), and so is its display
-              // photo, unless the page still holds a different capture.
-              enqueueActions(({ context, event, enqueue }) => {
-                const stored = event.output.frontLabelFileId;
-                if (!context.resumed || isNotNil(context.frontLabelFileId)) {
-                  return;
-                }
-                if (isNil(stored)) return;
-                enqueue.assign({
-                  frontLabelFileId: stored,
-                  displayImageFileId:
-                    context.displayImageDataUrl === context.frontLabel
-                      ? stored
+            },
+            {
+              target: "sorting",
+              actions: [
+                assign({
+                  candidateCount: ({ event }) =>
+                    event.output.candidateCount ?? 0,
+                  unknownKind: ({ event }) => event.output.unknownKind === true,
+                  quantity: ({ event, context }) =>
+                    event.output.quantity ?? context.quantity,
+                  // H5C-be-mig-1: only a resumed draft carries a count of its
+                  // own; a session started here closes expecting 0.
+                  reopenCount: ({ event, context }) =>
+                    context.resumed ? (event.output.reopenCount ?? 0) : 0,
+                  readAt: ({ event }) => event.output.readAt,
+                  savedKind: ({ event, context }) =>
+                    event.output.sessionItemType ??
+                    event.output.itemType ??
+                    context.itemType,
+                  savedIn: ({ event }) => event.output.draftCellarId ?? null,
+                  savedNone: ({ event }) => event.output.noCellar === true,
+                  topCandidate: ({ event }) => event.output.topCandidate,
+                  duplicateChecked: ({ event }) =>
+                    event.output.duplicateChecked === true,
+                  itemOnboardingId: ({ event }) =>
+                    event.output.itemOnboardingId,
+                  filedAs: ({ event }) => event.output.itemOnboardingId,
+                  // F-227: the label's own kind, when the read moved to it.
+                  itemType: ({ event, context }) =>
+                    event.output.itemType ?? context.itemType,
+                  sessionItemType: ({ event, context }) =>
+                    event.output.sessionItemType ??
+                    event.output.itemType ??
+                    context.itemType,
+                  defaults: ({ event }) => event.output.defaults,
+                  confidence: ({ event }) => event.output.confidence,
+                  extractionError: ({ event }) => event.output.extractionError,
+                  sessionOpen: true,
+                  refusedCellarId: ({ event, context }) =>
+                    event.output.cellarRefused === true
+                      ? context.cellarId
                       : undefined,
-                });
-                enqueue("startImageSearch");
-              }),
-            ],
-          },
+                  labelSent: ({ event, context }) =>
+                    event.output.labelSent ??
+                    (isNotNil(context.frontLabelFileId) ||
+                      isNotNil(context.backLabelFileId)),
+                  noCellar: ({ event, context }) =>
+                    context.resumed
+                      ? !context.cellarPinned && event.output.noCellar === true
+                      : context.noCellar,
+                  // F-59: a saved draft opens on the cellar it was saved
+                  // against, not the last-used default set at mount.
+                  cellarId: ({ event, context }) => {
+                    if (event.output.cellarRefused === true) return undefined;
+                    // VH-11: told to go in none, it does.
+                    if (!context.cellarPinned && event.output.noCellar === true)
+                      return undefined;
+                    return context.cellarPinned ||
+                      isNil(event.output.draftCellarId)
+                      ? context.cellarId
+                      : event.output.draftCellarId;
+                  },
+                }),
+                // A resumed draft uploaded nothing here: its label's file is
+                // the one the session stored (X06), and so is its display
+                // photo, unless the page still holds a different capture.
+                enqueueActions(({ context, event, enqueue }) => {
+                  const stored = event.output.frontLabelFileId;
+                  if (!context.resumed || isNotNil(context.frontLabelFileId)) {
+                    return;
+                  }
+                  if (isNil(stored)) return;
+                  enqueue.assign({
+                    frontLabelFileId: stored,
+                    displayImageFileId:
+                      context.displayImageDataUrl === context.frontLabel
+                        ? stored
+                        : undefined,
+                  });
+                  enqueue("startImageSearch");
+                }),
+              ],
+            },
+          ],
         },
       },
       // Capture-Camera § The rule for a read (RA-2): what the read asks
@@ -742,12 +892,18 @@ export const OnboardingMachine = createMachine(
             {
               guard: ({ context, event }) =>
                 context.quickAddEnabled &&
+                // H-77: the sheet says +1; a counted draft shows its count.
+                context.quantity === 1 &&
                 canQuickAdd({
                   labelSent: context.labelSent,
                   confidence: context.confidence,
                   defaults: context.defaults,
                   match: event.output,
-                  inCellar: isNotNil(context.cellarId),
+                  // VF-13: with no cellar picked on purpose, a shot is saved
+                  // and there is nothing to ask.
+                  settled:
+                    isNotNil(context.cellarId) ||
+                    (shotHere(context) && context.noCellar),
                 }),
               target: "quickReview",
               actions: assign({
@@ -816,6 +972,27 @@ export const OnboardingMachine = createMachine(
       form: {
         initial: "idle",
         on: {
+          // R-32: finished on another device while this page was hidden.
+          CLOSED: {
+            target: "unopened",
+            actions: assign({ closedDraft: ({ event }) => event.closed }),
+          },
+          FOLLOWED: {
+            actions: assign(({ event: { type: _, itemType, ...read } }) => ({
+              ...read,
+              // Another kind's look-alikes are not its own.
+              ...(itemType === undefined
+                ? {}
+                : { itemType, catalogMatch: undefined, imageMatches: [] }),
+            })),
+          },
+          // As H-62's: it goes nowhere until a cellar is picked.
+          REFUSE_CELLAR: {
+            actions: assign({
+              refusedCellarId: ({ context }) => context.cellarId,
+              cellarId: undefined,
+            }),
+          },
           // F-4: a typed draft keeps its kind open on the form.
           SET_TYPE: {
             guard: ({ context }) => typedDraft(context),
@@ -924,6 +1101,8 @@ export const OnboardingMachine = createMachine(
                 barcode: context.barcode,
                 frontLabelFileId: context.frontLabelFileId,
                 backLabel: context.backLabel ?? "",
+                cellarId: context.cellarId,
+                noCellar: context.noCellar,
               }),
               onDone: {
                 target: "idle",
@@ -937,9 +1116,18 @@ export const OnboardingMachine = createMachine(
                         itemOnboardingId: event.output.itemOnboardingId,
                         // A re-read is a new session, started here (N21).
                         reopenCount: 0,
+                        sessionItemType:
+                          event.output.sessionItemType ?? context.itemType,
                         backLabelFileId: event.output.backLabelFileId,
                         confidence: event.output.confidence,
                         labelSent: true,
+                        sessionOpen: true,
+                        ...(event.output.cellarRefused === true
+                          ? {
+                              refusedCellarId: context.cellarId,
+                              cellarId: undefined,
+                            }
+                          : {}),
                         refill: {
                           id: event.output.itemOnboardingId,
                           defaults: event.output.defaults,
@@ -964,7 +1152,7 @@ export const OnboardingMachine = createMachine(
         },
       },
       addItemToCellar: {
-        entry: assign({ error: undefined }),
+        entry: assign({ error: undefined, addRefusedBy: undefined }),
         invoke: {
           src: "insertCellarItem",
           input: ({
@@ -972,7 +1160,9 @@ export const OnboardingMachine = createMachine(
               existingItemId,
               itemType,
               cellarId,
-              newCellarItemId,
+              filedAs,
+              quantity,
+              filedMatch,
               urqlClient,
               displayImageDataUrl,
               displayImageFileId,
@@ -981,7 +1171,9 @@ export const OnboardingMachine = createMachine(
             itemId: existingItemId ?? "",
             itemType,
             cellarId: cellarId ?? "",
-            cellarItemId: newCellarItemId,
+            draftId: filedAs,
+            quantity,
+            isMatch: filedMatch === true,
             urqlClient,
             displayImage: displayImageDataUrl,
             displayImageFileId,
@@ -990,24 +1182,51 @@ export const OnboardingMachine = createMachine(
             target: "finalPrompt",
             actions: [
               assign({
-                cellarItemId: ({ event }) => event.output.itemId,
+                cellarItemId: ({ event }) => event.output.cellarItemIds[0],
+                cellarItemIds: ({ event }) => event.output.cellarItemIds,
               }),
               "closeMatchedOnboarding",
             ],
           },
-          onError: {
-            target: "addFailed",
-            actions: assign({
-              error: ({ event }) =>
-                event.error instanceof Error
-                  ? event.error.message
-                  : "Failed to add cellar item.",
-            }),
-          },
+          onError: [
+            // VE-9: finished elsewhere, so nothing was filed here.
+            {
+              guard: ({ event }) => event.error instanceof DraftClosedError,
+              target: "unopened",
+              actions: assign({
+                closedDraft: ({ event }) =>
+                  event.error instanceof DraftClosedError
+                    ? event.error.closed
+                    : undefined,
+              }),
+            },
+            {
+              target: "addFailed",
+              actions: assign({
+                error: ({ event }) =>
+                  event.error instanceof Error
+                    ? event.error.message
+                    : "Failed to add cellar item.",
+                addRefusedBy: ({ event, context }) =>
+                  event.error instanceof CellarRefused
+                    ? context.cellarId
+                    : undefined,
+              }),
+            },
+          ],
         },
       },
       addFailed: {
-        on: { RETRY: "addItemToCellar" },
+        on: {
+          RETRY: [
+            // VH-7: "Don't add to a cellar", picked there: done with none.
+            {
+              guard: ({ context }) => isNil(context.cellarId),
+              target: "uploadImage",
+            },
+            { target: "addItemToCellar" },
+          ],
+        },
       },
       uploadImage: {
         invoke: {
@@ -1055,15 +1274,6 @@ export const OnboardingMachine = createMachine(
               else context.navigate.push(addAnotherHref(context.cellarId));
             },
             target: "done",
-          },
-          // "Open it now" (X06's call): the bottle's page, where opening it
-          // is one tap — never an uncork from the sheet, which a tap meant as
-          // "show me" would have written into the bottle's log.
-          OPEN_NOW: {
-            guard: ({ context }) =>
-              isNotNil(context.cellarId) && isNotNil(context.cellarItemId),
-            actions: "goToResult",
-            target: "leaving",
           },
           DONE: {
             actions: "goToResult",
@@ -1181,8 +1391,11 @@ export const OnboardingMachine = createMachine(
  * - A barcode that names exactly one catalogue item puts it on a card on
  *   the viewfinder (Capture-Camera `barcode`, ADD-45): nothing is added
  *   until the card's `ADD` or the shutter (`CAPTURED`, whose photo is the
- *   bottle's). A later code that names another item replaces it, and the
- *   card says what it replaced (`barcode-replaced`, ADD-47).
+ *   bottle's). Another code takes the card down while it is looked up, so
+ *   `Add` never files the last bottle for this one (CAPTURE-6); if it names
+ *   another item, the card says what it replaced (`barcode-replaced`, ADD-47).
+ * - A barcode that names nothing says so (`unknown`), and rides along with
+ *   the photo or the typed draft.
  * - A barcode that names several opens the chooser (`chooseExisting`);
  *   picking one asks for an optional photo of it (`photo`), since it needs
  *   no read. "None of these" goes back to framing with those items
@@ -1208,6 +1421,10 @@ export const pictureOnboardingMachine = createMachine(
         card?: ExistingItem;
         /** ADD-47: the card this one replaced, by name. */
         replaced?: string;
+        /** The card taken down while another code is looked up. */
+        lastCard?: ExistingItem;
+        /** The code in hand names nothing in the catalogue (CAPTURE-31). */
+        unknown?: boolean;
         /** Matches the person passed over with "None of these". */
         declinedItemIds: string[];
         urqlClient: Client;
@@ -1221,7 +1438,7 @@ export const pictureOnboardingMachine = createMachine(
         | { type: "BACK" }
         | { type: "CHOOSE_ITEM"; item: ExistingItem }
         | { type: "ADD" };
-      actions: { type: "handleDone" };
+      actions: { type: "handleDone" } | { type: "takeBarcode" };
       guards: { type: "isNewBarcode" };
       actors: { src: "searchByBarcode"; logic: typeof searchByBarcode };
     },
@@ -1235,7 +1452,7 @@ export const pictureOnboardingMachine = createMachine(
         on: {
           BARCODE: {
             guard: "isNewBarcode",
-            actions: assign({ barcode: ({ event }) => event.barcode }),
+            actions: "takeBarcode",
             target: "searching",
           },
           CAPTURED: [
@@ -1269,7 +1486,7 @@ export const pictureOnboardingMachine = createMachine(
           // Re-entered, so the lookup in flight is dropped for the new one.
           BARCODE: {
             guard: "isNewBarcode",
-            actions: assign({ barcode: ({ event }) => event.barcode }),
+            actions: "takeBarcode",
             target: "searching",
             reenter: true,
           },
@@ -1293,9 +1510,10 @@ export const pictureOnboardingMachine = createMachine(
               target: "framing",
               actions: assign(({ context, event }) => {
                 const next = event.output[0];
-                const before = context.card;
+                const before = context.lastCard;
                 return {
                   card: next,
+                  lastCard: undefined,
                   replaced:
                     before !== undefined &&
                     next !== undefined &&
@@ -1312,10 +1530,13 @@ export const pictureOnboardingMachine = createMachine(
                 existingItems: ({ event }) => event.output,
               }),
             },
-            { target: "framing" },
+            {
+              target: "framing",
+              actions: assign({ lastCard: undefined, unknown: true }),
+            },
           ],
-          // A lookup that failed outright is treated like one that found
-          // nothing: go on and photograph the label.
+          // A lookup that failed outright goes on like one that found
+          // nothing, but does not say the code is unknown: it wasn't told.
           onError: { target: "framing" },
         },
       },
@@ -1356,6 +1577,19 @@ export const pictureOnboardingMachine = createMachine(
   },
   {
     actors: { searchByBarcode },
+    actions: {
+      takeBarcode: assign(({ context, event }) =>
+        event.type === "BARCODE"
+          ? {
+              barcode: event.barcode,
+              card: undefined,
+              lastCard: context.card ?? context.lastCard,
+              replaced: undefined,
+              unknown: false,
+            }
+          : {},
+      ),
+    },
     guards: {
       isNewBarcode: ({ context, event }) =>
         event.type === "BARCODE" &&

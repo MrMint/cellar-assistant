@@ -96,14 +96,17 @@ describe("insightsView", () => {
     assert.equal(result.poll, false);
     assert.equal(result.notice?.kind, "user-cap");
     // MC-quota: the kit's words, with the reset.
-    assert.equal(result.notice?.title, "Limit reached");
+    assert.equal(result.notice?.title, "You've used your AI insights for now");
     assert.match(result.notice?.message ?? "", /after 3:40 PM/);
   });
 
-  test("FAILED with no reason is a plain, non-retry failure", () => {
-    const result = view({ status: "FAILED" });
-    assert.equal(result.notice?.title, "Couldn't generate insights");
-    assert.equal(result.notice?.canRetry, false);
+  test("FAILED with no reason: the owner can try again, a visitor can't (LISTS-18)", () => {
+    const visitor = view({ status: "FAILED" });
+    assert.equal(visitor.notice?.title, "Couldn't generate insights");
+    assert.equal(visitor.notice?.canRetry, false);
+    const owner = view({ status: "FAILED", isOwner: true });
+    assert.equal(owner.notice?.title, "Couldn't generate insights");
+    assert.equal(owner.notice?.canRetry, true);
   });
 
   test("FAILED NOTHING_READ asks for more detail on the entries", () => {
@@ -238,7 +241,7 @@ describe("shouldRequestInsights (L12)", () => {
 });
 
 describe("insightsLimitNotice (MC-quota)", () => {
-  test("a quota refusal reads Limit reached, with the reset", () => {
+  test("a quota refusal names the limit, with the reset (LISTS-18)", () => {
     const notice = insightsLimitNotice(
       {
         code: "BUDGET_EXCEEDED",
@@ -247,7 +250,7 @@ describe("insightsLimitNotice (MC-quota)", () => {
       },
       opts,
     );
-    assert.equal(notice.title, "Limit reached");
+    assert.equal(notice.title, "You've used your AI insights for now");
     assert.match(notice.message, /after 3:40 PM/);
   });
 
@@ -256,6 +259,6 @@ describe("insightsLimitNotice (MC-quota)", () => {
       { code: "FORBIDDEN", reason: null, retryAt: null },
       opts,
     );
-    assert.notEqual(notice.title, "Limit reached");
+    assert.notEqual(notice.title, "You've used your AI insights for now");
   });
 });

@@ -11,6 +11,7 @@
     "./barcodes": "./src/barcodes.ts",
     "./capture-photo": "./src/capture-photo.ts",
     "./categories": "./src/categories.ts",
+    "./cellars": "./src/cellars.ts",
     "./check-ins": "./src/check-ins.ts",
     "./errors": "./src/errors.ts",
     "./flavour": "./src/flavour.ts",
@@ -25,6 +26,7 @@
     "./proxy": "./src/proxy.ts",
     "./quantity": "./src/quantity.ts",
     "./shelf-life": "./src/shelf-life.ts",
+    "./smart-title-case": "./src/smart-title-case.ts",
     "./recap": "./src/recap.ts",
     "./bands": "./src/bands.ts",
     "./taste": "./src/taste.ts"

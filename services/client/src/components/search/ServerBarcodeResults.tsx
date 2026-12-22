@@ -2,8 +2,13 @@ import Image from "next/image";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, Barcode, CloudOff, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { formatKitScore, Stars } from "@/components/app/parts/Stars";
+import {
+  formatKitScore,
+  PublicRating,
+  Stars,
+} from "@/components/app/parts/Stars";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import { printedBarcode } from "@/components/capture/add/printed-barcode";
 import { itemHref } from "@/components/item-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -15,9 +20,14 @@ import { type SearchResultItem, searchResultsFromNodes } from "./adapter";
 import { BARCODE_SEARCH_LIMIT, SearchBarcodeQuery } from "./queries";
 import { RetrySearchButton } from "./RetrySearchButton";
 import { SearchResultGrid } from "./SearchResultGrid";
+import {
+  addBarcodeHref,
+  MISTYPED_WORDS,
+  mistypedBarcode,
+} from "./search-navigation";
 import { fetchedTotalLabel } from "./universal-search";
 
-/** Where an unknown code goes: Add, to photograph the bottle. */
+/** "Not this one?": Add, without the code, which another drink holds. */
 const ADD_HREF = "/add?mode=bottle";
 
 /** One drink for the code (Recipes-Search 33): its card, Open page, and a way out. */
@@ -48,12 +58,18 @@ function BarcodeMatch({ item }: { item: SearchResultItem }) {
             <p className="t-cap m-0 text-ink-2">{item.subtitle}</p>
           )}
         </div>
-        {item.score != null && (
+        {(item.myScore != null || item.score != null) && (
           <div className="flex min-h-11 items-center gap-2 border-rule border-t bg-raised px-3">
-            <Stars value={item.score} size="sm" />
-            <span className="t-head tabular text-ink">
-              {formatKitScore(item.score)}
-            </span>
+            {item.myScore != null ? (
+              <>
+                <Stars value={item.myScore} size="sm" />
+                <span className="t-head tabular text-ink">
+                  {formatKitScore(item.myScore)}
+                </span>
+              </>
+            ) : (
+              <PublicRating value={item.score} />
+            )}
           </div>
         )}
       </article>
@@ -65,10 +81,7 @@ function BarcodeMatch({ item }: { item: SearchResultItem }) {
       <Link
         href={ADD_HREF}
         underline="none"
-        className={cn(
-          buttonVariants({ variant: "quiet-muted" }),
-          "self-start px-0",
-        )}
+        className={cn(buttonVariants({ variant: "quiet-muted" }), "self-start")}
       >
         Not this one?
       </Link>
@@ -83,9 +96,8 @@ function BarcodeMatch({ item }: { item: SearchResultItem }) {
  * it; any other refusal is the failure face with Try again.
  */
 export async function ServerBarcodeResults({ code }: { code: string }) {
-  // Destructured: the code is never rendered here, and
-  // `lib/items/barcode.test.ts` reads every `.barcode` in a component as a
-  // display site that must go through `displayBarcode`.
+  // Destructured: `lib/items/barcode.test.ts` reads every `.barcode` in a
+  // component as a display site that must go through `displayBarcode`.
   // F-101: a read that throws (transport, GraphQL) is this face's failure,
   // not error.tsx's — the search box above stays.
   const { barcode: lookup } = await apiServerQuery(SearchBarcodeQuery, {
@@ -141,9 +153,15 @@ export async function ServerBarcodeResults({ code }: { code: string }) {
       className="py-10"
       illustration={<Barcode aria-hidden strokeWidth={1.5} />}
       title="No drink matches this barcode"
+      // HOME-27: the number read, to tell a misread from a missing drink.
+      description={
+        mistypedBarcode(code)
+          ? `${printedBarcode({ text: code })}. ${MISTYPED_WORDS}`
+          : printedBarcode({ text: code })
+      }
       action={
         <Link
-          href={ADD_HREF}
+          href={addBarcodeHref(code)}
           underline="none"
           className={cn(buttonVariants({ variant: "outline" }), "text-ink")}
         >

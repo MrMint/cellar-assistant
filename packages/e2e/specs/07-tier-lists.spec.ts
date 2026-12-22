@@ -2,7 +2,6 @@ import { eventually, unique } from "../fixtures/data.ts";
 import {
   bodyText,
   expect,
-  openEditOrder,
   settleNetwork,
   test,
   watch,
@@ -22,7 +21,7 @@ import {
  * **reload**. A board that only reorders in React state looks identical.
  *
  * X23 / D4: the board is read-only until **Edit order**, so the add and the drag
- * both start from the page (an empty list's own "Add from what you've tasted"
+ * both start from the page (an empty list's own "Add a wine"
  * opens the picker, the dock's "Add a wine" after it), and a picker row is one control — the
  * whole row.
  *
@@ -63,6 +62,16 @@ test("creates a tier list", async ({ api, primary }) => {
     .getByRole("radio", { name: "Wines" });
   await wines.click();
   await expect(wines).toHaveAttribute("aria-checked", "true");
+  // A name of your own, typed before the page woke up or after, outlasts a
+  // change of kind (H-102).
+  await expect(primary.getByLabel("Name")).toHaveValue(listName);
+  await primary
+    .getByRole("radiogroup", { name: "Kind" })
+    .getByRole("radio", { name: "Beers" })
+    .click();
+  await wines.click();
+  await expect(wines).toHaveAttribute("aria-checked", "true");
+  await expect(primary.getByLabel("Name")).toHaveValue(listName);
   // X16: offered only to an account that has rated a wine; this spec wants
   // its list empty.
   const fromRatings = primary.getByRole("switch", {
@@ -112,15 +121,12 @@ test("adds entries to it", async ({ api, primary }) => {
   );
 
   await primary.goto(`/tier-lists/${tierListId}`);
-  for (const [index, item] of items.slice(0, 2).entries()) {
-    // The empty list's own button first (N15's "Add from what you've
-    // tasted"), then the dock's "Add a wine": one at a time either way.
+  for (const item of items.slice(0, 2)) {
+    // The empty list's own button first, then the dock's: one at a time
+    // either way. ("Add from what you’ve tasted" is there only for an
+    // account with something tasted to offer, LISTS-10.)
     await primary
-      .getByRole("button", {
-        // LST-9 (typographic apostrophe), beside the empty list's "Add a wine".
-        name: index === 0 ? "Add from what you’ve tasted" : "Add a wine",
-        exact: true,
-      })
+      .getByRole("button", { name: "Add a wine", exact: true })
       .click();
     const dialog = primary.getByRole("dialog");
     // Each open starts from an empty search — no rows left over from the
@@ -157,14 +163,17 @@ test("adds entries to it", async ({ api, primary }) => {
     await dialog.getByRole("button", { name: "Add 1 wine" }).click();
     // F-175: nothing lands in Unrated unasked — an unrated pick is asked its
     // band (an empty band needs no further questions).
-    // An empty band has nothing to compare with ("Place it" lands it); a
-    // band with an entry asks which is liked more, and Skip puts it last.
+    // An empty band has nothing to compare with, so the entry lands at once
+    // (START-18); a band with an entry asks which is liked more, and Skip
+    // puts it last.
     await primary.getByRole("radio", { name: /^Outstanding/ }).click();
-    await primary
-      .getByRole("button", { name: "Place it", exact: true })
-      .or(primary.getByRole("button", { name: /^Skip, put it at the end of / }))
-      .click();
-    await primary.getByRole("button", { name: "Done", exact: true }).click();
+    const skip = primary.getByRole("button", {
+      name: /^Skip, put it at the end of /,
+    });
+    const placed = primary.getByRole("button", { name: "Done", exact: true });
+    await expect(skip.or(placed)).toBeVisible();
+    if (await skip.isVisible()) await skip.click();
+    await placed.click();
     // A successful add closes the dialog and refreshes the board.
     await expect(dialog).toBeHidden({ timeout: 20_000 });
   }
@@ -202,7 +211,10 @@ test("a drag between bands survives a reload", async ({ api, primary }) => {
   await expect(
     primary.locator('[aria-roledescription="sortable"]'),
   ).toHaveCount(0);
-  await openEditOrder(primary);
+  // From md it is the toolbar's own button (Arrange is the phone's).
+  await primary
+    .getByRole("button", { name: "Edit order", exact: true })
+    .click();
   const handle = primary.locator('[aria-roledescription="sortable"]').first();
   await expect(handle, "no drag handle on the board").toBeVisible({
     timeout: 20_000,

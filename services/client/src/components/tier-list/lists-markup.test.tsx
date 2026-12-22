@@ -221,12 +221,12 @@ describe("ListCard: someone else's (compact)", () => {
 });
 
 describe("TierListForm (Social-Lists 25, 08)", () => {
-  test("New list: Kind chips in order, Name, Description, Who can see it", () => {
+  test("New list: Kind chips in order, Name, Description, Who sees it", () => {
     const html = render(
       <TierListForm onSubmitted={() => {}} onCancel={() => {}} />,
     );
     const text = textOf(html);
-    for (const label of ["Kind", "Name", "Description", "Who can see it"]) {
+    for (const label of ["Kind", "Name", "Description", "Who sees it"]) {
       assert.match(text, new RegExp(label));
     }
     const kinds = [
@@ -246,7 +246,7 @@ describe("TierListForm (Social-Lists 25, 08)", () => {
     for (const option of ["Private", "Friends", "Public"]) {
       assert.match(html, new RegExp(`>${option}<`));
     }
-    assert.match(html, /value="My places"/);
+    assert.match(html, /value="My wines"/);
     assert.match(html, />Cancel</);
     assert.match(html, />Create list</);
   });

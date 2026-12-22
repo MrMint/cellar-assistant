@@ -22,6 +22,7 @@ import {
   reviewFromRow,
   teaTextCards,
   tierListEntryFromNode,
+  yourBottleFromNode,
   yourBottlesFromFragment,
 } from "./adapter";
 import { dateFromYear, formLayout, yearFromDate } from "./itemFormLayout";
@@ -414,6 +415,26 @@ describe("cellarBottleForId (F-208)", () => {
   });
 });
 
+describe("yourBottleFromNode", () => {
+  test("keeps the level before it was finished, the place and the dates (ITEM-12)", () => {
+    const row = yourBottleFromNode(
+      {
+        id: "b",
+        cellarId: "c",
+        percentageRemaining: 0,
+        levelBeforeEmpty: 40,
+        location: "Rack A",
+        acquiredOn: "2020-05-01",
+      },
+      "Home",
+    );
+    assert.equal(row.levelBeforeEmpty, 40);
+    assert.equal(row.location, "Rack A");
+    assert.equal(row.acquiredOn, "2020-05-01");
+    assert.equal(row.cellarName, "Home");
+  });
+});
+
 describe("cellarItemRedirect (decision 1)", () => {
   const base = { cellarId: "c", type: "WINE" as const, id: "x" };
 
@@ -443,6 +464,18 @@ describe("cellarItemRedirect (decision 1)", () => {
     assert.equal(
       cellarItemRedirect({ ...base, bottle: null, bottleForId: "b1" }),
       "/cellars/c/wines/b1",
+    );
+  });
+
+  test("a bottle you moved goes to the cellar it is in now (ITEM-5)", () => {
+    assert.equal(
+      cellarItemRedirect({
+        ...base,
+        bottle: null,
+        bottleForId: null,
+        movedTo: { cellarId: "d", id: "x", itemType: "WINE" },
+      }),
+      "/cellars/d/wines/x",
     );
   });
 
@@ -540,18 +573,15 @@ describe("heldBackNote (lists the API stops at 100 rows)", () => {
   });
 });
 
-describe("formLayout create mode (the old create forms' stars)", () => {
+describe("formLayout create mode", () => {
   const starred = (type: "SAKE" | "TEA" | "WINE", mode: "create" | "edit") =>
     formLayout(type, mode).flatMap((entry) =>
       entry.kind === "attribute" && entry.required ? [entry.field.key] : [],
     );
 
-  test("sake vintage + category and tea category are required on create", () => {
-    assert.deepEqual(starred("SAKE", "create"), ["vintageYear", "category"]);
-    assert.deepEqual(starred("TEA", "create"), ["category"]);
-  });
-
-  test("edit keeps the database's rule; other types are unchanged", () => {
+  test("adding asks for what the database requires, and no more (H-44)", () => {
+    assert.deepEqual(starred("SAKE", "create"), []);
+    assert.deepEqual(starred("TEA", "create"), []);
     assert.deepEqual(starred("SAKE", "edit"), []);
     assert.deepEqual(starred("TEA", "edit"), []);
     assert.deepEqual(starred("WINE", "create"), starred("WINE", "edit"));

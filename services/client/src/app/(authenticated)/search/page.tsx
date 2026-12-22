@@ -21,7 +21,10 @@ import {
 import { scanModeFromParam } from "@/components/search/search-navigation";
 import { ScopeRail } from "@/components/search/sections/ScopeRail";
 import { UniversalSearchResults } from "@/components/search/UniversalSearchResults";
-import { sectionFromParam } from "@/components/search/universal-search";
+import {
+  sectionFromParam,
+  showFromParam,
+} from "@/components/search/universal-search";
 
 /**
  * `/search` (Shell-Home "Search", phone and desktop): the field and Cancel
@@ -124,7 +127,11 @@ export default async function Search({ searchParams }: SearchPageProps) {
                 falling back to the skeleton (Recipes-Search ruling 3). */}
             {query !== null && (
               <Suspense fallback={<SearchSectionsSkeleton />}>
-                <UniversalSearchResults query={query} focus={focus} />
+                <UniversalSearchResults
+                  query={query}
+                  focus={focus}
+                  show={showFromParam(resolvedSearchParams.show, focus)}
+                />
               </Suspense>
             )}
           </div>

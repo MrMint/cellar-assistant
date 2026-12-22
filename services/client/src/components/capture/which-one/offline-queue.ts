@@ -31,6 +31,10 @@ export type Waiting = StripEntry & {
   photo: string;
   /** The cellar the camera's title named at the shutter; absent: none. */
   cellarId?: string;
+  /** p-camera-1: none, because the person picked that (not a refused one). */
+  noCellar?: boolean;
+  /** p-camera-2: the failed photo this shot was retaken for. */
+  replaces?: string;
 };
 
 let next = 0;
@@ -40,16 +44,22 @@ export const waitingEntry = ({
   photo,
   itemType,
   cellarId,
+  noCellar = false,
+  replaces,
 }: {
   photo: string;
   itemType: ApiItemType | undefined;
   cellarId: string | undefined;
+  noCellar?: boolean;
+  replaces?: string;
 }): Waiting => ({
   id: `waiting-${Date.now()}-${next++}`,
   status: "waiting",
   photo,
   ...(itemType === undefined ? {} : { itemType }),
   ...(cellarId === undefined ? {} : { cellarId }),
+  ...(noCellar ? { noCellar } : {}),
+  ...(replaces === undefined ? {} : { replaces }),
 });
 
 /** Online again: the first shot still waiting, in the order taken. */
@@ -71,5 +81,9 @@ export const sendEvents = (waiting: Waiting) =>
     ...(waiting.itemType === undefined
       ? []
       : [{ type: "SET_TYPE" as const, itemType: waiting.itemType }]),
-    { type: "SET_CELLAR" as const, cellarId: waiting.cellarId ?? null },
+    {
+      type: "SET_CELLAR" as const,
+      cellarId: waiting.cellarId ?? null,
+      ...(waiting.noCellar === true ? { chosen: true } : {}),
+    },
   ] as const;

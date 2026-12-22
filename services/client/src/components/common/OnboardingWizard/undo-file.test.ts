@@ -11,6 +11,8 @@ import {
   filedBottleOf,
   type RemoveFromCellar,
   type ReopenDraft,
+  type SaveDraft,
+  type TakeBack,
   undoFiledBottle,
   undoFinish,
   undoLanding,
@@ -32,6 +34,10 @@ const stub = (answerId?: string) => {
   return { remove, sent };
 };
 
+const never = async (): Promise<never> => {
+  throw new Error("not this one");
+};
+
 describe("undoFiledBottle", () => {
   test("removes only the bottle +1 just added", async () => {
     const { remove, sent } = stub();
@@ -45,7 +51,7 @@ describe("undoFiledBottle", () => {
       cellarItemId: "bottle-just-added",
     });
     assert.ok(earlier !== undefined && justAdded !== undefined);
-    await undoFiledBottle(remove, justAdded);
+    await undoFiledBottle(remove, never, justAdded);
     assert.deepEqual(sent, [
       { cellarId: "cellar-mine", cellarItemId: "bottle-just-added" },
     ]);
@@ -57,30 +63,72 @@ describe("undoFiledBottle", () => {
       cellarId: "cellar-mine",
       cellarItemId: "bottle-just-added",
     };
-    await assert.rejects(undoFiledBottle(remove, filed));
+    await assert.rejects(undoFiledBottle(remove, never, filed));
   });
 
-  test("a refusal is an error, never taken back", async () => {
-    const remove: RemoveFromCellar = async () => ({
+  const refuses =
+    (code: string): RemoveFromCellar =>
+    async () => ({
       data: {
         removeItemFromCellar: {
           __typename: "NotFoundError",
-          code: "NOT_FOUND",
+          code,
           reason: null,
           retryAt: null,
-          message: "cellar item not found",
+          message: "cellar_item b is not in cellar c",
         },
       } as never,
     });
+  const bottle = { cellarId: "c", cellarItemId: "b" };
+
+  test("R-6: a bottle the server has still to file is waited for, in its own cellar", async () => {
+    const asked: unknown[] = [];
+    const takeBack: TakeBack = async (...ask) => {
+      asked.push(ask);
+      return { removed: 1, kept: 0, missing: 0 };
+    };
+    await undoFiledBottle(refuses("NOT_FOUND"), takeBack, bottle);
+    assert.deepEqual(asked, [["c", ["b"], { awaitFiling: true }]]);
+  });
+
+  test("one that never came, or is not yours, is said in plain words", async () => {
+    const unfiled: TakeBack = async () => ({
+      removed: 0,
+      kept: 0,
+      missing: 1,
+      unfiled: true,
+    });
     await assert.rejects(
-      undoFiledBottle(remove, { cellarId: "c", cellarItemId: "b" }),
-      /not found/,
+      undoFiledBottle(refuses("NOT_FOUND"), unfiled, bottle),
+      /Couldn’t take it back yet/,
     );
+    await assert.rejects(
+      undoFiledBottle(refuses("NOT_FOUND"), async () => null, bottle),
+      { message: "That bottle stayed in. Try again." },
+    );
+    await assert.rejects(undoFiledBottle(refuses("FORBIDDEN"), never, bottle), {
+      message: "That bottle stayed in. Try again.",
+    });
   });
 });
+const no = { remove: never, takeBack: never, reopen: never, save: never };
+/** Takes back whatever it is asked to, and records it. */
+const taker = () => {
+  const taken: unknown[] = [];
+  const takeBack: TakeBack = async (cellarId, ids) => {
+    taken.push([cellarId, ids]);
+    return { removed: ids.length, kept: 0, missing: 0 };
+  };
+  return { takeBack, taken };
+};
 
 describe("undoFinish (F-209: a finished To finish draft)", () => {
-  const reopenStub = (typename = "ItemOnboarding") => {
+  const reopenStub = (
+    typename = "ItemOnboarding",
+    draft: { cellarId: string | null; toFinishReason?: string } = {
+      cellarId: "c",
+    },
+  ) => {
     const sent: string[] = [];
     const reopen: ReopenDraft = async ({ onboardingId }) => {
       sent.push(String(onboardingId));
@@ -92,6 +140,11 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
                   __typename: "ItemOnboarding",
                   id: onboardingId,
                   status: "NEEDS_DETAILS",
+                  draftFields: { name: "Demo Cava" },
+                  confirmedFields: ["name"],
+                  vintageAnswer: "NON_VINTAGE",
+                  toFinishReason: "UNFINISHED",
+                  ...draft,
                 }
               : {
                   __typename: typename,
@@ -107,8 +160,10 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
   };
 
   test("takes the bottle out and puts the resumed draft back on To finish", async () => {
-    const { remove, sent: removed } = stub();
-    const { reopen, sent: reopened } = reopenStub();
+    const { takeBack, taken } = taker();
+    const { reopen, sent: reopened } = reopenStub("ItemOnboarding", {
+      cellarId: "cellar-mine",
+    });
     const filed = filedBottleOf({
       cellarId: "cellar-mine",
       cellarItemId: "bottle-just-added",
@@ -116,11 +171,100 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
       itemOnboardingId: "draft-1",
     });
     assert.ok(filed !== undefined);
-    await undoFinish(remove, reopen, filed);
-    assert.deepEqual(removed, [
-      { cellarId: "cellar-mine", cellarItemId: "bottle-just-added" },
-    ]);
+    await undoFinish({ ...no, takeBack, reopen }, filed);
+    assert.deepEqual(taken, [["cellar-mine", ["bottle-just-added"]]]);
     assert.deepEqual(reopened, ["draft-1"]);
+  });
+
+  test("R-97: it comes back in the cellar it was filed in, with all it holds", async () => {
+    const saves: unknown[] = [];
+    let refused = false;
+    const save: SaveDraft = async ({ input }) => {
+      saves.push(input);
+      return {
+        data: {
+          saveDraft: {
+            __typename: refused ? "NotFoundError" : "ItemOnboarding",
+          },
+        } as never,
+      };
+    };
+    const undo = (draft: {
+      cellarId: string | null;
+      toFinishReason?: string;
+    }) =>
+      undoFinish(
+        {
+          ...no,
+          takeBack: taker().takeBack,
+          save,
+          reopen: reopenStub("ItemOnboarding", draft).reopen,
+        },
+        draftBottle,
+      );
+    assert.equal(await undo({ cellarId: "other" }), null);
+    assert.deepEqual(saves, [
+      {
+        onboardingId: "draft-1",
+        cellarId: "c",
+        fields: { name: "Demo Cava" },
+        confirmedFields: ["name"],
+        vintageAnswer: "NON_VINTAGE",
+      },
+    ]);
+    // Saving a `Which one?` would answer it: it keeps its own.
+    await undo({ cellarId: null, toFinishReason: "WHICH_ONE" });
+    assert.equal(saves.length, 1);
+    // One it can't put it back in is said.
+    refused = true;
+    assert.match((await undo({ cellarId: null })) ?? "", /Pick its cellar/);
+  });
+
+  test("VH-1, VH-5: it comes back as chosen at the add, in the cellar it was filed in", async () => {
+    const saves: unknown[] = [];
+    let refused = false;
+    const save: SaveDraft = async ({ input }) => {
+      saves.push(input);
+      return {
+        data: {
+          saveDraft: {
+            __typename: refused ? "NotFoundError" : "ItemOnboarding",
+          },
+        } as never,
+      };
+    };
+    const input = {
+      onboardingId: "draft-1",
+      cellarId: "elsewhere",
+      quantity: 4,
+      fields: { name: "Demo Cava", attributes: { style: "RED" } },
+      confirmedFields: ["style"],
+      vintageAnswer: "UNANSWERED" as const,
+    };
+    const undo = (toFinishReason: string, typed: boolean) =>
+      undoFinish(
+        {
+          ...no,
+          takeBack: taker().takeBack,
+          save,
+          reopen: reopenStub("ItemOnboarding", {
+            cellarId: "c",
+            toFinishReason,
+          }).reopen,
+        },
+        { ...draftBottle, chosen: { input, typed } },
+      );
+    assert.equal(await undo("UNFINISHED", true), null);
+    assert.deepEqual(saves, [{ ...input, cellarId: "c" }]);
+    // A `Which one?` nobody typed on is not answered by its Undo.
+    assert.equal(await undo("WHICH_ONE", false), null);
+    assert.equal(saves.length, 1);
+    // Refused (no longer theirs): said, never claimed.
+    refused = true;
+    assert.match(
+      (await undo("UNFINISHED", true)) ?? "",
+      /What you changed may be missing/,
+    );
   });
 
   test("a fresh capture has no draft to bring back", async () => {
@@ -134,33 +278,30 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
     });
     assert.ok(filed !== undefined);
     assert.equal(filed.draftId, undefined);
-    await undoFinish(remove, reopen, filed);
+    await undoFinish({ ...no, remove, reopen }, filed);
     assert.deepEqual(sent, []);
   });
 
   test("a bottle that stays in leaves the draft finished", async () => {
-    const { remove } = stub("bottle-earlier");
     const { reopen, sent } = reopenStub();
+    const takeBack: TakeBack = async () => ({
+      removed: 0,
+      kept: 1,
+      missing: 0,
+    });
     await assert.rejects(
-      undoFinish(remove, reopen, {
-        cellarId: "c",
-        cellarItemId: "b",
-        draftId: "draft-1",
-      }),
+      undoFinish({ ...no, takeBack, reopen }, draftBottle),
+      /opened or logged/,
     );
     assert.deepEqual(sent, []);
   });
 
   test("a refused reopen is an error that says the bottle is out", async () => {
-    const { remove } = stub();
+    const { takeBack } = taker();
     const { reopen } = reopenStub("ConflictError");
     await assert.rejects(
-      undoFinish(remove, reopen, {
-        cellarId: "c",
-        cellarItemId: "b",
-        draftId: "draft-1",
-      }),
-      /bottle is out, but the draft did not come back/,
+      undoFinish({ ...no, takeBack, reopen }, draftBottle),
+      /bottle is out, but the draft isn’t back/,
     );
   });
 
@@ -196,6 +337,7 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
             __typename: "ItemOnboarding",
             id: onboardingId,
             status: "NEEDS_DETAILS",
+            cellarId: "c",
           },
         } as never,
       };
@@ -210,9 +352,12 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
 
   test("a +1's close that lands after Undo starts cannot re-close the draft", async () => {
     const { state, client, reopen, land } = server();
-    const { remove } = stub();
+    const { takeBack } = taker();
     void sendClose(client, "draft-1");
-    const undone = undoFinish(remove, reopen, draftBottle, closeSettled);
+    const undone = undoFinish(
+      { ...no, takeBack, reopen, closeSettled },
+      draftBottle,
+    );
     // Undo is waiting on the close: nothing reopened yet.
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(state.status, "NEEDS_DETAILS");
@@ -222,7 +367,7 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
   });
 
   test("a close that fails is waited for and then ignored", async () => {
-    const { remove } = stub();
+    const { takeBack } = taker();
     const { reopen, sent } = reopenStub();
     const failing = {
       mutation: () => ({
@@ -230,7 +375,7 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
       }),
     } as never;
     void sendClose(failing, "draft-1");
-    await undoFinish(remove, reopen, draftBottle, closeSettled);
+    await undoFinish({ ...no, takeBack, reopen, closeSettled }, draftBottle);
     assert.deepEqual(sent, ["draft-1"]);
   });
 });
@@ -242,6 +387,110 @@ describe("filedBottleOf", () => {
       undefined,
     );
     assert.equal(filedBottleOf({ cellarId: "c" }), undefined);
+  });
+});
+
+describe("undoFinish of a draft added with no bottle (VN-3)", () => {
+  const input = {
+    onboardingId: "draft-1",
+    cellarId: null,
+    noCellar: true,
+    fields: { name: "Demo Cava", attributes: {} },
+  } as never;
+  const filed = filedBottleOf(
+    { cellarId: null, resumed: true, itemOnboardingId: "draft-1" },
+    { input, typed: true },
+  );
+  const run = async (reopened: string, saved = "ItemOnboarding") => {
+    const calls: string[] = [];
+    assert.ok(filed);
+    const said = await undoFinish(
+      {
+        remove: never,
+        takeBack: never,
+        closeSettled: async () => {},
+        reopen: (async () => {
+          calls.push("reopen");
+          return { data: { reopenDraft: { __typename: reopened } } };
+        }) as never,
+        save: (async () => {
+          calls.push("save");
+          return { data: { saveDraft: { __typename: saved } } };
+        }) as never,
+      },
+      filed,
+    );
+    return { calls, said };
+  };
+
+  test("the draft comes back, and no bottle is looked for", async () => {
+    assert.deepEqual(await run("ItemOnboarding"), {
+      calls: ["reopen", "save"],
+      said: null,
+    });
+  });
+
+  test("WN-5: a cellar that refused it isn't put back over Don't add to a cellar", async () => {
+    for (const typed of [true, false]) {
+      const wrote: unknown[] = [];
+      const said = await undoFinish(
+        {
+          remove: never,
+          takeBack: never,
+          reopen: (async () => ({
+            data: {
+              reopenDraft: {
+                __typename: "ItemOnboarding",
+                toFinishReason: "WHICH_ONE",
+                cellarId: "shut",
+              },
+            },
+          })) as never,
+          save: (async ({ input: sent }: { input: { cellarId: unknown } }) => {
+            wrote.push(sent);
+            const ok = sent.cellarId === null;
+            return {
+              data: {
+                saveDraft: {
+                  __typename: ok ? "ItemOnboarding" : "NotFoundError",
+                },
+              },
+            };
+          }) as never,
+        },
+        {
+          cellarId: null,
+          draftId: "draft-1",
+          chosen: {
+            typed,
+            input: {
+              onboardingId: "draft-1",
+              cellarId: "shut",
+              fields: { description: "Mine" },
+            } as never,
+          },
+        },
+      );
+      assert.equal(said, null);
+      assert.deepEqual(wrote, [
+        {
+          onboardingId: "draft-1",
+          cellarId: null,
+          noCellar: true,
+          // A Which one? nobody typed over keeps its look-alikes.
+          ...(typed ? { fields: { description: "Mine" } } : {}),
+        },
+      ]);
+    }
+  });
+
+  test("someone else's draft is refused: nothing is saved, and it says so", async () => {
+    await assert.rejects(run("NotFoundError"), /isn’t back on To finish/);
+  });
+
+  test("what was typed is refused: it says to check", async () => {
+    const { said } = await run("ItemOnboarding", "NotFoundError");
+    assert.match(said ?? "", /may be missing/);
   });
 });
 
@@ -265,5 +514,77 @@ describe("undoLanding (F-212)", () => {
     });
     assert.ok(filed !== undefined);
     assert.deepEqual(undoLanding(filed), { to: "camera" });
+  });
+});
+
+describe("undoFiled (H-77: several bottles from one add)", () => {
+  const filed = {
+    cellarId: "c",
+    cellarItemId: "a",
+    cellarItemIds: ["a", "b", "d"],
+    draftId: "draft",
+  };
+  const back =
+    (n: { removed: number; kept: number }): TakeBack =>
+    async () => ({ missing: 0, ...n });
+  const reopened: ReopenDraft = async ({ onboardingId }) => ({
+    data: {
+      reopenDraft: {
+        __typename: "ItemOnboarding",
+        id: onboardingId,
+        cellarId: "c",
+        draftFields: { name: "Case Lager" },
+        confirmedFields: ["name"],
+        vintageAnswer: "UNANSWERED",
+      },
+    } as never,
+  });
+
+  test("some stayed: the draft comes back counting only what came out", async () => {
+    const saves: unknown[] = [];
+    const save: SaveDraft = async ({ input }) => {
+      saves.push(input);
+      return { data: { saveDraft: { __typename: "ItemOnboarding" } } as never };
+    };
+    const takeBack = back({ removed: 2, kept: 1 });
+    assert.match(
+      (await undoFinish({ ...no, takeBack, reopen: reopened, save }, filed)) ??
+        "",
+      /Took back 2\. 1 has been opened or logged/,
+    );
+    assert.deepEqual(saves, [
+      {
+        onboardingId: "draft",
+        cellarId: "c",
+        fields: { name: "Case Lager" },
+        confirmedFields: ["name"],
+        vintageAnswer: "UNANSWERED",
+        quantity: 2,
+      },
+    ]);
+  });
+
+  test("the count refused: the draft is back, and it says to check it", async () => {
+    const save: SaveDraft = async () => ({ data: null });
+    const takeBack = back({ removed: 2, kept: 1 });
+    assert.match(
+      (await undoFinish({ ...no, takeBack, reopen: reopened, save }, filed)) ??
+        "",
+      /count may be wrong/,
+    );
+  });
+
+  test("none came out: it says so, and the draft stays finished", async () => {
+    await assert.rejects(
+      undoFinish({ ...no, takeBack: back({ removed: 0, kept: 3 }) }, filed),
+      /Nothing was taken back/,
+    );
+  });
+
+  test("a refusal is an error, never taken back", async () => {
+    await assert.rejects(
+      undoFinish({ ...no, takeBack: async () => null }, filed),
+      /Nothing was taken back/,
+    );
   });
 });

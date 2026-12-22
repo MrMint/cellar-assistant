@@ -7,7 +7,6 @@ import {
   ErrorIcon,
   ICON_STROKE,
   Place as PlaceGlyph,
-  Search,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
@@ -32,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { inViewCountText, inViewRestWords } from "../core/in-view-count";
 import { MapOfflineEmpty } from "../core/MapOfflineEmpty";
 import { MapOptions } from "../core/MapOptions";
+import { ListNameFailed, RetryListName } from "../core/MapPlaces";
 import { MapSearchRow } from "../core/MapSearchRow";
 import {
   googleMapsSearchHref,
@@ -39,8 +39,9 @@ import {
   placeRowLabel,
   searchViewGroups,
 } from "../core/map-places";
+import type { OwnPoint } from "../core/own-places";
 import { BandFilters, PlaceFilters } from "../core/PlaceFilters";
-import { useEndReached } from "../core/PlaceList";
+import { NoneInView, SearchNone, useEndReached } from "../core/PlaceList";
 import { placeGlyph } from "../core/place-glyph";
 import { placePageHref } from "../hooks/map-url";
 import type { MapList } from "../hooks/useMapList";
@@ -66,6 +67,8 @@ export type MapPanelProps = {
   /** Open `list.places[index]` in the pane (the renderer flies to it). */
   onOpen: (index: number) => void;
   onAddPlace: () => void;
+  /** FRESH-15: take the map to some of your places. */
+  onShowPoints?: (points: readonly OwnPoint[]) => void;
   /** The place the pane is open on, else null. */
   selectedId?: string | null;
 };
@@ -115,6 +118,7 @@ export function MapPanel({
   onThemeChange,
   onOpen,
   onAddPlace,
+  onShowPoints,
   selectedId = null,
 }: MapPanelProps) {
   const [units] = useUnits();
@@ -257,7 +261,7 @@ export function MapPanel({
     desk.setView(desk.view === "list" ? "table" : "list");
   });
   useAppKey("s", () => {
-    if (hidden || searching) return false;
+    if (hidden || searching || table) return false;
     setSortOpen(true);
   });
   useAppKey("x", () => {
@@ -275,6 +279,10 @@ export function MapPanel({
     }
     if (desk.picks.length > 0) {
       clearPicks();
+      return;
+    }
+    if (desk.pickMode) {
+      desk.setPickMode(false);
       return;
     }
     if (selection.selectedId === null) return false;
@@ -300,7 +308,7 @@ export function MapPanel({
       ? null
       : inViewRestWords(list.inView, rows.length);
 
-  const picking = desk.picks.length > 0;
+  const picking = desk.picks.length > 0 || desk.pickMode;
   const count = fromCache ? rows.length : list.inView;
   const row = (place: PlaceResult) => {
     const rank = list.ranks.get(place.id) ?? null;
@@ -318,17 +326,27 @@ export function MapPanel({
         onMouseEnter={() => desk.setHovered(place.id)}
         onMouseLeave={() => desk.setHovered(null)}
         className={cn(
-          "relative flex items-center gap-3 px-4",
+          "group/row relative flex items-center gap-3 px-4",
           lit && "bg-raised",
           isOpen && "bg-sel ring-2 ring-ring ring-inset",
         )}
       >
-        {picking && (
+        {(picking || !listMap) && (
           <Checkbox
             checked={picked}
             onCheckedChange={() => pick(place.id)}
             aria-label={`Pick ${place.name}`}
-            className="relative z-10 size-5"
+            className={cn(
+              "z-10",
+              // MAP-21: at rest the box waits in the row's gutter and shows
+              // under the pointer or the focus, so nothing shifts.
+              // VD-10: touch has no pointer to rest on a row, so with it the
+              // box always shows, in the row, on a 44 px target.
+              "any-pointer-coarse:before:absolute any-pointer-coarse:before:-inset-3.25 any-pointer-coarse:before:content-['']",
+              picking
+                ? "relative size-5"
+                : "any-pointer-coarse:pointer-events-auto any-pointer-coarse:relative any-pointer-coarse:top-auto any-pointer-coarse:size-5 any-pointer-coarse:translate-y-0 any-pointer-coarse:opacity-100 absolute top-1/2 left-0 size-4 -translate-y-1/2 pointer-events-none bg-background opacity-0 focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
+            )}
           />
         )}
         <PlaceRow
@@ -360,7 +378,11 @@ export function MapPanel({
                 else props.onClick();
               }}
               {...pressFeedback()}
-              className="text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2"
+              className={cn(
+                "text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2",
+                // DESK-26: the open row's ring is the one ring.
+                isOpen && "focus-visible:after:outline-none",
+              )}
             >
               {place.name}
             </button>
@@ -402,7 +424,7 @@ export function MapPanel({
       return (
         <div role="status" data-slot="map-list-empty" className="px-4 pt-6">
           <EmptyState
-            illustration={<EmptyDisc glyph="place" />}
+            illustration={<EmptyDisc />}
             title="No places on this list yet"
             action={
               <Button asChild>
@@ -437,32 +459,30 @@ export function MapPanel({
       return (
         <div role="status" data-slot="map-list" className="px-4 pt-6">
           {searching ? (
-            <EmptyState
-              illustration={<EmptyDisc glyph="search" />}
-              title={`No place called “${list.query}”`}
-              action={
-                <div className="flex flex-col items-center gap-2">
-                  <Button onClick={onAddPlace}>Add a place</Button>
-                  <Button variant="link" asChild>
-                    <a
-                      data-slot="map-search-google"
-                      href={googleMapsSearchHref(list.query)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Search Google Maps
-                    </a>
-                  </Button>
-                </div>
-              }
-            />
+            <SearchNone
+              query={list.query}
+              filters={list.searchFilters ?? []}
+              onClearFilters={list.clearFilters}
+              onAddPlace={onAddPlace}
+            >
+              <Button variant="link" asChild>
+                <a
+                  data-slot="map-search-google"
+                  href={googleMapsSearchHref(list.query)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Search Google Maps
+                </a>
+              </Button>
+            </SearchNone>
           ) : offline ? (
             // FR-23 (F-249): what is wrong, and what comes back.
             <MapOfflineEmpty />
           ) : list.visited ? (
             // F-77 (FR-11): only places you've been; say so, and a way out.
             <EmptyState
-              illustration={<EmptyDisc glyph="place" />}
+              illustration={<EmptyDisc />}
               title="No visited places in view"
               description="Move the map, or clear Visited to see every place."
               action={
@@ -470,10 +490,10 @@ export function MapPanel({
               }
             />
           ) : (
-            <EmptyState
-              illustration={<EmptyDisc glyph="place" />}
-              title="No places in view"
-              action={<Button onClick={onAddPlace}>Add a place</Button>}
+            <NoneInView
+              nearest={list.towns[0]}
+              onShowPoints={onShowPoints}
+              onAddPlace={onAddPlace}
             />
           )}
         </div>
@@ -506,7 +526,7 @@ export function MapPanel({
       );
     }
     if (searching) {
-      return searchViewGroups(rows, list.bounds).map((group) => (
+      return searchViewGroups(rows, list.bounds, list.query).map((group) => (
         <section
           key={group.title ?? "all"}
           aria-label={group.title ?? "Places"}
@@ -561,7 +581,9 @@ export function MapPanel({
               </Link>
             </Button>
             <div className="flex min-w-0 flex-1 flex-col">
-              {list.bar.name === "" ? (
+              {list.bar.failed ? (
+                <ListNameFailed />
+              ) : list.bar.name === "" ? (
                 <Skeleton className="h-6 w-2/3 rounded-sm" />
               ) : (
                 <h2 className="t-title m-0 line-clamp-2 font-light text-ink">
@@ -574,6 +596,9 @@ export function MapPanel({
                 </span>
               )}
             </div>
+            {list.bar.failed && list.retryBar && (
+              <RetryListName onRetry={list.retryBar} />
+            )}
             <MapOptions
               theme={theme}
               onThemeChange={onThemeChange}
@@ -594,6 +619,11 @@ export function MapPanel({
               theme={theme}
               onThemeChange={onThemeChange}
               onAddPlace={onAddPlace}
+              onPlan={() => {
+                // The boxes are the list's; the table has none.
+                desk.setView("list");
+                desk.setPickMode(true);
+              }}
             />
           </div>
         )}
@@ -644,7 +674,8 @@ export function MapPanel({
                 {(list.bar?.count ?? 0) > 0 ? ` of ${list.bar?.count}` : ""}
               </span>
             )}
-            {!searching && (
+            {/* MAP-20: the table's headings are its sort, and say so. */}
+            {!searching && !table && (
               <MapSortPopover
                 className="ml-auto"
                 value={sort}
@@ -685,11 +716,10 @@ export function MapPanel({
 
 const placeId = (place: PlaceResult) => place.id;
 
-function EmptyDisc({ glyph }: { glyph: "place" | "search" }) {
-  const Glyph = glyph === "search" ? Search : PlaceGlyph;
+function EmptyDisc() {
   return (
     <span className="flex size-24 items-center justify-center rounded-full bg-raised text-glyph [&_svg]:size-12">
-      <Glyph aria-hidden strokeWidth={ICON_STROKE} />
+      <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
     </span>
   );
 }

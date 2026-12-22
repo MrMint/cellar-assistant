@@ -1,0 +1,55 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "54b1b948-4819-4b50-83c1-68159b980047",
+  "prevIds": [
+    "b993b1e2-935b-40f3-bf90-20ff772925e4"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "places",
+        "idx_places_name_folded_trgm"
+      ],
+      "writes": [
+        "s|idx|public.idx_places_name_folded_trgm",
+        "n|idx|public.idx_places_name_folded_trgm",
+        "e|idx|public.idx_places_name_folded_trgm",
+        "n|rel|public.idx_places_name_folded_trgm"
+      ],
+      "reads": [
+        "n|tbl|public.places",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "places",
+        "name": "idx_places_name_folded_trgm",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "public.fold_accents(name) gin_trgm_ops",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "name <> public.fold_accents(name)",
+        "with": "",
+        "method": "gin",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

@@ -21,11 +21,12 @@ const session = (
   itemType: string,
   detectedItemType: string | null,
   defaults: Record<string, unknown> | null,
+  status = "COMPLETED",
 ) => ({
   __typename: "ItemOnboarding",
   id,
   itemType,
-  status: "COMPLETED",
+  status,
   defaults,
   confidence: defaults === null ? 0 : 0.9,
   barcode: null,
@@ -42,7 +43,7 @@ const session = (
 });
 
 /** Answers each start by the kind it asks for. */
-const stub = (detected: string | null) => {
+const stub = (detected: string | null, status = "COMPLETED") => {
   const starts: Start[] = [];
   const client = {
     mutation: (_document: unknown, variables: Start) => {
@@ -50,7 +51,7 @@ const stub = (detected: string | null) => {
       const kind = String(variables.input.itemType);
       const answer =
         kind === "WINE"
-          ? session(variables.onboardingId, "WINE", detected, {})
+          ? session(variables.onboardingId, "WINE", detected, {}, status)
           : session(variables.onboardingId, kind, kind, {
               name: "Harbour Pale",
             });
@@ -104,9 +105,9 @@ describe("readDefaults: the kind follows the shot (F-227)", () => {
   });
 
   test("a saved draft being finished keeps its kind", async () => {
-    const { client, starts } = stub("BEER");
+    const { client, starts } = stub("BEER", "NEEDS_DETAILS");
     const result = await read(client, true);
     assert.equal(starts.length, 1);
-    assert.equal(result.itemType, undefined);
+    assert.equal(result.itemType, "WINE");
   });
 });

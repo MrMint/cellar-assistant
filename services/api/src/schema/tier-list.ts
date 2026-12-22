@@ -767,6 +767,12 @@ const AddTierListItemsPayloadType = builder
           "longer readable.",
         resolve: (payload) => payload.skipped,
       }),
+      seq: t.exposeInt("seq", {
+        nullable: true,
+        description:
+          "The ADD edit's own seq, to undo exactly this add " +
+          "(`undoTierListEdit`'s expectedSeq). Null when it recorded none.",
+      }),
     }),
   });
 
@@ -852,6 +858,7 @@ const RemovedTierListItemType = builder
 type ReorderBandPayload = {
   readonly band: number;
   readonly items: readonly TierListItemDto[];
+  readonly seq: number | null;
 };
 
 const ReorderBandPayloadType = builder
@@ -864,6 +871,12 @@ const ReorderBandPayloadType = builder
       "read it back through `TierList.items` if you need to show it.",
     fields: (t) => ({
       band: t.exposeInt("band"),
+      seq: t.exposeInt("seq", {
+        nullable: true,
+        description:
+          "The MOVE edit's own seq, to undo exactly this move " +
+          "(`undoTierListEdit`'s expectedSeq). Null when nothing moved.",
+      }),
       items: t.field({
         type: TierListItemConnection,
         args: t.arg.connectionArgs(),
@@ -1180,8 +1193,10 @@ builder.mutationField("reorderTierListBand", (t) =>
       "order. An id not currently in `band` is moved into it — a cross-band " +
       "drag is one call, and the band it moved out of is renumbered too, " +
       "in the same transaction. movedId, when given, names the row the " +
-      "caller moved, so the edit history's Undo names it (a swap of " +
-      "neighbours is otherwise ambiguous); it must be one of orderedIds.",
+      "caller moved, and only that row moves: orderedIds then says where it " +
+      "goes among its neighbours, and every other row stays where it is " +
+      "now, so a move made meanwhile on another device is kept. It must be " +
+      "one of orderedIds.",
     errors: {},
     args: {
       tierListId: t.arg.id({ required: true }),
@@ -1196,7 +1211,7 @@ builder.mutationField("reorderTierListBand", (t) =>
           ? undefined
           : String(args.movedId);
       // A name the call doesn't place is no subject; the actor guesses.
-      const items = await context
+      const { items, seq } = await context
         .actor(TierListActorDescriptor, String(args.tierListId))
         .reorderBand(
           args.band,
@@ -1205,7 +1220,7 @@ builder.mutationField("reorderTierListBand", (t) =>
             ? [movedId]
             : []),
         );
-      return { band: args.band, items };
+      return { band: args.band, items, seq };
     },
   }),
 );

@@ -126,6 +126,7 @@ export const CapturePlaceSearchQuery = graphql(
             name
             primaryCategory
             locality
+            closedPermanently
           }
         }
       }
@@ -171,6 +172,7 @@ export const WhichOneQuery = graphql(
         id
         status
         cellarId
+        quantity
         itemType
         displayName
         displayMaker

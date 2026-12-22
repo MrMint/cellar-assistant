@@ -100,7 +100,8 @@ export type CellarDto = {
   readonly openCount: number;
   /**
    * H5-186: where the cellar is, a `places.id`; the point is read from the
-   * place. `null` when unset, and when the viewer may not see that place.
+   * place. `null` when unset, when the viewer may not see that place, and for
+   * anyone but the cellar's owners and its creator's friends (qa2 L18).
    */
   readonly placeId: string | null;
   readonly createdAt: string;
@@ -170,7 +171,8 @@ export type CellarItemDto = BottleFreshness & {
   /**
    * F-150 (H-103): the level the bottle had when it was finished — what
    * "Put back" (`updateItem(emptyAt: null)` with no level) restores. Null
-   * when it is not finished, or was finished from 0.
+   * when it is not finished, or was finished from 0: then it comes back with
+   * {@link NOT_YET_LEVEL}.
    */
   readonly levelBeforeEmpty?: number | null;
   readonly displayImageId: string | null;
@@ -295,6 +297,13 @@ export type UpdateCellarItemInput = {
   readonly cellarId?: string | null;
 } & BottleFreshnessInput;
 
+export type SetItemPercentageOptions = {
+  /** The level the new one was worked out from; another one is a conflict. */
+  readonly expected?: number;
+  /** Opens a sealed bottle (one already open keeps its time); null seals it. */
+  readonly openAt?: string | null;
+};
+
 /**
  * In-cellar orderings. §2.1 loads every `cellar_items` row on activate ("a
  * cellar is small enough to hold"), so these sort the cached list rather than
@@ -380,6 +389,11 @@ export type CellarSearchMatch = (typeof CELLAR_SEARCH_MATCHES)[number];
 export type CellarItemGroupDto = {
   /** The lead bottle — what the card shows and links to. */
   readonly lead: CellarItemDto;
+  /**
+   * Every bottle in the group, lead first, as the viewer may read it: dates,
+   * price and location are null for anyone but the owners.
+   */
+  readonly bottles: readonly CellarItemDto[];
   /** Every bottle in the group, lead first, in the list's order. */
   readonly bottleIds: readonly string[];
   /** `bottleIds.length`. */
@@ -462,6 +476,11 @@ export type CellarDashboardArgs = {
 
 /** A bottle at or under this percentage is "almost empty". */
 export const CELLAR_ALMOST_EMPTY_AT = 25;
+/**
+ * A drop left: what a bottle that isn't finished after all keeps, on "Not yet"
+ * and on "Put back" when no level was kept (W2-14).
+ */
+export const NOT_YET_LEVEL = 5;
 /** "Recently added" means within this many days. */
 export const CELLAR_RECENT_DAYS = 30;
 /** How many months the dashboard's trend covers. */
@@ -566,6 +585,10 @@ export const orderOwnBottles = <
 };
 
 export type DeletedCellar = { readonly id: string };
+/** CELLAR-19: the cellar a co-owner has just left. */
+export type LeftCellar = { readonly id: string };
+/** CELLAR-14: how long after `delete` its creator may `restore` a cellar. */
+export const CELLAR_RESTORE_WINDOW_MS = 24 * 60 * 60 * 1000;
 export type RemovedCellarItem = { readonly id: string };
 
 /* -------------------------------------------------------------------------- */
@@ -619,16 +642,31 @@ export type ImportMatchDto = {
   readonly status: ImportMatchStatus;
   /** At most {@link IMPORT_CANDIDATES_MAX}, best first; a `MATCH` is the first. */
   readonly candidates: readonly ImportCandidateDto[];
+  /** VF-5: for a `MATCH`, that item's unfinished bottles in this cellar. */
+  readonly inCellar?: number;
+  /**
+   * VF-5: for a row that is not a `MATCH`, whether a draft of the caller's
+   * own with this name and year is already in To finish.
+   */
+  readonly draftWaiting?: boolean;
 };
 
 /** One row to write: an `itemId` adds that item; none saves a draft. */
 export type ImportWriteRow = {
   readonly rowIndex: number;
   readonly itemId?: string | null;
-  readonly itemType: ItemType;
+  /**
+   * Required with an `itemId`. V2-1: `null` on a draft whose kind nobody
+   * said; To finish then asks "What is it?" (`UNKNOWN_KIND`).
+   */
+  readonly itemType: ItemType | null;
   readonly name: string;
+  /** VF-2: the maker the file named; kept on the row's draft. */
+  readonly maker?: string | null;
   readonly vintage?: number | null;
   readonly quantity: number;
+  /** R-121: the preview was unsure, so the draft asks "Which one?". */
+  readonly askWhichOne?: boolean;
 };
 
 export type ImportCellarItemsInput = {
@@ -641,8 +679,22 @@ export type ImportedRowDto = {
   readonly rowIndex: number;
   /** The row's first bottle, for a matched row. */
   readonly cellarItemId: string | null;
+  /** CAPTURE-15: every bottle the row holds, so Undo takes them all back. */
+  readonly cellarItemIds: readonly string[];
   /** The draft (`ItemOnboarding` id, source `import`), for an unmatched row. */
   readonly draftId: string | null;
+};
+
+/**
+ * CAPTURE-15: what Undo did with the bottles an add named. Every id asked for
+ * is in exactly one list, once.
+ */
+export type TakenBackItemsDto = {
+  readonly removed: readonly string[];
+  /** Still here: opened, not full, finished or logged since. */
+  readonly kept: readonly string[];
+  /** Not in this cellar: moved, already out, or an id that names nothing. */
+  readonly missing: readonly string[];
 };
 
 export type ImportCellarItemsResultDto = {
@@ -674,6 +726,15 @@ export type CellarActorInterface = {
   create(ctx: Ctx, input: CreateCellarInput): Promise<CellarDto>;
   update(ctx: Ctx, input: UpdateCellarInput): Promise<CellarDto>;
   delete(ctx: Ctx): Promise<DeletedCellar>;
+  /**
+   * CELLAR-14: Undo for `delete`, under the same id. The creator's alone,
+   * within {@link CELLAR_RESTORE_WINDOW_MS}; NotFound for anyone else and
+   * after that. Name, privacy, place and co-owners come back, less any
+   * co-owner who is no longer the creator's friend. Again is a no-op.
+   */
+  restore(ctx: Ctx): Promise<CellarDto>;
+  /** CELLAR-19: a co-owner takes themselves out. The creator cannot. */
+  leave(ctx: Ctx): Promise<LeftCellar>;
 
   items(ctx: Ctx, args: CellarItemsArgs): Promise<Page<CellarItemDto>>;
   /**
@@ -713,17 +774,38 @@ export type CellarActorInterface = {
     cellarItemId: string,
     input: UpdateCellarItemInput,
   ): Promise<CellarItemDto>;
+  /**
+   * A bottle was moved into this cellar by `updateItem` on the cellar it came
+   * from: drop the cached list if it is behind. Owners only. Not in the
+   * GraphQL schema; `updateCellarItem` calls it after a move.
+   */
+  bottleMovedIn(ctx: Ctx): Promise<void>;
   removeItem(ctx: Ctx, cellarItemId: string): Promise<RemovedCellarItem>;
+
+  /**
+   * CAPTURE-15: Undo for an add of several bottles. Removes each named bottle
+   * still in this cellar that nobody has touched (opened, not full, finished
+   * or logged), in one transaction. At most {@link IMPORT_BOTTLES_MAX}.
+   */
+  takeBackItems(
+    ctx: Ctx,
+    cellarItemIds: readonly string[],
+  ): Promise<TakenBackItemsDto>;
   /**
    * F-79: put a removed bottle back. Creator or co-owner, as `addItem`;
    * idempotent on `cellarItemId` (a bottle still here is returned as is);
    * an id now in another cellar is a `ConflictError`.
    */
   restoreItem(ctx: Ctx, input: RestoreCellarItemInput): Promise<CellarItemDto>;
+  /**
+   * Creator or co-owner. With `expected`, a bottle at another level is left
+   * alone and the answer is a `ConflictError` (VC-3).
+   */
   setItemPercentage(
     ctx: Ctx,
     cellarItemId: string,
     percentageRemaining: number,
+    options?: SetItemPercentageOptions,
   ): Promise<CellarItemDto>;
   openItem(ctx: Ctx, cellarItemId: string): Promise<CellarItemDto>;
   emptyItem(ctx: Ctx, cellarItemId: string): Promise<CellarItemDto>;
@@ -853,6 +935,8 @@ export const CellarActorDescriptor: ActorDescriptor<
     create: {},
     update: {},
     delete: {},
+    restore: {},
+    leave: {},
     // Only with `semanticQuery`, which embeds it; the API charges the field
     // only when that argument is given (`MODEL_BACKED_FIELDS`).
     items: { modelBacked: true },
@@ -861,7 +945,9 @@ export const CellarActorDescriptor: ActorDescriptor<
     importMatches: { timeoutMs: 60_000 },
     importItems: { timeoutMs: 60_000 },
     updateItem: {},
+    bottleMovedIn: {},
     removeItem: {},
+    takeBackItems: {},
     restoreItem: {},
     setItemPercentage: {},
     openItem: {},

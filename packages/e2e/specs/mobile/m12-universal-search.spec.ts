@@ -221,7 +221,11 @@ test("a search that matches nothing is one empty state with one action", async (
   });
   await expect(
     page.getByRole("link", { name: `Add it “${nothing}”` }),
-  ).toHaveAttribute("href", /^\/add\?name=/);
+    // Straight to "Type it" with the name filled in (HOME-10).
+  ).toHaveAttribute(
+    "href",
+    `/add/import?mode=type&name=${encodeURIComponent(nothing)}`,
+  );
   await expect(page.locator("[data-search-section]")).toHaveCount(0);
   expect(noise.pageErrors).toEqual([]);
 });

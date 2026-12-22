@@ -166,10 +166,13 @@ describe("the cellar list", () => {
     );
     assert.match(html, /aria-label="Sam&#x27;s rating 3\.5 stars"/);
     assert.doesNotMatch(html, /data-slot="cellar-tile-rate"/);
-    assert.doesNotMatch(html, /Your rating 4\.0/);
+    assert.doesNotMatch(html, /Your rating for/);
     // Your own shelf keeps your stars and the sheet behind them.
     const own = render(<CellarList {...props()} />);
-    assert.match(own, /aria-label="Your rating 4\.0, change it"/);
+    assert.match(
+      own,
+      /aria-label="Your rating for Copper Kettle Amber, 4\.0, change it"/,
+    );
   });
 
   test("an empty cellar: the frame alone, no count, search or strip (CEL-38)", () => {
@@ -189,6 +192,61 @@ describe("the cellar list", () => {
     assert.doesNotMatch(html, /data-slot="cellar-list-count"/);
   });
 
+  test("CELLAR-15: everything finished: add one, or see the finished", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          bottles: [],
+          bottleCount: 0,
+          statusCounts: { "in-cellar": 0, finished: 2, all: 2 },
+        })}
+      />,
+    );
+    const text = textOf(html);
+    assert.match(text, /Nothing left in Home/);
+    assert.match(text, /Add an item/);
+    assert.match(text, /Show 2 finished/);
+    assert.doesNotMatch(text, /Show all|No bottle here/);
+  });
+
+  test("CELLAR-21: who can look and where, in the form's words", () => {
+    const own = textOf(
+      render(
+        <CellarList
+          {...props({ privacy: "FRIENDS", place: "Hollow Oak Brewing" })}
+        />,
+      ),
+    );
+    assert.match(own, /Your friends can look · Hollow Oak Brewing/);
+    // A place the server kept back leaves no trace.
+    const friend = render(
+      <CellarList {...props({ canEdit: false, ownerName: "Sam" })} />,
+    );
+    assert.doesNotMatch(friend, /data-slot="cellar-access"/);
+  });
+
+  test("CELLAR-22, FRESH-2: Open and Wine hold together, with the wine's styles", () => {
+    const wines = [
+      bottle({ type: "WINE", name: "Red one", wineStyle: "Red", open: true }),
+      bottle({ type: "WINE", name: "White one", wineStyle: "White" }),
+      bottle({ type: "BEER", name: "Open ale", open: true }),
+    ];
+    const html = render(
+      <CellarList {...props({ bottles: wines })} />,
+      "?types=WINE&open=1",
+    );
+    assert.equal([...html.matchAll(/data-slot="cellar-list-tile"/g)].length, 1);
+    const text = textOf(html);
+    assert.match(text, /Red one/);
+    // V3-11: while Open is on, the counts are of the open ones.
+    assert.match(text, /2\s*All\b/);
+    assert.match(text, /1\s*All wine\s*1\s*Red/);
+    assert.doesNotMatch(text, /White/);
+    assert.match(text, /3 bottles · 2 open · 1 match/);
+    const pressed = [...html.matchAll(/aria-pressed="true"/g)].length;
+    assert.equal(pressed, 3, "Open, Wine and All wine");
+  });
+
   test("Finished: the header counts finished, a pressed chip clears it (CEL-31)", () => {
     const html = render(
       <CellarList
@@ -197,6 +255,10 @@ describe("the cellar list", () => {
     );
     assert.match(textOf(html), /1 finished/);
     assert.match(html, /data-slot="cellar-status-chip"/);
+  });
+
+  test("CELLAR-3: single tiles fill the gap a wide note tile leaves", () => {
+    assert.match(LIST_GRID_CLASS, /\bgrid-flow-dense\b/);
   });
 
   test("tiles A–Z by default, with the open badge and the wide note tile", () => {
@@ -213,14 +275,14 @@ describe("the cellar list", () => {
     assert.match(text, /Jan 2, 2026/);
   });
 
-  test("by maker: a header per maker, a maker of one joins Others", () => {
+  test("by maker: a header per maker, a maker of one joins Other makers", () => {
     const html = render(<CellarList {...props()} />, "?sort=maker");
     const headers = [
       ...html.matchAll(
-        /data-slot="cellar-section-header"[\s\S]*?<span class="[^"]*font-light[^"]*">([^<]+)</g,
+        /data-slot="cellar-section-header"[\s\S]*?<span class="[^"]*t-section [^"]*">([^<]+)</g,
       ),
     ].map((m) => m[1]);
-    assert.deepEqual(headers, ["Demo Brewing", "Others"]);
+    assert.deepEqual(headers, ["Demo Brewing", "Other makers"]);
     // CEL-28: the maker's head is a door to its page; F-129 (FI2-5): its
     // control is the board's up-and-down "Jump to a maker", not a fold.
     assert.match(
@@ -253,11 +315,15 @@ describe("the cellar list", () => {
       <CellarList {...props({ bottles: [], search: "smoky" })} />,
     );
     const text = textOf(html);
-    assert.match(text, /No item matches “smoky”/);
+    assert.match(text, /No bottle matches “smoky”/);
     assert.match(text, /Clear search/);
     // ADD-86: on your own shelf, a solid Add it and the hint.
     assert.match(text, /Check the spelling, or add it\./);
-    assert.match(html, /href="\/cellars\/c1\/items\/add"[^>]*>.*Add it/);
+    // CELLAR-17: Type it, with the name that was searched for.
+    assert.match(
+      html,
+      /href="\/add\/import\?mode=type&amp;cellar=c1&amp;name=smoky"[^>]*>.*Add it/,
+    );
   });
 
   test("a search with nothing here: a match elsewhere leads (CEL-39)", () => {
@@ -270,7 +336,11 @@ describe("the cellar list", () => {
         })}
       />,
     );
-    assert.ok(html.indexOf("In Lake") < html.indexOf("No item matches"));
+    assert.ok(html.indexOf("In Lake") < html.indexOf("No bottle matches"));
+    // FRESH-4: and it is said that this cellar has none.
+    assert.ok(
+      html.indexOf("Nothing in Home matches “pliny”") < html.indexOf("In Lake"),
+    );
     // The no-match block hides while the elsewhere block is in the frame.
     assert.match(
       html,
@@ -297,7 +367,7 @@ describe("the cellar list", () => {
     const html = render(<CellarList {...props()} />);
     const rate = [...html.matchAll(/data-slot="cellar-tile-rate"/g)];
     assert.equal(rate.length, 1, "only the rated tile has a rate button");
-    assert.match(html, /aria-label="Your rating 4.0, change it"/);
+    assert.match(html, /aria-label="Your rating for [^",]+, 4.0, change it"/);
   });
 
   test("a tile links to its page with the shelf and its order (MC-pager)", () => {
@@ -313,7 +383,7 @@ describe("the cellar list", () => {
     const text = textOf(html);
     assert.match(
       text,
-      /Copper Kettle Amber\s*4\.0\s*your rating\s*·\s*Amber · Demo Brewing/,
+      /Copper Kettle Amber\s*4\.0\s*your rating\s*·\s*Amber\s*Demo Brewing/,
     );
     assert.doesNotMatch(html, /data-slot="cellar-list-row"[^>]*border/);
   });
@@ -335,6 +405,48 @@ describe("Added today (F-130, W2-13)", () => {
       assert.match(cls, /(^| )w-\[calc\(50%-0\.5rem\)\]( |$)/);
       assert.doesNotMatch(cls, /(^| )w-40( |$)/);
     }
-    assert.match(html, /class="-mx-4 flex snap-x gap-4 /);
+    assert.match(html, /class="-mx-4 flex snap-x scroll-px-4 gap-4 /);
+  });
+});
+
+describe("the third look (qa2 cellar-c)", () => {
+  test("V3-23: in Rows, Added today is rows, without a second copy of an id", () => {
+    const html = render(
+      <AddedToday
+        bottles={bottles.slice(0, 2)}
+        view="rows"
+        onPeek={() => {}}
+      />,
+    );
+    assert.equal([...html.matchAll(/data-slot="cellar-list-row"/g)].length, 2);
+    assert.doesNotMatch(html, /data-slot="cellar-list-tile"/);
+    // The list below carries the same bottles, and their ids.
+    assert.doesNotMatch(
+      html,
+      /data-slot="cellar-list-row"[^>]*id="|id="[^"]*"[^>]*data-slot="cellar-list-row"/,
+    );
+  });
+
+  test("V3-24: somebody else's empty cellar says whose it is", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          canEdit: false,
+          ownerName: "Sam",
+          bottles: [],
+          bottleCount: 0,
+          empty: true,
+          body: <p>frame</p>,
+        })}
+      />,
+    );
+    assert.match(html, /data-slot="cellar-list-count"[^>]*>Sam</);
+  });
+
+  test("H-79: the compact bar's Back is out of the page until the bar shows", () => {
+    const bar = render(<CellarList {...props()} />).match(
+      /<div[^>]*data-slot="cellar-list-compact"[\s\S]*?class="([^"]*)"[\s\S]*?class="([^"]*)"/,
+    );
+    assert.match(`${bar?.[1]} ${bar?.[2]}`, /(^| )invisible( |$)/);
   });
 });

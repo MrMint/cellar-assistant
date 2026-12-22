@@ -75,7 +75,8 @@ describe("RankingsClient (pin-top)", () => {
     const html = render(<RankingsClient />);
     assert.match(html, /<h1[^>]*>Top rated<\/h1>/);
     assert.match(html, /aria-label="Back to Lists"/);
-    assert.match(html, />190 rated</);
+    // LISTS-28: Wine is picked, so the count is the wines'.
+    assert.match(html, />59 rated</);
     // Whose scores stays (FR-12, A149): one small row, Me lit by default.
     assert.match(
       html,

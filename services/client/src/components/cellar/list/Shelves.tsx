@@ -1,12 +1,13 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { CELLARS_SECTION_HEAD } from "./index-card";
 import { ListTile, type TileSelect } from "./ListTile";
 import type { Shelf } from "./model";
 
 /**
- * Shelves (combined-18, -19): a row per shelf (Open now, Your best, Not
- * rated yet, Newest) that scrolls sideways, its count beside the title and
+ * Highlights (combined-18, -19, "Shelves" there; CELLAR-33): a row per pick
+ * (Open now, Your best, Not rated yet, Newest) that scrolls sideways, its count beside the title and
  * "See all" turning that shelf into the list. Wide note tiles stay narrow
  * here: a shelf is a row of equal tiles.
  */
@@ -36,12 +37,12 @@ export function Shelves({
           className="flex flex-col gap-2"
         >
           <div className="flex min-h-11 items-center gap-2">
-            <h2 id={`shelf-${shelf.key}`} className="t-title m-0 text-ink">
+            <h2 id={`shelf-${shelf.key}`} className={CELLARS_SECTION_HEAD}>
               {shelf.title}
             </h2>
             <span className="t-cap tabular text-ink-3">{shelf.count}</span>
             <span className="flex-1" />
-            {shelf.count > shelf.bottles.length && (
+            {shelf.more && (
               <Button
                 variant="quiet"
                 onClick={() => onSeeAll(shelf)}

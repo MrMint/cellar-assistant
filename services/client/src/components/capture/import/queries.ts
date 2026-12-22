@@ -17,6 +17,8 @@ export const ImportMatchesQuery = graphql(
             node {
               rowIndex
               status
+              inCellar
+              draftWaiting
               candidates(first: 3) {
                 edges {
                   node {
@@ -57,10 +59,53 @@ export const ImportCellarItemsMutation = graphql(
             node {
               rowIndex
               cellarItemId
+              cellarItemIds
               draftId
             }
           }
         }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * CAPTURE-15: Undo for an add of several bottles. Leaves any opened or
+ * logged since, and says which.
+ */
+export const TakeBackCellarItemsMutation = graphql(
+  `
+  mutation TakeBackCellarItems($cellarId: ID!, $cellarItemIds: [ID!]!) {
+    takeBackCellarItems(cellarId: $cellarId, cellarItemIds: $cellarItemIds) {
+      __typename
+      ... on TakenBackCellarItems {
+        removedIds
+        keptIds
+        missingIds
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * VF-3: Undo for the drafts an import made. Leaves any changed or finished
+ * since, and says which.
+ */
+export const TakeBackImportDraftsMutation = graphql(
+  `
+  mutation TakeBackImportDrafts($draftIds: [ID!]!) {
+    takeBackImportDrafts(draftIds: $draftIds) {
+      __typename
+      ... on TakenBackImportDrafts {
+        removedIds
+        keptIds
+        missingIds
       }
       ...ActorErrorFields
     }

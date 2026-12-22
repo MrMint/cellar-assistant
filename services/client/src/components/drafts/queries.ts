@@ -18,16 +18,19 @@ export const NeedsDetailsDraftFragment = graphql(`
     itemType
     status
     cellarId
+    noCellar
     displayName
     displayMaker
     draftFields
     confirmedFields
     vintageAnswer
     imageId
+    frontLabelImageId
     imageUrl
     updatedAt
     toFinishReason
     readFailure
+    quantity
   }
 `);
 
@@ -104,6 +107,22 @@ export const NeedsDetailsCellarQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** One draft as the server has it now (R-101). */
+export const NeedsDetailsDraftQuery = graphql(
+  `
+  query NeedsDetailsDraftNow($onboardingId: ID!) {
+    itemOnboarding(id: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        ...NeedsDetailsDraft
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [NeedsDetailsDraftFragment, ActorErrorFieldsFragment],
+);
+
 /** Keep what the person filled in; the draft stays listed until confirmed. */
 export const SaveNeedsDetailsDraftMutation = graphql(
   `
@@ -137,6 +156,8 @@ export const ConfirmNeedsDetailsDraftMutation = graphql(
         itemId
         itemType
         cellarItemId
+        cellarItemIds
+        alreadyFinished
       }
       ...ActorErrorFields
     }
@@ -147,8 +168,7 @@ export const ConfirmNeedsDetailsDraftMutation = graphql(
 
 /**
  * Delete a draft (F-65, H-133): the session becomes `DISCARDED`, which is
- * listed and counted nowhere. A discarded session refuses `saveDraft`, so
- * Undo is the wait before this is sent.
+ * listed and counted nowhere. Undo is `reopenDraft`.
  */
 export const DiscardNeedsDetailsDraftMutation = graphql(
   `

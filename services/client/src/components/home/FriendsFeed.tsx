@@ -1,11 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   type MouseEvent,
   type ReactNode,
   type Ref,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -37,6 +37,7 @@ import {
   useListSelection,
 } from "@/components/app/overlays/list-selection";
 import { ActivityList, ActivityRow } from "@/components/app/parts/ActivityItem";
+import { Photo } from "@/components/app/parts/Photo";
 import { RankChip } from "@/components/app/parts/Rank";
 import { Stars } from "@/components/app/parts/Stars";
 import { ShowMore } from "@/components/app/ShowMore";
@@ -54,6 +55,7 @@ import { now as clockNow } from "@/lib/clock";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import type { Page } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
+import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import {
   ACTIVITY_CHIPS,
@@ -61,6 +63,7 @@ import {
   AUTHOR_CHIPS,
   AUTHORS_OF_CHIP,
   type AuthorChip,
+  chipLabel,
   dayPaneHead,
   dayViewHref,
   dayWord,
@@ -83,7 +86,7 @@ import {
   timeOfDay,
   utcDay,
 } from "./feed";
-import { SEE_ALL_CLASS, SectionHead } from "./HomeLayout";
+import { SEE_ALL_CLASS, SectionHead, SeeAllChevron } from "./HomeLayout";
 import { PressLink } from "./PressLink";
 import { FEED_PAGE_SIZE, HomeFriendsFeedQuery } from "./queries";
 
@@ -114,15 +117,15 @@ export const HOME_ACTIVITY_KEYS: KeyGroup = {
 };
 
 /**
- * Home's list keys (F-264, FR-2): Home has no pane, so Enter and O both go
- * to the row's page, as the board's sheet says ("Go to its page").
+ * Home's list keys (F-264, FR-2): Home has no pane, so Enter goes to the
+ * row's page, as the board's sheet says ("Go to its page"). O does too, but
+ * one meaning is listed once (DESK-36).
  */
 export const HOME_LIST_KEYS: KeyGroup = {
   title: "In the list",
   rows: [
     { keys: "J K", does: "Next, previous" },
     { keys: "Enter", does: "Open the page" },
-    { keys: "O", does: "Open the page" },
     { keys: "Esc", does: "Clear the selection" },
   ],
 };
@@ -170,15 +173,41 @@ const useRows = (
   nodes: readonly FeedNode[],
   viewerId: string,
   now: number | null,
+  more: boolean,
+  fold = true,
 ) =>
-  useMemo(
-    () =>
-      groupRows(
-        feedEntriesFromNodes(nodes, viewerId),
-        now === null ? utcDay : localDay,
-      ),
-    [nodes, viewerId, now],
-  );
+  useMemo(() => {
+    const entries = feedEntriesFromNodes(nodes, viewerId);
+    return fold
+      ? groupRows(entries, now === null ? utcDay : localDay, more)
+      : singleRows(entries);
+  }, [nodes, viewerId, now, more, fold]);
+
+/** How many pages in a row the feed reads by itself (FRESH-25). */
+const MAX_FILL_PAGES = 5;
+
+/**
+ * Reads on while folding leaves fewer rows than `want`: a page can be one
+ * long list's rankings, one row, with everything else behind it. Returns
+ * what starts the page count again, for a tap that asks for more.
+ */
+const useFill = (
+  feed: ReturnType<typeof useFeed>,
+  rows: number,
+  want: number,
+): (() => void) => {
+  const pages = useRef(0);
+  const { canLoadMore, failure, loadMore } = feed;
+  useEffect(() => {
+    if (rows >= want || !canLoadMore || failure !== null) return;
+    if (pages.current >= MAX_FILL_PAGES) return;
+    pages.current += 1;
+    void loadMore();
+  }, [rows, want, canLoadMore, failure, loadMore]);
+  return useCallback(() => {
+    pages.current = 0;
+  }, []);
+};
 
 /** What one read of `me.friendsFeed` asks for (MC-feed). */
 type FeedArgs = {
@@ -313,7 +342,8 @@ export function FriendsFeed({
   });
   const [author, setAuthor] = useState<AuthorChip>("All");
   const now = useMountedNow();
-  const rows = useRows(feed.rows, viewerId, now);
+  const rows = useRows(feed.rows, viewerId, now, feed.hasNextPage);
+  const refill = useFill(feed, rows.length, HOME_FEED_ROWS);
   const resetting = feed.status === "resetting";
   const desktop = useDesktop();
   const navigate = useNavigate();
@@ -364,8 +394,13 @@ export function FriendsFeed({
     );
   }
 
-  const read = (next: AuthorChip) =>
-    feed.reset({ authors: AUTHORS_OF_CHIP[next], kinds: [] }, FEED_RESET);
+  const read = (next: AuthorChip) => {
+    refill();
+    return feed.reset(
+      { authors: AUTHORS_OF_CHIP[next], kinds: [] },
+      FEED_RESET,
+    );
+  };
   const changeAuthor = (next: AuthorChip) => {
     setAuthor(next);
     void read(next);
@@ -377,8 +412,13 @@ export function FriendsFeed({
         id="friends-heading"
         title="Activity"
         action={
-          <PressLink href="/activity" className={SEE_ALL_CLASS}>
+          // From `md`, "See all activity" under the rows is the one (V3-31).
+          <PressLink
+            href="/activity"
+            className={cn(SEE_ALL_CLASS, rows.length > 0 && "md:hidden")}
+          >
             See all
+            <SeeAllChevron />
           </PressLink>
         }
       />
@@ -465,8 +505,8 @@ function InviteRow() {
 /**
  * `/activity` (J-7; Shell-Home "Feed"): the whole feed, the viewer's and
  * their friends', newest first and paged. The whose chips are the board's
- * (All · You · Friends); the kind chips under them (All, Rated, Ranked, Had,
- * Added) live here alone (L47), each a server-side `kinds` filter so it
+ * (All · You · Friends); the kind chips under them (All, Rated, Ranked, Checked
+ * in, Added) live here alone (L47), each a server-side `kinds` filter so it
  * pages with the feed. Friends with nothing to show is the board's "Feed,
  * empty": "Nothing from friends yet", See friends.
  */
@@ -504,14 +544,30 @@ export function ActivityFeed({
   const [author, setAuthor] = useState<AuthorChip>(initialAuthor);
   const [chip, setChip] = useState<ActivityChip>(initialChip);
   const now = useMountedNow();
-  const rows = useRows(feed.rows, viewerId, now);
+  const rows = useRows(
+    feed.rows,
+    viewerId,
+    now,
+    feed.hasNextPage,
+    chip !== "Rated",
+  );
   const resetting = feed.status === "resetting";
+  const [want, setWant] = useState(HOME_FEED_ROWS);
+  const refill = useFill(feed, rows.length, want);
+  const showMore = () => {
+    refill();
+    setWant(rows.length + HOME_FEED_ROWS);
+    void feed.loadMore();
+  };
 
-  const read = (nextAuthor: AuthorChip, nextChip: ActivityChip) =>
-    feed.reset(
+  const read = (nextAuthor: AuthorChip, nextChip: ActivityChip) => {
+    refill();
+    setWant(HOME_FEED_ROWS);
+    return feed.reset(
       { authors: AUTHORS_OF_CHIP[nextAuthor], kinds: KINDS_OF_CHIP[nextChip] },
       FEED_RESET,
     );
+  };
   const changeAuthor = (next: AuthorChip) => {
     setAuthor(next);
     void read(next, chip);
@@ -578,7 +634,7 @@ export function ActivityFeed({
             selected={chip === name}
             onClick={() => changeChip(name)}
           >
-            {name}
+            {chipLabel(name)}
           </FilterChip>
         ))}
       </AuthorChips>
@@ -601,7 +657,7 @@ export function ActivityFeed({
         <EmptyState
           illustration={<People aria-hidden strokeWidth={ICON_STROKE} />}
           title={chip === "All" ? "Nothing here yet" : "Nothing like that yet"}
-          description="What you and your friends rate, rank, have and add shows here."
+          description="What you and your friends rate, rank, check in and add shows here."
         />
       ) : (
         <FeedRows
@@ -613,7 +669,7 @@ export function ActivityFeed({
           opensPane={isDayRow}
         />
       )}
-      {!empty && <FeedFooter feed={feed} />}
+      {!empty && <FeedFooter feed={feed} onMore={showMore} />}
       {desktop && selection.selected !== undefined && (
         <ActivityPane
           row={selection.selected}
@@ -844,7 +900,7 @@ function ActivityPane({
       title={head?.eyebrow ?? row.title}
       photo={
         day || !single?.itemImageUrl ? undefined : (
-          <span className="absolute inset-0">
+          <span className="absolute inset-0 flex items-center justify-center">
             <Thumb row={row} />
           </span>
         )
@@ -1033,7 +1089,13 @@ function FeedSkeleton({ quiet = false }: { quiet?: boolean }) {
 }
 
 /** The load-more failure line and "Show more" (`/activity` only). */
-function FeedFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
+function FeedFooter({
+  feed,
+  onMore = () => void feed.loadMore(),
+}: {
+  feed: ReturnType<typeof useFeed>;
+  onMore?: () => void;
+}) {
   return (
     <>
       {feed.failure !== null && (
@@ -1043,7 +1105,7 @@ function FeedFooter({ feed }: { feed: ReturnType<typeof useFeed> }) {
         <ShowMore
           pending={feed.status === "loadingMore"}
           disabled={!feed.canLoadMore}
-          onClick={() => void feed.loadMore()}
+          onClick={onMore}
         />
       )}
     </>
@@ -1061,18 +1123,6 @@ const VERB_GLYPH = {
 function Thumb({ row }: { row: FeedRow }) {
   const [first] = row.entries;
   if (first === undefined) return null;
-  if (first.itemImageUrl) {
-    return (
-      <Image
-        src={first.itemImageUrl}
-        alt=""
-        fill
-        sizes="56px"
-        placeholder={getNextPlaceholder(first.itemPlaceholder)}
-        className="object-cover"
-      />
-    );
-  }
   // A Made-it log (L08): the recipe stands for the item (H-13).
   const Glyph = isItemType(first.itemType)
     ? itemTypeTokens[first.itemType].glyph
@@ -1085,11 +1135,19 @@ function Thumb({ row }: { row: FeedRow }) {
       ? "recipe"
       : "place";
   return (
-    <Glyph
-      aria-hidden
-      data-thumb={kind}
-      strokeWidth={ICON_STROKE}
-      className="size-6 text-glyph"
+    <Photo
+      url={first.itemImageUrl}
+      fallback={
+        <Glyph
+          aria-hidden
+          data-thumb={kind}
+          strokeWidth={ICON_STROKE}
+          className="size-6 text-glyph"
+        />
+      }
+      sizes="56px"
+      placeholder={getNextPlaceholder(first.itemPlaceholder)}
+      className="object-cover"
     />
   );
 }

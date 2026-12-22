@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { MainContent } from "@/components/app/main-content";
+import { SharedNotFound } from "@/components/share/SharedNotFound";
 import { AppShell } from "@/components/shell/AppShell";
 import { NotFoundMessage } from "@/components/shell/NotFoundMessage";
 import { getOptionalServerUser } from "@/utilities/auth-server";
@@ -30,12 +30,8 @@ export default function NotFound() {
 async function NotFoundBody() {
   const user = await getOptionalServerUser();
   if (user === null)
-    return (
-      // No shell to give it one: the message is the page's main (X21).
-      <MainContent className="flex min-w-0 flex-1 flex-col">
-        <NotFoundMessage signedIn={false} />
-      </MainContent>
-    );
+    // START-30: one page for every dead link a stranger opens.
+    return <SharedNotFound />;
   return (
     <AppShell>
       <NotFoundMessage />

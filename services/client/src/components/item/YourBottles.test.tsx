@@ -23,9 +23,41 @@ window.matchMedia = ((query: string) => ({
   dispatchEvent: () => false,
 })) as unknown as typeof window.matchMedia;
 
+/** Each write sent: its operation and input. */
+const writes: [string, unknown][] = [];
+let refuseAfter = Number.POSITIVE_INFINITY;
+/** The level the server says a bottle has after a write that names none. */
+let keptLevel = 40;
+const toasts: { message: string; undo?: () => void }[] = [];
+mock.module("@/components/app/notify", () => ({
+  UNDO_TOAST_MS: 5000,
+  dismissNotification: () => {},
+  notify: (message: string, options?: { undo?: () => void }) => {
+    toasts.push({ message, undo: options?.undo });
+  },
+}));
 mock.module("urql", () => ({
   useQuery: () => [{ data: undefined, fetching: false }, () => {}],
-  useMutation: () => [{}, async () => ({ data: {} })],
+  useMutation: (doc: unknown) => [
+    {},
+    async (vars: { input?: unknown }) => {
+      const op =
+        (doc as { definitions?: { name?: { value?: string } }[] })
+          .definitions?.[0]?.name?.value ?? "";
+      writes.push([op, vars.input]);
+      const bottle =
+        writes.length > refuseAfter
+          ? { __typename: "ForbiddenError", message: "no", code: "FORBIDDEN" }
+          : {
+              __typename: "CellarItem",
+              id: "b-1",
+              percentageRemaining:
+                (vars.input as { percentageRemaining?: number } | undefined)
+                  ?.percentageRemaining ?? keptLevel,
+            };
+      return { data: { updateCellarItem: bottle, emptyCellarItem: bottle } };
+    },
+  ],
   useClient: () => ({}),
 }));
 mock.module("next/navigation", () => ({
@@ -159,5 +191,242 @@ describe("the pane's bottle acts (F-270, Cellars-desktop shelf-pane)", () => {
     const status = document.querySelector('[data-slot="bottle-status"]');
     assert.deepEqual(labels(status?.parentElement ?? null), ["Check in"]);
     assert.equal(document.querySelector('[data-slot="bottle-acts"]'), null);
+  });
+});
+
+describe("This bottle, one of several (V1-34)", () => {
+  const openRow = async (bottles: (typeof open)[]) => {
+    await act(async () => {
+      root.render(
+        <ItemActionsProvider
+          subject={{ itemType: "TEA", itemId: "t-1", itemName: "Sencha" }}
+          defaultBottle={null}
+        >
+          <YourBottles itemType="TEA" itemName="Sencha" bottles={bottles} />
+        </ItemActionsProvider>,
+      );
+    });
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-slot="your-bottle"] button[aria-haspopup="dialog"]',
+        )
+        ?.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    return document.querySelector('[role="dialog"]')?.textContent ?? "";
+  };
+
+  test("says it changes this one and not the others still held", async () => {
+    const others = ["b-2", "b-3"].map((id) => ({ ...open, id }));
+    const finished = {
+      ...open,
+      id: "b-4",
+      emptyAt: "2026-10-02T00:00:00Z",
+    } as unknown as typeof open;
+    assert.match(
+      await openRow([open, ...others, finished]),
+      /Changes this one, not your other 2 bags\./,
+    );
+  });
+  test("holding one, it says nothing of others", async () => {
+    const text = await openRow([open]);
+    assert.match(text, /This bag/);
+    assert.doesNotMatch(text, /not your other/);
+  });
+});
+
+describe("Undo of Put back (R-13)", () => {
+  const finished = {
+    ...open,
+    openAt: null,
+    emptyAt: "2026-05-11T18:00:00.000Z",
+    percentageRemaining: 0,
+    levelBeforeEmpty: 40,
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const putBackThenUndo = async (
+    refusedFrom?: number,
+    bottle: Omit<typeof finished, "openAt"> & {
+      openAt: string | null;
+    } = finished,
+  ) => {
+    writes.length = 0;
+    toasts.length = 0;
+    refuseAfter = refusedFrom ?? Number.POSITIVE_INFINITY;
+    await act(async () => {
+      root.render(
+        <ItemActionsProvider
+          subject={{ itemType: "TEA", itemId: "t-1", itemName: "Sencha" }}
+          defaultBottle={null}
+        >
+          <YourBottles
+            itemType="TEA"
+            itemName="Sencha"
+            bottles={[bottle]}
+            selectedId="b-1"
+          />
+        </ItemActionsProvider>,
+      );
+      await settle();
+    });
+    await act(async () => {
+      [...document.querySelectorAll("button")]
+        .find((b) => /Put back/.test(b.textContent ?? ""))
+        ?.click();
+      await settle();
+    });
+    await act(async () => {
+      toasts[0]?.undo?.();
+      await settle();
+    });
+    refuseAfter = Number.POSITIVE_INFINITY;
+  };
+
+  test("finishes it on the day it was finished, sealed or not as it was", async () => {
+    await putBackThenUndo();
+    assert.deepEqual(writes, [
+      ["UpdateCellarItem", { emptyAt: null }],
+      ["EmptyCellarItem", undefined],
+      [
+        "UpdateCellarItem",
+        { emptyAt: finished.emptyAt, percentageRemaining: 0, openAt: null },
+      ],
+    ]);
+    assert.equal(toasts.at(-1)?.message, "Change undone");
+  });
+
+  test("VP-2: it comes back at the level the server kept, not the one this page read", async () => {
+    keptLevel = 25;
+    try {
+      await putBackThenUndo();
+      assert.deepEqual(writes[0], ["UpdateCellarItem", { emptyAt: null }]);
+      assert.equal(toasts[0]?.message, "Put back · 25% left");
+    } finally {
+      keptLevel = 40;
+    }
+  });
+
+  test("R-278: finished while sealed, it comes back sealed, and says so", async () => {
+    keptLevel = 100;
+    try {
+      await putBackThenUndo(undefined, {
+        ...finished,
+        openAt: finished.emptyAt,
+      });
+      assert.deepEqual(writes, [
+        ["UpdateCellarItem", { emptyAt: null, openAt: null }],
+        ["EmptyCellarItem", undefined],
+        [
+          "UpdateCellarItem",
+          {
+            emptyAt: finished.emptyAt,
+            percentageRemaining: 0,
+            openAt: finished.emptyAt,
+          },
+        ],
+      ]);
+      assert.equal(toasts[0]?.message, "Put back · sealed");
+    } finally {
+      keptLevel = 40;
+    }
+  });
+
+  test("R-278: one that was open keeps the day it was opened", async () => {
+    await putBackThenUndo(undefined, {
+      ...finished,
+      openAt: "2026-05-01T18:00:00.000Z",
+    });
+    assert.deepEqual(writes[0], ["UpdateCellarItem", { emptyAt: null }]);
+    assert.deepEqual(writes[2], [
+      "UpdateCellarItem",
+      { emptyAt: finished.emptyAt, percentageRemaining: 0 },
+    ]);
+    assert.equal(toasts[0]?.message, "Put back · 40% left");
+  });
+
+  test("VP-2: a refused Put back (not yours) writes nothing more and says so", async () => {
+    await putBackThenUndo(0);
+    assert.equal(writes.length, 1);
+    assert.match(toasts[0]?.message ?? "", /^Couldn’t put this .* back$/);
+  });
+
+  test("a refused Undo writes no date and says so; a lost date is said too", async () => {
+    await putBackThenUndo(1);
+    assert.equal(writes.length, 2);
+    assert.equal(toasts.at(-1)?.message, "Couldn’t undo that");
+    await putBackThenUndo(2);
+    assert.equal(toasts.at(-1)?.message, "Finished again, but dated today");
+  });
+});
+
+describe("VA-2: when to drink several bottles", () => {
+  const sealed = (id: string, drinkUntil: string, location?: string) => ({
+    id,
+    cellarId: "c-1",
+    cellarName: "Garage",
+    openAt: null,
+    emptyAt: null,
+    percentageRemaining: 100,
+    createdAt: "2026-10-01T00:00:00Z",
+    drinkUntil,
+    location: location ?? null,
+  });
+  const draw = async (bottles: ReturnType<typeof sealed>[]) => {
+    await act(async () => {
+      root.render(
+        <YourBottles
+          itemId="w-1"
+          itemType="WINE"
+          itemName="Barolo"
+          bottles={bottles}
+          freshness={{
+            type: "WINE",
+            style: "RED",
+            form: null,
+            vintageYear: null,
+          }}
+        />,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const lines = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="bottle-window"]'),
+    ];
+    return lines.map((line) => [
+      line.closest('[data-slot="your-bottle"]') === null ? "block" : "row",
+      line.textContent,
+    ]);
+  };
+
+  test("different dates: each row says its own, the block picks none", async () => {
+    const lines = await draw([
+      sealed("b-1", "2031-06-30", "Rack B, row 3"),
+      sealed("b-2", "2032-01-31"),
+      sealed("b-3", "2032-01-31"),
+    ]);
+    assert.deepEqual(lines, [
+      ["row", "Drink by Jun 2031, your date"],
+      ["row", "Drink by Jan 2032, your date"],
+    ]);
+    const names = [
+      ...document.querySelectorAll('[data-slot="your-bottle"] > button'),
+    ].map((button) => button.getAttribute("aria-label") ?? "");
+    assert.match(names[0] ?? "", /Drink by Jun 2031/);
+  });
+
+  test("bottles that differ only in their date do not share a row", async () => {
+    const lines = await draw([
+      sealed("b-1", "2031-06-30"),
+      sealed("b-2", "2032-01-31"),
+    ]);
+    assert.equal(lines.length, 2);
+  });
+
+  test("one date for all is said once, in the block", async () => {
+    assert.deepEqual(
+      await draw([sealed("b-1", "2031-06-30"), sealed("b-2", "2031-06-30")]),
+      [["block", "Drink by Jun 2031, your date"]],
+    );
   });
 });

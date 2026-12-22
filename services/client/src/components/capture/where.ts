@@ -15,11 +15,14 @@ import * as urql from "urql";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import { now } from "@/lib/clock";
+import { subscribeGeolocationCookie } from "@/lib/geo-cookie/client";
 import {
+  type CachedLocation,
   GEOLOCATION_COOKIE_NAME,
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
 import { homeCellarIdOf } from "./home-cellar";
+import { CapturePlaceNameQuery } from "./queries";
 
 /**
  * MC-where: where the viewer is, as far as the app can tell without asking.
@@ -30,7 +33,8 @@ import { homeCellarIdOf } from "./home-cellar";
  *   the viewer may add to (creator or co-owner) is ever remembered or read
  *   back (W1-3): a friend's cellar is never "where you are". The route
  *   cellar is still carried on Plus, so the add page can say it is not yours.
- * - **The place**: a place picked in Home's where sheet within the last
+ * - **The place**: the one whose page this is (`/places/<id>`, V1-9), else a
+ *   place picked in Home's where sheet within the last
  *   `PICK_TTL_MS` (H5-81), else one of the viewer's own places (one they have
  *   a row for — visited, saved, wanted — or added) within
  *   `WHERE_PLACE_WITHIN_METERS` of the position the geolocation cookie holds.
@@ -67,6 +71,16 @@ export const cellarIdFromPath = (
   } catch {
     return undefined;
   }
+};
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The place a route is in: `/places/<id>` and anything under it (V1-9). */
+export const placeIdFromPath = (
+  pathname: string | null | undefined,
+): string | undefined => {
+  const id = /^\/places\/([^/?#]+)/.exec(pathname ?? "")?.[1];
+  return id !== undefined && UUID.test(id) ? id : undefined;
 };
 
 /** The value of one cookie in a `document.cookie` string. */
@@ -268,8 +282,8 @@ export type WhereCellar = {
   readonly name: string;
   /** Bottles still in it (D13). */
   readonly itemCount: number;
-  /** "items", "bottles" or "bags": what the count line calls them. */
-  readonly noun: "items" | "bottles" | "bags";
+  /** "bottles" or "bags": what the count line calls them. */
+  readonly noun: "bottles" | "bags";
   /** The other people who keep it with the viewer, by display name. */
   readonly with: readonly string[];
   /** The viewer's home cellar (`writableCellars` says which). */
@@ -312,7 +326,7 @@ export type WhereCellarNode = {
 
 const BAGGED = new Set(["coffee", "tea"]);
 
-/** Landing where-sheet's noun: one kind is bottles, coffee or tea bags. */
+/** Landing where-sheet's noun: only coffee and tea are bags, else bottles (L8). */
 export const cellarNoun = (
   counts: WhereCellarNode["itemCounts"],
 ): WhereCellar["noun"] => {
@@ -322,7 +336,7 @@ export const cellarNoun = (
   if (kinds.length > 0 && kinds.every((kind) => BAGGED.has(kind))) {
     return "bags";
   }
-  return kinds.length === 1 ? "bottles" : "items";
+  return "bottles";
 };
 
 /**
@@ -446,6 +460,21 @@ const browserStorage = (): WhereStorage | null => {
   }
 };
 
+/**
+ * CAPTURE-35: the last cellar counts for the current visit only. This stamp
+ * lives in sessionStorage, so it goes with the tab or the app; without it, a
+ * cellar looked at days ago would be where ＋ files a bottle today.
+ */
+const VISIT_KEY = "ca-where-visit";
+
+const visitStorage = (): WhereStorage | null => {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+
 const lastCellarListeners = new Set<() => void>();
 
 export const readLastCellar = (
@@ -463,10 +492,16 @@ export const rememberLastCellar = (
   storage: WhereStorage | null = browserStorage(),
 ): void => {
   try {
-    if (storage === null || storage.getItem(LAST_CELLAR_KEY) === cellarId) {
+    if (storage === null) return;
+    const visit = visitStorage();
+    if (
+      storage.getItem(LAST_CELLAR_KEY) === cellarId &&
+      visit?.getItem(VISIT_KEY) === "1"
+    ) {
       return;
     }
     storage.setItem(LAST_CELLAR_KEY, cellarId);
+    visit?.setItem(VISIT_KEY, "1");
   } catch {
     return;
   }
@@ -492,7 +527,9 @@ export type WherePick =
       readonly id: string;
       readonly name: string;
       readonly at: number;
-    };
+    }
+  /** "Not at a place" (V3-5): the location guess stays quiet while it counts. */
+  | { readonly kind: "none"; readonly at: number };
 
 /** How long a pick outweighs the app's own guess. */
 export const PICK_TTL_MS = 3 * 60 * 60 * 1000;
@@ -514,11 +551,12 @@ export const parseWherePick = (
   }
   if (typeof value !== "object" || value === null) return undefined;
   const pick = value as Record<string, unknown>;
-  if (typeof pick.id !== "string" || pick.id === "") return undefined;
   if (typeof pick.at !== "number" || !Number.isFinite(pick.at)) {
     return undefined;
   }
   if (pick.at > at || at - pick.at > PICK_TTL_MS) return undefined;
+  if (pick.kind === "none") return { kind: "none", at: pick.at };
+  if (typeof pick.id !== "string" || pick.id === "") return undefined;
   if (pick.kind === "cellar") {
     return { kind: "cellar", id: pick.id, at: pick.at };
   }
@@ -587,14 +625,34 @@ const NoUrql = createContext<Partial<Client>>({});
 const UrqlContext: Context<Partial<Client>> =
   (urql as { Context?: Context<Partial<Client>> }).Context ?? NoUrql;
 
-const noSubscribe = () => () => {};
 const onServer = (): null => null;
-const lastCellarNow = (): string | null => readLastCellar();
+/**
+ * The cellar last visited or picked in this visit; on a new one, only a pick
+ * from the where sheet that still counts (`PICK_TTL_MS`).
+ */
+export const lastCellarNow = (): string | null => {
+  if (visitStorage()?.getItem(VISIT_KEY) === "1") return readLastCellar();
+  const pick = wherePickOf(readWherePickRaw());
+  return pick?.kind === "cellar" ? pick.id : null;
+};
 
 const readCookieLocation = (): string | null =>
   typeof document === "undefined"
     ? null
     : (cookieValue(document.cookie, GEOLOCATION_COOKIE_NAME) ?? null);
+
+/**
+ * Where the location cookie says the viewer is, and again each time the live
+ * location rewrites it (VL-1). Settles after mount.
+ */
+export function useCookieLocation(): CachedLocation | null {
+  const cookie = useSyncExternalStore(
+    subscribeGeolocationCookie,
+    readCookieLocation,
+    onServer,
+  );
+  return useMemo(() => parseGeolocationCookie(cookie ?? undefined), [cookie]);
+}
 
 /**
  * Enough features that a 150 m box is never clustered: `mapBrowse` folds
@@ -696,27 +754,30 @@ export function useWhere(): Where {
     onServer,
   );
   const pick = useWherePick();
-  // The cookie changes only with the map's location watch; read per render.
-  const cookie = useSyncExternalStore(
-    noSubscribe,
-    readCookieLocation,
-    onServer,
-  );
-  const location = useMemo(
-    () => parseGeolocationCookie(cookie ?? undefined),
-    [cookie],
-  );
+  const location = useCookieLocation();
   // Read through the client directly, not `useQuery`: the shell renders
   // Plus in trees with no urql provider (tests, the kit gallery), where
   // there is simply no place.
   const client = useContext(UrqlContext);
-  const [nearby, setNearby] = useState<Where["place"]>();
+  const [guess, setNearby] = useState<
+    NonNullable<Where["place"]> & { readonly location: LngLat }
+  >();
+  const nearby = pick?.kind === "none" ? undefined : guess;
   useEffect(() => {
-    setNearby(undefined);
-    if (location === null || typeof client.query !== "function") return;
+    if (location === null || typeof client.query !== "function") {
+      setNearby(undefined);
+      return;
+    }
     const query = client.query.bind(client);
     let live = true;
     const here = { lat: location.latitude, lng: location.longitude };
+    // A few steps keep the place while they are read; leaving it does not.
+    setNearby((was) =>
+      was !== undefined &&
+      metersBetween(was.location, here) <= WHERE_PLACE_WITHIN_METERS
+        ? was
+        : undefined,
+    );
     (async () => {
       const browse = await query(WherePlacesHereQuery, {
         bounds: boundsAround(here),
@@ -752,18 +813,53 @@ export function useWhere(): Where {
           };
         }),
       );
-      if (live) setNearby(nearestOwnPlace(candidates));
+      if (!live) return;
+      const own = nearestOwnPlace(candidates);
+      const at = near.find((place) => place.id === own?.id)?.location;
+      setNearby(
+        own === undefined || at === undefined
+          ? undefined
+          : { ...own, location: at },
+      );
     })().catch(() => undefined);
     return () => {
       live = false;
     };
   }, [client, location]);
 
+  // V1-9: on a place's own page, that place, by name once it is read. Until
+  // then (or if it isn't the viewer's to see) no place, never another one.
+  const routePlace = placeIdFromPath(pathname);
+  const [here, setHere] = useState<Where["place"]>();
+  useEffect(() => {
+    if (routePlace === undefined || typeof client.query !== "function") return;
+    let live = true;
+    client
+      .query(CapturePlaceNameQuery, { placeId: routePlace })
+      .toPromise()
+      .then(({ data }) => {
+        const place = data?.place;
+        if (live && place?.__typename === "Place") {
+          setHere({ id: routePlace, name: place.name });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client, routePlace]);
+
   const cellarId = whereCellar(pathname, lastCellar, writable);
   const picked =
     pick?.kind === "place" ? { id: pick.id, name: pick.name } : undefined;
-  const placeId = picked?.id ?? nearby?.id;
-  const placeName = picked?.name ?? nearby?.name;
+  const place =
+    routePlace === undefined
+      ? (picked ?? nearby)
+      : here?.id === routePlace
+        ? here
+        : undefined;
+  const placeId = place?.id;
+  const placeName = place?.name;
   return useMemo(
     () => ({
       ...(cellarId === undefined ? {} : { cellarId }),

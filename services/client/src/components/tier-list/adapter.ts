@@ -114,6 +114,12 @@ export type TierListCoreNode = {
   name: string;
   description: string | null;
   createdById: string;
+  /** LISTS-4: null for an anonymous viewer. */
+  createdBy?: {
+    id: string;
+    displayName?: string | null;
+    avatarUrl?: string | null;
+  } | null;
   privacy: string;
   listType: string;
   aiInsights: unknown;
@@ -146,6 +152,7 @@ export type EntryItemFields = Pick<
   NonNullable<TierListItemNode["item"]>,
   | "type"
   | "country"
+  | "brands"
   | "wineVariety"
   | "wineVintage"
   | "beerStyle"
@@ -170,13 +177,27 @@ export function placeEntrySubtitle(place: EntryPlaceFields): string {
   return joinParts([placeKindWords(place.primaryCategory), place.locality]);
 }
 
+/** The drink's maker: its primary brand, else the first one. */
+const makerOf = (item: Pick<EntryItemFields, "brands">): string | null => {
+  const edges = item.brands?.edges ?? [];
+  return (
+    (edges.find((edge) => edge.node.isPrimary) ?? edges[0])?.node.brand.name ??
+    null
+  );
+};
+
 /**
- * The per-type line under an item's name, the old board's fields — formatted
+ * The line under an item's name: its maker first (LISTS-23, so two drinks
+ * called "Pilsner" can be told apart), then the per-type fields — formatted
  * through `utilities/formatters.ts` (N17), so `PINOT_NOIR` reads `Pinot Noir`
  * and `UNITED_STATES` reads `United States`, as on the item page. The board
  * and the Add entry picker both call this, so they cannot disagree.
  */
 export function itemEntrySubtitle(item: EntryItemFields): string {
+  return joinParts([makerOf(item), itemTypeLine(item)]);
+}
+
+function itemTypeLine(item: EntryItemFields): string {
   switch (item.type) {
     case "WINE":
       return joinParts([
@@ -252,14 +273,10 @@ function itemFacets(
         return null;
     }
   })();
-  const edges = item.brands?.edges ?? [];
-  const maker =
-    (edges.find((edge) => edge.node.isPrimary) ?? edges[0])?.node.brand.name ??
-    null;
   return {
     style: style || null,
     country: formatCountry(item.country) || null,
-    maker,
+    maker: makerOf(item),
   };
 }
 
@@ -425,6 +442,14 @@ export function tierListDataFrom(
       listType: core.listType,
       isOwner,
       createdById: core.createdById,
+      owner:
+        isOwner || !core.createdBy
+          ? null
+          : {
+              id: core.createdBy.id,
+              name: core.createdBy.displayName ?? "Someone",
+              avatarUrl: core.createdBy.avatarUrl ?? null,
+            },
       itemCount: items.length,
       items,
       history: isOwner ? history : null,

@@ -709,7 +709,7 @@ RecipeGroupType.implement({
     id: t.exposeID("id"),
     name: t.exposeString("name", {
       description:
-        "Follows the canonical recipe's name whenever voting moves it.",
+        "The group's own name. Voting moves the canonical recipe, never this.",
     }),
     description: t.exposeString("description", { nullable: true }),
     category: t.field({ type: RecipeCategoryEnum, resolve: (g) => g.category }),

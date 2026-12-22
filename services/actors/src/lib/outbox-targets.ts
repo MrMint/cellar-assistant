@@ -194,6 +194,7 @@ import {
   FileActorDescriptor,
   FlavourProfileActorDescriptor,
   ItemActorDescriptor,
+  ItemOnboardingActorDescriptor,
   MapIndexActorDescriptor,
   MenuMatchJobActorDescriptor,
   MenuScanActorDescriptor,
@@ -669,6 +670,27 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
       },
     ],
   }),
+
+  /* ------------------------------------------------------- Item onboarding */
+
+  "ItemOnboardingActor.returnToCellar": target(
+    ItemOnboardingActorDescriptor,
+    "returnToCellar",
+    {
+      enqueuedBy: [
+        {
+          module: "actors/cellar-actor.ts",
+          targetId: "derived",
+          note:
+            "CELLAR-14: `draft_ids` of the `cellar_trash` row `restore` is " +
+            "putting back, written by `delete` from the drafts that named " +
+            "the cellar. No caller input reaches the id. The far end checks " +
+            "the draft's own person against the cellar, and does nothing " +
+            "for a draft moved or finished since.",
+        },
+      ],
+    },
+  ),
 
   /* ----------------------------------------------------------- Maintenance */
 

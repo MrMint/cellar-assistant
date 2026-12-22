@@ -172,6 +172,34 @@ describe("SearchSections", () => {
     assert.match(html, /href="\/search\?q=zzz"[^>]*>Search all</);
   });
 
+  test("a barcode's digits go to Add as a barcode, never a name (V3-10)", () => {
+    const html = renderToStaticMarkup(
+      <SearchSections
+        query="0 12345 67890 5"
+        sections={[]}
+        focus={null}
+        semanticSearch={true}
+      />,
+    );
+    assert.match(textOf(html), /No drink matches barcode 0 12345 67890 5/);
+    assert.match(html, /href="\/add\?mode=bottle&amp;barcode=012345678905"/);
+    assert.doesNotMatch(html, /name=/);
+  });
+
+  test("R-243: a mistyped barcode says so, and isn't handed to Add to save", () => {
+    const html = renderToStaticMarkup(
+      <SearchSections
+        query="4006381333932"
+        sections={[]}
+        focus={null}
+        semanticSearch={true}
+      />,
+    );
+    assert.match(textOf(html), /It doesn’t look like a barcode/);
+    assert.match(html, /href="\/add\?mode=bottle"/);
+    assert.doesNotMatch(html, /barcode=/);
+  });
+
   test("nothing anywhere is one empty state with one action (KIT wording)", () => {
     const html = renderToStaticMarkup(
       <SearchSections
@@ -189,7 +217,7 @@ describe("SearchSections", () => {
     assert.ok(!html.includes("size-9"));
     assert.equal(html.match(/data-slot="empty-disc"/g)?.length, 1);
     assert.match(text, /Add it/);
-    assert.match(html, /href="\/add\?name=sotol"/);
+    assert.match(html, /href="\/add\/import\?mode=type&amp;name=sotol"/);
     assert.equal(html.match(/<a /g)?.length, 1);
   });
 
@@ -271,6 +299,21 @@ describe("SearchSections", () => {
       ),
     );
     assert.match(capped, /first 20 of 200\+/);
+    assert.match(capped, /To see others, add the maker, style or year/);
+    assert.doesNotMatch(capped, /Show more/);
+    // HOME-20: with more to load it offers them instead of the advice.
+    const more = renderToStaticMarkup(
+      <SearchSections
+        query="red"
+        sections={[{ ...items, rows: rows("Item", 20) }]}
+        focus="items"
+        showMore="/search?q=red&in=items&show=2"
+        semanticSearch={true}
+      />,
+    );
+    assert.match(more, /href="\/search\?q=red&amp;in=items&amp;show=2"/);
+    assert.match(textOf(more), /Show more/);
+    assert.doesNotMatch(textOf(more), /Add a word/);
     const whole = textOf(
       renderToStaticMarkup(
         <SearchSections

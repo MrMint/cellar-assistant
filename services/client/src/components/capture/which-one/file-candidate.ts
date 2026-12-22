@@ -1,6 +1,6 @@
 /**
- * MC-whichone's answer, as two writes in a fixed order (L66): file the
- * bottle with `addItemToCellar`, then close the session with
+ * MC-whichone's answer, as writes in a fixed order (L66): file the
+ * bottle (as many as the draft counts, H-86) with `addItemToCellar`, then close the session with
  * `resolveItemOnboardingCandidate`. Plain module (`file-candidate.test.ts`).
  *
  * The client never chooses whose cellar or which session: the cellar is the
@@ -10,11 +10,16 @@
  * non-candidate is a `ValidationError`). A refusal throws with words for the
  * person, so a sheet never reports an add that did not happen.
  */
+import { chunk } from "@/components/capture/import/plan";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { addRefused } from "@/components/common/OnboardingWizard/draft-bottles";
+
+/** Adds in flight together, for a draft that lands as many. */
+const AT_ONCE = 6;
 
 export type CandidateItem = { id: string; type: ApiItemType; name: string };
 
-type Typename = { __typename: string; message?: string; code?: string };
+type Typename = { __typename: string; code?: string };
 
 export type AddBottle = (variables: {
   cellarId: string;
@@ -32,19 +37,33 @@ export type ResolveCandidate = (variables: {
 
 export type FiledCandidate = {
   item: CandidateItem;
-  /** The bottle filed, when a cellar was given. */
+  /** The bottle filed, when a cellar was given: the first of several. */
   cellarItemId?: string;
+  /** H-86: every bottle filed, when there was more than one. */
+  cellarItemIds?: string[];
 };
 
-const refusal = (result: Typename | undefined, fallback: string): string =>
-  result?.__typename === "NotFoundError" ||
-  result?.__typename === "ForbiddenError"
-    ? "That draft or cellar isn't yours."
-    : (result?.message ?? fallback);
+/** L9: never the server's own message, which names ids. */
+const refusal = (result: Typename | null | undefined, filed = 0): string => {
+  switch (result?.__typename) {
+    case "NotFoundError":
+    case "ForbiddenError":
+      return "That draft or cellar isn't yours.";
+    case "ValidationError":
+    case "ConflictError":
+      return filed === 0
+        ? "This was already answered somewhere else. Nothing was added."
+        : `This was already answered somewhere else, and ${filed === 1 ? "the bottle you added is" : `the ${filed} you added are`} in the cellar too.`;
+    default:
+      return "That answer wasn't saved. Try again.";
+  }
+};
 
 /**
- * Add one of the session's candidates: the bottle first (into `cellarId`,
- * when there is one), then the answer. `candidates` is the list the sheet
+ * Add one of the session's candidates: its `quantity` of bottles first (into
+ * `cellarId`, when there is one), then the answer. `bottleIds` names them,
+ * the same on a retry or another device (`draftBottleIds`), so none is filed
+ * twice. `candidates` is the list the sheet
  * showed; anything else is refused here before any write.
  */
 export const fileCandidate = async ({
@@ -54,7 +73,8 @@ export const fileCandidate = async ({
   cellarId,
   item,
   candidates,
-  mintId = () => crypto.randomUUID(),
+  quantity = 1,
+  bottleIds,
 }: {
   add: AddBottle;
   resolve: ResolveCandidate;
@@ -62,14 +82,13 @@ export const fileCandidate = async ({
   cellarId: string | null;
   item: CandidateItem;
   candidates: readonly CandidateItem[];
-  mintId?: () => string;
+  quantity?: number;
+  bottleIds: (count: number) => Promise<readonly string[]>;
 }): Promise<FiledCandidate> => {
   if (!candidates.some((candidate) => candidate.id === item.id)) {
     throw new Error("That isn't one of the bottles the label looked like.");
   }
-  let cellarItemId: string | undefined;
-  if (cellarId !== null) {
-    const minted = mintId();
+  const file = async (cellarId: string, minted: string) => {
     const added = (
       await add({
         cellarId,
@@ -77,16 +96,35 @@ export const fileCandidate = async ({
       })
     ).data?.addItemToCellar;
     if (added?.__typename !== "CellarItem") {
-      throw new Error(refusal(added, "The bottle couldn't be added."));
+      throw addRefused(
+        added === undefined || added === null
+          ? "TRANSPORT"
+          : added.__typename === "ForbiddenError"
+            ? "FORBIDDEN"
+            : added.code,
+      );
     }
-    cellarItemId = added.id ?? minted;
+    return added.id ?? minted;
+  };
+  const filed: string[] = [];
+  // WM-1: asked with no cellar too: another drink's bottles stop that as well.
+  const ids = await bottleIds(cellarId === null ? 0 : quantity);
+  if (cellarId !== null) {
+    for (const some of chunk(ids, AT_ONCE)) {
+      filed.push(...(await Promise.all(some.map((id) => file(cellarId, id)))));
+    }
   }
   const answered = (await resolve({ onboardingId, itemId: item.id })).data
     ?.resolveItemOnboardingCandidate;
   if (answered?.__typename !== "ItemOnboardingCandidateResolution") {
-    throw new Error(refusal(answered, "That answer wasn't saved."));
+    throw new Error(refusal(answered, filed.length));
   }
-  return cellarItemId === undefined ? { item } : { item, cellarItemId };
+  const [cellarItemId] = filed;
+  return {
+    item,
+    ...(cellarItemId === undefined ? {} : { cellarItemId }),
+    ...(filed.length > 1 ? { cellarItemIds: filed } : {}),
+  };
 };
 
 /** None of these: the candidates go, and the draft is finished by hand. */
@@ -100,6 +138,6 @@ export const answerNone = async ({
   const answered = (await resolve({ onboardingId, itemId: null })).data
     ?.resolveItemOnboardingCandidate;
   if (answered?.__typename !== "ItemOnboardingCandidateResolution") {
-    throw new Error(refusal(answered, "That answer wasn't saved."));
+    throw new Error(refusal(answered));
   }
 };

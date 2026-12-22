@@ -2,7 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { isNil } from "ramda";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import {
   Controller,
   type SubmitHandler,
@@ -20,6 +29,7 @@ import {
   Person,
   Place,
 } from "@/components/app/icons";
+import { canGoBack } from "@/components/app/nav-history";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
@@ -31,13 +41,20 @@ import {
   kindsHeld,
 } from "@/components/cellar/list/model";
 import { ApiError } from "@/components/cellar-api/ApiError";
-import { DeleteCellarButton } from "@/components/cellar-api/DeleteCellarButton";
+import {
+  DeleteCellarButton,
+  LeaveCellarButton,
+  MyCellarNamesQuery,
+} from "@/components/cellar-api/DeleteCellarButton";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { DrinkLogPlacePickerQuery } from "@/components/drink-log/queries";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { useAskAgain } from "@/hooks/useAskAgain";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import { useSession } from "@/lib/api/auth-client";
 import {
   CellarCardFragment as CellarRowFragment,
@@ -46,7 +63,12 @@ import {
 } from "@/lib/api/cellars";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql, readFragment } from "@/lib/api/graphql";
-import { unwrapResult } from "@/lib/api/result";
+import {
+  type ApiFailure,
+  failureFromTransport,
+  unwrapResult,
+} from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { canAddToCellar, editCoOwnerOptions, userFromProfile } from "./adapter";
@@ -59,6 +81,15 @@ export type Permission_Type_Enum = "FRIENDS" | "PRIVATE" | "PUBLIC";
 /** A cellar's location (L29, H5-186): a place, by id, with its name. */
 export type CellarPlace = { id: string; name: string };
 
+/** A place as a kept draft stored it: one, none, or `undefined` (not one). */
+const keptPlace = (value: unknown): CellarPlace | null | undefined => {
+  if (value === null) return null;
+  const { id, name } = (value ?? {}) as Partial<CellarPlace>;
+  return typeof id === "string" && typeof name === "string"
+    ? { id, name }
+    : undefined;
+};
+
 interface IFormInput {
   name: string;
   privacy: Permission_Type_Enum;
@@ -68,7 +99,9 @@ interface IFormInput {
 }
 
 /**
- * What `createCellar` / `updateCellar` get (L29). The location goes only
+ * What `createCellar` / `updateCellar` get (L29). Edit sends only what the
+ * person changed since the form opened (`was`), so an out-of-date form never
+ * puts back who sees it, or who shares it (RESILIENCE-8). The location goes only
  * when the person chose it: a new cellar with none sends no `placeId`, and
  * Edit sends it only when the field changed (a removed place is `null`), so
  * a rename never clears or overwrites a place, and a place the form could
@@ -76,14 +109,30 @@ interface IFormInput {
  */
 export const cellarWriteInput = (
   { name, privacy, co_owners, place }: IFormInput,
-  { editing, placeChanged }: { editing: boolean; placeChanged: boolean },
+  {
+    editing,
+    placeChanged,
+    was,
+  }: {
+    editing: boolean;
+    placeChanged: boolean;
+    was?: CellarFormProps["defaults"];
+  },
 ): {
-  name: string;
-  privacy: Permission_Type_Enum;
-  coOwnerIds: string[];
+  name?: string;
+  privacy?: Permission_Type_Enum;
+  coOwnerIds?: string[];
   placeId?: string | null;
 } => {
-  const input = { name: name.trim(), privacy, coOwnerIds: co_owners };
+  const before = editing ? was : undefined;
+  const sameOwners =
+    before?.co_owners?.length === co_owners.length &&
+    co_owners.every((owner) => before.co_owners?.includes(owner));
+  const input = {
+    ...(name.trim() === before?.name ? {} : { name: name.trim() }),
+    ...(privacy === before?.privacy ? {} : { privacy }),
+    ...(sameOwners ? {} : { coOwnerIds: co_owners }),
+  };
   if (place === undefined) return input;
   if (!editing) return place === null ? input : { ...input, placeId: place.id };
   if (!placeChanged) return input;
@@ -108,13 +157,18 @@ export type CellarFormProps = {
    * cellar's name over its count (CEL-17). The Co-owners step draws its own.
    */
   head?: { title: string; count?: string };
-  /** Under the buttons on the form step: Edit's Delete cellar row. */
+  /**
+   * The creator's name, when a co-owner has the form: only the creator picks
+   * co-owners, so they read as text, with who can change them (CELLAR-18).
+   */
+  coOwnersSetBy?: string;
+  /** Under the buttons on the form step: Edit's Delete or Leave cellar row. */
   children?: ReactNode;
 };
 
 /**
  * A new cellar's starting values (F-13, FR-4): its privacy is the account's
- * Settings › "Who sees your cellars". Until that is read (or when the read
+ * Settings › "Who sees new cellars". Until that is read (or when the read
  * fails) it starts Private, the server's own default, so the form never
  * shows a cellar more widely than the person asked for.
  */
@@ -127,7 +181,7 @@ export const newCellarDefaults = (
   place: null,
 });
 
-/** Settings › "Who sees your cellars", for New cellar's first chip (F-13). */
+/** Settings › "Who sees new cellars", for New cellar's first chip (F-13). */
 export const NewCellarPrivacyQuery = graphql(`
   query NewCellarPrivacy {
     me {
@@ -174,6 +228,58 @@ export const CELLAR_FORM_TITLE =
  */
 export const CELLAR_FIELD_LABEL = "t-head text-ink md:t-cap md:text-ink-2";
 
+/** Where `CellarForm` draws Cancel and Save: the dialog's footer, or null. */
+const FormFooterContext = createContext<HTMLElement | null>(null);
+
+/**
+ * The sheet New cellar and Edit cellar share: a bottom sheet, centred at 560
+ * where it is wider than a phone (VA-4), and from `md` a dialog whose footer
+ * holds the form's buttons, so only the fields scroll in a short window
+ * (VA-3, DESK-9).
+ */
+export function CellarSheet({
+  title,
+  open,
+  onOpenChange,
+  className,
+  children,
+}: CellarSheetProps & {
+  title: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      hideTitle
+      className={cn(
+        "sm:max-md:max-w-[560px] md:[&_[aria-label=Close]]:z-20",
+        className,
+      )}
+      footer={
+        desktop ? (
+          <div
+            ref={setFooter}
+            data-slot="cellar-form-footer"
+            className="w-full"
+          />
+        ) : undefined
+      }
+    >
+      <FormFooterContext.Provider value={footer}>
+        {children}
+      </FormFooterContext.Provider>
+    </ResponsiveDialog>
+  );
+}
+
+/** The server's own limit on a cellar's name (`requireName`). */
+const NAME_MAX = 200;
+
 /** The primary's words (D20): busy keeps its fill and reads "Saving". */
 export const cellarPrimaryLabel = (editing: boolean, busy: boolean): string =>
   busy ? "Saving" : editing ? "Save" : "Make cellar";
@@ -193,7 +299,8 @@ export const cellarPrimaryLabel = (editing: boolean, busy: boolean): string =>
  *
  * `createCellar` / `updateCellar` take the complete co-owner set and diff it
  * server-side, so a co-owner can save a rename. The spinner runs only while
- * submitting or after success; a failure shows as the root error line.
+ * submitting or after success; a failure says why, and Sign in when the
+ * session ended. What is typed is kept until Save or Cancel.
  */
 export const CellarForm = ({
   id,
@@ -201,25 +308,109 @@ export const CellarForm = ({
   friends,
   onCancel,
   head,
+  coOwnersSetBy,
   children,
   // The bare form's own default; New cellar passes the account's (F-13).
-  defaults = newCellarDefaults("FRIENDS"),
+  defaults: current = newCellarDefaults("FRIENDS"),
 }: CellarFormProps) => {
+  // What it opened on: a newer read behind the form is not the person's edit.
+  const [defaults] = useState(current);
   const {
     control,
     handleSubmit,
     setError,
-    getFieldState,
-    formState: { isSubmitting, errors, isSubmitSuccessful },
+    clearErrors,
+    reset,
+    formState: { isSubmitting, isSubmitSuccessful },
   } = useForm<IFormInput>({ defaultValues: defaults });
 
+  const footer = useContext(FormFooterContext);
+  const formId = useId();
   const nameId = useId();
   const coOwnersId = useId();
   const whyId = useId();
+  const nameNoteId = useId();
+  // Where it is's typed text, here so the co-owners step keeps it.
+  const [placeText, setPlaceText] = useState("");
   const busy = isSubmitting || isSubmitSuccessful;
   const [step, setStep] = useState<"form" | "co">("form");
-  const name = useWatch({ control, name: "name" }) ?? "";
+  const [failure, setFailure] = useState<ApiFailure | null>(null);
+  // VK-5: a phone's sheet has no footer, so on a short one the reason pushed
+  // Save out of view: bring both back.
+  const buttonsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (failure !== null)
+      buttonsRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [failure]);
+  // L7, DESK-13: only what was changed is kept, so a cellar changed elsewhere
+  // meanwhile is not put back by it (RESILIENCE-8).
+  const values = useWatch({ control }) as IFormInput;
+  const placeChanged = values.place?.id !== defaults.place?.id;
+  const {
+    coOwnerIds,
+    placeId: _,
+    ...edited
+  } = cellarWriteInput(
+    { ...values, name: values.name ?? "" },
+    { editing: true, placeChanged, was: defaults },
+  );
+  const typed = {
+    ...edited,
+    ...(coOwnerIds !== undefined && { co_owners: coOwnerIds }),
+    ...(placeChanged && { place: values.place }),
+    ...(placeText.trim() !== "" && { placeText }),
+  };
+  const formRef = useRef<HTMLFormElement>(null);
+  const { restored, forget } = useKeptDraft(
+    `cellar:${id ?? "new"}`,
+    Object.keys(typed).length === 0 ? null : typed,
+    (kept, now) => {
+      // Both hold only what was changed, so the newer goes over the older.
+      const draft = {
+        ...(kept as object | null),
+        ...(now as object | null),
+      } as Partial<Record<string, unknown>>;
+      const place = keptPlace(draft.place);
+      const privacy = PRIVACY_OPTIONS.find((o) => o.value === draft.privacy);
+      reset(
+        {
+          ...defaults,
+          ...(typeof draft.name === "string" && { name: draft.name }),
+          ...(privacy !== undefined && { privacy: privacy.value }),
+          ...(Array.isArray(draft.co_owners) && {
+            co_owners: friends
+              .map((friend) => friend.id)
+              .filter((friend) =>
+                (draft.co_owners as unknown[]).includes(friend),
+              ),
+          }),
+          ...(place !== undefined && defaults.place !== undefined && { place }),
+        },
+        { keepDefaultValues: true },
+      );
+      setPlaceText(typeof draft.placeText === "string" ? draft.placeText : "");
+      return kept !== null;
+    },
+    formRef,
+  );
+  const name = values.name ?? "";
   const named = name.trim() !== "";
+  const tooLong = name.trim().length > NAME_MAX;
+  const canSave = named && !tooLong;
+  const [mine] = useQuery({
+    query: MyCellarNamesQuery,
+    requestPolicy: "cache-and-network",
+  });
+  const names = unwrapResult(mine.data?.myCellars, "CellarConnection");
+  // CELLAR-43: said, and still allowed.
+  const nameTaken =
+    named &&
+    names.ok &&
+    names.data.edges.some(
+      ({ node }) =>
+        node.id !== id &&
+        node.name.trim().toLowerCase() === name.trim().toLowerCase(),
+    );
 
   const [, createCellar] = useMutation(CreateCellarMutation);
   const [, updateCellar] = useMutation(UpdateCellarMutation);
@@ -227,44 +418,120 @@ export const CellarForm = ({
   const onSubmit: SubmitHandler<IFormInput> = async (values) => {
     const input = cellarWriteInput(values, {
       editing: !isNil(id),
-      placeChanged: getFieldState("place").isDirty,
+      placeChanged: values.place?.id !== defaults.place?.id,
+      was: defaults,
     });
-    const result = isNil(id)
-      ? unwrapResult(
-          (await createCellar({ input })).data?.createCellar ?? undefined,
-          "Cellar",
-        )
-      : unwrapResult(
-          (await updateCellar({ cellarId: id, input })).data?.updateCellar ??
-            undefined,
-          "Cellar",
-        );
+    if (!isNil(id) && Object.keys(input).length === 0) {
+      onSubmitted(id);
+      return;
+    }
+    setFailure(null);
+    const write = async () => {
+      if (isNil(id)) {
+        const { data, error } = await createCellar({
+          input: { ...input, name: values.name.trim() },
+        });
+        return { answer: data?.createCellar, error };
+      }
+      const { data, error } = await updateCellar({ cellarId: id, input });
+      return { answer: data?.updateCellar, error };
+    };
+    const { answer, error } = await write();
+    const result =
+      error === undefined
+        ? unwrapResult(answer, "Cellar")
+        : { ok: false as const, error: failureFromTransport(error) };
 
     if (result.ok) {
+      forget();
       onSubmitted(readFragment(CellarRowFragment, result.data).id);
     } else {
-      setError("root", {
-        type: "custom",
-        message:
-          result.error.message || "Something went wrong please try again...",
-      });
+      setFailure(result.error);
       // Throwing keeps `isSubmitSuccessful` false, so the button stops.
       throw new Error(result.error.message);
     }
   };
 
+  // From md (Cellars-desktop `index-new`): the reason on the left, Cancel and
+  // the primary on the right at their own widths.
+  // A refused save says why above them, where Save was pressed: the fields
+  // scroll away from the footer in a short window.
+  const buttons = (
+    <>
+      {failure !== null && (
+        <ApiError title="Couldn’t save this cellar" error={failure} />
+      )}
+      <div className="flex flex-col gap-2 md:flex-row-reverse md:items-center md:justify-between md:gap-4">
+        <div className="flex items-center gap-2">
+          {onCancel !== undefined && (
+            <Button
+              type="button"
+              variant="outline"
+              aria-disabled={busy || undefined}
+              onClick={() => {
+                if (busy) return;
+                forget();
+                onCancel();
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+          <Button
+            type="submit"
+            form={formId}
+            className={cn(
+              "flex-1 md:flex-none",
+              // D15: off until named, `raised` with an ink-3 label.
+              !canSave && "bg-raised text-ink-3 hover:bg-raised",
+            )}
+            aria-disabled={!canSave || undefined}
+            aria-describedby={tooLong ? nameNoteId : named ? undefined : whyId}
+            aria-busy={busy || undefined}
+          >
+            {busy && <Spinner aria-hidden />}
+            {cellarPrimaryLabel(!isNil(id), busy)}
+          </Button>
+        </div>
+        {!named && (
+          <p id={whyId} className="t-cap m-0 text-ink-2">
+            Add a name first
+          </p>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <form
+      id={formId}
+      ref={formRef}
+      autoComplete="off"
       className="flex max-w-150 flex-col gap-5"
       data-slot="cellar-form"
       onSubmit={(event) => {
         // Unnamed or already saving: the primary is off, so is Return.
-        if (!named || busy) {
+        if (!canSave || busy) {
           event.preventDefault();
           return;
         }
+        // CELLAR-20: typed and not picked is no place; say so, keep the text.
+        if (placeText.trim() !== "") {
+          event.preventDefault();
+          setError(
+            "place",
+            {
+              type: "custom",
+              message:
+                "Pick a place from the list, or clear this. It has to be a listed place.",
+            },
+            { shouldFocus: false },
+          );
+          document.getElementById(`${whyId}-place`)?.focus();
+          return;
+        }
         handleSubmit(onSubmit)(event).catch(() => {
-          // Already shown as the root error.
+          // Already shown as the failure.
         });
       }}
     >
@@ -308,16 +575,19 @@ export const CellarForm = ({
       {step === "form" && (
         <>
           {head !== undefined && (
-            <div className="flex min-w-0 items-baseline gap-3 pt-2">
+            // DESK-28: the count under the title, both clear of the dialog's X.
+            // From md it stays put over the scrolling fields, under that X.
+            <div className="flex min-w-0 flex-col gap-1 pt-2 md:sticky md:-top-1 md:z-10 md:-mx-6 md:bg-surface-1 md:pr-17 md:pb-2 md:pl-6">
               {/* The dialog's own (sr-only) title is the heading; this is its face. */}
               <p className={CELLAR_FORM_TITLE}>{head.title}</p>
               {head.count !== undefined && (
-                <p className="t-cap m-0 shrink-0 text-ink-2 tabular-nums">
+                <p className="t-cap m-0 text-ink-2 tabular-nums">
                   {head.count}
                 </p>
               )}
             </div>
           )}
+          {restored && <p className="t-cap -mb-3 m-0 text-ink-2">Your draft</p>}
           <Field>
             <FieldLabel htmlFor={nameId} className={CELLAR_FIELD_LABEL}>
               Name
@@ -342,12 +612,35 @@ export const CellarForm = ({
                     // index-new: Name has focus when New cellar opens (from a
                     // click, a key or the route, never a gesture or scroll).
                     autoFocus={isNil(id)}
-                    aria-invalid={fieldState.error !== undefined || undefined}
+                    aria-invalid={
+                      fieldState.error !== undefined || tooLong || undefined
+                    }
+                    aria-describedby={
+                      tooLong || nameTaken ? nameNoteId : undefined
+                    }
                     disabled={isSubmitting}
                   />
                   {fieldState.error?.message && (
                     <p role="alert" className="t-cap m-0 text-danger">
                       {fieldState.error.message}
+                    </p>
+                  )}
+                  {tooLong && (
+                    <p
+                      id={nameNoteId}
+                      role="alert"
+                      className="t-cap m-0 text-danger"
+                    >
+                      Use {NAME_MAX} characters or fewer
+                    </p>
+                  )}
+                  {nameTaken && !tooLong && (
+                    <p
+                      id={nameNoteId}
+                      role="status"
+                      className="t-cap m-0 text-ink-2"
+                    >
+                      You already have a cellar called this
                     </p>
                   )}
                 </>
@@ -377,20 +670,35 @@ export const CellarForm = ({
           <Controller
             name="co_owners"
             control={control}
-            render={({ field }) => (
-              <CoOwnersField
-                id={coOwnersId}
-                friends={friends}
-                value={field.value}
-                disabled={isSubmitting}
-                onOpen={() => setStep("co")}
-              />
-            )}
+            render={({ field }) =>
+              coOwnersSetBy !== undefined ? (
+                <div
+                  data-slot="co-owners-text"
+                  className="flex min-w-0 flex-col gap-1"
+                >
+                  <p className={cn("m-0", CELLAR_FIELD_LABEL)}>Co-owners</p>
+                  <p className="t-body m-0 wrap-break-word text-ink">
+                    {coOwnerSummary(friends, field.value)}
+                  </p>
+                  <p className="t-cap m-0 text-ink-2">
+                    Only {coOwnersSetBy} can change this
+                  </p>
+                </div>
+              ) : (
+                <CoOwnersField
+                  id={coOwnersId}
+                  friends={friends}
+                  value={field.value}
+                  disabled={isSubmitting}
+                  onOpen={() => setStep("co")}
+                />
+              )
+            }
           />
           <Controller
             name="place"
             control={control}
-            render={({ field }) =>
+            render={({ field, fieldState }) =>
               field.value === undefined ? (
                 <p className="t-cap m-0 text-ink-2">
                   Couldn’t read where this cellar is. Saving leaves it as it
@@ -400,53 +708,32 @@ export const CellarForm = ({
                 <LocationField
                   place={field.value}
                   onChange={field.onChange}
+                  text={placeText}
+                  onTextChange={(text) => {
+                    setPlaceText(text);
+                    clearErrors("place");
+                  }}
+                  inputId={`${whyId}-place`}
+                  error={fieldState.error?.message}
                   disabled={isSubmitting}
                 />
               )
             }
           />
-          {errors.root !== undefined && (
-            <p role="alert" className="t-body m-0 text-danger">
-              {errors.root.message}
-            </p>
-          )}
-          {/* From md (Cellars-desktop `index-new`): the reason on the left,
-              Cancel and the primary on the right at their own widths. */}
-          <div className="flex flex-col gap-2 md:flex-row-reverse md:items-center md:justify-between md:gap-4">
-            <div className="flex items-center gap-2">
-              {onCancel !== undefined && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-disabled={busy || undefined}
-                  onClick={() => {
-                    if (!busy) onCancel();
-                  }}
-                >
-                  Cancel
-                </Button>
-              )}
-              <Button
-                type="submit"
-                className={cn(
-                  "flex-1 md:flex-none",
-                  // D15: off until named, `raised` with an ink-3 label.
-                  !named && "bg-raised text-ink-3 hover:bg-raised",
-                )}
-                aria-disabled={!named || undefined}
-                aria-describedby={named ? undefined : whyId}
-                aria-busy={busy || undefined}
-              >
-                {busy && <Spinner aria-hidden />}
-                {cellarPrimaryLabel(!isNil(id), busy)}
-              </Button>
+          {footer === null ? (
+            <div
+              ref={buttonsRef}
+              data-slot="cellar-form-buttons"
+              className="flex scroll-mb-4 flex-col gap-5"
+            >
+              {buttons}
             </div>
-            {!named && (
-              <p id={whyId} className="t-cap m-0 text-ink-2">
-                Add a name first
-              </p>
-            )}
-          </div>
+          ) : (
+            createPortal(
+              <div className="flex flex-col gap-4">{buttons}</div>,
+              footer,
+            )
+          )}
           {children}
         </>
       )}
@@ -522,14 +809,22 @@ const PLACE_SEARCH_AFTER_MS = 400;
 export function LocationField({
   place,
   onChange,
+  text,
+  onTextChange,
+  inputId,
+  error: refusal,
   disabled,
 }: {
   place: CellarPlace | null;
   onChange: (place: CellarPlace | null) => void;
+  /** What is typed and not picked yet; the form refuses to save over it. */
+  text: string;
+  onTextChange: (text: string) => void;
+  inputId: string;
+  error?: string;
   disabled: boolean;
 }) {
   const ids = useId();
-  const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
     const timer = setTimeout(
@@ -584,15 +879,30 @@ export function LocationField({
       ) : (
         <>
           <Input
-            id={`${ids}-input`}
+            id={inputId}
             aria-labelledby={`${ids}-label`}
             type="search"
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => onTextChange(event.target.value)}
+            aria-invalid={refusal !== undefined || undefined}
+            aria-describedby={
+              refusal === undefined
+                ? `${ids}-readers`
+                : `${ids}-refusal ${ids}-readers`
+            }
             placeholder="A place, if it has one"
             autoComplete="off"
             disabled={disabled}
           />
+          {refusal !== undefined && (
+            <p
+              id={`${ids}-refusal`}
+              role="alert"
+              className="t-cap m-0 text-danger"
+            >
+              {refusal}
+            </p>
+          )}
           {searching && fetching && (
             <p role="status" className="t-cap m-0 text-ink-3">
               Searching places…
@@ -621,7 +931,7 @@ export function LocationField({
                     onClick={() => {
                       feedback("tick");
                       onChange({ id: hit.id, name: hit.name });
-                      setText("");
+                      onTextChange("");
                     }}
                     className="flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:-outline-offset-2 active:bg-sel"
                   >
@@ -643,12 +953,16 @@ export function LocationField({
           )}
         </>
       )}
+      <p id={`${ids}-readers`} className="t-cap m-0 text-ink-2">
+        Only you, co-owners and friends see this.
+      </p>
     </fieldset>
   );
 }
 
 /**
- * Edit cellar's read of where the cellar is (L29). Its own read beside
+ * Edit cellar's read of where the cellar is (L29), and of who made it, for a
+ * co-owner's form (CELLAR-18, CELLAR-19). Its own read beside
  * `CellarEditQuery` (route-owned): when it fails, the form leaves the place
  * alone rather than clearing it.
  */
@@ -659,6 +973,11 @@ export const CellarLocationQuery = graphql(
       __typename
       ... on Cellar {
         id
+        createdBy {
+          __typename
+          id
+          displayName
+        }
         place {
           __typename
           id
@@ -681,7 +1000,11 @@ export const CellarLocationQuery = graphql(
 function useCellarLocation(
   cellarId: string,
   known: CellarPlace | null | undefined,
-): { loading: boolean; place: CellarPlace | null | undefined } {
+): {
+  loading: boolean;
+  place: CellarPlace | null | undefined;
+  creator?: string;
+} {
   const [read] = useQuery({
     query: CellarLocationQuery,
     variables: { cellarId },
@@ -695,6 +1018,7 @@ function useCellarLocation(
   const place = result.data.place;
   return {
     loading: false,
+    creator: result.data.createdBy?.displayName,
     place:
       place === null
         ? null
@@ -704,17 +1028,16 @@ function useCellarLocation(
 
 /**
  * Close a route-opened sheet: back where you came from, or to `fallback` on
- * a cold load with nothing behind it.
+ * a cold load with no page of ours behind it. Asked once the sheet's own
+ * history entry is off (R-91): with it there, there is always one behind.
  */
 export function useCloseToParent(fallback: string): () => void {
   const navigate = useNavigate();
-  return () => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      navigate.back();
-    } else {
-      navigate.replace(fallback);
-    }
-  };
+  return () =>
+    afterHistorySettles(() => {
+      if (canGoBack()) navigate.back();
+      else navigate.replace(fallback);
+    });
 }
 
 export type CellarSheetProps = {
@@ -760,11 +1083,10 @@ export function NewCellarSheet({
 }) {
   const opened = useOpenCount(open);
   return (
-    <ResponsiveDialog
+    <CellarSheet
       open={open}
       onOpenChange={onOpenChange}
       title="New cellar"
-      hideTitle
       className="sm:max-w-[560px]"
     >
       <div data-slot="new-cellar-sheet">
@@ -776,7 +1098,7 @@ export function NewCellarSheet({
           />
         )}
       </div>
-    </ResponsiveDialog>
+    </CellarSheet>
   );
 }
 
@@ -808,11 +1130,12 @@ function NewCellarBody({
     requestPolicy: "network-only",
   });
 
-  if (friends.loading || setting.fetching) return <SheetLoading />;
+  const loading = useFirstLoad(friends.loading || setting.fetching);
+  if (loading) return <SheetLoading />;
   return (
     <div className="flex flex-col gap-4">
       {/* A failure partway leaves the friends read so far, with the error. */}
-      {friends.failure !== null && <ApiError error={friends.failure} />}
+      <FriendsUnread friends={friends} />
       <CellarForm
         head={{ title: "New cellar" }}
         defaults={newCellarDefaults(
@@ -833,6 +1156,32 @@ function NewCellarBody({
       />
     </div>
   );
+}
+
+/** VI-3: the friends that couldn't be read, asked again. */
+function FriendsUnread({
+  friends,
+}: {
+  friends: ReturnType<typeof useAllFriends>;
+}) {
+  const { failure, retry } = friends;
+  const { askAgain } = useAskAgain(failure !== null, () => retry());
+  if (failure === null) return null;
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <ApiError error={failure} />
+      <Button type="button" variant="outline" onClick={askAgain}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+/** True until the first read ends: reading again leaves the form up. */
+function useFirstLoad(loading: boolean): boolean {
+  const [first, setFirst] = useState(true);
+  if (first && !loading) setFirst(false);
+  return first && loading;
 }
 
 type Profile = { id: string; displayName: string; avatarUrl?: string | null };
@@ -878,6 +1227,7 @@ export function EditCellarBody({
 }) {
   const friends = useAllFriends();
   const location = useCellarLocation(cellar.id, cellar.place);
+  const loading = useFirstLoad(friends.loading || location.loading);
 
   if (!canAddToCellar(cellar, viewerId)) {
     return (
@@ -886,12 +1236,13 @@ export function EditCellarBody({
       </p>
     );
   }
-  if (friends.loading || location.loading) return <SheetLoading />;
+  if (loading) return <SheetLoading />;
 
   const isCreator = viewerId === cellar.createdById;
+  const creator = location.creator ?? "the person who made it";
   return (
     <div className="flex flex-col gap-4">
-      {friends.failure !== null && <ApiError error={friends.failure} />}
+      <FriendsUnread friends={friends} />
       <CellarForm
         id={cellar.id}
         head={{
@@ -915,15 +1266,20 @@ export function EditCellarBody({
         })}
         onSubmitted={onSaved}
         onCancel={onCancel}
+        coOwnersSetBy={isCreator ? undefined : creator}
       >
-        {isCreator && (
+        {isCreator ? (
           <DeleteCellarButton
             cellarId={cellar.id}
             cellarName={cellar.name}
             itemCount={cellar.itemCount}
             finishedCount={cellar.finishedCount}
-            privacy={cellar.privacy}
-            coOwnerIds={cellar.coOwnerIds}
+          />
+        ) : (
+          <LeaveCellarButton
+            cellarId={cellar.id}
+            cellarName={cellar.name}
+            creator={creator}
           />
         )}
       </CellarForm>
@@ -943,12 +1299,7 @@ export function EditCellarSheet({
 }: CellarSheetProps & { cellarId: string }) {
   const opened = useOpenCount(open);
   return (
-    <ResponsiveDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Edit cellar"
-      hideTitle
-    >
+    <CellarSheet open={open} onOpenChange={onOpenChange} title="Edit cellar">
       <div data-slot="edit-cellar-sheet">
         {open && (
           <EditCellarFetch
@@ -958,7 +1309,7 @@ export function EditCellarSheet({
           />
         )}
       </div>
-    </ResponsiveDialog>
+    </CellarSheet>
   );
 }
 
@@ -977,12 +1328,20 @@ function EditCellarFetch({
     variables: { cellarId },
     requestPolicy: "cache-and-network",
   });
+  const reread = useReread(CellarEditQuery, { cellarId });
+  const failed = read.error !== undefined && read.data === undefined;
+  const { askAgain, asking } = useAskAgain(failed, reread);
 
-  if (read.error !== undefined && read.data === undefined) {
+  if (failed && !asking) {
     return (
-      <p role="alert" className="t-body m-0 pb-4 text-danger">
-        Couldn’t read this cellar: {read.error.message}
-      </p>
+      <div className="flex flex-col items-start gap-3 pb-4">
+        <p role="alert" className="t-body m-0 text-danger">
+          Couldn’t open this cellar. Check your connection and try again.
+        </p>
+        <Button type="button" variant="outline" onClick={askAgain}>
+          Try again
+        </Button>
+      </div>
     );
   }
   if (read.data === undefined || session.status === "pending") {

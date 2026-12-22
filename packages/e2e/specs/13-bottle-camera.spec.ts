@@ -3,7 +3,7 @@ import { deleteCellarWithContents } from "../fixtures/db.ts";
 import { expect, test, watch } from "../fixtures/test.ts";
 
 /**
- * The bottle page's "Add a photo" opens the live camera again (UI parity
+ * The bottle page's "Add photo" opens the live camera again (UI parity
  * gap #1): `82450ad1:src/components/item/AddPhoto.tsx` mounted
  * `CameraCapture`, and the restore had swapped it for a bare file picker.
  *
@@ -76,7 +76,7 @@ test("fixtures: a cellar with a bottle of tea", async ({ api }) => {
   bottleId = added.addItemToCellar.id;
 });
 
-test("Add a photo opens the live camera, and a capture becomes the bottle's photo", async ({
+test("Add photo opens the live camera, and a capture becomes the bottle's photo", async ({
   primary,
   api,
 }) => {
@@ -84,10 +84,10 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
   const noise = watch(primary);
   await primary.goto(`/cellars/${cellarId}/teas/${bottleId}`);
   // The no-photo plate's own button (itempage #882): "Add photo", named
-  // "Add a photo".
+  // "Add photo".
   await primary
     .getByRole("main")
-    .getByRole("button", { name: "Add a photo" })
+    .getByRole("button", { name: "Add photo" })
     .first()
     .click();
 
@@ -101,6 +101,10 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
   await expect(
     dialog.getByRole("button", { name: "Close the camera" }),
   ).toBeVisible();
+
+  // The first camera on a device is asked for in the app's own words before
+  // the browser asks (`useCameraConsent`); no stream starts until then.
+  await dialog.getByRole("button", { name: "Allow camera" }).click();
 
   // Wait for the stream so `getScreenshot` has a frame (as 04b does).
   await expect(dialog.locator("video")).toBeVisible();
@@ -116,6 +120,10 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
     { timeout: 60_000 },
   );
   await dialog.getByRole("button", { name: "Take the photo" }).click();
+  // The fake camera's flat pattern reads as blurred, so the shot is held.
+  await dialog.getByRole("button", { name: "Send anyway" }).click();
+  // CAPTURE-23: the shot is shown first; nothing is sent until Use photo.
+  await dialog.getByRole("button", { name: "Use photo" }).click();
   const body = await (await saved).json();
   expect(body.data?.updateCellarItem?.__typename, JSON.stringify(body)).toBe(
     "CellarItem",
@@ -124,7 +132,7 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
   // The dialog closes, and the bottle now carries the capture as its photo.
   // Asserted on the API rather than on the "Update photo" chip: whether the
   // picture then *loads* is the image optimizer's business (12), and a load
-  // failure flips the chip back to "Add a photo" by design.
+  // failure flips the chip back to "Add photo" by design.
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   const read = await api.query(
     `query B($cellarId: ID!, $bottleId: ID!) {

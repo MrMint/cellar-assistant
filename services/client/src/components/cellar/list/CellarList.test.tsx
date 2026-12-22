@@ -13,8 +13,12 @@ import { Client, Provider } from "urql";
 import { stripStyleBlocks, textOf } from "@/test-support/markup";
 
 mock.module("next/image", () => ({
-  default: (props: { alt: string }) => (
-    <span data-next-image="photo" data-alt={props.alt} />
+  default: (props: { alt: string; className?: string }) => (
+    <span
+      data-next-image="photo"
+      data-alt={props.alt}
+      className={props.className}
+    />
   ),
 }));
 mock.module("next/navigation", () => ({
@@ -38,7 +42,7 @@ mock.module("@/components/item/ItemPane", () => ({
   useItemPaneSource: () => ({}),
 }));
 
-const { AddedToday, BottlePane, CellarList, shareCellar } =
+const { AddedToday, BottlePane, BottlePhoto, CellarList, shareCellar } =
   await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
@@ -120,7 +124,7 @@ describe("a search on the shelf", () => {
       "?sort=maker",
     );
     const trigger = arrangeTrigger(html);
-    assert.match(trigger, /aria-label="Arrange: By maker"/);
+    assert.match(trigger, /aria-label="Arrange: Maker"/);
     assert.doesNotMatch(textOf(trigger), /Match/);
   });
 
@@ -181,7 +185,7 @@ describe("a search on the shelf", () => {
     );
     assert.doesNotMatch(none, /to-finish/);
     assert.doesNotMatch(none, /data-slot="count-filters"/);
-    assert.match(textOf(none), /No item matches “zzqx”/);
+    assert.match(textOf(none), /No bottle matches “zzqx”/);
   });
 });
 
@@ -191,8 +195,16 @@ describe("F-261: before the page hydrates at a desk", () => {
     // page hydrates the phone field would sit in a desk's toolbar beside the
     // header's (walk-b N4). From `md` it is display:none in the markup.
     const html = render(<CellarList {...props({ search: "red" })} />);
-    const field = html.match(/<div[^>]*data-slot="search-field"[^>]*>/)?.[0];
+    const field = html.match(
+      /<div[^>]*><div[^>]*data-slot="search-field"/,
+    )?.[0];
     assert.ok(field, "the phone field is in the server markup");
+    // VA-8: with no room for "Search" (320 wide) the magnifier stands alone.
+    assert.match(field, /class="@container /);
+    assert.match(
+      html,
+      /@max-\[8\.25rem\]:\[&amp;_input\]:placeholder:text-transparent/,
+    );
     assert.match(field, /class="[^"]*\bmd:hidden\b/);
   });
 });
@@ -276,10 +288,15 @@ describe("the kind strip at a desk", () => {
       />,
     );
     const strip =
-      html.match(/<div[^>]*data-slot="count-filters"[^>]*>/)?.[0] ?? "";
+      html.match(
+        /<div[^>]*aria-label="Kind"[^>]*data-slot="count-filters"[^>]*>/,
+      )?.[0] ?? "";
     assert.ok(strip, "the strip renders");
-    // A row beside the search: never shrunk below a cell's words.
-    assert.match(strip, /md:shrink-0/);
+    // H-17: a toolbar wider than its room takes a second line.
+    assert.match(
+      html,
+      /data-slot="cellar-list-toolbar" class="[^"]*md:flex-wrap/,
+    );
     assert.match(strip, /md:\[&amp;_button\]:min-w-16/);
   });
 });
@@ -324,6 +341,31 @@ describe("Added today's badge (F-45)", () => {
     assert.match(tiles[0] ?? "", /New/);
     assert.match(tiles[1] ?? "", /Open · 100%/);
     assert.doesNotMatch(tiles[1] ?? "", /New/);
+  });
+});
+
+describe("Added today's count (V1-33)", () => {
+  test("counts bottles, as the shelf's head does, not tiles", () => {
+    const html = render(
+      <AddedToday
+        bottles={[bottle({ count: 3 }), bottle({ count: 2 })]}
+        onPeek={() => {}}
+      />,
+    );
+    assert.match(textOf(html), /^\s*Added today\s*5\b/);
+  });
+});
+
+describe("the pane's and quick look's photo (V1-25)", () => {
+  test("shows the whole bottle, never cropped", () => {
+    const html = render(
+      <BottlePhoto bottle={bottle({ photoUrl: "/tall.jpg" })} sizes="440px" />,
+    );
+    assert.match(
+      html,
+      /data-next-image="photo"[^>]*class="[^"]*\bobject-contain\b/,
+    );
+    assert.doesNotMatch(html, /object-cover/);
   });
 });
 

@@ -35,7 +35,7 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { cellarItems, itemOnboardings } from "@cellar-assistant/db";
-import { inArray } from "@cellar-assistant/db/orm";
+import { and, eq, inArray, sql } from "@cellar-assistant/db/orm";
 import {
   type LookAlikeRow,
   lookAlikeRows,
@@ -113,14 +113,18 @@ const requireRowIndexes = (rows: readonly { rowIndex: number }[]): void => {
   }
 };
 
-const nameOf = (value: unknown, rowIndex: number): string => {
+const nameOf = (
+  value: unknown,
+  rowIndex: number,
+  field: "name" | "maker" = "name",
+): string => {
   if (typeof value !== "string") {
-    throw new ValidationError(`row ${rowIndex}: name must be a string`);
+    throw new ValidationError(`row ${rowIndex}: ${field} must be a string`);
   }
   const name = value.trim().replace(/\s+/g, " ");
   if (name.length > IMPORT_NAME_MAX) {
     throw new ValidationError(
-      `row ${rowIndex}: name must be at most ${IMPORT_NAME_MAX} characters`,
+      `row ${rowIndex}: ${field} must be at most ${IMPORT_NAME_MAX} characters`,
     );
   }
   return name;
@@ -258,22 +262,116 @@ export const matchImportRows = async (
   return out;
 };
 
+/**
+ * VF-5: each verdict with what is already there. For a `MATCH`, the item's
+ * unfinished bottles in this cellar; for any other row, whether one of
+ * `userId`'s own drafts in To finish has its name and year. Never a
+ * co-owner's draft: drafts are their owner's alone.
+ */
+export const withWhatIsHere = async (
+  tx: DbOrTx,
+  cellarId: string,
+  userId: string,
+  rows: readonly ImportRowInput[],
+  matches: readonly ImportMatchDto[],
+): Promise<readonly ImportMatchDto[]> => {
+  const ITEMS = ARCS.cellarItems;
+  const columns = ITEM_TYPES.map((type) => ITEMS.columns[type]);
+  const held = await tx
+    .select({
+      ...Object.fromEntries(
+        ITEM_TYPES.map((type) => [ITEMS.properties[type], ITEMS.columns[type]]),
+      ),
+      bottles: sql<number>`count(*)::int`,
+    })
+    .from(cellarItems)
+    .where(
+      and(
+        eq(cellarItems.cellarId, cellarId),
+        sql`${cellarItems.emptyAt} is null`,
+      ),
+    )
+    .groupBy(...columns);
+  const bottlesOf = new Map<string, number>();
+  for (const row of held) {
+    const ref = ITEMS.refOf(row);
+    if (ref !== null) bottlesOf.set(ref.id.toLowerCase(), Number(row.bottles));
+  }
+
+  const drafts = await tx
+    .select({
+      name: itemOnboardings.displayName,
+      itemType: itemOnboardings.itemType,
+      fields: itemOnboardings.draftFields,
+    })
+    .from(itemOnboardings)
+    .where(
+      and(
+        eq(itemOnboardings.userId, userId),
+        eq(itemOnboardings.status, "NEEDS_DETAILS"),
+      ),
+    );
+  // Each draft's years by its name; `null` is a kind that keeps no year.
+  const waiting = new Map<string, Set<string | null>>();
+  for (const draft of drafts) {
+    if (draft.name === null || !isItemType(draft.itemType)) continue;
+    const key = VINTAGE_READ_KEY[draft.itemType];
+    const { attributes } = (draft.fields ?? {}) as {
+      attributes?: Record<string, unknown> | null;
+    };
+    const name = normalisedName(draft.name);
+    const years = waiting.get(name) ?? new Set();
+    years.add(key === null ? null : yearText(vintageOf(attributes?.[key])));
+    waiting.set(name, years);
+  }
+
+  const byIndex = new Map(rows.map((row) => [row.rowIndex, row]));
+  return matches.map((match) => {
+    const [first] = match.candidates;
+    if (match.status === "MATCH" && first !== undefined) {
+      return {
+        ...match,
+        inCellar: bottlesOf.get(first.itemId.toLowerCase()) ?? 0,
+        draftWaiting: false,
+      };
+    }
+    const row = byIndex.get(match.rowIndex);
+    const years = waiting.get(normalisedName(row?.name ?? ""));
+    return {
+      ...match,
+      inCellar: 0,
+      draftWaiting:
+        years !== undefined &&
+        (years.has(null) || years.has(yearText(row?.vintage?.toString()))),
+    };
+  });
+};
+
+/** A year as compared: a file's blank and a draft's NV are both no year. */
+const yearText = (year: string | undefined): string =>
+  year === undefined || year === NON_VINTAGE ? "" : year;
+
 /* -------------------------------------------------------------------------- */
 /* importItems                                                                 */
 /* -------------------------------------------------------------------------- */
 
 type ParsedWriteRow = {
   readonly rowIndex: number;
-  readonly itemId: string | null;
-  readonly itemType: ItemType;
   readonly name: string;
   readonly vintage: number | null;
   readonly quantity: number;
-};
+} & (
+  | { readonly itemId: string; readonly itemType: ItemType }
+  // V2-1: a draft's kind may be nobody's yet.
+  | { readonly itemId: null; readonly itemType: ItemType | null }
+);
 
 const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
-  const itemType = itemTypeOf(row.itemType, row.rowIndex);
   const name = nameOf(row.name, row.rowIndex);
+  // The draft keeps it (VF-2); checked here, before any bottle is written.
+  if (row.maker !== undefined && row.maker !== null) {
+    nameOf(row.maker, row.rowIndex, "maker");
+  }
   const itemId =
     row.itemId === undefined || row.itemId === null
       ? null
@@ -295,13 +393,24 @@ const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
       `row ${row.rowIndex}: quantity must be 1 to ${IMPORT_QUANTITY_MAX}`,
     );
   }
-  return {
+  const rest = {
     rowIndex: row.rowIndex,
-    itemId,
-    itemType,
     name,
     vintage: vintageYearOf(row.vintage, row.rowIndex),
     quantity: row.quantity,
+  };
+  if (itemId !== null) {
+    return {
+      ...rest,
+      itemId,
+      itemType: itemTypeOf(row.itemType, row.rowIndex),
+    };
+  }
+  return {
+    ...rest,
+    itemId,
+    itemType:
+      row.itemType === null ? null : itemTypeOf(row.itemType, row.rowIndex),
   };
 };
 
@@ -400,6 +509,7 @@ export const planImportRows = async (
       out.push({
         rowIndex: row.rowIndex,
         cellarItemId: ids[0] ?? null,
+        cellarItemIds: ids,
         draftId: null,
       });
     } else {
@@ -407,6 +517,7 @@ export const planImportRows = async (
       out.push({
         rowIndex: row.rowIndex,
         cellarItemId: null,
+        cellarItemIds: [],
         draftId: importDraftId(
           input.userId,
           input.cellarId,
@@ -424,12 +535,37 @@ export const planImportRows = async (
   };
 };
 
+/** Bottle ids read a query on a replay: far under Postgres' 65,535 binds. */
+const HELD_READ_BATCH = 5_000;
+
+/** Every bottle id these rows may have written, at any quantity. */
+const bottleIdsOf = (
+  plan: ImportPlan,
+  rows: readonly { readonly rowIndex: number }[],
+): Map<string, { rowIndex: number; n: number }> => {
+  const ids = new Map<string, { rowIndex: number; n: number }>();
+  for (const { rowIndex } of rows) {
+    for (let n = 0; n < IMPORT_QUANTITY_MAX; n += 1) {
+      ids.set(importCellarItemId(plan.cellarId, plan.importId, rowIndex, n), {
+        rowIndex,
+        n,
+      });
+    }
+  }
+  return ids;
+};
+
 /**
  * F-38: whether an earlier call with this importId already wrote its
  * bottles. They are written in one transaction, so any one of them still
  * held anywhere (moves keep the id), or any of the call's drafts (opened
  * after the bottles, and discarded rather than deleted), means all were; a
  * replay then writes none, and a bottle removed since stays removed.
+ *
+ * A row that now opens a draft may have been sent matched before (Type it's
+ * Close keeps its rows for To finish under the same importId), so its
+ * bottles are looked for as well: the first answer may have been lost, and a
+ * draft of a bottle already in the cellar would count it twice (R-242).
  *
  * The one case it cannot see is an import whose every bottle was removed and
  * which opened no draft: nothing of it is left to find. A ledger of written
@@ -448,10 +584,20 @@ export const importWrittenBefore = async (
       .limit(1);
     if (held.length > 0) return true;
   }
-  const draftIds = plan.result.rows.flatMap((row) =>
+  const drafted = plan.result.rows.filter((row) => row.draftId !== null);
+  if (drafted.length === 0) return false;
+  const asBottles = [...bottleIdsOf(plan, drafted).keys()];
+  for (let i = 0; i < asBottles.length; i += HELD_READ_BATCH) {
+    const held = await tx
+      .select({ id: cellarItems.id })
+      .from(cellarItems)
+      .where(inArray(cellarItems.id, asBottles.slice(i, i + HELD_READ_BATCH)))
+      .limit(1);
+    if (held.length > 0) return true;
+  }
+  const draftIds = drafted.flatMap((row) =>
     row.draftId === null ? [] : [row.draftId],
   );
-  if (draftIds.length === 0) return false;
   const opened = await tx
     .select({ id: itemOnboardings.id })
     .from(itemOnboardings)
@@ -459,9 +605,6 @@ export const importWrittenBefore = async (
     .limit(1);
   return opened.length > 0;
 };
-
-/** Bottle ids read a query on a replay: far under Postgres' 65,535 binds. */
-const HELD_READ_BATCH = 5_000;
 
 /**
  * F-62, F-75 (FR-10): what a replayed page answers. The replay rule stays per
@@ -483,15 +626,7 @@ export const heldImportResult = async (
   tx: DbOrTx,
   plan: ImportPlan,
 ): Promise<ImportCellarItemsResultDto> => {
-  const indexOf = new Map<string, { rowIndex: number; n: number }>();
-  for (const row of plan.result.rows) {
-    for (let n = 0; n < IMPORT_QUANTITY_MAX; n += 1) {
-      indexOf.set(
-        importCellarItemId(plan.cellarId, plan.importId, row.rowIndex, n),
-        { rowIndex: row.rowIndex, n },
-      );
-    }
-  }
+  const indexOf = bottleIdsOf(plan, plan.result.rows);
   const ITEMS = ARCS.cellarItems;
   const ids = [...indexOf.keys()];
   const heldByRow = new Map<
@@ -541,7 +676,12 @@ export const heldImportResult = async (
     if (asSent === undefined) {
       // Unmatched now: a draft, unless the row was sent matched before.
       if (held.length > 0 || row.draftId === null) {
-        return { ...row, cellarItemId: null, draftId: null };
+        return {
+          ...row,
+          cellarItemId: null,
+          cellarItemIds: [],
+          draftId: null,
+        };
       }
       toFinish += 1;
       return row;
@@ -551,9 +691,15 @@ export const heldImportResult = async (
       last !== undefined &&
       last.n + 1 === asSent.quantity &&
       held.every((bottle) => bottle.item === asSent.item);
-    if (!landed) return { ...row, cellarItemId: null, draftId: null };
+    if (!landed) {
+      return { ...row, cellarItemId: null, cellarItemIds: [], draftId: null };
+    }
     added += held.length;
-    return { ...row, cellarItemId: held[0]?.id ?? null };
+    return {
+      ...row,
+      cellarItemId: held[0]?.id ?? null,
+      cellarItemIds: held.map((bottle) => bottle.id),
+    };
   });
   return { added, toFinish, rows };
 };

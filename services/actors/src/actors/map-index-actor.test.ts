@@ -30,7 +30,7 @@ import {
   untilNextRebuild,
 } from "./map-index-actor.ts";
 
-const { skip } = await resolveTestDatabase();
+const { skip } = await resolveTestDatabase({ own: "map_index_actor" });
 
 describe("C2-5: retries after failed builds while the old index serves", () => {
   const state = (status: "empty" | "ready", failures: number) => ({

@@ -4,11 +4,14 @@
  * this pins `heldImportResult`'s per-row verdicts over a stub that answers
  * which bottles are held and which item each holds.
  */
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import {
   heldImportResult,
   type ImportPlan,
   importCellarItemId,
+  importWrittenBefore,
 } from "./cellar-import.ts";
 import type { DbOrTx } from "./db.ts";
 import { ARCS } from "./item-arcs.ts";
@@ -65,9 +68,19 @@ const plan: ImportPlan = {
     added: 3,
     toFinish: 1,
     rows: [
-      { rowIndex: 0, cellarItemId: id(0, 0), draftId: null },
-      { rowIndex: 1, cellarItemId: id(1, 0), draftId: null },
-      { rowIndex: 2, cellarItemId: null, draftId: "d-2" },
+      {
+        rowIndex: 0,
+        cellarItemId: id(0, 0),
+        cellarItemIds: [id(0, 0), id(0, 1)],
+        draftId: null,
+      },
+      {
+        rowIndex: 1,
+        cellarItemId: id(1, 0),
+        cellarItemIds: [id(1, 0)],
+        draftId: null,
+      },
+      { rowIndex: 2, cellarItemId: null, cellarItemIds: [], draftId: "d-2" },
     ],
   },
 };
@@ -75,6 +88,7 @@ const plan: ImportPlan = {
 const notAdded = (rowIndex: number) => ({
   rowIndex,
   cellarItemId: null,
+  cellarItemIds: [],
   draftId: null,
 });
 
@@ -88,9 +102,14 @@ describe("heldImportResult (F-62, F-75)", () => {
       added: 2,
       toFinish: 1,
       rows: [
-        { rowIndex: 0, cellarItemId: id(0, 0), draftId: null },
+        {
+          rowIndex: 0,
+          cellarItemId: id(0, 0),
+          cellarItemIds: [id(0, 0), id(0, 1)],
+          draftId: null,
+        },
         notAdded(1),
-        { rowIndex: 2, cellarItemId: null, draftId: "d-2" },
+        { rowIndex: 2, cellarItemId: null, cellarItemIds: [], draftId: "d-2" },
       ],
     });
   });
@@ -154,5 +173,49 @@ describe("heldImportResult (F-62, F-75)", () => {
     );
     expect(result.toFinish).toBe(0);
     expect(result.rows[2]).toEqual(notAdded(2));
+  });
+});
+
+describe("importWrittenBefore (R-242)", () => {
+  /** A read answers the held bottles among the ids its query asks for. */
+  const reading = (held: readonly string[]): DbOrTx => {
+    const answer = (where: unknown) => {
+      const { params } = new PgDialect().sqlToQuery(where as SQL);
+      return params.filter((id) => held.includes(String(id)));
+    };
+    return {
+      select: () => ({
+        from: () => ({
+          where: (where: unknown) => ({
+            limit: async () => answer(where).map((id) => ({ id })),
+          }),
+        }),
+      }),
+    } as unknown as DbOrTx;
+  };
+  /** Every row sent as a draft, as Type it's Close sends them. */
+  const drafts: ImportPlan = {
+    ...plan,
+    bottles: [],
+    result: {
+      added: 0,
+      toFinish: 2,
+      rows: [0, 1].map((rowIndex) => ({
+        rowIndex,
+        cellarItemId: null,
+        cellarItemIds: [],
+        draftId: `d-${rowIndex}`,
+      })),
+    },
+  };
+
+  it("sees a bottle a row wrote before it was sent as a draft, at any place in its run", async () => {
+    expect(await importWrittenBefore(reading([id(1, 0)]), drafts)).toBe(true);
+    expect(await importWrittenBefore(reading([id(1, 98)]), drafts)).toBe(true);
+  });
+
+  it("is false when neither a bottle nor a draft is held", async () => {
+    expect(await importWrittenBefore(reading([]), drafts)).toBe(false);
+    expect(await importWrittenBefore(reading([id(5, 0)]), drafts)).toBe(false);
   });
 });

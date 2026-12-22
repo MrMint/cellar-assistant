@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
+import {
+  ItemOnboarding,
+  type ItemOnboardingProps,
+} from "@/components/common/OnboardingWizard/ItemOnboarding";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAiCapabilities } from "@/lib/ai/capabilities";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
@@ -15,6 +19,7 @@ import {
 } from "@/lib/capture/capture-prefs";
 import { photoHandoff } from "@/lib/capture/photo-handoff";
 import { ModeRow } from "./add/ModeRow";
+import { NoCameraProvider } from "./add/no-camera";
 import { CaptureClose, CaptureScope } from "./CaptureChrome";
 import type { AddableCellar } from "./CellarPicker";
 import { MenuCapture } from "./MenuCapture";
@@ -27,6 +32,7 @@ import {
   modesReducer,
 } from "./route/modes";
 import { RoutedNotice } from "./route/RoutedNotice";
+import { useWhereCellars } from "./where";
 import { KindSheet } from "./which-one/KindSheet";
 
 export type CaptureSurfaceProps = {
@@ -46,7 +52,7 @@ export type CaptureSurfaceProps = {
   photoToken?: string;
   /**
    * `?place=<id>`, read as the viewer (HOM-52): where ＋ was pressed. The
-   * label camera's title shows it as `At <place> ×` until it is cleared.
+   * label camera shows it under the title.
    */
   contextPlace?: { id: string; name: string };
   /** `?retry=<file id>`: read a failed draft's stored label again. */
@@ -54,20 +60,33 @@ export type CaptureSurfaceProps = {
   /** `?replaces=<draft id>` (F-178): the failed draft a Retake replaces. */
   replaces?: string;
   /**
+   * `?cellar=none&want=1` (H-47): what is saved goes on Want to try, in no
+   * cellar unless one is picked.
+   */
+  want?: boolean;
+  /** `?barcode=` (H-78): a code in hand, as if the camera had read it. */
+  barcode?: string;
+  /**
    * `?back=1` beside `?draft=` (H5-5): the resumed draft opens with its
    * back-label camera open. Without a draft to resume it asks nothing.
    */
   openBackLabel?: boolean;
   /**
    * FI1-17: a cellar's own add page (`PinnedCellarCapture`). The bottle goes
-   * to this cellar (no picker: the board's pinned camera has none), and the
-   * mode row stays, as the board draws it. `chooseType`: `/items/add`, the
+   * to this cellar unless another is picked in the title (L3), and the mode
+   * row stays, as the board draws it. `chooseType`: `/items/add`, the
    * type picked on the page; else the route's type is fixed.
    */
   pinned?: { cellarId: string; cellarName: string; chooseType: boolean };
   /** Close's way back on a cold open (a pinned cellar's page). */
   closeHref?: string;
 };
+
+/** L3: a cellar's own add page has the picker too, over the viewer's cellars. */
+function PinnedOnboarding(props: ItemOnboardingProps) {
+  const cellars = useWhereCellars() ?? undefined;
+  return <ItemOnboarding {...props} cellars={cellars} />;
+}
 
 type Resolved = {
   modes: ModeState;
@@ -107,18 +126,31 @@ export function CaptureSurface({
   resumeId,
   resumeCellarId,
   photoToken,
-  contextPlace,
+  contextPlace: place,
   retryFileId,
   replaces,
+  want = false,
+  barcode,
   openBackLabel = false,
   pinned,
   closeHref,
 }: CaptureSurfaceProps) {
   const [resolved, setResolved] = useState<Resolved | null>(null);
-  // HOM-52: the `At <place>` chip's ×, for this visit (every mode).
-  const [place, setPlace] = useState(contextPlace);
   // Each switch, and each carried photo, starts its mode fresh.
   const [run, setRun] = useState(0);
+  // V1-2: this page stays mounted between visits, so a draft to finish (or
+  // a Retake, or Want to try's Add) can arrive while Menu or Recipe is up,
+  // or after a switch. It belongs to the label mode's run on screen then:
+  // `ItemOnboarding` follows it from there, strip and typed text and all.
+  const [entryRun, setEntryRun] = useState(0);
+  const entry = [
+    resumeId,
+    retryFileId,
+    replaces,
+    want ? "want" : "",
+    barcode,
+  ].join("|");
+  const entered = useRef(entry);
   // Decisions I: the photo router, when this deployment has it. `/add`
   // opens without waiting for the answer; a late one lights Auto (below).
   const capabilities = useAiCapabilities();
@@ -132,7 +164,8 @@ export function CaptureSurface({
       photoToken === undefined ? undefined : photoHandoff.take(photoToken);
     // A draft to resume (or a label to read again) is a bottle's,
     // whatever was used last.
-    const resuming = resumeId !== undefined || retryFileId !== undefined;
+    const resuming =
+      resumeId !== undefined || retryFileId !== undefined || want;
     setResolved({
       modes: initialModes({
         routing,
@@ -143,7 +176,30 @@ export function CaptureSurface({
       }),
       ...(photo === undefined ? {} : { photo }),
     });
-  }, [resolved, routing, photoToken, resumeId, retryFileId, explicitMode]);
+  }, [
+    resolved,
+    routing,
+    photoToken,
+    resumeId,
+    retryFileId,
+    want,
+    explicitMode,
+  ]);
+
+  useEffect(() => {
+    if (resolved === null || entered.current === entry) return;
+    entered.current = entry;
+    const asked = entry !== "||||";
+    if (!asked || resolved.modes.mode === "bottle") {
+      setEntryRun(run);
+      return;
+    }
+    setResolved({
+      modes: initialModes({ routing, mode: "bottle", explicit: true }),
+    });
+    setEntryRun(run + 1);
+    setRun(run + 1);
+  }, [entry, resolved, routing, run]);
 
   // A late answer that turns the router on (or off) after `/add` opened,
   // before the person touched the row: Auto leads, or goes.
@@ -178,7 +234,11 @@ export function CaptureSurface({
     if (event.type !== "routed") touched.current = true;
     const modes = modesReducer(before.modes, event, routing);
     // Only the person's own choice is remembered for next time.
-    if (event.type === "pick") rememberCapturePrefs({ mode: modes.mode });
+    // Auto is Bottle with nothing asked for: stored as that, it reopens in
+    // Auto, and the last Menu or Recipe no longer wins (CAPTURE-28).
+    if (event.type === "pick" || event.type === "auto") {
+      rememberCapturePrefs({ mode: modes.mode });
+    }
     const remount =
       modes.mode !== before.modes.mode ||
       carry.photo !== undefined ||
@@ -210,6 +270,7 @@ export function CaptureSurface({
   }
 
   const { modes } = resolved;
+  const Onboarding = pinned === undefined ? ItemOnboarding : PinnedOnboarding;
   const sorting = routing && modes.sorting;
   const modeRow = (
     <ModeRow
@@ -249,110 +310,124 @@ export function CaptureSurface({
       {/* One camera stream across the modes: a switch remounts the mode's
           screen, and its camera takes the stream the last one parked. */}
       <CameraStreamPool>
-        <div className="mx-auto w-full max-w-[600px]">
-          {modes.mode === "bottle" ? (
-            <BackLabelIntent.Provider
-              value={openBackLabel && run === 0 && resumeId !== undefined}
-            >
-              <ItemOnboarding
+        <NoCameraProvider>
+          <div className="relative mx-auto w-full max-w-[600px]">
+            {/* CAPTURE-30: over the picture (under the header row), so the
+              shutter keeps its place. Label places its own. */}
+            {modes.mode !== "bottle" && (
+              <OfflineStrip
+                placed
+                className="pointer-events-none absolute inset-x-0 top-17 z-20"
+              />
+            )}
+            {modes.mode === "bottle" ? (
+              <BackLabelIntent.Provider
+                value={
+                  openBackLabel && run === entryRun && resumeId !== undefined
+                }
+              >
+                <Onboarding
+                  key={run}
+                  type={type}
+                  typeExplicit={typeExplicit}
+                  {...(pinned === undefined
+                    ? { chooseType: true, cellars }
+                    : {
+                        chooseType: pinned.chooseType,
+                        cellarId: pinned.cellarId,
+                        cellarName: pinned.cellarName,
+                      })}
+                  resumeId={run === entryRun ? resumeId : undefined}
+                  resumeCellarId={run === entryRun ? resumeCellarId : undefined}
+                  retryFileId={run === entryRun ? retryFileId : undefined}
+                  replaces={run === entryRun ? replaces : undefined}
+                  want={want && run === entryRun}
+                  barcode={barcode}
+                  leading={leading}
+                  modeRow={modeRow}
+                  initialPhoto={resolved.photo}
+                  onScanAsMenu={(photo) => switchTo("menu", photo)}
+                  routing={sorting}
+                  onMove={(to, photo, by) =>
+                    move(
+                      by === "router"
+                        ? { type: "routed", mode: to }
+                        : { type: "corrected", mode: to },
+                      { photo, routedHere: by === "router" },
+                    )
+                  }
+                  onRoutedLabel={() => move({ type: "routed", mode: "bottle" })}
+                  {...(resolved.readNow === undefined
+                    ? {}
+                    : { readNow: resolved.readNow })}
+                  {...(place === undefined
+                    ? {}
+                    : {
+                        contextPlace: place,
+                      })}
+                />
+              </BackLabelIntent.Provider>
+            ) : modes.mode === "menu" ? (
+              <MenuCapture
                 key={run}
-                type={type}
-                typeExplicit={typeExplicit}
-                {...(pinned === undefined
-                  ? { chooseType: true, cellars }
-                  : {
-                      chooseType: pinned.chooseType,
-                      cellarId: pinned.cellarId,
-                      cellarName: pinned.cellarName,
-                    })}
-                resumeId={run === 0 ? resumeId : undefined}
-                resumeCellarId={run === 0 ? resumeCellarId : undefined}
-                retryFileId={run === 0 ? retryFileId : undefined}
-                replaces={run === 0 ? replaces : undefined}
+                // H5-79: ＋ pressed at a place carries it into Menu too.
+                {...(place === undefined ? {} : { place })}
                 leading={leading}
                 modeRow={modeRow}
                 initialPhoto={resolved.photo}
-                onScanAsMenu={(photo) => switchTo("menu", photo)}
-                routing={sorting}
-                onMove={(to, photo, by) =>
-                  move(
-                    by === "router"
-                      ? { type: "routed", mode: to }
-                      : { type: "corrected", mode: to },
-                    { photo, routedHere: by === "router" },
-                  )
-                }
-                onRoutedLabel={() => move({ type: "routed", mode: "bottle" })}
-                {...(resolved.readNow === undefined
-                  ? {}
-                  : { readNow: resolved.readNow })}
-                {...(place === undefined
-                  ? {}
-                  : {
-                      contextPlace: place,
-                      onClearPlace: () => setPlace(undefined),
-                    })}
+                // `menu-no-reading`'s Add an item: the label mode, in place.
+                onAddItem={() => switchTo("bottle")}
+                notice={notice}
               />
-            </BackLabelIntent.Provider>
-          ) : modes.mode === "menu" ? (
-            <MenuCapture
-              key={run}
-              // H5-79: ＋ pressed at a place carries it into Menu too.
-              {...(place === undefined ? {} : { place })}
-              leading={leading}
-              modeRow={modeRow}
-              initialPhoto={resolved.photo}
-              // `menu-no-reading`'s Add an item: the label mode, in place.
-              onAddItem={() => switchTo("bottle")}
-              notice={notice}
-            />
-          ) : (
-            <RecipeCapture
-              key={run}
-              leading={leading}
-              modeRow={modeRow}
-              initialPhoto={resolved.photo}
-              readNow={resolved.routedHere === true}
-              notice={notice}
-            />
-          )}
-          {/* `not-menu`: the kind sheet for a photo the router moved. A kind
+            ) : (
+              <RecipeCapture
+                key={run}
+                leading={leading}
+                modeRow={modeRow}
+                initialPhoto={resolved.photo}
+                readNow={resolved.routedHere === true}
+                notice={notice}
+              />
+            )}
+            {/* `not-menu`: the kind sheet for a photo the router moved. A kind
               reads it as that label; the other mode takes it there; the
               footer keeps it where it is. */}
-          {claim !== null && resolved.photo !== undefined && (
-            <KindSheet
-              open={correcting}
-              onOpenChange={setCorrecting}
-              photo={resolved.photo}
-              from={claim.claim}
-              modes={modes.mode === "menu" ? ["recipe"] : ["menu"]}
-              onPickMode={(mode) => {
-                setCorrecting(false);
-                move(
-                  { type: "corrected", mode },
-                  {
-                    ...(resolved.photo === undefined
-                      ? {}
-                      : { photo: resolved.photo }),
-                  },
-                );
-              }}
-              onPick={(kind) => {
-                setCorrecting(false);
-                const { photo } = resolved;
-                if (photo === undefined) return;
-                move(
-                  { type: "corrected", mode: "bottle" },
-                  { readNow: { photo, itemType: kind } },
-                );
-              }}
-              later={{
-                label: modes.mode === "menu" ? "It’s a menu" : "It’s a recipe",
-                onClick: () => setCorrecting(false),
-              }}
-            />
-          )}
-        </div>
+            {claim !== null && resolved.photo !== undefined && (
+              <KindSheet
+                open={correcting}
+                onOpenChange={setCorrecting}
+                photo={resolved.photo}
+                from={claim.claim}
+                modes={modes.mode === "menu" ? ["recipe"] : ["menu"]}
+                onPickMode={(mode) => {
+                  setCorrecting(false);
+                  move(
+                    { type: "corrected", mode },
+                    {
+                      ...(resolved.photo === undefined
+                        ? {}
+                        : { photo: resolved.photo }),
+                    },
+                  );
+                }}
+                onPick={(kind) => {
+                  setCorrecting(false);
+                  const { photo } = resolved;
+                  if (photo === undefined) return;
+                  move(
+                    { type: "corrected", mode: "bottle" },
+                    { readNow: { photo, itemType: kind } },
+                  );
+                }}
+                later={{
+                  label:
+                    modes.mode === "menu" ? "It’s a menu" : "It’s a recipe",
+                  onClick: () => setCorrecting(false),
+                }}
+              />
+            )}
+          </div>
+        </NoCameraProvider>
       </CameraStreamPool>
     </CaptureScope>
   );

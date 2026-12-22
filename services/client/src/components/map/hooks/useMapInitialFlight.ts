@@ -18,10 +18,18 @@ interface UseMapInitialFlightOptions {
   /** F-191: a list's link opens on the list; the location must not pull it away. */
   suppressFlight?: boolean;
   /**
+   * R-31: the person tapped Go to my location and waits for it. The flight is
+   * then theirs, wherever the map opened. `onAskedFlight` ends the wait.
+   */
+  asked?: boolean;
+  onAskedFlight?: () => void;
+  /**
    * F-19: the map whose kept camera this mount opens on (`state/map-camera`),
    * or null to open as new (a place's link, which frames its place).
    */
   cameraKey?: string | null;
+  /** MAP-6: the zoom the flight to you ends at. */
+  zoomFor?: (at: { latitude: number; longitude: number }) => number;
 }
 
 type ViewState = {
@@ -71,7 +79,10 @@ export function useMapInitialFlight({
   locationLoading,
   cachedLocation,
   suppressFlight = false,
+  asked = false,
+  onAskedFlight,
   cameraKey = null,
+  zoomFor,
 }: UseMapInitialFlightOptions) {
   // F-32: a camera in the URL wins over the kept one; both are read once,
   // on the mount, and later writes are this map's own (F-19).
@@ -91,18 +102,23 @@ export function useMapInitialFlight({
     ? { ...fromUrl, bearing: 0, pitch: 0 }
     : restoredRef.current.camera;
   const hasFlownRef = useRef(restored !== null);
+  const zoomForRef = useRef(zoomFor);
+  zoomForRef.current = zoomFor;
 
   // Fly to user location once both geolocation and map are ready.
   // Without mapReady, the effect fires on the same render the Map mounts
   // but before onLoad — flyTo silently fails on an unloaded map.
   useEffect(() => {
-    if (suppressFlight) return;
-    if (userLocation && !hasFlownRef.current && mapRef.current && mapReady) {
+    if (!asked && (suppressFlight || hasFlownRef.current)) return;
+    if (userLocation && mapRef.current && mapReady) {
       hasFlownRef.current = true;
+      if (asked) onAskedFlight?.();
       // FR-19: the first fix frames the neighbourhood, as the button does.
-      mapRef.current.flyTo(locateCamera(userLocation));
+      mapRef.current.flyTo(
+        locateCamera(userLocation, zoomForRef.current?.(userLocation)),
+      );
     }
-  }, [userLocation, mapReady, mapRef, suppressFlight]);
+  }, [userLocation, mapReady, mapRef, suppressFlight, asked, onAskedFlight]);
 
   // Capture initial view state once geolocation resolves.
   // A ref (not useMemo) is used because useMemo([], []) would compute

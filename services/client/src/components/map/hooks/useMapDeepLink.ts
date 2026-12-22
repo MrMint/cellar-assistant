@@ -10,7 +10,11 @@ import type { MapRef } from "react-map-gl/maplibre";
 import { usePlaceActions } from "../actions";
 import { paneCameraFor } from "../maplibre/pane-camera";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
-import { DETAIL_PANEL_WIDTH, getDrawerOffset } from "../utils/layout";
+import {
+  chromePadding,
+  DETAIL_PANEL_WIDTH,
+  getDrawerOffset,
+} from "../utils/layout";
 import { useMapActions } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
 import type { ViewportInsets } from "./useViewportInsets";
@@ -27,6 +31,8 @@ interface UseMapDeepLinkOptions {
    *  selected programmatically (click/search result), so the deep-link
    *  effect should skip fetching. */
   isManualSelectionRef: MutableRefObject<boolean>;
+  /** R-17: how many times the person has moved the map themselves. */
+  handMovesRef: RefObject<number>;
 }
 
 /**
@@ -34,7 +40,9 @@ interface UseMapDeepLinkOptions {
  *
  * When placeId appears in the URL from a true deep link (direct navigation,
  * back/forward, shared URL), fetches the place data and flies to it.
- * Skips when placeId was set programmatically by handleSelectPlace.
+ * Skips when placeId was set programmatically by handleSelectPlace. If the
+ * person moves the map while the place loads, it opens without the flight
+ * (R-17).
  */
 export function useMapDeepLink({
   mapRef,
@@ -44,6 +52,7 @@ export function useMapDeepLink({
   hasSidebar,
   insets,
   isManualSelectionRef,
+  handMovesRef,
 }: UseMapDeepLinkOptions) {
   const mapActions = useMapActions();
   // Read at fly time, not a dependency: a first measurement landing while
@@ -56,6 +65,12 @@ export function useMapDeepLink({
   const { fetchPlaceByIdAction } = usePlaceActions();
   const { placeId } = useMapSearchParams();
   const deepLinkHandledRef = useRef<string | null>(null);
+  // Counted from when the link came, not from when the map was ready for it.
+  const movesAtLinkRef = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each placeId is a new link.
+  useEffect(() => {
+    movesAtLinkRef.current = handMovesRef.current;
+  }, [placeId, handMovesRef]);
 
   useEffect(() => {
     if (!placeId || !mapReady || deepLinkHandledRef.current === placeId) return;
@@ -75,6 +90,7 @@ export function useMapDeepLink({
         detailDrawerRef.current?.setMiddle();
       }
       mapActions.selectPlace(place);
+      if (handMovesRef.current !== movesAtLinkRef.current) return;
       const [lng, lat] = place.location.coordinates;
       const map = mapRef.current?.getMap();
       if (isDesktop && map) {
@@ -100,6 +116,10 @@ export function useMapDeepLink({
         center: [lng, lat],
         zoom: 16,
         duration: 800,
+        // VB-2: a place just added is flown to while the Add a place sheet's
+        // padding eases off. A flight stops that ease where it is, so it
+        // carries the padding to end on, or the place lands off the top.
+        padding: chromePadding({ desktop: false }),
         offset: getDrawerOffset(isDesktop, hasSidebar, insetsRef.current),
       });
     });
@@ -115,6 +135,7 @@ export function useMapDeepLink({
     isDesktop,
     hasSidebar,
     isManualSelectionRef,
+    handMovesRef,
     mapRef,
     detailDrawerRef,
   ]);

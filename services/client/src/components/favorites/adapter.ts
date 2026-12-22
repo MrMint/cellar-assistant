@@ -10,8 +10,14 @@ import {
 } from "@/components/item/ItemCard/adapter";
 import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import type { ItemCardItem } from "@/components/item/ItemCard/types";
-import { type FragmentOf, readFragment } from "@/lib/api/graphql";
-import { FAVORITES_PAGE_SIZE } from "./fragments";
+import { categoryWords } from "@/components/map/core/map-places";
+import {
+  type FragmentOf,
+  type ResultOf,
+  readFragment,
+} from "@/lib/api/graphql";
+import { FAVORITES_PAGE_SIZE, type FavoritePlacesQuery } from "./fragments";
+import { metaLine, type PinnedRowModel } from "./pinned-rows";
 
 export type FavoriteGridRow = {
   item: ItemCardItem;
@@ -31,6 +37,33 @@ export const favoriteRowFromNode = (
     maker: primaryBrandName(item),
   };
 };
+
+type FavoritePlaceNode = NonNullable<
+  ResultOf<typeof FavoritePlacesQuery>["me"]
+>["favoritePlaces"]["edges"][number]["node"];
+
+/**
+ * A place row as the server hands it over: no glyph, because a component
+ * cannot cross to a client component (V3-1). `FavoritesClient` adds the pin.
+ */
+export type FavoritePlaceRow = Omit<PinnedRowModel, "glyph">;
+
+/** LISTS-3: a favorite place → "Cocktail bar · Madison" and its photo. */
+export const favoritePlaceRow = ({
+  place,
+}: FavoritePlaceNode): FavoritePlaceRow => ({
+  key: `place:${place.id}`,
+  href: `/places/${place.id}`,
+  name: place.displayName ?? place.name,
+  meta:
+    metaLine([
+      place.primaryCategory === null || place.primaryCategory === "unknown"
+        ? null
+        : categoryWords(place.primaryCategory),
+      place.locality,
+    ]) || "Place",
+  photoUrl: place.photos.edges[0]?.node.file?.url ?? null,
+});
 
 /**
  * The variables for one page. No filter (or every type, which the old hook

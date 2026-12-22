@@ -1,11 +1,34 @@
 "use client";
 
 import Image from "next/image";
-import { type ReactNode, useCallback, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { thumbHashToApproximateAspectRatio } from "thumbhash";
 import { Camera } from "@/components/app/icons";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { AddPhotoModal } from "./AddPhoto";
+import { PhotoViewer } from "./parts/PhotoViewer";
+
+/** A photo's width over height, as its stored ThumbHash has it; else null. */
+const photoRatio = (placeholder: string | null | undefined): number | null => {
+  if (!placeholder?.startsWith("th:")) return null;
+  try {
+    const ratio = thumbHashToApproximateAspectRatio(
+      Uint8Array.from(atob(placeholder.slice(3)), (c) => c.charCodeAt(0)),
+    );
+    return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+  } catch {
+    return null;
+  }
+};
 
 export type ItemImageProps = {
   /** Presigned `ItemImage.file.url`. */
@@ -25,6 +48,21 @@ export type ItemImageProps = {
    * photo" link lands here asking for it. Only when editable.
    */
   startOpen?: boolean;
+  /**
+   * The camera has closed, its history entry on the way off. Called again when
+   * a photo is saved after the camera closed.
+   */
+  onCameraClosed?: () => void;
+  /**
+   * The item page's big photo (OWNER-2): the whole picture, never cropped; a
+   * tap opens it full screen, and "Update photo" sits under it.
+   */
+  hero?: boolean;
+  /**
+   * The item's name: what the photo shows (VD-9). Left out where the name is
+   * written beside it, and the picture is then decoration.
+   */
+  name?: string;
 };
 
 /**
@@ -35,48 +73,87 @@ export type ItemImageProps = {
  * addition: a URL that fails to load (aged out in a long-open tab) falls back
  * to the item's LabelPlate, which replaced the type's clip art (N28).
  *
- * Editable with a photo, the "Update photo" chip on it is the button; with
- * none, the whole tile is one "Add a photo" button (the Joy card was a
+ * Editable with a photo, "Update photo" under it is the button; with
+ * none, the whole tile is one "Add photo" button (the Joy card was a
  * clickable `div` a keyboard could not reach).
  */
 export const ItemImage = ({
   url,
   fallback,
   placeholder,
+  name = "",
   onCaptureImage,
   className,
   startOpen = false,
+  onCameraClosed,
+  hero = false,
 }: ItemImageProps) => {
   const [open, setOpen] = useState(
     () => startOpen && onCaptureImage !== undefined,
   );
-  const [failed, setFailed] = useState(false);
+  // The URL that failed, not a flag: the next photo gets its own try.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [viewing, setViewing] = useState(false);
+
+  const wasOpen = useRef(open);
 
   const handleEdit = useCallback(
     async (image: File) => {
       if (onCaptureImage !== undefined) {
         await onCaptureImage(image);
+        heirIn.current = plate.current?.closest("main") ?? null;
+        // Closed while it was saving (R-26): the close went by with nothing
+        // saved yet, so it is told again.
+        if (!wasOpen.current) onCameraClosed?.();
         setOpen(false);
       }
     },
-    [onCaptureImage],
+    [onCaptureImage, onCameraClosed],
   );
 
-  const imageUrl = failed ? undefined : (url ?? undefined);
+  // After the commit that closed it, so the camera's layer has let go first.
+  useEffect(() => {
+    if (wasOpen.current && !open) onCameraClosed?.();
+    wasOpen.current = open;
+  }, [open, onCameraClosed]);
+
+  const imageUrl = url == null || url === failedUrl ? undefined : url;
   const hasImage = imageUrl !== undefined;
   const canEdit = onCaptureImage !== undefined;
+
+  const ratio = hero && hasImage ? photoRatio(placeholder) : null;
+
+  // VD-6: the first photo replaces the plate that had focus, here or in a
+  // tile of its own, so focus goes on to Update photo.
+  const plate = useRef<HTMLButtonElement>(null);
+  const heirIn = useRef<HTMLElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it runs as the plate goes, by either way.
+  useEffect(
+    () => () => {
+      const page = heirIn.current;
+      heirIn.current = null;
+      if (page === null || document.activeElement !== document.body) return;
+      page
+        .querySelector<HTMLElement>('[data-slot="update-photo"]')
+        ?.focus({ preventScroll: true });
+    },
+    [hasImage],
+  );
 
   const picture = (
     <>
       {imageUrl !== undefined && (
         <Image
           src={imageUrl}
-          alt="A picture of a glass"
+          alt={name}
           height={500}
           width={500}
           placeholder={getNextPlaceholder(placeholder)}
-          onError={() => setFailed(true)}
-          className="absolute inset-0 size-full object-cover"
+          onError={() => setFailedUrl(imageUrl)}
+          className={cn(
+            "absolute inset-0 size-full",
+            hero ? "object-contain" : "object-cover",
+          )}
         />
       )}
       {!hasImage && <div className="absolute inset-0">{fallback}</div>}
@@ -85,36 +162,69 @@ export const ItemImage = ({
   const tile = cn(
     "relative block aspect-square w-full overflow-hidden rounded-lg bg-surface-1",
     className,
+    // A phone's hero takes a wide photo's own height, so no empty bands sit
+    // above and below it, up to the half screen a tall one has.
+    ratio !== null &&
+      "aspect-(--photo-ratio) h-auto max-h-[50svh] md:max-h-none",
   );
+  const shape =
+    ratio === null
+      ? undefined
+      : ({ "--photo-ratio": String(ratio) } as CSSProperties);
 
-  if (!canEdit) {
-    return <div className={tile}>{picture}</div>;
-  }
+  const shown =
+    hero && imageUrl !== undefined ? (
+      <>
+        <button
+          type="button"
+          aria-label="View the photo full screen"
+          aria-haspopup="dialog"
+          data-slot="view-photo"
+          onClick={() => setViewing(true)}
+          style={shape}
+          className={cn(
+            tile,
+            "cursor-zoom-in outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",
+          )}
+        >
+          {picture}
+        </button>
+        <PhotoViewer
+          url={imageUrl}
+          label={name}
+          open={viewing}
+          onOpenChange={setViewing}
+        />
+      </>
+    ) : (
+      <div className={tile}>{picture}</div>
+    );
 
-  // With a photo the tile is a picture and the chip is the control (CEL-78:
-  // the board's "Update photo" on the hero), so a tap on the photo itself
-  // does nothing unexpected. With none, or one that failed to load (W2-4),
-  // the whole tile is the "Add photo" plate (CEL-67), drawn by `fallback`:
+  if (!canEdit) return shown;
+
+  // With a photo "Update photo" is a button of its own. With none, or one that
+  // failed to load (W2-4), the whole tile is the "Add photo" plate (CEL-67), drawn by `fallback`:
   // it must say "Add photo", or a tap on it is a surprise.
   return (
     <>
       {hasImage ? (
-        <div className={tile}>
-          {picture}
-          <button
-            type="button"
+        <div className="flex flex-col gap-3">
+          {shown}
+          <Button
+            variant="outline"
             onClick={() => setOpen(true)}
             data-slot="update-photo"
-            className="t-cap absolute right-3 bottom-9 z-10 inline-flex h-8 items-center gap-1.5 rounded-md bg-glass px-2.5 text-on-glass outline-none backdrop-blur-md before:absolute before:-inset-1.5 before:content-[''] focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 md:bottom-3"
+            className="mr-4 self-end md:mr-0"
           >
-            <Camera aria-hidden className="size-4" />
+            <Camera aria-hidden />
             Update photo
-          </button>
+          </Button>
         </div>
       ) : (
         <button
+          ref={plate}
           type="button"
-          aria-label="Add a photo"
+          aria-label="Add photo"
           onClick={() => setOpen(true)}
           className={cn(
             tile,

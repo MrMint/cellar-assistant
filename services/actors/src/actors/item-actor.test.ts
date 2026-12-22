@@ -63,6 +63,7 @@ import {
   embeddingTextFor,
   ItemActor,
   REVIEW_RESTORE_WINDOW_MS,
+  requireItemLimits,
 } from "./item-actor.ts";
 
 const daprClient = (): DaprClient =>
@@ -371,6 +372,9 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         await expect(
           actor.update(userCtx(owner, "r"), { name: "Renamed" }),
         ).resolves.toMatchObject({ name: "Renamed" });
+        await expect(
+          actor.update(userCtx(owner, "r"), { name: "x".repeat(201) }),
+        ).rejects.toThrow(ValidationError);
         await expect(
           actor.update(userCtx(friend, "r"), { name: "Nope" }),
         ).rejects.toThrow(ForbiddenError);
@@ -2152,9 +2156,34 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         const { owner, ref, actor } = await seedScenario(db);
         const reviewer = await seedUser(db);
         await actor.addReview(userCtx(reviewer, "r"), { score: 4 });
+        const maker = `Winery ${randomUUID()}`;
+        const makerId = await seedBrand(db, maker);
+        await actor.linkBrand(userCtx(owner, "r"), {
+          brandId: makerId,
+          isPrimary: true,
+        });
+        // Newer, but not the primary: the item page names the primary one.
+        await actor.linkBrand(userCtx(owner, "r"), {
+          brandId: await seedBrand(db, `Importer ${randomUUID()}`),
+        });
 
         const shared = await actor.getShared(anonymousCtx("r"));
+        // Everything a signed-out reader gets; a new key is a decision.
+        expect(Object.keys(shared).sort()).toEqual([
+          "attributes",
+          "country",
+          "description",
+          "id",
+          "imageFileId",
+          "imagePlaceholder",
+          "maker",
+          "name",
+          "scoreAverage",
+          "scoreCount",
+          "type",
+        ]);
         expect(shared).toMatchObject({
+          maker,
           id: ref.id,
           type: "WINE",
           scoreAverage: 4,
@@ -2167,6 +2196,7 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         // The creator and the barcode are not catalog facts for a stranger.
         const serialised = JSON.stringify(shared);
         expect(serialised).not.toContain(owner);
+        expect(serialised).not.toContain(makerId);
         expect(shared).not.toHaveProperty("createdById");
         expect(shared).not.toHaveProperty("barcodeCode");
       });
@@ -2345,5 +2375,30 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         NotFoundError,
       );
     });
+  });
+});
+
+describe("requireItemLimits (RESILIENCE-5, RESILIENCE-28)", () => {
+  it("holds a name and the numbers to what the columns can store", () => {
+    const refused = (
+      type: "SPIRIT" | "SAKE" | "WINE",
+      input: Parameters<typeof requireItemLimits>[1],
+    ) => expect(() => requireItemLimits(type, input)).toThrow(ValidationError);
+    refused("WINE", { name: "x".repeat(201) });
+    refused("SPIRIT", { attributes: { alcoholContentPercentage: 126.4 } });
+    refused("SPIRIT", { attributes: { alcoholContentPercentage: -1 } });
+    refused("SAKE", { attributes: { polishGrade: 100 } });
+    refused("SAKE", { attributes: { vintageYear: 20 } });
+    refused("WINE", { attributes: { vintage: "2019" } });
+    refused("WINE", { attributes: { vintage: "2019-02-31" } });
+    expect(() => {
+      requireItemLimits("WINE", {
+        name: "x".repeat(200),
+        attributes: { vintage: null, alcoholContentPercentage: "13.5" },
+      });
+      requireItemLimits("SAKE", {
+        attributes: { sakeMeterValue: -4, vintageYear: 2021 },
+      });
+    }).not.toThrow();
   });
 });
