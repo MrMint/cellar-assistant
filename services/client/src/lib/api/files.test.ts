@@ -18,6 +18,7 @@ import {
   permittedFileOrigins,
   putToUploadTarget,
   requestUploadTarget,
+  UploadFailedError,
   UploadRejectedError,
   type UploadTarget,
   UploadUnavailableError,
@@ -70,10 +71,21 @@ test("no blockers when the build recorded nothing at all", () => {
   assert.deepEqual(describeUploadBlockers(null), []);
 });
 
-test("an empty allowlist is a real blocker, and names the variable to set", () => {
-  const blockers = describeUploadBlockers([]);
-  assert.equal(blockers.length, 1);
-  assert.match(blockers[0] ?? "", /PUBLIC_FILES_HOST/);
+test("an empty allowlist is a real blocker; the cause names the variable to set", async () => {
+  assert.equal(describeUploadBlockers([]).length, 1);
+  process.env.NEXT_PUBLIC_FILE_ORIGINS = "";
+  try {
+    await assert.rejects(
+      requestUploadTarget(clientFor({}).client, { kind: "item-image" }),
+      (error: unknown) => {
+        assert.ok(error instanceof UploadUnavailableError);
+        assert.match(String(error.cause), /PUBLIC_FILES_HOST/);
+        return true;
+      },
+    );
+  } finally {
+    delete process.env.NEXT_PUBLIC_FILE_ORIGINS;
+  }
 });
 
 test("permittedFileOrigins distinguishes unset from set-and-empty", () => {
@@ -125,9 +137,10 @@ test("a URL signed for an origin this build may not contact is refused before an
       requestUploadTarget(client, { kind: "item-image" }),
       (error: unknown) => {
         assert.ok(error instanceof UploadUnavailableError);
-        assert.match(error.message, /http:\/\/minio:9000/);
-        assert.match(error.message, /http:\/\/localhost:9100/);
-        assert.match(error.message, /FILES_S3_ENDPOINT/);
+        assert.match(String(error.cause), /http:\/\/minio:9000/);
+        assert.match(String(error.cause), /http:\/\/localhost:9100/);
+        assert.match(String(error.cause), /FILES_S3_ENDPOINT/);
+        assertPlain(error.message);
         return true;
       },
     );
@@ -238,7 +251,16 @@ test("the PUT adds no header beyond the signed set and content-type, and never a
   }
 });
 
-test("a rejected PUT says the URL may have expired rather than swallowing the status", async () => {
+/** L9: words for a person, with no code, address or name of ours in them. */
+const assertPlain = (words: string): void => {
+  assert.doesNotMatch(
+    words,
+    /\d|\burl\b|fetch|http|presigned|\bkind\b|\bbytes\b/i,
+  );
+  assert.match(words, /[Aa]dd|[Cc]hoose|Sign in|Carry on/, "no next step");
+};
+
+test("a rejected PUT keeps the status as its cause (R-88)", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = (async () =>
     new Response("SignatureDoesNotMatch", {
@@ -247,11 +269,62 @@ test("a rejected PUT says the URL may have expired rather than swallowing the st
   try {
     await assert.rejects(
       putToUploadTarget(target, new Blob(["x"], { type: "image/png" })),
-      /403/,
+      (error: unknown) => {
+        assert.ok(error instanceof UploadFailedError);
+        assert.match(String(error.cause), /403/);
+        assertPlain(error.message);
+        return true;
+      },
     );
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("a dropped connection says to check it, not Failed to fetch (R-88)", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new TypeError("Failed to fetch");
+  }) as unknown as typeof fetch;
+  try {
+    await assert.rejects(
+      putToUploadTarget(target, new Blob(["x"], { type: "image/png" })),
+      (error: unknown) => {
+        assert.ok(error instanceof UploadFailedError);
+        assert.match(error.message, /connection/);
+        assertPlain(error.message);
+        return true;
+      },
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+for (const code of [
+  "VALIDATION",
+  "CONFLICT",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "TRANSPORT",
+  "UNKNOWN",
+] as const) {
+  test(`a refusal (${code}) is plain words wherever it is read (R-88)`, () => {
+    const error = new UploadRejectedError({
+      __typename: "ValidationError",
+      code,
+      reason: null,
+      retryAt: null,
+      message: "file 1f2e is 9 bytes, over the 5-byte upload limit",
+    });
+    assertPlain(error.message);
+    assert.equal(error.failure.message, error.message);
+    assert.equal(error.failure.code, code);
+  });
+}
+
+test("a build that can't upload says so plainly (R-88)", () => {
+  for (const blocker of describeUploadBlockers([])) assertPlain(blocker);
 });
 
 /* -------------------------------------------------------------- verify + all */
