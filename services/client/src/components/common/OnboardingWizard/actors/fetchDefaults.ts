@@ -11,6 +11,7 @@ import {
   formDefaultsFromDraft,
   formDefaultsFromOnboarding,
 } from "../adapter";
+import { closedDraft, readDraftNow } from "../draft-bottles";
 import { OnboardingStartMutation } from "../queries";
 import type { DefaultValuesResult, FetchDefaultsInput } from "./types";
 
@@ -153,6 +154,16 @@ export const readDefaults = async (
     };
   }
   const onboarding = readFragment(ItemOnboardingFragment, result.data);
+  const closed =
+    resumed === true ? closedDraft(onboarding.id, onboarding) : undefined;
+  if (closed !== undefined) {
+    return {
+      defaults: emptyDefaults(),
+      itemOnboardingId: onboarding.id,
+      confidence: 0,
+      closed,
+    };
+  }
   // F-227: the kind follows the shot. The label says it is another kind
   // (F-77; null on a session stored before it, which keeps the picked kind),
   // so it was read against the wrong kind's words: read it again as that
@@ -292,13 +303,34 @@ const readOf = (
  * {@link readDefaults} as the machine's actor. With `draft`, the read is
  * tracked in `captureDrafts` (X05): a read already tracked under this session
  * id — still running, or settled while the person was away — is adopted
- * rather than asked again.
+ * rather than asked again. R-32: a saved draft's adopted read may be from
+ * before it was finished, so how it stands is asked; a closed one isn't held,
+ * since Undo can reopen it.
  */
 export const fetchDefaults = fromPromise(
-  ({ input }: { input: FetchDefaultsInput }): Promise<DefaultValuesResult> =>
-    input.draft === undefined
-      ? readDefaults(input)
-      : captureDrafts.track(input.itemOnboardingId, input.draft, () =>
-          readDefaults(input),
-        ),
+  async ({
+    input,
+  }: {
+    input: FetchDefaultsInput;
+  }): Promise<DefaultValuesResult> => {
+    const { draft, itemOnboardingId: id } = input;
+    if (draft === undefined) return readDefaults(input);
+    let adopted = true;
+    const result = await captureDrafts.track(id, draft, () => {
+      adopted = false;
+      return readDefaults(input);
+    });
+    if (input.resumed !== true) return result;
+    const closed =
+      result.closed ??
+      (adopted
+        ? closedDraft(
+            id,
+            await readDraftNow(input.urqlClient, id).catch(() => null),
+          )
+        : undefined);
+    if (closed === undefined) return result;
+    captureDrafts.release(id);
+    return { ...result, closed };
+  },
 );

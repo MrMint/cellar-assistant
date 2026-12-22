@@ -71,6 +71,30 @@ export const CLOSED_ONBOARDING_STATUSES = [
   "DISCARDED",
 ] as const satisfies readonly OnboardingStatus[];
 
+/**
+ * R-32: the id of the draft's nth bottle, whoever files it and wherever it
+ * goes. A bottle's id is its idempotency key (`CellarActor.addItem`), so two
+ * devices finishing one draft file one bottle, and a retry files it only if it
+ * never landed. In a second cellar the id is taken, which is a conflict and
+ * not a second bottle. `reopenCount` moves the ids on after an Undo: read it
+ * just before filing, or a page opened before the Undo names the old bottle.
+ *
+ * The draft's own uuid with the two counts mixed into its last 32 bits and
+ * version 8 (RFC 9562, custom), rather than a hash: the browser has no
+ * synchronous one.
+ */
+export const draftBottleId = (
+  onboardingId: string,
+  reopenCount: number,
+  index = 0,
+): string => {
+  const id = onboardingId.toLowerCase();
+  // 7 bits hold ONBOARDING_QUANTITY_MAX.
+  const mixed =
+    Number.parseInt(id.slice(-8), 16) ^ ((reopenCount << 7) | index);
+  return `${id.slice(0, 14)}8${id.slice(15, -8)}${(mixed >>> 0).toString(16).padStart(8, "0")}`;
+};
+
 export const isOnboardingStatus = (value: string): value is OnboardingStatus =>
   (ONBOARDING_STATUSES as readonly string[]).includes(value);
 

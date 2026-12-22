@@ -271,3 +271,21 @@ export const OwnedBottlesQuery = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
+
+/** R-32: how the draft stands, read just before it is filed or reopened. */
+export const DraftNowQuery = graphql(
+  `
+  query DraftNow($onboardingId: ID!) {
+    itemOnboarding(id: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+        reopenCount
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);

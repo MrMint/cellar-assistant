@@ -85,6 +85,8 @@ const sent: Sent[] = [];
 /** The server's answer to a save: the draft, or not found (not yours). */
 let saveAnswer: "ok" | "not-found" | "conflict" = "ok";
 let confirmRefused = false;
+/** An Undo on its way: the server answers it when this settles. */
+let reopenHeld: Promise<void> | null = null;
 /** Whether the bottle is there yet, for each ask to take it out. */
 let bottlesFiled: boolean[] = [];
 /** Bottles opened since they were added: Undo leaves them. */
@@ -111,6 +113,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
+  if (operationName === "ReopenDraft") await reopenHeld;
   const input = variables.input as
     | {
         onboardingId: string;
@@ -166,100 +169,115 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                       1,
                   },
         }
-      : operationName === "DiscardNeedsDetailsDraft"
+      : operationName === "DraftNow"
         ? {
-            discardDraft: {
+            itemOnboarding: {
               __typename: "ItemOnboarding",
               id: variables.onboardingId,
-              status: "DISCARDED",
+              status: "NEEDS_DETAILS",
+              reopenCount: 0,
             },
           }
-        : operationName === "ReopenDraft"
+        : operationName === "DiscardNeedsDetailsDraft"
           ? {
-              // F-7: Undo on a delete.
-              reopenDraft: {
+              discardDraft: {
                 __typename: "ItemOnboarding",
                 id: variables.onboardingId,
-                status: "NEEDS_DETAILS",
-                reopenCount: 1,
+                status: "DISCARDED",
               },
             }
-          : operationName === "TakeBackCellarItems"
+          : operationName === "ReopenDraft"
             ? {
-                takeBackCellarItems: takenBack(
-                  variables.cellarItemIds as string[],
-                ),
+                // F-7: Undo on a delete.
+                reopenDraft: {
+                  __typename: "ItemOnboarding",
+                  id: variables.onboardingId,
+                  status: "NEEDS_DETAILS",
+                  reopenCount: 1,
+                },
               }
-            : operationName === "ConfirmNeedsDetailsDraft" && confirmRefused
-              ? { confirmItemOnboarding: null }
-              : operationName === "ConfirmNeedsDetailsDraft"
-                ? {
-                    confirmItemOnboarding: {
-                      __typename: "ConfirmedItemOnboarding",
-                      onboardingId: variables.onboardingId,
-                      itemId: "i-1",
-                      itemType: "COFFEE",
-                      cellarItemId: "ci-1",
-                      cellarItemIds: Array.from(
-                        {
-                          length:
-                            (input as { quantity?: number } | undefined)
-                              ?.quantity ?? 1,
-                        },
-                        (_, n) => `ci-${n + 1}`,
-                      ),
-                    },
-                  }
-                : operationName === "WhichOne"
+            : operationName === "TakeBackCellarItems"
+              ? {
+                  takeBackCellarItems: takenBack(
+                    variables.cellarItemIds as string[],
+                  ),
+                }
+              : operationName === "ConfirmNeedsDetailsDraft" && confirmRefused
+                ? { confirmItemOnboarding: null }
+                : operationName === "ConfirmNeedsDetailsDraft"
                   ? {
-                      itemOnboarding: whichOneAnswer(
-                        String(variables.onboardingId),
-                      ),
+                      confirmItemOnboarding: {
+                        __typename: "ConfirmedItemOnboarding",
+                        onboardingId: variables.onboardingId,
+                        itemId: "i-1",
+                        itemType: "COFFEE",
+                        cellarItemId: "ci-1",
+                        cellarItemIds: Array.from(
+                          {
+                            length:
+                              (input as { quantity?: number } | undefined)
+                                ?.quantity ?? 1,
+                          },
+                          (_, n) => `ci-${n + 1}`,
+                        ),
+                      },
                     }
-                  : operationName === "AddItemToCellarFromItem"
+                  : operationName === "WhichOne"
                     ? {
-                        addItemToCellar: {
-                          __typename: "CellarItem",
-                          id: (variables.input as { cellarItemId: string })
-                            .cellarItemId,
-                        },
+                        itemOnboarding: whichOneAnswer(
+                          String(variables.onboardingId),
+                        ),
                       }
-                    : operationName === "ResolveOnboardingCandidate"
+                    : operationName === "AddItemToCellarFromItem"
                       ? {
-                          resolveItemOnboardingCandidate: {
-                            __typename: "ItemOnboardingCandidateResolution",
-                            item:
-                              variables.itemId === null
-                                ? null
-                                : {
-                                    __typename: "Wine",
-                                    id: variables.itemId,
-                                    type: "WINE",
-                                    name: "Candidate",
-                                  },
-                            onboarding: {
-                              __typename: "ItemOnboarding",
-                              id: variables.onboardingId,
-                              status: "CONFIRMED",
-                              toFinishReason: null,
-                            },
+                          addItemToCellar: {
+                            __typename: "CellarItem",
+                            id: (variables.input as { cellarItemId: string })
+                              .cellarItemId,
                           },
                         }
-                      : operationName === "NeedsDetails"
+                      : operationName === "ResolveOnboardingCandidate"
                         ? {
-                            toFinishCount: 4,
-                            toFinish: {
-                              __typename: "ToFinishConnection",
-                              // The first page's last draft again, then one new one.
-                              edges: (
-                                moreNodes ?? [MORE_DUPLICATE, MORE_NEW]
-                              ).map((node) => ({
-                                node: { __typename: "ItemOnboarding", ...node },
-                              })),
-                              pageInfo: { hasNextPage: false, endCursor: null },
+                            resolveItemOnboardingCandidate: {
+                              __typename: "ItemOnboardingCandidateResolution",
+                              item:
+                                variables.itemId === null
+                                  ? null
+                                  : {
+                                      __typename: "Wine",
+                                      id: variables.itemId,
+                                      type: "WINE",
+                                      name: "Candidate",
+                                    },
+                              onboarding: {
+                                __typename: "ItemOnboarding",
+                                id: variables.onboardingId,
+                                status: "CONFIRMED",
+                                toFinishReason: null,
+                              },
                             },
                           }
-                        : {};
+                        : operationName === "NeedsDetails"
+                          ? {
+                              toFinishCount: 4,
+                              toFinish: {
+                                __typename: "ToFinishConnection",
+                                // The first page's last draft again, then one new one.
+                                edges: (
+                                  moreNodes ?? [MORE_DUPLICATE, MORE_NEW]
+                                ).map((node) => ({
+                                  node: {
+                                    __typename: "ItemOnboarding",
+                                    ...node,
+                                  },
+                                })),
+                                pageInfo: {
+                                  hasNextPage: false,
+                                  endCursor: null,
+                                },
+                              },
+                            }
+                          : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -1074,6 +1092,120 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(rowTitles().length, 3);
   });
 
+  test("R-32: a fresh read drops a row finished or deleted elsewhere, and says so of the open one", async () => {
+    await render(screen(null, CELLARS, NV_DRAFTS));
+    await openDraft("Dockside Rosé");
+    await render(
+      screen(
+        null,
+        CELLARS,
+        NV_DRAFTS.filter((d) => d.id !== ROSE_ID),
+      ),
+    );
+    await flush(10);
+    assert.deepEqual(rowTitles(), ["Hillside Garnacha", "Morning Field"]);
+    assert.equal(
+      toasts.at(-1)?.message,
+      "Dockside Rosé was already finished or deleted",
+    );
+  });
+
+  test("R-32: a refresh that failed drops no row", async () => {
+    await render(screen(null, CELLARS, NV_DRAFTS));
+    await openDraft("Dockside Rosé");
+    const said = toasts.length;
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        cellars={CELLARS}
+        count={0}
+        drafts={[]}
+        endCursor={null}
+        failed
+      />,
+    );
+    await render(screen(null, CELLARS, NV_DRAFTS));
+    await flush(10);
+    assert.equal(rowTitles().length, NV_DRAFTS.length);
+    assert.equal(toasts.length, said);
+  });
+
+  test("R-32: a row the first page can't hold stays, and so does one being undone", async () => {
+    const page = (drafts: typeof DRAFTS) => (
+      <NeedsDetailsScreen
+        cellar={null}
+        cellars={CELLARS}
+        count={150}
+        drafts={drafts}
+        endCursor="more"
+        failed={false}
+      />
+    );
+    const aged = NV_DRAFTS.map((d, i) => ({
+      ...d,
+      updatedAt: `2026-12-0${7 - i}T09:00:00Z`,
+    })) as unknown as typeof DRAFTS;
+    await render(page(aged));
+    // Older than the page's last: it may only have moved to the next page.
+    await render(page(aged.slice(0, 2)));
+    await flush(10);
+    assert.ok(rowTitles().includes("Morning Field"));
+    // Newer than the last: the page would hold it.
+    await render(page(aged.filter((d) => d.id !== ROSE_ID)));
+    await flush(10);
+    assert.ok(!rowTitles().includes("Dockside Rosé"));
+
+    await openDraft("Hillside Garnacha");
+    const before = NV_DRAFTS.filter((d) => d.id !== ROSE_ID);
+    await click(button("Delete draft"));
+    await flush(10);
+    let answer = () => {};
+    reopenHeld = new Promise((resolve) => {
+      answer = resolve;
+    });
+    await act(async () => toasts.at(-1)?.undo?.());
+    await flush(10);
+    // Read before the server has put it back.
+    await render(
+      screen(
+        null,
+        CELLARS,
+        before.filter((d) => d.id !== GARNACHA_ID),
+      ),
+    );
+    assert.ok(rowTitles().includes("Hillside Garnacha"));
+    answer();
+    reopenHeld = null;
+    await flush(10);
+    await render(screen(null, CELLARS, before));
+    assert.ok(rowTitles().includes("Hillside Garnacha"));
+  });
+
+  test("R-37: a draft in a cellar the person can't add to asks where", async () => {
+    const theirs = NV_DRAFTS.map((d) => ({ ...d, cellarId: "c-theirs" }));
+    await render(screen(null, CELLARS, theirs as unknown as typeof DRAFTS));
+    await openDraft("Dockside Rosé");
+    assert.equal(
+      document.querySelector('[data-slot="draft-into"]')?.textContent,
+      "Pick a cellar",
+    );
+    await click(button("Add a bottle"));
+    await flush(10);
+    assert.equal(ops("ConfirmNeedsDetailsDraft").length, 0);
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find((o) =>
+        o.textContent?.startsWith("Lake House"),
+      ),
+    );
+    await flush(20);
+    assert.deepEqual(
+      ops("ConfirmNeedsDetailsDraft").map(
+        (s) => (s.variables.input as { cellarId: unknown }).cellarId,
+      ),
+      ["c-lake"],
+    );
+  });
+
   describe("R-1: a draft with no cellar", () => {
     const LOOSE = NV_DRAFTS.map((draft) =>
       draft.id === ROSE_ID ? { ...draft, cellarId: null } : draft,
@@ -1118,6 +1250,42 @@ describe("NeedsDetailsScreen", () => {
         document.querySelector('[data-slot="draft-into"]')?.textContent,
         "Pick a cellar",
       );
+    });
+
+    test("R-35: the answer to where stands when the Add is tried again", async () => {
+      await render(screen(null, CELLARS, LOOSE));
+      await openDraft("Dockside Rosé");
+      confirmRefused = true;
+      await click(button("Add a bottle"));
+      await pick("Lake House");
+      assert.match(toasts.at(-1)?.message ?? "", /Couldn't add/);
+      confirmRefused = false;
+      await openDraft("Dockside Rosé");
+      assert.equal(
+        document.querySelector('[data-slot="draft-into"]')?.textContent,
+        "Adding to Lake House",
+      );
+      await click(button("Add a bottle"));
+      await flush(20);
+      assert.deepEqual(confirmed(), ["c-lake", "c-lake"]);
+    });
+
+    test("R-35: a row's own Add new keeps the answer for its retry too", async () => {
+      const loose = NV_DRAFTS.map((draft) =>
+        draft.id === COFFEE_ID ? { ...draft, cellarId: null } : draft,
+      ) as unknown as typeof DRAFTS;
+      const verb = () =>
+        click(
+          document.querySelector<HTMLButtonElement>('[data-slot="draft-verb"]'),
+        );
+      await render(screen(null, CELLARS, loose));
+      confirmRefused = true;
+      await verb();
+      await pick("Lake House");
+      confirmRefused = false;
+      await verb();
+      await flush(20);
+      assert.deepEqual(confirmed(), ["c-lake", "c-lake"]);
     });
 
     test("Don't add to a cellar stays possible, and claims no bottle", async () => {

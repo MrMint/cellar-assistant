@@ -64,8 +64,8 @@
  * `confirm` mints **deterministic** ids from the onboarding id, via
  * `derivedUuid` (`../lib/derived-uuid.ts` — hoisted there by C4c; see that
  * module for why the separator it uses matters): `itemId =
- * derivedUuid(onboardingId, "item")`, `cellarItemId =
- * derivedUuid(onboardingId, cellarId)`. So even if the short-circuit below is
+ * derivedUuid(onboardingId, "item")`, and each bottle's `draftBottleId`,
+ * which the client's own ways of finishing the draft use too (R-32). So even if the short-circuit below is
  * bypassed entirely — a redelivery racing itself, two tabs, a retried
  * mutation — every downstream call addresses the *same* actor id and the same
  * row id, and `ItemActor.create`, `BrandRegistryActor.resolve` and
@@ -116,6 +116,7 @@ import {
   DRAFT_IMAGE_BATCH_MAX_IDS,
   DUPLICATE_CHECKED_KEY,
   DUPLICATE_SURE,
+  draftBottleId,
   draftImageBatchActorId,
   FINISHES_UNDONE_KEY,
   ForbiddenError,
@@ -1523,6 +1524,12 @@ export class ItemOnboardingActor
     if (aggregate.row.status === "DISCARDED") {
       throw new ConflictError(`draft ${this.key} was deleted`);
     }
+    // R-32: its bottle is a catalogue item's, filed already.
+    if (aggregate.row.status === "MATCHED") {
+      throw new ConflictError(
+        `onboarding ${this.key} is closed (MATCHED): its bottle is filed already`,
+      );
+    }
 
     const itemType = onboardingRowToDto(aggregate.row).itemType;
     const name = input.name.trim();
@@ -1562,25 +1569,16 @@ export class ItemOnboardingActor
       asked === null || aggregate.row.status === "CONFIRMED"
         ? aggregate.row.quantity
         : asked;
-    const cellarItemId =
-      cellarId === null
-        ? null
-        : requireUuid(
-            input.cellarItemId ??
-              derivedUuid(this.key, `cellar-item:${cellarId}${generation}`),
-            "cellarItemId",
-          );
+    // R-32: the same ids every way of finishing this draft uses.
     const cellarItemIds =
-      cellarId === null || cellarItemId === null
+      cellarId === null
         ? []
         : Array.from({ length: quantity }, (_, n) =>
-            n === 0
-              ? cellarItemId
-              : derivedUuid(
-                  this.key,
-                  `cellar-item:${cellarId}${generation}:bottle-${n + 1}`,
-                ),
+            n === 0 && input.cellarItemId != null
+              ? requireUuid(input.cellarItemId, "cellarItemId")
+              : draftBottleId(this.key, aggregate.row.reopenCount, n),
           );
+    const cellarItemId = cellarItemIds[0] ?? null;
 
     // Only when the caller supplied one: the derived id is minted from
     // `this.key`, so it can only ever name this onboarding's own item.

@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import type { DefaultValuesResult } from "@/components/common/OnboardingWizard/actors/types";
 import { emptyDefaults } from "@/components/common/OnboardingWizard/adapter";
 import type { CatalogMatch } from "@/components/common/OnboardingWizard/catalog-match";
 import { CONFIDENCE_THRESHOLDS } from "@/constants";
 import type { AiOutcome } from "@/lib/ai/outcome";
-import { type SettleDeps, settleRead } from "./settle";
+import { LostAnswer, type SettleDeps, settleRead } from "./settle";
+
+const OB_MINE = "0b000000-0000-4000-8000-0000000000aa";
 
 const SURE = CONFIDENCE_THRESHOLDS.HIGH;
 
@@ -16,7 +19,7 @@ const read = (
   defaults.brandName = "Corralejo";
   return {
     defaults,
-    itemOnboardingId: "ob-mine",
+    itemOnboardingId: OB_MINE,
     confidence: SURE,
     labelSent: true,
     ...patch,
@@ -60,7 +63,6 @@ const recorder = (found: CatalogMatch | null = null) => {
       writes.push("draft");
       drafts.push(args);
     },
-    mintId: () => "ci-new",
   };
   return { deps, writes, bottles, drafts, closes };
 };
@@ -79,7 +81,7 @@ describe("settleRead", () => {
       // CAPTURE-11: the server kept the photo as a draft; say which.
       expect(result).toMatchObject({
         kind: "stop",
-        onboardingId: "ob-mine",
+        onboardingId: OB_MINE,
         kept: true,
       });
       expect(writes).toEqual([]);
@@ -109,7 +111,7 @@ describe("settleRead", () => {
     );
     expect(result).toEqual({
       kind: "failed",
-      onboardingId: "ob-mine",
+      onboardingId: OB_MINE,
       reason: "Couldn't read the label",
     });
     expect(writes).toEqual([]);
@@ -120,7 +122,7 @@ describe("settleRead", () => {
     const result = await settleRead(read({ candidateCount: 2 }), AT, deps);
     expect(result).toMatchObject({
       kind: "which",
-      onboardingId: "ob-mine",
+      onboardingId: OB_MINE,
       name: "Corralejo Reposado",
       maker: "Corralejo",
     });
@@ -133,7 +135,7 @@ describe("settleRead", () => {
     expect(result.kind).toBe("what");
     expect(writes).toEqual(["draft"]);
     expect(drafts[0]).toMatchObject({
-      onboardingId: "ob-mine",
+      onboardingId: OB_MINE,
       cellarId: "cellar-1",
       keepKind: true,
     });
@@ -145,7 +147,7 @@ describe("settleRead", () => {
     expect(result).toMatchObject({
       kind: "added",
       itemId: "item-corralejo",
-      cellarItemId: "ci-new",
+      cellarItemId: draftBottleId(OB_MINE, 0),
     });
     expect(writes).toEqual(["add", "close"]);
     expect(bottles).toEqual([
@@ -153,10 +155,10 @@ describe("settleRead", () => {
         cellarId: "cellar-1",
         itemId: "item-corralejo",
         itemType: "SPIRIT",
-        cellarItemId: "ci-new",
+        cellarItemId: draftBottleId(OB_MINE, 0),
       },
     ]);
-    expect(closes).toEqual(["ob-mine"]);
+    expect(closes).toEqual([OB_MINE]);
   });
 
   test("a near match, or an unsure read, files no bottle", async () => {
@@ -169,6 +171,27 @@ describe("settleRead", () => {
       expect(result.kind).toBe("what");
       expect(writes).toEqual(["draft"]);
     }
+  });
+
+  test("R-36: a lost answer sends the same bottle again, never a draft", async () => {
+    const { deps, writes, bottles } = recorder(match(true));
+    const file = deps.addBottle;
+    let lost = 1;
+    deps.addBottle = async (args) => {
+      const id = await file(args);
+      if (lost-- > 0) throw new LostAnswer();
+      return id;
+    };
+    const result = await settleRead(read(), AT, deps);
+    expect(result.kind).toBe("added");
+    expect(writes).toEqual(["add", "add", "close"]);
+    expect(new Set(bottles.map((b) => b.cellarItemId)).size).toBe(1);
+
+    lost = 2;
+    await expect(settleRead(read(), AT, deps)).rejects.toBeInstanceOf(
+      LostAnswer,
+    );
+    expect(writes).not.toContain("draft");
   });
 
   test("a refused bottle waits as a draft instead", async () => {

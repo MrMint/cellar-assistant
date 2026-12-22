@@ -21,6 +21,7 @@ import {
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
   DUPLICATE_CHECKED_KEY,
+  draftBottleId,
   draftImageBatchActorId,
   duplicateCheckedOf,
   ForbiddenError,
@@ -2617,6 +2618,52 @@ describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
       expect((await listed(db, owner, ctx)).map((row) => row.id)).toEqual([
         onboardingId,
       ]);
+    });
+  });
+
+  it("R-32: every finish files the draft's own bottle ids, which move on after an Undo", async () => {
+    await withOnboardingDb(async (db) => {
+      const { cellarId, onboardingId, actor, ctx } = await savedDraft(db);
+      const input = {
+        name: "Demo Rioja",
+        cellarId,
+        quantity: 3,
+        attributes: { vintage: null, style: "RED" },
+      };
+      const ids = (reopenCount: number) =>
+        [0, 1, 2].map((n) => draftBottleId(onboardingId, reopenCount, n));
+      expect((await actor.confirm(ctx, input)).cellarItemIds).toEqual(ids(0));
+      expect((await actor.confirm(ctx, input)).cellarItemIds).toEqual(ids(0));
+      await drain(db);
+      await actor.reopenDraft(ctx);
+      expect((await actor.confirm(ctx, input)).cellarItemIds).toEqual(ids(1));
+    });
+  });
+
+  it("R-32: a draft whose bottle was a catalogue item's is not confirmed again, by its owner or a stranger", async () => {
+    await withOnboardingDb(async (db) => {
+      const { cellarId, onboardingId, actor, ctx } = await savedDraft(db);
+      const input = {
+        name: "Demo Rioja",
+        cellarId,
+        attributes: { vintage: null, style: "RED" },
+      };
+      await actor.closeAsMatched(ctx);
+      await expect(actor.confirm(ctx, input)).rejects.toBeInstanceOf(
+        ConflictError,
+      );
+      const stranger = userCtx(await seedUser(db), "r");
+      await expect(actor.confirm(stranger, input)).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      await drain(db);
+      expect((await rowOf(db, onboardingId))?.status).toBe("MATCHED");
+      expect(
+        await countOf(
+          db,
+          sql`select count(*)::int as n from public.wines where item_onboarding_id = ${onboardingId}::uuid`,
+        ),
+      ).toBe(0);
     });
   });
 

@@ -132,6 +132,8 @@ type OnboardingItemFormProps = {
    * the item in the session's kind.
    */
   sessionItemType?: ApiItemType;
+  /** R-33: change the kind, while it is the person's to pick. */
+  onKind?: (type: ApiItemType) => void;
   /** START-1: what leaving now would lose, and how to keep it. */
   halfTypedRef?: Ref<HalfTyped>;
   itemOnboardingId: string;
@@ -217,6 +219,7 @@ export const refillWrites = (
 export const OnboardingItemForm = ({
   type,
   sessionItemType = type,
+  onKind,
   halfTypedRef,
   itemOnboardingId,
   openSession,
@@ -453,7 +456,20 @@ export const OnboardingItemForm = ({
       const bottle = readKeptBottle(kept);
       if (kept !== null && bottle?.over !== over) return false;
       const fields = bottle?.fields ?? opened.current;
-      for (const entry of layout) {
+      // R-33: the kind it was typed as comes back too, with that kind's
+      // details, which this form's layout doesn't have yet.
+      const typedAs =
+        bottle !== null && bottle.type !== type && onKind !== undefined
+          ? bottle.type
+          : null;
+      if (typedAs !== null) {
+        onKind?.(typedAs);
+        for (const [path, value] of Object.entries(fields)) {
+          if (path === "brandName") continue;
+          setValue(path as FieldPath<ItemFormValues>, value);
+        }
+      }
+      for (const entry of typedAs === null ? layout : []) {
         const path = entryPath(entry);
         // Another kind has other details; the name and the rest carry over.
         if (
@@ -591,6 +607,8 @@ export const OnboardingItemForm = ({
           runs — so none of N03's messages would ever show. */}
       <form
         ref={formRef}
+        // The kept copy is what comes back, not the browser's own refill.
+        autoComplete="off"
         noValidate
         onSubmit={handleSubmit(onSubmit, onInvalid)}
       >

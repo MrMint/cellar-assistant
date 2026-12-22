@@ -42,6 +42,10 @@ const exact: CatalogMatch = {
   exact: true,
 };
 
+/** The bottles the add would file: the draft's own ids. */
+const bottlesOf = (input: InsertCellarItemInput) =>
+  Array.from({ length: input.quantity }, (_, n) => `${input.draftId}:${n}`);
+
 const run = ({
   confidence = 0.95,
   match = null as CatalogMatch | null,
@@ -134,7 +138,7 @@ const run = ({
         async ({ input }: { input: InsertCellarItemInput }) => {
           if (addFails) throw new Error("refused");
           filed.push(input);
-          return { cellarItemIds: input.cellarItemIds };
+          return { cellarItemIds: bottlesOf(input) };
         },
       ),
       closeOnboarding: fromPromise(
@@ -879,7 +883,7 @@ describe("defaults the person can change (X05)", () => {
           insertCellarItem: fromPromise(
             async ({ input }: { input: InsertCellarItemInput }) => {
               filed.push(input);
-              return { cellarItemIds: input.cellarItemIds };
+              return { cellarItemIds: bottlesOf(input) };
             },
           ),
         },
