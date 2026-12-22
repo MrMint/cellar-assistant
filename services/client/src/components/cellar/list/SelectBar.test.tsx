@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   bottleIdsOf,
+  clearedNote,
   finishBottles,
   listPicks,
   moveBottles,
@@ -189,6 +190,22 @@ describe("moveBottles", () => {
         ["basement", "a1", { cellarId: "home", location: "Attic" }],
         ["basement", "a2", { cellarId: "home" }],
       ],
+    );
+  });
+
+  test("V1-33: what a move says of the locations it cleared", () => {
+    assert.equal(clearedNote(1, 0), null);
+    assert.equal(
+      clearedNote(1, 1),
+      "Its location is cleared, Undo restores it",
+    );
+    assert.equal(
+      clearedNote(3, 1),
+      "One location is cleared, Undo restores it",
+    );
+    assert.equal(
+      clearedNote(3, 2),
+      "2 locations are cleared, Undo restores them",
     );
   });
 

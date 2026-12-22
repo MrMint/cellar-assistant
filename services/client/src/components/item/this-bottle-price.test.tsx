@@ -110,6 +110,8 @@ describe("This bottle's price (F-203)", () => {
     const currency = field.querySelector("select");
     assert.equal(amount?.id, "fresh-price");
     assert.equal(amount?.value, "48");
+    // V1-34: a grey "48" in an empty field read as a price.
+    assert.equal(amount?.getAttribute("placeholder"), null);
     assert.equal(currency?.value, "USD");
     assert.equal(currency?.getAttribute("aria-label"), "Price currency");
   });

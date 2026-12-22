@@ -233,10 +233,24 @@ describe("Undo on a display photo (CAPTURE-23)", () => {
       ),
     );
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-testid="camera"]')?.click();
-      await settle();
-    });
+    const urls: unknown[] = [];
+    const replace = window.history.replaceState.bind(window.history);
+    window.history.replaceState = (data, unused, url) => {
+      urls.push(url);
+      replace(data, unused, url);
+    };
+    try {
+      await act(async () => {
+        host
+          .querySelector<HTMLButtonElement>('[data-testid="camera"]')
+          ?.click();
+        await settle();
+      });
+    } finally {
+      window.history.replaceState = replace;
+    }
+    // V2-8: Serwist posts it to the service worker, which can't clone a URL.
+    assert.deepEqual(urls, ["http://localhost/wines/i1"]);
     assert.deepEqual(
       toasts.map((toast) => toast.title),
       ["Photo saved"],

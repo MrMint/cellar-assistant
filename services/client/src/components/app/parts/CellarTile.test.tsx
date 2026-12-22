@@ -8,7 +8,8 @@
  * the first HTML, before any script runs.
  */
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { renderToStaticMarkup } from "react-dom/server";
 import { rgbaToThumbHash } from "thumbhash";
 import { CellarTile } from "./CellarTile";
@@ -99,7 +100,18 @@ describe("CellarTile — anatomy (CEL-23, CEL-43, CEL-45)", () => {
     assert.match(foot, /size-\[15px\]/);
     assert.doesNotMatch(foot, /size-\[18px\]/);
     assert.match(out, /data-slot="cellar-tile-foot" class="[^"]*\bgap-1\.5\b/);
-    assert.match(foot, /class="relative z-10 -mr-1\.5 ml-auto shrink-0"/);
+    assert.match(
+      foot,
+      /class="[^"]*\brelative z-10 -mr-1\.5 ml-auto flex shrink-0\b/,
+    );
+  });
+
+  test("V1-22: only the heart takes a tap over the tile's link, not its box's corners", () => {
+    const foot = html({ rating: 4.5 });
+    assert.match(
+      foot,
+      /class="pointer-events-none relative z-10[^"]*\*:pointer-events-auto"><button/,
+    );
   });
 
   test("an unrated tile draws no stars: the foot holds just the heart", () => {
@@ -123,4 +135,39 @@ test("CELLAR-3: a long note is cut to the tile's height", () => {
     <CellarTile name="Clos" wide={{ note: "word ".repeat(200) }} />,
   );
   assert.match(out, /<p class="t-quote[^"]*\bline-clamp-6\b/);
+});
+
+describe("V1-21: a photo that does not load", () => {
+  // Last in the file: the tests above render without a DOM.
+  before(() => {
+    GlobalRegistrator.register({ url: "http://localhost/" });
+    (
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+  after(() => GlobalRegistrator.unregister());
+
+  test("leaves the plain plate, not a broken image; a new photo is tried again", async () => {
+    const { act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const draw = (photoUrl: string) =>
+      act(async () =>
+        root.render(<CellarTile name="Demo Ale" photoUrl={photoUrl} />),
+      );
+    await draw("/gone.jpg");
+    const photo = host.querySelector("img");
+    assert.ok(photo);
+    await act(async () => {
+      photo.dispatchEvent(new Event("error"));
+    });
+    assert.equal(host.querySelector("img"), null);
+    assert.match(host.textContent ?? "", /Demo Ale/);
+    await draw("/new.jpg");
+    assert.ok(host.querySelector("img"));
+    await act(async () => root.unmount());
+    host.remove();
+  });
 });
