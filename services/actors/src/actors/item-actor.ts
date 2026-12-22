@@ -387,7 +387,7 @@ const isPastYear = (year: number): boolean =>
   year >= EARLIEST_YEAR &&
   year <= new Date(Date.now() + 86_400_000).getUTCFullYear();
 
-const isRealDate = (value: unknown): boolean => {
+const isRealDate = (value: unknown): value is string => {
   const date = typeof value === "string" ? value.slice(0, 10) : "";
   return (
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
@@ -421,7 +421,7 @@ export const requireItemLimits = (
       if (!isRealDate(value)) {
         throw new ValidationError(`${key} must be a date`);
       }
-      if (!isPastYear(Number(String(value).slice(0, 4)))) {
+      if (!isPastYear(new Date(value).getUTCFullYear())) {
         throw new ValidationError(
           `${key} must be from ${EARLIEST_YEAR} to this year`,
         );
