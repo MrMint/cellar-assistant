@@ -15,6 +15,8 @@ GlobalRegistrator.register({ url: "http://localhost/add" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 delete (Element.prototype as { animate?: unknown }).animate;
 
+/** The page the form is on, or a dialog over. */
+let pathname = "/add";
 /** Each `replace`, and whether it was made on a sheet's own history entry. */
 const replaced: { href: string; onSheet: boolean }[] = [];
 mock.module("next/navigation", () => ({
@@ -28,7 +30,7 @@ mock.module("next/navigation", () => ({
     refresh: () => {},
     prefetch: () => {},
   }),
-  usePathname: () => "/add",
+  usePathname: () => pathname,
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -623,6 +625,74 @@ const shoot = (photo: string, extra: object = {}) =>
       {...extra}
     />,
   );
+
+describe("Don't add to a cellar holds on every way in (WM-2)", () => {
+  const CELLARS = [{ id: "home", name: "Home Cellar" }];
+  const started = () =>
+    sent.find((s) => s.operationName === "OnboardingStart")?.variables.input as
+      { cellarId?: string; noCellar?: boolean } | undefined;
+
+  test("a stored photo read again from To finish: the read and the form name none", async () => {
+    readFails = "NOTHING_READ";
+    await render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        leading={close}
+        cellars={CELLARS}
+        retryFileId="6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d77"
+        resumeCellarId=""
+      />,
+    );
+    assert.equal(started()?.noCellar, true);
+    assert.equal(started()?.cellarId ?? null, null);
+    await click(button(/Finish|Type it/), "Type it");
+    assert.ok(nameInput(), document.body.textContent ?? "");
+    assert.ok(button(/\|Add to (the )?catalog$/), shownText());
+    assert.doesNotMatch(shownText(), /Home Cellar/);
+  });
+
+  test("the desktop dialog, which passes no cellars then: the read names none", async () => {
+    read = { defaults: { name: "Sotol", wine: { style: "RED" } } };
+    await shoot(SHOT);
+    assert.equal(started()?.noCellar, true);
+  });
+
+  test("a default nobody picked isn't called a pick", async () => {
+    await shoot(SHOT, { cellars: [] });
+    assert.equal(started()?.noCellar, undefined);
+  });
+});
+
+describe("Review opens the draft (WM-6)", () => {
+  for (const [on, opens] of [
+    ["/", "/add"],
+    ["/cellars/home/items", "/add"],
+    ["/add/import", "/add"],
+    ["/add", "/add"],
+    ["/add/wine", "/add/wine"],
+    ["/cellars/home/wines/add", "/cellars/home/wines/add"],
+  ] as const) {
+    test(`a read left running from ${on} opens on ${opens}`, async () => {
+      pathname = on;
+      try {
+        await shoot(SHOT, {
+          cellars: [{ id: "home", name: "Home Cellar" }],
+          ...(on === "/" ? { cellarId: "home" } : {}),
+        });
+        const id = String(readId());
+        const href = captureDrafts.get(id)?.meta.resumeHref ?? "";
+        assert.equal(href.split("?")[0], opens);
+        assert.deepEqual(
+          Object.fromEntries(new URLSearchParams(href.split("?")[1])),
+          { draft: id, type: "WINE", cellar: "home" },
+        );
+      } finally {
+        pathname = "/add";
+      }
+    });
+  }
+});
 
 describe("a menu shot in Label mode (VF-9)", () => {
   test("it says so; Menu takes the photo on a tap and the draft goes", async () => {
@@ -1372,6 +1442,12 @@ describe("the only cellar refuses the bottle (VH-7)", () => {
     assert.doesNotMatch(document.body.textContent ?? "", /You can’t add/);
     assert.equal(count("AddItemToCellarFromItem"), 1);
     assert.equal(shelf.size, 0);
+    // WN-5: Undo keeps the pick, not the cellar that refused.
+    await click(button(/Undo/), "Undo");
+    const back = sent.findLast((s) => s.operationName === "SaveOnboardingDraft")
+      ?.variables.input as { cellarId?: unknown; noCellar?: unknown };
+    assert.deepEqual([back.cellarId, back.noCellar], [null, true]);
+    assert.equal(toasts.at(-1)?.title, "Back on To finish");
   });
 });
 

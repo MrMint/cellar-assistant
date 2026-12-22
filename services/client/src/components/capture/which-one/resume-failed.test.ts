@@ -23,6 +23,17 @@ describe("failedDraftDoors (Capture-Place resume-failed)", () => {
     expect(doors.retryHref).toBe("/add?retry=f-1&type=BEER");
   });
 
+  test("WM-2: Don't add to a cellar is said, and no cellar beside it", () => {
+    const doors = failedDraftDoors({
+      id: "d-1",
+      itemType: "BEER",
+      cellarId: null,
+      noCellar: true,
+      imageId: "f-1",
+    });
+    expect(doors.retryHref).toBe("/add?retry=f-1&type=BEER&cellar=");
+  });
+
   test("no stored photo: nothing to read again, only Type it", () => {
     const doors = failedDraftDoors({
       id: "d-1",

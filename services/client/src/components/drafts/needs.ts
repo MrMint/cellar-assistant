@@ -735,17 +735,25 @@ export const typedHere = (draft: Draft): boolean =>
   draft.nameTyped === true || draft.detailsTyped === true;
 
 /**
- * `SaveDraftInput` for a new count or cellar: those two alone, so what the
- * draft was given somewhere else since this page read it stays.
+ * `SaveDraftInput` for a new name, count or cellar: only what was changed
+ * here, so what the draft was given somewhere else since this page read it
+ * stays (WM-5). A typed name goes with its fields, which are saved whole.
  */
-export const countInput = (draft: Draft) => {
-  if (typedHere(draft)) return restoreInput(draft);
-  const { onboardingId, cellarId, noCellar, quantity } = restoreInput(draft);
-  return {
-    onboardingId,
+export const changedInput = (
+  draft: Draft,
+  {
+    quantity,
     cellarId,
-    noCellar,
+  }: { readonly quantity?: number; readonly cellarId?: string | null },
+) => {
+  const { fields, confirmedFields, vintageAnswer } = restoreInput(draft);
+  return {
+    onboardingId: draft.id,
+    ...(typedHere(draft) ? { fields, confirmedFields, vintageAnswer } : {}),
     ...(quantity === undefined ? {} : { quantity }),
+    ...(cellarId === undefined
+      ? {}
+      : { cellarId, noCellar: cellarId === null }),
   };
 };
 

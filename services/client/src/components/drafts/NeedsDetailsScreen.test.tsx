@@ -183,10 +183,15 @@ globalThis.fetch = (async (
                       (input?.onboardingId === COFFEE_ID ? "COFFEE" : "WINE"),
                     toFinishReason: "UNFINISHED",
                     status: "NEEDS_DETAILS",
-                    cellarId: input?.cellarId,
-                    noCellar:
-                      (input as { noCellar?: boolean } | undefined)
-                        ?.noCellar === true,
+                    // WM-5: what a save leaves out stays.
+                    cellarId: ownOf(input)?.cellarId ?? null,
+                    noCellar: false,
+                    ...(input?.cellarId === undefined
+                      ? {}
+                      : {
+                          cellarId: input.cellarId,
+                          noCellar: input.cellarId === null,
+                        }),
                     ...heldAfter(input),
                     // F-3: a failed read keeps its photo through a save.
                     imageId:
@@ -197,6 +202,8 @@ globalThis.fetch = (async (
                     updatedAt: "2026-11-27T00:00:00Z",
                     quantity:
                       (input as { quantity?: number } | undefined)?.quantity ??
+                      (ownOf(input) as { quantity?: number } | undefined)
+                        ?.quantity ??
                       1,
                   },
         }
@@ -425,9 +432,11 @@ type SaveInput = {
   confirmedFields?: string[];
   vintageAnswer?: string;
 };
+const ownOf = (input: SaveInput | undefined) =>
+  listed.find(({ id }) => id === input?.onboardingId);
 /** The details a save leaves: the ones it sent, or the draft's own. */
 const heldAfter = (input: SaveInput | undefined) => {
-  const own = listed.find(({ id }) => id === input?.onboardingId);
+  const own = ownOf(input);
   const fields =
     input?.fields ??
     ({ ...own?.draftFields, ...elsewhere } as Record<string, unknown>);
@@ -439,7 +448,6 @@ const heldAfter = (input: SaveInput | undefined) => {
     vintageAnswer: input?.vintageAnswer ?? own?.vintageAnswer ?? "UNANSWERED",
   };
 };
-/** The next read of this name never answers, or finds no network. */
 /** WM-1: how many of the draft's bottles are in already, of cand-1. */
 let inAlready = 0;
 /** They are the draft's first ones. */
@@ -447,6 +455,7 @@ const fromFirst = (asked: Record<string, unknown>): number =>
   [GARNACHA_ID, ROSE_ID].some((id) => asked.id0 === draftBottleId(id, 0))
     ? inAlready
     : 0;
+/** The next read of this name never answers, or finds no network. */
 let lostRead: { name: string; how: "hangs" | "fails" } | null = null;
 /** The look-alikes the server holds now. */
 let lookAlikes = LOOK_ALIKES;
@@ -819,8 +828,8 @@ describe("NeedsDetailsScreen", () => {
     };
     assert.equal(input.onboardingId, amber);
     assert.equal(input.itemType, "BEER");
-    // The draft's own cellar, never another.
-    assert.equal(input.cellarId, "c-home");
+    // WM-5: its cellar isn't named, so it stays.
+    assert.equal("cellarId" in input, false);
     assert.match(sheetText(), /New beer|Amber bottle/);
     assert.ok(button("Add a bottle") ?? button("Add a can"));
   });
@@ -1076,9 +1085,26 @@ describe("NeedsDetailsScreen", () => {
     };
     assert.equal(input.onboardingId, COFFEE_ID);
     assert.equal(input.itemType, "BEER");
-    assert.equal(input.cellarId, "c-home");
+    // WM-5: the kind alone, so its cellar and count stay as they are.
+    assert.equal("cellarId" in input || "quantity" in input, false);
     assert.ok(button("Add a bottle"));
     assert.equal(ops("ConfirmNeedsDetailsDraft").length, 0);
+  });
+
+  test("WM-2: a photo taken again keeps Don't add to a cellar", async () => {
+    const failed = {
+      ...DRAFTS[1],
+      reason: "FAILED_PHOTO",
+      cellarId: null,
+      noCellar: true,
+    };
+    await render(screen(null, CELLARS, [failed] as unknown as typeof DRAFTS));
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    assert.equal(pushed.length, 1);
+    assert.equal(
+      new URLSearchParams(pushed[0]?.split("?")[1]).get("cellar"),
+      "",
+    );
   });
 
   test("VM-2: a new count or cellar sends no name, so one given elsewhere stays", async () => {
@@ -1089,8 +1115,6 @@ describe("NeedsDetailsScreen", () => {
     await flush(700);
     assert.deepEqual(ops("SaveNeedsDetailsDraft").at(-1)?.variables.input, {
       onboardingId: ROSE_ID,
-      cellarId: "c-lake",
-      noCellar: false,
       quantity: 4,
     });
     assert.ok(rowTitles().includes("Dockside Pink"), rowTitles().join());
@@ -1106,7 +1130,6 @@ describe("NeedsDetailsScreen", () => {
       onboardingId: ROSE_ID,
       cellarId: "c-home",
       noCellar: false,
-      quantity: 4,
     });
   });
 
@@ -1287,13 +1310,9 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(saves.length, 1, "one write, once it settled");
     const saved = saves[0]?.variables.input as {
       onboardingId: string;
-      cellarId: string;
       quantity: number;
     };
-    assert.deepEqual(
-      [saved.onboardingId, saved.cellarId, saved.quantity],
-      [ROSE_ID, "c-lake", 12],
-    );
+    assert.deepEqual(saved, { onboardingId: ROSE_ID, quantity: 12 });
     await openDraft("Dockside Rosé");
     await setCount("2");
     await click(button("Add 2 bottles"));
@@ -2080,7 +2099,7 @@ describe("NeedsDetailsScreen", () => {
       assert.equal(toasts.at(-1)?.message, "Added Dockside Rosé");
     });
 
-    test("R-100: a kind picked for it is saved, in no cellar", async () => {
+    test("R-100: a kind picked for it is saved, and it still asks for a cellar", async () => {
       confirms = ["cellar"];
       await render(screen(null, CELLARS, NV_DRAFTS));
       await openDraft("Dockside Rosé");
@@ -2089,12 +2108,10 @@ describe("NeedsDetailsScreen", () => {
       await openDraft("Dockside Rosé");
       await click(button("Beer"));
       await flush(20);
+      assert.equal(ops("SaveNeedsDetailsDraft").length, 1);
       assert.equal(
-        (
-          ops("SaveNeedsDetailsDraft").at(-1)?.variables.input as
-            { cellarId: unknown } | undefined
-        )?.cellarId,
-        null,
+        document.querySelector('[data-slot="draft-into"]')?.textContent,
+        "Pick a cellar",
       );
     });
 

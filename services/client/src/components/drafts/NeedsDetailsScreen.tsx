@@ -37,7 +37,10 @@ import { useTakeBack } from "@/components/capture/import/take-back";
 import type { FiledCandidate } from "@/components/capture/which-one/file-candidate";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import { readsSoon } from "@/components/capture/which-one/read-soon";
-import { failedDraftDoors } from "@/components/capture/which-one/resume-failed";
+import {
+  cellarParam,
+  failedDraftDoors,
+} from "@/components/capture/which-one/resume-failed";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
@@ -80,8 +83,8 @@ import { MenuGlyph } from "./glyphs";
 import type { LoadedDraft } from "./load";
 import {
   addedWords,
+  changedInput,
   confirmInput,
-  countInput,
   countLine,
   type Draft,
   type DraftRow,
@@ -178,7 +181,7 @@ export const cameraHref = (
   replaces?: string,
 ): string => {
   const query = new URLSearchParams();
-  if (cellarId) query.set("cellar", cellarId);
+  if (cellarId != null) query.set("cellar", cellarId);
   if (replaces !== undefined) query.set("replaces", replaces);
   const search = query.toString();
   return search === "" ? "/add" : `/add?${search}`;
@@ -649,10 +652,9 @@ export function NeedsDetailsScreen({
       .then(() =>
         runSave(
           {
-            input: {
-              ...countInput(waiting.draft),
-              cellarId: ownCellar(waiting.draft),
-            },
+            input: changedInput(waiting.draft, {
+              quantity: waiting.typed.quantity,
+            }),
           },
           { fetchOptions: { keepalive: true } },
         ),
@@ -966,6 +968,7 @@ export function NeedsDetailsScreen({
     patch: { itemType?: ApiItemType; cellarId?: string | null; name?: string },
   ) => {
     clearError(row.draft.id);
+    const waiting = unsaved.current.get(row.draft.id)?.typed;
     await dropTyped(row.draft.id);
     const kind = patch.itemType ?? row.draft.itemType;
     // The desktop kind ask carries the name typed beside it (to-finish-kind).
@@ -975,15 +978,15 @@ export function NeedsDetailsScreen({
     );
     // A kind goes with the details as that kind; a cellar goes alone.
     const details = patch.itemType !== undefined || plan.nameTyped;
+    const { fields, confirmedFields, vintageAnswer } = plan.save;
     setSaving(true);
     const result = await runSave({
       input: {
-        ...(details
-          ? { onboardingId: row.draft.id, ...plan.save }
-          : countInput(row.draft)),
-        cellarId:
-          patch.cellarId === undefined ? ownCellar(row.draft) : patch.cellarId,
-        ...(patch.cellarId === null ? { noCellar: true } : {}),
+        ...changedInput(row.draft, {
+          quantity: waiting?.quantity,
+          cellarId: patch.cellarId,
+        }),
+        ...(details ? { fields, confirmedFields, vintageAnswer } : {}),
         ...(patch.itemType === undefined ? {} : { itemType: patch.itemType }),
       },
     });
@@ -1017,7 +1020,7 @@ export function NeedsDetailsScreen({
     const again = waitsToRead(row.draft)
       ? failedDraftDoors(row.draft).retryHref
       : undefined;
-    navigate.push(again ?? cameraHref(row.draft.cellarId, row.draft.id));
+    navigate.push(again ?? cameraHref(cellarParam(row.draft), row.draft.id));
   };
 
   /** The row in the pane, and focus on the first control of its body. */
