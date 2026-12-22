@@ -9,6 +9,7 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  BOTTLE_SEARCH_RESULT_CAP,
   ForbiddenError,
   type PermissionType,
   pageArgs,
@@ -680,7 +681,9 @@ describe.skipIf(skip)("CellarsCollectionActor", () => {
           actor.findBottles(userCtx(other), { term: "x" }),
         ).rejects.toThrow(ForbiddenError);
         await expect(find(db, me, "  ")).rejects.toThrow(ValidationError);
-        await expect(find(db, me, "x", 51)).rejects.toThrow(ValidationError);
+        await expect(
+          find(db, me, "x", BOTTLE_SEARCH_RESULT_CAP + 1),
+        ).rejects.toThrow(ValidationError);
       });
     });
   });

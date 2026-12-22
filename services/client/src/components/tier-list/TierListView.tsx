@@ -189,11 +189,14 @@ interface TierListViewProps {
   onClearSearch?: () => void;
   /** "No places match" (a filter) offers this as its one action. */
   onClearFilters?: () => void;
-  /** An edit landed on the server (a move or a removal): Undo has work. */
-  onEdited?: () => void;
   /**
-   * Step the list's history back once — a move's or a removal's toast. A
-   * removal names its own edit's `seq` (`expectedSeq`).
+   * An edit landed on the server (a move or a removal), with its `seq` when
+   * it recorded one: Undo has work.
+   */
+  onEdited?: (seq: number | null) => void;
+  /**
+   * Step the list's history back once — a move's or a removal's toast, which
+   * names its own edit's `seq` (`expectedSeq`).
    */
   onUndo?: (seq?: number) => void;
   /** Edit order's bar, with nothing picked: Add a place (LST-39). */
@@ -1519,7 +1522,8 @@ export function TierListView({
         });
         return;
       }
-      onEditedRef.current?.();
+      const seq = result.editSeq ?? null;
+      onEditedRef.current?.(seq);
       if (toast === null) {
         // The move is now the top of the history: an earlier edit's toast
         // would take back this move instead of what it names.
@@ -1527,10 +1531,12 @@ export function TierListView({
       } else {
         notify(toast, {
           id: TIER_LIST_EDIT_TOAST,
-          ...(onUndoRef.current === undefined
+          // H-29: the move's own seq, so Undo takes back this move or is
+          // refused, never an edit another device made since. No seq, no Undo.
+          ...(onUndoRef.current === undefined || seq === null
             ? {}
             : {
-                undo: () => onUndoRef.current?.(),
+                undo: () => onUndoRef.current?.(seq),
                 ...undoToastOptions("moving", rowName),
               }),
         });
@@ -1699,9 +1705,9 @@ export function TierListView({
       const result = await removeItemFromTierListAction(itemId, tierListId);
       if (!isMountedRef.current) return;
       if (result.success) {
-        onEditedRef.current?.();
+        onEditedRef.current?.(result.editSeq ?? null);
         // H5C-be-read-1: the removal's own seq, so Undo takes back exactly
-        // this removal; without it, the page waits for the refresh to name it.
+        // this removal.
         const seq = result.editSeq ?? undefined;
         notify(`Removed ${name}`, {
           id: TIER_LIST_EDIT_TOAST,
@@ -2298,12 +2304,15 @@ export function TierListView({
                   </p>
                   {arrangeTools}
                 </div>
-                <div className="flex items-center gap-2">
+                {/* H-28: no button narrower than its words. Where they don't all
+                fit (320 px, large text) the last goes to a line of its own;
+                Done grows only there. */}
+                <div className="flex flex-wrap items-center gap-2">
                   {picked === null ? (
                     onAdd !== undefined && (
                       <Button
                         variant="outline"
-                        className="min-w-0 flex-1"
+                        className="min-w-fit grow-[999] basis-0"
                         onClick={onAdd}
                       >
                         <Add aria-hidden strokeWidth={ICON_STROKE} />
@@ -2337,7 +2346,7 @@ export function TierListView({
                       </IconButton>
                       <Button
                         variant="outline"
-                        className="min-w-0 flex-1"
+                        className="min-w-fit grow-[999] basis-0 px-3"
                         onClick={() => setBandSheetOpen(true)}
                       >
                         Move to band…
@@ -2345,7 +2354,10 @@ export function TierListView({
                     </>
                   )}
                   <Button
-                    className={cn(picked === null ? "min-w-0 flex-1" : "px-5")}
+                    className={cn(
+                      "min-w-fit",
+                      picked === null ? "grow-[999] basis-0" : "grow",
+                    )}
                     onClick={onDone}
                   >
                     Done

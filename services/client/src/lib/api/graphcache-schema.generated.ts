@@ -333,6 +333,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "OBJECT", name: "TierListItemConnection" },
             },
           },
+          { name: "seq", type: { kind: "SCALAR", name: "Int" } },
           {
             name: "skippedCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
@@ -11400,6 +11401,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "OBJECT", name: "TierListItemConnection" },
             },
           },
+          { name: "seq", type: { kind: "SCALAR", name: "Int" } },
         ],
         interfaces: [],
       },

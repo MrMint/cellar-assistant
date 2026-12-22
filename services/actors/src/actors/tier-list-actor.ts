@@ -159,6 +159,7 @@ import type {
   PageArgs,
   PermissionType,
   RemovedTierListItem,
+  ReorderedTierListBand,
   SharedTierListDto,
   TierListActorInterface,
   TierListAlsoOnDto,
@@ -1145,19 +1146,22 @@ export class TierListActor
     });
     const snapshots = appendedSnapshots(aggregate.items, addable);
 
+    let seq: number | null = null;
     if (snapshots.length > 0) {
       await this.#recordedTx(async (tx) => {
         await this.#insertSnapshots(tx, snapshots);
-        await this.#record(tx, ctx, { kind: "ADD", rows: snapshots });
+        seq = await this.#record(tx, ctx, { kind: "ADD", rows: snapshots });
         await this.#bumpContentAndEnqueueInsights(tx, ctx);
       });
       await this.reload();
+    } else if (retried.length > 0) {
+      seq = await this.#topAddOf(retried.map((ask) => ask.id));
     }
 
     const added = [...retried, ...addable].map((ask) =>
       toItemDto(this.#requireItem(ask.id)),
     );
-    return { added, skipped: asked.length - added.length };
+    return { added, skipped: asked.length - added.length, seq };
   }
 
   /**
@@ -1325,7 +1329,7 @@ export class TierListActor
     band: number,
     orderedIds: readonly string[],
     movedId?: string,
-  ): Promise<readonly TierListItemDto[]> {
+  ): Promise<ReorderedTierListBand> {
     const aggregate = this.requireAggregate();
     await this.#requireCreator(ctx, aggregate, "reorder this tier list");
     const targetBand = requireBand(band);
@@ -1378,6 +1382,7 @@ export class TierListActor
     };
     const after: Record<string, string[]> = { [String(targetBand)]: [...ids] };
 
+    let seq: number | null = null;
     await this.#recordedTx(async (tx) => {
       let moved = await this.#writePositions(tx, targetBand, ids, byId);
       for (const sourceBand of sourceBands) {
@@ -1396,7 +1401,7 @@ export class TierListActor
       // count it returns is exactly "did anything move". Nor is it an edit
       // worth an Undo.
       if (moved > 0) {
-        await this.#record(tx, ctx, {
+        seq = await this.#record(tx, ctx, {
           kind: "MOVE",
           before,
           after,
@@ -1414,9 +1419,12 @@ export class TierListActor
     });
     await this.reload();
 
-    return this.requireAggregate()
-      .items.filter((row) => row.band === targetBand)
-      .map(toItemDto);
+    return {
+      items: this.requireAggregate()
+        .items.filter((row) => row.band === targetBand)
+        .map(toItemDto),
+      seq,
+    };
   }
 
   /* ---------------------------------------------------------------------- */
@@ -1749,6 +1757,22 @@ export class TierListActor
           inArray(tierListHistory.seq, [...seqs]),
         ),
       );
+  }
+
+  /**
+   * H-29: a retried add answers with the edit its first delivery recorded,
+   * while that is still the one Undo would take; else `null`.
+   */
+  async #topAddOf(ids: readonly string[]): Promise<number | null> {
+    const top = historyStacks(this.requireAggregate().history).undo.at(-1);
+    const [row] = top === undefined ? [] : await this.#historyRows([top]);
+    const change = row === undefined ? null : parseChange(row.kind, row.change);
+    return row !== undefined &&
+      change?.kind === "ADD" &&
+      change.rows.length === ids.length &&
+      change.rows.every((added) => ids.includes(added.id))
+      ? row.seq
+      : null;
   }
 
   async #describeHistory(

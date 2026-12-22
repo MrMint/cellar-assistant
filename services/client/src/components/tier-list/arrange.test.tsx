@@ -91,12 +91,14 @@ mock.module("@/components/app/notify", () => ({
   dismissNotification: () => {},
   UNDO_TOAST_MS: 5000,
 }));
+/** The `seq` a move answers with; null for one that moved nothing. */
+let moveSeq: number | null = 8;
 mock.module("@/components/tier-list/actions", () => ({
   isValidListType: () => true,
   useTierListActions: () => ({
     removeItemFromTierListAction: async (id: string) => {
       calls.push(`remove ${id}`);
-      return { success: true };
+      return { success: true, editSeq: 8 };
     },
     reorderBandAction: async (
       call: { band: number; orderedIds: string[]; movedId?: string },
@@ -104,7 +106,7 @@ mock.module("@/components/tier-list/actions", () => ({
     ) => {
       calls.push(`reorder ${id} ${call.band} ${call.orderedIds.join(",")}`);
       movedIds.push(call.movedId);
-      return { success: true };
+      return { success: true, editSeq: moveSeq };
     },
     requestInsightsAction: async (id: string) => {
       calls.push(`insights ${id}`);
@@ -397,6 +399,40 @@ describe("Arrange (X23 / D4)", () => {
     assert.deepEqual(calls.slice(4), [`redo tl-1 #${edit.seq}`, "refresh"]);
   });
 
+  test("H-29: a move's Undo names that move, not what another device put on top", async () => {
+    const theirs = { ...edit, seq: move.seq + 1 };
+    await render();
+    await editOrder();
+    await click(row("Rioja"));
+    await click(button("Move up one"));
+    const undoMove = toasts.at(-1)?.options?.undo;
+    assert.ok(undoMove);
+    // The bar's Undo, before the refresh has named anything.
+    await click(button(/^Undo/));
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
+    // The refresh brings another device's edit on top of the move.
+    await render({ ...data, history: { ...data.history, undo: theirs } });
+    await act(async () => {
+      undoMove();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    assert.deepEqual(calls.slice(4), ["undo tl-1 #8", "refresh"]);
+  });
+
+  test("H-29: a move that moved nothing offers no Undo", async () => {
+    await render();
+    await editOrder();
+    await click(row("Rioja"));
+    moveSeq = null;
+    try {
+      await click(button("Move up one"));
+    } finally {
+      moveSeq = 8;
+    }
+    assert.match(toasts.at(-1)?.message ?? "", /^(Moved to|New) #/);
+    assert.equal(toasts.at(-1)?.options?.undo, undefined);
+  });
+
   test("F-220 (V2-fid-30): Filter ends in a solid Show n, before a pick and after", async () => {
     await render();
     await click(button("Filter"));
@@ -456,59 +492,29 @@ describe("Arrange (X23 / D4)", () => {
       "Undo removing Rioja",
     );
 
-    // The toast's Undo, tapped before the refresh says which edit the
-    // removal was: it waits for that instead of stepping blind…
-    let tapped: Promise<void> | undefined;
+    // Tapped before the refresh: it names the removal by its own seq.
     await act(async () => {
-      tapped = Promise.resolve(toasts.at(-1)?.options?.undo?.());
+      toasts.at(-1)?.options?.undo?.();
       await new Promise((r) => setTimeout(r, 0));
-    });
-    assert.deepEqual(calls, ["remove row-1", "refresh"], "nothing sent yet");
-    // …and names the edit once the refreshed history arrives.
-    const removal = {
-      seq: 8,
-      kind: "REMOVE" as const,
-      entryName: "Rioja",
-      fromBand: 3,
-      toBand: null,
-    };
-    await render({
-      ...data,
-      history: { canUndo: true, canRedo: false, undo: removal, redo: null },
-    });
-    await act(async () => {
-      await tapped;
-      await new Promise((r) => setTimeout(r, 250));
     });
     assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
   });
 
-  test("a removal's Undo whose refresh shows nothing left to undo sends nothing, and says so", async () => {
-    await render({
-      ...data,
-      history: { canUndo: false, canRedo: false, undo: null, redo: null },
-    });
+  test("a removal's Undo refused elsewhere says so", async () => {
+    await render();
     await editOrder();
     await remove("Rioja");
-    let tapped: Promise<void> | undefined;
-    await act(async () => {
-      tapped = Promise.resolve(toasts.at(-1)?.options?.undo?.());
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    // Another tab already took the removal back: the refresh has no Undo.
-    await render({
-      ...data,
-      history: { canUndo: false, canRedo: true, undo: null, redo: edit },
-    });
-    await act(async () => {
-      await tapped;
-      await new Promise((r) => setTimeout(r, 250));
-    });
-    assert.deepEqual(calls, ["remove row-1", "refresh", "refresh"]);
-    assert.equal(
-      toasts.at(-1)?.message,
-      "Nothing to undo on this list any more.",
-    );
+    undoRefused = true;
+    try {
+      await act(async () => {
+        toasts.at(-1)?.options?.undo?.();
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    } finally {
+      undoRefused = false;
+    }
+    assert.deepEqual(calls.slice(2), ["undo tl-1 #8", "refresh"]);
+    assert.equal(toasts.at(-1)?.message, "Changed elsewhere.");
     assert.equal(toasts.at(-1)?.options?.tone, "error");
   });
 

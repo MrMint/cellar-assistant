@@ -17,7 +17,11 @@ import {
   seedUser,
   withTestDb,
 } from "./testing.ts";
-import { ownUnsharedInBounds } from "./unshared-places.ts";
+import {
+  ownUnsharedDuplicates,
+  ownUnsharedInBounds,
+  ownUnsharedMatching,
+} from "./unshared-places.ts";
 
 const { skip } = await resolveTestDatabase();
 
@@ -74,6 +78,51 @@ describe.skipIf(skip)("ownUnsharedInBounds visit filter (F-77)", () => {
 
       expect(await names("visited")).toEqual(["Checked", "Marked"]);
       expect(await names("unvisited")).toEqual(["Never", "Theirs"]);
+    });
+  });
+});
+
+describe.skipIf(skip)("your own unshared places by name (H-18, L12)", () => {
+  afterAll(closeTestDb);
+
+  it("accents make no difference, in the search or the duplicate check", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const stranger = await seedUser(db);
+      const pending = (name: string, createdBy: string) =>
+        seedPlace(db, {
+          name,
+          lng: -83,
+          lat: 40,
+          reviewStatus: "pending",
+          createdBy,
+        });
+      const accented = await pending("Brûlé Fée", viewer);
+      const plain = await pending("Cote Etoile", viewer);
+      await pending("Brulé Fee", stranger);
+
+      const matching = async (query: string) =>
+        (
+          await ownUnsharedMatching(db, viewer, {
+            query,
+            bounds: null,
+            filterCategories: [],
+            minRating: null,
+            tierListIds: null,
+            limit: 10,
+          })
+        ).map((row) => row.id);
+      expect(await matching("brule fee")).toEqual([accented]);
+      expect(await matching("Côté Étoilé")).toEqual([plain]);
+
+      const duplicates = await ownUnsharedDuplicates(db, viewer, {
+        name: "Brule Fee",
+        location: { lng: -83, lat: 40 },
+        radiusMeters: 100,
+        minSimilarity: 0.9,
+        limit: 10,
+      });
+      expect(duplicates.map((row) => row.name)).toEqual(["Brûlé Fée"]);
     });
   });
 });
