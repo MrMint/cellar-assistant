@@ -85,6 +85,20 @@ describe.skipIf(skip)("RecipeSearchActor (§2.3)", () => {
       });
     });
 
+    it("shows a recipe saved since the last read (RECIPES-4)", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        await seedRecipe(db, { name: "Negroni" });
+        const input: RecipeSearchInput = {};
+        const actor = newActor(input, db, viewer);
+        const names = async () =>
+          (await actor.all(userCtx(viewer), input)).map((hit) => hit.name);
+        expect(await names()).toEqual(["Negroni"]);
+        await seedRecipe(db, { name: "Americano" });
+        expect((await names()).sort()).toEqual(["Americano", "Negroni"]);
+      });
+    });
+
     it("filters by recipe type", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);

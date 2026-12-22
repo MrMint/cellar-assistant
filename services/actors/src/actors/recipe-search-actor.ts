@@ -174,6 +174,9 @@ export class RecipeSearchActor
     const visible = recipeVisibleSql(await recipeScope(this.db, ctx));
 
     if (semanticQuery === "") {
+      // `/recipes` lists from here, so a recipe just saved, shared or deleted
+      // shows on the next read. The query is cheap; nothing is held.
+      this.doNotCache();
       const { rows } = await this.db.execute<Row>(sql`
         select r.id, r.name, r.description, r.type, r.recipe_group_id,
                null::float8 as distance

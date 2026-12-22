@@ -21,6 +21,7 @@ import type {
   RecipeReviewFragment,
   RecipeVoteStateFragment,
 } from "./fragments";
+import type { UngroupedRecipesQuery } from "./queries";
 
 // ---------------------------------------------------------------------------
 // Old prop shapes
@@ -136,6 +137,8 @@ export type RecipeGroupCardData = {
   name: string;
   description?: string | null;
   category: string;
+  /** Which face a card with no photo wears; a drink when unsaid. */
+  type?: "cocktail" | "food";
   base_spirit?: string | null;
   tags?: string[] | null;
   canonical_recipe?: {
@@ -255,6 +258,46 @@ export const recipeGroupCardFromNode = (
             image_url: canonical.imageUrl ?? node.imageUrl ?? null,
           },
     recipes_aggregate: { aggregate: { count: node.recipeCount } },
+  };
+};
+
+/**
+ * `UngroupedRecipesQuery` → the cards for recipes in no group, drafts left
+ * out (they have their own section). `more`: the search holds more recipes
+ * than it returned, so the count is a floor.
+ */
+export const ungroupedRecipes = (
+  data: ResultOf<typeof UngroupedRecipesQuery> | undefined,
+): { cards: RecipeGroupCardData[]; more: boolean } => {
+  const found = data?.recipeSearch;
+  if (found?.__typename !== "RecipeSearchConnection") {
+    return { cards: [], more: false };
+  }
+  return {
+    more: (found.totalCount ?? 0) > found.edges.length,
+    cards: found.edges.flatMap(({ node }) =>
+      (node.recipeGroupId ?? null) !== null || node.recipe.isDraft
+        ? []
+        : [
+            {
+              id: node.recipeId,
+              name: node.name,
+              description: node.description ?? null,
+              category: "",
+              type: node.type === "food" ? ("food" as const) : "cocktail",
+              canonical_recipe: {
+                id: node.recipeId,
+                name: node.name,
+                description: node.description ?? null,
+                difficulty_level: node.recipe.difficultyLevel ?? null,
+                prep_time_minutes: node.recipe.prepTimeMinutes ?? null,
+                serving_size: node.recipe.servingSize ?? null,
+                image_url: node.recipe.imageUrl ?? null,
+              },
+              recipes_aggregate: { aggregate: { count: 1 } },
+            },
+          ],
+    ),
   };
 };
 
