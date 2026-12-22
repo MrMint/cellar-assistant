@@ -67,9 +67,10 @@ mock.module("@/hooks/useMediaQuery", () => ({
   useMediaQuery: () => true,
   breakpointUp: () => "(min-width: 900px)",
 }));
+/** The page behind the dialog: a friend's cellar unless a test says so. */
+let page: { cellarId?: string } = {};
 mock.module("./where", () => ({
-  // A friend's cellar, carried in from the page behind the dialog.
-  useWhere: () => ({ cellarId: "friends-cellar" }),
+  useWhere: () => page,
   useWhereCellars: () => {
     readCalls += 1;
     return null;
@@ -161,6 +162,7 @@ describe("AddDialog", () => {
     resetLayers();
     seen.length = 0;
     readCalls = 0;
+    page = { cellarId: "friends-cellar" };
     started.length = 0;
     added.length = 0;
     running = null;
@@ -350,6 +352,40 @@ describe("AddDialog", () => {
     assert.deepEqual(pushed, ["/add/import?mode=type&cellar=home"]);
   });
 
+  test("DESK-1: each opening starts at the page's cellar; a picked one holds only while open", async () => {
+    page = { cellarId: "basement" };
+    await render({});
+    assert.match(text(), /Add to Basement Racks/);
+    await render({ open: false });
+    page = { cellarId: "home" };
+    await render({ open: true });
+    assert.match(text(), /Add to Home Cellar/);
+    // Picked by hand: it stays, whatever draws the dialog again.
+    await act(async () => {
+      [...document.querySelectorAll("button")]
+        .find((b) => /Home Cellar/.test(b.textContent ?? ""))
+        ?.click();
+    });
+    await act(async () => {
+      [...document.querySelectorAll<HTMLElement>("[role=option]")]
+        .find((o) => /Basement Racks/.test(o.textContent ?? ""))
+        ?.click();
+    });
+    await render({ open: true, cellars: [...MINE] });
+    assert.match(text(), /Add to Basement Racks/);
+    await render({ open: false });
+    await render({ open: true });
+    assert.match(text(), /Add to Home Cellar/);
+  });
+
+  test("DESK-1: off a cellar's page, a run still going keeps its own cellar", async () => {
+    page = {};
+    running = { cellarId: "basement", add: () => {} };
+    await render({});
+    assert.match(text(), /Add to Basement Racks/);
+    assert.ok(seen.findLast((s) => s.name === "run"));
+  });
+
   /** The dialog as the shell holds it: closing really closes it. */
   function Held(props: Partial<Parameters<typeof AddDialog>[0]>) {
     const [open, setOpen] = React.useState(true);
@@ -379,6 +415,18 @@ describe("AddDialog", () => {
       assert.deepEqual(overlayAtPush, [false]);
     });
   }
+
+  test("CAPTURE-8: Paste it opens the recipe paste page once the dialog's entry is gone", async () => {
+    await act(async () => {
+      root.render(<Held />);
+    });
+    await settle();
+    await act(async () => button("Recipe")?.click());
+    await act(async () => button("Paste it")?.click());
+    await settle();
+    assert.deepEqual(pushed, ["/recipes/new?source=paste"]);
+    assert.deepEqual(overlayAtPush, [false]);
+  });
 
   for (const [words, mode] of [
     ["Type it", "type"],
