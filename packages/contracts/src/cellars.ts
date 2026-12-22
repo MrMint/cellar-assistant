@@ -296,6 +296,13 @@ export type UpdateCellarItemInput = {
   readonly cellarId?: string | null;
 } & BottleFreshnessInput;
 
+export type SetItemPercentageOptions = {
+  /** The level the new one was worked out from; another one is a conflict. */
+  readonly expected?: number;
+  /** Opens a sealed bottle (one already open keeps its time); null seals it. */
+  readonly openAt?: string | null;
+};
+
 /**
  * In-cellar orderings. §2.1 loads every `cellar_items` row on activate ("a
  * cellar is small enough to hold"), so these sort the cached list rather than
@@ -773,10 +780,15 @@ export type CellarActorInterface = {
    * an id now in another cellar is a `ConflictError`.
    */
   restoreItem(ctx: Ctx, input: RestoreCellarItemInput): Promise<CellarItemDto>;
+  /**
+   * Creator or co-owner. With `expected`, a bottle at another level is left
+   * alone and the answer is a `ConflictError` (VC-3).
+   */
   setItemPercentage(
     ctx: Ctx,
     cellarItemId: string,
     percentageRemaining: number,
+    options?: SetItemPercentageOptions,
   ): Promise<CellarItemDto>;
   openItem(ctx: Ctx, cellarItemId: string): Promise<CellarItemDto>;
   emptyItem(ctx: Ctx, cellarItemId: string): Promise<CellarItemDto>;

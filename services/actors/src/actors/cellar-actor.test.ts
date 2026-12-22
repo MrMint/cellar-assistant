@@ -1097,6 +1097,87 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       });
     });
 
+    it("VC-3: a level worked out from another one changes nothing and says so", async () => {
+      await withTestDb(async (db) => {
+        const scenario = await seedScenario(db, "PUBLIC");
+        const coOwner = await seedUser(db);
+        await seedFriendship(db, scenario.owner, coOwner);
+        const owner = userCtx(scenario.owner, "o");
+        await scenario.actor.update(owner, { coOwnerIds: [coOwner] });
+        const at = "2026-10-08T19:30:00.000Z";
+        const later = "2026-10-09T19:30:00.000Z";
+        const { actor, itemId } = scenario;
+
+        // Both opened it at 100. The owner pours first and opens the bottle.
+        const first = await actor.setItemPercentage(owner, itemId, 80, {
+          expected: 100,
+          openAt: at,
+        });
+        expect([first.percentageRemaining, first.openAt]).toEqual([80, at]);
+
+        const other = userCtx(coOwner, "c");
+        await expect(
+          actor.setItemPercentage(other, itemId, 80, {
+            expected: 100,
+            openAt: later,
+          }),
+        ).rejects.toMatchObject({ code: "CONFLICT", reason: "LEVEL_CHANGED" });
+        expect((await actor.item(owner, itemId)).percentageRemaining).toBe(80);
+
+        // From the level it is at now it lands, and the bottle keeps the
+        // time it was first opened.
+        const second = await actor.setItemPercentage(other, itemId, 60, {
+          expected: 80,
+          openAt: later,
+        });
+        expect([second.percentageRemaining, second.openAt]).toEqual([60, at]);
+
+        // Undo of a first pour seals it again.
+        const sealed = await actor.setItemPercentage(owner, itemId, 100, {
+          expected: 60,
+          openAt: null,
+        });
+        expect(sealed.openAt).toBeNull();
+      });
+    });
+
+    it("VC-3: finished, removed, elsewhere and not yours are each refused", async () => {
+      await withTestDb(async (db) => {
+        const scenario = await seedScenario(db, "PUBLIC");
+        const owner = userCtx(scenario.owner, "o");
+        const { actor, itemId } = scenario;
+        for (const viewer of [scenario.stranger, scenario.friend]) {
+          await expect(
+            actor.setItemPercentage(userCtx(viewer, "s"), itemId, 80, {
+              expected: 100,
+            }),
+          ).rejects.toBeInstanceOf(ForbiddenError);
+        }
+        expect((await actor.item(owner, itemId)).percentageRemaining).toBe(100);
+
+        await actor.emptyItem(owner, itemId);
+        // At 0, the level it was finished at: still refused.
+        await expect(
+          actor.setItemPercentage(owner, itemId, 20, { expected: 0 }),
+        ).rejects.toMatchObject({
+          code: "CONFLICT",
+          reason: "BOTTLE_FINISHED",
+        });
+
+        const elsewhere = await seedScenario(db, "PUBLIC");
+        await expect(
+          actor.setItemPercentage(owner, elsewhere.itemId, 80, {
+            expected: 100,
+          }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+
+        await actor.removeItem(owner, itemId);
+        await expect(
+          actor.setItemPercentage(owner, itemId, 80, { expected: 100 }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+      });
+    });
+
     it("Undo after finishing: updateItem(emptyAt: null) puts the bottle back (N13a)", async () => {
       await withTestDb(async (db) => {
         const scenario = await seedScenario(db, "PRIVATE");

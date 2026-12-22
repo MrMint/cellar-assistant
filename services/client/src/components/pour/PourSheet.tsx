@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useClient, useMutation, useQuery } from "urql";
 import { Check, ErrorIcon, ICON_STROKE } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
@@ -39,7 +39,10 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReread } from "@/hooks/useReread";
-import { UpdateCellarItemMutation } from "@/lib/api/cellars";
+import {
+  CellarItemRowFragment,
+  SetCellarItemPercentageMutation,
+} from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import {
   AddItemReviewMutation,
@@ -54,6 +57,16 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { PourLevel } from "./PourLevel";
 import {
+  type BottleLevel,
+  FINISHED,
+  giveBack,
+  giveBackProblem,
+  type LevelDeps,
+  levelProblem,
+  pourFrom,
+  startPour,
+} from "./pour-level-write";
+import {
   type BottleBefore,
   bandCounts,
   bandMoveOrder,
@@ -67,16 +80,18 @@ import {
   levelStops,
   ownPlacements,
   pourAmount,
-  pourBottleInput,
   pouredMessage,
   pourLabel,
   pourWords,
   presetAmount,
   rankAfterMove,
   rankOf,
-  undoPourBottleInput,
 } from "./pour-plan";
-import { PourFollowUpQuery, PourTierListBandQuery } from "./queries";
+import {
+  PourBottleLevelQuery,
+  PourFollowUpQuery,
+  PourTierListBandQuery,
+} from "./queries";
 
 export type PourBottle = {
   readonly cellarId: string;
@@ -115,9 +130,10 @@ const mintId = (): string => crypto.randomUUID();
  *    presets move it — a glass of wine is 150 ml of 750 — and "The rest"
  *    empties it. Who and when are not asked here (RA-14, ITM-57): they are
  *    the Check in sheet's. The button writes `logDrink` (with the bottle) and
- *    then one `updateCellarItem` — the level, and `openAt` for a sealed
- *    bottle, which is how the first pour opens it. A toast offers Undo:
- *    the log deleted and the level (and the seal) put back.
+ *    then one `setCellarItemPercentage` — the level, and `openAt` for a
+ *    sealed bottle, which is how the first pour opens it — worked out from
+ *    the level the bottle is at then (VC-3, `pour-level-write.ts`). A toast
+ *    offers Undo: the log deleted and what it took given back.
  * 2. **The last pour** (level 0) writes 0% and closes, with Undo; the
  *    bottle block then asks "Finished it?" in the card (Cellars-Pour
  *    `last-pour`, FI2-7). Its Finished opens this sheet on step 3
@@ -151,8 +167,7 @@ export function PourSheet({
   const type = subject.itemType;
   const startStep: Step = bottle.start ?? "pour";
 
-  // What the bottle was when the sheet opened: what the level starts from
-  // and what Undo puts back.
+  // What the bottle was when the sheet opened: what the level starts from.
   const [before, setBefore] = useState<BottleBefore>({
     percentageRemaining: clampLevel(bottle.percentageRemaining),
     openAt: bottle.openAt,
@@ -163,6 +178,86 @@ export function PourSheet({
   const [logId, setLogId] = useState(mintId);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
+  const progress = useRef(startPour(from));
+
+  const client = useClient();
+  const { cellarId, cellarItemId } = bottle;
+  const [, setPercentage] = useMutation(SetCellarItemPercentageMutation);
+  const levels = useMemo(
+    (): LevelDeps => ({
+      write: async (input) => {
+        const written = unwrapResult(
+          (await setPercentage({ cellarId, cellarItemId, ...input })).data
+            ?.setCellarItemPercentage,
+          "CellarItem",
+        );
+        return written.ok
+          ? {
+              ok: true,
+              data: readFragment(CellarItemRowFragment, written.data),
+            }
+          : written;
+      },
+      read: async () => {
+        const answer = await client
+          .query(
+            PourBottleLevelQuery,
+            { cellarId, cellarItemId },
+            { requestPolicy: "network-only" },
+          )
+          .toPromise();
+        const cellar = unwrapResult(answer.data?.cellar, "Cellar");
+        if (!cellar.ok) return cellar;
+        const item = cellar.data.item;
+        return item == null
+          ? {
+              ok: false,
+              error: { ...FINISHED, code: "NOT_FOUND", reason: null },
+            }
+          : { ok: true, data: item };
+      },
+    }),
+    [cellarId, cellarItemId, client, setPercentage],
+  );
+
+  // VC-3: what the page holds may be old, so the sheet reads the level as it
+  // opens. An amount already picked is kept, off the new level.
+  const picked = useRef(false);
+  const pressed = useRef(false);
+  const pick = (next: number) => {
+    picked.current = true;
+    setLevel(next);
+  };
+  const freshen = (read: BottleLevel) => {
+    if (pressed.current) return;
+    if (read.emptyAt !== null) {
+      setError(FINISHED);
+      return;
+    }
+    const now = clampLevel(read.percentageRemaining);
+    progress.current = startPour(read.percentageRemaining);
+    setBefore({ percentageRemaining: now, openAt: read.openAt });
+    if (now === from) return;
+    setLevel(
+      !picked.current
+        ? defaultPour(type, now)
+        : level === 0
+          ? 0
+          : clampLevel(now - (from - level)),
+    );
+  };
+  const onFresh = useRef(freshen);
+  onFresh.current = freshen;
+  useEffect(() => {
+    if (!open || startStep !== "pour") return;
+    let live = true;
+    void levels.read().then((read) => {
+      if (live && read.ok) onFresh.current(read.data);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, startStep, levels]);
 
   // A fresh pour every time the sheet opens.
   const wasOpen = useRef(false);
@@ -177,12 +272,14 @@ export function PourSheet({
       setLevel(defaultPour(type, snapshot.percentageRemaining));
       setLogId(mintId());
       setError(null);
+      progress.current = startPour(bottle.percentageRemaining);
+      picked.current = false;
+      pressed.current = false;
     }
     wasOpen.current = open;
   }, [open, bottle.percentageRemaining, bottle.openAt, type, startStep]);
   const [, logDrink] = useMutation(LogDrinkMutation);
   const [, deleteDrinkLog] = useMutation(DeleteDrinkLogMutation);
-  const [, updateItem] = useMutation(UpdateCellarItemMutation);
 
   // The pour's check-in, opened to rate from its toast (ITEM-11).
   const [rating, setRating] = useState<LogDrinkMode | null>(null);
@@ -201,47 +298,35 @@ export function PourSheet({
     />
   );
 
-  const setBottle = useCallback(
-    async (input: { percentageRemaining: number; openAt?: string | null }) =>
-      unwrapResult(
-        (
-          await updateItem({
-            cellarId: bottle.cellarId,
-            cellarItemId: bottle.cellarItemId,
-            input,
-          })
-        ).data?.updateCellarItem,
-        "CellarItem",
-      ),
-    [bottle.cellarId, bottle.cellarItemId, updateItem],
-  );
-
   const undoPour = useCallback(
-    async (id: string, snapshot: BottleBefore) => {
+    async (
+      id: string,
+      pour: { taken: number; left: number; sealed: boolean },
+    ) => {
       const removed = unwrapResult(
         (await deleteDrinkLog({ id })).data?.deleteDrinkLog,
         "DeletedDrinkLogPayload",
       );
-      const restored = await setBottle(undoPourBottleInput(snapshot));
+      const restored = await giveBack(levels, pour);
       onChanged?.();
       if (!removed.ok || !restored.ok) {
         notify("Couldn't undo all of that pour", {
           tone: "error",
-          description: (!removed.ok
-            ? removed.error
+          description: !removed.ok
+            ? removed.error.message
             : restored.ok
-              ? null
-              : restored.error
-          )?.message,
+              ? undefined
+              : giveBackProblem(restored.error),
         });
         return;
       }
       notify("Pour undone");
     },
-    [deleteDrinkLog, onChanged, setBottle],
+    [deleteDrinkLog, onChanged, levels],
   );
 
   const pour = async () => {
+    pressed.current = true;
     setBusy(true);
     setError(null);
     const logged = unwrapResult(
@@ -268,9 +353,17 @@ export function PourSheet({
 
     // The last of it writes 0% too: the bottle block then asks "Finished
     // it?" in the card (FI2-7), never this sheet.
-    const saved = await setBottle(pourBottleInput(before, level, at));
+    const saved = await pourFrom(
+      levels,
+      {
+        amount: from - level,
+        ...(before.openAt === null ? { openAt: at } : {}),
+      },
+      progress.current,
+    );
     setBusy(false);
     if (!saved.ok) {
+      progress.current = saved.progress;
       // The drink is logged; the level is not. "Pour" again is the same log
       // (its id) and then the level.
       setError(saved.error);
@@ -280,10 +373,15 @@ export function PourSheet({
     onOpenChange(false);
     onChanged?.();
     const id = logId;
-    const snapshot = before;
-    notify(pouredMessage(type, level), {
+    const { percentageRemaining: left, openAt } = saved.bottle;
+    // Sealed again only if it was this pour that opened it.
+    const sealed =
+      before.openAt === null &&
+      openAt !== null &&
+      Date.parse(openAt) === Date.parse(at);
+    notify(pouredMessage(type, clampLevel(left)), {
       tone: "success",
-      undo: () => void undoPour(id, snapshot),
+      undo: () => void undoPour(id, { taken: saved.taken, left, sealed }),
       // ITEM-11: the pour's own entry, so rating the glass is not a second.
       secondAction: {
         label: "Rate it",
@@ -336,7 +434,7 @@ export function PourSheet({
 
   const moveLevel = (next: number) => {
     if (crossesStop(level, next, levelStops(type, from))) feedback("detent");
-    setLevel(next);
+    pick(next);
   };
 
   const submitLabel = busy
@@ -350,14 +448,16 @@ export function PourSheet({
       : level >= from
         ? "left · slide the level down"
         : `left · ${doing.toLowerCase()} ${pourAmount(type, from, level)}`;
-  const levelError = error !== null && (
+  const problem = error === null ? null : levelProblem(error);
+  const stuck = busy || problem?.final === true || !canPourTo(from, level);
+  const levelError = problem !== null && (
     <p
       role="alert"
       className="t-cap m-0 flex items-center gap-1.5 text-danger"
       data-slot="pour-level-error"
     >
       <ErrorIcon aria-hidden className="size-4 shrink-0" />
-      The level didn’t save.
+      {problem.words}
     </p>
   );
 
@@ -399,13 +499,13 @@ export function PourSheet({
               type={type}
               from={from}
               level={level}
-              onPick={setLevel}
+              onPick={pick}
               compact
             />
             {levelError}
             <Button
               className="w-full"
-              disabled={busy || !canPourTo(from, level)}
+              disabled={stuck}
               aria-busy={busy || undefined}
               onClick={() => void pour()}
               data-slot="pour-submit"
@@ -450,7 +550,7 @@ export function PourSheet({
               </Button>
               <Button
                 className="min-w-0 flex-1 md:flex-none"
-                disabled={busy || !canPourTo(from, level)}
+                disabled={stuck}
                 aria-busy={busy || undefined}
                 onClick={() => void pour()}
                 data-slot="pour-submit"
@@ -474,12 +574,7 @@ export function PourSheet({
               value={level}
               onChange={moveLevel}
             />
-            <GlassPresets
-              type={type}
-              from={from}
-              level={level}
-              onPick={setLevel}
-            />
+            <GlassPresets type={type} from={from} level={level} onPick={pick} />
 
             {levelError}
           </div>
