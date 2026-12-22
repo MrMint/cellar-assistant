@@ -17,6 +17,8 @@ const e = (
 ): StripEntry => ({
   id,
   status,
+  // R-38: a bottle in a cellar, unless a test says there is none.
+  ...(status === "added" ? { cellarId: "home" } : {}),
   ...extra,
 });
 
@@ -43,6 +45,19 @@ describe("strip model (ADD-38/39/44/49)", () => {
     expect(
       countLine([e("r", "reading"), e("w", "what"), e("a", "added")]),
     ).toBe("1 to finish · 1 reading · 1 added");
+  });
+
+  test("R-38: with no cellar it is saved, never Added, with nothing to undo", () => {
+    const loose = e("l", "added", { name: "Thing", cellarId: undefined });
+    expect(leadLine(loose)).toEqual({
+      name: null,
+      status: "Saved Thing, not in a cellar",
+      action: null,
+    });
+    expect(rowAction(loose)).toBeNull();
+    expect(rowLabel(1, 2, loose)).toBe("Photo 1 of 2, saved");
+    expect(stripSum([loose])).toBe("1 saved");
+    expect(countLine([loose, e("a", "added")])).toBe("1 added · 1 saved");
   });
 
   test("an added line names the cellar and offers Undo", () => {

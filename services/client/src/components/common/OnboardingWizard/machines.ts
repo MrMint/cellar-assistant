@@ -21,6 +21,7 @@ import { searchByBarcode } from "./actors/searchByBarcode";
 import { searchByImage } from "./actors/searchByImage";
 import { searchCatalog } from "./actors/searchCatalog";
 import type {
+  ClosedDraft,
   CloseOnboardingInput,
   DefaultValuesResult,
   FetchDefaultsInput,
@@ -87,7 +88,7 @@ type DraftInput = {
  * - **Actors** are the new API's: presigned label uploads,
  *   `startItemOnboarding`, `barcode(code).items`, `attachItemImage`,
  *   `addItemToCellar`. No `userId` anywhere (C4).
- * - **`itemOnboardingId` and the cellar-item id are minted once**, so a
+ * - **`itemOnboardingId` is minted once** and names the bottles (R-32), so a
  *   retried analysis reuses the session and a retried add files one bottle.
  * - **Quick add (Q7, N02)** is entered only through `canQuickAdd`: a label
  *   photographed and read at ≥ 0.9, an *exact* catalogue match, a cellar to
@@ -116,6 +117,11 @@ type DraftInput = {
  *   remembers the label's file (`frontLabelFileId` from the read), which is
  *   what its photo and display image come back from.
  */
+const newSession = (resumeId: string | undefined) => {
+  const id = resumeId ?? crypto.randomUUID();
+  return { itemOnboardingId: id, filedAs: id };
+};
+
 /** A photo taken in this run, not a draft reopened from To finish. */
 const shotHere = (context: {
   frontLabel?: string;
@@ -301,9 +307,14 @@ export const OnboardingMachine = createMachine(
         filedMatch?: boolean;
         /** The cellar_items ID after adding item to cellar (used for redirect) */
         cellarItemId?: string;
-        /** Minted up front so a retried add files one bottle. */
-        /** One id per bottle to file, topped up to `quantity` when it files. */
-        newCellarItemIds: readonly string[];
+        /**
+         * R-32: the draft whose ids the bottles get, so a retry or another
+         * device files none twice. A back-label re-read moves the session
+         * (`itemOnboardingId`), not this.
+         */
+        filedAs: string;
+        /** R-32: the draft opened here was finished or deleted already. */
+        closedDraft?: ClosedDraft;
         /** H-77: how many bottles this lands as; a resumed draft's count. */
         quantity: number;
         /** Every bottle filed; `cellarItemId` is the first. */
@@ -367,6 +378,7 @@ export const OnboardingMachine = createMachine(
           }
         | { type: "SET_TYPE"; itemType: ApiItemType }
         | { type: "SET_CELLAR"; cellarId: string | null }
+        | { type: "CLOSED"; closed: ClosedDraft }
         | { type: "SET_QUANTITY"; quantity: number }
         | { type: "CREATED"; itemId: string; name?: string }
         | { type: "USE_MATCH" }
@@ -429,8 +441,7 @@ export const OnboardingMachine = createMachine(
       delays: "catalogMatchTimeout";
     },
     context: ({ input }) => ({
-      itemOnboardingId: input.resumeId ?? crypto.randomUUID(),
-      newCellarItemIds: [],
+      ...newSession(input.resumeId),
       quantity: 1,
       urqlClient: input.urqlClient,
       cellarId: input.cellarId ?? undefined,
@@ -617,7 +628,10 @@ export const OnboardingMachine = createMachine(
           ],
         },
       },
-      /** R-4: a saved draft that couldn't be read: only Try again. */
+      /**
+       * R-4: a saved draft that couldn't be read: only Try again. R-32: or
+       * one that was finished or deleted already (`closedDraft`).
+       */
       unopened: {
         on: {
           RETRY: { target: "analyze", actions: assign({ retryCount: 0 }) },
@@ -667,71 +681,83 @@ export const OnboardingMachine = createMachine(
           onError: {
             target: "retryAnalyze",
           },
-          onDone: {
-            target: "sorting",
-            actions: [
-              assign({
-                candidateCount: ({ event }) => event.output.candidateCount ?? 0,
-                unknownKind: ({ event }) => event.output.unknownKind === true,
-                quantity: ({ event, context }) =>
-                  event.output.quantity ?? context.quantity,
-                // H5C-be-mig-1: only a resumed draft carries a count of its
-                // own; a session started here closes expecting 0.
-                reopenCount: ({ event, context }) =>
-                  context.resumed ? (event.output.reopenCount ?? 0) : 0,
-                topCandidate: ({ event }) => event.output.topCandidate,
-                duplicateChecked: ({ event }) =>
-                  event.output.duplicateChecked === true,
-                itemOnboardingId: ({ event }) => event.output.itemOnboardingId,
-                // F-227: the label's own kind, when the read moved to it.
-                itemType: ({ event, context }) =>
-                  event.output.itemType ?? context.itemType,
-                sessionItemType: ({ event, context }) =>
-                  event.output.sessionItemType ??
-                  event.output.itemType ??
-                  context.itemType,
-                defaults: ({ event }) => event.output.defaults,
-                confidence: ({ event }) => event.output.confidence,
-                extractionError: ({ event }) => event.output.extractionError,
-                sessionOpen: true,
-                refusedCellarId: ({ event, context }) =>
-                  event.output.cellarRefused === true
-                    ? context.cellarId
-                    : undefined,
-                labelSent: ({ event, context }) =>
-                  event.output.labelSent ??
-                  (isNotNil(context.frontLabelFileId) ||
-                    isNotNil(context.backLabelFileId)),
-                // F-59: a saved draft opens on the cellar it was saved
-                // against, not the last-used default set at mount.
-                cellarId: ({ event, context }) => {
-                  if (event.output.cellarRefused === true) return undefined;
-                  return context.cellarPinned ||
-                    isNil(event.output.draftCellarId)
-                    ? context.cellarId
-                    : event.output.draftCellarId;
-                },
+          onDone: [
+            {
+              guard: ({ event }) => event.output.closed !== undefined,
+              target: "unopened",
+              actions: assign({
+                closedDraft: ({ event }) => event.output.closed,
               }),
-              // A resumed draft uploaded nothing here: its label's file is
-              // the one the session stored (X06), and so is its display
-              // photo, unless the page still holds a different capture.
-              enqueueActions(({ context, event, enqueue }) => {
-                const stored = event.output.frontLabelFileId;
-                if (!context.resumed || isNotNil(context.frontLabelFileId)) {
-                  return;
-                }
-                if (isNil(stored)) return;
-                enqueue.assign({
-                  frontLabelFileId: stored,
-                  displayImageFileId:
-                    context.displayImageDataUrl === context.frontLabel
-                      ? stored
+            },
+            {
+              target: "sorting",
+              actions: [
+                assign({
+                  candidateCount: ({ event }) =>
+                    event.output.candidateCount ?? 0,
+                  unknownKind: ({ event }) => event.output.unknownKind === true,
+                  quantity: ({ event, context }) =>
+                    event.output.quantity ?? context.quantity,
+                  // H5C-be-mig-1: only a resumed draft carries a count of its
+                  // own; a session started here closes expecting 0.
+                  reopenCount: ({ event, context }) =>
+                    context.resumed ? (event.output.reopenCount ?? 0) : 0,
+                  topCandidate: ({ event }) => event.output.topCandidate,
+                  duplicateChecked: ({ event }) =>
+                    event.output.duplicateChecked === true,
+                  itemOnboardingId: ({ event }) =>
+                    event.output.itemOnboardingId,
+                  filedAs: ({ event }) => event.output.itemOnboardingId,
+                  // F-227: the label's own kind, when the read moved to it.
+                  itemType: ({ event, context }) =>
+                    event.output.itemType ?? context.itemType,
+                  sessionItemType: ({ event, context }) =>
+                    event.output.sessionItemType ??
+                    event.output.itemType ??
+                    context.itemType,
+                  defaults: ({ event }) => event.output.defaults,
+                  confidence: ({ event }) => event.output.confidence,
+                  extractionError: ({ event }) => event.output.extractionError,
+                  sessionOpen: true,
+                  refusedCellarId: ({ event, context }) =>
+                    event.output.cellarRefused === true
+                      ? context.cellarId
                       : undefined,
-                });
-                enqueue("startImageSearch");
-              }),
-            ],
-          },
+                  labelSent: ({ event, context }) =>
+                    event.output.labelSent ??
+                    (isNotNil(context.frontLabelFileId) ||
+                      isNotNil(context.backLabelFileId)),
+                  // F-59: a saved draft opens on the cellar it was saved
+                  // against, not the last-used default set at mount.
+                  cellarId: ({ event, context }) => {
+                    if (event.output.cellarRefused === true) return undefined;
+                    return context.cellarPinned ||
+                      isNil(event.output.draftCellarId)
+                      ? context.cellarId
+                      : event.output.draftCellarId;
+                  },
+                }),
+                // A resumed draft uploaded nothing here: its label's file is
+                // the one the session stored (X06), and so is its display
+                // photo, unless the page still holds a different capture.
+                enqueueActions(({ context, event, enqueue }) => {
+                  const stored = event.output.frontLabelFileId;
+                  if (!context.resumed || isNotNil(context.frontLabelFileId)) {
+                    return;
+                  }
+                  if (isNil(stored)) return;
+                  enqueue.assign({
+                    frontLabelFileId: stored,
+                    displayImageFileId:
+                      context.displayImageDataUrl === context.frontLabel
+                        ? stored
+                        : undefined,
+                  });
+                  enqueue("startImageSearch");
+                }),
+              ],
+            },
+          ],
         },
       },
       // Capture-Camera § The rule for a read (RA-2): what the read asks
@@ -881,6 +907,11 @@ export const OnboardingMachine = createMachine(
       form: {
         initial: "idle",
         on: {
+          // R-32: finished on another device while this page was hidden.
+          CLOSED: {
+            target: "unopened",
+            actions: assign({ closedDraft: ({ event }) => event.closed }),
+          },
           // F-4: a typed draft keeps its kind open on the form.
           SET_TYPE: {
             guard: ({ context }) => typedDraft(context),
@@ -1037,15 +1068,7 @@ export const OnboardingMachine = createMachine(
         },
       },
       addItemToCellar: {
-        // The ids already minted stay, so a retry names the same bottles.
-        entry: assign({
-          error: undefined,
-          newCellarItemIds: ({ context }) =>
-            Array.from(
-              { length: context.quantity },
-              (_, n) => context.newCellarItemIds[n] ?? crypto.randomUUID(),
-            ),
-        }),
+        entry: assign({ error: undefined }),
         invoke: {
           src: "insertCellarItem",
           input: ({
@@ -1053,7 +1076,8 @@ export const OnboardingMachine = createMachine(
               existingItemId,
               itemType,
               cellarId,
-              newCellarItemIds,
+              filedAs,
+              quantity,
               urqlClient,
               displayImageDataUrl,
               displayImageFileId,
@@ -1062,7 +1086,8 @@ export const OnboardingMachine = createMachine(
             itemId: existingItemId ?? "",
             itemType,
             cellarId: cellarId ?? "",
-            cellarItemIds: newCellarItemIds,
+            draftId: filedAs,
+            quantity,
             urqlClient,
             displayImage: displayImageDataUrl,
             displayImageFileId,

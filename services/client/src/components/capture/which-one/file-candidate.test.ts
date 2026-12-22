@@ -11,6 +11,8 @@ const A: CandidateItem = { id: "item-a", type: "WINE", name: "A" };
 const B: CandidateItem = { id: "item-b", type: "WINE", name: "B" };
 const STRANGER: CandidateItem = { id: "item-x", type: "WINE", name: "X" };
 
+const bottleIds = async () => ["bottle-1"];
+
 const recorder = () => {
   const calls: string[] = [];
   const adds: Parameters<AddBottle>[0][] = [];
@@ -51,7 +53,7 @@ describe("fileCandidate (MC-whichone, L66)", () => {
       cellarId: "cellar-mine",
       item: B,
       candidates: [A, B],
-      mintId: () => "bottle-1",
+      bottleIds: async () => ["bottle-1"],
     });
     expect(r.calls).toEqual(["add", "resolve"]);
     expect(r.adds).toEqual([
@@ -88,7 +90,8 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         item: B,
         candidates: [A, B],
         quantity: 8,
-        mintId: (index) => `bottle-${index}`,
+        bottleIds: async (count) =>
+          Array.from({ length: count }, (_, index) => `bottle-${index}`),
       });
     await expect(file()).rejects.toThrow();
     expect(r.resolves).toEqual([]);
@@ -110,6 +113,7 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId: "cellar-mine",
         item: STRANGER,
         candidates: [A, B],
+        bottleIds,
       }),
     ).rejects.toThrow("isn't one of");
     expect(r.calls).toEqual([]);
@@ -130,6 +134,7 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId: "someone-elses",
         item: A,
         candidates: [A],
+        bottleIds,
       }),
     ).rejects.toThrow("isn't yours");
     expect(r.resolves).toEqual([]);
@@ -150,6 +155,7 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId: null,
         item: A,
         candidates: [A],
+        bottleIds,
       }),
     ).rejects.toThrow("isn't yours");
     // No cellar: no bottle is filed, only the answer.

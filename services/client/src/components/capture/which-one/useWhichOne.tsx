@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useClient, useMutation, useQuery } from "urql";
 import { AI } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
@@ -11,8 +11,9 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
+import { draftBottleIds } from "@/components/common/OnboardingWizard/draft-bottles";
 import type { DraftCellar } from "@/components/drafts/FinishOneSheet";
-import { addedWords } from "@/components/drafts/needs";
+import { addedWords, draftCellarId } from "@/components/drafts/needs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -102,9 +103,7 @@ export function useWhichOne({
   const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // The same bottle ids on a retried Add after a refused answer, so it files
-  // the same bottles again, not more.
-  const bottleIds = useRef<string[]>([]);
+  const client = useClient();
   /** The look-alike whose `Add` is asking where. */
   const [placing, setPlacing] = useState<CandidateItem | null>(null);
   // The answer stands for a retry, whose bottles may be in there already.
@@ -112,8 +111,13 @@ export function useWhichOne({
 
   const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   const onboarding = session.ok ? session.data : null;
-  const target =
-    cellarId === undefined ? (onboarding?.cellarId ?? null) : cellarId;
+  const target = draftCellarId(
+    {
+      cellarId:
+        cellarId === undefined ? (onboarding?.cellarId ?? null) : cellarId,
+    },
+    cellars ?? [],
+  );
   const rows = onboarding === null ? [] : candidateRows(onboarding, target);
   const candidates: CandidateItem[] = rows.map((row) => row.item);
   const single = rows.length === 1 ? rows[0] : undefined;
@@ -167,7 +171,7 @@ export function useWhichOne({
         item,
         candidates,
         quantity: onboarding?.quantity,
-        mintId: (index) => (bottleIds.current[index] ??= crypto.randomUUID()),
+        bottleIds: (count) => draftBottleIds(client, onboardingId, count),
       });
       feedback("success");
       // The answer first, then the close: a caller can tell a close that

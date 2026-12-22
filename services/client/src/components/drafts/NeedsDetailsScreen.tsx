@@ -73,6 +73,7 @@ import {
   countLine,
   type Draft,
   type DraftRow,
+  draftCellarId,
   type Edits,
   finishPlan,
   type MenuMatch,
@@ -343,11 +344,39 @@ export function NeedsDetailsScreen({
   // cellar) is listed, and one whose cellar changed says so. A row added or
   // deleted here stays off, whatever a read from before that write says.
   const off = useRef(new Set<string>());
+  /** Rows put back by an Undo the server hasn't answered yet. */
+  const undoing = useRef(new Set<string>());
   const read = useRef(drafts);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a fresh read runs it, against the rows and sheets as they are then.
   useEffect(() => {
     if (read.current === drafts) return;
     read.current = drafts;
-    setRows((current) => {
+    // R-32: finished or deleted somewhere else, a row goes. Only a row this
+    // page of the list would hold: a later page's isn't in it, and one whose
+    // Undo is on its way is still finished there.
+    const last = drafts.at(-1)?.updatedAt ?? null;
+    const listedNow = new Set(drafts.map(({ id }) => id));
+    const gone = rows.filter(
+      ({ draft }) =>
+        !listedNow.has(draft.id) &&
+        !undoing.current.has(draft.id) &&
+        (drafts.length >= initialCount ||
+          (last !== null &&
+            draft.updatedAt != null &&
+            Date.parse(draft.updatedAt) > Date.parse(last))),
+    );
+    const goneIds = new Set(gone.map(({ draft }) => draft.id));
+    for (const { draft, title } of gone) {
+      window.clearTimeout(counts.current.get(draft.id)?.timer);
+      counts.current.delete(draft.id);
+      followFrom(draft.id);
+      if ([openId, whichId, kindId, placing?.row.draft.id].includes(draft.id)) {
+        setPlacing(null);
+        notify(`${title} was already finished or deleted`);
+      }
+    }
+    setRows((rowsNow) => {
+      const current = rowsNow.filter(({ draft }) => !goneIds.has(draft.id));
       const known = new Set(current.map((row) => row.draft.id));
       const now = new Map(drafts.map((draft) => [draft.id, draft]));
       const added = drafts.filter(
@@ -448,9 +477,11 @@ export function NeedsDetailsScreen({
       undo: () => {
         if (back) return;
         restore();
+        undoing.current.add(id);
         void sent.then(async (done) => {
+          const stuck = done === null ? null : await act.reverse(done);
+          undoing.current.delete(id);
           if (done === null) return;
-          const stuck = await act.reverse(done);
           if (stuck !== null) {
             off.current.add(id);
             drop(id);
@@ -567,6 +598,7 @@ export function NeedsDetailsScreen({
    * no bottle is claimed (R-1). Undo takes those bottles back out and reopens
    * the draft. Something still blocking is refused in words.
    */
+  const placed = useRef(new Map<string, string | null>());
   const add = (row: Row, edits: Edits, picked?: string | null) => {
     const plan = finishPlan(row.draft, edits);
     if (!plan.complete) {
@@ -575,14 +607,20 @@ export function NeedsDetailsScreen({
       if (!desktop) setOpenId(row.draft.id);
       return;
     }
-    const into = picked === undefined ? row.draft.cellarId : picked;
-    if (into === null && picked === undefined) {
+    const id = row.draft.id;
+    // R-35: the answer to where stands for a retry, whose bottles may be in
+    // there already.
+    const into =
+      picked === undefined
+        ? (draftCellarId(row.draft, cellars) ?? placed.current.get(id))
+        : picked;
+    if (into === undefined) {
       feedback("press");
       setPlacing({ row, edits });
       return;
     }
+    placed.current.set(id, into);
     feedback("success");
-    const id = row.draft.id;
     takeOff(row, {
       said: addedWords(plan.save.fields.name ?? row.title, into !== null),
       write: async (context) => {
@@ -598,7 +636,10 @@ export function NeedsDetailsScreen({
         return filed.ok ? filed.data : null;
       },
       refused: `Couldn't add ${row.title}`,
-      reverse: ({ cellarItemIds }) => comeBack(row, cellarItemIds, true, into),
+      reverse: ({ cellarItemIds }) => {
+        placed.current.delete(id);
+        return comeBack(row, cellarItemIds, true, into);
+      },
     });
   };
 
@@ -659,8 +700,10 @@ export function NeedsDetailsScreen({
   };
 
   /** F-177: the sheet's `Adding to` moves the draft to another cellar. */
-  const moveTo = (row: Row, cellarId: string | null) =>
-    rewrite(row, { cellarId });
+  const moveTo = (row: Row, cellarId: string | null) => {
+    placed.current.delete(row.draft.id);
+    return rewrite(row, { cellarId });
+  };
 
   /** Write the draft's kind or cellar now, and keep its sheet open. */
   const rewrite = async (
@@ -1178,7 +1221,7 @@ export function NeedsDetailsScreen({
           }}
           cellarId={whichRow.draft.cellarId}
           {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
-          cellars={sheetCellars}
+          cellars={cellars}
           onAdded={(filed, into) => whichAdded(whichRow, filed, into)}
           onNoneOfThese={() => {
             // It leaves the list, for the capture page to finish by hand.
@@ -1213,7 +1256,7 @@ export function NeedsDetailsScreen({
         onOpenChange={(open) => {
           if (!open) setPlacing(null);
         }}
-        cellars={sheetCellars}
+        cellars={cellars.length === 0 ? sheetCellars : cellars}
         value={undefined}
         onPick={(cellarId) => {
           setPlacing(null);
@@ -1222,8 +1265,11 @@ export function NeedsDetailsScreen({
       />
 
       <FinishOneSheet
+        placed={
+          openRow === null ? undefined : placed.current.get(openRow.draft.id)
+        }
         row={openRow}
-        cellars={sheetCellars}
+        cellars={cellars}
         saving={saving}
         error={error}
         onAdd={(row, edits, into) => {

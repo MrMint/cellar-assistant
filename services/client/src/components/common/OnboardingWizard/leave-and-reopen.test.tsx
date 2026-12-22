@@ -6,6 +6,7 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 GlobalRegistrator.register({ url: "http://localhost/add" });
@@ -182,6 +183,27 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
     },
   }),
   WhichOne: (v) => ({ itemOnboarding: session(v.onboardingId) }),
+  DraftNow: (v) => ({ itemOnboarding: session(v.onboardingId) }),
+  MovedBottle: (v) => ({
+    myCellars: {
+      __typename: "CellarConnection",
+      edges: [
+        {
+          node: {
+            __typename: "Cellar",
+            id: "home",
+            item: shelf.has(String(v.bottleId))
+              ? {
+                  __typename: "CellarItem",
+                  id: v.bottleId,
+                  item: { __typename: "Wine", id: "w1", type: "WINE" },
+                }
+              : null,
+          },
+        },
+      ],
+    },
+  }),
   ConfirmItemOnboarding: () => ({
     confirmItemOnboarding: {
       __typename: "ConfirmedItemOnboarding",
@@ -595,6 +617,40 @@ describe("a reload over a half-typed bottle (L7)", () => {
     }
   });
 
+  test("R-33: typed as another kind, it comes back as that kind with its details", async () => {
+    viewer = "me";
+    await typeIt();
+    await click(button(/^\|?Beer/), "Beer");
+    await typeName("Quay Lager");
+    const abv = document.querySelector<HTMLInputElement>(
+      '[name="attributes.alcoholContentPercentage"]',
+    );
+    assert.ok(abv, document.body.innerHTML.match(/name="[^"]*"/g)?.join(" "));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(abv),
+        "value",
+      )?.set?.call(abv, "4.8");
+      abv.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const kept = () =>
+      Object.entries(window.sessionStorage).find(([k]) => k.includes("add:"));
+    const before = kept();
+    assert.ok(before);
+    for (let i = 0; i < 2; i += 1) {
+      await reload();
+      await typeIt();
+      assert.equal(nameInput()?.value, "Quay Lager");
+      assert.equal(
+        document.querySelector<HTMLInputElement>(
+          '[name="attributes.alcoholContentPercentage"]',
+        )?.value,
+        "4.8",
+      );
+      assert.deepEqual(kept(), before);
+    }
+  });
+
   test("a saved draft opens on what the server holds, never another's text", async () => {
     viewer = "me";
     await typeIt();
@@ -729,6 +785,66 @@ describe("a saved draft that can't be read (R-4)", () => {
     } finally {
       if (start !== undefined) answers.OnboardingStart = start;
     }
+  });
+});
+
+describe("a draft finished or deleted already (R-32)", () => {
+  const page = (id: string) => (
+    <ItemOnboarding
+      type="WINE"
+      chooseType
+      leading={close}
+      cellarId="home"
+      resumeId={id}
+    />
+  );
+  const said = () => document.body.textContent ?? "";
+  const noForm = () => {
+    assert.equal(nameInput(), null);
+    assert.equal(button(/Save|Finish later|Add |Try again/), undefined);
+  };
+
+  for (const status of ["CONFIRMED", "MATCHED"]) {
+    test(`${status}: says it is finished, with View and no form`, async () => {
+      const id = newDraft();
+      read = { status, reopenCount: 2 };
+      const bottle = draftBottleId(id, 2);
+      shelf.add(bottle);
+      await render(page(id));
+      assert.match(said(), /This draft is already finished/);
+      noForm();
+      const view = [...document.querySelectorAll("a")].find(
+        (a) => a.textContent === "View",
+      );
+      assert.equal(view?.getAttribute("href"), `/cellars/home/wines/${bottle}`);
+    });
+  }
+
+  test("DISCARDED: says it was deleted, with no form and no View", async () => {
+    read = { status: "DISCARDED" };
+    await render(page(newDraft()));
+    assert.match(said(), /This draft was deleted/);
+    noForm();
+    assert.doesNotMatch(said(), /View/);
+  });
+
+  test("a read held from before it was finished opens no form either", async () => {
+    const id = newDraft();
+    read = { draftFields: { name: "Half done" } };
+    await render(page(id));
+    assert.equal(nameInput()?.value, "Half done");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    read = { status: "CONFIRMED" };
+    await render(page(id));
+    assert.match(said(), /This draft is already finished/);
+    noForm();
+    // Undone since: it opens again.
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    read = { draftFields: { name: "Back again" }, reopenCount: 1 };
+    await render(page(id));
+    assert.equal(nameInput()?.value, "Back again");
   });
 });
 

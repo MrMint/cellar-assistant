@@ -111,7 +111,9 @@ import {
 } from "./adapter";
 import { spendAddressBarcode } from "./address-barcode";
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
+import { ClosedDraftState } from "./ClosedDraftState";
 import { catalogMatchSummary } from "./catalog-match";
+import { closedDraft, readDraftNow } from "./draft-bottles";
 import {
   finishLaterToast,
   saveOnboardingDraft,
@@ -737,6 +739,19 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     },
     [entries, navigate],
   );
+  // R-38: a photo shot with no cellar asks where, unless none was the answer
+  // the person gave (a refused cellar was not one they chose to leave).
+  const askWhere =
+    props.want === true || (picked === null && refused === undefined)
+      ? {}
+      : { cellars: props.cellars };
+  const wentTo = (into: string | null) => ({
+    cellarId: into ?? undefined,
+    cellarName: [
+      ...(props.cellars ?? []),
+      { id: props.cellarId, name: props.cellarName },
+    ].find((cellar) => cellar.id === into)?.name,
+  });
   const strip =
     entries.length === 0 ? undefined : (
       <CaptureStrip
@@ -821,12 +836,13 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           onboardingId={asking.id}
           cellarId={asking.cellarId ?? null}
           cellarName={asking.cellarName}
+          {...askWhere}
           photo={asking.photo}
           read={{
             ...(asking.maker === undefined ? {} : { maker: asking.maker }),
             ...(asking.name === undefined ? {} : { name: asking.name }),
           }}
-          onAdded={(filed) => {
+          onAdded={(filed, into) => {
             wantFiled(asking, {
               itemType: filed.item.type,
               itemId: filed.item.id,
@@ -837,14 +853,15 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               status: "added",
               name: filed.item.name,
               itemType: filed.item.type,
+              ...wentTo(into),
               href: finishedHref({
                 type: filed.item.type,
                 itemId: filed.item.id,
-                cellarId: entry.cellarId,
+                cellarId: into ?? undefined,
                 cellarItemId: filed.cellarItemId,
               }),
               bottle: filedBottleOf({
-                cellarId: entry.cellarId,
+                cellarId: into,
                 cellarItemId: filed.cellarItemId,
                 cellarItemIds: filed.cellarItemIds,
                 ...draftOf(entry),
@@ -866,25 +883,27 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           onboardingId={asking.id}
           cellarId={asking.cellarId ?? null}
           cellarName={asking.cellarName}
+          {...askWhere}
           photo={asking.photo}
           itemType={asking.itemType ?? props.type}
           defaults={asking.defaults}
-          onAddedRead={(added) => {
+          onAddedRead={(added, into) => {
             wantFiled(asking, added);
             replaceEntry(asking.id, (entry) => ({
               ...entry,
               status: "added",
               name: added.name,
               itemType: added.itemType,
+              ...wentTo(into),
               href: finishedHref({
                 type: added.itemType,
                 itemId: added.itemId,
-                cellarId: entry.cellarId,
+                cellarId: into ?? undefined,
                 cellarItemId: added.cellarItemId,
               }),
               ...(() => {
                 const bottle = filedBottleOf({
-                  cellarId: entry.cellarId,
+                  cellarId: into,
                   cellarItemId: added.cellarItemId,
                   ...draftOf(entry),
                 });
@@ -892,7 +911,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               })(),
             }));
           }}
-          onAddedCandidate={(filed) => {
+          onAddedCandidate={(filed, into) => {
             wantFiled(asking, {
               itemType: filed.item.type,
               itemId: filed.item.id,
@@ -903,14 +922,15 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               status: "added",
               name: filed.item.name,
               itemType: filed.item.type,
+              ...wentTo(into),
               href: finishedHref({
                 type: filed.item.type,
                 itemId: filed.item.id,
-                cellarId: entry.cellarId,
+                cellarId: into ?? undefined,
                 cellarItemId: filed.cellarItemId,
               }),
               bottle: filedBottleOf({
-                cellarId: entry.cellarId,
+                cellarId: into,
                 cellarItemId: filed.cellarItemId,
                 cellarItemIds: filed.cellarItemIds,
                 ...draftOf(entry),
@@ -1124,13 +1144,37 @@ const ItemOnboardingRun = ({
   useOnHide(() => {
     if (restarted.current) return;
     if (resumeId !== undefined) {
-      if (kept.current || includes(state.value, ["leaving", "done"])) {
+      if (
+        kept.current ||
+        includes(state.value, ["leaving", "done", "unopened"])
+      ) {
         onReread();
       }
       return;
     }
     if (atCamera || kept.current) onVisitOver();
   });
+  // R-32: shown again (Next only hid it), a draft finished meanwhile on
+  // another device has no form any more.
+  const inForm = state.matches("form");
+  const formShown = useRef(false);
+  useEffect(() => {
+    if (!inForm || resumeId === undefined) return;
+    if (!formShown.current) {
+      formShown.current = true;
+      return;
+    }
+    let live = true;
+    void readDraftNow(urqlClient, resumeId)
+      .then((now) => {
+        const closed = closedDraft(resumeId, now);
+        if (live && closed !== undefined) send({ type: "CLOSED", closed });
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [inForm, resumeId, urqlClient, send]);
   // H-62: said once, when the read comes back without its cellar.
   const { refusedCellarId } = context;
   const toldRefused = useRef(false);
@@ -2061,7 +2105,11 @@ const ItemOnboardingRun = ({
         </div>
       )}
 
-      {state.value === "unopened" && (
+      {state.value === "unopened" && context.closedDraft !== undefined && (
+        <ClosedDraftState closed={context.closedDraft} />
+      )}
+
+      {state.value === "unopened" && context.closedDraft === undefined && (
         <ErrorState
           title="Couldn’t open this draft"
           reason="Check your connection. If it was finished or deleted somewhere else, it won’t open."
@@ -2247,6 +2295,12 @@ const ItemOnboardingRun = ({
           <OnboardingItemForm
             type={itemType}
             sessionItemType={context.sessionItemType}
+            {...(chooseType && typedDraft(context)
+              ? {
+                  onKind: (next: ApiItemType) =>
+                    send({ type: "SET_TYPE", itemType: next }),
+                }
+              : {})}
             halfTypedRef={halfTyped}
             itemOnboardingId={context.itemOnboardingId}
             openSession={openSession}

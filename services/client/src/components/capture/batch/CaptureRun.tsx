@@ -376,6 +376,8 @@ export function CaptureRun({
               itemId: filed.item.id,
               itemType: filed.item.type,
               name: filed.item.name,
+              // R-34: the answer finished the draft, so Undo reopens it.
+              draftDone: true,
               ...(filed.cellarItemId === undefined
                 ? {}
                 : { cellarItemId: filed.cellarItemId }),

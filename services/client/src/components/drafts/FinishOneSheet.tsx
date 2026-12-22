@@ -29,6 +29,7 @@ import { DraftThumb } from "./DraftThumb";
 import {
   addWords,
   type DraftRow,
+  draftCellarId,
   type Edits,
   finishPlan,
   type Need,
@@ -151,6 +152,7 @@ export function AddToSheet({
 export function FinishOneSheet({
   row,
   cellars = [],
+  placed,
   saving,
   error,
   onAdd,
@@ -163,6 +165,8 @@ export function FinishOneSheet({
   row: (DraftRow & { imageUrl?: string | null }) | null;
   /** The cellars it can go into; the draft's own is named in the head. */
   cellars?: readonly DraftCellar[];
+  /** R-35: where an Add that failed was told to go, for a draft with none. */
+  placed?: string | null;
   saving: boolean;
   error: string | null;
   /**
@@ -199,9 +203,9 @@ export function FinishOneSheet({
   const read = labelRead(shown);
   // HOME-11: the draft's name whenever it has one, as its row says.
   const title = named ? shown.title : newTitle(type);
-  const into = cellars.find((cellar) => cellar.id === shown.draft.cellarId);
-  const going =
-    shown.draft.cellarId ?? (keptOut === shown.draft.id ? null : undefined);
+  const own = draftCellarId(shown.draft, cellars);
+  const going = own ?? (keptOut === shown.draft.id ? null : placed);
+  const into = cellars.find((cellar) => cellar.id === going);
   const intoWords =
     going === undefined
       ? "Pick a cellar"

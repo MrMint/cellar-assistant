@@ -34,11 +34,10 @@ export type InsertCellarItemInput = {
   itemId: string;
   itemType: ApiItemType;
   cellarId: string;
-  /**
-   * One per bottle, minted once per wizard, so a retry files each bottle
-   * once (H-77: a draft's count may be more than one).
-   */
-  cellarItemIds: readonly string[];
+  /** R-32: the draft the bottles are filed from, which names them. */
+  draftId: string;
+  /** How many. */
+  quantity: number;
   displayImage?: string;
   /**
    * The display photo, already uploaded (the front label, N21): attached as
@@ -48,7 +47,7 @@ export type InsertCellarItemInput = {
 };
 
 export type InsertCellarItemResult = {
-  /** The new bottles' ids, as they were asked for. */
+  /** The new bottles' ids. */
   cellarItemIds: readonly string[];
 };
 
@@ -119,6 +118,12 @@ export type SearchCatalogInput = {
   excludeItemIds: readonly string[];
 };
 
+export type ClosedDraft = {
+  how: "finished" | "deleted";
+  /** Its first bottle, if one was filed: what View looks for. */
+  bottleId: string;
+};
+
 export interface DefaultValuesResult {
   defaults: OnboardingDefaults;
   itemOnboardingId: string;
@@ -172,6 +177,11 @@ export interface DefaultValuesResult {
   unknownKind?: boolean;
   /** The session's `reopenCount` as the read returned it (H5-202). */
   reopenCount?: number;
+  /**
+   * R-32: the saved draft was finished or deleted already, here or on another
+   * device: it has no form to show.
+   */
+  closed?: ClosedDraft;
   /**
    * Decisions G: the first look-alike, in the duplicate check's order, with
    * how likely it is the same item. With one at p ≥ 0.9 that is not an exact

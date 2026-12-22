@@ -648,6 +648,19 @@ export const addWords = (draft: Draft): string => {
     : `Add ${containerCountLabel(draft.itemType, count)}`;
 };
 
+/**
+ * R-37: the cellar a draft goes into: its own, unless it is one the person
+ * can't add to, which is no cellar. An empty list is one that didn't load, so
+ * it says nothing.
+ */
+export const draftCellarId = (
+  draft: { readonly cellarId: string | null },
+  addable: readonly { readonly id: string }[],
+): string | null =>
+  addable.length === 0 || addable.some(({ id }) => id === draft.cellarId)
+    ? draft.cellarId
+    : null;
+
 /** "Added" is only said of a bottle (R-1). */
 export const addedWords = (name: string, filed: boolean): string =>
   filed ? `Added ${name}` : `Saved ${name}, not in a cellar`;

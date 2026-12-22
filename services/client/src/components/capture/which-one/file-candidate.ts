@@ -12,6 +12,7 @@
  */
 import { chunk } from "@/components/capture/import/plan";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { addRefusedWords } from "@/components/common/OnboardingWizard/draft-bottles";
 
 /** Adds in flight together, for a draft that lands as many. */
 const AT_ONCE = 6;
@@ -50,8 +51,9 @@ const refusal = (result: Typename | undefined, fallback: string): string =>
 
 /**
  * Add one of the session's candidates: its `quantity` of bottles first (into
- * `cellarId`, when there is one), then the answer. `mintId` names the nth
- * bottle, and must name it the same on a retry, so a retry files none twice. `candidates` is the list the sheet
+ * `cellarId`, when there is one), then the answer. `bottleIds` names them,
+ * the same on a retry or another device (`draftBottleIds`), so none is filed
+ * twice. `candidates` is the list the sheet
  * showed; anything else is refused here before any write.
  */
 export const fileCandidate = async ({
@@ -62,7 +64,7 @@ export const fileCandidate = async ({
   item,
   candidates,
   quantity = 1,
-  mintId = () => crypto.randomUUID(),
+  bottleIds,
 }: {
   add: AddBottle;
   resolve: ResolveCandidate;
@@ -71,7 +73,7 @@ export const fileCandidate = async ({
   item: CandidateItem;
   candidates: readonly CandidateItem[];
   quantity?: number;
-  mintId?: (index: number) => string;
+  bottleIds: (count: number) => Promise<readonly string[]>;
 }): Promise<FiledCandidate> => {
   if (!candidates.some((candidate) => candidate.id === item.id)) {
     throw new Error("That isn't one of the bottles the label looked like.");
@@ -84,13 +86,20 @@ export const fileCandidate = async ({
       })
     ).data?.addItemToCellar;
     if (added?.__typename !== "CellarItem") {
-      throw new Error(refusal(added, "The bottle couldn't be added."));
+      throw new Error(
+        added?.__typename === "NotFoundError" ||
+          added?.__typename === "ForbiddenError"
+          ? refusal(added, "")
+          : addRefusedWords(
+              added === undefined || added === null ? "TRANSPORT" : added.code,
+            ),
+      );
     }
     return added.id ?? minted;
   };
   const filed: string[] = [];
   if (cellarId !== null) {
-    const ids = Array.from({ length: quantity }, (_, index) => mintId(index));
+    const ids = await bottleIds(quantity);
     for (const some of chunk(ids, AT_ONCE)) {
       filed.push(...(await Promise.all(some.map((id) => file(cellarId, id)))));
     }

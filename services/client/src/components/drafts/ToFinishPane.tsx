@@ -48,6 +48,7 @@ import {
 import {
   addWords,
   type DraftRow,
+  draftCellarId,
   type Edits,
   fieldsOf,
   newTitle,
@@ -557,7 +558,7 @@ function DraftPane({
             <IntoCellar
               verb="Add to"
               cellars={cellars}
-              value={row.draft.cellarId}
+              value={draftCellarId(row.draft, cellars)}
               onValueChange={(cellarId) => {
                 if (!saving && cellarId !== row.draft.cellarId) {
                   onCellar(row, cellarId);

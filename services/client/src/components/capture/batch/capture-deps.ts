@@ -48,8 +48,8 @@ import {
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { captureDrafts } from "../drafts";
-import type { CaptureDeps } from "./captures";
-import { type SettleDeps, settleRead } from "./settle";
+import type { CaptureDeps, CaptureOutcome } from "./captures";
+import { LostAnswer, type SettleDeps, settleRead } from "./settle";
 
 /**
  * Where a batch draft reopens: the cellar's own add page (`?draft=`), in the
@@ -130,7 +130,11 @@ export function settleDepsFor(client: Client): SettleDeps {
         })
         .toPromise();
       const added = unwrapResult(response.data?.addItemToCellar, "CellarItem");
-      if (!added.ok) throw new Error(added.error.message);
+      if (!added.ok) {
+        throw added.error.code === "TRANSPORT"
+          ? new LostAnswer()
+          : new Error(added.error.code);
+      }
       return added.data.id;
     },
     close: (onboardingId) => sendClose(client, onboardingId),
@@ -163,8 +167,47 @@ export function captureDepsFor(
   discard: (onboardingId: string) => void = () => {},
 ): CaptureDeps {
   const settle = settleDepsFor(client);
+  type Read = Awaited<ReturnType<typeof readDefaults>>;
+  /** R-36: photos read, whose bottle got no answer: only that is resent. */
+  const unanswered = new Map<
+    string,
+    { file: File; fileId: string; read: Read }
+  >();
+  const settleRow = async (
+    rowId: string,
+    held: { file: File; fileId: string; read: Read },
+    cellarId: string,
+  ): Promise<CaptureOutcome> => {
+    let outcome: CaptureOutcome;
+    try {
+      outcome = await settleRead(held.read, { cellarId, itemType }, settle);
+    } catch (failure) {
+      if (!(failure instanceof LostAnswer)) throw failure;
+      unanswered.set(rowId, held);
+      return {
+        kind: "stop",
+        title: "The connection dropped",
+        detail: "This bottle may not be added yet. Try again to finish it.",
+      };
+    }
+    unanswered.delete(rowId);
+    if (outcome.kind === "added") {
+      // The label as the bottle's picture, as the phone's run does; a
+      // refusal leaves the bottle filed without one.
+      await attachDisplayImage(
+        client,
+        outcome.itemId,
+        outcome.itemType,
+        undefined,
+        held.fileId,
+      ).catch(() => undefined);
+    }
+    return outcome;
+  };
   return {
-    capture: async (file, { cellarId, photo, replaces }) => {
+    capture: async (file, { cellarId, rowId, photo, replaces }) => {
+      const held = unanswered.get(rowId);
+      if (held?.file === file) return settleRow(rowId, held, cellarId);
       if (!(await isPhoto(file)))
         return { kind: "failed", reason: "This file isn't a photo" };
       const fileId = await uploadFile(client, file, "label-front");
@@ -176,7 +219,7 @@ export function captureDepsFor(
         discard(replaces);
       }
       const id = crypto.randomUUID();
-      let read: Awaited<ReturnType<typeof readDefaults>>;
+      let read: Read;
       try {
         read = await captureDrafts.track(
           id,
@@ -219,19 +262,7 @@ export function captureDepsFor(
           onboardingId: id,
         };
       }
-      const outcome = await settleRead(read, { cellarId, itemType }, settle);
-      if (outcome.kind === "added") {
-        // The label as the bottle's picture, as the phone's run does; a
-        // refusal leaves the bottle filed without one.
-        await attachDisplayImage(
-          client,
-          outcome.itemId,
-          outcome.itemType,
-          undefined,
-          fileId,
-        ).catch(() => undefined);
-      }
-      return outcome;
+      return settleRow(rowId, { file, fileId, read }, cellarId);
     },
     undo: async (bottle) => {
       await undoFinish(

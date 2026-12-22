@@ -12,8 +12,8 @@ import {
   leadLine,
   rowAction,
   rowLabel,
-  STATUS_WORD,
   type StripEntry,
+  statusWord,
   stripOrder,
 } from "./strip";
 
@@ -108,7 +108,7 @@ export function PhotosSheet({
                   {line.name ?? line.status}
                 </span>
                 <span className="t-cap truncate text-ink-2">
-                  {STATUS_WORD[entry.status]}
+                  {statusWord(entry)}
                 </span>
               </span>
             </>
