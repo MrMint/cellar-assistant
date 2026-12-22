@@ -77,12 +77,16 @@ export const insertCellarItem = fromPromise(
     // WN-2: asked on their own, so a page's hung read of the draft can't hold
     // them up.
     const soon = readsSoon(urqlClient);
+    let alreadyIn = 0;
     const cellarItemIds = await draftBottleIds(
       soon,
       draftId,
       quantity,
       isMatch,
       itemId,
+      (count) => {
+        alreadyIn = count;
+      },
     );
     const displayImageId = await attachDisplayImage(
       urqlClient,
@@ -103,6 +107,6 @@ export const insertCellarItem = fromPromise(
     // the only save on the wizard's "it's one we know" path, which never
     // reaches `createItem`.
     announceSave();
-    return { cellarItemIds: filed };
+    return { cellarItemIds: filed, alreadyIn };
   },
 );

@@ -84,11 +84,14 @@ export const within = <T>(
 /** VE-9: it ended somewhere else, so nothing here was saved or added. */
 export class DraftClosedError extends Error {
   readonly closed: ClosedDraft;
-  constructor(closed: ClosedDraft) {
+  /** `added`: what it became, when that is known (XA-3). */
+  constructor(closed: ClosedDraft, added?: AlreadyAdded) {
     super(
       closed.how === "deleted"
         ? "This draft was deleted. Nothing was added."
-        : "This draft is already finished.",
+        : added === undefined
+          ? "This draft is already finished."
+          : `Already added somewhere else: ${bottlesOf(added)}`,
     );
     this.closed = closed;
   }
@@ -138,33 +141,50 @@ export const addRefusedWords = (code: string | undefined): string => {
   }
 };
 
-/** The bottles an open draft has in a cellar already, all of one drink. */
+/** The bottles a draft has in a cellar already, all of one drink. */
 export type AlreadyAdded = {
+  draftId: string;
   item: { id: string; type: ApiItemType; name: string };
   /** Their ids, by the cellar they are in. */
   cellars: ReadonlyMap<string, readonly string[]>;
+  /** One of them went in moments ago, so more may be on their way. */
+  justNow: boolean;
 };
+
+/** The longest name that leaves "already added" in sight on a small phone. */
+const NAME_FITS = 24;
+
+const countOf = ({ cellars }: AlreadyAdded): number =>
+  [...cellars.values()].flat().length;
+
+const bottlesOf = (added: AlreadyAdded): string =>
+  `${containerCountLabel(added.item.type, countOf(added))} of ${added.item.name}`;
+
+/** XA-7: a toast cuts its end off, so a long name goes there. */
+const alreadyAddedWords = (added: AlreadyAdded): string =>
+  added.item.name.length > NAME_FITS
+    ? `Already added: ${bottlesOf(added)}`
+    : `${bottlesOf(added)} ${countOf(added) === 1 ? "was" : "were"} already added`;
 
 /** WM-1: another drink holds this draft's bottles, so nothing more was added. */
 export class AlreadyAddedError extends Error {
   readonly added: AlreadyAdded;
   constructor(added: AlreadyAdded) {
-    const count = [...added.cellars.values()].flat().length;
-    super(
-      `${containerCountLabel(added.item.type, count)} of ${added.item.name} ${
-        count === 1 ? "was" : "were"
-      } already added`,
-    );
+    super(alreadyAddedWords(added));
     this.added = added;
   }
 }
+
+/** XA-2: a pick's bottles land one by one, and what closes the draft last. */
+const PICK_LANDS_MS = 600;
+/** A bottle this new may be of a pick still landing. */
+const JUST_NOW_MS = 15_000;
 
 /** How many bottles one {@link DraftBottlesQuery} looks for. */
 const LOOKED_FOR = 6;
 
 /**
- * The bottles of `draft`, still open, that are in one of the person's cellars:
- * a pick filed them, and the answer that closes the draft was lost. Null when
+ * The bottles of `draft` that are in one of the person's cellars. Null when
  * there are none, or when they are all of `item`: that is the same pick again.
  * Throws, in words, unread.
  */
@@ -173,9 +193,13 @@ const alreadyAdded = async (
   onboardingId: string,
   draft: Pick<DraftNow, "reopenCount" | "quantity">,
   itemId?: string,
+  /** YA-3: how many hold `itemId` itself. */
+  sawSame?: (count: number) => void,
 ): Promise<AlreadyAdded | null> => {
   let item: AlreadyAdded["item"] | undefined;
   const cellars = new Map<string, string[]>();
+  let same = 0;
+  let justNow = false;
   for (let from = 0; from < ONBOARDING_QUANTITY_MAX; from += LOOKED_FOR) {
     const id = (n: number) =>
       draftBottleId(onboardingId, draft.reopenCount, from + n);
@@ -203,35 +227,68 @@ const alreadyAdded = async (
         if (bottle?.item == null) continue;
         here += 1;
         const { id: of, type, name } = bottle.item;
-        if (of === itemId) continue;
+        if (of === itemId) {
+          same += 1;
+          continue;
+        }
         item ??= { id: of, type, name };
         if (item.id !== of) continue;
+        if (Math.abs(Date.now() - Date.parse(bottle.createdAt)) < JUST_NOW_MS) {
+          justNow = true;
+        }
         cellars.set(node.id, [...(cellars.get(node.id) ?? []), bottle.id]);
       }
     }
     if (here === 0 && !(from + LOOKED_FOR < draft.quantity)) break;
   }
-  return item === undefined ? null : { item, cellars };
+  sawSame?.(same);
+  return item === undefined
+    ? null
+    : { draftId: onboardingId, item, cellars, justNow };
+};
+
+type Refused = AlreadyAddedError | DraftClosedError;
+
+/** What another drink's bottles say of the draft as it is now. */
+const refusedBy = async (
+  client: Client,
+  onboardingId: string,
+  itemId?: string,
+): Promise<Refused | null> => {
+  const now = await readDraftNow(client, onboardingId);
+  if (now === null) return null;
+  const closed = closedDraft(onboardingId, now);
+  if (closed?.how === "deleted") return null;
+  const added = await alreadyAdded(client, onboardingId, now, itemId);
+  if (added === null) return null;
+  return closed === undefined
+    ? new AlreadyAddedError(added)
+    : new DraftClosedError(closed, added);
 };
 
 /**
- * WM-1: the draft is open and another drink than `itemId` holds bottles of it.
- * Null when none does, or when nobody can say.
+ * WM-1: another drink than `itemId` holds bottles of the draft. Null when none
+ * does, or when nobody can say.
+ *
+ * On an open draft that is a pick whose close was lost, or another tab's pick
+ * still landing (XA-2). So new ones are read once more a moment later, and one
+ * closed by then was answered somewhere else (XA-3): nothing here is to be undone.
  */
 export const findAlreadyAdded = async (
   client: Client,
   onboardingId: string,
   itemId?: string,
-): Promise<AlreadyAddedError | null> => {
+): Promise<Refused | null> => {
+  let found: Refused | null = null;
   try {
-    const now = await readDraftNow(client, onboardingId);
-    if (now === null || closedDraft(onboardingId, now) !== undefined) {
-      return null;
+    found = await refusedBy(client, onboardingId, itemId);
+    if (!(found instanceof AlreadyAddedError) || !found.added.justNow) {
+      return found;
     }
-    const added = await alreadyAdded(client, onboardingId, now, itemId);
-    return added === null ? null : new AlreadyAddedError(added);
+    await new Promise((resolve) => setTimeout(resolve, PICK_LANDS_MS));
+    return (await refusedBy(client, onboardingId, itemId)) ?? found;
   } catch {
-    return null;
+    return found;
   }
 };
 
@@ -263,15 +320,32 @@ export const draftBottleIds = async (
   isMatch = false,
   /** WM-1: what they will hold. Another drink's there stops the add whole. */
   itemId?: string,
+  /** YA-3: how many of it the open draft has in already. */
+  sawSame?: (count: number) => void,
 ): Promise<string[]> => {
   const now = await readDraftNow(client, onboardingId);
   const closed = closedDraft(onboardingId, now);
   if (closed !== undefined && (isMatch || closed.how === "deleted")) {
-    throw new DraftClosedError(closed);
+    // XA-3: which drink it became, when its bottles say.
+    throw (
+      (await findAlreadyAdded(client, onboardingId, itemId)) ??
+      new DraftClosedError(closed)
+    );
   }
   if (now !== null && closed === undefined && itemId !== undefined) {
-    const added = await alreadyAdded(client, onboardingId, now, itemId);
-    if (added !== null) throw new AlreadyAddedError(added);
+    const added = await alreadyAdded(
+      client,
+      onboardingId,
+      now,
+      itemId,
+      sawSame,
+    );
+    if (added !== null) {
+      throw (
+        (await findAlreadyAdded(client, onboardingId, itemId)) ??
+        new AlreadyAddedError(added)
+      );
+    }
   }
   return Array.from({ length: quantity }, (_, index) =>
     draftBottleId(onboardingId, now?.reopenCount ?? 0, index),

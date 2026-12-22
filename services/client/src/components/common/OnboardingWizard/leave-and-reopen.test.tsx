@@ -3456,3 +3456,95 @@ describe("Undo on the strip of a draft finished there (s-addform-2)", () => {
     assert.equal(savedName(), "Sotol Reserve");
   });
 });
+
+describe("an add and its Undo, each telling what is so", () => {
+  test("YA-3: a leftover's bottles were in already: none is claimed, and no Undo takes them", async () => {
+    knownLager();
+    try {
+      const id = newDraft();
+      read = lager({ quantity: 3 });
+      for (const n of [0, 1, 2]) {
+        const bottle = draftBottleId(id, 0, n);
+        shelf.add(bottle);
+        shelfItems.set(bottle, { id: "w7", type: "BEER" });
+      }
+      await openDraft(id);
+      await typeLookAlike();
+      await click(button(/\+3 bottles/), "the look-alike's Add");
+      assert.equal(shelf.size, 3);
+      assert.match(shownText(), /Already added/);
+      assert.match(shownText(), /Nothing more was added/);
+      assert.doesNotMatch(shownText(), /You now have/);
+      assert.equal(button(/Undo/), undefined);
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+  });
+
+  test("XA-5: the reopen's answer lost: Undo again puts the draft back, and asks for no bottle twice", async () => {
+    const reopen = answers.ReopenDraft;
+    assert.ok(reopen);
+    try {
+      read = lager({ quantity: 2 });
+      await openDraft(newDraft());
+      await click(button(/\|Add 2 /), "Add");
+      answers.ReopenDraft = () => ({});
+      await click(button(/Undo/), "Undo");
+      assert.match(toasts.at(-1)?.title ?? "", /are out, but .* Try again/);
+      answers.ReopenDraft = reopen;
+      await click(button(/Undo/), "Undo again");
+      assert.equal(count("TakeBackCellarItems"), 1);
+      assert.equal(count("ReopenDraft"), 2);
+      assert.match(toasts.at(-1)?.title ?? "", /back on To finish/);
+      assert.equal(shelf.size, 0);
+    } finally {
+      answers.ReopenDraft = reopen;
+    }
+  });
+
+  const visit = (
+    <ItemOnboarding
+      type="BEER"
+      typeExplicit
+      chooseType
+      leading={close}
+      cellars={[{ id: HOME, name: "Home" }]}
+    />
+  );
+  const typed = async () => {
+    await click(button(/Type it/), "Type it");
+    await typeName("Harbour Porter");
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.equal(shelf.size, 1);
+  };
+
+  test("XA-6: a typed drink goes back on To finish with its words", async () => {
+    await render(visit);
+    await typed();
+    await click(button(/Undo/), "Undo");
+    assert.equal(shelf.size, 0);
+    assert.equal(count("ReopenDraft"), 1);
+    assert.equal(savedName(), "Harbour Porter");
+    assert.match(toasts.at(-1)?.title ?? "", /back on To finish/);
+  });
+
+  for (const leave of ["View bottle", "a link"]) {
+    test(`XB-5: Back to a page left by ${leave} after an add is a clean one, not the +1 sheet`, async () => {
+      const page = (shown: boolean) => (
+        <Activity mode={shown ? "visible" : "hidden"}>{visit}</Activity>
+      );
+      await render(page(true));
+      await typed();
+      assert.ok(button(/Undo/));
+      if (leave !== "a link") {
+        await click(button(/View (beer|bottle|can)/), leave);
+      }
+      await render(page(false));
+      await render(page(true));
+      assert.equal(button(/Undo/), undefined);
+      assert.doesNotMatch(shownText(), /Harbour Porter/);
+      assert.ok(button(/Type it/), "a new visit");
+      assert.equal(shelf.size, 1);
+    });
+  }
+});

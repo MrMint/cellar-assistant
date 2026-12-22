@@ -280,6 +280,7 @@ export const DraftBottleFragment = graphql(`
   fragment DraftBottle on CellarItem @_unmask {
     __typename
     id
+    createdAt
     item {
       __typename
       id

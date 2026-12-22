@@ -51,6 +51,8 @@ export type InsertCellarItemInput = {
 export type InsertCellarItemResult = {
   /** The new bottles' ids. */
   cellarItemIds: readonly string[];
+  /** YA-3: how many of them an earlier add had put in before this one. */
+  alreadyIn?: number;
 };
 
 export type UploadFilesInput = {

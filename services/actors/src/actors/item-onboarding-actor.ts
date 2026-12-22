@@ -144,7 +144,15 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { cellarItems, files, itemOnboardings } from "@cellar-assistant/db";
-import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  notInArray,
+  sql,
+} from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
@@ -894,6 +902,28 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   noCellar: row.cellarId === null && row.noCellar === true,
 });
 
+/**
+ * YA-1: what a new read of a draft leaves alone in `defaults`: the kind the
+ * person chose, the finishes undone and, once the draft was answered or saved,
+ * its look-alikes. An unanswered read's (`COMPLETED`) are the new read's own.
+ */
+const answersKept = ({
+  defaults,
+  status,
+}: OnboardingRow): Record<string, unknown> => {
+  if (!isPlainObject(defaults)) return {};
+  const kept = [
+    CHOSEN_ITEM_TYPE_KEY,
+    FINISHES_UNDONE_KEY,
+    ...(status === "COMPLETED"
+      ? []
+      : [CATALOG_CANDIDATES_KEY, DUPLICATE_CHECKED_KEY]),
+  ];
+  return Object.fromEntries(
+    kept.filter((key) => key in defaults).map((key) => [key, defaults[key]]),
+  );
+};
+
 /** VH-11: `no_cellar` as a write leaves it: a named cellar clears it. */
 const noCellarOf = (
   cellarId: string | null,
@@ -1335,6 +1365,30 @@ export class ItemOnboardingActor
       await this.#requireCellarWriteAccess(cellarId, userId);
     }
 
+    const request: ItemDefaultsRequest = {
+      itemType: input.itemType,
+      frontLabelImageId,
+      backLabelImageId,
+      barcode: input.barcode ?? null,
+      barcodeType: input.barcodeType ?? null,
+      // F-6: only with a front label, the photo the router looked at.
+      ...(input.routedItemType === undefined || frontLabelImageId === null
+        ? {}
+        : { routedItemType: routedItemTypeOf(input.routedItemType) }),
+    };
+
+    // YA-1: a back label belongs to the draft its front label is on.
+    if (
+      existing === null &&
+      frontLabelImageId !== null &&
+      backLabelImageId !== null
+    ) {
+      const draft = await this.#draftOfFront(userId, frontLabelImageId);
+      if (draft !== null) {
+        return await this.#readIntoDraft(ctx, draft, request, backLabelImageId);
+      }
+    }
+
     if (existing === null) {
       await this.tx(async (tx) => {
         await tx
@@ -1355,18 +1409,6 @@ export class ItemOnboardingActor
       });
       await this.reload();
     }
-
-    const request: ItemDefaultsRequest = {
-      itemType: input.itemType,
-      frontLabelImageId,
-      backLabelImageId,
-      barcode: input.barcode ?? null,
-      barcodeType: input.barcodeType ?? null,
-      // F-6: only with a front label, the photo the router looked at.
-      ...(input.routedItemType === undefined || frontLabelImageId === null
-        ? {}
-        : { routedItemType: routedItemTypeOf(input.routedItemType) }),
-    };
 
     // F-65: the read and the duplicate check share `start`'s one budget.
     const readStarted = Date.now();
@@ -1401,33 +1443,12 @@ export class ItemOnboardingActor
       throw error;
     }
 
-    // MC-whichone (H-44): the catalogue's look-alikes, stored with the read,
-    // reranked by the duplicate check outside any transaction.
-    const found = await this.tx((tx) =>
-      findCandidates(
-        tx,
-        result.defaults,
-        result.detectedItemType,
-        input.itemType,
-      ),
+    const defaults = await this.#withLookAlikes(
+      ctx,
+      request,
+      result,
+      readStarted,
     );
-    const defaults =
-      found === null
-        ? result.defaults
-        : withCandidates(
-            result.defaults,
-            await this.#rerank(
-              ctx,
-              frontLabelImageId,
-              result.defaults,
-              result.brandName,
-              found,
-              readStarted +
-                this.#readDeadlineMs("start") +
-                this.#decisionBudgetMs() -
-                Date.now(),
-            ),
-          );
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
@@ -1444,6 +1465,180 @@ export class ItemOnboardingActor
     });
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /**
+   * MC-whichone (H-44): the catalogue's look-alikes, stored with the read,
+   * reranked by the duplicate check outside any transaction.
+   */
+  async #withLookAlikes(
+    ctx: Ctx,
+    request: ItemDefaultsRequest,
+    result: Awaited<ReturnType<ItemDefaultsProvider>>,
+    readStarted: number,
+  ): Promise<Record<string, unknown>> {
+    const found = await this.tx((tx) =>
+      findCandidates(
+        tx,
+        result.defaults,
+        result.detectedItemType,
+        request.itemType,
+      ),
+    );
+    if (found === null) return result.defaults;
+    return withCandidates(
+      result.defaults,
+      await this.#rerank(
+        ctx,
+        request.frontLabelImageId,
+        result.defaults,
+        result.brandName,
+        found,
+        readStarted +
+          this.#readDeadlineMs("start") +
+          this.#decisionBudgetMs() -
+          Date.now(),
+      ),
+    );
+  }
+
+  /**
+   * YA-1: the owner's draft this front label is on, whichever id the back
+   * label was sent under. One still open comes first, then one with no back
+   * label yet (a draft doubled before this rule has both kinds). A session
+   * whose read failed is no draft to add to: the new read replaces it (L26).
+   */
+  async #draftOfFront(
+    userId: string,
+    frontLabelImageId: string,
+  ): Promise<OnboardingRow | null> {
+    const [row] = await this.db
+      .select()
+      .from(itemOnboardings)
+      .where(
+        and(
+          eq(itemOnboardings.userId, userId),
+          eq(itemOnboardings.frontLabelImageId, frontLabelImageId),
+          notInArray(itemOnboardings.status, ["START", "FAILED"]),
+        ),
+      )
+      .orderBy(
+        sql`${itemOnboardings.status} in ('CONFIRMED', 'MATCHED', 'DISCARDED')`,
+        sql`${itemOnboardings.backLabelImageId} is not null`,
+        desc(itemOnboardings.updatedAt),
+        desc(itemOnboardings.id),
+      )
+      .limit(1);
+    return row ?? null;
+  }
+
+  /**
+   * YA-1: read a back label into the draft it was added to. This key stays
+   * without a row, so at no moment do two drafts of the same bottles wait,
+   * whatever the caller does next or never does. The answer is the draft
+   * itself, id included. A failed read leaves it exactly as it was.
+   *
+   * The draft keeps what is the person's: its fields, count, cellar, kind,
+   * an answered "Which one?" and its undone finishes. `updated_at` stays too:
+   * it is how an open form tells a save made elsewhere (R-248).
+   *
+   * The model call runs in this key's turn, so the draft can be added or
+   * saved meanwhile. The write therefore touches only the read's own columns,
+   * only while the draft is open, and the draft's own turns read the row
+   * afresh (`onActorMethodPre`).
+   */
+  async #readIntoDraft(
+    ctx: Ctx,
+    draft: OnboardingRow,
+    request: ItemDefaultsRequest,
+    backLabelImageId: string,
+  ): Promise<ItemOnboardingDto> {
+    // Finished or deleted: answered as it stands, like `start` on its own id.
+    // So is a repeat of a back label it has already.
+    if (
+      CLOSED_ONBOARDING_STATUSES.some((status) => status === draft.status) ||
+      draft.backLabelImageId === backLabelImageId
+    ) {
+      return onboardingRowToDto(draft);
+    }
+    const readStarted = Date.now();
+    let result: Awaited<ReturnType<ItemDefaultsProvider>> | null = null;
+    try {
+      result = await withinDeadline(
+        this.#defaultsProvider(ctx, request),
+        this.#readDeadlineMs("start"),
+        "the label read",
+      );
+    } catch (error) {
+      // No reader set up: the photo is kept, with nothing read from it.
+      if (!isActorError(error) || error.reason !== "AI_UNCONFIGURED") {
+        throw error;
+      }
+    }
+    const read =
+      result !== null && Object.keys(result.defaults).length > 0
+        ? result
+        : null;
+    const detected = result?.detectedItemType ?? null;
+    if (
+      result !== null &&
+      read === null &&
+      detected !== null &&
+      detected !== request.itemType
+    ) {
+      // F-227: read against another kind's words. The caller asks again as
+      // the kind it is, so nothing is stored yet.
+      return {
+        ...onboardingRowToDto(draft),
+        defaults: jsonOrNull(result.defaults),
+        detectedItemType: detected,
+      };
+    }
+    const defaults =
+      read === null
+        ? null
+        : draft.status === "COMPLETED"
+          ? await this.#withLookAlikes(ctx, request, read, readStarted)
+          : read.defaults;
+    const stored = await this.tx(async (tx) => {
+      const [now] = await tx
+        .select()
+        .from(itemOnboardings)
+        .where(eq(itemOnboardings.id, draft.id))
+        .for("update");
+      if (
+        now === undefined ||
+        CLOSED_ONBOARDING_STATUSES.some((status) => status === now.status)
+      ) {
+        return now;
+      }
+      const [written] = await tx
+        .update(itemOnboardings)
+        .set({
+          backLabelImageId,
+          ...(read === null || defaults === null
+            ? {}
+            : {
+                defaults: { ...defaults, ...answersKept(now) },
+                rawDefaults: read.raw,
+                aiModel: read.model,
+                confidence: read.confidence,
+              }),
+        })
+        .where(eq(itemOnboardings.id, draft.id))
+        .returning();
+      return written;
+    });
+    return onboardingRowToDto(stored ?? draft);
+  }
+
+  /**
+   * YA-1: a back label's read is written to this row from another id's turn
+   * (`#readIntoDraft`), so the copy an activation holds may be behind.
+   */
+  override async onActorMethodPre(): Promise<void> {
+    await super.onActorMethodPre();
+    await this.reload();
   }
 
   /**
@@ -2122,7 +2317,11 @@ export class ItemOnboardingActor
         .set({
           status: "NEEDS_DETAILS",
           ...defaults,
-          reopenCount: sql`${itemOnboardings.reopenCount} + 1`,
+          // YA-4: a deleted draft filed nothing, so its bottles' ids stay: one
+          // of them in a cellar already is still known as this draft's.
+          ...(row.status === "DISCARDED"
+            ? {}
+            : { reopenCount: sql`${itemOnboardings.reopenCount} + 1` }),
           updatedAt: new Date(),
         })
         .where(eq(itemOnboardings.id, this.key));

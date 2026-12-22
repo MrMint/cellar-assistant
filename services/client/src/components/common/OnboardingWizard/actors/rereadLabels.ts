@@ -8,9 +8,10 @@ import type { RereadLabelsInput, RereadLabelsResult } from "./types";
  * N21's optional "Add back label", after the snap-once read (X05).
  *
  * `startItemOnboarding` is idempotent per session — asked again under the
- * same id it answers with the stored read — so reading the back label means
- * a **new** session, sent the front label already uploaded at the shutter
- * and the back one uploaded here. It is one more model call, and only ever
+ * same id it answers with the stored read — so reading the back label is asked
+ * under a **new** id, sent the front label already uploaded at the shutter
+ * and the back one uploaded here. The server reads it into the draft that
+ * front label has and answers with that draft (YA-1). It is one more model call, and only ever
  * because the person asked for it. The draft card then fills the answer into
  * the fields they have not touched (fill-empty-only, `extraction-merge.ts`).
  */

@@ -22,6 +22,8 @@ export type SuccessSheetProps = {
   owned?: number;
   /** H-77: how many bottles this add filed. */
   added?: number;
+  /** YA-3: how many of those an earlier add had put in already. */
+  alreadyIn?: number;
   /** The front-label photo, as the thumbnail (a data URL or a file URL). */
   photo?: string;
   /** The item was saved but its photo was not. */
@@ -54,7 +56,8 @@ export function SuccessSheet({
   cellarName,
   known = false,
   owned = 0,
-  added = 1,
+  added: filed = 1,
+  alreadyIn = 0,
   photo,
   imageError,
   onSnapAnother,
@@ -64,7 +67,8 @@ export function SuccessSheet({
   const inCellar = cellarName !== undefined;
   // V1-13: coffee and tea come in bags.
   const { container, containers } = typeWords(itemType);
-  const several = added > 1;
+  const added = Math.max(0, filed - alreadyIn);
+  const several = filed > 1;
   // W-21: "Snap another" only after a photo; a typed-in add goes again the
   // same way it came. "Add something else" (CAPTURE-44): "Add another" is one
   // more of this bottle everywhere else.
@@ -80,14 +84,16 @@ export function SuccessSheet({
       }}
       title={
         inCellar
-          ? `+${added} ${several ? containers : container}`
+          ? added === 0
+            ? "Already added"
+            : `+${added} ${added > 1 ? containers : container}`
           : known
             ? "Saved, not in a cellar"
             : "Added to the catalog"
       }
       description={
         inCellar
-          ? `${itemName ?? `Your ${several ? containers : container}`} ${several && itemName === undefined ? "are" : "is"} in ${cellarName}.${owned > 1 ? ` You now have ${owned}.` : ""}`
+          ? `${itemName ?? `Your ${several ? containers : container}`} ${several && itemName === undefined ? "are" : "is"} in ${cellarName}${added === 0 ? " already. Nothing more was added" : ""}.${owned > 1 ? ` You ${added === 0 ? "" : "now "}have ${owned}.` : ""}`
           : `${itemName ?? "Your item"} is ready to rate, rank and share.`
       }
       footer={

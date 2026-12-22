@@ -205,9 +205,9 @@ export function useWhichOne({
   };
 
   /** VM-3: it was finished somewhere else: nothing is written, and View. */
-  const sayFinished = (name: string, href: string) => {
+  const sayFinished = (words: string, href: string) => {
     feedback("refuse");
-    notify(`${name} was already finished`, {
+    notify(words, {
       actionLabel: "View",
       undo: () => navigate.push(href),
     });
@@ -270,7 +270,7 @@ export function useWhichOne({
     try {
       const finished = await finishedElsewhere(item);
       if (finished !== null) {
-        sayFinished(readName || item.name, finished);
+        sayFinished(`${readName || item.name} was already finished`, finished);
         return;
       }
       const asked = await stillAsked(item);
@@ -322,6 +322,15 @@ export function useWhichOne({
         refetch({ requestPolicy: "network-only" });
         return;
       }
+      // XA-3: another tab's pick closed it: this names its drink, and View.
+      if (
+        failure instanceof DraftClosedError &&
+        failure.closed.how === "finished"
+      ) {
+        const href = await finishedElsewhere(null).catch(() => null);
+        sayFinished(failure.message, href ?? `/add?draft=${onboardingId}`);
+        return;
+      }
       if (failure instanceof CellarRefused && cellars !== undefined) {
         if (into !== null) {
           setRefusedBy((now) => new Set(now).add(into));
@@ -346,7 +355,10 @@ export function useWhichOne({
     try {
       const finished = await finishedElsewhere(null);
       if (finished !== null) {
-        sayFinished(readName || "This draft", finished);
+        sayFinished(
+          `${readName || "This draft"} was already finished`,
+          finished,
+        );
         return;
       }
       await answerNone({ resolve, onboardingId });

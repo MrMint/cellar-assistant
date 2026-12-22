@@ -127,6 +127,7 @@ import { ClosedDraftState } from "./ClosedDraftState";
 import { catalogMatchSummary } from "./catalog-match";
 import {
   AlreadyAddedError,
+  DraftClosedError,
   closedDraft,
   type DraftNow,
   findAlreadyAdded,
@@ -152,6 +153,7 @@ import {
   filedBottleOf,
   undoFinish,
   undoLanding,
+  type UndoProgress,
 } from "./undo-file";
 import { useAlreadyAdded } from "./use-already-added";
 import { useDraftWrite } from "./useDraftWrite";
@@ -522,6 +524,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const takeBack = useTakeBack();
   // F-212: a resumed draft's sheet stays up while Undo runs; one tap only.
   const undoing = useRef(false);
+  // XA-5: how far each Undo got, so a second tap finishes it.
+  const undone = useRef(new Map<string, UndoProgress>());
+  const progressOf = useCallback((bottle: FiledBottle): UndoProgress => {
+    const id = bottle.cellarId === null ? bottle.draftId : bottle.cellarItemId;
+    const progress = undone.current.get(id) ?? {};
+    undone.current.set(id, progress);
+    return progress;
+  }, []);
   const undoAdded = useCallback(
     async (filed: Filed) => {
       if (filed.bottle === undefined || undoing.current) return;
@@ -537,6 +547,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             closeSettled,
           },
           filed.bottle,
+          progressOf(filed.bottle),
         );
         feedback("success");
         notify(
@@ -557,7 +568,15 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         undoing.current = false;
       }
     },
-    [removeFromCellar, reopenDraft, saveCount, navigate, takeBack, props.want],
+    [
+      removeFromCellar,
+      reopenDraft,
+      saveCount,
+      navigate,
+      takeBack,
+      props.want,
+      progressOf,
+    ],
   );
   // The strip's Undo: no toast while the camera is open (the strip says
   // it), but for a refusal, since the bottle stayed in, and a finished draft,
@@ -577,6 +596,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             closeSettled,
           },
           bottle,
+          progressOf(bottle),
         );
         feedback("success");
         replaceEntry(entry.id, () => null);
@@ -599,6 +619,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       saveCount,
       takeBack,
       props.want,
+      progressOf,
     ],
   );
   // ADD-39/56: `Add new` creates the read item from its own session, into
@@ -1301,22 +1322,19 @@ const ItemOnboardingRun = ({
   const kept = useRef(false);
   useOnHide(() => {
     if (restarted.current) return;
+    // XB-5: added, so Back finds no sheet that says so again.
+    const added = includes(state.value, ["finalPrompt", "leaving", "done"]);
     if (resumeId !== undefined) {
       if (
         kept.current ||
-        includes(state.value, [
-          "finalPrompt",
-          "leaving",
-          "done",
-          "unopened",
-          "asked",
-        ])
+        added ||
+        includes(state.value, ["unopened", "asked"])
       ) {
         onReread();
       }
       return;
     }
-    if (atCamera || kept.current) onVisitOver();
+    if (atCamera || kept.current || added) onVisitOver();
   });
   // R-32: shown again (Next only hid it), a draft finished meanwhile on
   // another device has no form any more.
@@ -1385,6 +1403,11 @@ const ItemOnboardingRun = ({
       itemId,
     );
     setChecking(false);
+    if (refused instanceof DraftClosedError) {
+      halfTyped.current?.forget();
+      send({ type: "CLOSED", closed: refused.closed });
+      return;
+    }
     if (refused !== null) {
       feedback("refuse");
       alreadyAdded.say(refused);
@@ -1971,6 +1994,8 @@ const ItemOnboardingRun = ({
             cellarItemIds: context.cellarItemIds,
             resumed: context.resumed,
             sessionOpen: context.sessionOpen,
+            filedMatch: context.filedMatch,
+            alreadyIn: context.alreadyIn,
             itemOnboardingId: context.itemOnboardingId,
             // s-addform-2: as its form held it, for the draft Undo puts back.
           },
@@ -1993,6 +2018,8 @@ const ItemOnboardingRun = ({
     context.displayImageDataUrl,
     context.resumed,
     context.sessionOpen,
+    context.filedMatch,
+    context.alreadyIn,
     cellarName,
     itemType,
     onResult,
@@ -2925,6 +2952,7 @@ const ItemOnboardingRun = ({
         known={context.filedMatch !== undefined}
         owned={owned}
         added={context.cellarItemIds?.length}
+        alreadyIn={context.alreadyIn}
         photo={displayPhoto}
         imageError={context.imageError}
         onSnapAnother={() => send({ type: "SNAP_ANOTHER" })}

@@ -5,6 +5,7 @@ import type { Client } from "urql";
 import {
   AlreadyAddedError,
   closedDraft,
+  DraftClosedError,
   draftBottleIds,
   findAlreadyAdded,
 } from "./draft-bottles";
@@ -175,5 +176,94 @@ describe("WM-1: another drink holds the draft's bottles", () => {
       "Couldn’t reach the server",
     );
     expect(await findAlreadyAdded(shelved(null), DRAFT)).toBeNull();
+  });
+});
+
+/** XA-2, XA-3, XA-7: two tabs answer one draft at once with different drinks. */
+describe("another tab's pick", () => {
+  const [first, second] = [0, 1].map((n) => draftBottleId(DRAFT, 0, n));
+  /** The draft and shelf as each look finds them; the last one stands. */
+  const looks = (
+    seen: { status: string; bottles: number }[],
+    name = "Wine a",
+  ) => {
+    let look = -1;
+    const query = (_: unknown, asked: Record<string, string>) => ({
+      toPromise: async () => {
+        if (!("id0" in asked)) {
+          look += 1;
+          const { status } = seen[Math.min(look, seen.length - 1)] ?? {};
+          const draft = { status, reopenCount: 0, quantity: 2 };
+          return {
+            data: {
+              itemOnboarding: { __typename: "ItemOnboarding", ...draft },
+            },
+          };
+        }
+        const { bottles = 0 } = seen[Math.min(look, seen.length - 1)] ?? {};
+        const node = Object.fromEntries(
+          [first, second]
+            .slice(0, bottles)
+            .filter((id) => Object.values(asked).includes(id ?? ""))
+            .map((id, n) => [
+              `bottle${n}`,
+              {
+                id,
+                createdAt: new Date().toISOString(),
+                item: { id: "a", type: "WINE", name },
+              },
+            ]),
+        );
+        return {
+          data: {
+            myCellars: {
+              __typename: "CellarConnection",
+              edges: [{ node: { id: "home", ...node } }],
+            },
+          },
+        };
+      },
+    });
+    return { query } as unknown as Client;
+  };
+
+  test("XA-2: still landing, it is waited for: the count is whole", async () => {
+    const client = looks([
+      { status: "COMPLETED", bottles: 1 },
+      { status: "COMPLETED", bottles: 2 },
+    ]);
+    const found = await findAlreadyAdded(client, DRAFT, "b");
+    expect(found).toBeInstanceOf(AlreadyAddedError);
+    expect(found?.message).toBe("2 bottles of Wine a were already added");
+  });
+
+  test("XA-2, XA-3: closed by then, it is named, and nothing is there to undo", async () => {
+    const client = looks([
+      { status: "COMPLETED", bottles: 1 },
+      { status: "MATCHED", bottles: 2 },
+    ]);
+    const found = await findAlreadyAdded(client, DRAFT, "b");
+    expect(found).toBeInstanceOf(DraftClosedError);
+    expect(found?.message).toBe(
+      "Already added somewhere else: 2 bottles of Wine a",
+    );
+  });
+
+  test("XA-3: closed before the add, it is named too", async () => {
+    const client = looks([{ status: "MATCHED", bottles: 2 }]);
+    await expect(draftBottleIds(client, DRAFT, 2, true, "b")).rejects.toThrow(
+      "Already added somewhere else: 2 bottles of Wine a",
+    );
+    await expect(draftBottleIds(client, DRAFT, 2, true, "a")).rejects.toThrow(
+      "This draft is already finished.",
+    );
+  });
+
+  test("XA-7: a long name comes last, where a toast may cut it", async () => {
+    const name = "Buffalo Trace Kentucky Straight Bourbon Whiskey";
+    const client = looks([{ status: "COMPLETED", bottles: 2 }], name);
+    expect((await findAlreadyAdded(client, DRAFT, "b"))?.message).toBe(
+      `Already added: 2 bottles of ${name}`,
+    );
   });
 });
