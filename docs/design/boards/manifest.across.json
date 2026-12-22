@@ -140,6 +140,99 @@
         "width": 1440
       },
       "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "three",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "home",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "at-cellar",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "swapped",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "two",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "done",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "nothing-fits",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "new-cellar",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "first-run",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "loading",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "desktop",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "prop": "state",
+      "props": {
+        "width": 1440
+      },
+      "owner": "across"
     }
   ]
 }
