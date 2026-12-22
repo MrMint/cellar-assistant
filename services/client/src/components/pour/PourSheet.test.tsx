@@ -609,6 +609,60 @@ describe("PourSheet", () => {
     assert.match(document.body.textContent ?? "", /was finished since/);
   });
 
+  for (const [since, words] of [
+    ["finished", /Checked in.*finished since, so its level stayed as it is/],
+    ["taken out of the cellar", /Checked in.*isn’t in the cellar any more/],
+  ] as const) {
+    test(`R-133: a pour on a bottle ${since} while the sheet was open closes, says it checked in, and Undo takes back only that`, async () => {
+      await render(
+        sheet({ percentageRemaining: 60, openAt: "2026-10-01T00:00:00Z" }),
+      );
+      await flush(20);
+      assert.ok(stored);
+      if (since === "finished") stored.emptyAt = POURED_AT;
+      else stored = null;
+      await click(button("Pour 150 ml"));
+      await flush(50);
+      assert.ok(closes > 0, "the sheet stayed open");
+      const toast = document.querySelector("[data-sonner-toast]");
+      assert.match(toast?.textContent ?? "", words);
+      const [log] = ops("LogDrink");
+      const writes = ops("SetCellarItemPercentage").length;
+      await click(button("Undo"));
+      await flush(50);
+      assert.deepEqual(
+        ops("DeleteDrinkLog").map((o) => o.variables),
+        [{ id: log?.variables.id }],
+      );
+      assert.equal(
+        ops("SetCellarItemPercentage").length,
+        writes,
+        "Undo wrote a level",
+      );
+      assert.match(document.body.textContent ?? "", /Check-in removed/);
+    });
+  }
+
+  test("R-133: a bottle found finished as the sheet opens saves nothing and says so there", async () => {
+    stored = {
+      __typename: "CellarItem",
+      id: "b1",
+      percentageRemaining: 60,
+      openAt: null,
+      emptyAt: POURED_AT,
+    };
+    await render(sheet({ percentageRemaining: 60, openAt: null }));
+    await flush(20);
+    assert.match(
+      document.querySelector('[data-slot="pour-level-error"]')?.textContent ??
+        "",
+      /finished since, so there is no level to change/,
+    );
+    assert.equal(button("Try again")?.disabled, true);
+    assert.equal(ops("LogDrink").length, 0);
+    assert.equal(closes, 0);
+  });
+
   test("a failed level says so inline and the primary becomes Try again (FI2-20)", async () => {
     override = {
       SetCellarItemPercentage: { errors: [{ message: "offline" }] },

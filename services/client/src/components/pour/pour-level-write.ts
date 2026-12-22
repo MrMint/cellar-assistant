@@ -164,6 +164,12 @@ export const levelProblem = (
   return { words: "The level didn’t save.", final: false };
 };
 
+/** The toast's second line, for a pour checked in on a bottle with no level left to set. */
+export const levelStayed = (error: ApiFailure): string =>
+  error.reason === "BOTTLE_FINISHED"
+    ? "The bottle was finished since, so its level stayed as it is."
+    : "The bottle isn’t in the cellar any more, so its level stayed as it is.";
+
 /** Undo's toast, for a level that couldn't be given back. */
 export const giveBackProblem = (error: ApiFailure): string => {
   if (error.reason === "BOTTLE_FINISHED") {
