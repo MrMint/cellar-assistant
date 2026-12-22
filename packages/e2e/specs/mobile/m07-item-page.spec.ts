@@ -15,7 +15,7 @@ import { Gql } from "../../fixtures/test.ts";
  *    logs the drink in one tap), and the row's Log opens "Log a drink" for
  *    that bottle.
  * 3. The bottle URL is the same page with that bottle selected, its row open
- *    with Check in, and ⋯ ends with Delete this bottle.
+ *    with Check in, and ⋯ ends with Mark finished and Remove.
  *
  * Creates one cellar (deleted after) and one tea; no places.
  */
@@ -252,16 +252,15 @@ test("the bottle URL is this page with that bottle selected", async ({
     bottles.getByRole("button", { name: "Check in", exact: true }),
   ).toBeVisible();
   await expect(bottles.getByRole("button", { name: /^Steep…$/ })).toBeVisible();
-  // Delete this bottle is in ⋯, last.
+  // Mark finished and Remove are in ⋯, last (OWNER-4).
   await page.getByRole("button", { name: "More actions", exact: true }).click();
   const menu = page.getByTestId("item-menu");
-  // dd5d426f: in the kind's own noun ("Delete this bag").
   await expect(
-    menu.getByRole("button", { name: /^Delete this \w+$/ }),
+    menu.getByRole("button", { name: "Mark finished" }),
   ).toBeVisible();
   const labels = (await menu.getByRole("button").allTextContents())
     .map((label) => label.trim())
     .filter((label) => label !== "");
-  expect(labels.at(-1)).toMatch(/^Delete this \w+$/);
+  expect(labels.at(-1)).toBe("Remove, added by mistake");
   expect(noise.pageErrors).toEqual([]);
 });

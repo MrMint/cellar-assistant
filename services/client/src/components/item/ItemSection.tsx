@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * One block of the item page — what each Joy `Card` was — drawn the way an
- * `InsetSection` is (design §3.3): the heading is an overline *above* a
+ * `InsetSection` is (design §3.3): the heading is the page's large one *above* a
  * tonal `surface-1` block, with no border and a 16 pt inset. X09 made the
  * page one column of these, so the restored cards (brands, recipes,
  * reviews) and the new `InsetSection`s ("Your bottles", "Your log") read as
@@ -48,10 +48,10 @@ export function ItemSection({
       className={cn("flex min-w-0 flex-col gap-2", className)}
       {...props}
     >
-      <div className="flex min-h-6 items-end justify-between gap-2 px-4">
+      <div className="flex min-h-6 items-end justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           {icon}
-          <h2 className="t-micro truncate text-ink-3">{title}</h2>
+          <h2 className="t-quote truncate font-light text-ink">{title}</h2>
         </div>
         {action}
       </div>
