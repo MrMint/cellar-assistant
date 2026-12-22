@@ -82,11 +82,8 @@ const monthOf = (iso: string, now: number): string | null => {
     : `${month} ${at.getUTCFullYear()}`;
 };
 
-/** A friend by first name, as the board does ("Maya had it here"). */
-const firstName = (name: string | null): string => {
-  const first = name?.trim().split(/\s+/)[0];
-  return first === undefined || first === "" ? "A friend" : first;
-};
+/** A friend by full name, as profiles write it (PEOPLE-28). */
+const friendWord = (name: string | null): string => name?.trim() || "A friend";
 
 /**
  * The second line: why this place is here, and when.
@@ -100,7 +97,7 @@ export const seenAtWhy = (row: SeenAtRow, now: number | null): string => {
       ? "On the menu"
       : `On the menu · scanned ${ago === "less than a minute" ? "just now" : `${ago} ago`}`;
   }
-  const who = row.kind === "OWN_LOG" ? "You" : firstName(row.friendName);
+  const who = row.kind === "OWN_LOG" ? "You" : friendWord(row.friendName);
   const when = row.at === null || now === null ? null : monthOf(row.at, now);
   return when === null ? `${who} had it here` : `${who} had it here · ${when}`;
 };

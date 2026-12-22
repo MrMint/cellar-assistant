@@ -22,7 +22,6 @@ import {
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { unwrapResult } from "@/lib/api/result";
-import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 
 type BrandOption = {
@@ -310,19 +309,6 @@ export function BrandPicker({
         <FieldDescription id={noteId} className="break-words">
           {words.newNote(trimmedInput)}
         </FieldDescription>
-      )}
-      {showNewBrandNote && options.length === 0 && !disabled && (
-        // H-134: no brand matched, so the way back is one tap.
-        <button
-          type="button"
-          onClick={() => {
-            feedback("tick");
-            clear();
-          }}
-          className="t-body min-h-11 self-start rounded-md border border-edge-2 px-3 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2"
-        >
-          Clear search
-        </button>
       )}
     </Field>
   );

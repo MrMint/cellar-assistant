@@ -916,17 +916,24 @@ describe("TabBar", () => {
     );
   });
 
-  test("X10: Home at the landing and the top opens the search sheet", () => {
+  test("X10, L14: Home on Home scrolls to the top, and at the top does nothing more", () => {
     const home = TABS.find((t) => t.key === "home");
     assert.ok(home);
     assert.equal(home.href, "/");
-    const scroller = { scrollTop: 0, scrollTo: () => {} } as unknown as Element;
+    const scrolled: number[] = [];
+    const at = (scrollTop: number) =>
+      ({
+        scrollTop,
+        scrollTo: ({ top }: { top: number }) => scrolled.push(top),
+      }) as unknown as Element;
     const nav: string[] = [];
-    assert.equal(
-      handleActiveTabTap(home, "/", (h) => nav.push(h), scroller),
-      true,
-    );
-    assert.deepEqual(nav, ["/search"]);
+    const tap = (scrollTop: number) =>
+      handleActiveTabTap(home, "/", (h) => nav.push(h), at(scrollTop));
+    assert.equal(tap(300), true);
+    assert.deepEqual(scrolled, [0]);
+    assert.equal(tap(0), false);
+    assert.deepEqual(scrolled, [0]);
+    assert.deepEqual(nav, []);
   });
 });
 

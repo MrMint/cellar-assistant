@@ -767,6 +767,12 @@ const AddTierListItemsPayloadType = builder
           "longer readable.",
         resolve: (payload) => payload.skipped,
       }),
+      seq: t.exposeInt("seq", {
+        nullable: true,
+        description:
+          "The ADD edit's own seq, to undo exactly this add " +
+          "(`undoTierListEdit`'s expectedSeq). Null when it recorded none.",
+      }),
     }),
   });
 
@@ -852,6 +858,7 @@ const RemovedTierListItemType = builder
 type ReorderBandPayload = {
   readonly band: number;
   readonly items: readonly TierListItemDto[];
+  readonly seq: number | null;
 };
 
 const ReorderBandPayloadType = builder
@@ -864,6 +871,12 @@ const ReorderBandPayloadType = builder
       "read it back through `TierList.items` if you need to show it.",
     fields: (t) => ({
       band: t.exposeInt("band"),
+      seq: t.exposeInt("seq", {
+        nullable: true,
+        description:
+          "The MOVE edit's own seq, to undo exactly this move " +
+          "(`undoTierListEdit`'s expectedSeq). Null when nothing moved.",
+      }),
       items: t.field({
         type: TierListItemConnection,
         args: t.arg.connectionArgs(),
@@ -1198,7 +1211,7 @@ builder.mutationField("reorderTierListBand", (t) =>
           ? undefined
           : String(args.movedId);
       // A name the call doesn't place is no subject; the actor guesses.
-      const items = await context
+      const { items, seq } = await context
         .actor(TierListActorDescriptor, String(args.tierListId))
         .reorderBand(
           args.band,
@@ -1207,7 +1220,7 @@ builder.mutationField("reorderTierListBand", (t) =>
             ? [movedId]
             : []),
         );
-      return { band: args.band, items };
+      return { band: args.band, items, seq };
     },
   }),
 );

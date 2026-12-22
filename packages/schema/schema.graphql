@@ -258,6 +258,11 @@ type AddTierListItemsPayload {
   ): TierListItemConnection!
 
   """
+  The ADD edit's own seq, to undo exactly this add (`undoTierListEdit`'s expectedSeq). Null when it recorded none.
+  """
+  seq: Int
+
+  """
   Entries not added: already on the list, named twice, or no longer readable.
   """
   skippedCount: Int!
@@ -8237,6 +8242,11 @@ type ReorderBandPayload {
     """
     last: Int
   ): TierListItemConnection!
+
+  """
+  The MOVE edit's own seq, to undo exactly this move (`undoTierListEdit`'s expectedSeq). Null when nothing moved.
+  """
+  seq: Int
 }
 
 union ReorderTierListBandResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ReorderBandPayload | ValidationError
@@ -10895,7 +10905,7 @@ type Viewer {
     last: Int
 
     """
-    How many hits the actor returns — 1 to 50, 50 when omitted. Not pagination: `first`/`after` page this set.
+    How many hits the actor returns — 1 to 100, 100 when omitted. Not pagination: `first`/`after` page this set.
     """
     limit: Int
     term: String!

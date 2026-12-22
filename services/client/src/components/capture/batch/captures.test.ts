@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
   type CaptureDeps,
   type CaptureOutcome,
@@ -235,6 +235,111 @@ describe("a row's earlier session goes when it is read again (F-17, F-18)", () =
       { name: "a", cellarId: "cellar-1" },
       { name: "a", cellarId: "cellar-1", replaces: "ob-a-1" },
     ]);
+  });
+});
+
+describe("CAPTURE-4: offline", () => {
+  const network = globalThis as unknown as {
+    navigator: { onLine?: boolean };
+    window?: EventTarget;
+  };
+  const before = { navigator: network.navigator, window: network.window };
+  afterEach(() => {
+    for (const key of ["navigator", "window"] as const)
+      Object.defineProperty(globalThis, key, {
+        configurable: true,
+        writable: true,
+        value: before[key],
+      });
+  });
+
+  test("a photo added offline waits, and sends once the connection is back", async () => {
+    const page = new EventTarget();
+    const nav = { onLine: false };
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: nav,
+    });
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: page,
+    });
+    const cellars: string[] = [];
+    const queue = createCaptureQueue("cellar-1", {
+      capture: async (file, { cellarId }) => {
+        if (!nav.onLine) throw new TypeError("Failed to fetch");
+        cellars.push(cellarId);
+        return added(file.name);
+      },
+      undo: async () => {},
+    });
+    queue.add(["a", "b", "c", "d"].map((name) => photo(name)));
+    await queue.idle();
+    expect(runCountLine(queue.snapshot().rows)).toBe("4 photos · 4 waiting");
+    expect(queue.snapshot().stopped?.title).toBe("You're offline");
+
+    nav.onLine = true;
+    page.dispatchEvent(new Event("online"));
+    await queue.idle();
+    expect(queue.snapshot().stopped).toBeNull();
+    expect(runCountLine(queue.snapshot().rows)).toBe("4 photos · 4 added");
+    expect(cellars).toEqual(Array(4).fill("cellar-1"));
+  });
+});
+
+describe("CAPTURE-11: Done on a stopped run", () => {
+  const stop = (file: File, kept: boolean): CaptureOutcome => ({
+    kind: "stop",
+    title: "You've reached your limit for now",
+    detail: "Try again later.",
+    onboardingId: `ob-${file.name}`,
+    kept,
+  });
+
+  test("keep sends each photo held only here, once; a resend replaces its draft", async () => {
+    const sent: string[] = [];
+    let limited = true;
+    const queue = createCaptureQueue("cellar-1", {
+      capture: async (file, { replaces }) => {
+        sent.push(
+          `${file.name}${replaces === undefined ? "" : `<${replaces}`}`,
+        );
+        return limited ? stop(file, true) : added(file.name);
+      },
+      undo: async () => {},
+    });
+    queue.add(["a", "b", "c", "d", "e", "f"].map((name) => photo(name)));
+    await queue.idle();
+    expect(sent).toEqual(["a", "b", "c"]);
+    expect(await queue.keep()).toBe(0);
+    expect(sent.toSorted()).toEqual(["a", "b", "c", "d", "e", "f"]);
+    expect(queue.snapshot().rows.every((row) => row.kept === true)).toBe(true);
+
+    limited = false;
+    sent.length = 0;
+    queue.resume();
+    await queue.idle();
+    expect(sent).toContain("a<ob-a");
+    expect(sent).toHaveLength(6);
+  });
+
+  test("keep says how many it couldn't send; dropped, they never are", async () => {
+    let calls = 0;
+    const queue = createCaptureQueue("cellar-1", {
+      capture: async (file) => {
+        calls += 1;
+        return stop(file, false);
+      },
+      undo: async () => {},
+    });
+    queue.add([photo("a"), photo("b")]);
+    await queue.idle();
+    expect(await queue.keep()).toBe(2);
+    queue.drop();
+    calls = 0;
+    queue.resume();
+    expect(calls).toBe(0);
+    expect(queue.snapshot().rows).toEqual([]);
   });
 });
 

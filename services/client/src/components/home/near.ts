@@ -115,15 +115,19 @@ export const nearView = <
 };
 
 /**
- * Where Near reads from (F-59, H5C-homea-1, FR-28): your location (live or
- * the cookie's) when there is one; else, when MC-where names a cellar with a
+ * Where Near reads from (F-59, H5C-homea-1, FR-28): the place you said you
+ * are at, so the rows are near the place the title names (HOME-4); else your
+ * location (live or the cookie's) when there is one; else, when MC-where names a cellar with a
  * place (`Cellar.place`), that place's point, so "Near <cellar>" holds with
  * location off; else nowhere, and Near draws nothing.
  */
 export const nearOrigin = ({
+  place: picked = null,
   live,
   cellar,
 }: {
+  /** The point of the place MC-where names. */
+  place?: { readonly lat: number; readonly lng: number } | null;
   live: { readonly lat: number; readonly lng: number } | null;
   cellar: {
     readonly name: string;
@@ -136,6 +140,7 @@ export const nearOrigin = ({
   point: { lat: number; lng: number };
   cellarPlaceId: string | null;
 } | null => {
+  if (picked !== null) return { point: picked, cellarPlaceId: null };
   if (live !== null) return { point: live, cellarPlaceId: null };
   const place = cellar?.place;
   if (place == null) return null;

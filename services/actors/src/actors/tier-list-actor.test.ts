@@ -1134,7 +1134,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
           b.id,
         ]);
 
-        const positions = result
+        const positions = result.items
           .slice()
           .sort((x, y) => x.position - y.position)
           .map((n) => ({ id: n.id, band: n.band, position: n.position }));
@@ -1192,7 +1192,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
           dest0.id,
         ]);
 
-        const destPositions = destResult
+        const destPositions = destResult.items
           .slice()
           .sort((x, y) => x.position - y.position)
           .map((n) => ({ id: n.id, band: n.band, position: n.position }));
@@ -1256,7 +1256,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
 
         const result = await actor.reorderBand(userCtx(owner, "r"), 5, [x.id]);
 
-        expect(result.map((n) => [n.id, n.band, n.position])).toEqual([
+        expect(result.items.map((n) => [n.id, n.band, n.position])).toEqual([
           [x.id, 5, 0],
         ]);
         const [row] = await db
@@ -1298,7 +1298,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
           b.id.toUpperCase(),
         ]);
         expect(
-          reordered
+          reordered.items
             .slice()
             .sort((x, y) => x.position - y.position)
             .map((n) => [n.id, n.position]),
@@ -1415,7 +1415,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
           b.id,
         ]);
 
-        const positions = second
+        const positions = second.items
           .slice()
           .sort((x, y) => x.position - y.position)
           .map((n) => ({ id: n.id, position: n.position }));
@@ -2575,6 +2575,50 @@ describe.skipIf(skip)("TierListActor edit history (D4)", () => {
       expect(removed.seq).toBe(top?.seq);
 
       await actor.undo(ctx, removed.seq);
+      expect(await board(actor, ctx)).toEqual(before);
+    });
+  });
+
+  it("H-29: a move and a multi-add return their own seq; an edit made since makes Undo refuse", async () => {
+    await withTestDb(async (db) => {
+      const { actor, wines, ctx } = await setup(db);
+      const added = await actor.addItems(
+        ctx,
+        wines.map((id) => ({ entry: { type: "WINE" as const, id } })),
+      );
+      expect(added.seq).toBe((await actor.editHistory(ctx))?.undo?.seq);
+      const [first, second] = added.added.map((row) => row.id);
+      if (first === undefined || second === undefined) {
+        throw new Error("fixture");
+      }
+      const again = await actor.addItems(
+        ctx,
+        wines.map((id) => ({ entry: { type: "WINE" as const, id } })),
+      );
+      expect(again.seq).toBeNull();
+
+      // The wrong user moves nothing, and so writes no edit to undo.
+      const stranger = await seedUser(db);
+      await expect(
+        actor.reorderBand(userCtx(stranger, "r"), 5, [first], first),
+      ).rejects.toThrow();
+      expect((await actor.editHistory(ctx))?.undo?.seq).toBe(added.seq);
+
+      const before = await board(actor, ctx);
+      const moved = await actor.reorderBand(ctx, 5, [first], first);
+      expect(moved.seq).toBe((await actor.editHistory(ctx))?.undo?.seq);
+      // Where it already stands: nothing recorded, nothing to undo.
+      expect((await actor.reorderBand(ctx, 5, [first], first)).seq).toBeNull();
+
+      // Another device's edit on top: this move's Undo is refused.
+      const theirs = await actor.reorderBand(ctx, 4, [second], second);
+      const both = await board(actor, ctx);
+      await expect(actor.undo(ctx, moved.seq ?? 0)).rejects.toMatchObject({
+        reason: "TIER_LIST_HISTORY_MOVED",
+      });
+      expect(await board(actor, ctx)).toEqual(both);
+      await actor.undo(ctx, theirs.seq ?? 0);
+      await actor.undo(ctx, moved.seq ?? 0);
       expect(await board(actor, ctx)).toEqual(before);
     });
   });

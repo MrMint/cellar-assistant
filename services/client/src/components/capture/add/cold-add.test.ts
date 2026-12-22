@@ -35,7 +35,11 @@ describe("coldAdd", () => {
     }
   });
 
-  test("search's Add it and a bare /add open the dialog", () => {
+  test("HOME-10: search's Add it opens Type it with the words", () => {
+    assert.equal(importStartOf(reader("mode=type&name=sotol")).name, "sotol");
+  });
+
+  test("a name with no mode and a bare /add open the dialog", () => {
     assert.deepEqual(coldAdd(reader("name=sotol")), {
       kind: "dialog",
       cellar: undefined,

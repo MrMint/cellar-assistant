@@ -78,6 +78,17 @@ describe("landing after a stop (F-17)", () => {
     });
   });
 
+  test("CAPTURE-11: a waiting photo the server kept is kept; a failed one with no session isn't", () => {
+    const rows = [
+      row("r1", "waiting", { kept: true, replaces: "ob-1" }),
+      row("r2", "failed", { onboardingId: "ob-2" }),
+      row("r3", "failed"),
+    ];
+    expect(landing("c1", rows, { stopped: true }).toast).toMatchObject({
+      message: "2 kept in To finish · 1 photo not sent",
+    });
+  });
+
   test("nothing kept, only unsent photos: no View, just what was left", () => {
     expect(
       landing("c1", [row("r1", "waiting")], { stopped: true }).toast,

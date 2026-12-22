@@ -189,7 +189,7 @@ describe("SearchSections", () => {
     assert.ok(!html.includes("size-9"));
     assert.equal(html.match(/data-slot="empty-disc"/g)?.length, 1);
     assert.match(text, /Add it/);
-    assert.match(html, /href="\/add\?name=sotol"/);
+    assert.match(html, /href="\/add\/import\?mode=type&amp;name=sotol"/);
     assert.equal(html.match(/<a /g)?.length, 1);
   });
 
@@ -271,6 +271,21 @@ describe("SearchSections", () => {
       ),
     );
     assert.match(capped, /first 20 of 200\+/);
+    assert.match(capped, /Add a word to narrow them/);
+    assert.doesNotMatch(capped, /Show more/);
+    // HOME-20: with more to load it offers them instead of the advice.
+    const more = renderToStaticMarkup(
+      <SearchSections
+        query="red"
+        sections={[{ ...items, rows: rows("Item", 20) }]}
+        focus="items"
+        showMore="/search?q=red&in=items&show=2"
+        semanticSearch={true}
+      />,
+    );
+    assert.match(more, /href="\/search\?q=red&amp;in=items&amp;show=2"/);
+    assert.match(textOf(more), /Show more/);
+    assert.doesNotMatch(textOf(more), /Add a word/);
     const whole = textOf(
       renderToStaticMarkup(
         <SearchSections

@@ -5,7 +5,14 @@
  * Postgres in `tier-list-actor-x16.test.ts`.
  */
 import { bandForScore } from "@cellar-assistant/contracts";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { seedWine } from "./search-testing.ts";
+import {
+  closeTestDb,
+  resolveTestDatabase,
+  seedUser,
+  withTestDb,
+} from "./testing.ts";
 import { appendedSnapshots, movedCount } from "./tier-list-history.ts";
 import {
   claimSections,
@@ -13,6 +20,7 @@ import {
   myScoreOf,
   pickSimilar,
   SIMILAR_MAX_DISTANCE,
+  tryNextFor,
 } from "./tier-list-suggestions.ts";
 
 describe("claimSections", () => {
@@ -126,5 +134,27 @@ describe("movedCount", () => {
       ),
     ).toBe(3);
     expect(movedCount({ "5": ["a"] }, { "5": ["a"] })).toBe(0);
+  });
+});
+
+const { skip } = await resolveTestDatabase();
+
+describe.skipIf(skip)("tryNextFor by name (H-18, L12)", () => {
+  afterAll(closeTestDb);
+
+  it("an accent-only difference is still the same name", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const top = await seedWine(db, me, "Château Pétrus");
+      const alike = await seedWine(db, me, "Chateau Petrus");
+      await seedWine(db, me, "Something else");
+      const cards = await tryNextFor(
+        db,
+        { kind: "viewer", viewer: me, friendIds: [] },
+        "WINE",
+        [{ entry: { type: "WINE", id: top.id }, band: 5, position: 0 }],
+      );
+      expect(cards.map((card) => card.entry.id)).toEqual([alike.id]);
+    });
   });
 });

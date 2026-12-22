@@ -607,12 +607,46 @@ export const attributesToSave = (
   return attributes;
 };
 
+/**
+ * What an edit changed, for `updateItem`: a field left as it was is left out,
+ * and one the person emptied is sent as `null` (ITEM-3).
+ */
+export const attributeChanges = (
+  type: ApiItemType,
+  before: Readonly<Record<string, string>>,
+  after: Readonly<Record<string, string>>,
+): Record<string, string | number | boolean | null> => {
+  const changes: Record<string, string | number | boolean | null> = {};
+  for (const field of ITEM_FORM_RULES[type].attributes) {
+    const raw = (after[field.key] ?? "").trim();
+    if (raw === (before[field.key] ?? "").trim()) continue;
+    changes[field.key] = coerceAttributeValue(field, raw);
+  }
+  return changes;
+};
+
 /** The longest item name the server takes (`ITEM_NAME_MAX`, item-actor.ts). */
 export const ITEM_NAME_MAX = 200;
 
+/** The oldest vintage a form takes (`EARLIEST_YEAR`, item-actor.ts). */
+const EARLIEST_YEAR = 1700;
+
+/** The strength past which a kind is asked about, not refused (ITEM-16). */
+const UNUSUAL_STRENGTH: Partial<Record<ApiItemType, number>> = {
+  WINE: 25,
+  BEER: 20,
+  SAKE: 25,
+  SPIRIT: 80,
+};
+
+/** Whether a strength is possible but unlikely for its kind. */
+export const isUnusualStrength = (type: ApiItemType, raw: string): boolean =>
+  Number(raw) > (UNUSUAL_STRENGTH[type] ?? 100);
+
 /**
  * What the person wrote that the item cannot hold, as a sentence per form
- * path. `labels` are the fields the form shows, by path, in its own words. The server's `requireItemLimits` refuses the same values; here they
+ * path. `labels` are the fields the form shows, by path, in its own
+ * words. The server's `requireItemLimits` refuses the same values; here they
  * are said on the field, before anything is sent.
  */
 export const itemProblems = (
@@ -644,8 +678,13 @@ export const itemProblems = (
       });
     if (field.kind === "date" || field.kind === "year") {
       const year = Number(raw.slice(0, 4));
-      if (!/^\d{4}(-\d{2}-\d{2})?$/.test(raw) || year < 1000) {
-        say("a year, like 2019");
+      const thisYear = new Date().getFullYear();
+      if (
+        !/^\d{4}(-\d{2}-\d{2})?$/.test(raw) ||
+        year < EARLIEST_YEAR ||
+        year > thisYear
+      ) {
+        say(`a year from ${EARLIEST_YEAR} to ${thisYear}`);
       }
     } else if (field.kind === "number") {
       if (field.key === "internationalBitternessUnit") {

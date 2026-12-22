@@ -41,6 +41,7 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider } = await import("urql");
+const { fetchExchange } = await import("@urql/core");
 const { handleAppKey, usePageKeyGroups } =
   await import("@/components/app/overlays/app-keys");
 const { resetLayers } = await import("@/components/app/overlays/layers");
@@ -250,6 +251,33 @@ describe("/activity from md: list and preview (DSA-13)", () => {
     assert.equal(pushed.length, 0);
   });
 
+  test("a page folded to one row reads on by itself, and stops when it fails (FRESH-25)", async () => {
+    let reads = 0;
+    const failing = new Client({
+      url: "http://test.invalid/graphql",
+      exchanges: [fetchExchange],
+      preferGetMethod: false,
+      fetch: (async () => {
+        reads += 1;
+        return new Response("no", { status: 500 });
+      }) as unknown as typeof fetch,
+    });
+    await act(async () => {
+      root.render(
+        <Provider value={failing}>
+          <ActivityFeed
+            initialNodes={NODES.slice(0, 2)}
+            initialCursor="c"
+            initialHasMore
+            viewerId="v"
+          />
+        </Provider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    assert.equal(reads, 1);
+  });
+
   test("[ and ] step the whose chips, held at the ends", () => {
     assert.equal(stepChip("All", 1), "You");
     assert.equal(stepChip("You", 1), "Friends");
@@ -270,7 +298,7 @@ describe("/activity from md: list and preview (DSA-13)", () => {
       "Friends",
       "Rated",
       "Ranked",
-      "Had",
+      "Checked in",
       "Added",
     ]);
   });
@@ -286,11 +314,11 @@ describe("/activity from md: list and preview (DSA-13)", () => {
         .filter((b) => b.getAttribute("aria-pressed") === "true")
         .map((b) => b.textContent);
     assert.deepEqual(pressed(), ["All"]);
-    await act(async () => chip("Had")?.click());
-    assert.deepEqual(pressed(), ["All", "Had"]);
+    await act(async () => chip("Checked in")?.click());
+    assert.deepEqual(pressed(), ["All", "Checked in"]);
     await act(async () => chip("You")?.click());
-    assert.deepEqual(pressed(), ["You", "Had"]);
-    await act(async () => chip("Had")?.click());
+    assert.deepEqual(pressed(), ["You", "Checked in"]);
+    await act(async () => chip("Checked in")?.click());
     assert.deepEqual(pressed(), ["You"]);
   });
 

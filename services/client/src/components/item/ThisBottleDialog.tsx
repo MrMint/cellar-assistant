@@ -31,6 +31,7 @@ type MoveBottle = {
   cellarId: string;
   emptyAt: string | null;
   location?: string | null;
+  percentageRemaining?: number | null;
 };
 
 /**
@@ -141,6 +142,7 @@ export function ThisBottleDialog({
             priceAmount: f.priceAmount ?? null,
             priceCurrency: f.priceCurrency ?? null,
             location: f.location ?? null,
+            percentageRemaining: row.percentageRemaining ?? null,
           };
         })();
   const noun = blockNoun(itemType);

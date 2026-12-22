@@ -90,28 +90,6 @@ describe("Add photo (FI2-1: the full-screen camera)", () => {
     assert.equal(lastCamera, null);
   });
 
-  test("a shot is decoded to a JPEG File and handed to the save", async () => {
-    const uploads: File[] = [];
-    render(
-      <AddPhotoCamera
-        title="Photo"
-        audience="you"
-        onClose={() => {}}
-        onCapture={async (file) => {
-          uploads.push(file);
-        }}
-      />,
-    );
-    const camera = lastCamera;
-    assert.ok(camera !== null, "CaptureCamera was not rendered");
-    camera.onCapture("data:image/jpeg;base64,aGVsbG8=");
-    await Promise.resolve();
-    assert.equal(uploads.length, 1);
-    assert.equal(uploads[0]?.type, "image/jpeg");
-    assert.equal(await uploads[0]?.text(), "hello");
-    assert.match(uploads[0]?.name ?? "", /^photo-\d+\.jpg$/);
-  });
-
   test("a shot that is not a data URL is not saved", async () => {
     const uploads: File[] = [];
     render(

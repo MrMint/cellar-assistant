@@ -31,7 +31,6 @@ describe("hand-rolled text controls keep a 3:1 outline (FR-1, FR-21)", () => {
     ["../cellar/list/CellarList.tsx", 'data-slot="cellar-edit"'],
     ["../../app/(authenticated)/cellars/(list)/DrinkSoonPanel.tsx", "See all"],
     ["../tier-list/TierListViewPage.tsx", 'data-slot="arrange-edit-order"'],
-    ["../brand/BrandPicker.tsx", "Clear search"],
     ["../capture/which-one/CaptureStrip.tsx", '"Undo" : "Finish"'],
     ["../search/SearchRecents.tsx", "Clear\n"],
     ["../search/SearchPageLayout.tsx", "Cancel\n"],
