@@ -3,6 +3,7 @@
  * no section at all (no heading over an empty box), the owner is told what
  * would fill it, a failed read is said as one, and a card's reason is words.
  */
+import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -11,6 +12,11 @@ GlobalRegistrator.register({ url: "http://localhost/tier-lists/tl-1" });
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+// A card's bookmark re-reads the pages after a change (R-51).
+mock.module("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {} }),
+}));
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");

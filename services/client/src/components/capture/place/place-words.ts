@@ -9,6 +9,7 @@
  * Pure — `place-words.test.ts`.
  */
 import {
+  CLOSED_FOR_GOOD,
   categoryWords,
   distanceWords,
   type PlaceKind,
@@ -44,12 +45,20 @@ export const nearbyLine = (
     .filter((part): part is string => part !== null)
     .join(" · ");
 
-/** A search result's line: "Wine bar · Wauwatosa" (no fix to measure from). */
+/**
+ * A search result's line: "Wine bar · Wauwatosa" (no fix to measure from). A
+ * place that closed for good says so first, as the map's rows do (R-53).
+ */
 export const foundLine = (
   category: string | null | undefined,
   locality: string | null | undefined,
+  closedPermanently: boolean | null | undefined,
 ): string =>
-  [category ? categoryWords(category) : null, locality || null]
+  [
+    closedPermanently === true ? CLOSED_FOR_GOOD : null,
+    category ? categoryWords(category) : null,
+    locality || null,
+  ]
     .filter((part): part is string => part !== null)
     .join(" · ");
 

@@ -485,7 +485,11 @@ export function WhereSheet({
       ? result.data.edges.map(({ node }) => ({
           id: node.id,
           name: node.name,
-          line: foundLine(node.primaryCategory, node.locality),
+          line: foundLine(
+            node.primaryCategory,
+            node.locality,
+            node.closedPermanently,
+          ),
         }))
       : [];
   }, [search.data]);

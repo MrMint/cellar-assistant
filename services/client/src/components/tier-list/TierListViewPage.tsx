@@ -2400,7 +2400,8 @@ export function TierListViewPage({
           aria-label="List actions"
           // Three buttons in a 358 phone row: 16 px glyphs, tight
           // padding, and Add takes what is left; opaque, so rows never show
-          // through it (LST-3). Sticky past the scroller's 16 px padding
+          // through it (LST-3). Under 375 the glyphs go, so the words fit
+          // (R-56). Sticky past the scroller's 16 px padding
           // (-bottom-4, -mb-4) and out to its edges, with a hairline top.
           className="sticky -bottom-4 -mx-4 -mb-4 mt-auto w-auto max-w-none gap-1.5 rounded-none border-rule border-t bg-background! px-4 py-1.5 [&>[data-slot=button]]:gap-1.5 [&>[data-slot=button]]:px-3"
         >
@@ -2422,7 +2423,7 @@ export function TierListViewPage({
               <Filter
                 aria-hidden
                 strokeWidth={ICON_STROKE}
-                className="size-4"
+                className="size-4 max-[374px]:hidden"
               />
             )}
             Filter
@@ -2450,14 +2451,18 @@ export function TierListViewPage({
               <MyLocation
                 aria-hidden
                 strokeWidth={ICON_STROKE}
-                className="size-4"
+                className="size-4 max-[374px]:hidden"
               />
               Near me
             </Button>
           )}
           {canArrange && (
             <Button className="min-w-0 flex-1!" onClick={openAdd}>
-              <Add aria-hidden strokeWidth={ICON_STROKE} className="size-4" />
+              <Add
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-4 max-[374px]:hidden"
+              />
               Add a {noun(1)}
             </Button>
           )}

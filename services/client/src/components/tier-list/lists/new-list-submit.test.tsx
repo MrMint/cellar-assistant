@@ -78,6 +78,74 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
+describe("New list's suggested name (R-54)", () => {
+  const nameField = (host: HTMLElement) => {
+    const field = host.querySelector("input");
+    assert.ok(field);
+    return field;
+  };
+  const picked = (field: HTMLInputElement) =>
+    field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0);
+  /** Focus, then the tap's own caret at the end, then its click. */
+  const tap = (field: HTMLInputElement) =>
+    act(async () => {
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+      field.click();
+    });
+  const type = (field: HTMLInputElement, text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(field, text);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  test("focus selects it, by key or tap; a second tap places the caret", async () => {
+    const view = await mount(<TierListForm onSubmitted={() => {}} />);
+    const field = nameField(view.host);
+    await act(async () => field.focus());
+    assert.equal(picked(field), "My wines");
+    await act(async () => field.blur());
+    await tap(field);
+    assert.equal(picked(field), "My wines");
+    await tap(field);
+    assert.equal(picked(field), "");
+    await view.unmount();
+  });
+
+  test("a name you typed is never selected, even the same words", async () => {
+    const view = await mount(<TierListForm onSubmitted={() => {}} />);
+    const field = nameField(view.host);
+    for (const name of ["Fridays", "My wines"]) {
+      await type(field, name);
+      await act(async () => field.blur());
+      await tap(field);
+      assert.equal(picked(field), "");
+    }
+    await view.unmount();
+  });
+
+  test("a restored draft's name is never selected", async () => {
+    const draft = {
+      name: "My wines",
+      description: "For the holidays",
+      privacy: "PRIVATE" as const,
+      list_type: "wine",
+    };
+    for (const props of [{ defaults: draft }, { returned: draft }]) {
+      const view = await mount(
+        <TierListForm onSubmitted={() => {}} {...(props as object)} />,
+      );
+      const field = nameField(view.host);
+      await tap(field);
+      assert.equal(picked(field), "");
+      await view.unmount();
+    }
+  });
+});
+
 describe("New list's ⌘↩", () => {
   beforeEach(() => {
     calls.length = 0;
