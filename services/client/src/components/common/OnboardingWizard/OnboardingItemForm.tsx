@@ -90,7 +90,8 @@ type KeptBottle = {
   over: string;
   type: ApiItemType;
   fields: Readonly<Record<string, string>>;
-  barcode: string;
+  /** The barcode field, as typed. */
+  typedCode: string;
   quantity: number;
   touched: readonly string[];
 };
@@ -103,7 +104,7 @@ const readKeptBottle = (kept: unknown): KeptBottle | null => {
   if (
     !isText(bottle.over) ||
     !isText(bottle.type) ||
-    !isText(bottle.barcode) ||
+    !isText(bottle.typedCode) ||
     typeof bottle.quantity !== "number" ||
     !Array.isArray(bottle.touched) ||
     typeof bottle.fields !== "object" ||
@@ -114,7 +115,7 @@ const readKeptBottle = (kept: unknown): KeptBottle | null => {
   return {
     over: bottle.over,
     type: bottle.type as ApiItemType,
-    barcode: bottle.barcode,
+    typedCode: bottle.typedCode,
     quantity: bottle.quantity,
     touched: bottle.touched.filter(isText),
     fields: Object.fromEntries(
@@ -443,7 +444,7 @@ export const OnboardingItemForm = ({
           over,
           type,
           fields: flat,
-          barcode,
+          typedCode: barcode,
           quantity: quantity ?? 1,
           touched: Array.from(touched),
         } satisfies KeptBottle)
@@ -465,7 +466,7 @@ export const OnboardingItemForm = ({
         setValue(path as FieldPath<ItemFormValues>, fields[path] ?? "");
       }
       setBrandName(fields.brandName ?? "");
-      setBarcode(bottle?.barcode ?? sessionBarcode ?? "");
+      setBarcode(bottle?.typedCode ?? sessionBarcode ?? "");
       setTouched(new Set(bottle?.touched ?? settled));
       const count = bottle?.quantity ?? openedQuantity.current;
       if (count !== undefined && count !== quantity) onQuantity?.(count);
