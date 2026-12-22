@@ -27,6 +27,7 @@ mock.module("next/image", () => ({
   ),
 }));
 
+const { listRow } = await import("./adapter");
 const { FriendProfile } = await import("./FriendProfile");
 const { openTag, textOf } = await import("@/test-support/markup");
 
@@ -174,6 +175,32 @@ describe("FriendProfile", () => {
     const html = render(<FriendProfile view={base} />);
     assert.notEqual(openTag(html, 'id="compare"'), "");
     assert.match(html, /href="\/users\/f1\/compare"/);
+  });
+
+  test("an empty list offers no Copy (V3-27)", () => {
+    const node = {
+      id: "l1",
+      name: "Someday",
+      privacy: "PUBLIC",
+      listType: "BEER",
+      bands: { edges: [] },
+    };
+    const copies = (itemCount: number) =>
+      render(
+        <FriendProfile
+          view={{
+            ...base,
+            tierLists: {
+              rows: [listRow({ ...node, itemCount } as never)],
+              endCursor: null,
+              hasNextPage: false,
+              totalCount: 1,
+            },
+          }}
+        />,
+      ).includes("Copy Someday to your lists");
+    assert.equal(copies(0), false);
+    assert.equal(copies(1), true);
   });
 
   test("every list a friend shares can be copied, past the first page too (CR-16), with a 44px Copy (CR-9)", () => {

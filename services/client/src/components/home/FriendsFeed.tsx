@@ -55,6 +55,7 @@ import { now as clockNow } from "@/lib/clock";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import type { Page } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
+import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import {
   ACTIVITY_CHIPS,
@@ -411,7 +412,11 @@ export function FriendsFeed({
         id="friends-heading"
         title="Activity"
         action={
-          <PressLink href="/activity" className={SEE_ALL_CLASS}>
+          // From `md`, "See all activity" under the rows is the one (V3-31).
+          <PressLink
+            href="/activity"
+            className={cn(SEE_ALL_CLASS, rows.length > 0 && "md:hidden")}
+          >
             See all
             <SeeAllChevron />
           </PressLink>

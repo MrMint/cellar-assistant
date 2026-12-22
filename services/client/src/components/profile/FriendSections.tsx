@@ -162,7 +162,7 @@ export function FriendTierLists({
   );
 }
 
-/** The cards themselves, one per list, each with Copy. */
+/** The cards themselves, one per list, each with Copy unless it is empty. */
 function TierListCards({ rows }: { rows: readonly ProfileListRow[] }) {
   return (
     <ul className="flex flex-col gap-2">
@@ -198,9 +198,11 @@ function TierListCards({ rows }: { rows: readonly ProfileListRow[] }) {
               <BandStrip strip={row.strip} className="mt-1.5" />
             )}
           </span>
-          <span className="relative z-10 shrink-0">
-            <CloneTierListButton tierListId={row.id} name={row.name} />
-          </span>
+          {row.itemCount !== 0 && (
+            <span className="relative z-10 shrink-0">
+              <CloneTierListButton tierListId={row.id} name={row.name} />
+            </span>
+          )}
         </li>
       ))}
     </ul>

@@ -43,6 +43,8 @@ export type ProfileListRow = {
   /** F-52: the kind glyph and the five-band bar, when the read has them. */
   readonly listType?: string;
   readonly strip?: BandStrip;
+  /** How many entries it holds: an empty list has nothing to copy (V3-27). */
+  readonly itemCount?: number;
 };
 
 export type ProfileCellarRow = {
@@ -124,7 +126,12 @@ const KIND_WORDS = (listType: string): string =>
   listType.charAt(0).toUpperCase() + listType.slice(1).toLowerCase();
 
 export const listRow = (node: ListNode): ProfileListRow => {
-  const base = { id: node.id, name: node.name, href: `/tier-lists/${node.id}` };
+  const base = {
+    id: node.id,
+    name: node.name,
+    href: `/tier-lists/${node.id}`,
+    itemCount: node.itemCount,
+  };
   if (typeof node.listType !== "string") {
     return {
       ...base,

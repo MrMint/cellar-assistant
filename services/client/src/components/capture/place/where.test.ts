@@ -9,6 +9,7 @@ import {
   LAST_CELLAR_KEY,
   metersBetween,
   nearestOwnPlace,
+  PICK_TTL_MS,
   parseWherePick,
   placesWithin,
   readLastCellar,
@@ -253,6 +254,25 @@ describe("MC-where: the where sheet's pick (H5-81)", () => {
       name: "Corner",
       at: 1000,
     });
+  });
+
+  test("not at a place is kept, and ends as other picks do (V3-5)", () => {
+    const storage = memory();
+    rememberWherePick({ kind: "none", at: 1000 }, storage);
+    const raw = readWherePickRaw(storage);
+    expect(parseWherePick(raw, 1000 + PICK_TTL_MS)).toEqual({
+      kind: "none",
+      at: 1000,
+    });
+    expect(parseWherePick(raw, 1001 + PICK_TTL_MS)).toBeUndefined();
+    expect(parseWherePick('{"kind":"none"}', 1000)).toBeUndefined();
+  });
+
+  test("a pick stored before then still reads (V3-5)", () => {
+    expect(
+      parseWherePick('{"kind":"place","id":"p1","name":"P","at":1000}', 2000),
+    ).toEqual({ kind: "place", id: "p1", name: "P", at: 1000 });
+    expect(parseWherePick('{"kind":"cellar","at":1000}', 2000)).toBeUndefined();
   });
 
   test("a cellar pick also becomes the last cellar", () => {

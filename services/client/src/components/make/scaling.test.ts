@@ -59,6 +59,23 @@ describe("Make mode scaling (ux-c L08)", () => {
     assert.equal(scaledAmount(line(1 / 8, "tsp"), 3), "⅜ tsp");
   });
 
+  test("what is counted follows its number (V3-33)", () => {
+    const twist = { quantity: 1, unit: "twist", amount: "1 twist" };
+    assert.equal(scaledAmount(twist, 1), "1 twist");
+    assert.equal(scaledAmount(twist, 4), "4 twists");
+    assert.equal(
+      scaledAmount({ quantity: 2, unit: "dashes", amount: "2 dashes" }, 0.5),
+      "1 dash",
+    );
+    const mint = { quantity: null, unit: null, amount: "1 leaf of mint" };
+    assert.equal(scaledAmount(mint, 3), "3 leaves of mint");
+    // A measure keeps its unit.
+    assert.equal(
+      scaledAmount({ quantity: 1, unit: "oz", amount: "1 oz" }, 4),
+      "4 oz",
+    );
+  });
+
   test("a range scales both ends (RECIPES-25)", () => {
     const words = (amount: string) => ({ quantity: null, unit: null, amount });
     assert.equal(scaledAmount(words("2-3 dashes"), 2), "4-6 dashes");

@@ -106,7 +106,7 @@ export function MeSection({
       data-section={id}
       className={cn("flex flex-col gap-2", className)}
     >
-      <div className="flex items-baseline gap-2 px-1">
+      <div className="flex items-baseline gap-2">
         <h2 id={headId} className={ME_SECTION_HEAD}>
           {label}
         </h2>

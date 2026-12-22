@@ -103,6 +103,14 @@ describe("ServerBarcodeResults", () => {
     assert.match(text, /Try again/);
   });
 
+  test("an unknown code's Add it carries the code (V3-10)", async () => {
+    answer = { __typename: "NotFoundError", message: "", code: "NOT_FOUND" };
+    const html = renderToStaticMarkup(
+      (await ServerBarcodeResults({ code: "0012345678905" })) as ReactNode,
+    );
+    assert.match(html, /href="\/add\?mode=bottle&amp;barcode=0012345678905"/);
+  });
+
   test("F-100: a full page of matches reads 'n+'", async () => {
     answer = found(BARCODE_SEARCH_LIMIT);
     assert.match(

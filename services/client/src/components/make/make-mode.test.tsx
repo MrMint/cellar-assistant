@@ -113,6 +113,7 @@ const render = async (
     { id: "i2", step_number: 2, instruction_text: "Strain." },
   ],
   mode: "visible" | "hidden" = "visible",
+  type: "cocktail" | "food" = "cocktail",
 ) => {
   await act(async () => {
     root.render(
@@ -131,7 +132,7 @@ const render = async (
             recipe={{
               id: "r1",
               name: "Negroni",
-              type: "cocktail",
+              type,
               serving_size: 1,
               instructions,
               ingredients: [],
@@ -301,6 +302,22 @@ describe("Make mode (L08)", () => {
     assert.deepEqual(input, { recipeId: "r1" });
     assert.match(container.textContent ?? "", /Made it/);
     assert.ok(document.querySelector('[data-slot="made-it"]'));
+  });
+
+  test("food you made is not a drink, and has no glass (V3-32)", async () => {
+    const plates = () => container.querySelectorAll("[data-face=recipe]");
+    await render([], "visible", "food");
+    await click("Made it");
+    assert.match(container.textContent ?? "", /You made Negroni/);
+    assert.doesNotMatch(container.textContent ?? "", /drinks/);
+    assert.equal(plates().length, 0);
+    assert.ok(container.querySelector('[role="img"][aria-label="Negroni"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render([]);
+    await click("Made it");
+    assert.match(container.textContent ?? "", /Negroni is in your drinks/);
+    assert.equal(plates().length, 1);
   });
 
   test("Try again re-sends the same log id, so a lost response logs once (F-119)", async () => {
