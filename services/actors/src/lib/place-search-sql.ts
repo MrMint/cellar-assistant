@@ -307,6 +307,25 @@ export const findDuplicatePlaces = async (
   return rows;
 };
 
+/**
+ * MAP-3: which of `ids` closed for good, by Google's business status. A place
+ * with no status is absent: nobody knows. One primary-key read per id shown.
+ */
+export const closedPermanentlyOf = async (
+  db: DbOrTx,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, boolean>> => {
+  if (ids.length === 0) return new Map();
+  const { rows } = await db.execute<{ id: string; closed: boolean }>(sql`
+    select pge.place_id as id,
+           pge.google_business_status = 'CLOSED_PERMANENTLY' as closed
+    from public.place_google_enrichments pge
+    where pge.place_id = any(${`{${ids.join(",")}}`}::uuid[])
+      and pge.google_business_status is not null
+  `);
+  return new Map(rows.map((row) => [row.id, row.closed]));
+};
+
 /* -------------------------------------------------------------------------- */
 /* Conversions                                                                 */
 /* -------------------------------------------------------------------------- */

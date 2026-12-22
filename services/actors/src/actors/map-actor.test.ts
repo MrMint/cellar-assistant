@@ -126,6 +126,8 @@ describe.skipIf(skip)("MapActor", () => {
      */
     const PLACE_FIELDS = [
       "categories",
+      // MAP-3: a closed place's row says so.
+      "closedPermanently",
       "confidence",
       "isVerified",
       "kind",
@@ -143,7 +145,7 @@ describe.skipIf(skip)("MapActor", () => {
       "reviewStatus",
     ].sort();
 
-    it("returns exactly the thirteen place fields, and no more", async () => {
+    it("returns exactly the fourteen place fields, and no more", async () => {
       await withTestDb(async (db) => {
         const s = await scenario(db, "PUBLIC");
         const entries = await browseAll(db, s.owner);
@@ -268,6 +270,31 @@ describe.skipIf(skip)("MapActor", () => {
           myBand: null,
           photoFileId: null,
         });
+      });
+    });
+
+    it("MAP-3: says a place closed for good, on the map and In view; unknown is null", async () => {
+      await withTestDb(async (db) => {
+        const s = await scenario(db, "PUBLIC");
+        await db.execute(sql`
+          insert into public.place_google_enrichments
+            (place_id, google_place_id, google_business_status, resolved_via)
+          values (${s.listed}::uuid, ${`g-${s.listed}`}, 'CLOSED_PERMANENTLY', 'nearby_search')
+        `);
+        const closedOf = (entries: readonly MapEntry[]) =>
+          Object.fromEntries(
+            entries.flatMap((e) =>
+              e.kind === "place" ? [[e.placeId, e.closedPermanently]] : [],
+            ),
+          );
+        const wanted = { [s.listed]: true, [s.unlisted]: null };
+        expect(closedOf(await browseAll(db, s.owner))).toMatchObject(wanted);
+        const view = await (await newActor(s.owner, db)).inView(
+          userCtx(s.owner),
+          { bounds: BOUNDS },
+          { first: 50, after: null },
+        );
+        expect(closedOf(view.entries.map(({ node }) => node))).toMatchObject(wanted);
       });
     });
 

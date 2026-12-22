@@ -847,6 +847,11 @@ export type PlaceSearchHit = {
    * viewer's own place, matched on its name — nobody else's ever appears.
    */
   readonly reviewStatus: PlaceReviewStatus;
+  /**
+   * MAP-3: true when Google says the place closed for good, false when it says
+   * anything else, null when nothing is known. Null is never "open".
+   */
+  readonly closedPermanently?: boolean | null;
 };
 
 export type PlaceSearchActorInterface = {

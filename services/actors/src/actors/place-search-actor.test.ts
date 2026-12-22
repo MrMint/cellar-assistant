@@ -665,6 +665,30 @@ describe.skipIf(skip)("PlaceSearchActor (§2.3)", () => {
       });
     });
 
+    it("MAP-3: a hit says when the place closed for good; unknown is null", async () => {
+      await withTestDb(async (db) => {
+        const viewer = await seedUser(db);
+        const at = { name: "Shuttered Taproom Qzx", lng: -83, lat: 40 };
+        const closed = await seedPlace(db, at);
+        const unknown = await seedPlace(db, at);
+        await db.execute(sql`
+          insert into public.place_google_enrichments
+            (place_id, google_place_id, google_business_status, resolved_via)
+          values (${closed}::uuid, ${`g-${closed}`}, 'CLOSED_PERMANENTLY', 'nearby_search')
+        `);
+        const input: PlaceSearchInput = { query: at.name };
+        const hits = await newActor(input, db, viewer).all(
+          userCtx(viewer),
+          input,
+        );
+        expect(
+          Object.fromEntries(
+            hits.map((h) => [h.placeId, h.closedPermanently]),
+          ),
+        ).toEqual({ [closed]: true, [unknown]: null });
+      });
+    });
+
     it("a shared hit says so", async () => {
       await withTestDb(async (db) => {
         const viewer = await seedUser(db);

@@ -4405,6 +4405,11 @@ type MapPlace {
   """
   categories: [String!]!
 
+  """
+  MAP-3: true when the place closed for good, false when it is known not to have, null when nothing is known (show nothing).
+  """
+  closedPermanently: Boolean
+
   """Marker-quality input, with `rating` and `isVerified`."""
   confidence: Float
 
@@ -6096,6 +6101,11 @@ One hybrid-search match. The four score fields are the ranking terms `search_pla
 type PlaceSearchResult {
   categories: [String!]!
   categoryScore: Float!
+
+  """
+  MAP-3: true when the place closed for good, false when it is known not to have, null when nothing is known (show nothing).
+  """
+  closedPermanently: Boolean
 
   """What the results are ordered by, descending."""
   combinedScore: Float!
