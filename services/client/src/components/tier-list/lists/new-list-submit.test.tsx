@@ -98,6 +98,12 @@ describe("New list's ⌘↩", () => {
     await act(async () => release());
     await settle();
     assert.deepEqual(landed, ["tl-new"]);
+    // A create sends its name, description and audience, changed or not.
+    assert.deepEqual(calls[0]?.args.slice(0, 3), [
+      "My wines",
+      undefined,
+      "PRIVATE",
+    ]);
     await view.unmount();
   });
 

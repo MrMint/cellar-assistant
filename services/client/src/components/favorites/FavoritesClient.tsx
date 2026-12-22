@@ -238,12 +238,13 @@ export function FavoritesClient({
     (showDrinks ? drinks.failure : null) ??
     (showRecipes ? recipes.failure : null) ??
     (showPlaces ? places.failure : null);
+  // `hasMore`: a refresh that failed is finished from here too (R-29).
   const more =
-    showDrinks && drinks.hasNextPage
+    showDrinks && drinks.hasMore
       ? drinks
-      : showRecipes && recipes.hasNextPage
+      : showRecipes && recipes.hasMore
         ? recipes
-        : showPlaces && places.hasNextPage
+        : showPlaces && places.hasMore
           ? places
           : null;
 
@@ -331,12 +332,21 @@ export function FavoritesClient({
               />
             )
           )}
-          {more !== null && (
-            <ShowMore
-              pending={more.status !== "idle"}
-              onClick={() => void more.loadMore()}
-            />
-          )}
+          {more !== null &&
+            (more.failure !== null ? (
+              <Button
+                variant="outline"
+                className="self-center"
+                onClick={() => void more.loadMore()}
+              >
+                Try again
+              </Button>
+            ) : (
+              <ShowMore
+                pending={more.status !== "idle"}
+                onClick={() => void more.loadMore()}
+              />
+            ))}
         </>
       )}
     </Page>
