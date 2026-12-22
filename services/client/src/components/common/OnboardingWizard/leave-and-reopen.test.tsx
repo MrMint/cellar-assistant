@@ -2930,15 +2930,15 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
       assert.match(shownText(), /Brewery/);
       await click(button(/Finish later/), "Finish later");
       assert.equal(lastSave()?.itemType, "BEER");
-      const { attributes } = lastSave()?.fields as { attributes: object };
-      assert.deepEqual(attributes, {
+      const { fields, confirmedFields } = lastSave() as {
+        fields: { attributes: object };
+        confirmedFields: string[];
+      };
+      assert.deepEqual(fields.attributes, {
         style: "LAGER",
         alcoholContentPercentage: 5,
       });
-      assert.ok(
-        (lastSave()?.confirmedFields as string[]).includes("style"),
-        "still settled",
-      );
+      assert.ok(confirmedFields.includes("style"), "still settled");
     });
   }
 
@@ -3161,7 +3161,10 @@ describe("a back label read into a stored draft (R-280)", () => {
     assert.equal(shelf.size, n, shownText());
     assert.equal(confirms().length, 1);
     assert.equal(confirms()[0]?.onboardingId, backs.at(-1));
-    assert.equal((confirms()[0]?.input as { quantity: number }).quantity, n);
+    assert.equal(
+      (confirms()[0]?.input as { quantity: number } | undefined)?.quantity,
+      n,
+    );
     assert.deepEqual(
       [
         ...new Set(
@@ -3178,7 +3181,7 @@ describe("a back label read into a stored draft (R-280)", () => {
     await withBack();
     await addsAll(3, "attic");
     assert.equal(
-      (confirms()[0]?.input as { brandName?: string }).brandName,
+      (confirms()[0]?.input as { brandName?: string } | undefined)?.brandName,
       "Kept Brewery",
     );
   });
@@ -3194,7 +3197,7 @@ describe("a back label read into a stored draft (R-280)", () => {
     assert.equal(lastSave()?.quantity, 3);
     assert.equal(lastSave()?.cellarId, "attic");
     assert.equal(
-      (lastSave()?.fields as { description?: string }).description,
+      (lastSave()?.fields as { description?: string } | undefined)?.description,
       "From the back",
     );
   });
