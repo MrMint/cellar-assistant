@@ -5,6 +5,7 @@ import NextLink from "next/link";
 import * as navigation from "next/navigation";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
+import { useLeaveOverlay } from "./overlays/layers";
 import {
   inferKind,
   motionEnv,
@@ -13,7 +14,7 @@ import {
   transitionTypesFor,
 } from "./transition-kind";
 
-export type LinkProps = ComponentProps<typeof NextLink> & {
+export type LinkProps = Omit<ComponentProps<typeof NextLink>, "onNavigate"> & {
   /**
    * Stretch the link's hit area over its nearest `relative` ancestor (a card
    * or a row), the "stretched link" pattern. The text
@@ -44,6 +45,24 @@ export function useCurrentPath(): string {
 const hrefPath = (href: LinkProps["href"], from: string): string =>
   typeof href === "string" ? pathOf(href, from) : (href.pathname ?? from);
 
+/**
+ * Shows the part of this page a `#id` link names, and puts focus on its first
+ * control, with no history entry: Back goes to the page before (VP-4).
+ */
+const showPart = (id: string): boolean => {
+  // A page kept hidden may hold the same id.
+  const parts = [...document.querySelectorAll(`[id="${CSS.escape(id)}"]`)];
+  const part = parts.find((each) => each.checkVisibility?.()) ?? parts[0];
+  if (part === undefined) return false;
+  part.scrollIntoView();
+  part
+    .querySelector<HTMLElement>(
+      'button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]',
+    )
+    ?.focus({ preventScroll: true });
+  return true;
+};
+
 const UNDERLINE = {
   none: "no-underline",
   hover: "no-underline hover:underline",
@@ -71,6 +90,7 @@ export function Link({
 }: LinkProps) {
   const pathname = useCurrentPath();
   const reducedMotion = useReducedMotion() ?? false;
+  const leave = useLeaveOverlay();
   const types =
     transitionTypes ??
     transitionTypesFor(
@@ -91,6 +111,18 @@ export function Link({
         className,
       )}
       {...props}
+      // Next calls it for a tap it answers itself, just before it navigates.
+      onNavigate={(event) => {
+        const href =
+          typeof props.href === "string"
+            ? props.href
+            : (props.href.pathname ?? "");
+        if (href.startsWith("#") && showPart(href.slice(1))) {
+          event.preventDefault();
+          return;
+        }
+        leave(href);
+      }}
       transitionTypes={types}
     />
   );

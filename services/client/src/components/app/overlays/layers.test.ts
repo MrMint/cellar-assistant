@@ -183,6 +183,26 @@ describe("entries a reload left behind (VJ-5)", () => {
     return { root, draw };
   };
 
+  /** The page is up, over a sheet's old entry, and its load isn't over. */
+  const loading = async () => {
+    resetLayers();
+    entries.splice(0, entries.length, "page", left(1));
+    Object.defineProperty(document, "readyState", {
+      value: "interactive",
+      configurable: true,
+    });
+    const root = createRoot(document.createElement("div"));
+    await act(async () =>
+      root.render(createElement(Overlays, { sheet: false, confirm: false })),
+    );
+    await act(() => wait(10));
+    return root;
+  };
+  const loaded = () => {
+    Reflect.deleteProperty(document, "readyState");
+    window.dispatchEvent(new Event("load"));
+  };
+
   test("nothing open: the page steps back to its own entry, over two of them", async () => {
     const { root } = await load(["before", "page", left(1), left(2)]);
     assert.deepEqual(entries, ["before", "page"]);
@@ -274,6 +294,112 @@ describe("entries a reload left behind (VJ-5)", () => {
     window.dispatchEvent(new Event("popstate"));
     await wait(60);
     assert.equal(entries.length, 2);
+    await act(async () => root.unmount());
+  });
+
+  test("history-2: a page opened before the load takes the entry's place", async () => {
+    const root = await loading();
+    window.history.pushState("next", "", "/wines/1");
+    loaded();
+    await act(() => wait(60));
+    assert.deepEqual(entries, ["page", "next"]);
+    await act(async () => root.unmount());
+  });
+
+  test("history-1: a Link or replace still loading at the load is let land", async () => {
+    const root = await loading();
+    assert.equal(leaveFromOverlay(), true);
+    loaded();
+    await act(() => wait(60));
+    assert.equal(entries.length, 2, "our Back would have dropped it");
+    // It never landed: the entry goes then.
+    overlayLeft();
+    await wait(40);
+    assert.deepEqual(entries, ["page"]);
+    await act(async () => root.unmount());
+  });
+
+  for (const how of [
+    "a plain link",
+    "location.assign",
+    "a tap before we listened",
+  ]) {
+    test(`history-1: a page the browser is loading is let land (${how})`, async () => {
+      const early = how === "a tap before we listened";
+      Object.defineProperty(navigator, "userActivation", {
+        value: { hasBeenActive: early },
+        configurable: true,
+      });
+      const link = document.createElement("a");
+      // Goes nowhere, so the test page stays; any unhandled link counts.
+      link.href = "javascript:void 0";
+      document.body.append(link);
+      const root = await loading();
+      if (how === "a plain link") {
+        link.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      }
+      if (how === "location.assign") {
+        window.dispatchEvent(new Event("beforeunload"));
+      }
+      loaded();
+      await act(() => wait(60));
+      assert.equal(entries.length, 2, "our Back would have cancelled it");
+      link.remove();
+      Reflect.deleteProperty(navigator, "userActivation");
+      await act(async () => root.unmount());
+    });
+  }
+
+  test("a tap on something else doesn't keep the entry", async () => {
+    const root = await loading();
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    loaded();
+    await act(() => wait(60));
+    assert.deepEqual(entries, ["page"]);
+    await act(async () => root.unmount());
+  });
+});
+
+/** VP-1: a save refreshes the page, and Next writes its state over ours. */
+describe("a refresh under an open overlay (VP-1)", () => {
+  const wait = (ms: number) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+  const refreshed = { __NA: true, tree: "new" };
+  const open = async () => {
+    resetLayers();
+    entries.splice(0, entries.length, "page");
+    const root = createRoot(document.createElement("div"));
+    const draw = (sheet: boolean, confirm = false) =>
+      act(async () => root.render(createElement(Overlays, { sheet, confirm })));
+    await draw(true);
+    return { root, draw };
+  };
+
+  test("closing the overlay still takes its entry off", async () => {
+    const { root, draw } = await open();
+    window.history.replaceState(refreshed, "", "/tier-lists/1");
+    assert.equal((entries[1] as { tree?: string }).tree, "new");
+    await draw(false);
+    await wait(40);
+    assert.deepEqual(entries, ["page"]);
+    await act(async () => root.unmount());
+  });
+
+  test("a page opened from it still takes the entry's place", async () => {
+    const { root } = await open();
+    window.history.replaceState(refreshed, "", "/tier-lists/1");
+    window.history.pushState("next", "", "/wines/1");
+    assert.deepEqual(entries, ["page", "next"]);
+    await act(async () => root.unmount());
+  });
+
+  test("a replace with another address makes the entry the page's", async () => {
+    const { root, draw } = await open();
+    window.history.replaceState(refreshed, "", "/wines/1");
+    assert.deepEqual(entries[1], refreshed);
+    await draw(false);
+    await wait(40);
+    assert.equal(entries.length, 2, "the page just opened was stepped off");
     await act(async () => root.unmount());
   });
 });

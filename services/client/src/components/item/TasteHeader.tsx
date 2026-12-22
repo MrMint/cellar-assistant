@@ -1,4 +1,5 @@
 import { ICON_STROKE, People } from "@/components/app/icons";
+import { Link } from "@/components/app/Link";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { RATING_MAX } from "@/components/common/rating/rating";
 import { Timestamp } from "@/components/common/Timestamp";
@@ -79,7 +80,8 @@ export function TasteHeader({
       className="flex min-h-11 items-center justify-between gap-3"
     >
       {you !== undefined && (
-        <a
+        <Link
+          underline="none"
           href={you.href}
           data-cell={you.key}
           className={cn(LINK, "t-cap font-semibold text-ink-2")}
@@ -104,7 +106,7 @@ export function TasteHeader({
               ? ", rate it"
               : `, ${tasteScore(you.value)} out of 5`}
           </span>
-        </a>
+        </Link>
       )}
       <span
         data-slot="taste-compare"
@@ -158,7 +160,8 @@ export function TasteHeader({
             );
           }
           return (
-            <a
+            <Link
+              underline="none"
               key={cell.key}
               href={cell.href}
               aria-label={tasteCellLabel(cell)}
@@ -166,7 +169,7 @@ export function TasteHeader({
               className={className}
             >
               {body}
-            </a>
+            </Link>
           );
         })}
       </span>
