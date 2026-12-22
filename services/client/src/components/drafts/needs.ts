@@ -647,3 +647,7 @@ export const addWords = (draft: Draft): string => {
     ? `Add a ${typeWords(draft.itemType).container}`
     : `Add ${containerCountLabel(draft.itemType, count)}`;
 };
+
+/** "Added" is only said of a bottle (R-1). */
+export const addedWords = (name: string, filed: boolean): string =>
+  filed ? `Added ${name}` : `Saved ${name}, not in a cellar`;

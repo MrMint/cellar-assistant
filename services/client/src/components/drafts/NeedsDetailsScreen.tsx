@@ -68,6 +68,7 @@ import {
 import { MenuGlyph } from "./glyphs";
 import type { LoadedDraft } from "./load";
 import {
+  addedWords,
   confirmInput,
   countLine,
   type Draft,
@@ -751,9 +752,13 @@ export function NeedsDetailsScreen({
   };
 
   /** Which one? answered with a look-alike: its bottles are in. */
-  const whichAdded = (row: Row, filed: FiledCandidate) => {
+  const whichAdded = (
+    row: Row,
+    filed: FiledCandidate,
+    /** Where they went: the draft's cellar, or the one picked for it. */
+    cellarId: string | null,
+  ) => {
     const { item, cellarItemId } = filed;
-    const { cellarId } = row.draft;
     takeOff(row, {
       said: addedWords(item.name, cellarItemId !== undefined),
       view: finishedHref({
@@ -770,6 +775,7 @@ export function NeedsDetailsScreen({
           row,
           cellarItemIds ?? (cellarItemId === undefined ? [] : [cellarItemId]),
           false,
+          cellarId,
         ),
     });
   };
@@ -1138,7 +1144,7 @@ export function NeedsDetailsScreen({
               if (target !== undefined) void pickKind(target, kind, name);
             }}
             onRetake={(row) => retake(row)}
-            onAdded={(row, filed) => whichAdded(row, filed)}
+            onAdded={whichAdded}
             onNoneOfThese={(row) => whichNone(row)}
             cellars={cellars}
             onCellar={(row, cellarId) => void moveTo(row, cellarId)}
@@ -1160,7 +1166,8 @@ export function NeedsDetailsScreen({
           }}
           cellarId={whichRow.draft.cellarId}
           {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
-          onAdded={(filed) => whichAdded(whichRow, filed)}
+          cellars={sheetCellars}
+          onAdded={(filed, into) => whichAdded(whichRow, filed, into)}
           onNoneOfThese={() => {
             // It leaves the list, for the capture page to finish by hand.
             drop(whichRow.draft.id);
@@ -1229,10 +1236,6 @@ export function NeedsDetailsScreen({
     </div>
   );
 }
-
-/** "Added" is only said of a bottle (R-1). */
-const addedWords = (name: string, filed: boolean): string =>
-  filed ? `Added ${name}` : `Saved ${name}, not in a cellar`;
 
 /** Desktop rows' verb: Replace photo for a failed read (A89). */
 const deskVerb = (row: DraftRow): string =>

@@ -58,6 +58,31 @@ test("R-6: Undo right after Add new waits for the bottle, in the run's cellar", 
   expect(asked).toEqual([["c1", ["b1"], { awaitFiling: true }]]);
 });
 
+test("Undo of an Add new puts its draft back on To finish", async () => {
+  const sent: unknown[] = [];
+  const client = {
+    mutation: (_: unknown, variables: unknown) => ({
+      toPromise: async () => {
+        sent.push(variables);
+        return { data: { reopenDraft: { __typename: "ItemOnboarding" } } };
+      },
+    }),
+  } as unknown as Client;
+  const { undo } = captureDepsFor(client, "WINE", async () => ({
+    removed: 1,
+    kept: 0,
+    missing: 0,
+  }));
+  await undo({ cellarId: "c1", cellarItemId: "b1", draftId: "ob-1" });
+  expect(sent).toEqual([{ onboardingId: "ob-1" }]);
+  // The bottle stayed: so does the draft's answer.
+  const { undo: stuck } = captureDepsFor(client, "WINE", async () => null);
+  await expect(
+    stuck({ cellarId: "c1", cellarItemId: "b1", draftId: "ob-1" }),
+  ).rejects.toThrow("Nothing was taken back. Try again.");
+  expect(sent).toHaveLength(1);
+});
+
 describe("draftHref", () => {
   test("CAPTURE-9: names the kind when the read gave one", () => {
     expect(draftHref("c1", "o1", "SPIRIT")).toBe(

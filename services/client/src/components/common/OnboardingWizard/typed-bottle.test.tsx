@@ -64,7 +64,11 @@ const answers: Record<string, () => unknown> = {
  * it lands inside a test and on a quiet one after it. Neither is the subject.
  */
 const FIELD_READS = new Set(["ReferenceOptions", "BrandPickerSearch"]);
-globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
+  // Who is signed in, which the form asks for what a reload brings back.
+  if (!String(url).includes("/api/graphql")) {
+    return new Response(null, { status: 404 });
+  }
   const body = JSON.parse(String(init?.body ?? "{}")) as {
     query?: string;
     operationName?: string;

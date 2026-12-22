@@ -13,12 +13,9 @@ import { FilterChip } from "@/components/app/FilterChip";
 import { AI } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
-import {
-  ITEM_TYPES_IN_ORDER,
-  itemTypeTokens,
-  TypeGlyph,
-} from "@/components/app/TypeChip";
+import { itemTypeTokens, TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
+import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { AiStatus } from "@/components/common/AiStatus";
 import { createOnboardedItem } from "@/components/common/OnboardingWizard/actors/createItem";
@@ -563,7 +560,7 @@ export function MenuLineDraftSheet({
         <fieldset className="flex flex-col gap-2">
           <legend className="t-micro mb-2 text-ink-2">What is it?</legend>
           <div className="flex flex-wrap gap-2">
-            {ITEM_TYPES_IN_ORDER.map((option) => (
+            {KIND_SHEET_ORDER.map((option) => (
               <FilterChip
                 key={option}
                 selected={type === option}

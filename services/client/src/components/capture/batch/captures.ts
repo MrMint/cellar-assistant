@@ -46,6 +46,8 @@ export type CaptureRow = {
   /** Added: the catalogue item and the bottle filed. */
   readonly itemId?: string;
   readonly cellarItemId?: string;
+  /** Added by `Add new`: Undo puts its draft back on To finish. */
+  readonly draftDone?: boolean;
   /** New: what `Add new` creates. */
   readonly defaults?: OnboardingDefaults;
   /** Failed or waiting after a stop: what to say. */
@@ -110,8 +112,15 @@ export type CaptureDeps = {
       replaces?: string;
     },
   ) => Promise<CaptureOutcome>;
-  /** Take back the bottle an added row filed, from the batch's cellar. */
-  undo: (bottle: { cellarId: string; cellarItemId: string }) => Promise<void>;
+  /**
+   * Take back the bottle an added row filed, from the batch's cellar, and
+   * reopen `draftId`, the draft it finished, when it finished one.
+   */
+  undo: (bottle: {
+    cellarId: string;
+    cellarItemId: string;
+    draftId?: string;
+  }) => Promise<void>;
   /** The thumb's URL; absent where the browser has none (tests). */
   preview?: (file: File) => string | undefined;
   mintId?: () => string;
@@ -391,7 +400,13 @@ export function createCaptureQueue(
       }
       patchRow(rowId, { busy: true });
       try {
-        await deps.undo({ cellarId, cellarItemId: row.cellarItemId });
+        await deps.undo({
+          cellarId,
+          cellarItemId: row.cellarItemId,
+          ...(row.draftDone === true && row.onboardingId !== undefined
+            ? { draftId: row.onboardingId }
+            : {}),
+        });
         patchRow(rowId, { status: "undone", busy: false });
       } catch (error) {
         patchRow(rowId, { busy: false });

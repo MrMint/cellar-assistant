@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 const COUNT_MAX = 99;
 
 /**
- * CAPTURE-13: how many bottles (tins, bags) a draft lands as, where it is
+ * CAPTURE-13: how many bottles (or bags) a draft lands as, where it is
  * finished. Every usable number is passed on as it is typed; one that isn't
  * (blank, 0, 500) goes back to the count that will land when it is left.
  */

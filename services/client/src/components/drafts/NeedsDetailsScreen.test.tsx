@@ -48,6 +48,8 @@ mock.module("@/components/app/notify", () => ({
   },
 }));
 
+delete (Element.prototype as { animate?: unknown }).animate;
+
 window.matchMedia = ((query: string) => {
   const min = /min-width:\s*(\d+)px/.exec(query);
   return {
@@ -1144,6 +1146,55 @@ describe("NeedsDetailsScreen", () => {
       assert.deepEqual(confirmed(), []);
       await pick("Home Cellar");
       assert.deepEqual(confirmed(), ["c-home"]);
+    });
+
+    for (const wide of [false, true]) {
+      test(`Which one? asks where too (${wide ? "the pane" : "the sheet"})`, async () => {
+        const was = window.matchMedia;
+        if (wide) {
+          window.matchMedia = ((query: string) => ({
+            ...was(query),
+            matches: /min-width/.test(query),
+          })) as typeof was;
+        }
+        try {
+          const loose = { ...DRAFTS[0], reason: "WHICH_ONE", cellarId: null };
+          await render(
+            screen(null, CELLARS, [loose] as unknown as typeof DRAFTS),
+          );
+          await click(document.querySelector('[data-slot="draft-row"]'));
+          await flush(20);
+          await click(button("Add, Second look-alike"));
+          assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+          assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
+          await pick("Lake House");
+          assert.equal(
+            ops("AddItemToCellarFromItem")[0]?.variables.cellarId,
+            "c-lake",
+          );
+          assert.match(toasts.at(-1)?.message ?? "", /^Added /);
+          await act(async () => toasts.at(-1)?.undo?.());
+          await flush(50);
+          assert.equal(
+            ops("TakeBackCellarItems")[0]?.variables.cellarId,
+            "c-lake",
+          );
+        } finally {
+          window.matchMedia = was;
+        }
+      });
+    }
+
+    test("Which one? can go in no cellar, and claims no bottle", async () => {
+      const loose = { ...DRAFTS[0], reason: "WHICH_ONE", cellarId: null };
+      await render(screen(null, CELLARS, [loose] as unknown as typeof DRAFTS));
+      await click(document.querySelector('[data-slot="draft-row"]'));
+      await flush(20);
+      await click(button("Add, Second look-alike"));
+      await pick("Don’t add to a cellar");
+      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.equal(ops("ResolveOnboardingCandidate").length, 1);
+      assert.match(toasts.at(-1)?.message ?? "", /, not in a cellar$/);
     });
 
     test("a cellar deleted since is refused: the row comes back, nothing is called added", async () => {

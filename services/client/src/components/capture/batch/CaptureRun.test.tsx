@@ -35,15 +35,27 @@ mock.module("@/components/app/notify", () => ({
 
 // `toFinishCount` answers 5: three waited before this run's two.
 globalThis.fetch = (async () =>
-  new Response(JSON.stringify({ data: { toFinishCount: 5 } }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  })) as typeof fetch;
+  new Response(
+    JSON.stringify({
+      data: {
+        toFinishCount: 5,
+        confirmItemOnboarding: {
+          __typename: "ConfirmedItemOnboarding",
+          itemId: "i-new",
+          itemType: "WINE",
+          cellarItemId: "ci-new",
+        },
+      },
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  )) as typeof fetch;
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { CaptureRun } = await import("./CaptureRun");
+const { emptyDefaults } =
+  await import("@/components/common/OnboardingWizard/adapter");
 const { createCaptureQueue } = await import("./captures");
 type Outcome = import("./captures").CaptureOutcome;
 
@@ -178,6 +190,40 @@ describe("CaptureRun", () => {
     });
     assert.deepEqual(undos, [{ cellarId: "c1", cellarItemId: "ci-3" }]);
     assert.match(container.textContent ?? "", /Undone/);
+  });
+
+  test("Undo of an Add new sends its draft back, and says where it is", async () => {
+    const undos: object[] = [];
+    const queue = createCaptureQueue("c1", {
+      capture: async () => ({
+        kind: "new",
+        onboardingId: "ob-9",
+        itemType: "WINE",
+        name: "Quay Red",
+        defaults: {
+          ...emptyDefaults(),
+          values: { ...emptyDefaults().values, name: "Quay Red" },
+        },
+      }),
+      undo: async (bottle) => {
+        undos.push(bottle);
+      },
+    });
+    queue.add([photo("9.jpg")]);
+    await draw(queue);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      button("Add new, Quay Red").click();
+      await settle();
+    });
+    await act(async () => {
+      button("Undo adding Quay Red").click();
+      await settle();
+    });
+    assert.deepEqual(undos, [
+      { cellarId: "c1", cellarItemId: "ci-new", draftId: "ob-9" },
+    ]);
+    assert.match(container.textContent ?? "", /Undone, back in To finish/);
   });
 
   test("Done lands on the shelf with this run's bottles, kept in To finish", async () => {

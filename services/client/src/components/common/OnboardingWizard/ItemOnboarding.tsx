@@ -65,6 +65,7 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import { addedWords } from "@/components/drafts/needs";
 import {
   ConfirmNeedsDetailsDraftMutation,
   DiscardNeedsDetailsDraftMutation,
@@ -1766,6 +1767,7 @@ const ItemOnboardingRun = ({
     const connection = online ? "online" : "offline";
     if (!online && warnedWhile.current === connection) {
       warnedWhile.current = null;
+      form.forget();
       return;
     }
     const leaveNow = () => {
@@ -1779,6 +1781,7 @@ const ItemOnboardingRun = ({
     void form.keep().then((saved) => {
       if (!saved) {
         if (warnedWhile.current === connection) {
+          form.forget();
           leaveNow();
           return;
         }
@@ -2247,6 +2250,11 @@ const ItemOnboardingRun = ({
             halfTypedRef={halfTyped}
             itemOnboardingId={context.itemOnboardingId}
             openSession={openSession}
+            keptAs={
+              context.resumed || context.labelSent
+                ? context.itemOnboardingId
+                : ["new", scanned?.text].filter(isNotNil).join(":")
+            }
             want={want}
             defaultValues={context.defaults ?? emptyDefaults()}
             refill={context.refill}
@@ -2304,28 +2312,31 @@ const ItemOnboardingRun = ({
           onboardingId={context.itemOnboardingId}
           cellarId={context.cellarId ?? null}
           cellarName={cellarName}
+          // R-1: not when no cellar is the answer already given.
+          {...(want || pickedCellarId === null ? {} : { cellars })}
           photo={labelPhoto}
           read={{
             itemType,
             maker: context.defaults?.brandName.trim() || undefined,
             name: context.defaults?.values.name.trim() || undefined,
           }}
-          onAdded={(filed) => {
+          onAdded={(filed, into) => {
             answered.current = true;
             const href = finishedHref({
               type: filed.item.type,
               itemId: filed.item.id,
-              cellarId: context.cellarId,
+              cellarId: into ?? undefined,
               cellarItemId: filed.cellarItemId,
             });
             const bottle = filedBottleOf({
               ...context,
+              cellarId: into,
               cellarItemId: filed.cellarItemId,
               cellarItemIds: filed.cellarItemIds,
             });
             const { name } = filed.item;
             notify(
-              `Added ${name}`,
+              addedWords(name, into !== null),
               bottle === undefined || onUndoFiled === undefined
                 ? {}
                 : { undo: () => onUndoFiled({ name, href, bottle }) },

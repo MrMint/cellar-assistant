@@ -35,6 +35,17 @@ mock.module("@/components/app/notify", () => ({
   },
 }));
 
+/** Who is signed in. */
+let viewer: string | null = null;
+const auth = await import("@/lib/api/auth-client");
+mock.module("@/lib/api/auth-client", () => ({
+  ...auth,
+  useSession: () => ({
+    session: viewer === null ? null : { user: { id: viewer } },
+    status: "ready",
+  }),
+}));
+
 let refreshed = 0;
 mock.module("@/hooks/useBackgroundRefresh", () => ({
   useBackgroundRefresh: () => () => {
@@ -274,6 +285,7 @@ const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { ItemOnboarding } = await import("./ItemOnboarding");
 const { CaptureScope } = await import("@/components/capture/CaptureChrome");
+const { captureDrafts } = await import("@/components/capture/drafts");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
@@ -351,6 +363,8 @@ beforeEach(() => {
   openedSince = 0;
   refreshed = 0;
   window.localStorage.clear();
+  window.sessionStorage.clear();
+  viewer = null;
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -529,6 +543,79 @@ describe("a draft picked while /add is still mounted (V1-2)", () => {
     assert.equal(nameInput()?.value, "Half a name");
     assert.equal(starts().includes(DRAFT_1), false);
     assert.ok(toasts.some((t) => /isn’t saved yet/.test(t.title)));
+  });
+});
+
+describe("a reload over a half-typed bottle (L7)", () => {
+  const page = (resumeId?: string) =>
+    render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        leading={close}
+        {...(resumeId === undefined ? {} : { resumeId })}
+      />,
+    );
+  const reload = async (id?: string) => {
+    await act(async () => root.unmount());
+    if (id !== undefined) captureDrafts.release(id);
+    root = createRoot(container);
+  };
+  const typeIt = async () => {
+    await page();
+    await click(button(/Type it/), "Type it");
+  };
+
+  test("what was typed is there again, and only for who typed it", async () => {
+    viewer = "me";
+    await typeIt();
+    await typeName("Half a name");
+    await reload();
+    viewer = "someone-else";
+    await typeIt();
+    assert.equal(nameInput()?.value, "");
+    await reload();
+    viewer = "me";
+    await typeIt();
+    assert.equal(nameInput()?.value, "Half a name");
+  });
+
+  test("kept in To finish, or left without, it is forgotten", async () => {
+    viewer = "me";
+    for (const refused of [false, true]) {
+      saveRefused = refused;
+      await typeIt();
+      await typeName("Half a name");
+      await click(button(/Close/), "Close");
+      if (refused) await click(button(/Close/), "Close again");
+      await reload();
+      await typeIt();
+      assert.equal(nameInput()?.value, "", `refused: ${refused}`);
+      await reload();
+    }
+  });
+
+  test("a saved draft opens on what the server holds, never another's text", async () => {
+    viewer = "me";
+    await typeIt();
+    await typeName("A new bottle");
+    await reload();
+    const id = newDraft();
+    read = { draftFields: { name: "On the server" } };
+    await page(id);
+    assert.equal(nameInput()?.value, "On the server");
+    await typeName("Edited here");
+    await reload(id);
+    await page(id);
+    assert.equal(nameInput()?.value, "Edited here");
+    await reload(id);
+    // Saved from somewhere else since: that is what opens.
+    read = { draftFields: { name: "Edited on my phone" } };
+    await page(id);
+    assert.equal(nameInput()?.value, "Edited on my phone");
+    await reload(id);
+    await page(id);
+    assert.equal(nameInput()?.value, "Edited on my phone");
   });
 });
 

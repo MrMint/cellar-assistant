@@ -151,6 +151,23 @@ describe("createCaptureQueue", () => {
     expect(queue.snapshot().rows[0]?.status).toBe("undone");
   });
 
+  test("Undo of an Add new names the draft it finished", async () => {
+    const { deps, undos, answer } = manual();
+    const queue = createCaptureQueue("cellar-1", deps);
+    queue.add([photo("a")]);
+    await answer("a", { kind: "new", onboardingId: "ob-a" });
+    const id = queue.snapshot().rows[0]?.id ?? "";
+    queue.settle(id, {
+      status: "added",
+      cellarItemId: "ci-a",
+      draftDone: true,
+    });
+    await queue.undo(id);
+    expect(undos).toEqual([
+      { cellarId: "cellar-1", cellarItemId: "ci-a", draftId: "ob-a" },
+    ]);
+  });
+
   test("two quick Undo taps take one bottle out", async () => {
     const { deps, undos, answer } = manual();
     const queue = createCaptureQueue("cellar-1", deps);

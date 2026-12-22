@@ -8,11 +8,15 @@
  * - look up: the catalogue search `searchCatalog` runs (N19);
  * - file: `addItemToCellar`, with the label as the bottle's display image;
  * - keep: `saveDraft`, so an ask waits in To finish;
- * - undo: the bottle this run filed comes back out (`undoFiledBottle`).
+ * - undo: the bottle this run filed comes back out, and the draft an
+ *   `Add new` finished goes back to To finish (`undoFinish`).
  */
 import type { Client } from "urql";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { sendClose } from "@/components/common/OnboardingWizard/actors/closeOnboarding";
+import {
+  closeSettled,
+  sendClose,
+} from "@/components/common/OnboardingWizard/actors/closeOnboarding";
 import { readDefaults } from "@/components/common/OnboardingWizard/actors/fetchDefaults";
 import { attachDisplayImage } from "@/components/common/OnboardingWizard/actors/uploadItemImage";
 import {
@@ -28,7 +32,7 @@ import {
 } from "@/components/common/OnboardingWizard/queries";
 import {
   type TakeBack,
-  undoFiledBottle,
+  undoFinish,
 } from "@/components/common/OnboardingWizard/undo-file";
 import {
   itemCardFromFragment,
@@ -38,7 +42,10 @@ import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { uploadFile } from "@/lib/api/files";
 import { readFragment } from "@/lib/api/graphql";
-import { AddItemToCellarFromItemMutation } from "@/lib/api/items";
+import {
+  AddItemToCellarFromItemMutation,
+  ReopenDraftMutation,
+} from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { captureDrafts } from "../drafts";
 import type { CaptureDeps } from "./captures";
@@ -226,13 +233,23 @@ export function captureDepsFor(
       }
       return outcome;
     },
-    undo: (bottle) =>
-      undoFiledBottle(
-        (variables) =>
-          client.mutation(RemoveItemFromCellarMutation, variables).toPromise(),
-        takeBack,
+    undo: async (bottle) => {
+      await undoFinish(
+        {
+          remove: (variables) =>
+            client
+              .mutation(RemoveItemFromCellarMutation, variables)
+              .toPromise(),
+          takeBack,
+          reopen: (variables) =>
+            client.mutation(ReopenDraftMutation, variables).toPromise(),
+          save: (variables) =>
+            client.mutation(SaveDraftMutation, variables).toPromise(),
+          closeSettled,
+        },
         bottle,
-      ),
+      );
+    },
     preview: (file) =>
       typeof URL.createObjectURL === "function"
         ? URL.createObjectURL(file)
