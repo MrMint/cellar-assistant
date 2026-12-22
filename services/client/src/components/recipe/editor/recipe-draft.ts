@@ -308,10 +308,19 @@ export const pendingMatches = (form: RecipeForm): number =>
 
 export const NAME_MAX = 300;
 export const AMOUNT_MAX = 80;
+/** `RecipeActor`'s `INSTRUCTION_TEXT_MAX`. */
+export const STEP_MAX = 1000;
 
 export type FormProblem =
   | { readonly field: "name"; readonly message: string }
-  | { readonly field: "ingredients"; readonly message: string };
+  /** One row of the form: `key` is the row's, and `part` the box to fix. */
+  | {
+      readonly field: "ingredient";
+      readonly key: string;
+      readonly part: "name" | "amount";
+      readonly message: string;
+    }
+  | { readonly field: "step"; readonly key: string; readonly message: string };
 
 /** Lines with something in them; blank rows are the form's, not the recipe's. */
 export const filledIngredients = (form: RecipeForm) =>
@@ -331,20 +340,60 @@ export const formProblems = (form: RecipeForm): FormProblem[] => {
   } else if (name.length > NAME_MAX) {
     problems.push({
       field: "name",
-      message: `Keep the name under ${NAME_MAX} characters.`,
+      message: `Keep the name to ${NAME_MAX} characters or less.`,
     });
   }
-  if (filledIngredients(form).length === 0) {
+  const first = form.ingredients[0];
+  if (
+    first !== undefined &&
+    form.ingredients.every(
+      (line) =>
+        line.match === null &&
+        line.name.trim() === "" &&
+        line.amount.trim() === "",
+    )
+  ) {
     problems.push({
-      field: "ingredients",
+      field: "ingredient",
+      key: first.key,
+      part: "name",
       message: "Add at least one ingredient.",
     });
   }
-  if (form.ingredients.some((line) => line.amount.trim().length > AMOUNT_MAX)) {
-    problems.push({
-      field: "ingredients",
-      message: `Keep each amount under ${AMOUNT_MAX} characters.`,
-    });
+  for (const line of form.ingredients) {
+    const row = { field: "ingredient", key: line.key } as const;
+    if (line.amount.trim().length > AMOUNT_MAX) {
+      problems.push({
+        ...row,
+        part: "amount",
+        message: `Keep the amount to ${AMOUNT_MAX} characters or less.`,
+      });
+    }
+    if (line.match !== null) continue;
+    if (line.name.trim() === "" && line.amount.trim() !== "") {
+      // Never dropped without a word (RECIPES-9).
+      problems.push({
+        ...row,
+        part: "name",
+        message: "Say what this ingredient is, or remove the row.",
+      });
+    } else if (line.name.trim().length > NAME_MAX) {
+      problems.push({
+        ...row,
+        part: "name",
+        message: `Keep the ingredient to ${NAME_MAX} characters or less.`,
+      });
+    }
+  }
+  for (const step of form.steps) {
+    const length = step.text.trim().length;
+    if (length > STEP_MAX) {
+      problems.push({
+        field: "step",
+        key: step.key,
+        message: `This step is ${length} characters. Keep it to ${STEP_MAX} or less, or split it in two.`,
+      });
+    }
   }
   return problems;
 };
@@ -464,6 +513,36 @@ export const recipeFields = (form: RecipeForm) => ({
   description: form.description.trim() === "" ? null : form.description.trim(),
   privacy: form.privacy,
 });
+
+const same = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * What an edit changed since the form was opened (L6, RESILIENCE-7): only
+ * these parts are written, so a change saved on another device meanwhile is
+ * not put back. The ingredients and the method are each one part, since the
+ * API replaces the whole list.
+ */
+export const changedParts = (opened: RecipeForm, form: RecipeForm) => {
+  const before = recipeFields(opened);
+  const after = recipeFields(form);
+  return {
+    fields: {
+      ...(after.name !== before.name && { name: after.name }),
+      ...(after.type !== before.type && { type: after.type }),
+      ...(after.description !== before.description && {
+        description: after.description,
+      }),
+      ...(after.privacy !== before.privacy && { privacy: after.privacy }),
+    } satisfies Partial<typeof after>,
+    ingredients: !same(ingredientInputs(opened), ingredientInputs(form)),
+    steps: !same(stepInputs(opened), stepInputs(form)),
+  };
+};
+
+/** Whether the form holds anything typed since it was opened. */
+export const isDirty = (opened: RecipeForm, form: RecipeForm): boolean =>
+  !same(opened, form);
 
 /**
  * The `createRecipe` input for a new recipe: always **Private**, whatever

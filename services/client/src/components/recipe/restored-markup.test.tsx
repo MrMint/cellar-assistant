@@ -276,12 +276,15 @@ describe("RecipeGroupCard (restored)", () => {
 });
 
 describe("RecipeGroupSearch (Recipes-Browse)", () => {
+  /** The page always reads the ungrouped recipes with the groups: none here. */
+  const noUngrouped = { recipeSearch: null } as never;
   const html = render(
     <RecipeGroupSearch
       initialEdges={[]}
       initialEndCursor={null}
       initialHasNextPage={false}
       initialTotalCount={0}
+      initialUngrouped={noUngrouped}
       between={<p>Between</p>}
     />,
   );
@@ -292,14 +295,63 @@ describe("RecipeGroupSearch (Recipes-Browse)", () => {
     assert.match(html, /placeholder="Search recipes"/);
     assert.doesNotMatch(html, /[Rr]ecipe [Gg]roups/);
     assert.match(html, />All recipes</);
-    assert.match(html, /data-slot="filter-chip"[^>]*aria-haspopup="dialog"/);
-    assert.match(stripTags(html), /All kinds/);
     // With no term, the index's own sections sit under the field.
     assert.match(html, /<p>Between<\/p>/);
   });
 
-  test("nothing at all: the empty state, with no action to clear", () => {
+  test("a recipe in no group is a row of its own; grouped ones and drafts are not (RECIPES-4)", () => {
+    const node = (id: string, name: string, more = {}) => ({
+      node: {
+        recipeId: id,
+        name,
+        description: null,
+        type: "cocktail",
+        recipeGroupId: null,
+        recipe: {
+          id,
+          isDraft: false,
+          imageUrl: null,
+          difficultyLevel: null,
+          prepTimeMinutes: null,
+          servingSize: null,
+        },
+        ...more,
+      },
+    });
+    const own = node("own", "House Sour");
+    const page = render(
+      <RecipeGroupSearch
+        initialEdges={[]}
+        initialTotalCount={0}
+        initialUngrouped={
+          {
+            recipeSearch: {
+              __typename: "RecipeSearchConnection",
+              totalCount: 3,
+              edges: [
+                own,
+                node("in-group", "Negroni", { recipeGroupId: "g1" }),
+                node("draft", "Unread", {
+                  recipe: { ...own.node.recipe, id: "draft", isDraft: true },
+                }),
+              ],
+            },
+          } as never
+        }
+      />,
+    );
+    assert.match(page, /href="\/recipes\/own"/);
+    assert.match(stripTags(page), /^All recipes1All kinds/);
+    assert.doesNotMatch(page, /Negroni|Unread/);
+    assert.match(page, /data-slot="filter-chip"[^>]*aria-haspopup="dialog"/);
+    assert.match(stripTags(page), /All kinds/);
+  });
+
+  test("nothing at all: what recipes are for, New recipe, and no filters (RECIPES-21)", () => {
     assert.match(html, />No recipes yet</);
+    assert.match(stripTags(html), /Keep the drinks and dishes you make/);
+    assert.match(stripTags(html), /New recipe/);
+    assert.doesNotMatch(html, /data-slot="filter-chip"/);
     assert.doesNotMatch(html, />Clear filters</);
   });
 
@@ -309,6 +361,7 @@ describe("RecipeGroupSearch (Recipes-Browse)", () => {
         initialQuery="zzz"
         initialEdges={[]}
         initialTotalCount={0}
+        initialUngrouped={noUngrouped}
         between={<p>Between</p>}
       />,
     );
@@ -392,10 +445,14 @@ describe("RecipeVersionsTab (Recipes-Browse 16–20)", () => {
   test("authors see no vote buttons on their own version", () => {
     const page = html("u1");
     assert.doesNotMatch(page, /aria-label="Upvote Negroni"/);
-    assert.match(page, />No votes yet</);
+    // Why there is no vote, said on the page (RECIPES-13).
+    assert.match(
+      stripTags(page),
+      /No votes yet\. You can(?:'|&#x27;)t vote on your own version\./,
+    );
     const other = html("u2");
     assert.doesNotMatch(other, /aria-label="Upvote Sbagliato"/);
-    assert.match(other, />3 up · 1 down</);
+    assert.match(stripTags(other), /3 up · 1 down\. You can/);
   });
 });
 
@@ -420,7 +477,10 @@ describe("RecipeDetails for its author (X15)", () => {
   test("a saved recipe says who can see it, with the way to change it", () => {
     const page = html({ is_draft: false, privacy: "PRIVATE" });
     assert.match(stripTags(page), /Only you can see it/);
-    assert.match(page, /href="\/recipes\/r1\/edit"[^>]*>Change</);
+    assert.match(
+      page,
+      /<button[^>]*aria-label="Change who can see it"[^>]*>Change</,
+    );
     assert.match(stripTags(html({ privacy: "PUBLIC" })), /Everyone can see it/);
     assert.doesNotMatch(page, /data-ai-draft=/);
   });

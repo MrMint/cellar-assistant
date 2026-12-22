@@ -167,10 +167,7 @@ test("/recipes: the old search finds the group and opens its page", async ({
   await expect(
     primary.getByRole("heading", { name: "Recipes", level: 1 }),
   ).toBeVisible({ timeout: 20_000 });
-  // After the vote, the group's name follows its canonical (`RecipeGroup.name`
-  // "follows the canonical recipe's name"), so search by the version's name,
-  // which G26's term matches too.
-  const canonicalName = g.recipeNames[0] ?? "";
+  // The vote moved the canonical, and the group keeps its own name.
   // F-24: a hidden streamed twin of the search box is in the DOM for a
   // moment, so narrow to the one a person can see. The desktop header's box
   // says "Search recipes" on this screen too (#980's per-screen scope), and
@@ -179,11 +176,11 @@ test("/recipes: the old search finds the group and opens its page", async ({
     primary.getByRole("main").getByPlaceholder("Search recipes"),
   )
     .first()
-    .fill(canonicalName);
+    .fill(g.name);
   await expect(primary.getByText("1 recipe", { exact: true })).toBeVisible({
     timeout: 20_000,
   });
-  await primary.getByRole("heading", { name: canonicalName }).click();
+  await primary.getByRole("heading", { name: g.name }).click();
   await primary.waitForURL(`**/recipes/groups/${g.id}`, { timeout: 20_000 });
   expect(noise.pageErrors, "the recipes index threw").toEqual([]);
 });
@@ -217,7 +214,7 @@ test("/recipes: newest first, as the old page (UI parity #15)", async ({
     .getByRole("region", { name: "All recipes" })
     .locator("h3")
     .first();
-  await expect(firstCard).toHaveText(g.recipeNames[0] ?? "", {
+  await expect(firstCard).toHaveText(g.name, {
     timeout: 20_000,
   });
 });

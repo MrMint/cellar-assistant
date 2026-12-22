@@ -57,7 +57,26 @@ const render = () =>
         initialEdges={[]}
         initialEndCursor={null}
         initialHasNextPage={false}
-        initialTotalCount={0}
+        initialTotalCount={1}
+        initialUngrouped={
+          {
+            recipeSearch: {
+              __typename: "RecipeSearchConnection",
+              totalCount: 1,
+              edges: [
+                {
+                  node: {
+                    recipeId: "r1",
+                    name: "House Sour",
+                    type: "cocktail",
+                    recipeGroupId: null,
+                    recipe: { id: "r1", isDraft: false },
+                  },
+                },
+              ],
+            },
+          } as never
+        }
       />
     </Provider>,
   );

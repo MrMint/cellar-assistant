@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   blankForm,
+  changedParts,
   confirmAllMatches,
   confirmMatch,
   createFields,
@@ -285,7 +286,59 @@ describe("stepInputs and recipeFields", () => {
   test("a name and an ingredient are what a save needs", () => {
     assert.deepEqual(
       formProblems(blankForm()).map((problem) => problem.field),
-      ["name", "ingredients"],
+      ["name", "ingredient"],
     );
+  });
+
+  test("each problem names its own row (RECIPES-9, RESILIENCE-11)", () => {
+    const row = (name: string, amount: string) => ({
+      ...emptyIngredient(),
+      name,
+      amount,
+    });
+    const nameless = row("", "2 oz");
+    const long = row("x".repeat(301), "");
+    const form = {
+      ...blankForm(),
+      name: "Negroni",
+      ingredients: [row("Gin", "1 oz"), row("", ""), nameless, long],
+      steps: [
+        { key: "s1", text: "x".repeat(1000), stored: null },
+        { key: "s2", text: "x".repeat(1001), stored: null },
+      ],
+    };
+    assert.deepEqual(
+      formProblems(form).map((p) => ("key" in p ? p.key : p.field)),
+      [nameless.key, long.key, "s2"],
+    );
+  });
+
+  test("an edit is only what changed since it was opened (RESILIENCE-7)", () => {
+    const opened = {
+      ...blankForm(),
+      name: "Negroni",
+      description: "Bitter.",
+      ingredients: [{ ...emptyIngredient(), name: "Gin", amount: "1 oz" }],
+    };
+    assert.deepEqual(changedParts(opened, { ...opened }), {
+      fields: {},
+      ingredients: false,
+      steps: false,
+    });
+    // Emptied is null, not left out.
+    assert.deepEqual(changedParts(opened, { ...opened, description: "" }), {
+      fields: { description: null },
+      ingredients: false,
+      steps: false,
+    });
+    const poured = {
+      ...opened,
+      ingredients: opened.ingredients.map((l) => ({ ...l, amount: "2 oz" })),
+    };
+    assert.deepEqual(changedParts(opened, poured), {
+      fields: {},
+      ingredients: true,
+      steps: false,
+    });
   });
 });

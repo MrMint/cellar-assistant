@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Add } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
@@ -12,6 +12,10 @@ import { NewRecipeSheet } from "./NewRecipeSheet";
  */
 export function NewRecipeButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
+  // A row that navigates leaves the sheet open (`NewRecipeSheet`), and this
+  // page is hidden rather than unmounted: close it once the page is left, or
+  // Back brings it up again (RECIPES-11).
+  useEffect(() => () => setOpen(false), []);
   const aiOffered = isOffered(useAiCapabilities(), "recipePhoto");
   return (
     <>

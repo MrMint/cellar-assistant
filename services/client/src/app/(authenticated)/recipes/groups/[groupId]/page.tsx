@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/app/EmptyState";
 import { People, Verified } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { shownVersion } from "@/components/recipe/group-pick";
+import { canVote } from "@/components/recipe/vote-plan";
 import { RecipeGroupPageQuery } from "@/components/recipe/queries";
 import { RecipePage } from "@/components/recipe/RecipePage";
 import {
@@ -81,6 +82,12 @@ export default async function RecipeGroupPage({
   }
 
   const many = versionCount > 1;
+  // Your own versions are not yours to vote on (`canVote`), so a drink that is
+  // all yours offers Versions, never Vote (RECIPES-13).
+  const viewer = data.me?.id ?? null;
+  const votable = recipeGroup.recipes.edges.some(({ node }) =>
+    canVote(viewer, node.createdBy?.id),
+  );
   return (
     <RecipePage
       recipeId={shown.id}
@@ -106,7 +113,7 @@ export default async function RecipeGroupPage({
               // buttons look like buttons), not bare act-ink text.
               <Button variant="outline" asChild>
                 <Link href={versionsHref} underline="none">
-                  {shown.isPick ? "Versions" : "Vote"}
+                  {shown.isPick || !votable ? "Versions" : "Vote"}
                 </Link>
               </Button>
             }
