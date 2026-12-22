@@ -322,10 +322,15 @@ export function MapLibreRenderer({
   // now. The map's own flight to it still goes (it is no hand move).
   const openedPlaceId = searchParams.placeId;
   useEffect(() => {
-    if (openedPlaceId === null && !isPlacing) return;
+    if (openedPlaceId === null) return;
     setLocating(false);
     setHand("moved");
-  }, [openedPlaceId, isPlacing]);
+  }, [openedPlaceId]);
+  // R-49: Add a place ends only the tap's wait. The map's own first flight
+  // to the person still goes, and the pin with it.
+  useEffect(() => {
+    if (isPlacing) endWait();
+  }, [isPlacing, endWait]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each list is a new opening.
   useEffect(() => endWait(), [searchParams.list, endWait]);
   const { request: requestLocation } = geolocation;
