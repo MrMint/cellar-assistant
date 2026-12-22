@@ -30,6 +30,7 @@ import {
 } from "@/components/item/ItemCard/adapter";
 import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import { itemHref } from "@/components/item-api/itemTypes";
+import { CLOSED_FOR_GOOD } from "@/components/map/core/map-places";
 import { formatDistanceIn, type Units } from "@/components/user/distance";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import {
@@ -268,6 +269,7 @@ export const SearchPlacesSectionQuery = graphql(
             textRank
             trigramSimilarity
             reviewStatus
+            closedPermanently
             place {
               id
               myInteraction {
@@ -902,6 +904,8 @@ export const placeRows = (
         ? metresBetween(origin, node.location)
         : null;
     const parts: (LinePart | null | undefined)[] = [
+      // R-53: said first, as the map's rows do.
+      node.closedPermanently === true ? CLOSED_FOR_GOOD : null,
       formatPlaceCategory(node.primaryCategory),
       metres !== null ? { metres } : (node.locality ?? node.region),
       rank === null ? null : bandName(rank.band),

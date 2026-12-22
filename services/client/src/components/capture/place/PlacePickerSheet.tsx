@@ -166,7 +166,11 @@ export function PlacePickerSheet({
                     key={place.id}
                     place={place}
                     category={place.primaryCategory}
-                    line={foundLine(place.primaryCategory, place.locality)}
+                    line={foundLine(
+                      place.primaryCategory,
+                      place.locality,
+                      place.closedPermanently,
+                    )}
                     onChoose={onChoose}
                   />
                 ))}

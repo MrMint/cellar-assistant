@@ -126,6 +126,7 @@ export const CapturePlaceSearchQuery = graphql(
             name
             primaryCategory
             locality
+            closedPermanently
           }
         }
       }

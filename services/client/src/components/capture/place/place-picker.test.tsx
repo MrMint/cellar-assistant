@@ -57,10 +57,15 @@ describe("place words", () => {
     assert.equal(nearbyLine("wine_bar", 10), "Wine bar · Here");
     assert.equal(nearbyLine(null, 140), `140${NNBSP}m from you`);
     assert.equal(
-      foundLine("coffee_shop", "Demo Town"),
+      foundLine("coffee_shop", "Demo Town", false),
       "Coffee shop · Demo Town",
     );
-    assert.equal(foundLine(null, null), "");
+    assert.equal(foundLine(null, null, null), "");
+    // R-53: closed for good comes first, in the map's words.
+    assert.equal(
+      foundLine("bar", "Milwaukee", true),
+      "Permanently closed · Bar · Milwaukee",
+    );
     assert.equal(noMatchLine("ruby"), "No place matches “ruby”");
     assert.equal(kindOf("coffee_shop"), "coffee");
     assert.equal(kindOf(null), "other");

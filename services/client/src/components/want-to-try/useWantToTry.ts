@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation } from "urql";
 import { notify } from "@/components/app/notify";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { unwrapResult } from "@/lib/api/result";
 import {
   targetInput,
@@ -46,6 +47,9 @@ export function useWantToTry({
   const [saved, setSaved] = useState(initial);
   const [pending, setPending] = useState(false);
   const [, setWantToTry] = useMutation(SetWantToTryMutation);
+  // R-51: the Want to try list and its count stay mounted behind the page you
+  // saved from, so every change re-reads the pages, as a heart does.
+  const refresh = useBackgroundRefresh();
   const key = targetKey(target);
 
   // A newer server answer (a refetch, a cache update) wins over local state —
@@ -99,12 +103,13 @@ export function useWantToTry({
       }
       announceWantToTry(latest.current.target, next);
       latest.current.onChange?.(next);
+      refresh();
       notify(wantToTryMessage(next, latest.current.name), {
         id: `want-to-try:${key}`,
         ...(offerUndo ? { undo: () => void apply(!next, false) } : {}),
       });
     },
-    [key, send],
+    [key, send, refresh],
   );
 
   const toggle = useCallback(() => apply(!saved, true), [apply, saved]);

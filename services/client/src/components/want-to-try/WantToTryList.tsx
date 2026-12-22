@@ -201,33 +201,46 @@ export function WantToTryList({
     if (canLoadMore && status === "idle" && failure === null) void loadMore();
   }, [canLoadMore, status, failure, loadMore]);
 
-  // F-8: rows removed here (until an Undo saves them back), each with the
-  // server's page at the time.
-  const [removed, setRemoved] = useState<
-    ReadonlyMap<string, typeof initialPage>
-  >(new Map());
-  // A newer page is the server's word on what is saved: a row removed before it
-  // and saved again elsewhere shows. Only once the rows are that page's (R-27):
-  // until the later pages are read again, the older rows are still on screen.
+  // F-8: rows removed here (until an Undo saves them back), and whether you
+  // have left the page since.
+  const [removed, setRemoved] = useState<ReadonlyMap<string, boolean>>(
+    new Map(),
+  );
+  // A newer page is the server's word on what is saved, once the rows are that
+  // page's (R-27: until the later pages are read again, the older rows are
+  // still on screen). While you are here, though, a page that still has a
+  // removed row was read before its write (R-51: every Remove re-reads the
+  // pages, and a second one may be on its way), so the row stays away. Once
+  // you have left, it may have been saved again elsewhere, and shows.
   const { firstPage } = list;
   const [seed, setSeed] = useState(firstPage);
   if (seed !== firstPage) {
     setSeed(firstPage);
     setRemoved(
-      (current) => new Map([...current].filter(([, at]) => at === firstPage)),
+      (current) =>
+        new Map(
+          [...current].filter(
+            ([key, left]) => !left && list.rows.some((row) => row.key === key),
+          ),
+        ),
     );
   }
-  const onRowChange = useCallback(
-    (key: string, saved: boolean) => {
-      setRemoved((current) => {
-        const next = new Map(current);
-        if (saved) next.delete(key);
-        else next.set(key, initialPage);
-        return next;
-      });
-    },
-    [initialPage],
+  // The page stays mounted, hidden, behind the next one: this runs on leaving.
+  useEffect(
+    () => () =>
+      setRemoved(
+        (current) => new Map([...current].map(([key]) => [key, true])),
+      ),
+    [],
   );
+  const onRowChange = useCallback((key: string, saved: boolean) => {
+    setRemoved((current) => {
+      const next = new Map(current);
+      if (saved) next.delete(key);
+      else next.set(key, false);
+      return next;
+    });
+  }, []);
   const kept = useMemo(
     () => list.rows.filter((row) => !removed.has(row.key)),
     [list.rows, removed],

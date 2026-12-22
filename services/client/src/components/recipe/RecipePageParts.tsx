@@ -54,7 +54,9 @@ export function RecipeTitle({
         <div className="t-cap text-ink-2">{eyebrow}</div>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <Title className="t-title m-0 min-w-0 flex-1 break-words text-ink">
+        {/* At least its longest word wide, so the actions wrap below before a
+            word splits (R-56); a word wider than the line still breaks. */}
+        <Title className="t-title m-0 w-min min-w-0 grow break-words text-ink">
           {title}
         </Title>
         {actions !== undefined && (
