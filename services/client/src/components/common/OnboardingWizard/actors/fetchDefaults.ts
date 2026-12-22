@@ -78,6 +78,7 @@ export const readDefaults = async (
     frontLabelFileId,
     backLabelFileId,
     cellarId,
+    noCellar,
     resumed,
     routedItemType,
     kindGiven = false,
@@ -97,6 +98,7 @@ export const readDefaults = async (
         frontLabelImageId: frontLabelFileId ?? null,
         backLabelImageId: backLabelFileId ?? null,
         ...(cellarId === undefined ? {} : { cellarId }),
+        ...(cellarId === undefined && noCellar ? { noCellar } : {}),
         // F-6: absent (no router ran) and null (router unsure) differ.
         ...(routedItemType === undefined ? {} : { routedItemType }),
       },
@@ -203,6 +205,7 @@ export const readDefaults = async (
         frontLabelFileId,
         backLabelFileId,
         ...(cellarId === undefined ? {} : { cellarId }),
+        ...(noCellar ? { noCellar } : {}),
         // F-6: the first read already answered the type question for this
         // photo; the read in that kind does not ask (and charge) again.
         routedItemType: detected,
@@ -369,9 +372,11 @@ export const fetchDefaults = fromPromise(
       });
     let result = await read();
     if (input.resumed !== true) return result;
-    const now = adopted
-      ? await readDraftNow(input.urqlClient, id).catch(() => null)
-      : null;
+    // A read refused again (no `reopenCount`) says nothing of the draft either.
+    const now =
+      adopted || result.reopenCount === undefined
+        ? await readDraftNow(input.urqlClient, id).catch(() => null)
+        : null;
     // R-94: saved since that read, so it is not what the draft holds.
     if (now?.status === "NEEDS_DETAILS") {
       captureDrafts.release(id);
@@ -390,7 +395,12 @@ export const fetchDefaults = fromPromise(
         (result.unknownKind === true && input.kindGiven === true
           ? undefined
           : result.sessionItemType);
-      return kind === undefined ? result : { ...result, itemType: kind };
+      return {
+        ...result,
+        ...(kind === undefined ? {} : { itemType: kind }),
+        // VN-4: the shot's own read doesn't say where the draft goes.
+        ...(now?.noCellar === true ? { noCellar: true } : {}),
+      };
     }
     captureDrafts.release(id);
     return { ...result, closed };

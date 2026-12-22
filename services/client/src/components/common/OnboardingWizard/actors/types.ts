@@ -74,6 +74,8 @@ export type FetchDefaultsInput = {
   backLabelFileId?: string;
   /** H-43: the cellar it is going into, stored with the session. */
   cellarId?: string;
+  /** VN-4: "Don't add to a cellar", picked before the shot. */
+  noCellar?: boolean;
   /**
    * F-6 (FR-3): the photo router's kind for this front label, or null when
    * it asked and was unsure; absent when no router saw the photo. Sent as
@@ -110,6 +112,7 @@ export type RereadLabelsInput = {
   backLabel: string;
   /** H-43: the re-read is a new session, so it is told the cellar too. */
   cellarId?: string;
+  noCellar?: boolean;
 };
 
 export type RereadLabelsResult = DefaultValuesResult & {

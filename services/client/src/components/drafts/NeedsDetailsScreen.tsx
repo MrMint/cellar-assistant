@@ -78,23 +78,26 @@ import type { LoadedDraft } from "./load";
 import {
   addedWords,
   confirmInput,
+  countInput,
   countLine,
   type Draft,
   type DraftRow,
+  draftAs,
   draftCellarId,
   draftOf,
   type Edits,
   finishPlan,
+  hasEdits,
   type MenuMatch,
   menuMatchAria,
   menuMatchHref,
   menuMatchTitle,
   orderRows,
-  restoreInput,
   rowAria,
   rowOf,
   statusLine,
   type Typed,
+  typedHere,
   verbAria,
   waitsToRead,
   whenLabel,
@@ -643,7 +646,7 @@ export function NeedsDetailsScreen({
         runSave(
           {
             input: {
-              ...restoreInput(waiting.draft),
+              ...countInput(waiting.draft),
               cellarId: ownCellar(waiting.draft),
             },
           },
@@ -683,10 +686,13 @@ export function NeedsDetailsScreen({
   const change = (row: Row, now: Typed) => {
     const id = row.draft.id;
     const typed = { ...unsaved.current.get(id)?.typed, ...now };
-    // Saving a draft's fields drops its look-alikes, so it no longer asks.
-    const reason =
-      row.draft.reason === "WHICH_ONE" ? "UNFINISHED" : row.draft.reason;
-    const draft: Draft = withTyped({ ...row.draft, reason }, typed);
+    const next: Draft = withTyped(row.draft, typed);
+    // Saving a draft's fields drops its look-alikes, so it no longer asks. A
+    // count alone answers nothing.
+    const draft: Draft =
+      next.reason === "WHICH_ONE" && typedHere(next)
+        ? { ...next, reason: "UNFINISHED" }
+        : next;
     setRows((current) =>
       current.map((r) => (r.draft.id === id ? rowWith(draft, r.imageUrl) : r)),
     );
@@ -780,6 +786,8 @@ export function NeedsDetailsScreen({
         vintageAnswer,
         cellarId: into ?? row.draft.cellarId,
         noCellar: into === null,
+        nameTyped: plan.nameTyped,
+        detailsTyped: row.draft.detailsTyped === true || hasEdits(edits),
       },
       row.imageUrl,
     );
@@ -847,6 +855,16 @@ export function NeedsDetailsScreen({
               actionLabel: "Pick a cellar",
               undo: () => setPlacing({ row: returns, edits: {} }),
             },
+          };
+        }
+        if (code === "VALIDATION") {
+          // R-191: the item can't be made from what the draft holds.
+          const words = `Couldn't add ${name}. Check it in Edit details.`;
+          setError({ id, words });
+          return {
+            refused: desktop
+              ? words.replace("Edit details", "More fields")
+              : words,
           };
         }
         return { refused: `Couldn't add ${name}` };
@@ -938,14 +956,17 @@ export function NeedsDetailsScreen({
     const kind = patch.itemType ?? row.draft.itemType;
     // The desktop kind ask carries the name typed beside it (to-finish-kind).
     const plan = finishPlan(
-      { ...row.draft, itemType: kind },
+      draftAs(row.draft, kind),
       patch.name === undefined ? {} : { name: patch.name },
     );
+    // A kind goes with the details as that kind; a cellar goes alone.
+    const details = patch.itemType !== undefined || plan.nameTyped;
     setSaving(true);
     const result = await runSave({
       input: {
-        onboardingId: row.draft.id,
-        ...plan.save,
+        ...(details
+          ? { onboardingId: row.draft.id, ...plan.save }
+          : countInput(row.draft)),
         cellarId:
           patch.cellarId === undefined ? ownCellar(row.draft) : patch.cellarId,
         ...(patch.cellarId === null ? { noCellar: true } : {}),
@@ -1440,7 +1461,8 @@ export function NeedsDetailsScreen({
           }}
           cellarId={whichRow.draft.cellarId}
           {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
-          cellars={addable}
+          // R-197: no cellar, already picked, isn't asked again.
+          {...(whichRow.draft.noCellar === true ? {} : { cellars: addable })}
           onAdded={(filed, into) => whichAdded(whichRow, filed, into)}
           onFinished={() => whichFinished(whichRow)}
           onCellarRefused={refuseCellar}

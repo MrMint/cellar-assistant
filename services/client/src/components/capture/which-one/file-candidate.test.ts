@@ -162,6 +162,37 @@ describe("fileCandidate (MC-whichone, L66)", () => {
     expect(r.adds).toEqual([]);
   });
 
+  test("VM-4: a refusal never shows the server's words, and says what is in", async () => {
+    const r = recorder();
+    const resolve: ResolveCandidate = async () => ({
+      data: {
+        resolveItemOnboardingCandidate: {
+          __typename: "ValidationError",
+          ...{ message: "item 123 is not one of this onboarding's candidates" },
+        },
+      },
+    });
+    const said = (cellarId: string | null) =>
+      fileCandidate({
+        add: r.add,
+        resolve,
+        onboardingId: "ob-1",
+        cellarId,
+        item: A,
+        candidates: [A],
+        bottleIds,
+      }).catch((error: Error) => error.message);
+    expect(await said(null)).toBe(
+      "This was already answered somewhere else. Nothing was added.",
+    );
+    expect(await said("cellar-mine")).toBe(
+      "This was already answered somewhere else, and the bottle you added is in the cellar too.",
+    );
+    await expect(answerNone({ resolve, onboardingId: "ob-1" })).rejects.toThrow(
+      "already answered",
+    );
+  });
+
   test("None of these answers null", async () => {
     const r = recorder();
     await answerNone({ resolve: r.resolve, onboardingId: "ob-1" });

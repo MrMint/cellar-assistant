@@ -60,6 +60,28 @@ const DRAFT_FIELDS = `
 `;
 
 describe("saveDraft (SV-B)", () => {
+  it("VM-2: a count and a cellar alone reach the actor with no details", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.saveDraft": () => draft,
+    });
+    const result = await run(
+      `mutation {
+         saveDraft(input: { onboardingId: "${ONBOARDING_ID}", quantity: 3 }) {
+           ... on ItemOnboarding { id }
+         }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({
+      quantity: 3,
+      itemType: null,
+      confirmedFields: null,
+      vintageAnswer: null,
+    });
+    expect(calls[0]?.args[1]).toHaveProperty("fields", undefined);
+  });
+
   it("sends the draft to the onboarding's own actor and answers the row", async () => {
     const { invoke, calls } = stubSidecar({
       "ItemOnboardingActor.saveDraft": () => draft,
@@ -1022,14 +1044,31 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
       fields: expect.not.objectContaining({ attributes: expect.anything() }),
       vintageAnswer: "NON_VINTAGE",
     });
+    // R-192: a label in capitals is kept in the form's casing.
+    expect(
+      await saved({
+        defaults: JSON.stringify({
+          ...label,
+          name: "PINK MOON",
+          brandName: "CHATEAU MARGAUX",
+        }),
+      }),
+    ).toMatchObject({
+      fields: {
+        name: "Pink Moon",
+        brandName: "Chateau Margaux",
+        country: "SPAIN",
+      },
+      confirmedFields: [],
+    });
     // The draft's own fields stand over the read's.
     expect(
       await saved({
         defaults: JSON.stringify({ ...label, wine: { style: "RED" } }),
-        draftFields: JSON.stringify({ name: "Typed" }),
+        draftFields: JSON.stringify({ name: "TYPED" }),
       }),
     ).toMatchObject({
-      fields: { name: "Typed" },
+      fields: { name: "TYPED" },
       vintageAnswer: "UNANSWERED",
     });
   });
@@ -1108,6 +1147,20 @@ describe("startItemOnboarding: the router's answer (F-6, FR-3)", () => {
     expect(sent.errors).toBeUndefined();
     expect(calls[0]?.args[1]).toMatchObject({ cellarId: FILE_ID });
     expect(calls[1]?.args[1]).not.toHaveProperty("cellarId");
+  });
+
+  it("VN-4: forwards Don't add to a cellar, and only when it was picked", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.start": () => draft,
+    });
+    const sent = await run(
+      start(", noCellar: true"),
+      testContext(invoke, viewer),
+    );
+    await run(start(""), testContext(invoke, viewer));
+    expect(sent.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({ noCellar: true });
+    expect(calls[1]?.args[1]).not.toHaveProperty("noCellar");
   });
 
   it("an explicit null says the router asked and was unsure; absent says no router ran", async () => {

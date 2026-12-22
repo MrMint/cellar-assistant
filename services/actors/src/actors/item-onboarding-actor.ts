@@ -138,6 +138,7 @@ import {
   ONBOARDING_CANDIDATES_MAX,
   ONBOARDING_QUANTITY_MAX,
   type OnboardingCandidateDto,
+  type ReferenceKind,
   requireItemAttributes,
   storedCandidatesOf,
   ValidationError,
@@ -188,6 +189,7 @@ import {
 } from "../lib/item-suggestions.ts";
 import { enqueueOutbox } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
+import { selectReferenceRows } from "../lib/reference-rows.ts";
 import {
   filesS3Config,
   presignedStableGetUrl,
@@ -425,6 +427,87 @@ const datedAttributes = (
     /^\d{4}$/.test(String(vintage))
     ? { ...attributes, vintage: `${String(vintage)}-01-01` }
     : { ...attributes };
+};
+
+/** An emptied box is no answer: `""` is no word a column would take. */
+const answered = (
+  attributes: Readonly<Record<string, unknown>>,
+): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(attributes).filter(([, value]) => value !== ""),
+  );
+
+/**
+ * Whether an item of `type` can hold `value` as its `key`. Its row is written
+ * in delivery, where Postgres refuses a word that isn't in the kind's own list
+ * after `confirm` has said it was added (R-191).
+ */
+const attributeFits = async (
+  db: DbOrTx,
+  type: ItemType,
+  key: string,
+  value: unknown,
+): Promise<boolean> => {
+  const spec = itemAttributeSpec(type, key);
+  if (spec === undefined) return false;
+  if (value === null || value === undefined) return true;
+  if (spec.kind === "boolean") return typeof value === "boolean";
+  if (typeof value !== "string" && typeof value !== "number") return false;
+  const { vocabulary } = spec;
+  if (vocabulary === null) return true;
+  return vocabulary.kind === "static"
+    ? vocabulary.values.includes(String(value))
+    : inReference(db, vocabulary.reference, value);
+};
+
+const inReference = async (
+  db: DbOrTx,
+  kind: ReferenceKind,
+  value: unknown,
+): Promise<boolean> =>
+  (await selectReferenceRows(db, kind)).some((row) => row.value === value);
+
+/** Refuses, before anything is queued, what the item's row can't hold. */
+const requireItemFits = async (
+  db: DbOrTx,
+  type: ItemType,
+  country: string | null,
+  attributes: Readonly<Record<string, unknown>>,
+): Promise<void> => {
+  if (country !== null && !(await inReference(db, "country", country))) {
+    throw new ValidationError("country is not one in the list");
+  }
+  for (const key of itemAttributeKeys(type)) {
+    if (!(await attributeFits(db, type, key, attributes[key]))) {
+      throw new ValidationError(
+        `${key} is not one a ${type.toLowerCase()} can have`,
+      );
+    }
+  }
+};
+
+/**
+ * R-191: the attributes that go along when a draft becomes another kind: the
+ * ones that kind has, with a value it accepts.
+ */
+const attributesAs = async (
+  db: DbOrTx,
+  type: ItemType,
+  attributes: Readonly<Record<string, unknown>>,
+): Promise<Record<string, unknown>> => {
+  const kept: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(
+    answered(datedAttributes(type, attributes)),
+  )) {
+    try {
+      requireItemLimits(type, { attributes: { [key]: value } });
+    } catch (error) {
+      if (error instanceof ValidationError) continue;
+      throw error;
+    }
+    if (await attributeFits(db, type, key, value)) kept[key] = value;
+  }
+  return kept;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -1260,6 +1343,7 @@ export class ItemOnboardingActor
             id: this.key,
             userId,
             cellarId,
+            ...noCellarOf(cellarId, input.noCellar),
             itemType: input.itemType,
             status: "START",
             barcode: input.barcode ?? null,
@@ -1543,9 +1627,15 @@ export class ItemOnboardingActor
     if (row.status === "DISCARDED") {
       throw new ConflictError(`draft ${this.key} was deleted`);
     }
-    if (!isVintageAnswer(input.vintageAnswer)) {
+    const details = [
+      input.fields,
+      input.confirmedFields,
+      input.vintageAnswer,
+    ].filter((part) => part != null).length;
+    const countOnly = details === 0 && input.itemType == null;
+    if (!countOnly && details !== 3) {
       throw new ValidationError(
-        "vintageAnswer must be VINTAGE, NON_VINTAGE or UNANSWERED",
+        "fields, confirmedFields and vintageAnswer go together, and an itemType needs them",
       );
     }
     const cellarId =
@@ -1565,8 +1655,43 @@ export class ItemOnboardingActor
       throw new ValidationError(`"${itemType}" is not an item type`);
     }
     const quantity = quantityOf(input.quantity);
-    const fields = draftFieldsOf(input.fields);
-    const confirmedFields = confirmedFieldsOf(input.confirmedFields);
+    const aim = {
+      ...(quantity === null ? {} : { quantity }),
+      cellarId,
+      ...noCellarOf(cellarId, input.noCellar),
+      updatedAt: new Date(),
+    };
+    // VM-2: a count or a cellar says nothing of the rest, `Which one?`
+    // included, so a page that is behind can't write it over.
+    if (countOnly) {
+      await this.tx(async (tx) => {
+        await tx
+          .update(itemOnboardings)
+          .set(aim)
+          .where(eq(itemOnboardings.id, this.key));
+      });
+      await this.reload();
+      return onboardingRowToDto(this.requireAggregate().row);
+    }
+    let { vintageAnswer } = input;
+    if (!isVintageAnswer(vintageAnswer)) {
+      throw new ValidationError(
+        "vintageAnswer must be VINTAGE, NON_VINTAGE or UNANSWERED",
+      );
+    }
+    let fields = draftFieldsOf(input.fields);
+    let confirmedFields = confirmedFieldsOf(input.confirmedFields);
+    const had = fields.attributes;
+    if (itemType !== null && itemType !== row.itemType && had != null) {
+      const attributes = await attributesAs(this.db, itemType, had);
+      fields = { ...fields, attributes };
+      confirmedFields = confirmedFields.filter(
+        (key) => !(key in had) || key in attributes,
+      );
+      if (vintageAnswer === "VINTAGE" && "vintage" in had) {
+        vintageAnswer = "vintage" in attributes ? "VINTAGE" : "UNANSWERED";
+      }
+    }
     // FR-1: every draft set aside is listed until it is finished or deleted,
     // whatever the floor says. Beer, coffee, sake and tea need only a name to
     // confirm, so a floor check here hid a named one from Needs details; what
@@ -1609,16 +1734,13 @@ export class ItemOnboardingActor
           ...defaults,
           readFailure: null,
           ...(itemType === null ? {} : { itemType }),
-          ...(quantity === null ? {} : { quantity }),
-          cellarId,
-          ...noCellarOf(cellarId, input.noCellar),
+          ...aim,
           confirmedFields,
-          vintageAnswer: input.vintageAnswer,
+          vintageAnswer,
           draftFields: fields,
           displayName: fields.name ?? null,
           displayMaker: fields.brandName ?? null,
           imageId: row.frontLabelImageId,
-          updatedAt: new Date(),
         })
         .where(eq(itemOnboardings.id, this.key));
     });
@@ -1660,13 +1782,21 @@ export class ItemOnboardingActor
     }
 
     const itemType = onboardingRowToDto(aggregate.row).itemType;
-    const name = input.name.trim();
+    // VM-2: a caller with no new name leaves the draft's own.
+    const stored = aggregate.row.draftFields;
+    const name = (
+      input.name ??
+      draftText(isPlainObject(stored) ? stored.name : null, "name") ??
+      ""
+    ).trim();
     if (name.length === 0) {
       throw new ValidationError("item name must not be blank");
     }
     // Before anything is registered or enqueued: a refusal leaves the draft
     // open, where the same value refused in delivery loses the bottle.
-    const attributes = datedAttributes(itemType, input.attributes ?? {});
+    const attributes = answered(
+      datedAttributes(itemType, input.attributes ?? {}),
+    );
     requireItemLimits(itemType, { name, attributes });
 
     // F-209: a finish undone (`reopenDraft`) left its item behind, and
@@ -1752,6 +1882,9 @@ export class ItemOnboardingActor
       };
     }
 
+    const country = input.country?.trim() ? input.country : null;
+    await requireItemFits(this.db, itemType, country, attributes);
+
     // §8.5's synchronous allow-list, both find-or-create and therefore safe to
     // repeat. Done before the transaction because both are remote calls.
     if (barcode !== null) {
@@ -1767,7 +1900,7 @@ export class ItemOnboardingActor
     const createPayload: CreateItemInput = {
       name,
       description: input.description ?? null,
-      country: input.country ?? null,
+      country,
       barcodeCode: barcode,
       itemOnboardingId: this.key,
       // `create` runs as `system` from the outbox, and a system call has no

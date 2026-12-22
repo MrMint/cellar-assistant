@@ -115,11 +115,15 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
         onboardingId: string;
         itemType?: string;
         cellarId: string | null;
-        fields: Record<string, unknown>;
-        confirmedFields: string[];
-        vintageAnswer: string;
+        fields?: Record<string, unknown>;
+        confirmedFields?: string[];
+        vintageAnswer?: string;
       }
     | undefined;
+  // A count or a cellar alone leaves the draft's own details.
+  const own = DRAFTS.find(({ id }) => id === input?.onboardingId);
+  const fields =
+    input?.fields ?? (own?.draftFields as Record<string, unknown> | undefined);
   const data =
     operationName === "SuggestNewItemDetails"
       ? {
@@ -148,11 +152,12 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     toFinishReason: "UNFINISHED",
                     status: "NEEDS_DETAILS",
                     cellarId: input?.cellarId,
-                    displayName: input?.fields.name ?? null,
+                    displayName: fields?.name ?? null,
                     displayMaker: null,
-                    draftFields: input?.fields,
-                    confirmedFields: input?.confirmedFields,
-                    vintageAnswer: input?.vintageAnswer,
+                    draftFields: fields,
+                    confirmedFields:
+                      input?.confirmedFields ?? own?.confirmedFields,
+                    vintageAnswer: input?.vintageAnswer ?? own?.vintageAnswer,
                     imageId: null,
                     imageUrl: null,
                     updatedAt: "2026-12-07T09:00:00Z",
@@ -686,7 +691,8 @@ describe("F-204 (V2-fid-17): one pane layout for draft and kind", () => {
       pane()?.querySelector('[data-slot="draft-into"]')?.textContent,
       "Not going in a cellar",
     );
-    await click(button("Add a bottle"));
+    assert.doesNotMatch(pane()?.textContent ?? "", /Bottles/);
+    await click(button("Add to catalog"));
     await flush(20);
     assert.equal(
       (writes()[1]?.variables.input as { cellarId: unknown } | undefined)
@@ -900,13 +906,36 @@ describe("the pane's name box", () => {
   const nameOf = (write: Sent | undefined) =>
     (write?.variables.input as { name?: string } | undefined)?.name;
 
-  test("n-drafts-client-1: a name given somewhere else shows, and Add sends that one", async () => {
+  test("n-drafts-client-1: a name given somewhere else shows, and Add leaves it to the draft (VM-2)", async () => {
     await open();
     await render(screen(renamed("Quayside Porter")));
     assert.equal(box(DRAFT_ID)?.value, "Quayside Porter");
     await click(button("Add a bottle"));
     await flush(5);
-    assert.equal(nameOf(writes()[0]), "Quayside Porter");
+    assert.equal(writes()[0]?.operationName, "ConfirmNeedsDetailsDraft");
+    assert.equal(nameOf(writes()[0]), undefined);
+  });
+
+  test("VM-2: a rename this page hasn't seen isn't written over; one typed here is sent", async () => {
+    await open();
+    await click(button("Add a bottle"));
+    await flush(5);
+    const input = writes()[0]?.variables.input as { confirmedFields: string[] };
+    assert.equal(nameOf(writes()[0]), undefined);
+    assert.deepEqual(input.confirmedFields, ["name"], "still its answer");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    sent.length = 0;
+    await open();
+    await typeInto(box(DRAFT_ID) as HTMLInputElement, "Quayside Porter");
+    await click(button("Add a bottle"));
+    await flush(5);
+    assert.equal(
+      nameOf(
+        writes().find((s) => s.operationName === "ConfirmNeedsDetailsDraft"),
+      ),
+      "Quayside Porter",
+    );
   });
 
   test("VI-2: a typed name is saved once it settles, on the draft's own id", async () => {

@@ -45,6 +45,7 @@ import {
   parseItemActorId,
   REVERSE_EDGE_MAX_PARENTS,
   readDefaultsOf,
+  smartTitleCase,
   storedCandidatesOf,
   TO_FINISH_REASONS,
   toFinishReasonOf,
@@ -475,6 +476,12 @@ const StartItemOnboardingInput = builder.inputType("StartItemOnboardingInput", {
         "The cellar the bottle is going into, kept with the session so a " +
         "draft left unfinished still knows it. Needs write access to it.",
     }),
+    noCellar: t.boolean({
+      required: false,
+      description:
+        "VN-4: with no `cellarId`, the person chose no cellar, kept with the " +
+        "session from the start.",
+    }),
     routedItemType: t.field({
       type: ItemTypeEnum,
       required: false,
@@ -501,7 +508,12 @@ const ConfirmItemOnboardingInput = builder.inputType(
           "Mint it to pin the idempotency key yourself; otherwise the actor " +
           "derives it deterministically from the onboarding id.",
       }),
-      name: t.string({ required: true }),
+      name: t.string({
+        required: false,
+        description:
+          "Absent: the saved draft's own name, as it is now. A draft with " +
+          "none is refused.",
+      }),
       description: t.string({ required: false }),
       country: t.string({ required: false }),
       attributes: t.field({
@@ -570,13 +582,16 @@ const SaveDraftInput = builder.inputType("SaveDraftInput", {
     }),
     fields: t.field({
       type: "JSON",
-      required: true,
+      required: false,
       description:
         "`{ name, description, country, brandName, attributes }`, any of " +
-        "them missing — `ConfirmItemOnboardingInput`'s item fields.",
+        "them missing — `ConfirmItemOnboardingInput`'s item fields. Goes " +
+        "with `confirmedFields` and `vintageAnswer`: with all three left " +
+        "out only the count and the cellar are saved, and with some of " +
+        "them it is a `ValidationError`.",
     }),
-    confirmedFields: t.stringList({ required: true }),
-    vintageAnswer: t.field({ type: VintageAnswerEnum, required: true }),
+    confirmedFields: t.stringList({ required: false }),
+    vintageAnswer: t.field({ type: VintageAnswerEnum, required: false }),
     quantity: t.int({
       required: false,
       description:
@@ -662,6 +677,9 @@ builder.mutationField("startItemOnboarding", (t) =>
           ...(args.input.cellarId === undefined || args.input.cellarId === null
             ? {}
             : { cellarId: String(args.input.cellarId) }),
+          ...(args.input.noCellar == null
+            ? {}
+            : { noCellar: args.input.noCellar }),
           // Absent and null differ: absent means no router ran (F-6).
           ...(args.input.routedItemType === undefined
             ? {}
@@ -705,7 +723,7 @@ builder.mutationField("confirmItemOnboarding", (t) =>
             args.input.itemId === undefined || args.input.itemId === null
               ? null
               : String(args.input.itemId),
-          name: args.input.name,
+          name: args.input.name ?? null,
           description: args.input.description ?? null,
           country: args.input.country ?? null,
           attributes:
@@ -800,7 +818,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * What "None of these" keeps the draft with: its own fields, else all the
  * label read gave (VH-10), as the form saves a read: a year in a date column
- * is its first day. Nothing is confirmed by it, so a guess stays a guess.
+ * is its first day, and a name in capitals is title-cased. Nothing is confirmed by it, so a guess stays a guess.
  */
 const keptByNone = (
   onboarding: ItemOnboardingDto,
@@ -817,7 +835,9 @@ const keptByNone = (
   const fields: Record<string, unknown> = {};
   for (const key of ["name", "description", "country", "brandName"] as const) {
     const value = read[key];
-    if (typeof value === "string" && value.trim() !== "") fields[key] = value;
+    if (typeof value !== "string" || value.trim() === "") continue;
+    fields[key] =
+      key === "name" || key === "brandName" ? smartTitleCase(value) : value;
   }
   const bag = read[ITEM_ATTRIBUTE_KEY[itemType]];
   const attributes = Object.fromEntries(
@@ -956,8 +976,8 @@ builder.mutationField("saveDraft", (t) =>
               : String(args.input.cellarId),
           itemType: args.input.itemType ?? null,
           fields: args.input.fields as SaveDraftInputType["fields"],
-          confirmedFields: args.input.confirmedFields,
-          vintageAnswer: args.input.vintageAnswer,
+          confirmedFields: args.input.confirmedFields ?? null,
+          vintageAnswer: args.input.vintageAnswer ?? null,
           quantity: args.input.quantity ?? null,
           noCellar: args.input.noCellar ?? null,
         } satisfies SaveDraftInputType),
