@@ -24,6 +24,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -318,6 +319,14 @@ export function TierListForm({
   const selectSuggestion = (input: HTMLInputElement) => {
     if (nameFrom.current === "form") input.select();
   };
+  // R-190: a suggestion that changes under the focus is selected again, or
+  // typing would go after it.
+  useLayoutEffect(() => {
+    const input = document.activeElement;
+    if (nameFrom.current !== "form" || input?.id !== `${fieldId}-name`) return;
+    if ((input as HTMLInputElement).value === values.name)
+      (input as HTMLInputElement).select();
+  }, [fieldId, values.name]);
   const formRef = useRef<HTMLFormElement>(null);
   useTypedEarly(formRef);
   const startsFromRatings = !isEditing && fromRatings && ratedCount > 0;
