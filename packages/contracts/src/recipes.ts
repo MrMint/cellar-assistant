@@ -606,8 +606,8 @@ export const RecipeActorDescriptor: ActorDescriptor<RecipeActorInterface> = {
   actorType: "RecipeActor",
   category: "entity",
   // The recipe-photo job's writes always waited 20s; the API waited its 15s
-  // default for the same writes. Every write here enqueues the recipe's
-  // `regenerateVector` (an embedding), directly or through its group.
+  // default for the same writes. The flagged writes enqueue the recipe's
+  // `regenerateVector` (an embedding).
   methods: {
     get: {},
     getShared: {},
@@ -623,7 +623,7 @@ export const RecipeActorDescriptor: ActorDescriptor<RecipeActorInterface> = {
     addReview: {},
     updateReview: {},
     deleteReview: {},
-    delete: { modelBacked: true },
+    delete: {},
     // An embedding through `EmbeddingActor.embedDocument` (90s), plus the
     // turn around it — `ItemActorDescriptor`'s number, for the same call.
     regenerateVector: { timeoutMs: 100_000 },
@@ -713,16 +713,16 @@ export const RecipeGroupActorDescriptor: ActorDescriptor<RecipeGroupActorInterfa
     actorType: "RecipeGroupActor",
     category: "entity",
     // As `RecipeActor`'s writes: 20s from the recipe-photo job, 15s from the
-    // API, now one bound. `update` and the votes recompute the canonical
-    // member, which enqueues its `regenerateVector`.
+    // API, now one bound. `update` enqueues every member's
+    // `regenerateVector`; a vote changes nothing their text holds.
     methods: {
       get: {},
       recipes: {},
       votes: {},
       create: { timeoutMs: 20_000 },
       update: { modelBacked: true },
-      vote: { modelBacked: true },
-      removeVote: { modelBacked: true },
+      vote: {},
+      removeVote: {},
       voteSummaries: {},
       recomputeCanonical: {},
       delete: {},

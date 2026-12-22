@@ -35,6 +35,31 @@ export type CreateOnboardedItemInput = {
   confirmedFields?: readonly string[];
 };
 
+const BARCODE_NOT_SAVED =
+  "The bottle was added, but its barcode wasn't. Clear the barcode and tap Add again.";
+
+/**
+ * Why the confirm was refused, in words for the person (L9): never the
+ * server's message, which names columns. The session is always their own, so
+ * one that is not found most likely means they are no longer signed in.
+ */
+const refusalWords = (code: string): string => {
+  switch (code) {
+    case "NOT_FOUND":
+      return "You may be signed out. Sign in again; what you typed is still here.";
+    case "VALIDATION":
+      return "Some details can't be saved as they are. Check them and try again.";
+    case "FORBIDDEN":
+      return "You can't add to that cellar. Pick another one.";
+    case "CONFLICT":
+      return "This draft was already finished or discarded. Start a new one.";
+    case "TRANSPORT":
+      return "Couldn't reach the server. Try again when you're online.";
+    default:
+      return "That didn't go through. Try again in a moment.";
+  }
+};
+
 /**
  * The old `{T}Form` create path (`insert_{type}s_one`, barcode `on_conflict`,
  * then `ensureAndLinkBrand` in the background) as the new API does it:
@@ -85,12 +110,7 @@ export const createOnboardedItem = async ({
     "ConfirmedItemOnboarding",
   );
   if (!confirmed.ok) {
-    throw new Error(
-      confirmed.error.code === "VALIDATION" ||
-        confirmed.error.code === "FORBIDDEN"
-        ? confirmed.error.message
-        : "Something went wrong please try again...",
-    );
+    throw new Error(refusalWords(confirmed.error.code));
   }
   const { itemId } = confirmed.data;
 
@@ -133,9 +153,7 @@ export const createOnboardedItem = async ({
       "Barcode",
     );
     if (!ensured.ok) {
-      throw new Error(
-        `The item was saved; the barcode was not: ${ensured.error.message}`,
-      );
+      throw new Error(BARCODE_NOT_SAVED);
     }
     const linked = unwrapResult(
       (
@@ -150,9 +168,7 @@ export const createOnboardedItem = async ({
       "LinkedBarcodeItem",
     );
     if (!linked.ok) {
-      throw new Error(
-        `The item was saved; the barcode was not: ${linked.error.message}`,
-      );
+      throw new Error(BARCODE_NOT_SAVED);
     }
   }
 

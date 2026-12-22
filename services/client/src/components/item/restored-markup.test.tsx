@@ -180,17 +180,16 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(html, /aria-label="Favorite Dragonwell"/);
   });
 
-  test("CEL-70: the heart ends the stars row; no Want to try (F-106, FR-12)", () => {
+  test("CEL-70: the heart ends the stars row; Want to try while you hold none (FRESH-12)", () => {
     const verdict = html.slice(html.indexOf('data-slot="item-verdict"'));
     assert.ok(
       verdict.indexOf('id="your-review"') <
         verdict.indexOf('data-slot="item-heart"'),
     );
     assert.match(verdict, /aria-label="Favorite Dragonwell"/);
-    // No item board draws Want to try: not on the none page, not saved.
-    assert.doesNotMatch(html, /Want to try/);
+    assert.match(html, /Want to try/);
     assert.doesNotMatch(
-      page({ item: { ...tea, isWantToTry: true } }),
+      page({ bottles: [bottle({ id: "b1" })], bottlesTotal: 1 }),
       /Want to try/,
     );
   });
@@ -380,12 +379,14 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.doesNotMatch(hero, /data-slot="label-plate"/);
   });
 
-  test("a photo: the 240 hero, the name below it, no plate", () => {
+  test("a photo: whole, half a phone high, a tap opens it, no plate (OWNER-2)", () => {
     const shot = page({
       item: { ...tea, image: { url: "https://x/y.jpg", placeholder: null } },
     });
     assert.match(shot, /data-slot="item-hero-picture"/);
-    assert.match(shot, /h-\[240px\]/);
+    assert.match(shot, /h-\[50svh\]/);
+    assert.match(shot, /object-contain/);
+    assert.match(shot, /aria-label="View the photo full screen"/);
     assert.doesNotMatch(shot, /data-slot="item-plate"/);
   });
 });

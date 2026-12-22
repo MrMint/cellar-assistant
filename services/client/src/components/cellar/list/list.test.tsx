@@ -199,6 +199,10 @@ describe("the cellar list", () => {
     assert.match(html, /data-slot="cellar-status-chip"/);
   });
 
+  test("CELLAR-3: single tiles fill the gap a wide note tile leaves", () => {
+    assert.match(LIST_GRID_CLASS, /\bgrid-flow-dense\b/);
+  });
+
   test("tiles A–Z by default, with the open badge and the wide note tile", () => {
     const html = render(<CellarList {...props()} />);
     const names = [...html.matchAll(/data-slot="cellar-list-tile"/g)];
@@ -313,7 +317,7 @@ describe("the cellar list", () => {
     const text = textOf(html);
     assert.match(
       text,
-      /Copper Kettle Amber\s*4\.0\s*your rating\s*·\s*Amber · Demo Brewing/,
+      /Copper Kettle Amber\s*4\.0\s*your rating\s*·\s*Amber\s*Demo Brewing/,
     );
     assert.doesNotMatch(html, /data-slot="cellar-list-row"[^>]*border/);
   });

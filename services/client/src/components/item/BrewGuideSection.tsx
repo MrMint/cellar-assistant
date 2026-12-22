@@ -147,7 +147,7 @@ export function BrewGuideView({
       className="flex flex-col gap-4 rounded-md border border-edge bg-card p-4"
     >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="t-head m-0 text-ink">{title}</h2>
+        <h2 className="t-quote m-0 font-light text-ink">{title}</h2>
         <Button
           variant="quiet"
           className="-mr-2.5 min-h-11"

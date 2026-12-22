@@ -606,3 +606,59 @@ export const attributesToSave = (
   }
   return attributes;
 };
+
+/** The longest item name the server takes (`ITEM_NAME_MAX`, item-actor.ts). */
+export const ITEM_NAME_MAX = 200;
+
+/**
+ * What the person wrote that the item cannot hold, as a sentence per form
+ * path. `labels` are the fields the form shows, by path, in its own words. The server's `requireItemLimits` refuses the same values; here they
+ * are said on the field, before anything is sent.
+ */
+export const itemProblems = (
+  type: ApiItemType,
+  values: {
+    readonly name: string;
+    readonly attributes: Readonly<Record<string, string>>;
+  },
+  labels: Readonly<Record<string, string>>,
+): { path: "name" | `attributes.${string}`; message: string }[] => {
+  const problems: ReturnType<typeof itemProblems> = [];
+  const { length } = values.name.trim();
+  if (length > ITEM_NAME_MAX) {
+    problems.push({
+      path: "name",
+      message: `Name can be ${ITEM_NAME_MAX} characters at most. This one is ${length}.`,
+    });
+  }
+  for (const field of ITEM_FORM_RULES[type].attributes) {
+    const raw = (values.attributes[field.key] ?? "").trim();
+    const label = labels[`attributes.${field.key}`];
+    if (raw === "" || label === undefined) continue;
+    if (field.nonVintage === true && isNonVintageText(raw)) continue;
+    const value = Number(raw);
+    const say = (rule: string) =>
+      problems.push({
+        path: `attributes.${field.key}`,
+        message: `${label} must be ${rule}.`,
+      });
+    if (field.kind === "date" || field.kind === "year") {
+      const year = Number(raw.slice(0, 4));
+      if (!/^\d{4}(-\d{2}-\d{2})?$/.test(raw) || year < 1000) {
+        say("a year, like 2019");
+      }
+    } else if (field.kind === "number") {
+      if (field.key === "internationalBitternessUnit") {
+        if (!Number.isInteger(value) || value < 0 || value > 1000) {
+          say("a whole number from 0 to 1000");
+        }
+        continue;
+      }
+      // Sake's decimal columns hold two digits before the point.
+      const max = type === "SAKE" ? 99.99 : 100;
+      const min = field.key === "alcoholContentPercentage" ? 0 : -max;
+      if (!(value >= min && value <= max)) say(`from ${min} to ${max}`);
+    }
+  }
+  return problems;
+};

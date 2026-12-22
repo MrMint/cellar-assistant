@@ -301,6 +301,11 @@ export type YourBottle = {
   readonly createdAt?: string | null;
   /** Where in the cellar it sits ("Rack A"), when you said (H5-44). */
   readonly location?: string | null;
+  /** The owner's own dates: the row's Added, and the drink window's line. */
+  readonly acquiredOn?: string | null;
+  readonly packagedOn?: string | null;
+  readonly drinkFrom?: string | null;
+  readonly drinkUntil?: string | null;
 };
 
 /**
@@ -362,7 +367,7 @@ export const menuNextUp = (
   openAt: string | null;
   emptyAt: string | null;
   percentageRemaining: number;
-  createdAt: string | null;
+  location: string | null;
 } | null => {
   const lead = bottleBlock(type, bottles).lead;
   if (lead === null) return null;
@@ -373,8 +378,7 @@ export const menuNextUp = (
     openAt: lead.openAt,
     emptyAt: lead.emptyAt,
     percentageRemaining: lead.percentageRemaining,
-    createdAt:
-      bottles.find((bottle) => bottle.id === lead.id)?.createdAt ?? null,
+    location: lead.location ?? null,
   };
 };
 

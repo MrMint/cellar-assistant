@@ -67,7 +67,7 @@ export function ItemFacts({
     >
       <h2
         id="about-label"
-        className={cn("t-cap text-ink-2", wide && "md:sr-only")}
+        className={cn("t-quote font-light text-ink", wide && "md:sr-only")}
       >
         About
       </h2>

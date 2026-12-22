@@ -2,7 +2,9 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
 import type {
   CheckInMutation,
+  EmptyCellarItemMutation,
   OpenCellarItemMutation,
+  RemoveItemFromCellarMutation,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
 import type { ResultOf, VariablesOf } from "@/lib/api/graphql";
@@ -11,6 +13,8 @@ import type {
   DeleteItemReviewMutation,
 } from "@/lib/api/items";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
+import { undoFinishInput } from "../finish-bottle";
+import type { RestoreCellarItemMutation } from "../fragments";
 
 /**
  * C2's item-page writes as plain functions over urql's executors, so each
@@ -52,7 +56,8 @@ export const moveTargets = (
 /**
  * Move a bottle of yours to another of your cellars. It loses its shelf
  * `location` (the API clears it); its rating, note and logs stay. Undo moves
- * it back (the shelf does not come back: the API never had it to give).
+ * it back and then sets the `location` it had (a move clears it whatever the
+ * same patch says, so that is a second write).
  */
 export async function moveBottle(
   update: Exec<typeof UpdateCellarItemMutation>,
@@ -61,7 +66,12 @@ export async function moveBottle(
     to,
     targets,
   }: {
-    bottle: { id: string; cellarId: string; isOwner: boolean };
+    bottle: {
+      id: string;
+      cellarId: string;
+      isOwner: boolean;
+      location?: string | null;
+    };
     to: string;
     targets: readonly MoveTarget[];
   },
@@ -71,19 +81,121 @@ export async function moveBottle(
   if (!targets.some((target) => target.id === to)) {
     return refused("You can only move it to one of your cellars");
   }
-  const send = async (from: string, into: string): Promise<WriteResult> => {
+  const send = async (
+    from: string,
+    input: { cellarId: string } | { location: string },
+  ): Promise<WriteResult> => {
     const response = await update({
       cellarId: from,
       cellarItemId: bottle.id,
-      input: { cellarId: into },
+      input,
     });
     if (response.error) return transport(response.error);
     const result = unwrapResult(response.data?.updateCellarItem, "CellarItem");
     return result.ok ? { ok: true } : refused(result.error.message);
   };
-  const moved = await send(bottle.cellarId, to);
+  const moved = await send(bottle.cellarId, { cellarId: to });
   if (!moved.ok) return moved;
-  return { ok: true, undo: () => send(to, bottle.cellarId) };
+  const location = bottle.location ?? null;
+  return {
+    ok: true,
+    undo: async () => {
+      const back = await send(to, { cellarId: bottle.cellarId });
+      if (!back.ok || location === null) return back;
+      const placed = await send(bottle.cellarId, { location });
+      return placed.ok
+        ? placed
+        : refused(`It moved back, but set “${location}” on it again.`);
+    },
+  };
+}
+
+/** The move toast's second line: the shelf spot the move cleared. */
+export const movedNote = (
+  location: string | null | undefined,
+): string | undefined =>
+  location == null || location === ""
+    ? undefined
+    : `“${location}” was cleared.`;
+
+// ── Finish and remove (OWNER-4) ─────────────────────────────────────────
+
+/**
+ * Finish your own bottle, open or sealed, in one write and with no check-in.
+ * Undo restores the level and, for one that was sealed, that it was.
+ */
+export async function finishBottle(
+  deps: {
+    empty: Exec<typeof EmptyCellarItemMutation>;
+    update: Exec<typeof UpdateCellarItemMutation>;
+  },
+  bottle: {
+    id: string;
+    cellarId: string;
+    isOwner: boolean;
+    openAt: string | null;
+    emptyAt: string | null;
+    percentageRemaining: number;
+  },
+): Promise<UndoableResult> {
+  if (!bottle.isOwner) return refused("Only its owner can finish this");
+  if (bottle.emptyAt !== null) return refused("It is already finished");
+  const at = { cellarId: bottle.cellarId, cellarItemId: bottle.id };
+  const response = await deps.empty(at);
+  if (response.error) return transport(response.error);
+  const result = unwrapResult(response.data?.emptyCellarItem, "CellarItem");
+  if (!result.ok) return refused(result.error.message);
+  return {
+    ok: true,
+    undo: async () => {
+      const back = await deps.update({
+        ...at,
+        input: {
+          ...undoFinishInput(bottle),
+          percentageRemaining: bottle.percentageRemaining,
+        },
+      });
+      if (back.error) return transport(back.error);
+      const restored = unwrapResult(back.data?.updateCellarItem, "CellarItem");
+      return restored.ok ? { ok: true } : refused(restored.error.message);
+    },
+  };
+}
+
+/**
+ * Remove a bottle added by mistake. The whole row is read first (`read`), so
+ * Undo can put the same bottle back; when that read fails nothing is removed.
+ */
+export async function removeBottle(
+  deps: {
+    read: () => Promise<VariablesOf<typeof RestoreCellarItemMutation> | null>;
+    remove: Exec<typeof RemoveItemFromCellarMutation>;
+    restore: Exec<typeof RestoreCellarItemMutation>;
+  },
+  bottle: { id: string; cellarId: string; isOwner: boolean },
+): Promise<UndoableResult> {
+  if (!bottle.isOwner) return refused("Only its owner can remove this");
+  const before = await deps.read();
+  if (before === null) return refused("Check your connection and try again.");
+  const response = await deps.remove({
+    cellarId: bottle.cellarId,
+    cellarItemId: bottle.id,
+  });
+  if (response.error) return transport(response.error);
+  const removed = unwrapResult(
+    response.data?.removeItemFromCellar,
+    "RemovedCellarItem",
+  );
+  if (!removed.ok) return refused(removed.error.message);
+  return {
+    ok: true,
+    undo: async () => {
+      const back = await deps.restore(before);
+      if (back.error) return transport(back.error);
+      const restored = unwrapResult(back.data?.restoreCellarItem, "CellarItem");
+      return restored.ok ? { ok: true } : refused(restored.error.message);
+    },
+  };
 }
 
 // ── Remove my rating (L7) ───────────────────────────────────────────────

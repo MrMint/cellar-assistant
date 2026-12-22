@@ -9,12 +9,18 @@
  *
  *  1. **name matches** — the item's name matches the phrase by pg_trgm's
  *     `strict_word_similarity` at the N08 lexical threshold (typos included:
- *     "laphroig" still finds Laphroaig), best match first; then
+ *     "laphroig" still finds Laphroaig), best match first; then the ones whose
+ *     printed words (kind, style, grape, vintage, region, country, maker) or,
+ *     for an owner, location hold every word of the phrase; then
  *  2. **meaning matches** — items whose name does not match but whose vector
  *     is within {@link CELLAR_SEARCH_MAX_DISTANCE} of the phrase's, nearest
  *     first, and no further than {@link CELLAR_SEARCH_RELATIVE_SPREAD} behind
  *     the nearest one; and
- *  3. nothing else.
+ *  3. nothing else, unless both are empty: then the closest names, down to
+ *     {@link CELLAR_CLOSE_NAME_THRESHOLD}, so two swapped letters
+ *     ("sauvingon") still show something.
+ *
+ * Accents never matter: `public.fold_accents` in SQL, {@link foldText} here.
  *
  * Both cutoffs were tuned on the N05 eval set (`eval/retrieval`,
  * `cellar-search-eval.live.test.ts`, where the numbers and the sweep live):
@@ -26,8 +32,19 @@
  * and the cutoff rule are unit-tested without a database.
  */
 import type { ItemRef, ItemType } from "@cellar-assistant/contracts";
-import { sql } from "@cellar-assistant/db/orm";
+import {
+  beers,
+  brands,
+  coffees,
+  itemBrands,
+  sakes,
+  spirits,
+  teas,
+  wines,
+} from "@cellar-assistant/db";
+import { type SQLWrapper, sql } from "@cellar-assistant/db/orm";
 import type { DbOrTx } from "./db.ts";
+import { ARCS } from "./item-arcs.ts";
 import { ITEM_TABLES } from "./item-bindings.ts";
 
 /**
@@ -37,6 +54,13 @@ import { ITEM_TABLES } from "./item-bindings.ts";
  * scotch" matches no name, low enough that a one-word typo still does.
  */
 export const CELLAR_NAME_THRESHOLD = 0.5;
+
+/**
+ * The bar when nothing else matched: swapping two letters costs a short word
+ * most of its trigrams ("sauvingon" scores 0.43, "reisling" 0.38). Such hits
+ * answer as `MEANING`, so the shelf draws them under "Similar".
+ */
+export const CELLAR_CLOSE_NAME_THRESHOLD = 0.35;
 
 /**
  * The meaning arm's absolute cutoff: a cosine distance (0–2) between the
@@ -64,6 +88,8 @@ export type NameScore = {
   /** `similarity(phrase, name)`, 0–1 — prefers the name that *is* the phrase. */
   readonly whole: number;
   readonly name: string;
+  /** Every word of the phrase is among the item's printed words. */
+  readonly printed?: boolean;
 };
 
 /** One bottle as the narrowing sees it. */
@@ -73,6 +99,8 @@ export type SearchCandidate<T> = {
   readonly itemId: string;
   /** Tie-break of last resort, so an offset page is stable. */
   readonly id: string;
+  /** Every word of the phrase is in where the bottle lives (owners only). */
+  readonly located?: boolean;
 };
 
 export type SearchMatch<T> = {
@@ -85,6 +113,48 @@ export type NarrowOptions = {
   readonly maxDistance?: number;
   readonly relativeSpread?: number;
   readonly nameThreshold?: number;
+  /** When nothing matches, names at or above this answer as `MEANING`. */
+  readonly closeNameThreshold?: number;
+};
+
+/** Letters NFD does not take apart. The same list as SQL `fold_accents`. */
+const WHOLE_LETTERS: Readonly<Record<string, string>> = {
+  æ: "ae",
+  œ: "oe",
+  ß: "ss",
+  ø: "o",
+  ł: "l",
+  đ: "d",
+  ı: "i",
+};
+
+/** Lower case without accents: `lower(fold_accents(text))`. */
+export const foldText = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[æœßøłđı]/g, (letter) => WHOLE_LETTERS[letter] ?? letter)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC");
+
+const wordsOf = (text: string): string[] =>
+  foldText(text)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== "");
+
+/**
+ * Whether every word of `phrase` starts a word of `text`. A word of one or
+ * two letters must be the whole word: "rack d" is not "rack 12, drawer".
+ */
+export const holdsWords = (text: string, phrase: string): boolean => {
+  const asked = wordsOf(phrase);
+  const held = wordsOf(text);
+  return (
+    asked.length > 0 &&
+    asked.every((word) =>
+      held.some((h) => (word.length < 3 ? h === word : h.startsWith(word))),
+    )
+  );
 };
 
 const byText = (a: string | undefined, b: string | undefined): number => {
@@ -110,8 +180,14 @@ export const narrowCandidates = <T>(
 
   const distanceOf = (candidate: SearchCandidate<T>): number | null =>
     distances?.get(candidate.itemId) ?? null;
+  const lexicalOf = (candidate: SearchCandidate<T>): number =>
+    scores.get(candidate.itemId)?.lexical ?? 0;
+  const byItsName = (candidate: SearchCandidate<T>): boolean =>
+    lexicalOf(candidate) >= threshold;
   const isName = (candidate: SearchCandidate<T>): boolean =>
-    (scores.get(candidate.itemId)?.lexical ?? 0) >= threshold;
+    byItsName(candidate) ||
+    scores.get(candidate.itemId)?.printed === true ||
+    candidate.located === true;
 
   const named = candidates.filter(isName);
   const rest = candidates.filter((candidate) => !isName(candidate));
@@ -123,14 +199,14 @@ export const narrowCandidates = <T>(
     const score = scores.get(candidate.itemId);
     return score === undefined ? 0 : (score.lexical + score.whole) / 2;
   };
-  named.sort(
-    (a, b) =>
-      rank(b) - rank(a) ||
-      (distanceOf(a) ?? Number.POSITIVE_INFINITY) -
-        (distanceOf(b) ?? Number.POSITIVE_INFINITY) ||
-      byText(scores.get(a.itemId)?.name, scores.get(b.itemId)?.name) ||
-      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  );
+  const byRank = (a: SearchCandidate<T>, b: SearchCandidate<T>): number =>
+    Number(byItsName(b)) - Number(byItsName(a)) ||
+    rank(b) - rank(a) ||
+    (distanceOf(a) ?? Number.POSITIVE_INFINITY) -
+      (distanceOf(b) ?? Number.POSITIVE_INFINITY) ||
+    byText(scores.get(a.itemId)?.name, scores.get(b.itemId)?.name) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  named.sort(byRank);
 
   const near = rest
     .map((candidate) => ({ candidate, distance: distanceOf(candidate) }))
@@ -162,6 +238,18 @@ export const narrowCandidates = <T>(
   );
   const meaning = near.filter((entry) => entry.distance <= anchor + spread);
 
+  const close = options.closeNameThreshold;
+  if (named.length === 0 && meaning.length === 0 && close !== undefined) {
+    return candidates
+      .filter((candidate) => lexicalOf(candidate) >= close)
+      .sort(byRank)
+      .map((candidate) => ({
+        value: candidate.value,
+        match: "MEANING" as const,
+        distance: distanceOf(candidate),
+      }));
+  }
+
   return [
     ...named.map((candidate) => ({
       value: candidate.value,
@@ -175,6 +263,49 @@ export const narrowCandidates = <T>(
     })),
   ];
 };
+
+/**
+ * What a type's tile and page print besides the name, as columns. Stored
+ * values (`PALE_ALE`), so {@link nameScores} reads `_` as a space.
+ */
+const PRINTED = {
+  WINE: [
+    wines.style,
+    wines.variety,
+    wines.region,
+    wines.country,
+    sql`extract(year from ${wines.vintage})`,
+  ],
+  BEER: [beers.style, beers.country, sql`extract(year from ${beers.vintage})`],
+  SPIRIT: [
+    spirits.type,
+    spirits.style,
+    spirits.country,
+    sql`extract(year from ${spirits.vintage})`,
+  ],
+  COFFEE: [
+    coffees.roastLevel,
+    coffees.process,
+    coffees.cultivar,
+    coffees.country,
+  ],
+  SAKE: [
+    sakes.category,
+    sakes.type,
+    sakes.riceVariety,
+    sakes.region,
+    sakes.country,
+    sakes.vintage,
+  ],
+  TEA: [
+    teas.category,
+    teas.form,
+    teas.cultivar,
+    teas.region,
+    teas.country,
+    teas.harvestYear,
+  ],
+} as const satisfies Record<ItemType, readonly SQLWrapper[]>;
 
 /**
  * Each ref's name and how well `phrase` matches it, by item id: one select
@@ -200,26 +331,40 @@ export const nameScores = async (
         name: string;
         lexical: number | string;
         whole: number | string;
+        words: string;
       }>(sql`
         select ${table.id}::text as id, ${table.name} as name,
-               strict_word_similarity(${phrase}, ${table.name})::float8 as lexical,
-               similarity(${phrase}, ${table.name})::float8 as whole
+               strict_word_similarity(
+                 public.fold_accents(${phrase}),
+                 public.fold_accents(${table.name})
+               )::float8 as lexical,
+               similarity(
+                 public.fold_accents(${phrase}),
+                 public.fold_accents(${table.name})
+               )::float8 as whole,
+               replace(concat_ws(' ', ${sql.join([...PRINTED[type]], sql`, `)}, (
+                 select string_agg(b.name, ' ')
+                 from ${itemBrands} ib
+                 join ${brands} b on b.id = ib.brand_id
+                 where ${ARCS.itemBrands.column(type, "ib")} = ${table.id}
+               )), '_', ' ') as words
         from ${table}
         where ${table.id} in (${sql.join(
           [...ids].map((id) => sql`${id}::uuid`),
           sql`, `,
         )})
       `);
-      return rows;
+      return { type, rows };
     }),
   );
   const scores = new Map<string, NameScore>();
-  for (const rows of results) {
+  for (const { type, rows } of results) {
     for (const row of rows) {
       scores.set(row.id, {
         name: row.name,
         lexical: Number(row.lexical),
         whole: Number(row.whole),
+        printed: holdsWords(`${type} ${row.name} ${row.words}`, phrase),
       });
     }
   }

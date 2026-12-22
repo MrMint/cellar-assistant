@@ -10,6 +10,7 @@ import {
 import { Link } from "@/components/app/Link";
 import { StarGlyph } from "@/components/app/parts/Stars";
 import { Button } from "@/components/ui/button";
+import { AddHereLink } from "./AddHereLink";
 import { ListRow, ListTile, type TileSelect } from "./ListTile";
 import { LIST_GRID_CLASS } from "./list-grid";
 import { formatAverage, type ListSection } from "./model";
@@ -200,15 +201,15 @@ function SectionHead({
 export function NoMatch({
   title,
   description,
-  addHref,
+  addTo,
   action,
   onAction,
   className,
 }: {
   title: string;
   description?: string;
-  /** Your own shelf: where "Add it" goes. */
-  addHref?: string;
+  /** Your own shelf: the cellar "Add it" adds to. */
+  addTo?: string;
   action: string;
   onAction: () => void;
   className?: string;
@@ -221,12 +222,12 @@ export function NoMatch({
         description={description}
         action={
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {addHref !== undefined && (
+            {addTo !== undefined && (
               <Button asChild>
-                <Link href={addHref} underline="none">
+                <AddHereLink cellarId={addTo}>
                   <Add aria-hidden className="size-5" />
                   Add it
-                </Link>
+                </AddHereLink>
               </Button>
             )}
             <Button variant="ghost" onClick={onAction}>

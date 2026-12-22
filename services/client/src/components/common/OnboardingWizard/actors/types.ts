@@ -142,6 +142,8 @@ export interface DefaultValuesResult {
    * in the session `itemOnboardingId` names. Absent: the picked kind stands.
    */
   itemType?: ApiItemType;
+  /** The kind the server's session holds, when it is not `itemType`'s. */
+  sessionItemType?: ApiItemType;
   /**
    * MC-whichone: how many catalogue look-alikes the session holds
    * (`ItemOnboarding.candidates`). Two or more is `Which one?`; the sheet

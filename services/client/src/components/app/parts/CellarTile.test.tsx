@@ -117,3 +117,10 @@ describe("CellarTile — anatomy (CEL-23, CEL-43, CEL-45)", () => {
     assert.match(out, /<button type="button">rate<\/button>/);
   });
 });
+
+test("CELLAR-3: a long note is cut to the tile's height", () => {
+  const out = renderToStaticMarkup(
+    <CellarTile name="Clos" wide={{ note: "word ".repeat(200) }} />,
+  );
+  assert.match(out, /<p class="t-quote[^"]*\bline-clamp-6\b/);
+});
