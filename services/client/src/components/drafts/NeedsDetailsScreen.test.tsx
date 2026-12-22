@@ -1635,12 +1635,7 @@ describe("NeedsDetailsScreen", () => {
     });
 
     for (const [how, status, item, href] of [
-      [
-        "with a look-alike",
-        "MATCHED",
-        "cand-2",
-        /c-lake/,
-      ],
+      ["with a look-alike", "MATCHED", "cand-2", /c-lake/],
       ["with no bottle", "CONFIRMED", null, /^\/add\?draft=/],
     ] as const) {
       test(`n-drafts-server-2: finished in another browser ${how}, it files nothing and offers View`, async () => {
@@ -1697,6 +1692,7 @@ describe("NeedsDetailsScreen", () => {
       await click(button("None of these"));
       await flush(20);
       assert.deepEqual(pushed, [`/add?draft=${GARNACHA_ID}`]);
+      assert.equal(rowTitles().length, 1, "Back finds it still to finish");
       assert.deepEqual(ops("AddItemToCellarFromItem"), []);
     });
 

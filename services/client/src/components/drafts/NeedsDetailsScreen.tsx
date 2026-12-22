@@ -1036,7 +1036,7 @@ export function NeedsDetailsScreen({
   };
 
   /**
-   * None of these in the pane: the row stays, as a draft to finish, holding
+   * None of these: the row stays, as a draft to finish, holding
    * what the server kept of the read (R-101).
    */
   const whichNone = async (row: Row) => {
@@ -1432,8 +1432,8 @@ export function NeedsDetailsScreen({
           onFinished={() => whichFinished(whichRow)}
           onCellarRefused={refuseCellar}
           onNoneOfThese={() => {
-            // It leaves the list, for the capture page to finish by hand.
-            drop(whichRow.draft.id);
+            // Back from its form finds it here still, as a draft to finish.
+            void whichNone(whichRow);
             navigate.push(`/add?draft=${whichRow.draft.id}`);
           }}
           onDelete={() => {
