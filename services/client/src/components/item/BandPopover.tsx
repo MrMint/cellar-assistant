@@ -2,13 +2,13 @@
 
 import type { ReactElement } from "react";
 import { Check } from "@/components/app/icons";
+import { bandCount } from "@/components/app/parts/BandSheet";
 import { BANDS, type Band, BandMarker } from "@/components/app/parts/Rank";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { bandCount } from "@/components/app/parts/BandSheet";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 

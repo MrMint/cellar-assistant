@@ -1,7 +1,7 @@
 "use client";
 
-import { buttonVariants } from "@/components/ui/button-variants";
 import { LIST_KINDS } from "@/components/tier-list/lists/model";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "../BottomSheet";
