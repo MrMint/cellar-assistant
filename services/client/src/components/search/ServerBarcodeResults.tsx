@@ -8,12 +8,12 @@ import {
   Stars,
 } from "@/components/app/parts/Stars";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import { printedBarcode } from "@/components/capture/add/printed-barcode";
 import { itemHref } from "@/components/item-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { isNotFound, unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
-import { displayBarcode } from "@/lib/items/barcode";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { type SearchResultItem, searchResultsFromNodes } from "./adapter";
@@ -77,10 +77,7 @@ function BarcodeMatch({ item }: { item: SearchResultItem }) {
       <Link
         href={ADD_HREF}
         underline="none"
-        className={cn(
-          buttonVariants({ variant: "quiet-muted" }),
-          "self-start px-0",
-        )}
+        className={cn(buttonVariants({ variant: "quiet-muted" }), "self-start")}
       >
         Not this one?
       </Link>
@@ -153,7 +150,7 @@ export async function ServerBarcodeResults({ code }: { code: string }) {
       illustration={<Barcode aria-hidden strokeWidth={1.5} />}
       title="No drink matches this barcode"
       // HOME-27: the number read, to tell a misread from a missing drink.
-      description={displayBarcode(code)}
+      description={printedBarcode({ text: code })}
       action={
         <Link
           href={addBarcodeHref(code)}

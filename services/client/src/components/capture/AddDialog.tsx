@@ -448,7 +448,7 @@ export function AddDialog({
                 // CAPTURE-8: as `goImport`, once the dialog's entry is off.
                 onOpenChange(false);
                 afterHistorySettles(() =>
-                  navigate.push("/recipes/new?source=paste"),
+                  navigate.push("/recipes/new?from=paste"),
                 );
               }}
               onWebcam={() => setView("cam")}

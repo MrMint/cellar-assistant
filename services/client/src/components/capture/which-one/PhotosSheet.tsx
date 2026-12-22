@@ -6,6 +6,7 @@ import { Link } from "@/components/app/Link";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
+import { useNoCamera } from "../add/no-camera";
 import { StripThumb } from "./CaptureStrip";
 import {
   countLine,
@@ -58,12 +59,18 @@ export function PhotosSheet({
   onDone,
 }: PhotosSheetProps) {
   const ordered = stripOrder(entries);
+  // VF-10: with no camera, Retake is another photo from the library.
+  const { reason, choosePhoto } = useNoCamera();
+  const noCamera = reason !== null;
   const act = (entry: StripEntry) => {
     const action = rowAction(entry);
     if (action === "finish") onFinish(entry);
     else if (action === "add-new") onAddNew(entry);
     else if (action === "undo") onUndo(entry);
-    else if (action === "retake") onRetake(entry);
+    else if (action === "retake") {
+      if (noCamera) choosePhoto();
+      onRetake(entry);
+    }
   };
   return (
     <BottomSheet
@@ -165,7 +172,9 @@ export function PhotosSheet({
                   }}
                   className="h-11 shrink-0 px-3 text-act-ink"
                 >
-                  {ACTION_WORD[action]}
+                  {action === "retake" && noCamera
+                    ? "Choose another photo"
+                    : ACTION_WORD[action]}
                 </Button>
               )}
             </li>

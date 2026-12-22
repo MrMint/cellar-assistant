@@ -17,7 +17,9 @@ export default async function NewRecipePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const from = (await searchParams).from;
+  const params = await searchParams;
+  // VF-4: links once said `?source=`; an old one still opens its box.
+  const from = params.from ?? params.source;
   const source =
     typeof from === "string" && SOURCES.has(from)
       ? (from as Exclude<ComposerSource, null>)

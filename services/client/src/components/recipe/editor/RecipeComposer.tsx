@@ -32,6 +32,7 @@ import {
 import {
   CancelRecipePhotoJobMutation,
   RECIPE_PHOTO_STAGE_LABEL,
+  RECIPE_READ_TRIES,
   StartRecipePhotoJobMutation,
 } from "@/lib/api/recipe-photos";
 import { unwrapResult } from "@/lib/api/result";
@@ -488,13 +489,33 @@ function Reading({
   const navigate = useNavigate();
   const phase = useRecipeJob(jobId);
   const [, cancel] = useMutation(CancelRecipePhotoJobMutation);
+  // VF-14: failed this many times, it is stopped and said; the stop itself
+  // may only land minutes later.
+  const [gaveUp, setGaveUp] = useState<{
+    reason: string;
+    recipeId: string | null;
+  } | null>(null);
+  const spent =
+    phase?.kind === "running" &&
+    !phase.cancelRequested &&
+    phase.attempts >= RECIPE_READ_TRIES
+      ? phase.lastError
+      : null;
+  const spentId = phase?.kind === "running" ? phase.recipeId : null;
+  useEffect(() => {
+    if (spent === null || gaveUp !== null) return;
+    setGaveUp({ reason: spent, recipeId: spentId });
+    void cancel({ jobId });
+  }, [spent, spentId, gaveUp, cancel, jobId]);
   const doneId = phase?.kind === "done" ? phase.recipeId : null;
   // A Stop or a failure after the job wrote the recipe row leaves a partial
   // draft behind; ask before saying "Nothing was saved".
   const endedId =
-    phase?.kind === "cancelled" || phase?.kind === "failed"
-      ? phase.recipeId
-      : null;
+    gaveUp !== null
+      ? gaveUp.recipeId
+      : phase?.kind === "cancelled" || phase?.kind === "failed"
+        ? phase.recipeId
+        : null;
   const [leftover] = useQuery({
     query: RecipeLeftoverQuery,
     variables: { recipeId: endedId ?? "" },
@@ -513,14 +534,16 @@ function Reading({
     navigate.replace(`/recipes/${doneId}/edit`);
   }, [doneId, navigate, onFinished]);
 
-  if (phase === null || phase.kind === "running") {
+  if (gaveUp === null && (phase === null || phase.kind === "running")) {
     const stage = phase?.stage ?? "EXTRACT";
     const label =
-      stage === "EXTRACT"
-        ? source === "photo"
-          ? "Reading the photo"
-          : "Reading the text"
-        : (RECIPE_PHOTO_STAGE_LABEL[stage] ?? "Reading");
+      phase !== null && phase.lastError !== null
+        ? "Trying again"
+        : stage === "EXTRACT"
+          ? source === "photo"
+            ? "Reading the photo"
+            : "Reading the text"
+          : (RECIPE_PHOTO_STAGE_LABEL[stage] ?? "Reading");
     return (
       <div className="flex flex-col gap-3">
         <ReadingProgress label={label} value={stageProgress(stage)} />
@@ -535,10 +558,10 @@ function Reading({
       </div>
     );
   }
-  if (phase.kind === "done") {
+  if (phase?.kind === "done") {
     return <ReadingProgress label="Opening your draft" value={100} />;
   }
-  if (phase.kind === "stalled") {
+  if (gaveUp === null && phase?.kind === "stalled") {
     return (
       <StillReading
         onAgain={() => {
@@ -552,7 +575,7 @@ function Reading({
   if (checkingLeftover) {
     return <ReadingProgress label="Checking what was saved" value={null} />;
   }
-  if (phase.kind === "cancelled") {
+  if (gaveUp === null && phase?.kind === "cancelled") {
     return (
       <div className="flex flex-col gap-3">
         <Alert>
@@ -580,7 +603,9 @@ function Reading({
       </div>
     );
   }
-  const copy = readFailureCopy(phase.reason, source, leftoverId !== null);
+  const reason =
+    gaveUp?.reason ?? (phase?.kind === "failed" ? phase.reason : "");
+  const copy = readFailureCopy(reason, source, leftoverId !== null);
   return (
     <div className="flex flex-col gap-3">
       <AiStatus

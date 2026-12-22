@@ -58,6 +58,13 @@ export const RECIPE_PHOTO_POLL_MS = 2_000;
  */
 export const RECIPE_PHOTO_TIMEOUT_MS = 180_000;
 
+/**
+ * VF-14: how many failed tries the page waits through before it stops the job
+ * and offers another way. The server would go on for ten, further and further
+ * apart.
+ */
+export const RECIPE_READ_TRIES = 3;
+
 /** The five stages, in the order the cursor walks them. */
 export const RECIPE_PHOTO_STAGES = [
   "EXTRACT",

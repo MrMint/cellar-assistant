@@ -109,6 +109,9 @@ mock.module("urql", () => ({
     },
   ],
   useClient: () => ({
+    createRequestOperation: () => ({ key: 0 }),
+    operations$: () => {},
+    reexecuteOperation: () => {},
     query: (document: unknown) => ({
       toPromise: async () => {
         // The ranks' own re-read after a write is not the top edit.

@@ -20,13 +20,26 @@ mock.module("next/navigation", () => ({
   usePathname: () => "/add",
   useSearchParams: () => new URLSearchParams(),
 }));
+type Phase = import("@/components/recipe/useRecipePhotoJob").RecipePhotoPhase;
+let phase: Phase = {
+  kind: "failed",
+  reason: "The photo is too blurry to read.",
+};
+let stops = 0;
+let starts = 0;
 const job = await import("@/components/recipe/useRecipePhotoJob");
+const stop = async () => {
+  stops += 1;
+};
 mock.module("@/components/recipe/useRecipePhotoJob", () => ({
   ...job,
   useRecipePhotoJob: () => ({
-    phase: { kind: "failed", reason: "The photo is too blurry to read." },
-    start: async () => {},
-    stop: async () => {},
+    phase,
+    start: async () => {
+      starts += 1;
+      phase = { kind: "uploading" };
+    },
+    stop,
     reset: () => {},
   }),
 }));
@@ -57,6 +70,56 @@ test("a failed read offers Paste it beside Try again", async () => {
     );
   assert.ok(button("Try again"));
   await act(async () => button("Paste it")?.click());
-  assert.deepEqual(pushed, ["/recipes/new?source=paste"]);
+  assert.deepEqual(pushed, ["/recipes/new?from=paste"]);
+  await act(async () => root.unmount());
+});
+
+test("VF-14: a read that keeps failing says it is trying again, then stops with a way on", async () => {
+  const running = (attempts: number): Phase => ({
+    kind: "running",
+    jobId: "j",
+    stage: "EXTRACT",
+    attempts,
+    lastError: attempts === 0 ? null : "We couldn't read this photo.",
+    cancelRequested: false,
+  });
+  const root = createRoot(
+    document.body.appendChild(document.createElement("div")),
+  );
+  const client = new Client({
+    url: "http://localhost/api/graphql",
+    exchanges: [fetchExchange],
+  });
+  const show = async (next: Phase) => {
+    phase = next;
+    await act(async () =>
+      root.render(
+        <Provider value={client}>
+          <RecipeCapture initialPhoto="data:image/jpeg;base64,/9j/AA==" />
+        </Provider>,
+      ),
+    );
+  };
+  const text = () => document.body.textContent ?? "";
+  const button = (words: string) =>
+    [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes(words),
+    );
+  await show(running(1));
+  assert.match(text(), /Trying again/);
+  assert.doesNotMatch(text(), /Retry|couldn't read/);
+  assert.equal(stops, 0);
+  await show(running(3));
+  assert.equal(stops, 1);
+  assert.match(text(), /The recipe wasn’t read/);
+  // The stop landing is not "Stopped".
+  await show({ kind: "cancelled" });
+  assert.doesNotMatch(text(), /Stopped|Trying again/);
+  assert.equal(button("Stop"), undefined);
+  assert.ok(button("Retake"));
+  assert.ok(button("Paste it"));
+  const before = starts;
+  await act(async () => button("Try again")?.click());
+  assert.equal(starts, before + 1);
   await act(async () => root.unmount());
 });

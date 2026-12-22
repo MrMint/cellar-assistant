@@ -58,6 +58,7 @@ import { QuickAddSheet } from "@/components/capture/which-one/QuickAddSheet";
 import { quickAddWords } from "@/components/capture/which-one/quick-add";
 import {
   isToFinish,
+  LOOKS_LIKE_MENU,
   type StripEntry,
 } from "@/components/capture/which-one/strip";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
@@ -235,6 +236,9 @@ type Filed = {
   /** The bottle kept, when one was: what Undo takes back out. */
   bottle?: FiledBottle;
 };
+
+const idsOf = (id: string | undefined): readonly string[] =>
+  id === undefined ? [] : [id];
 
 /** A photo on the strip, with what its Undo or Finish needs. */
 type VisitEntry = StripEntry & {
@@ -414,13 +418,17 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   // F-178: the draft a Retake replaces goes once a shot is sent (each run's
   // shutter, so it is held here). A failed discard is tried at the next shot.
   const discardDraft = useDraftWrite(DiscardNeedsDetailsDraftMutation);
-  const replacing = useRef(props.replaces);
+  // VF-8: so do the failed photos retaken from the strip.
+  const replacing = useRef(idsOf(props.replaces));
   const onShotSent = useCallback(() => {
-    const id = replacing.current;
+    // One shot stands in for one photo.
+    const [id, ...rest] = replacing.current;
     if (id === undefined) return;
-    replacing.current = undefined;
+    replacing.current = rest;
     void discardDraft({ onboardingId: id }).then((result) => {
-      if (result.error !== undefined) replacing.current = id;
+      if (result.error !== undefined) {
+        replacing.current = [...replacing.current, id];
+      }
     });
   }, [discardDraft]);
   const [, removeFromCellar] = useMutation(RemoveItemFromCellarMutation);
@@ -608,7 +616,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     if (followed.current === askedKey) return;
     const follow = () => {
       followed.current = askedKey;
-      replacing.current = askedReplaces;
+      replacing.current = idsOf(askedReplaces);
     };
     if (
       askedDraft === showing.current &&
@@ -823,6 +831,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         onAddNew={(entry) => void addNewEntry(entry)}
         onUndo={(entry) => void undoEntry(entry)}
         onRetake={(entry) => {
+          replacing.current = [...replacing.current, entry.id];
           replaceEntry(entry.id, () => null);
           setPhotosOpen(false);
         }}
@@ -962,17 +971,23 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         }}
         photo={asking?.photo}
         name={asking?.name}
-        {...(asking?.routed === true
+        {...(asking?.routed === true || asking?.menu === true
           ? {
-              from: "Couldn’t tell from the photo",
-              modes: ["menu", "recipe"] as const,
+              ...(asking.menu === true
+                ? { from: LOOKS_LIKE_MENU, modes: ["menu"] as const }
+                : {
+                    from: "Couldn’t tell from the photo",
+                    modes: ["menu", "recipe"] as const,
+                  }),
               onPickMode: (mode: "menu" | "recipe") => {
                 const { photo } = asking;
                 replaceEntry(asking.id, () => null);
                 setAsking(null);
                 // F-15: not a bottle after all; its draft leaves To finish.
                 if (asking.drafted === true) {
-                  void discardDraft({ onboardingId: asking.id });
+                  void (asking.saved ?? Promise.resolve())
+                    .catch(() => undefined)
+                    .then(() => discardDraft({ onboardingId: asking.id }));
                 }
                 if (photo !== undefined) onMove?.(mode, photo, "person");
               },
@@ -1248,7 +1263,12 @@ const ItemOnboardingRun = ({
       if (next !== type) send({ type: "SET_TYPE", itemType: next });
     }
     if (pickedCellarId !== undefined) {
-      send({ type: "SET_CELLAR", cellarId: pickedCellarId });
+      send({
+        type: "SET_CELLAR",
+        cellarId: pickedCellarId,
+        // H-62: a refused cellar is not one the person chose to leave.
+        chosen: refusedCellar === undefined,
+      });
     } else if (pinnedCellarId === undefined && cellars !== undefined) {
       // F-59: a draft reopens on its own cellar (and the read's answer,
       // for one saved with "Finish later", replaces this when it lands).
@@ -1271,6 +1291,7 @@ const ItemOnboardingRun = ({
     type,
     pinnedCellarId,
     pickedCellarId,
+    refusedCellar,
     cellars,
     want,
     send,
@@ -1610,12 +1631,14 @@ const ItemOnboardingRun = ({
       status === "failed"
         ? unreadableReason(context.extractionError)
         : undefined;
+    const menu = context.extractionError?.kind === "looks-like-menu";
     // V1-10: an ask lists on To finish by itself.
     refresh();
     // C-4: no feedback when a read arrives; only a touch gets one.
     onResult?.({
       id: context.itemOnboardingId,
       status,
+      ...(menu ? { menu, drafted: true } : {}),
       ...(reason === undefined ? {} : { reason }),
       ...(name === undefined ? {} : { name }),
       ...(maker === undefined ? {} : { maker }),
@@ -1697,6 +1720,8 @@ const ItemOnboardingRun = ({
     const { defaults } = context;
     if (defaults === undefined) return;
     newOnce.current = true;
+    // VF-9: a menu is asked about, never opened as a drink's empty form.
+    const menu = context.extractionError?.kind === "looks-like-menu";
     const name = defaults.values.name.trim();
     const maker = defaults.brandName.trim() || undefined;
     const saved = saveOnboardingDraft({
@@ -1719,7 +1744,11 @@ const ItemOnboardingRun = ({
       status: stripAsk === "new" ? "new" : "what",
       ...(name === "" ? {} : { name }),
       itemType,
-      ...(stripAsk === "new" ? { defaults } : { opensForm: true }),
+      ...(stripAsk === "new"
+        ? { defaults }
+        : menu
+          ? { menu, drafted: true }
+          : { opensForm: true }),
       saved,
       ...(maker === undefined ? {} : { maker }),
       ...(context.displayImageDataUrl === undefined
@@ -1981,7 +2010,7 @@ const ItemOnboardingRun = ({
         value={context.cellarId ?? null}
         onValueChange={(cellarId) => {
           onPickCellar(cellarId);
-          send({ type: "SET_CELLAR", cellarId });
+          send({ type: "SET_CELLAR", cellarId, chosen: true });
         }}
         leaveWarning={
           state.matches("form")

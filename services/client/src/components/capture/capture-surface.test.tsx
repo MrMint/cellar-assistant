@@ -521,7 +521,7 @@ describe("Capture-Camera frames in Menu and Recipe (J-22)", () => {
     assert.match(text, /You can still write one\./);
     assert.ok(button("Paste it"));
     await click(button("Write a recipe"));
-    assert.equal(pushed.at(-1), "/recipes/new?source=type");
+    assert.equal(pushed.at(-1), "/recipes/new?from=type");
   });
 
   test("live recipe mode: Paste it in the shoot row, the 25-word hint gone", async () => {

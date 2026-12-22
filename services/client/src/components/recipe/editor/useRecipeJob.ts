@@ -15,6 +15,11 @@ export type RecipeJobPhase =
       readonly kind: "running";
       readonly stage: string;
       readonly cancelRequested: boolean;
+      /** Failed tries of this stage, and why the last one failed. */
+      readonly attempts: number;
+      readonly lastError: string | null;
+      /** The draft's id, or null before the first answer. */
+      readonly recipeId: string | null;
     }
   | { readonly kind: "done"; readonly recipeId: string }
   | { readonly kind: "stalled"; readonly recipeId: string }
@@ -49,7 +54,14 @@ export function useRecipeJob(jobId: string | null): RecipeJobPhase | null {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     started.current = Date.now();
-    setPhase({ kind: "running", stage: "EXTRACT", cancelRequested: false });
+    setPhase({
+      kind: "running",
+      stage: "EXTRACT",
+      cancelRequested: false,
+      attempts: 0,
+      lastError: null,
+      recipeId: null,
+    });
 
     const tick = async (): Promise<void> => {
       const response = await client
@@ -101,6 +113,9 @@ export function useRecipeJob(jobId: string | null): RecipeJobPhase | null {
         kind: "running",
         stage: job.progress.stage,
         cancelRequested: job.cancelRequested,
+        attempts: job.attempts,
+        lastError: job.lastError ?? null,
+        recipeId: job.progress.recipeId,
       });
       timer = setTimeout(() => void tick(), RECIPE_PHOTO_POLL_MS);
     };

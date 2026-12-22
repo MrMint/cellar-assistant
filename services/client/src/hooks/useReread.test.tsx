@@ -20,6 +20,8 @@ const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange, gql, mapExchange, useQuery } =
   await import("urql");
 const { useReread } = await import("./useReread");
+const { makeApiClient } = await import("@/lib/api/urql-client");
+const { ReferenceOptionsQuery } = await import("@/lib/api/items");
 
 const Q = gql`
   query Count($id: ID!) {
@@ -166,5 +168,149 @@ describe("useReread", () => {
     await act(async () => write?.());
     await flush();
     assert.deepEqual(answers, [undefined]);
+  });
+});
+
+/**
+ * VE-3: the app's own client, whose cache drops the second reader's request
+ * after the first one failed; the client then ignored every later re-read.
+ */
+describe("useReread, two mounted readers of one query", () => {
+  const KINDS = [
+    "country",
+    "wineStyle",
+    "wineVariety",
+    "beerStyle",
+    "spiritType",
+    "coffeeCultivar",
+    "sakeCategory",
+    "sakeType",
+    "sakeRiceVariety",
+    "teaCategory",
+  ];
+  let down = false;
+  let asked = 0;
+  const readers = new Map<
+    string,
+    { error: boolean; loaded: boolean; again: () => Promise<unknown> }
+  >();
+  function Reader({ id }: { id: string }) {
+    const [{ data, error }] = useQuery({
+      query: ReferenceOptionsQuery,
+      variables: {},
+    });
+    const again = useReread(ReferenceOptionsQuery, {});
+    readers.set(id, {
+      error: error !== undefined,
+      loaded: data !== undefined,
+      again,
+    });
+    return null;
+  }
+  const open = () => {
+    readers.clear();
+    asked = 0;
+    const { client } = makeApiClient({
+      fetch: (async () => {
+        asked += 1;
+        if (asked > 20) throw new Error("the re-read repeats without end");
+        await new Promise((resolve) => setTimeout(resolve, 3));
+        if (down) throw new TypeError("Failed to fetch");
+        const list = {
+          __typename: "ReferenceRowConnection",
+          edges: [],
+          pageInfo: {
+            __typename: "PageInfo",
+            hasNextPage: false,
+            endCursor: null,
+          },
+        };
+        return new Response(
+          JSON.stringify({
+            data: {
+              __typename: "Query",
+              ...Object.fromEntries(KINDS.map((kind) => [kind, list])),
+            },
+          }),
+          { headers: { "content-type": "application/json" } },
+        );
+      }) as unknown as typeof fetch,
+    });
+    const root = createRoot(document.createElement("div"));
+    return {
+      show: async (...ids: string[]) => {
+        await act(async () =>
+          root.render(
+            <Provider value={client}>
+              {ids.map((id) => (
+                <Reader key={id} id={id} />
+              ))}
+            </Provider>,
+          ),
+        );
+        await flush(40);
+      },
+      close: () => act(async () => root.unmount()),
+    };
+  };
+  const both = () =>
+    act(async () => {
+      await Promise.all(["one", "two"].map((id) => readers.get(id)?.again()));
+    });
+
+  test("a failed read, a second reader, then the connection: one request, and both have it", async () => {
+    down = true;
+    const page = open();
+    await page.show("one");
+    await page.show("one", "two");
+    assert.equal(readers.get("two")?.error, true);
+    down = false;
+    asked = 0;
+    await both();
+    await flush(60);
+    assert.equal(asked, 1);
+    for (const id of ["one", "two"]) {
+      assert.equal(readers.get(id)?.error, false);
+      assert.equal(readers.get(id)?.loaded, true);
+    }
+    // Nothing is left waiting: the next re-read is asked too, once.
+    await act(async () => void (await readers.get("one")?.again()));
+    await flush(60);
+    assert.equal(asked, 2);
+    await page.close();
+  });
+
+  test("a read that succeeds is not asked again, by a second reader either", async () => {
+    down = false;
+    const page = open();
+    await page.show("one");
+    await page.show("one", "two");
+    await flush(60);
+    assert.equal(asked, 1);
+    await page.close();
+  });
+
+  test("a re-read that keeps failing is one request each", async () => {
+    down = true;
+    const page = open();
+    await page.show("one");
+    await page.show("one", "two");
+    asked = 0;
+    await both();
+    await flush(100);
+    assert.equal(asked, 1);
+    await page.close();
+  });
+
+  test("with no reader mounted it still asks, once", async () => {
+    down = false;
+    const page = open();
+    await page.show("one");
+    const again = readers.get("one")?.again;
+    await page.show();
+    asked = 0;
+    assert.notEqual(await again?.(), undefined);
+    assert.equal(asked, 1);
+    await page.close();
   });
 });

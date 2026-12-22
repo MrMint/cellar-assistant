@@ -556,6 +556,30 @@ describe("quick add (N02: only another bottle of a known item)", () => {
     assert.ok((await settled(actor)).matches("form"));
   });
 
+  test("VF-13: a shot with no cellar picked on purpose is saved with no question", async () => {
+    const { actor, filed } = run({
+      confidence: 1,
+      match: exact,
+      inCellar: false,
+    });
+    actor.send({ type: "SET_CELLAR", cellarId: null, chosen: true });
+    assert.equal((await settled(actor)).value, "quickReview");
+    actor.send({ type: "CONFIRM" });
+    await waitFor(actor, (s) => s.value === "finalPrompt");
+    assert.deepEqual(filed, [], "no bottle anywhere");
+  });
+
+  test("VF-13: a cellar refused or not settled is still asked about", async () => {
+    const { actor, filed } = run({
+      confidence: 1,
+      match: exact,
+      inCellar: false,
+    });
+    actor.send({ type: "SET_CELLAR", cellarId: null, chosen: false });
+    assert.ok((await settled(actor)).matches("form"));
+    assert.deepEqual(filed, []);
+  });
+
   test("'No cellar' chosen on the card: CONFIRM uses the match, files no bottle", async () => {
     const { actor, filed, photographed } = run({
       confidence: 0.95,

@@ -19,17 +19,26 @@ export type NoFeedWords = {
   second?: { word: string; does: NoFeedAction };
 };
 
+const ASK_WORDS = {
+  bottle: {
+    title: "Read labels with the camera",
+    body: "Only while you scan.",
+  },
+  page: { title: "Read pages with the camera", body: "Only while you scan." },
+  // VG-11: Add photo's camera, which reads nothing.
+  photo: {
+    title: "Take a photo of the drink",
+    body: "The camera is on only while you take it.",
+  },
+} as const;
+
 /** The first ask, before the browser's own prompt (`first-ask`). */
 export const firstAskWords = (
-  subject: "bottle" | "page",
+  subject: "bottle" | "page" | "photo",
   canSkip: boolean,
 ): NoFeedWords => ({
   glyph: "camera",
-  title:
-    subject === "bottle"
-      ? "Read labels with the camera"
-      : "Read pages with the camera",
-  body: "Only while you scan.",
+  ...ASK_WORDS[subject],
   main: { word: "Allow camera", does: "allow", look: "solid" },
   ...(canSkip ? { second: { word: "Not now", does: "skip" } } : {}),
 });
