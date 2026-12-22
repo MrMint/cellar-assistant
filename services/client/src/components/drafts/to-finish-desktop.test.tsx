@@ -877,9 +877,102 @@ describe("to-finish-draft: Add a bottle", () => {
     await commandEnter();
     await click(button("Add a bottle"));
     await flush(5);
-    assert.ok(rowNamed("Quayside Stout"));
+    assert.ok(rowNamed("New beer"), "still listed, with no name now");
     assert.deepEqual(writes(), []);
     assert.deepEqual(toasts, []);
+  });
+});
+
+describe("the pane's name box", () => {
+  const box = (id: string) =>
+    pane()?.querySelector<HTMLInputElement>(`#to-finish-name-${id}`);
+  const renamed = (name: string, updatedAt = "2026-12-07T10:00:00Z") =>
+    DRAFTS.map((d) =>
+      d.id === DRAFT_ID
+        ? { ...d, displayName: name, draftFields: { name }, updatedAt }
+        : d,
+    ) as unknown as typeof DRAFTS;
+  const open = async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+  };
+  const nameOf = (write: Sent | undefined) =>
+    (write?.variables.input as { name?: string } | undefined)?.name;
+
+  test("n-drafts-client-1: a name given somewhere else shows, and Add sends that one", async () => {
+    await open();
+    await render(screen(renamed("Quayside Porter")));
+    assert.equal(box(DRAFT_ID)?.value, "Quayside Porter");
+    await click(button("Add a bottle"));
+    await flush(5);
+    assert.equal(nameOf(writes()[0]), "Quayside Porter");
+  });
+
+  test("VI-2: a typed name is saved once it settles, on the draft's own id", async () => {
+    await open();
+    const typing = box(DRAFT_ID) as HTMLInputElement;
+    await typeInto(typing, "Quayside Oyster ");
+    assert.equal(typing.value, "Quayside Oyster ", "its last space stays");
+    await typeInto(typing, "Quayside Oyster Stout");
+    assert.ok(rowNamed("Quayside Oyster Stout"), "the row says it at once");
+    await flush(700);
+    const saves = writes();
+    assert.deepEqual(
+      saves.map((s) => s.operationName),
+      ["SaveNeedsDetailsDraft"],
+    );
+    const input = saves[0]?.variables.input as {
+      onboardingId: string;
+      cellarId: string;
+      fields: { name: string };
+      confirmedFields: string[];
+    };
+    assert.deepEqual(
+      [input.onboardingId, input.cellarId, input.fields, input.confirmedFields],
+      [DRAFT_ID, "c-lake", { name: "Quayside Oyster Stout" }, ["name"]],
+    );
+    assert.equal(box(DRAFT_ID)?.value, "Quayside Oyster Stout");
+  });
+
+  test("a name being typed stands over a fresh read, with a count beside it", async () => {
+    await open();
+    await typeInto(box(DRAFT_ID) as HTMLInputElement, "Mine");
+    await render(screen(renamed("Theirs")));
+    assert.equal(box(DRAFT_ID)?.value, "Mine");
+    await flush(700);
+    const input = writes()[0]?.variables.input as {
+      fields: { name: string };
+    };
+    assert.equal(input.fields.name, "Mine");
+  });
+
+  test("a name the server refuses (not yours) is said, and saved nowhere else", async () => {
+    saveAnswer = "not-found";
+    await open();
+    await typeInto(box(DRAFT_ID) as HTMLInputElement, "Not mine");
+    await flush(700);
+    assert.equal(writes().length, 1);
+    assert.equal(
+      toasts.at(-1)?.message,
+      "The name isn’t saved. Change it again.",
+    );
+  });
+
+  test("the kind ask's name is kept the same way", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Harbour Pale"));
+    await typeInto(box(KIND_ID) as HTMLInputElement, "Harbour Bitter");
+    await flush(700);
+    const input = writes()[0]?.variables.input as {
+      onboardingId: string;
+      itemType?: string;
+    };
+    assert.deepEqual(
+      [input.onboardingId, input.itemType],
+      [KIND_ID, undefined],
+    );
   });
 });
 

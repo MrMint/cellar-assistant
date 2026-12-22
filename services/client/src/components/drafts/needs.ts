@@ -643,6 +643,27 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
   };
 };
 
+/** A count or a name changed on the list, and not saved yet. */
+export type Typed = { readonly quantity?: number; readonly name?: string };
+
+/** The draft with what was typed over it: a cleared name is no name. */
+export const withTyped = <D extends Draft>(
+  draft: D,
+  { quantity = draft.quantity, name }: Typed,
+): D => {
+  if (name === undefined) return { ...draft, quantity };
+  const typed = name.trim();
+  const { name: _before, ...rest } = fieldsOf(draft.draftFields);
+  const others = draft.confirmedFields.filter((field) => field !== "name");
+  return {
+    ...draft,
+    quantity,
+    draftFields: typed === "" ? rest : { ...rest, name: typed },
+    confirmedFields: typed === "" ? others : [...others, "name"],
+    displayName: typed === "" ? null : typed,
+  };
+};
+
 /** The draft as it was, to put back on Undo. */
 export const restoreInput = (draft: Draft) => ({
   onboardingId: draft.id,

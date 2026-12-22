@@ -75,7 +75,7 @@ export function WhichOneSheet({
         onOpenChange={(next) => {
           if (!next) state.stopPlacing();
         }}
-        cellars={options.cellars ?? []}
+        cellars={state.cellars}
         value={undefined}
         onPick={state.place}
       />
