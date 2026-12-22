@@ -1326,7 +1326,7 @@ export class CellarActor
     );
 
     const existing = aggregate.items.find((row) => row.id === cellarItemId);
-    if (existing !== undefined) return toItemDto(existing, null);
+    if (existing !== undefined) return this.#sameBottle(existing, itemId);
 
     const percentage =
       input.percentageRemaining === undefined
@@ -1376,6 +1376,17 @@ export class CellarActor
       throw new ConflictError(
         `cellar item ${cellarItemId} is not in cellar ${this.key}`,
       );
+    }
+    return this.#sameBottle(row, itemId);
+  }
+
+  /**
+   * WM-1: an id already here answers a retry of the same add. Holding another
+   * item, it is somebody's earlier add under this id, and nothing was added.
+   */
+  #sameBottle(row: CellarItemRow, itemId: string): CellarItemDto {
+    if (itemRefOf(row).id.toLowerCase() !== itemId.toLowerCase()) {
+      throw new ConflictError(`cellar item ${row.id} holds another item`);
     }
     return toItemDto(row, null);
   }

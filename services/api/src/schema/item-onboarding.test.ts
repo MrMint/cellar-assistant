@@ -82,6 +82,25 @@ describe("saveDraft (SV-B)", () => {
     expect(calls[0]?.args[1]).toHaveProperty("fields", undefined);
   });
 
+  it("WM-5: a cellar left out stays left out; null is sent as none", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.saveDraft": () => draft,
+    });
+    const save = (cellar: string) =>
+      run(
+        `mutation {
+           saveDraft(input: { onboardingId: "${ONBOARDING_ID}" ${cellar} }) {
+             ... on ItemOnboarding { id }
+           }
+         }`,
+        testContext(invoke, viewer),
+      );
+    await save("");
+    await save("cellarId: null");
+    expect(calls[0]?.args[1]).not.toHaveProperty("cellarId");
+    expect(calls[1]?.args[1]).toHaveProperty("cellarId", null);
+  });
+
   it("sends the draft to the onboarding's own actor and answers the row", async () => {
     const { invoke, calls } = stubSidecar({
       "ItemOnboardingActor.saveDraft": () => draft,
@@ -165,7 +184,7 @@ describe("saveDraft (SV-B)", () => {
       testContext(invoke, viewer),
     );
     expect(result.errors).toBeUndefined();
-    expect(calls[0]?.args[1]).toMatchObject({ cellarId: null, noCellar: true });
+    expect(calls[0]?.args[1]).toMatchObject({ noCellar: true });
     expect(result.data?.saveDraft).toEqual({ cellarId: null, noCellar: true });
   });
 
