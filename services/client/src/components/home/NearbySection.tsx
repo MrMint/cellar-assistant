@@ -23,9 +23,9 @@ import {
   useWhereCellars,
   useWherePick,
 } from "@/components/capture/where";
-import { nearestZoom } from "@/components/map/maplibre/opening-view";
 import { locationPrePromptVisible } from "@/components/map/hooks/geolocation-store";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
+import { nearestZoom } from "@/components/map/maplibre/opening-view";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { LoadErrorRow } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
