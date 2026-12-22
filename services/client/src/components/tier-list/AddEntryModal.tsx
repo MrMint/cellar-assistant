@@ -1,6 +1,5 @@
 "use client";
 
-import NextImage from "next/image";
 import {
   type FormEvent,
   type ReactNode,
@@ -24,6 +23,7 @@ import {
   Search,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { Photo } from "@/components/app/parts/Photo";
 import {
   BandMarker,
   BANDS as RANKED_BANDS,
@@ -832,16 +832,13 @@ export function CandidateThumb({
           className="size-5 text-glyph"
         />
       )}
-      {photoUrl !== null && photoUrl !== "" && (
-        <NextImage
-          src={photoUrl}
-          alt=""
-          fill
-          sizes="40px"
-          draggable={false}
-          className="object-cover"
-        />
-      )}
+      <Photo
+        url={photoUrl}
+        fallback={null}
+        sizes="40px"
+        draggable={false}
+        className="object-cover"
+      />
     </span>
   );
 }

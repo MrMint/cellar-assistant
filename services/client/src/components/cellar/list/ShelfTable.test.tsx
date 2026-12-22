@@ -16,7 +16,7 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { columnsThatFit, ShelfTable, tableSortOf } =
+const { columnsThatFit, leftLabel, ShelfTable, sortSections, tableSortOf } =
   await import("./ShelfTable");
 const { ShelfVisitorContext } = await import("./ListTile");
 type Bottle = Parameters<
@@ -92,6 +92,29 @@ const table = (
   );
 
 describe("ShelfTable", () => {
+  test("VK-1: Left says and sorts by the open one of several bottles", () => {
+    const [sealed] = bottle.bottles ?? [];
+    assert.ok(sealed);
+    const mixed = {
+      ...bottle,
+      key: "mixed",
+      name: "Zeta",
+      count: 2,
+      bottles: [sealed, { ...sealed, id: "b2", open: true, percent: 34 }],
+    };
+    assert.equal(leftLabel(bottle), "Sealed");
+    assert.equal(leftLabel(mixed), "34%");
+    assert.match(textOf(table(null, 2, mixed)), /34%/);
+    const [section] = sortSections(
+      [{ key: "all", count: 3, average: null, bottles: [bottle, mixed] }],
+      { column: "left", direction: "asc" },
+    );
+    assert.deepEqual(
+      section?.bottles.map((b) => b.key),
+      ["mixed", "b1"],
+    );
+  });
+
   test("DESK-6: columns go in order as it narrows; Name and Rating never do", () => {
     const none = ["drink", "location"] as const;
     assert.deepEqual(columnsThatFit(1319, none), [
