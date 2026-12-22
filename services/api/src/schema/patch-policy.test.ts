@@ -391,7 +391,8 @@ const NOT_PATCHES: Readonly<Record<string, string>> = {
   startRecipeTextJob: STARTS,
   suggestItemDetails: ASKS,
   suggestNewItemDetails: ASKS,
-  // SV-B MC-drafts: a save sends the whole draft, so null is "no value".
+  // SV-B MC-drafts: a save sends the whole draft, so null is "no value"; or it
+  // leaves the details out and saves only the count and the cellar.
   saveDraft: REPLACES,
 };
 
