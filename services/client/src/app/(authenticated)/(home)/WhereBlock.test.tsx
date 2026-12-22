@@ -39,6 +39,6 @@ describe("WhereSheet: distances follow the Units setting (F-158)", () => {
     });
     const sheet = source.slice(source.indexOf("export function WhereSheet"));
     assert.match(sheet, /useUnits\(\)/);
-    assert.match(sheet, /whereSheetDistance\(place\.distanceMeters, units\)/);
+    assert.match(sheet, /whereSheetDistance\(node\.distanceMeters, units\)/);
   });
 });
