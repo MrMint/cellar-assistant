@@ -178,11 +178,7 @@ describe.skipIf(skip)("TierListsCollectionActor", () => {
       expect(await read(stranger)).toEqual(none);
 
       await expect(
-        actor.publicOf(
-          userCtx(stranger, "r"),
-          viewer,
-          pageArgs({ first: 5 }),
-        ),
+        actor.publicOf(userCtx(stranger, "r"), viewer, pageArgs({ first: 5 })),
       ).rejects.toBeInstanceOf(ForbiddenError);
     });
   });

@@ -12,8 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { authClient } from "@/lib/api/auth-client";
 import { feedback } from "@/lib/feedback";
-import { EMAIL_SHAPED } from "./email-shaped";
 import { avatarDeps, saveAvatar } from "./avatar";
+import { EMAIL_SHAPED } from "./email-shaped";
 import {
   RemoveAvatarMutation,
   SetAvatarMutation,
