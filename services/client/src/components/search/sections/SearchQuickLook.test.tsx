@@ -86,7 +86,7 @@ afterEach(async () => {
 const mount = (rows: LookRow[]) =>
   act(async () => {
     root.render(
-      <SearchQuickLook rows={rows}>
+      <SearchQuickLook search="demo" rows={rows}>
         <ul>
           {rows.map((row) => (
             <li key={row.key} data-search-row={row.key}>
@@ -120,49 +120,83 @@ describe("SearchQuickLook pane head (F-146)", () => {
 });
 
 describe("SearchQuickLook on Back (R-52)", () => {
-  test("the row you were on stays picked, and nothing scrolls", async () => {
-    const realInto = Element.prototype.scrollIntoView;
-    let scrolls = 0;
+  const added: LookRow = { ...wine, key: "c1:b9", title: "New Bottle" };
+  const realInto = Element.prototype.scrollIntoView;
+  let scrolls = 0;
+  beforeEach(() => {
     Element.prototype.scrollIntoView = () => {
       scrolls += 1;
     };
-    const rows = [wine, bar];
-    const show = (mode: "visible" | "hidden") =>
-      act(async () =>
-        root.render(
-          <Activity mode={mode}>
-            <SearchQuickLook rows={rows}>
-              {rows.map((row) => (
-                <p key={row.key} data-search-row={row.key}>
-                  {row.title}
-                </p>
-              ))}
-            </SearchQuickLook>
-          </Activity>,
-        ),
-      );
-    try {
-      await show("visible");
-      await act(async () => {
-        container
-          .querySelector('[data-search-row="p1"]')
-          ?.dispatchEvent(
-            new MouseEvent("click", { bubbles: true, cancelable: true }),
-          );
-      });
-      const pane = () =>
-        container.querySelector("[data-pane]")?.getAttribute("data-pane");
-      assert.equal(pane(), "Demo Bar");
-      scrolls = 0;
-      await show("hidden");
-      await show("visible");
-      assert.equal(scrolls, 0);
-      assert.equal(pane(), "Demo Bar");
-      assert.ok(
-        container.querySelector('[data-search-row="p1"][data-search-selected]'),
-      );
-    } finally {
-      Element.prototype.scrollIntoView = realInto;
-    }
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = realInto;
+  });
+
+  const show = (
+    mode: "visible" | "hidden",
+    rows: LookRow[] = [wine, bar],
+    search = "demo",
+  ) =>
+    act(async () =>
+      root.render(
+        <Activity mode={mode}>
+          <SearchQuickLook search={search} rows={rows}>
+            {rows.map((row) => (
+              <p key={row.key} data-search-row={row.key}>
+                {row.title}
+              </p>
+            ))}
+          </SearchQuickLook>
+        </Activity>,
+      ),
+    );
+  const pane = () =>
+    container.querySelector("[data-pane]")?.getAttribute("data-pane");
+  const picked = () =>
+    container
+      .querySelector("[data-search-selected]")
+      ?.getAttribute("data-search-row");
+  /** On the second row, then away to a page. */
+  const leaveOnBar = async () => {
+    await show("visible");
+    await act(async () => {
+      container
+        .querySelector('[data-search-row="p1"]')
+        ?.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true }),
+        );
+    });
+    assert.equal(pane(), "Demo Bar");
+    await show("hidden");
+    scrolls = 0;
+  };
+
+  test("the row you were on stays picked, and nothing scrolls", async () => {
+    await leaveOnBar();
+    await show("visible");
+    assert.deepEqual([scrolls, pane(), picked()], [0, "Demo Bar", "p1"]);
+  });
+
+  test("i-lists-2: it stays when a bottle you added is now first", async () => {
+    await leaveOnBar();
+    await show("visible", [added, wine, bar]);
+    assert.deepEqual([scrolls, pane(), picked()], [0, "Demo Bar", "p1"]);
+  });
+
+  test("i-lists-2: a row that is gone leaves nothing picked and no scroll", async () => {
+    await leaveOnBar();
+    await show("visible", [added, wine]);
+    assert.deepEqual([scrolls, pane(), picked()], [0, undefined, undefined]);
+  });
+
+  test("i-lists-1: another search picks and shows its first row, the same row or not", async () => {
+    await leaveOnBar();
+    await show("visible", [wine, bar], "demo red");
+    assert.deepEqual([pane(), picked()], ["Demo Red", "c1:b1"]);
+    assert.ok(scrolls > 0);
+    scrolls = 0;
+    await show("visible", [wine], "demo red 2016");
+    assert.deepEqual([pane(), picked()], ["Demo Red", "c1:b1"]);
+    assert.ok(scrolls > 0, "the first row is brought into view again");
   });
 });

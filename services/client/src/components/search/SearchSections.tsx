@@ -412,7 +412,10 @@ export function SearchSections({
     return (
       <div className="flex flex-col gap-4">
         {rail}
-        <SearchQuickLook rows={lookOrder(sections, focus)}>
+        <SearchQuickLook
+          search={`${focus}:${query}`}
+          rows={lookOrder(sections, focus)}
+        >
           <OpenSection
             section={focus}
             model={sections.find((model) => model.section === focus)}
@@ -473,7 +476,7 @@ export function SearchSections({
         </p>
       )}
       {/* F-42: J/K, Enter and the desktop pane over these rows. */}
-      <SearchQuickLook rows={lookOrder(sections, null)}>
+      <SearchQuickLook search={query} rows={lookOrder(sections, null)}>
         <div className="flex flex-col gap-6">
           {sections.map((model, index) => (
             <PreviewSection

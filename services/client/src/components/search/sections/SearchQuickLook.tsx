@@ -92,9 +92,12 @@ const rowKeyOf = (target: EventTarget | null): string | null => {
  * and Enter or a click goes to its page. On a phone the rows are plain links.
  */
 export function SearchQuickLook({
+  search,
   rows,
   children,
 }: {
+  /** What was searched for: the words, and the kind when one is opened. */
+  search: string;
   /** The rows in the order the page shows them (`lookOrder`). */
   rows: readonly LookRow[];
   children: ReactNode;
@@ -133,26 +136,31 @@ export function SearchQuickLook({
       ? selectedRow
       : undefined;
 
-  // Board `search`: a new set of results arrives with its first row
-  // selected, and shown in the pane when it has one.
+  // Board `search`: a new search arrives with its first row selected, and
+  // shown in the pane when it has one.
   const first = rows[0];
   const firstKey = first?.key ?? null;
   const firstHasPane = first?.look !== undefined;
   // Both effects run again when Back shows the page again (it stays mounted,
-  // hidden): the refs keep the row you were on and your place (R-52).
+  // hidden): the refs keep the row you were on and your place (R-52). The
+  // words tell a new search from the same one with other rows, as after you
+  // add a bottle: there your row stays, or nothing is picked once it is gone.
   const arrived = useRef<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new first row, or the width, re-selects.
+  const shown = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new search, its first rows, or the width, re-selects.
   useEffect(() => {
-    const arrival = desktop ? firstKey : null;
+    const arrival = desktop && firstKey !== null ? search : null;
     if (arrived.current === arrival) return;
     arrived.current = arrival;
     if (firstKey === null || arrival === null) return;
+    // Already the picked row: the effect below sees no change to show.
+    if (selectedId === firstKey) shown.current = null;
     if (firstHasPane && roomy) openPane(firstKey);
     else select(firstKey);
-  }, [desktop, firstKey]);
+  }, [desktop, firstKey, search]);
 
   // The selection is drawn on the row the server rendered.
-  const shown = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new search shows its first row again.
   useEffect(() => {
     const root = box.current;
     if (root === null) return;
@@ -175,7 +183,7 @@ export function SearchQuickLook({
     if (shown.current === selectedId) return;
     shown.current = selectedId;
     element.scrollIntoView?.({ block: "nearest" });
-  }, [desktop, selectedId]);
+  }, [desktop, selectedId, search]);
 
   const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
     if (!desktop || !plainClick(event)) return;

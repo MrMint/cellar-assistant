@@ -95,7 +95,7 @@ let root: ReturnType<typeof createRoot>;
 const mount = async () => {
   await act(async () =>
     root.render(
-      <SearchQuickLook rows={rows}>
+      <SearchQuickLook search="demo" rows={rows}>
         <ul>
           {rows.map((row) => (
             <li key={row.key} data-search-row={row.key}>

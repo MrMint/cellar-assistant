@@ -20,7 +20,14 @@
  */
 
 import { isNil, isNotNil } from "ramda";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Controller,
   type SubmitHandler,
@@ -210,6 +217,34 @@ export function TierListForm({
     }
     return counts;
   }, [templateData]);
+  /**
+   * Who wrote the name: the form (its suggestion), you, or a draft you
+   * restored, whose name may be either.
+   */
+  const nameFrom = useRef<"form" | "person" | "draft">(
+    isEditing || defaults.name !== "" ? "draft" : "form",
+  );
+  /**
+   * The new kind's name, in place of an empty one or the old kind's; never
+   * in place of one you typed.
+   */
+  const suggestName = useCallback(
+    (from: string, to: string) => {
+      const name = getValues("name").trim();
+      const suggested =
+        nameFrom.current !== "person" && name === defaultListName(from);
+      if (name !== "" && !suggested) return;
+      nameFrom.current = "form";
+      setValue("name", defaultListName(to));
+    },
+    [getValues, setValue],
+  );
+  /** The name as it counts: a suggestion always says the kind picked now. */
+  const nameNow = useCallback(
+    (name: string, kind: string) =>
+      nameFrom.current === "form" ? defaultListName(kind) : name,
+    [],
+  );
   /** The kind is chosen: by a tap, or once by the first answer. */
   const kindSettled = useRef(isEditing || askedKind !== undefined);
   useEffect(() => {
@@ -219,10 +254,10 @@ export function TierListForm({
     if (best === null || best === startKind) return;
     setStartKind(best);
     setValue("list_type", best);
-    if (getValues("name").trim() === defaultListName(startKind)) {
-      setValue("name", defaultListName(best));
-    }
-  }, [getValues, ratedCounts, setValue, startKind, templateData]);
+    // Not under the caret: leaving the field brings it up to date.
+    if (document.activeElement?.id === `${fieldId}-name`) return;
+    suggestName(startKind, best);
+  }, [fieldId, ratedCounts, setValue, startKind, suggestName, templateData]);
   const listType = useWatch({ control, name: "list_type" });
   const ratedCount = ratedCounts.get(listType) ?? 0;
   const [fromRatings, setFromRatings] = useState(initialFromRatings);
@@ -234,7 +269,7 @@ export function TierListForm({
   useEffect(() => {
     report.current?.(
       {
-        name: values.name ?? "",
+        name: nameNow(values.name ?? "", values.list_type ?? startKind),
         description: values.description ?? "",
         privacy: asPrivacy(values.privacy),
         list_type: values.list_type ?? startKind,
@@ -242,12 +277,13 @@ export function TierListForm({
       },
       startKind,
     );
-  }, [values, fromRatings, startKind]);
+  }, [values, fromRatings, nameNow, startKind]);
   // Set field by field, not by a new form, so the one being typed in keeps
   // its focus and, on a phone, the keyboard.
   useEffect(() => {
     if (!returned) return;
     kindSettled.current = true;
+    nameFrom.current = "draft";
     for (const field of [
       "name",
       "description",
@@ -260,13 +296,11 @@ export function TierListForm({
     if (returned.fromRatings !== undefined)
       setFromRatings(returned.fromRatings);
   }, [returned, setValue]);
-  // R-54: until you type a name, focusing the suggested one selects it, so
-  // typing replaces it. Never a name of your own, nor a restored draft's.
-  const nameIsYours = useRef(isEditing || defaults.name !== "");
+  // R-54: focusing a name the form wrote selects it, so typing replaces it.
+  // Never a name of your own, nor a restored draft's.
   const nameJustFocused = useRef(false);
   const selectSuggestion = (input: HTMLInputElement) => {
-    if (nameIsYours.current || isNotNil(returned)) return;
-    if (input.value === defaultListName(getValues("list_type"))) input.select();
+    if (nameFrom.current === "form") input.select();
   };
   const formRef = useRef<HTMLFormElement>(null);
   useTypedEarly(formRef);
@@ -285,7 +319,12 @@ export function TierListForm({
     if (inFlight.current) return;
     inFlight.current = true;
     try {
-      await save({ name, description, privacy, list_type });
+      await save({
+        name: nameNow(name, list_type),
+        description,
+        privacy,
+        list_type,
+      });
     } finally {
       inFlight.current = false;
     }
@@ -382,10 +421,7 @@ export function TierListForm({
                       // An unnamed list takes the kind's name until you type
                       // one; a name you typed (or a draft's) is never
                       // replaced.
-                      const name = getValues("name").trim();
-                      if (name === "" || name === defaultListName(value)) {
-                        setValue("name", defaultListName(kind.value));
-                      }
+                      suggestName(value, kind.value);
                     }}
                   >
                     {kind.label}
@@ -420,8 +456,14 @@ export function TierListForm({
               disabled={isSubmitting}
               {...field}
               onChange={(event) => {
-                nameIsYours.current = true;
+                nameFrom.current = "person";
                 field.onChange(event);
+              }}
+              onBlur={() => {
+                field.onBlur();
+                // The ratings' answer may have moved the kind meanwhile.
+                const name = nameNow(field.value, getValues("list_type"));
+                if (name !== field.value) setValue("name", name);
               }}
               onFocus={(event) => {
                 nameJustFocused.current = true;

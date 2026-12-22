@@ -638,6 +638,48 @@ describe("the form's sheet (VA-3, VA-4)", () => {
     }
   });
 
+  test("k-cellars-1: a refused save says why beside Save, once, and never as saved", async () => {
+    desk = true;
+    try {
+      await open();
+      await act(async () => {
+        const input = document.querySelector<HTMLInputElement>(
+          'input[aria-label="Name"]',
+        );
+        assert.ok(input);
+        Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(input),
+          "value",
+        )?.set?.call(input, "House");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      answer = {
+        data: {
+          updateCellar: {
+            __typename: "ForbiddenError",
+            code: "FORBIDDEN",
+            reason: null,
+            retryAt: null,
+            message: "Only its owners can change this cellar.",
+          },
+        },
+      };
+      await act(async () => save()?.click());
+      await settle();
+      const alerts = document.querySelectorAll('[role="alert"]');
+      assert.equal(alerts.length, 1);
+      assert.match(alerts[0]?.textContent ?? "", /Only its owners/);
+      assert.ok(alerts[0]?.closest('[data-slot="dialog-footer"]'));
+      // Above the buttons, and Save is there to press again.
+      assert.ok(
+        (alerts[0]?.compareDocumentPosition(save() as Node) ?? 0) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    } finally {
+      desk = false;
+    }
+  });
+
   test("VA-4: below md the sheet is a centred 560 at most, its buttons in the form", async () => {
     await open();
     assert.ok(save()?.closest("form"));

@@ -444,45 +444,52 @@ export const CellarForm = ({
 
   // From md (Cellars-desktop `index-new`): the reason on the left, Cancel and
   // the primary on the right at their own widths.
+  // A refused save says why above them, where Save was pressed: the fields
+  // scroll away from the footer in a short window.
   const buttons = (
-    <div className="flex flex-col gap-2 md:flex-row-reverse md:items-center md:justify-between md:gap-4">
-      <div className="flex items-center gap-2">
-        {onCancel !== undefined && (
-          <Button
-            type="button"
-            variant="outline"
-            aria-disabled={busy || undefined}
-            onClick={() => {
-              if (busy) return;
-              forget();
-              onCancel();
-            }}
-          >
-            Cancel
-          </Button>
-        )}
-        <Button
-          type="submit"
-          form={formId}
-          className={cn(
-            "flex-1 md:flex-none",
-            // D15: off until named, `raised` with an ink-3 label.
-            !canSave && "bg-raised text-ink-3 hover:bg-raised",
-          )}
-          aria-disabled={!canSave || undefined}
-          aria-describedby={tooLong ? nameNoteId : named ? undefined : whyId}
-          aria-busy={busy || undefined}
-        >
-          {busy && <Spinner aria-hidden />}
-          {cellarPrimaryLabel(!isNil(id), busy)}
-        </Button>
-      </div>
-      {!named && (
-        <p id={whyId} className="t-cap m-0 text-ink-2">
-          Add a name first
-        </p>
+    <>
+      {failure !== null && (
+        <ApiError title="Couldn’t save this cellar" error={failure} />
       )}
-    </div>
+      <div className="flex flex-col gap-2 md:flex-row-reverse md:items-center md:justify-between md:gap-4">
+        <div className="flex items-center gap-2">
+          {onCancel !== undefined && (
+            <Button
+              type="button"
+              variant="outline"
+              aria-disabled={busy || undefined}
+              onClick={() => {
+                if (busy) return;
+                forget();
+                onCancel();
+              }}
+            >
+              Cancel
+            </Button>
+          )}
+          <Button
+            type="submit"
+            form={formId}
+            className={cn(
+              "flex-1 md:flex-none",
+              // D15: off until named, `raised` with an ink-3 label.
+              !canSave && "bg-raised text-ink-3 hover:bg-raised",
+            )}
+            aria-disabled={!canSave || undefined}
+            aria-describedby={tooLong ? nameNoteId : named ? undefined : whyId}
+            aria-busy={busy || undefined}
+          >
+            {busy && <Spinner aria-hidden />}
+            {cellarPrimaryLabel(!isNil(id), busy)}
+          </Button>
+        </div>
+        {!named && (
+          <p id={whyId} className="t-cap m-0 text-ink-2">
+            Add a name first
+          </p>
+        )}
+      </div>
+    </>
   );
 
   return (
@@ -703,10 +710,12 @@ export const CellarForm = ({
               )
             }
           />
-          {failure !== null && (
-            <ApiError title="Couldn’t save this cellar" error={failure} />
-          )}
-          {footer === null ? buttons : createPortal(buttons, footer)}
+          {footer === null
+            ? buttons
+            : createPortal(
+                <div className="flex flex-col gap-4">{buttons}</div>,
+                footer,
+              )}
           {children}
         </>
       )}

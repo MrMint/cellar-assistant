@@ -7,9 +7,9 @@ const LONG_WORD = 10;
 export const longestWord = (text: string): number =>
   Math.max(0, ...text.split(/[\s/]+/).map((word) => word.length));
 
-/** Soft hyphens before a consonant and vowel, three letters from each end. */
-const softHyphens = (word: string): string =>
-  word.replace(/(?<=\p{L}{3})(?=[^aeiouy\P{L}][aeiouy]\p{L}{2})/giu, "\u00AD");
+/** Cut before a consonant and vowel, three letters from each end. */
+const hyphenParts = (word: string): string[] =>
+  word.split(/(?<=\p{L}{3})(?=[^aeiouy\P{L}][aeiouy]\p{L}{2})/giu);
 
 /**
  * VA-7: text for a narrow column. It breaks at a space or after a slash
@@ -21,7 +21,18 @@ export function BreakWords({ text }: { text: string }): ReactNode {
     // biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed string
     <Fragment key={i}>
       {part.length > LONG_WORD && part.trim() !== "" ? (
-        <span className="inline-block max-w-full">{softHyphens(part)}</span>
+        <span className="inline-block max-w-full">
+          {hyphenParts(part).map((letters, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: parts of one fixed word
+            <Fragment key={at}>
+              {/* A soft hyphen the page draws but the text does not hold: CSS
+                  content, with no words for a screen reader, so a copied
+                  word is the stored word. */}
+              {at > 0 && <span className="before:content-['\00AD'/'']" />}
+              {letters}
+            </Fragment>
+          ))}
+        </span>
       ) : (
         part
       )}
