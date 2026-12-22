@@ -62,6 +62,51 @@ export const nearPlacesFromNodes = (
 export type NearSlot = "at-place" | "after-open";
 
 /**
+ * Where the server drew Near, from the location cookie's read: at the place
+ * that location is at, else after Open, or null when it had no rows to draw
+ * (nothing read, or only the place at your feet, which Near leaves out).
+ */
+export const servedSlot = (
+  places: readonly {
+    readonly id: string;
+    readonly coordinates: readonly [number, number];
+  }[],
+  at: { readonly lat: number; readonly lng: number } | null,
+): NearSlot | null => {
+  const here = at === null ? null : placeYouAreAt(places, at);
+  if (places.length - (here === null ? 0 : 1) === 0) return null;
+  return here === null ? "after-open" : "at-place";
+};
+
+/**
+ * Near's place on Home, the one rule (R-181, R-229 to R-231). What you do
+ * moves Near at once; what only comes late never moves what is drawn.
+ *
+ * | Where you are                       | Near                             |
+ * | ----------------------------------- | -------------------------------- |
+ * | A place you picked                  | above Open, its room held while  |
+ * |                                     | it is read, and after the limit  |
+ * | A guessed place the server drew     | above Open, at its real height   |
+ * | "Not at a place", or the server drew| after Open                       |
+ * | Near with no place                  |                                  |
+ * | The server drew no Near             | after Open, and `late`: under    |
+ * |                                     | Activity on a phone              |
+ */
+export const nearPlacement = ({
+  picked,
+  nowhere,
+  served,
+}: {
+  picked: boolean;
+  nowhere: boolean;
+  served: NearSlot | null;
+}): { slot: NearSlot; late: boolean } => {
+  if (picked) return { slot: "at-place", late: false };
+  if (served === null) return { slot: "after-open", late: true };
+  return { slot: nowhere ? "after-open" : served, late: false };
+};
+
+/**
  * What Near draws (Landing `bar`, `near`; F-182, RV1-5): at a place — the one
  * MC-where names, else the nearest within `AT_PLACE_METRES` — it is "Near
  * <place>", in the at-place slot, and leaves that place out of its rows,
