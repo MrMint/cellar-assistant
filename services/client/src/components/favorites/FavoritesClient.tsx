@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useMemo, useOptimistic } from "react";
-import { ChevronRight, Love } from "@/components/app/icons";
+import { ChevronRight, Love, Place } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { Page } from "@/components/app/Page";
 import { CountFilters } from "@/components/app/parts/CountStrip";
@@ -19,6 +19,7 @@ import { usePagedConnection } from "@/lib/paging/use-paged-connection";
 import { parseTypesParam } from "@/utilities/types-param";
 import {
   type FavoriteGridRow,
+  type FavoritePlaceRow,
   favoritePlaceRow,
   favoriteRowFromNode,
   favoritesVariables,
@@ -108,7 +109,7 @@ type FavoritesClientProps = {
   /** The first page of loved recipes, or null when it could not be read. */
   initialRecipes: ListPage<LovedRecipeRow> | null;
   /** The first page of favorite places, or null when it could not be read. */
-  initialPlaces?: ListPage<PinnedRowModel> | null;
+  initialPlaces?: ListPage<FavoritePlaceRow> | null;
   /** F-135: `me.lovedCounts`, or null when it could not be read. */
   counts?: LovedCounts | null;
 };
@@ -215,7 +216,9 @@ export function FavoritesClient({
     () => [
       ...(showDrinks ? drinks.rows.map(favoritePinnedRow) : []),
       ...(showRecipes ? recipes.rows.map(recipePinnedRow) : []),
-      ...(showPlaces ? places.rows : []),
+      ...(showPlaces
+        ? places.rows.map((row): PinnedRowModel => ({ ...row, glyph: Place }))
+        : []),
     ],
     [
       showDrinks,

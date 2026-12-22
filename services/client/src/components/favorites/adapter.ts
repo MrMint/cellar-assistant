@@ -3,7 +3,6 @@
  * favourited `Item` → the old `FavoritesClient`'s `{ item, type }` grid row.
  */
 
-import { Place } from "@/components/app/icons";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
   itemCardFromFragment,
@@ -43,10 +42,16 @@ type FavoritePlaceNode = NonNullable<
   ResultOf<typeof FavoritePlacesQuery>["me"]
 >["favoritePlaces"]["edges"][number]["node"];
 
-/** LISTS-3: a favorite place → "Cocktail bar · Madison", its photo or the pin. */
+/**
+ * A place row as the server hands it over: no glyph, because a component
+ * cannot cross to a client component (V3-1). `FavoritesClient` adds the pin.
+ */
+export type FavoritePlaceRow = Omit<PinnedRowModel, "glyph">;
+
+/** LISTS-3: a favorite place → "Cocktail bar · Madison" and its photo. */
 export const favoritePlaceRow = ({
   place,
-}: FavoritePlaceNode): PinnedRowModel => ({
+}: FavoritePlaceNode): FavoritePlaceRow => ({
   key: `place:${place.id}`,
   href: `/places/${place.id}`,
   name: place.displayName ?? place.name,
@@ -58,7 +63,6 @@ export const favoritePlaceRow = ({
       place.locality,
     ]) || "Place",
   photoUrl: place.photos.edges[0]?.node.file?.url ?? null,
-  glyph: Place,
 });
 
 /**
