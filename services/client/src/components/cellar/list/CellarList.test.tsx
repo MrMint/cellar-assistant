@@ -203,7 +203,7 @@ describe("F-261: before the page hydrates at a desk", () => {
     assert.match(field, /class="@container /);
     assert.match(
       html,
-      /@max-\[7\.5rem\]:\[&amp;_input\]:placeholder:text-transparent/,
+      /@max-\[8\.25rem\]:\[&amp;_input\]:placeholder:text-transparent/,
     );
     assert.match(field, /class="[^"]*\bmd:hidden\b/);
   });

@@ -253,7 +253,10 @@ export function CellarSheet({
       onOpenChange={onOpenChange}
       title={title}
       hideTitle
-      className={cn("sm:max-md:max-w-[560px]", className)}
+      className={cn(
+        "sm:max-md:max-w-[560px] md:[&_[aria-label=Close]]:z-20",
+        className,
+      )}
       footer={
         desktop ? (
           <div

@@ -1098,7 +1098,7 @@ export function CellarList({
                               }
                               // VA-8: with no room for the whole word
                               // (320 wide), the magnifier says it alone.
-                              className="@max-[7.5rem]:[&_input]:placeholder:text-transparent"
+                              className="@max-[8.25rem]:[&_input]:placeholder:text-transparent"
                             />
                           </div>
                         )}

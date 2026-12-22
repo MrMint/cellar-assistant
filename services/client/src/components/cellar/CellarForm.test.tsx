@@ -606,6 +606,11 @@ describe("the form's sheet (VA-3, VA-4)", () => {
       const button = save();
       assert.ok(button?.closest('[data-slot="dialog-footer"]'));
       assert.equal(button.closest('[data-slot="dialog-body"]'), null);
+      // The head stays over the scrolling fields, and Close over the head.
+      assert.match(
+        document.querySelector('[role="dialog"]')?.className ?? "",
+        /\[aria-label=Close\]\]:z-20/,
+      );
       assert.match(
         document.querySelector('[data-slot="dialog-body"]')?.className ?? "",
         /overflow-y-auto/,

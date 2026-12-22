@@ -64,7 +64,7 @@ export const usePhoto = (
  * the rating (VD-2). A wide tile's photo half is half of it, hence twice.
  */
 export const TILE_SCORE_CLASS =
-  "t-head tabular @max-[9.5rem]/tile:hidden @max-[19rem]/wide:hidden";
+  "t-head tabular @max-[9.5rem]/tile:hidden @max-[20rem]/wide:hidden";
 
 /**
  * The caption over a photo (VD-1). The fade is the caption's own background,
