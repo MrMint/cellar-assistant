@@ -405,6 +405,15 @@ describe("the place page's parts (J-36)", () => {
     assert.doesNotMatch(solid, / · /);
   });
 
+  test("the address's link is 44 px tall (VD-10)", () => {
+    const html = render(<PlaceWhereCard place={place} distance={null} />);
+    // The link lies over the whole of its box (`overlay`).
+    assert.match(
+      html,
+      /<div class="relative [^"]*min-h-11[^"]*"><a[^>]*show Copper Lantern on the map/,
+    );
+  });
+
   test("a closed place has no Directions (PLC-39)", () => {
     const html = render(<PlaceWhereCard place={place} directions="none" />);
     assert.doesNotMatch(html, /Directions/);

@@ -9,6 +9,8 @@ import {
   arrange,
   bottlesLabel,
   cellarNoun,
+  drinkByLine,
+  dueLabel,
   filterBottles,
   type HeldBottle,
   hasSharedStyle,
@@ -560,7 +562,7 @@ describe("where it lives, when to drink it", () => {
       ],
     });
     const loose = bottle({ name: "Loose", bottles: [held({ id: "l" })] });
-    assert.equal(locationLabel(pair), "Rack 2 and 1 more");
+    assert.equal(locationLabel(pair), "2 locations");
     assert.deepEqual(
       arrange([pair, loose], "location").map((section) => [
         section.title,
@@ -612,5 +614,70 @@ describe("V1-18: Drink by, bottles of one drink with different dates", () => {
         by,
       );
     }
+  });
+});
+
+describe("VA-2: a line about several bottles speaks for all of them", () => {
+  const RACK = "Rack B, row 3";
+  const three = (...helds: Parameters<typeof held>[0][]) => {
+    const bottles = helds.map((over, i) => held({ id: `v${i}`, ...over }));
+    return bottle({
+      key: "v0",
+      count: bottles.length,
+      bottles,
+      ...soonestOf(bottles),
+    });
+  };
+  const past = { drinkBy: "2026-01-01", due: "past" } as const;
+  const later = { drinkBy: "2031-06-01", due: null } as const;
+
+  test("some past their best are counted, all of them are not", () => {
+    const mixed = three(past, past, { ...later, location: RACK });
+    assert.equal(tileBadge(mixed), "2 of 3 past their best");
+    assert.equal(dueLabel(mixed), "2 of 3 past their best");
+    assert.equal(tileBadge(three(past, later)), "1 of 2 past its best");
+    assert.equal(tileBadge(three(past, past)), "Past its best");
+    assert.equal(
+      tileBadge(three({ drinkBy: "2027-01-01", due: "soon" }, later)),
+      "1 of 2 to drink soon",
+    );
+  });
+
+  test("a location shows alone only when every bottle has it", () => {
+    assert.equal(
+      locationLabel(three(past, past, { ...later, location: RACK })),
+      "1 of 3 in Rack B, row 3",
+    );
+    assert.equal(
+      locationLabel(three({ location: RACK }, { location: RACK })),
+      RACK,
+    );
+    assert.equal(
+      locationLabel(three({ location: RACK }, { location: "Attic" }, {})),
+      "2 locations",
+    );
+    assert.equal(locationLabel(three({}, {})), null);
+  });
+
+  test("a finished bottle is not counted", () => {
+    const line = three(
+      past,
+      { ...past, location: RACK },
+      {
+        finished: true,
+        location: "Attic",
+      },
+    );
+    assert.equal(tileBadge(line), "Past its best");
+    assert.equal(locationLabel(line), "1 of 2 in Rack B, row 3");
+  });
+
+  test("the table's date is one date only when they share it", () => {
+    const day = (iso: string) => iso.slice(0, 4);
+    assert.equal(drinkByLine(three(past, past, later), day), "2 dates");
+    assert.equal(drinkByLine(three(past, past), day), "2026");
+    assert.equal(drinkByLine(three(later, {}, {}), day), "1 of 3 by 2031");
+    assert.equal(drinkByLine(three(past), day), "2026");
+    assert.equal(drinkByLine(three({}, {}), day), null);
   });
 });

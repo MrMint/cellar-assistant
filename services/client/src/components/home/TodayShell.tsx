@@ -10,6 +10,7 @@ import {
   SectionHead,
   ShortcutChips,
 } from "./HomeLayout";
+import { NearHold } from "./NearbySection";
 import { TodayHeader } from "./TodayHeader";
 
 /**
@@ -72,6 +73,9 @@ export function TodayShell() {
             <>
               <HomeSlot at="where">
                 <WhereBlockFallback />
+              </HomeSlot>
+              <HomeSlot at="nearAtPlace">
+                <NearHold />
               </HomeSlot>
               <HomeSlot at="open">
                 <HomeRowsFallback tiles />

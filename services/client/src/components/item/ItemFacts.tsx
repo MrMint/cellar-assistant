@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight, Edit, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { BreakWords } from "@/components/app/label-plate/break-words";
 import { cn } from "@/lib/utils";
 import type { Fact } from "./item-page-model";
 
@@ -92,14 +93,16 @@ export function ItemFacts({
               className="hidden min-w-0 flex-col gap-0.5 md:flex"
             >
               <dt className="t-micro text-ink-2">Maker</dt>
-              <dd className="t-body break-words text-ink">{maker.name}</dd>
+              <dd className="t-body break-words text-ink">
+                <BreakWords text={maker.name} />
+              </dd>
             </div>
           )}
           {facts.map((fact) => (
             <div key={fact.label} className="flex min-w-0 flex-col gap-0.5">
               <dt className="t-micro text-ink-2">{fact.label}</dt>
               <dd className="t-body tabular break-words text-ink">
-                {fact.value}
+                <BreakWords text={fact.value} />
               </dd>
             </div>
           ))}
