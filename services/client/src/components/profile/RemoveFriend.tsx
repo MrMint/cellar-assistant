@@ -72,7 +72,7 @@ export function RemoveFriend({
         open={open}
         onOpenChange={setOpen}
         title={`Remove ${name}?`}
-        description="You stop seeing each other’s friends-only lists."
+        description="You stop seeing each other’s check-ins, and friends-only cellars, lists and recipes."
         cancelLabel="Keep friend"
         confirmLabel="Remove"
         pending={state.fetching}

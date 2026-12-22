@@ -88,6 +88,7 @@ const places = (
     trigram?: number;
     entries?: RankEntry[];
     mine?: { isFavorite?: boolean; isVisited?: boolean; wantToVisit?: boolean };
+    closed?: boolean | null;
   }[]
 ) =>
   ({
@@ -105,6 +106,7 @@ const places = (
           textRank: n.textRank ?? 0,
           trigramSimilarity: n.trigram ?? 0,
           reviewStatus: "APPROVED",
+          closedPermanently: n.closed ?? null,
           place: {
             id: n.id ?? `p${i}`,
             myInteraction: n.mine ?? null,
@@ -343,6 +345,22 @@ describe("rows", () => {
     // HOM-44: the kind in sentence case.
     assert.equal(row?.description, "Wine bar · Columbus");
     assert.equal(row?.href, "/places/p0");
+  });
+
+  test("R-53: a place that closed for good says so first", () => {
+    const data = places(
+      { name: "Shuttered", closed: true },
+      { name: "Open", closed: false },
+      { name: "Unknown" },
+    );
+    assert.deepEqual(
+      placeRows(data, { bounded: true }).rows.map((row) => row.description),
+      [
+        "Permanently closed · Wine bar · Columbus",
+        "Wine bar · Columbus",
+        "Wine bar · Columbus",
+      ],
+    );
   });
 
   test("HOME-2: your own places by name join the near ones, wherever they are", () => {
