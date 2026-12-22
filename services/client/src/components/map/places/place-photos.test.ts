@@ -9,6 +9,10 @@ import { describe, test } from "node:test";
 import { print } from "graphql";
 import { CombinedError } from "urql";
 import {
+  PhotoRefusedError,
+  photoSaveWords,
+} from "@/components/item/save-words";
+import {
   AddPlacePhotoMutation,
   PlaceDetailsQuery,
   RemovePlacePhotoMutation,
@@ -125,11 +129,12 @@ describe("a refused attach (H5-86)", () => {
           }),
         }),
       (error: unknown) =>
-        error instanceof Error && error.message === "That upload is not yours",
+        error instanceof PhotoRefusedError &&
+        !photoSaveWords(error).includes("not yours"),
     );
   });
 
-  test("a typed refusal throws an Error with its message", () => {
+  test("a typed refusal is said in the app’s words, never the server’s (H-38)", () => {
     assert.throws(
       () =>
         attachedPhoto({
@@ -142,8 +147,8 @@ describe("a refused attach (H5-86)", () => {
           } as never,
         }),
       (error: unknown) =>
-        error instanceof Error &&
-        error.message === "You can't add photos to this place",
+        error instanceof PhotoRefusedError &&
+        /Sign in again/.test(photoSaveWords(error)),
     );
   });
 });

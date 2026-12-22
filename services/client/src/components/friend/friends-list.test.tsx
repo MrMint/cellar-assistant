@@ -68,6 +68,7 @@ const ok: Record<string, unknown> = {
 };
 
 mock.module("urql", () => ({
+  useClient: () => ({ query: () => ({ toPromise: async () => ({}) }) }),
   useQuery: (args: { pause?: boolean }) => [
     {
       fetching: false,

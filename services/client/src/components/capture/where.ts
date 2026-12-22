@@ -280,8 +280,8 @@ export type WhereCellar = {
   readonly name: string;
   /** Bottles still in it (D13). */
   readonly itemCount: number;
-  /** "items", "bottles" or "bags": what the count line calls them. */
-  readonly noun: "items" | "bottles" | "bags";
+  /** "bottles" or "bags": what the count line calls them. */
+  readonly noun: "bottles" | "bags";
   /** The other people who keep it with the viewer, by display name. */
   readonly with: readonly string[];
   /** The viewer's home cellar (`writableCellars` says which). */
@@ -324,7 +324,7 @@ export type WhereCellarNode = {
 
 const BAGGED = new Set(["coffee", "tea"]);
 
-/** Landing where-sheet's noun: one kind is bottles, coffee or tea bags. */
+/** Landing where-sheet's noun: only coffee and tea are bags, else bottles (L8). */
 export const cellarNoun = (
   counts: WhereCellarNode["itemCounts"],
 ): WhereCellar["noun"] => {
@@ -334,7 +334,7 @@ export const cellarNoun = (
   if (kinds.length > 0 && kinds.every((kind) => BAGGED.has(kind))) {
     return "bags";
   }
-  return kinds.length === 1 ? "bottles" : "items";
+  return "bottles";
 };
 
 /**

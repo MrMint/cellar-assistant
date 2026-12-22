@@ -67,6 +67,7 @@ import {
 } from "@/components/menu-lines/MenuLineRow";
 import { menuLineReasons } from "@/components/menu-lines/menu-lines";
 import { Button } from "@/components/ui/button";
+import { useReread } from "@/hooks/useReread";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 import { menuLineText } from "@/utilities/menu-line-text";
@@ -358,14 +359,16 @@ export function ScanStuck({
 
 export function MenuScanResults({ scanId }: MenuScanResultsProps) {
   const navigate = useNavigate();
-  const [{ data, fetching, error: transportError }, reexecute] = useQuery({
+  const variables = {
+    id: scanId,
+    menuItems: MENU_ITEMS_PAGE_SIZE,
+    suggestions: SUGGESTIONS_PAGE_SIZE,
+  };
+  const [{ data, fetching, error: transportError }] = useQuery({
     query: ScanResultsQuery,
-    variables: {
-      id: scanId,
-      menuItems: MENU_ITEMS_PAGE_SIZE,
-      suggestions: SUGGESTIONS_PAGE_SIZE,
-    },
+    variables,
   });
+  const reread = useReread(ScanResultsQuery, variables);
   const [, actOnSuggestion] = useMutation(ActOnSuggestionMutation);
   const [, deleteScan] = useMutation(DeleteMenuScanMutation);
   const [, stopScan] = useMutation(StopMenuScanMutation);
@@ -393,10 +396,7 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
   const settled = progress === null || isScanSettled(progress);
 
   // No subscriptions: re-read until the match run has settled.
-  const refresh = useCallback(
-    () => reexecute({ requestPolicy: "network-only" }),
-    [reexecute],
-  );
+  const refresh = useCallback(() => void reread(), [reread]);
   const { gaveUp, restart } = usePollWhile(!settled, refresh);
 
   // F-5: the clock is the scan's own `scannedAt`, so a reload does not

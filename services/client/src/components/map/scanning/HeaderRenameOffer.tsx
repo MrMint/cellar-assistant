@@ -5,6 +5,7 @@ import { useQuery } from "urql";
 import { headerRenameProposal } from "@/components/capture/new-place";
 import { usePlaceActions } from "@/components/map/actions";
 import { Button } from "@/components/ui/button";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import { renameFromHeader, ScanHeaderRenameQuery } from "./header-rename";
 
@@ -20,10 +21,11 @@ export function HeaderRenameOffer({
   scanId: string;
   onRenamed?: () => void;
 }) {
-  const [{ data }, reexecute] = useQuery({
+  const [{ data }] = useQuery({
     query: ScanHeaderRenameQuery,
     variables: { id: scanId },
   });
+  const reread = useReread(ScanHeaderRenameQuery, { id: scanId });
   const { resubmitPlaceAction } = usePlaceActions();
   const [dismissed, setDismissed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -53,7 +55,7 @@ export function HeaderRenameOffer({
       return;
     }
     setDismissed(true);
-    reexecute({ requestPolicy: "network-only" });
+    void reread();
     onRenamed?.();
   };
 

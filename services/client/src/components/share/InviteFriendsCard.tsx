@@ -21,6 +21,7 @@ import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AddYourName } from "@/components/user/AddYourName";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { absoluteUrl, invitePath } from "@/lib/share/routes";
@@ -45,10 +46,11 @@ export const inviteShareRequest = (origin: string, token: string) => ({
  * viewer shares it.
  */
 function useInviteLink(active: boolean) {
-  const [{ data, error }, refetch] = useQuery({
+  const [{ data, error }] = useQuery({
     query: MyFriendInviteQuery,
     pause: !active,
   });
+  const reread = useReread(MyFriendInviteQuery, {});
   const [ensuring, ensure] = useMutation(EnsureFriendInviteMutation);
   const [resetting, resetInvite] = useMutation(ResetFriendInviteMutation);
   const [minted, setMinted] = useState<string | null>(null);
@@ -83,7 +85,7 @@ function useInviteLink(active: boolean) {
     );
     if (!result.ok) return false;
     setMinted(result.data.token);
-    refetch({ requestPolicy: "network-only" });
+    void reread();
     return true;
   };
 
@@ -93,7 +95,7 @@ function useInviteLink(active: boolean) {
     pending: ensuring.fetching,
     resetting: resetting.fetching,
     retry: () => {
-      if (error !== undefined) refetch({ requestPolicy: "network-only" });
+      if (error !== undefined) void reread();
       void mint();
     },
     reset,

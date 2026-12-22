@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useReread } from "@/hooks/useReread";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
@@ -96,9 +97,12 @@ interface DiscoveryDashboardProps {
 export function DiscoveryDashboard(_props: DiscoveryDashboardProps) {
   const [activeTab, setActiveTab] = useState("pending");
 
-  const [{ data, fetching, error }, reexecute] = useQuery({
+  const [{ data, fetching, error }] = useQuery({
     query: DiscoveryDataQuery,
     variables: { suggestions: SUGGESTIONS_PAGE_SIZE },
+  });
+  const reread = useReread(DiscoveryDataQuery, {
+    suggestions: SUGGESTIONS_PAGE_SIZE,
   });
   const saved = usePagedConnection({
     query: SavedPlacesQuery,
@@ -201,7 +205,7 @@ export function DiscoveryDashboard(_props: DiscoveryDashboardProps) {
       setActionError(result.error.message);
       return;
     }
-    reexecute({ requestPolicy: "network-only" });
+    void reread();
   };
 
   if (fetching || (saved.status === "resetting" && saved.rows.length === 0)) {

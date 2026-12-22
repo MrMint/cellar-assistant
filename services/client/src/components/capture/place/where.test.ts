@@ -204,10 +204,10 @@ describe("MC-where: the cellars you keep", () => {
   });
 
   test("the count's noun follows what the cellar holds", () => {
-    expect(cellarNoun(NONE)).toBe("items");
+    expect(cellarNoun(NONE)).toBe("bottles");
     expect(cellarNoun({ ...NONE, wine: 6 })).toBe("bottles");
     expect(cellarNoun({ ...NONE, coffee: 2, tea: 1 })).toBe("bags");
-    expect(cellarNoun({ ...NONE, wine: 2, beer: 1 })).toBe("items");
+    expect(cellarNoun({ ...NONE, wine: 2, beer: 1 })).toBe("bottles");
   });
 });
 

@@ -17,6 +17,7 @@ import { SearchField } from "@/components/shell/SearchField";
 import { Button } from "@/components/ui/button";
 import { AddYourName } from "@/components/user/AddYourName";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import type { ActorErrorReason } from "@/lib/api/errors";
 import type { ResultOf } from "@/lib/api/graphql";
 import type { ApiFailure } from "@/lib/api/result";
@@ -187,11 +188,12 @@ export const FriendsClient = () => {
   const incomingList = useAllFriendRequests("INCOMING");
   const outgoingList = useAllFriendRequests("OUTGOING");
   const searching = searchTerm.trim().length > 0;
-  const [searchResult, reexecuteSearch] = useQuery({
+  const [searchResult] = useQuery({
     query: UserSearchQuery,
     variables: { term: searchTerm },
     pause: !searching,
   });
+  const rereadSearch = useReread(UserSearchQuery, { term: searchTerm });
 
   const refreshLists = () => {
     friendsList.refresh();
@@ -298,7 +300,7 @@ export const FriendsClient = () => {
         const requestId = payload.id;
         markSent(userId, true);
         refreshLists();
-        reexecuteSearch({ requestPolicy: "network-only" });
+        void rereadSearch();
         notify(`Request sent to ${name}`, {
           undo: () => {
             markSent(userId, false);
@@ -447,12 +449,7 @@ export const FriendsClient = () => {
                     : "You're offline. Search again when you're connected."
                 }
                 action={
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      reexecuteSearch({ requestPolicy: "network-only" })
-                    }
-                  >
+                  <Button variant="ghost" onClick={() => void rereadSearch()}>
                     Try again
                   </Button>
                 }

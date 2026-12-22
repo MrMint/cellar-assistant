@@ -39,6 +39,7 @@ const lists = {
 const omar = { userId: "u-omar", displayName: "Omar Haddad", avatarUrl: null };
 const sent: string[] = [];
 mock.module("urql", () => ({
+  useClient: () => ({ query: () => ({ toPromise: async () => ({}) }) }),
   useQuery: ({ pause }: { pause?: boolean }) => [
     {
       fetching: false,
