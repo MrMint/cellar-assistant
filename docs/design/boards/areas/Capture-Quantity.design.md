@@ -36,7 +36,7 @@ The photo, then how many went in ("+1 beer"), then the row, then one solid butto
   - ×6 and ×12 set the number, they do not add to it. The one that matches is filled.
   - The number is a box: tap it for the number pad. Opening the sheet never opens the pad.
   - 1 to 99. At 99 ＋ is off and the noun says "99 at most".
-- **The count control on the strip**: "1 beer ▾", outlined, before Undo.
+- **The count control on the strip**: "1 beer ▾", outlined, on the strip's second row beside Check in (Check-in-from-add).
 - The strip, the +1 sheet (`SuccessSheet`), Which one?, In Home Cellar already, the form, the Add to
   cellar sheet: all as they stand, with the row put in.
 
@@ -55,7 +55,7 @@ The photo, then how many went in ("+1 beer"), then the row, then one solid butto
 | `fewer` | Six in, set to four | Take 2 back out → `added` at four |
 | `photos` | Each row says its count; "12 added" counts bottles | A row → its sheet; Undo → that row's bottles |
 | `which-one` | The row under the hits; the hits say "Add 6" | A hit → adds, back to the strip |
-| `known` | In Home Cellar already, set to three | Add 3 more; Not this → the form |
+| `known` | In Home Cellar already, set to three | Add 3 more; Check in → its sheet; Not this → the form |
 | `type-it` | A match says "Add 6"; "Add 6 bottles" waits for the kind of spirit | A match → adds |
 | `form` | A new drink | Add 6 beers; Finish later keeps the six on the draft |
 | `item` | An existing drink, from its page | Add 12 bottles |
@@ -94,7 +94,7 @@ With the keyboard up on the form, the row hides and the button keeps the number.
 - **Asking before the photo**, beside "Add to Home Cellar ▾". It would stick to the next photo and
   add six of something else.
 - **＋ that saves on each tap.** Five writes, five chances to fail, and Undo would mean one of them.
-- **− and ＋ on the strip.** There is no room beside the name and Undo at 44 px.
+- **− and ＋ on the strip.** Check in and the count already share that row at 44 px.
 - **A "How many?" question after each photo.** It costs everyone a tap for the few who bought six.
 - **"Add a case".** Cases are 6, 12 and 24; ×6 and ×12 are plain.
 

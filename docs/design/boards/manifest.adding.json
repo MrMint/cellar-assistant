@@ -354,6 +354,235 @@
       "props": {
         "width": 1440
       }
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "home",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "home-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "home-done",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Check in",
+        "wait 1500"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "place",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "place-sheet",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "saving",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "failed",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap 4 stars",
+        "fill What did you notice? = Grapefruit, dry finish",
+        "network offline",
+        "tap Check in"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "place-done",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap 4 stars",
+        "fill What did you notice? = Grapefruit, dry finish",
+        "tap Check in",
+        "wait 1500"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "photos",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario queue",
+        "tap ~Your photos"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "which-one",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario needs-you",
+        "tap Take photo",
+        "wait 6000",
+        "tap Finish"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "known",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "new",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario add-new",
+        "tap Take photo",
+        "wait 6000"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "new-sheet",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario add-new",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "form",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "tap Type it",
+        "tap Beer",
+        "fill Name = Boon Oude Geuze Mariage Parfait",
+        "press Escape"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "offline",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "network offline",
+        "tap Take photo",
+        "wait 1000"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "offline-sheet",
+      "route": "/add?place={place:Lakeside Tap House}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap 4 stars",
+        "fill What did you notice? = Grapefruit, dry finish",
+        "network offline"
+      ]
     }
   ]
 }
