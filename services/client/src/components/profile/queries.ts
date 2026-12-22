@@ -345,3 +345,29 @@ export const MutualFriendsQuery = graphql(`
     }
   }
 `);
+
+/** The viewer's own cellars and who else owns each: never anyone else's. */
+export const RemoveFriendCellarsQuery = graphql(
+  `
+  query RemoveFriendCellars {
+    myCellars(first: 100, section: MINE) {
+      __typename
+      ... on CellarConnection {
+        pageInfo {
+          hasNextPage
+        }
+        edges {
+          node {
+            id
+            name
+            createdById
+            coOwnerIds
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);

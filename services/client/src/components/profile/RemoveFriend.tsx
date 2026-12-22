@@ -12,35 +12,8 @@ import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useNavigate } from "@/components/app/useNavigate";
 import { RemoveFriendMutation } from "@/components/friend/fragments";
 import { Button } from "@/components/ui/button";
-import { ActorErrorFieldsFragment } from "@/lib/api/errors";
-import { graphql } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
-
-/** The viewer's own cellars and who else owns each: never anyone else's. */
-const OwnedCellarsQuery = graphql(
-  `
-  query RemoveFriendCellars {
-    myCellars(first: 100, section: MINE) {
-      __typename
-      ... on CellarConnection {
-        pageInfo {
-          hasNextPage
-        }
-        edges {
-          node {
-            id
-            name
-            createdById
-            coOwnerIds
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [ActorErrorFieldsFragment],
-);
+import { RemoveFriendCellarsQuery } from "./queries";
 
 /**
  * What goes with a friend, and what does not: a cellar you both own stays
@@ -82,7 +55,7 @@ export function RemoveFriend({
   const [state, removeFriend] = useMutation(RemoveFriendMutation);
 
   const [owned] = useQuery({
-    query: OwnedCellarsQuery,
+    query: RemoveFriendCellarsQuery,
     requestPolicy: "cache-and-network",
   });
   const cellars = unwrapResult(owned.data?.myCellars, "CellarConnection");
