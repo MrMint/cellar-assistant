@@ -539,7 +539,7 @@ export function NeedsDetailsScreen({
       feedback("refuse");
       notify(
         saved.error.code === "TRANSPORT"
-          ? "Not saved. Offline · changes wait."
+          ? "Not saved. Check your connection and try again."
           : "Not saved. Try again.",
         { tone: "error" },
       );

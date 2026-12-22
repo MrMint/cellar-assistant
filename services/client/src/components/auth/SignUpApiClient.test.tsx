@@ -23,6 +23,7 @@ mock.module("@/hooks/usePurgeUserCachesOnMount", () => ({
 }));
 mock.module("@/lib/api/auth-client", () => ({
   authClient: { signUp: { email: () => {} } },
+  isEmailTaken: () => false,
   useAuthAction: () => ({
     run: async (input: unknown) => {
       sent.push(input);

@@ -103,7 +103,7 @@
 /* A scrolled list draws two bars: the compact one on screen and the page's
    own, scrolled away. A name used twice aborts the whole transition
    (FRESH-41), so the page's bar gives it up while the compact one is there. */
-:has(> * > [data-slot="list-compact-bar"]) > [data-slot="app-bar"] {
+:has([data-slot="list-compact-bar"]) > [data-slot="app-bar"] {
   view-transition-name: none;
 }
 
