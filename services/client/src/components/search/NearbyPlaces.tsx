@@ -285,7 +285,7 @@ export function NearbyPlaces({
       </AnimatePresence>
       <PressLink
         href="/map"
-        className="t-head flex min-h-11 items-center gap-0.5 self-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
+        className="t-head flex min-h-11 items-center gap-1 self-center rounded-md border border-edge-2 pr-2 pl-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
       >
         View all on map
         <ChevronRight

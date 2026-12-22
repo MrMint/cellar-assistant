@@ -145,9 +145,10 @@ function SectionHeader({
   );
 }
 
-// DESK-38: See all is plain ink words and a chevron, as on Cellars.
+// DESK-38: See all as Cellars draws it: ink words and a chevron, in the 3:1
+// outline every worded control keeps (F-183).
 const SEE_ALL_LINK =
-  "t-head flex min-h-11 min-w-11 shrink-0 items-center gap-0.5 rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60";
+  "t-head flex min-h-11 min-w-11 shrink-0 items-center gap-1 rounded-md border border-edge-2 pr-2 pl-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60";
 
 const QUIET_LINK =
   // FR-1 / F-183: a worded control keeps a 3:1 edge-2 outline.
