@@ -448,7 +448,6 @@ export function LogDrinkSheet({
   /** Something here is not saved, so it can be thrown away. */
   const written =
     photo !== null ||
-    older !== null ||
     (isNew ? !isEmptyDraft(draft) : draftChanged(initial, draft));
 
   return (
@@ -503,17 +502,21 @@ export function LogDrinkSheet({
           <p className="t-body m-0 text-ink">
             This check-in was changed after you wrote your draft.
           </p>
-          <Button
-            variant="outline"
-            className="self-start"
-            disabled={saving}
-            onClick={() => takeOlder(older)}
-          >
-            Use my draft
-          </Button>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="outline"
+              disabled={saving}
+              onClick={() => takeOlder(older)}
+            >
+              Use my draft
+            </Button>
+            <Button variant="outline" disabled={saving} onClick={clear}>
+              Discard my draft
+            </Button>
+          </div>
         </div>
       )}
-      {open && written && (
+      {open && older === null && written && (
         // A kept draft can be thrown away (board log-draft's Clear).
         // ITEM-32: no pull up, or the scroller cuts the button's top edge.
         <div className="flex items-center justify-end gap-3 pt-1 pb-2">

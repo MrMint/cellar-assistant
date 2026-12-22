@@ -506,6 +506,21 @@ test("R-89: a check-in saved again since shows as saved, and the draft can be ta
   assert.deepEqual(updates, [{ id: "e1", input: { note: "Better" } }]);
 });
 
+test("R-89: a draft from before the check-in changed can be thrown away", async () => {
+  await render(true, true, editing());
+  await write("Better");
+  await render(false, true, editing());
+  const now = editing({ note: "From my phone" });
+  await render(true, true, now);
+  await act(async () => button("Discard my draft").click());
+  assert.equal(note().value, "From my phone");
+  await render(false, true, now);
+  await render(true, true, now);
+  assert.equal(note().value, "From my phone");
+  assert.doesNotMatch(document.body.textContent ?? "", /Use my draft/);
+  assert.equal(updates.length, 0);
+});
+
 test("R-89: an edit is its writer's, on its own check-in", async () => {
   await render(true, true, editing());
   await write("Better");
