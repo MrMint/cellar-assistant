@@ -27,11 +27,13 @@ import { focusRing } from "@/lib/motion";
 
 // Self-hosted zxing-wasm reader, served same-origin so it works under the
 // app's strict CSP (connect-src 'self') and offline (PWA). The file is copied
-// from node_modules/zxing-wasm/dist/reader/zxing_reader.wasm into
-// public/zxing/. Refresh public/zxing/zxing_reader.wasm whenever the
-// barcode-detector / zxing-wasm dependency is bumped, together with the
-// NOTICE and licence texts beside it (zxing-wasm MIT, zxing-cpp Apache-2.0).
-const WASM_URL = "/zxing/zxing_reader.wasm";
+// from the installed zxing-wasm (dist/reader/zxing_reader.wasm), and must be
+// the version barcode-detector loads: another one does not link, and nothing
+// is read on an iPhone or in Firefox (V3-9; the test compares the bytes). The
+// version is in the name so the service worker, which keeps a .wasm for a
+// year, fetches the new one. Refresh it with the NOTICE and licence texts
+// beside it (zxing-wasm MIT, zxing-cpp Apache-2.0).
+export const WASM_URL = "/zxing/zxing_reader-3.1.8.wasm";
 
 // Minimal shape shared by both the native `window.BarcodeDetector` and the
 // `barcode-detector/ponyfill` WASM implementation. Their interfaces are
