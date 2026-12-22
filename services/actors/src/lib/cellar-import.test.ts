@@ -9,9 +9,9 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import {
   heldImportResult,
-  importWrittenBefore,
   type ImportPlan,
   importCellarItemId,
+  importWrittenBefore,
 } from "./cellar-import.ts";
 import type { DbOrTx } from "./db.ts";
 import { ARCS } from "./item-arcs.ts";
