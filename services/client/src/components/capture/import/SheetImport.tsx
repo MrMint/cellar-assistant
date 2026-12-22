@@ -43,7 +43,7 @@ import { goesToFinish, planOf, type RowMatch } from "./plan";
 const WIDTH: Readonly<Record<Field, string>> = {
   name: "w-[30%]",
   maker: "w-[18%]",
-  year: "w-18",
+  year: "w-22",
   kind: "w-[13%]",
   bottles: "w-24",
   skip: "w-[13%]",
@@ -335,7 +335,7 @@ export function SheetImport({
             {problem}
           </p>
         )}
-        <div className="t-cap tabular flex items-center justify-between gap-3 text-ink-2">
+        <div className="t-cap tabular flex items-center justify-between gap-3 text-ink-2 max-md:flex-col max-md:items-start">
           <span aria-live="polite">
             {matchError !== null
               ? matchError
@@ -346,11 +346,14 @@ export function SheetImport({
             {inFinish > 0 && ` · ${inFinish} already in To finish`}
             {skipped > 0 && ` · ${skipped} with no name left out`}
           </span>
-          <IntoCellar
-            cellars={cellars}
-            value={cellarId}
-            onValueChange={onCellarChange}
-          />
+          {/* The words wrap; the cellar they go to keeps its name. */}
+          <span className="flex max-w-1/2 min-w-0 shrink-0 max-md:max-w-full">
+            <IntoCellar
+              cellars={cellars}
+              value={cellarId}
+              onValueChange={onCellarChange}
+            />
+          </span>
         </div>
         {kindless.length > 0 && (
           <div className="flex items-center justify-between gap-3">
@@ -441,7 +444,7 @@ export function SheetImport({
                         >
                           {cell === "" ? "–" : cell}
                           {lands !== null && (
-                            <span className="t-cap block text-ink-2">
+                            <span className="t-cap block whitespace-normal text-ink-2">
                               {lands}
                             </span>
                           )}
