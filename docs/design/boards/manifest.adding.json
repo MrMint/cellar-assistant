@@ -252,6 +252,108 @@
         "fill Name = Boon Oude Geuze Mariage Parfait",
         "press Escape"
       ]
+    },
+    {
+      "board": "Finish-many",
+      "step": "to-finish",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "choosing",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "adding",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "part-failed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "done",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-not-ready",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-adding",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-part",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-done",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "desk-to-finish",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "qa2",
+      "props": {
+        "width": 1440
+      }
+    },
+    {
+      "board": "Finish-many",
+      "step": "desk-import",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "owner": "qa2",
+      "props": {
+        "width": 1440
+      }
     }
   ]
 }
