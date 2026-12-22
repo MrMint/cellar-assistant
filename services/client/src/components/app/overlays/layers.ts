@@ -161,6 +161,27 @@ export function afterHistorySettles(change: () => void): void {
   setTimeout(() => whenSettled(change), 0);
 }
 
+/** Changes to the page's own entry, waiting for the overlays over it. */
+let forPage: (() => void)[] = [];
+
+/**
+ * Runs `change` once no overlay is open and the current entry is the page's
+ * own, however long that takes (R-45). `afterHistorySettles` waits only for
+ * the overlay that is closing: a change that comes later, when an upload ends,
+ * may find another one open, and written on its entry it would drop the
+ * entry's mark. Left for another page meanwhile, the change is dropped.
+ */
+export function onPageEntry(change: () => void): void {
+  if (typeof window === "undefined") return;
+  const page = window.location.pathname;
+  const run = () => {
+    if (window.location.pathname !== page) return;
+    if (stack.length === 0 && !onOverlayEntry()) change();
+    else forPage.push(() => afterHistorySettles(run));
+  };
+  afterHistorySettles(run);
+}
+
 /**
  * Whether the current history entry is an overlay's. A navigation made from
  * inside an overlay that stays on the same path replaces that entry (rather
@@ -232,6 +253,11 @@ export function useOverlayLayer(
       closed = true;
       const index = stack.indexOf(layer);
       if (index !== -1) stack.splice(index, 1);
+      if (stack.length === 0) {
+        const jobs = forPage;
+        forPage = [];
+        for (const job of jobs) job();
+      }
       if (!pushed) return;
       if (currentEntryIs(id)) {
         ownPops += 1;
@@ -249,6 +275,7 @@ export function resetLayers(): void {
   buried.clear();
   ownPops = 0;
   waiting = [];
+  forPage = [];
   if (settleTimer !== undefined) clearTimeout(settleTimer);
   settleTimer = undefined;
 }

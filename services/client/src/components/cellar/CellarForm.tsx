@@ -293,8 +293,12 @@ export const CellarForm = ({
   const { restored, forget } = useKeptDraft(
     `cellar:${id ?? "new"}`,
     Object.keys(typed).length === 0 ? null : typed,
-    (kept) => {
-      const draft = (kept ?? {}) as Partial<Record<string, unknown>>;
+    (kept, now) => {
+      // Both hold only what was changed, so the newer goes over the older.
+      const draft = {
+        ...(kept as object | null),
+        ...(now as object | null),
+      } as Partial<Record<string, unknown>>;
       const place = keptPlace(draft.place);
       const privacy = PRIVACY_OPTIONS.find((o) => o.value === draft.privacy);
       reset(
@@ -380,6 +384,7 @@ export const CellarForm = ({
   return (
     <form
       ref={formRef}
+      autoComplete="off"
       className="flex max-w-150 flex-col gap-5"
       data-slot="cellar-form"
       onSubmit={(event) => {

@@ -36,6 +36,7 @@ import { mapSortLabel } from "../desktop/MapSortPopover";
 import { refusePick, useMapDesk } from "../desktop/map-desk";
 import {
   LOCATION_DENIED_MESSAGE,
+  LOCATION_FAILED_MESSAGE,
   locationButtonAction,
   locationPrePromptVisible,
 } from "../hooks/geolocation-store";
@@ -290,7 +291,8 @@ export function MapLibreRenderer({
   // opening fit still may not.
   const [hand, setHand] = useState<"none" | "moved" | "asked">("none");
   // R-31: Go to my location was tapped before there was one. It moves the map
-  // when it comes, unless the person moves the map first, or refuses.
+  // when it comes, unless the person moves the map or opens something first,
+  // or it is refused or can't be found.
   const [locating, setLocating] = useState(false);
   const handMovesRef = useRef(0);
   const takeMap = useCallback(() => {
@@ -298,10 +300,32 @@ export function MapLibreRenderer({
     setLocating(false);
     setHand("moved");
   }, []);
+  const endWait = useCallback(() => {
+    setLocating(false);
+    setHand((was) => (was === "asked" ? "moved" : was));
+  }, []);
   const locationDenied = geolocation.permission === "denied";
   useEffect(() => {
     if (locationDenied) setLocating(false);
   }, [locationDenied]);
+  // R-44: timed out or unavailable. The browser goes on looking, and what it
+  // finds later is no answer to this tap.
+  const locationFailed = !locationLoading && geolocation.error !== null;
+  useEffect(() => {
+    if (!locating || locationDenied || !locationFailed) return;
+    endWait();
+    mapActions.setError(LOCATION_FAILED_MESSAGE);
+  }, [locating, locationDenied, locationFailed, endWait, mapActions]);
+  // R-44: a place, a list or Add a place opened since is where the person is
+  // now. The map's own flight to it still goes (it is no hand move).
+  const openedPlaceId = searchParams.placeId;
+  useEffect(() => {
+    if (openedPlaceId === null && !isPlacing) return;
+    setLocating(false);
+    setHand("moved");
+  }, [openedPlaceId, isPlacing]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each list is a new opening.
+  useEffect(() => endWait(), [searchParams.list, endWait]);
   const { request: requestLocation } = geolocation;
   const askForLocation = useCallback(() => {
     setHand((was) => (was === "moved" ? "asked" : was));
@@ -851,7 +875,7 @@ export function MapLibreRenderer({
         return;
       case "wait":
         setLocating(true);
-        setHand((was) => (was === "moved" ? "asked" : was));
+        askForLocation();
         return;
     }
   }, [

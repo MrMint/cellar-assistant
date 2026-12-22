@@ -3,7 +3,7 @@
 import { type ReactNode, useRef } from "react";
 import { useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
-import { afterHistorySettles } from "@/components/app/overlays/layers";
+import { onPageEntry } from "@/components/app/overlays/layers";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { uploadFile } from "@/lib/api/files";
@@ -163,14 +163,15 @@ export function ItemImageWithCaptureClient({
   };
 
   // The link that opened the camera is answered: with no photo again after
-  // Undo, the page must not open it a second time. Only once the camera's
-  // history entry is off: written on that entry, it would drop the entry's
-  // mark, and Back would then do nothing once.
+  // Undo, the page must not open it a second time. Only on the page's own
+  // history entry: written on the camera's, or on a sheet's opened while the
+  // photo was saving, it would drop that entry's mark, and Back would then do
+  // nothing once.
   const answered = useRef(false);
   const onCameraClosed = () => {
     if (!answered.current) return;
     answered.current = false;
-    afterHistorySettles(() => {
+    onPageEntry(() => {
       const address = new URL(window.location.href);
       if (!address.searchParams.has("photo")) return;
       address.searchParams.delete("photo");

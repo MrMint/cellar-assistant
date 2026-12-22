@@ -399,4 +399,47 @@ describe("the camera closed while it saves (R-26)", () => {
       ["/lists", "http://localhost/wines/i1"],
     );
   });
+
+  test("R-45: a sheet open when it lands keeps its entry; the address is answered once it closes", async () => {
+    at("/wines/i1?photo=1");
+    let land = () => {};
+    upload = new Promise((resolve) => {
+      land = resolve;
+    });
+    function Sheet({ open }: { open: boolean }) {
+      useOverlayLayer(open, () => {});
+      return null;
+    }
+    const page = (sheet: boolean) =>
+      act(async () => {
+        root.render(
+          <>
+            {plate}
+            <Sheet open={sheet} />
+          </>,
+        );
+        await wait();
+      });
+    await page(false);
+    await act(async () => camera()?.click());
+    await act(async () => {
+      window.history.back();
+      await wait();
+    });
+    await page(true);
+    await act(async () => {
+      land();
+      await wait();
+    });
+    upload = undefined;
+    assert.equal(entries.length, 3);
+    assert.notEqual(entries.at(-1)?.state, null, "the sheet lost its mark");
+    await page(false);
+    await act(wait);
+    assert.deepEqual(
+      entries.map((entry) => entry.url),
+      ["/lists", "http://localhost/wines/i1"],
+    );
+    assert.equal(window.location.search, "");
+  });
 });

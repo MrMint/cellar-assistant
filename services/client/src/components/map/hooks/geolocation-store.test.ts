@@ -19,6 +19,7 @@ function fakeBrowser(permission: string | null) {
   const calls: string[] = [];
   let success: Callback | null = null;
   let failure: ErrorCallback | null = null;
+  let answer: ErrorCallback | null = null;
   let dismissed = false;
   const status: PermissionLike | null =
     permission === null ? null : { state: permission, onchange: null };
@@ -28,6 +29,7 @@ function fakeBrowser(permission: string | null) {
         calls.push("getCurrentPosition");
         success = ok;
         failure = err ?? null;
+        answer = failure;
       },
       watchPosition: (ok, err) => {
         calls.push("watchPosition");
@@ -52,6 +54,14 @@ function fakeBrowser(permission: string | null) {
       success?.({
         coords: { latitude, longitude, accuracy },
       } as GeolocationPosition),
+    /** Times out: the one position asked for, or the watch. */
+    timeOut: (which: "ask" | "watch") =>
+      (which === "ask" ? answer : failure)?.({
+        code: 3,
+        PERMISSION_DENIED: 1,
+        POSITION_UNAVAILABLE: 2,
+        TIMEOUT: 3,
+      } as GeolocationPositionError),
     deny: () =>
       failure?.({
         code: 1,
@@ -92,6 +102,35 @@ describe("geolocation store (D14)", () => {
     });
     assert.equal(store.getSnapshot().permission, "granted");
     assert.ok(browser.calls.includes("cookie"));
+  });
+
+  test("R-44: after a timeout, a tap asks once more; the watch's timeout is not its answer", async () => {
+    const browser = fakeBrowser("granted");
+    const store = createGeolocationStore(browser.deps);
+    store.subscribe(() => {});
+    await flush();
+    store.request();
+    assert.equal(browser.calls.length, 2, "still waiting: nothing more asked");
+    browser.timeOut("ask");
+    assert.match(store.getSnapshot().error ?? "", /timed out/);
+    store.request();
+    assert.deepEqual(browser.calls, [
+      "getCurrentPosition",
+      "watchPosition",
+      "getCurrentPosition",
+    ]);
+    assert.equal(store.getSnapshot().error, null);
+  });
+
+  test("R-44: the watch timing out first leaves the answer awaited", async () => {
+    const browser = fakeBrowser("granted");
+    const store = createGeolocationStore(browser.deps);
+    store.subscribe(() => {});
+    await flush();
+    browser.timeOut("watch");
+    assert.equal(store.getSnapshot().error, null);
+    browser.timeOut("ask");
+    assert.match(store.getSnapshot().error ?? "", /timed out/);
   });
 
   test("no Permissions API is treated as not yet asked", async () => {

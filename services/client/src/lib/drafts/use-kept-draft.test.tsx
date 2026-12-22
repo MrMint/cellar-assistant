@@ -124,6 +124,95 @@ describe("a kept draft", () => {
   });
 });
 
+test("R-43: typed before the session answers, over an older draft: both are kept", async () => {
+  window.sessionStorage.setItem(
+    "ca.draft:a:pair",
+    JSON.stringify({ name: "Older", notes: "Long notes", open: false }),
+  );
+  type Pair = { name?: string; notes?: string; open?: boolean };
+  let now: Pair = {};
+  let toggle = () => {};
+  function PairForm() {
+    const [values, setValues] = useState<Pair>({});
+    const element = useRef<HTMLFormElement>(null);
+    useKeptDraft(
+      "pair",
+      Object.keys(values).length === 0 ? null : values,
+      (kept, typed) => {
+        setValues({ ...(kept as Pair), ...(typed as Pair | null) });
+        return true;
+      },
+      element,
+    );
+    now = values;
+    toggle = () => setValues((was) => ({ ...was, open: true }));
+    const input = (key: "name" | "notes") => (
+      <input
+        aria-label={key}
+        value={values[key] ?? ""}
+        onChange={(event) =>
+          setValues((was) => ({ ...was, [key]: event.target.value }))
+        }
+      />
+    );
+    return (
+      <form ref={element}>
+        {input("name")}
+        {input("notes")}
+      </form>
+    );
+  }
+  viewer.id = null;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const render = () => act(async () => root.render(<PairForm />));
+  await render();
+  const field = host.querySelector<HTMLInputElement>("[aria-label=name]");
+  assert.ok(field);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(field),
+      "value",
+    )?.set?.call(field, "N");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => toggle());
+  viewer.id = "a";
+  await render();
+  const whole = { name: "N", notes: "Long notes", open: true };
+  assert.deepEqual(now, whole);
+  assert.deepEqual(
+    JSON.parse(window.sessionStorage.getItem("ca.draft:a:pair") ?? "null"),
+    whole,
+  );
+  await act(async () => root.unmount());
+});
+
+/**
+ * R-39, R-41. Measured in Chromium 159 and WebKit 27.2: after a full load away
+ * and Back, a form that is off comes back empty, except that WebKit refills a
+ * field naming its own `autocomplete`. One that is on gets its text areas
+ * refilled by position, so a second step's text landed in Notes.
+ */
+test("R-39: every form that keeps a draft turns the browser's refill off", async () => {
+  const src = new URL("../../", import.meta.url).pathname;
+  for (const path of [
+    "components/recipe/editor/RecipeEditor.tsx",
+    "components/cellar/CellarForm.tsx",
+    "components/user/ProfileEditor.tsx",
+    "components/tier-list/TierListForm.tsx",
+  ]) {
+    const source = await Bun.file(src + path).text();
+    const form = /<form\s[\s\S]*?ref=\{formRef\}\s+autoComplete="off"/;
+    assert.match(source, form, path);
+    const others = [...source.matchAll(/autoComplete=(\S+)/g)]
+      .map((match) => match[1])
+      .filter((value) => value !== '"off"');
+    assert.deepEqual(others, [], path);
+  }
+});
+
 test("H-102: what was typed before the page was ready stands, and is kept", async () => {
   const first = await open();
   await type("An older draft");
@@ -145,7 +234,7 @@ test("H-102: what was typed before the page was ready stands, and is kept", asyn
   assert.equal(form.name, "Garage");
 });
 
-describe("R-21: Back, and the browser fills some of the fields itself", () => {
+describe("R-21: some of the fields hold text the page didn't hear", () => {
   type Values = { name: string; notes: string };
   const BLANK: Values = { name: "", notes: "" };
   let page: { values: Values; restored: boolean };

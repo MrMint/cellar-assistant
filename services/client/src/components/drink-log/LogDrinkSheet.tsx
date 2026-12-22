@@ -34,6 +34,7 @@ import { useUnits } from "@/components/user/units";
 import { aiOutcome } from "@/lib/ai/outcome";
 import { uploadFile } from "@/lib/api/files";
 import { type ApiFailure, unwrapResult } from "@/lib/api/result";
+import { layOver } from "@/lib/drafts/lay-over";
 import { useDraftOwner } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -203,10 +204,13 @@ export function LogDrinkSheet({
     else drafts.set(subject.itemId, next);
     keepDraft(owner, subject.itemId, next);
   };
+  /** Clear throws a photo still on its way out too: its form is a new one. */
+  const [clears, setClears] = useState(0);
   const clear = () => {
     feedback("press");
     forget();
     setDraft(fresh);
+    setClears((times) => times + 1);
   };
   // The id `logDrink` is addressed by: minted once per opening, so a retry
   // after a dropped response is the same log, and Undo knows what to delete.
@@ -237,17 +241,22 @@ export function LogDrinkSheet({
     openedFor.current = turn;
   }, [open, mode, defaultPlace, turn]);
 
-  // The session answered after the sheet was in use: what was written is kept
-  // from now on, and a sheet still untouched opens on its kept draft.
+  // The session answered after the sheet was in use: the kept draft comes
+  // back, what was written since is laid over it (R-43), and both are kept.
   const answered = useRef(owner !== null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the owner is first known.
   useEffect(() => {
     if (owner === null || answered.current) return;
     answered.current = true;
-    for (const [itemId, written] of drafts) keepDraft(owner, itemId, written);
     const before = readKeptDraft(owner, subject.itemId);
-    if (open && isNew && !drafts.has(subject.itemId) && before !== null) {
-      setDraft(before);
+    for (const [itemId, written] of drafts) {
+      const older = readKeptDraft(owner, itemId);
+      const whole = older === null ? written : layOver(older, written, fresh);
+      drafts.set(itemId, whole);
+      keepDraft(owner, itemId, whole);
+    }
+    if (open && isNew && before !== null) {
+      setDraft(drafts.get(subject.itemId) ?? before);
     }
   }, [owner]);
 
@@ -259,6 +268,8 @@ export function LogDrinkSheet({
   const saving =
     logState.fetching || updateState.fetching || companionsState.fetching;
   const [whenProblem, setWhenProblem] = useState<string | null>(null);
+  /** A photo is on its way up: the check-in waits for it (R-42). */
+  const [uploading, setUploading] = useState(false);
   // Read as the sheet opens, so the toast knows what to offer when it closes.
   const [offersRead] = useQuery({
     query: CheckInOffersQuery,
@@ -384,19 +395,21 @@ export function LogDrinkSheet({
           </Button>
           <Button
             className="min-w-0 flex-1 md:flex-none"
-            disabled={saving || whenProblem !== null}
-            aria-busy={saving || undefined}
+            disabled={saving || uploading || whenProblem !== null}
+            aria-busy={saving || uploading || undefined}
             onClick={() => void save()}
           >
-            {saving && <Spinner aria-hidden />}
+            {(saving || uploading) && <Spinner aria-hidden />}
             {/* D20: a busy primary keeps its fill and reads the -ing verb. */}
-            {isNew
-              ? saving
-                ? "Checking in"
-                : "Check in"
-              : saving
-                ? "Saving"
-                : "Save"}
+            {uploading && !saving
+              ? "Adding photo"
+              : isNew
+                ? saving
+                  ? "Checking in"
+                  : "Check in"
+                : saving
+                  ? "Saving"
+                  : "Save"}
           </Button>
         </div>
       }
@@ -412,7 +425,7 @@ export function LogDrinkSheet({
       )}
       {open && (
         <LogDrinkForm
-          key={turn}
+          key={`${turn}:${clears}`}
           draft={draft}
           onChange={change}
           subject={subject}
@@ -420,6 +433,7 @@ export function LogDrinkSheet({
           allowCompanions={isNew || canEditCompanions === true}
           isNew={isNew}
           onWhenProblem={setWhenProblem}
+          onUploading={setUploading}
           friends={friends}
           initialPhotoUrl={
             mode.kind === "edit" ? (mode.photoUrl ?? null) : null
@@ -440,6 +454,8 @@ type FormProps = {
   /** A new log defaults to now; an edit shows the entry's own time. */
   isNew?: boolean;
   onWhenProblem?: (problem: string | null) => void;
+  /** Whether a picked photo is still on its way up. */
+  onUploading?: (uploading: boolean) => void;
   friends?: readonly DrinkLogFriend[];
   initialPhotoUrl: string | null;
   error: ApiFailure | null;
@@ -457,11 +473,17 @@ export function LogDrinkForm({
   allowCompanions,
   isNew = true,
   onWhenProblem,
+  onUploading,
   friends,
   initialPhotoUrl,
   error,
 }: FormProps) {
-  const patch = (next: Partial<LogDraft>) => onChange({ ...draft, ...next });
+  // An upload ends long after the render it began in: it changes the draft as
+  // it is by then, never the one it was picked on (R-40).
+  const live = useRef({ draft, onChange });
+  live.current = { draft, onChange };
+  const patch = (next: Partial<LogDraft>) =>
+    live.current.onChange({ ...live.current.draft, ...next });
   // Who / When / Where / Photo: four picker buttons, one open at a time
   // (Cellars-Pour 25). A time to fix opens When by itself.
   const [shown, setShown] = useState<Picker | null>(isNew ? null : "when");
@@ -577,13 +599,13 @@ export function LogDrinkForm({
           onChange={(place) => patch({ place })}
         />
       )}
-      {(shown === "photo" || draft.photoFileId !== null) && (
-        <PhotoPicker
-          fileId={draft.photoFileId}
-          initialUrl={initialPhotoUrl}
-          onChange={(photoFileId) => patch({ photoFileId })}
-        />
-      )}
+      <PhotoPicker
+        shown={shown === "photo"}
+        fileId={draft.photoFileId}
+        initialUrl={initialPhotoUrl}
+        onChange={(photoFileId) => patch({ photoFileId })}
+        onUploading={onUploading}
+      />
 
       {error !== null && <ApiError error={error} />}
     </div>
@@ -1124,14 +1146,23 @@ function NearPlaces({
 /* Photo                                                                       */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Mounted while its chip is closed too, so an upload outlives a look at Who or
+ * When; it is drawn when open, or when it has a photo, an upload or a failure
+ * to show.
+ */
 function PhotoPicker({
+  shown: opened,
   fileId,
   initialUrl,
   onChange,
+  onUploading,
 }: {
+  shown: boolean;
   fileId: string | null;
   initialUrl: string | null;
   onChange: (fileId: string | null) => void;
+  onUploading?: (uploading: boolean) => void;
 }) {
   const client = useClient();
   const input = useRef<HTMLInputElement | null>(null);
@@ -1146,6 +1177,20 @@ function PhotoPicker({
     [preview],
   );
 
+  useEffect(() => {
+    onUploading?.(busy);
+    return () => onUploading?.(false);
+  }, [busy, onUploading]);
+
+  // Closed, cleared or sent before the upload ended: it changes nothing.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+
   const upload = async (file: File) => {
     setBusy(true);
     setError(null);
@@ -1153,6 +1198,11 @@ function PhotoPicker({
       const id = await uploadFile(client, file, "check-in-photo", {
         verify: true,
       });
+      if (!here.current) {
+        // Read only by a page that was hidden meanwhile and comes back.
+        setError("That photo wasn’t added. Add it again.");
+        return;
+      }
       setPreview(URL.createObjectURL(file));
       onChange(id);
     } catch (cause) {
@@ -1162,6 +1212,7 @@ function PhotoPicker({
     }
   };
 
+  if (!opened && fileId === null && !busy && error === null) return null;
   const shown = fileId === null ? null : preview;
 
   return (

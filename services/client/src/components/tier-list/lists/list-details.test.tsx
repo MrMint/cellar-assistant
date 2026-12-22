@@ -274,6 +274,37 @@ describe("List details sends and keeps only what was changed (R-22, L6)", () => 
     );
     await act(async () => root.unmount());
   });
+
+  test("R-43: and it goes over an older draft, which comes back", async () => {
+    const key = detailsDraftKey("u-1", "tl-1") ?? "";
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({ name: "Garage beers", description: "Old words" }),
+    );
+    viewer.id = null;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const render = () =>
+      act(async () =>
+        root.render(
+          <Provider value={client}>
+            <TooltipProvider>{form()}</TooltipProvider>
+          </Provider>,
+        ),
+      );
+    await render();
+    await type(about(), "For Sam");
+    viewer.id = "u-1";
+    await render();
+    const whole = { name: "Garage beers", description: "For Sam" };
+    assert.equal(nameField().value, "Garage beers");
+    assert.equal(about().value, "For Sam");
+    assert.deepEqual(readDetailsDraft(draftStorage(), key), whole);
+    await press("Save");
+    assert.deepEqual(edits, [["tl-1", whole]]);
+    await act(async () => root.unmount());
+  });
 });
 
 describe("Delete this list (LISTS-2)", () => {
