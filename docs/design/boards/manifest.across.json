@@ -1,0 +1,145 @@
+{
+  "steps": [
+    {
+      "board": "All-bottles",
+      "step": "list",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "open",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "arrange",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "by-cellar",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "rows",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "scrolled",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "no-match",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "empty",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "first-run",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "loading",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "one-failed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "error",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "door-cellars",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "door-home",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "desktop",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "prop": "state",
+      "props": {
+        "width": 1440
+      },
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "desktop-pane",
+      "route": null,
+      "viewport": "desktop",
+      "fixture": "full",
+      "prop": "state",
+      "props": {
+        "width": 1440
+      },
+      "owner": "across"
+    }
+  ]
+}
