@@ -38,7 +38,6 @@ import { useHasMounted } from "@/components/search/useHasMounted";
 import { SearchField } from "@/components/shell/SearchField";
 import { AddToTierListModal } from "@/components/tier-list/AddToTierListModal";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   formatDistanceIn,
   type Units,
@@ -53,6 +52,7 @@ import {
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
+import { WhereWaiting } from "./WhereBlockFallback";
 import { WherePopover } from "./WherePopover";
 import {
   cellarCountLine,
@@ -66,14 +66,21 @@ import {
 
 /** "Cocktail bar · Madison · Not ranked" under the place's name. */
 function PlaceFacts({ id }: { id: string }) {
-  const [{ data }] = useQuery({
+  const [{ data, fetching }] = useQuery({
     query: WherePlaceFactsQuery,
     variables: { id },
   });
   const place = data?.place.__typename === "Place" ? data.place : null;
   const card =
     data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
-  if (place === null) return null;
+  if (place === null) {
+    // V3-6: the line's height is kept while it is read.
+    return fetching ? (
+      <span aria-hidden className="t-cap">
+        &nbsp;
+      </span>
+    ) : null;
+  }
   const line = placeFactsLine({
     kind:
       place.primaryCategory == null
@@ -128,7 +135,8 @@ export function WhereBlock() {
   const read = useWhereCellars();
   const cellars: readonly WhereCellar[] = read ?? [];
   // Settled once mounted and the viewer's cellars have answered.
-  const mounted = useHasMounted() && read !== null;
+  const hydrated = useHasMounted();
+  const mounted = hydrated && read !== null;
   const [open, setOpen] = useState(false);
   const nowhere = pick?.kind === "none";
   const [listOpen, setListOpen] = useState(false);
@@ -181,10 +189,7 @@ export function WhereBlock() {
   const block = (
     <div className="flex flex-col gap-1">
       {!mounted ? (
-        <>
-          <p className={EYEBROW}>You're at</p>
-          <Skeleton className="h-8 w-56" />
-        </>
+        <WhereWaiting pick={hydrated ? (pick?.kind ?? "none") : undefined} />
       ) : state.kind === "cellar" ? (
         <>
           <p className={EYEBROW}>You're at</p>

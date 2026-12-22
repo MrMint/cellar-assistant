@@ -25,6 +25,7 @@ mock.module("next/navigation", () => ({
     prefetch: () => {},
   }),
   usePathname: () => "/",
+  useServerInsertedHTML: () => {},
   useSearchParams: () => new URLSearchParams(),
 }));
 

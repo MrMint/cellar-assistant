@@ -15,6 +15,7 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 mock.module("next/navigation", () => ({
+  useServerInsertedHTML: () => {},
   useRouter: () => ({ push: () => {}, prefetch: () => {} }),
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(),
