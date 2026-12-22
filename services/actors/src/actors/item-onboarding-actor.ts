@@ -417,7 +417,7 @@ const datedAttributes = (
   const vintage = attributes.vintage;
   return itemAttributeSpec(type, "vintage")?.kind === "date" &&
     /^\d{4}$/.test(String(vintage))
-    ? { ...attributes, vintage: `${vintage}-01-01` }
+    ? { ...attributes, vintage: `${String(vintage)}-01-01` }
     : { ...attributes };
 };
 
