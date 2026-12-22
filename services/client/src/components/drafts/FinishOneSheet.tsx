@@ -184,7 +184,7 @@ export function FinishOneSheet({
           </div>
         }
       >
-        <div data-slot="finish-one" className="flex flex-col gap-4 pb-2">
+        <div data-slot="finish-one" className="flex flex-col gap-4 pt-3 pb-2">
           <div className="flex items-start gap-3">
             <DraftThumb
               imageUrl={shown.imageUrl}

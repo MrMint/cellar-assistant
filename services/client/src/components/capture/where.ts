@@ -20,6 +20,7 @@ import {
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
 import { homeCellarIdOf } from "./home-cellar";
+import { CapturePlaceNameQuery } from "./queries";
 
 /**
  * MC-where: where the viewer is, as far as the app can tell without asking.
@@ -30,7 +31,8 @@ import { homeCellarIdOf } from "./home-cellar";
  *   the viewer may add to (creator or co-owner) is ever remembered or read
  *   back (W1-3): a friend's cellar is never "where you are". The route
  *   cellar is still carried on Plus, so the add page can say it is not yours.
- * - **The place**: a place picked in Home's where sheet within the last
+ * - **The place**: the one whose page this is (`/places/<id>`, V1-9), else a
+ *   place picked in Home's where sheet within the last
  *   `PICK_TTL_MS` (H5-81), else one of the viewer's own places (one they have
  *   a row for — visited, saved, wanted — or added) within
  *   `WHERE_PLACE_WITHIN_METERS` of the position the geolocation cookie holds.
@@ -67,6 +69,16 @@ export const cellarIdFromPath = (
   } catch {
     return undefined;
   }
+};
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The place a route is in: `/places/<id>` and anything under it (V1-9). */
+export const placeIdFromPath = (
+  pathname: string | null | undefined,
+): string | undefined => {
+  const id = /^\/places\/([^/?#]+)/.exec(pathname ?? "")?.[1];
+  return id !== undefined && UUID.test(id) ? id : undefined;
 };
 
 /** The value of one cookie in a `document.cookie` string. */
@@ -792,11 +804,39 @@ export function useWhere(): Where {
     };
   }, [client, location]);
 
+  // V1-9: on a place's own page, that place, by name once it is read. Until
+  // then (or if it isn't the viewer's to see) no place, never another one.
+  const routePlace = placeIdFromPath(pathname);
+  const [here, setHere] = useState<Where["place"]>();
+  useEffect(() => {
+    if (routePlace === undefined || typeof client.query !== "function") return;
+    let live = true;
+    client
+      .query(CapturePlaceNameQuery, { placeId: routePlace })
+      .toPromise()
+      .then(({ data }) => {
+        const place = data?.place;
+        if (live && place?.__typename === "Place") {
+          setHere({ id: routePlace, name: place.name });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client, routePlace]);
+
   const cellarId = whereCellar(pathname, lastCellar, writable);
   const picked =
     pick?.kind === "place" ? { id: pick.id, name: pick.name } : undefined;
-  const placeId = picked?.id ?? nearby?.id;
-  const placeName = picked?.name ?? nearby?.name;
+  const place =
+    routePlace === undefined
+      ? (picked ?? nearby)
+      : here?.id === routePlace
+        ? here
+        : undefined;
+  const placeId = place?.id;
+  const placeName = place?.name;
   return useMemo(
     () => ({
       ...(cellarId === undefined ? {} : { cellarId }),

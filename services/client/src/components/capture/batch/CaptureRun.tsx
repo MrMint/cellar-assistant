@@ -1,7 +1,7 @@
 "use client";
 
 import { type ClipboardEvent, useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useQuery } from "urql";
 import { DropZone } from "@/components/app/DropZone";
 import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
@@ -10,9 +10,11 @@ import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
 import { TO_FINISH_HREF } from "@/components/common/OnboardingWizard/draft-save";
+import { useDraftWrite } from "@/components/common/OnboardingWizard/useDraftWrite";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { addNew } from "../which-one/add-new";
@@ -159,7 +161,8 @@ export function CaptureRun({
   const rows = snapshot?.rows ?? [];
   const navigate = useNavigate();
   const finish = useFinishRun();
-  const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
+  const confirmOnboarding = useDraftWrite(ConfirmNeedsDetailsDraftMutation);
+  const refresh = useBackgroundRefresh();
   const [asking, setAsking] = useState<string | null>(null);
   const replacing = useRef<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -232,6 +235,7 @@ export function CaptureRun({
   const undo = async (row: CaptureRow) => {
     try {
       await queue.undo(row.id);
+      refresh();
       feedback("success");
     } catch (error) {
       feedback("refuse");

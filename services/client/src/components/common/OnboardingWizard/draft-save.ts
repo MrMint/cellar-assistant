@@ -99,6 +99,8 @@ export type SaveDraftArgs = {
    * (the camera's `What is it?`), not given the kind the form defaulted to.
    */
   keepKind?: boolean;
+  /** H-77: the count it lands as. Absent keeps the draft's own. */
+  quantity?: number;
 };
 
 /**
@@ -117,6 +119,7 @@ export const saveOnboardingDraft = async ({
   guessed,
   touched,
   keepKind = false,
+  quantity,
 }: SaveDraftArgs): Promise<{ status: string }> => {
   const result = unwrapResult(
     (
@@ -128,6 +131,7 @@ export const saveOnboardingDraft = async ({
           // (the read named none) is finished as this kind; for any other
           // draft it is the kind it already has.
           ...(keepKind ? {} : { itemType: type }),
+          ...(quantity === undefined ? {} : { quantity }),
           fields: draftFieldsFrom(type, values, brandName),
           confirmedFields: confirmedFieldsFrom(guessed, touched),
           vintageAnswer: vintageAnswerFor(type, values),

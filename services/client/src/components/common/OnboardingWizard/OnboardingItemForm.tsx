@@ -17,7 +17,7 @@ import {
   useForm,
   useWatch,
 } from "react-hook-form";
-import { useClient, useMutation } from "urql";
+import { useClient } from "urql";
 import {
   AIDraftField,
   type DraftConfidence,
@@ -25,7 +25,12 @@ import {
 import { Info } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BrandPicker } from "@/components/brand/BrandPicker";
+import { CountField } from "@/components/capture/import/CountField";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import {
+  containerCountLabel,
+  typeWords,
+} from "@/components/drink-log/type-words";
 import { requiredSummary } from "@/components/item/form-errors";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { ItemFormField } from "@/components/item/ItemFormField";
@@ -66,6 +71,7 @@ import {
 import { guessedLineOf } from "./guessed-line";
 import { SaveDraftMutation } from "./queries";
 import { TypeAheadRow } from "./TypeAheadRow";
+import { useDraftWrite } from "./useDraftWrite";
 
 const NO_IDS: readonly string[] = [];
 
@@ -88,6 +94,13 @@ type OnboardingItemFormProps = {
   /** START-1: what leaving now would lose, and how to keep it. */
   halfTypedRef?: Ref<HalfTyped>;
   itemOnboardingId: string;
+  /**
+   * V1-4: starts this form's session when the server has none yet (it was
+   * opened offline), before the first save. Throws, in words, when it can't.
+   */
+  openSession?: () => Promise<void>;
+  /** H-47: with no cellar, what is added goes on Want to try. */
+  want?: boolean;
   defaultValues: OnboardingDefaults;
   /**
    * X05: a later read (the optional back label) to fill in. Applied once per
@@ -101,6 +114,9 @@ type OnboardingItemFormProps = {
   onCreated: (createdId: string, name: string) => void;
   /** Where the bottle is aimed: `saveDraft`'s cellar (null: just the catalog). */
   cellarId?: string | null;
+  /** H-77: a resumed draft's count. Absent: one bottle, and no field. */
+  quantity?: number;
+  onQuantity?: (quantity: number) => void;
   /** "Finish later" saved the draft (MC-drafts). */
   onSavedForLater?: (status: string) => void;
   /**
@@ -157,6 +173,8 @@ export const OnboardingItemForm = ({
   sessionItemType = type,
   halfTypedRef,
   itemOnboardingId,
+  openSession,
+  want = false,
   defaultValues,
   refill,
   sessionBarcode,
@@ -167,10 +185,12 @@ export const OnboardingItemForm = ({
   onUseDeclined,
   onUseTypedMatch,
   inCellar = false,
+  quantity,
+  onQuantity,
   declinedItemIds = NO_IDS,
 }: OnboardingItemFormProps) => {
   const client = useClient();
-  const [, executeSaveDraft] = useMutation(SaveDraftMutation);
+  const executeSaveDraft = useDraftWrite(SaveDraftMutation);
   // DECISIONS 34 (3): a beer is never asked for a vintage.
   const layout = formLayout(type, "create").filter(
     (entry) => entry.kind !== "attribute" || asksVintage(type, entry.field.key),
@@ -293,6 +313,7 @@ export const OnboardingItemForm = ({
   // The kind the server's session holds, once a save here has moved it.
   const sessionType = useRef(sessionItemType);
   const saveDraft = async () => {
+    await openSession?.();
     const saved = await saveOnboardingDraft({
       save: (variables) => executeSaveDraft(variables),
       type,
@@ -302,6 +323,7 @@ export const OnboardingItemForm = ({
       brandName,
       guessed,
       touched,
+      quantity,
     });
     sessionType.current = type;
     return saved;
@@ -354,7 +376,9 @@ export const OnboardingItemForm = ({
     ...flattenFormValues(defaultValues.values),
     brandName: defaultValues.brandName,
   } as Readonly<Record<string, string>>);
+  const openedQuantity = useRef(quantity);
   const halfTyped =
+    quantity !== openedQuantity.current ||
     barcode.trim() !== (sessionBarcode ?? "").trim() ||
     Object.entries(flat).some(
       ([path, value]) =>
@@ -378,6 +402,7 @@ export const OnboardingItemForm = ({
     }
     if (!holds()) return;
     try {
+      await openSession?.();
       if (sessionType.current !== type) await saveDraft();
       const itemId = await createOnboardedItem({
         urqlClient: client,
@@ -388,6 +413,7 @@ export const OnboardingItemForm = ({
         barcode,
         sessionBarcode,
         confirmedFields: confirmedFieldsFrom(guessed, touched),
+        quantity,
       });
       onCreated(itemId, values.name.trim());
     } catch (cause) {
@@ -423,8 +449,16 @@ export const OnboardingItemForm = ({
     new Set(Array.from(guessed).filter((path) => !settled.includes(path))),
     baseline,
   );
-  // W1-10: one noun with the draft sheet and To finish ("Add a bottle").
-  const verb = cellarId === null ? "Add to catalog" : "Add a bottle";
+  // W1-10, V1-13: one noun with the draft sheet and To finish, and it is the
+  // kind's own ("Add a bag" of coffee).
+  const verb =
+    cellarId === null
+      ? want
+        ? "Add to Want to try"
+        : "Add to catalog"
+      : (quantity ?? 1) > 1
+        ? `Add ${containerCountLabel(type, quantity ?? 1)}`
+        : `Add a ${typeWords(type).container}`;
   // START-10: with nothing read, an empty floor field is "Needed", not
   // something to check, and the primary keeps its verb.
   const typed = Array.from(drafted).every((path) => settled.includes(path));
@@ -549,6 +583,14 @@ export const OnboardingItemForm = ({
                   )}
               </Fragment>
             ))}
+            {inCellar && quantity !== undefined && onQuantity !== undefined && (
+              <CountField
+                label={typeWords(type).containers}
+                count={quantity}
+                disabled={busy}
+                onCount={onQuantity}
+              />
+            )}
             {/* F-186: flush with the other fields (no left inset). */}
             <Field
               data-field="barcode"
