@@ -570,11 +570,11 @@ export class CellarsCollectionActor
       ),
       matched as (
         select m.*,
-               strict_word_similarity(${term}, m.item_name)::float8 as sim
+               strict_word_similarity(public.fold_accents(${term}), public.fold_accents(m.item_name))::float8 as sim
         from mine m
         where m.item_name is not null
-          and (m.item_name ilike ${contains} escape '\\'
-               or strict_word_similarity(${term}, m.item_name)
+          and (public.fold_accents(m.item_name) ilike public.fold_accents(${contains}) escape '\\'
+               or strict_word_similarity(public.fold_accents(${term}), public.fold_accents(m.item_name))
                   >= ${BOTTLE_NAME_SIMILARITY})
       ),
       grouped as (
@@ -584,8 +584,8 @@ export class CellarsCollectionActor
                  as cellar_item_id,
                count(*)::int as bottle_count,
                max(m.sim) as sim,
-               bool_or(lower(m.item_name) = lower(${term})) as exact,
-               bool_or(m.item_name ilike ${startsWith} escape '\\') as prefix
+               bool_or(lower(public.fold_accents(m.item_name)) = lower(public.fold_accents(${term}))) as exact,
+               bool_or(public.fold_accents(m.item_name) ilike public.fold_accents(${startsWith}) escape '\\') as prefix
         from matched m
         group by m.cellar_id, m.item_type, m.item_id
       )

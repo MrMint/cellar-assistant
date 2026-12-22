@@ -280,6 +280,20 @@ describe.skipIf(skip)("ItemSearchActor (§2.3)", () => {
      * on the shared dev database, 70 of 77 teas. It has no distance to
      * report, and it sorts after every hit that has one at the same score.
      */
+    it("L12: ignores accents, in the name and in the phrase", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const accented = await seedWine(db, owner, "Château Pétrus");
+        const plain = await seedWine(db, owner, "Cotes du Rhone");
+        const find = async (text: string) =>
+          (await newActor({ text }, db, owner).all(userCtx(owner), { text }))
+            .filter((hit) => (hit.lexicalSimilarity ?? 0) >= LEXICAL_THRESHOLD)
+            .map((hit) => hit.id);
+        expect(await find("chateau petrus")).toEqual([accented.id]);
+        expect(await find("Côtes du Rhône")).toEqual([plain.id]);
+      });
+    });
+
     it("finds a name match that has no vector yet, with a null distance", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);

@@ -3,9 +3,9 @@
 import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, Home } from "@/components/app/icons";
-import { Link } from "@/components/app/Link";
 import { RetryButton } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
+import { AddHereLink } from "./AddHereLink";
 import { GlyphDisc } from "./ListBody";
 
 /**
@@ -32,10 +32,10 @@ export function EmptyShelf({
         action={
           canAdd ? (
             <Button asChild>
-              <Link href={`/cellars/${cellarId}/items/add`} underline="none">
+              <AddHereLink cellarId={cellarId}>
                 <Add aria-hidden className="size-5" />
                 Add an item
-              </Link>
+              </AddHereLink>
             </Button>
           ) : undefined
         }

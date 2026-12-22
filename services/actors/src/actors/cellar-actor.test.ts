@@ -2202,6 +2202,102 @@ describe.skipIf(skip)("CellarActor — the cellar home (X04)", () => {
     });
   });
 
+  /** A shelf with no model, searched as the viewer types. */
+  const searchShelf = async (actor: CellarActor, ctx: Ctx, search: string) => {
+    const result = await actor.itemGroups(ctx, { page, search });
+    return result.entries.map(
+      (entry) => [entry.node.lead.item.id, entry.node.match] as const,
+    );
+  };
+
+  it("L12: search ignores accents, both ways round", async () => {
+    await withTestDb(async (db) => {
+      const { owner, actor } = await seedScenario(db, "PRIVATE");
+      const ctx = userCtx(owner, "r");
+      const accented = await seedWine(db, owner, "Château Pétrus");
+      const plain = await seedWine(db, owner, "Cotes du Rhone");
+      await actor.addItem(ctx, { item: accented });
+      await actor.addItem(ctx, { item: plain });
+      expect(await searchShelf(actor, ctx, "chateau petrus")).toEqual([
+        [accented.id, "NAME"],
+      ]);
+      expect(await searchShelf(actor, ctx, "Côtes du Rhône")).toEqual([
+        [plain.id, "NAME"],
+      ]);
+    });
+  });
+
+  it("search reads the words a tile prints: kind, vintage, country", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const cellarId = await seedCellar(db, { createdById: owner });
+      const actor = await activate(newCellarActor(cellarId, db));
+      const ctx = userCtx(owner, "r");
+      const red = await seedWine(db, owner, "Pétrus");
+      const beer = {
+        type: "BEER",
+        id: await seedBeer(db, owner, "Pilsner"),
+      } as const;
+      await db.execute(sql`
+        update public.wines set country = 'FRANCE' where id = ${red.id}::uuid
+      `);
+      await actor.addItem(ctx, { item: red });
+      await actor.addItem(ctx, { item: beer });
+      for (const words of ["red", "2020", "france", "red france 2020"]) {
+        expect(await searchShelf(actor, ctx, words)).toEqual([
+          [red.id, "NAME"],
+        ]);
+      }
+      expect(await searchShelf(actor, ctx, "white")).toEqual([]);
+    });
+  });
+
+  it("an owner can search by location; a friend learns nothing from it", async () => {
+    await withTestDb(async (db) => {
+      const { owner, friend, actor, itemId, wine } = await seedScenario(
+        db,
+        "FRIENDS",
+      );
+      const ctx = userCtx(owner, "r");
+      await actor.updateItem(ctx, itemId, {
+        location: "Rack 12",
+        priceAmount: 58,
+        priceCurrency: "EUR",
+      });
+      expect(await searchShelf(actor, ctx, "rack 12")).toEqual([
+        [wine.id, "NAME"],
+      ]);
+      expect(await searchShelf(actor, userCtx(friend, "r"), "rack 12")).toEqual(
+        [],
+      );
+
+      // A tile's bottles: where each one is, and to a friend only that it is.
+      const bottlesFor = async (viewer: string) =>
+        (
+          await actor.itemGroups(userCtx(viewer, "r"), { page })
+        ).entries.flatMap((entry) => entry.node.bottles);
+      expect(await bottlesFor(owner)).toMatchObject([
+        { id: itemId, location: "Rack 12", priceAmount: 58 },
+      ]);
+      expect(await bottlesFor(friend)).toMatchObject([
+        { id: itemId, location: null, priceAmount: null, priceCurrency: null },
+      ]);
+    });
+  });
+
+  it("two swapped letters show the closest names, as Similar", async () => {
+    await withTestDb(async (db) => {
+      const { owner, actor } = await seedScenario(db, "PRIVATE");
+      const ctx = userCtx(owner, "r");
+      const wine = await seedWine(db, owner, "Sauvignon Blanc");
+      await actor.addItem(ctx, { item: wine });
+      expect(await searchShelf(actor, ctx, "sauvingon")).toEqual([
+        [wine.id, "MEANING"],
+      ]);
+      expect(await searchShelf(actor, ctx, "zzzz")).toEqual([]);
+    });
+  });
+
   it("nameMatches: bottles still here, by name, with no model call", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
@@ -2246,6 +2342,7 @@ describe.skipIf(skip)("CellarActor concealment", () => {
     ["addItem", (actor, ctx) => actor.addItem(ctx, {} as never)],
     ["drinkSoon", (actor, ctx) => actor.drinkSoon(ctx, page)],
     ["updateItem", (actor, ctx) => actor.updateItem(ctx, ITEM, {})],
+    ["bottleMovedIn", (actor, ctx) => actor.bottleMovedIn(ctx)],
     [
       "setItemPercentage",
       (actor, ctx) => actor.setItemPercentage(ctx, ITEM, 50),
@@ -2638,6 +2735,24 @@ describe.skipIf(skip)("CellarActor move (SV-B, MC-move)", () => {
       });
     });
 
+    it("DESK-3: told of the move, a read inside the window finds the bottle", async () => {
+      await withTestDb(async (db) => {
+        const { owner, friend, actor, cellarId, wine } = await seedScenario(
+          db,
+          "FRIENDS",
+        );
+        const ctx = userCtx(owner, "r");
+        expect(await countIn(actor, ctx)).toBe(1);
+        await moveOneIn(db, ctx, owner, cellarId, wine);
+        await actor.bottleMovedIn(ctx);
+        expect(await countIn(actor, ctx)).toBe(2);
+        // Only someone who could have moved a bottle in may say one was.
+        await expect(
+          actor.bottleMovedIn(userCtx(friend, "r")),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+      });
+    });
+
     it("never lets a write skip the probe", async () => {
       await withTestDb(async (db) => {
         const { owner, actor, cellarId, wine } = await seedScenario(
@@ -2866,13 +2981,34 @@ describe.skipIf(skip)("CellarActor move (SV-B, MC-move)", () => {
       const moved = await actor.updateItem(ctx, itemId, {
         cellarId: destId,
         percentageRemaining: 25,
-        location: "ignored on a move",
       });
       expect(moved).toMatchObject({
         cellarId: destId,
         percentageRemaining: 25,
         location: null,
       });
+    });
+  });
+
+  it("CELLAR-4: a location sent with the move is kept, so Undo is one write", async () => {
+    await withTestDb(async (db) => {
+      const { owner, stranger, cellarId, actor, itemId } = await seedScenario(
+        db,
+        "PRIVATE",
+      );
+      const ctx = userCtx(owner, "r");
+      await actor.updateItem(ctx, itemId, { location: "Rack A" });
+      const destId = await seedCellar(db, { createdById: owner });
+      const moved = await actor.updateItem(ctx, itemId, { cellarId: destId });
+      expect(moved.location).toBeNull();
+
+      const dest = await activate(newCellarActor(destId, db));
+      const undo = { cellarId, location: "Rack A" };
+      // The wrong user puts nothing back.
+      await expect(
+        dest.updateItem(userCtx(stranger, "r"), itemId, undo),
+      ).rejects.toThrow();
+      expect(await dest.updateItem(ctx, itemId, undo)).toMatchObject(undo);
     });
   });
 });

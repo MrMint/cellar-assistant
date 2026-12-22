@@ -316,6 +316,36 @@ describe.skipIf(skip)(
       });
     });
 
+    it("L12: a place is found with or without its accents", async () => {
+      await withTestDb(async (db) => {
+        const accented = await seedPlace(db, {
+          name: "Café Zürich Qxv",
+          lng: 8.5,
+          lat: 47.4,
+        });
+        const plain = await seedPlace(db, {
+          name: "Boulangerie Francaise Qxv",
+          lng: 8.6,
+          lat: 47.4,
+        });
+        const find = async (searchQuery: string) =>
+          (
+            await searchPlacesHybrid(db, {
+              searchQuery,
+              matchedCategories: [],
+              categoryScores: [],
+              bounds: null,
+              minRating: null,
+              resultLimit: 1,
+              tierListFilter: { kind: "none" },
+              filterCategories: [],
+            })
+          ).map((row) => row.id);
+        expect(await find("cafe zurich qxv")).toEqual([accented]);
+        expect(await find("boulangerie française qxv")).toEqual([plain]);
+      });
+    });
+
     describe("`visibleTierListIds`", () => {
       it("drops ids that do not exist, indistinguishably from private ones", async () => {
         await withTestDb(async (db) => {

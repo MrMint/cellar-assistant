@@ -24,6 +24,8 @@ export type ArrangeSheetProps = {
   onJump: () => void;
   /** A search orders by match: the sorts step aside, the Show strip stays. */
   searching: boolean;
+  /** Arrangements this shelf has nothing for (no location, no drink-by). */
+  without?: readonly Arrangement[];
   /** Controlled open (the desktop shelf's S key); uncontrolled when absent. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -31,8 +33,9 @@ export type ArrangeSheetProps = {
 
 /**
  * The Arrange sheet (lot-cellars-shelves-12; combined-02): Show (In cellar,
- * Finished, All, with counts), then Group (A–Z, Maker, Style, Shelves) and
- * Sort (Newest, Top rated, Unrated, Least left), and "Jump to a letter".
+ * Finished, All, with counts), then Group (A–Z, Maker, Style, Location,
+ * Shelves) and Sort (Newest, Top rated, Unrated, Drink by, Least left), and
+ * "Jump to a letter".
  * Group headers only, no hint lines (Shelves ruling 5: 25 words). A bottom
  * sheet on a phone, a 280 popover at the button from `md`.
  *
@@ -48,6 +51,7 @@ export function ArrangeSheet({
   statusCounts,
   onJump,
   searching,
+  without = [],
   open: given,
   onOpenChange,
 }: ArrangeSheetProps) {
@@ -66,6 +70,9 @@ export function ArrangeSheet({
     setOpen(false);
     afterHistorySettles(() => onArrangementChange(next));
   };
+  const offered = ARRANGEMENTS.filter(
+    (entry) => entry.value === arrangement || !without.includes(entry.value),
+  );
   const row = (entry: (typeof ARRANGEMENTS)[number]) => {
     const on = entry.value === arrangement;
     return (
@@ -162,11 +169,11 @@ export function ArrangeSheet({
       )}
       <div role="menu" aria-label="Group" className="flex flex-col">
         <p className="t-cap px-2 pt-1 text-ink-2">Group</p>
-        {ARRANGEMENTS.filter((entry) => entry.group === "order").map(row)}
+        {offered.filter((entry) => entry.group === "order").map(row)}
       </div>
       <div role="menu" aria-label="Sort" className="flex flex-col">
         <p className="t-cap px-2 pt-1 text-ink-2">Sort</p>
-        {ARRANGEMENTS.filter((entry) => entry.group === "sort").map(row)}
+        {offered.filter((entry) => entry.group === "sort").map(row)}
       </div>
     </>
   );

@@ -344,7 +344,7 @@ export class ItemSearchActor
             // name margin `planCandidates` applies must not read "not listed"
             // as "no match at all".
             query.kind === "text"
-              ? sql`strict_word_similarity(${query.text}, coalesce(${nameCoalesce}))::float8`
+              ? sql`strict_word_similarity(public.fold_accents(${query.text}), public.fold_accents(coalesce(${nameCoalesce})))::float8`
               : sql`null::float8`
           } as lexical
         from nearest m
@@ -396,10 +396,9 @@ export class ItemSearchActor
    * the best run of whole words in the name — rather than plain `similarity`,
    * so "lagavulin 16" scores 1.0 against "Lagavulin 16 Year Old" instead of
    * being diluted by the words the phrase left out. `<<%` is that comparison
-   * against `pg_trgm.strict_word_similarity_threshold`, which is what the
-   * `idx_<table>_name_trgm` GIN indexes serve
-   * (`20261008030851_item_names_trigram`); the threshold is set for this
-   * transaction only.
+   * against `pg_trgm.strict_word_similarity_threshold`, set for this
+   * transaction only. Both sides are read without accents (`fold_accents`), so
+   * this scans the catalog's names rather than `idx_<table>_name_trgm`.
    *
    * The arm is ordered by the mean of that and whole-string `similarity`, so
    * of two names that both contain the phrase as words — "Duvel" and "Duvel
@@ -427,6 +426,7 @@ export class ItemSearchActor
     },
   ): Promise<readonly LexicalRow[]> {
     const literal = q.literal;
+    const phrase = sql`public.fold_accents(${q.text})`;
     await tx.execute(sql`
       select set_config('pg_trgm.strict_word_similarity_threshold',
                         ${String(LEXICAL_THRESHOLD)}, true)
@@ -437,8 +437,8 @@ export class ItemSearchActor
         return sql`
           select ${type}::text as item_type, ${t}.id::text as item_id,
                  ${t}.name as name,
-                 strict_word_similarity(${q.text}, ${t}.name)::float8 as lexical,
-                 similarity(${q.text}, ${t}.name)::float8 as whole,
+                 strict_word_similarity(${phrase}, public.fold_accents(${t}.name))::float8 as lexical,
+                 similarity(${phrase}, public.fold_accents(${t}.name))::float8 as whole,
                  ${
                    literal === null
                      ? sql`null::float8`
@@ -451,7 +451,7 @@ export class ItemSearchActor
               : sql`left join ${itemVectors} v
                       on ${VECTORS.column(type, "v")} = ${t}.id`
           }
-          where ${q.text} <<% ${t}.name`;
+          where ${phrase} <<% public.fold_accents(${t}.name)`;
       }),
       sql` union all `,
     );
