@@ -12171,6 +12171,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "SCALAR", name: "String" },
           },
           { name: "imageUrl", type: { kind: "SCALAR", name: "String" } },
+          { name: "maker", type: { kind: "SCALAR", name: "String" } },
           {
             name: "name",
             type: {

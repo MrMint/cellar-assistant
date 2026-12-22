@@ -200,9 +200,15 @@ export function FormPageShell({
 function ShellCardSection({ title }: { title?: ReactNode }) {
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-h-11 items-center">
-        {title ?? <Skeleton className="h-6 w-28" />}
-      </div>
+      {/* A title that is a guess is a placeholder too: it goes with the rest
+          when the shell gives up (H-27). */}
+      {title === undefined ? (
+        <ShellBlocks className="flex min-h-11 items-center">
+          <Skeleton className="h-6 w-28" />
+        </ShellBlocks>
+      ) : (
+        <div className="flex min-h-11 items-center">{title}</div>
+      )}
       <ShellBlocks className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
         {[1, 2].map((i) => (
           <Skeleton key={i} className="h-36 w-full rounded-lg" />
@@ -229,10 +235,20 @@ function ShellPins() {
   return (
     <div
       data-slot="shell-pins"
-      className="flex flex-col divide-y divide-edge overflow-hidden rounded-md bg-card [&>*+*]:ml-[52px]"
+      className="flex flex-col overflow-hidden rounded-lg bg-card"
     >
-      {LIST_PINS.map(({ name, glyph: Glyph }) => (
-        <div key={name} className="flex min-h-12 items-center gap-3 px-4">
+      {LIST_PINS.map(({ name, glyph: Glyph }, index) => (
+        // `ListPins`' row: only the divider is inset, never the row (H-27).
+        <div
+          key={name}
+          className="relative flex min-h-12 items-center gap-4 pr-3 pl-4"
+        >
+          {index > 0 && (
+            <span
+              aria-hidden
+              className="absolute top-0 right-0 left-13 h-px bg-edge"
+            />
+          )}
           <Glyph aria-hidden className="size-5 shrink-0 text-glyph" />
           <p className="t-body m-0 min-w-0 flex-1 truncate text-ink">{name}</p>
           <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
@@ -251,7 +267,7 @@ export function TierListsShell() {
   return (
     <LoadingShell label="your lists" className="flex flex-col gap-6">
       <div className="flex min-h-11 items-center">
-        <p className="t-title m-0 text-ink">Lists</p>
+        <p className="t-large m-0 text-ink">Lists</p>
       </div>
       <ShellPins />
       <ShellCardSection title={<p className="t-head m-0 text-ink">Yours</p>} />

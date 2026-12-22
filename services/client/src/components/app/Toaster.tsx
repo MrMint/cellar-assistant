@@ -49,6 +49,12 @@ export const TOAST_ACTION_CLASS =
   "t-head !h-11 !min-w-11 !rounded-sm !border !border-toast-act !bg-transparent !px-3 !text-toast-act";
 
 /**
+ * The second line, in the toast's own ink (H-37): the toast is dark in both
+ * themes, so the page's `ink-2` was dark grey on it in the light one.
+ */
+export const TOAST_DESCRIPTION_CLASS = "t-cap !text-toast-ink";
+
+/**
  * Desktop: 460 wide, and shifted right by half the 88 rail (`w-22`), so it
  * centres on the content column as `ui/dialog` does (W-17). Inline, because
  * sonner's own unlayered `[data-sonner-toaster] { margin: 0 }` beats any
@@ -125,7 +131,12 @@ export function Toaster() {
       mobileOffset={offset}
       visibleToasts={1}
       gap={8}
-      toastOptions={{ classNames: { actionButton: TOAST_ACTION_CLASS } }}
+      toastOptions={{
+        classNames: {
+          actionButton: TOAST_ACTION_CLASS,
+          description: TOAST_DESCRIPTION_CLASS,
+        },
+      }}
       style={desktop ? DESKTOP_TOASTER_STYLE : undefined}
     />
   );

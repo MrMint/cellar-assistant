@@ -4,10 +4,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useMutation } from "urql";
 import { notify } from "@/components/app/notify";
+import { useShellViewer } from "@/components/app/overlays/ShellViewer";
 import { RemoveFriendMutation } from "@/components/friend/fragments";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Spinner } from "@/components/ui/spinner";
+import { AddYourName } from "@/components/user/AddYourName";
 import { PressLink } from "@/components/user/PressLink";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
@@ -38,6 +40,7 @@ export function InviteView({
   status,
 }: InviteViewProps) {
   const router = useRouter();
+  const viewer = useShellViewer();
   const [{ fetching }, accept] = useMutation(AcceptFriendInviteMutation);
   const [, removeFriend] = useMutation(RemoveFriendMutation);
   const [accepted, setAccepted] = useState(false);
@@ -85,6 +88,11 @@ export function InviteView({
   return (
     <div className="flex flex-col items-center gap-6">
       <InviteHero name={name} avatarUrl={inviterAvatarUrl} state={state} />
+      {/* START-9: "member-1a2b3c" means nothing to the person inviting. */}
+      <AddYourName
+        displayName={viewer.displayName}
+        className="justify-center text-center"
+      />
       {state === "CAN_ACCEPT" && (
         <Button
           className="w-full max-w-[360px]"

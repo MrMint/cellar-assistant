@@ -16,9 +16,11 @@ import {
   ShareSheetBody,
   useCanShare,
 } from "@/components/app/overlays/ShareSheet";
+import { useShellViewer } from "@/components/app/overlays/ShellViewer";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AddYourName } from "@/components/user/AddYourName";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { absoluteUrl, invitePath } from "@/lib/share/routes";
@@ -171,6 +173,7 @@ export function InviteSheetContent({
   onRetry: () => void;
   onReset: () => void;
 }) {
+  const viewer = useShellViewer();
   return (
     <div data-slot="invite-sheet" className="flex flex-col gap-2">
       <div className="flex items-start gap-3">
@@ -184,6 +187,9 @@ export function InviteSheetContent({
           Done
         </Button>
       </div>
+      {/* START-9: only while the name is a code, and never in the way: the
+          link below works whether or not they add one. */}
+      <AddYourName displayName={viewer.displayName} />
       {url !== null ? (
         <ShareSheetBody
           title="Invite a friend"
