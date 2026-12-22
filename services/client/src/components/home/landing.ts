@@ -27,16 +27,16 @@ const COUNT = new Intl.NumberFormat("en-US");
 export const isNewPerson = (stats: Stats): boolean => totalOf(stats) === 0;
 
 /** The count line of someone with nothing yet (Landing first-run). */
-export const NO_ITEMS_LINE = "No items yet";
+export const NO_ITEMS_LINE = "No bottles yet";
 
 /**
- * "240 items" under the greeting (HOM-7: a mixed group is items). A new
- * person reads {@link NO_ITEMS_LINE}, never "0 items" (HOM-16).
+ * "240 bottles" under the greeting: what you own is bottles (L8, V3-26). A
+ * new person reads {@link NO_ITEMS_LINE}, never "0 bottles" (HOM-16).
  */
 export const itemCountLine = (stats: Stats): string => {
   const total = totalOf(stats);
   if (total === 0) return NO_ITEMS_LINE;
-  return `${COUNT.format(total)} ${total === 1 ? "item" : "items"}`;
+  return `${COUNT.format(total)} ${total === 1 ? "bottle" : "bottles"}`;
 };
 
 /** Within this, you are *at* the place, not near it (CROSS-LOT). */

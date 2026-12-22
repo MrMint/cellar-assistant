@@ -8,6 +8,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { bandCount } from "@/components/app/parts/BandSheet";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 
@@ -16,12 +17,14 @@ export type BandPopoverProps = {
   onOpenChange: (open: boolean) => void;
   /** The rank row: the control the popover belongs to. */
   trigger: ReactElement;
-  /** The item, for each row's name: "Outstanding, 5 items, Stout is here". */
+  /** The item, for each row's name: "Outstanding, 5 beers, Stout is here". */
   subject: string;
   listName: string;
   /** The entry's band; null for an unrated entry (no radio is filled). */
   band: Band | null;
   counts: Partial<Record<Band, number>>;
+  /** The list's kind, as `BandSheet` takes it (V3-26). */
+  listType: string;
   onChoose: (band: Band) => void;
   onExactPosition?: () => void;
   onRemove: () => void;
@@ -47,6 +50,7 @@ export function BandPopover({
   listName,
   band,
   counts,
+  listType,
   onChoose,
   onExactPosition,
   onRemove,
@@ -87,7 +91,7 @@ export function BandPopover({
                 type="button"
                 role="radio"
                 aria-checked={current}
-                aria-label={`${name}, ${n} ${n === 1 ? "item" : "items"}${current ? `, ${subject} is here` : ""}`}
+                aria-label={`${name}, ${bandCount(n, listType)}${current ? `, ${subject} is here` : ""}`}
                 onClick={() => {
                   feedback("tick");
                   close();
