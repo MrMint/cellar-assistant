@@ -32,6 +32,8 @@ const fakeHistory = {
     }, 5);
   },
 };
+/** As the browser has them, before any layer wraps them. */
+const { pushState, replaceState } = fakeHistory;
 Object.defineProperty(window, "history", {
   value: fakeHistory,
   configurable: true,
@@ -186,6 +188,8 @@ describe("entries a reload left behind (VJ-5)", () => {
   /** The page is up, over a sheet's old entry, and its load isn't over. */
   const loading = async () => {
     resetLayers();
+    // A fresh page: nothing has wrapped its history yet (history-2).
+    Object.assign(fakeHistory, { pushState, replaceState });
     entries.splice(0, entries.length, "page", left(1));
     Object.defineProperty(document, "readyState", {
       value: "interactive",

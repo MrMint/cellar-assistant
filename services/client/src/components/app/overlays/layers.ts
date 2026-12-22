@@ -219,7 +219,10 @@ export const pushTakesEntry = (): boolean =>
  */
 export function overlayLeft(): void {
   const stranded =
-    pushTakesEntry() && !stack.some((layer) => layer.id === leaving);
+    pushTakesEntry() &&
+    // As in `stepOffDead`: a Back that left us here is not asked for again.
+    leaving !== poppedFrom &&
+    !stack.some((layer) => layer.id === leaving);
   leaving = undefined;
   if (!stranded) return;
   stepBack();
@@ -265,8 +268,8 @@ const pathnameOf = (url: string | URL | null | undefined): string | null => {
 /**
  * Wraps `history.pushState` (again, if something replaced it since): a push
  * to another page while an overlay's entry is current replaces that entry.
- * And `history.replaceState`: an overlay's entry written over at the address
- * it has stays the overlay's (VP-1).
+ * And `history.replaceState`: an overlay's entry that Next (`__NA`) writes over
+ * at the address it has stays the overlay's (VP-1).
  */
 const wrapPush = (): void => {
   const history = window.history;
@@ -300,6 +303,7 @@ const wrapPush = (): void => {
     const from = overlayIdOf(history.state);
     const stays =
       from !== undefined &&
+      (data as { __NA?: boolean } | null)?.__NA === true &&
       overlayIdOf(data) === undefined &&
       new URL(String(url ?? href), href).href === href;
     const kept = stays
