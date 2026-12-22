@@ -36,6 +36,8 @@ import {
   cellars,
   cellarTrash,
   checkIns,
+  itemOnboardings,
+  outbox,
   userSettings,
 } from "@cellar-assistant/db";
 import { eq, sql } from "@cellar-assistant/db/orm";
@@ -57,6 +59,7 @@ import {
 } from "../lib/testing.ts";
 import { toVectorLiteral } from "../lib/vectors.ts";
 import { CellarActor } from "./cellar-actor.ts";
+import { ItemOnboardingActor } from "./item-onboarding-actor.ts";
 
 const daprClient = (): DaprClient =>
   new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
@@ -800,6 +803,148 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
 
         const next = await deleted(other);
         expect(await trashIds(db)).toEqual([next.id]);
+      });
+    });
+
+    /** A live draft actor, holding its own copy of the row. */
+    const openDraftIn = async (
+      db: DbOrTx,
+      userId: string,
+      cellarId: string,
+      name = "Demo Rioja",
+    ) => {
+      const id = randomUUID();
+      const actor = await activate(
+        new ItemOnboardingActor(daprClient(), new ActorId(id), db),
+      );
+      await actor.openDraft(userCtx(userId, "r"), { itemType: "WINE" });
+      await actor.saveDraft(userCtx(userId, "r"), {
+        cellarId,
+        fields: { name },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+        quantity: 6,
+      });
+      return { id, actor };
+    };
+    type Draft = Awaited<ReturnType<typeof openDraftIn>>;
+    const returns = async (db: DbOrTx) =>
+      (
+        await db
+          .select()
+          .from(outbox)
+          .where(eq(outbox.method, "returnToCellar"))
+      ).map((row) => ({
+        id: row.id,
+        draftId: row.targetId,
+        payload: row.payload as { cellarId: string },
+      }));
+    const deliver = async (db: DbOrTx, drafts: readonly Draft[]) => {
+      for (const row of await returns(db)) {
+        const draft = drafts.find((one) => one.id === row.draftId);
+        await draft?.actor.returnToCellar(deliveryCtx(row.id), row.payload);
+      }
+    };
+    const draftRow = async (db: DbOrTx, id: string) =>
+      (
+        await db
+          .select()
+          .from(itemOnboardings)
+          .where(eq(itemOnboardings.id, id))
+      )[0];
+
+    it("puts each person's open drafts back in it, as they were", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const friend = await seedUser(db);
+        const former = await seedUser(db);
+        await seedFriendship(db, owner, friend);
+        const cellarId = await seedCellar(db, {
+          createdById: owner,
+          coOwnerIds: [friend, former],
+        });
+        const elsewhere = await seedCellar(db, { createdById: owner });
+        const mine = await openDraftIn(db, owner, cellarId);
+        const theirs = await openDraftIn(db, friend, cellarId);
+        const formers = await openDraftIn(db, former, cellarId);
+        const moved = await openDraftIn(db, owner, cellarId);
+        const thrownOut = await openDraftIn(db, owner, cellarId);
+        const other = await openDraftIn(db, owner, elsewhere);
+        const all = [mine, theirs, formers, moved, thrownOut, other];
+        const before = await draftRow(db, mine.id);
+
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.delete(userCtx(owner, "r"));
+        expect((await draftRow(db, mine.id))?.cellarId).toBeNull();
+        // Since then: one moved, one deleted.
+        await moved.actor.saveDraft(userCtx(owner, "r"), {
+          cellarId: elsewhere,
+          fields: { name: "Moved" },
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+        });
+        await thrownOut.actor.discardDraft(userCtx(owner, "r"));
+
+        await actor.restore(userCtx(owner, "r"));
+        await deliver(db, all);
+        expect(await draftRow(db, mine.id)).toEqual(before);
+        expect((await draftRow(db, theirs.id))?.cellarId).toBe(cellarId);
+        // No longer a co-owner, so not a cellar they may add to.
+        expect((await draftRow(db, formers.id))?.cellarId).toBeNull();
+        expect((await draftRow(db, moved.id))?.cellarId).toBe(elsewhere);
+        expect(await draftRow(db, thrownOut.id)).toMatchObject({
+          cellarId: null,
+          status: "DISCARDED",
+        });
+        expect((await draftRow(db, other.id))?.cellarId).toBe(elsewhere);
+        // The draft's own actor knows, so its Add files into the cellar.
+        expect((await mine.actor.get(userCtx(owner, "r"))).cellarId).toBe(
+          cellarId,
+        );
+        // Again changes nothing.
+        await deliver(db, all);
+        expect(await draftRow(db, mine.id)).toEqual(before);
+      });
+    });
+
+    it("a draft's return is the outbox's alone, and quiet when the cellar has gone again", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, { createdById: owner });
+        const draft = await openDraftIn(db, owner, cellarId);
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.delete(userCtx(owner, "r"));
+        await actor.restore(userCtx(owner, "r"));
+        for (const ctx of [userCtx(owner, "r"), adminCtx(owner, "r")]) {
+          await expect(
+            draft.actor.returnToCellar(ctx, { cellarId }),
+          ).rejects.toBeInstanceOf(ForbiddenError);
+        }
+        expect((await draftRow(db, draft.id))?.cellarId).toBeNull();
+
+        await actor.delete(userCtx(owner, "r"));
+        await deliver(db, [draft]);
+        expect((await draftRow(db, draft.id))?.cellarId).toBeNull();
+        // Nor does a draft that no longer exists make it retry.
+        const gone = await activate(
+          new ItemOnboardingActor(daprClient(), new ActorId(randomUUID()), db),
+        );
+        await gone.returnToCellar(deliveryCtx(randomUUID()), { cellarId });
+      });
+    });
+
+    it("a refused restore puts no draft back", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const stranger = await seedUser(db);
+        const cellarId = await seedCellar(db, { createdById: owner });
+        await openDraftIn(db, owner, cellarId);
+        const actor = await activate(newCellarActor(cellarId, db));
+        await actor.delete(userCtx(owner, "r"));
+        await expect(
+          actor.restore(userCtx(stranger, "r")),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        expect(await returns(db)).toEqual([]);
       });
     });
   });

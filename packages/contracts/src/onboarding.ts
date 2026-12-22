@@ -64,6 +64,13 @@ export const ONBOARDING_STATUSES = [
 ] as const;
 export type OnboardingStatus = (typeof ONBOARDING_STATUSES)[number];
 
+/** Finished or deleted: no longer a draft. */
+export const CLOSED_ONBOARDING_STATUSES = [
+  "CONFIRMED",
+  "MATCHED",
+  "DISCARDED",
+] as const satisfies readonly OnboardingStatus[];
+
 export const isOnboardingStatus = (value: string): value is OnboardingStatus =>
   (ONBOARDING_STATUSES as readonly string[]).includes(value);
 
@@ -590,11 +597,23 @@ export const DRAFT_IMAGE_BATCH_MAX_IDS = 100;
 export const draftImageBatchActorId = (viewerId: string): string =>
   viewerId.toLowerCase();
 
+/** {@link InternalItemOnboardingActorInterface.returnToCellar}'s payload. */
+export type ReturnToCellarInput = {
+  readonly cellarId: string;
+};
+
 /**
- * Delivered by the outbox from `OnboardingReprocessJobActor` — never by a
- * resolver, which cannot name it.
+ * Delivered by the outbox, or called by `OnboardingReprocessJobActor` — never
+ * by a resolver, which cannot name it.
  */
 export type InternalItemOnboardingActorInterface = {
+  /**
+   * CELLAR-14: Undo on a deleted cellar puts its draft back in it. `system`
+   * only; enqueued by `CellarActor.restore`. Does nothing unless the draft is
+   * still open, still has no cellar, and its person may still add to that
+   * cellar, so a repeated or late delivery changes nothing.
+   */
+  returnToCellar(ctx: Ctx, input: ReturnToCellarInput): Promise<void>;
   /** `system`; called by `OnboardingReprocessJobActor` (C4). */
   reprocess(ctx: Ctx, input: Record<string, unknown>): Promise<ReprocessResult>;
 };
@@ -641,5 +660,7 @@ export const ItemOnboardingActorDescriptor: ActorDescriptor<
     // A vision call per row, from `OnboardingReprocessJobActor`; "over a
     // few seconds" is the norm here.
     reprocess: { timeoutMs: 90_000 },
+    // One conditional update; no model, no outbox (CELLAR-14).
+    returnToCellar: {},
   },
 };
