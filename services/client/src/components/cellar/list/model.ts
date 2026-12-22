@@ -214,7 +214,9 @@ export const sortBottles = (
           Number(a.rating !== null) - Number(b.rating !== null) || byName(a, b),
       );
     case "least-left":
-      return list.sort((a, b) => a.percent - b.percent || byName(a, b));
+      return list.sort(
+        (a, b) => spokenOf(a).percent - spokenOf(b).percent || byName(a, b),
+      );
     case "drink-by":
       // No date sorts last: "9" is after every year.
       return list.sort((a, b) => {
@@ -266,6 +268,15 @@ const heldOf = (bottle: ListBottle): readonly HeldBottle[] => {
   const here = all.filter((held) => held.finished !== true);
   return here.length === 0 ? all : here;
 };
+
+/**
+ * VK-1: the bottle a tile's line, its Left and the least-left order speak
+ * about: of the bottles held, an open one, which need not lead the tile.
+ */
+export const spokenOf = (
+  bottle: ListBottle,
+): { open: boolean; percent: number } =>
+  bottle.open ? bottle : (heldOf(bottle).find((held) => held.open) ?? bottle);
 
 /**
  * VA-2: a line about several bottles speaks for all of them. A value shows
@@ -681,7 +692,10 @@ export const bottleTotal = (bottles: readonly ListBottle[]): number =>
 
 /** The open bottles in the tiles. */
 export const openTotal = (bottles: readonly ListBottle[]): number =>
-  bottles.reduce((total, b) => total + (b.openCount ?? Number(b.open)), 0);
+  bottles.reduce(
+    (total, b) => total + (b.openCount ?? Number(spokenOf(b).open)),
+    0,
+  );
 
 /** The bottles, or only the open ones while Open is on. */
 export const countedTotal = (
@@ -919,8 +933,10 @@ export const shelfCountLine = ({
 };
 
 /** The badge on an open bottle's photo: "Open · 16%". */
-export const openBadge = (bottle: ListBottle): string | null =>
-  bottle.open ? `Open · ${Math.round(bottle.percent)}%` : null;
+export const openBadge = (bottle: ListBottle): string | null => {
+  const { open, percent } = spokenOf(bottle);
+  return open ? `Open · ${Math.round(percent)}%` : null;
+};
 
 /** Whether every bottle of the tile is as due as the tile says. */
 const allDue = (bottle: ListBottle): boolean =>
@@ -953,12 +969,11 @@ export const dueLabel = (bottle: ListBottle): string | null => {
 export const tileBadge = (bottle: ListBottle): string | null => {
   const due = dueLabel(bottle);
   if (due === null) return openBadge(bottle);
-  const percent = (of: { percent: number }) => `${Math.round(of.percent)}%`;
-  if (allDue(bottle)) return bottle.open ? `${due} · ${percent(bottle)}` : due;
-  // A count is about several bottles, what is left about the open one, which
-  // need not be the one that leads the tile.
-  const open = bottle.open ? bottle : heldOf(bottle).find((b) => b.open);
-  return open === undefined ? due : `${due} · Open ${percent(open)}`;
+  const { open, percent } = spokenOf(bottle);
+  if (!open) return due;
+  const left = `${Math.round(percent)}%`;
+  // A count is about several bottles, what is left about the open one.
+  return allDue(bottle) ? `${due} · ${left}` : `${due} · Open ${left}`;
 };
 
 /** The To finish link's count (IA §3: drafts are "To finish"). */

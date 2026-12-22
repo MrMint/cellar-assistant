@@ -1,7 +1,7 @@
-import Image from "next/image";
 import { Cellar } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
+import { Photo } from "@/components/app/parts/Photo";
 import { UserAvatar } from "@/components/app/UserAvatar";
 import { feedback } from "@/lib/feedback";
 import { getNextPlaceholder } from "@/utilities";
@@ -60,22 +60,19 @@ function Mosaic({
           <div key={`well-${i}`} className="bg-raised" />
         ) : (
           <div key={cell.key} className="relative overflow-hidden bg-raised">
-            {cell.photoUrl ? (
-              <Image
-                src={cell.photoUrl}
-                alt=""
-                fill
-                sizes="(min-width: 900px) 100px, 25vw"
-                placeholder={getNextPlaceholder(cell.photoPlaceholder)}
-                className="object-cover transition-transform duration-(--ca-dur-short) ease-standard group-hover/card:scale-103 motion-reduce:group-hover/card:scale-100"
-              />
-            ) : (
-              <LabelPlate
-                type={cell.type}
-                plate={cell.plate ?? { name: cell.name }}
-                className="absolute inset-0"
-              />
-            )}
+            <Photo
+              url={cell.photoUrl}
+              fallback={
+                <LabelPlate
+                  type={cell.type}
+                  plate={cell.plate ?? { name: cell.name }}
+                  className="absolute inset-0"
+                />
+              }
+              sizes="(min-width: 900px) 100px, 25vw"
+              placeholder={getNextPlaceholder(cell.photoPlaceholder)}
+              className="object-cover transition-transform duration-(--ca-dur-short) ease-standard group-hover/card:scale-103 motion-reduce:group-hover/card:scale-100"
+            />
           </div>
         ),
       )}

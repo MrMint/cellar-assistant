@@ -446,6 +446,30 @@ describe("TypeTable", () => {
     assert.match(footerText(), /1 needs a kind/);
   });
 
+  test("R-160, VI-5: the button never offers to leave a row out; it is off, and says which row", async () => {
+    answer = (row) =>
+      row.name === "Muga"
+        ? { status: "MATCH", ids: ["muga"] }
+        : { status: "NEW", ids: [] };
+    await render();
+    await type(nameCell(1), "Muga");
+    await press(nameCell(1), "Enter");
+    await type(nameCell(2), "Homemade");
+    await settle(320);
+    const button = [
+      ...document.body.querySelectorAll<HTMLButtonElement>("footer button"),
+    ].at(-1);
+    assert.equal(button?.textContent, "Add 1 to Home Cellar");
+    assert.equal(button?.getAttribute("aria-disabled"), "true");
+    const why = button?.getAttribute("aria-describedby") ?? "";
+    assert.equal(
+      document.getElementById(why)?.textContent,
+      "Pick a kind for row 2",
+    );
+    await act(async () => button?.click());
+    assert.equal(mutations.length, 0);
+  });
+
   test("F-131: ?name= fills row 1", async () => {
     search = new URLSearchParams("name=Barolo");
     render();

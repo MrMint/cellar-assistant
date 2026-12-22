@@ -1,5 +1,5 @@
-import Image from "next/image";
 import { LabelPlate } from "@/components/app/LabelPlate";
+import { Photo } from "@/components/app/parts/Photo";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
@@ -28,18 +28,15 @@ export function BottleThumb({
         className,
       )}
     >
-      {item.displayImageUrl !== undefined ? (
-        <Image
-          src={item.displayImageUrl}
-          alt=""
-          fill
-          sizes="48px"
-          placeholder={getNextPlaceholder(item.placeholder)}
-          className="object-cover"
-        />
-      ) : (
-        <LabelPlate type={type} plate={item.plate ?? { name: item.name }} />
-      )}
+      <Photo
+        url={item.displayImageUrl}
+        fallback={
+          <LabelPlate type={type} plate={item.plate ?? { name: item.name }} />
+        }
+        sizes="48px"
+        placeholder={getNextPlaceholder(item.placeholder)}
+        className="object-cover"
+      />
     </div>
   );
 }
