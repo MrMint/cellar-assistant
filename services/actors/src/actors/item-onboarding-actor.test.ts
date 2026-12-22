@@ -37,7 +37,7 @@ import { files, friends, outbox } from "@cellar-assistant/db";
 import { asc, eq, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import { ActorId, DaprClient } from "@dapr/dapr";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { aiDecisionTimeoutMs } from "../lib/ai/config.ts";
 import type {
   DecisionRequest,
@@ -82,6 +82,22 @@ import {
   rerankCandidates,
   sameVintage,
 } from "./item-onboarding-actor.ts";
+
+/** How many more bottles the outbox takes before it refuses one. */
+let bottlesQueueable = Number.POSITIVE_INFINITY;
+vi.mock("../lib/outbox.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../lib/outbox.ts")>();
+  return {
+    ...real,
+    enqueueOutbox: (...args: Parameters<typeof real.enqueueOutbox>) => {
+      if (args[1].method === "addItem") {
+        if (bottlesQueueable <= 0) return Promise.reject(new Error("refused"));
+        bottlesQueueable -= 1;
+      }
+      return real.enqueueOutbox(...args);
+    },
+  };
+});
 
 const daprClient = (): DaprClient =>
   new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
@@ -2253,23 +2269,12 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
   it("CAPTURE-13: all of the bottles are queued or none: a confirm that fails leaves the draft and no bottle", async () => {
     await withOnboardingDb(async (db) => {
       const { ctx, actor, bottles, onboardingId } = await openCountedDraft(db);
-      // The outbox takes the first bottle and refuses the second.
-      await db.execute(sql`
-        create function pg_temp.refuse_second() returns trigger language plpgsql as $$
-        begin
-          if (select count(*) from public.outbox
-              where method = 'addItem') >= 1 and new.method = 'addItem' then
-            raise exception 'refused';
-          end if;
-          return new;
-        end $$
-      `);
-      await db.execute(sql`
-        create trigger refuse_second before insert on public.outbox
-        for each row execute function pg_temp.refuse_second()
-      `);
-      await expect(actor.confirm(ctx, RIOJA)).rejects.toThrow();
-      await db.execute(sql`drop trigger refuse_second on public.outbox`);
+      bottlesQueueable = 1;
+      try {
+        await expect(actor.confirm(ctx, RIOJA)).rejects.toThrow("refused");
+      } finally {
+        bottlesQueueable = Number.POSITIVE_INFINITY;
+      }
       await drain(db);
       expect(await bottles()).toEqual([]);
       expect((await draftRow(db, onboardingId))?.status).toBe("NEEDS_DETAILS");
