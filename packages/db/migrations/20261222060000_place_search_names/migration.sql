@@ -10,7 +10,7 @@
 --
 -- Same signature, columns, weights and indexes; no table is touched and nothing
 -- is built, so there is no lock beyond the function's own row. The PR has the
--- measured time per search on 7M rows.
+-- time per search measured on 250k and 1M rows, and the estimate for 7M.
 --
 -- Down (manual): re-run search_places_hybrid from 20261222035002_fold_accents.
 
@@ -108,37 +108,18 @@ BEGIN
       AND (tier_list_ids IS NULL OR EXISTS (SELECT 1 FROM tier_list_items tli WHERE tli.place_id = p.id AND tli.tier_list_id = ANY(tier_list_ids)))
     LIMIT result_limit * 3
   ),
-  -- Layer 1B: name matching, in three reads with a limit each, so a crowd of
-  -- weaker matches never uses up the room of a better one.
-  --   exact: the whole name, whatever its case, accents or punctuation.
-  exact_matches AS (
+  -- Layer 1B: name matching, whole name, then the phrase in a longer name, then
+  -- misspelt, with a limit each, so a crowd of weaker matches never uses up the
+  -- room of a better one.
+  --   The names holding the phrase, whatever their case, accents or
+  --   punctuation. The cap bounds what a common word costs: past it ("coffee"
+  --   is in tens of thousands of names) a whole-name match can be missed, and
+  --   that word is a kind of place more than a name.
+  name_candidates AS MATERIALIZED (
     SELECT
       p.id,
-      1.0::FLOAT8 AS sim_score,
-      ts_rank_cd(p.search_text, tsquery_val, 32) AS rank_score
-    FROM public.places p
-    WHERE has_text_query
-      AND length(trim(search_query)) >= 3
-      AND p.is_active = true
-      AND p.review_status = 'approved'
-      AND (
-        p.name ILIKE safe_query
-        OR (compact_query <> ''
-            AND regexp_replace(lower(p.name), '[^a-z0-9]', '', 'g') ILIKE compact_query)
-        OR (p.name <> public.fold_accents(p.name)
-            AND public.fold_accents(p.name) ILIKE safe_query)
-      )
-      AND (NOT has_filter OR p.primary_category = ANY(filter_categories) OR p.categories && filter_categories)
-      AND (bbox IS NULL OR p.location && bbox)
-      AND (min_rating IS NULL OR p.rating >= min_rating)
-      AND (tier_list_ids IS NULL OR EXISTS (SELECT 1 FROM tier_list_items tli WHERE tli.place_id = p.id AND tli.tier_list_id = ANY(tier_list_ids)))
-    LIMIT result_limit * 2
-  ),
-  --   contains: the phrase inside a longer name.
-  contains_matches AS (
-    SELECT
-      p.id,
-      word_similarity(folded_query, public.fold_accents(p.name)) AS sim_score
+      p.name,
+      p.search_text
     FROM public.places p
     WHERE has_text_query
       AND length(trim(search_query)) >= 3
@@ -157,6 +138,26 @@ BEGIN
       AND (bbox IS NULL OR p.location && bbox)
       AND (min_rating IS NULL OR p.rating >= min_rating)
       AND (tier_list_ids IS NULL OR EXISTS (SELECT 1 FROM tier_list_items tli WHERE tli.place_id = p.id AND tli.tier_list_id = ANY(tier_list_ids)))
+    LIMIT 5000
+  ),
+  exact_matches AS (
+    SELECT
+      c.id,
+      1.0::FLOAT8 AS sim_score,
+      ts_rank_cd(c.search_text, tsquery_val, 32) AS rank_score
+    FROM name_candidates c
+    WHERE c.name ILIKE safe_query
+      OR (compact_query <> ''
+          AND regexp_replace(lower(c.name), '[^a-z0-9]', '', 'g') = compact_query)
+      OR (c.name <> public.fold_accents(c.name)
+          AND public.fold_accents(c.name) ILIKE safe_query)
+    LIMIT result_limit * 2
+  ),
+  contains_matches AS (
+    SELECT
+      c.id,
+      word_similarity(folded_query, public.fold_accents(c.name)) AS sim_score
+    FROM name_candidates c
     LIMIT result_limit * 2
   ),
   --   fuzzy: a misspelt name (<% is word_similarity over the same indexes).
