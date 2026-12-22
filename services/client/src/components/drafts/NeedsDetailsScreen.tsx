@@ -358,6 +358,8 @@ export function NeedsDetailsScreen({
     const listedNow = new Set(drafts.map(({ id }) => id));
     const gone = rows.filter(
       ({ draft }) =>
+        // A read that failed lists nothing, and says nothing of any row.
+        !failed &&
         !listedNow.has(draft.id) &&
         !undoing.current.has(draft.id) &&
         (drafts.length >= initialCount ||

@@ -85,6 +85,8 @@ const sent: Sent[] = [];
 /** The server's answer to a save: the draft, or not found (not yours). */
 let saveAnswer: "ok" | "not-found" | "conflict" = "ok";
 let confirmRefused = false;
+/** An Undo on its way: the server answers it when this settles. */
+let reopenHeld: Promise<void> | null = null;
 /** Whether the bottle is there yet, for each ask to take it out. */
 let bottlesFiled: boolean[] = [];
 /** Bottles opened since they were added: Undo leaves them. */
@@ -111,6 +113,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
+  if (operationName === "ReopenDraft") await reopenHeld;
   const input = variables.input as
     | {
         onboardingId: string;
@@ -1107,6 +1110,26 @@ describe("NeedsDetailsScreen", () => {
     );
   });
 
+  test("R-32: a refresh that failed drops no row", async () => {
+    await render(screen(null, CELLARS, NV_DRAFTS));
+    await openDraft("Dockside Rosé");
+    const said = toasts.length;
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        cellars={CELLARS}
+        count={0}
+        drafts={[]}
+        endCursor={null}
+        failed
+      />,
+    );
+    await render(screen(null, CELLARS, NV_DRAFTS));
+    await flush(10);
+    assert.equal(rowTitles().length, NV_DRAFTS.length);
+    assert.equal(toasts.length, said);
+  });
+
   test("R-32: a row the first page can't hold stays, and so does one being undone", async () => {
     const page = (drafts: typeof DRAFTS) => (
       <NeedsDetailsScreen
@@ -1132,14 +1155,29 @@ describe("NeedsDetailsScreen", () => {
     await flush(10);
     assert.ok(!rowTitles().includes("Dockside Rosé"));
 
-    bottlesFiled = [false, true];
     await openDraft("Hillside Garnacha");
     const before = NV_DRAFTS.filter((d) => d.id !== ROSE_ID);
     await click(button("Delete draft"));
+    await flush(10);
+    let answer = () => {};
+    reopenHeld = new Promise((resolve) => {
+      answer = resolve;
+    });
     await act(async () => toasts.at(-1)?.undo?.());
-    await render(screen(null, CELLARS, before.slice(1)));
+    await flush(10);
+    // Read before the server has put it back.
+    await render(
+      screen(
+        null,
+        CELLARS,
+        before.filter((d) => d.id !== GARNACHA_ID),
+      ),
+    );
+    assert.ok(rowTitles().includes("Hillside Garnacha"));
+    answer();
+    reopenHeld = null;
+    await flush(10);
     await render(screen(null, CELLARS, before));
-    await flush(20);
     assert.ok(rowTitles().includes("Hillside Garnacha"));
   });
 
@@ -1228,6 +1266,24 @@ describe("NeedsDetailsScreen", () => {
         "Adding to Lake House",
       );
       await click(button("Add a bottle"));
+      await flush(20);
+      assert.deepEqual(confirmed(), ["c-lake", "c-lake"]);
+    });
+
+    test("R-35: a row's own Add new keeps the answer for its retry too", async () => {
+      const loose = NV_DRAFTS.map((draft) =>
+        draft.id === COFFEE_ID ? { ...draft, cellarId: null } : draft,
+      ) as unknown as typeof DRAFTS;
+      const verb = () =>
+        click(
+          document.querySelector<HTMLButtonElement>('[data-slot="draft-verb"]'),
+        );
+      await render(screen(null, CELLARS, loose));
+      confirmRefused = true;
+      await verb();
+      await pick("Lake House");
+      confirmRefused = false;
+      await verb();
       await flush(20);
       assert.deepEqual(confirmed(), ["c-lake", "c-lake"]);
     });

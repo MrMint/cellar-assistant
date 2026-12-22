@@ -45,6 +45,40 @@ globalThis.fetch = (async () =>
           itemType: "WINE",
           cellarItemId: "ci-new",
         },
+        // Which one? (R-34): one look-alike, and its answers.
+        itemOnboarding: {
+          __typename: "ItemOnboarding",
+          id: "ob-1",
+          status: "COMPLETED",
+          reopenCount: 0,
+          cellarId: "c1",
+          itemType: "SPIRIT",
+          displayName: "Reposado",
+          displayMaker: null,
+          imageUrl: null,
+          candidates: {
+            edges: [
+              {
+                node: {
+                  confidence: 0.9,
+                  item: {
+                    __typename: "Spirit",
+                    id: "i-rep",
+                    type: "SPIRIT",
+                    name: "Corralejo Reposado",
+                    vintage: null,
+                    brands: { edges: [] },
+                    myBottles: { edges: [] },
+                  },
+                },
+              },
+            ],
+          },
+        },
+        addItemToCellar: { __typename: "CellarItem", id: "ci-picked" },
+        resolveItemOnboardingCandidate: {
+          __typename: "ItemOnboardingCandidateResolution",
+        },
       },
     }),
     { status: 200, headers: { "content-type": "application/json" } },
@@ -223,6 +257,29 @@ describe("CaptureRun", () => {
     assert.deepEqual(undos, [
       { cellarId: "c1", cellarItemId: "ci-new", draftId: "ob-9" },
     ]);
+    assert.match(container.textContent ?? "", /Undone, back in To finish/);
+  });
+
+  test("R-34: Undo of a bottle picked in Which one? sends its draft back", async () => {
+    const { undos } = await boardRun();
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      button("Finish Tequila Corralejo").click();
+      await settle();
+    });
+    await act(async () => {
+      button("Add, Corralejo Reposado").click();
+      await settle();
+    });
+    await act(async () => {
+      button("Undo adding Corralejo Reposado").click();
+      await settle();
+    });
+    assert.equal(undos.length, 1);
+    assert.partialDeepStrictEqual(undos[0], {
+      cellarId: "c1",
+      draftId: "ob-1",
+    });
     assert.match(container.textContent ?? "", /Undone, back in To finish/);
   });
 
