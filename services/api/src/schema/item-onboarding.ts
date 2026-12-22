@@ -810,7 +810,11 @@ const keptByNone = (
   let answer = vintageAnswer;
   const spec = itemAttributeSpec(itemType, "vintage");
   if (spec?.kind === "date") {
-    const said = String(attributes.vintage ?? "");
+    const { vintage } = attributes;
+    const said =
+      typeof vintage === "string" || typeof vintage === "number"
+        ? String(vintage)
+        : "";
     const year = /^\d{4}(?=$|-)/.exec(said)?.[0];
     if (year === undefined) delete attributes.vintage;
     else attributes.vintage = `${year}-01-01`;
