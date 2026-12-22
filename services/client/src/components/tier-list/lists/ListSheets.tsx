@@ -147,6 +147,9 @@ export function NewListSheet({
             typed.current = { turn, values, kind, early: draftKey === null };
             keepDraft(draftStorage(), draftKey, values, kind);
           }}
+          // R-190: the dialog draws the form anew when the width crosses
+          // `md`, as it does once on every cold desktop load.
+          soFar={() => (typed.current?.turn === turn ? typed.current : null)}
           fromRatings={draft?.fromRatings ?? false}
           defaults={
             draft ?? {

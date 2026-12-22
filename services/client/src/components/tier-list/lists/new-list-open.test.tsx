@@ -14,7 +14,7 @@
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
-import { beforeEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 if (typeof window === "undefined") {
@@ -331,6 +331,141 @@ describe("New list, opened again", () => {
     assert.ok(toggle, "no switch");
     assert.equal(toggle.getAttribute("aria-checked"), "false");
     assert.ok(toggle.hasAttribute("disabled"), "a switch with nothing to add");
+    await view.unmount();
+  });
+});
+
+/**
+ * R-190: a cold load on a desktop draws the phone's sheet, then the dialog,
+ * so the form typed into is replaced by another. A window dragged across
+ * 900 px does the same.
+ */
+describe("R-190: New list drawn again at another width keeps what was typed", () => {
+  const width = Object.assign(new EventTarget(), { matches: false });
+  const resize = (wide: boolean) =>
+    act(async () => {
+      width.matches = wide;
+      width.dispatchEvent(
+        Object.assign(new Event("change"), { matches: wide }),
+      );
+    });
+  const real = window.matchMedia;
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    document.body.innerHTML = "";
+    width.matches = false;
+    window.matchMedia = (() => width) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = real;
+  });
+  const field = (name: string) => {
+    const found = document.querySelector<HTMLInputElement>(
+      `input[id$="-${name}"]`,
+    );
+    assert.ok(found, `no ${name} field`);
+    return found;
+  };
+  const type = (name: string, text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(field(name)),
+        "value",
+      )?.set?.call(field(name), text);
+      field(name).dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const sheet = () => <NewListSheet open onOpenChange={() => {}} />;
+
+  for (const id of ["u-1", null]) {
+    test(`all of it stays, ${id === null ? "before the session answers" : "signed in"}`, async () => {
+      viewer.id = id;
+      const view = await mount(sheet());
+      await settle();
+      const first = field("name");
+      await type("name", "Fridays");
+      await type("description", "With Ana");
+      await act(async () => chip("Beers").click());
+      await resize(true);
+      assert.notEqual(field("name"), first, "the form was not drawn again");
+      assert.equal(field("name").value, "Fridays");
+      assert.equal(field("description").value, "With Ana");
+      assert.equal(chip("Beers").getAttribute("aria-checked"), "true");
+      await act(async () => chip("Wines").click());
+      assert.equal(field("name").value, "Fridays");
+      await resize(false);
+      assert.equal(field("name").value, "Fridays");
+      assert.equal(chip("Wines").getAttribute("aria-checked"), "true");
+      viewer.id = "u-1";
+      await view.render(sheet());
+      await settle();
+      assert.equal(
+        readDraft(window.sessionStorage, newListDraftKey("u-1"))?.name,
+        "Fridays",
+      );
+      await view.unmount();
+    });
+  }
+
+  test("a name the form wrote still follows the kind", async () => {
+    viewer.id = "u-1";
+    const view = await mount(sheet());
+    await settle();
+    await act(async () => chip("Beers").click());
+    await resize(true);
+    assert.equal(field("name").value, "My beers");
+    await act(async () => chip("Teas").click());
+    assert.equal(field("name").value, "My teas");
+    await view.unmount();
+  });
+
+  test("an older draft that came late doesn't come back over what followed", async () => {
+    const key = newListDraftKey("u-1") ?? "";
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({ name: "Older", list_type: "beer" }),
+    );
+    viewer.id = null;
+    const view = await mount(sheet());
+    await settle();
+    await type("name", "Fridays");
+    viewer.id = "u-1";
+    await view.render(sheet());
+    await settle();
+    await type("name", "Saturdays");
+    await resize(true);
+    assert.equal(field("name").value, "Saturdays");
+    assert.equal(chip("Beers").getAttribute("aria-checked"), "true");
+    assert.equal(readDraft(window.sessionStorage, key)?.name, "Saturdays");
+    await view.unmount();
+  });
+
+  test("a kind picked and nothing typed is still kept", async () => {
+    viewer.id = "u-1";
+    const view = await mount(sheet());
+    await settle();
+    await act(async () => chip("Beers").click());
+    await resize(true);
+    assert.equal(
+      readDraft(window.sessionStorage, newListDraftKey("u-1"))?.list_type,
+      "beer",
+    );
+    await view.unmount();
+  });
+
+  test("nobody else's: the next person's form is blank at any width", async () => {
+    viewer.id = "u-1";
+    const view = await mount(sheet());
+    await settle();
+    await type("name", "Fridays");
+    viewer.id = "u-2";
+    await view.render(sheet());
+    await settle();
+    await resize(true);
+    assert.equal(field("name").value, "My wines");
+    assert.equal(
+      readDraft(window.sessionStorage, newListDraftKey("u-2")),
+      null,
+    );
     await view.unmount();
   });
 });
