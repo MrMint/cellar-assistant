@@ -596,7 +596,9 @@ describe("ImportScreen", () => {
     opened.push("ci-0-2");
     mutations.length = 0;
     const before = refreshes;
-    await act(async () => (toasts[0]?.opts.undo as () => void)());
+    await act(async () =>
+      (toasts[0]?.opts.undo as (() => void) | undefined)?.(),
+    );
     await settle(10);
     assert.deepEqual(mutations, [
       { cellarId: "home", cellarItemIds: ["ci-0", "ci-0-2", "ci-1"] },
@@ -928,7 +930,7 @@ describe("ImportScreen", () => {
       });
     const kept = () =>
       (
-        mutations[0]?.input as {
+        (mutations[0]?.input ?? {}) as {
           cellarId: string;
           rows: {
             name: string;
@@ -972,7 +974,7 @@ describe("ImportScreen", () => {
         await settle(20);
         assert.equal(mutations.length, 1);
         assert.equal(
-          (mutations[0]?.input as { cellarId: string }).cellarId,
+          ((mutations[0]?.input ?? {}) as { cellarId: string }).cellarId,
           "basement",
         );
         assert.deepEqual(kept(), [
@@ -984,7 +986,9 @@ describe("ImportScreen", () => {
         assert.equal(toasts[0]?.opts.actionLabel, "Discard");
         assert.equal(refreshes, 1);
         mutations.length = 0;
-        await act(async () => (toasts[0]?.opts.undo as () => void)());
+        await act(async () =>
+          (toasts[0]?.opts.undo as (() => void) | undefined)?.(),
+        );
         await settle(10);
         assert.deepEqual(mutations.map((m) => m.onboardingId).sort(), [
           "d-0",

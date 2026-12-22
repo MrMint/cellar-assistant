@@ -440,9 +440,9 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
     await flush(5);
     await press("j");
     assert.equal(current(), "Harbour Pale");
-    assert.equal(paneName(), "New item Harbour Pale");
+    assert.equal(paneName(), "Harbour Pale");
     await press("j");
-    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.equal(paneName(), "Quayside Stout");
     await press("k");
     assert.equal(current(), "Harbour Pale");
     const row = rowNamed("Harbour Pale")?.closest("li");
@@ -470,7 +470,7 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
       rowNamed("Quayside Stout")?.closest("li")?.getAttribute("data-selected"),
       "pointer",
     );
-    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.equal(paneName(), "Quayside Stout");
     assert.deepEqual(writes(), []);
   });
 });
@@ -484,7 +484,7 @@ describe("C-add-5 (F-34): the keys open, they never file", () => {
     assert.equal(current(), "Quayside Stout");
     await press("Enter");
     await flush(20);
-    assert.equal(paneName(), "New beer Quayside Stout");
+    assert.equal(paneName(), "Quayside Stout");
     assert.ok(
       pane()
         ?.querySelector('[data-slot="to-finish-body"]')
@@ -651,7 +651,7 @@ describe("to-finish-kind: Add waits on the kind", () => {
     await click(rowNamed("Harbour Pale"));
     await click(button("Beer"));
     await flush(5);
-    assert.equal(paneName(), "New item Harbour Pale");
+    assert.equal(paneName(), "Harbour Pale");
     assert.ok(toasts.some((t) => t.tone === "error"));
   });
 });

@@ -15,6 +15,9 @@ import { useAppKey } from "@/components/app/overlays/app-keys";
 import { DesktopPane } from "@/components/app/overlays/DesktopPane";
 import { openLayers } from "@/components/app/overlays/layers";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import type { AddableCellar } from "@/components/capture/CellarPicker";
+import { CountField } from "@/components/capture/import/CountField";
+import { IntoCellar } from "@/components/capture/import/IntoCellar";
 import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
   useWhichOne,
@@ -37,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
 import { blockedWords, labelRead, resumeHref } from "./FinishOneSheet";
 import {
+  addWords,
   type DraftRow,
   type Edits,
   fieldsOf,
@@ -64,11 +68,12 @@ export const paneHeading = (row: DraftRow): string => {
       return row.title;
     case "new":
     case "what":
-      return row.draft.reason === "UNKNOWN_KIND"
-        ? "New item"
-        : row.nameInQuestion
-          ? newTitle(row.draft.itemType)
-          : row.title;
+      // V1-12: the draft's name whenever it has one, as its row says.
+      return row.fields.name !== undefined
+        ? row.title
+        : row.draft.reason === "UNKNOWN_KIND"
+          ? "New item"
+          : newTitle(row.draft.itemType);
   }
 };
 
@@ -109,6 +114,9 @@ export function ToFinishPane({
   onAdded,
   onNoneOfThese,
   onDelete,
+  cellars = [],
+  onCellar,
+  onCount,
 }: {
   row: PaneRow;
   open: boolean;
@@ -127,6 +135,12 @@ export function ToFinishPane({
   onNoneOfThese: (row: PaneRow) => void;
   /** Delete draft (F-65): the list offers Undo. */
   onDelete: (row: PaneRow) => void;
+  /** The cellars it can go into (V1-30). */
+  cellars?: readonly AddableCellar[];
+  /** `Add to`: the draft moves to that cellar. */
+  onCellar: (row: PaneRow, cellarId: string) => void;
+  /** How many it lands as (CAPTURE-13). */
+  onCount: (row: PaneRow, count: number) => void;
 }) {
   return (
     <DesktopPane
@@ -175,6 +189,9 @@ export function ToFinishPane({
             saving={saving}
             error={error}
             onAdd={onAdd}
+            cellars={cellars}
+            onCellar={onCellar}
+            onCount={onCount}
           />
         )}
       </PaneRemove.Provider>
@@ -368,11 +385,17 @@ function DraftPane({
   saving,
   error,
   onAdd,
+  cellars,
+  onCellar,
+  onCount,
 }: {
   row: PaneRow;
   saving: boolean;
   error: string | null;
   onAdd: (row: PaneRow, edits: Edits) => void;
+  cellars: readonly AddableCellar[];
+  onCellar: (row: PaneRow, cellarId: string) => void;
+  onCount: (row: PaneRow, count: number) => void;
 }) {
   const [name, setName] = useState(row.fields.name ?? "");
   const named = name.trim() !== "";
@@ -429,14 +452,14 @@ function DraftPane({
             onClick={add}
           >
             {saving ? <Spinner aria-hidden className="size-4" /> : null}
-            {saving ? "Adding" : `Add a ${typeWords(type).container}`}
+            {saving ? "Adding" : addWords(row.draft)}
           </Button>
         </>
       }
     >
       <PaneHead
         row={row}
-        sub={row.nameInQuestion ? row.title : row.detail}
+        sub={paneHeading(row) === row.title ? row.detail : row.title}
         read={read}
       />
       <div className="flex flex-col gap-2">
@@ -495,6 +518,28 @@ function DraftPane({
         )}
       </div>
       <Suggestions suggestion={suggestion} disabled={saving} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <CountField
+          label={typeWords(type).containers}
+          count={row.draft.quantity ?? 1}
+          disabled={saving}
+          onCount={(count) => onCount(row, count)}
+        />
+        {cellars.length > 0 && (
+          <span data-slot="to-finish-into" className="flex min-w-0">
+            <IntoCellar
+              verb="Add to"
+              cellars={cellars}
+              value={row.draft.cellarId}
+              onValueChange={(cellarId) => {
+                if (!saving && cellarId !== row.draft.cellarId) {
+                  onCellar(row, cellarId);
+                }
+              }}
+            />
+          </span>
+        )}
+      </div>
       {row.needs.some((need) => need !== "name") && (
         <p className="t-cap m-0 text-ink-2">
           {blockedWords(row.needs, row.draft.itemType).replace(

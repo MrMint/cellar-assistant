@@ -27,8 +27,8 @@ import { IntoCellar } from "./IntoCellar";
 import type { ImportMode } from "./mode";
 import { capWarning, type Plan, runImport, type WriteRow } from "./plan";
 import { SheetImport } from "./SheetImport";
-import { takenBackWords, useTakeBack } from "./take-back";
 import { TypeTable } from "./TypeTable";
+import { takenBackWords, useTakeBack } from "./take-back";
 
 /** What the footer's commit does, and what it says. */
 export type Commit = {
