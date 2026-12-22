@@ -1,10 +1,11 @@
 "use client";
 
 import { useServerInsertedHTML } from "next/navigation";
-import { useRef } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { ShellBlocks } from "@/components/app/LoadingShell";
 import {
   PICK_TTL_MS,
+  useWherePick,
   WHERE_PICK_KEY,
   type WherePick,
 } from "@/components/capture/where";
@@ -17,6 +18,8 @@ import { cn } from "@/lib/utils";
  * is parsed, before the first paint; no mark is "nothing picked".
  */
 export const WHERE_KIND_SCRIPT = `try{var p=JSON.parse(localStorage.getItem(${JSON.stringify(WHERE_PICK_KEY)}));if(p&&p.at<=Date.now()&&Date.now()-p.at<=${PICK_TTL_MS})document.documentElement.dataset.where=p.kind}catch(e){}`;
+
+const noSubscribe = () => () => {};
 
 /** Each state's height, so nothing under the block moves when it settles. */
 const TALL: Readonly<Record<WherePick["kind"], string>> = {
@@ -31,9 +34,18 @@ const TALL_BY_MARK =
 /**
  * "You're at" while the cellars stream in, and in Home's loading shell
  * (Landing `loading`, STATES-12): the eyebrow drawn, the name a bar, at the
- * settled block's height. `pick` once this browser's own pick can be read.
+ * settled block's height: by the mark in the server's HTML, and by the pick
+ * itself once this browser can read it (at once, coming from another page).
  */
-export function WhereWaiting({ pick }: { pick?: WherePick["kind"] }) {
+export function WhereWaiting() {
+  // True from the very first render, not after it, when React did not hydrate
+  // this from the server's HTML.
+  const inBrowser = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+  const picked = useWherePick()?.kind ?? "none";
   const sent = useRef(false);
   useServerInsertedHTML(() => {
     if (sent.current) return null;
@@ -49,7 +61,7 @@ export function WhereWaiting({ pick }: { pick?: WherePick["kind"] }) {
     <div
       className={cn(
         "flex flex-col gap-1",
-        pick === undefined ? TALL_BY_MARK : TALL[pick],
+        inBrowser ? TALL[picked] : TALL_BY_MARK,
       )}
     >
       <p className="t-micro m-0 text-ink-2">You're at</p>

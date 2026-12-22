@@ -135,8 +135,7 @@ export function WhereBlock() {
   const read = useWhereCellars();
   const cellars: readonly WhereCellar[] = read ?? [];
   // Settled once mounted and the viewer's cellars have answered.
-  const hydrated = useHasMounted();
-  const mounted = hydrated && read !== null;
+  const mounted = useHasMounted() && read !== null;
   const [open, setOpen] = useState(false);
   const nowhere = pick?.kind === "none";
   const [listOpen, setListOpen] = useState(false);
@@ -189,7 +188,7 @@ export function WhereBlock() {
   const block = (
     <div className="flex flex-col gap-1">
       {!mounted ? (
-        <WhereWaiting pick={hydrated ? (pick?.kind ?? "none") : undefined} />
+        <WhereWaiting />
       ) : state.kind === "cellar" ? (
         <>
           <p className={EYEBROW}>You're at</p>
