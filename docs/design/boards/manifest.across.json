@@ -182,6 +182,24 @@
     },
     {
       "board": "Drink-tonight",
+      "step": "home-one",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "home-skipped",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
       "step": "at-cellar",
       "route": null,
       "viewport": "phone",
