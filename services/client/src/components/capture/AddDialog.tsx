@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { AddCellarTitle } from "./add/AddCellarTitle";
 import { importHref } from "./add/cold-add";
 import { CaptureRun } from "./batch/CaptureRun";
+import { photosOnly } from "./batch/photos-only";
 import { useCaptures, useStartCaptures } from "./batch/useCaptures";
 import type { AddableCellar } from "./CellarPicker";
 import type { ImportStart } from "./import/ImportDialog";
@@ -53,10 +54,6 @@ const TABS: readonly { id: AddTab; word: string }[] = [
 
 /** The photos a drop, a paste or the picker hands in. */
 export const PHOTO_TYPES = ["image/*"] as const;
-
-/** Only the image files of a drop or a paste, in order. */
-export const imageFiles = (files: Iterable<File>): File[] =>
-  Array.from(files).filter((file) => file.type.startsWith("image/"));
 
 /**
  * The cellar the dialog adds to: the one you are in, if you may add to it;
@@ -133,7 +130,16 @@ export function AddDialog({
   // through the client, as the where sheet reads them.
   const read = useWhereCellars();
   const cellars: readonly AddableCellar[] | null = given ?? read;
-  const [cellarId, setCellarId] = useState<string | null>(null);
+  // DESK-1: a cellar picked by hand holds while the dialog is open; else it
+  // is the carried one, or the one this page is.
+  const [picked, setPicked] = useState<string | null>(null);
+  const targetOf = (choice: string | null): string | null =>
+    cellars === null
+      ? null
+      : ([choice, carried].find((id) =>
+          cellars.some((cellar) => cellar.id === id),
+        ) ?? defaultAddCellar(cellars, where.cellarId));
+  const cellarId = targetOf(picked);
   const [tab, setTab] = useState<AddTab>("label");
   const [view, setView] = useState<View>("drop");
   const [photo, setPhoto] = useState<string | null>(null);
@@ -146,18 +152,6 @@ export function AddDialog({
   // handles, and Add's are handled only in the dialog (FR-15, F-231).
   usePageKeys(open ? ADD_DIALOG_KEYS : null);
 
-  useEffect(() => {
-    if (cellars === null) return;
-    const mine = cellars.find((cellar) => cellar.id === carried)?.id;
-    setCellarId((current) =>
-      mine !== undefined
-        ? mine
-        : current !== null && cellars.some((cellar) => cellar.id === current)
-          ? current
-          : defaultAddCellar(cellars, where.cellarId),
-    );
-  }, [cellars, carried, where.cellarId]);
-
   // H5C-adda-1 · Add-desktop `add-run`: label photos are addb's batch run
   // (MC-captures) into the title's cellar, drawn inline in the dialog.
   const { queue } = useCaptures();
@@ -169,7 +163,7 @@ export function AddDialog({
     queue.cellarId === cellarId;
 
   const takeFiles = async (files: readonly File[]) => {
-    const images = imageFiles(files);
+    const images = photosOnly(files);
     if (tab === "label" && cellarId !== null) {
       if (images.length === 0) return;
       if (running) queue.add(images);
@@ -192,8 +186,16 @@ export function AddDialog({
     setTab("label");
     setView("drop");
     setPhoto(null);
+    // Off a cellar's page, a run still going is what the dialog shows.
+    const resumed =
+      start === undefined &&
+      carried === undefined &&
+      where.cellarId === undefined
+        ? (queue?.cellarId ?? null)
+        : null;
+    setPicked(resumed);
     if (start?.mode === "type" || start?.mode === "import") {
-      goImport(start.mode);
+      goImport(start.mode, targetOf(null));
       return;
     }
     setPending(
@@ -211,30 +213,48 @@ export function AddDialog({
   // W-a-1: the dialog's history entry has to come off before the push, or
   // the push lands on it (made a replace) and the dialog's Back pops it.
   // F-205: a shell that holds imports' dialog opens it over this page.
-  const goImport = (mode: "type" | "import") => {
-    const href = importHref(mode, cellarId);
+  const goImport = (mode: "type" | "import", into = cellarId) => {
+    const href = importHref(mode, into);
     onOpenChange(false);
     afterHistorySettles(() =>
       onImport !== undefined
-        ? onImport({ mode, ...(cellarId === null ? {} : { cellar: cellarId }) })
+        ? onImport({ mode, ...(into === null ? {} : { cellar: into }) })
         : navigate.push(href),
     );
   };
-  const choose = () => chooser.current?.click();
-  const pickTab = (next: AddTab) => {
-    setTab(next);
-    setView("drop");
-    setPhoto(null);
+  // H-14: `ItemOnboarding` keeps a half-typed bottle in To finish when its
+  // Close is pressed, then presses it again; if it can't be kept, it doesn't.
+  // The dialog's own ways out all press that Close, which is never drawn.
+  const formClose = useRef<HTMLButtonElement>(null);
+  const afterForm = useRef<() => void>(() => {});
+  const leaveForm = (then: () => void) => {
+    if (formClose.current === null) {
+      then();
+      return;
+    }
+    afterForm.current = then;
+    formClose.current.click();
   };
+  const onDialogChange = (next: boolean) => {
+    if (next) onOpenChange(true);
+    else leaveForm(() => onOpenChange(false));
+  };
+  const inRun = view === "drop" && running;
+  const labelForm = view === "photo" && tab === "label";
+  const choose = () => chooser.current?.click();
   const back = () => {
     setView("drop");
     setPhoto(null);
+  };
+  const pickTab = (next: AddTab) => {
+    setTab(next);
+    back();
   };
 
   const onPaste = (event: ClipboardEvent) => {
     // The run's strip takes its own paste ("Drop more, or paste").
     if (view !== "drop" || running || event.defaultPrevented) return;
-    const files = imageFiles(event.clipboardData.files);
+    const files = Array.from(event.clipboardData.files);
     if (files.length === 0) return;
     event.preventDefault();
     void takeFiles(files);
@@ -277,7 +297,7 @@ export function AddDialog({
   return (
     <ResponsiveDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={onDialogChange}
       title={title}
       hideTitle
       // F-133 (F-42): switching Label · Menu · Recipe keeps the box's
@@ -290,7 +310,8 @@ export function AddDialog({
         data-slot="add-dialog"
         onPaste={onPaste}
         onKeyDown={onKeyDown}
-        className="flex flex-col"
+        // CAPTURE-26: over a run the photos scroll and Done stays in view.
+        className={cn("flex flex-col", inRun && "max-h-[calc(85dvh-2px)]")}
       >
         <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-3 pl-6">
           {view !== "drop" && (
@@ -298,20 +319,23 @@ export function AddDialog({
               variant="ghost"
               size="icon"
               aria-label="Back"
-              onClick={back}
+              onClick={() => leaveForm(back)}
               className="-ml-3"
             >
               <ChevronLeft aria-hidden className="size-6" />
             </Button>
           )}
-          {tab === "label" ? (
+          {tab === "label" && !labelForm ? (
             <AddCellarTitle
               cellars={cellars ?? []}
               value={cellarId}
-              onValueChange={setCellarId}
+              onValueChange={setPicked}
             />
           ) : (
-            <h2 className="t-title line-clamp-1 text-ink">{title}</h2>
+            // Over a photo, the form below says (and picks) where it goes.
+            <h2 className="t-title line-clamp-1 text-ink">
+              {labelForm ? "Add a bottle" : title}
+            </h2>
           )}
         </header>
         <div
@@ -325,7 +349,7 @@ export function AddDialog({
               type="button"
               role="tab"
               aria-selected={tab === id}
-              onClick={() => pickTab(id)}
+              onClick={() => leaveForm(() => pickTab(id))}
               className={cn(
                 // The board's segmented tabs: the current one in a `sel`
                 // fill with a 1 px inset `ink` ring (the selection standard).
@@ -339,8 +363,14 @@ export function AddDialog({
             </button>
           ))}
         </div>
-        <div className="flex flex-col gap-4 px-6 pt-4 pb-6">
-          {!online && (
+        <div
+          className={cn(
+            "flex flex-col gap-4 px-6 pt-4 pb-6",
+            inRun && "min-h-0 flex-1",
+          )}
+        >
+          {/* The label form has its own offline strip. */}
+          {!online && !labelForm && (
             <p
               role="status"
               className="t-cap flex items-center gap-2 rounded-md bg-surface-1 px-3 py-2 text-ink-2"
@@ -362,11 +392,13 @@ export function AddDialog({
               void takeFiles(files);
             }}
           />
-          {view === "drop" && running ? (
+          {inRun ? (
             <CaptureRun
               queue={queue}
               cellarName={current?.name ?? ""}
               onDone={() => onOpenChange(false)}
+              onType={() => goImport("type")}
+              className="flex-1"
             />
           ) : view === "drop" ? (
             <DropBody
@@ -375,8 +407,11 @@ export function AddDialog({
               onChoose={choose}
               onType={() => goImport("type")}
               onPasteRecipe={() => {
+                // CAPTURE-8: as `goImport`, once the dialog's entry is off.
                 onOpenChange(false);
-                navigate.push("/recipes/new?source=paste");
+                afterHistorySettles(() =>
+                  navigate.push("/recipes/new?source=paste"),
+                );
               }}
               onWebcam={() => setView("cam")}
               onImport={() => goImport("import")}
@@ -397,10 +432,20 @@ export function AddDialog({
                   key={run}
                   type="WINE"
                   chooseType
-                  // The title's cellar is where it goes, as the pinned
-                  // camera's is (no second picker on the draft card).
+                  leading={
+                    <button
+                      ref={formClose}
+                      type="button"
+                      hidden
+                      aria-label="Close the form"
+                      onClick={() => afterForm.current()}
+                    />
+                  }
+                  // Starts at the title's cellar; the form's title picks from
+                  // here on (one picker).
+                  cellars={cellars ?? []}
                   {...(current === undefined
-                    ? { cellars: cellars ?? [] }
+                    ? {}
                     : { cellarId: current.id, cellarName: current.name })}
                   initialPhoto={photo ?? undefined}
                   onScanAsMenu={(shot) => {
