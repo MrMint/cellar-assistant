@@ -218,9 +218,9 @@ export type SwapCall = { band: number; orderedIds: string[]; movedId: string };
 
 /**
  * Swap them (Q-45): the `reorderTierListBand` calls that trade two entries'
- * places. Two in one band are one call, so one edit and one Undo. Across
- * bands the API takes one band per call, so each band gets its own: `a`
- * lands where `b` stood, then `b` where `a` stood. Null when there is
+ * places. A call moves one entry (RESILIENCE-21), so it takes two: `a` lands
+ * where `b` stood, then `b` where `a` stood. Neighbours in one band trade
+ * with the first alone. Null when there is
  * nothing to swap: the same entry twice, or either one not on this board.
  */
 export function swapCalls(
@@ -239,9 +239,12 @@ export function swapCalls(
     const ids = [...(before[aBand] ?? [])];
     const i = ids.indexOf(aId);
     const j = ids.indexOf(bId);
+    const mid = ids.toSpliced(i, 1).toSpliced(j, 0, aId);
+    const first = { band: aBand, orderedIds: mid, movedId: aId };
+    if (Math.abs(i - j) === 1) return [first];
     ids[i] = bId;
     ids[j] = aId;
-    return [{ band: aBand, orderedIds: ids, movedId: aId }];
+    return [first, { band: aBand, orderedIds: ids, movedId: bId }];
   }
 
   // Across bands: `a` into `b`'s slot (the server drops it from its own band),
