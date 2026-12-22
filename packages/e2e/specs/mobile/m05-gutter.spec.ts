@@ -165,6 +165,8 @@ function measure(page: Page) {
     ].join(",");
     for (const el of document.querySelectorAll(selector)) {
       if (!shown(el) || exempt(el)) continue;
+      // Home's compact bar waits inert and unseen until the page scrolls.
+      if (el.closest("[inert]") !== null) continue;
       // A native input stretched invisibly over its own control has the
       // control's edges; one hidden by opacity alone is not content.
       if (getComputedStyle(el).opacity === "0") continue;
@@ -176,7 +178,8 @@ function measure(page: Page) {
         (el.tagName === "BUTTON" || el.tagName === "A") &&
         (el.textContent ?? "").trim() === ""
           ? el.querySelector("svg")
-          : null;
+          : // The avatar in a header, the same way: its disc is what is drawn.
+            el.querySelector('[data-slot="user-avatar"]');
       const r = (glyph ?? el).getBoundingClientRect();
       const name =
         el.getAttribute("aria-label") ??

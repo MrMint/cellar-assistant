@@ -231,6 +231,8 @@ describe("DesktopPane Open page in words (F-274)", () => {
     assert.equal(open.textContent?.includes("Open page"), true);
     assert.equal(open.dataset.slot, "glass-disc");
     assert.match(open.className, /\bh-11\b/);
+    // DESK-25: the disc's `has-[>svg]:p-0` beats a plain `px-3.5`.
+    assert.match(open.className, /has-\[>svg\]:px-3\.5/);
     await act(async () => open.click());
     assert.equal(expanded, 1);
   });

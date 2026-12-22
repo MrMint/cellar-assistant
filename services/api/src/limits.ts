@@ -302,10 +302,7 @@ export const MODEL_BACKED_FIELDS: ReadonlyMap<string, ModelBackedField> =
       "Mutation.setRecipeInstructions",
       { via: ["RecipeActor.setInstructions"] },
     ],
-    ["Mutation.deleteRecipe", { via: ["RecipeActor.delete"] }],
     ["Mutation.updateRecipeGroup", { via: ["RecipeGroupActor.update"] }],
-    ["Mutation.voteOnRecipe", { via: ["RecipeGroupActor.vote"] }],
-    ["Mutation.removeRecipeVote", { via: ["RecipeGroupActor.removeVote"] }],
   ]);
 
 /** Field names that appear in any coordinate — the cheap first test. */

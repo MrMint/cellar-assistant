@@ -82,6 +82,19 @@ describe.skipIf(skip)("BrandSearchActor (§2.3)", () => {
     });
   });
 
+  it("L12: ignores accents, in the name and in the term", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      await seedBrands(db, ["Château Margaux", "Pere Ventura"]);
+      const find = async (term: string) =>
+        (
+          await newActor({ term }, db, viewer).all(userCtx(viewer), { term })
+        ).map((hit) => hit.name);
+      expect(await find("chateau")).toEqual(["Château Margaux"]);
+      expect(await find("père")).toEqual(["Pere Ventura"]);
+    });
+  });
+
   it("treats `%` as a character, not as a wildcard", async () => {
     await withTestDb(async (db) => {
       const viewer = await seedUser(db);

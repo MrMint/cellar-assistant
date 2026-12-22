@@ -82,6 +82,8 @@ import {
   bottleTotal,
   cellarNoun,
   filterBottles,
+  hasDrinkBy,
+  hasLocations,
   type ListBottle,
   type ListFilter,
   type ListSection,
@@ -564,7 +566,10 @@ export function CellarList({
 
   // Jump to a letter: names under A–Z, makers or styles when grouped.
   const [jumpOpen, setJumpOpen] = useState(false);
-  const grouped = arrangement === "maker" || arrangement === "style";
+  const grouped =
+    arrangement === "maker" ||
+    arrangement === "style" ||
+    (arrangement === "location" && hasLocations(shown));
   const letters: JumpLetter[] = useMemo(() => {
     if (grouped) {
       const found = new Map<string, JumpLetter>();
@@ -594,6 +599,14 @@ export function CellarList({
   const visitor = useMemo(
     () => (canEdit ? null : { ownerName: ownerName ?? null }),
     [canEdit, ownerName],
+  );
+  // CELLAR-9, CELLAR-10: the owner's own locations and dates.
+  const without = useMemo<Arrangement[]>(
+    () => [
+      ...(canEdit && hasLocations(bottles) ? [] : (["location"] as const)),
+      ...(canEdit && hasDrinkBy(bottles) ? [] : (["drink-by"] as const)),
+    ],
+    [canEdit, bottles],
   );
   const openJump = () => {
     if (!grouped && arrangement !== "a-z") setArrangement("a-z");
@@ -875,6 +888,7 @@ export function CellarList({
                           }
                           statusCounts={statusCounts}
                           onJump={openJump}
+                          without={without}
                           // F-156/F-157 (W2-10, Q-21): a search keeps the
                           // shelf's sort and its name; it never flips to Match.
                           searching={false}
@@ -977,9 +991,7 @@ export function CellarList({
                       description={
                         canEdit ? "Check the spelling, or add it." : undefined
                       }
-                      addHref={
-                        canEdit ? `/cellars/${cellarId}/items/add` : undefined
-                      }
+                      addTo={canEdit ? cellarId : undefined}
                       action="Clear search"
                       onAction={clearSearch}
                     />

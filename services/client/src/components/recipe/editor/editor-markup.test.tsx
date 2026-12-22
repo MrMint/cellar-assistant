@@ -19,7 +19,7 @@ mock.module("next/navigation", () => ({
 
 const { RecipeEditor } = await import("./RecipeEditor");
 const { MyRecipes } = await import("./MyRecipes");
-const { readFailureCopy } = await import("./RecipeComposer");
+const { readFailureCopy, StillReading } = await import("./RecipeComposer");
 const { blankForm, formFromRecipe } = await import("./recipe-draft");
 
 const client = new Client({
@@ -107,6 +107,17 @@ describe("RecipeEditor — a draft (X15)", () => {
     );
     assert.match(html, /Only you can see this recipe\./);
     assert.match(html, /type="submit"[^>]*>(<[^>]+>)*Save recipe</);
+  });
+});
+
+describe("A read that takes too long (RECIPES-7)", () => {
+  test("offers Try again and Type it instead", () => {
+    const html = render(<StillReading onAgain={() => {}} />);
+    assert.match(html, /<button[^>]*>Try again</);
+    assert.match(
+      html,
+      /href="\/recipes\/new\?from=type"[^>]*>Type it instead</,
+    );
   });
 });
 

@@ -1551,8 +1551,21 @@ type CellarItemEdge {
 Identical bottles — every bottle of one catalog item in the list — as one grid cell. The lead is the bottle the list's order put highest. Keyless on purpose: one bottle leads different groups in different lists (grouped, per bottle, a search), so a normalised cache keyed by the lead would let one list's count overwrite another's.
 """
 type CellarItemGroup {
+  bottleAcquiredOn: [Date]!
+  bottleDrinkFrom: [Date]!
+  bottleDrinkUntil: [Date]!
+  bottleEmptyAt: [DateTime]!
+
   """Every bottle in the group, lead first, in list order."""
   bottleIds: [ID!]!
+
+  """
+  Where each bottle lives, in `bottleIds` order. Null where none is set, and for anyone but the cellar's owners.
+  """
+  bottleLocations: [String]!
+  bottleOpenAt: [DateTime]!
+  bottlePackagedOn: [Date]!
+  bottlePercentages: [Float!]!
 
   """Bottles in the group."""
   count: Int!
@@ -7619,7 +7632,7 @@ type RecipeGroup {
   id: ID!
   imageUrl: String
 
-  """Follows the canonical recipe's name whenever voting moves it."""
+  """The group's own name. Voting moves the canonical recipe, never this."""
   name: String!
   recipeCount: Int!
 
@@ -10532,7 +10545,7 @@ input UpdateCellarItemInput {
   acquiredOn: Date
 
   """
-  Move the bottle to this cellar, which the viewer must be able to write. A move clears `location`; the bottle's logs follow it. Its own cellar is a no-op.
+  Move the bottle to this cellar, which the viewer must be able to write. A move clears `location` unless the same input sets it; the bottle's logs follow it. Its own cellar is a no-op.
   """
   cellarId: ID
   displayImageId: ID

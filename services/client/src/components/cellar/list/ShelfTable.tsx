@@ -32,13 +32,22 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { ShelfHrefContext, ShelfVisitorContext } from "./ListTile";
-import type { Arrangement, ListBottle, ListSection } from "./model";
+import {
+  type Arrangement,
+  dueLabel,
+  hasDrinkBy,
+  hasLocations,
+  type ListBottle,
+  type ListSection,
+  locationLabel,
+} from "./model";
 import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
 
 /**
  * The shelf as a table (Cellars-desktop `table`, `table-edit`; DSA-83):
- * Name (thumb, name, style), Kind, Vintage, Maker, Rating, Left, Added, the
- * full content width. Each column head is a sort button and the sorted one
+ * Name (thumb, name, style), Kind, Vintage, Maker, Rating, Left, Drink by
+ * and Location (your own shelf, when a bottle has one), Added, the full
+ * content width; as that narrows columns go, never the name (DESK-6). Each column head is a sort button and the sorted one
  * carries `aria-sort`. On your own shelf the Rating cell edits in place
  * (FR-9: half stars 0.5–5): Enter or a click opens a five-star editor, ←/→
  * move half a star, Backspace clears (F-72), Enter saves, Esc cancels. A row's name is the page link
@@ -46,18 +55,80 @@ import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
  */
 
 export type TableColumn =
-  "name" | "kind" | "vintage" | "maker" | "rating" | "left" | "added";
+  | "name"
+  | "kind"
+  | "vintage"
+  | "maker"
+  | "rating"
+  | "left"
+  | "drink"
+  | "location"
+  | "added";
 export type TableSort = { column: TableColumn; direction: "asc" | "desc" };
 
-const COLUMNS: readonly { column: TableColumn; label: string }[] = [
-  { column: "name", label: "Name" },
-  { column: "kind", label: "Kind" },
-  { column: "vintage", label: "Vintage" },
-  { column: "maker", label: "Maker" },
-  { column: "rating", label: "Rating" },
-  { column: "left", label: "Left" },
-  { column: "added", label: "Added" },
+/** Each column's head and its set width; the name takes what is left. */
+const COLUMNS: readonly {
+  column: TableColumn;
+  label: string;
+  width: number;
+}[] = [
+  { column: "name", label: "Name", width: 200 },
+  { column: "kind", label: "Kind", width: 96 },
+  { column: "vintage", label: "Vintage", width: 96 },
+  { column: "maker", label: "Maker", width: 180 },
+  { column: "rating", label: "Rating", width: 168 },
+  { column: "left", label: "Left", width: 144 },
+  { column: "drink", label: "Drink by", width: 112 },
+  { column: "location", label: "Location", width: 128 },
+  { column: "added", label: "Added", width: 96 },
 ];
+
+/** DESK-6: what goes first as the table narrows. Name and Rating stay. */
+const DROP_ORDER: readonly TableColumn[] = [
+  "added",
+  "maker",
+  "vintage",
+  "kind",
+  "location",
+  "drink",
+  "left",
+];
+
+/**
+ * What the name wants before the four lesser columns are worth their room:
+ * its thumb and about twenty letters. The rest go only to keep its 200.
+ */
+const NAME_ROOM = 280;
+const LESSER = 4;
+
+/** The checkbox's column and the chevron's. */
+const TICK_WIDTH = 56;
+const OPEN_WIDTH = 40;
+
+/**
+ * The columns a table `width` px wide has room for, with the name at 200 or
+ * more (280 while a lesser one could go); all of them before it is measured. `without` has nothing to show.
+ */
+export const columnsThatFit = (
+  width: number | null,
+  without: readonly TableColumn[] = [],
+): TableColumn[] => {
+  const shown = COLUMNS.filter(({ column }) => !without.includes(column));
+  const dropped = new Set<TableColumn>();
+  if (width !== null && width > 0) {
+    let over =
+      shown.reduce((sum, c) => sum + c.width, TICK_WIDTH + OPEN_WIDTH) - width;
+    const wanted = NAME_ROOM - COLUMNS[0].width;
+    for (const [at, column] of DROP_ORDER.entries()) {
+      if (over + (at < LESSER ? wanted : 0) <= 0) break;
+      const found = shown.find((c) => c.column === column);
+      if (found === undefined) continue;
+      dropped.add(column);
+      over -= found.width;
+    }
+  }
+  return shown.map((c) => c.column).filter((column) => !dropped.has(column));
+};
 
 /** A column's first direction: the newest, best and fullest lead. */
 const FIRST: Record<TableColumn, TableSort["direction"]> = {
@@ -67,6 +138,8 @@ const FIRST: Record<TableColumn, TableSort["direction"]> = {
   maker: "asc",
   rating: "desc",
   left: "asc",
+  drink: "asc",
+  location: "asc",
   added: "desc",
 };
 
@@ -79,8 +152,11 @@ export const tableSortOf = (arrangement: Arrangement): TableSort | null => {
       return { column: "rating", direction: "desc" };
     case "least-left":
       return { column: "left", direction: "asc" };
+    case "drink-by":
+      return { column: "drink", direction: "asc" };
     case "a-z":
     case "activity":
+    case "location":
     case "maker":
     case "shelves":
     case "style":
@@ -120,6 +196,18 @@ export const addedLabel = (iso: string | null): string => {
   return Number.isNaN(t) ? "–" : ADDED.format(t);
 };
 
+const DRINK_BY = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** "Mar 2027"; a dash when nothing says when to drink it. */
+export const drinkByLabel = (iso: string | null | undefined): string => {
+  const t = Date.parse(iso ?? "");
+  return Number.isNaN(t) ? "–" : DRINK_BY.format(t);
+};
+
 type Key = string | number | null;
 const keyOf = (bottle: ListBottle, column: TableColumn): Key => {
   switch (column) {
@@ -137,6 +225,10 @@ const keyOf = (bottle: ListBottle, column: TableColumn): Key => {
       return bottle.rating;
     case "left":
       return bottle.percent;
+    case "drink":
+      return bottle.drinkBy ?? null;
+    case "location":
+      return locationLabel(bottle)?.toLocaleLowerCase() ?? null;
     case "added":
       return bottle.addedAt === null ? null : Date.parse(bottle.addedAt);
   }
@@ -198,8 +290,25 @@ export function ShelfTable({
 }) {
   const rows = sections.flatMap((section) => section.bottles);
   const all = picked !== null && rows.every((b) => picked.has(b.key));
+  const visitor = useContext(ShelfVisitorContext);
+  const frame = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const node = frame.current;
+    if (node === null) return;
+    setWidth(node.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setWidth(node.clientWidth));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const columns = columnsThatFit(width, [
+    ...(visitor === null && hasDrinkBy(rows) ? [] : (["drink"] as const)),
+    ...(visitor === null && hasLocations(rows) ? [] : (["location"] as const)),
+  ]);
   return (
     <div
+      ref={frame}
       data-slot="cellar-table"
       className="overflow-hidden rounded-md bg-card"
     >
@@ -208,15 +317,16 @@ export function ShelfTable({
         className="w-full table-fixed border-collapse"
       >
         <colgroup>
-          <col className="w-14" />
-          <col />
-          <col className="w-24" />
-          <col className="w-24" />
-          <col className="w-[18%]" />
-          <col className="w-42" />
-          <col className="w-36" />
-          <col className="w-24" />
-          <col className="w-10" />
+          <col style={{ width: TICK_WIDTH }} />
+          {COLUMNS.filter(({ column }) => columns.includes(column)).map(
+            ({ column, width: set }) => (
+              <col
+                key={column}
+                style={column === "name" ? undefined : { width: set }}
+              />
+            ),
+          )}
+          <col style={{ width: OPEN_WIDTH }} />
         </colgroup>
         <thead>
           <tr className="h-11 border-edge border-b text-left text-ink-2">
@@ -229,39 +339,41 @@ export function ShelfTable({
                 />
               )}
             </th>
-            {COLUMNS.map(({ column, label }) => {
-              const on = sort?.column === column;
-              const Arrow = sort?.direction === "asc" ? ArrowUp : ArrowDown;
-              return (
-                <th
-                  key={column}
-                  scope="col"
-                  className="font-normal"
-                  aria-sort={
-                    on
-                      ? sort?.direction === "asc"
-                        ? "ascending"
-                        : "descending"
-                      : undefined
-                  }
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      feedback("tick");
-                      onSort(nextTableSort(sort, column));
-                    }}
-                    className={cn(
-                      "t-cap -ml-1.5 flex h-11 items-center gap-1 rounded-md px-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
-                      on ? "font-semibold text-ink" : "text-ink-2",
-                    )}
+            {COLUMNS.filter(({ column }) => columns.includes(column)).map(
+              ({ column, label }) => {
+                const on = sort?.column === column;
+                const Arrow = sort?.direction === "asc" ? ArrowUp : ArrowDown;
+                return (
+                  <th
+                    key={column}
+                    scope="col"
+                    className="font-normal"
+                    aria-sort={
+                      on
+                        ? sort?.direction === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : undefined
+                    }
                   >
-                    {label}
-                    {on && <Arrow aria-hidden className="size-3.5" />}
-                  </button>
-                </th>
-              );
-            })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        feedback("tick");
+                        onSort(nextTableSort(sort, column));
+                      }}
+                      className={cn(
+                        "t-cap -ml-1.5 flex h-11 items-center gap-1 rounded-md px-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
+                        on ? "font-semibold text-ink" : "text-ink-2",
+                      )}
+                    >
+                      {label}
+                      {on && <Arrow aria-hidden className="size-3.5" />}
+                    </button>
+                  </th>
+                );
+              },
+            )}
             <th scope="col">
               <span className="sr-only">Open</span>
             </th>
@@ -271,7 +383,11 @@ export function ShelfTable({
           <tbody key={section.key}>
             {section.title !== undefined && (
               <tr className="h-11 border-edge border-b">
-                <th scope="colgroup" colSpan={9} className="px-4 text-left">
+                <th
+                  scope="colgroup"
+                  colSpan={columns.length + 2}
+                  className="px-4 text-left"
+                >
                   <span className="flex items-center gap-2 font-normal">
                     <span className="font-light text-ink text-lg">
                       {section.title}
@@ -287,6 +403,7 @@ export function ShelfTable({
               <TableRow
                 key={bottle.key}
                 bottle={bottle}
+                columns={columns}
                 onOpen={onOpen}
                 selected={selectedKey === bottle.key}
                 picked={picked === null ? undefined : picked.has(bottle.key)}
@@ -305,6 +422,7 @@ export function ShelfTable({
 
 function TableRow({
   bottle,
+  columns,
   onOpen,
   selected,
   picked,
@@ -314,6 +432,7 @@ function TableRow({
   onClear,
 }: {
   bottle: ListBottle;
+  columns: readonly TableColumn[];
   onOpen?: (key: string) => void;
   selected: boolean;
   picked: boolean | undefined;
@@ -360,39 +479,51 @@ function TableRow({
           />
         )}
       </td>
-      <td className="flex min-w-0 items-center gap-3 pr-3">
-        <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised text-ink-2">
-          {bottle.photoUrl ? (
-            <Image
-              src={bottle.photoUrl}
-              alt=""
-              fill
-              sizes="40px"
-              placeholder={getNextPlaceholder(bottle.photoPlaceholder)}
-              className="object-cover"
-            />
-          ) : (
-            <Glyph aria-hidden className="size-5" />
-          )}
-        </span>
-        <span className="flex min-w-0 flex-col">
-          <Link
-            href={shelfHref(bottle.href)}
-            overlay
-            underline="none"
-            onClick={click}
-            className="t-body truncate text-ink outline-none"
-          >
-            {bottle.name}
-          </Link>
-          {bottle.style !== null && (
-            <span className="t-cap truncate text-ink-2">{bottle.style}</span>
-          )}
+      {/* CELLAR-41: a cell stays a cell, so the row centres it. */}
+      <td className="pr-3">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised text-ink-2">
+            {bottle.photoUrl ? (
+              <Image
+                src={bottle.photoUrl}
+                alt=""
+                fill
+                sizes="40px"
+                placeholder={getNextPlaceholder(bottle.photoPlaceholder)}
+                className="object-cover"
+              />
+            ) : (
+              <Glyph aria-hidden className="size-5" />
+            )}
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <Link
+              href={shelfHref(bottle.href)}
+              overlay
+              underline="none"
+              onClick={click}
+              className={cn(
+                "t-body truncate text-ink outline-none",
+                selected && "focus-visible:after:outline-0",
+              )}
+            >
+              {bottle.name}
+            </Link>
+            {bottle.style !== null && (
+              <span className="t-cap truncate text-ink-2">{bottle.style}</span>
+            )}
+          </span>
         </span>
       </td>
-      <td className="t-body truncate">{itemTypeTokens[bottle.type].label}</td>
-      <td className="t-body tabular">{bottle.year ?? "–"}</td>
-      <td className="t-body truncate pr-3">{bottle.maker ?? "–"}</td>
+      {columns.includes("kind") && (
+        <td className="t-body truncate">{itemTypeTokens[bottle.type].label}</td>
+      )}
+      {columns.includes("vintage") && (
+        <td className="t-body tabular">{bottle.year ?? "–"}</td>
+      )}
+      {columns.includes("maker") && (
+        <td className="t-body truncate pr-3">{bottle.maker ?? "–"}</td>
+      )}
       <td className="relative z-10">
         {visitor === null && onRate !== undefined ? (
           <RatingCell
@@ -408,11 +539,32 @@ function TableRow({
           />
         )}
       </td>
-      <td className="flex items-center gap-2">
-        <Gauge percent={bottle.percent} />
-        <span className="t-body tabular">{leftLabel(bottle)}</span>
-      </td>
-      <td className="t-body tabular">{addedLabel(bottle.addedAt)}</td>
+      {columns.includes("left") && (
+        <td>
+          <span className="flex items-center gap-2">
+            <Gauge percent={bottle.percent} />
+            <span className="t-body tabular">{leftLabel(bottle)}</span>
+          </span>
+        </td>
+      )}
+      {columns.includes("drink") && (
+        <td className="tabular">
+          <span className="t-body block truncate">
+            {drinkByLabel(bottle.drinkBy)}
+          </span>
+          {bottle.due && (
+            <span className="t-cap block truncate text-ink-2">
+              {dueLabel(bottle.due)}
+            </span>
+          )}
+        </td>
+      )}
+      {columns.includes("location") && (
+        <td className="t-body truncate pr-3">{locationLabel(bottle) ?? "–"}</td>
+      )}
+      {columns.includes("added") && (
+        <td className="t-body tabular">{addedLabel(bottle.addedAt)}</td>
+      )}
       <td aria-hidden className="text-ink-3">
         <ChevronRight className="size-5" />
       </td>

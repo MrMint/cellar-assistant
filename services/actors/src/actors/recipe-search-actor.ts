@@ -167,19 +167,22 @@ export class RecipeSearchActor
     const lexical =
       pattern === null
         ? sql`true`
-        : sql`(r.name ilike ${pattern} escape '\\'
-               or coalesce(r.description, '') ilike ${pattern} escape '\\'
+        : sql`(public.fold_accents(r.name) ilike public.fold_accents(${pattern}) escape '\\'
+               or public.fold_accents(coalesce(r.description, '')) ilike public.fold_accents(${pattern}) escape '\\'
                or r.type ilike ${pattern} escape '\\')`;
     const typeFilter = type === "" ? sql`true` : sql`r.type = ${type}`;
     const visible = recipeVisibleSql(await recipeScope(this.db, ctx));
 
     if (semanticQuery === "") {
+      // `/recipes` lists from here, so a recipe just saved, shared or deleted
+      // shows on the next read. The query is cheap; nothing is held.
+      this.doNotCache();
       const { rows } = await this.db.execute<Row>(sql`
         select r.id, r.name, r.description, r.type, r.recipe_group_id,
                null::float8 as distance
         from public.recipes r
         where ${lexical} and ${typeFilter} and ${visible}
-        order by (lower(r.name) = ${term.toLowerCase()}) desc,
+        order by (lower(public.fold_accents(r.name)) = public.fold_accents(${term.toLowerCase()})) desc,
                  r.created_at desc nulls last,
                  lower(r.name) asc,
                  r.id asc
@@ -258,10 +261,10 @@ export class RecipeSearchActor
       select r.id, r.name, r.description, r.type, r.recipe_group_id,
              null::float8 as distance
       from public.recipes r
-      where r.name ilike ${contains} escape '\\' and ${typeFilter}
+      where public.fold_accents(r.name) ilike public.fold_accents(${contains}) escape '\\' and ${typeFilter}
         and ${visible}
-      order by (lower(r.name) = ${q.term.toLowerCase()}) desc,
-               (r.name ilike ${startsWith} escape '\\') desc,
+      order by (lower(public.fold_accents(r.name)) = public.fold_accents(${q.term.toLowerCase()})) desc,
+               (public.fold_accents(r.name) ilike public.fold_accents(${startsWith}) escape '\\') desc,
                length(r.name) asc,
                lower(r.name) asc,
                r.id asc

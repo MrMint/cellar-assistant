@@ -34,11 +34,11 @@ import { RecipeLoveButton } from "./RecipeLoveButton";
 import {
   MakeabilityCard,
   missingCount,
-  QUIET_ACTION,
   RecipeHeroPhoto,
   RecipeTitle,
 } from "./RecipePageParts";
 import { RecipePlate, RecipeThumb } from "./RecipePlate";
+import { RecipePrivacySheet } from "./RecipePrivacySheet";
 import { RecipeReviews } from "./RecipeReviews";
 import { RecipeShareSheet, useRecipeShareItem } from "./RecipeShare";
 import { minutesLabel, recipeMetaLine } from "./recipe-meta";
@@ -123,6 +123,7 @@ export const RecipeDetails = ({
   const [deleting, setDeleting] = useState(false);
   const [deleteFailure, setDeleteFailure] = useState<ApiFailure | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [choosingPrivacy, setChoosingPrivacy] = useState(false);
   const [, deleteRecipe] = useMutation(DeleteRecipeMutation);
   const mine =
     viewerId === null
@@ -280,7 +281,10 @@ export const RecipeDetails = ({
             </AIDraftField>
           )}
           {isOwner && !isDraft && privacy !== null && (
-            <PrivacyLine privacy={privacy} recipeId={recipe.id} />
+            <PrivacyLine
+              privacy={privacy}
+              onChange={() => setChoosingPrivacy(true)}
+            />
           )}
 
           {aside}
@@ -473,7 +477,21 @@ export const RecipeDetails = ({
         type={recipe.type}
         about={recipe.description}
         photoUrl={recipe.image_url}
+        onWhoSeesIt={() => {
+          setSharing(false);
+          setChoosingPrivacy(true);
+        }}
       />
+
+      {isOwner && !isDraft && privacy !== null && (
+        <RecipePrivacySheet
+          open={choosingPrivacy}
+          onOpenChange={setChoosingPrivacy}
+          recipeId={recipe.id}
+          privacy={privacy}
+          onChanged={changed}
+        />
+      )}
 
       {isOwner && (
         <ConfirmSheet
@@ -502,10 +520,10 @@ export const RecipeDetails = ({
 /** Who can see your recipe, with the way to change it (X15 / D22). */
 function PrivacyLine({
   privacy,
-  recipeId,
+  onChange,
 }: {
   privacy: "PRIVATE" | "FRIENDS" | "PUBLIC";
-  recipeId: string;
+  onChange: () => void;
 }) {
   const Icon = PRIVACY_ICON[privacy];
   return (
@@ -517,13 +535,15 @@ function PrivacyLine({
       <p className="t-cap m-0 min-w-0 flex-1 text-ink-2">
         {PRIVACY_WHO[privacy]} can see it
       </p>
-      <Link
-        href={`/recipes/${recipeId}/edit`}
-        underline="none"
-        className={QUIET_ACTION}
+      <Button
+        type="button"
+        variant="outline"
+        aria-haspopup="dialog"
+        aria-label="Change who can see it"
+        onClick={onChange}
       >
         Change
-      </Link>
+      </Button>
     </div>
   );
 }
