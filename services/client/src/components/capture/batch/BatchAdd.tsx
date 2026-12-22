@@ -2,9 +2,12 @@
 
 import { type ClipboardEvent, type ReactNode, useRef } from "react";
 import { DropZone } from "@/components/app/DropZone";
+import { useNavigate } from "@/components/app/useNavigate";
 import { Button } from "@/components/ui/button";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
-import { CaptureRun, PHOTO_ACCEPT, pastedImages } from "./CaptureRun";
+import { importHref } from "../add/cold-add";
+import { CaptureRun, PHOTO_ACCEPT } from "./CaptureRun";
+import { photosOnly } from "./photos-only";
 import { useCaptures, useStartCaptures } from "./useCaptures";
 
 /** "Drop 6 photos": the lit heading counts the drag. */
@@ -25,15 +28,20 @@ export function BatchAdd({
   cellarName: string;
 }) {
   const { queue } = useCaptures();
+  const navigate = useNavigate();
   const start = useStartCaptures();
   const picker = useRef<HTMLInputElement>(null);
   const run = queue?.cellarId === cellarId ? queue : null;
 
+  const take = (files: Iterable<File>) => {
+    const photos = photosOnly(files);
+    if (photos.length > 0) start(photos, cellarId);
+  };
+
   const onPaste = (event: ClipboardEvent) => {
-    const files = pastedImages(event.clipboardData);
-    if (files.length === 0) return;
+    if (event.clipboardData.files.length === 0) return;
     event.preventDefault();
-    start(files, cellarId);
+    take(event.clipboardData.files);
   };
 
   return (
@@ -46,7 +54,11 @@ export function BatchAdd({
         {`Add to ${cellarName}`}
       </h1>
       {run !== null ? (
-        <CaptureRun queue={run} cellarName={cellarName} />
+        <CaptureRun
+          queue={run}
+          cellarName={cellarName}
+          onType={() => navigate.push(importHref("type", cellarId))}
+        />
       ) : (
         <div onPaste={onPaste}>
           <DropZone
@@ -70,7 +82,7 @@ export function BatchAdd({
             onChange={(event) => {
               const files = Array.from(event.target.files ?? []);
               event.target.value = "";
-              if (files.length > 0) start(files, cellarId);
+              take(files);
             }}
           />
         </div>

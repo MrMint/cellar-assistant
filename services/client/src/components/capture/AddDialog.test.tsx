@@ -95,14 +95,17 @@ mock.module("./batch/useCaptures", () => ({
     return { cellarId };
   },
 }));
+const toasts: string[] = [];
+mock.module("@/components/app/notify", () => ({
+  notify: (message: string) => toasts.push(message),
+}));
 mock.module("./batch/CaptureRun", () => ({ CaptureRun: stub("run") }));
 mock.module("./RecipeCapture", () => ({ RecipeCapture: stub("recipe") }));
 
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
-const { AddDialog, defaultAddCellar, imageFiles, importHref } =
-  await import("./AddDialog");
+const { AddDialog, defaultAddCellar, importHref } = await import("./AddDialog");
 
 ({ onOverlayEntry } = await import("@/components/app/overlays/layers"));
 const { resetLayers } = await import("@/components/app/overlays/layers");
@@ -134,16 +137,6 @@ describe("defaultAddCellar", () => {
 });
 
 describe("helpers", () => {
-  test("imageFiles keeps only images", () => {
-    const files = [
-      new File(["x"], "a.jpg", { type: "image/jpeg" }),
-      new File(["x"], "b.csv", { type: "text/csv" }),
-    ];
-    assert.deepEqual(
-      imageFiles(files).map((f) => f.name),
-      ["a.jpg"],
-    );
-  });
   test("importHref carries the mode and the cellar", () => {
     assert.equal(
       importHref("type", "home"),
@@ -162,6 +155,7 @@ describe("AddDialog", () => {
     resetLayers();
     seen.length = 0;
     readCalls = 0;
+    toasts.length = 0;
     page = { cellarId: "friends-cellar" };
     started.length = 0;
     added.length = 0;
@@ -274,6 +268,20 @@ describe("AddDialog", () => {
     assert.deepEqual(started, [
       { files: ["a.jpg", "b.jpg"], cellarId: "home" },
     ]);
+  });
+
+  test("CAPTURE-24: a file that isn't a photo is said, chosen or pasted", async () => {
+    await render({});
+    const pdf = new File(["x"], "menu.pdf", { type: "application/pdf" });
+    await choose([pdf]);
+    assert.deepEqual(started, []);
+    assert.match(toasts[0] ?? "", /^This file isn't a photo/);
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: { files: [pdf] } });
+    await act(async () => {
+      dialog()?.dispatchEvent(event);
+    });
+    assert.equal(toasts.length, 2);
   });
 
   test("with a run going for this cellar, the dialog draws it and adds to it", async () => {

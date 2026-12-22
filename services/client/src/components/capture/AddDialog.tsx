@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { AddCellarTitle } from "./add/AddCellarTitle";
 import { importHref } from "./add/cold-add";
 import { CaptureRun } from "./batch/CaptureRun";
+import { photosOnly } from "./batch/photos-only";
 import { useCaptures, useStartCaptures } from "./batch/useCaptures";
 import type { AddableCellar } from "./CellarPicker";
 import type { ImportStart } from "./import/ImportDialog";
@@ -53,10 +54,6 @@ const TABS: readonly { id: AddTab; word: string }[] = [
 
 /** The photos a drop, a paste or the picker hands in. */
 export const PHOTO_TYPES = ["image/*"] as const;
-
-/** Only the image files of a drop or a paste, in order. */
-export const imageFiles = (files: Iterable<File>): File[] =>
-  Array.from(files).filter((file) => file.type.startsWith("image/"));
 
 /**
  * The cellar the dialog adds to: the one you are in, if you may add to it;
@@ -166,7 +163,7 @@ export function AddDialog({
     queue.cellarId === cellarId;
 
   const takeFiles = async (files: readonly File[]) => {
-    const images = imageFiles(files);
+    const images = photosOnly(files);
     if (tab === "label" && cellarId !== null) {
       if (images.length === 0) return;
       if (running) queue.add(images);
@@ -242,6 +239,7 @@ export function AddDialog({
     if (next) onOpenChange(true);
     else leaveForm(() => onOpenChange(false));
   };
+  const inRun = view === "drop" && running;
   const labelForm = view === "photo" && tab === "label";
   const choose = () => chooser.current?.click();
   const back = () => {
@@ -256,7 +254,7 @@ export function AddDialog({
   const onPaste = (event: ClipboardEvent) => {
     // The run's strip takes its own paste ("Drop more, or paste").
     if (view !== "drop" || running || event.defaultPrevented) return;
-    const files = imageFiles(event.clipboardData.files);
+    const files = Array.from(event.clipboardData.files);
     if (files.length === 0) return;
     event.preventDefault();
     void takeFiles(files);
@@ -312,7 +310,8 @@ export function AddDialog({
         data-slot="add-dialog"
         onPaste={onPaste}
         onKeyDown={onKeyDown}
-        className="flex flex-col"
+        // CAPTURE-26: over a run the photos scroll and Done stays in view.
+        className={cn("flex flex-col", inRun && "max-h-[calc(85dvh-2px)]")}
       >
         <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-3 pl-6">
           {view !== "drop" && (
@@ -364,7 +363,12 @@ export function AddDialog({
             </button>
           ))}
         </div>
-        <div className="flex flex-col gap-4 px-6 pt-4 pb-6">
+        <div
+          className={cn(
+            "flex flex-col gap-4 px-6 pt-4 pb-6",
+            inRun && "min-h-0 flex-1",
+          )}
+        >
           {/* The label form has its own offline strip. */}
           {!online && !labelForm && (
             <p
@@ -388,11 +392,13 @@ export function AddDialog({
               void takeFiles(files);
             }}
           />
-          {view === "drop" && running ? (
+          {inRun ? (
             <CaptureRun
               queue={queue}
               cellarName={current?.name ?? ""}
               onDone={() => onOpenChange(false)}
+              onType={() => goImport("type")}
+              className="flex-1"
             />
           ) : view === "drop" ? (
             <DropBody

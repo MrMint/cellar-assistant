@@ -78,7 +78,11 @@ const boardRun = async () => {
       itemType: "SPIRIT",
       name: "Tequila Corralejo",
     },
-    "2.jpg": { kind: "failed", reason: "Too blurry to read" },
+    "2.jpg": {
+      kind: "failed",
+      onboardingId: "ob-2",
+      reason: "Too blurry to read",
+    },
     "3.jpg": {
       kind: "added",
       onboardingId: "ob-3",
@@ -117,6 +121,22 @@ const boardRun = async () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   return { queue, undos };
+};
+
+const draw = async (
+  queue: ReturnType<typeof createCaptureQueue>,
+  onType?: () => void,
+) => {
+  await act(async () => {
+    root.render(
+      <Provider value={client}>
+        <CaptureRun queue={queue} cellarName="Home Cellar" onType={onType} />
+      </Provider>,
+    );
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
 };
 
 const button = (name: string): HTMLButtonElement => {
@@ -169,6 +189,70 @@ describe("CaptureRun", () => {
     assert.deepEqual(toasts, [
       { message: "4 kept in To finish", actionLabel: "View" },
     ]);
+  });
+
+  test("CAPTURE-9: Finish opens the draft in the kind that was read", async () => {
+    const queue = createCaptureQueue("c1", {
+      capture: async () => ({
+        kind: "what",
+        onboardingId: "ob-9",
+        itemType: "SPIRIT",
+        name: "Los Arcos Tequila",
+      }),
+      undo: async () => {},
+    });
+    queue.add([photo("a.jpg")]);
+    await draw(queue);
+    await act(async () => button("Finish Los Arcos Tequila").click());
+    assert.deepEqual(pushed, ["/cellars/c1/items/add?draft=ob-9&type=SPIRIT"]);
+  });
+
+  /** A run whose reads all stop at the limit. */
+  const limited = async (kept: boolean) => {
+    const queue = createCaptureQueue("c1", {
+      capture: async (file) => ({
+        kind: "stop",
+        title: "You've reached your limit for now",
+        detail: "You can try again later.",
+        onboardingId: `ob-${file.name}`,
+        kept,
+      }),
+      undo: async () => {},
+    });
+    queue.add(["1", "2", "3", "4", "5", "6"].map((n) => photo(`${n}.jpg`)));
+    let typed = 0;
+    await draw(queue, () => {
+      typed += 1;
+    });
+    await act(async () => button("Type it").click());
+    assert.equal(typed, 1, "CAPTURE-25: a way to type it, beside the words");
+  };
+  const done = async () => {
+    await act(async () => button("Done").click());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+
+  test("CAPTURE-11: Done at the limit keeps every photo in To finish", async () => {
+    await limited(true);
+    await done();
+    assert.deepEqual(toasts, [
+      { message: "6 kept in To finish", actionLabel: "View" },
+    ]);
+  });
+
+  test("CAPTURE-11: photos that can't be kept are said before leaving", async () => {
+    await limited(false);
+    await done();
+    assert.deepEqual(pushed, []);
+    assert.match(
+      container.querySelector('[role="alert"]')?.textContent ?? "",
+      /6 photos aren't sent yet\. Press Done again to leave without them/,
+    );
+    await done();
+    assert.equal(pushed.length, 1);
+    assert.equal(toasts[0]?.message, "6 photos not sent");
   });
 
   test("a stopped run says why and offers Try again", async () => {

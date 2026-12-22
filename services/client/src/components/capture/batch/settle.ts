@@ -69,7 +69,14 @@ export async function settleRead(
   const itemType = read.itemType ?? picked;
   const outcome = read.extractionError;
   if (outcome !== undefined && STOPS.has(outcome.kind)) {
-    return { kind: "stop", title: outcome.title, detail: outcome.message };
+    // `start` keeps a refused read as a failed draft with its photo.
+    return {
+      kind: "stop",
+      title: outcome.title,
+      detail: outcome.message,
+      onboardingId,
+      kept: true,
+    };
   }
   // ADD-44 (`machines.ts` `unreadable`): nothing on the photo to read.
   if (outcome?.kind === "nothing-read" || outcome?.kind === "rejected") {

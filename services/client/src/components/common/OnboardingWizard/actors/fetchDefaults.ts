@@ -80,6 +80,8 @@ export const readDefaults = async (
   }: FetchDefaultsInput,
   /** F-227: false on the re-read, so a kind is followed at most once. */
   follow = true,
+  /** What the person can do when it can't be read, in its screen's words. */
+  fallback = "fill in the details yourself below",
 ): Promise<DefaultValuesResult> => {
   const response = await urqlClient
     .mutation(OnboardingStartMutation, {
@@ -114,7 +116,7 @@ export const readDefaults = async (
         : {
             // FR-4: AI_BILLING is the one quiet "Reading labels is paused".
             extractionError: aiOutcome(result.error, {
-              fallback: "fill in the details yourself below",
+              fallback,
               paused: "reading labels",
             }),
           }),
@@ -155,6 +157,7 @@ export const readDefaults = async (
         routedItemType: detected,
       },
       false,
+      fallback,
     );
     return { ...moved, itemType: detected };
   }
