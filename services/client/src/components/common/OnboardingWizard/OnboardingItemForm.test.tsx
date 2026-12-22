@@ -250,5 +250,9 @@ for (const [was, now, attributes, left] of [
       assert.equal(named(`attributes.${key}`).value, value, key);
     }
     assert.equal(named("name").value, "Spotted Cow");
+    const line = document.body.textContent?.split("Guessed: ")[1] ?? "";
+    const guesses = line.split("Looks right")[0] ?? "";
+    const style = Object.values(attributes)[0] ?? "";
+    assert.equal(guesses.includes(style), false, guesses);
   });
 }

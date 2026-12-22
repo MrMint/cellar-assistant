@@ -2731,7 +2731,9 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
   for (const brandName of ["Their Brewery", null]) {
     test(`WN-1: its maker follows too: ${brandName}`, async () => {
       const mine = { name: "Lager", brandName: "My Brewery" };
-      read = lager({ draftFields: mine });
+      // The label's read names it too: emptied there, it must not come back.
+      const defaults = { name: "Lager", brandName: "My Brewery", beer: {} };
+      read = lager({ draftFields: mine, defaults });
       await openDraft(newDraft());
       const maker = () =>
         document.querySelector<HTMLInputElement>("input[role=combobox]");
@@ -2739,8 +2741,10 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
       read = changed({
         draftFields: {
           name: "Lager",
-          ...(brandName === null ? {} : { brandName }),
+          brandName,
         },
+        defaults,
+        confirmedFields: ["name", "style", "brandName"],
       });
       await click(button(/Add a (beer|bottle|can)/), "Add");
       assert.equal(files(), 0);

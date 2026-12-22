@@ -312,6 +312,20 @@ describe("a reopened draft (CAPTURE-27)", () => {
       "name",
     ]);
   });
+
+  test("WN-1, WQ-2: a field emptied on purpose stays empty over the read", () => {
+    const back = formDefaultsFromDraft(
+      "WINE",
+      { ...read, values: { ...read.values, description: "From the label" } },
+      { name: "Chateau", brandName: null, description: null, attributes: {} },
+      ["brandName", "description", "style"],
+    );
+    assert.equal(back.brandName, "");
+    assert.equal(back.values.description, "");
+    assert.equal(back.values.attributes.style, "");
+    // One nobody touched keeps the read's.
+    assert.equal(back.values.country, read.values.country);
+  });
 });
 
 describe("the connection comes back (CAPTURE-3)", () => {

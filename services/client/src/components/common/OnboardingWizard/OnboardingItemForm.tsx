@@ -578,11 +578,13 @@ export const OnboardingItemForm = ({
       (before) =>
         new Set(Array.from(before).filter((path) => !dropped.includes(path))),
     );
-    setConfidences((before) =>
+    // Nor is one left to check: the "Guessed" line would still name it.
+    const kept = <T,>(before: Readonly<Record<string, T>>) =>
       Object.fromEntries(
         Object.entries(before).filter(([path]) => !dropped.includes(path)),
-      ),
-    );
+      );
+    setBaseline(kept);
+    setConfidences(kept);
   }, [type, getValues, setValue]);
   // L7: a reload opens the form on what was typed. `over` is what it was
   // typed over: a draft saved since, or read differently, opens as it is.
