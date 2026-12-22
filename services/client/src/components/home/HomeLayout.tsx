@@ -52,8 +52,11 @@ const SLOT_RULES: Partial<Record<keyof typeof HOME_ORDER, string>> = {
   // A hold the page's script has not called for takes no gap either (nor
   // does the `template` a streaming boundary leaves). "Not at a place" has no
   // Near here, whatever the server answered from where you stand.
-  nearAtPlace:
+  nearAtPlace: cn(
     "[&:not(:has(>:not([data-near-hold=marked],[data-near-pending],template)))]:hidden [[data-where=none]_&]:has-[>[data-near-pending=nowhere]]:hidden [[data-where=place]_&]:has-[>[data-near-hold=marked]]:flex",
+    // VL-2: past the limit, a Near with no room held goes under what is drawn.
+    "[:root[data-near-over=all]:not([data-where=place])_&]:order-last",
+  ),
   open: UNDER_NEAR,
   nearAfterOpen: cn(
     UNDER_NEAR,

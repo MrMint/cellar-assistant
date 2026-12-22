@@ -83,7 +83,7 @@ const around = (lat: number, lng: number, count = 2) =>
       photos: { edges: [] },
     },
   }));
-let failing = false;
+let failing: boolean | "rows" = false;
 const client = () =>
   new Client({
     url: "http://localhost/graphql",
@@ -94,7 +94,8 @@ const client = () =>
         query: string;
         variables: { location: { lat: number; lng: number } };
       };
-      if (failing) throw new TypeError("no connection");
+      if (failing && (failing !== "rows" || query.includes("nearbyPlaces")))
+        throw new TypeError("no connection");
       const data = query.includes("nearbyPlaces")
         ? {
             me: {
@@ -109,7 +110,14 @@ const client = () =>
               },
             },
           }
-        : { me: null };
+        : {
+            me: null,
+            place: {
+              __typename: "Place",
+              id: "p-mill",
+              location: { __typename: "LngLat", lat: 47, lng: -95 },
+            },
+          };
       return new Response(JSON.stringify({ data }), {
         headers: { "content-type": "application/json" },
       });
@@ -291,6 +299,14 @@ describe("the hold's limit on a full load (jq-map-search-2)", () => {
     assert.match(activity, /data-near-pending=always/);
   });
 
+  test("past the limit, a Near with no room held goes last", () => {
+    const html = renderToString(<HomeSlot at="nearAtPlace">x</HomeSlot>);
+    assert.match(
+      html,
+      /:root\[data-near-over=all\]:not\(\[data-where=place\]\)_&amp;\]:order-last/,
+    );
+  });
+
   test("a hold that takes over after the limit does not hold again", async () => {
     await act(async () =>
       rememberWherePick({
@@ -305,23 +321,32 @@ describe("the hold's limit on a full load (jq-map-search-2)", () => {
   });
 });
 
-test("VL-6: a picked place's Near keeps its name when the read fails", async () => {
-  geo = { ...START, permission: "granted", requested: true };
-  failing = true;
-  await act(async () =>
-    rememberWherePick({
-      kind: "place",
-      id: "p-mill",
-      name: "Mill Coffee",
-      at: Date.now(),
-    }),
-  );
-  await render({ lat: 43, lng: -89 });
-  const words = container.textContent ?? "";
-  assert.match(words, /Near Mill Coffee/);
-  assert.match(words, /Couldn.t load places/);
-  assert.doesNotMatch(words, /Near you/);
-});
+for (const what of [true, "rows"] as const)
+  test(`VL-6: a picked place's Near keeps its name when the read fails (${what})`, async () => {
+    geo = { ...START, permission: "granted", requested: true };
+    failing = what;
+    await act(async () =>
+      rememberWherePick({
+        kind: "place",
+        id: "p-mill",
+        name: "Mill Coffee",
+        at: Date.now(),
+      }),
+    );
+    await render({ lat: 43, lng: -89 });
+    const words = container.textContent ?? "";
+    assert.match(words, /Near Mill Coffee/);
+    assert.match(words, /Couldn.t load places/);
+    assert.doesNotMatch(words, /Near you/);
+
+    failing = false;
+    const again = Array.from(container.querySelectorAll("button")).find((b) =>
+      /try again/i.test(b.textContent ?? ""),
+    );
+    await act(async () => again?.click());
+    await settle();
+    assert.match(container.textContent ?? "", /Bar 47/);
+  });
 
 test("VL-8: a slot whose boundary streamed in empty takes no gap", () => {
   const html = renderToString(<HomeSlot at="toFinish">x</HomeSlot>);

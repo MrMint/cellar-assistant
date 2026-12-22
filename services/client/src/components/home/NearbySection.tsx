@@ -436,19 +436,22 @@ function NearList({
         lat: cachedLocation.latitude,
         lng: cachedLocation.longitude,
       };
+  const moved =
+    readAt != null &&
+    point !== null &&
+    metresBetween(readAt, point) > WHERE_PLACE_WITHIN_METERS;
   const wherePlace =
     pickedPlace ??
-    (guess !== undefined &&
-    point !== null &&
-    readAt != null &&
-    metresBetween(readAt, point) <= WHERE_PLACE_WITHIN_METERS
+    (guess !== undefined && readAt != null && point !== null && !moved
       ? guess
       : null);
+  // Rows still from where you were are drawn as they were until the new ones.
+  const viewPoint = moved && placeId === null ? readAt : point;
   const view = useMemo(
     () =>
       nearView({
         places: read ?? [],
-        point: { lat: point?.lat ?? 0, lng: point?.lng ?? 0 },
+        point: { lat: viewPoint?.lat ?? 0, lng: viewPoint?.lng ?? 0 },
         wherePlace,
         nowhere,
         whereCellarName,
@@ -456,8 +459,8 @@ function NearList({
       }),
     [
       read,
-      point?.lat,
-      point?.lng,
+      viewPoint?.lat,
+      viewPoint?.lng,
       wherePlace,
       nowhere,
       whereCellarName,
