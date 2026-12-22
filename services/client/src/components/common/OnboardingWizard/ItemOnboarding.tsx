@@ -1409,11 +1409,11 @@ const ItemOnboardingRun = ({
   const followDraft = (now: DraftNow, read: DefaultValuesResult): boolean => {
     const form = halfTyped.current;
     if (form === null) return false;
-    const session = context.sessionItemType;
+    const saved = context.savedKind;
     // A kind the person picked here stays, as a field they typed in does.
-    const kindMoved = now.itemType !== session && now.itemType !== itemType;
+    const kindMoved = now.itemType !== saved && now.itemType !== itemType;
     const newKind =
-      kindMoved && itemType === session
+      kindMoved && itemType === saved
         ? (read.itemType ?? now.itemType)
         : undefined;
     const into =
@@ -1428,10 +1428,12 @@ const ItemOnboardingRun = ({
       send({
         type: "FOLLOWED",
         readAt: now.updatedAt,
-        reopenCount: now.reopenCount,
+        savedKind: now.itemType,
         savedIn: now.cellarId,
         savedNone: now.noCellar,
-        sessionItemType: now.itemType,
+        ...(context.itemOnboardingId === context.filedAs
+          ? { reopenCount: now.reopenCount, sessionItemType: now.itemType }
+          : {}),
         ...(newKind === undefined ? {} : { itemType: newKind }),
       });
       if (cellarSaid && !ownPick.current) {
@@ -1441,6 +1443,7 @@ const ItemOnboardingRun = ({
         defaults: read.defaults,
         quantity: now.quantity,
         otherKind: (newKind ?? itemType) !== (read.itemType ?? now.itemType),
+        newKind,
         moved: kindMoved || (cellarSaid && into !== (context.cellarId ?? null)),
       });
     });
@@ -1452,9 +1455,10 @@ const ItemOnboardingRun = ({
     if (resumeId === undefined || !online || halfTyped.current === null) {
       return "same";
     }
-    // R-248: the session the form holds, which is another one than the
-    // address names when the label was read again as another kind.
-    const held = context.itemOnboardingId;
+    // The draft `readAt` was read from. R-248: another one than the address
+    // names when the label was read again as another kind. R-280: not the
+    // session a back label was read into, which nobody else has.
+    const held = context.filedAs;
     const found = await within(
       (async () => {
         const now = await readDraftNow(urqlClient, held);
@@ -1470,6 +1474,7 @@ const ItemOnboardingRun = ({
         if (
           shownAgain &&
           held === resumeId &&
+          context.itemOnboardingId === held &&
           !halfTyped.current?.typed &&
           !ownPick.current
         ) {

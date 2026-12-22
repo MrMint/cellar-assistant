@@ -392,7 +392,7 @@ export function ImportScreen({
   /** `also`: what the toast it was pressed on said besides, and its Undo. */
   const discardKept = async (
     draftIds: readonly string[],
-    also?: { description: string; undo: () => void },
+    also?: { description?: string; undo?: () => void },
   ) => {
     const results = await Promise.all(
       draftIds.map((onboardingId) =>
@@ -496,13 +496,19 @@ export function ImportScreen({
       kept === null ? null : { ...kept, draftIds: keptOnly },
       into.name,
     );
+    // R-282: what Discard leaves of this send, which may be nothing.
+    const draftsLeft = landed.draftIds.filter((id) => !draftIds.includes(id));
+    const remains =
+      landed.added > 0
+        ? added
+        : draftsLeft.length > 0
+          ? `${draftsLeft.length} in To finish`
+          : null;
     const undo = (offerDiscard: boolean) =>
       void undoImport(
         into,
         landed.cellarItemIds,
-        offerDiscard
-          ? landed.draftIds
-          : landed.draftIds.filter((id) => !draftIds.includes(id)),
+        offerDiscard ? landed.draftIds : draftsLeft,
         lineAfter === null || !offerDiscard
           ? null
           : {
@@ -533,10 +539,12 @@ export function ImportScreen({
               label: "Discard",
               ariaLabel: `Discard the ${draftIds.length} kept in To finish`,
               onClick: () =>
-                void discardKept(draftIds, {
-                  description: `${added}.`,
-                  undo: () => undo(false),
-                }),
+                void discardKept(
+                  draftIds,
+                  remains === null
+                    ? {}
+                    : { description: `${remains}.`, undo: () => undo(false) },
+                ),
             },
           }),
     });
