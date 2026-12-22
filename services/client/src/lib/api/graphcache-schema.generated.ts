@@ -1807,6 +1807,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "bottles",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "CellarItem" },
+                },
+              },
+            },
+          },
+          {
             name: "count",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },

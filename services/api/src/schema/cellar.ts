@@ -75,6 +75,7 @@ import {
 } from "@cellar-assistant/contracts";
 import DataLoader from "dataloader";
 import type { ApiContext } from "../context.ts";
+import { emit } from "../telemetry.ts";
 import { builder } from "./builder.ts";
 import { CollectionSectionEnum, PermissionTypeEnum } from "./enums.ts";
 import { ItemInterface, ItemReviewType, ItemTypeEnum } from "./item.ts";
@@ -435,6 +436,13 @@ export const CellarItemGroupType = builder
       lead: t.field({
         type: CellarItemType,
         resolve: (group) => group.lead,
+      }),
+      bottles: t.field({
+        type: [CellarItemType],
+        description:
+          "Every bottle in the group, lead first, in list order. Dates, price " +
+          "and location are its owners' only, as on the bottle itself.",
+        resolve: (group) => [...group.bottles],
       }),
       bottleIds: t.idList({
         description: "Every bottle in the group, lead first, in list order.",
@@ -982,7 +990,8 @@ const UpdateCellarItemInput = builder.inputType("UpdateCellarItemInput", {
       required: false,
       description:
         "Move the bottle to this cellar, which the viewer must be able to " +
-        "write. A move clears `location`; the bottle's logs follow it. Its " +
+        "write. A move clears `location` unless the same input sets it; the " +
+        "bottle's logs follow it. Its " +
         "own cellar is a no-op.",
     }),
   }),
@@ -1304,8 +1313,8 @@ builder.mutationField("updateCellarItem", (t) =>
       cellarItemId: t.arg.id({ required: true }),
       input: t.arg({ type: UpdateCellarItemInput, required: true }),
     },
-    resolve: (_root, args, context) =>
-      context
+    resolve: async (_root, args, context) => {
+      const bottle = await context
         .actor(CellarActorDescriptor, String(args.cellarId))
         .updateItem(
           String(args.cellarItemId),
@@ -1313,7 +1322,25 @@ builder.mutationField("updateCellarItem", (t) =>
             args.input,
             UPDATE_CELLAR_ITEM,
           ) satisfies UpdateCellarItemInputType,
-        ),
+        );
+      // DESK-3: a move is written by the cellar it leaves, so the one it
+      // enters could answer the next read from its old list. The bottle has
+      // moved either way, so a failure here only leaves that window open.
+      if (bottle.cellarId !== String(args.cellarId).toLowerCase()) {
+        await context
+          .actor(CellarActorDescriptor, bottle.cellarId)
+          .bottleMovedIn()
+          .catch((error: unknown) =>
+            emit({
+              name: "cellar.moved_in_failed",
+              severity: "WARN",
+              message: `cellar ${bottle.cellarId} was not told of a bottle moved into it`,
+              attributes: { "error.message": String(error) },
+            }),
+          );
+      }
+      return bottle;
+    },
   }),
 );
 

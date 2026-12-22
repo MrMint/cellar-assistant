@@ -1554,6 +1554,11 @@ type CellarItemGroup {
   """Every bottle in the group, lead first, in list order."""
   bottleIds: [ID!]!
 
+  """
+  Every bottle in the group, lead first, in list order. Dates, price and location are its owners' only, as on the bottle itself.
+  """
+  bottles: [CellarItem!]!
+
   """Bottles in the group."""
   count: Int!
   lead: CellarItem!
@@ -10532,7 +10537,7 @@ input UpdateCellarItemInput {
   acquiredOn: Date
 
   """
-  Move the bottle to this cellar, which the viewer must be able to write. A move clears `location`; the bottle's logs follow it. Its own cellar is a no-op.
+  Move the bottle to this cellar, which the viewer must be able to write. A move clears `location` unless the same input sets it; the bottle's logs follow it. Its own cellar is a no-op.
   """
   cellarId: ID
   displayImageId: ID

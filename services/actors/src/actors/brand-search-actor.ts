@@ -104,10 +104,15 @@ export class BrandSearchActor
     const term = (input.term ?? "").trim();
     const limit = requireLimit(input.limit ?? BRAND_SEARCH_DEFAULT_LIMIT);
     const lowered = term.toLowerCase();
+    // Accents never decide a match: "chateau" finds Château.
+    const foldedName = sql<string>`public.fold_accents(${brands.name})`;
     const matches =
       term === ""
         ? sql`true`
-        : ilike(brands.name, sql`${`%${escapeLike(term)}%`} escape '\\'`);
+        : ilike(
+            foldedName,
+            sql`public.fold_accents(${`%${escapeLike(term)}%`}) escape '\\'`,
+          );
 
     const rows = await this.db
       .select({
@@ -119,7 +124,7 @@ export class BrandSearchActor
       .from(brands)
       .where(matches)
       .orderBy(
-        sql`(lower(${brands.name}) = ${lowered}) desc`,
+        sql`(lower(${foldedName}) = public.fold_accents(${lowered})) desc`,
         sql`length(${brands.name}) asc`,
         sql`lower(${brands.name}) asc`,
         asc(brands.id),

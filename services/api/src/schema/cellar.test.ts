@@ -808,6 +808,34 @@ describe("SV-B MC-move: updateCellarItem(input: { cellarId })", () => {
     });
   });
 
+  it("DESK-3: tells the cellar it went into before answering; a failure there costs nothing", async () => {
+    const mutation = `mutation {
+         updateCellarItem(cellarId: "${CELLAR_ID}", cellarItemId: "${cellarItem.id}", input: { cellarId: "${DEST}" }) {
+           __typename
+         }
+       }`;
+    for (const bottleMovedIn of [
+      () => null,
+      () => {
+        throw new Error("sidecar down");
+      },
+    ]) {
+      const { invoke, calls } = stubSidecar({
+        "CellarActor.updateItem": () => ({ ...cellarItem, cellarId: DEST }),
+        "CellarActor.bottleMovedIn": bottleMovedIn,
+      });
+      const result = await run(mutation, testContext(invoke, viewer));
+      expect(calls.map((call) => [call.actorId, call.method])).toEqual([
+        [CELLAR_ID, "updateItem"],
+        [DEST, "bottleMovedIn"],
+      ]);
+      expect(result.errors).toBeUndefined();
+      expect(result.data?.updateCellarItem).toEqual({
+        __typename: "CellarItem",
+      });
+    }
+  });
+
   it("null is no move: the key is not sent", async () => {
     const { invoke, calls } = stubSidecar({
       "CellarActor.updateItem": () => cellarItem,
