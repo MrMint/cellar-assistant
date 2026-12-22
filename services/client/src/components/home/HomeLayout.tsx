@@ -38,6 +38,32 @@ export const HOME_ORDER = {
 } as const;
 
 /**
+ * VB-3: while Near's place is held (`NearHold`), what comes under it is not
+ * drawn: how tall Near will be is not known yet, and nothing already drawn
+ * may move when it is. "marked" is the server's hold, which counts only once
+ * the page's script has read a picked place (`WHERE_KIND_SCRIPT`).
+ */
+const UNDER_NEAR =
+  "group-has-[[data-near-hold=on]]/home:hidden [[data-where=place]_&]:group-has-[[data-near-hold=marked]]/home:hidden";
+
+/** Each slot's own rules, past its place. */
+const SLOT_RULES: Partial<Record<keyof typeof HOME_ORDER, string>> = {
+  // A hold the page's script has not called for takes no gap either (nor
+  // does the `template` a streaming boundary leaves). "Not at a place" has no
+  // Near here, whatever the server answered from where you stand.
+  nearAtPlace:
+    "[&:not(:has(>:not([data-near-hold=marked],[data-near-pending],template)))]:hidden [[data-where=none]_&]:has-[>[data-near-pending=nowhere]]:hidden [[data-where=place]_&]:has-[>[data-near-hold=marked]]:flex",
+  open: UNDER_NEAR,
+  nearAfterOpen: cn(
+    UNDER_NEAR,
+    "max-lg:[&:not(:has(>:not([data-near-pending],template)))]:hidden",
+  ),
+  // Under Near on a phone only; from `lg` it is the other column's.
+  activity:
+    "max-lg:group-has-[[data-near-hold=on]]/home:hidden max-lg:[[data-where=place]_&]:group-has-[[data-near-hold=marked]]/home:hidden max-lg:group-has-[[data-near-pending=always]]/home:hidden max-lg:[[data-where=none]_&]:group-has-[[data-near-pending=nowhere]]/home:hidden",
+};
+
+/**
  * One section's box in {@link HomeColumns}, in its phone place. A section
  * that renders nothing takes no gap.
  */
@@ -57,6 +83,7 @@ export function HomeSlot({
         "flex min-w-0 flex-col empty:hidden lg:order-none",
         HOME_ORDER[at],
         className,
+        SLOT_RULES[at],
       )}
     >
       {children}
@@ -81,7 +108,7 @@ export function HomeColumns({
   return (
     <div
       data-slot="home-columns"
-      className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,720fr)_minmax(0,520fr)] lg:items-start lg:gap-12"
+      className="group/home flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,720fr)_minmax(0,520fr)] lg:items-start lg:gap-12"
     >
       <div
         data-slot="home-main"

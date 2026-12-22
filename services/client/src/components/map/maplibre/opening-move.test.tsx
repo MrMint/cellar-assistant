@@ -26,8 +26,13 @@ let address = "";
 // ── A map that records where it is sent ─────────────────────────────────
 type Move = { how: string; zoom?: number };
 let moves: Move[] = [];
+/** Each flight's padding, and each fit's. */
+let paddings: unknown[] = [];
 const map = {
-  flyTo: (to: { zoom?: number }) => moves.push({ how: "fly", zoom: to.zoom }),
+  flyTo: (to: { zoom?: number; padding?: unknown }) => {
+    moves.push({ how: "fly", zoom: to.zoom });
+    paddings.push(to.padding);
+  },
   fitBounds: () => moves.push({ how: "fit" }),
   easeTo: noop,
   panBy: noop,
@@ -89,9 +94,12 @@ const SPREAD = {
   })),
   loaded: true,
 };
+/** The linked list can't be opened (VB-8). */
+let gone = false;
 mock.module("../hooks/useMapList", () => ({
   useMapList: () => ({
     own,
+    gone,
     places: [],
     towns: [],
     ranks: new Map(),
@@ -254,6 +262,8 @@ beforeEach(() => {
   requests = 0;
   opened = [];
   placeId = null;
+  gone = false;
+  paddings = [];
   listId = null;
   address = "";
   permission = "prompt";
@@ -528,4 +538,27 @@ describe("a ?placeId= link gives way to the person's own move (R-17)", () => {
     await answer();
     assert.deepEqual(moves, [{ how: "fly", zoom: 16 }]);
   });
+});
+
+test("VB-2: the flight to a place carries the padding it ends on", async () => {
+  // The Add a place sheet's padding is easing off when the place just added is
+  // flown to; a flight stops that ease, so without its own the place lands
+  // off the top of a phone's map.
+  placeId = "p1";
+  await open(HOME);
+  await act(async () =>
+    answerPlace({ id: "p1", location: { coordinates: [-93.5, 45.2] } }),
+  );
+  assert.deepEqual(paddings, [{ top: 0, bottom: 0, left: 0, right: 0 }]);
+});
+
+test("VB-8: a list you can't open is the list page's own refusal", async () => {
+  listId = "l-private";
+  gone = true;
+  await draw(HOME);
+  const words = container.textContent ?? "";
+  assert.match(words, /Can't open this page/);
+  assert.match(words, /It's gone, or it isn't shared with you\./);
+  assert.match(words, /Go home/);
+  assert.doesNotMatch(words, /l-private/);
 });

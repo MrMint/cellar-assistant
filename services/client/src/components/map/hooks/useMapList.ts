@@ -53,6 +53,7 @@ import {
   type MapListBar,
   useListBar,
   useListChip,
+  useListGone,
   useOwnPlaces,
 } from "./useOwnPlaces";
 import { type MapRank, usePlaceRanks } from "./usePlaceRanks";
@@ -102,6 +103,8 @@ export type MapList = {
   listId: string | null;
   /** That list's top bar: name, who sees it, its size (PLC-20). */
   bar: MapListBar | null;
+  /** VB-8: that list is missing, or not this person's to see. */
+  gone?: boolean;
   /** A list's map: the band chips lit (none lit is every band). */
   bands: Band[];
   setBands: (bands: Band[]) => void;
@@ -360,6 +363,7 @@ export function useMapList({
   const online = useOnline();
   const kinds = params.kinds;
   const bar = useListBar(params.list);
+  const gone = useListGone(params.list);
   const [bands, setBands] = useState<Band[]>([]);
   const loaded = useMemo(
     () =>
@@ -439,6 +443,7 @@ export function useMapList({
     ranks,
     listId: params.list,
     bar,
+    gone,
     bands,
     setBands,
     kinds,
