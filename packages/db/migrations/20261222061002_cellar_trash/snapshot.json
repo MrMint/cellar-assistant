@@ -1,0 +1,355 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2fca7100-b91e-4f68-9fb0-de75da0b762e",
+  "prevIds": [
+    "54b1b948-4819-4b50-83c1-68159b980047"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "cellar_trash"
+      ],
+      "writes": [
+        "s|tbl|public.cellar_trash",
+        "n|tbl|public.cellar_trash",
+        "e|tbl|public.cellar_trash",
+        "n|rel|public.cellar_trash",
+        "n|type|public.cellar_trash",
+        "n|rel|public.cellar_trash_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.permission_type"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cellar_trash",
+        "idx_cellar_trash_created_by_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_cellar_trash_created_by_id",
+        "n|idx|public.idx_cellar_trash_created_by_id",
+        "e|idx|public.idx_cellar_trash_created_by_id",
+        "n|rel|public.idx_cellar_trash_created_by_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_trash",
+        "n|sch|public",
+        "n|col|public.cellar_trash.created_by_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "cellar_trash",
+        "idx_cellar_trash_place_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_cellar_trash_place_id",
+        "n|idx|public.idx_cellar_trash_place_id",
+        "e|idx|public.idx_cellar_trash_place_id",
+        "n|rel|public.idx_cellar_trash_place_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_trash",
+        "n|sch|public",
+        "n|col|public.cellar_trash.place_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "cellar_trash"
+      ],
+      "writes": [
+        "s|fk|public.cellar_trash.cellar_trash_place_id_places_id_fkey",
+        "n|fk|public.cellar_trash.cellar_trash_place_id_places_id_fkey",
+        "e|fk|public.cellar_trash.cellar_trash_place_id_places_id_fkey",
+        "n|con|public.cellar_trash.cellar_trash_place_id_places_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_trash",
+        "n|sch|public",
+        "n|tbl|public.places",
+        "n|sch|public",
+        "n|col|public.cellar_trash.place_id",
+        "n|col|public.places.id",
+        "e|uniqueness|public.places.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "cellar_trash"
+      ],
+      "writes": [
+        "s|fk|public.cellar_trash.cellar_trash_created_by_id_user_id_fkey",
+        "n|fk|public.cellar_trash.cellar_trash_created_by_id_user_id_fkey",
+        "e|fk|public.cellar_trash.cellar_trash_created_by_id_user_id_fkey",
+        "n|con|public.cellar_trash.cellar_trash_created_by_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_trash",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.cellar_trash.created_by_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "cellar_trash",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "privacy",
+        "type": "permission_type",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "place_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "co_owner_ids",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "created_by_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "idx_cellar_trash_created_by_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_by_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "idx_cellar_trash_place_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "place_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "cellar_trash_place_id_places_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "place_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "places",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "cellar_trash_created_by_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "created_by_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_trash",
+        "name": "cellar_trash_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

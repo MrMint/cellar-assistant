@@ -4212,6 +4212,12 @@ enum JobStatus {
   RUNNING
 }
 
+union LeaveCellarResult = BudgetExceededError | ConflictError | ForbiddenError | LeftCellar | NotFoundError | ValidationError
+
+type LeftCellar {
+  id: ID!
+}
+
 union LinkBarcodeItemResult = BudgetExceededError | ConflictError | ForbiddenError | LinkedBarcodeItem | NotFoundError | ValidationError
 
 union LinkItemBrandResult = BudgetExceededError | ConflictError | ForbiddenError | ItemBrand | NotFoundError | ValidationError
@@ -5048,6 +5054,11 @@ type Mutation {
   itemOnboardingDefaults(onboardingId: ID!): ItemOnboardingDefaultsResult!
 
   """
+  CELLAR-19: a co-owner takes themselves out of a cellar. Its bottles stay. `ConflictError` for the creator, who deletes it instead.
+  """
+  leaveCellar(cellarId: ID!): LeaveCellarResult!
+
+  """
   Point an item at a code. The item's creator only — this is the write today's empty-filter `barcodes` update permission lets anybody make.
   """
   linkBarcodeItem(code: String!, itemId: ID!, itemType: ItemType!): LinkBarcodeItemResult!
@@ -5175,6 +5186,11 @@ type Mutation {
   MC-whichone (H-44): answer a `WHICH_ONE` session. `itemId` must be one of its `candidates` (anything else is a `ValidationError`); the session becomes `MATCHED` and leaves To finish. File the bottle with `addItemToCellar` first. `itemId: null` is None of these: the candidates are cleared and the session becomes a `NEEDS_DETAILS` draft to finish in the form (`UNKNOWN_KIND` when the read named no kind). Yours alone: someone else's session is a `NotFoundError`. A session with no candidates, or one already filed as its own item, is a `ConflictError`. Idempotent for the same answer.
   """
   resolveItemOnboardingCandidate(itemId: ID, onboardingId: ID!): ResolveItemOnboardingCandidateResult!
+
+  """
+  CELLAR-14: Undo for `deleteCellar`, for a day, under the same id: the name, privacy, place and co-owners (those still your friends). The creator's alone; `NotFoundError` for anyone else, and after the day. Again is a no-op.
+  """
+  restoreCellar(cellarId: ID!): RestoreCellarResult!
 
   """
   F-79: Undo for `removeItemFromCellar` — the bottle back under its own id and `createdAt`, so it returns to its place in the list. Creator or co-owner; again is a no-op. The check-ins the removal detached stay detached.
@@ -8264,6 +8280,8 @@ union ResolveBrandResult = Brand | BudgetExceededError | ConflictError | Forbidd
 union ResolveItemOnboardingCandidateResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboardingCandidateResolution | NotFoundError | ValidationError
 
 union RestoreCellarItemResult = BudgetExceededError | CellarItem | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
+union RestoreCellarResult = BudgetExceededError | Cellar | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 union RestoreDrinkLogResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RestoredDrinkLogPayload | ValidationError
 

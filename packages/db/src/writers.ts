@@ -128,6 +128,8 @@ export const TABLE_WRITERS = {
   check_ins: "CheckInActor",
   // X03: a removed log, held for its Undo (`CheckInActor.restore`).
   check_in_trash: "CheckInActor",
+  // CELLAR-14: a deleted cellar, held a day for its Undo (`restore`).
+  cellar_trash: "CellarActor",
 
   // ItemActor — one actor per `type:itemId`; the six physical item tables and
   // their satellites are hidden behind it.
