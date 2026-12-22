@@ -3,7 +3,7 @@ import {
   NotYoursOverCellar,
   notYoursSheetFor,
 } from "@/app/(authenticated)/cellars/[cellarId]/items/add/not-yours-view";
-import { addCarriesWork } from "@/components/capture/add/cold-add";
+import { addCarriesWork, wantsToTry } from "@/components/capture/add/cold-add";
 import {
   foreignCellarParam,
   loadAddableCellars,
@@ -31,7 +31,8 @@ export const metadata: Metadata = { title: "Add a bottle" };
  * running in the background; `?photo=` carries in a photo taken elsewhere
  * (photo search's fallback, a label read that said "menu"); `?place=` is
  * where ＋ was pressed (the "At <place>" chip); `?back=1` beside `?draft=`
- * opens that draft's back-label camera (H5-5, To finish's `Back label`).
+ * opens that draft's back-label camera (H5-5, To finish's `Back label`);
+ * `?cellar=none&want=1` adds a drink to Want to try, in no cellar (H-47).
  */
 const one = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
@@ -72,7 +73,10 @@ export default async function AddPage({
     type !== undefined && (ITEM_TYPES as readonly string[]).includes(type);
   // H5-136: a friend's cellar in `?cellar=` is the not-yours sheet over that
   // cellar (F-28), never a camera that silently files elsewhere.
-  const foreign = foreignCellarParam(one(params.cellar), cellars);
+  const want = wantsToTry((name) => one(params[name]));
+  const foreign = want
+    ? undefined
+    : foreignCellarParam(one(params.cellar), cellars);
   if (foreign !== undefined) {
     const sheet = await notYoursSheetFor(
       foreign,
@@ -101,6 +105,8 @@ export default async function AddPage({
         resumeCellarId={one(params.cellar)}
         photoToken={photoTokenFrom(params.photo)}
         contextPlace={place}
+        want={want}
+        {...(want ? { closeHref: "/want-to-try" } : {})}
         // A failed read's stored label (To finish's `Try again`); the server
         // reads only a file the viewer may use.
         retryFileId={draftIdFrom(one(params.retry))}

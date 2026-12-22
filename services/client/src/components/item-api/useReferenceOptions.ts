@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useQuery } from "urql";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { MoreCountriesQuery, ReferenceOptionsQuery } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { type AttributeField, STATIC_OPTIONS } from "./itemFormRules";
@@ -97,7 +99,7 @@ export const referenceFetching = ({
  * that cannot produce that.
  */
 export const useReferenceOptions = () => {
-  const [{ data, fetching, error }] = useQuery({
+  const [{ data, fetching, error }, readAgain] = useQuery({
     query: ReferenceOptionsQuery,
     variables: {},
   });
@@ -105,11 +107,32 @@ export const useReferenceOptions = () => {
   const countryPage = toPageInfo(data?.country);
   const nextCursor = countryPage.hasNextPage ? countryPage.endCursor : null;
 
-  const [{ data: more, fetching: fetchingMore, error: moreError }] = useQuery({
+  const [
+    { data: more, fetching: fetchingMore, error: moreError },
+    readMoreAgain,
+  ] = useQuery({
     query: MoreCountriesQuery,
     variables: { after: nextCursor ?? "" },
     pause: nextCursor === null,
   });
+
+  // V1-5: a list that failed to load (a form opened offline) is read again
+  // once the browser is back online: once per connection, so a server that
+  // keeps refusing is not asked in a loop.
+  const online = useOnlineStatus();
+  const retried = useRef(false);
+  const failed = error !== undefined;
+  const moreFailed = moreError !== undefined;
+  useEffect(() => {
+    if (!online) {
+      retried.current = false;
+      return;
+    }
+    if (retried.current || !(failed || moreFailed)) return;
+    retried.current = true;
+    if (failed) readAgain({ requestPolicy: "network-only" });
+    if (moreFailed) readMoreAgain({ requestPolicy: "network-only" });
+  }, [online, failed, moreFailed, readAgain, readMoreAgain]);
 
   const optionsFor = (field: AttributeField): ReferenceOption[] => {
     if (field.kind === "static") {
@@ -137,6 +160,8 @@ export const useReferenceOptions = () => {
       nextCursor,
       moreArrived: more !== undefined || moreError !== undefined,
     }),
-    error,
+    // The countries past the first page count too: a value there would
+    // otherwise look unknown, not unread.
+    error: error ?? moreError,
   };
 };

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronRight, Place, WantToTry } from "@/components/app/icons";
+import { Add, ChevronRight, Place, WantToTry } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { InsetSection, ListRow, Page } from "@/components/app/Page";
 import {
@@ -41,6 +41,9 @@ type WantToTryListProps = {
   /** `?kind=places|recipes` (an old link) opens on that cell. */
   initialFilter: WantToTryFilter;
 };
+
+/** H-47: Add, on "Don't add to a cellar", saving to Want to try. */
+export const ADD_WANTED_HREF = "/add?cellar=none&want=1";
 
 type Cell = Exclude<WantToTryFilter, null>;
 
@@ -237,6 +240,13 @@ export function WantToTryList({
         title="Want to try"
         count={empty ? null : counted(total, "saved", "saved")}
       />
+      {/* H-47: a drink the catalog doesn't hold yet. */}
+      <Button asChild variant="outline" className="self-start">
+        <Link href={ADD_WANTED_HREF} underline="none">
+          <Add aria-hidden />
+          Add a drink
+        </Link>
+      </Button>
       {empty ? (
         <PinnedEmpty
           glyph={WantToTry}

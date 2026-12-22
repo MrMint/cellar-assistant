@@ -14,6 +14,7 @@ import {
   importStartOf,
   reopenAddOnReturn,
   takeAddReturn,
+  wantsToTry,
 } from "./cold-add";
 
 const reader = (query: string) => {
@@ -59,6 +60,22 @@ describe("coldAdd", () => {
       kind: "dialog",
       cellar: "c1",
     });
+  });
+
+  test("H-47: exactly cellar=none&want=1 adds to Want to try", () => {
+    assert.equal(wantsToTry(reader("cellar=none&want=1")), true);
+    assert.deepEqual(coldAdd(reader("cellar=none&want=1")), { kind: "route" });
+    for (const [query, cellar] of [
+      ["cellar=none", "none"],
+      ["want=1", undefined],
+      ["cellar=none&want=true", "none"],
+      ["cellar=c1&want=1", "c1"],
+      ["cellar=None&want=1", "None"],
+    ] as const) {
+      assert.equal(wantsToTry(reader(query)), false, query);
+      assert.equal(addCarriesWork(reader(query)), false, query);
+      assert.deepEqual(coldAdd(reader(query)), { kind: "dialog", cellar });
+    }
   });
 
   test("an empty param is no param", () => {

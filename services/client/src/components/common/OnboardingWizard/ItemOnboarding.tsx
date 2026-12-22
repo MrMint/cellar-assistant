@@ -6,6 +6,7 @@ import { includes, isNotNil } from "ramda";
 import {
   type MouseEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useEffect,
   useRef,
@@ -69,6 +70,8 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useWantAdded } from "@/components/want-to-try/useWantAdded";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { useOnHide } from "@/hooks/useOnHide";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
@@ -91,6 +94,7 @@ import { feedback } from "@/lib/feedback";
 import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
 import { closeSettled } from "./actors/closeOnboarding";
+import { readDefaults } from "./actors/fetchDefaults";
 import {
   emptyDefaults,
   finishedHref,
@@ -117,6 +121,7 @@ import {
   undoFinish,
   undoLanding,
 } from "./undo-file";
+import { useDraftWrite } from "./useDraftWrite";
 
 export type ItemOnboardingProps = {
   /** The type to read the label as: the route's, or the first default. */
@@ -170,6 +175,12 @@ export type ItemOnboardingProps = {
    * under the title.
    */
   contextPlace?: { id: string; name: string };
+  /**
+   * H-47: `?cellar=none&want=1` (Want to try's "Add a drink"): starts on
+   * "Don't add to a cellar", and what is saved goes on Want to try. Picking
+   * a cellar is having it, so then it doesn't.
+   */
+  want?: boolean;
   /**
    * `?retry=<file id>` (Capture-Place `resume-failed`, `Try again`): read a
    * failed draft's stored label again, in a new session.
@@ -380,7 +391,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   );
   // F-178: the draft a Retake replaces goes once a shot is sent (each run's
   // shutter, so it is held here). A failed discard is tried at the next shot.
-  const [, discardDraft] = useMutation(DiscardNeedsDetailsDraftMutation);
+  const discardDraft = useDraftWrite(DiscardNeedsDetailsDraftMutation);
   const replacing = useRef(props.replaces);
   const onShotSent = useCallback(() => {
     const id = replacing.current;
@@ -391,7 +402,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     });
   }, [discardDraft]);
   const [, removeFromCellar] = useMutation(RemoveItemFromCellarMutation);
-  const [, reopenDraft] = useMutation(ReopenDraftMutation);
+  const reopenDraft = useDraftWrite(ReopenDraftMutation);
   // F-212: a resumed draft's sheet stays up while Undo runs; one tap only.
   const undoing = useRef(false);
   const undoFiled = useCallback(
@@ -454,7 +465,20 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   );
   // ADD-39/56: `Add new` creates the read item from its own session, into
   // the cellar it was shot for; the ghost button spins while it is in flight.
-  const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
+  const confirmOnboarding = useDraftWrite(ConfirmNeedsDetailsDraftMutation);
+  // H-47: a photo filed from the strip with no cellar goes there too.
+  const wantAdded = useWantAdded();
+  const wantFiled = useCallback(
+    (
+      entry: VisitEntry,
+      item: { itemType: ApiItemType; itemId: string; name?: string },
+    ) => {
+      if (props.want === true && entry.cellarId === undefined) {
+        void wantAdded(item);
+      }
+    },
+    [props.want, wantAdded],
+  );
   const addNewEntry = useCallback(
     async (entry: VisitEntry) => {
       const { defaults, itemType } = entry;
@@ -473,6 +497,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           cellarId: entry.cellarId ?? null,
         });
         feedback("success");
+        wantFiled(entry, { ...added, name: defaults.values.name.trim() });
         replaceEntry(entry.id, (now) => ({
           ...now,
           status: "added",
@@ -500,7 +525,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         });
       }
     },
-    [confirmOnboarding, replaceEntry],
+    [confirmOnboarding, replaceEntry, wantFiled],
   );
   // ADD-53: offline, the shutter stays live and each label shot waits on
   // the strip; back online, they are sent one at a time, as they were shot.
@@ -520,6 +545,65 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   // draft just reopened (`resumeDraft`) is dropped for a plain camera.
   const latestRun = useRef(run);
   latestRun.current = run;
+  // V1-2: Next keeps this page mounted, so a second entry (another draft's
+  // `Edit details`, a `Retake`) only changes these props. The new entry is
+  // followed here, not by a remount, which would drop the strip. What was
+  // half typed is kept first; if it can't be, it stays on screen, and the
+  // entry is followed the next time the page is shown.
+  const halfTyped = useRef<HalfTyped>(null);
+  const askedDraft = draftIdFrom(props.resumeId);
+  const { retryFileId: askedRetry, replaces: askedReplaces } = props;
+  const askedKey = [askedDraft, askedRetry, askedReplaces].join("|");
+  const followed = useRef(askedKey);
+  // The run an entry's one-time props (`?retry=`) belong to.
+  const [entryRun, setEntryRun] = useState(0);
+  const showing = useRef(resumeId);
+  showing.current = resumeId;
+  useEffect(() => {
+    if (followed.current === askedKey) return;
+    const follow = () => {
+      followed.current = askedKey;
+      replacing.current = askedReplaces;
+    };
+    if (
+      askedDraft === showing.current &&
+      askedRetry === undefined &&
+      askedReplaces === undefined
+    ) {
+      // `resumeDraft` or `restart` got here first; this is their address.
+      follow();
+      return;
+    }
+    const open = () => {
+      follow();
+      setResumePhoto(undefined);
+      setKind(undefined);
+      setPicked(undefined);
+      setResumeId(askedDraft);
+      setEntryRun(latestRun.current + 1);
+      setRun(latestRun.current + 1);
+    };
+    const form = halfTyped.current;
+    if (form === null || !form.typed) {
+      open();
+      return;
+    }
+    let live = true;
+    void form.keep().then((saved) => {
+      if (!live) return;
+      if (!saved) {
+        notify("This isn’t saved yet. Close it, then try again.", {
+          tone: "error",
+        });
+        return;
+      }
+      notify("Kept in To finish");
+      open();
+    });
+    return () => {
+      live = false;
+    };
+  }, [askedKey, askedDraft, askedRetry, askedReplaces]);
   const restart = useCallback(() => {
     if (latestRun.current !== run) return;
     // Drop `?draft=`: the next run is a new bottle.
@@ -528,6 +612,25 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     setKind(undefined);
     setRun((n) => n + 1);
   }, [run, resumeId, navigate, pathname]);
+  // A resumed draft put away saved or filed is read afresh when the same
+  // address opens again; its `?draft=` stays.
+  const reread = useCallback(() => {
+    if (latestRun.current === run) setRun(run + 1);
+  }, [run]);
+  // H-62: the cellar the server said this person can't add to.
+  const [refused, setRefused] = useState<string | undefined>(undefined);
+  const onCellarRefused = useCallback((name: string) => {
+    setPicked(null);
+    setRefused(name);
+    notify(`You can’t add to ${name}. Pick another cellar.`, {
+      id: "cellar-refused",
+      tone: "error",
+    });
+  }, []);
+  const pickCellar = useCallback((cellarId: string | null) => {
+    setPicked(cellarId);
+    setRefused(undefined);
+  }, []);
   // `None of these` and `What is it?`'s answer: the photo's draft, reopened
   // here as the draft sheet (in the kind picked, when one was).
   const resumeDraft = useCallback(
@@ -603,14 +706,19 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         resumeId={resumeId}
         resumePhoto={resumePhoto}
         pickedCellarId={picked}
-        onPickCellar={setPicked}
+        onPickCellar={pickCellar}
+        refusedCellar={refused}
+        onCellarRefused={onCellarRefused}
+        halfTypedRef={halfTyped}
+        onReread={reread}
         // A carried photo is the first bottle's; "Snap another" is a new one.
         initialPhoto={run === 0 ? props.initialPhoto : undefined}
-        retryFileId={run === 0 ? props.retryFileId : undefined}
+        retryFileId={run === entryRun ? props.retryFileId : undefined}
         onShotSent={onShotSent}
         onRestart={restart}
         onVisitOver={() => {
           setPicked(undefined);
+          setRefused(undefined);
           restart();
         }}
         strip={strip}
@@ -667,7 +775,12 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             ...(asking.maker === undefined ? {} : { maker: asking.maker }),
             ...(asking.name === undefined ? {} : { name: asking.name }),
           }}
-          onAdded={(filed) =>
+          onAdded={(filed) => {
+            wantFiled(asking, {
+              itemType: filed.item.type,
+              itemId: filed.item.id,
+              name: filed.item.name,
+            });
             replaceEntry(asking.id, (entry) => ({
               ...entry,
               status: "added",
@@ -683,8 +796,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 cellarId: entry.cellarId,
                 cellarItemId: filed.cellarItemId,
               }),
-            }))
-          }
+            }));
+          }}
           onNoneOfThese={() => {
             replaceEntry(asking.id, () => null);
             resumeDraft(asking.id);
@@ -703,7 +816,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           photo={asking.photo}
           itemType={asking.itemType ?? props.type}
           defaults={asking.defaults}
-          onAddedRead={(added) =>
+          onAddedRead={(added) => {
+            wantFiled(asking, added);
             replaceEntry(asking.id, (entry) => ({
               ...entry,
               status: "added",
@@ -722,9 +836,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 });
                 return bottle === undefined ? {} : { bottle };
               })(),
-            }))
-          }
-          onAddedCandidate={(filed) =>
+            }));
+          }}
+          onAddedCandidate={(filed) => {
+            wantFiled(asking, {
+              itemType: filed.item.type,
+              itemId: filed.item.id,
+              name: filed.item.name,
+            });
             replaceEntry(asking.id, (entry) => ({
               ...entry,
               status: "added",
@@ -740,8 +859,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 cellarId: entry.cellarId,
                 cellarItemId: filed.cellarItemId,
               }),
-            }))
-          }
+            }));
+          }}
           // N22 c: `Not this` makes the read New (`New · Add new`).
           onNotThis={() =>
             replaceEntry(asking.id, (entry) => ({
@@ -838,7 +957,19 @@ const ItemOnboardingRun = ({
   onRoute,
   routedNext,
   onTakeRouted,
+  halfTypedRef: halfTyped,
+  onReread,
+  refusedCellar,
+  onCellarRefused,
+  want = false,
 }: ItemOnboardingProps & {
+  /** What the draft form holds, for X and for a new entry to keep first. */
+  halfTypedRef: RefObject<HalfTyped | null>;
+  /** The resumed draft is read again from the server. */
+  onReread: () => void;
+  /** H-62: the name of the cellar that was refused, until another is picked. */
+  refusedCellar?: string;
+  onCellarRefused: (name: string) => void;
   onRestart: () => void;
   /** Decisions I: the shutter's photo goes to the router, not the read. */
   routing?: boolean;
@@ -879,10 +1010,11 @@ const ItemOnboardingRun = ({
   onUndoFiled?: (filed: Filed) => void;
 }) => {
   const urqlClient = useClient();
-  const [, saveDraft] = useMutation(SaveDraftMutation);
+  const saveDraft = useDraftWrite(SaveDraftMutation);
   const navigate = useNavigate();
   const pathname = usePathname();
   const capabilities = useAiCapabilities();
+  const refresh = useBackgroundRefresh();
 
   const resumeHref = useCallback(
     (id: string, itemType: ApiItemType, cellarId?: string) => {
@@ -933,9 +1065,56 @@ const ItemOnboardingRun = ({
   // START-1: left with its draft kept, so the next visit is a new bottle.
   const kept = useRef(false);
   useOnHide(() => {
-    if (resumeId !== undefined || restarted.current) return;
+    if (restarted.current) return;
+    if (resumeId !== undefined) {
+      if (kept.current || includes(state.value, ["leaving", "done"])) {
+        onReread();
+      }
+      return;
+    }
     if (atCamera || kept.current) onVisitOver();
   });
+  // H-62: said once, when the read comes back without its cellar.
+  const { refusedCellarId } = context;
+  const toldRefused = useRef(false);
+  useEffect(() => {
+    if (refusedCellarId === undefined || toldRefused.current) return;
+    toldRefused.current = true;
+    onCellarRefused(
+      cellars?.find((cellar) => cellar.id === refusedCellarId)?.name ??
+        (refusedCellarId === pinnedCellarId ? pinnedCellarName : undefined) ??
+        "that cellar",
+    );
+  }, [
+    refusedCellarId,
+    cellars,
+    pinnedCellarId,
+    pinnedCellarName,
+    onCellarRefused,
+  ]);
+  // V1-4: opened offline, the form has no session to save to: start it (the
+  // same id, so a second start is the same session) before the first save.
+  const startedHere = useRef<string | null>(null);
+  const openSession = async () => {
+    const id = context.itemOnboardingId;
+    if (context.sessionOpen || startedHere.current === id) return;
+    try {
+      await readDefaults(
+        {
+          urqlClient,
+          itemType,
+          itemOnboardingId: id,
+          barcode: context.barcode,
+          frontLabelFileId: context.frontLabelFileId,
+          backLabelFileId: context.backLabelFileId,
+        },
+        false,
+      );
+    } catch {
+      throw new Error("Not saved. Check your connection and try again.");
+    }
+    startedHere.current = id;
+  };
   // The scanner's code, as read off the label — not a stored (canonical)
   // one, so it is shown and sent as printed.
   const { barcode: scanned } = context;
@@ -968,7 +1147,7 @@ const ItemOnboardingRun = ({
       send({
         type: "SET_CELLAR",
         // FR-27 (F-188): else the home cellar, never the last used.
-        cellarId: resumed ?? defaultCaptureCellarId(cellars),
+        cellarId: want ? null : (resumed ?? defaultCaptureCellarId(cellars)),
       });
     }
   }, [
@@ -980,7 +1159,35 @@ const ItemOnboardingRun = ({
     pinnedCellarId,
     pickedCellarId,
     cellars,
+    want,
     send,
+  ]);
+
+  // H-47: what was saved with no cellar goes on Want to try, once.
+  const wantAdded = useWantAdded();
+  const wanted = useRef(false);
+  useEffect(() => {
+    if (!want || wanted.current || state.value !== "finalPrompt") return;
+    if (
+      context.existingItemId === undefined ||
+      context.cellarId !== undefined
+    ) {
+      return;
+    }
+    wanted.current = true;
+    void wantAdded({
+      itemType,
+      itemId: context.existingItemId,
+      name: context.itemName,
+    });
+  }, [
+    want,
+    state.value,
+    itemType,
+    context.existingItemId,
+    context.itemName,
+    context.cellarId,
+    wantAdded,
   ]);
 
   // ADD-45: this run's bottle came off the viewfinder's barcode card.
@@ -1173,12 +1380,14 @@ const ItemOnboardingRun = ({
   useEffect(() => {
     if (state.value !== "finalPrompt") return;
     captureDrafts.release(context.itemOnboardingId);
+    // V1-10: filed, its draft is off To finish.
+    refresh();
     // From any add path: the last cellar a bottle went into is the default
     // next time (here, on /add and on the item page's sheet).
     if (context.cellarId !== undefined) {
       rememberCapturePrefs({ cellarId: context.cellarId });
     }
-  }, [state.value, context.itemOnboardingId, context.cellarId]);
+  }, [state.value, context.itemOnboardingId, context.cellarId, refresh]);
 
   // Capture-Camera § The rule for a read: a bottle shot from the camera
   // lands on the strip (name · Added to Home Cellar · Undo) and the camera
@@ -1282,6 +1491,8 @@ const ItemOnboardingRun = ({
       status === "failed"
         ? unreadableReason(context.extractionError)
         : undefined;
+    // V1-10: an ask lists on To finish by itself.
+    refresh();
     // C-4: no feedback when a read arrives; only a touch gets one.
     onResult?.({
       id: context.itemOnboardingId,
@@ -1335,6 +1546,7 @@ const ItemOnboardingRun = ({
     context.topCandidate,
     context.extractionError,
     saveDraft,
+    refresh,
     onResult,
     onRestart,
   ]);
@@ -1344,7 +1556,7 @@ const ItemOnboardingRun = ({
   // <maker>` with one tap, `Add new` (ADD-39); anything less is an ask whose
   // Finish opens the draft form. Either way its draft is saved so that,
   // unanswered, it waits in To finish.
-  const stripAsk = state.matches("form")
+  const readAsk = state.matches("form")
     ? stripAskOf({
         shotHere: shotFromCamera && !context.resumed,
         labelSent: context.labelSent,
@@ -1357,6 +1569,9 @@ const ItemOnboardingRun = ({
         defaults: context.defaults,
       })
     : null;
+  // H-62: with its cellar refused, one tap would file it nowhere: it asks.
+  const stripAsk =
+    readAsk === "new" && refusedCellarId !== undefined ? "check" : readAsk;
   const newOnce = useRef(false);
   useEffect(() => {
     if (stripAsk === null || newOnce.current) return;
@@ -1476,20 +1691,36 @@ const ItemOnboardingRun = ({
   // START-1: X over a half-typed bottle keeps it in To finish first, then
   // closes. The click is held before Close hears it, and pressed again once
   // the draft is saved. If it can't be saved the form stays and says so, and
-  // the next X leaves without it.
-  const halfTyped = useRef<HalfTyped>(null);
-  const [, discardKept] = useMutation(DiscardNeedsDetailsDraftMutation);
-  const letGo = useRef(false);
+  // the next X leaves without it. V1-4: that holds only while the connection
+  // is as it was when it said so: back online, X saves (or warns again).
+  const discardKept = useDraftWrite(DiscardNeedsDetailsDraftMutation);
+  const passing = useRef(false);
+  const warnedWhile = useRef<"online" | "offline" | null>(null);
   const keepBeforeClose = (event: MouseEvent<HTMLDivElement>) => {
     const form = halfTyped.current;
-    if (letGo.current || form === null || !form.typed) return;
+    if (passing.current || form === null || !form.typed) return;
     const close = (event.target as Element).closest<HTMLElement>("button, a");
     if (close === null) return;
+    const connection = online ? "online" : "offline";
+    if (!online && warnedWhile.current === connection) {
+      warnedWhile.current = null;
+      return;
+    }
+    const leaveNow = () => {
+      warnedWhile.current = null;
+      passing.current = true;
+      close.click();
+      passing.current = false;
+    };
     event.preventDefault();
     event.stopPropagation();
     void form.keep().then((saved) => {
-      letGo.current = true;
       if (!saved) {
+        if (warnedWhile.current === connection) {
+          leaveNow();
+          return;
+        }
+        warnedWhile.current = connection;
         notify("Not saved. Close again to leave without it.", {
           tone: "error",
         });
@@ -1511,7 +1742,7 @@ const ItemOnboardingRun = ({
                 }),
             },
       );
-      close.click();
+      leaveNow();
     });
   };
   const closing =
@@ -1810,7 +2041,7 @@ const ItemOnboardingRun = ({
               // F-4: "Type it" read nothing, so the kind is the person's
               // to say here, as the type row says it before a shot.
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <p className="t-micro text-ink-3">Draft</p>
+                {context.resumed && <p className="t-micro text-ink-3">Draft</p>}
                 <TypePicker
                   value={itemType}
                   onValueChange={(next) =>
@@ -1830,6 +2061,17 @@ const ItemOnboardingRun = ({
               <Warning aria-hidden />
               <AlertDescription className="text-ink">
                 <p>{context.error}</p>
+              </AlertDescription>
+            </Alert>
+          )}
+          {refusedCellar !== undefined && context.cellarId === undefined && (
+            <Alert className="max-w-[600px]">
+              <Warning aria-hidden />
+              <AlertDescription className="text-ink">
+                <p>
+                  You can&rsquo;t add to {refusedCellar}. Pick another cellar at
+                  the top.
+                </p>
               </AlertDescription>
             </Alert>
           )}
@@ -1923,6 +2165,8 @@ const ItemOnboardingRun = ({
             sessionItemType={context.sessionItemType}
             halfTypedRef={halfTyped}
             itemOnboardingId={context.itemOnboardingId}
+            openSession={openSession}
+            want={want}
             defaultValues={context.defaults ?? emptyDefaults()}
             refill={context.refill}
             sessionBarcode={scanned?.text}

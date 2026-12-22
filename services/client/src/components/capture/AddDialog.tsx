@@ -326,11 +326,19 @@ export function AddDialog({
             </Button>
           )}
           {tab === "label" && !labelForm ? (
-            <AddCellarTitle
-              cellars={cellars ?? []}
-              value={cellarId}
-              onValueChange={setPicked}
-            />
+            <div className="flex min-w-0 flex-col items-start">
+              <AddCellarTitle
+                cellars={cellars ?? []}
+                value={cellarId}
+                onValueChange={setPicked}
+              />
+              {/* V1-9, L3: Add pressed at a place says so, as on phones. */}
+              {where.place !== undefined && (
+                <p className="t-cap max-w-full truncate text-ink-2">
+                  At {where.place.name}
+                </p>
+              )}
+            </div>
           ) : (
             // Over a photo, the form below says (and picks) where it goes.
             <h2 className="t-title line-clamp-1 text-ink">
@@ -448,6 +456,9 @@ export function AddDialog({
                   {...(current === undefined
                     ? {}
                     : { cellarId: current.id, cellarName: current.name })}
+                  {...(where.place === undefined
+                    ? {}
+                    : { contextPlace: where.place })}
                   initialPhoto={photo ?? undefined}
                   onScanAsMenu={(shot) => {
                     setTab("menu");

@@ -59,6 +59,11 @@ export type CaptureSurfaceProps = {
   /** `?replaces=<draft id>` (F-178): the failed draft a Retake replaces. */
   replaces?: string;
   /**
+   * `?cellar=none&want=1` (H-47): what is saved goes on Want to try, in no
+   * cellar unless one is picked.
+   */
+  want?: boolean;
+  /**
    * `?back=1` beside `?draft=` (H5-5): the resumed draft opens with its
    * back-label camera open. Without a draft to resume it asks nothing.
    */
@@ -121,6 +126,7 @@ export function CaptureSurface({
   contextPlace: place,
   retryFileId,
   replaces,
+  want = false,
   openBackLabel = false,
   pinned,
   closeHref,
@@ -128,6 +134,13 @@ export function CaptureSurface({
   const [resolved, setResolved] = useState<Resolved | null>(null);
   // Each switch, and each carried photo, starts its mode fresh.
   const [run, setRun] = useState(0);
+  // V1-2: this page stays mounted between visits, so a draft to finish (or
+  // a Retake, or Want to try's Add) can arrive while Menu or Recipe is up,
+  // or after a switch. It belongs to the label mode's run on screen then:
+  // `ItemOnboarding` follows it from there, strip and typed text and all.
+  const [entryRun, setEntryRun] = useState(0);
+  const entry = [resumeId, retryFileId, replaces, want ? "want" : ""].join("|");
+  const entered = useRef(entry);
   // Decisions I: the photo router, when this deployment has it. `/add`
   // opens without waiting for the answer; a late one lights Auto (below).
   const capabilities = useAiCapabilities();
@@ -141,7 +154,8 @@ export function CaptureSurface({
       photoToken === undefined ? undefined : photoHandoff.take(photoToken);
     // A draft to resume (or a label to read again) is a bottle's,
     // whatever was used last.
-    const resuming = resumeId !== undefined || retryFileId !== undefined;
+    const resuming =
+      resumeId !== undefined || retryFileId !== undefined || want;
     setResolved({
       modes: initialModes({
         routing,
@@ -152,7 +166,30 @@ export function CaptureSurface({
       }),
       ...(photo === undefined ? {} : { photo }),
     });
-  }, [resolved, routing, photoToken, resumeId, retryFileId, explicitMode]);
+  }, [
+    resolved,
+    routing,
+    photoToken,
+    resumeId,
+    retryFileId,
+    want,
+    explicitMode,
+  ]);
+
+  useEffect(() => {
+    if (resolved === null || entered.current === entry) return;
+    entered.current = entry;
+    const asked = entry !== "|||";
+    if (!asked || resolved.modes.mode === "bottle") {
+      setEntryRun(run);
+      return;
+    }
+    setResolved({
+      modes: initialModes({ routing, mode: "bottle", explicit: true }),
+    });
+    setEntryRun(run + 1);
+    setRun(run + 1);
+  }, [entry, resolved, routing, run]);
 
   // A late answer that turns the router on (or off) after `/add` opened,
   // before the person touched the row: Auto leads, or goes.
@@ -274,7 +311,9 @@ export function CaptureSurface({
           )}
           {modes.mode === "bottle" ? (
             <BackLabelIntent.Provider
-              value={openBackLabel && run === 0 && resumeId !== undefined}
+              value={
+                openBackLabel && run === entryRun && resumeId !== undefined
+              }
             >
               <Onboarding
                 key={run}
@@ -287,10 +326,11 @@ export function CaptureSurface({
                       cellarId: pinned.cellarId,
                       cellarName: pinned.cellarName,
                     })}
-                resumeId={run === 0 ? resumeId : undefined}
-                resumeCellarId={run === 0 ? resumeCellarId : undefined}
-                retryFileId={run === 0 ? retryFileId : undefined}
-                replaces={run === 0 ? replaces : undefined}
+                resumeId={run === entryRun ? resumeId : undefined}
+                resumeCellarId={run === entryRun ? resumeCellarId : undefined}
+                retryFileId={run === entryRun ? retryFileId : undefined}
+                replaces={run === entryRun ? replaces : undefined}
+                want={want && run === entryRun}
                 leading={leading}
                 modeRow={modeRow}
                 initialPhoto={resolved.photo}

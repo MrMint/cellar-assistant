@@ -146,6 +146,12 @@ export interface DefaultValuesResult {
    * in the session `itemOnboardingId` names. Absent: the picked kind stands.
    */
   itemType?: ApiItemType;
+  /**
+   * H-62: the server refused the cellar this was aimed at (it is not one the
+   * viewer may add to). It was read with no cellar instead, so the person
+   * picks another; the photo is not at fault.
+   */
+  cellarRefused?: boolean;
   /** The kind the server's session holds, when it is not `itemType`'s. */
   sessionItemType?: ApiItemType;
   /**

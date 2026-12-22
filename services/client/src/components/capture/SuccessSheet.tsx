@@ -4,6 +4,7 @@ import { BottomSheet } from "@/components/app/BottomSheet";
 import { Add, Camera, Success, Warning } from "@/components/app/icons";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { typeWords } from "@/components/drink-log/type-words";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
@@ -55,6 +56,8 @@ export function SuccessSheet({
   onDone,
 }: SuccessSheetProps) {
   const inCellar = cellarName !== undefined;
+  // V1-13: a coffee comes in a bag, a tea in a tin.
+  const { container } = typeWords(itemType);
   // W-21: "Snap another" only after a photo; a typed-in add goes again the
   // same way it came. "Add something else" (CAPTURE-44): "Add another" is one
   // more of this bottle everywhere else.
@@ -68,10 +71,10 @@ export function SuccessSheet({
           onDone();
         }
       }}
-      title={inCellar ? "+1 bottle" : "Added to the catalog"}
+      title={inCellar ? `+1 ${container}` : "Added to the catalog"}
       description={
         inCellar
-          ? `${itemName ?? "Your bottle"} is in ${cellarName}.${owned > 1 ? ` You now have ${owned}.` : ""}`
+          ? `${itemName ?? `Your ${container}`} is in ${cellarName}.${owned > 1 ? ` You now have ${owned}.` : ""}`
           : `${itemName ?? "Your item"} is ready to rate, rank and share.`
       }
       footer={
@@ -81,7 +84,7 @@ export function SuccessSheet({
             {photographed ? "Snap another" : "Add something else"}
           </Button>
           <Button variant="secondary" onClick={onDone}>
-            {inCellar ? "View bottle" : "View item"}
+            {inCellar ? `View ${container}` : "View item"}
           </Button>
           {onUndo !== undefined && (
             <Button variant="quiet-muted" onClick={onUndo}>
@@ -111,7 +114,7 @@ export function SuccessSheet({
         <p className="t-body text-ink-2">
           {inCellar
             ? "Rate it when you open it — it'll be waiting in your cellar."
-            : "Add it to a cellar from its page whenever you buy a bottle."}
+            : `Add it to a cellar from its page whenever you buy a ${container}.`}
         </p>
       </div>
       {imageError !== undefined && (

@@ -22,9 +22,16 @@ type Read = (name: string) => string | null | undefined;
 const present = (value: string | null | undefined): boolean =>
   value !== null && value !== undefined && value.trim() !== "";
 
+/**
+ * H-47: Want to try's "Add a drink", exactly `?cellar=none&want=1`: no
+ * cellar, and what is saved goes on Want to try. Anything else is not it.
+ */
+export const wantsToTry = (read: Read): boolean =>
+  read("cellar") === "none" && read("want") === "1";
+
 /** Whether this `/add` carries work the capture surface resumes (F-10). */
 export const addCarriesWork = (read: Read): boolean =>
-  ADD_WORK_PARAMS.some((name) => present(read(name)));
+  wantsToTry(read) || ADD_WORK_PARAMS.some((name) => present(read(name)));
 
 /** Where "Type it" and "Import a spreadsheet" go (imports' screen, J-44). */
 export const importHref = (

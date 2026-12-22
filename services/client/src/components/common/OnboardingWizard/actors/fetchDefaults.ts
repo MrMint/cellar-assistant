@@ -107,6 +107,25 @@ export const readDefaults = async (
   if (!result.ok) {
     if (result.error.code === "TRANSPORT")
       throw new Error(result.error.message);
+    // H-62: a cellar the viewer can't add to is refused as absent, before
+    // anything is stored. Read it with no cellar: if that goes through, it
+    // was the cellar, not the photo.
+    if (result.error.code === "NOT_FOUND" && cellarId !== undefined) {
+      const read = await readDefaults(
+        {
+          urqlClient,
+          itemType,
+          itemOnboardingId,
+          barcode,
+          frontLabelFileId,
+          backLabelFileId,
+          ...(routedItemType === undefined ? {} : { routedItemType }),
+        },
+        follow,
+        fallback,
+      );
+      return { ...read, cellarRefused: true };
+    }
     return {
       defaults: emptyDefaults(),
       itemOnboardingId,
