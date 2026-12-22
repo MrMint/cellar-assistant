@@ -16,7 +16,7 @@
  *   extraction completes, which is before any line is matched — on a
  *   backing-off schedule that gives up after a few minutes with a
  *   "Check again" (no subscriptions);
- * - the headline is "8 read · 2 matched · 3 to confirm · 3 new" — only a
+ * - the headline is "8 read · 2 matched · 3 to check · 3 new" — only a
  *   confirmed line is matched — and says "matching…" instead of guessing
  *   while the run is still going. A menu longer than the loaded page is
  *   counted by the server (`MenuScan.matchCounts`), re-read after each
@@ -267,7 +267,7 @@ export function ScanStuck({
         <div className="flex flex-col items-center gap-2">
           <Button asChild>
             <Link href={retakeHref(place)} underline="none" onClick={onRetry}>
-              Retry
+              Retake
             </Link>
           </Button>
           <Button variant="outline" onClick={onDelete}>

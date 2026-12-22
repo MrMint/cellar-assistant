@@ -6,6 +6,7 @@ import {
   hoursLines,
   type PlaceListEntry,
   type PlaceWhere,
+  phoneWords,
   placePrimary,
   rankLine,
 } from "./PlaceSections";
@@ -186,5 +187,13 @@ describe("metersBetween (PLC-31's distance)", () => {
     assert.equal(metersBetween(here, here), 0);
     const north = metersBetween(here, { latitude: 44.07, longitude: -89.4 });
     assert.ok(Math.abs(north - 111_195) < 200, String(north));
+  });
+});
+
+describe("phoneWords (MAP-36)", () => {
+  test("a stored North American number reads as Google writes them", () => {
+    assert.equal(phoneWords("+16125550199"), "(612) 555-0199");
+    assert.equal(phoneWords("(612) 555-0103"), "(612) 555-0103");
+    assert.equal(phoneWords("+44 20 7946 0958"), "+44 20 7946 0958");
   });
 });

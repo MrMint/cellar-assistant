@@ -21,7 +21,7 @@ describe("ScanStuck (F-5)", () => {
       <ScanStuck place={{ id: "p1" }} onDelete={() => {}} />,
     );
     assert.match(html, /Couldn(&#x27;|')t read this menu/);
-    const retry = /<a[^>]*>Retry<\/a>/.exec(html)?.[0] ?? "";
+    const retry = /<a[^>]*>Retake<\/a>/.exec(html)?.[0] ?? "";
     assert.match(retry, /data-variant="default"/);
     assert.match(retry, /href="\/add\?mode=menu&amp;place=p1"/);
     const del = /<button[^>]*>Delete scan<\/button>/.exec(html)?.[0] ?? "";

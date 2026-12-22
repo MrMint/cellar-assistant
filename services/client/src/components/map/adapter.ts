@@ -877,6 +877,12 @@ export function pinAddressDraft(
 export function pinAddressNotFound(
   loading: boolean,
   draft: Partial<Record<PinAddressField, string>>,
+  /** What the address fields hold now (MAP-33): filled in, nothing's missing. */
+  held: readonly string[],
 ): boolean {
-  return !loading && Object.keys(draft).length === 0;
+  return (
+    !loading &&
+    Object.keys(draft).length === 0 &&
+    held.every((value) => value.trim() === "")
+  );
 }

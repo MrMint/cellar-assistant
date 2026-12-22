@@ -666,6 +666,16 @@ export function PlaceActionsRow({
 
 const PLACE_CLOSED_WHY = "place-closed-why";
 
+/**
+ * MAP-36: a phone number as Google writes the ones it gives: a North American
+ * number stored as "+16125550199" reads "(612) 555-0199". Any other number
+ * stays as it is.
+ */
+export const phoneWords = (phone: string): string => {
+  const parts = /^\+?1(\d{3})(\d{3})(\d{4})$/.exec(phone.trim());
+  return parts ? `(${parts[1]}) ${parts[2]}-${parts[3]}` : phone;
+};
+
 // ── Info ───────────────────────────────────────────────────────────────
 
 const DAY_NAMES = [
@@ -805,7 +815,7 @@ export function PlaceInfoCard({
       )}
       {phone && (
         <ContactRow icon={Phone} href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
-          {phone}
+          {phoneWords(phone)}
         </ContactRow>
       )}
       {website && (
