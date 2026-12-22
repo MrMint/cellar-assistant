@@ -74,6 +74,42 @@ export function holdTallest(node: HTMLElement): (() => void) | undefined {
   return () => observer.disconnect();
 }
 
+/** The visual viewport is this much shorter than the page under a keyboard. */
+const KEYBOARD_PX = 60;
+
+/**
+ * Fits an open sheet to a phone that was turned. While a field in it has the
+ * focus, vaul pins the sheet's height at the first turn and keeps it after the
+ * phone is turned back; and a field the shorter sheet cut off stays cut off.
+ */
+function useTurnedSheet(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    let width = window.innerWidth;
+    let frame = 0;
+    const onResize = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      cancelAnimationFrame(frame);
+      // After vaul, which answers the visual viewport's own resize.
+      frame = requestAnimationFrame(() => {
+        const field = document.activeElement;
+        const sheet = field?.closest<HTMLElement>("[data-vaul-drawer]");
+        if (!field || !sheet) return;
+        const shown = window.visualViewport?.height ?? window.innerHeight;
+        // Under a keyboard the height is vaul's: it lifts the sheet clear.
+        if (window.innerHeight - shown < KEYBOARD_PX) sheet.style.height = "";
+        field.scrollIntoView({ block: "nearest" });
+      });
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      cancelAnimationFrame(frame);
+    };
+  }, [open]);
+}
+
 /**
  * Whether an overlay takes its desktop shape: from `md` up as it opens, and
  * then until it has closed, whatever the width does. The sheet and the
@@ -100,7 +136,9 @@ export function useHeldDesktop(open: boolean): boolean {
     const timer = setTimeout(() => setHeld(null), VAUL_SETTLE_MS);
     return () => clearTimeout(timer);
   }, [closing]);
-  return held?.desktop ?? desktop;
+  const shape = held?.desktop ?? desktop;
+  useTurnedSheet(open && !shape);
+  return shape;
 }
 
 /**

@@ -134,4 +134,40 @@ describe("an overlay keeps the shape it opened in", () => {
     await show(true);
     assert.equal(shape(), "dialog");
   });
+
+  // vaul pins a height at the first resize with a field focused.
+  for (const [keyboard, height] of [
+    [false, ""],
+    [true, "387px"],
+  ] as const) {
+    test(`turned ${keyboard ? "under a keyboard, the sheet's height stays vaul's" : "without a keyboard, the sheet takes its own height again"}`, async () => {
+      width.set(430);
+      await show(false);
+      await show(true);
+      await type("Rack 3");
+      const seen: Element[] = [];
+      field().scrollIntoView = function (this: Element) {
+        seen.push(this);
+      };
+      const sheet = field().closest<HTMLElement>("[data-vaul-drawer]");
+      assert.ok(sheet);
+      sheet.style.height = "387px";
+      const real = Object.getOwnPropertyDescriptor(window, "visualViewport");
+      Object.defineProperty(window, "visualViewport", {
+        configurable: true,
+        value: Object.assign(new EventTarget(), {
+          height: window.innerHeight - (keyboard ? 250 : 0),
+        }),
+      });
+      try {
+        await turn(932);
+        await act(() => new Promise((r) => setTimeout(r, 50)));
+        assert.equal(sheet.style.height, height);
+        assert.deepEqual(seen, [field()], "the field is brought into view");
+      } finally {
+        if (real) Object.defineProperty(window, "visualViewport", real);
+        else Reflect.deleteProperty(window, "visualViewport");
+      }
+    });
+  }
 });
