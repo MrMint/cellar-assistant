@@ -33,7 +33,7 @@ describe("BreakWords (VA-7)", () => {
         out.includes(`<span class="sr-only select-none">${word}</span>`),
       );
       const drawn = out.slice(out.indexOf('<span aria-hidden="true">'));
-      assert.equal(drawn.replace(/<[^>]*>/g, ""), word);
+      assert.equal(drawn.split(/<[^>]*>/).join(""), word);
     }
   });
 

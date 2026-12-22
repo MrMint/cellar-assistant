@@ -41,7 +41,8 @@ const line = (place: unknown, viewer: string) => {
   return (
     html
       .match(/data-slot="cellar-access"[^>]*>(.*?)<\/(?:p|span|div)>/)?.[1]
-      ?.replace(/<[^>]*>/g, "") ?? null
+      ?.split(/<[^>]*>/)
+      .join("") ?? null
   );
 };
 

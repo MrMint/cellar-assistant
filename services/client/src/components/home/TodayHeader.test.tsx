@@ -26,7 +26,8 @@ const heading = (session: string | undefined, saved?: string) =>
     </ShellViewerContext.Provider>,
   )
     .match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]
-    ?.replace(/<[^>]+>/g, "");
+    ?.split(/<[^>]+>/)
+    .join("");
 
 describe("TodayHeader's name", () => {
   test("the saved name wins; the session's stands in until it is here", () => {
