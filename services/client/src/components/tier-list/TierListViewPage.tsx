@@ -618,6 +618,17 @@ export function TierListViewPage({
   const isArranging = canArrange && arranging;
   /** FR-8: the newest seq when Edit order opened; null outside it. */
   const [sessionFloor, setSessionFloor] = useState<number | null>(null);
+  /**
+   * A step was refused because another device had edited the list. Its edit is
+   * not this session's to undo, so the refresh that brings it in raises the
+   * floor past it.
+   */
+  const changedElsewhere = useRef(false);
+  useEffect(() => {
+    if (!changedElsewhere.current) return;
+    changedElsewhere.current = false;
+    setSessionFloor(newestSeq(data.history ?? NO_HISTORY));
+  }, [data.history]);
   const history = useMemo(
     () => sessionHistory(listHistory, isArranging ? sessionFloor : null),
     [listHistory, isArranging, sessionFloor],
@@ -730,6 +741,7 @@ export function TierListViewPage({
       steppingRef.current = false;
       if (!result.success) {
         notify(result.error, { tone: "error", id: TIER_LIST_EDIT_TOAST });
+        changedElsewhere.current = result.moved === true;
         refresh();
         return;
       }

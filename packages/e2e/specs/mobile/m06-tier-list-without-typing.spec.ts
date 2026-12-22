@@ -114,9 +114,7 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
     );
 
     await page.goto(`/tier-lists/${id}`);
-    await page
-      .getByRole("button", { name: "Add a wine", exact: true })
-      .tap();
+    await page.getByRole("button", { name: "Add a wine", exact: true }).tap();
     const sheet = page.getByRole("dialog", { name: "Add a wine" });
     await expect(sheet).toBeVisible();
     // No typing: the sections are there before any search.
@@ -141,7 +139,7 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
 
     const toast = page
       .locator("[data-sonner-toast]")
-      .filter({ hasText: /^Added 2 entries/ });
+      .filter({ hasText: /^Added 2 wines/ });
     await expect(toast, "no toast counting the multi-add").toBeVisible({
       timeout: 15_000,
     });
@@ -191,8 +189,8 @@ test("a list started from your ratings lands pre-banded", async ({ page }) => {
 
     await page.goto("/tier-lists/add");
     await page
-      .getByRole("group", { name: "Kind" })
-      .getByRole("button", { name: label })
+      .getByRole("radiogroup", { name: "Kind" })
+      .getByRole("radio", { name: label })
       .tap();
     // An unnamed list takes the type's name.
     await expect(page.getByLabel("Name")).toHaveValue(
@@ -318,7 +316,7 @@ test.describe("at 320 pt", () => {
     const bar = page.getByRole("region", { name: "Rearranging" });
     await expect(bar).toBeVisible();
     // The dock (F-91): "Add a <kind>" and Done until a row is picked, then
-    // the moves; no Undo or Redo in the bar (FR-8).
+    // the moves.
     for (const name of [/^Add an? \w+$/, /^Done$/]) {
       await expect(bar.getByRole("button", { name })).toBeVisible();
     }
@@ -334,18 +332,17 @@ test.describe("at 320 pt", () => {
     ]) {
       await expect(bar.getByRole("button", { name })).toBeVisible();
     }
+    // F-91: the bar itself is flush and full width; its controls keep the
+    // 16 px gutters.
     const edges = await edgesOf(bar);
-    expect(
-      edges.left,
-      "the bar crosses the left gutter",
-    ).toBeGreaterThanOrEqual(16 - 0.5);
-    expect(edges.right, "the bar crosses the right gutter").toBeLessThanOrEqual(
-      320 - 16 + 0.5,
-    );
     for (const button of await bar.getByRole("button").all()) {
       const b = await edgesOf(button);
-      expect(b.right, "a control spills out of the bar").toBeLessThanOrEqual(
-        edges.right + 0.5,
+      expect(
+        b.left,
+        "a control crosses the left gutter",
+      ).toBeGreaterThanOrEqual(16 - 0.5);
+      expect(b.right, "a control crosses the right gutter").toBeLessThanOrEqual(
+        320 - 16 + 0.5,
       );
     }
     const overflow = await bar.evaluate(
