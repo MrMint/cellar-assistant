@@ -108,7 +108,7 @@ import { type OnboardingResult, OnboardingWizard } from "./index";
 import { MatchList } from "./MatchList";
 import { OnboardingMachine, typedDraft, unreadableReason } from "./machines";
 import { type HalfTyped, OnboardingItemForm } from "./OnboardingItemForm";
-import { SaveDraftMutation } from "./queries";
+import { OwnedBottlesQuery, SaveDraftMutation } from "./queries";
 import { stripAskOf } from "./strip-ask";
 import {
   type FiledBottle,
@@ -1411,6 +1411,20 @@ const ItemOnboardingRun = ({
   // Quick add files another bottle of the matched catalogue item (N02). It
   // creates nothing: the machine only reaches quickReview with a match.
   const { catalogMatch } = context;
+  // CAPTURE-42: how many of it you have, once the bottle is in the cellar.
+  const [{ data: ownedData }] = useQuery({
+    query: OwnedBottlesQuery,
+    variables: { itemId: context.existingItemId ?? "", type: itemType },
+    pause:
+      state.value !== "finalPrompt" ||
+      shotFromCamera ||
+      !isNotNil(context.cellarId),
+    requestPolicy: "network-only",
+  });
+  const owned =
+    ownedData?.item?.__typename === "QueryItemSuccess"
+      ? (ownedData.item.data.myBottles.totalCount ?? undefined)
+      : undefined;
   const handleQuickAddConfirm = useCallback(async (): Promise<
     string | undefined
   > => {
@@ -1995,6 +2009,7 @@ const ItemOnboardingRun = ({
         itemType={itemType}
         itemName={context.itemName}
         cellarName={inCellar ? (cellarName ?? "your cellar") : undefined}
+        owned={owned}
         photo={displayPhoto}
         imageError={context.imageError}
         onSnapAnother={() => send({ type: "SNAP_ANOTHER" })}
@@ -2017,11 +2032,6 @@ const ItemOnboardingRun = ({
                   bottle,
                 });
               }
-            : undefined
-        }
-        onOpenNow={
-          inCellar && isNotNil(context.cellarItemId)
-            ? () => send({ type: "OPEN_NOW" })
             : undefined
         }
         onDone={() => {

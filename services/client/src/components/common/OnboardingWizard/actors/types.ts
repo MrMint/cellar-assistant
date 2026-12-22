@@ -68,6 +68,8 @@ export type FetchDefaultsInput = {
   barcode?: Barcode;
   frontLabelFileId?: string;
   backLabelFileId?: string;
+  /** H-43: the cellar it is going into, stored with the session. */
+  cellarId?: string;
   /**
    * F-6 (FR-3): the photo router's kind for this front label, or null when
    * it asked and was unsure; absent when no router saw the photo. Sent as
@@ -97,6 +99,8 @@ export type RereadLabelsInput = {
   frontLabelFileId?: string;
   /** The back-label capture, as a data URL. */
   backLabel: string;
+  /** H-43: the re-read is a new session, so it is told the cellar too. */
+  cellarId?: string;
 };
 
 export type RereadLabelsResult = DefaultValuesResult & {

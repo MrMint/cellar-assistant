@@ -820,19 +820,19 @@ describe("the real ending (N21's success sheet)", () => {
     assert.equal(actor.getSnapshot().status, "done");
   });
 
-  test("Open it now shows the bottle's page and uncorks nothing (X06)", async () => {
+  test("View bottle shows the bottle's page and uncorks nothing (START-13)", async () => {
     const { actor, pushed } = run({ confidence: 0.5 });
     await settled(actor);
     actor.send({ type: "CREATED", itemId: "new" });
     const filed = await waitFor(actor, (s) => s.value === "finalPrompt");
-    actor.send({ type: "OPEN_NOW" });
+    actor.send({ type: "DONE" });
     assert.equal(
       pushed[0],
       `/cellars/cellar-1/wines/${filed.context.cellarItemId}`,
     );
   });
 
-  test("F-36: Open it now keeps the success sheet up until the page changes", async () => {
+  test("F-36: View bottle keeps the success sheet up until the page changes", async () => {
     // The sheet holds a history entry (overlays/layers.ts). Closing it in the
     // same commit as the push takes that entry back off with history.back(),
     // which lands before Next's pushState and undoes the navigation: the URL
@@ -841,7 +841,7 @@ describe("the real ending (N21's success sheet)", () => {
     await settled(actor);
     actor.send({ type: "CREATED", itemId: "new" });
     await waitFor(actor, (s) => s.value === "finalPrompt");
-    actor.send({ type: "OPEN_NOW" });
+    actor.send({ type: "DONE" });
     assert.equal(actor.getSnapshot().value, "leaving");
     assert.equal(actor.getSnapshot().status, "active");
     assert.equal(pushed.length, 1);
@@ -854,19 +854,8 @@ describe("the real ending (N21's success sheet)", () => {
     await waitFor(actor, (s) => s.value === "finalPrompt");
     actor.send({ type: "DONE" });
     actor.send({ type: "DONE" });
-    actor.send({ type: "OPEN_NOW" });
     assert.equal(actor.getSnapshot().value, "leaving");
     assert.equal(pushed.length, 1);
-  });
-
-  test("no Open it now without a cellar", async () => {
-    const { actor, pushed } = run({ confidence: 0.5, inCellar: false });
-    await settled(actor);
-    actor.send({ type: "CREATED", itemId: "new" });
-    await waitFor(actor, (s) => s.value === "finalPrompt");
-    actor.send({ type: "OPEN_NOW" });
-    assert.equal(actor.getSnapshot().value, "finalPrompt");
-    assert.deepEqual(pushed, []);
   });
 });
 
@@ -1050,6 +1039,11 @@ describe("the router's answer reaches the label read (F-6, FR-3)", () => {
     );
     assert.equal(sure?.routedItemType, "BEER");
     assert.equal(unsure?.routedItemType, null);
+  });
+
+  test("H-43: the read is told the cellar the bottle is going into", async () => {
+    const [read] = await reads({});
+    assert.equal(read?.cellarId, "c");
   });
 
   test("a shot no router saw sends no answer, so the read asks", async () => {

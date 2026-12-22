@@ -573,18 +573,15 @@ describe("heldBackNote (lists the API stops at 100 rows)", () => {
   });
 });
 
-describe("formLayout create mode (the old create forms' stars)", () => {
+describe("formLayout create mode", () => {
   const starred = (type: "SAKE" | "TEA" | "WINE", mode: "create" | "edit") =>
     formLayout(type, mode).flatMap((entry) =>
       entry.kind === "attribute" && entry.required ? [entry.field.key] : [],
     );
 
-  test("sake vintage + category and tea category are required on create", () => {
-    assert.deepEqual(starred("SAKE", "create"), ["vintageYear", "category"]);
-    assert.deepEqual(starred("TEA", "create"), ["category"]);
-  });
-
-  test("edit keeps the database's rule; other types are unchanged", () => {
+  test("adding asks for what the database requires, and no more (H-44)", () => {
+    assert.deepEqual(starred("SAKE", "create"), []);
+    assert.deepEqual(starred("TEA", "create"), []);
     assert.deepEqual(starred("SAKE", "edit"), []);
     assert.deepEqual(starred("TEA", "edit"), []);
     assert.deepEqual(starred("WINE", "create"), starred("WINE", "edit"));
