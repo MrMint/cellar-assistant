@@ -45,11 +45,16 @@ import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
 import {
+  AlreadyAddedError,
   addRefusedWords,
   findAlreadyAdded,
   readDraftNow,
 } from "@/components/common/OnboardingWizard/draft-bottles";
-import { bringDraftBack } from "@/components/common/OnboardingWizard/undo-file";
+import {
+  bringDraftBack,
+  type UndoProgress,
+  UndoUnfinished,
+} from "@/components/common/OnboardingWizard/undo-file";
 import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
@@ -122,6 +127,9 @@ type Row = DraftRow & { imageUrl?: string | null };
 
 /** A label still being read on this device (the capture store). */
 type Reading = { readonly id: string; readonly photo: string | null };
+
+/** Why Undo couldn't finish, and whether trying again could. */
+type Stuck = { readonly words: string; readonly again: boolean };
 
 /** How an add or a delete came out. */
 type Landing<T> =
@@ -540,7 +548,7 @@ export function NeedsDetailsScreen({
       /** The draft as it comes back, when not as it was. */
       returns?: Row;
       /** What to say when it couldn't be reversed, else null. */
-      reverse: (done: T) => Promise<string | null>;
+      reverse: (done: T, progress: UndoProgress) => Promise<Stuck | null>;
     },
   ) => {
     const id = row.draft.id;
@@ -598,6 +606,29 @@ export function NeedsDetailsScreen({
         return "done" in landing ? landing : null;
       });
     const { view } = act;
+    // XA-4: how far Undo got, so that trying again finishes it.
+    const progress: UndoProgress = {};
+    const undo = () => {
+      if (back) return;
+      restore();
+      undoing.current.add(id);
+      void sent.then(async (done) => {
+        const stuck =
+          done === null ? null : await act.reverse(done.done, progress);
+        undoing.current.delete(id);
+        if (done === null) return;
+        if (stuck !== null) {
+          back = false;
+          off.current.add(id);
+          drop(id);
+          notify(stuck.words, {
+            tone: "error",
+            ...(stuck.again ? { actionLabel: "Try again", undo } : {}),
+          });
+        }
+        refreshRef.current();
+      });
+    };
     lastSaid.current = id;
     notify(act.said, {
       id: SAVE_TOAST,
@@ -609,22 +640,7 @@ export function NeedsDetailsScreen({
               onClick: () => navigate.push(view),
             },
           }),
-      undo: () => {
-        if (back) return;
-        restore();
-        undoing.current.add(id);
-        void sent.then(async (done) => {
-          const stuck = done === null ? null : await act.reverse(done.done);
-          undoing.current.delete(id);
-          if (done === null) return;
-          if (stuck !== null) {
-            off.current.add(id);
-            drop(id);
-            notify(stuck, { tone: "error" });
-          }
-          refreshRef.current();
-        });
-      },
+      undo,
     });
   };
 
@@ -721,11 +737,14 @@ export function NeedsDetailsScreen({
     awaitFiling: boolean,
     /** Where the bottles went. */
     cellarId: string | null = row.draft.cellarId,
-  ): Promise<string | null> => {
+    progress: UndoProgress = {},
+  ): Promise<Stuck | null> => {
     const { id } = row.draft;
     const reopenRow = async () => {
       if (!(await reopen(id))) {
-        throw new Error(`${row.title} is out, but isn't back in To finish`);
+        throw new UndoUnfinished(
+          `${row.title} is out, but isn't back in To finish`,
+        );
       }
     };
     try {
@@ -741,13 +760,18 @@ export function NeedsDetailsScreen({
           changeCount(row, quantity);
           return true;
         },
+        progress,
       });
       if (stayed !== null) notify(stayed);
       return null;
     } catch (error) {
-      return error instanceof Error
-        ? error.message
-        : `Couldn't take ${row.title} back out`;
+      return {
+        words:
+          error instanceof Error
+            ? error.message
+            : `Couldn't take ${row.title} back out`,
+        again: error instanceof UndoUnfinished,
+      };
     }
   };
 
@@ -880,13 +904,16 @@ export function NeedsDetailsScreen({
         if (inAlready !== null) {
           return {
             refused: inAlready.message,
-            again: { undo: () => void alreadyAdded.undo(inAlready) },
+            // XA-3: finished somewhere else, it is not this page's to undo.
+            ...(inAlready instanceof AlreadyAddedError
+              ? { again: { undo: () => void alreadyAdded.undo(inAlready) } }
+              : {}),
           };
         }
         return { refused: `Couldn't add ${name}` };
       },
-      reverse: ({ cellarItemIds }) =>
-        comeBack(returns, cellarItemIds, true, into),
+      reverse: ({ cellarItemIds }, progress) =>
+        comeBack(returns, cellarItemIds, true, into, progress),
     });
   };
 
@@ -934,7 +961,7 @@ export function NeedsDetailsScreen({
       reverse: async () =>
         (await reopen(row.draft.id))
           ? null
-          : `Couldn't bring back ${row.title}`,
+          : { words: `Couldn't bring back ${row.title}`, again: true },
     });
 
   /**
@@ -1067,12 +1094,13 @@ export function NeedsDetailsScreen({
           : { cellarId, cellarItemId }),
       }),
       write: async () => ({ done: filed }),
-      reverse: ({ cellarItemIds, cellarItemId }) =>
+      reverse: ({ cellarItemIds, cellarItemId }, progress) =>
         comeBack(
           row,
           cellarItemIds ?? (cellarItemId === undefined ? [] : [cellarItemId]),
           false,
           cellarId,
+          progress,
         ),
     });
   };

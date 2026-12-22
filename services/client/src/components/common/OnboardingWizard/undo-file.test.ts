@@ -13,6 +13,8 @@ import {
   type ReopenDraft,
   type SaveDraft,
   type TakeBack,
+  type UndoProgress,
+  UndoUnfinished,
   undoFiledBottle,
   undoFinish,
   undoLanding,
@@ -586,5 +588,107 @@ describe("undoFiled (H-77: several bottles from one add)", () => {
       undoFinish({ ...no, takeBack: async () => null }, filed),
       /Nothing was taken back/,
     );
+  });
+});
+
+/** XA-4, XA-5: an answer lost halfway through Undo. */
+describe("Undo tried again", () => {
+  const run = (back: (Awaited<ReturnType<TakeBack>> | null)[]) => {
+    const calls: string[] = [];
+    let reopenLost = false;
+    const takeBack: TakeBack = async () => {
+      calls.push("takeBack");
+      return back.shift() ?? null;
+    };
+    const reopen: ReopenDraft = async () => {
+      calls.push("reopen");
+      return reopenLost
+        ? {}
+        : {
+            data: {
+              reopenDraft: {
+                __typename: "ItemOnboarding",
+                id: "d1",
+                toFinishReason: "DETAILS",
+                draftFields: null,
+              },
+            } as never,
+          };
+    };
+    const save: SaveDraft = async () => ({
+      data: { saveDraft: { __typename: "ItemOnboarding" } } as never,
+    });
+    const progress: UndoProgress = {};
+    const filed: FiledBottle = {
+      cellarId: "c1",
+      cellarItemId: "b1",
+      cellarItemIds: ["b1", "b2"],
+      draftId: "d1",
+    };
+    return {
+      calls,
+      lose: (lost: boolean) => {
+        reopenLost = lost;
+      },
+      undo: () =>
+        undoFinish({ remove: never, takeBack, reopen, save }, filed, progress),
+    };
+  };
+
+  test("XA-4: no answer to the take-back isn't 'nothing'; again, what is gone went out, and the draft is back", async () => {
+    const { calls, undo } = run([null, { removed: 0, kept: 0, missing: 2 }]);
+    await assert.rejects(undo(), (error: Error) => {
+      assert.ok(error instanceof UndoUnfinished);
+      assert.match(error.message, /Not sure .* Try again/);
+      return true;
+    });
+    assert.equal(await undo(), null);
+    assert.deepEqual(calls, ["takeBack", "takeBack", "reopen"]);
+  });
+
+  test("XA-4: a request that never arrived is sent again", async () => {
+    const { calls, undo } = run([null, { removed: 2, kept: 0, missing: 0 }]);
+    await assert.rejects(undo());
+    assert.equal(await undo(), null);
+    assert.deepEqual(calls, ["takeBack", "takeBack", "reopen"]);
+  });
+
+  test("XA-5: the reopen lost: again, only the reopen is sent", async () => {
+    const { calls, lose, undo } = run([{ removed: 2, kept: 0, missing: 0 }]);
+    lose(true);
+    await assert.rejects(undo(), UndoUnfinished);
+    lose(false);
+    assert.equal(await undo(), null);
+    assert.deepEqual(calls, ["takeBack", "reopen", "reopen"]);
+  });
+});
+
+describe("what Undo names", () => {
+  const typed = { input: { onboardingId: "d1" }, typed: true };
+  const filed = {
+    cellarId: "c1",
+    cellarItemId: "b1",
+    itemOnboardingId: "d1",
+    sessionOpen: true,
+  };
+
+  for (const itemType of ["WINE", "BEER", "SPIRIT", "COFFEE", "SAKE", "TEA"]) {
+    test(`XA-6: a typed ${itemType} goes back on To finish with its words`, () => {
+      const chosen = {
+        ...typed,
+        input: { onboardingId: "d1", itemType },
+      } as never;
+      const bottle = filedBottleOf(filed, chosen);
+      assert.equal(bottle?.draftId, "d1");
+      assert.equal(bottle?.chosen, chosen);
+      assert.deepEqual(undoLanding(bottle as FiledBottle), {
+        to: "href",
+        href: "/to-finish",
+      });
+    });
+  }
+
+  test("YA-3: bottles an earlier add put in are not this one's to undo", () => {
+    assert.equal(filedBottleOf({ ...filed, alreadyIn: 1 }, typed), undefined);
   });
 });

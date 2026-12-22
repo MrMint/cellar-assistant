@@ -109,6 +109,8 @@ let reopenHeld: Promise<void> | null = null;
 let confirmHeld: Promise<void> | null = null;
 /** Whether the bottle is there yet, for each ask to take it out. */
 let bottlesFiled: boolean[] = [];
+/** XA-4: how many TakeBackCellarItems answers get lost. */
+let takeBackLost = 0;
 /** Bottles opened since they were added: Undo leaves them. */
 let openedSince: string[] = [];
 const takenBack = (ids: string[]) => {
@@ -220,7 +222,7 @@ globalThis.fetch = (async (
               quantity: 1,
             },
           }
-        : operationName === "DraftBottles"
+        : operationName === "DraftBottles" && looked()
           ? {
               myCellars: {
                 __typename: "CellarConnection",
@@ -293,9 +295,10 @@ globalThis.fetch = (async (
                   }
                 : operationName === "TakeBackCellarItems"
                   ? {
-                      takeBackCellarItems: takenBack(
-                        variables.cellarItemIds as string[],
-                      ),
+                      takeBackCellarItems:
+                        takeBackLost-- > 0
+                          ? null
+                          : takenBack(variables.cellarItemIds as string[]),
                     }
                   : operationName === "ConfirmNeedsDetailsDraft" &&
                       /lost|refused|misfit|cellar/.test(confirms[0] ?? "")
@@ -450,6 +453,12 @@ const heldAfter = (input: SaveInput | undefined) => {
 };
 /** WM-1: how many of the draft's bottles are in already, of cand-1. */
 let inAlready = 0;
+/** XA-3: the draft is closed as soon as its bottles are looked for. */
+let closesOnBottles = false;
+const looked = () => {
+  if (closesOnBottles) draftStatus = "MATCHED";
+  return true;
+};
 /** They are the draft's first ones. */
 const fromFirst = (asked: Record<string, unknown>): number =>
   [GARNACHA_ID, ROSE_ID].some((id) => asked.id0 === draftBottleId(id, 0))
@@ -652,11 +661,13 @@ beforeEach(() => {
   lookAlikes = LOOK_ALIKES;
   draftStatus = "NEEDS_DETAILS";
   inAlready = 0;
+  closesOnBottles = false;
   bottleIn = null;
   lostAnswers = 0;
   elsewhere = {};
   lostRead = null;
   bottlesFiled = [];
+  takeBackLost = 0;
   openedSince = [];
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -1224,6 +1235,24 @@ describe("NeedsDetailsScreen", () => {
       "Dockside Rosé",
       "Morning Field",
     ]);
+  });
+
+  test("XA-4: Undo's answer lost: it isn't sure, and Try again brings the draft back", async () => {
+    takeBackLost = 1;
+    bottlesFiled = [false, false, false, false];
+    await render(screen(null, [], NV_DRAFTS));
+    await openDraft("Dockside Rosé");
+    await click(button("Add a bottle"));
+    await flush(10);
+    await act(async () => toasts.at(-1)?.undo?.());
+    await flush(30);
+    assert.match(toasts.at(-1)?.message ?? "", /Not sure/);
+    assert.equal(toasts.at(-1)?.actionLabel, "Try again");
+    assert.equal(ops("ReopenDraft").length, 0);
+    await act(async () => toasts.at(-1)?.undo?.());
+    await flush(2600);
+    assert.equal(ops("ReopenDraft")[0]?.variables.onboardingId, ROSE_ID);
+    assert.ok(rowTitles().includes("Dockside Rosé"));
   });
 
   test("H-85: bottles that never came are not called gone, and the draft stays finished", async () => {
@@ -2023,6 +2052,38 @@ describe("NeedsDetailsScreen", () => {
         );
       });
     }
+
+    test("XA-3: another tab's look-alike closed it: it is named, with View and no Undo", async () => {
+      inAlready = 2;
+      await askWhich("c-lake");
+      // It closes between this tab's look at the draft and its own bottles.
+      closesOnBottles = true;
+      await click(button("Add, Second look-alike"));
+      await flush(30);
+      const said = toasts.at(-1);
+      assert.equal(
+        said?.message,
+        "Already added somewhere else: 2 bottles of First look-alike",
+      );
+      assert.equal(said?.actionLabel, "View");
+      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.deepEqual(ops("TakeBackCellarItems"), []);
+      assert.deepEqual(rowTitles(), []);
+    });
+
+    test("XA-2: closed after it was said: Undo takes nobody's bottles", async () => {
+      inAlready = 2;
+      await askWhich("c-lake");
+      await click(button("Add, Second look-alike"));
+      await flush(20);
+      const undo = toasts.at(-1)?.undo;
+      assert.ok(undo);
+      draftStatus = "MATCHED";
+      await act(async () => undo());
+      await flush(20);
+      assert.deepEqual(ops("TakeBackCellarItems"), []);
+      assert.match(toasts.at(-1)?.message ?? "", /added somewhere else/);
+    });
 
     test("WM-1: the same look-alike again finishes the draft, as before", async () => {
       inAlready = 1;

@@ -705,6 +705,329 @@ describe.skipIf(skip)("ItemOnboardingActor (B2)", () => {
   /* "Never trust the client's done" (§4), fourth instance — E2f          */
   /* ------------------------------------------------------------------ */
 
+  /* ------------------------------------------------------------------ */
+  /* YA-1: a back label belongs to the draft it was added to             */
+  /* ------------------------------------------------------------------ */
+
+  describe("a back label for a draft that waits (YA-1 to YA-4)", () => {
+    const backRead: ItemDefaultsResult = {
+      ...fakeDefaults,
+      defaults: { name: "Château Test", country: "FR", style: "RED" },
+      raw: '{"name":"Château Test","country":"FR"}',
+      model: "test-vision-2",
+      confidence: 0.9,
+    };
+    const labels = (front: string, back: string | null = null) => ({
+      itemType: "WINE" as const,
+      frontLabelImageId: front,
+      backLabelImageId: back,
+    });
+    const saved = {
+      fields: { name: "Mine", attributes: { style: "RED" } },
+      confirmedFields: ["name"],
+      vintageAnswer: "UNANSWERED",
+    } as const;
+
+    /** A front label read, set aside with 3 bottles: what To finish lists. */
+    const withFront = async (db: DbOrTx) => {
+      await seedReferenceValues(db);
+      const user = await seedUser(db);
+      const ctx = userCtx(user, "ya1");
+      const cellarId = await seedCellar(db, user);
+      const front = await seedVerifiedFile(db, user);
+      const id = randomUUID();
+      const draft = await activate(newOnboardingActor(id, db, provider()));
+      await draft.start(ctx, labels(front));
+      return { user, ctx, cellarId, front, id, draft };
+    };
+    const threeWaiting = async (db: DbOrTx) => {
+      const made = await withFront(db);
+      await made.draft.saveDraft(made.ctx, {
+        ...saved,
+        cellarId: made.cellarId,
+        quantity: 3,
+      });
+      return made;
+    };
+    /** The client's second read: always a new id, both labels. */
+    const addBack = async (
+      db: DbOrTx,
+      ctx: Ctx,
+      user: string,
+      front: string,
+      read: ItemDefaultsProvider = provider(backRead),
+      back?: string,
+    ) => {
+      const id = randomUUID();
+      const backId = back ?? (await seedVerifiedFile(db, user));
+      const actor = await activate(newOnboardingActor(id, db, read));
+      return { id, backId, dto: await actor.start(ctx, labels(front, backId)) };
+    };
+    const waiting = async (db: DbOrTx, owner: string) => {
+      const rows = await (
+        await activate(createActor(DraftsCollectionActor, owner, db))
+      ).toFinish(userCtx(owner, "ya1"), {});
+      return rows.map(({ id, quantity, backLabelImageId }) => ({
+        id,
+        quantity,
+        backLabelImageId,
+      }));
+    };
+
+    it("is read into the draft, which keeps its count, cellar and fields, and no second session exists", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, cellarId, front, id, draft } =
+          await threeWaiting(db);
+        const before = await draft.get(ctx);
+        const { id: asked, backId, dto } = await addBack(db, ctx, user, front);
+        expect(dto).toMatchObject({
+          id,
+          status: "NEEDS_DETAILS",
+          quantity: 3,
+          cellarId,
+          backLabelImageId: backId,
+          confirmedFields: ["name"],
+          // An open form tells a save made elsewhere by it (R-248).
+          updatedAt: before.updatedAt,
+        });
+        expect(JSON.parse(dto.defaults ?? "null")).toMatchObject({
+          country: "FR",
+        });
+        expect(JSON.parse(dto.draftFields ?? "null")).toMatchObject({
+          name: "Mine",
+        });
+        expect(await onboardingRows(db, asked)).toEqual([]);
+        expect(await waiting(db, user)).toEqual([
+          { id, quantity: 3, backLabelImageId: backId },
+        ]);
+      });
+    });
+
+    it("the draft's own activation sees the back label on its next turn", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, draft } = await threeWaiting(db);
+        const { backId } = await addBack(db, ctx, user, front);
+        await draft.onActorMethodPre();
+        expect((await draft.get(ctx)).backLabelImageId).toBe(backId);
+      });
+    });
+
+    it("one draft or none through save, delete, undo, add and undo", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, id, draft } = await threeWaiting(db);
+        const { backId } = await addBack(db, ctx, user, front);
+        const one = [{ id, quantity: 3, backLabelImageId: backId }];
+        await draft.onActorMethodPre();
+        await draft.saveDraft(ctx, { ...saved, quantity: 3 });
+        expect(await waiting(db, user)).toEqual(one);
+        await draft.discardDraft(ctx);
+        expect(await waiting(db, user)).toEqual([]);
+        await draft.reopenDraft(ctx);
+        expect(await waiting(db, user)).toEqual(one);
+        await draft.confirm(ctx, {
+          name: "Mine",
+          cellarId: null,
+          attributes: { vintage: null, style: "RED" },
+        });
+        expect(await waiting(db, user)).toEqual([]);
+        await draft.reopenDraft(ctx);
+        expect(await waiting(db, user)).toEqual(one);
+        await draft.closeAsMatched(ctx, {});
+        expect(await waiting(db, user)).toEqual([]);
+      });
+    });
+
+    it("a read never saved takes it too, with the new read's look-alikes", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, id } = await withFront(db);
+        const { dto } = await addBack(db, ctx, user, front);
+        expect(dto).toMatchObject({ id, status: "COMPLETED" });
+        expect(
+          await countOf(
+            db,
+            sql`select count(*) from public.item_onboardings where user_id = ${user}::uuid`,
+          ),
+        ).toBe(1);
+      });
+    });
+
+    it("a second back label is read into the same draft; the same one twice is not read again", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, id } = await threeWaiting(db);
+        const first = await addBack(db, ctx, user, front);
+        const read = recordingProvider();
+        const again = await addBack(db, ctx, user, front, read, first.backId);
+        expect(again.dto.id).toBe(id);
+        expect(read.seen).toEqual([]);
+        const second = await addBack(db, ctx, user, front, read);
+        expect(read.seen).toHaveLength(1);
+        expect(await waiting(db, user)).toEqual([
+          { id, quantity: 3, backLabelImageId: second.backId },
+        ]);
+      });
+    });
+
+    it("a failed read leaves the draft as it was and adds none", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, draft } = await threeWaiting(db);
+        const before = await draft.get(ctx);
+        await expect(
+          addBack(db, ctx, user, front, async () => {
+            throw new Error("the model fell over");
+          }),
+        ).rejects.toThrow("the model fell over");
+        await draft.onActorMethodPre();
+        expect(await draft.get(ctx)).toEqual(before);
+        expect(await waiting(db, user)).toHaveLength(1);
+      });
+    });
+
+    it("with no reader set up, the draft keeps the photo and its first read", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, id } = await threeWaiting(db);
+        const { dto, backId } = await addBack(
+          db,
+          ctx,
+          user,
+          front,
+          unconfiguredItemDefaults,
+        );
+        expect(dto).toMatchObject({ id, backLabelImageId: backId });
+        expect(JSON.parse(dto.defaults ?? "null")).toMatchObject({
+          vintage: "2019-01-01",
+        });
+      });
+    });
+
+    it("an empty read of another kind stores nothing, and the read as that kind goes to the draft", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, id, draft } = await threeWaiting(db);
+        const before = await draft.get(ctx);
+        const { dto, backId } = await addBack(
+          db,
+          ctx,
+          user,
+          front,
+          provider({
+            ...fakeDefaults,
+            defaults: {},
+            raw: "{}",
+            detectedItemType: "BEER",
+          }),
+        );
+        expect(dto).toMatchObject({ id, detectedItemType: "BEER" });
+        await draft.onActorMethodPre();
+        expect(await draft.get(ctx)).toEqual(before);
+        const moved = await addBack(
+          db,
+          ctx,
+          user,
+          front,
+          provider(backRead),
+          backId,
+        );
+        expect(moved.dto).toMatchObject({ id, itemType: "WINE" });
+        expect(await waiting(db, user)).toHaveLength(1);
+      });
+    });
+
+    it("finished or deleted while the label was read, it stays so and nothing new waits", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, id, draft } = await threeWaiting(db);
+        const { dto } = await addBack(db, ctx, user, front, async () => {
+          await draft.discardDraft(ctx);
+          return backRead;
+        });
+        expect(dto).toMatchObject({
+          id,
+          status: "DISCARDED",
+          backLabelImageId: null,
+        });
+        const late = recordingProvider();
+        const after = await addBack(db, ctx, user, front, late);
+        expect(after.dto).toMatchObject({ id, status: "DISCARDED" });
+        expect(late.seen).toEqual([]);
+        expect(await waiting(db, user)).toEqual([]);
+      });
+    });
+
+    it("never reads into another person's draft, nor from their photo", async () => {
+      await withOnboardingDb(async (db) => {
+        const { ctx, front, draft } = await threeWaiting(db);
+        const before = await draft.get(ctx);
+        const stranger = await seedUser(db);
+        await expect(
+          addBack(db, userCtx(stranger, "ya1"), stranger, front),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+        // Past the photo check, the draft is still the owner's alone.
+        const id = randomUUID();
+        const actor = await activate(
+          newOnboardingActor(
+            id,
+            db,
+            provider(backRead),
+            undefined,
+            undefined,
+            async (_ctx, fileId) => ({
+              id: fileId,
+              verifiedAt: new Date().toISOString(),
+            }),
+          ),
+        );
+        const back = await seedVerifiedFile(db, stranger);
+        const own = await actor.start(
+          userCtx(stranger, "ya1"),
+          labels(front, back),
+        );
+        expect(own.id).toBe(id);
+        await draft.onActorMethodPre();
+        expect(await draft.get(ctx)).toEqual(before);
+      });
+    });
+
+    it("a cellar the caller can't write is refused before the draft is touched", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, draft } = await threeWaiting(db);
+        const before = await draft.get(ctx);
+        const theirs = await seedCellar(db, await seedUser(db));
+        const back = await seedVerifiedFile(db, user);
+        const actor = await activate(
+          newOnboardingActor(randomUUID(), db, provider(backRead)),
+        );
+        await expect(
+          actor.start(ctx, { ...labels(front, back), cellarId: theirs }),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        await draft.onActorMethodPre();
+        expect(await draft.get(ctx)).toEqual(before);
+      });
+    });
+
+    it("drafts already doubled: the one without a back label takes it, and each opens, adds and deletes", async () => {
+      await withOnboardingDb(async (db) => {
+        const { user, ctx, front, id, draft } = await threeWaiting(db);
+        const twin = randomUUID();
+        const back = await seedVerifiedFile(db, user);
+        await db.execute(sql`
+          insert into public.item_onboardings
+            (id, user_id, item_type, status, front_label_image_id, back_label_image_id, quantity)
+          values (${twin}::uuid, ${user}::uuid, 'WINE', 'NEEDS_DETAILS', ${front}::uuid, ${back}::uuid, 3)
+        `);
+        const { dto } = await addBack(db, ctx, user, front);
+        expect(dto.id).toBe(id);
+        const other = await activate(newOnboardingActor(twin, db));
+        await draft.onActorMethodPre();
+        await draft.confirm(ctx, {
+          name: "Mine",
+          cellarId: null,
+          attributes: { vintage: null, style: "RED" },
+        });
+        expect((await other.get(ctx)).status).toBe("NEEDS_DETAILS");
+        await other.discardDraft(ctx);
+        expect(await waiting(db, user)).toEqual([]);
+      });
+    });
+  });
+
   /**
    * E2d closed this on `MenuScanActor.create` and `ItemActor.attachImage`, E2e
    * on `RecipePhotoJobActor.start`, and all three missed `start` — where the
@@ -3256,6 +3579,16 @@ describe.skipIf(skip)("ItemOnboardingActor.reopenDraft (F-209)", () => {
         confirmedFields: [],
         vintageAnswer: "UNANSWERED",
       });
+    });
+  });
+
+  it("YA-4: Undo on a delete keeps the ids of its bottles; Undo on a finish moves them on", async () => {
+    await withOnboardingDb(async (db) => {
+      const { actor, ctx } = await savedDraft(db);
+      await actor.discardDraft(ctx);
+      expect((await actor.reopenDraft(ctx)).reopenCount).toBe(0);
+      await actor.closeAsMatched(ctx);
+      expect((await actor.reopenDraft(ctx)).reopenCount).toBe(1);
     });
   });
 

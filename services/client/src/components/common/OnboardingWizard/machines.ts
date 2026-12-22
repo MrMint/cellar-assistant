@@ -312,6 +312,10 @@ export const OnboardingMachine = createMachine(
          * `MATCHED` once it is filed rather than left open forever.
          */
         filedMatch?: boolean;
+        /** YA-3: bottles that were in the cellar before this add. */
+        alreadyIn?: number;
+        /** This run has tried to file its bottles once. */
+        addTried?: boolean;
         /** The cellar_items ID after adding item to cellar (used for redirect) */
         cellarItemId?: string;
         /**
@@ -1082,7 +1086,8 @@ export const OnboardingMachine = createMachine(
           idle: {
             on: {
               // X05/N21: the optional back label, read together with the
-              // front under a fresh session (`start` is idempotent per id).
+              // front under a fresh id (`start` is idempotent per id). The
+              // answer is the draft itself (YA-1).
               BACK_LABEL: {
                 target: "rereading",
                 actions: assign({
@@ -1114,8 +1119,9 @@ export const OnboardingMachine = createMachine(
                       }
                     : {
                         itemOnboardingId: event.output.itemOnboardingId,
-                        // A re-read is a new session, started here (N21).
-                        reopenCount: 0,
+                        // YA-1: the server reads it into the draft its front
+                        // label is on, undone finishes and all.
+                        reopenCount: event.output.reopenCount ?? 0,
                         sessionItemType:
                           event.output.sessionItemType ?? context.itemType,
                         backLabelFileId: event.output.backLabelFileId,
@@ -1184,6 +1190,9 @@ export const OnboardingMachine = createMachine(
               assign({
                 cellarItemId: ({ event }) => event.output.cellarItemIds[0],
                 cellarItemIds: ({ event }) => event.output.cellarItemIds,
+                // After a try of this run's own, they are this add's.
+                alreadyIn: ({ event, context }) =>
+                  context.addTried === true ? 0 : (event.output.alreadyIn ?? 0),
               }),
               "closeMatchedOnboarding",
             ],
@@ -1203,6 +1212,7 @@ export const OnboardingMachine = createMachine(
             {
               target: "addFailed",
               actions: assign({
+                addTried: true,
                 error: ({ event }) =>
                   event.error instanceof Error
                     ? event.error.message

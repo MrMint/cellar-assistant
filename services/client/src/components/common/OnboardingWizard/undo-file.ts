@@ -43,8 +43,9 @@ export type ShelvedBottle = {
   /** H-77: every bottle filed, when there was more than one. */
   readonly cellarItemIds?: readonly string[];
   /**
-   * F-209: the To finish draft this run finished (a resumed `?draft=`), which
-   * Undo puts back on To finish. Absent for a fresh capture.
+   * F-209: the draft this run finished, which Undo puts back on To finish: a
+   * resumed `?draft=`, or one added from its form (XA-6). Absent when no form
+   * was filled in.
    */
   readonly draftId?: string;
   /** VH-1, VH-5: what the form held when it was added. */
@@ -75,7 +76,9 @@ export type ChosenDraft = {
 /**
  * The bottle this run filed, taken from the machine's context at the moment
  * it lands, so a later run (Snap another) cannot change what Undo names.
- * A run that resumed a draft names it, so Undo reverses the whole finish.
+ * A run that resumed a draft names it, so Undo reverses the whole finish. So
+ * does one added from its form (`chosen`): what was typed there goes back on
+ * To finish and not away (XA-6, L7).
  * With no cellar it is the session that was finished (VN-3); nothing when
  * there was none (an item picked by its barcode).
  */
@@ -87,6 +90,10 @@ export const filedBottleOf = (
     resumed?: boolean;
     /** The server holds this run's session. */
     sessionOpen?: boolean;
+    /** YA-3: how many an earlier add had put in: those are not ours to undo. */
+    alreadyIn?: number;
+    /** It landed as a drink the catalog had, so nothing was made of it. */
+    filedMatch?: boolean;
     itemOnboardingId?: string;
   },
   chosen?: ChosenDraft,
@@ -100,11 +107,15 @@ export const filedBottleOf = (
       : undefined;
   }
   if (cellarItemId === undefined || cellarItemId === null) return undefined;
+  if ((context.alreadyIn ?? 0) > 0) return undefined;
   return {
     cellarId,
     cellarItemId,
     ...((cellarItemIds?.length ?? 0) > 1 ? { cellarItemIds } : {}),
-    ...(context.resumed === true && itemOnboardingId !== undefined
+    ...(itemOnboardingId !== undefined &&
+    (context.resumed === true ||
+      (chosen !== undefined &&
+        (context.sessionOpen === true || context.filedMatch !== true)))
       ? { draftId: itemOnboardingId, ...held }
       : {}),
   };
@@ -125,6 +136,20 @@ export const undoLanding = (
     : { to: "href", href: "/to-finish" };
 
 /**
+ * XA-4, XA-5: how far one Undo got, kept by its caller so that trying again
+ * finishes the half that is left.
+ */
+export type UndoProgress = {
+  /** The bottles are out: only the draft is left to bring back. */
+  out?: TakenBack;
+  /** Taking them out was asked, and nobody heard the answer. */
+  unsure?: boolean;
+};
+
+/** Undo stopped halfway: the same Undo again finishes it. */
+export class UndoUnfinished extends Error {}
+
+/**
  * Undo on a finished To finish draft, however it was finished (To finish's
  * Add, Edit details, Which one?): its bottles come out, then it comes back to
  * To finish. One opened, logged or moved since stays in the cellar, and the
@@ -138,16 +163,38 @@ export const bringDraftBack = async ({
   takeBack,
   reopen,
   keepCount,
+  progress,
 }: {
   takeBack: () => Promise<TakenBack | null>;
   /** Throws, in words, when the draft did not come back. */
   reopen: () => Promise<void>;
   /** Whether the count was saved. */
   keepCount: (quantity: number) => Promise<boolean> | boolean;
+  progress?: UndoProgress;
 }): Promise<string | null> => {
-  const out = await takeBack();
-  if (out === null) throw new Error("Nothing was taken back. Try again.");
-  if (out.removed === 0) throw new Error(takenBackWords(out));
+  let out = progress?.out;
+  if (out === undefined) {
+    const answer = await takeBack();
+    if (answer === null) {
+      // Nothing holds how far it got, so a second try starts over.
+      if (progress === undefined) {
+        throw new Error("Nothing was taken back. Try again.");
+      }
+      progress.unsure = true;
+      throw new UndoUnfinished("Not sure it came back out. Try again.");
+    }
+    // Gone since we asked without hearing: that is when they came out.
+    out =
+      progress?.unsure === true
+        ? {
+            removed: answer.removed + answer.missing,
+            kept: answer.kept,
+            missing: 0,
+          }
+        : answer;
+    if (out.removed === 0) throw new Error(takenBackWords(out));
+    if (progress !== undefined) progress.out = out;
+  }
   await reopen();
   if (out.kept + out.missing === 0) return null;
   const words = takenBackWords(out);
@@ -225,6 +272,7 @@ export const undoFinish = async (
     closeSettled?: (onboardingId: string) => Promise<void>;
   },
   filed: FiledBottle,
+  progress?: UndoProgress,
 ): Promise<string | null> => {
   if (filed.cellarId === null) {
     return undoFinishedOnly({ reopen, save, closeSettled }, filed);
@@ -277,13 +325,14 @@ export const undoFinish = async (
         "ItemOnboarding",
       );
       if (!reopened.ok) {
-        throw new Error(
-          `${cellarItemIds === undefined ? "The bottle is" : "The bottles are"} out, but the draft isn’t back on To finish.`,
+        throw new UndoUnfinished(
+          `${cellarItemIds === undefined ? "The bottle is" : "The bottles are"} out, but the draft isn’t back on To finish. Try again.`,
         );
       }
       draft = reopened.data;
     },
     keepCount: keep,
+    ...(progress === undefined ? {} : { progress }),
   });
   const back = draft;
   if (
