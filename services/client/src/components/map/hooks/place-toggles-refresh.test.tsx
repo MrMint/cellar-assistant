@@ -22,8 +22,12 @@ mock.module("@/lib/cache/invalidate-pages", () => ({
   },
 }));
 let said: string[] = [];
+let undo: (() => void) | undefined;
 mock.module("@/components/app/notify", () => ({
-  notify: (message: string) => said.push(message),
+  notify: (message: string, options?: { undo?: () => void }) => {
+    said.push(message);
+    undo = options?.undo;
+  },
 }));
 
 const { act } = await import("react");
@@ -33,6 +37,7 @@ const { usePlaceToggles } = await import("./usePlaceToggles");
 type Toggles = ReturnType<typeof usePlaceToggles>;
 let toggles: Toggles;
 let refusal: string | null = null;
+let sent: object[] = [];
 let root: ReturnType<typeof createRoot>;
 
 function Probe({ on }: { on: boolean }) {
@@ -41,7 +46,10 @@ function Probe({ on }: { on: boolean }) {
     loved: on,
     visited: on,
     wantToTry: !on,
-    setInteraction: async () => refusal,
+    setInteraction: async (patch) => {
+      sent.push(patch);
+      return refusal;
+    },
   });
   return null;
 }
@@ -56,6 +64,8 @@ const tap = async (which: keyof Toggles, on: boolean) => {
 beforeEach(() => {
   invalidations = 0;
   said = [];
+  sent = [];
+  undo = undefined;
   refusal = null;
   root = createRoot(document.createElement("div"));
 });
@@ -76,3 +86,45 @@ for (const which of ["love", "visit"] as const) {
     assert.match(said[0] ?? "", /^Couldn't update/);
   });
 }
+
+const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test("VL-5: Undo after Visited puts both marks back in one write", async () => {
+  await tap("visit", false);
+  assert.equal(toggles.visit.on, true);
+  assert.ok(undo);
+  await act(async () => {
+    undo?.();
+    await wait();
+  });
+  assert.deepEqual(sent, [
+    { isVisited: true },
+    { isVisited: false, wantToVisit: true },
+  ]);
+  assert.equal(toggles.visit.on, false);
+});
+
+test("VL-5: Undo after Visited was tapped off still brings Want to try back", async () => {
+  await tap("visit", false);
+  await act(async () => {
+    toggles.visit.toggle();
+    await wait();
+  });
+  await act(async () => {
+    undo?.();
+    await wait();
+  });
+  assert.deepEqual(sent.at(-1), { isVisited: false, wantToVisit: true });
+  assert.equal(toggles.visit.on, false);
+});
+
+test("VL-5: a refused Undo keeps Visited on and says so", async () => {
+  await tap("visit", false);
+  refusal = "This place is gone";
+  await act(async () => {
+    undo?.();
+    await wait();
+  });
+  assert.equal(toggles.visit.on, true);
+  assert.match(said.at(-1) ?? "", /^Couldn't update Visited/);
+});
