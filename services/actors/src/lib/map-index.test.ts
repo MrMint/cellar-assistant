@@ -40,8 +40,8 @@ import {
 } from "./map-index.ts";
 import { seedPlace } from "./search-testing.ts";
 import {
-  cloneTestDatabase,
   closeTestDb,
+  ownDatabaseUrl,
   resolveTestDatabase,
   withTestDb,
 } from "./testing.ts";
@@ -467,26 +467,6 @@ const moveTo = (db: DbOrTx, id: string, lng: number, lat: number) =>
   db.execute(sql`update public.places
     set location = st_setsrid(st_makepoint(${lng}, ${lat}), 4326)::geography
     where id = ${id}::uuid`);
-
-/**
- * A database of its own, for a test that must commit. Dropped by `drop`, or
- * with the run's own when a killed test never gets there.
- */
-const isolatedDatabase = async (tag: string) => {
-  const clone = await cloneTestDatabase(tag);
-  if (clone === undefined) {
-    throw new Error("this test needs a database the run owns (cellar_test*)");
-  }
-  const db = createDb(clone.url);
-  return {
-    db,
-    url: clone.url,
-    drop: async () => {
-      await db.$client.end();
-      await clone.drop();
-    },
-  };
-};
 
 /**
  * The harness's rollback transaction, at repeatable read: the invariants are
@@ -934,75 +914,83 @@ describe.skipIf(skip)("the cluster index in the database", () => {
     DB_TEST_MS,
   );
 
-  it("never shows a concurrent reader a mix of two indexes", async () => {
-    // Committed, because the point is a second connection — so in a database
-    // of its own, cloned from this run's template, where no other test file's
-    // transactions (or its lock) can see it or hold it up.
-    const { db, url, drop } = await isolatedDatabase("swap");
-    const reader = new pg.Client({ connectionString: url });
-    await reader.connect();
-    const seeded: string[] = [];
-    try {
-      for (let i = 0; i < 40; i += 1) {
-        seeded.push(
-          await seedPlace(db, {
-            name: `Swap ${i}`,
-            lng: -150 + (i % 8) * 0.3,
-            lat: -50 + Math.floor(i / 8) * 0.3,
-          }),
+  it(
+    "never shows a concurrent reader a mix of two indexes",
+    async () => {
+      // Committed, because the point is a second connection — so in a database
+      // of its own, which nothing else in this file or any other uses.
+      const url = ownDatabaseUrl("map_swap");
+      if (url === undefined) {
+        throw new Error(
+          "this test needs a database the run owns (cellar_test*)",
         );
       }
-      await rebuildMapIndex(db);
-      const total = async () =>
-        (
-          await db.execute<{ n: string }>(
-            sql`select count(*) as n from public.map_points`,
-          )
-        ).rows[0]?.n;
-      const first = Number(await total());
-      for (let i = 0; i < 40; i += 1) {
-        seeded.push(
-          await seedPlace(db, {
-            name: `Swap more ${i}`,
-            lng: -140 + i * 0.01,
-            lat: -45,
-          }),
-        );
-      }
-      const second = Number(await total());
+      const db = createDb(url);
+      const reader = new pg.Client({ connectionString: url });
+      await reader.connect();
+      const seeded: string[] = [];
+      try {
+        for (let i = 0; i < 40; i += 1) {
+          seeded.push(
+            await seedPlace(db, {
+              name: `Swap ${i}`,
+              lng: -150 + (i % 8) * 0.3,
+              lat: -50 + Math.floor(i / 8) * 0.3,
+            }),
+          );
+        }
+        await rebuildMapIndex(db);
+        const total = async () =>
+          (
+            await db.execute<{ n: string }>(
+              sql`select count(*) as n from public.map_points`,
+            )
+          ).rows[0]?.n;
+        const first = Number(await total());
+        for (let i = 0; i < 40; i += 1) {
+          seeded.push(
+            await seedPlace(db, {
+              name: `Swap more ${i}`,
+              lng: -140 + i * 0.01,
+              lat: -45,
+            }),
+          );
+        }
+        const second = Number(await total());
 
-      const seen = new Set<string>();
-      let reading = true;
-      const loop = (async () => {
-        while (reading) {
-          // One statement, one snapshot: every zoom's sum and the leaves.
-          const { rows } = await reader.query<{
-            sums: string;
-            leaves: string;
-          }>(`
+        const seen = new Set<string>();
+        let reading = true;
+        const loop = (async () => {
+          while (reading) {
+            // One statement, one snapshot: every zoom's sum and the leaves.
+            const { rows } = await reader.query<{
+              sums: string;
+              leaves: string;
+            }>(`
             select (select string_agg(s::text, ',' order by z)
                     from (select z, sum(n) as s from public.map_clusters group by z) t) as sums,
                    (select count(*) from public.map_place_leaf)::text as leaves`);
-          seen.add(`${rows[0]?.sums}|${rows[0]?.leaves}`);
-        }
-      })();
-      await rebuildMapIndex(db);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      reading = false;
-      await loop;
+            seen.add(`${rows[0]?.sums}|${rows[0]?.leaves}`);
+          }
+        })();
+        await rebuildMapIndex(db);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        reading = false;
+        await loop;
 
-      const whole = (n: number) =>
-        `${Array(INDEX_MAX_ZOOM + 1)
-          .fill(n)
-          .join(",")}|${n}`;
-      for (const snapshot of seen) {
-        expect([whole(first), whole(second)]).toContain(snapshot);
+        const whole = (n: number) =>
+          `${Array(INDEX_MAX_ZOOM + 1)
+            .fill(n)
+            .join(",")}|${n}`;
+        for (const snapshot of seen) {
+          expect([whole(first), whole(second)]).toContain(snapshot);
+        }
+        expect(seen.has(whole(second))).toBe(true);
+      } finally {
+        await reader.end();
+        await db.$client.end();
       }
-      expect(seen.has(whole(second))).toBe(true);
-    } finally {
-      await reader.end();
-      await drop();
-    }
-    // Cloning and dropping a database dominate: 35 s alone at load average 37.
-  }, 180_000);
+    },
+    DB_TEST_MS,
+  );
 });

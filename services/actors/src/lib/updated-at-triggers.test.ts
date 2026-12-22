@@ -110,9 +110,9 @@ const placeholder = (type: string, enumLabel: string | null): string => {
 describe.skipIf(skip)("updated_at triggers", () => {
   afterAll(closeTestDb);
 
-  // The locks below stop every reader of a table. Without a template (a URL
-  // somebody else manages) there is no clone.
-  it.skipIf(process.env.ACTORS_TEST_TEMPLATE_DATABASE === undefined)(
+  // The locks below stop every reader of a table. A URL somebody else
+  // manages has no such database.
+  it.skipIf(process.env.ACTORS_TEST_RUN_DATABASE_URL === undefined)(
     "run in a database no other test file uses",
     async () => {
       const { rows } = await withTestDb((db) =>
