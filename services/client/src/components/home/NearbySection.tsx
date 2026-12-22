@@ -35,24 +35,22 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits, useUnitsKnown } from "@/components/user/units";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
 import { SEE_ALL_CLASS, SectionHead, SeeAllChevron } from "./HomeLayout";
-import {
-  AT_PLACE_METRES,
-  formatMetres,
-  metresBetween,
-  placeYouAreAt,
-} from "./landing";
+import { AT_PLACE_METRES, formatMetres, metresBetween } from "./landing";
 import { markNearOver, NEAR_HOLD_MS, nearIsOver } from "./NearLimit";
 import {
   NEAR_READ,
   type NearPlace,
   type NearSlot,
   nearOrigin,
+  nearPlacement,
   nearPlacesFromNodes,
   nearRowWords,
   nearView,
+  servedSlot,
 } from "./near";
 import { PressLink } from "./PressLink";
 import { HomeNearbyPlacesQuery, HomePlacePointQuery } from "./queries";
@@ -282,7 +280,7 @@ export function NearbySection({
       initialPlaces={initialPlaces}
       cachedLocation={cachedLocation}
       slot={slot}
-      late={!hasInitial && !asked}
+      asked={asked}
     />
   );
   // The server's copy carries both holds too, for the pick it can't see: a
@@ -312,13 +310,13 @@ function NearList({
   initialPlaces,
   cachedLocation,
   slot,
-  late: bornLate,
+  asked,
 }: {
   initialPlaces?: NearPlace[];
   cachedLocation?: CachedLocation | null;
   slot: NearSlot;
-  /** Not in the server's page: what it would push down is drawn (VL-2). */
-  late: boolean;
+  /** You tapped Use my location: Near comes where you tapped. */
+  asked: boolean;
 }) {
   const geo = useGeolocation();
   // MC-where, as the where-block reads it: the place you are at, or the
@@ -364,9 +362,11 @@ function NearList({
   const here = initialPlaces?.find(
     (place) => place.id === placeId && place.distanceMeters <= AT_PLACE_METRES,
   );
-  const [located, relocate] = useQuery({
+  const pointOf = { id: placeId ?? "" };
+  const relocate = useReread(HomePlacePointQuery, pointOf);
+  const [located] = useQuery({
     query: HomePlacePointQuery,
-    variables: { id: placeId ?? "" },
+    variables: pointOf,
     pause: placeId === null || here !== undefined,
   });
   const atPlace =
@@ -400,14 +400,18 @@ function NearList({
   });
   const point = origin?.point ?? null;
   const cellarPlaceId = origin?.cellarPlaceId ?? null;
-  const [result, reread] = useQuery({
+  const nearPoint = {
+    location: point ?? { lat: 0, lng: 0 },
+    categories: null,
+    limit: NEAR_READ,
+    first: NEAR_READ,
+  };
+  // Not urql's own (H-123): Home's two Nears ask alike, and after a read that
+  // failed at once the client ignores a plain second ask.
+  const reread = useReread(HomeNearbyPlacesQuery, nearPoint);
+  const [result] = useQuery({
     query: HomeNearbyPlacesQuery,
-    variables: {
-      location: point ?? { lat: 0, lng: 0 },
-      categories: null,
-      limit: NEAR_READ,
-      first: NEAR_READ,
-    },
+    variables: nearPoint,
     pause: point === null || locating,
   });
   // A read around somewhere else is no stand-in for a place's own.
@@ -477,17 +481,18 @@ function NearList({
     placePoint === null &&
     !locating &&
     located.error !== undefined;
-  const homeSlot: NearSlot =
-    pickedPlace !== null || pickFailed
-      ? "at-place"
-      : !nowhere &&
-          cachedLocation != null &&
-          placeYouAreAt(initialPlaces ?? [], {
-            lat: cachedLocation.latitude,
-            lng: cachedLocation.longitude,
-          }) !== null
-        ? "at-place"
-        : "after-open";
+  const placement = nearPlacement({
+    picked: pickedPlace !== null || pickFailed,
+    nowhere,
+    served: servedSlot(
+      initialPlaces ?? [],
+      cachedLocation
+        ? { lat: cachedLocation.latitude, lng: cachedLocation.longitude }
+        : null,
+    ),
+  });
+  // VL-2: not in the server's page, so what it would push down is drawn.
+  const cameLate = placement.late && !asked ? "" : undefined;
   const firstKey = `${desktop}|${pick?.at ?? ""}`;
   const room = !acted && first?.key === firstKey ? first : null;
   const drawnRows = Math.min(places.length, NEAR_ROWS, room?.rows ?? NEAR_ROWS);
@@ -513,9 +518,11 @@ function NearList({
   if (slot === "at-place" && waiting) {
     return <NearHold onLate={goLate} over={late} />;
   }
-  if (locating || homeSlot !== slot) return null;
+  if (locating || placement.slot !== slot) return null;
   if (point === null && !pickFailed) return null;
-  const held = late && slot === "at-place" ? HELD_HEIGHT : undefined;
+  // Only a picked place's room was held (R-229).
+  const held =
+    late && slot === "at-place" && placeId !== null ? HELD_HEIGHT : undefined;
   // The server can't see a picked place: its own answer gives way to the hold.
   const unlessPicked =
     slot === "at-place" && !inBrowser
@@ -540,7 +547,7 @@ function NearList({
     return (
       <section
         aria-labelledby="nearby-heading"
-        data-near-late={bornLate && slot === "after-open" ? "" : undefined}
+        data-near-late={cameLate}
         className={cn("flex flex-col gap-2", held)}
         style={room === null ? undefined : { minHeight: room.height }}
       >
@@ -550,11 +557,7 @@ function NearList({
         />
         <LoadErrorRow
           what="places"
-          onRetry={() =>
-            pickFailed
-              ? relocate({ requestPolicy: "network-only" })
-              : reread({ requestPolicy: "network-only" })
-          }
+          onRetry={() => void (pickFailed ? relocate() : reread())}
           className="rounded-md bg-card px-3"
         />
       </section>
@@ -580,7 +583,7 @@ function NearList({
       aria-labelledby="nearby-heading"
       ref={section}
       data-near-slot={slot}
-      data-near-late={bornLate && slot === "after-open" ? "" : undefined}
+      data-near-late={cameLate}
       className={cn("flex flex-col gap-2", held, unlessPicked)}
       style={room === null ? undefined : { minHeight: room.height }}
     >

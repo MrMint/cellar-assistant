@@ -230,3 +230,47 @@ describe("the dock as the Toaster's bottom bar (F-70, Places-Place gone)", () =>
     }
   });
 });
+
+describe("a list map's one count line (VQ-14)", () => {
+  const place = {
+    id: "p1",
+    name: "Corner Bar",
+    primary_category: "pub",
+    categories: ["pub"],
+    location: { coordinates: [-89, 43] },
+  } as unknown as MapList["places"][number];
+  const list = listOf({ bar: barOf(1), places: [place], inView: 1 });
+  const count = (markup: string) => markup.match(/>In view</g)?.length;
+
+  it("at peek the head counts and offers the list", () => {
+    const markup = dock(list, "peek");
+    expect(count(markup)).toBe(1);
+    expect(markup).toContain("Show list");
+  });
+
+  it.each(["rest", "full"] as const)(
+    "at %s the head alone counts, and offers no list",
+    (detent) => {
+      // The dock opens where it was left: the asked detent comes by an effect.
+      const markup = renderToStaticMarkup(
+        <MapPlacesDock
+          list={list}
+          origin={null}
+          theme="light"
+          onThemeChange={noop}
+          onOpen={noop}
+          onAddPlace={noop}
+          onShowPoints={noop}
+          mapHeight={780}
+          detent={detent}
+          startDetent={detent}
+          onDetentChange={noop}
+          hidden={false}
+        />,
+      );
+      expect(markup).toContain("Corner Bar");
+      expect(count(markup)).toBe(1);
+      expect(markup).not.toContain("Show list");
+    },
+  );
+});

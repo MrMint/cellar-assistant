@@ -53,15 +53,18 @@ mock.module("@/components/map/hooks/useGeolocation", () => ({
   }),
 }));
 
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
 const { renderToString } = await import("react-dom/server");
 const { Client, Provider } = await import("urql");
 const { fetchExchange } = await import("@urql/core");
+const { cacheExchange } = await import("@urql/exchange-graphcache");
+const { graphcacheKeys } = await import("@/lib/api/graphcache-keys.generated");
 const { rememberWherePick } = await import("@/components/capture/where");
 const { NearbySection, NearHold } = await import("./NearbySection");
 const { nearPlacesFromNodes } = await import("./near");
 const { HomeSlot } = await import("./HomeLayout");
-const { NEAR_HOLD_MS, NEAR_OVER_SCRIPT } = await import("./NearLimit");
+const { NEAR_HOLD_MS, NEAR_OVER_SCRIPT, NearLimit } =
+  await import("./NearLimit");
 
 /** Two bars around whatever point is read: one at your feet, one 390 m on. */
 const around = (lat: number, lng: number, count = 2) =>
@@ -80,20 +83,22 @@ const around = (lat: number, lng: number, count = 2) =>
       priceLevel: null,
       location: { __typename: "LngLat", lat, lng: lng + i * 0.005 },
       enrichment: null,
-      photos: { edges: [] },
+      photos: { __typename: "PlacePhotoConnection", edges: [] },
     },
   }));
 let failing: boolean | "rows" = false;
-const client = () =>
+let asks = 0;
+const client = (exchanges = [fetchExchange]) =>
   new Client({
     url: "http://localhost/graphql",
-    exchanges: [fetchExchange],
+    exchanges,
     preferGetMethod: false,
     fetch: (async (_url: unknown, init?: RequestInit) => {
       const { query, variables } = JSON.parse(String(init?.body)) as {
         query: string;
         variables: { location: { lat: number; lng: number } };
       };
+      asks += 1;
       if (failing && (failing !== "rows" || query.includes("nearbyPlaces")))
         throw new TypeError("no connection");
       const data = query.includes("nearbyPlaces")
@@ -102,11 +107,12 @@ const client = () =>
               __typename: "Me",
               id: "me",
               nearbyPlaces: {
+                __typename: "NearbyPlaceConnection",
                 edges: around(
                   variables.location.lat,
                   variables.location.lng,
                   9,
-                ).map((node) => ({ node })),
+                ).map((node) => ({ __typename: "NearbyPlaceEdge", node })),
               },
             },
           }
@@ -163,6 +169,132 @@ afterEach(async () => {
   container.remove();
   localStorage.clear();
   delete document.documentElement.dataset.nearOver;
+  delete document.documentElement.dataset.where;
+});
+
+/** Home's side column as the server sends it, adopted after the 4 s limit. */
+const lateHome = async (served?: number) => {
+  const props = {
+    cachedLocation: served ? { latitude: 43, longitude: -89 } : null,
+    initialPlaces: served
+      ? nearPlacesFromNodes(around(43, -89, served) as never)
+      : undefined,
+  };
+  const app = (
+    <Provider value={client()}>
+      <NearLimit />
+      <HomeSlot at="nearAtPlace">
+        <NearbySection slot="at-place" {...props} />
+      </HomeSlot>
+      <HomeSlot at="open">Open</HomeSlot>
+      <HomeSlot at="nearAfterOpen">
+        <NearbySection slot="after-open" {...props} />
+      </HomeSlot>
+    </Provider>
+  );
+  await act(async () => root.unmount());
+  container.innerHTML = renderToString(app);
+  new Function("setTimeout", NEAR_OVER_SCRIPT)((end: () => void) => end());
+  await act(async () => {
+    root = hydrateRoot(container, app);
+  });
+  await settle();
+};
+
+describe("the one table of Near's places (R-229 to R-231)", () => {
+  test("R-229: a guessed place after slow scripts keeps its real height", async () => {
+    geo = { ...START, permission: "granted", requested: true };
+    await lateHome(3);
+    assert.equal(near()?.getAttribute("data-near-slot"), "at-place");
+    assert.doesNotMatch(near()?.className ?? "", /min-h-/);
+  });
+
+  test("R-229: with no other place near, slow scripts draw nothing", async () => {
+    geo = { ...START, permission: "granted", requested: true };
+    failing = true;
+    await lateHome(1);
+    assert.doesNotMatch(container.textContent ?? "", /No other places/);
+  });
+
+  test("R-230: a Near that drew nothing at a place comes after Open, late", async () => {
+    geo = { ...START, permission: "granted", requested: true };
+    failing = "rows";
+    const props = {
+      cachedLocation: { latitude: 43, longitude: -89 },
+      initialPlaces: nearPlacesFromNodes(around(43, -89, 1) as never),
+    };
+    await act(async () =>
+      root.render(
+        <Provider value={client()}>
+          <NearbySection slot="at-place" {...props} />
+          <NearbySection slot="after-open" {...props} />
+        </Provider>,
+      ),
+    );
+    assert.equal(near(), null);
+    failing = false;
+    await act(async () =>
+      setGeo({ location: { latitude: 45, longitude: -93 } }),
+    );
+    await settle();
+    assert.equal(near()?.getAttribute("data-near-slot"), "after-open");
+    assert.ok(near()?.hasAttribute("data-near-late"));
+  });
+
+  test("R-231: a place picked after the limit goes above Open", async () => {
+    await lateHome();
+    assert.equal(document.documentElement.dataset.nearOver, "all");
+    await act(async () =>
+      rememberWherePick({
+        kind: "place",
+        id: "p-mill",
+        name: "Mill Coffee",
+        at: Date.now(),
+      }),
+    );
+    await settle();
+    assert.equal(near()?.getAttribute("data-near-slot"), "at-place");
+    assert.match(near()?.textContent ?? "", /^Near Mill Coffee/);
+    assert.equal(
+      near()?.matches(":root[data-near-over=all]:not([data-where=place]) *"),
+      false,
+    );
+    await act(async () => rememberWherePick({ kind: "none", at: Date.now() }));
+    assert.equal(document.documentElement.dataset.where, "none");
+  });
+});
+
+test("H-123: Near failed at once: Try again asks", async () => {
+  geo = {
+    ...START,
+    permission: "granted",
+    requested: true,
+    location: { latitude: 45, longitude: -93 },
+  };
+  failing = true;
+  const graph = client([
+    cacheExchange({ keys: graphcacheKeys }),
+    fetchExchange,
+  ]);
+  await act(async () =>
+    root.render(
+      <Provider value={graph}>
+        <NearbySection slot="at-place" />
+        <NearbySection slot="after-open" />
+      </Provider>,
+    ),
+  );
+  await settle();
+  assert.match(container.textContent ?? "", /Couldn.t load places/);
+  failing = false;
+  asks = 0;
+  const again = Array.from(container.querySelectorAll("button")).find((b) =>
+    /try again/i.test(b.textContent ?? ""),
+  );
+  await act(async () => again?.click());
+  await settle();
+  assert.equal(asks, 1);
+  assert.match(container.textContent ?? "", /Bar 45/);
 });
 
 describe("a live location that comes late (VL-2)", () => {
@@ -278,8 +410,17 @@ describe("the hold's limit on a full load (jq-map-search-2)", () => {
 
   test("placeholders React never hydrated are ended by the page", () => {
     assert.equal(run('<i data-near-pending="always"></i>'), "all");
-    delete document.documentElement.dataset.nearOver;
-    assert.equal(run('<i data-near-hold="marked"></i>'), "hold");
+    const root = document.documentElement.dataset;
+    delete root.nearOver;
+    // R-229: the server's hold is in the page unseen unless a place is picked.
+    const served =
+      '<i data-near-hold="marked"></i><i data-near-pending="nowhere"></i>';
+    assert.equal(run(served), undefined);
+    root.where = "place";
+    assert.equal(run(served), "hold");
+    delete root.nearOver;
+    root.where = "none";
+    assert.equal(run(served), "all");
   });
 
   test("Near was in: no mark", () => {
@@ -351,4 +492,9 @@ for (const what of [true, "rows"] as const)
 test("VL-8: a slot whose boundary streamed in empty takes no gap", () => {
   const html = renderToString(<HomeSlot at="toFinish">x</HomeSlot>);
   assert.match(html, /not\(template,script\)\)\)\]:hidden/);
+});
+
+test("R-232: nothing to finish takes no gap", () => {
+  const html = renderToString(<HomeSlot at="toFinish">x</HomeSlot>);
+  assert.match(html, /has-\[&gt;#waiting:empty\]:hidden/);
 });

@@ -32,6 +32,7 @@ mock.module("@/components/app/notify", () => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { announceWantToTry } = await import("@/components/want-to-try/changes");
 const { usePlaceToggles } = await import("./usePlaceToggles");
 
 type Toggles = ReturnType<typeof usePlaceToggles>;
@@ -40,12 +41,12 @@ let refusal: string | null = null;
 let sent: object[] = [];
 let root: ReturnType<typeof createRoot>;
 
-function Probe({ on }: { on: boolean }) {
+function Probe({ on, listed = !on }: { on: boolean; listed?: boolean }) {
   toggles = usePlaceToggles({
     placeId: "p1",
     loved: on,
     visited: on,
-    wantToTry: !on,
+    wantToTry: listed,
     setInteraction: async (patch) => {
       sent.push(patch);
       return refusal;
@@ -127,4 +128,31 @@ test("VL-5: a refused Undo keeps Visited on and says so", async () => {
   });
   assert.equal(toggles.visit.on, true);
   assert.match(said.at(-1) ?? "", /^Couldn't update Visited/);
+});
+
+test("VQ-9: put on Want to try a moment ago, Visited still says it came off", async () => {
+  await act(async () => root.render(<Probe on={false} listed={false} />));
+  // Its own button wrote it; this reader's copy has not been read again.
+  announceWantToTry({ kind: "PLACE", placeId: "another" }, false);
+  announceWantToTry({ kind: "PLACE", placeId: "p1" }, true);
+  await act(async () => {
+    toggles.visit.toggle();
+    await wait();
+  });
+  assert.equal(said.length, 1);
+  await act(async () => {
+    undo?.();
+    await wait();
+  });
+  assert.deepEqual(sent.at(-1), { isVisited: false, wantToVisit: true });
+});
+
+test("VQ-9: taken off a moment ago, Visited says nothing", async () => {
+  await act(async () => root.render(<Probe on={false} listed />));
+  announceWantToTry({ kind: "PLACE", placeId: "p1" }, false);
+  await act(async () => {
+    toggles.visit.toggle();
+    await wait();
+  });
+  assert.deepEqual(said, []);
 });
