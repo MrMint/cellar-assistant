@@ -713,8 +713,9 @@ export type PlaceActorInterface = {
 
   /**
    * Delete an unshared place. A shared one is not the creator's to delete
-   * (`Conflict`); nor is one a tier list or a menu scan still points at,
-   * because those rows belong to other aggregates (`Conflict`, naming which).
+   * (`Conflict`); nor is one a tier list or someone else's menu scan still
+   * points at (`Conflict`, naming which). The creator's own scans of it are
+   * deleted with it.
    */
   deleteUnshared(ctx: Ctx): Promise<DeletedPlace>;
 

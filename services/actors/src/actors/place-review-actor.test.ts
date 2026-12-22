@@ -58,7 +58,12 @@ const daprClient = (): DaprClient =>
   new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
 
 const SYSTEM = systemCtx("outbox:test");
-const SAN_FRANCISCO = { lng: -122.4194, lat: 37.7749 };
+/**
+ * This file's own city (H-56): a test holds its places' geocell locks until it
+ * ends, so two files at one spot can deadlock. Keep it over 1 degree from the
+ * other place tests'.
+ */
+const NEW_ORLEANS = { lng: -90.0715, lat: 29.9511 };
 
 let seq = 0;
 const fixtureName = (): string => {
@@ -131,7 +136,7 @@ const createPending = async (
   await actor.create(userCtx(creator, `r-create-${id}`), {
     name: overrides.name ?? fixtureName(),
     categories: overrides.categories ?? ["wine_bar"],
-    location: overrides.location ?? SAN_FRANCISCO,
+    location: overrides.location ?? NEW_ORLEANS,
     description: overrides.description ?? null,
     createdById: creator,
   });
@@ -224,8 +229,8 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
         // block each other as duplicates.
         const { id, submittedAt } = await createPending(db, creator, {
           location: {
-            lng: SAN_FRANCISCO.lng + index * 0.05,
-            lat: SAN_FRANCISCO.lat,
+            lng: NEW_ORLEANS.lng + index * 0.05,
+            lat: NEW_ORLEANS.lat,
           },
         });
         const { reviewer } = answering(
@@ -381,7 +386,7 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
       expect((await rowOf(db, decided.id))?.reviewStatus).toBe("approved");
 
       const stale = await createPending(db, creator, {
-        location: { lng: SAN_FRANCISCO.lng + 0.05, lat: SAN_FRANCISCO.lat },
+        location: { lng: NEW_ORLEANS.lng + 0.05, lat: NEW_ORLEANS.lat },
       });
       const staleReviewer = answering(verdict());
       expect(
@@ -424,7 +429,7 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
       ).editUnshared(userCtx(creator, "r-edit"), {
         name: fixtureName(),
         categories: ["bar"],
-        location: SAN_FRANCISCO,
+        location: NEW_ORLEANS,
       });
       release(verdict());
       expect(await pending).toMatchObject({
@@ -473,7 +478,7 @@ describe.skipIf(skip)("PlaceReviewActor + PlaceActor.applyReview (X27)", () => {
         .values({
           name,
           categories: ["bar"],
-          location: SAN_FRANCISCO,
+          location: NEW_ORLEANS,
           source: "overture",
         })
         .returning({ id: places.id });
@@ -656,13 +661,11 @@ describe.skipIf(skip)("two approvals of one venue at once (X27)", () => {
   };
 
   it("two pending copies of one bar approved at once, in real concurrent transactions → exactly one is shared", async () => {
-    expectOneShared(
-      await raceTwoApprovals({ a: SAN_FRANCISCO, b: SAN_FRANCISCO }),
-    );
+    expectOneShared(await raceTwoApprovals({ a: NEW_ORLEANS, b: NEW_ORLEANS }));
   }, 30_000);
 
   it("…and still when the two copies sit a metre apart on either side of a geocell boundary", async () => {
-    const { a, b } = straddlingPair(SAN_FRANCISCO);
+    const { a, b } = straddlingPair(NEW_ORLEANS);
     expect(geocellOf(a)).not.toEqual(geocellOf(b));
     expectOneShared(await raceTwoApprovals({ a, b }));
   }, 30_000);

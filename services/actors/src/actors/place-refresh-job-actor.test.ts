@@ -64,7 +64,12 @@ import {
   stalenessCutoff,
 } from "./place-refresh-job-actor.ts";
 
-const SAN_FRANCISCO = sql`ST_SetSRID(ST_MakePoint(-122.4194, 37.7749), 4326)::geography`;
+/**
+ * This file's own city (H-56): a test holds its places' geocell locks until it
+ * ends, so two files at one spot can deadlock. Keep it over 1 degree from the
+ * other place tests'.
+ */
+const BOISE = sql`ST_SetSRID(ST_MakePoint(-116.2023, 43.615), 4326)::geography`;
 
 const seedPlace = async (
   db: DbOrTx,
@@ -75,7 +80,7 @@ const seedPlace = async (
     .values({
       name: overrides.name ?? `Stale Bar ${randomUUID().slice(0, 8)}`,
       categories: ["wine_bar"],
-      location: SAN_FRANCISCO,
+      location: BOISE,
       source: "user",
       lastSyncAt: overrides.lastSyncAt ?? null,
     })
