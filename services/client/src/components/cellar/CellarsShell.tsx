@@ -1,4 +1,4 @@
-import { Add, ICON_STROKE } from "@/components/app/icons";
+import { Add, ICON_STROKE, Search } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Button } from "@/components/ui/button";
@@ -29,12 +29,38 @@ const SOON_ROWS = ["w-[64%]", "w-[52%]", "w-[70%]"];
  */
 function NewCellarLink() {
   return (
-    <Button asChild variant="outline" className="pr-3.5 pl-2.5">
+    <Button
+      asChild
+      variant="outline"
+      className="pr-3.5 pl-2.5 max-[359px]:size-11 max-[359px]:p-0"
+    >
       <Link href="/cellars/add" underline="none">
         <Add aria-hidden strokeWidth={ICON_STROKE} />
-        New cellar
+        <span className="max-[359px]:sr-only">New cellar</span>
       </Link>
     </Button>
+  );
+}
+
+/**
+ * The phone's way to the search the desktop header has (CELLAR-24): a door in
+ * the field's shape, as Home's, to Search on Your cellars.
+ */
+export function CellarsSearchDoor() {
+  return (
+    <Link
+      href="/search?in=bottles"
+      underline="none"
+      data-slot="cellars-search"
+      className="flex h-[46px] items-center gap-3 rounded-md border border-edge-2 bg-card px-3 text-ink-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised md:hidden"
+    >
+      <Search
+        aria-hidden
+        strokeWidth={ICON_STROKE}
+        className="size-5 shrink-0 text-glyph"
+      />
+      <span className="t-body truncate">Search your cellars</span>
+    </Link>
   );
 }
 
@@ -43,10 +69,13 @@ export function CellarsShell() {
     <LoadingShell label="your cellars" className="flex flex-col gap-4">
       <CellarsDesktopHeader current="cellars" actions={<NewCellarLink />} />
       <div className="flex min-h-11 items-center gap-3 md:hidden">
-        <p className="t-large m-0 min-w-0 flex-1 text-ink">Cellars</p>
+        <p className="t-large m-0 min-w-0 flex-1 whitespace-nowrap text-ink">
+          Cellars
+        </p>
         <NewCellarLink />
       </div>
       <CellarSegments current="cellars" className="md:hidden" />
+      <CellarsSearchDoor />
       <ShellBlocks className="flex flex-col gap-4">
         <div data-slot="drink-soon-skeleton" className="flex flex-col gap-3">
           <div className="flex min-h-11 items-end pt-2">

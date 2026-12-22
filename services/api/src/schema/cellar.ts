@@ -45,6 +45,7 @@ import type {
   ItemReviewDto,
   ItemType,
   ItemTypeCountsDto,
+  LeftCellar,
   LoggedDrinkDto,
   PermissionType,
   RemovedCellarItem,
@@ -884,6 +885,10 @@ builder.objectField(CellarItemType, "ownerScore", (t) =>
   }),
 );
 
+const LeftCellarType = builder
+  .objectRef<LeftCellar>("LeftCellar")
+  .implement({ fields: (t) => ({ id: t.exposeID("id") }) });
+
 const DeletedCellarType = builder
   .objectRef<DeletedCellar>("DeletedCellar")
   .implement({
@@ -1324,6 +1329,34 @@ builder.mutationField("deleteCellar", (t) =>
     args: { cellarId: t.arg.id({ required: true }) },
     resolve: (_root, args, context) =>
       context.actor(CellarActorDescriptor, String(args.cellarId)).delete(),
+  }),
+);
+
+builder.mutationField("restoreCellar", (t) =>
+  t.field({
+    type: CellarType,
+    description:
+      "CELLAR-14: Undo for `deleteCellar`, for a day, under the same id: the " +
+      "name, privacy, place and co-owners (those still your friends). The " +
+      "creator's alone; `NotFoundError` for anyone else, and after the day. " +
+      "Again is a no-op.",
+    errors: {},
+    args: { cellarId: t.arg.id({ required: true }) },
+    resolve: (_root, args, context) =>
+      context.actor(CellarActorDescriptor, String(args.cellarId)).restore(),
+  }),
+);
+
+builder.mutationField("leaveCellar", (t) =>
+  t.field({
+    type: LeftCellarType,
+    description:
+      "CELLAR-19: a co-owner takes themselves out of a cellar. Its bottles " +
+      "stay. `ConflictError` for the creator, who deletes it instead.",
+    errors: {},
+    args: { cellarId: t.arg.id({ required: true }) },
+    resolve: (_root, args, context) =>
+      context.actor(CellarActorDescriptor, String(args.cellarId)).leave(),
   }),
 );
 

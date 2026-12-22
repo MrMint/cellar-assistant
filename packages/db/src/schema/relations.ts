@@ -65,6 +65,7 @@ export const relations = defineRelations(schema, (r) => ({
 		}),
 		friendInvites: r.many.friendInvites(),
 		checkInTrash: r.many.checkInTrash(),
+		cellarTrash: r.many.cellarTrash(),
 		friendRequestsFriendId: r.many.friendRequests({
 			alias: "friendRequests_friendId_user_id"
 		}),
@@ -1027,6 +1028,16 @@ export const relations = defineRelations(schema, (r) => ({
 		recipe: r.one.recipes({
 			from: r.checkIns.recipeId,
 			to: r.recipes.id
+		}),
+	},
+	cellarTrash: {
+		createdBy: r.one.user({
+			from: r.cellarTrash.createdById,
+			to: r.user.id,
+		}),
+		place: r.one.places({
+			from: r.cellarTrash.placeId,
+			to: r.places.id,
 		}),
 	},
 	checkInTrash: {

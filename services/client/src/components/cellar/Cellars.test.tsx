@@ -3,13 +3,23 @@
  * the arrows only once a card has focus (else they are the page's to
  * scroll), and the walk stops at either end.
  */
+import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 GlobalRegistrator.register({ url: "http://localhost/cellars" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+mock.module("next/navigation", () => ({
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
+  usePathname: () => "/cellars",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
-const { CELLARS_INDEX_KEYS, deskOnly, stepCard } = await import("./Cellars");
+const { Cellars, CELLARS_INDEX_KEYS, deskOnly, stepCard } =
+  await import("./Cellars");
 
 const links = () =>
   ["a", "b", "c"].map((id) => {
@@ -59,4 +69,64 @@ describe("index keys: J / K and the arrows (Cellars-desktop)", () => {
     assert.equal(deskOnly(true, handler)({ key: "r" } as never), true);
     assert.equal(ran, 1);
   });
+});
+
+test("CELLAR-13: a refresh after Undo shows the cellar on the page already open", async () => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { Client, Provider } = await import("urql");
+  const client = new Client({ url: "http://test.invalid", exchanges: [] });
+  const seed = (names: string[]) => ({
+    page: {
+      rows: names.map((name) => ({
+        cursor: name,
+        node: {
+          __typename: "Cellar",
+          id: name,
+          name,
+          createdById: "me",
+          coOwnerIds: [],
+          createdBy: null,
+          coOwners: { edges: [] },
+          itemCounts: {
+            __typename: "ItemTypeCounts",
+            beer: 0,
+            wine: 0,
+            spirit: 0,
+            coffee: 0,
+            sake: 0,
+            tea: 0,
+            total: 0,
+          },
+        },
+      })) as never[],
+      endCursor: null,
+      hasNextPage: false,
+      totalCount: names.length,
+    },
+    failure: null,
+  });
+  const none = seed([]);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const show = (names: string[]) =>
+    act(async () =>
+      root.render(
+        <Provider value={client}>
+          <Cellars
+            userId="me"
+            sections={{ MINE: seed(names), FRIENDS: none, DISCOVER: none }}
+          />
+        </Provider>,
+      ),
+    );
+  await show(["Garage"]);
+  assert.doesNotMatch(host.textContent ?? "", /Basement/);
+  await show(["Garage", "Basement"]);
+  assert.match(host.textContent ?? "", /Basement/);
+  await show(["Garage"]);
+  assert.doesNotMatch(host.textContent ?? "", /Basement/);
+  await act(async () => root.unmount());
+  host.remove();
 });

@@ -379,7 +379,7 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
       "The /search Nearby Places strip: places in a ±0.018° box around " +
       "`location` (the old strip's ~2km), nearest first. The same browse " +
       "`mapBrowse` runs, on your own map actor; cluster bubbles are dropped, " +
-      "as the old strip dropped them.",
+      "as the old strip dropped them, and so are permanently closed places.",
     args: {
       ...t.arg.connectionArgs(),
       location: t.arg({ type: LngLatInput, required: true }),
@@ -443,7 +443,10 @@ builder.objectField(Viewer, "nearbyPlaces", (t) =>
           (
             node,
           ): node is MapPlace & { location: { lng: number; lat: number } } =>
-            !isMapCluster(node) && node.location !== null,
+            !isMapCluster(node) &&
+            node.location !== null &&
+            // H-50: closed for good is never a place to go. Unknown stays.
+            node.closedPermanently !== true,
         )
         .map((node): NearbyPlace => ({
           distanceMeters: distanceMeters({ lng, lat }, node.location),

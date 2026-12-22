@@ -100,11 +100,14 @@ export function CoOwnerList({
               onClick={() => onChange(toggleCoOwner(value, friend.id))}
               className="flex min-h-14 w-full items-center gap-3 rounded-md px-1 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised"
             >
-              <UserAvatar
-                avatarUrl={friend.avatarUrl}
-                displayName={friend.displayName}
-                size="md"
-              />
+              {/* Hidden: the checkbox is named by the name beside it. */}
+              <span aria-hidden className="shrink-0">
+                <UserAvatar
+                  avatarUrl={friend.avatarUrl}
+                  displayName={friend.displayName}
+                  size="md"
+                />
+              </span>
               <span className="t-head min-w-0 flex-1 truncate">
                 {friend.displayName}
               </span>

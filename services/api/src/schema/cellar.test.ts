@@ -308,6 +308,27 @@ describe("cellar mutations (§8.3)", () => {
     expect(calls[1]?.args[1]).toEqual({ coOwnerIds: [] });
   });
 
+  it("restoreCellar and leaveCellar are one actor call each; a refusal comes back typed", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.restore": () => cellar,
+      "CellarActor.leave": () => {
+        throw new ForbiddenError("not yours to leave");
+      },
+    });
+    const result = await run(
+      `mutation {
+         restoreCellar(cellarId: "${CELLAR_ID}") { ... on Cellar { id } }
+         leaveCellar(cellarId: "${CELLAR_ID}") { __typename }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.data).toEqual({
+      restoreCellar: { id: CELLAR_ID },
+      leaveCellar: { __typename: "ForbiddenError" },
+    });
+    expect(calls.map((call) => call.actorId)).toEqual([CELLAR_ID, CELLAR_ID]);
+  });
+
   it("H5-186: Cellar.place reads the place id; null when there is none", async () => {
     const { invoke } = stubSidecar({
       "CellarActor.get": () => ({ ...cellar, placeId: PLACE_ID }),

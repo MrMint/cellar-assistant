@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { typeWords } from "@/components/drink-log/type-words";
 import {
   canPourTo,
   clampLevel,
@@ -28,6 +29,7 @@ import {
   pourBottleInput,
   pouredMessage,
   pourLabel,
+  pourWords,
   presetFor,
   presetPercent,
   putBackLevel,
@@ -129,9 +131,15 @@ describe("the level", () => {
   });
 
   test("the spoken value says what is left and what is poured", () => {
-    assert.equal(levelValueText(60, 60), "60% left, nothing poured yet");
-    assert.equal(levelValueText(60, 40), "40% left, pouring 20%");
-    assert.equal(levelValueText(60, 0), "Empty — pouring the last of it");
+    assert.equal(
+      levelValueText("WINE", 60, 60),
+      "60% left, nothing poured yet",
+    );
+    assert.equal(levelValueText("WINE", 60, 40), "40% left, pouring 20%");
+    assert.equal(
+      levelValueText("WINE", 60, 0),
+      "Empty — pouring the last of it",
+    );
   });
 });
 
@@ -174,11 +182,10 @@ describe("what the writes send", () => {
     assert.equal(canPourTo(60, 60), false);
     assert.equal(canPourTo(60, 59), true);
     assert.equal(canPourTo(0, 0), true);
-    assert.equal(pouredMessage("WINE", 60, 40), "Poured 150 ml · 40% left");
-    assert.equal(pouredMessage("SPIRIT", 60, 48), "Poured 84 ml · 48% left");
-    assert.equal(pouredMessage("SPIRIT", 60, 47), "Poured 90 ml · 47% left");
-    assert.equal(pouredMessage("WINE", 15, 0), "Poured the rest");
-    assert.equal(pouredMessage("TEA", 15, 0), "Steeped the rest");
+    assert.equal(pourLabel("SPIRIT", 60, 48), "Pour 84 ml");
+    assert.equal(pourLabel("SPIRIT", 60, 47), "Pour 90 ml");
+    assert.equal(pouredMessage("WINE", 40), "Poured and checked in · 40% left");
+    assert.equal(pouredMessage("WINE", 0), "Poured the rest and checked in");
     assert.equal(putBackLevel(0, 40), 40);
     assert.equal(putBackLevel(0, 0), 5);
     assert.equal(putBackLevel(0, null), 5);
@@ -190,7 +197,18 @@ describe("what the writes send", () => {
   test("tea steeps, in grams (ruling 6)", () => {
     assert.equal(pourLabel("TEA", 100, 97), "Steep 3 g");
     assert.equal(pourLabel("TEA", 10, 0), "Steep the last of it");
-    assert.equal(pouredMessage("TEA", 100, 97), "Steeped 3 g · 97% left");
+    assert.equal(pouredMessage("TEA", 97), "Steeped and checked in · 97% left");
+  });
+
+  test("coffee brews everywhere its button does (ITEM-29)", () => {
+    assert.equal(pourWords("COFFEE").verb, typeWords("COFFEE").pour);
+    assert.equal(pourWords("TEA").verb, typeWords("TEA").pour);
+    assert.equal(pourLabel("COFFEE", 100, 89), "Brew 36 g");
+    assert.equal(levelValueText("COFFEE", 100, 89), "89% left, brewing 11%");
+    assert.equal(
+      pouredMessage("COFFEE", 89),
+      "Brewed and checked in · 89% left",
+    );
   });
 
   test("the rest names what is left; the container is named under the level", () => {
