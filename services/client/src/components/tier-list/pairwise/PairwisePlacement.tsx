@@ -23,7 +23,12 @@ import { cn } from "@/lib/utils";
 import { useTierListActions } from "../actions";
 import { entryTypeOf, itemDisplayFromNode } from "../adapter";
 import type { AddEntryCandidate } from "../add-entry";
-import { BAND_LABELS } from "../constants";
+import {
+  BAND_LABELS,
+  BAND_STARS,
+  BANDS_EXPLAINED,
+  entryNoun,
+} from "../constants";
 import { bandForScore } from "../history";
 import { GetTierListQuery, TIER_LIST_ITEMS_PAGE_SIZE } from "../queries";
 import {
@@ -370,6 +375,9 @@ export function PairwisePlacement({
         <p className="t-body m-0 text-ink-2">
           Then a few questions place {candidate.name} inside it.
         </p>
+        {board.length === 0 && (
+          <p className="t-body m-0 text-ink-2">{BANDS_EXPLAINED}</p>
+        )}
         <div role="radiogroup" aria-label="Band" className="flex flex-col">
           {RANKED_BANDS.map(({ band: b, name }) => (
             // biome-ignore lint/a11y/useSemanticElements: a sheet row that moves on at once, not a native radio.
@@ -382,15 +390,21 @@ export function PairwisePlacement({
                 feedback("tick");
                 setBand(b);
               }}
-              className="flex min-h-11 h-[52px] items-center gap-3 rounded-md px-2 text-left outline-none active:bg-raised focus-visible:bg-raised"
+              className="flex min-h-14 items-center gap-3 rounded-md px-2 text-left outline-none active:bg-raised focus-visible:bg-raised"
             >
               <BandMarker band={b} />
-              <span className="t-head min-w-0 flex-1 truncate text-ink">
-                {name}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="t-head truncate text-ink">{name}</span>
+                <span className="t-cap tabular text-ink-2">
+                  {BAND_STARS[b]}
+                </span>
               </span>
-              <span className="t-cap tabular text-ink-3">
-                {counts.get(b) ?? 0}
-              </span>
+              {(counts.get(b) ?? 0) > 0 && (
+                <span className="t-cap tabular text-ink-2">
+                  {counts.get(b)}{" "}
+                  {entryNoun(candidate.entityType, counts.get(b) ?? 0)}
+                </span>
+              )}
             </button>
           ))}
         </div>
