@@ -92,7 +92,7 @@ describe("itemMenu (Cellars-Pour's menu, CROSS-LOT)", () => {
   });
 });
 
-describe("Add photo (ITM-96)", () => {
+describe("Add a private photo (ITM-96, V1-34)", () => {
   const base = {
     addLabel: "Add to Home",
     editHref: "/x/edit",
@@ -100,7 +100,7 @@ describe("Add photo (ITM-96)", () => {
     canMove: false,
     canRemoveRating: false,
   };
-  test("holding a bottle: Add photo after Share, before Edit details (the board's order)", () => {
+  test("holding a bottle: it comes after Share, before Edit details (the board's order)", () => {
     assert.deepEqual(actions(itemMenu({ ...base, canAddPhoto: true })), [
       "list",
       "add",
@@ -110,7 +110,13 @@ describe("Add photo (ITM-96)", () => {
       "delete",
     ]);
   });
-  test("no bottle of it: no Add photo", () => {
+  test("it says whose photo it is, so it never reads as the page's", () => {
+    const entry = itemMenu({ ...base, canAddPhoto: true }).find(
+      (e) => e.action === "photo",
+    );
+    assert.equal(entry?.label, "Add a private photo");
+  });
+  test("no bottle of it: no photo of it", () => {
     assert.ok(!actions(itemMenu(base)).includes("photo"));
   });
 });

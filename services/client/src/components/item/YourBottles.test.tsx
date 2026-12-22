@@ -161,3 +161,45 @@ describe("the pane's bottle acts (F-270, Cellars-desktop shelf-pane)", () => {
     assert.equal(document.querySelector('[data-slot="bottle-acts"]'), null);
   });
 });
+
+describe("This bottle, one of several (V1-34)", () => {
+  const openRow = async (bottles: (typeof open)[]) => {
+    await act(async () => {
+      root.render(
+        <ItemActionsProvider
+          subject={{ itemType: "TEA", itemId: "t-1", itemName: "Sencha" }}
+          defaultBottle={null}
+        >
+          <YourBottles itemType="TEA" itemName="Sencha" bottles={bottles} />
+        </ItemActionsProvider>,
+      );
+    });
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-slot="your-bottle"] button[aria-haspopup="dialog"]',
+        )
+        ?.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    return document.querySelector('[role="dialog"]')?.textContent ?? "";
+  };
+
+  test("says it changes this one and not the others still held", async () => {
+    const others = ["b-2", "b-3"].map((id) => ({ ...open, id }));
+    const finished = {
+      ...open,
+      id: "b-4",
+      emptyAt: "2026-10-02T00:00:00Z",
+    } as unknown as typeof open;
+    assert.match(
+      await openRow([open, ...others, finished]),
+      /Changes this one, not your other 2 bags\./,
+    );
+  });
+  test("holding one, it says nothing of others", async () => {
+    const text = await openRow([open]);
+    assert.match(text, /This bag/);
+    assert.doesNotMatch(text, /not your other/);
+  });
+});

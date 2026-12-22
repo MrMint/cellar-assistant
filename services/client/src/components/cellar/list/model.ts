@@ -272,16 +272,21 @@ export const hasDrinkBy = (bottles: readonly ListBottle[]): boolean =>
   bottles.some((b) => (b.drinkBy ?? null) !== null);
 
 /**
- * CELLAR-10: identical bottles kept in several places are one tile per
- * place under By location, each standing for the bottles that are there.
+ * Identical bottles that differ in what the arrangement sorts by are one
+ * tile per value, each standing for its own bottles: per place under By
+ * location (CELLAR-10), per date under Drink by.
  */
-const byPlace = (bottle: ListBottle): ListBottle[] => {
-  const places = new Map<string | null, HeldBottle[]>();
+const splitTile = (
+  bottle: ListBottle,
+  groupOf: (held: HeldBottle) => string | null,
+): ListBottle[] => {
+  const parts = new Map<string | null, HeldBottle[]>();
   for (const held of bottle.bottles ?? []) {
-    places.set(held.location, [...(places.get(held.location) ?? []), held]);
+    const value = groupOf(held);
+    parts.set(value, [...(parts.get(value) ?? []), held]);
   }
-  if (places.size < 2) return [bottle];
-  return Array.from(places.values()).flatMap((held) => {
+  if (parts.size < 2) return [bottle];
+  return Array.from(parts.values()).flatMap((held) => {
     const lead = held.find((b) => b.id === bottle.key) ?? held[0];
     if (lead === undefined) return [];
     return [
@@ -308,7 +313,9 @@ export const NO_LOCATION = "No location";
 const byLocation = (bottles: readonly ListBottle[]): ListSection[] => {
   const places = new Map<string, ListBottle[]>();
   const nowhere: ListBottle[] = [];
-  for (const bottle of bottles.flatMap(byPlace)) {
+  for (const bottle of bottles.flatMap((b) =>
+    splitTile(b, (held) => held.location),
+  )) {
     const [place] = locationsOf(bottle);
     if (place === undefined) nowhere.push(bottle);
     else places.set(place, [...(places.get(place) ?? []), bottle]);
@@ -459,7 +466,12 @@ export const arrange = (
     return byLocation(bottles);
   }
   if (bottles.length === 0) return [];
-  const sorted = sortBottles(bottles, arrangement);
+  const sorted = sortBottles(
+    arrangement === "drink-by"
+      ? bottles.flatMap((b) => splitTile(b, (held) => held.drinkBy))
+      : bottles,
+    arrangement,
+  );
   return [
     {
       key: "all",

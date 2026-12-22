@@ -58,12 +58,20 @@ export function ItemFacts({
   if (facts.length === 0 && !description && notes.length === 0 && !rows)
     return null;
 
+  // From `md` the page draws neither the rows nor the heading: with nothing
+  // else recorded that leaves an empty card.
+  const onlyRows =
+    facts.length === 0 && maker === null && !description && notes.length === 0;
+
   return (
     <section
       id="details"
       aria-labelledby="about-label"
       data-testid="item-facts"
-      className="flex flex-col gap-3 rounded-lg border border-edge bg-card p-4"
+      className={cn(
+        "flex flex-col gap-3 rounded-lg border border-edge bg-card p-4",
+        wide && onlyRows && "md:hidden",
+      )}
     >
       <h2
         id="about-label"

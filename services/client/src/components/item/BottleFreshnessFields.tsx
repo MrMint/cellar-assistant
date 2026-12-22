@@ -369,7 +369,6 @@ export function ThisBottleForm({
             <input
               id="fresh-price"
               inputMode="decimal"
-              placeholder="48"
               value={draft.price}
               onChange={(e) => set("price")(e.target.value)}
               className="t-body tabular h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3"

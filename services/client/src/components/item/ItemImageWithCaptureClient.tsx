@@ -158,7 +158,9 @@ export function ItemImageWithCaptureClient({
       // after Undo, the page must not open it a second time.
       const url = new URL(window.location.href);
       url.searchParams.delete("photo");
-      window.history.replaceState(null, "", url);
+      // A string: Serwist hands this argument to the service worker, and a
+      // URL object can't be cloned for it (V2-8).
+      window.history.replaceState(null, "", url.toString());
     }
     refreshAfterWrite();
     notify("Photo saved", {

@@ -848,6 +848,11 @@ export function YourBottles({
           bottle={sheetFor}
           itemType={itemType}
           cellars={addableCellars}
+          others={
+            bottles.filter(
+              (bottle) => bottle.emptyAt === null && bottle.id !== sheetFor.id,
+            ).length
+          }
           onSaved={changed}
           onMoved={(to) => {
             // The bottle's URL names its cellar: follow it there, once the
