@@ -19,6 +19,7 @@ import {
 import { useUndoableWrite } from "@/components/friend/undoable-write";
 import { Button } from "@/components/ui/button";
 import { mutualFriendsLine } from "./adapter";
+import { PublicTierLists, usePublicTierLists } from "./FriendSections";
 import { ProfileHeader } from "./ProfileHeader";
 import { MutualFriendsQuery } from "./queries";
 
@@ -30,10 +31,13 @@ export type LockedPerson = {
 
 /**
  * Someone you are not friends with (Social-Friends 17, 18): who they are, a
- * lock, "Only friends see Test Two's lists", and the one thing to do — Add
+ * lock, who sees their lists, and the one thing to do — Add
  * friend; then "Request sent" with Cancel request; or, when they asked you,
  * Accept. Every write names this person or a request whose other side is
  * exactly them (`requestWith`), never anyone else's.
+ *
+ * Their PUBLIC lists are drawn under that (PEOPLE-25). The lock's words
+ * depend only on those: whether more exist is never said.
  */
 export function LockedProfile({ person }: { person: LockedPerson }) {
   const router = useRouter();
@@ -48,6 +52,7 @@ export function LockedProfile({ person }: { person: LockedPerson }) {
     query: MutualFriendsQuery,
     variables: { userId: person.userId },
   });
+  const publicLists = usePublicTierLists(person.userId);
   const mutualLine = mutualFriendsLine(mutual.data?.mutualFriends ?? null);
   const { hold: holdWrite, drop: dropWrite } = useUndoableWrite();
 
@@ -145,7 +150,9 @@ export function LockedProfile({ person }: { person: LockedPerson }) {
             className="size-8 text-glyph"
           />
           <p className="t-head text-ink">
-            Only friends see {person.name}’s lists
+            {publicLists.rows.length > 0
+              ? "Friends see the rest"
+              : `Only friends see ${person.name}’s lists`}
           </p>
           {asked !== undefined ? (
             <>
@@ -181,6 +188,7 @@ export function LockedProfile({ person }: { person: LockedPerson }) {
             </Button>
           )}
         </div>
+        <PublicTierLists paged={publicLists} />
       </div>
     </Page>
   );

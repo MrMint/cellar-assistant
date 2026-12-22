@@ -416,6 +416,14 @@ export type TierListsCollectionActorInterface = {
     section?: CollectionSection | null,
   ): Promise<Page<string>>;
   /**
+   * **ids** — one other person's lists, for a viewer who is not their friend
+   * (PEOPLE-25): what `list`'s `DISCOVER` section holds of theirs, so PUBLIC
+   * lists only, most recently changed first. `totalCount` counts those and
+   * nothing else. Empty for a friend (`profileTierLists` is theirs), for the
+   * viewer themself, for nobody and for a malformed id alike.
+   */
+  publicOf(ctx: Ctx, userId: string, page: PageArgs): Promise<Page<string>>;
+  /**
    * UI parity G8 — "On lists": for each entry (an item or a place), the
    * `tier_list_items` rows ranking it on a list the viewer may see
    * (`canSeeTierList`, the same clause as `list`), most recently changed list
@@ -445,6 +453,7 @@ export const TierListsCollectionActorDescriptor: ActorDescriptor<TierListsCollec
     category: "collection",
     methods: {
       list: {},
+      publicOf: {},
       entriesOf: {},
       templates: {},
     },
