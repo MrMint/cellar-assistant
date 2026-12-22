@@ -635,6 +635,22 @@ builder.objectField(Viewer, "profile", (t) =>
   }),
 );
 
+builder.objectField(Viewer, "favoritePlaces", (t) =>
+  t.field({
+    type: PlaceInteractionConnection,
+    description:
+      "The places the viewer favorited, newest first (LISTS-3): the places " +
+      "half of `favorites`, which is drinks only.",
+    args: t.arg.connectionArgs(),
+    resolve: async (viewer, args, context) =>
+      connectionFromPage(
+        await context
+          .actor(UserActorDescriptor, viewer.id)
+          .favoritePlaces(toPageArgs(args)),
+      ),
+  }),
+);
+
 /* -------------------------------------------------------------------------- */
 /* Mutations                                                                  */
 /* -------------------------------------------------------------------------- */

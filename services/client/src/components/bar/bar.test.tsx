@@ -241,12 +241,20 @@ describe("What can I make", () => {
 
   test("Worth picking up counts what would unlock more than one", () => {
     assert.deepEqual(nextBottles(data.oneBottleAway), [
-      { name: "Campari", unlocks: 2, kind: null },
+      {
+        name: "Campari",
+        kind: null,
+        drinks: data.oneBottleAway
+          .filter((m) => m.makeability.missing[0] === "Campari")
+          .map(({ recipeId, name }) => ({ recipeId, name })),
+      },
     ]);
   });
 
   test("Worth picking up counts one bottle once, however recipes spell it", () => {
+    const x = { recipeId: "x", name: "x" };
     const missingOne = (name: string, kind: string | null) => ({
+      ...x,
       makeability: {
         ...match("x", "x", "ONE_AWAY", [name]).makeability,
         missingKinds: kind === null ? [] : [kind],
@@ -261,8 +269,12 @@ describe("What can I make", () => {
         missingOne("Gin", "gin"),
       ] as Parameters<typeof nextBottles>[0]),
       [
-        { name: "Campari / red bitter", unlocks: 2, kind: "red_bitter" },
-        { name: "falernum", unlocks: 2, kind: null },
+        {
+          name: "Campari / red bitter",
+          drinks: [x, x],
+          kind: "red_bitter",
+        },
+        { name: "falernum", drinks: [x, x], kind: null },
       ],
     );
   });

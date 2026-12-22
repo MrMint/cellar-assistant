@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Place, WantToTry } from "@/components/app/icons";
+import { ChevronRight, Place, WantToTry } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { InsetSection, ListRow, Page } from "@/components/app/Page";
 import {
@@ -242,6 +242,14 @@ export function WantToTryList({
           glyph={WantToTry}
           title="Nothing to try yet"
           description="Save drinks, places and recipes you want to try, and find them here."
+          action={
+            <Button asChild variant="outline" className="text-act-ink">
+              <Link href="/search" underline="none">
+                Find something to try
+                <ChevronRight aria-hidden className="size-4" />
+              </Link>
+            </Button>
+          }
         />
       ) : (
         <>

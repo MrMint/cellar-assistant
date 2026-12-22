@@ -9,6 +9,7 @@
  */
 
 import type { SectionKey } from "@/components/common/CollectionSection";
+import { lovedCountsOf, lovedTotal } from "@/components/favorites/loved-counts";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql, type ResultOf } from "@/lib/api/graphql";
 
@@ -320,7 +321,11 @@ export const ListsPinsQuery = graphql(
     query ListsPins {
       me {
         id
-        favorites(first: 1) {
+        lovedCounts {
+          drinks
+          recipes
+        }
+        favoritePlaces(first: 1) {
           totalCount
         }
         wantToTry(first: 1) {
@@ -361,7 +366,8 @@ export const pinCountsFromResult = (
       data.rankings.__typename === "RankingsConnection"
         ? (data.rankings.totalCount ?? null)
         : null,
-    favorites: data.me?.favorites.totalCount ?? null,
+    // LISTS-20: what the Favorites page counts, drinks, recipes and places.
+    favorites: lovedTotal(lovedCountsOf(data.me)),
     wantToTry: data.me?.wantToTry.totalCount ?? null,
   };
 };

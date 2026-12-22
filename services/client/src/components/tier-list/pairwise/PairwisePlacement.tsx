@@ -221,13 +221,14 @@ export function PairwisePlacement({
   );
 
   // The first question, once the board is read and the band chosen. An
-  // empty band has nothing to compare with, so the pending screen says so
-  // and waits for a tap: nothing is saved that the person did not ask for
-  // (W-1).
+  // empty band has nothing to compare with, so the entry goes straight in,
+  // with Undo (START-18).
   useEffect(() => {
     if (board === null || state !== null || band === null) return;
-    setState(startPlacement(board, band));
-  }, [band, board, state]);
+    const first = startPlacement(board, band);
+    setState(first);
+    if (placementResult(first) !== null) void commit(first);
+  }, [band, board, commit, state]);
 
   const respond = (next: PlacementState) => {
     setState(next);
@@ -371,7 +372,7 @@ export function PairwisePlacement({
     return (
       <div data-slot="pairwise-band" className="flex flex-col gap-3">
         {live}
-        <h2 className="t-title m-0 text-ink">Which band is it?</h2>
+        <h2 className="t-title m-0 text-ink">How good is it?</h2>
         <p className="t-body m-0 text-ink-2">
           Then a few questions place {candidate.name} inside it.
         </p>
@@ -412,14 +413,14 @@ export function PairwisePlacement({
     );
   }
 
-  // A finished placement that is not placed: nothing to compare with (an
-  // empty band, W-1), the add failed, or Undo took it back. Each way the
-  // sheet offers the next step, never a skeleton (CR-2).
+  // A finished placement that is not placed: the add failed, or Undo took it
+  // back. Each way the sheet offers the next step, never a skeleton (CR-2).
   if (
     state !== null &&
     board !== null &&
     band !== null &&
     !saving &&
+    (error !== null || tookBack) &&
     placementResult(state) !== null
   ) {
     const bandLabel = BAND_LABELS[band] ?? "Unrated";
@@ -433,23 +434,14 @@ export function PairwisePlacement({
           <p role="alert" className="t-body m-0 text-danger">
             {error}
           </p>
-        ) : tookBack ? (
-          <p className="t-body m-0 text-ink-2">
-            Took back {candidate.name}. It isn&apos;t on {bandLabel} now.
-          </p>
         ) : (
           <p className="t-body m-0 text-ink-2">
-            Nothing in {bandLabel} to compare {candidate.name} with yet, so it
-            goes first.
+            Took back {candidate.name}. It isn&apos;t on {bandLabel} now.
           </p>
         )}
         <div className="mt-auto flex w-full flex-col gap-1">
           <Button className="w-full" onClick={() => void commit(state)}>
-            {error !== null
-              ? "Try again"
-              : tookBack
-                ? "Place it again"
-                : "Place it"}
+            {error !== null ? "Try again" : "Place it again"}
           </Button>
           {error !== null && state.asked > 0 && (
             <Button variant="quiet" className="w-full" onClick={startOver}>
@@ -572,7 +564,8 @@ export function PairwisePlacement({
         </>
       ) : (
         <>
-          <div className="flex items-center justify-between gap-3">
+          {/* LISTS-21: clear of the dialog's Close from `md` up. */}
+          <div className="flex items-center justify-between gap-3 md:pr-12">
             <h2
               ref={questionRef}
               tabIndex={-1}

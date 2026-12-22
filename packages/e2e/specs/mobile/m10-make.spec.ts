@@ -105,9 +105,14 @@ test("recipe → Make → steps → Made it → Undo", async ({ page }) => {
     page.getByRole("button", { name: "Fewer drinks" }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "More drinks" }).click();
-  await expect(page.getByText("2 drinks")).toBeVisible();
+  // The hidden recipe page has a stepper of its own, so only the visible one.
+  await expect(
+    page.getByText("2 drinks").filter({ visible: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Fewer drinks" }).click();
-  await expect(page.getByText("1 drink", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("1 drink", { exact: true }).filter({ visible: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Start", exact: true }).click();
 
   // Step 1, then the timed step 2 with its countdown.

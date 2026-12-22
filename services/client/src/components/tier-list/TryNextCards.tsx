@@ -161,7 +161,7 @@ export function TryNextCards({
   return frame(
     <ul
       aria-label="Try this next"
-      className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 -mt-1 py-1 [scrollbar-width:none]"
+      className="-mx-4 flex scroll-px-4 snap-x snap-mandatory gap-3 overflow-x-auto px-4 -mt-1 py-1 [scrollbar-width:none]"
     >
       {cards.map((card) => (
         <li key={card.key} className="w-[148px] shrink-0 snap-start">
