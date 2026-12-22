@@ -130,3 +130,52 @@ test("CELLAR-13: a refresh after Undo shows the cellar on the page already open"
   await act(async () => root.unmount());
   host.remove();
 });
+
+test("V3-22: with everything finished, nothing is left; a new cellar has nothing yet", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { Client, Provider } = await import("urql");
+  const client = new Client({ url: "http://test.invalid", exchanges: [] });
+  const zero = { beer: 0, wine: 0, spirit: 0, coffee: 0, sake: 0, tea: 0 };
+  const page = (finishedCount: number | null) => ({
+    page: {
+      rows:
+        finishedCount === null
+          ? []
+          : ([
+              {
+                cursor: "c",
+                node: {
+                  __typename: "Cellar",
+                  id: "c",
+                  name: "Garage",
+                  createdById: "me",
+                  coOwnerIds: [],
+                  createdBy: null,
+                  coOwners: { edges: [] },
+                  itemCounts: { ...zero, total: 0 },
+                  finishedCount,
+                },
+              },
+            ] as never[]),
+      endCursor: null,
+      hasNextPage: false,
+      totalCount: finishedCount === null ? 0 : 1,
+    },
+    failure: null,
+  });
+  const html = (finished: number) =>
+    renderToStaticMarkup(
+      <Provider value={client}>
+        <Cellars
+          userId="me"
+          sections={{
+            MINE: page(finished),
+            FRIENDS: page(null),
+            DISCOVER: page(null),
+          }}
+        />
+      </Provider>,
+    );
+  assert.match(html(3), /Nothing left in Garage/);
+  assert.match(html(0), /Nothing in Garage yet/);
+});

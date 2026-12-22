@@ -100,7 +100,8 @@ export type CellarDto = {
   readonly openCount: number;
   /**
    * H5-186: where the cellar is, a `places.id`; the point is read from the
-   * place. `null` when unset, and when the viewer may not see that place.
+   * place. `null` when unset, when the viewer may not see that place, and for
+   * anyone but the cellar's owners and its creator's friends (qa2 L18).
    */
   readonly placeId: string | null;
   readonly createdAt: string;

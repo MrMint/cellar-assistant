@@ -135,6 +135,7 @@ export function PlaceEntryEdit({
       subject={placeName}
       rank={rank}
       band={current}
+      listType="place"
       listName={listName}
       counts={counts}
       onChoose={(band) => void choose(band)}

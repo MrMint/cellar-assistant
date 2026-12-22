@@ -18,13 +18,13 @@ const stats = (wine: number, beer = 0) => ({
 describe("the count line and the new person (CROSS-LOT 3, HOM-7, HOM-16)", () => {
   test("a new person's Home reads No items yet, never 0", () => {
     assert.equal(isNewPerson(stats(0)), true);
-    assert.equal(itemCountLine(stats(0)), "No items yet");
+    assert.equal(itemCountLine(stats(0)), "No bottles yet");
   });
 
   test("everyone else's counts every kind, as items", () => {
     assert.equal(isNewPerson(stats(1)), false);
-    assert.equal(itemCountLine(stats(1)), "1 item");
-    assert.equal(itemCountLine(stats(1200, 40)), "1,240 items");
+    assert.equal(itemCountLine(stats(1)), "1 bottle");
+    assert.equal(itemCountLine(stats(1200, 40)), "1,240 bottles");
   });
 });
 

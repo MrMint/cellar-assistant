@@ -17,7 +17,7 @@ const LOADING_SEARCH = {
  */
 export function CellarHomeShell() {
   return (
-    <LoadingShell label="cellar" className="flex flex-col gap-4">
+    <LoadingShell label="cellar" className="flex flex-col gap-4 md:px-4">
       {/* F-261 (walk-b N4): while it loads, the desk header's field is
           already the shelf's (the Cellars scope, as CellarList sets it once
           the cellar's name is known), never the unscoped default. */}

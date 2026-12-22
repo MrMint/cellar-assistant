@@ -11,6 +11,7 @@ import {
   cellarNoun,
   filterBottles,
   type HeldBottle,
+  hasSharedStyle,
   kindsHeld,
   kindsLine,
   type ListBottle,
@@ -324,10 +325,30 @@ describe("words", () => {
     assert.equal(line({ open: null }), "27 bottles");
     assert.equal(
       line({ owner: "Test Two", count: 10 }),
-      "Test Two · 10 bottles",
+      // V3-23: what its card says, open ones too.
+      "Test Two · 10 bottles · 5 open",
     );
     assert.equal(line({ status: "finished", count: 2 }), "2 finished");
     assert.equal(line({ count: 0, open: 0 }), null);
+    // V3-24: an empty one still says whose it is.
+    assert.equal(line({ owner: "Test Two", count: 0, open: 0 }), "Test Two");
+  });
+
+  test("V3-12: by variety, a heap of one-offs has no title and is not offered", () => {
+    const a = bottle({ name: "A", style: "Riesling" });
+    const b = bottle({ name: "B", style: "Gamay" });
+    const c = bottle({ name: "C", style: "Gamay" });
+    assert.equal(hasSharedStyle([a, b]), false);
+    assert.equal(hasSharedStyle([a, b, c]), true);
+    const alone = arrange([a, b], "style");
+    assert.deepEqual(
+      alone.map((s) => s.title),
+      [undefined],
+    );
+    assert.deepEqual(
+      arrange([a, b, c], "style").map((s) => s.title),
+      ["Gamay", "Others"],
+    );
   });
 
   test("Activity keeps the server's order; the shelf link carries it (CEL-26, MC-pager)", () => {

@@ -2018,6 +2018,7 @@ export function TierListView({
           subject={sheetRow.name}
           rank={sheetRank}
           band={sheetBand}
+          listType={listType}
           listName={listName}
           counts={sheetCounts}
           onChoose={(band) => {

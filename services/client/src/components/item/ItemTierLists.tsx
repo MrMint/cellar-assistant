@@ -374,6 +374,8 @@ function RankRow({
         listName={list.name}
         band={band}
         counts={counts}
+        // An item's lists rank drinks; this read has no kind of its own.
+        listType=""
         onChoose={(next) => void choose(next)}
         onExactPosition={() => navigate.push(`/tier-lists/${list.id}`)}
         onRemove={() => void remove()}
@@ -393,6 +395,7 @@ function RankRow({
           band={band}
           listName={list.name}
           counts={counts}
+          listType=""
           onChoose={(next) => void choose(next)}
           // H5-144: "Exact position…" opens the list (Cellars-Pour doors).
           onExactPosition={() => navigate.push(`/tier-lists/${list.id}`)}

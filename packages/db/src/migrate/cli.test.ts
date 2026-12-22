@@ -21,7 +21,15 @@
  * unreachable server skips this file with the reason printed.
  */
 import pg from "pg";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { LOCK_KEY, migrate } from "./cli.ts";
 import { type Adoption, type Migration, sha256 } from "./ledger.ts";
 
@@ -73,6 +81,74 @@ const admin = async <T>(fn: (client: pg.Client) => Promise<T>): Promise<T> => {
   } finally {
     await client.end();
   }
+};
+
+/** Drops each at once, so they share a checkpoint instead of asking for one each. */
+const dropTogether = (statements: readonly string[]) =>
+  Promise.allSettled(
+    statements.map((statement) => admin((client) => client.query(statement))),
+  );
+
+/**
+ * DROP DATABASE waits for a checkpoint of the whole server, whose fsyncs took
+ * up to 40 s (measured) while other suites wrote to it.
+ */
+const DROP_MS = 120_000;
+
+/** `cellar_test_migrate_<pid>_<ms>_<n>`, as {@link scratchDatabase} names them. */
+const LEFTOVER = /^cellar_test_migrate_(\d+)_(\d{13})_\d+$/;
+/** Databases older than this file's sweep are not its to drop. */
+const SWEEP_FROM = Date.parse("2026-12-22T00:00:00-06:00");
+/** A pid means nothing in another container, so a live run there needs time. */
+const SWEEP_AFTER_MS = 60 * 60 * 1000;
+/** Few, so that clearing up does not add to the checkpoint others wait for. */
+const SWEEP_MAX = 3;
+
+const pidIsAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // Only "no such process" says it is gone; EPERM is somebody else's.
+    return (error as { code?: string }).code !== "ESRCH";
+  }
+};
+
+/** Whether `name` is a scratch database whose run is over, by its name alone. */
+const isAbandoned = (
+  name: string,
+  now: number,
+  alive: (pid: number) => boolean,
+): boolean => {
+  const [, pid, madeAt] = LEFTOVER.exec(name) ?? [];
+  if (pid === undefined || madeAt === undefined) return false;
+  const made = Number(madeAt);
+  return (
+    made >= SWEEP_FROM && made < now - SWEEP_AFTER_MS && !alive(Number(pid))
+  );
+};
+
+/**
+ * Drops a few databases that earlier runs of this file left when they were
+ * killed before `afterAll`. Without FORCE: Postgres refuses one that somebody
+ * connects to after the check.
+ */
+const sweepLeftovers = async (): Promise<void> => {
+  const { rows } = await admin((client) =>
+    client.query<{ name: string }>(
+      `SELECT d.datname AS name FROM pg_database d
+        WHERE d.datname LIKE 'cellar\\_test\\_migrate\\_%'
+          AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname = d.datname)
+        ORDER BY 1`,
+    ),
+  );
+  const abandoned = rows
+    .map((row) => row.name)
+    .filter((name) => isAbandoned(name, Date.now(), pidIsAlive))
+    .slice(0, SWEEP_MAX);
+  await dropTogether(
+    abandoned.map((name) => `DROP DATABASE IF EXISTS ${name}`),
+  );
 };
 
 const created: string[] = [];
@@ -146,18 +222,43 @@ const stderr = (): string[] => {
   return lines;
 };
 
+describe("isAbandoned", () => {
+  const now = SWEEP_FROM + 10 * SWEEP_AFTER_MS;
+  const old = now - 2 * SWEEP_AFTER_MS;
+  const dead = () => false;
+
+  it("takes an old scratch database whose process is gone", () => {
+    expect(isAbandoned(`cellar_test_migrate_12_${old}_1`, now, dead)).toBe(
+      true,
+    );
+  });
+
+  it("leaves a live run's, a recent one, one from before the sweep, and any other name", () => {
+    const kept = [
+      `cellar_test_migrate_12_${now - 1000}_1`,
+      `cellar_test_migrate_12_${SWEEP_FROM - 1}_1`,
+      `cellar_test_run_12_${old}`,
+      `cellar_test_migrate_12_${old}_1_mine`,
+      "cellar",
+    ];
+    expect(kept.filter((name) => isAbandoned(name, now, dead))).toEqual([]);
+    expect(
+      isAbandoned(`cellar_test_migrate_12_${old}_1`, now, () => true),
+    ).toBe(false);
+  });
+});
+
 describe.skipIf(unreachable !== null)("db:migrate against Postgres", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
+  beforeAll(sweepLeftovers, DROP_MS);
   afterAll(async () => {
-    await admin(async (client) => {
-      for (const name of created) {
-        await client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
-      }
-    });
-    // Forced DROP DATABASE outlasts vitest's 10 s hook default under load.
-  }, 60_000);
+    const dropped = await dropTogether(
+      created.map((name) => `DROP DATABASE IF EXISTS ${name} WITH (FORCE)`),
+    );
+    expect(dropped.filter((d) => d.status === "rejected")).toEqual([]);
+  }, DROP_MS);
 
   it("applies what is pending and records it, once", async () => {
     stderr();
