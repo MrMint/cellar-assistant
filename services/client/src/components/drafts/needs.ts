@@ -82,6 +82,8 @@ export type Draft = {
   readonly id: string;
   readonly itemType: ItemType;
   readonly cellarId: string | null;
+  /** VH-11: "Don't add to a cellar", picked. No cellar alone is nobody's pick. */
+  readonly noCellar?: boolean;
   readonly displayName: string | null;
   readonly displayMaker: string | null;
   readonly draftFields: unknown;
@@ -124,6 +126,7 @@ export const draftOf = (
   id: node.id,
   itemType: node.itemType,
   cellarId: node.cellarId ?? null,
+  noCellar: node.noCellar === true,
   displayName: node.displayName ?? null,
   displayMaker: node.displayMaker ?? null,
   draftFields: node.draftFields,
@@ -647,6 +650,7 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
 export const restoreInput = (draft: Draft) => ({
   onboardingId: draft.id,
   cellarId: draft.cellarId,
+  noCellar: draft.noCellar === true,
   fields: fieldsOf(draft.draftFields),
   confirmedFields: [...draft.confirmedFields],
   vintageAnswer: draft.vintageAnswer,
@@ -668,6 +672,8 @@ export const confirmInput = (
   return {
     name: fields.name ?? "",
     cellarId,
+    // VH-11: picked, so its Undo still says so.
+    ...(cellarId === null ? { noCellar: true } : {}),
     ...(fields.brandName === undefined ? {} : { brandName: fields.brandName }),
     ...(fields.country === undefined ? {} : { country: fields.country }),
     ...(fields.description === undefined

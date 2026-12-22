@@ -302,7 +302,12 @@ export function NeedsDetailsScreen({
       ? null
       : draftCellarId({ cellarId }, cellars);
   const intoOf = ({ draft }: Row): string | null | undefined =>
-    ownCellar(draft) ?? placed.get(draft.id);
+    ownCellar(draft) ??
+    (placed.has(draft.id)
+      ? placed.get(draft.id)
+      : draft.noCellar === true
+        ? null
+        : undefined);
   const [cursor, setCursor] = useState(endCursor);
   // "Show more" asks for the page after this cursor; null when not asking.
   const [after, setAfter] = useState<string | null>(null);
@@ -758,6 +763,7 @@ export function NeedsDetailsScreen({
         confirmedFields,
         vintageAnswer,
         cellarId: into ?? row.draft.cellarId,
+        noCellar: into === null,
       },
       row.imageUrl,
     );
@@ -896,7 +902,13 @@ export function NeedsDetailsScreen({
   const moveTo = async (row: Row, cellarId: string | null) => {
     clearError(row.draft.id);
     place(row.draft.id, cellarId ?? null);
-    if (cellarId === row.draft.cellarId) return;
+    // VH-11: no cellar is kept as a pick, over one nobody chose too.
+    if (
+      cellarId === row.draft.cellarId &&
+      (cellarId !== null || row.draft.noCellar === true)
+    ) {
+      return;
+    }
     return rewrite(row, { cellarId });
   };
 
@@ -920,6 +932,7 @@ export function NeedsDetailsScreen({
         ...plan.save,
         cellarId:
           patch.cellarId === undefined ? ownCellar(row.draft) : patch.cellarId,
+        ...(patch.cellarId === null ? { noCellar: true } : {}),
         ...(patch.itemType === undefined ? {} : { itemType: patch.itemType }),
       },
     });

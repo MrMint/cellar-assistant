@@ -46,7 +46,7 @@ import {
   type OnboardingDefaults,
 } from "./adapter";
 import type { CatalogMatch } from "./catalog-match";
-import { CellarRefused } from "./draft-bottles";
+import { CellarRefused, DraftClosedError } from "./draft-bottles";
 
 /**
  * How long `matching` waits for `itemSearch` before showing the form anyway.
@@ -741,10 +741,17 @@ export const OnboardingMachine = createMachine(
                     event.output.labelSent ??
                     (isNotNil(context.frontLabelFileId) ||
                       isNotNil(context.backLabelFileId)),
+                  noCellar: ({ event, context }) =>
+                    context.resumed
+                      ? !context.cellarPinned && event.output.noCellar === true
+                      : context.noCellar,
                   // F-59: a saved draft opens on the cellar it was saved
                   // against, not the last-used default set at mount.
                   cellarId: ({ event, context }) => {
                     if (event.output.cellarRefused === true) return undefined;
+                    // VH-11: told to go in none, it does.
+                    if (!context.cellarPinned && event.output.noCellar === true)
+                      return undefined;
                     return context.cellarPinned ||
                       isNil(event.output.draftCellarId)
                       ? context.cellarId
@@ -1103,6 +1110,7 @@ export const OnboardingMachine = createMachine(
               cellarId,
               filedAs,
               quantity,
+              filedMatch,
               urqlClient,
               displayImageDataUrl,
               displayImageFileId,
@@ -1113,6 +1121,7 @@ export const OnboardingMachine = createMachine(
             cellarId: cellarId ?? "",
             draftId: filedAs,
             quantity,
+            isMatch: filedMatch === true,
             urqlClient,
             displayImage: displayImageDataUrl,
             displayImageFileId,
@@ -1127,23 +1136,45 @@ export const OnboardingMachine = createMachine(
               "closeMatchedOnboarding",
             ],
           },
-          onError: {
-            target: "addFailed",
-            actions: assign({
-              error: ({ event }) =>
-                event.error instanceof Error
-                  ? event.error.message
-                  : "Failed to add cellar item.",
-              addRefusedBy: ({ event, context }) =>
-                event.error instanceof CellarRefused
-                  ? context.cellarId
-                  : undefined,
-            }),
-          },
+          onError: [
+            // VE-9: finished elsewhere, so nothing was filed here.
+            {
+              guard: ({ event }) => event.error instanceof DraftClosedError,
+              target: "unopened",
+              actions: assign({
+                closedDraft: ({ event }) =>
+                  event.error instanceof DraftClosedError
+                    ? event.error.closed
+                    : undefined,
+              }),
+            },
+            {
+              target: "addFailed",
+              actions: assign({
+                error: ({ event }) =>
+                  event.error instanceof Error
+                    ? event.error.message
+                    : "Failed to add cellar item.",
+                addRefusedBy: ({ event, context }) =>
+                  event.error instanceof CellarRefused
+                    ? context.cellarId
+                    : undefined,
+              }),
+            },
+          ],
         },
       },
       addFailed: {
-        on: { RETRY: "addItemToCellar" },
+        on: {
+          RETRY: [
+            // VH-7: "Don't add to a cellar", picked there: done with none.
+            {
+              guard: ({ context }) => isNil(context.cellarId),
+              target: "uploadImage",
+            },
+            { target: "addItemToCellar" },
+          ],
+        },
       },
       uploadImage: {
         invoke: {

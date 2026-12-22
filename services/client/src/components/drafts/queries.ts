@@ -18,6 +18,7 @@ export const NeedsDetailsDraftFragment = graphql(`
     itemType
     status
     cellarId
+    noCellar
     displayName
     displayMaker
     draftFields

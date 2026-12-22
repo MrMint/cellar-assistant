@@ -48,6 +48,20 @@ describe("offline queue (ADD-53)", () => {
     ]);
   });
 
+  test("p-camera-1: no cellar the person picked is sent as their pick", () => {
+    const waiting = waitingEntry({
+      photo: "data:x",
+      itemType: undefined,
+      cellarId: undefined,
+      noCellar: true,
+      replaces: "failed-1",
+    });
+    expect(sendEvents(waiting)).toEqual([
+      { type: "SET_CELLAR", cellarId: null, chosen: true },
+    ]);
+    expect(waiting.replaces).toBe("failed-1");
+  });
+
   test("online again, the first shot waiting goes first; offline, none", () => {
     const entries: StripEntry[] = [
       { id: "a", status: "added" },

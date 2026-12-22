@@ -73,6 +73,15 @@ describe("signing in again (RESILIENCE-9, -10)", () => {
     assert.equal(signInAgainHref(), "/sign-in");
   });
 
+  test("VH-13: on the sign-in page already, Sign in keeps the way back it was given", () => {
+    const went = at("/sign-in", "?returnTo=%2Fadd%3Ftyping%3D1");
+    signInAgain(SIGNED_OUT_MESSAGE).undo?.();
+    assert.deepEqual(went, ["/sign-in?returnTo=%2Fadd%3Ftyping%3D1"]);
+    const outside = at("/sign-in", "?returnTo=https%3A%2F%2Fevil.example");
+    signInAgain(SIGNED_OUT_MESSAGE).undo?.();
+    assert.deepEqual(outside, ["/sign-in"]);
+  });
+
   test("a refused save's toast offers Sign in; any other offers nothing", () => {
     const went = at("/wines/w-1");
     const refused = unwrapResult(

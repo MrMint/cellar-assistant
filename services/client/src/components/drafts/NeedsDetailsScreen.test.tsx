@@ -170,6 +170,9 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     toFinishReason: "UNFINISHED",
                     status: "NEEDS_DETAILS",
                     cellarId: input?.cellarId,
+                    noCellar:
+                      (input as { noCellar?: boolean } | undefined)
+                        ?.noCellar === true,
                     displayName: input?.fields.name ?? null,
                     displayMaker: input?.fields.brandName ?? null,
                     draftFields: input?.fields,
@@ -1467,6 +1470,32 @@ describe("NeedsDetailsScreen", () => {
       assert.equal(
         toasts.at(-1)?.message,
         "Saved Dockside Rosé, not in a cellar",
+      );
+    });
+
+    test("VH-11: it is saved, and says so after a reload and after Undo", async () => {
+      await render(screen(null, CELLARS, LOOSE));
+      await openDraft("Dockside Rosé");
+      await click(document.querySelector('[data-slot="draft-into"]'));
+      await pick("Don’t add to a cellar");
+      await flush(20);
+      const saved = ops("SaveNeedsDetailsDraft").at(-1)?.variables.input as {
+        cellarId: string | null;
+        noCellar?: boolean;
+      };
+      assert.equal(saved.cellarId, null);
+      assert.equal(saved.noCellar, true);
+      const kept = LOOSE.map((draft) => ({
+        ...draft,
+        noCellar: true,
+      })) as unknown as typeof DRAFTS;
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await render(screen(null, CELLARS, kept));
+      await openDraft("Dockside Rosé");
+      assert.equal(
+        document.querySelector('[data-slot="draft-into"]')?.textContent,
+        "Not going in a cellar",
       );
     });
 

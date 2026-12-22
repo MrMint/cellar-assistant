@@ -11,6 +11,7 @@ import {
 import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
 import { confirmInputFrom } from "../adapter";
+import { DraftClosedError, throwIfClosed } from "../draft-bottles";
 
 /**
  * How long to wait for the confirmed item to become readable, and how often to
@@ -38,6 +39,14 @@ export type CreateOnboardedItemInput = {
    * it was added with. The bottles themselves are filed by the next step.
    */
   quantity?: number;
+  /** VH-11: "Don't add to a cellar", chosen. Kept on the draft for its Undo. */
+  noCellar?: boolean;
+  /**
+   * VE-9: this form's own finish. `ours` turns true once a confirm sent here
+   * went through or lost its answer, so a retry that finds the draft finished
+   * is this form's own; found finished without that, somebody else did it.
+   */
+  finish?: { ours: boolean };
 };
 
 const BARCODE_NOT_SAVED =
@@ -92,6 +101,8 @@ export const createOnboardedItem = async ({
   sessionBarcode,
   confirmedFields,
   quantity,
+  noCellar = false,
+  finish = { ours: false },
 }: CreateOnboardedItemInput): Promise<string> => {
   const typed = normalizeBarcode(barcode);
   const problem = typed === "" ? null : barcodeProblem(typed);
@@ -110,6 +121,7 @@ export const createOnboardedItem = async ({
               ? {}
               : { confirmedFields: [...confirmedFields] }),
             ...(quantity === undefined ? {} : { quantity }),
+            ...(noCellar ? { noCellar } : {}),
           },
         })
         .toPromise()
@@ -117,13 +129,21 @@ export const createOnboardedItem = async ({
     "ConfirmedItemOnboarding",
   );
   if (!confirmed.ok) {
+    if (confirmed.error.code === "TRANSPORT") finish.ours = true;
+    if (confirmed.error.code === "CONFLICT") {
+      await throwIfClosed(urqlClient, onboardingId);
+    }
     throw new Error(
       confirmed.error.reason === "SIGNED_OUT"
         ? SIGNED_OUT_MESSAGE
         : refusalWords(confirmed.error.code),
     );
   }
-  const { itemId } = confirmed.data;
+  const { itemId, alreadyFinished } = confirmed.data;
+  if (alreadyFinished && !finish.ours) {
+    throw new DraftClosedError({ how: "finished", onboardingId });
+  }
+  finish.ours = true;
 
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   for (;;) {

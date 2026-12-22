@@ -65,6 +65,7 @@ export const insertCellarItem = fromPromise(
       cellarId,
       draftId,
       quantity,
+      isMatch,
       displayImage,
       displayImageFileId,
       urqlClient,
@@ -72,7 +73,12 @@ export const insertCellarItem = fromPromise(
   }: {
     input: InsertCellarItemInput;
   }): Promise<InsertCellarItemResult> => {
-    const cellarItemIds = await draftBottleIds(urqlClient, draftId, quantity);
+    const cellarItemIds = await draftBottleIds(
+      urqlClient,
+      draftId,
+      quantity,
+      isMatch,
+    );
     const displayImageId = await attachDisplayImage(
       urqlClient,
       itemId,
