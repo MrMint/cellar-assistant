@@ -234,7 +234,7 @@ describe("what the editor says and carries", () => {
     await click("Rate it");
     assert.match(
       document.body.textContent ?? "",
-      /Everyone on Cellar Assistant can read your rating and note/,
+      /Everyone on Cellar Assistant can read this/,
     );
   });
 });

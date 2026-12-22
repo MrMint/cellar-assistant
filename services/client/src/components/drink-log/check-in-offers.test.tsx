@@ -224,7 +224,7 @@ const checkIn = async (stars?: number) => {
 describe("the sheet says who sees it (PEOPLE-7)", () => {
   test("friends see the check-in", async () => {
     await show();
-    assert.match(page(), /Friends see this check-in/);
+    assert.match(page(), /Friends see this, its place and who was there/);
   });
 });
 

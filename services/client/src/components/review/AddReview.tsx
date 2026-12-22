@@ -307,7 +307,7 @@ export const AddReview = ({
         />
         {/* PEOPLE-6 (L10): who reads a rating and its note. */}
         <p className="t-cap m-0 text-ink-2">
-          Everyone on Cellar Assistant can read your rating and note
+          Everyone on Cellar Assistant can read this
         </p>
       </div>
       {error !== null && (

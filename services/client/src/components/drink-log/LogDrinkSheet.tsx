@@ -725,7 +725,7 @@ function NoteAndTags({
       />
       {/* PEOPLE-7 (L10): what `canSeeCheckInDetails` lets a friend read. */}
       <p className="t-cap m-0 -mt-1.5 text-ink-2">
-        Friends see this check-in, with its place and who was there
+        Friends see this, its place and who was there
       </p>
 
       {suggestState.fetching && (

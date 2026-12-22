@@ -360,17 +360,15 @@ export const putBackMessage = (level: number): string =>
 
 /**
  * The toast after a pour: "Poured and checked in" (ITEM-11: a pour is an
- * entry in your log too), over "150 ml · 40% left"; the last of it is "The
- * rest" (Cellars-Pour `last-pour`).
+ * entry in your log too) and the level now, or "the rest" for the last of it
+ * (Cellars-Pour `last-pour`). The button already said how much.
  */
-export const pouredMessage = (
-  type: ApiItemType,
-  from: number,
-  to: number,
-): { readonly title: string; readonly detail: string } => ({
-  title: `${pourWords(type).done} and checked in`,
-  detail: to === 0 ? "The rest" : `${pourAmount(type, from, to)} · ${to}% left`,
-});
+export const pouredMessage = (type: ApiItemType, to: number): string => {
+  const { done } = pourWords(type);
+  return to === 0
+    ? `${done} the rest and checked in`
+    : `${done} and checked in · ${to}% left`;
+};
 
 /** The primary button: "Pour 45 ml", "Steep 3 g", "Pour the last of it". */
 export const pourLabel = (

@@ -283,9 +283,7 @@ export function PourSheet({
     onChanged?.();
     const id = logId;
     const snapshot = before;
-    const { title: said, detail } = pouredMessage(type, from, level);
-    notify(said, {
-      description: detail,
+    notify(pouredMessage(type, level), {
       tone: "success",
       undo: () => void undoPour(id, snapshot),
       // ITEM-11: the pour's own entry, so rating the glass is not a second.

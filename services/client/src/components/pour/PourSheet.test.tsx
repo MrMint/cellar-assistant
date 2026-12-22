@@ -434,7 +434,7 @@ describe("PourSheet", () => {
     });
     assert.match(
       document.body.textContent ?? "",
-      /Poured and checked in.*150 ml · 80% left/,
+      /Poured and checked in · 80% left/,
     );
     assert.ok(changes > 0, "the page is re-read");
 
@@ -471,7 +471,7 @@ describe("PourSheet", () => {
     assert.ok(changes > 0, "the page is re-read");
     assert.match(
       document.body.textContent ?? "",
-      /Poured and checked in.*The rest/,
+      /Poured the rest and checked in/,
     );
 
     await click(button("Undo"));
