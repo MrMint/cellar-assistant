@@ -152,6 +152,19 @@ export function ProfileEditor({
     formRef,
   );
 
+  /** R-92: the draft goes, and the saved profile is back in the form. */
+  const discard = () => {
+    feedback("press");
+    forget();
+    setName(profile.displayName);
+    setPhoto(null);
+    setRemoving(false);
+    setError(null);
+    setPhotoError(null);
+    // The button goes with the draft: focus stays in the form.
+    formRef.current?.focus({ preventScroll: true });
+  };
+
   const save = async () => {
     if (nameChanged && nameError !== undefined) {
       feedback("refuse");
@@ -217,7 +230,8 @@ export function ProfileEditor({
     <form
       ref={formRef}
       autoComplete="off"
-      className="flex flex-col gap-6"
+      tabIndex={-1}
+      className="flex flex-col gap-6 outline-none"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -286,7 +300,17 @@ export function ProfileEditor({
       </div>
 
       {restored && nameChanged && (
-        <p className="t-cap m-0 -mb-4 text-ink-2">Your draft</p>
+        <div className="-mb-4 flex items-center justify-between gap-3">
+          <p className="t-cap m-0 text-ink-2">Your draft</p>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={discard}
+          >
+            Discard
+          </Button>
+        </div>
       )}
       <FormField
         label="Name"

@@ -40,10 +40,24 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { CompanionPicker, type DrinkLogFriend } from "./CompanionPicker";
 import {
+  addPhoto,
+  type CheckInPhoto,
+  dropFailedPhoto,
+  dropPhoto,
+  movePhoto,
+  useCheckInPhoto,
+} from "./check-in-photo";
+import {
+  draftChanged,
   forgetDraft,
+  forgetEdit,
   isEmptyDraft,
   keepDraft,
+  keepEdit,
+  keptDraftKey,
+  keptEditKey,
   readKeptDraft,
+  readKeptEdit,
 } from "./kept-draft";
 import {
   addTag,
@@ -153,7 +167,11 @@ const mintId = (): string => crypto.randomUUID();
  *
  * Closing a new check-in keeps what was written (`kept-draft.ts`), per item:
  * opening the sheet again picks it up, with **Clear** to start over. It goes
- * once it is sent or cleared.
+ * once it is sent or cleared. Its photo goes on uploading (`check-in-photo.ts`).
+ *
+ * An edit is kept the same way (R-89), per check-in, with **Discard**. If the
+ * check-in was saved again meanwhile, the sheet opens on that and offers the
+ * draft.
  *
  * ## Suggested flavours
  *
@@ -192,25 +210,72 @@ export function LogDrinkSheet({
   const { drafts } = kept.current;
   const keptFor = (itemId: string): LogDraft | null =>
     drafts.get(itemId) ?? readKeptDraft(owner, itemId);
+  const photoKeyOf = (person: string | null): string =>
+    mode.kind === "edit"
+      ? keptEditKey(person ?? "", mode.entryId)
+      : keptDraftKey(person ?? "", subject.itemId);
+  const photoKey = photoKeyOf(owner);
+  const photo = useCheckInPhoto(photoKey);
+  const uploading = photo?.status === "uploading";
+  /** The draft with the photo just added, as it is shown and sent. */
+  const whole: LogDraft =
+    photo?.status === "added" ? { ...draft, photoFileId: photo.fileId } : draft;
+  const client = useClient();
+  /** The kept edit, offered: the check-in was saved again since (R-89). */
+  const [older, setOlder] = useState<LogDraft | null>(null);
+  const [restored, setRestored] = useState(false);
   const forget = () => {
-    drafts.delete(subject.itemId);
     // A check-in sent before the session answered ends after it.
-    forgetDraft(owner ?? ownerNow.current, subject.itemId);
+    const person = owner ?? ownerNow.current;
+    dropPhoto(photoKeyOf(person));
+    if (mode.kind === "edit") {
+      forgetEdit(person, mode.entryId);
+      return;
+    }
+    drafts.delete(subject.itemId);
+    forgetDraft(person, subject.itemId);
   };
-  const change = (next: LogDraft) => {
+  const change = (said: LogDraft) => {
+    // The added photo is held apart: the draft keeps what is saved.
+    const next =
+      said.photoFileId === whole.photoFileId
+        ? { ...said, photoFileId: draft.photoFileId }
+        : said;
     setDraft(next);
-    if (!isNew) return;
+    if (mode.kind === "edit") {
+      keepEdit(owner, mode.entryId, mode.initial, next);
+      return;
+    }
     if (isEmptyDraft(next)) drafts.delete(subject.itemId);
     else drafts.set(subject.itemId, next);
     keepDraft(owner, subject.itemId, next);
   };
-  /** Clear throws a photo still on its way out too: its form is a new one. */
+  const removePhoto = () => {
+    dropPhoto(photoKey);
+    change({ ...draft, photoFileId: null });
+  };
+  /** Each Clear and each draft taken up draws a new form. */
   const [clears, setClears] = useState(0);
   const clear = () => {
     feedback("press");
     forget();
-    setDraft(fresh);
+    setDraft(initial);
+    setOlder(null);
     setClears((times) => times + 1);
+  };
+  const takeOlder = (written: LogDraft) => {
+    feedback("press");
+    change(written);
+    setOlder(null);
+    setRestored(true);
+    setClears((times) => times + 1);
+  };
+  /** Edit opens on its kept draft, unless the check-in changed since. */
+  const openEdit = (entryId: string, now: LogDraft): LogDraft => {
+    const edit = readKeptEdit(owner, entryId, now);
+    setOlder(edit?.stale === true ? edit.draft : null);
+    setRestored(edit?.stale === false);
+    return edit?.stale === false ? edit.draft : now;
   };
   // The id `logDrink` is addressed by: minted once per opening, so a retry
   // after a dropped response is the same log, and Undo knows what to delete.
@@ -228,7 +293,7 @@ export function LogDrinkSheet({
     if (open && (!wasOpen.current || openedFor.current !== turn)) {
       setDraft(
         mode.kind === "edit"
-          ? mode.initial
+          ? openEdit(mode.entryId, mode.initial)
           : (keptFor(subject.itemId) ??
               (defaultPlace === null
                 ? EMPTY_DRAFT
@@ -237,6 +302,7 @@ export function LogDrinkSheet({
       setLogId(mode.kind === "edit" ? mode.entryId : mintId());
       setError(null);
     }
+    if (!open && wasOpen.current) dropFailedPhoto(photoKey);
     wasOpen.current = open;
     openedFor.current = turn;
   }, [open, mode, defaultPlace, turn]);
@@ -248,6 +314,15 @@ export function LogDrinkSheet({
   useEffect(() => {
     if (owner === null || answered.current) return;
     answered.current = true;
+    movePhoto(photoKeyOf(null), photoKeyOf(owner));
+    if (mode.kind === "edit") {
+      if (!open) return;
+      const written = draft;
+      const opened = openEdit(mode.entryId, mode.initial);
+      if (!draftChanged(mode.initial, written)) setDraft(opened);
+      else change(layOver(opened, written, mode.initial));
+      return;
+    }
     const before = readKeptDraft(owner, subject.itemId);
     for (const [itemId, written] of drafts) {
       const older = readKeptDraft(owner, itemId);
@@ -268,8 +343,6 @@ export function LogDrinkSheet({
   const saving =
     logState.fetching || updateState.fetching || companionsState.fetching;
   const [whenProblem, setWhenProblem] = useState<string | null>(null);
-  /** A photo is on its way up: the check-in waits for it (R-42). */
-  const [uploading, setUploading] = useState(false);
   // Read as the sheet opens, so the toast knows what to offer when it closes.
   const [offersRead] = useQuery({
     query: CheckInOffersQuery,
@@ -303,11 +376,12 @@ export function LogDrinkSheet({
   const save = async () => {
     setError(null);
     if (mode.kind === "edit") {
-      const patch = updateInput(mode.initial, draft);
+      const patch = updateInput(mode.initial, whole);
       const restaffed =
         canEditCompanions === true &&
         companionsChanged(mode.initial.companionIds, draft.companionIds);
       if (Object.keys(patch).length === 0 && !restaffed) {
+        forget();
         onOpenChange(false);
         return;
       }
@@ -337,6 +411,7 @@ export function LogDrinkSheet({
           return;
         }
       }
+      forget();
       onOpenChange(false);
       announceDrinkLogChanged(subject.itemId);
       onSaved?.({
@@ -350,7 +425,7 @@ export function LogDrinkSheet({
       return;
     }
     const result = unwrapResult(
-      (await logDrink({ id: logId, input: logInput(subject, draft) })).data
+      (await logDrink({ id: logId, input: logInput(subject, whole) })).data
         ?.logDrink,
       "LoggedDrinkPayload",
     );
@@ -369,6 +444,11 @@ export function LogDrinkSheet({
       offers: offersFor(draft.score),
     });
   };
+
+  /** Something here is not saved, so it can be thrown away. */
+  const written =
+    photo !== null ||
+    (isNew ? !isEmptyDraft(draft) : draftChanged(initial, draft));
 
   return (
     <ResponsiveDialog
@@ -414,26 +494,57 @@ export function LogDrinkSheet({
         </div>
       }
     >
-      {open && isNew && !isEmptyDraft(draft) && (
+      {open && older !== null && (
+        <div
+          role="status"
+          className="mb-3 flex flex-col gap-3 rounded-md bg-raised p-3"
+        >
+          <p className="t-body m-0 text-ink">
+            This check-in was changed after you wrote your draft.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="outline"
+              disabled={saving}
+              onClick={() => takeOlder(older)}
+            >
+              Use my draft
+            </Button>
+            <Button variant="outline" disabled={saving} onClick={clear}>
+              Discard my draft
+            </Button>
+          </div>
+        </div>
+      )}
+      {open && older === null && written && (
         // A kept draft can be thrown away (board log-draft's Clear).
         // ITEM-32: no pull up, or the scroller cuts the button's top edge.
-        <div className="flex justify-end pt-1 pb-2">
+        <div className="flex items-center justify-end gap-3 pt-1 pb-2">
+          {!isNew && restored && (
+            <p className="t-cap m-0 mr-auto text-ink-2">Your draft</p>
+          )}
           <Button variant="outline" disabled={saving} onClick={clear}>
-            Clear
+            {isNew ? "Clear" : "Discard"}
           </Button>
         </div>
       )}
       {open && (
         <LogDrinkForm
           key={`${turn}:${clears}`}
-          draft={draft}
+          draft={whole}
           onChange={change}
           subject={subject}
           logId={logId}
           allowCompanions={isNew || canEditCompanions === true}
           isNew={isNew}
           onWhenProblem={setWhenProblem}
-          onUploading={setUploading}
+          photo={photo}
+          onPickPhoto={(file) =>
+            void addPhoto(photoKey, file, (picked) =>
+              uploadFile(client, picked, "check-in-photo", { verify: true }),
+            )
+          }
+          onRemovePhoto={removePhoto}
           friends={friends}
           initialPhotoUrl={
             mode.kind === "edit" ? (mode.photoUrl ?? null) : null
@@ -454,8 +565,10 @@ type FormProps = {
   /** A new log defaults to now; an edit shows the entry's own time. */
   isNew?: boolean;
   onWhenProblem?: (problem: string | null) => void;
-  /** Whether a picked photo is still on its way up. */
-  onUploading?: (uploading: boolean) => void;
+  /** The photo picked and not sent yet: on its way, added or failed. */
+  photo?: CheckInPhoto | null;
+  onPickPhoto?: (file: File) => void;
+  onRemovePhoto?: () => void;
   friends?: readonly DrinkLogFriend[];
   initialPhotoUrl: string | null;
   error: ApiFailure | null;
@@ -473,17 +586,14 @@ export function LogDrinkForm({
   allowCompanions,
   isNew = true,
   onWhenProblem,
-  onUploading,
+  photo = null,
+  onPickPhoto,
+  onRemovePhoto,
   friends,
   initialPhotoUrl,
   error,
 }: FormProps) {
-  // An upload ends long after the render it began in: it changes the draft as
-  // it is by then, never the one it was picked on (R-40).
-  const live = useRef({ draft, onChange });
-  live.current = { draft, onChange };
-  const patch = (next: Partial<LogDraft>) =>
-    live.current.onChange({ ...live.current.draft, ...next });
+  const patch = (next: Partial<LogDraft>) => onChange({ ...draft, ...next });
   // Who / When / Where / Photo: four picker buttons, one open at a time
   // (Cellars-Pour 25). A time to fix opens When by itself.
   const [shown, setShown] = useState<Picker | null>(isNew ? null : "when");
@@ -601,10 +711,10 @@ export function LogDrinkForm({
       )}
       <PhotoPicker
         shown={shown === "photo"}
-        fileId={draft.photoFileId}
-        initialUrl={initialPhotoUrl}
-        onChange={(photoFileId) => patch({ photoFileId })}
-        onUploading={onUploading}
+        photo={photo}
+        savedUrl={draft.photoFileId === null ? null : initialPhotoUrl}
+        onPick={onPickPhoto}
+        onRemove={onRemovePhoto}
       />
 
       {error !== null && <ApiError error={error} />}
@@ -1146,74 +1256,26 @@ function NearPlaces({
 /* Photo                                                                       */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Mounted while its chip is closed too, so an upload outlives a look at Who or
- * When; it is drawn when open, or when it has a photo, an upload or a failure
- * to show.
- */
+/** Drawn when its chip is open, or when it has something to show. */
 function PhotoPicker({
   shown: opened,
-  fileId,
-  initialUrl,
-  onChange,
-  onUploading,
+  photo,
+  savedUrl,
+  onPick,
+  onRemove,
 }: {
   shown: boolean;
-  fileId: string | null;
-  initialUrl: string | null;
-  onChange: (fileId: string | null) => void;
-  onUploading?: (uploading: boolean) => void;
+  photo: CheckInPhoto | null;
+  /** The picture of the photo the check-in already has. */
+  savedUrl: string | null;
+  onPick?: (file: File) => void;
+  onRemove?: () => void;
 }) {
-  const client = useClient();
   const input = useRef<HTMLInputElement | null>(null);
-  const [preview, setPreview] = useState<string | null>(initialUrl);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const busy = photo?.status === "uploading";
+  const shown = photo?.status === "added" ? photo.url : savedUrl;
 
-  useEffect(
-    () => () => {
-      if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
-    },
-    [preview],
-  );
-
-  useEffect(() => {
-    onUploading?.(busy);
-    return () => onUploading?.(false);
-  }, [busy, onUploading]);
-
-  // Closed, cleared or sent before the upload ended: it changes nothing.
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
-
-  const upload = async (file: File) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const id = await uploadFile(client, file, "check-in-photo", {
-        verify: true,
-      });
-      if (!here.current) {
-        // Read only by a page that was hidden meanwhile and comes back.
-        setError("That photo wasn’t added. Add it again.");
-        return;
-      }
-      setPreview(URL.createObjectURL(file));
-      onChange(id);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Upload failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!opened && fileId === null && !busy && error === null) return null;
-  const shown = fileId === null ? null : preview;
+  if (!opened && photo === null && shown === null) return null;
 
   return (
     <section className="flex flex-col gap-2">
@@ -1232,8 +1294,8 @@ function PhotoPicker({
             size="sm"
             className="absolute top-1 right-1"
             onClick={() => {
-              onChange(null);
-              setPreview(null);
+              feedback("press");
+              onRemove?.();
             }}
           >
             <Close aria-hidden />
@@ -1259,12 +1321,12 @@ function PhotoPicker({
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
-          if (file !== undefined) void upload(file);
+          if (file !== undefined) onPick?.(file);
         }}
       />
-      {error !== null && (
+      {photo?.status === "failed" && (
         <p role="alert" className="t-cap text-danger">
-          {error}
+          {photo.words}
         </p>
       )}
     </section>

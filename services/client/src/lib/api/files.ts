@@ -61,7 +61,7 @@
 import type { Client } from "urql";
 import { ActorErrorFieldsFragment } from "./errors.ts";
 import { graphql } from "./graphql.ts";
-import { type ApiFailure, unwrapResult } from "./result.ts";
+import { type ApiFailure, SIGNED_OUT_MESSAGE, unwrapResult } from "./result.ts";
 
 /** What `FileActor.createUploadTarget` returns, verbatim (A8's `UploadTarget`). */
 export type UploadTarget = {
@@ -98,22 +98,55 @@ export type UploadKind =
   | "avatar"
   | "place-photo";
 
+/*
+ * Every error below reaches the person as its `message` (L9, R-88), so that
+ * is plain words and a next step. What a developer needs is its `cause`, and
+ * is logged where it is thrown.
+ */
+
+const UNAVAILABLE = "Photos can’t be added right now. Carry on without one.";
+const NOT_SENT =
+  "The photo wasn’t added. Check your connection and add it again.";
+const NOT_TAKEN = "The photo wasn’t added. Add it again in a moment.";
+
+/** What a refused upload says: never the server's words, which name files. */
+const rejectedWords = ({ code, reason }: ApiFailure): string => {
+  if (reason === "SIGNED_OUT") return SIGNED_OUT_MESSAGE;
+  if (code === "VALIDATION") {
+    return "That file can’t be used: it isn’t a photo, or it’s too big. Choose another.";
+  }
+  if (code === "NOT_FOUND" || code === "FORBIDDEN") {
+    return "You may be signed out. Sign in again, then add the photo.";
+  }
+  return code === "TRANSPORT" ? NOT_SENT : NOT_TAKEN;
+};
+
+/** This build or its server is set up so that no upload can work. */
 export class UploadUnavailableError extends Error {
   readonly blockers: readonly string[];
-  constructor(blockers: readonly string[]) {
-    super(blockers.join(" "));
+  constructor(blockers: readonly string[], cause?: string) {
+    super(blockers.join(" "), { cause });
     this.name = "UploadUnavailableError";
     this.blockers = blockers;
   }
 }
 
-/** A typed failure from the API, carried out of the upload helpers unchanged. */
+/** The bytes did not reach the store: no connection, or it refused them. */
+export class UploadFailedError extends Error {
+  constructor(message: string, cause: unknown) {
+    super(message, { cause });
+    this.name = "UploadFailedError";
+  }
+}
+
+/** A typed failure from the API: its codes unchanged, its message in words. */
 export class UploadRejectedError extends Error {
   readonly failure: ApiFailure;
   constructor(failure: ApiFailure) {
-    super(failure.message);
+    const message = rejectedWords(failure);
+    super(message, { cause: failure });
     this.name = "UploadRejectedError";
-    this.failure = failure;
+    this.failure = { ...failure, message };
   }
 }
 
@@ -161,16 +194,15 @@ const originOf = (url: string): string | null => {
 export const describeUploadBlockers = (
   origins: readonly string[] | null = permittedFileOrigins(),
 ): readonly string[] =>
-  origins !== null && origins.length === 0
-    ? [
-        "This build has no file host in its Content-Security-Policy, so the browser will refuse " +
-          "every upload before it leaves the page. Set PUBLIC_FILES_HOST (or FILES_S3_PUBLIC_URL) " +
-          "for the build — see next.config.mjs and docs/architecture/deploy-loki.md §7.",
-      ]
-    : [];
+  origins !== null && origins.length === 0 ? [UNAVAILABLE] : [];
+
+const NO_FILE_HOST =
+  "This build has no file host in its Content-Security-Policy, so the browser will refuse " +
+  "every upload before it leaves the page. Set PUBLIC_FILES_HOST (or FILES_S3_PUBLIC_URL) " +
+  "for the build — see next.config.mjs and docs/architecture/deploy-loki.md §7.";
 
 /**
- * Refuse a target the browser cannot actually PUT to, with a message naming
+ * Refuse a target the browser cannot actually PUT to, with a cause naming
  * both origins.
  *
  * Without this the fetch fails as an opaque `TypeError: Failed to fetch` —
@@ -183,14 +215,15 @@ const assertReachable = (
   if (origins === null || origins.length === 0) return;
   const signed = originOf(target.uploadUrl);
   if (signed === null || origins.includes(signed)) return;
-  throw new UploadUnavailableError([
+  const why =
     `The API signed this upload for ${signed}, which this build may not contact ` +
-      `(allowed: ${origins.join(", ")}). A presigned URL cannot be proxied or rewritten — the ` +
-      "signature covers the host — so the signer has to be told the browser-facing address: set " +
-      "FILES_S3_ENDPOINT / FILES_S3_PORT on the actors service. On the default development stack " +
-      "it is unset, so uploads are signed for the compose-internal host and only work from inside " +
-      "the compose network.",
-  ]);
+    `(allowed: ${origins.join(", ")}). A presigned URL cannot be proxied or rewritten — the ` +
+    "signature covers the host — so the signer has to be told the browser-facing address: set " +
+    "FILES_S3_ENDPOINT / FILES_S3_PORT on the actors service. On the default development stack " +
+    "it is unset, so uploads are signed for the compose-internal host and only work from inside " +
+    "the compose network.";
+  console.error("Upload refused:", why);
+  throw new UploadUnavailableError([UNAVAILABLE], why);
 };
 
 /* -------------------------------------------------------------------------
@@ -266,7 +299,10 @@ export const requestUploadTarget = async (
   input: { kind: UploadKind; contentType?: string; fileId?: string },
 ): Promise<UploadTarget> => {
   const blockers = describeUploadBlockers();
-  if (blockers.length > 0) throw new UploadUnavailableError(blockers);
+  if (blockers.length > 0) {
+    console.error("Upload refused:", NO_FILE_HOST);
+    throw new UploadUnavailableError(blockers, NO_FILE_HOST);
+  }
 
   const response = await client
     .mutation(CreateUploadTargetMutation, {
@@ -324,17 +360,22 @@ export const putToUploadTarget = async (
   target: UploadTarget,
   file: Blob,
 ): Promise<void> => {
-  const response = await fetch(target.uploadUrl, {
-    method: "PUT",
-    body: file,
-    headers: file.type === "" ? undefined : { "content-type": file.type },
-    // A presigned URL carries its own auth; a cookie would only confuse S3.
-    credentials: "omit",
-  });
+  let response: Response;
+  try {
+    response = await fetch(target.uploadUrl, {
+      method: "PUT",
+      body: file,
+      headers: file.type === "" ? undefined : { "content-type": file.type },
+      // A presigned URL carries its own auth; a cookie would only confuse S3.
+      credentials: "omit",
+    });
+  } catch (cause) {
+    throw new UploadFailedError(NOT_SENT, cause);
+  }
   if (!response.ok) {
-    throw new Error(
-      `Upload failed (${response.status}). The presigned URL may have expired — ask for a new one.`,
-    );
+    const why = `The file store answered ${response.status}; the presigned URL may have expired.`;
+    console.error("Upload failed:", why);
+    throw new UploadFailedError(NOT_TAKEN, why);
   }
 };
 

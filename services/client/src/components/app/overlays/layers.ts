@@ -21,6 +21,9 @@ import { useEffect, useRef } from "react";
  * - **A navigation from inside a layer replaces the layer's entry** rather
  *   than stacking on it, so Back from the next page goes to the page the
  *   sheet was over, not to a dead copy of it.
+ * - **A reload keeps the entry but not the layer** (R-91). The next layer to
+ *   open there takes that entry over instead of stacking one on it, or closing
+ *   it would step back onto a dead copy of the page.
  * - **Esc**: Radix and vaul close their own layers on Escape; a layer that
  *   is not one of theirs (`escape: true` — quick look, the desktop pane)
  *   closes on an Escape that reaches the app element (`useAppKeys`), and
@@ -30,6 +33,8 @@ type Layer = {
   readonly id: number;
   readonly close: () => void;
   readonly escape: boolean;
+  /** Its history entry is on the stack. */
+  pushed: boolean;
 };
 
 const STATE_KEY = "caOverlay";
@@ -97,6 +102,16 @@ const overlayIdOf = (state: unknown): unknown =>
 
 const currentEntryIs = (id: number): boolean =>
   typeof window !== "undefined" && overlayIdOf(window.history.state) === id;
+
+/** Whether the current entry is an overlay's that is no longer open. */
+const onDeadEntry = (): boolean => {
+  const id = overlayIdOf(window.history.state);
+  return (
+    id !== undefined &&
+    !buried.has(id) &&
+    !stack.some((layer) => layer.id === id && layer.pushed)
+  );
+};
 
 /** Our own pushes, which the push wrapper lets through as pushes. */
 let pushingOwn = false;
@@ -232,19 +247,22 @@ export function useOverlayLayer(
       id,
       close: () => closeRef.current(),
       escape: ownEscape,
+      pushed: false,
     };
     stack.push(layer);
-    let pushed = false;
     let closed = false;
     whenSettled(() => {
       if (closed) return;
-      pushed = true;
+      const takeOver = onDeadEntry();
+      layer.pushed = true;
       pushingOwn = true;
       try {
-        window.history.pushState(
-          { ...(window.history.state as object | null), [STATE_KEY]: id },
-          "",
-        );
+        const state = {
+          ...(window.history.state as object | null),
+          [STATE_KEY]: id,
+        };
+        if (takeOver) window.history.replaceState(state, "");
+        else window.history.pushState(state, "");
       } finally {
         pushingOwn = false;
       }
@@ -258,7 +276,7 @@ export function useOverlayLayer(
         forPage = [];
         for (const job of jobs) job();
       }
-      if (!pushed) return;
+      if (!layer.pushed) return;
       if (currentEntryIs(id)) {
         ownPops += 1;
         window.history.back();

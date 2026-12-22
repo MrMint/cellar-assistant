@@ -82,10 +82,17 @@ const sweep = (prefixes: readonly string[]): void => {
 /** How many deliberate sign-outs this page has seen: each ends a seat. */
 let signOuts = 0;
 
+const alsoForgotten = new Set<() => void>();
+/** For what a draft holds outside the store (a check-in's photo). */
+export const onForgetKeptDrafts = (forget: () => void): void => {
+  alsoForgotten.add(forget);
+};
+
 /** A deliberate sign-out: nothing typed is left on the phone, whoever typed. */
 export const forgetKeptDrafts = (): void => {
   signOuts += 1;
   sweep([PREFIX, ...OLD_PREFIXES]);
+  for (const forget of alsoForgotten) forget();
 };
 
 export const dropOldDrafts = (): void => sweep(OLD_PREFIXES);

@@ -63,6 +63,7 @@ import {
   giveBackProblem,
   type LevelDeps,
   levelProblem,
+  levelStayed,
   pourFrom,
   startPour,
 } from "./pour-level-write";
@@ -301,26 +302,27 @@ export function PourSheet({
   const undoPour = useCallback(
     async (
       id: string,
-      pour: { taken: number; left: number; sealed: boolean },
+      /** What the pour took, or null when it only checked in (R-133). */
+      pour: { taken: number; left: number; sealed: boolean } | null,
     ) => {
       const removed = unwrapResult(
         (await deleteDrinkLog({ id })).data?.deleteDrinkLog,
         "DeletedDrinkLogPayload",
       );
-      const restored = await giveBack(levels, pour);
+      const restored = pour === null ? null : await giveBack(levels, pour);
       onChanged?.();
-      if (!removed.ok || !restored.ok) {
+      if (!removed.ok || restored?.ok === false) {
         notify("Couldn't undo all of that pour", {
           tone: "error",
           description: !removed.ok
             ? removed.error.message
-            : restored.ok
-              ? undefined
-              : giveBackProblem(restored.error),
+            : restored?.ok === false
+              ? giveBackProblem(restored.error)
+              : undefined,
         });
         return;
       }
-      notify("Pour undone");
+      notify(pour === null ? "Check-in removed" : "Pour undone");
     },
     [deleteDrinkLog, onChanged, levels],
   );
@@ -362,7 +364,8 @@ export function PourSheet({
       progress.current,
     );
     setBusy(false);
-    if (!saved.ok) {
+    // R-133: checked in, and no trying again can set the level. It is done.
+    if (!saved.ok && !levelProblem(saved.error).final) {
       progress.current = saved.progress;
       // The drink is logged; the level is not. "Pour" again is the same log
       // (its id) and then the level.
@@ -373,15 +376,26 @@ export function PourSheet({
     onOpenChange(false);
     onChanged?.();
     const id = logId;
-    const { percentageRemaining: left, openAt } = saved.bottle;
-    // Sealed again only if it was this pour that opened it.
-    const sealed =
-      before.openAt === null &&
-      openAt !== null &&
-      Date.parse(openAt) === Date.parse(at);
-    notify(pouredMessage(type, clampLevel(left)), {
+    let message = "Checked in";
+    let description: string | undefined;
+    let undone: Parameters<typeof undoPour>[1] = null;
+    if (saved.ok) {
+      const { percentageRemaining: left, openAt } = saved.bottle;
+      message = pouredMessage(type, clampLevel(left));
+      undone = {
+        taken: saved.taken,
+        left,
+        // Sealed again only if it was this pour that opened it.
+        sealed:
+          before.openAt === null &&
+          openAt !== null &&
+          Date.parse(openAt) === Date.parse(at),
+      };
+    } else description = levelStayed(saved.error);
+    notify(message, {
       tone: "success",
-      undo: () => void undoPour(id, { taken: saved.taken, left, sealed }),
+      description,
+      undo: () => void undoPour(id, undone),
       // ITEM-11: the pour's own entry, so rating the glass is not a second.
       secondAction: {
         label: "Rate it",

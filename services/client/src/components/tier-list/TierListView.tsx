@@ -391,6 +391,8 @@ function RankTile({
   photoUrl?: string | null;
 }) {
   const Glyph = useContext(RowGlyphContext);
+  // R-135: a picture that doesn't load is no picture.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
     <span
       aria-hidden
@@ -402,9 +404,11 @@ function RankTile({
         data-slot="row-photo"
         className="relative flex size-12 items-center justify-center overflow-hidden rounded-sm bg-raised"
       >
-        {photoUrl ? (
+        {photoUrl && photoUrl !== failedUrl ? (
           <Image
+            key={photoUrl}
             src={photoUrl}
+            onError={() => setFailedUrl(photoUrl)}
             alt=""
             fill
             sizes="48px"
@@ -1130,6 +1134,9 @@ function QuickLook({
   const row = at < 0 ? null : (rows[at] ?? null);
   const open = row !== null;
   const Glyph = glyph;
+  // R-93: a picture that doesn't load is no picture.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const photoUrl = row?.item.photoUrl ?? null;
   const go = (delta: number) => {
     const next = rows[at + delta];
     if (next === undefined) return;
@@ -1197,9 +1204,11 @@ function QuickLook({
               data-slot="quick-look-photo"
               className="relative flex h-[min(335px,40dvh)] shrink-0 items-center justify-center overflow-hidden rounded-t-lg bg-raised"
             >
-              {row.item.photoUrl ? (
+              {photoUrl && photoUrl !== failedUrl ? (
                 <Image
-                  src={row.item.photoUrl}
+                  key={photoUrl}
+                  src={photoUrl}
+                  onError={() => setFailedUrl(photoUrl)}
                   alt=""
                   fill
                   sizes="(min-width: 600px) 448px, 100vw"
