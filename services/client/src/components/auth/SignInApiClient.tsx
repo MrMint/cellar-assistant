@@ -13,7 +13,13 @@
  * action would have to forward `Set-Cookie` by hand.
  */
 
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Spinner } from "@/components/ui/spinner";
@@ -120,9 +126,7 @@ export function SignInApiClient({
         required
         aria-invalid={formError !== null || undefined}
         description={
-          formError === null ? undefined : (
-            <AuthError>{formError}</AuthError>
-          )
+          formError === null ? undefined : <AuthError>{formError}</AuthError>
         }
         disabled={busy}
       />
