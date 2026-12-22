@@ -53,7 +53,8 @@ export const metadata: Metadata = {
   description: APP_PITCH,
   applicationName: "Cellar Assistant",
   // A link to the app itself (START-29). A page with its own `openGraph`
-  // (every share page) replaces all of this.
+  // (every share page) replaces all of this. No `twitter` here: every page
+  // would inherit it, and "summary" would shrink the share pages' cards.
   openGraph: {
     title: "Cellar Assistant",
     description: APP_PITCH,
@@ -68,7 +69,6 @@ export const metadata: Metadata = {
       },
     ],
   },
-  twitter: { card: "summary" },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
