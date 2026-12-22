@@ -265,7 +265,12 @@ const countSuggestions = async (
   return Number(rows[0]?.n ?? "0");
 };
 
-const SAN_FRANCISCO = { lng: -122.4194, lat: 37.7749 };
+/**
+ * This file's own city (H-56): a test holds its places' geocell locks until it
+ * ends, so two files at one spot can deadlock. Keep it over 1 degree from the
+ * other place tests'.
+ */
+const AUSTIN = { lng: -97.7431, lat: 30.2672 };
 
 const { skip } = await resolveTestDatabase();
 
@@ -339,7 +344,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
       const ctx = userCtx(owner, "r-match-status");
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const statusOf = async (scanId: string) =>
         (await (await activate(newScanActor(scanId, db))).get(ctx)).matchStatus;
 
@@ -430,7 +435,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
       const stranger = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const menuItemId = await seedMenuItem(db, {
         placeId,
@@ -473,7 +478,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
       const stranger = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const otherScan = await seedScan(db, { userId: owner, placeId });
       const line = async (
@@ -537,7 +542,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
       const stranger = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const otherScan = await seedScan(db, { userId: owner, placeId });
       const line = (menuScanId: string, name: string) =>
@@ -666,8 +671,8 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
       const fileId = await seedFile(db);
-      const guess = await seedPlace(db, { name: "Guess", ...SAN_FRANCISCO });
-      const chosen = await seedPlace(db, { name: "Chosen", ...SAN_FRANCISCO });
+      const guess = await seedPlace(db, { name: "Guess", ...AUSTIN });
+      const chosen = await seedPlace(db, { name: "Chosen", ...AUSTIN });
       const scanId = crypto.randomUUID();
       const actor = await activate(newScanActor(scanId, db));
 
@@ -676,7 +681,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
         placeHint: {
           placeId: chosen,
           estimatedPlaceId: guess,
-          location: SAN_FRANCISCO,
+          location: AUSTIN,
         },
       });
       expect(scan.placeId).toBe(chosen);
@@ -741,7 +746,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
       const fileId = await seedFile(db);
       const pending = await seedPlace(db, {
         name: "Pending",
-        ...SAN_FRANCISCO,
+        ...AUSTIN,
       });
       await db.execute(sql`
         update public.places
@@ -945,7 +950,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("process: extracts, files the menu against the place, and queues the match — three outbox rows in order", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const actor = await activate(
         newScanActor(scanId, db, async () => extraction()),
@@ -981,7 +986,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("process (L10): the menu header is stored as a proposal and never renames the place unconfirmed", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const actor = await activate(
         newScanActor(scanId, db, async () =>
@@ -1007,7 +1012,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("process (L10): an abstaining or no-menu read stores no header", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const quiet = await seedScan(db, { userId: owner, placeId });
       const wall = await seedScan(db, { userId: owner, placeId });
       const a = await activate(
@@ -1034,7 +1039,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("process: the scanned type travels in `detectedItemType` verbatim, `cocktail` included (B8b)", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const actor = await activate(
         newScanActor(scanId, db, async () => extraction()),
@@ -1068,7 +1073,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("process: a redelivery is a no-op — no second `addMenuFromScan`, so no duplicated menu items (§8.4)", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       let calls = 0;
       const actor = await activate(
@@ -1251,7 +1256,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("match: refuses before extraction has completed, so the outbox retries", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, {
         userId: owner,
         placeId,
@@ -1267,7 +1272,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("match: queues MenuMatchJobActor once — §8.5 forbids an entity actor from calling a search actor", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, {
         userId: owner,
         placeId,
@@ -1322,7 +1327,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("recordSuggestions: a request may not call it, and a foreign menu item is refused", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const mine = await seedScan(db, { userId: owner, placeId });
       const theirs = await seedScan(db, { userId: owner, placeId });
       const foreignItem = await seedMenuItem(db, {
@@ -1351,7 +1356,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("recordSuggestions: redelivery replaces rather than duplicates, and `items_matched` is recomputed", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const menuItemId = await seedMenuItem(db, {
         placeId,
@@ -1391,7 +1396,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("recordSuggestions: a suggestion the user has already acted on survives a re-run", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const menuItemId = await seedMenuItem(db, {
         placeId,
@@ -1453,7 +1458,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
       const stranger = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const menuItemId = await seedMenuItem(db, {
         placeId,
@@ -1519,7 +1524,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("actOnSuggestion: a recipe acceptance is homed on `menu_item_recipes` via PlaceActor (B8c), once", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const menuItemId = await seedMenuItem(db, {
         placeId,
@@ -1578,7 +1583,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("actOnSuggestion: a SAKE acceptance reaches `place_menu_items` like any item", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const menuItemId = await seedMenuItem(db, {
         placeId,
@@ -1624,7 +1629,7 @@ describe.skipIf(skip)("MenuScanActor (B8)", () => {
   it("actOnSuggestion: a suggestion from another scan reads as NotFound", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const mine = await seedScan(db, { userId: owner, placeId });
       const theirs = await seedScan(db, { userId: owner, placeId });
       const theirItem = await seedMenuItem(db, {
@@ -1911,7 +1916,7 @@ describe.skipIf(skip)("MenuScanActor.stop (H5-86)", () => {
   it("process after a stop reads nothing and writes nothing", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const actor = await activate(newScanActor(scanId, db));
       await actor.stop(userCtx(owner, "r-stop"));
@@ -1932,7 +1937,7 @@ describe.skipIf(skip)("MenuScanActor.stop (H5-86)", () => {
   it("a stop while the model reads wins: the read files no menu and queues no match", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const stopper = await activate(newScanActor(scanId, db));
       const actor = await activate(
@@ -1986,7 +1991,7 @@ describe.skipIf(skip)(
         | { kind: "ITEM"; item: Awaited<ReturnType<typeof seedWine>> }
         | { kind: "RECIPE"; recipeId: string },
     ) => {
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const menuItemId = await seedMenuItem(db, {
         placeId,
@@ -2223,7 +2228,7 @@ describe.skipIf(skip)("MenuScanActor.delete (F-47, FR-2)", () => {
   it("the owner deletes a stuck scan: the row and its lines go, and its photo is queued for deletion", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const imageId = await ownedFile(db, owner);
       const scanId = await scanWith(db, owner, imageId);
       const lineId = await seedMenuItem(db, {
@@ -2281,7 +2286,7 @@ describe.skipIf(skip)("MenuScanActor.delete (F-47, FR-2)", () => {
   it("F-67: a delete while the model reads stays deleted: the read files no menu and queues no match", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...AUSTIN });
       const scanId = await seedScan(db, { userId: owner, placeId });
       const deleter = await activate(newScanActor(scanId, db));
       const actor = await activate(

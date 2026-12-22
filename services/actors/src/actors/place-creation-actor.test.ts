@@ -124,7 +124,7 @@ const dropQueuedReviews = async (tx: DbOrTx, placeId: string) => {
 const insertShared = async (
   db: DbOrTx,
   name: string,
-  location = SAN_FRANCISCO,
+  location = CHICAGO,
 ): Promise<string> => {
   const [row] = await db
     .insert(places)
@@ -133,7 +133,12 @@ const insertShared = async (
   return row?.id ?? "";
 };
 
-const SAN_FRANCISCO = { lng: -122.4194, lat: 37.7749 };
+/**
+ * This file's own city (H-56): a test holds its places' geocell locks until it
+ * ends, so two files at one spot can deadlock. Keep it over 1 degree from the
+ * other place tests'.
+ */
+const CHICAGO = { lng: -87.6298, lat: 41.8781 };
 
 let seq = 0;
 /** Unique per call, so a real-commit test never collides with another run. */
@@ -145,7 +150,7 @@ const fixtureName = (): string => {
 const baseInput = (name: string) => ({
   name,
   categories: ["wine_bar", "bar"],
-  location: SAN_FRANCISCO,
+  location: CHICAGO,
 });
 
 const { skip } = await resolveTestDatabase();
@@ -230,13 +235,13 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
       await expect(
         actor.findDuplicates(anonymousCtx("r-anon"), {
           name,
-          location: SAN_FRANCISCO,
+          location: CHICAGO,
         }),
       ).rejects.toBeInstanceOf(ForbiddenError);
 
       const found = await actor.findDuplicates(userCtx(viewer, "r2"), {
         name,
-        location: SAN_FRANCISCO,
+        location: CHICAGO,
       });
       expect(found.map((d) => d.name)).toContain(name);
       expect(found[0]?.similarity).toBeGreaterThan(0.3);
@@ -246,7 +251,7 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
       expect(
         await actor.findDuplicates(userCtx(viewer, "r3"), {
           name: "x",
-          location: SAN_FRANCISCO,
+          location: CHICAGO,
         }),
       ).toEqual([]);
     });
@@ -297,7 +302,7 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
       // simply allowed.
       const far = await actor.createPlace(userCtx(viewer, "r3"), {
         ...baseInput(name),
-        location: { lng: SAN_FRANCISCO.lng, lat: SAN_FRANCISCO.lat + 0.0125 },
+        location: { lng: CHICAGO.lng, lat: CHICAGO.lat + 0.0125 },
       });
       expect(far.place.id).not.toBe(first.place.id);
     });
@@ -367,7 +372,7 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
       const checker = await activate(newCreationActor(db, second));
       const found = await checker.findDuplicates(userCtx(second, "r3"), {
         name,
-        location: SAN_FRANCISCO,
+        location: CHICAGO,
       });
       expect(found.map((d) => d.placeId)).toEqual([mine.place.id]);
     });
@@ -397,8 +402,8 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
         }),
       );
       const sharedId = await insertShared(db, fixtureName(), {
-        lng: SAN_FRANCISCO.lng + 0.05,
-        lat: SAN_FRANCISCO.lat,
+        lng: CHICAGO.lng + 0.05,
+        lat: CHICAGO.lat,
       });
 
       const actor = await activate(newCreationActor(db, other));
@@ -407,7 +412,7 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
         const error = await actor
           .createPlace(userCtx(other, `r-${placeId}`), {
             ...baseInput(fixtureName()),
-            location: { lng: SAN_FRANCISCO.lng + 0.1, lat: SAN_FRANCISCO.lat },
+            location: { lng: CHICAGO.lng + 0.1, lat: CHICAGO.lat },
             placeId,
           })
           .then(
@@ -475,7 +480,7 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
           name: `${fixtureName()} ${index}`,
           categories: ["bar"],
           // Spread far apart so the duplicate check never sees them.
-          location: { lng: -122.4194 + index * 0.05, lat: 37.7749 },
+          location: { lng: CHICAGO.lng + index * 0.05, lat: CHICAGO.lat },
           createdBy: viewer,
           source: "user",
         })),
@@ -501,7 +506,7 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
         ...baseInput(fixtureName()),
         // Away from the admin's row above: a near-identical fixture name at
         // the same point is a duplicate, which is not what this checks.
-        location: { lng: SAN_FRANCISCO.lng, lat: SAN_FRANCISCO.lat + 0.05 },
+        location: { lng: CHICAGO.lng, lat: CHICAGO.lat + 0.05 },
       });
       expect(allowed.place.createdById).toBe(other);
     });
@@ -511,7 +516,7 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
     await withTestDb(async (db) => {
       const viewer = await seedUser(db);
       const actor = await activate(newCreationActor(db, viewer));
-      const location = { lng: -122.8, lat: 38.0668 };
+      const location = { lng: -89.4, lat: 43.0668 };
       const result = await actor.createPlace(userCtx(viewer, "r"), {
         ...baseInput(fixtureName()),
         location,
@@ -521,7 +526,7 @@ describe.skipIf(skip)("PlaceCreationActor (B5)", () => {
       const raw = await db.execute<{ wkt: string }>(sql`
         select st_astext(location) as wkt from places where id = ${result.place.id}::uuid
       `);
-      expect(raw.rows[0]?.wkt).toBe("POINT(-122.8 38.0668)");
+      expect(raw.rows[0]?.wkt).toBe("POINT(-89.4 43.0668)");
     });
   });
 

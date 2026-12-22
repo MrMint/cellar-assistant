@@ -24,6 +24,7 @@ export const RichTextEditorImpl = ({
   onChange,
   readonly = false,
   placeholder = "Enter some text...",
+  label,
 }: RichTextEditorProps) => {
   const handleChange = (editorState: EditorState) => {
     onChange(JSON.stringify(editorState));
@@ -49,6 +50,7 @@ export const RichTextEditorImpl = ({
         <RichTextPlugin
           contentEditable={
             <ContentEditable
+              ariaLabel={label}
               className={cn(
                 RICH_TEXT_CONTENT,
                 "rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",

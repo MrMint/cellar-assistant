@@ -158,9 +158,27 @@ export const pourAmount = (
   return `${Math.max(0, Math.round(((from - to) / 100) * amount))} ${unit}`;
 };
 
-/** Tea steeps; everything else pours (Cellars-Pour ruling 6). */
-export const pourVerb = (type: ApiItemType): "Pour" | "Steep" =>
-  type === "TEA" ? "Steep" : "Pour";
+export type PourWords = {
+  /** The title and the button: "Brew". */
+  readonly verb: "Pour" | "Steep" | "Brew";
+  /** While it is written, and in the level's line: "Brewing". */
+  readonly doing: "Pouring" | "Steeping" | "Brewing";
+  /** On the toast: "Brewed". */
+  readonly done: "Poured" | "Steeped" | "Brewed";
+};
+
+const POURED: PourWords = { verb: "Pour", doing: "Pouring", done: "Poured" };
+
+/**
+ * Tea steeps and coffee brews (Cellars-Pour ruling 6, ITEM-29), as their
+ * buttons say (`typeWords`); everything else pours.
+ */
+export const pourWords = (type: ApiItemType): PourWords =>
+  type === "TEA"
+    ? { verb: "Steep", doing: "Steeping", done: "Steeped" }
+    : type === "COFFEE"
+      ? { verb: "Brew", doing: "Brewing", done: "Brewed" }
+      : POURED;
 
 /**
  * The levels the presets land on from `from`, and empty ("The rest"): where
@@ -266,12 +284,17 @@ export const levelForKey = (
 };
 
 /** "40% left · pouring 20%" — the level's spoken value. */
-export const levelValueText = (from: number, to: number): string =>
-  to === from
-    ? `${to}% left, nothing poured yet`
-    : to === 0
-      ? "Empty — pouring the last of it"
-      : `${to}% left, pouring ${from - to}%`;
+export const levelValueText = (
+  type: ApiItemType,
+  from: number,
+  to: number,
+): string => {
+  const { doing, done } = pourWords(type);
+  if (to === from) return `${to}% left, nothing ${done.toLowerCase()} yet`;
+  return to === 0
+    ? `Empty — ${doing.toLowerCase()} the last of it`
+    : `${to}% left, ${doing.toLowerCase()} ${from - to}%`;
+};
 
 /* -------------------------------------------------------------------------- */
 /* What the writes send                                                        */
@@ -336,17 +359,15 @@ export const putBackMessage = (level: number): string =>
     : `Put back · ${level}% left`;
 
 /**
- * The toast after a pour: "Poured 150 ml · 40% left", "Steeped 3 g · 97%
- * left"; the last of it is "Poured the rest" (Cellars-Pour `last-pour`).
+ * The toast after a pour: "Poured and checked in" (ITEM-11: a pour is an
+ * entry in your log too) and the level now, or "the rest" for the last of it
+ * (Cellars-Pour `last-pour`). The button already said how much.
  */
-export const pouredMessage = (
-  type: ApiItemType,
-  from: number,
-  to: number,
-): string => {
-  const past = type === "TEA" ? "Steeped" : "Poured";
-  if (to === 0) return `${past} the rest`;
-  return `${past} ${pourAmount(type, from, to)} · ${to}% left`;
+export const pouredMessage = (type: ApiItemType, to: number): string => {
+  const { done } = pourWords(type);
+  return to === 0
+    ? `${done} the rest and checked in`
+    : `${done} and checked in · ${to}% left`;
 };
 
 /** The primary button: "Pour 45 ml", "Steep 3 g", "Pour the last of it". */
@@ -355,7 +376,7 @@ export const pourLabel = (
   from: number,
   to: number,
 ): string => {
-  const verb = pourVerb(type);
+  const { verb } = pourWords(type);
   // An empty bottle that was never finished (0% left) can still be poured:
   // that is the last of it, and it asks "Finished?".
   if (to === 0) return `${verb} the last of it`;

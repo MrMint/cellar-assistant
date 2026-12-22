@@ -1317,8 +1317,9 @@ builder.mutationField("deletePlace", (t) =>
     type: DeletedPlaceType,
     description:
       "Delete a PENDING or REJECTED place you added. A shared place cannot " +
-      "be deleted, nor one a tier list or menu scan still points at " +
-      "(Conflict, naming which).",
+      "be deleted, nor one a tier list or someone else's menu scan still " +
+      "points at (Conflict, naming which). Your own menu scans there are " +
+      "deleted with it.",
     errors: {},
     args: { placeId: t.arg.id({ required: true }) },
     resolve: (_root, args, context) =>

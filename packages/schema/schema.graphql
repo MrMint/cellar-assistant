@@ -4999,7 +4999,7 @@ type Mutation {
   deleteMenuScan(menuScanId: ID!): DeleteMenuScanResult!
 
   """
-  Delete a PENDING or REJECTED place you added. A shared place cannot be deleted, nor one a tier list or menu scan still points at (Conflict, naming which).
+  Delete a PENDING or REJECTED place you added. A shared place cannot be deleted, nor one a tier list or someone else's menu scan still points at (Conflict, naming which). Your own menu scans there are deleted with it.
   """
   deletePlace(placeId: ID!): DeletePlaceResult!
 
@@ -11085,7 +11085,7 @@ type Viewer {
   lovedCounts: LovedCounts!
 
   """
-  The /search Nearby Places strip: places in a ±0.018° box around `location` (the old strip's ~2km), nearest first. The same browse `mapBrowse` runs, on your own map actor; cluster bubbles are dropped, as the old strip dropped them.
+  The /search Nearby Places strip: places in a ±0.018° box around `location` (the old strip's ~2km), nearest first. The same browse `mapBrowse` runs, on your own map actor; cluster bubbles are dropped, as the old strip dropped them, and so are permanently closed places.
   """
   nearbyPlaces(
     """

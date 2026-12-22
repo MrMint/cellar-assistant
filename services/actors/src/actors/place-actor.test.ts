@@ -193,6 +193,7 @@ const dbVerifyFile =
     return { id: fileId, verifiedAt: row.verifiedAt?.toISOString() ?? null };
   };
 
+/** This file's own city (H-56): see `place-actor-unshared.test.ts`. */
 const SAN_FRANCISCO = { lng: -122.4194, lat: 37.7749 };
 
 const seedPlace = async (
