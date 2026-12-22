@@ -83,8 +83,7 @@
  * recipe_groups.updated_at)`, not against `recipes.updated_at` alone. That is
  * not defensive coding: a recipe's embedding text includes its group's name,
  * category, base spirit and tags (the old `_embedding-generator.ts` did too),
- * and `RecipeGroupActor.vote` changes the group's name when the canonical
- * recipe moves — without touching any `recipes` row. Comparing against the
+ * and `RecipeGroupActor.update` changes those — without touching any `recipes` row. Comparing against the
  * recipe alone would make every one of those regenerations a silent no-op.
  *
  * The embedding text built here is a faithful but *lean* port of
@@ -265,8 +264,7 @@ type OwningGroup = {
  * **The owning group is deliberately not here.** §1.3 says an actor caches its
  * aggregate on activate, and §1.2 says every table has one writer — put
  * together, an actor may cache only what it *owns*. `recipe_groups` belongs to
- * `RecipeGroupActor`, which renames it whenever voting moves the canonical
- * recipe, touching no `recipes` row. A cached copy here would go stale with
+ * `RecipeGroupActor`, which can rename it, touching no `recipes` row. A cached copy here would go stale with
  * nothing to invalidate it, and the one method that reads it —
  * `regenerateVector` — would then skip exactly the regenerations that change
  * was supposed to cause. It is read fresh, inside that method, instead.
@@ -352,11 +350,14 @@ const iso = (value: Date | null): string | null =>
 
 const requiredIso = (value: Date): string => value.toISOString();
 
-const requireName = (name: string, what: string): string => {
+/** One step's text: a paragraph, not a name. The editor's `STEP_MAX`. */
+const INSTRUCTION_TEXT_MAX = 1000;
+
+const requireName = (name: string, what: string, max = 300): string => {
   const trimmed = name.trim();
   if (trimmed === "") throw new ValidationError(`${what} must not be blank`);
-  if (trimmed.length > 300) {
-    throw new ValidationError(`${what} must be 300 characters or less`);
+  if (trimmed.length > max) {
+    throw new ValidationError(`${what} must be ${max} characters or less`);
   }
   return trimmed;
 };
@@ -1211,6 +1212,7 @@ export class RecipeActor
       instructionText: requireName(
         instruction.instructionText,
         "an instruction's text",
+        INSTRUCTION_TEXT_MAX,
       ),
       instructionType: requireInstructionType(instruction.instructionType),
       equipmentNeeded: instruction.equipmentNeeded ?? null,

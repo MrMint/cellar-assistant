@@ -64,7 +64,8 @@ function RowBody({
  * photo is chosen; Paste and Type open the composer. Whatever the AI reads
  * lands as a private draft in the editor, never as a published recipe (D22).
  *
- * A row that navigates leaves the sheet open: the new page unmounts it.
+ * A row that navigates leaves the sheet open: `NewRecipeButton` closes it as
+ * its page is hidden.
  * Closing it in the click took the sheet's Back entry off (`history.back()`,
  * `overlays/layers.ts`) before the router had pushed the editor's, which
  * undid the navigation and left Type on /recipes (F-45).

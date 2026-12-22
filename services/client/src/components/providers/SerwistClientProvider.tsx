@@ -7,5 +7,11 @@ export default function SerwistClientProvider({
 }: {
   children: React.ReactNode;
 }) {
-  return <SerwistProvider swUrl="/serwist/sw.js">{children}</SerwistProvider>;
+  return (
+    // Serwist reloads the page on `online` unless told not to, which threw away
+    // photos waiting to send and half-typed bottles (CAPTURE-3).
+    <SerwistProvider swUrl="/serwist/sw.js" reloadOnOnline={false}>
+      {children}
+    </SerwistProvider>
+  );
 }

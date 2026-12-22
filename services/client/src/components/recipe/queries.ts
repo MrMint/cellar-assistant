@@ -90,6 +90,43 @@ export const RecipeGroupsQuery = graphql(
 );
 
 /**
+ * All recipes' other half: every recipe the viewer may see, of which
+ * `ungroupedRecipes` keeps the ones in no group (only a recipe the AI read
+ * ever joins one). 50 is the search's cap.
+ */
+export const UngroupedRecipesQuery = graphql(
+  `
+  query UngroupedRecipes($term: String, $type: String) {
+    recipeSearch(term: $term, type: $type, first: 50, limit: 50) {
+      __typename
+      ... on RecipeSearchConnection {
+        totalCount
+        edges {
+          node {
+            recipeId
+            name
+            description
+            type
+            recipeGroupId
+            recipe {
+              id
+              isDraft
+              imageUrl
+              difficultyLevel
+              prepTimeMinutes
+              servingSize
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * `/recipes/[recipeId]` and the recipe the group page shows: `RecipeDetails`'
  * whole page in one read — the recipe, its first page of reviews, and its
  * group's other versions for the "Variation of" / "Other variations" card.
@@ -191,6 +228,9 @@ export const RecipeReviewsPageQuery = graphql(
 export const RecipeGroupPageQuery = graphql(
   `
   query RecipeGroupPage($groupId: ID!) {
+    me {
+      id
+    }
     recipeGroup(id: $groupId) {
       __typename
       ... on RecipeGroup {
@@ -205,6 +245,9 @@ export const RecipeGroupPageQuery = graphql(
             node {
               id
               createdAt
+              createdBy {
+                id
+              }
             }
           }
         }

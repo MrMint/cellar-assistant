@@ -413,7 +413,7 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           }),
         ]);
         expect(drafts[0]?.draft_fields.attributes).toEqual({
-          vintage: "2018",
+          vintage: "2018-01-01",
         });
 
         const toFinish = await activate(

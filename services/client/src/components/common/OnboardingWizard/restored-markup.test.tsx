@@ -137,7 +137,7 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
     assert.match(text(html), /\bAdd\b/);
   });
 
-  test("F-60: typed, the open floor fields say Check this and Add counts them", () => {
+  test("START-10: typed, the empty floor fields say Needed and Add keeps its verb", () => {
     const html = render(
       <OnboardingItemForm
         type="WINE"
@@ -149,7 +149,9 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
     );
     const marks = html.match(/data-slot="floor-mark"/g) ?? [];
     assert.ok(marks.length >= 2, `open floor fields marked (${marks.length})`);
-    assert.match(text(html), new RegExp(`${marks.length} left to check`));
+    assert.match(text(html), /Needed/);
+    assert.match(text(html), /Add a bottle/);
+    assert.doesNotMatch(text(html), /to check|Check this/);
     assert.doesNotMatch(text(html), /Read from label/);
   });
 

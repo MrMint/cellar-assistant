@@ -12,7 +12,7 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import type { Barcode } from "@/constants";
-import type { AiOutcome } from "@/lib/ai/outcome";
+import { type AiOutcome, retryPhrase } from "@/lib/ai/outcome";
 import { closeOnboarding } from "./actors/closeOnboarding";
 import { fetchDefaults } from "./actors/fetchDefaults";
 import { insertCellarItem } from "./actors/insertCellarItem";
@@ -141,24 +141,39 @@ export const typedDraft = (context: {
  * reached ("Couldn't read the label"). Both read nothing, so neither may land
  * as `What is it?` in the picked kind as though the label had been read.
  * A limit or a paused reader (`user-cap`, `service-budget`, `unavailable`)
- * is not this: the form says which and the person fills it in.
+ * read nothing either, and the strip says which (CAPTURE-10).
  */
 export const unreadable = (outcome: AiOutcome | undefined): boolean =>
   outcome?.kind === "nothing-read" ||
   outcome?.kind === "rejected" ||
-  outcome?.kind === "retryable";
+  outcome?.kind === "retryable" ||
+  outcome?.kind === "user-cap" ||
+  outcome?.kind === "service-budget" ||
+  outcome?.kind === "unavailable";
 
 /**
  * F-63: what the strip says of an unreadable photo. Nothing on it to read
  * is the strip's own "Too blurry to read" (no reason); a reader that failed
- * or could not be reached says so instead (as `settle.ts` does for a batch).
+ * or could not be reached says so instead (as `settle.ts` does for a batch),
+ * and a limit says when to try again.
  */
 export const unreadableReason = (
   outcome: AiOutcome | undefined,
-): string | undefined =>
-  outcome?.kind === "nothing-read" || outcome?.kind === "rejected"
-    ? undefined
-    : "Couldn't read the label";
+): string | undefined => {
+  switch (outcome?.kind) {
+    case "nothing-read":
+    case "rejected":
+      return undefined;
+    case "user-cap":
+      return `Limit reached. Try again ${retryPhrase(outcome.retryAt) ?? "later"}`;
+    case "service-budget":
+      return `Reading is paused. Try again ${retryPhrase(outcome.retryAt) ?? "later"}`;
+    case "unavailable":
+      return "Reading labels is paused";
+    default:
+      return "Couldn't read the label";
+  }
+};
 
 /** Decisions G (P8: 100% right at p ≥ 0.9): the floor for `Is this it?`. */
 export const NEAR_MATCH_FLOOR = 0.9;
@@ -289,6 +304,12 @@ export const OnboardingMachine = createMachine(
         /** Whether quick add mode is enabled for this session */
         quickAddEnabled: boolean;
         itemType: ApiItemType;
+        /**
+         * ITEM-1: the kind the server's session was opened as. A typed
+         * draft's kind can change on the form; the form saves it before
+         * `confirm`, which creates the item in the session's kind.
+         */
+        sessionItemType?: ApiItemType;
         draft?: DraftInput;
         resumed: boolean;
         /**
@@ -635,6 +656,10 @@ export const OnboardingMachine = createMachine(
                 // F-227: the label's own kind, when the read moved to it.
                 itemType: ({ event, context }) =>
                   event.output.itemType ?? context.itemType,
+                sessionItemType: ({ event, context }) =>
+                  event.output.sessionItemType ??
+                  event.output.itemType ??
+                  context.itemType,
                 defaults: ({ event }) => event.output.defaults,
                 confidence: ({ event }) => event.output.confidence,
                 extractionError: ({ event }) => event.output.extractionError,
@@ -1181,8 +1206,11 @@ export const OnboardingMachine = createMachine(
  * - A barcode that names exactly one catalogue item puts it on a card on
  *   the viewfinder (Capture-Camera `barcode`, ADD-45): nothing is added
  *   until the card's `ADD` or the shutter (`CAPTURED`, whose photo is the
- *   bottle's). A later code that names another item replaces it, and the
- *   card says what it replaced (`barcode-replaced`, ADD-47).
+ *   bottle's). Another code takes the card down while it is looked up, so
+ *   `Add` never files the last bottle for this one (CAPTURE-6); if it names
+ *   another item, the card says what it replaced (`barcode-replaced`, ADD-47).
+ * - A barcode that names nothing says so (`unknown`), and rides along with
+ *   the photo or the typed draft.
  * - A barcode that names several opens the chooser (`chooseExisting`);
  *   picking one asks for an optional photo of it (`photo`), since it needs
  *   no read. "None of these" goes back to framing with those items
@@ -1208,6 +1236,10 @@ export const pictureOnboardingMachine = createMachine(
         card?: ExistingItem;
         /** ADD-47: the card this one replaced, by name. */
         replaced?: string;
+        /** The card taken down while another code is looked up. */
+        lastCard?: ExistingItem;
+        /** The code in hand names nothing in the catalogue (CAPTURE-31). */
+        unknown?: boolean;
         /** Matches the person passed over with "None of these". */
         declinedItemIds: string[];
         urqlClient: Client;
@@ -1221,7 +1253,7 @@ export const pictureOnboardingMachine = createMachine(
         | { type: "BACK" }
         | { type: "CHOOSE_ITEM"; item: ExistingItem }
         | { type: "ADD" };
-      actions: { type: "handleDone" };
+      actions: { type: "handleDone" } | { type: "takeBarcode" };
       guards: { type: "isNewBarcode" };
       actors: { src: "searchByBarcode"; logic: typeof searchByBarcode };
     },
@@ -1235,7 +1267,7 @@ export const pictureOnboardingMachine = createMachine(
         on: {
           BARCODE: {
             guard: "isNewBarcode",
-            actions: assign({ barcode: ({ event }) => event.barcode }),
+            actions: "takeBarcode",
             target: "searching",
           },
           CAPTURED: [
@@ -1269,7 +1301,7 @@ export const pictureOnboardingMachine = createMachine(
           // Re-entered, so the lookup in flight is dropped for the new one.
           BARCODE: {
             guard: "isNewBarcode",
-            actions: assign({ barcode: ({ event }) => event.barcode }),
+            actions: "takeBarcode",
             target: "searching",
             reenter: true,
           },
@@ -1293,9 +1325,10 @@ export const pictureOnboardingMachine = createMachine(
               target: "framing",
               actions: assign(({ context, event }) => {
                 const next = event.output[0];
-                const before = context.card;
+                const before = context.lastCard;
                 return {
                   card: next,
+                  lastCard: undefined,
                   replaced:
                     before !== undefined &&
                     next !== undefined &&
@@ -1312,10 +1345,13 @@ export const pictureOnboardingMachine = createMachine(
                 existingItems: ({ event }) => event.output,
               }),
             },
-            { target: "framing" },
+            {
+              target: "framing",
+              actions: assign({ lastCard: undefined, unknown: true }),
+            },
           ],
-          // A lookup that failed outright is treated like one that found
-          // nothing: go on and photograph the label.
+          // A lookup that failed outright goes on like one that found
+          // nothing, but does not say the code is unknown: it wasn't told.
           onError: { target: "framing" },
         },
       },
@@ -1356,6 +1392,19 @@ export const pictureOnboardingMachine = createMachine(
   },
   {
     actors: { searchByBarcode },
+    actions: {
+      takeBarcode: assign(({ context, event }) =>
+        event.type === "BARCODE"
+          ? {
+              barcode: event.barcode,
+              card: undefined,
+              lastCard: context.card ?? context.lastCard,
+              replaced: undefined,
+              unknown: false,
+            }
+          : {},
+      ),
+    },
     guards: {
       isNewBarcode: ({ context, event }) =>
         event.type === "BARCODE" &&

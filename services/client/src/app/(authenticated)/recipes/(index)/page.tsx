@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { type ComponentProps, Suspense } from "react";
 import { ErrorState } from "@/components/app/EmptyState";
 import { Page } from "@/components/app/Page";
+import { MeAvatar } from "@/components/app/TabBar";
 import {
   BarEntryCard,
   BarEntryCardFallback,
@@ -19,6 +20,7 @@ import { NewRecipeButton } from "@/components/recipe/editor/NewRecipeButton";
 import {
   RECIPE_GROUPS_PAGE_SIZE,
   RecipeGroupsQuery,
+  UngroupedRecipesQuery,
 } from "@/components/recipe/queries";
 import {
   RecipesIndexLayout,
@@ -51,7 +53,7 @@ export default async function RecipesPage({
 }) {
   const params = await searchParams;
   const initialQuery = firstParam(params.q) || firstParam(params.semantic);
-  const [data, draftsRead, publishedRead] = await Promise.all([
+  const [data, draftsRead, publishedRead, looseRead] = await Promise.all([
     apiServerQuery(RecipeGroupsQuery, {
       first: RECIPE_GROUPS_PAGE_SIZE,
       after: null,
@@ -68,6 +70,11 @@ export default async function RecipesPage({
     apiServerQuery(MyRecipesQuery, {
       first: MY_RECIPES_PAGE_SIZE,
       drafts: false,
+    }),
+    // The recipes in no group: a typed recipe never has one (RECIPES-4).
+    apiServerQuery(UngroupedRecipesQuery, {
+      term: initialQuery.trim() === "" ? null : initialQuery.trim(),
+      type: null,
     }),
   ]);
   const result = unwrapResult(data.recipeGroups, "RecipeGroupConnection");
@@ -93,17 +100,19 @@ export default async function RecipesPage({
   );
 
   return (
-    <Page wide>
+    // The Cellars page's header and gap, so switching moves nothing (FRESH-27).
+    <Page wide className="gap-4">
       {/* DSA-62: from md the title, the Cellars · Recipes pair and New
           recipe are the desktop header's, as on the Cellars index. */}
       <CellarsDesktopHeader
         current="bar"
         actions={<NewRecipeButton className="shrink-0" />}
       />
-      <div className="flex min-h-11 items-center justify-between gap-3 md:hidden">
-        <h1 className="t-title m-0 truncate text-ink">Recipes</h1>
+      <header className="flex min-h-11 items-center gap-3 md:hidden">
+        <h1 className="t-large m-0 min-w-0 flex-1 text-ink">Recipes</h1>
         <NewRecipeButton className="shrink-0" />
-      </div>
+        <MeAvatar className="-mr-1.5" />
+      </header>
       {/* Recipes is a Cellars segment (RA-18 (3), IA §7; W2-12): the same
           Cellars · Recipes pair as on Cellars, so the way back is there. */}
       <CellarSegments current="bar" className="md:hidden" />
@@ -116,6 +125,7 @@ export default async function RecipesPage({
             initialEndCursor={result.data.pageInfo.endCursor ?? null}
             initialHasNextPage={result.data.pageInfo.hasNextPage}
             initialTotalCount={result.data.totalCount ?? null}
+            initialUngrouped={looseRead}
             between={mine}
           />
         ) : (
