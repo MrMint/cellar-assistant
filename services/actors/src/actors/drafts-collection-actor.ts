@@ -315,7 +315,8 @@ export class DraftsCollectionActor
    * `COMPLETED` one whose read matched several items (MC-whichone) or one
    * the duplicate check is sure of (FR-3, "Is this it?"), and each
    * `FAILED` one with a front-label photo that no later row of theirs
-   * re-used (L26) — a retry of the same shot supersedes the failure.
+   * re-used (L26) — a retry of the same shot supersedes the failure, and so
+   * does any row of that shot whose bottle is in (R-305).
    */
   #toFinishWhere(ctx: Ctx, args: NeedsDetailsArgs): SQL | undefined {
     const cellarId =
@@ -355,7 +356,10 @@ export class DraftsCollectionActor
             where later.user_id = ${itemOnboardings.userId}
               and later.front_label_image_id = ${itemOnboardings.frontLabelImageId}
               and later.id <> ${itemOnboardings.id}
-              and (later.created_at, later.id) > (${itemOnboardings.createdAt}, ${itemOnboardings.id})
+              and (
+                (later.created_at, later.id) > (${itemOnboardings.createdAt}, ${itemOnboardings.id})
+                or later.status in ('CONFIRMED', 'MATCHED')
+              )
           )`,
         ),
       ),

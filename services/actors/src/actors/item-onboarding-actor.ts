@@ -924,6 +924,21 @@ const answersKept = ({
   );
 };
 
+/** Whether a label read left anything on this row. */
+const hasRead = ({ defaults }: OnboardingRow): boolean =>
+  isPlainObject(defaults) && Object.keys(defaults).length > 0;
+
+/**
+ * R-303 to R-305: a read that found nothing because the label is of another
+ * kind (F-227), never saved. The label was read again as that kind in a
+ * session of its own, so this one is nobody's draft.
+ */
+const isLeftByKind = (row: OnboardingRow): boolean => {
+  if (row.status !== "COMPLETED" || hasRead(row)) return false;
+  const detected = detectedItemTypeOf(row.rawDefaults);
+  return detected !== null && detected !== row.itemType;
+};
+
 /** VH-11: `no_cellar` as a write leaves it: a named cellar clears it. */
 const noCellarOf = (
   cellarId: string | null,
@@ -1383,7 +1398,11 @@ export class ItemOnboardingActor
       frontLabelImageId !== null &&
       backLabelImageId !== null
     ) {
-      const draft = await this.#draftOfFront(userId, frontLabelImageId);
+      const draft = await this.#draftOfFront(
+        userId,
+        frontLabelImageId,
+        input.itemType,
+      );
       if (draft !== null) {
         return await this.#readIntoDraft(ctx, draft, request, backLabelImageId);
       }
@@ -1504,15 +1523,20 @@ export class ItemOnboardingActor
 
   /**
    * YA-1: the owner's draft this front label is on, whichever id the back
-   * label was sent under. One still open comes first, then one with no back
-   * label yet (a draft doubled before this rule has both kinds). A session
-   * whose read failed is no draft to add to: the new read replaces it (L26).
+   * label was sent under. A session whose read failed, or found nothing
+   * because the label is of another kind (R-303, the kind moved to a session
+   * of its own), is no draft to add to: a new read replaces it (L26).
+   *
+   * A draft doubled before this rule has several rows. The one the person
+   * sees comes first: open, then set aside, then of the kind asked for, then
+   * with no back label yet.
    */
   async #draftOfFront(
     userId: string,
     frontLabelImageId: string,
+    itemType: ItemType,
   ): Promise<OnboardingRow | null> {
-    const [row] = await this.db
+    const rows = await this.db
       .select()
       .from(itemOnboardings)
       .where(
@@ -1524,12 +1548,13 @@ export class ItemOnboardingActor
       )
       .orderBy(
         sql`${itemOnboardings.status} in ('CONFIRMED', 'MATCHED', 'DISCARDED')`,
+        sql`${itemOnboardings.status} <> 'NEEDS_DETAILS'`,
+        sql`${itemOnboardings.itemType} <> ${itemType}`,
         sql`${itemOnboardings.backLabelImageId} is not null`,
         desc(itemOnboardings.updatedAt),
         desc(itemOnboardings.id),
-      )
-      .limit(1);
-    return row ?? null;
+      );
+    return rows.find((row) => !isLeftByKind(row)) ?? null;
   }
 
   /**
@@ -1539,8 +1564,9 @@ export class ItemOnboardingActor
    * itself, id included. A failed read leaves it exactly as it was.
    *
    * The draft keeps what is the person's: its fields, count, cellar, kind,
-   * an answered "Which one?" and its undone finishes. `updated_at` stays too:
-   * it is how an open form tells a save made elsewhere (R-248).
+   * an answered "Which one?" and its undone finishes. `updated_at` moves (a
+   * trigger stamps every write), so the form that asked takes the answer's over
+   * and still tells a save made elsewhere by it (R-306).
    *
    * The model call runs in this key's turn, so the draft can be added or
    * saved meanwhile. The write therefore touches only the read's own columns,
@@ -1554,10 +1580,13 @@ export class ItemOnboardingActor
     backLabelImageId: string,
   ): Promise<ItemOnboardingDto> {
     // Finished or deleted: answered as it stands, like `start` on its own id.
-    // So is a repeat of a back label it has already.
+    // So is a repeat of a back label it was read with already, in that kind.
     if (
       CLOSED_ONBOARDING_STATUSES.some((status) => status === draft.status) ||
-      draft.backLabelImageId === backLabelImageId
+      (draft.backLabelImageId === backLabelImageId &&
+        hasRead(draft) &&
+        (request.itemType === draft.itemType ||
+          request.itemType === detectedItemTypeOf(draft.rawDefaults)))
     ) {
       return onboardingRowToDto(draft);
     }
