@@ -94,12 +94,14 @@ function Rows({
   onShowPoints,
   selectedId,
   onShowOnMap,
-}: MapPlacesProps & { onShowOnMap?: () => void }) {
+  headed,
+}: MapPlacesProps & { onShowOnMap?: () => void; headed?: boolean }) {
   return (
     <PlaceList
       places={list.places}
       origin={origin}
       title={list.title}
+      headed={headed}
       loading={list.loading}
       failed={list.failed}
       query={list.query}
@@ -241,23 +243,26 @@ function CountHead({
 }: {
   title: string;
   count: ReactNode;
-  onShowList: () => void;
+  /** Absent once the list is up (VQ-14). */
+  onShowList?: () => void;
 }) {
   return (
     <div className="flex min-h-11 items-center gap-2">
       <h2 className="t-title m-0 font-light text-ink">{title}</h2>
       <span className="t-cap tabular text-ink-2">{count}</span>
-      <Button
-        variant="outline"
-        className="ml-auto"
-        onClick={() => {
-          feedback("press");
-          onShowList();
-        }}
-      >
-        <Lists aria-hidden strokeWidth={ICON_STROKE} />
-        Show list
-      </Button>
+      {onShowList && (
+        <Button
+          variant="outline"
+          className="ml-auto"
+          onClick={() => {
+            feedback("press");
+            onShowList();
+          }}
+        >
+          <Lists aria-hidden strokeWidth={ICON_STROKE} />
+          Show list
+        </Button>
+      )}
     </div>
   );
 }
@@ -434,7 +439,7 @@ export function MapPlacesDock({
               ? `${inViewCountText(list.inView)} of ${list.bar.count}`
               : inViewCountText(list.inView)
           }
-          onShowList={() => setDetent(detent === "peek" ? "rest" : "full")}
+          onShowList={detent === "peek" ? () => setDetent("rest") : undefined}
         />
         <Filters {...props} variant="phone" />
       </div>
@@ -460,6 +465,7 @@ export function MapPlacesDock({
       {!emptyList && !(listMap && !searching && detent === "peek") && (
         <Rows
           {...props}
+          headed={listMap && !searching}
           onShowOnMap={() => {
             setOnMap(true);
             setDetent("peek");

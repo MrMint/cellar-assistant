@@ -1405,11 +1405,12 @@ export function CellarList({
                   }
                   onExpand={() => navigate.push(linkOf(paneBottle.href))}
                   // F-256 (V3-fid-2): where it is on the shelf, in the
-                  // header's bottles (DESK-27); and the page row at the end.
+                  // header's bottles (DESK-27), or the table's rows (VQ-13);
+                  // and the page row at the end.
                   position={positionLabel(
                     byKey.get(paneBottle.key)?.index ?? 0,
                     order,
-                    countShown,
+                    tableOn ? (rows) => rows.length : countShown,
                   )}
                   pageHref={linkOf(paneBottle.href)}
                 />
