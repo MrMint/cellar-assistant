@@ -1991,9 +1991,12 @@ describe("ImportScreen", () => {
 
   describe("R-271: closed after a part-way send", () => {
     /** 101 rows typed before: the first page of 100 lands, the last doesn't. */
-    const closeAfterPart = async ({ draft = false } = {}) => {
+    const closeAfterPart = async ({
+      draft = false,
+      only,
+    }: { draft?: boolean; only?: "drafts" } = {}) => {
       answer = ({ rowIndex }) =>
-        draft && rowIndex === 1
+        only === "drafts" || (draft && rowIndex === 1)
           ? { status: "NEW", ids: [] }
           : { status: "MATCH", ids: ["a"] };
       sessionStorage.setItem(
@@ -2030,18 +2033,27 @@ describe("ImportScreen", () => {
               added: 0,
               toFinish: 0,
               rows: {
-                edges: draft
-                  ? [
-                      {
-                        node: {
-                          rowIndex: 1,
-                          cellarItemId: null,
-                          cellarItemIds: [],
-                          draftId: "d-1",
-                        },
+                edges: only
+                  ? rows.map(({ rowIndex }) => ({
+                      node: {
+                        rowIndex,
+                        cellarItemId: null,
+                        cellarItemIds: [],
+                        draftId: `d-${rowIndex}`,
                       },
-                    ]
-                  : [],
+                    }))
+                  : draft
+                    ? [
+                        {
+                          node: {
+                            rowIndex: 1,
+                            cellarItemId: null,
+                            cellarItemIds: [],
+                            draftId: "d-1",
+                          },
+                        },
+                      ]
+                    : [],
               },
             },
           },
@@ -2050,13 +2062,21 @@ describe("ImportScreen", () => {
       try {
         render("type", "home");
         await settle(350);
-        await click(draft ? /^Add 100 to Home/ : /^Add 101 to Home Cellar$/);
+        await click(
+          only
+            ? /101/
+            : draft
+              ? /^Add 100 to Home/
+              : /^Add 101 to Home Cellar$/,
+        );
         await settle(20);
         assert.match(
           page(),
-          draft
-            ? /99 bottles are in Home Cellar/
-            : /100 bottles are in Home Cellar/,
+          only
+            ? /To finish/
+            : draft
+              ? /99 bottles are in Home Cellar/
+              : /100 bottles are in Home Cellar/,
         );
         toasts.length = 0;
         await chevron();
@@ -2129,6 +2149,18 @@ describe("ImportScreen", () => {
         false,
       );
       assert.match(String(toasts.at(-1)?.title), /^Took back 99/);
+    });
+
+    test("R-282: only drafts landed: Discard takes them all, and leaves nothing to undo", async () => {
+      await closeAfterPart({ only: "drafts" });
+      assert.equal(toasts[0]?.title, "100 in To finish");
+      mutations.length = 0;
+      await act(async () => second()?.onClick());
+      await settle(20);
+      assert.equal(new Set(mutations.map((m) => m.onboardingId)).size, 101);
+      assert.equal(toasts.at(-1)?.title, "101 drafts discarded");
+      assert.equal(toasts.at(-1)?.opts.description, undefined);
+      assert.equal(toasts.at(-1)?.opts.undo, undefined);
     });
 
     test("Discard first: the draft goes, and Undo is still offered, with no Discard after", async () => {

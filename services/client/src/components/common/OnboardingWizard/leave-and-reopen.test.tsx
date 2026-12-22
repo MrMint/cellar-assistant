@@ -309,7 +309,9 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
         {
           __typename: "ReferenceRowConnection",
           pageInfo: { hasNextPage: false, endCursor: null },
-          edges: [{ node: { value: "RED", comment: null } }],
+          edges: ["RED", "LAGER"].map((value) => ({
+            node: { value, comment: null },
+          })),
         },
       ]),
     ),
@@ -2015,6 +2017,18 @@ const knownLager = () => {
     },
   });
 };
+const typeIn = async (field: string, value: string) => {
+  const input = document.querySelector<HTMLInputElement>(field);
+  assert.ok(input, field);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(input),
+      "value",
+    )?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await flush();
+};
 /** Typed, and the look-alike beside it is there. */
 const typeLookAlike = async () => {
   await typeName("Case Lager Dark");
@@ -2893,6 +2907,41 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     );
   });
 
+  for (const typed of [false, true]) {
+    test(`R-281: its new kind comes with its own details${typed ? ", over one typed for the old" : ""}`, async () => {
+      read = lager({
+        itemType: "WINE",
+        draftFields: {
+          name: "Case",
+          attributes: { style: "RED", region: "Bandol" },
+        },
+        confirmedFields: ["name", "style", "region"],
+      });
+      await openDraft(newDraft());
+      if (typed) await typeIn('[name="attributes.region"]', "Typed");
+      read = changed({
+        draftFields: {
+          name: "Case",
+          attributes: { style: "LAGER", alcoholContentPercentage: 5 },
+        },
+        confirmedFields: ["name", "style", "alcoholContentPercentage"],
+      });
+      await focusWindow();
+      assert.match(shownText(), /Brewery/);
+      await click(button(/Finish later/), "Finish later");
+      assert.equal(lastSave()?.itemType, "BEER");
+      const { attributes } = lastSave()?.fields as { attributes: object };
+      assert.deepEqual(attributes, {
+        style: "LAGER",
+        alcoholContentPercentage: 5,
+      });
+      assert.ok(
+        (lastSave()?.confirmedFields as string[]).includes("style"),
+        "still settled",
+      );
+    });
+  }
+
   test("a cellar picked here stands", async () => {
     read = lager({ cellarId: null, noCellar: true });
     await openDraft(newDraft());
@@ -3001,6 +3050,295 @@ describe("a label left reading that turned out another kind (R-248)", () => {
     assert.match(shownText(), /This draft was deleted/);
     assert.equal(count("ConfirmItemOnboarding") + shelf.size, 0);
   });
+});
+
+describe("a back label read into a stored draft (R-280)", () => {
+  const start = answers.OnboardingStart;
+  const now = answers.DraftNow;
+  let id = "";
+  let backs: unknown[] = [];
+  /** What the back label's own session holds. */
+  let back: Record<string, unknown> = {};
+  const byId = (asked: unknown) =>
+    asked === id
+      ? session(asked)
+      : {
+          ...session(asked),
+          status: "COMPLETED",
+          quantity: 1,
+          cellarId: null,
+          draftFields: null,
+          confirmedFields: [],
+          updatedAt: "2030-01-09T00:00:00Z",
+          ...back,
+        };
+  beforeEach(() => {
+    id = newDraft();
+    backs = [];
+    back = {
+      detectedItemType: "BEER",
+      defaults: {
+        name: "Lager off the back",
+        description: "From the back",
+        beer: { style: "LAGER" },
+      },
+    };
+    answers.OnboardingStart = (v) => {
+      if (v.onboardingId !== id) {
+        if (readFails !== null) {
+          return {
+            startItemOnboarding: {
+              ...notFound,
+              code: "VALIDATION",
+              reason: readFails,
+            },
+          };
+        }
+        backs.push(v.onboardingId);
+      }
+      return { startItemOnboarding: byId(v.onboardingId) };
+    };
+    answers.DraftNow = (v) => ({ itemOnboarding: byId(v.onboardingId) });
+  });
+  afterEach(() => {
+    if (start !== undefined) answers.OnboardingStart = start;
+    if (now !== undefined) answers.DraftNow = now;
+  });
+  const stored = (over: object = {}) =>
+    lager({
+      quantity: 3,
+      cellarId: "attic",
+      frontLabelImageId: "file-front",
+      draftFields: {
+        name: "Case Lager",
+        brandName: "Kept Brewery",
+        attributes: { style: "LAGER" },
+      },
+      confirmedFields: ["name", "style", "brandName"],
+      ...over,
+    });
+  const elsewhere = (over: object = {}) =>
+    stored({ quantity: 5, updatedAt: "2030-01-02T00:00:00Z", ...over });
+  const shoot = async () => {
+    await click(button(/Add back label/), "Add back label");
+    const library =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(library, "the camera's picker");
+    Object.defineProperty(library, "files", {
+      configurable: true,
+      value: [new File(["x"], "back.jpg", { type: "image/jpeg" })],
+    });
+    await act(async () => {
+      library.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    for (let i = 0; i < 4; i += 1) await flush();
+  };
+  const withBack = async () => {
+    read = stored();
+    await openDraft(id);
+    await shoot();
+    assert.equal(backs.length, 1, shownText());
+  };
+  const maker = () =>
+    document.querySelector<HTMLInputElement>("input[role=combobox]")?.value;
+  const looksRight = async () => {
+    const tick = button(/Looks right/);
+    if (tick !== undefined) await click(tick, "Looks right");
+  };
+  const intact = () => {
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(nameInput()?.value, "Case Lager");
+    assert.equal(maker(), "Kept Brewery");
+    assert.ok(button(/Add 3 /), shownText());
+  };
+  const confirms = () =>
+    sent
+      .filter((s) => s.operationName === "ConfirmItemOnboarding")
+      .map((s) => s.variables);
+  const addsAll = async (n: number, cellar: string) => {
+    await looksRight();
+    await click(button(new RegExp(`Add ${n} `)), "Add");
+    assert.equal(shelf.size, n, shownText());
+    assert.equal(confirms().length, 1);
+    assert.equal(confirms()[0]?.onboardingId, backs.at(-1));
+    assert.equal((confirms()[0]?.input as { quantity: number }).quantity, n);
+    assert.deepEqual(
+      [
+        ...new Set(
+          sent
+            .filter((s) => s.operationName === "AddItemToCellarFromItem")
+            .map((s) => s.variables.cellarId),
+        ),
+      ],
+      [cellar],
+    );
+  };
+
+  test("one tap adds the draft's count, in its cellar, as it was kept", async () => {
+    await withBack();
+    await addsAll(3, "attic");
+    assert.equal(
+      (confirms()[0]?.input as { brandName?: string }).brandName,
+      "Kept Brewery",
+    );
+  });
+
+  test("focus, then Finish later: nothing counts as changed, and all of it is saved", async () => {
+    await withBack();
+    await typeName("Mine");
+    await focusWindow();
+    assert.equal(nameInput()?.value, "Mine");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(savedName(), "Mine");
+    assert.equal(lastSave()?.quantity, 3);
+    assert.equal(lastSave()?.cellarId, "attic");
+    assert.equal(
+      (lastSave()?.fields as { description?: string }).description,
+      "From the back",
+    );
+  });
+
+  test("Close keeps the count, the cellar and what the label said", async () => {
+    await withBack();
+    await typeName("Mine");
+    await click(button(/Close/), "Close");
+    assert.equal(savedName(), "Mine");
+    assert.equal(lastSave()?.quantity, 3);
+    assert.equal(lastSave()?.cellarId, "attic");
+    assert.equal(closed, 1);
+  });
+
+  test("a look-alike's Add adds the draft's count at the first tap", async () => {
+    knownLager();
+    try {
+      await withBack();
+      await typeLookAlike();
+      await click(button(/\+3 bottles/), "the look-alike's Add");
+      assert.equal(shelf.size, 3);
+      assert.doesNotMatch(shownText(), ELSEWHERE);
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+  });
+
+  test("a back label that can't be read, then one that can", async () => {
+    read = stored();
+    await openDraft(id);
+    const upload = answers.CreateUploadTarget;
+    answers.CreateUploadTarget = () => ({});
+    try {
+      await shoot();
+    } finally {
+      if (upload !== undefined) answers.CreateUploadTarget = upload;
+    }
+    assert.equal(backs.length, 0);
+    await focusWindow();
+    intact();
+    await shoot();
+    await focusWindow();
+    intact();
+    await addsAll(3, "attic");
+  });
+
+  test("a back label with nothing on it leaves the draft its own session", async () => {
+    read = stored();
+    await openDraft(id);
+    readFails = "NOTHING_READ";
+    await shoot();
+    readFails = null;
+    await focusWindow();
+    intact();
+    await click(button(/Add 3 /), "Add");
+    assert.equal(confirms()[0]?.onboardingId, id);
+    assert.equal(shelf.size, 3);
+  });
+
+  test("a back label that says another kind is saved as the form's before the add", async () => {
+    back = { ...back, itemType: "WINE", detectedItemType: "BEER" };
+    await withBack();
+    await focusWindow();
+    intact();
+    await looksRight();
+    await click(button(/Add 3 /), "Add");
+    assert.equal(lastSave()?.onboardingId, backs[0]);
+    assert.equal(lastSave()?.itemType, "BEER");
+    assert.equal(shelf.size, 3);
+  });
+
+  test("the draft changed elsewhere since: said once, then added as it is now", async () => {
+    await withBack();
+    await looksRight();
+    read = elsewhere({ cellarId: HOME });
+    await click(button(/Add 3 /), "Add");
+    assert.match(shownText(), ELSEWHERE);
+    assert.equal(confirms().length + shelf.size, 0);
+    await addsAll(5, HOME);
+  });
+
+  test("its kind changed elsewhere since: the add's session is saved as that kind first", async () => {
+    await withBack();
+    read = elsewhere({
+      itemType: "WINE",
+      draftFields: { name: "Case", attributes: { style: "RED" } },
+      confirmedFields: ["name", "style", "vintage"],
+      vintageAnswer: "NON_VINTAGE",
+    });
+    await focusWindow();
+    assert.match(shownText(), /Winery/);
+    await looksRight();
+    await click(button(/Add 5 /), "Add");
+    assert.equal(lastSave()?.onboardingId, backs[0], shownText());
+    assert.equal(lastSave()?.itemType, "WINE");
+    assert.equal(shelf.size, 5, shownText());
+  });
+
+  test("hidden and shown again, a change elsewhere doesn't drop the back label", async () => {
+    const page = (shown: boolean) => (
+      <Activity mode={shown ? "visible" : "hidden"}>
+        <ItemOnboarding
+          type="BEER"
+          chooseType
+          leading={close}
+          cellars={TWO_CELLARS}
+          resumeId={id}
+        />
+      </Activity>
+    );
+    read = stored();
+    await render(page(true));
+    await shoot();
+    await render(page(false));
+    read = elsewhere();
+    await render(page(true));
+    assert.ok(button(/Add 5 /), shownText());
+    await looksRight();
+    await click(button(/Add 5 /), "Add");
+    assert.equal(confirms()[0]?.onboardingId, backs[0]);
+  });
+
+  for (const [status, says] of [
+    ["CONFIRMED", /already finished/],
+    ["DISCARDED", /This draft was deleted/],
+  ] as const) {
+    for (const tap of [/Add 3 /, /Finish later/, /Close/]) {
+      test(`${status} elsewhere since: ${tap} says so and writes nothing`, async () => {
+        await withBack();
+        await typeName("Mine");
+        await looksRight();
+        read = elsewhere({ status, quantity: 1 });
+        // Finished there: its one bottle is in.
+        if (status === "CONFIRMED") shelf.add(draftBottleId(id, 0));
+        const there = shelf.size;
+        await click(button(tap), String(tap));
+        assert.match(shownText(), says);
+        assert.equal(nameInput(), null);
+        assert.equal(confirms().length, 0);
+        assert.equal(shelf.size, there);
+        assert.equal(count("SaveOnboardingDraft"), 0);
+      });
+    }
+  }
 });
 
 describe("a stored draft whose label can't be read (R-248)", () => {
