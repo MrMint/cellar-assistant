@@ -1436,7 +1436,12 @@ describe("a draft put away and opened again (R-94, R-95, R-97)", () => {
     read = saved();
     await render(page(newDraft()));
     assert.equal(nameInput()?.value, "Demo Cava");
-    assert.match(document.body.textContent ?? "", /No vintage|NV/);
+    assert.equal(
+      document
+        .querySelector(`button[aria-describedby$="-nv"]`)
+        ?.getAttribute("aria-pressed"),
+      "true",
+    );
     assert.equal(field("region"), "Penedes");
     assert.ok(button(/Add 3 bottles/), document.body.textContent ?? "");
   });

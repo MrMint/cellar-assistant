@@ -29,9 +29,9 @@ import { DraftThumb } from "./DraftThumb";
 import {
   addWords,
   type DraftRow,
-  draftCellarId,
   type Edits,
   finishPlan,
+  kindSpec,
   type Need,
   newTitle,
 } from "./needs";
@@ -68,7 +68,7 @@ const filled = (value: unknown): boolean =>
 export const labelRead = (row: Pick<DraftRow, "draft" | "fields">): boolean =>
   row.draft.imageId !== null && Object.values(row.fields).some(filled);
 
-/** A cellar the draft can go into: the `Adding to` choice. */
+/** A cellar the draft can go into: the `Add to` choice. */
 export type DraftCellar = { readonly id: string; readonly name: string };
 
 /**
@@ -79,13 +79,54 @@ export const blockedWords = (needs: readonly Need[], type: ApiItemType) =>
   needs.includes("name")
     ? "Give it a name in Edit details."
     : needs.includes("style")
-      ? `Pick a ${type === "TEA" ? "category" : "style"} in Edit details.`
-      : "Add the vintage, or No vintage, in Edit details.";
+      ? `Pick a ${kindSpec(type).style.label.toLowerCase()} in Edit details.`
+      : "Add the vintage, or NV, in Edit details.";
 
-const INTO =
-  "t-cap -mx-1 inline-flex min-h-11 max-w-full items-center gap-1 rounded-md px-1 text-ink-2 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised";
 const PICK_ROW =
   "flex min-h-14 w-full items-center gap-4 rounded-lg px-2 text-left outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100";
+
+/**
+ * L3: the outlined `Add to Home Cellar ▾` that opens {@link AddToSheet}, in
+ * the sheet and the pane. `into`: null is no cellar, chosen; undefined is
+ * nothing chosen yet. Nothing for a cellar whose name didn't load.
+ */
+export function AddToButton({
+  cellars,
+  into,
+  disabled,
+  onClick,
+}: {
+  cellars: readonly DraftCellar[];
+  into: string | null | undefined;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const name = cellars.find((cellar) => cellar.id === into)?.name;
+  if (into != null && name === undefined) return null;
+  const words =
+    into === undefined
+      ? "Pick a cellar"
+      : into === null
+        ? "Not going in a cellar"
+        : `Add to ${name}`;
+  return (
+    <button
+      type="button"
+      data-slot="draft-into"
+      aria-haspopup="dialog"
+      aria-label={into === undefined ? words : `${words}, change`}
+      disabled={disabled}
+      onClick={() => {
+        feedback("press");
+        onClick();
+      }}
+      className="inline-flex h-11 min-w-0 max-w-full items-center gap-1 rounded-lg border border-edge-2 pr-2.5 pl-3.5 text-ink outline-none hover:bg-raised focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised disabled:opacity-50"
+    >
+      <span className="t-head min-w-0 truncate">{words}</span>
+      <ChevronDown aria-hidden className="size-5 shrink-0" />
+    </button>
+  );
+}
 
 /**
  * `Add to`: the cellars, then "Don't add to a cellar" (L3). `value` is the
@@ -144,7 +185,7 @@ export function AddToSheet({
 /**
  * Capture-Place `resume` (F-177, RA-2): the draft sheet, reopened from To
  * finish. The read and one tap: photo, name (`New wine` while it is in
- * question), `Adding to <cellar> ▾`, `Read from the label`, the Kind chips,
+ * question), `Add to <cellar> ▾`, `Read from the label`, the Kind chips,
  * `Edit details ›` (the full form, with Back label, A-28), then `Finish
  * later` and `Add a bottle`. No form. `Delete draft` stays (FR-12, A150).
  * Closing the sheet any other way (drag, scrim, Escape) is `Finish later`.
@@ -152,7 +193,7 @@ export function AddToSheet({
 export function FinishOneSheet({
   row,
   cellars = [],
-  placed,
+  into,
   saving,
   error,
   onAdd,
@@ -163,10 +204,13 @@ export function FinishOneSheet({
   onCount,
 }: {
   row: (DraftRow & { imageUrl?: string | null }) | null;
-  /** The cellars it can go into; the draft's own is named in the head. */
+  /** The cellars it can go into. */
   cellars?: readonly DraftCellar[];
-  /** R-35: where an Add that failed was told to go, for a draft with none. */
-  placed?: string | null;
+  /**
+   * Where it goes: a cellar, null for none (chosen), undefined to be asked.
+   * A cellar the person can't add to is not one (R-37, R-100).
+   */
+  into?: string | null;
   saving: boolean;
   error: string | null;
   /**
@@ -180,7 +224,7 @@ export function FinishOneSheet({
   onDelete: (row: DraftRow) => void;
   /** A Kind chip: the draft becomes that kind. */
   onKind: (row: DraftRow, kind: ApiItemType) => void;
-  /** `Adding to`: the draft moves to that cellar, or to none. */
+  /** `Add to`: the draft moves to that cellar, or to none. */
   onCellar: (row: DraftRow, cellarId: string | null) => void;
   /** How many it lands as (CAPTURE-13). */
   onCount: (row: DraftRow, count: number) => void;
@@ -191,8 +235,6 @@ export function FinishOneSheet({
   if (row !== null && row !== shown) setShown(row);
   // `Add to` is up: to move the draft, or because Add had to ask (R-1).
   const [choosing, setChoosing] = useState<"move" | "add" | null>(null);
-  // The draft "Don't add to a cellar" was picked for here.
-  const [keptOut, setKeptOut] = useState<string | null>(null);
   const whyId = useId();
   const open = row !== null;
   if (shown === null) return null;
@@ -203,15 +245,6 @@ export function FinishOneSheet({
   const read = labelRead(shown);
   // HOME-11: the draft's name whenever it has one, as its row says.
   const title = named ? shown.title : newTitle(type);
-  const own = draftCellarId(shown.draft, cellars);
-  const going = own ?? (keptOut === shown.draft.id ? null : placed);
-  const into = cellars.find((cellar) => cellar.id === going);
-  const intoWords =
-    going === undefined
-      ? "Pick a cellar"
-      : going === null
-        ? "Not going in a cellar"
-        : into && `Adding to ${into.name}`;
   /** A name read but not confirmed is accepted by Add, as read. */
   const addEdits = (): Edits => (shown.nameInQuestion && named ? { name } : {});
   // F-46 (WALK-B-13): an Add that is off says why before it is pressed, as
@@ -249,13 +282,13 @@ export function FinishOneSheet({
               onClick={() => {
                 if (saving) return;
                 if (
-                  going === undefined &&
+                  into === undefined &&
                   finishPlan(shown.draft, addEdits()).complete
                 ) {
                   setChoosing("add");
                   return;
                 }
-                onAdd(shown, addEdits(), going);
+                onAdd(shown, addEdits(), into);
               }}
             >
               {saving ? <Spinner aria-hidden className="size-4" /> : null}
@@ -277,29 +310,16 @@ export function FinishOneSheet({
               }
               className="size-[72px] rounded-sm"
             />
-            <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
               <p className="t-title m-0 line-clamp-2 wrap-break-word font-light text-ink">
                 {title}
               </p>
-              {intoWords !== undefined && (
-                <button
-                  type="button"
-                  data-slot="draft-into"
-                  aria-haspopup="dialog"
-                  aria-label={
-                    going === undefined ? intoWords : `${intoWords}, change`
-                  }
-                  disabled={saving}
-                  onClick={() => {
-                    feedback("press");
-                    setChoosing("move");
-                  }}
-                  className={INTO}
-                >
-                  <span className="min-w-0 truncate">{intoWords}</span>
-                  <ChevronDown aria-hidden className="size-4 shrink-0" />
-                </button>
-              )}
+              <AddToButton
+                cellars={cellars}
+                into={into}
+                disabled={saving}
+                onClick={() => setChoosing("move")}
+              />
             </div>
           </div>
           {read && (
@@ -382,15 +402,12 @@ export function FinishOneSheet({
           if (!next) setChoosing(null);
         }}
         cellars={cellars}
-        value={going}
+        value={into}
         onPick={(next) => {
           const add = choosing === "add";
           setChoosing(null);
           if (add) onAdd(shown, addEdits(), next);
-          else {
-            setKeptOut(next === null ? shown.draft.id : null);
-            if (next !== shown.draft.cellarId) onCellar(shown, next);
-          }
+          else if (next !== into) onCellar(shown, next);
         }}
       />
     </>

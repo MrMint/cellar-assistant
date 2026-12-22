@@ -17,7 +17,6 @@ import { openLayers } from "@/components/app/overlays/layers";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import type { AddableCellar } from "@/components/capture/CellarPicker";
 import { CountField } from "@/components/capture/import/CountField";
-import { IntoCellar } from "@/components/capture/import/IntoCellar";
 import type { FiledCandidate } from "@/components/capture/which-one/file-candidate";
 import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
@@ -40,6 +39,7 @@ import type { CorrectionProposal } from "@/lib/items/correction";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
 import {
+  AddToButton,
   AddToSheet,
   blockedWords,
   labelRead,
@@ -48,7 +48,6 @@ import {
 import {
   addWords,
   type DraftRow,
-  draftCellarId,
   type Edits,
   fieldsOf,
   newTitle,
@@ -122,6 +121,7 @@ export function ToFinishPane({
   onNoneOfThese,
   onDelete,
   cellars = [],
+  into,
   onCellar,
   onCount,
 }: {
@@ -143,13 +143,15 @@ export function ToFinishPane({
     cellarId: string | null,
   ) => void;
   /** Which one? answered None of these: it becomes a draft. */
-  onNoneOfThese: (row: PaneRow) => void;
+  onNoneOfThese: (row: PaneRow) => void | Promise<void>;
   /** Delete draft (F-65): the list offers Undo. */
   onDelete: (row: PaneRow) => void;
   /** The cellars it can go into (V1-30). */
   cellars?: readonly AddableCellar[];
-  /** `Add to`: the draft moves to that cellar. */
-  onCellar: (row: PaneRow, cellarId: string) => void;
+  /** Where it goes: null for no cellar, undefined to be asked. */
+  into?: string | null;
+  /** `Add to`: the draft moves to that cellar, or to none. */
+  onCellar: (row: PaneRow, cellarId: string | null) => void;
   /** How many it lands as (CAPTURE-13). */
   onCount: (row: PaneRow, count: number) => void;
 }) {
@@ -202,6 +204,7 @@ export function ToFinishPane({
             error={error}
             onAdd={onAdd}
             cellars={cellars}
+            into={into}
             onCellar={onCellar}
             onCount={onCount}
           />
@@ -291,7 +294,15 @@ function PaneHead({
           {paneHeading(row)}
         </h2>
         {sub !== undefined && sub !== "" && (
-          <p className="t-cap m-0 truncate text-ink-2">{sub}</p>
+          <p className="t-cap m-0 flex items-center gap-1 text-ink-2">
+            {row.kindKnown && (
+              <TypeGlyph
+                type={row.draft.itemType}
+                className="size-4 shrink-0 text-glyph"
+              />
+            )}
+            <span className="min-w-0 truncate">{sub}</span>
+          </p>
         )}
         {read && (
           <p className="t-cap m-0 flex items-center gap-1 text-ink-2">
@@ -358,7 +369,7 @@ function WhichPane({
     filed: FiledCandidate,
     cellarId: string | null,
   ) => void;
-  onNoneOfThese: (row: PaneRow) => void;
+  onNoneOfThese: (row: PaneRow) => void | Promise<void>;
 }) {
   const state = useWhichOne({
     onboardingId: row.draft.id,
@@ -414,6 +425,7 @@ function DraftPane({
   error,
   onAdd,
   cellars,
+  into,
   onCellar,
   onCount,
 }: {
@@ -422,7 +434,8 @@ function DraftPane({
   error: string | null;
   onAdd: (row: PaneRow, edits: Edits) => void;
   cellars: readonly AddableCellar[];
-  onCellar: (row: PaneRow, cellarId: string) => void;
+  into: string | null | undefined;
+  onCellar: (row: PaneRow, cellarId: string | null) => void;
   onCount: (row: PaneRow, count: number) => void;
 }) {
   const [name, setName] = useState(row.fields.name ?? "");
@@ -430,6 +443,7 @@ function DraftPane({
   const read = labelRead(row);
   const type = row.draft.itemType;
   const suggestion = useSuggestDetails(row, name);
+  const [choosing, setChoosing] = useState(false);
   const add = () => {
     if (saving) return;
     if (!named) {
@@ -555,19 +569,25 @@ function DraftPane({
         />
         {cellars.length > 0 && (
           <span data-slot="to-finish-into" className="flex min-w-0">
-            <IntoCellar
-              verb="Add to"
+            <AddToButton
               cellars={cellars}
-              value={draftCellarId(row.draft, cellars)}
-              onValueChange={(cellarId) => {
-                if (!saving && cellarId !== row.draft.cellarId) {
-                  onCellar(row, cellarId);
-                }
-              }}
+              into={into}
+              disabled={saving}
+              onClick={() => setChoosing(true)}
             />
           </span>
         )}
       </div>
+      <AddToSheet
+        open={choosing}
+        onOpenChange={setChoosing}
+        cellars={cellars}
+        value={into}
+        onPick={(cellarId) => {
+          setChoosing(false);
+          if (cellarId !== into) onCellar(row, cellarId);
+        }}
+      />
       {row.needs.some((need) => need !== "name") && (
         <p className="t-cap m-0 text-ink-2">
           {blockedWords(row.needs, row.draft.itemType).replace(

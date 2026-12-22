@@ -64,7 +64,11 @@ test("Undo of an Add new puts its draft back on To finish", async () => {
     mutation: (_: unknown, variables: unknown) => ({
       toPromise: async () => {
         sent.push(variables);
-        return { data: { reopenDraft: { __typename: "ItemOnboarding" } } };
+        return {
+          data: {
+            reopenDraft: { __typename: "ItemOnboarding", cellarId: "c1" },
+          },
+        };
       },
     }),
   } as unknown as Client;

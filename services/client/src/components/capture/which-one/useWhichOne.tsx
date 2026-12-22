@@ -11,7 +11,10 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
-import { draftBottleIds } from "@/components/common/OnboardingWizard/draft-bottles";
+import {
+  CellarRefused,
+  draftBottleIds,
+} from "@/components/common/OnboardingWizard/draft-bottles";
 import type { DraftCellar } from "@/components/drafts/FinishOneSheet";
 import { addedWords, draftCellarId } from "@/components/drafts/needs";
 import { Button } from "@/components/ui/button";
@@ -68,7 +71,7 @@ export type WhichOneOptions = {
    * None of these: the candidates are cleared and the draft is finished by
    * hand. Absent, the draft opens on the capture page (`/add?draft=`).
    */
-  onNoneOfThese?: () => void;
+  onNoneOfThese?: () => void | Promise<void>;
   /** Close the sheet or leave the inline ask. */
   close: () => void;
 };
@@ -109,15 +112,17 @@ export function useWhichOne({
   // The answer stands for a retry, whose bottles may be in there already.
   const placed = useRef<string | null | undefined>(undefined);
 
+  // R-100: the cellar that refused it, so the next Add asks for another.
+  const [refusedBy, setRefusedBy] = useState<string | null>(null);
+
   const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   const onboarding = session.ok ? session.data : null;
-  const target = draftCellarId(
-    {
-      cellarId:
-        cellarId === undefined ? (onboarding?.cellarId ?? null) : cellarId,
-    },
-    cellars ?? [],
-  );
+  const aimed =
+    cellarId === undefined ? (onboarding?.cellarId ?? null) : cellarId;
+  const target =
+    aimed !== null && aimed === refusedBy
+      ? null
+      : draftCellarId({ cellarId: aimed }, cellars ?? []);
   const rows = onboarding === null ? [] : candidateRows(onboarding, target);
   const candidates: CandidateItem[] = rows.map((row) => row.item);
   const single = rows.length === 1 ? rows[0] : undefined;
@@ -193,6 +198,10 @@ export function useWhichOne({
       close();
     } catch (failure) {
       feedback("refuse");
+      if (failure instanceof CellarRefused && cellars !== undefined) {
+        setRefusedBy(into);
+        placed.current = undefined;
+      }
       setProblem(
         failure instanceof Error
           ? failure.message
@@ -210,7 +219,7 @@ export function useWhichOne({
     try {
       await answerNone({ resolve, onboardingId });
       feedback("press");
-      if (onNoneOfThese !== undefined) onNoneOfThese();
+      if (onNoneOfThese !== undefined) await onNoneOfThese();
       else navigate.push(`/add?draft=${onboardingId}`);
       close();
     } catch (failure) {
@@ -232,8 +241,12 @@ export function useWhichOne({
     problem,
     busy,
     rows,
-    // H-86: how many each Add lands: the draft's count, when a cellar has them.
-    quantity: target === null ? 1 : (onboarding?.quantity ?? 1),
+    // H-86, R-106: how many each Add lands: the draft's count, in a cellar or
+    // in the one Add will ask for.
+    quantity:
+      target !== null || (cellars !== undefined && placed.current !== null)
+        ? (onboarding?.quantity ?? 1)
+        : 1,
     ranked,
     loaded: onboarding !== null,
     fetching,

@@ -5,13 +5,17 @@
  *
  * A draft's needs are only what blocks landing: the server's floor at
  * confirm (`requireItemAttributes`): a name, a wine's style and vintage
- * answer, a spirit's type. A guessed or missing optional field (maker,
+ * answer, a spirit's type. It is the form's floor too (`needs.test.ts` holds
+ * the two together for every kind). A guessed or missing optional field (maker,
  * strength, origin) never queues a row (RA-2, RA-11); the bottle's page asks
  * it once on its check card. So a draft with no needs left always confirms.
  *
  * Pure — `needs.test.ts`.
  */
-import type { ApiItemType as ItemType } from "@/components/cellar-api/itemTypes";
+import {
+  type ApiItemType as ItemType,
+  itemTypeLabel,
+} from "@/components/cellar-api/itemTypes";
 import {
   containerCountLabel,
   typeWords,
@@ -108,19 +112,41 @@ export const photoOf = (node: {
     ? (node.frontLabelImageId ?? null)
     : null);
 
+/** A draft as the API answers it (`NeedsDetailsDraft`). */
+export const draftOf = (
+  node: Omit<Draft, "imageId" | "reason"> & {
+    readonly imageId: string | null;
+    readonly frontLabelImageId?: string | null;
+    readonly toFinishReason: ToFinishReason | null;
+    readonly imageUrl?: string | null;
+  },
+): Draft & { readonly imageUrl: string | null } => ({
+  id: node.id,
+  itemType: node.itemType,
+  cellarId: node.cellarId ?? null,
+  displayName: node.displayName ?? null,
+  displayMaker: node.displayMaker ?? null,
+  draftFields: node.draftFields,
+  confirmedFields: node.confirmedFields,
+  vintageAnswer: node.vintageAnswer,
+  imageId: photoOf(node),
+  imageUrl: node.imageUrl ?? null,
+  reason: node.toFinishReason ?? null,
+  readFailure: node.readFailure ?? null,
+  updatedAt: node.updatedAt,
+  quantity: node.quantity,
+});
+
 type KindSpec = {
   /** "Brewery": the maker field's label for this kind. */
   readonly maker: string;
-  /** The style attribute's key, its label, and its words. */
+  /** The style attribute's key, its label as the form says it, its words. */
   readonly style: {
     readonly key: string;
     readonly label: string;
     readonly words: (value: string) => string;
   };
-  /**
-   * The server refuses this kind without its style (wine, spirit). A tea's
-   * category is asked for as Edit details asks for it (CAPTURE-37).
-   */
+  /** The server refuses this kind without its style (wine, spirit). */
   readonly styleRequired: boolean;
   /** A wine: the vintage answer is part of the floor. */
   readonly vintage: boolean;
@@ -152,7 +178,11 @@ const KINDS: Readonly<Record<ItemType, KindSpec>> = {
   },
   COFFEE: {
     maker: "Roaster",
-    style: { key: "roastLevel", label: "Roast", words: words(formatEnum) },
+    style: {
+      key: "roastLevel",
+      label: "Roast level",
+      words: words(formatEnum),
+    },
     styleRequired: false,
     vintage: false,
   },
@@ -164,8 +194,12 @@ const KINDS: Readonly<Record<ItemType, KindSpec>> = {
   },
   TEA: {
     maker: "Maker",
-    style: { key: "category", label: "Kind", words: words(formatTeaCategory) },
-    styleRequired: true,
+    style: {
+      key: "category",
+      label: "Category",
+      words: words(formatTeaCategory),
+    },
+    styleRequired: false,
     vintage: false,
   },
 };
@@ -450,8 +484,10 @@ export type DraftRow = {
   readonly kind: RowKind;
   /** The name line: the name, else the maker, else "New wine". */
   readonly title: string;
-  /** The meta line: "Geuze · Boon", what the draft does know. */
+  /** The meta line: "Beer · Geuze · Boon", what the draft does know. */
   readonly detail: string;
+  /** R-108: its kind is known, so the meta line starts with its word. */
+  readonly kindKnown: boolean;
   /** "Which one?", "What is it?", "New", "Failed". */
   readonly status: string;
   /** The trailing verb: "Finish", "Add new", "Retake". */
@@ -481,16 +517,19 @@ export const rowOf = (draft: Draft): DraftRow => {
         ? "Photo not read yet"
         : failedTitle(draft.readFailure)
       : (name ?? maker ?? newTitle(draft.itemType));
+  const kindKnown = kind !== "failed" && draft.reason !== "UNKNOWN_KIND";
   return {
     draft,
     fields,
     needs,
     kind,
     title,
+    kindKnown,
     detail:
       kind === "failed"
         ? ""
         : [
+            kindKnown ? itemTypeLabel(draft.itemType) : null,
             typeof style === "string" ? spec.style.words(style) : null,
             maker !== title ? maker : null,
             (draft.quantity ?? 1) > 1

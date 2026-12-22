@@ -9,7 +9,10 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { REQUIRED_ITEM_ATTRIBUTES } from "@cellar-assistant/contracts/items";
 import { buildSchema, type DocumentNode, Kind, validate } from "graphql";
+import { floorPaths } from "@/components/common/OnboardingWizard/draft-save";
+import { entryPath, formLayout } from "@/components/item/itemFormLayout";
 import { queryCostRule } from "../../../../api/src/limits.ts";
+import { blockedWords } from "./FinishOneSheet";
 import {
   confirmInput,
   countLine,
@@ -79,12 +82,11 @@ describe("needs: only what blocks landing (RA-11)", () => {
     assert.deepEqual(rowOf(ROSE).needs, ["vintage"]);
   });
 
-  test("a named coffee, beer or sake needs nothing: it can land; a tea is asked its category (CAPTURE-37)", () => {
+  test("a named coffee, beer or sake needs nothing: it can land, and so can a tea (R-102)", () => {
     assert.deepEqual(rowOf(COFFEE).needs, []);
-    for (const type of ["BEER", "SAKE"] as const) {
+    for (const type of ["BEER", "SAKE", "TEA"] as const) {
       assert.deepEqual(needsOf(type, { name: "x" }, "UNANSWERED"), []);
     }
-    assert.deepEqual(needsOf("TEA", { name: "x" }, "UNANSWERED"), ["style"]);
     assert.deepEqual(needsOf("SPIRIT", { name: "x" }, "UNANSWERED"), ["style"]);
   });
 
@@ -110,8 +112,7 @@ describe("needs: only what blocks landing (RA-11)", () => {
       const required = REQUIRED_ITEM_ATTRIBUTES[type].map((r) => r.field);
       assert.equal(
         spec.styleRequired,
-        // CAPTURE-37: a tea's category too, as Edit details asks for it.
-        required.includes(spec.style.key) || type === "TEA",
+        required.includes(spec.style.key),
         `${type}: style is a need exactly when the server requires it`,
       );
       // A wine's vintage answer is checked beside the list
@@ -124,6 +125,44 @@ describe("needs: only what blocks landing (RA-11)", () => {
         );
       }
     }
+  });
+
+  test("R-102, R-103: the form, the sheet and the pane need the same, in the same words", () => {
+    for (const type of [
+      "WINE",
+      "BEER",
+      "SPIRIT",
+      "COFFEE",
+      "SAKE",
+      "TEA",
+    ] as const) {
+      const spec = kindSpec(type);
+      const layout = formLayout(type, "create");
+      const style = `attributes.${spec.style.key}`;
+      assert.deepEqual(
+        floorPaths(layout).sort(),
+        needsOf(type, {}, "UNANSWERED")
+          .map((need) =>
+            need === "style"
+              ? style
+              : need === "name"
+                ? need
+                : `attributes.${need}`,
+          )
+          .sort(),
+        type,
+      );
+      const field = layout.find((entry) => entryPath(entry) === style);
+      assert.equal(field?.label, spec.style.label, type);
+    }
+    assert.equal(
+      blockedWords(["style"], "SPIRIT"),
+      "Pick a type in Edit details.",
+    );
+    assert.equal(
+      blockedWords(["style", "vintage"], "WINE"),
+      "Pick a style in Edit details.",
+    );
   });
 });
 
@@ -193,9 +232,14 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
     );
   });
 
-  test("the meta line is style · maker; a name read but unconfirmed is in question", () => {
-    assert.match(rowOf(ROSE).detail, /^Ros/);
-    assert.equal(rowOf(GARNACHA).detail, "Demo Valley Cellars");
+  test("the meta line is kind · style · maker (R-108); a name read but unconfirmed is in question", () => {
+    assert.match(rowOf(ROSE).detail, /^Wine · Ros/);
+    assert.equal(rowOf(GARNACHA).detail, "Wine · Demo Valley Cellars");
+    // A kind nobody has said yet is not claimed.
+    assert.doesNotMatch(
+      rowOf({ ...ROSE, reason: "UNKNOWN_KIND" }).detail,
+      /Wine/,
+    );
     assert.equal(rowOf(GARNACHA).nameInQuestion, false);
     assert.equal(rowOf(COFFEE).nameInQuestion, true);
   });

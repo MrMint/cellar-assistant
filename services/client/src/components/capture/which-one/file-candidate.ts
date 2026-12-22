@@ -12,7 +12,7 @@
  */
 import { chunk } from "@/components/capture/import/plan";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { addRefusedWords } from "@/components/common/OnboardingWizard/draft-bottles";
+import { addRefused } from "@/components/common/OnboardingWizard/draft-bottles";
 
 /** Adds in flight together, for a draft that lands as many. */
 const AT_ONCE = 6;
@@ -86,13 +86,12 @@ export const fileCandidate = async ({
       })
     ).data?.addItemToCellar;
     if (added?.__typename !== "CellarItem") {
-      throw new Error(
-        added?.__typename === "NotFoundError" ||
-          added?.__typename === "ForbiddenError"
-          ? refusal(added, "")
-          : addRefusedWords(
-              added === undefined || added === null ? "TRANSPORT" : added.code,
-            ),
+      throw addRefused(
+        added === undefined || added === null
+          ? "TRANSPORT"
+          : added.__typename === "ForbiddenError"
+            ? "FORBIDDEN"
+            : added.code,
       );
     }
     return added.id ?? minted;
