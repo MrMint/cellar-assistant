@@ -289,8 +289,11 @@ export function PourSheet({
     itemName: subject.itemName,
     onChanged,
   });
+  // Keyed: the popover's return and the sheet's both hold it, so one that is
+  // open keeps what is typed as the width crosses md (R-252).
   const ratePour = rating !== null && (
     <LogDrinkSheet
+      key="rate"
       open={ratingOpen}
       onOpenChange={setRatingOpen}
       subject={subject}

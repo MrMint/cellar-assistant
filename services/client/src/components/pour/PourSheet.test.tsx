@@ -31,13 +31,21 @@ mock.module("next/navigation", () => ({
 /** A phone: no min-width query matches; motion is not reduced. */
 // The viewport's width: a phone unless a test says desktop.
 let width = 390;
+const turned = new Set<() => void>();
 window.matchMedia = ((query: string) => {
   const min = /min-width:\s*(\d+)px/.exec(query);
   return {
     matches: min !== null && width >= Number(min[1]),
     media: query,
     onchange: null,
-    addEventListener: () => {},
+    addEventListener: (
+      _: string,
+      heard: (event: { matches: boolean }) => void,
+    ) => {
+      turned.add(() =>
+        heard({ matches: min !== null && width >= Number(min[1]) }),
+      );
+    },
     removeEventListener: () => {},
     addListener: () => {},
     removeListener: () => {},
@@ -556,6 +564,66 @@ describe("PourSheet", () => {
       input: { score: 4 },
     });
     assert.equal(ops("LogDrink").length, 1, "no second entry");
+  });
+
+  test("R-252: a flavor being typed after Rate it is kept as the phone is turned", async () => {
+    const anchor = document.body.appendChild(document.createElement("button"));
+    // The bottle as the server holds it.
+    sheet({ percentageRemaining: 100, openAt: null });
+    function Bottle() {
+      const [open, setOpen] = React.useState(true);
+      return (
+        <PourSheet
+          open={open}
+          onOpenChange={setOpen}
+          bottle={{
+            cellarId: "c1",
+            cellarItemId: "b1",
+            percentageRemaining: 100,
+            openAt: null,
+            anchor,
+          }}
+          subject={{ itemType: "WINE", itemId: "w1", itemName: "Barolo 2016" }}
+        />
+      );
+    }
+    await render(
+      <>
+        <Bottle />
+        <Toaster />
+      </>,
+    );
+    await flush(20);
+    await click(button("Pour 150 ml"));
+    await flush(50);
+    await click(
+      [...document.querySelectorAll("button")].find((b) =>
+        /Rate it: /.test(b.textContent ?? ""),
+      ),
+    );
+    await flush(50);
+    await click(button("Add flavor"));
+    const flavor = () =>
+      document.querySelector<HTMLInputElement>(
+        'input[aria-label="Add flavor"]',
+      );
+    const field = flavor();
+    assert.ok(field);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(field),
+        "value",
+      )?.set?.call(field, "Leather");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    for (const px of [932, 390]) {
+      width = px;
+      await act(async () => {
+        for (const tell of turned) tell();
+      });
+      await flush(40);
+      assert.equal(flavor()?.value, "Leather", `${px}`);
+    }
   });
 
   test("a bottle at 0% that was never finished pours the last of it", async () => {

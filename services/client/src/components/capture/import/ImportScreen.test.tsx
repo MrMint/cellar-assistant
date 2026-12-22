@@ -1637,10 +1637,119 @@ describe("ImportScreen", () => {
       assert.equal(mutations[0]?.cellarId, "home");
     });
 
+    const goBack = () =>
+      act(async () => {
+        document.body
+          .querySelector<HTMLButtonElement>('button[aria-label="Back to Add"]')
+          ?.click();
+      });
+
+    test("R-257: after Undo, the page nobody answered for is still said, here and on leaving", async () => {
+      await click(/^Undo$/);
+      await settle(20);
+      const words =
+        /150 weren’t confirmed\. Some may be in Home Cellar already\./;
+      assert.match(page(), words);
+      await goBack();
+      await settle();
+      assert.equal(toasts.at(-1)?.title, "150 weren’t confirmed");
+      assert.equal(
+        toasts.at(-1)?.opts.description,
+        "Some may be in Home Cellar already.",
+      );
+    });
+
+    test("R-257: another try that lands settles them", async () => {
+      await click(/^Undo$/);
+      await settle(20);
+      down = false;
+      await click(/^Add 250 to Home Cellar$/);
+      await settle(20);
+      assert.doesNotMatch(
+        toasts.map((toast) => toast.title).join(),
+        /weren’t confirmed/,
+      );
+    });
+
     test("another file says it before its own import starts", async () => {
       await load("Name\nAlpha\n");
       assert.equal(toasts.at(-1)?.title, "Added 100 to Home Cellar");
       button(/^Add 1 to Home Cellar$/);
+    });
+  });
+
+  describe("R-256: a file left while it is sending", () => {
+    const sheet = `Name\n${Array.from({ length: 250 }, (_, i) => `Wine ${i}`).join("\n")}\n`;
+    const first = (vars: Vars) =>
+      (vars.input as { rows: Row[] }).rows[0]?.rowIndex ?? 0;
+    /** Sends the sheet, leaves while page 1 is held, then lets it go. */
+    const leaveMidSend = async (fails: (vars: Vars) => boolean) => {
+      answer = () => ({ status: "MATCH", ids: ["a"] });
+      const restore = failing(fails);
+      const answered = handlers.mutation;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      handlers.mutation = async (vars) => {
+        if (vars.input !== undefined) await held;
+        return answered(vars);
+      };
+      try {
+        render("import", "home");
+        await load(sheet);
+        await click(/^Add 250 to Home Cellar$/);
+        await act(async () => {
+          document.body
+            .querySelector<HTMLButtonElement>(
+              'button[aria-label="Back to Add"]',
+            )
+            ?.click();
+        });
+        await settle();
+        assert.deepEqual(replaced, ["/cellars/home/items"]);
+        assert.deepEqual(toasts, []);
+        act(() => root.render(null));
+        release();
+        await settle(30);
+      } finally {
+        restore();
+      }
+    };
+
+    test("stopped part-way: says what went in, and Undo takes that back", async () => {
+      await leaveMidSend((vars) => first(vars) >= 100);
+      const [said] = toasts;
+      assert.equal(toasts.length, 1);
+      assert.equal(said?.title, "Added 100 to Home Cellar");
+      assert.equal(said?.opts.description, "The other 150 weren’t confirmed.");
+      mutations.length = 0;
+      await act(async () => (said?.opts.undo as (() => void) | undefined)?.());
+      await settle(10);
+      assert.equal(mutations[0]?.cellarId, "home");
+      assert.equal(
+        ((mutations[0]?.cellarItemIds ?? []) as string[]).length,
+        100,
+      );
+      // R-257: the page nobody answered for wasn't taken back.
+      assert.equal(toasts.at(-1)?.title, "150 weren’t confirmed");
+    });
+
+    test("nothing answered: says none of it is sure", async () => {
+      await leaveMidSend(() => true);
+      assert.deepEqual(
+        toasts.map((toast) => toast.title),
+        ["250 weren’t confirmed"],
+      );
+    });
+
+    test("all of it in: says so once, and leaves the person where they went", async () => {
+      await leaveMidSend(() => false);
+      assert.deepEqual(
+        toasts.map((toast) => toast.title),
+        ["Added 250 to Home Cellar"],
+      );
+      assert.deepEqual(replaced, ["/cellars/home/items"]);
     });
   });
 
