@@ -1731,6 +1731,8 @@ describe("ImportScreen", () => {
         ((mutations[0]?.cellarItemIds ?? []) as string[]).length,
         100,
       );
+      // R-257: the page nobody answered for wasn't taken back.
+      assert.equal(toasts.at(-1)?.title, "150 weren’t confirmed");
     });
 
     test("nothing answered: says none of it is sure", async () => {
