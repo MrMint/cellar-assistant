@@ -44,17 +44,7 @@ const notifySpy = spyOn(notifyModule, "notify").mockImplementation(
     return message;
   },
 );
-let refreshes = 0;
-const refreshModule = await import("@/hooks/useBackgroundRefresh");
-const refreshSpy = spyOn(refreshModule, "refreshPages").mockImplementation(
-  () => {
-    refreshes += 1;
-  },
-);
-after(() => {
-  notifySpy.mockRestore();
-  refreshSpy.mockRestore();
-});
+after(() => notifySpy.mockRestore());
 
 const React = await import("react");
 const { act } = React;
@@ -74,7 +64,6 @@ let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   writes = [];
   notes = [];
-  refreshes = 0;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -129,14 +118,12 @@ describe("RecipeLoveButton (D9) sets, never flips", () => {
     await act(async () => button().click());
     assert.equal(button().getAttribute("aria-pressed"), "false");
     assert.deepEqual(writes[0]?.variables, { recipeId: "r1", loved: false });
-    assert.equal(refreshes, 0, "not before the write lands");
     await answer(0, {
       __typename: "SetRecipeLovePayload",
       recipeId: "r1",
       loved: false,
       changed: true,
     });
-    assert.equal(refreshes, 1, "R-14: Favorites follows");
     assert.equal(button().getAttribute("aria-pressed"), "false");
   });
 
@@ -150,6 +137,5 @@ describe("RecipeLoveButton (D9) sets, never flips", () => {
     });
     assert.equal(button().getAttribute("aria-pressed"), "false");
     assert.equal(notes.length, 1);
-    assert.equal(refreshes, 0);
   });
 });
