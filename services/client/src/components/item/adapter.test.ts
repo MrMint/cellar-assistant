@@ -22,6 +22,7 @@ import {
   reviewFromRow,
   teaTextCards,
   tierListEntryFromNode,
+  yourBottleFromNode,
   yourBottlesFromFragment,
 } from "./adapter";
 import { dateFromYear, formLayout, yearFromDate } from "./itemFormLayout";
@@ -414,6 +415,26 @@ describe("cellarBottleForId (F-208)", () => {
   });
 });
 
+describe("yourBottleFromNode", () => {
+  test("keeps the level before it was finished, the place and the dates (ITEM-12)", () => {
+    const row = yourBottleFromNode(
+      {
+        id: "b",
+        cellarId: "c",
+        percentageRemaining: 0,
+        levelBeforeEmpty: 40,
+        location: "Rack A",
+        acquiredOn: "2020-05-01",
+      },
+      "Home",
+    );
+    assert.equal(row.levelBeforeEmpty, 40);
+    assert.equal(row.location, "Rack A");
+    assert.equal(row.acquiredOn, "2020-05-01");
+    assert.equal(row.cellarName, "Home");
+  });
+});
+
 describe("cellarItemRedirect (decision 1)", () => {
   const base = { cellarId: "c", type: "WINE" as const, id: "x" };
 
@@ -443,6 +464,18 @@ describe("cellarItemRedirect (decision 1)", () => {
     assert.equal(
       cellarItemRedirect({ ...base, bottle: null, bottleForId: "b1" }),
       "/cellars/c/wines/b1",
+    );
+  });
+
+  test("a bottle you moved goes to the cellar it is in now (ITEM-5)", () => {
+    assert.equal(
+      cellarItemRedirect({
+        ...base,
+        bottle: null,
+        bottleForId: null,
+        movedTo: { cellarId: "d", id: "x", itemType: "WINE" },
+      }),
+      "/cellars/d/wines/x",
     );
   });
 

@@ -87,6 +87,7 @@ mock.module("../common/rich-text", () => ({
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AddReview } = await import("./AddReview");
+const { gesture } = await import("@/lib/motion");
 
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
@@ -121,6 +122,11 @@ const click = async (name: string) => {
     await settle();
   });
 };
+/** The editor stays for a quick second tap (RESILIENCE-19), then closes. */
+const editorCloses = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, gesture.holdMs));
+  });
 const shownScore = () =>
   document.querySelector('[data-testid="stars"]')?.getAttribute("data-value");
 const shownNote = () =>
@@ -129,11 +135,28 @@ const shownNote = () =>
 const saved = { id: "r-1", score: 4, text: "Bright and bitter" };
 
 describe("the rating editor (F-146)", () => {
+  // RESILIENCE-19: closing at once moved the bottle row up under the finger,
+  // and the second tap of a double tap opened it.
+  test("a second tap on Save lands on Save, and saves once", async () => {
+    await render(saved);
+    await click("Change your rating");
+    await click("Save");
+    const still = document.querySelector<HTMLButtonElement>(
+      'button[aria-busy="true"], button[disabled]',
+    );
+    assert.ok(still, "the editor closed under the finger");
+    still.click();
+    await editorCloses();
+    assert.equal(writes.length, 1);
+    assert.equal(shownScore(), undefined);
+  });
+
   test("after Add, Edit note opens on the score and note just saved", async () => {
     await render(null);
     await click("Rate it");
     await click("pick 4");
     await click("Add");
+    await editorCloses();
     // The refresh hands the page the review it just wrote.
     await render(saved);
     await click("Edit your note");
@@ -175,6 +198,7 @@ describe("a save shows at once (polish § 4)", () => {
     await click("Change your rating");
     await click("pick 2");
     await click("Save");
+    await editorCloses();
     // No new `myReview` yet: the refresh runs in the background.
     assert.ok(button("Change your rating"));
     assert.equal(

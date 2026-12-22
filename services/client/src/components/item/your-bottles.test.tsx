@@ -82,7 +82,6 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { YourBottles } = await import("./YourBottles");
 const { ItemActionsProvider } = await import("./ItemActions");
-const { DeleteBottleDialog } = await import("./DeleteBottleDialog");
 const { PaneRefreshProvider } = await import("./parts/pane-refresh");
 const { useItemActions } = await import("./ItemActions");
 
@@ -323,17 +322,46 @@ describe("rows and their one act (ITM-3, ITM-27, ITM-29, ITM-32)", () => {
       opened?.querySelector("button")?.getAttribute("aria-label") ?? "";
     assert.match(
       openedName,
-      /^This bag, opened \S+ \d+(, \d{4})? · Rack A\. Dates, price, where it lives$/,
+      /^Rack A, opened \S+ \d+(, \d{4})?\. Dates, price, where it lives$/,
     );
     assert.doesNotMatch(openedName, / \./, "no stray ' .'");
-    // The open row leads, so only it names where the bottle lives.
-    assert.match(opened?.textContent ?? "", /Opened .* · Rack A/);
+    // Its place is its name (CELLAR-36), so it is written once.
+    assert.match(opened?.textContent ?? "", /Rack A.*Opened /);
+    assert.doesNotMatch(opened?.textContent ?? "", /Rack A.*Rack A/);
     assert.match(sealed?.textContent ?? "", /Added /);
     assert.doesNotMatch(sealed?.textContent ?? "", /Rack A/);
     assert.match(
       sealed?.querySelector("button")?.getAttribute("aria-label") ?? "",
-      /^This bag, added Oct 9, 2025\. Dates, price, where it lives$/,
+      /^Bag 2, added Oct 9, 2025\. Dates, price, where it lives$/,
     );
+  });
+
+  test("several at one place say it first; no date leaves no stray separator (CELLAR-36, ITEM-19)", async () => {
+    const at = {
+      ...open,
+      openAt: null,
+      percentageRemaining: 100,
+      createdAt: "2025-10-09T12:00:00Z",
+      location: "Rack C",
+    } as typeof open;
+    await render([at, { ...at, id: "b-2" }]);
+    const row = document.querySelector('[data-slot="your-bottle"]');
+    assert.match(row?.textContent ?? "", /2 bags.*Rack C · Added /);
+    await render([
+      { ...open, openAt: null, percentageRemaining: 0 } as typeof open,
+    ]);
+    const undated = document.querySelector('[data-slot="your-bottle"]');
+    assert.doesNotMatch(undated?.textContent ?? "", /· *(·|$)/);
+  });
+
+  test("a tap that lands on the row just after Open one does not open the sheet (RESILIENCE-19)", async () => {
+    const sealed = { ...open, openAt: null, percentageRemaining: 100 };
+    await render([sealed]);
+    await click(buttonNamed("Open one"));
+    await click(
+      document.querySelector<HTMLElement>('[data-slot="your-bottle"] button'),
+    );
+    assert.equal(document.querySelector('[role="dialog"]'), null);
   });
 
   test("a sealed bottle alone reads Added <date> · <location> (H5-89)", async () => {
@@ -471,69 +499,6 @@ describe("This bottle (ITM-74)", () => {
     assert.deepEqual(updates, [
       { cellarId: "c-1", cellarItemId: "b-1", input: { location: "Rack B" } },
     ]);
-  });
-});
-
-describe("Delete this bottle (Cellars-Bottles 22)", () => {
-  test("deleting it raises the board's Bottle deleted toast (F-153)", async () => {
-    await act(async () => {
-      root.render(
-        <DeleteBottleDialog
-          open
-          onOpenChange={() => {}}
-          itemType="TEA"
-          itemName="Sencha"
-          cellarId="c-1"
-          bottleId="b-1"
-          bottle={{ openAt: null, emptyAt: null, percentageRemaining: 100 }}
-        />,
-      );
-      await settle();
-    });
-    const del = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "Delete",
-    );
-    assert.ok(del, "no Delete button");
-    await act(async () => {
-      del.click();
-      await settle();
-    });
-    assert.deepEqual(updates.at(-1), { cellarId: "c-1", cellarItemId: "b-1" });
-    assert.deepEqual(toasts, ["Bottle deleted"]);
-  });
-});
-
-describe("Delete confirm sub-line (ITM-34)", () => {
-  const sublineText = async (createdAt?: string): Promise<string | null> => {
-    const { deleteSubline } = await import("./DeleteBottleDialog");
-    await act(async () => {
-      root.render(
-        <p>
-          {deleteSubline({
-            openAt: null,
-            emptyAt: null,
-            percentageRemaining: 100,
-            createdAt,
-          })}
-        </p>,
-      );
-      await settle();
-    });
-    return container.textContent;
-  };
-
-  test("the state and the day it was added, with the year when not this year", async () => {
-    const thisYear = new Date().getFullYear();
-    assert.equal(
-      await sublineText(new Date(2025, 9, 9, 12).toISOString()),
-      "Sealed · Oct 9, 2025",
-    );
-    assert.equal(
-      await sublineText(new Date(thisYear, 1, 3, 12).toISOString()),
-      "Sealed · Feb 3",
-    );
-    // No date read: the state alone, never a blank fact.
-    assert.equal(await sublineText(), "Sealed");
   });
 });
 

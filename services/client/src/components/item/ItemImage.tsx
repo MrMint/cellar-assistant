@@ -3,9 +3,11 @@
 import Image from "next/image";
 import { type ReactNode, useCallback, useState } from "react";
 import { Camera } from "@/components/app/icons";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { AddPhotoModal } from "./AddPhoto";
+import { PhotoViewer } from "./parts/PhotoViewer";
 
 export type ItemImageProps = {
   /** Presigned `ItemImage.file.url`. */
@@ -25,6 +27,11 @@ export type ItemImageProps = {
    * photo" link lands here asking for it. Only when editable.
    */
   startOpen?: boolean;
+  /**
+   * The item page's big photo (OWNER-2): the whole picture, never cropped; a
+   * tap opens it full screen, and "Update photo" sits under it.
+   */
+  hero?: boolean;
 };
 
 /**
@@ -35,7 +42,7 @@ export type ItemImageProps = {
  * addition: a URL that fails to load (aged out in a long-open tab) falls back
  * to the item's LabelPlate, which replaced the type's clip art (N28).
  *
- * Editable with a photo, the "Update photo" chip on it is the button; with
+ * Editable with a photo, "Update photo" under it is the button; with
  * none, the whole tile is one "Add a photo" button (the Joy card was a
  * clickable `div` a keyboard could not reach).
  */
@@ -46,11 +53,13 @@ export const ItemImage = ({
   onCaptureImage,
   className,
   startOpen = false,
+  hero = false,
 }: ItemImageProps) => {
   const [open, setOpen] = useState(
     () => startOpen && onCaptureImage !== undefined,
   );
   const [failed, setFailed] = useState(false);
+  const [viewing, setViewing] = useState(false);
 
   const handleEdit = useCallback(
     async (image: File) => {
@@ -76,7 +85,10 @@ export const ItemImage = ({
           width={500}
           placeholder={getNextPlaceholder(placeholder)}
           onError={() => setFailed(true)}
-          className="absolute inset-0 size-full object-cover"
+          className={cn(
+            "absolute inset-0 size-full",
+            hero ? "object-contain" : "object-cover",
+          )}
         />
       )}
       {!hasImage && <div className="absolute inset-0">{fallback}</div>}
@@ -87,29 +99,47 @@ export const ItemImage = ({
     className,
   );
 
-  if (!canEdit) {
-    return <div className={tile}>{picture}</div>;
-  }
+  const shown =
+    hero && imageUrl !== undefined ? (
+      <>
+        <button
+          type="button"
+          aria-label="View the photo full screen"
+          aria-haspopup="dialog"
+          data-slot="view-photo"
+          onClick={() => setViewing(true)}
+          className={cn(
+            tile,
+            "cursor-zoom-in outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",
+          )}
+        >
+          {picture}
+        </button>
+        <PhotoViewer url={imageUrl} open={viewing} onOpenChange={setViewing} />
+      </>
+    ) : (
+      <div className={tile}>{picture}</div>
+    );
 
-  // With a photo the tile is a picture and the chip is the control (CEL-78:
-  // the board's "Update photo" on the hero), so a tap on the photo itself
-  // does nothing unexpected. With none, or one that failed to load (W2-4),
-  // the whole tile is the "Add photo" plate (CEL-67), drawn by `fallback`:
+  if (!canEdit) return shown;
+
+  // With a photo "Update photo" is a button of its own. With none, or one that
+  // failed to load (W2-4), the whole tile is the "Add photo" plate (CEL-67), drawn by `fallback`:
   // it must say "Add photo", or a tap on it is a surprise.
   return (
     <>
       {hasImage ? (
-        <div className={tile}>
-          {picture}
-          <button
-            type="button"
+        <div className="flex flex-col gap-3">
+          {shown}
+          <Button
+            variant="outline"
             onClick={() => setOpen(true)}
             data-slot="update-photo"
-            className="t-cap absolute right-3 bottom-9 z-10 inline-flex h-8 items-center gap-1.5 rounded-md bg-glass px-2.5 text-on-glass outline-none backdrop-blur-md before:absolute before:-inset-1.5 before:content-[''] focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95 md:bottom-3"
+            className="mr-4 self-end md:mr-0"
           >
-            <Camera aria-hidden className="size-4" />
+            <Camera aria-hidden />
             Update photo
-          </button>
+          </Button>
         </div>
       ) : (
         <button

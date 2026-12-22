@@ -259,6 +259,10 @@ export const ItemPageBottlesFragment = graphql(`
           levelBeforeEmpty
           createdAt
           location
+          acquiredOn
+          packagedOn
+          drinkFrom
+          drinkUntil
           cellar {
             __typename
             id
@@ -387,8 +391,13 @@ export const CellarItemPageQuery = graphql(
           openAt
           emptyAt
           percentageRemaining
+          levelBeforeEmpty
           createdAt
           location
+          acquiredOn
+          packagedOn
+          drinkFrom
+          drinkUntil
           sealedHere
           displayImageId
           displayImage {
@@ -464,6 +473,40 @@ export const CellarBottleItemQuery = graphql(
             __typename
             id
             type
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * ITEM-5: where a bottle is now, among the viewer's own cellars, when the
+ * cellar in its address no longer holds it (it was moved). Read only on that
+ * path: one bottle lookup per cellar.
+ */
+export const MovedBottleQuery = graphql(
+  `
+  query MovedBottle($bottleId: ID!) {
+    myCellars(first: 100, section: MINE) {
+      __typename
+      ... on CellarConnection {
+        edges {
+          node {
+            __typename
+            id
+            item(id: $bottleId) {
+              __typename
+              id
+              item {
+                __typename
+                id
+                type
+              }
+            }
           }
         }
       }

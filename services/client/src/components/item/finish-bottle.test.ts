@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  deleteBottleWarning,
   type FinishDeps,
   type FinishEvent,
   type FinishSnapshot,
@@ -350,44 +349,6 @@ describe("Put back's toast and its Undo (F-150)", () => {
       emptyAt: null,
       percentageRemaining: 70,
     });
-  });
-});
-
-describe("deleteBottleWarning", () => {
-  test("keeps the drink log, and offers finishing instead", () => {
-    assert.deepEqual(
-      deleteBottleWarning({
-        itemName: "Castello di Monterosso",
-        isFinished: false,
-      }),
-      {
-        body:
-          "Delete Castello di Monterosso from your cellar? Drinks you logged " +
-          "from it stay in your log. If you drank it, mark it finished " +
-          "instead: it stays in the cellar's history and can be restored.",
-        suggestFinish: true,
-      },
-    );
-  });
-
-  test("never says the logs are deleted (X02 keeps them)", () => {
-    for (const isFinished of [true, false]) {
-      assert.doesNotMatch(
-        deleteBottleWarning({ itemName: "X", isFinished }).body,
-        /deleted too/,
-      );
-    }
-    assert.deepEqual(deleteBottleWarning({ itemName: "X", isFinished: true }), {
-      body: "Delete X from your cellar? Drinks you logged from it stay in your log.",
-      suggestFinish: false,
-    });
-  });
-
-  test("an unnamed bottle still reads", () => {
-    assert.match(
-      deleteBottleWarning({ itemName: undefined, isFinished: false }).body,
-      /^Delete this bottle from your cellar\?/,
-    );
   });
 });
 

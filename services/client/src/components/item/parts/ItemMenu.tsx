@@ -13,10 +13,12 @@ import {
   Photo,
   ShareOut,
   Star,
+  Success,
 } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { useAppKey } from "@/components/app/overlays/app-keys";
 import { Kbd } from "@/components/app/overlays/Kbd";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { PRESS_CLASS, pressFeedback } from "@/components/app/overlays/press";
 import { useNavigate } from "@/components/app/useNavigate";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -27,7 +29,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { UpdateCellarItemMutation } from "@/lib/api/cellars";
+import {
+  EmptyCellarItemMutation,
+  RemoveItemFromCellarMutation,
+  UpdateCellarItemMutation,
+} from "@/lib/api/cellars";
 import { UploadRejectedError, uploadFile } from "@/lib/api/files";
 import {
   AddItemReviewMutation,
@@ -39,20 +45,23 @@ import { feedback, HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { AddPhotoModal } from "../AddPhoto";
 import { AddToCellarSheet } from "../AddToCellarActions";
-import { bottleHref } from "../adapter";
-import { DeleteBottleDialog } from "../DeleteBottleDialog";
+import { bottleHref, restoreBottleVariables } from "../adapter";
+import { BottleForRestoreQuery, RestoreCellarItemMutation } from "../fragments";
 import { ItemEditSheet } from "../ItemForm";
 import { ItemShareSheet } from "../ItemShare";
 import { addLabel, type ItemMenuAction, itemMenu } from "./item-menu";
 import {
   canRemoveMyRating,
+  finishBottle,
   type MoveTarget,
   type MyReview,
   moveBottle,
+  movedNote,
   moveTargets,
+  removeBottle,
   removeMyRating,
 } from "./item-writes";
-import { useRefreshAfterWrite } from "./pane-refresh";
+import { paneQuery, useRefreshAfterWrite } from "./pane-refresh";
 
 const ICON = {
   list: Lists,
@@ -61,6 +70,7 @@ const ICON = {
   photo: Photo,
   move: Cellar,
   edit: Edit,
+  finish: Success,
   delete: Delete,
   removeRating: Star,
 } as const satisfies Record<ItemMenuAction, AppIcon>;
@@ -73,8 +83,8 @@ export type MenuBottle = {
   openAt: string | null;
   emptyAt: string | null;
   percentageRemaining: number;
-  /** When it was added: the delete confirm's "Sealed · Oct 9, 2025" (ITM-34). */
-  createdAt?: string | null;
+  /** Its shelf spot, which a move clears and its Undo sets again. */
+  location?: string | null;
 };
 
 export type ItemMenuProps = {
@@ -101,7 +111,7 @@ export type ItemMenuProps = {
   selected: MenuBottle | null;
   /**
    * Your next-up bottle here (the bottle block's lead), when the URL names
-   * none of yours: Delete takes it, as the board's menu does
+   * none of yours: Mark finished and Remove take it, as the board's menu does
    * (Cellars-Bottles `delete` selects `nextUp`, H5-46).
    */
   nextUp?: MenuBottle | null;
@@ -124,8 +134,8 @@ export const MENU_KEYS: Partial<Record<ItemMenuAction, string>> = {
 };
 
 /**
- * The bottle Delete removes (H5-143): the URL's own bottle when it is yours,
- * else the next-up bottle you hold here, else none (no Delete row).
+ * The bottle Mark finished and Remove act on (H5-143): the URL's own bottle when it is yours,
+ * else the next-up bottle you hold here, else none (no rows).
  */
 export function menuDeleteBottle(
   selected: MenuBottle | null,
@@ -181,8 +191,8 @@ function MenuRow({
  * The item's menu (Cellars-Pour's menu, CROSS-LOT): the rows `itemMenu`
  * allows, each opening its own sheet once this one has closed (two
  * overlapping vaul modals can leave `pointer-events: none` on body). Share
- * opens F2a's ShareSheet with the QR code; Remove my rating acts at once with
- * Undo (L7), and so does Move (MC-move).
+ * opens F2a's ShareSheet with the QR code; Remove my rating (L7), Move
+ * (MC-move), Mark finished and Remove (OWNER-4) act at once with Undo.
  */
 export function ItemMenu({
   open,
@@ -208,6 +218,9 @@ export function ItemMenu({
   const [, addReview] = useMutation(AddItemReviewMutation);
   const [, updateBottle] = useMutation(UpdateCellarItemMutation);
   const [, attachImage] = useMutation(AttachItemImageMutation);
+  const [, emptyBottle] = useMutation(EmptyCellarItemMutation);
+  const [, removeItem] = useMutation(RemoveItemFromCellarMutation);
+  const [, restoreItem] = useMutation(RestoreCellarItemMutation);
   const client = useClient();
 
   const ownedBottle = selected?.isOwner === true;
@@ -221,7 +234,7 @@ export function ItemMenu({
     editHref,
     ownedBottle,
     heldBottle: doomed !== null,
-    noun,
+    canFinish: doomed !== null && doomed.emptyAt === null,
     canMove: targets.length > 0,
     canRemoveRating: canRemoveMyRating({ myReview, ownsBottle }),
     canAddPhoto: ownsBottle,
@@ -287,6 +300,17 @@ export function ItemMenu({
     });
   };
 
+  /**
+   * Leave a page a write has made stale. The closing sheet's own history Back
+   * would cancel a replace made before it lands (ITEM-4), so wait for it; then
+   * drop the pages held from before the write (RESILIENCE-4).
+   */
+  const goTo = (href: string) =>
+    afterHistorySettles(() => {
+      navigate.replace(href);
+      refreshAfterWrite();
+    });
+
   const move = async (target: MoveTarget) => {
     if (selected === null) return;
     setSheet(null);
@@ -296,15 +320,16 @@ export function ItemMenu({
       targets,
     });
     if (!result.ok) {
-      notify("Couldn’t move this bottle", {
+      notify(`Couldn’t move this ${noun}`, {
         tone: "error",
         description: result.message,
       });
       return;
     }
     // The bottle's URL names its cellar: follow it there.
-    navigate.replace(bottleHref(target.id, itemType, selected.id));
+    goTo(bottleHref(target.id, itemType, selected.id));
     notify(`Moved to ${target.name}`, {
+      description: movedNote(selected.location),
       undo: () => {
         void result.undo().then((undone) => {
           if (!undone.ok) {
@@ -314,9 +339,78 @@ export function ItemMenu({
             });
             return;
           }
-          navigate.replace(
-            bottleHref(selected.cellarId, itemType, selected.id),
-          );
+          goTo(bottleHref(selected.cellarId, itemType, selected.id));
+        });
+      },
+    });
+  };
+
+  const finish = async (bottle: MenuBottle) => {
+    const result = await finishBottle(
+      { empty: emptyBottle, update: updateBottle },
+      bottle,
+    );
+    if (!result.ok) {
+      notify(`Couldn’t finish this ${noun}`, {
+        tone: "error",
+        description: result.message,
+      });
+      return;
+    }
+    refreshAfterWrite();
+    notify("Marked finished", {
+      undo: () => {
+        void result.undo().then((undone) => {
+          refreshAfterWrite();
+          if (undone.ok) return;
+          notify("Couldn’t undo that", {
+            tone: "error",
+            description: undone.message,
+          });
+        });
+      },
+    });
+  };
+
+  const remove = async (bottle: MenuBottle) => {
+    const { cellarId: from, id } = bottle;
+    const result = await removeBottle(
+      {
+        // The whole row, read just before it goes, for the Undo (F-145).
+        read: async () => {
+          const data = await paneQuery(client)(BottleForRestoreQuery, {
+            cellarId: from,
+            bottleId: id,
+          }).catch(() => null);
+          const cellar = unwrapResult(data?.cellar, "Cellar");
+          return cellar.ok ? restoreBottleVariables(cellar.data.item) : null;
+        },
+        remove: removeItem,
+        restore: restoreItem,
+      },
+      bottle,
+    );
+    if (!result.ok) {
+      notify(`Couldn’t remove this ${noun}`, {
+        tone: "error",
+        description: result.message,
+      });
+      return;
+    }
+    // Its URL may name nothing now: on to its cellar, read again.
+    goTo(`/cellars/${from}/items`);
+    const word = noun.charAt(0).toUpperCase() + noun.slice(1);
+    notify(`${word} removed`, {
+      undo: () => {
+        void result.undo().then((undone) => {
+          refreshAfterWrite();
+          if (undone.ok) notify(`${word} back`);
+          else {
+            notify("Couldn’t undo that", {
+              tone: "error",
+              description: undone.message,
+            });
+          }
         });
       },
     });
@@ -327,8 +421,13 @@ export function ItemMenu({
       case "removeRating":
         void removeRating();
         return;
-      case "add":
+      case "finish":
+        if (doomed !== null) void finish(doomed);
+        return;
       case "delete":
+        if (doomed !== null) void remove(doomed);
+        return;
+      case "add":
       case "edit":
       case "list":
       case "move":
@@ -477,17 +576,6 @@ export function ItemMenu({
         itemType={itemType}
         itemName={itemName}
       />
-      {doomed !== null && (
-        <DeleteBottleDialog
-          open={sheet === "delete"}
-          onOpenChange={close}
-          itemType={itemType}
-          itemName={itemName}
-          cellarId={doomed.cellarId}
-          bottleId={doomed.id}
-          bottle={doomed}
-        />
-      )}
       {selected !== null && ownedBottle && (
         <BottomSheet
           open={sheet === "move"}
