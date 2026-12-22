@@ -259,8 +259,8 @@ import {
   isMenuItemType,
   isPlaceBrandRelationship,
   isPlaceReviewStatus,
-  MenuScanActorDescriptor,
   MAP_INDEX_ACTOR_ID,
+  MenuScanActorDescriptor,
   NotFoundError,
   OVERTURE_RELOAD_MAX_BATCH_SIZE,
   offsetPage,
@@ -2228,7 +2228,12 @@ export class PlaceActor
     const mine = await this.db
       .select({ id: menuScans.id })
       .from(menuScans)
-      .where(and(eq(menuScans.userId, requireViewer(ctx, "delete this place")), scansHere));
+      .where(
+        and(
+          eq(menuScans.userId, requireViewer(ctx, "delete this place")),
+          scansHere,
+        ),
+      );
     for (const scan of mine) {
       try {
         await this.#deleteScan(ctx, scan.id);

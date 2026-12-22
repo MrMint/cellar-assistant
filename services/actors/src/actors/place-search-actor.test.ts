@@ -682,9 +682,7 @@ describe.skipIf(skip)("PlaceSearchActor (§2.3)", () => {
           input,
         );
         expect(
-          Object.fromEntries(
-            hits.map((h) => [h.placeId, h.closedPermanently]),
-          ),
+          Object.fromEntries(hits.map((h) => [h.placeId, h.closedPermanently])),
         ).toEqual({ [closed]: true, [unknown]: null });
       });
     });

@@ -356,9 +356,9 @@ describe.skipIf(skip)(
         expect(names).toHaveLength(13);
         expect(names.filter((name) => name.startsWith("Elm"))).toEqual([]);
         // A misspelling still finds it.
-        expect(
-          (await find("oak strase", 50)).map((row) => row.id),
-        ).toContain(named);
+        expect((await find("oak strase", 50)).map((row) => row.id)).toContain(
+          named,
+        );
         // A phrase in another script is not a match for every name.
         expect(await find("東京酒場", 50)).toEqual([]);
       });

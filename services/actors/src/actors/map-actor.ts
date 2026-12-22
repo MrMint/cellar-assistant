@@ -586,7 +586,11 @@ type PinExtrasRow = {
 
 /** A marker before {@link MapActor.#withPinExtras} adds the F-82 fields. */
 type MapEntryDraft =
-  Omit<MapPlace, "ratingCount" | "myBand" | "photoFileId" | "closedPermanently"> | MapCluster;
+  | Omit<
+      MapPlace,
+      "ratingCount" | "myBand" | "photoFileId" | "closedPermanently"
+    >
+  | MapCluster;
 
 /**
  * One row → one marker. The `is_cluster` branch is the SQL's own: a clustered

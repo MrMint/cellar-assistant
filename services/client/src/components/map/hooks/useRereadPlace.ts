@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { useClient } from "urql";
+import { useQuery } from "urql";
 import { PlaceListOwnersQuery } from "../places/own-list-entries";
 import { PLACE_TIER_LIST_ENTRIES_PAGE_SIZE, PlaceCardQuery } from "../queries";
 
@@ -15,18 +15,22 @@ export function useRereadPlace(
   placeId: string,
   fromListId: string | null,
 ): () => void {
-  const client = useClient();
+  // Paused: each asks only when a change calls for it.
+  const [, rereadCard] = useQuery({
+    query: PlaceCardQuery,
+    variables: { id: placeId, fromListId },
+    pause: true,
+  });
+  const [, rereadOwners] = useQuery({
+    query: PlaceListOwnersQuery,
+    variables: {
+      id: placeId,
+      tierListEntries: PLACE_TIER_LIST_ENTRIES_PAGE_SIZE,
+    },
+    pause: true,
+  });
   return useCallback(() => {
-    const options = { requestPolicy: "network-only" } as const;
-    void client
-      .query(PlaceCardQuery, { id: placeId, fromListId }, options)
-      .toPromise();
-    void client
-      .query(
-        PlaceListOwnersQuery,
-        { id: placeId, tierListEntries: PLACE_TIER_LIST_ENTRIES_PAGE_SIZE },
-        options,
-      )
-      .toPromise();
-  }, [client, placeId, fromListId]);
+    rereadCard({ requestPolicy: "network-only" });
+    rereadOwners({ requestPolicy: "network-only" });
+  }, [rereadCard, rereadOwners]);
 }

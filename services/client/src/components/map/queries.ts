@@ -449,6 +449,7 @@ export const PlaceCardQuery = graphql(
           googleBusinessStatus
         }
       }
+      ...ActorErrorFields
     }
   }
 `,

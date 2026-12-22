@@ -1643,9 +1643,9 @@ describe.skipIf(skip)("PlaceActor (B5)", () => {
             .from(places)
             .where(eq(places.id, placeId))
         ).length,
-        scans: (
-          await db.select({ id: menuScans.id }).from(menuScans)
-        ).map((row) => row.id),
+        scans: (await db.select({ id: menuScans.id }).from(menuScans)).map(
+          (row) => row.id,
+        ),
       });
       return { creator, stranger, placeId, scanAt, actor, left };
     };

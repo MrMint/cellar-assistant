@@ -289,12 +289,16 @@ describe.skipIf(skip)("MapActor", () => {
           );
         const wanted = { [s.listed]: true, [s.unlisted]: null };
         expect(closedOf(await browseAll(db, s.owner))).toMatchObject(wanted);
-        const view = await (await newActor(s.owner, db)).inView(
+        const view = await (
+          await newActor(s.owner, db)
+        ).inView(
           userCtx(s.owner),
           { bounds: BOUNDS },
           { first: 50, after: null },
         );
-        expect(closedOf(view.entries.map(({ node }) => node))).toMatchObject(wanted);
+        expect(closedOf(view.entries.map(({ node }) => node))).toMatchObject(
+          wanted,
+        );
       });
     });
 
