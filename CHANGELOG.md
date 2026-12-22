@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.12.0](https://github.com/MrMint/cellar-assistant/compare/v1.11.0...v1.12.0) (2026-12-22)
+
+
+### Features
+
+* fixes from the December 2026 QA review across capture, drafts, cellars, Home and map ([#1188](https://github.com/MrMint/cellar-assistant/issues/1188)) ([c0a53bf](https://github.com/MrMint/cellar-assistant/commit/c0a53bfd22185ff0f4be6c1305d093001364bcaa))
+
 ## [1.11.0](https://github.com/MrMint/cellar-assistant/compare/v1.10.0...v1.11.0) (2026-12-19)
 
 
