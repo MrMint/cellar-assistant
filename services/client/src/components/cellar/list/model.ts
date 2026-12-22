@@ -435,11 +435,12 @@ export const arrange = (
         const id = members.find((b) => b.makerId !== null)?.makerId;
         return id ? `/makers/${encodeURIComponent(id)}` : undefined;
       },
-    ).map((section) =>
+    ).map((section, _, all) =>
       section.key === OTHERS_KEY
         ? {
             ...section,
-            title: OTHER_MAKERS,
+            // "Other" only beside a maker of its own.
+            title: all.length > 1 ? OTHER_MAKERS : undefined,
             bottles: [...section.bottles].sort(byMaker),
           }
         : {
@@ -896,24 +897,6 @@ export const kindsLine = (
       : [];
   }).join(" · ");
 
-/**
- * The pane's place on the shelf (DESK-27): "3 of 35 wines", "3 of 28
- * drinks". It counts what J and K step through, so it names that; the
- * header's bottles are more when a tile holds several.
- */
-export const positionLabel = (
-  index: number,
-  order: readonly ListBottle[],
-): string => {
-  const types = new Set(order.map((b) => b.type));
-  const [only] = types;
-  const [one, many] =
-    types.size === 1 && only !== undefined
-      ? KIND_NOUN[only]
-      : ["drink", "drinks"];
-  return `${COUNT.format(index + 1)} of ${COUNT.format(order.length)} ${order.length === 1 ? one : many}`;
-};
-
 const fold = (text: string): string =>
   text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
@@ -995,3 +978,14 @@ export const noteDateLabel = (iso: string | null): string | undefined => {
 
 /** A group's average, one decimal: "4.1". */
 export const formatAverage = (value: number): string => value.toFixed(1);
+
+/**
+ * DESK-27: a tile's place in the pane, in bottles as the page counts them:
+ * the third tile after a pair and a single is "4 of 29".
+ */
+export const positionLabel = (
+  index: number,
+  order: readonly ListBottle[],
+  countOf: (bottles: readonly ListBottle[]) => number = bottleTotal,
+): string =>
+  `${COUNT.format(countOf(order.slice(0, index)) + 1)} of ${COUNT.format(countOf(order))}`;

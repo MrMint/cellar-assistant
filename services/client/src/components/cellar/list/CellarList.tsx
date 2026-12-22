@@ -305,7 +305,7 @@ export function BottlePane({
   onPrevious?: () => void;
   onNext?: () => void;
   onExpand: () => void;
-  /** F-256: "n of m" in the head, the tile's place on the shelf. */
+  /** F-256: "n of m" in the head, the bottle's place on the shelf. */
   position?: string;
   /** F-256: the bottle's page, for the body's "Open the page" row. */
   pageHref?: string;
@@ -1295,11 +1295,12 @@ export function CellarList({
                       : undefined
                   }
                   onExpand={() => navigate.push(linkOf(paneBottle.href))}
-                  // F-256 (V3-fid-2): where it is on the shelf, by tile, as
-                  // J and K step; and the page row at the body's end.
+                  // F-256 (V3-fid-2): where it is on the shelf, in the
+                  // header's bottles (DESK-27); and the page row at the end.
                   position={positionLabel(
                     byKey.get(paneBottle.key)?.index ?? 0,
                     order,
+                    countShown,
                   )}
                   pageHref={linkOf(paneBottle.href)}
                 />

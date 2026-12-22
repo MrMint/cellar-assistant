@@ -140,6 +140,20 @@ describe("arrangements", () => {
     assert.equal(sections[0]?.average, null);
   });
 
+  test("makers with one bottle each need no heading", () => {
+    const list = [
+      bottle({ name: "A", maker: "Zed" }),
+      bottle({ name: "B", maker: "Ash" }),
+    ];
+    assert.deepEqual(
+      arrange(list, "maker").map((s) => [
+        s.title,
+        s.bottles.map((b) => b.name),
+      ]),
+      [[undefined, ["B", "A"]]],
+    );
+  });
+
   test("by variety: a group of one joins Others at the end", () => {
     const list = [
       bottle({ name: "A", style: "Pilsner" }),
@@ -180,6 +194,14 @@ describe("filters and the count strip", () => {
     assert.deepEqual(names({ ...openWine, open: false }), ["a", "c"]);
   });
 
+  test("DESK-27: the pane counts bottles, as the header does", () => {
+    const list = [bottle({ count: 2 }), bottle({}), bottle({ count: 3 })];
+    assert.deepEqual(
+      [0, 1, 2].map((at) => positionLabel(at, list)),
+      ["1 of 6", "3 of 6", "4 of 6"],
+    );
+  });
+
   test("FRESH-2: wine styles are counted in bottles, most first", () => {
     const counts = wineStyleCounts([
       bottle({ type: "WINE", wineStyle: "White" }),
@@ -207,14 +229,6 @@ describe("filters and the count strip", () => {
     assert.equal(lettersOf(list)[0]?.count, 3);
     const open = shelvesOf(list)[0];
     assert.deepEqual([open?.count, open?.more], [2, false]);
-  });
-
-  test("DESK-27: the pane's place names what it counts", () => {
-    const wine = bottle({ type: "WINE", count: 4 });
-    const beer = bottle({ type: "BEER" });
-    assert.equal(positionLabel(0, [wine, wine]), "1 of 2 wines");
-    assert.equal(positionLabel(1, [wine, beer]), "2 of 2 drinks");
-    assert.equal(positionLabel(0, [beer]), "1 of 1 beer");
   });
 
   test("counts are bottles within what is shown, in the owner's kind order", () => {
