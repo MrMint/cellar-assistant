@@ -109,6 +109,7 @@ import { distanceWords } from "@/components/map/core/map-places";
 import { RecordPlaceInteractionMutation } from "@/components/map/queries";
 import type { UserLocation } from "@/components/map/types";
 import { Button } from "@/components/ui/button";
+import { refreshPages } from "@/hooks/useBackgroundRefresh";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import { SetFavoriteMutation } from "@/lib/api/items";
@@ -1003,7 +1004,7 @@ export const QuickLookPlaceFavoriteQuery = graphql(
  * favourite, whoever's list this is; `known` stays false until the read
  * lands, so the heart never writes from a guess.
  */
-function useEntryFavorite(entry: QuickLookEntry | null) {
+export function useEntryFavorite(entry: QuickLookEntry | null) {
   const itemEntry = entry?.kind === "item" ? entry : null;
   const placeEntry = entry?.kind === "place" ? entry : null;
   const [itemRead] = useQuery({
@@ -1068,7 +1069,10 @@ function useEntryFavorite(entry: QuickLookEntry | null) {
       setWritten({ key, on: !next });
       feedback("refuse");
       notify("Couldn't save that just now.", { tone: "error" });
+      return;
     }
+    // Favorites, visited before the tap, follows it (R-14).
+    refreshPages();
   };
   return { on, known, toggle };
 }

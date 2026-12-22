@@ -27,6 +27,12 @@
  *   after `router.refresh()` — and retires anything in flight, since that page
  *   is by definition newer than a request started before it arrived.
  *
+ * - **`adopt` is `replace` for a list that may have paged on.** The server
+ *   only re-reads the first page, so the pages after it are read again before
+ *   anything on screen changes: the list keeps its length and its scroll. If
+ *   that read fails, the next load-more finishes it instead of paging on from
+ *   the older rows.
+ *
  * No React here: the rules are plain data, unit-tested in
  * `paged-connection.test.ts` the way `latest-only.ts` is, and
  * `use-paged-connection.ts` is the thin hook over it.
@@ -106,10 +112,20 @@ export type PagedConnection<TRow, TArgs, TMeta = undefined> = {
    * the list with it. Resolves true when this reset's answer was applied.
    */
   reset: (args?: TArgs, options?: ResetOptions) => Promise<boolean>;
-  /** Append the next page. Resolves true when a page was appended. */
+  /**
+   * Append the next page, or finish an `adopt` that failed. Resolves true when
+   * the rows changed.
+   */
   loadMore: () => Promise<boolean>;
   /** Adopt a page fetched elsewhere, retiring anything in flight. */
   replace: (page: Page<TRow, TMeta>, args?: TArgs) => void;
+  /**
+   * Adopt a newer first page (a refresh after a write) and read again as many
+   * rows after it as the list holds, past the cache. The rows on screen stay
+   * until all of it is in. A failed read keeps them, and says so. Resolves
+   * true when the newer rows were applied.
+   */
+  adopt: (page: Page<TRow, TMeta>, args?: TArgs) => Promise<boolean>;
   /** Edit the held rows in place — an optimistic update, a settled row. */
   updateRows: (update: (rows: readonly TRow[]) => readonly TRow[]) => void;
 };
@@ -144,12 +160,16 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
   const gate = createLatestOnly();
   const listeners = new Set<() => void>();
 
+  /** The newer first page whose `adopt` failed, until something replaces it. */
+  let unfinished: { page: Page<TRow, TMeta>; args: TArgs } | null = null;
+
   const derive = (
     next: Omit<PagedState<TRow, TArgs, TMeta>, "canLoadMore">,
   ): PagedState<TRow, TArgs, TMeta> => ({
     ...next,
     canLoadMore:
-      next.status === "idle" && next.hasNextPage && next.endCursor !== null,
+      next.status === "idle" &&
+      (unfinished !== null || (next.hasNextPage && next.endCursor !== null)),
   });
 
   const initial = options.initial;
@@ -186,6 +206,59 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
     }
   };
 
+  const replace = (page: Page<TRow, TMeta>, args: TArgs) => {
+    gate.invalidate();
+    unfinished = null;
+    set({
+      args,
+      status: "idle",
+      failure: null,
+      rows: page.rows,
+      endCursor: page.endCursor,
+      hasNextPage: page.hasNextPage,
+      totalCount: page.totalCount ?? null,
+      ...(page.meta === undefined ? {} : { meta: page.meta }),
+    });
+  };
+
+  const adopt = async (
+    page: Page<TRow, TMeta>,
+    args: TArgs,
+  ): Promise<boolean> => {
+    const held = state.rows.length;
+    // Rows held for other arguments (or about to be replaced) set no length.
+    if (args !== state.args || state.status === "resetting") {
+      replace(page, args);
+      return true;
+    }
+    const isCurrent = gate.begin();
+    let whole = page;
+    if (page.rows.length < held && page.hasNextPage) {
+      set({ status: "loadingMore", failure: null });
+    }
+    while (
+      whole.rows.length < held &&
+      whole.hasNextPage &&
+      whole.endCursor !== null
+    ) {
+      const next = await fetchSafely(args, whole.endCursor, true);
+      if (!isCurrent()) return false;
+      if (!next.ok) {
+        unfinished = { page, args };
+        set({ status: "idle", failure: next.error });
+        return false;
+      }
+      whole = {
+        ...whole,
+        rows: [...whole.rows, ...next.data.rows],
+        endCursor: next.data.endCursor,
+        hasNextPage: next.data.hasNextPage,
+      };
+    }
+    replace(whole, args);
+    return true;
+  };
+
   return {
     getState: () => state,
 
@@ -198,6 +271,7 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
 
     async reset(args = state.args, { clear = false, fresh = false } = {}) {
       const isCurrent = gate.begin();
+      unfinished = null;
       set({
         args,
         status: "resetting",
@@ -230,6 +304,7 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
 
     async loadMore() {
       if (!state.canLoadMore) return false;
+      if (unfinished !== null) return adopt(unfinished.page, unfinished.args);
       const after = state.endCursor;
       const args = state.args;
       const isCurrent = gate.begin();
@@ -255,17 +330,11 @@ export const createPagedConnection = <TRow, TArgs, TMeta = undefined>(
     },
 
     replace(page, args = state.args) {
-      gate.invalidate();
-      set({
-        args,
-        status: "idle",
-        failure: null,
-        rows: page.rows,
-        endCursor: page.endCursor,
-        hasNextPage: page.hasNextPage,
-        totalCount: page.totalCount ?? null,
-        ...(page.meta === undefined ? {} : { meta: page.meta }),
-      });
+      replace(page, args);
+    },
+
+    adopt(page, args = state.args) {
+      return adopt(page, args);
     },
 
     updateRows(update) {
