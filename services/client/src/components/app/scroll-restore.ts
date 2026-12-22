@@ -140,6 +140,27 @@ const sheetOpen = () =>
   document.querySelector('[role="dialog"][data-state="open"]') !== null;
 
 /**
+ * After a restore, keep the browser's scroll anchoring off until the person
+ * acts or the wait would have ended: what is still arriving above (a
+ * skeleton growing into rows) moved the offset just put back.
+ */
+function holdStill(el: HTMLElement, started: number): void {
+  el.style.overflowAnchor = "none";
+  const release = () => {
+    clearTimeout(timer);
+    el.style.overflowAnchor = "";
+    for (const type of PERSON_EVENTS)
+      window.removeEventListener(type, release, true);
+  };
+  const timer = setTimeout(
+    release,
+    Math.max(0, RESTORE_GIVE_UP_MS - (performance.now() - started)),
+  );
+  for (const type of PERSON_EVENTS)
+    window.addEventListener(type, release, { capture: true, passive: true });
+}
+
+/**
  * Put `top` back once the scroller can hold it: now, or on a later frame. It
  * waits at the top and never lands partway. The person's first scroll, touch,
  * wheel, press or key ends it, as do an open sheet and `RESTORE_GIVE_UP_MS`.
@@ -172,6 +193,7 @@ export function restoreWhenTall(
     if (el.scrollHeight - el.clientHeight >= top) {
       end();
       el.scrollTop = top;
+      holdStill(el, started);
       return;
     }
     if (performance.now() - started >= RESTORE_GIVE_UP_MS) return end();

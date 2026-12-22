@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type * as ScrollRestore from "./scroll-restore";
 import {
   RESTORE_GIVE_UP_MS,
   readHere,
@@ -17,7 +18,6 @@ import {
   scrollActionFor,
   scrollKey,
 } from "./scroll-restore";
-import type * as ScrollRestore from "./scroll-restore";
 import {
   onRouterTransitionStart,
   takeNavigationType,
@@ -166,6 +166,14 @@ describe("a restore that may have to wait", () => {
     start(2000);
     assert.equal(el.scrollTop, 1300);
     assert.equal(ended, 1);
+  });
+
+  test("V3-3: rows arriving above don't move it, until the person acts", () => {
+    start(2000);
+    assert.equal(el.style.overflowAnchor, "none");
+    window.dispatchEvent(new Event("touchstart"));
+    assert.equal(el.style.overflowAnchor, "");
+    assert.equal(el.scrollTop, 1300);
   });
 
   test("V3-3: waits at the top through a skeleton that outlasts a second", async () => {
