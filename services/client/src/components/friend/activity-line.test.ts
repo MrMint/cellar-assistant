@@ -17,10 +17,30 @@ describe("friendActivityLine (F-51)", () => {
       "Ranked Demo Valley Pinot #1 · about 2 hours ago",
     );
   });
-  test("a log reads Logged; no clock yet leaves the time off", () => {
+  test("a check-in reads Checked in; no clock yet leaves the time off", () => {
     assert.equal(
       friendActivityLine({ ...base, kind: "CHECKED_IN" }, null),
-      "Logged Demo Valley Pinot",
+      "Checked in Demo Valley Pinot",
+    );
+  });
+  test("a review reads Rated", () => {
+    assert.equal(
+      friendActivityLine({ ...base, kind: "REVIEWED" }, null),
+      "Rated Demo Valley Pinot",
+    );
+  });
+  test("a drink made from a recipe names the recipe (PEOPLE-15)", () => {
+    const made = { ...base, kind: "CHECKED_IN", item: null } as const;
+    assert.equal(
+      friendActivityLine(
+        { ...made, checkIn: { recipe: { name: "Negroni" } } },
+        null,
+      ),
+      "Made Negroni",
+    );
+    assert.equal(
+      friendActivityLine({ ...made, checkIn: { recipe: null } }, null),
+      "Made a recipe",
     );
   });
   test("no activity is null", () => {

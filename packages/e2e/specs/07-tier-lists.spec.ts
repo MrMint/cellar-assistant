@@ -153,14 +153,17 @@ test("adds entries to it", async ({ api, primary }) => {
     await dialog.getByRole("button", { name: "Add 1 wine" }).click();
     // F-175: nothing lands in Unrated unasked — an unrated pick is asked its
     // band (an empty band needs no further questions).
-    // An empty band has nothing to compare with ("Place it" lands it); a
-    // band with an entry asks which is liked more, and Skip puts it last.
+    // An empty band has nothing to compare with, so the entry lands at once
+    // (START-18); a band with an entry asks which is liked more, and Skip
+    // puts it last.
     await primary.getByRole("radio", { name: /^Outstanding/ }).click();
-    await primary
-      .getByRole("button", { name: "Place it", exact: true })
-      .or(primary.getByRole("button", { name: /^Skip, put it at the end of / }))
-      .click();
-    await primary.getByRole("button", { name: "Done", exact: true }).click();
+    const skip = primary.getByRole("button", {
+      name: /^Skip, put it at the end of /,
+    });
+    const placed = primary.getByRole("button", { name: "Done", exact: true });
+    await expect(skip.or(placed)).toBeVisible();
+    if (await skip.isVisible()) await skip.click();
+    await placed.click();
     // A successful add closes the dialog and refreshes the board.
     await expect(dialog).toBeHidden({ timeout: 20_000 });
   }

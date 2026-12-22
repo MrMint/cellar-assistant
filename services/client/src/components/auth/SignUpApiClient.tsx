@@ -12,6 +12,7 @@
 import { type FormEvent, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { EMAIL_SHAPED } from "@/components/user/email-shaped";
 import { PressLink } from "@/components/user/PressLink";
 import { usePurgeUserCachesOnMount } from "@/hooks/usePurgeUserCachesOnMount";
 import { authClient, useAuthAction } from "@/lib/api/auth-client";
@@ -76,13 +77,8 @@ function SignUpHead({ returnTo, busy }: { returnTo?: string; busy?: boolean }) {
  */
 const MIN_PASSWORD_LENGTH = 9;
 
-/**
- * The same shape the actor host refuses (`isEmailShaped` in
- * `services/actors/src/auth/display-name.ts`), checked here only so the form
- * can say why. The server does not depend on it: an address submitted anyway
- * is stored as a neutral handle.
- */
-const EMAIL_SHAPED = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+/** The server's own limit; a longer name is cut there, so say so here. */
+const MAX_NAME = 200;
 
 /**
  * With `AUTH_PASSWORD_MODE` anything but `enabled`, the actor host refuses
@@ -118,6 +114,7 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
   const destination = returnTo ?? HOME_PATH;
   const { land, landing } = useLanding(destination);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const {
     run,
     pending: requesting,
@@ -130,6 +127,7 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       setLocalError(null);
+      setNameError(null);
       const form = new FormData(event.currentTarget);
       const password = formText(form, "password");
       if (password.length < MIN_PASSWORD_LENGTH) {
@@ -139,9 +137,13 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
       }
       const email = formText(form, "email");
       const name = formText(form, "name").trim();
-      if (EMAIL_SHAPED.test(name)) {
+      if (EMAIL_SHAPED.test(name) || name.length > MAX_NAME) {
         feedback("refuse");
-        setLocalError("Friends see your name, so it can't be an email");
+        setNameError(
+          name.length > MAX_NAME
+            ? `Keep it to ${MAX_NAME} characters`
+            : "Anyone using the app can see your name, so it can't be an email",
+        );
         return;
       }
       // Blank stays blank: the server gives a neutral handle. It used to send
@@ -166,7 +168,9 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
             name="name"
             autoComplete="nickname"
             disabled={pending}
-            description="Friends see this, never your email"
+            invalid={nameError !== null}
+            message={nameError}
+            description="Anyone using the app can see this, never your email"
           />
           <AuthField
             id="sign-up-email"

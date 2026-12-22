@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { ShellViewerFeed } from "@/components/app/overlays/ShellViewer";
 import { AppShell } from "@/components/shell/AppShell";
+import { MyProfileQuery } from "@/components/user/fragments";
+import { apiServerQuery } from "@/lib/api/urql-server";
 import { getServerUser } from "@/utilities/auth-server";
 
 /**
@@ -64,13 +66,25 @@ export default function AuthenticatedLayout({
   );
 }
 
-/** The session gate, and the viewer's name and picture for the Me avatar. */
+/**
+ * The session gate, and the viewer's name and picture for the Me avatar and
+ * Home's greeting. Both come from the profile: the session is a signed copy
+ * up to a minute old, so a name just saved read as the old one (PEOPLE-3).
+ * If the profile can't be read, the session's copy stands in.
+ */
 async function ViewerGate() {
   const user = await getServerUser();
+  const profile = await apiServerQuery(MyProfileQuery)
+    .then((data) => data.me?.profile ?? null)
+    .catch((error: unknown) => {
+      console.error("Viewer profile read failed:", error);
+      return null;
+    });
+  const viewer = profile ?? user;
   return (
     <ShellViewerFeed
-      displayName={user.displayName}
-      avatarUrl={user.avatarUrl}
+      displayName={viewer.displayName}
+      avatarUrl={viewer.avatarUrl}
     />
   );
 }

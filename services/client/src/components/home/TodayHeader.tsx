@@ -3,10 +3,12 @@
 import type { ReactNode } from "react";
 import { Barcode, Camera, ICON_STROKE, Search } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { useShellViewer } from "@/components/app/overlays/ShellViewer";
 import { MeAvatar } from "@/components/app/TabBar";
 import { greetingText } from "@/components/search/Greeting";
 import { useHasMounted } from "@/components/search/useHasMounted";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
+import { isCodeName } from "@/components/user/code-name";
 import { now } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -24,11 +26,12 @@ import { SEARCH_LABEL, SEARCH_PLACEHOLDER } from "./search-placeholder";
  * readers, so the page never lacks its heading.
  */
 export function TodayHeader({
-  displayName,
+  displayName: sessionName,
   collectionLine,
   desktopLine,
   still = false,
 }: {
+  /** The session's name; the shell's, once it is here, is newer (PEOPLE-3). */
   displayName?: string;
   /** The count as the desktop header's meta line: inline, no block of its own. */
   desktopLine?: ReactNode;
@@ -37,6 +40,11 @@ export function TodayHeader({
   /** "240 items" or "No items yet" — streamed in by the page. */
   collectionLine?: ReactNode;
 }) {
+  const viewer = useShellViewer();
+  const name =
+    sessionName === undefined ? undefined : (viewer.displayName ?? sessionName);
+  // "member-1a2b3c" is nobody's name (START-9): greet without one.
+  const displayName = isCodeName(name) ? undefined : name;
   return (
     <>
       <header className="flex flex-col gap-4 pt-2 md:hidden">
@@ -87,7 +95,7 @@ export function GreetingHeading({ displayName }: { displayName?: string }) {
   return (
     <h1 className="t-large m-0 flex min-h-[38px] min-w-0 items-end text-ink">
       {mounted ? (
-        <span className="animate-in fade-in-0 duration-(--ca-dur-medium) ease-enter">
+        <span className="min-w-0 wrap-anywhere animate-in fade-in-0 duration-(--ca-dur-medium) ease-enter">
           {greetingText(new Date(now()), displayName)}
         </span>
       ) : (

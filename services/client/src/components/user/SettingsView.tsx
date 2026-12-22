@@ -155,35 +155,41 @@ function DoorRow({
 }
 
 /**
- * Use my location: on while the browser allows it. Turning it on asks
- * (the browser's own prompt, from this tap); a site's permission cannot be
- * taken back from a page, so turning it off says where that lives.
+ * Use my location (PEOPLE-16): a switch only while it can do something, which
+ * is asking (the browser's own prompt, from this tap). A site's permission
+ * cannot be taken back from a page, so once it is given or refused the row
+ * says which, and where to change it, with no switch that can't turn.
  */
 function LocationRow() {
   const geo = useGeolocation();
-  const on = geo.permission === "granted";
-  const denied = geo.permission === "denied";
+  const label = "Use my location";
+  if (geo.permission === "granted" || geo.permission === "denied") {
+    const on = geo.permission === "granted";
+    return (
+      <div
+        data-slot="settings-location"
+        className="flex min-h-14 items-center gap-3 px-3.5 py-2"
+      >
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="t-body text-ink">{label}</span>
+          <span className="t-cap text-ink-2">
+            {on
+              ? "Turn it off in your browser's settings"
+              : "Allow it in your browser's settings"}
+          </span>
+        </span>
+        <span className="t-body shrink-0 text-ink-2">{on ? "On" : "Off"}</span>
+      </div>
+    );
+  }
   return (
     <SwitchRow
       id="settings-location"
-      label="Use my location"
-      subtitle={
-        denied ? "Off in your browser's settings" : "Distances and the map"
-      }
-      checked={on}
+      label={label}
+      subtitle="Distances and the map"
+      checked={false}
       disabled={geo.permission === "unsupported"}
-      onCheckedChange={(next) => {
-        if (next && !denied) {
-          geo.request();
-          return;
-        }
-        feedback("refuse");
-        notify(
-          next
-            ? "Allow location in your browser's settings"
-            : "Turn it off in your browser's settings",
-        );
-      }}
+      onCheckedChange={() => geo.request()}
     />
   );
 }
@@ -224,7 +230,7 @@ const PRIVACY: readonly {
 ];
 
 /**
- * "Who sees your cellars" (FR-21, H-126): the account's default privacy for
+ * "Who sees new cellars" (FR-21, H-126): the account's default privacy for
  * the cellars made from now on. A row with the current choice, into a sheet
  * of the three. It writes `setDefaultCellarPrivacy` and nothing else: the
  * cellars that already exist keep their own privacy, and the sheet says so.
@@ -258,18 +264,18 @@ function CellarPrivacyRow({ value }: { value: CellarPrivacy | null }) {
   return (
     <>
       <DoorRow
-        label="Who sees your cellars"
+        label="Who sees new cellars"
         value={label}
         onPress={() => setOpen(true)}
       />
       <ResponsiveDialog
         open={open}
         onOpenChange={setOpen}
-        title="Who sees your cellars"
+        title="Who sees new cellars"
         description="For new cellars. The ones you have keep their own."
       >
         <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0 pb-2">
-          <legend className="sr-only">Who sees your new cellars</legend>
+          <legend className="sr-only">Who sees new cellars</legend>
           {PRIVACY.map((option) => {
             const selected = option.value === current;
             return (
@@ -309,70 +315,74 @@ function CellarPrivacyRow({ value }: { value: CellarPrivacy | null }) {
 const atLimit = (use: Use): boolean => use.used >= use.limit;
 
 /**
- * Usage (FR-22, H-132): this month's AI use and Places use side by side, so
- * a "Limit reached" anywhere has a visible reason. Left out until read, and
- * when there is neither. F-61 (FR-3): each decision meter has its own cap, so
- * each is listed on its own line under them, and the one that refused shows
- * at its limit rather than inside a sum.
+ * Usage (FR-22, H-132): this month's AI use and Places use, each on its own
+ * line under the heading (FRESH-20), so a "Limit reached" anywhere has a
+ * visible reason. Left out until read, and when there is neither. Each
+ * decision meter has its own cap (F-61, FR-3); they mean little to a person,
+ * so they fold behind "AI checks" (FRESH-21), which says when one is full.
  */
 function UsageRow({ usage }: { usage: SettingsData["usage"] }) {
   const parts = [
     { key: "ai", label: "AI", use: usage.ai },
     { key: "places", label: "Places", use: usage.places },
-  ].filter((part) => part.use !== null);
+  ].flatMap(({ use, ...part }) => (use === null ? [] : [{ ...part, use }]));
   if (parts.length === 0 && usage.checks.length === 0) return null;
   return (
-    <div data-slot="settings-usage" className="flex flex-col">
-      <div className="flex min-h-14 items-center gap-3 px-3.5 py-2">
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="t-body text-ink">Usage</span>
-          <span className="t-cap text-ink-2">This month</span>
-        </span>
-        <dl className="m-0 flex shrink-0 gap-4">
-          {parts.map(({ key, label, use }) => (
-            <div key={key} className="flex flex-col items-end">
-              <dt className="t-cap text-ink-2">{label}</dt>
-              <dd
-                className={cn(
-                  "t-body tabular m-0",
-                  use !== null && atLimit(use) ? "text-danger" : "text-ink",
-                )}
-              >
-                {use === null ? "" : usageLine(use)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      {usage.checks.length === 0 ? null : (
-        <div data-slot="settings-usage-checks" className="px-3.5 pb-3">
-          <p id="settings-usage-checks" className="t-cap m-0 text-ink-2">
-            AI checks
-          </p>
-          <dl
-            aria-labelledby="settings-usage-checks"
-            className="m-0 flex flex-col gap-1"
-          >
-            {usage.checks.map((check) => (
-              <div
-                key={check.kind}
-                className="flex items-baseline justify-between gap-3"
-              >
-                <dt className="t-cap text-ink-2">{check.label}</dt>
-                <dd
-                  className={cn(
-                    "t-cap tabular m-0",
-                    atLimit(check) ? "text-danger" : "text-ink",
-                  )}
-                >
-                  {usageLine(check)}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+    <div data-slot="settings-usage" className="flex flex-col px-3.5 py-2">
+      <span className="t-body text-ink">Usage</span>
+      <span className="t-cap text-ink-2">This month</span>
+      <UseLines lines={parts} className="pt-2" />
+      {usage.checks.length > 0 && (
+        <details data-slot="settings-usage-checks" className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <span className="t-body flex-1 text-ink">AI checks</span>
+            {usage.checks.some(atLimit) && (
+              <span className="t-cap text-danger">Limit reached</span>
+            )}
+            <ChevronRight
+              aria-hidden
+              className="size-5 shrink-0 text-glyph group-open:rotate-90"
+              strokeWidth={ICON_STROKE}
+            />
+          </summary>
+          <UseLines
+            lines={usage.checks.map((check) => ({
+              key: check.kind,
+              label: check.label,
+              use: check,
+            }))}
+            className="pb-1"
+          />
+        </details>
       )}
     </div>
+  );
+}
+
+/** Meters, a line each: the name, then how much of its limit is used. */
+function UseLines({
+  lines,
+  className,
+}: {
+  lines: readonly { key: string; label: string; use: Use }[];
+  className?: string;
+}) {
+  return (
+    <dl className={cn("m-0 flex flex-col gap-1", className)}>
+      {lines.map(({ key, label, use }) => (
+        <div key={key} className="flex items-baseline justify-between gap-3">
+          <dt className="t-cap min-w-0 text-ink-2">{label}</dt>
+          <dd
+            className={cn(
+              "t-cap tabular m-0 shrink-0",
+              atLimit(use) ? "text-danger" : "text-ink",
+            )}
+          >
+            {usageLine(use)}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -380,7 +390,7 @@ function UsageRow({ usage }: { usage: SettingsData["usage"] }) {
  * `/me/settings` (Shell-Me, Settings): everything about the app rather than
  * the collection, in one card. Appearance writes the theme through MC-theme
  * (the `theme` cookie the pre-paint script reads, L45); Sounds and Haptics
- * through MC-feedback, on this device. Who sees your cellars and Usage are
+ * through MC-feedback, on this device. Who sees new cellars and Usage are
  * the account's (one read, `SettingsQuery`). Sign out is at the foot of Me
  * (HOM-38), not here.
  */

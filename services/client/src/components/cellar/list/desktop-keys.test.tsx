@@ -146,6 +146,7 @@ let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(async () => {
+  window.localStorage.clear();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -416,6 +417,89 @@ describe("desktop cellar keys (MC-sel)", () => {
       "cellar-select-list",
     ]);
     await press("Escape");
+  });
+
+  test("DESK-40: on tiles down goes a row down, right to the next tile", async () => {
+    // Two columns: b1 b2 over b3.
+    const at: Record<string, [number, number]> = {
+      b1: [0, 0],
+      b2: [0, 200],
+      b3: [300, 0],
+    };
+    const real = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const [top, left] = at[this.getAttribute("data-key") ?? ""] ?? [0, 0];
+      return { top, left } as DOMRect;
+    };
+    try {
+      await press("j");
+      await press("ArrowDown");
+      assert.equal(selected(), "b3");
+      await press("ArrowDown");
+      assert.equal(selected(), "b3", "the last row stays");
+      await press("ArrowUp");
+      assert.equal(selected(), "b1");
+      await press("ArrowRight");
+      assert.equal(selected(), "b2");
+      await press("ArrowDown");
+      assert.equal(selected(), "b3", "the nearest across");
+    } finally {
+      Element.prototype.getBoundingClientRect = real;
+    }
+  });
+
+  test("CELLAR-27, DESK-41: the table is remembered, and Arrange names its sort", async () => {
+    await press("t");
+    assert.equal(window.localStorage.getItem("ca.cellar.view"), "rows");
+    const arrange = () =>
+      container.querySelector('[data-slot="cellar-arrange"]')?.textContent;
+    assert.equal(arrange(), "A–Z");
+    const rating = [
+      ...container.querySelectorAll<HTMLElement>("th[scope=col] button"),
+    ].find((b) => b.textContent === "Rating");
+    await act(async () => rating?.click());
+    assert.equal(arrange(), "Rating");
+
+    // Another cellar, or this one again, opens as the table.
+    const again = document.createElement("div");
+    document.body.append(again);
+    const second = createRoot(again);
+    await act(async () =>
+      second.render(
+        <TooltipProvider>
+          <NuqsTestingAdapter hasMemory>
+            <CellarList
+              cellarId="c2"
+              cellarName="Lake"
+              bottles={[bottle(1)]}
+              bottleCount={1}
+              capped={false}
+              search=""
+              status="in-cellar"
+              statusCounts={{ "in-cellar": 1, finished: 0, all: 1 }}
+              needsDetails={0}
+              canEdit
+            />
+          </NuqsTestingAdapter>
+        </TooltipProvider>,
+      ),
+    );
+    assert.ok(again.querySelector('[data-slot="cellar-table"]'));
+    await act(async () => second.unmount());
+    again.remove();
+  });
+
+  test("DESK-8: Arrange's popover is never taller than its room, and scrolls", async () => {
+    await act(async () =>
+      container
+        .querySelector<HTMLElement>('[data-slot="cellar-arrange"]')
+        ?.click(),
+    );
+    const popover = document.querySelector('[data-slot="anchored-popover"]');
+    assert.match(
+      popover?.className ?? "",
+      /max-h-\(--radix-popover-content-available-height\).*overflow-y-auto/,
+    );
   });
 
   test("T shows the table, sortable by its heads", async () => {

@@ -1180,8 +1180,10 @@ builder.mutationField("reorderTierListBand", (t) =>
       "order. An id not currently in `band` is moved into it — a cross-band " +
       "drag is one call, and the band it moved out of is renumbered too, " +
       "in the same transaction. movedId, when given, names the row the " +
-      "caller moved, so the edit history's Undo names it (a swap of " +
-      "neighbours is otherwise ambiguous); it must be one of orderedIds.",
+      "caller moved, and only that row moves: orderedIds then says where it " +
+      "goes among its neighbours, and every other row stays where it is " +
+      "now, so a move made meanwhile on another device is kept. It must be " +
+      "one of orderedIds.",
     errors: {},
     args: {
       tierListId: t.arg.id({ required: true }),

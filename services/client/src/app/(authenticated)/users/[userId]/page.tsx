@@ -20,7 +20,7 @@ import { getServerUser } from "@/utilities/auth-server";
  * The tab title names nobody: a title is the one part of a page that outlives
  * it (history, the tab strip), and the name is already the page's heading.
  */
-export const metadata: Metadata = { title: "Friend" };
+export const metadata: Metadata = { title: "Profile" };
 
 /**
  * `/users/[userId]` — a friend's read-only profile (X18).

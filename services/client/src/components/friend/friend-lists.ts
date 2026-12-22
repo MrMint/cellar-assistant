@@ -11,6 +11,13 @@ import { MyFriendRequestsQuery, MyFriendsQuery } from "./fragments";
  */
 const PAGE_SIZE = 100;
 
+/**
+ * A friendship also changes elsewhere (Remove friend and Accept on a
+ * profile, the other person), and none of that touches these cached lists,
+ * so opening the page reads them again (PEOPLE-2).
+ */
+const REFRESH_ON_OPEN = "cache-and-network";
+
 /** Every friend, walked page by page to the end. */
 export const useAllFriends = () =>
   useWholeConnection({
@@ -23,6 +30,7 @@ export const useAllFriends = () =>
         user: edge.node.user,
       })),
     pageSize: PAGE_SIZE,
+    requestPolicy: REFRESH_ON_OPEN,
   });
 
 /** Every request in one direction, walked page by page to the end. */
@@ -36,6 +44,7 @@ export const useAllFriendRequests = (direction: "INCOMING" | "OUTGOING") =>
         (edge) => edge.node,
       ),
     pageSize: PAGE_SIZE,
+    requestPolicy: REFRESH_ON_OPEN,
   });
 
 /**

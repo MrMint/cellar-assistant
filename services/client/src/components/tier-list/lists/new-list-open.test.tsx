@@ -42,15 +42,23 @@ mock.module("../actions", () => ({
 const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
-const { Client, Provider } = await import("urql");
+const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TierListForm } = await import("../TierListForm");
 const { NewListSheet } = await import("./ListSheets");
 const { NEW_LIST_DRAFT_KEY, readDraft } = await import("./new-list-draft");
 
+/** What every query answers; null leaves it unanswered. */
+let answers: object | null = null;
 const client = new Client({
   url: "http://test.invalid/graphql",
-  exchanges: [],
+  exchanges: [fetchExchange],
+  fetch: (async () =>
+    answers === null
+      ? new Promise<Response>(() => {})
+      : new Response(JSON.stringify({ data: answers }), {
+          headers: { "content-type": "application/json" },
+        })) as never,
 });
 
 async function mount(node: React.ReactNode) {
@@ -115,7 +123,7 @@ describe("New list, opened again", () => {
     await settle();
     await view.render(sheet(true));
     await settle();
-    assert.equal(chip("Places").getAttribute("aria-checked"), "true");
+    assert.equal(chip("Wines").getAttribute("aria-checked"), "true");
     assert.equal(chip("Beers").getAttribute("aria-checked"), "false");
     await view.unmount();
   });
@@ -155,11 +163,40 @@ describe("New list, opened again", () => {
     await view.unmount();
   });
 
+  test("START-31: a new list opens on the kind rated most", async () => {
+    const templates = (counts: Record<string, number>) => ({
+      me: {
+        __typename: "Viewer",
+        id: "me",
+        tierListTemplates: {
+          edges: Object.entries(counts).map(([listType, ratedCount]) => ({
+            node: { listType, ratedCount },
+          })),
+        },
+      },
+    });
+    answers = templates({ place: 1, beer: 6, wine: 2 });
+    try {
+      const sheet = (open: boolean) => (
+        <NewListSheet open={open} onOpenChange={() => {}} />
+      );
+      const view = await mount(sheet(true));
+      await settle();
+      assert.equal(chip("Beers").getAttribute("aria-checked"), "true");
+      const name = () =>
+        document.querySelector<HTMLInputElement>('input[id$="-name"]')?.value;
+      assert.equal(name(), "My beers");
+      await view.unmount();
+    } finally {
+      answers = null;
+    }
+  });
+
   test("F-218: From my ratings sits under who can see it with no ratings, off and disabled", async () => {
     const view = await mount(<TierListForm onSubmitted={() => {}} />);
     const text = view.host.textContent ?? "";
     assert.match(text, /From my ratings/);
-    assert.match(text, /No places rated yet/);
+    assert.match(text, /No wines rated yet/);
     assert.ok(
       text.indexOf("Who can see it") < text.indexOf("From my ratings"),
       "under who can see it",

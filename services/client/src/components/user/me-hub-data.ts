@@ -181,6 +181,14 @@ export const SENT_REQUESTS_PAGE = 20;
 export const MeExtrasQuery = graphql(
   `
   query MeExtras {
+    me {
+      id
+      profile {
+        id
+        displayName
+        avatarUrl
+      }
+    }
     myFriends(first: 5) {
       __typename
       ... on FriendConnection {
@@ -270,6 +278,11 @@ export type MeExtras = {
    * viewer is waiting on (Home-desktop `me`). Empty when unread.
    */
   people: HubPerson[];
+  /**
+   * The viewer's saved name and picture. The session's copy can be a minute
+   * old, so the header takes these first (PEOPLE-3). Null when unread.
+   */
+  profile: { displayName: string; avatarUrl: string | null } | null;
 };
 
 export const EMPTY_ME_EXTRAS: MeExtras = {
@@ -277,6 +290,7 @@ export const EMPTY_ME_EXTRAS: MeExtras = {
   sent: null,
   requests: [],
   people: [],
+  profile: null,
 };
 
 /** The extras' result → the hub's props; any failed part reads as absent. */
@@ -309,10 +323,18 @@ export const meExtrasFromResult = (
     data.myFriendRequests.__typename === "FriendRequestConnection"
       ? data.myFriendRequests.edges
       : [];
+  const profile = data.me?.profile ?? null;
   return {
     friends: friends?.totalCount ?? null,
     sent,
     people,
+    profile:
+      profile === null
+        ? null
+        : {
+            displayName: profile.displayName,
+            avatarUrl: profile.avatarUrl ?? null,
+          },
     requests: requests
       .filter(
         ({ node }) =>
@@ -551,11 +573,11 @@ export type Use = { used: number; limit: number };
 const GROUPED = new Intl.NumberFormat("en-US");
 
 /**
- * Usage's value (W3-13): "2,143 of 56,200 calls", grouped the same on the
- * server and the client, with its unit (each allowance counts calls).
+ * Usage's value (W3-13): "2,143 of 56,200", grouped the same on the
+ * server and the client.
  */
 export const usageLine = ({ used, limit }: Use): string =>
-  `${GROUPED.format(used)} of ${GROUPED.format(limit)} calls`;
+  `${GROUPED.format(used)} of ${GROUPED.format(limit)}`;
 
 /**
  * One wording for each Account row (W3-13), on Me and on Settings, in the
@@ -584,8 +606,8 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   suggestion_decision: "Suggestion checks",
   menu_match_decision: "Menu matching",
   place_review_decision: "Place review checks",
-  flavour_tag_decision: "Flavour tags",
-  flavour_profile_decision: "Flavour profile",
+  flavour_tag_decision: "Flavor tags",
+  flavour_profile_decision: "Flavor profile",
   duplicate_decision: "Duplicate checks",
   recipe_decision: "Recipe checks",
 };

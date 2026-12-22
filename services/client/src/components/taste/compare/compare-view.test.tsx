@@ -139,7 +139,7 @@ describe("CompareView", () => {
     const first = rows[0];
     assert.match(first?.textContent ?? "", /Demo Stout/);
     assert.match(first?.textContent ?? "", /1\.5 apart/);
-    assert.match(first?.textContent ?? "", /You 4\.5, Test 3\.0/);
+    assert.match(first?.textContent ?? "", /You 4\.5, Test Two 3\.0/);
     const fills = [...(first?.querySelectorAll("[data-fraction] svg") ?? [])];
     assert.deepEqual(
       fills.map((svg) => svg.getAttribute("class")?.includes("text-gold")),

@@ -25,6 +25,7 @@ window.matchMedia = ((query: string) => ({
 })) as unknown as typeof window.matchMedia;
 
 let calls: string[] = [];
+let search = "";
 mock.module("next/navigation", () => ({
   useRouter: () => ({
     push: (href: string) => calls.push(`push ${href}`),
@@ -34,7 +35,7 @@ mock.module("next/navigation", () => ({
     prefetch: () => {},
   }),
   usePathname: () => "/recipes/r1/make",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search),
 }));
 
 type Notice = { message: string; undo?: () => void; actionLabel?: string };
@@ -45,7 +46,7 @@ mock.module("@/components/app/notify", () => ({
   },
 }));
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { MakeMode } = await import("./MakeMode");
@@ -58,6 +59,7 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   calls = [];
+  search = "";
   bodies = [];
   notices = [];
   failLogs = 0;
@@ -110,6 +112,7 @@ const render = async (
     { id: "i1", step_number: 1, instruction_text: "Stir with ice." },
     { id: "i2", step_number: 2, instruction_text: "Strain." },
   ],
+  mode: "visible" | "hidden" = "visible",
 ) => {
   await act(async () => {
     root.render(
@@ -122,17 +125,19 @@ const render = async (
           })
         }
       >
-        <MakeMode
-          viewerId={null}
-          recipe={{
-            id: "r1",
-            name: "Negroni",
-            type: "cocktail",
-            serving_size: 1,
-            instructions,
-            ingredients: [],
-          }}
-        />
+        <Activity mode={mode}>
+          <MakeMode
+            viewerId={null}
+            recipe={{
+              id: "r1",
+              name: "Negroni",
+              type: "cocktail",
+              serving_size: 1,
+              instructions,
+              ingredients: [],
+            }}
+          />
+        </Activity>
       </Provider>,
     );
   });
@@ -224,6 +229,67 @@ describe("Make mode (L08)", () => {
     await click("Next");
     const chip = document.querySelector('button[aria-label$="left on step 1"]');
     assert.ok(chip, "the running timer shows beside the segments");
+  });
+
+  test("a timer that ends on another step stays until it is seen (RECIPES-8)", async () => {
+    await render([
+      { id: "i1", step_number: 1, instruction_text: "Shake for 1 second." },
+      { id: "i2", step_number: 2, instruction_text: "Strain." },
+    ]);
+    await click("Start");
+    await click("Start");
+    await click("Next");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1600));
+    });
+    assert.equal(
+      document.querySelector('[role="status"]')?.textContent,
+      "Step 1 timer done",
+    );
+    await click("Step 1 done");
+    assert.match(container.textContent ?? "", /Step 1 of 2/);
+    await click("Next");
+    assert.throws(() => button("Step 1 done"));
+  });
+
+  test("a finished make starts over when you come back (RECIPES-3)", async () => {
+    const steps = [{ id: "i1", step_number: 1, instruction_text: "Stir." }];
+    await render(steps);
+    await click("Start");
+    await click("Made it");
+    assert.ok(document.querySelector('[data-slot="made-it"]'));
+    // Next hides the page you leave and shows the same one on return.
+    await render(steps, "hidden");
+    await render(steps);
+    assert.equal(document.querySelector('[data-slot="made-it"]'), null);
+    assert.ok(button("Start"));
+  });
+
+  test("an unfinished make is where you left it", async () => {
+    await render();
+    await click("Start");
+    await render(undefined, "hidden");
+    await render();
+    assert.match(container.textContent ?? "", /Step 1 of 2/);
+  });
+
+  test("Make another goes back to the ingredients; Done leaves (RECIPES-24)", async () => {
+    await render([]);
+    await click("Made it");
+    await click("Make another");
+    assert.deepEqual(calls, []);
+    assert.ok(document.querySelector('[data-testid="no-steps"]'));
+    await click("Made it");
+    assert.equal(bodies.length, 2);
+    assert.notEqual(bodies[1]?.variables.id, bodies[0]?.variables.id);
+    await click("Done");
+    assert.deepEqual(calls, ["replace /recipes/r1"]);
+  });
+
+  test("starts at the servings the recipe page asked for (RECIPES-18)", async () => {
+    search = "servings=3";
+    await render();
+    assert.match(container.textContent ?? "", /3 drinks/);
   });
 
   test("Made it logs the recipe and nothing else: no bottle, no person (#677)", async () => {

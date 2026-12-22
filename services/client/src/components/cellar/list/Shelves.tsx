@@ -5,8 +5,8 @@ import { ListTile, type TileSelect } from "./ListTile";
 import type { Shelf } from "./model";
 
 /**
- * Shelves (combined-18, -19): a row per shelf (Open now, Your best, Not
- * rated yet, Newest) that scrolls sideways, its count beside the title and
+ * Highlights (combined-18, -19, "Shelves" there; CELLAR-33): a row per pick
+ * (Open now, Your best, Not rated yet, Newest) that scrolls sideways, its count beside the title and
  * "See all" turning that shelf into the list. Wide note tiles stay narrow
  * here: a shelf is a row of equal tiles.
  */
@@ -41,7 +41,7 @@ export function Shelves({
             </h2>
             <span className="t-cap tabular text-ink-3">{shelf.count}</span>
             <span className="flex-1" />
-            {shelf.count > shelf.bottles.length && (
+            {shelf.more && (
               <Button
                 variant="quiet"
                 onClick={() => onSeeAll(shelf)}
