@@ -619,6 +619,24 @@ test("VJ-2: after a reload the form says the photo wasn't kept, until it is deal
   }
 });
 
+test("VJ-2, VJ-3: Remove, and the words for a lost photo, are scrolled into sight", async () => {
+  const seen: string[] = [];
+  const old = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function () {
+    seen.push(this.textContent ?? "");
+  };
+  try {
+    await render(true);
+    await pick();
+    assert.match(seen.at(-1) ?? "", /Remove photo/);
+    await reload();
+    await render(true);
+    assert.match(seen.at(-1) ?? "", /Your photo wasn’t kept/);
+  } finally {
+    Element.prototype.scrollIntoView = old;
+  }
+});
+
 test("VJ-2: the next person is not told of the last one's photo", async () => {
   await render(true);
   await pick();

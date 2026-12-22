@@ -1527,10 +1527,19 @@ function PhotoPicker({
   const busy = photo?.status === "uploading";
   const shown = photo?.status === "added" ? photo.url : savedUrl;
 
+  // The dialog's edge falls just above these: Remove, and what went wrong.
+  const section = useRef<HTMLElement>(null);
+  const status = photo?.status;
+  useEffect(() => {
+    if (status === "uploading" || status === "failed") {
+      section.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [status]);
+
   if (!opened && photo === null && shown === null) return null;
 
   return (
-    <section className="flex flex-col gap-2">
+    <section ref={section} className="flex flex-col gap-2">
       <h3 className="t-cap font-semibold">Photo</h3>
       {shown !== null ? (
         <div className="relative w-28 overflow-hidden rounded-md bg-raised">
