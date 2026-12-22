@@ -14,6 +14,19 @@ export const SECOND_ACTION_CLASS =
 /** How long a toast with Undo stays (SPEC movement 25): five seconds. */
 export const UNDO_TOAST_MS = toastMs;
 
+/**
+ * Gives focus back to where it was before the toast took it. sonner keeps
+ * that element and focuses it when its last toast leaves, which may be seconds
+ * after the person has gone on: a popover opened since then loses focus to it,
+ * and closes (R-90). Leaving the toast now makes sonner do it now, once.
+ */
+const giveFocusBack = (): void => {
+  const at = typeof document === "undefined" ? null : document.activeElement;
+  if (at instanceof HTMLElement && at.closest("[data-sonner-toaster]")) {
+    at.blur();
+  }
+};
+
 export type NotifyOptions = {
   /** Offers Undo; the toast then lives `UNDO_TOAST_MS`. */
   undo?: () => void;
@@ -100,6 +113,7 @@ export function notify(
             label: actionLabelNode(actionLabel, actionAriaLabel),
             onClick: (event) => {
               if (keepOnAction) event.preventDefault();
+              giveFocusBack();
               // KIT § 2: the undo haptic, inside the tap that asked for it.
               if (actionLabel === "Undo") feedback("undo");
               undo();
@@ -112,7 +126,10 @@ export function notify(
         ? undefined
         : {
             label: actionLabelNode(secondAction.label, secondAction.ariaLabel),
-            onClick: () => secondAction.onClick(),
+            onClick: () => {
+              giveFocusBack();
+              secondAction.onClick();
+            },
           },
     classNames: { cancelButton: SECOND_ACTION_CLASS },
     ...(undo === undefined || tone === "loading"
@@ -123,10 +140,12 @@ export function notify(
       : { duration: durationMs }),
     onAutoClose: () => {
       forget(toastId);
+      giveFocusBack();
       onAutoClose?.();
     },
     onDismiss: () => {
       forget(toastId);
+      giveFocusBack();
       onClose?.();
     },
   };

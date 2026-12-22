@@ -20,6 +20,7 @@ import {
   Person,
   Place,
 } from "@/components/app/icons";
+import { canGoBack } from "@/components/app/nav-history";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
@@ -935,17 +936,16 @@ function useCellarLocation(
 
 /**
  * Close a route-opened sheet: back where you came from, or to `fallback` on
- * a cold load with nothing behind it.
+ * a cold load with no page of ours behind it. Asked once the sheet's own
+ * history entry is off (R-91): with it there, there is always one behind.
  */
 export function useCloseToParent(fallback: string): () => void {
   const navigate = useNavigate();
-  return () => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
-      navigate.back();
-    } else {
-      navigate.replace(fallback);
-    }
-  };
+  return () =>
+    afterHistorySettles(() => {
+      if (canGoBack()) navigate.back();
+      else navigate.replace(fallback);
+    });
 }
 
 export type CellarSheetProps = {

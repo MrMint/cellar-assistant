@@ -361,3 +361,41 @@ describe("EditProfileSheet while saving (F-131)", () => {
     assert.deepEqual(changes, [false], "closed by the finished save");
   });
 });
+
+describe("ProfileEditor's kept draft (R-92)", () => {
+  const show = async (key: string) => {
+    await act(async () => {
+      root.render(
+        <Provider value={client()}>
+          <ProfileEditor key={key} profile={profile} />
+        </Provider>,
+      );
+      await settle();
+    });
+  };
+  const name = () =>
+    document.querySelector<HTMLInputElement>('input[name="displayName"]')
+      ?.value;
+  const discard = () =>
+    [...document.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Discard",
+    );
+
+  test("Discard brings the saved profile back, for good", async () => {
+    await show("one");
+    await typeName("");
+    await show("two");
+    assert.equal(name(), "", "the draft came back");
+    assert.match(document.body.textContent ?? "", /Needs a name/);
+    await act(async () => discard()?.click());
+    assert.equal(name(), "Old");
+    assert.doesNotMatch(
+      document.body.textContent ?? "",
+      /Needs a name|Your draft/,
+    );
+    assert.equal(discard(), undefined);
+    await show("three");
+    assert.equal(name(), "Old");
+    assert.equal(nameWrites, 0);
+  });
+});

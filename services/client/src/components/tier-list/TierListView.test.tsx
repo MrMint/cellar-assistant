@@ -5,6 +5,7 @@ import { spyOn } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { TierListItemDisplay } from "./types";
 
 if (typeof window === "undefined") {
   GlobalRegistrator.register({ url: "http://localhost/tier-lists?new=1" });
@@ -178,4 +179,81 @@ describe("R-14: the quick look's heart refreshes the pages", () => {
       },
     );
   }
+});
+
+describe("R-93: the quick look's picture", () => {
+  test("one that doesn't load is the glyph and Add a photo, for that entry only", async () => {
+    resetLayers();
+    window.history.replaceState(null, "", "/tier-lists/list-1");
+    const { Client, Provider } = await import("urql");
+    const { TierListView } = await import("./TierListView");
+    const { AppRouterContext } =
+      await import("next/dist/shared/lib/app-router-context.shared-runtime");
+    const router = {
+      push: () => {},
+      replace: () => {},
+      refresh: () => {},
+      back: () => {},
+      forward: () => {},
+      prefetch: () => {},
+    };
+    const entry = (n: number) =>
+      ({
+        id: `row-${n}`,
+        name: `Rioja ${n}`,
+        subtitle: "",
+        href: `/wines/w-${n}`,
+        type: "wine",
+        band: 5,
+        position: n,
+        photoUrl: `https://files.test/w-${n}.jpg`,
+      }) as unknown as TierListItemDisplay;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const client = new Client({ url: "http://test.invalid", exchanges: [] });
+    await act(async () =>
+      root.render(
+        <AppRouterContext.Provider value={router as never}>
+          <Provider value={client}>
+            <TierListView
+              tierListId="list-1"
+              items={[entry(1), entry(2)]}
+              isOwner={false}
+              listType="wine"
+            />
+          </Provider>
+        </AppRouterContext.Provider>,
+      ),
+    );
+    const plate = () =>
+      document.querySelector<HTMLElement>('[data-slot="quick-look-photo"]');
+    await act(async () => {
+      [...document.querySelectorAll("a")]
+        .find((a) => a.getAttribute("aria-label")?.startsWith("Rioja 1, #"))
+        ?.dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+        );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const image = plate()?.querySelector("img");
+    assert.ok(image, "no picture in the quick look");
+    await act(async () => {
+      image.dispatchEvent(new Event("error"));
+    });
+    assert.equal(plate()?.querySelector("img"), null);
+    assert.equal(
+      plate()?.querySelector("a")?.getAttribute("href"),
+      "/wines/w-1?photo=1",
+    );
+    await act(async () =>
+      document
+        .querySelector<HTMLElement>('button[aria-label="Next wine"]')
+        ?.click(),
+    );
+    assert.ok(plate()?.querySelector("img"), "the next one's picture is gone");
+    await act(async () => root.unmount());
+    host.remove();
+    resetLayers();
+  });
 });

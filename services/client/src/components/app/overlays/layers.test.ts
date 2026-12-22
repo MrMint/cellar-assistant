@@ -66,3 +66,21 @@ describe("overlays closing together (LISTS-2)", () => {
     await act(async () => root.unmount());
   });
 });
+
+describe("a reload with an overlay open (R-91)", () => {
+  test("the next overlay takes the old entry over, and closing it leaves the page's", async () => {
+    entries.splice(0, entries.length, null, { caOverlay: 1, tree: "kept" });
+    const root = createRoot(document.createElement("div"));
+    const draw = (sheet: boolean, confirm = false) =>
+      act(async () => root.render(createElement(Overlays, { sheet, confirm })));
+    await draw(true);
+    assert.equal(entries.length, 2, "a second entry was stacked on the first");
+    assert.equal((entries[1] as { tree?: string }).tree, "kept");
+    await draw(true, true);
+    assert.equal(entries.length, 3, "one over it still has its own");
+    await draw(false);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.deepEqual(entries, [null]);
+    await act(async () => root.unmount());
+  });
+});

@@ -61,12 +61,14 @@ mock.module("urql", () => ({
 mock.module("./useAllFriends", () => ({
   useAllFriends: () => ({ rows: [], loading: false, failure: null }),
 }));
+/** Where the router was asked to go. */
+const moves: string[] = [];
 mock.module("next/navigation", () => ({
   useRouter: () => ({
     push: () => {},
-    replace: () => {},
+    replace: (href: string) => moves.push(href),
     refresh: () => {},
-    back: () => {},
+    back: () => moves.push("back"),
     prefetch: () => {},
   }),
   usePathname: () => "/cellars",
@@ -94,6 +96,7 @@ const {
   cellarWriteInput,
   newCellarDefaults,
   openAfterClose,
+  useCloseToParent,
 } = await import("./CellarForm");
 
 /**
@@ -171,6 +174,44 @@ const nextTask = () =>
   act(async () => {
     await new Promise((r) => setTimeout(r, 0));
   });
+
+/** `/cellars/add`: the sheet its route opens, and its Cancel. */
+function RouteSheet() {
+  const [open, setOpen] = useState(true);
+  const close = useCloseToParent("/cellars");
+  const cancel = () => {
+    setOpen(false);
+    close();
+  };
+  useOverlayLayer(open, cancel);
+  return (
+    <button type="button" onClick={cancel}>
+      Cancel
+    </button>
+  );
+}
+
+describe("closing a route's sheet (R-91)", () => {
+  for (const [behind, stack, goes] of [
+    ["no page of ours", ["/cellars/add"], "/cellars"],
+    ["the cellars", ["/cellars", "/cellars/add"], "back"],
+  ] as const) {
+    test(`with ${behind} behind it, it goes to ${goes}, once its own entry is off`, async () => {
+      window.sessionStorage.setItem("ca:nav-stack", JSON.stringify(stack));
+      moves.length = 0;
+      const history = fakeHistory();
+      await act(async () => root.render(<RouteSheet />));
+      await settle();
+      await act(async () => document.querySelector("button")?.click());
+      await nextTask();
+      assert.deepEqual(moves, [], "asked before the sheet's entry was off");
+      await act(async () => history.popBack());
+      await nextTask();
+      assert.deepEqual(moves, [goes]);
+      window.sessionStorage.clear();
+    });
+  }
+});
 
 /** An overlay as New cellar's sheet is one, with its Make cellar. */
 function Sheet({ onOpen }: { onOpen: () => void }) {
