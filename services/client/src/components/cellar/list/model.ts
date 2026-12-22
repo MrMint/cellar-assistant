@@ -947,15 +947,18 @@ export const dueLabel = (bottle: ListBottle): string | null => {
 
 /**
  * The badge on a tile's photo: when it is due that leads, "Past its best",
- * with what is left of an open one, "Drink soon · 40%"; else "Open · 40%".
+ * with what is left of an open one, "Drink soon · 40%", or "1 of 3 to drink
+ * soon · Open 40%" when only some are due; else "Open · 40%".
  */
 export const tileBadge = (bottle: ListBottle): string | null => {
   const due = dueLabel(bottle);
   if (due === null) return openBadge(bottle);
-  // A count is about several bottles; what is left is about one.
-  return bottle.open && allDue(bottle)
-    ? `${due} · ${Math.round(bottle.percent)}%`
-    : due;
+  const percent = (of: { percent: number }) => `${Math.round(of.percent)}%`;
+  if (allDue(bottle)) return bottle.open ? `${due} · ${percent(bottle)}` : due;
+  // A count is about several bottles, what is left about the open one, which
+  // need not be the one that leads the tile.
+  const open = bottle.open ? bottle : heldOf(bottle).find((b) => b.open);
+  return open === undefined ? due : `${due} · Open ${percent(open)}`;
 };
 
 /** The To finish link's count (IA §3: drafts are "To finish"). */

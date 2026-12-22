@@ -643,6 +643,24 @@ describe("VA-2: a line about several bottles speaks for all of them", () => {
     );
   });
 
+  test("k-cellars-3: an open one still says so, and what is left, when some are due", () => {
+    const soon = { drinkBy: "2027-01-01", due: "soon" } as const;
+    const lead = { open: true, percent: 40 };
+    assert.equal(
+      tileBadge({ ...three(soon, later, later), ...lead }),
+      "1 of 3 to drink soon · Open 40%",
+    );
+    assert.equal(
+      tileBadge(three(later, { ...soon, ...lead }, later)),
+      "1 of 3 to drink soon · Open 40%",
+      "the open one need not lead the tile",
+    );
+    assert.equal(
+      tileBadge({ ...three(soon, soon), ...lead }),
+      "Drink soon · 40%",
+    );
+  });
+
   test("a location shows alone only when every bottle has it", () => {
     assert.equal(
       locationLabel(three(past, past, { ...later, location: RACK })),

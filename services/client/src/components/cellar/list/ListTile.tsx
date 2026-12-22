@@ -459,13 +459,8 @@ export function ListRow({
   // F-126: a friend's shelf leads with the owner's rating, in ink-2.
   const shown = visitor === null ? bottle.rating : (bottle.ownerRating ?? null);
   const photo = usePhoto(bottle.photoUrl);
-  const line = [
-    visitor === null ? tileBadge(bottle) : openBadge(bottle),
-    bottle.year,
-    bottle.style,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const badge = visitor === null ? tileBadge(bottle) : openBadge(bottle);
+  const line = [badge, bottle.year, bottle.style].filter(Boolean).join(" · ");
   const whose = [bottle.maker, locationLabel(bottle)]
     .filter(Boolean)
     .join(" · ");
@@ -536,7 +531,15 @@ export function ListRow({
               )}
             </span>
           )}
-          <span className="truncate">{line}</span>
+          {/* A count and what is left of the open one ("1 of 3 to drink soon ·
+              Open 40%") need two lines on a narrow phone. */}
+          <span
+            className={
+              badge !== null && bottle.count > 1 ? "line-clamp-2" : "truncate"
+            }
+          >
+            {line}
+          </span>
         </span>
         {whose !== "" && (
           <span className="t-cap truncate text-ink-2">{whose}</span>
