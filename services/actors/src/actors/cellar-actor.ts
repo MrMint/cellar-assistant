@@ -150,6 +150,7 @@ import {
   ITEM_TYPES,
   isCellarItemSource,
   isItemType,
+  NOT_YET_LEVEL,
   NotFoundError,
   offsetPage,
   openedDrinkSoon,
@@ -1421,14 +1422,17 @@ export class CellarActor
     if (input.emptyAt !== undefined) {
       patch.emptyAt = parseInstant(input.emptyAt, "emptyAt");
       // F-150 (H-103): "Put back" — un-finishing a bottle — restores the
-      // level it was finished at unless the caller names one, and either
+      // level it was finished at unless the caller names one (a drop when
+      // none was kept, never an empty bottle: VP-2), and either
       // way the kept level is spent.
       if (patch.emptyAt === null && current.emptyAt !== null) {
-        if (
-          input.percentageRemaining === undefined &&
-          current.levelBeforeEmpty !== null
-        ) {
-          patch.percentageRemaining = Number(current.levelBeforeEmpty);
+        if (input.percentageRemaining === undefined) {
+          if (current.levelBeforeEmpty !== null) {
+            patch.percentageRemaining = Number(current.levelBeforeEmpty);
+          } else if (Number(current.percentageRemaining) === 0) {
+            // W2-14: poured to 0, or finished before levels were kept.
+            patch.percentageRemaining = NOT_YET_LEVEL;
+          }
         }
         patch.levelBeforeEmpty = null;
       }
@@ -1558,7 +1562,7 @@ export class CellarActor
       percentageRemaining: 0,
       // F-150 (H-103): keep the level it was finished at, so "Put back"
       // (`updateItem(emptyAt: null)`) restores it. A bottle finished from 0
-      // keeps nothing and comes back full, as before.
+      // keeps nothing and comes back with a drop left.
       levelBeforeEmpty: level > 0 ? level : null,
     });
   }

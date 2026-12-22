@@ -28,17 +28,15 @@ import {
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { dateFactOptions, Timestamp } from "@/components/common/Timestamp";
 import { typeWords } from "@/components/drink-log/type-words";
-import {
-  NOT_YET_LEVEL,
-  putBackLevel,
-  putBackMessage,
-} from "@/components/pour/pour-plan";
+import { NOT_YET_LEVEL, putBackMessage } from "@/components/pour/pour-plan";
 import { Button } from "@/components/ui/button";
 import {
+  CellarItemRowFragment,
   EmptyCellarItemMutation,
   OpenCellarItemMutation,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
+import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { gesture } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -463,7 +461,7 @@ export function YourBottles({
   const setLevel = async (
     bottle: BlockBottle,
     input: {
-      percentageRemaining: number;
+      percentageRemaining?: number;
       emptyAt?: string | null;
       openAt?: null;
     },
@@ -485,23 +483,21 @@ export function YourBottles({
   /**
    * Put back on a finished row (ITM-29, W2-14): this bottle, back at the
    * level it had (else a drop), with Undo that finishes it again on the day
-   * it was finished.
+   * it was finished. The write names no level: the server puts back the one it
+   * kept, which may have changed since this page read it (VP-2), or a drop.
    */
   const onPutBack = async (bottle: BlockBottle) => {
-    const level = putBackLevel(
-      bottle.percentageRemaining,
-      byId.get(bottle.id)?.levelBeforeEmpty ?? null,
-    );
     setPuttingBackId(bottle.id);
-    const saved = await setLevel(bottle, {
-      emptyAt: null,
-      percentageRemaining: level,
-    });
+    const saved = await setLevel(bottle, { emptyAt: null });
     setPuttingBackId(null);
     if (!saved.ok) {
       failed(`Couldn’t put this ${noun.one} back`, saved.error.message);
       return;
     }
+    const { percentageRemaining: level } = readFragment(
+      CellarItemRowFragment,
+      saved.data,
+    );
     changed();
     const undoPutBack = async () => {
       const undone = unwrapResult(
