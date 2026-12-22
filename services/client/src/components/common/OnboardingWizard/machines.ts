@@ -343,6 +343,8 @@ export const OnboardingMachine = createMachine(
          * of a matched bottle expects it (0 for a session started here).
          */
         reopenCount: number;
+        /** R-95: `DefaultValuesResult.readAt`. */
+        readAt?: string;
         /** The page fixed the cellar (`/cellars/<id>/…/add`): a draft's own
          * cellar does not replace it. */
         cellarPinned: boolean;
@@ -713,6 +715,7 @@ export const OnboardingMachine = createMachine(
                   // own; a session started here closes expecting 0.
                   reopenCount: ({ event, context }) =>
                     context.resumed ? (event.output.reopenCount ?? 0) : 0,
+                  readAt: ({ event }) => event.output.readAt,
                   topCandidate: ({ event }) => event.output.topCandidate,
                   duplicateChecked: ({ event }) =>
                     event.output.duplicateChecked === true,

@@ -2128,6 +2128,10 @@ union ConfirmItemOnboardingResult = BudgetExceededError | ConfirmedItemOnboardin
 What `confirmItemOnboarding` set in motion. The item, brand link and cellar item are written by the outbox, so the ids here name rows that are being created rather than rows that already exist — deliberately, because they are deterministic and therefore safe to name early.
 """
 type ConfirmedItemOnboarding {
+  """
+  R-98: the draft was finished before this call, which changed nothing: the caller's own retry, or another tab or device.
+  """
+  alreadyFinished: Boolean!
   barcode: String
   brandId: ID
   cellarItemId: ID

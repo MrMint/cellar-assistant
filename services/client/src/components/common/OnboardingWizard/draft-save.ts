@@ -6,7 +6,7 @@ import {
   ITEM_FORM_RULES,
   isNonVintageText,
 } from "@/components/item-api/itemFormRules";
-import { unwrapResult } from "@/lib/api/result";
+import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { confirmInputFrom } from "./adapter";
 import type { SaveDraftMutation } from "./queries";
 
@@ -142,11 +142,13 @@ export const saveOnboardingDraft = async ({
   );
   if (!result.ok) {
     throw new Error(
-      result.error.code === "NOT_FOUND"
-        ? "That draft or cellar isn't yours to save to."
-        : result.error.code === "TRANSPORT"
-          ? "Couldn't reach the server. Try again when you're online."
-          : "The draft wasn't saved. Try again in a moment.",
+      result.error.reason === "SIGNED_OUT"
+        ? SIGNED_OUT_MESSAGE
+        : result.error.code === "NOT_FOUND"
+          ? "That draft or cellar isn't yours to save to."
+          : result.error.code === "TRANSPORT"
+            ? "Couldn't reach the server. Try again when you're online."
+            : "The draft wasn't saved. Try again in a moment.",
     );
   }
   return { status: result.data.status };

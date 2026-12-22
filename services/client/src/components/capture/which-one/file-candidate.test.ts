@@ -136,7 +136,7 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         candidates: [A],
         bottleIds,
       }),
-    ).rejects.toThrow("isn't yours");
+    ).rejects.toThrow("Pick another one");
     expect(r.resolves).toEqual([]);
   });
 

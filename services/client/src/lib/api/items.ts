@@ -579,6 +579,7 @@ export const ReopenDraftMutation = graphql(
         draftFields
         confirmedFields
         vintageAnswer
+        toFinishReason
       }
       ...ActorErrorFields
     }

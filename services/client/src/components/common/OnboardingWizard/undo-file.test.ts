@@ -123,7 +123,12 @@ const taker = () => {
 };
 
 describe("undoFinish (F-209: a finished To finish draft)", () => {
-  const reopenStub = (typename = "ItemOnboarding") => {
+  const reopenStub = (
+    typename = "ItemOnboarding",
+    draft: { cellarId: string | null; toFinishReason?: string } = {
+      cellarId: "c",
+    },
+  ) => {
     const sent: string[] = [];
     const reopen: ReopenDraft = async ({ onboardingId }) => {
       sent.push(String(onboardingId));
@@ -135,6 +140,11 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
                   __typename: "ItemOnboarding",
                   id: onboardingId,
                   status: "NEEDS_DETAILS",
+                  draftFields: { name: "Demo Cava" },
+                  confirmedFields: ["name"],
+                  vintageAnswer: "NON_VINTAGE",
+                  toFinishReason: "UNFINISHED",
+                  ...draft,
                 }
               : {
                   __typename: typename,
@@ -151,7 +161,9 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
 
   test("takes the bottle out and puts the resumed draft back on To finish", async () => {
     const { takeBack, taken } = taker();
-    const { reopen, sent: reopened } = reopenStub();
+    const { reopen, sent: reopened } = reopenStub("ItemOnboarding", {
+      cellarId: "cellar-mine",
+    });
     const filed = filedBottleOf({
       cellarId: "cellar-mine",
       cellarItemId: "bottle-just-added",
@@ -162,6 +174,50 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
     await undoFinish({ ...no, takeBack, reopen }, filed);
     assert.deepEqual(taken, [["cellar-mine", ["bottle-just-added"]]]);
     assert.deepEqual(reopened, ["draft-1"]);
+  });
+
+  test("R-97: it comes back in the cellar it was filed in, with all it holds", async () => {
+    const saves: unknown[] = [];
+    let refused = false;
+    const save: SaveDraft = async ({ input }) => {
+      saves.push(input);
+      return {
+        data: {
+          saveDraft: {
+            __typename: refused ? "NotFoundError" : "ItemOnboarding",
+          },
+        } as never,
+      };
+    };
+    const undo = (draft: {
+      cellarId: string | null;
+      toFinishReason?: string;
+    }) =>
+      undoFinish(
+        {
+          ...no,
+          takeBack: taker().takeBack,
+          save,
+          reopen: reopenStub("ItemOnboarding", draft).reopen,
+        },
+        draftBottle,
+      );
+    assert.equal(await undo({ cellarId: "other" }), null);
+    assert.deepEqual(saves, [
+      {
+        onboardingId: "draft-1",
+        cellarId: "c",
+        fields: { name: "Demo Cava" },
+        confirmedFields: ["name"],
+        vintageAnswer: "NON_VINTAGE",
+      },
+    ]);
+    // Saving a `Which one?` would answer it: it keeps its own.
+    await undo({ cellarId: null, toFinishReason: "WHICH_ONE" });
+    assert.equal(saves.length, 1);
+    // One it can't put it back in is said.
+    refused = true;
+    assert.match((await undo({ cellarId: null })) ?? "", /Pick its cellar/);
   });
 
   test("a fresh capture has no draft to bring back", async () => {
@@ -234,6 +290,7 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
             __typename: "ItemOnboarding",
             id: onboardingId,
             status: "NEEDS_DETAILS",
+            cellarId: "c",
           },
         } as never,
       };

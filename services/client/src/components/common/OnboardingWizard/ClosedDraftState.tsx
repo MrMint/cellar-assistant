@@ -21,6 +21,7 @@ import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { createLatestOnly, runLatest } from "@/lib/latest-only";
 import type { ClosedDraft } from "./actors/types";
 import { finishedHref } from "./adapter";
+import { closedDraft } from "./draft-bottles";
 import {
   addMissingBottles,
   type FinishedDraft,
@@ -36,12 +37,15 @@ export function ClosedDraftState({
   closed,
   cellars = [],
   cellarId,
+  onReopened,
 }: {
   closed: ClosedDraft;
   /** The cellars the person may add to. */
   cellars?: readonly AddableCellar[];
   /** Where this page adds to, for a draft with no cellar of its own. */
   cellarId?: string;
+  /** R-132: it is open again: read it into its form. */
+  onReopened: () => void;
 }) {
   const client = useClient();
   const { how, onboardingId } = closed;
@@ -62,7 +66,19 @@ export function ClosedDraftState({
     return () => gate.invalidate();
   }, [finished, gate, read]);
 
-  if (!finished) {
+  // R-132: how it stands is what the last read says, not how it was opened.
+  const now =
+    typeof found === "object" ? closedDraft(onboardingId, found) : closed;
+  if (now === undefined) {
+    return (
+      <ErrorState
+        title="This draft was reopened"
+        reason="It’s back in To finish, so nothing was added."
+        action={<Button onClick={onReopened}>Finish it</Button>}
+      />
+    );
+  }
+  if (now.how === "deleted") {
     return (
       <ErrorState
         title="This draft was deleted"

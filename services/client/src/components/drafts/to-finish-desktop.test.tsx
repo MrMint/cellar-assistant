@@ -74,6 +74,8 @@ globalThis.IntersectionObserver = class {
 type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
 let saveAnswer: "ok" | "not-found" = "ok";
+/** The draft None of these left, as the server has it. */
+let leftDraft: object | null = null;
 
 const WHICH_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const KIND_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -159,83 +161,85 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                       1,
                   },
           }
-        : operationName === "DraftNow"
-          ? {
-              itemOnboarding: {
-                __typename: "ItemOnboarding",
-                id: variables.onboardingId,
-                status: "NEEDS_DETAILS",
-                reopenCount: 0,
-              },
-            }
-          : operationName === "DiscardNeedsDetailsDraft"
+        : operationName === "NeedsDetailsDraftNow" && leftDraft !== null
+          ? { itemOnboarding: leftDraft }
+          : operationName === "DraftNow"
             ? {
-                discardDraft: {
+                itemOnboarding: {
                   __typename: "ItemOnboarding",
                   id: variables.onboardingId,
-                  status: "DISCARDED",
+                  status: "NEEDS_DETAILS",
+                  reopenCount: 0,
                 },
               }
-            : operationName === "ConfirmNeedsDetailsDraft"
+            : operationName === "DiscardNeedsDetailsDraft"
               ? {
-                  confirmItemOnboarding: {
-                    __typename: "ConfirmedItemOnboarding",
-                    onboardingId: variables.onboardingId,
-                    itemId: "i-1",
-                    itemType: "BEER",
-                    cellarItemId: "ci-1",
+                  discardDraft: {
+                    __typename: "ItemOnboarding",
+                    id: variables.onboardingId,
+                    status: "DISCARDED",
                   },
                 }
-              : operationName === "WhichOne"
+              : operationName === "ConfirmNeedsDetailsDraft"
                 ? {
-                    itemOnboarding: {
-                      __typename: "ItemOnboarding",
-                      id: variables.onboardingId,
-                      status: "COMPLETED",
-                      cellarId: "c-lake",
-                      itemType: "WINE",
-                      displayName: "Hillside Garnacha",
-                      displayMaker: null,
-                      imageUrl: null,
-                      candidates: {
-                        __typename: "ItemOnboardingCandidateConnection",
-                        edges: [
-                          candidate("cand-1", "First look-alike"),
-                          candidate("cand-2", "Second look-alike"),
-                        ],
-                      },
+                    confirmItemOnboarding: {
+                      __typename: "ConfirmedItemOnboarding",
+                      onboardingId: variables.onboardingId,
+                      itemId: "i-1",
+                      itemType: "BEER",
+                      cellarItemId: "ci-1",
                     },
                   }
-                : operationName === "AddItemToCellarFromItem"
+                : operationName === "WhichOne"
                   ? {
-                      addItemToCellar: {
-                        __typename: "CellarItem",
-                        id: (variables.input as { cellarItemId: string })
-                          .cellarItemId,
+                      itemOnboarding: {
+                        __typename: "ItemOnboarding",
+                        id: variables.onboardingId,
+                        status: "COMPLETED",
+                        cellarId: "c-lake",
+                        itemType: "WINE",
+                        displayName: "Hillside Garnacha",
+                        displayMaker: null,
+                        imageUrl: null,
+                        candidates: {
+                          __typename: "ItemOnboardingCandidateConnection",
+                          edges: [
+                            candidate("cand-1", "First look-alike"),
+                            candidate("cand-2", "Second look-alike"),
+                          ],
+                        },
                       },
                     }
-                  : operationName === "ResolveOnboardingCandidate"
+                  : operationName === "AddItemToCellarFromItem"
                     ? {
-                        resolveItemOnboardingCandidate: {
-                          __typename: "ItemOnboardingCandidateResolution",
-                          item:
-                            variables.itemId === null
-                              ? null
-                              : {
-                                  __typename: "Wine",
-                                  id: variables.itemId,
-                                  type: "WINE",
-                                  name: "First look-alike",
-                                },
-                          onboarding: {
-                            __typename: "ItemOnboarding",
-                            id: variables.onboardingId,
-                            status: "CONFIRMED",
-                            toFinishReason: null,
-                          },
+                        addItemToCellar: {
+                          __typename: "CellarItem",
+                          id: (variables.input as { cellarItemId: string })
+                            .cellarItemId,
                         },
                       }
-                    : {};
+                    : operationName === "ResolveOnboardingCandidate"
+                      ? {
+                          resolveItemOnboardingCandidate: {
+                            __typename: "ItemOnboardingCandidateResolution",
+                            item:
+                              variables.itemId === null
+                                ? null
+                                : {
+                                    __typename: "Wine",
+                                    id: variables.itemId,
+                                    type: "WINE",
+                                    name: "First look-alike",
+                                  },
+                            onboarding: {
+                              __typename: "ItemOnboarding",
+                              id: variables.onboardingId,
+                              status: "CONFIRMED",
+                              toFinishReason: null,
+                            },
+                          },
+                        }
+                      : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -629,7 +633,7 @@ describe("F-204 (V2-fid-17): one pane layout for draft and kind", () => {
     await typeInto(count, "4");
     assert.ok(button("Add 4 bottles"));
     await click(
-      pane()?.querySelector('[aria-label="Add to Lake House, change cellar"]'),
+      pane()?.querySelector('[aria-label="Add to Lake House, change"]'),
     );
     await click(
       [...document.querySelectorAll('[role="option"]')].find((o) =>
@@ -650,6 +654,97 @@ describe("F-204 (V2-fid-17): one pane layout for draft and kind", () => {
       [[DRAFT_ID, "c-home", 4]],
       "one write carries both; no count saved behind it moves it back",
     );
+  });
+
+  test("R-109: with one cellar, Don't add to a cellar can be picked", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        cellars={[{ id: "c-lake", name: "Lake House" }]}
+        count={1}
+        drafts={
+          DRAFTS.filter((d) => d.id === DRAFT_ID) as unknown as typeof DRAFTS
+        }
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    await flush(5);
+    await click(pane()?.querySelector('[data-slot="draft-into"]'));
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find((o) =>
+        /Don’t add to a cellar/.test(o.textContent ?? ""),
+      ),
+    );
+    await flush(20);
+    assert.equal(
+      (writes()[0]?.variables.input as { cellarId: unknown } | undefined)
+        ?.cellarId,
+      null,
+    );
+    assert.equal(
+      pane()?.querySelector('[data-slot="draft-into"]')?.textContent,
+      "Not going in a cellar",
+    );
+    await click(button("Add a bottle"));
+    await flush(20);
+    assert.equal(
+      (writes()[1]?.variables.input as { cellarId: unknown } | undefined)
+        ?.cellarId,
+      null,
+      "asked once",
+    );
+  });
+
+  test("R-100: with no cellar left to add to, the pane still offers none", async () => {
+    await render(
+      <NeedsDetailsScreen
+        cellar={null}
+        cellars={[]}
+        count={1}
+        drafts={
+          DRAFTS.filter((d) => d.id === DRAFT_ID).map((d) => ({
+            ...d,
+            cellarId: null,
+          })) as unknown as typeof DRAFTS
+        }
+        endCursor={null}
+        failed={false}
+      />,
+    );
+    await flush(5);
+    await click(pane()?.querySelector('[data-slot="draft-into"]'));
+    assert.deepEqual(
+      [...document.querySelectorAll('[role="option"]')].map(
+        (o) => o.textContent,
+      ),
+      ["Don’t add to a cellarJust the catalog"],
+    );
+  });
+
+  test("R-103, R-104: a spirit with no type says so, on its own pane only", async () => {
+    const spirit = DRAFTS.map((d) =>
+      d.id === DRAFT_ID ? { ...d, itemType: "SPIRIT" as const } : d,
+    ) as unknown as typeof DRAFTS;
+    await render(screen(spirit));
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    await click(button("Add a bottle"));
+    const alert = () => pane()?.querySelector('[role="alert"]')?.textContent;
+    assert.equal(alert(), "Pick a type in More fields.");
+    assert.deepEqual(writes(), []);
+    await press("k");
+    assert.notEqual(current(), "Quayside Stout");
+    assert.equal(alert(), undefined);
+  });
+
+  test("R-108: the row and the pane say the kind, once it is known", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Quayside Stout"));
+    assert.match(rowNamed("Quayside Stout")?.textContent ?? "", /Beer/);
+    assert.match(pane()?.textContent ?? "", /Beer/);
+    assert.doesNotMatch(rowNamed("Harbour Pale")?.textContent ?? "", /Beer/);
   });
 
   test("kind: the same pinned foot", async () => {
@@ -824,6 +919,45 @@ describe("Which one? in the pane", () => {
     assert.ok(rowNamed("Hillside Garnacha"));
     assert.equal(pushed.length, 0);
     assert.doesNotMatch(paneName() ?? "", /^Which one\?/);
+  });
+
+  test("R-101: None of these fills in the name that was read", async () => {
+    const unnamed = DRAFTS.map((d) =>
+      d.id === WHICH_ID ? { ...d, draftFields: null } : d,
+    ) as unknown as typeof DRAFTS;
+    for (const kept of [true, false]) {
+      leftDraft = kept
+        ? {
+            __typename: "ItemOnboarding",
+            ...base,
+            id: WHICH_ID,
+            itemType: "WINE",
+            status: "NEEDS_DETAILS",
+            cellarId: "c-lake",
+            displayName: "Hillside Garnacha",
+            draftFields: { name: "Hillside Garnacha" },
+            confirmedFields: [],
+            imageId: "f-which",
+            frontLabelImageId: "f-which",
+            toFinishReason: "UNFINISHED",
+            readFailure: null,
+            quantity: 1,
+          }
+        : null;
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await render(screen(unnamed));
+      await flush(5);
+      await click(button("None of these"));
+      await flush(20);
+      assert.equal(
+        pane()?.querySelector<HTMLInputElement>(`#to-finish-name-${WHICH_ID}`)
+          ?.value,
+        "Hillside Garnacha",
+        kept ? "as the server kept it" : "as it was read, unread since",
+      );
+    }
+    leftDraft = null;
   });
 });
 

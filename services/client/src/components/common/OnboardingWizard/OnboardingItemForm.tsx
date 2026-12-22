@@ -46,6 +46,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { SIGNED_OUT_MESSAGE, signInAgain } from "@/lib/api/result";
 import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import {
@@ -61,6 +62,7 @@ import {
   saveBlocker,
   skippedNotes,
 } from "./adapter";
+import { sayTyping } from "./address-barcode";
 import {
   asksVintage,
   confirmedFieldsFrom,
@@ -82,6 +84,8 @@ export type HalfTyped = {
   typed: boolean;
   /** Saves it to To finish; false when it wasn't, and the form said why. */
   keep: () => Promise<boolean>;
+  /** R-105: that failed because the session ended; what was typed stays. */
+  signedOut: () => boolean;
   /** Left without it: what this tab kept of it goes. */
   forget: () => void;
 };
@@ -397,20 +401,25 @@ export const OnboardingItemForm = ({
   };
 
   const [savingLater, setSavingLater] = useState(false);
+  const signedOut = useRef(false);
   /** The draft's status once kept, or null when it wasn't (and it says so). */
   const keepDraft = async (): Promise<string | null> => {
     if (!holds()) return null;
     setSavingLater(true);
+    signedOut.current = false;
+    if (quantity === undefined) sayTyping(true);
     try {
       const { status } = await saveDraft();
+      sayTyping(false);
       forget();
       return status;
     } catch (cause) {
       feedback("refuse");
-      notify(
-        cause instanceof Error ? cause.message : "The draft wasn't saved.",
-        { tone: "error" },
-      );
+      const message =
+        cause instanceof Error ? cause.message : "The draft wasn't saved.";
+      signedOut.current = message === SIGNED_OUT_MESSAGE;
+      if (!signedOut.current) sayTyping(false);
+      notify(message, { tone: "error", ...signInAgain(message) });
       return null;
     } finally {
       setSavingLater(false);
@@ -493,6 +502,7 @@ export const OnboardingItemForm = ({
   useImperativeHandle(halfTypedRef, () => ({
     typed: halfTyped,
     keep: async () => (await keepDraft()) !== null,
+    signedOut: () => signedOut.current,
     forget,
   }));
 
@@ -513,6 +523,7 @@ export const OnboardingItemForm = ({
       return;
     }
     if (!holds()) return;
+    if (quantity === undefined) sayTyping(true);
     try {
       await openSession?.();
       if (sessionType.current !== type) await saveDraft();
@@ -527,16 +538,16 @@ export const OnboardingItemForm = ({
         confirmedFields: confirmedFieldsFrom(guessed, touched),
         quantity,
       });
+      sayTyping(false);
       forget();
       onCreated(itemId, values.name.trim());
     } catch (cause) {
-      setError("root", {
-        type: "custom",
-        message:
-          cause instanceof Error
-            ? cause.message
-            : "That didn't go through. Try again in a moment.",
-      });
+      const message =
+        cause instanceof Error
+          ? cause.message
+          : "That didn't go through. Try again in a moment.";
+      if (message !== SIGNED_OUT_MESSAGE) sayTyping(false);
+      setError("root", { type: "custom", message });
     }
   };
 
@@ -741,6 +752,16 @@ export const OnboardingItemForm = ({
           {errors.root !== undefined && (
             <p role="alert" className="t-body w-full text-danger">
               {errors.root.message}
+              {errors.root.message === SIGNED_OUT_MESSAGE && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="ml-3"
+                  onClick={signInAgain(SIGNED_OUT_MESSAGE).undo}
+                >
+                  Sign in
+                </Button>
+              )}
             </p>
           )}
           {duplicate && differing === null ? (

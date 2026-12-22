@@ -200,6 +200,7 @@ export const OnboardingStartMutation = graphql(
         quantity
         draftFields
         confirmedFields
+        vintageAnswer
         detectedItemType
         duplicateChecked
         candidates(first: 4) {
@@ -287,6 +288,7 @@ export const DraftNowQuery = graphql(
         cellarId
         quantity
         frontLabelImageId
+        updatedAt
       }
       ...ActorErrorFields
     }

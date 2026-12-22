@@ -55,6 +55,13 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "client), the 150 m `mapBrowse` box (once per cookie position), and " +
       "the is-it-yours place read for its nearest few (F-13).",
   },
+  "drafts/NeedsDetailsScreen.tsx": {
+    calls: 1,
+    reason:
+      "R-101: one network-only read of the draft None of these left, awaited " +
+      "before its pane opens as a form. One object, taken into its own row " +
+      "by id, and the pane's answers are held while it is on its way.",
+  },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
     reason:

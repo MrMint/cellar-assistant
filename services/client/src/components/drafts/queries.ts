@@ -106,6 +106,22 @@ export const NeedsDetailsCellarQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** One draft as the server has it now (R-101). */
+export const NeedsDetailsDraftQuery = graphql(
+  `
+  query NeedsDetailsDraftNow($onboardingId: ID!) {
+    itemOnboarding(id: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        ...NeedsDetailsDraft
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [NeedsDetailsDraftFragment, ActorErrorFieldsFragment],
+);
+
 /** Keep what the person filled in; the draft stays listed until confirmed. */
 export const SaveNeedsDetailsDraftMutation = graphql(
   `
@@ -140,6 +156,7 @@ export const ConfirmNeedsDetailsDraftMutation = graphql(
         itemType
         cellarItemId
         cellarItemIds
+        alreadyFinished
       }
       ...ActorErrorFields
     }

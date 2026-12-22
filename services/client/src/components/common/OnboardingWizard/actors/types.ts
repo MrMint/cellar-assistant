@@ -147,6 +147,8 @@ export interface DefaultValuesResult {
   frontLabelFileId?: string;
   /** F-59: the cellar a resumed draft was saved against, when it has one. */
   draftCellarId?: string;
+  /** R-95: when the resumed draft last changed, as it was read. */
+  readAt?: string;
   /** H-77: how many bottles a resumed draft lands as, 1 to 99. */
   quantity?: number;
   /**

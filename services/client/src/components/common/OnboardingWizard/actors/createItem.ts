@@ -8,7 +8,7 @@ import {
   ItemSummaryQuery,
   LinkBarcodeItemMutation,
 } from "@/lib/api/items";
-import { unwrapResult } from "@/lib/api/result";
+import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
 import { confirmInputFrom } from "../adapter";
 
@@ -117,7 +117,11 @@ export const createOnboardedItem = async ({
     "ConfirmedItemOnboarding",
   );
   if (!confirmed.ok) {
-    throw new Error(refusalWords(confirmed.error.code));
+    throw new Error(
+      confirmed.error.reason === "SIGNED_OUT"
+        ? SIGNED_OUT_MESSAGE
+        : refusalWords(confirmed.error.code),
+    );
   }
   const { itemId } = confirmed.data;
 
