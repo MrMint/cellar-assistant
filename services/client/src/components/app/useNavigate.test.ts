@@ -228,3 +228,39 @@ describe("useNavigate with the View Transition API", () => {
     ]);
   });
 });
+
+describe("a push from inside a sheet (VH-9)", () => {
+  test("a push that lands nowhere gives the closed sheet's entry back", async () => {
+    const { useOverlayLayer } = await import("./overlays/layers");
+    let navigate: Navigate | undefined;
+    const Page = ({ open }: { open: boolean }) => {
+      navigate = useNavigate();
+      useOverlayLayer(open, () => {});
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    const draw = (open: boolean) =>
+      act(async () => root.render(React.createElement(Page, { open })));
+    await draw(true);
+    const mark = () =>
+      (window.history.state as { caOverlay?: number } | null)?.caOverlay;
+    assert.notEqual(mark(), undefined);
+    const back = window.history.back;
+    let backs = 0;
+    window.history.back = () => {
+      backs += 1;
+    };
+    try {
+      take();
+      await act(async () => {
+        navigate?.push("/add?draft=1");
+        root.render(React.createElement(Page, { open: false }));
+      });
+      assert.deepEqual(take(), [["push", "/add?draft=1"]]);
+      assert.equal(backs, 1, "once, after the push was over");
+    } finally {
+      window.history.back = back;
+      await act(async () => root.unmount());
+    }
+  });
+});
