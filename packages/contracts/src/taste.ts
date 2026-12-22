@@ -52,11 +52,33 @@ export type TasteArchetypeKey = (typeof TASTE_ARCHETYPE_KEYS)[number];
 
 /**
  * Stored style values whose words are not the plain reading of the enum: the
- * item page's own spellings (`formatTeaCategory`, `formatSakeServingTemperature`).
+ * item page's own spellings (`formatTeaCategory`, `formatBeerStyle`), in
+ * sentence case.
  */
 const STYLE_LABEL_OVERRIDES: Readonly<Record<string, string>> = {
   pu_erh: "Pu-erh",
   mate: "Maté",
+  // CELLAR-44: codes that join a style's other names or lose its accents.
+  pilsener_pilsner_pils: "Pilsner",
+  maibock_helles_bock: "Maibock",
+  oktoberfestbier_marzendbier: "Oktoberfest",
+  biere_de_garde: "Bière de garde",
+  kolsch: "Kölsch",
+  albarino_alvarinho: "Albariño",
+  carmenere: "Carménère",
+  cremant: "Crémant",
+  gewurztraminer: "Gewürztraminer",
+  gruner_veltliner: "Grüner Veltliner",
+  mourvedre_monastrell: "Mourvèdre",
+  muller_thurgau: "Müller-Thurgau",
+  pinot_grigio_pinot_gris: "Pinot grigio",
+  rhone_blends: "Rhône blend",
+  rose: "Rosé",
+  semillon: "Sémillon",
+  syrah_shiraz: "Syrah / Shiraz",
+  torrontes: "Torrontés",
+  amaro_aperitif_vermouth: "Amaro, aperitif & vermouth",
+  brandy_cognac: "Brandy & cognac",
   atsu_kan: "Atsu-kan",
   jo_kan: "Jo-kan",
   nuru_kan: "Nuru-kan",

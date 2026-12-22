@@ -88,11 +88,12 @@ export function agreementCounts(row: {
 }
 
 /**
- * Under the archetype: "190 ratings". No kinds count: the line under it
+ * Under the archetype: "190 ratings, check-ins included" (FRESH-31: the
+ * profile takes check-in scores too, Top rated does not). No kinds count: the line under it
  * already says "across 4 types" (board Taste, change 4).
  */
 export const ratingsLine = (ratingCount: number): string =>
-  `${ratingCount} ${ratingCount === 1 ? "rating" : "ratings"}`;
+  `${ratingCount} ${ratingCount === 1 ? "rating" : "ratings"}, check-ins included`;
 
 /**
  * The locked archetype's meter: `need` dashed cells, the first `have` filled.

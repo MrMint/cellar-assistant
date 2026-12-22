@@ -12,6 +12,8 @@ export interface PalatePassportBadge {
   icon: string;
   earned: boolean;
   progress: BadgeProgress | null;
+  /** What `progress` counts, one and many: "country", "countries". */
+  unit: readonly [one: string, many: string] | null;
 }
 
 interface BadgeDefinition {
@@ -21,14 +23,16 @@ interface BadgeDefinition {
   icon: string;
   check: (items: TierListInsightsItem[]) => boolean;
   progress?: (items: TierListInsightsItem[]) => BadgeProgress;
+  unit?: readonly [one: string, many: string];
 }
 
 const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     id: "globe-trotter",
-    label: "Globe Trotter",
+    label: "Globe trotter",
     description: "Ranked places from 5+ countries",
     icon: "globe",
+    unit: ["country", "countries"],
     check: (items) => countUnique(items, "countryCode") >= 5,
     progress: (items) => ({
       current: countUnique(items, "countryCode"),
@@ -37,9 +41,10 @@ const BADGE_DEFINITIONS: BadgeDefinition[] = [
   },
   {
     id: "category-connoisseur",
-    label: "Category Connoisseur",
-    description: "Explored 4+ place categories",
+    label: "Category connoisseur",
+    description: "Ranked 4+ kinds of place",
     icon: "category",
+    unit: ["kind of place", "kinds of place"],
     check: (items) => countUnique(items, "primaryCategory") >= 4,
     progress: (items) => ({
       current: countUnique(items, "primaryCategory"),
@@ -48,9 +53,10 @@ const BADGE_DEFINITIONS: BadgeDefinition[] = [
   },
   {
     id: "decisive-critic",
-    label: "Decisive Critic",
-    description: "3+ items rated Outstanding",
+    label: "Decisive critic",
+    description: "Put 3+ places in Outstanding",
     icon: "star",
+    unit: ["place in Outstanding", "places in Outstanding"],
     check: (items) => items.filter((i) => i.band === 5).length >= 3,
     progress: (items) => ({
       current: items.filter((i) => i.band === 5).length,
@@ -59,9 +65,10 @@ const BADGE_DEFINITIONS: BadgeDefinition[] = [
   },
   {
     id: "well-rounded",
-    label: "Well-Rounded",
-    description: "Items across 4+ different bands",
+    label: "Well-rounded",
+    description: "Put places in 4+ different bands",
     icon: "layers",
+    unit: ["band", "bands"],
     check: (items) => countUnique(items, "band") >= 4,
     progress: (items) => ({
       current: countUnique(items, "band"),
@@ -70,9 +77,10 @@ const BADGE_DEFINITIONS: BadgeDefinition[] = [
   },
   {
     id: "local-expert",
-    label: "Local Expert",
-    description: "10+ places from the same country",
+    label: "Local expert",
+    description: "Ranked 10+ places in one country",
     icon: "pin",
+    unit: ["place in one country", "places in one country"],
     check: (items) => {
       const counts = new Map<string, number>();
       for (const item of items) {
@@ -95,8 +103,9 @@ const BADGE_DEFINITIONS: BadgeDefinition[] = [
   },
   {
     id: "tough-crowd",
-    label: "Tough Crowd",
-    description: "More items in Bad/Mediocre than Outstanding/Very good",
+    label: "Tough crowd",
+    description:
+      "More places in Bad or Mediocre than in Outstanding or Very good",
     icon: "thumbs-down",
     check: (items) => {
       const low = items.filter((i) => i.band <= 2 && i.band > 0).length;
@@ -127,5 +136,6 @@ export function evaluateBadges(
     icon: def.icon,
     earned: def.check(items),
     progress: def.progress?.(items) ?? null,
+    unit: def.unit ?? null,
   }));
 }

@@ -27,11 +27,14 @@ export function ProfileSection({
   title,
   unit,
   reading = false,
+  note,
   children,
 }: {
   title: string;
   unit?: string;
   reading?: boolean;
+  /** A line under the card. */
+  note?: string;
   children: ReactNode;
 }) {
   return (
@@ -48,6 +51,7 @@ export function ProfileSection({
       >
         {children}
       </div>
+      {note !== undefined && <p className="t-cap text-ink-2">{note}</p>}
     </section>
   );
 }
@@ -100,7 +104,11 @@ export function BuiltFrom({
   types: readonly { readonly itemType: ApiItemType; readonly count: number }[];
 }) {
   return (
-    <ProfileSection title="What it’s built from" unit="Rated">
+    <ProfileSection
+      title="What it’s built from"
+      unit="Rated or scored"
+      note="Your ratings, and the scores in your check-ins. Top rated counts ratings only."
+    >
       {typeBarWidths(types).map((row) => {
         const label = itemTypeTokens[row.itemType].label;
         return (
@@ -109,7 +117,7 @@ export function BuiltFrom({
             href={`/rankings?types=${encodeURIComponent(JSON.stringify([row.itemType]))}`}
             underline="none"
             onClick={() => feedback("tick")}
-            aria-label={`${label}, ${row.count} rated, see them ranked`}
+            aria-label={`${label}, ${row.count} rated or scored in a check-in, see your top rated`}
             className={`${ROW} text-ink-1 active:bg-raised`}
           >
             <span className="t-body w-18 shrink-0">{label}</span>
