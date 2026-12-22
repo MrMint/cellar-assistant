@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { InsetSection, ListRow } from "@/components/app/Page";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import { containerCountLabel } from "@/components/drink-log/type-words";
 import { Button } from "@/components/ui/button";
 import { getNextPlaceholder } from "@/utilities";
 import type { ExistingItem } from "./adapter";
@@ -15,11 +16,16 @@ export function MatchList({
   label,
   matches,
   inCellar,
+  quantity = 1,
+  disabled,
   onChoose,
 }: {
   label?: string;
   matches: readonly ExistingItem[];
   inCellar: boolean;
+  /** How many the tap adds: a resumed draft's count. */
+  quantity?: number;
+  disabled?: boolean;
   onChoose: (match: ExistingItem) => void;
 }) {
   return (
@@ -53,10 +59,13 @@ export function MatchList({
             <Button
               size="sm"
               variant="secondary"
-              aria-label={`${inCellar ? "+1 bottle of" : "Use"} ${match.item.name}`}
+              disabled={disabled}
+              aria-label={`${inCellar ? `+${containerCountLabel(match.type, quantity)} of` : "Use"} ${match.item.name}`}
               onClick={() => onChoose(match)}
             >
-              {inCellar ? "+1 bottle" : "Use this"}
+              {inCellar
+                ? `+${containerCountLabel(match.type, quantity)}`
+                : "Use this"}
             </Button>
           }
         />

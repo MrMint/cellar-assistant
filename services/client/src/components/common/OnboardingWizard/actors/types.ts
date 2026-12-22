@@ -92,6 +92,11 @@ export type FetchDefaultsInput = {
    * typed (`draftFields`) and the cellar it was aimed at are read back too.
    */
   resumed?: boolean;
+  /**
+   * VM-1: `itemType` was said (`?type=`, or `What is it?`'s answer), so it is
+   * the kind of a draft that has none of its own. Else it is only a guess.
+   */
+  kindGiven?: boolean;
 };
 
 /** X05/N21: the optional back label, read with the front under a new session. */

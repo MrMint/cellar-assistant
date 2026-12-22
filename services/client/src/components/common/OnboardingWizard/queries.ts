@@ -203,6 +203,7 @@ export const OnboardingStartMutation = graphql(
         confirmedFields
         vintageAnswer
         detectedItemType
+        toFinishReason
         duplicateChecked
         candidates(first: 4) {
           edges {

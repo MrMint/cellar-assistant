@@ -56,6 +56,23 @@ export const readDraftNow = async (
   throw new Error(UNREACHED);
 };
 
+/** VN-1: a look at the draft: as it was, changed (and followed), or ended. */
+export type Looked = "same" | "changed" | ClosedDraft;
+
+/** `work`'s answer, or undefined when it failed or took longer than `ms`. */
+export const within = <T>(
+  work: Promise<T>,
+  ms: number,
+): Promise<T | undefined> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  return Promise.race([work.catch(() => undefined), late]).finally(() =>
+    clearTimeout(timer),
+  );
+};
+
 /** VE-9: it ended somewhere else, so nothing here was saved or added. */
 export class DraftClosedError extends Error {
   readonly closed: ClosedDraft;
@@ -124,10 +141,9 @@ export const draftBottleIds = async (
   isMatch = false,
 ): Promise<string[]> => {
   const now = await readDraftNow(client, onboardingId);
-  const closed = isMatch ? closedDraft(onboardingId, now) : undefined;
-  if (closed?.how === "finished") throw new DraftClosedError(closed);
-  if (now?.status === "DISCARDED") {
-    throw new Error("This draft was deleted. Nothing was added.");
+  const closed = closedDraft(onboardingId, now);
+  if (closed !== undefined && (isMatch || closed.how === "deleted")) {
+    throw new DraftClosedError(closed);
   }
   return Array.from({ length: quantity }, (_, index) =>
     draftBottleId(onboardingId, now?.reopenCount ?? 0, index),

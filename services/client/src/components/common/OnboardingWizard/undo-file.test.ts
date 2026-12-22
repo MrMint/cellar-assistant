@@ -390,6 +390,56 @@ describe("filedBottleOf", () => {
   });
 });
 
+describe("undoFinish of a draft added with no bottle (VN-3)", () => {
+  const input = {
+    onboardingId: "draft-1",
+    cellarId: null,
+    noCellar: true,
+    fields: { name: "Demo Cava", attributes: {} },
+  } as never;
+  const filed = filedBottleOf(
+    { cellarId: null, resumed: true, itemOnboardingId: "draft-1" },
+    { input, typed: true },
+  );
+  const run = async (reopened: string, saved = "ItemOnboarding") => {
+    const calls: string[] = [];
+    assert.ok(filed);
+    const said = await undoFinish(
+      {
+        remove: never,
+        takeBack: never,
+        closeSettled: async () => {},
+        reopen: (async () => {
+          calls.push("reopen");
+          return { data: { reopenDraft: { __typename: reopened } } };
+        }) as never,
+        save: (async () => {
+          calls.push("save");
+          return { data: { saveDraft: { __typename: saved } } };
+        }) as never,
+      },
+      filed,
+    );
+    return { calls, said };
+  };
+
+  test("the draft comes back, and no bottle is looked for", async () => {
+    assert.deepEqual(await run("ItemOnboarding"), {
+      calls: ["reopen", "save"],
+      said: null,
+    });
+  });
+
+  test("someone else's draft is refused: nothing is saved, and it says so", async () => {
+    await assert.rejects(run("NotFoundError"), /isn’t back on To finish/);
+  });
+
+  test("what was typed is refused: it says to check", async () => {
+    const { said } = await run("ItemOnboarding", "NotFoundError");
+    assert.match(said ?? "", /may be missing/);
+  });
+});
+
 describe("undoLanding (F-212)", () => {
   test("Undo on a resumed draft lands on To finish, not the camera", () => {
     const filed = filedBottleOf({
