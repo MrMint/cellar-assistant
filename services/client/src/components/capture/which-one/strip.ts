@@ -9,7 +9,6 @@
  */
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
-import { addedWords } from "@/components/drafts/needs";
 
 export type StripStatus =
   | "which"
@@ -174,8 +173,9 @@ export const leadLine = (entry: StripEntry): LeadLine => {
       // No bottle, so nothing to take back.
       if (!inCellar(entry)) {
         return {
-          name: null,
-          status: addedWords(entry.name ?? "it", false),
+          // VI-7: the name can be cut short, the words can't.
+          name: entry.name ?? null,
+          status: "Saved, not in a cellar",
           action: null,
         };
       }

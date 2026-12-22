@@ -35,6 +35,7 @@
  *   navigations echo back as an equal query and are ignored, so the echo of an
  *   older keystroke can never overwrite newer typing.
  */
+import { hasValidGs1CheckDigit } from "@cellar-assistant/contracts/barcodes";
 
 /** The 300 ms pause the old box waited before navigating. */
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -207,6 +208,16 @@ export const syncFromUrl = (
 export const typedBarcode = (query: string): string | null => {
   const digits = query.replace(/[\s-]/g, "");
   return /^(?:\d{8}|\d{12,14})$/.test(digits) ? digits : null;
+};
+
+/**
+ * VI-1: typed digits that are a whole barcode, so they are looked up as a
+ * scanned one is. The check digit tells one from a number that is only as
+ * long.
+ */
+export const checkedBarcode = (query: string): string | null => {
+  const code = typedBarcode(query);
+  return code !== null && hasValidGs1CheckDigit(code) ? code : null;
 };
 
 /** Add, to photograph the bottle this code is on (V3-10): never a name. */

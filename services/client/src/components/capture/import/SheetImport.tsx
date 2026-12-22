@@ -8,6 +8,10 @@ import {
   ITEM_TYPES,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import {
+  containerCountLabel,
+  typeWords,
+} from "@/components/drink-log/type-words";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -36,6 +40,7 @@ import {
   parseSheet,
   SHEET_OFFERED,
   type Sheet,
+  textOf,
 } from "./parse";
 import { goesToFinish, planOf, type RowMatch } from "./plan";
 
@@ -84,7 +89,7 @@ export function SheetImport({
   cellars: readonly AddableCellar[];
   cellarId: string | null;
   onCellarChange: (cellarId: string) => void;
-  /** A new file or column map: a new import (F-28). */
+  /** A new file: a new import (F-28). */
   onNewImport: () => void;
   renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
 }) {
@@ -101,12 +106,12 @@ export function SheetImport({
   );
   const asked = useImportMatches(cellarId, rows);
   const matches = asked.state === "done" ? asked.matches : null;
-  const matchError = asked.state === "error" ? asked.message : null;
+  const unread = asked.state === "error" ? asked : null;
 
   const take = async (files: readonly File[]) => {
     const file = files[0];
     if (file === undefined) return;
-    const text = await file.text();
+    const text = textOf(new Uint8Array(await file.arrayBuffer()));
     const outcome = parseSheet(text, file.name);
     if (!outcome.ok) {
       setProblem(
@@ -206,7 +211,9 @@ export function SheetImport({
     const match = answered.get(rowIndex);
     if (match === undefined) {
       return {
-        words: [matches === null ? "Checking" : "–"],
+        words: [
+          unread !== null ? "Not checked" : matches === null ? "Checking" : "–",
+        ],
         ok: false,
         rank: 2,
       };
@@ -275,6 +282,16 @@ export function SheetImport({
     if (row?.checkYear !== true) return null;
     return row.vintage === null ? "Year left out" : `Reads as ${row.vintage}`;
   };
+  /** VH-8: the kind a row lands as, for its container's word. */
+  const kindOf = (rowIndex: number): string => {
+    const match = answered.get(rowIndex);
+    return (
+      (match?.status === "MATCH" ? match.candidates[0]?.itemType : undefined) ??
+      byRow.get(rowIndex)?.itemType ??
+      picked.get(rowIndex) ??
+      ""
+    );
+  };
   /** The number a doubtful Bottles cell lands as. */
   const landsAs = (rowIndex: number): string | null => {
     const row = byRow.get(rowIndex);
@@ -282,8 +299,6 @@ export function SheetImport({
   };
   const pickField = (column: number, next: Field) => {
     if (next === map[column]) return;
-    // F-28: a new reading of the file is a new import.
-    onNewImport();
     setMap((current) => assignField(current, column, next));
   };
 
@@ -337,8 +352,8 @@ export function SheetImport({
         )}
         <div className="t-cap tabular flex items-center justify-between gap-3 text-ink-2 max-md:flex-col max-md:items-start">
           <span aria-live="polite">
-            {matchError !== null
-              ? matchError
+            {unread !== null
+              ? unread.message
               : matches === null
                 ? `Checking ${rows.length} rows…`
                 : tallyWords(tally)}
@@ -346,6 +361,15 @@ export function SheetImport({
             {inFinish > 0 && ` · ${inFinish} already in To finish`}
             {skipped > 0 && ` · ${skipped} with no name left out`}
           </span>
+          {unread !== null && (
+            <Button
+              variant="outline"
+              className="shrink-0"
+              onClick={unread.askAgain}
+            >
+              Try again
+            </Button>
+          )}
           {/* The words wrap; the cellar they go to keeps its name. */}
           <span className="flex max-w-1/2 min-w-0 shrink-0 max-md:max-w-full">
             <IntoCellar
@@ -495,8 +519,8 @@ export function SheetImport({
                   yearAs(rowIndex),
                   cellOf("kind"),
                   lands !== null
-                    ? `“${bottles}” bottles`
-                    : `${count} ${count === 1 ? "bottle" : "bottles"}`,
+                    ? `“${bottles}” ${typeWords(kindOf(rowIndex)).containers}`
+                    : containerCountLabel(kindOf(rowIndex), count),
                   lands,
                 ].filter((fact) => fact !== null && fact !== "");
                 return (

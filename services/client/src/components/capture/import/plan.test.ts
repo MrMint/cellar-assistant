@@ -15,6 +15,7 @@ import {
   planOf,
   type RowMatch,
   runImport,
+  type SentIn,
 } from "./plan";
 
 const row = (rowIndex: number, over: Partial<ImportRow> = {}): ImportRow => ({
@@ -325,4 +326,79 @@ describe("the per-call bottle cap (F-39)", () => {
       "1,025 bottles is more than 1,000 in one go, so they go in as 2 sends",
     );
   });
+});
+
+describe("R-159: a retry after a send that failed part-way", () => {
+  /** The actor's page rule: a page it holds any of is not written again. */
+  const cellar = () => {
+    const times = new Map<number, number>();
+    let calls = 0;
+    let failOn: number | null = null;
+    const send: ImportSend = async ({ input }) => {
+      calls += 1;
+      if (calls === failOn) return { ok: false, message: "no" };
+      const replay = input.rows.some((each) => times.has(each.rowIndex));
+      if (!replay)
+        for (const { rowIndex } of input.rows)
+          times.set(rowIndex, (times.get(rowIndex) ?? 0) + 1);
+      const held = input.rows.filter((each) => times.has(each.rowIndex));
+      return {
+        ok: true,
+        added: held.length,
+        toFinish: 0,
+        firstIds: held.map((each) => String(each.rowIndex)),
+        cellarItemIds: [],
+        draftIds: [],
+      };
+    };
+    return {
+      times,
+      send,
+      failNext: (page: number) => {
+        failOn = calls + page;
+      },
+    };
+  };
+  const rowsBut = (...left: number[]) =>
+    Array.from({ length: 250 }, (_, rowIndex) => rowIndex)
+      .filter((rowIndex) => !left.includes(rowIndex))
+      .map((rowIndex) => ({
+        rowIndex,
+        itemId: `i${rowIndex}`,
+        itemType: "WINE" as const,
+        name: `Row ${rowIndex}`,
+        vintage: null,
+        quantity: 1,
+      }));
+
+  for (const [what, first, second] of [
+    ["a row joins", rowsBut(5), rowsBut()],
+    ["a row leaves", rowsBut(), rowsBut(5)],
+    ["one joins and one leaves", rowsBut(5), rowsBut(150)],
+  ] as const) {
+    it(`${what}: every row is added once, and none is missing`, async () => {
+      const { times, send, failNext } = cellar();
+      let sentIn: SentIn = new Map();
+      const run = (rows: typeof first) =>
+        runImport({
+          cellarId: "c",
+          importId: "same",
+          rows,
+          send,
+          sentIn,
+          onSend: (next) => {
+            sentIn = next;
+          },
+        });
+      failNext(2);
+      expect((await run(first)).ok).toBe(false);
+      expect(times.size).toBe(100);
+      // The retry fails part-way too, with the rows changed.
+      failNext(3);
+      expect((await run(second)).ok).toBe(false);
+      const last = await run(second);
+      expect(last).toMatchObject({ ok: true, added: second.length });
+      for (const { rowIndex } of second) expect(times.get(rowIndex)).toBe(1);
+    });
+  }
 });
