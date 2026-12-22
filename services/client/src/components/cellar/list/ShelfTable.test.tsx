@@ -65,7 +65,11 @@ const bottle: Bottle = {
   ],
 };
 
-const table = (visitor: { ownerName: string } | null, count = 1) =>
+const table = (
+  visitor: { ownerName: string } | null,
+  count = 1,
+  over: Partial<Bottle> = {},
+) =>
   renderToStaticMarkup(
     <Provider value={client}>
       <ShelfVisitorContext.Provider value={visitor}>
@@ -75,7 +79,7 @@ const table = (visitor: { ownerName: string } | null, count = 1) =>
               key: "all",
               count,
               average: null,
-              bottles: [{ ...bottle, count }],
+              bottles: [{ ...bottle, count, ...over }],
             },
           ]}
           sort={null}
@@ -125,6 +129,26 @@ describe("ShelfTable", () => {
     const cells = table(null).match(/<td[^>]*>/g) ?? [];
     assert.equal(cells.length, 11);
     for (const cell of cells) assert.doesNotMatch(cell, /[" ]flex[" ]/);
+  });
+
+  test("VA-2: a row of several counts its dates and places, and the counts wrap", () => {
+    const [one] = bottle.bottles;
+    assert.ok(one);
+    const html = table(null, 2, {
+      bottles: [
+        one,
+        { ...one, id: "b2", location: null, drinkBy: null, due: null },
+      ],
+    });
+    for (const line of [
+      "1 of 2 by Mar 2027",
+      "1 of 2 to drink soon",
+      "1 of 2 in Rack C, row 8",
+    ]) {
+      const tag = new RegExp(`<span class="([^"]*)">${line}<`).exec(html)?.[1];
+      assert.match(tag ?? line, /line-clamp-2/);
+      assert.doesNotMatch(tag ?? "", /truncate/);
+    }
   });
 
   test("V1-19: a row of several says how many; one says nothing", () => {

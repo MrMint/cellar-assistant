@@ -567,19 +567,24 @@ function TableRow({
         </td>
       )}
       {columns.includes("drink") && (
-        <td className="tabular">
-          <span className="t-body block truncate">
+        // VA-2: a count ("2 of 3 past their best") wraps; cut, it says nothing.
+        <td className="tabular pr-3">
+          <span className="t-body line-clamp-2">
             {drinkByLine(bottle, drinkByLabel) ?? "–"}
           </span>
           {bottle.due && (
-            <span className="t-cap block truncate text-ink-2">
+            <span className="t-cap line-clamp-2 text-ink-2">
               {dueLabel(bottle)}
             </span>
           )}
         </td>
       )}
       {columns.includes("location") && (
-        <td className="t-body truncate pr-3">{locationLabel(bottle) ?? "–"}</td>
+        <td className="t-body pr-3">
+          <span className="line-clamp-2 wrap-break-word">
+            {locationLabel(bottle) ?? "–"}
+          </span>
+        </td>
       )}
       {columns.includes("added") && (
         <td className="t-body tabular">{addedLabel(bottle.addedAt)}</td>
