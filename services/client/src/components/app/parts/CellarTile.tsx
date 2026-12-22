@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { type AppIcon, ICON_STROKE } from "../icons";
+import { usePhoto } from "./Photo";
 import { formatKitScore, Stars } from "./Stars";
 
 export type CellarTileProps = {
@@ -42,20 +43,6 @@ export type CellarTileProps = {
   /** Wide tile: spans two columns with the note beside the photo. */
   wide?: { note: string; date?: string };
   className?: string;
-};
-
-/**
- * A photo's URL until it fails to load, then null, so the tile draws its
- * no-photo face and not the browser's broken-image icon.
- */
-export const usePhoto = (
-  url: string | null | undefined,
-): { url: string | null; onError: () => void } => {
-  const [failed, setFailed] = useState<string | null>(null);
-  return {
-    url: url && url !== failed ? url : null,
-    onError: () => setFailed(url ?? null),
-  };
 };
 
 /**

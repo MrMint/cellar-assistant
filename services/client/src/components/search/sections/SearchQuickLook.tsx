@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import {
   lazy,
   type MouseEvent,
@@ -15,9 +14,9 @@ import {
   rowFocusTarget,
   useListSelection,
 } from "@/components/app/overlays/list-selection";
-import { itemTypeTokens, TypeGlyph } from "@/components/app/TypeChip";
+import { Photo } from "@/components/app/parts/Photo";
+import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -34,31 +33,25 @@ const PlacePane = lazy(() =>
   })),
 );
 
-const isItemType = (value: string): value is ApiItemType =>
-  value in itemTypeTokens;
-
 /** The pane's 320 photo: the row's own, or the kit's no-photo plate. */
 function PanePhoto({ row }: { row: LookRow }) {
-  if (row.thumb.kind === "image") {
-    return (
-      <Image
-        src={row.thumb.url}
-        alt=""
-        fill
-        sizes="440px"
-        placeholder={getNextPlaceholder(row.thumb.placeholder)}
-        className="object-cover"
-      />
-    );
-  }
+  const image = row.thumb.kind === "image" ? row.thumb : null;
   return (
-    <span className="flex size-full items-center justify-center text-glyph">
-      {row.look?.kind === "place" ? (
-        <Place aria-hidden strokeWidth={1.25} className="size-16" />
-      ) : row.thumb.kind === "item" && isItemType(row.thumb.itemType) ? (
-        <TypeGlyph type={row.thumb.itemType} className="size-16" />
-      ) : null}
-    </span>
+    <Photo
+      url={image?.url}
+      fallback={
+        <span className="flex size-full items-center justify-center text-glyph">
+          {row.look?.kind === "place" ? (
+            <Place aria-hidden strokeWidth={1.25} className="size-16" />
+          ) : row.look?.kind === "item" ? (
+            <TypeGlyph type={row.look.itemType} className="size-16" />
+          ) : null}
+        </span>
+      }
+      sizes="440px"
+      placeholder={getNextPlaceholder(image?.placeholder)}
+      className="object-cover"
+    />
   );
 }
 
