@@ -504,6 +504,14 @@ const inSnapshot = <T>(fn: (db: DbOrTx) => Promise<T>): Promise<T> =>
  */
 const DB_TEST_MS = 30_000;
 
+/**
+ * The C2-4 test replays 101 places in batches of two: 9,078 statements, one
+ * after another (counted), against 200 to 1,300 in the others here. About 2 s
+ * alone; at load average 27 on 14 cores a statement's round trip took over
+ * 3 ms and the test passed {@link DB_TEST_MS}.
+ */
+const BACKLOG_TEST_MS = 120_000;
+
 describe.skipIf(skip)("the cluster index in the database", () => {
   afterAll(closeTestDb);
 
@@ -699,7 +707,7 @@ describe.skipIf(skip)("the cluster index in the database", () => {
         expect(state.failures).toBe(1);
       });
     },
-    DB_TEST_MS,
+    BACKLOG_TEST_MS,
   );
 
   it(
