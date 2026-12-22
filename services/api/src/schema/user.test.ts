@@ -606,6 +606,30 @@ describe("Viewer.lovedCounts (F-87)", () => {
   });
 });
 
+describe("Viewer.favoritePlaces (LISTS-3)", () => {
+  it("reads the viewer's own actor, with the count", async () => {
+    const { invoke, calls } = stubSidecar({
+      "UserActor.favoritePlaces": () => ({
+        entries: [],
+        hasNextPage: false,
+        hasPreviousPage: false,
+        totalCount: 2,
+      }),
+    });
+    const result = await run(
+      "{ me { favoritePlaces(first: 1) { totalCount } } }",
+      testContext(invoke, alice),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.me).toEqual({ favoritePlaces: { totalCount: 2 } });
+    expect(calls[0]).toMatchObject({
+      actorType: "UserActor",
+      actorId: alice.id,
+      method: "favoritePlaces",
+    });
+  });
+});
+
 describe("account settings (H-119 / FR-21)", () => {
   it("me.settings reads the viewer's own actor, and only it", async () => {
     const { invoke, calls } = stubSidecar({

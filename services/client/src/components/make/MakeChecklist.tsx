@@ -8,9 +8,10 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
   ingredientName,
-  MAX_SERVINGS,
   MIN_SERVINGS,
+  maxServings,
   scaledAmount,
+  servingsText,
 } from "./scaling";
 
 type Ingredient = RecipeDetailsItem["ingredients"][number];
@@ -32,19 +33,21 @@ export const ingredientCaption = (ingredient: Ingredient): string | null => {
   return availabilityText(availability);
 };
 
-/** "1 drink", "3 drinks". */
-export const servingsText = (servings: number): string =>
-  `${servings} ${servings === 1 ? "drink" : "drinks"}`;
-
 /**
- * The servings stepper (board: an edged 44 box, "− 1 drink +"). Each step
- * ticks; the ends are the same buttons at 40 %.
+ * The servings stepper (board: an edged 44 box, "− 1 drink +"; a dish counts
+ * servings), here and beside the recipe page's ingredients. Each step ticks;
+ * the ends are the same buttons at 40 %.
  */
 export function ServingsStepper({
   servings,
+  base,
+  food = false,
   onChange,
 }: {
   servings: number;
+  /** What the recipe serves as written. */
+  base: number;
+  food?: boolean;
   onChange: (next: number) => void;
 }) {
   const step = (by: number) => {
@@ -60,7 +63,7 @@ export function ServingsStepper({
     >
       <button
         type="button"
-        aria-label="Fewer drinks"
+        aria-label={food ? "Fewer servings" : "Fewer drinks"}
         disabled={servings <= MIN_SERVINGS}
         onClick={() => step(-1)}
         className={button}
@@ -69,14 +72,14 @@ export function ServingsStepper({
       </button>
       <output
         aria-live="polite"
-        className="t-head min-w-20 px-1 text-center text-ink tabular-nums"
+        className="t-head min-w-20 whitespace-nowrap px-1 text-center text-ink tabular-nums"
       >
-        {servingsText(servings)}
+        {servingsText(servings, food)}
       </output>
       <button
         type="button"
-        aria-label="More drinks"
-        disabled={servings >= MAX_SERVINGS}
+        aria-label={food ? "More servings" : "More drinks"}
+        disabled={servings >= maxServings(base)}
         onClick={() => step(1)}
         className={button}
       >

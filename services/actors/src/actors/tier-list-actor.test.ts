@@ -816,6 +816,54 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
       });
     });
 
+    it("START-21: gives a place's kind and street, but only one everyone can see", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const id = await seedTierList(db, {
+          listType: "place",
+          createdById: owner,
+          privacy: "PUBLIC",
+        });
+        const shown = await seedPlace(db, "The Wine Bar");
+        const own = await seedPlace(db, "My Back Garden");
+        await db.execute(sql`
+          update public.places
+          set street_address = '12 State St', locality = 'Madison'
+          where id in (${shown}::uuid, ${own}::uuid)
+        `);
+        await db.execute(sql`
+          update public.places
+          set review_status = 'pending', created_by = ${owner}::uuid
+          where id = ${own}::uuid
+        `);
+        const actor = await activate(newTierListActor(id, db));
+        for (const [placeId, band] of [
+          [shown, 5],
+          [own, 4],
+        ] as const) {
+          await actor.addItem(userCtx(owner, "r"), {
+            entry: { type: "PLACE", id: placeId },
+            band,
+          });
+        }
+        const read = (await actor.getShared(anonymousCtx("r"))).entries;
+        expect(read).toEqual([
+          expect.objectContaining({
+            name: "The Wine Bar",
+            category: "bar",
+            streetAddress: "12 State St",
+          }),
+          expect.objectContaining({
+            name: null,
+            location: null,
+            category: null,
+            streetAddress: null,
+          }),
+        ]);
+        expect(JSON.stringify(read)).not.toContain("Back Garden");
+      });
+    });
+
     it("never prints an email-shaped display name", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db, { displayName: "riley@example.com" });
@@ -909,11 +957,123 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
     });
   });
 
+  it("DESK-17: a drink in two cellars names the one that still has a bottle", async () => {
+    await withTestDb(async (db) => {
+      const owner = await seedUser(db);
+      const id = await seedTierList(db, {
+        createdById: owner,
+        listType: "wine",
+      });
+      const both = await seedWine(db, owner, "In both");
+      const finished = await seedWine(db, owner, "Finished");
+      const [stocked, empty] = [randomUUID(), randomUUID()];
+      await db.execute(sql`
+        insert into public.cellars (id, name, created_by_id)
+        values (${stocked}::uuid, 'Stocked', ${owner}::uuid),
+               (${empty}::uuid, 'Empty', ${owner}::uuid)
+      `);
+      await db.execute(sql`
+        insert into public.cellar_items
+          (cellar_id, created_by, wine_id, empty_at, updated_at)
+        values
+          (${stocked}::uuid, ${owner}::uuid, ${both}::uuid, null, now() - interval '1 day'),
+          (${empty}::uuid, ${owner}::uuid, ${both}::uuid, now(), now()),
+          (${empty}::uuid, ${owner}::uuid, ${finished}::uuid, now(), now())
+      `);
+      const actor = await activate(newTierListActor(id, db));
+      const rows = await actor.addSuggestions(userCtx(owner, "r"));
+      const cellarOf = (wineId: string) =>
+        rows.find((row) => row.entry.id === wineId)?.cellarName;
+      expect(cellarOf(both)).toBe("Stocked");
+      // Nothing left anywhere: the row says "Finished", with its last cellar.
+      expect(cellarOf(finished)).toBe("Empty");
+    });
+  });
+
   /* ------------------------------------------------------------------ */
   /* Acceptance #2 — reorderBand batch-renumbers the affected band(s)    */
   /* ------------------------------------------------------------------ */
 
   describe("reorderBand", () => {
+    /* RESILIENCE-21: with `movedId`, only that row moves. */
+    const seedBeers = async (db: DbOrTx) => {
+      const owner = await seedUser(db);
+      const id = await seedTierList(db, {
+        createdById: owner,
+        privacy: "PUBLIC",
+      });
+      const actor = await activate(newTierListActor(id, db));
+      const ctx = userCtx(owner, "r");
+      const name = new Map<string, string>();
+      const ids: Record<string, string> = {};
+      for (const letter of ["A", "B", "C", "D"]) {
+        const wineId = await seedWine(db, owner, letter);
+        const row = await actor.addItem(ctx, {
+          entry: { type: "WINE", id: wineId },
+          band: 3,
+        });
+        name.set(row.id, letter);
+        ids[letter] = row.id;
+      }
+      const of = (letters: string) =>
+        [...letters].map((letter) => ids[letter] ?? "");
+      const order = async () =>
+        (await actor.items(ctx, page)).entries
+          .map(({ node }) => `${name.get(node.id)}${node.band}`)
+          .join(" ");
+      return { actor, ctx, of, order };
+    };
+
+    it("RESILIENCE-21: two devices each move an entry, and both moves are kept", async () => {
+      await withTestDb(async (db) => {
+        const { actor, ctx, of, order } = await seedBeers(db);
+        // One device takes D to the top; the other, still showing A B C D,
+        // moves A down one. An old client sends its whole stale order.
+        await actor.reorderBand(ctx, 3, of("DABC"), of("D")[0]);
+        await actor.reorderBand(ctx, 3, of("BACD"), of("A")[0]);
+        expect(await order()).toBe("D3 B3 A3 C3");
+        // The same across bands: C goes up a band on one device, B goes to
+        // the end on the other, whose order still holds C.
+        await actor.reorderBand(ctx, 4, of("C"), of("C")[0]);
+        await actor.reorderBand(ctx, 3, of("DACB"), of("B")[0]);
+        expect(await order()).toBe("C4 D3 A3 B3");
+      });
+    });
+
+    it("RESILIENCE-21: a tie between two slots goes the way the entry was moved", async () => {
+      await withTestDb(async (db) => {
+        const { actor, ctx, of, order } = await seedBeers(db);
+        await actor.reorderBand(ctx, 3, of("BACD"), of("A")[0]);
+        // C goes up past B on a device still showing A B C D.
+        await actor.reorderBand(ctx, 3, of("ACBD"), of("C")[0]);
+        expect(await order()).toBe("C3 B3 A3 D3");
+      });
+    });
+
+    it("RESILIENCE-21: a neighbour deleted meanwhile is passed over; a deleted moved entry is refused", async () => {
+      await withTestDb(async (db) => {
+        const { actor, ctx, of, order } = await seedBeers(db);
+        await actor.removeItem(ctx, of("B")[0] ?? "");
+        await actor.reorderBand(ctx, 3, of("BDAC"), of("D")[0]);
+        expect(await order()).toBe("D3 A3 C3");
+        await expect(
+          actor.reorderBand(ctx, 3, of("ABCD"), of("B")[0]),
+        ).rejects.toBeInstanceOf(NotFoundError);
+        expect(await order()).toBe("D3 A3 C3");
+      });
+    });
+
+    it("RESILIENCE-21: naming the moved entry does not let a stranger move it", async () => {
+      await withTestDb(async (db) => {
+        const { actor, of, order } = await seedBeers(db);
+        const stranger = await seedUser(db);
+        await expect(
+          actor.reorderBand(userCtx(stranger, "r"), 3, of("DABC"), of("D")[0]),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+        expect(await order()).toBe("A3 B3 C3 D3");
+      });
+    });
+
     it("H5-49: a swap of neighbours names the row the caller moved", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
@@ -974,7 +1134,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
           b.id,
         ]);
 
-        const positions = result
+        const positions = result.items
           .slice()
           .sort((x, y) => x.position - y.position)
           .map((n) => ({ id: n.id, band: n.band, position: n.position }));
@@ -1032,7 +1192,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
           dest0.id,
         ]);
 
-        const destPositions = destResult
+        const destPositions = destResult.items
           .slice()
           .sort((x, y) => x.position - y.position)
           .map((n) => ({ id: n.id, band: n.band, position: n.position }));
@@ -1096,7 +1256,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
 
         const result = await actor.reorderBand(userCtx(owner, "r"), 5, [x.id]);
 
-        expect(result.map((n) => [n.id, n.band, n.position])).toEqual([
+        expect(result.items.map((n) => [n.id, n.band, n.position])).toEqual([
           [x.id, 5, 0],
         ]);
         const [row] = await db
@@ -1138,7 +1298,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
           b.id.toUpperCase(),
         ]);
         expect(
-          reordered
+          reordered.items
             .slice()
             .sort((x, y) => x.position - y.position)
             .map((n) => [n.id, n.position]),
@@ -1255,7 +1415,7 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
           b.id,
         ]);
 
-        const positions = second
+        const positions = second.items
           .slice()
           .sort((x, y) => x.position - y.position)
           .map((n) => ({ id: n.id, position: n.position }));
@@ -1967,8 +2127,11 @@ describe.skipIf(skip)("TierListActor (B7)", () => {
             .where(eq(tierLists.id, seeded.id));
           const bare = await seeded.reopen();
           expect((await bare.get(me)).insightsStatus).toBe("FAILED");
-          await bare.rewriteInsights(me);
-          expect(await pendingRowsOf(db, seeded.id)).toEqual([]);
+          // LISTS-18: with no read to fall back on, Try again asks for one.
+          expect((await bare.rewriteInsights(me)).insightsStatus).toBe(
+            "PENDING",
+          );
+          expect(await pendingRowsOf(db, seeded.id)).toHaveLength(1);
         }),
       );
     });
@@ -2412,6 +2575,50 @@ describe.skipIf(skip)("TierListActor edit history (D4)", () => {
       expect(removed.seq).toBe(top?.seq);
 
       await actor.undo(ctx, removed.seq);
+      expect(await board(actor, ctx)).toEqual(before);
+    });
+  });
+
+  it("H-29: a move and a multi-add return their own seq; an edit made since makes Undo refuse", async () => {
+    await withTestDb(async (db) => {
+      const { actor, wines, ctx } = await setup(db);
+      const added = await actor.addItems(
+        ctx,
+        wines.map((id) => ({ entry: { type: "WINE" as const, id } })),
+      );
+      expect(added.seq).toBe((await actor.editHistory(ctx))?.undo?.seq);
+      const [first, second] = added.added.map((row) => row.id);
+      if (first === undefined || second === undefined) {
+        throw new Error("fixture");
+      }
+      const again = await actor.addItems(
+        ctx,
+        wines.map((id) => ({ entry: { type: "WINE" as const, id } })),
+      );
+      expect(again.seq).toBeNull();
+
+      // The wrong user moves nothing, and so writes no edit to undo.
+      const stranger = await seedUser(db);
+      await expect(
+        actor.reorderBand(userCtx(stranger, "r"), 5, [first], first),
+      ).rejects.toThrow();
+      expect((await actor.editHistory(ctx))?.undo?.seq).toBe(added.seq);
+
+      const before = await board(actor, ctx);
+      const moved = await actor.reorderBand(ctx, 5, [first], first);
+      expect(moved.seq).toBe((await actor.editHistory(ctx))?.undo?.seq);
+      // Where it already stands: nothing recorded, nothing to undo.
+      expect((await actor.reorderBand(ctx, 5, [first], first)).seq).toBeNull();
+
+      // Another device's edit on top: this move's Undo is refused.
+      const theirs = await actor.reorderBand(ctx, 4, [second], second);
+      const both = await board(actor, ctx);
+      await expect(actor.undo(ctx, moved.seq ?? 0)).rejects.toMatchObject({
+        reason: "TIER_LIST_HISTORY_MOVED",
+      });
+      expect(await board(actor, ctx)).toEqual(both);
+      await actor.undo(ctx, theirs.seq ?? 0);
+      await actor.undo(ctx, moved.seq ?? 0);
       expect(await board(actor, ctx)).toEqual(before);
     });
   });

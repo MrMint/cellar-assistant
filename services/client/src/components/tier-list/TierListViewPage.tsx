@@ -436,6 +436,9 @@ function useHistory(server: TierListHistoryView | null) {
   return { history, setHistory, markEdited };
 }
 
+/** A swap's Undo that could move neither entry back (H-29). */
+const SWAP_STAYS = "This list changed somewhere else. The swap stays.";
+
 /**
  * The newest edit the list's history names: what an Edit order session opens
  * on. Every edit made after it carries a higher `seq`.
@@ -613,11 +616,31 @@ export function TierListViewPage({
     markEdited,
   } = useHistory(data.history);
   const steppingRef = useRef(false);
+  /**
+   * H-29: the newest edit made on this page, until the refresh names it. The
+   * bar's Undo steps this one, not whatever the refresh brings on top.
+   */
+  const ownSeq = useRef<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new history is the trigger, not something the effect reads.
+  useEffect(() => {
+    ownSeq.current = null;
+  }, [data.history]);
 
   const canArrange = data.isOwner;
   const isArranging = canArrange && arranging;
   /** FR-8: the newest seq when Edit order opened; null outside it. */
   const [sessionFloor, setSessionFloor] = useState<number | null>(null);
+  /**
+   * A step was refused because another device had edited the list. Its edit is
+   * not this session's to undo, so the refresh that brings it in raises the
+   * floor past it.
+   */
+  const changedElsewhere = useRef(false);
+  useEffect(() => {
+    if (!changedElsewhere.current) return;
+    changedElsewhere.current = false;
+    setSessionFloor(newestSeq(data.history ?? NO_HISTORY));
+  }, [data.history]);
   const history = useMemo(
     () => sessionHistory(listHistory, isArranging ? sessionFloor : null),
     [listHistory, isArranging, sessionFloor],
@@ -710,7 +733,10 @@ export function TierListViewPage({
     async (direction: "undo" | "redo", expected?: number) => {
       if (steppingRef.current) return;
       steppingRef.current = true;
-      const expectedSeq = expected ?? (await seqToStep(direction));
+      const expectedSeq =
+        expected ??
+        (direction === "undo" ? ownSeq.current : null) ??
+        (await seqToStep(direction));
       if (typeof expectedSeq !== "number") {
         steppingRef.current = false;
         const verb = direction === "undo" ? "Undo" : "Redo";
@@ -730,9 +756,11 @@ export function TierListViewPage({
       steppingRef.current = false;
       if (!result.success) {
         notify(result.error, { tone: "error", id: TIER_LIST_EDIT_TOAST });
+        changedElsewhere.current = result.moved === true;
         refresh();
         return;
       }
+      ownSeq.current = null;
       setHistory(result.history);
       const opposite = direction === "undo" ? "redo" : "undo";
       notify(historyStepMessage(direction, result.applied), {
@@ -779,6 +807,16 @@ export function TierListViewPage({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [addOpen, history.canRedo, history.canUndo, isArranging, pairing, step]);
 
+  const handleEdited = useCallback(
+    (seq: number | null) => {
+      // A move that moved nothing left nothing to undo.
+      if (seq === null) return;
+      ownSeq.current = seq;
+      markEdited();
+    },
+    [markEdited],
+  );
+
   /**
    * X16: everything picked goes on as one multi-add — one edit, so the
    * toast's Undo takes all of it back — each in the band your own verdict
@@ -812,9 +850,9 @@ export function TierListViewPage({
         notify(message, { id: TIER_LIST_EDIT_TOAST });
         return;
       }
-      markEdited();
+      handleEdited(result.editSeq);
       // The add's own edit, read back with it: the toast's Undo takes back
-      // exactly that, or is not offered (`addedEntriesEditSeq`).
+      // exactly that, or is not offered.
       const editSeq = result.editSeq;
       notify(message, {
         id: TIER_LIST_EDIT_TOAST,
@@ -822,57 +860,47 @@ export function TierListViewPage({
       });
       refresh();
     },
-    [addItemsToTierListAction, data.id, markEdited, refresh, step],
+    [addItemsToTierListAction, data.id, handleEdited, refresh, step],
   );
 
   /**
-   * F-89: takes back this page's own last `count` edits, newest first, and
-   * only while the newest is one of them: a move of one of `names` made after
-   * `floor` (the newest seq known before they were made). An edit another
-   * tab made in between is never taken back. Waits, as `seqToStep` does, for
-   * the refresh to name the newest. Whether all of them went.
+   * F-89: takes back this page's own edits, named by `seq` (H-29), newest
+   * first: all of them or none. Edits that are not in a row have another
+   * device's between them, so the older could not follow the newer back, and
+   * neither is tried. An edit made since is on top, and the first is refused.
+   * One landing between the two undos themselves is the one way to half of
+   * it, and is said. Null when all of them went, else why not.
    */
   const undoOwnEdits = useCallback(
-    async (
-      count: number,
-      names: readonly string[],
-      floor: number,
-    ): Promise<boolean> => {
-      if (steppingRef.current) return false;
+    async (seqs: readonly number[]): Promise<string | null> => {
+      if (steppingRef.current) return "Still undoing. Try again.";
+      if (seqs.some((seq, i) => i > 0 && seq !== (seqs[i - 1] ?? 0) + 1)) {
+        return SWAP_STAYS;
+      }
       steppingRef.current = true;
+      let taken = 0;
       try {
-        for (let waited = 0; ; waited += STEP_SEQ_POLL_MS) {
-          const undo = historyRef.current.undo;
-          if (undo !== null && undo.seq > floor) break;
-          if (waited >= STEP_SEQ_WAIT_MS) return false;
-          await new Promise((resolve) => setTimeout(resolve, STEP_SEQ_POLL_MS));
-        }
-        let view = historyRef.current;
-        for (let taken = 0; taken < count; taken += 1) {
-          const newest = view.undo;
-          if (
-            newest === null ||
-            newest.seq <= floor ||
-            newest.kind !== "MOVE" ||
-            !names.includes(newest.entryName ?? "")
-          ) {
-            return false;
+        for (const seq of [...seqs].reverse()) {
+          const result = await undoAction(data.id, seq);
+          if (!result.success) {
+            if (taken > 0) {
+              return "Only one of them moved back. The other stays where the swap put it.";
+            }
+            return result.moved === true ? SWAP_STAYS : result.error;
           }
-          const result = await undoAction(data.id, newest.seq);
-          if (!result.success) return false;
+          taken += 1;
+          ownSeq.current = null;
           setHistory(result.history);
-          view = result.history;
         }
-        return true;
       } finally {
         steppingRef.current = false;
         refresh();
       }
+      return null;
     },
     [data.id, refresh, setHistory, undoAction],
   );
 
-  const handleEdited = useCallback(() => markEdited(), [markEdited]);
   const handleUndo = useCallback(
     (seq?: number) => void step("undo", seq),
     [step],
@@ -1485,9 +1513,9 @@ export function TierListViewPage({
     if (calls === null) return;
     setSwapping(true);
     let failed: string | null = null;
-    let done = 0;
-    const floor = newestSeq(historyRef.current);
-    // Across bands the API reorders one band per call: two calls, two edits.
+    const seqs: number[] = [];
+    // The API moves one entry per call (RESILIENCE-21), so a swap is two calls
+    // and two edits, unless the two are neighbours.
     // The swap is one unit all the same (F-89): a half-done swap is taken
     // back, and its Undo takes back both.
     for (const call of calls) {
@@ -1496,17 +1524,13 @@ export function TierListViewPage({
         failed = result.error ?? "Couldn’t swap them just now.";
         break;
       }
-      done += 1;
-      markEdited();
+      if (result.editSeq != null) {
+        seqs.push(result.editSeq);
+        handleEdited(result.editSeq);
+      }
     }
-    const names = [aId, bId].flatMap((id) => {
-      const name = data.items.find((entry) => entry.id === id)?.name;
-      return name === undefined ? [] : [name];
-    });
     if (failed !== null) {
-      // The refresh names the half's edit, which the step waits for.
-      if (done > 0) refresh();
-      const undone = done === 0 || (await undoOwnEdits(done, names, floor));
+      const undone = (await undoOwnEdits(seqs)) === null;
       setSwapping(false);
       notify(
         undone
@@ -1521,13 +1545,17 @@ export function TierListViewPage({
     closeCompare();
     notify("Swapped", {
       id: TIER_LIST_EDIT_TOAST,
-      undo: () =>
-        void undoOwnEdits(done, names, floor).then((undone) => {
-          notify(undone ? "Swap undone" : "Couldn’t undo the swap.", {
-            id: TIER_LIST_EDIT_TOAST,
-            ...(undone ? {} : { tone: "error" as const }),
-          });
-        }),
+      ...(seqs.length === 0
+        ? {}
+        : {
+            undo: () =>
+              void undoOwnEdits(seqs).then((refused) => {
+                notify(refused ?? "Swap undone", {
+                  id: TIER_LIST_EDIT_TOAST,
+                  ...(refused === null ? {} : { tone: "error" as const }),
+                });
+              }),
+          }),
     });
     refresh();
   }, [
@@ -1535,8 +1563,7 @@ export function TierListViewPage({
     closeCompare,
     data.id,
     data.isOwner,
-    data.items,
-    markEdited,
+    handleEdited,
     picks,
     refresh,
     reorderBandAction,
@@ -2292,19 +2319,21 @@ export function TierListViewPage({
       </div>
       {/* W-10: Back, like every other pushed page, named for where it goes
           (H5-32/H5-64), with the title beside it (FI3-20a): the title is the
-          page's h1 (and the morph target) and wraps, never cut. */}
+          page's h1 (and the morph target). */}
       <AppBar
         parent="/tier-lists"
         backLabel="Back to Lists"
+        // RESILIENCE-32: Back and ⋯ stay level with a long title's first line.
+        className="[&>div:first-child]:items-start"
         title={
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1 pt-1.5">
             {/* B05: the target of TierListCard's title morph (H-7). F-49:
                 AppBar's own title style (t-screen), as every pushed page;
-                it wraps rather than truncating. */}
+                it wraps, to two lines at most (RESILIENCE-32). */}
             <MorphTitle>
               <h1
                 ref={titleRef}
-                className="t-screen m-0 min-w-0 break-words text-ink"
+                className="t-screen m-0 line-clamp-2 min-w-0 break-words text-ink"
               >
                 {data.name}
               </h1>
@@ -2488,7 +2517,7 @@ export function TierListViewPage({
         hideTitle
       >
         <div className="flex flex-col pb-2">
-          <h2 className="t-title m-0 pb-2 font-light break-words text-ink">
+          <h2 className="t-title m-0 mb-2 line-clamp-2 font-light break-words text-ink">
             {data.name}
           </h2>
           {/* LISTS-13: Arrange's sheet has it too (LST-26). */}
@@ -2583,7 +2612,7 @@ export function TierListViewPage({
               <span className="flex min-h-14 flex-1 items-center justify-between gap-3 border-line border-t">
                 <span className="t-body">Details</span>
                 <span className="t-cap text-ink-2">
-                  Name, note, who sees it
+                  Name, description, who sees it
                 </span>
               </span>
             </button>

@@ -40,6 +40,13 @@ export const CellarCardFragment = graphql(`
     __typename
     id
     name
+    privacy
+    place {
+      __typename
+      id
+      name
+      displayName
+    }
     createdById
     coOwnerIds
     createdBy {
@@ -111,6 +118,13 @@ export const CellarInfoFragment = graphql(`
     __typename
     id
     name
+    privacy
+    place {
+      __typename
+      id
+      name
+      displayName
+    }
     createdById
     createdBy {
       __typename

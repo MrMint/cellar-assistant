@@ -165,6 +165,10 @@ export const tableSortOf = (arrangement: Arrangement): TableSort | null => {
   }
 };
 
+/** The column's words, for the Arrange button (DESK-41, A101). */
+export const columnLabel = (column: TableColumn): string | undefined =>
+  COLUMNS.find((c) => c.column === column)?.label;
+
 /** The next sort after a click on `column`'s head. */
 export const nextTableSort = (
   current: TableSort | null,

@@ -33,3 +33,14 @@ export const reviewRestoreWrite = (
   score: review.score,
   text: reviewTextForSave(review.text ?? undefined),
 });
+
+/**
+ * Who reads a review, in one line under its box (L10). A review is seen by
+ * whoever may see its recipe, so the recipe's privacy is the answer.
+ */
+export const reviewAudience = (privacy: string | null | undefined): string => {
+  if (privacy === "PUBLIC") return "Everyone can read your review";
+  if (privacy === "PRIVATE")
+    return "Only you can read it until you share the recipe";
+  return "Anyone who can see this recipe can read your review";
+};

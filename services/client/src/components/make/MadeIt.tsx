@@ -45,7 +45,7 @@ export const usedBottles = (ingredients: readonly Ingredient[]): UsedBottle[] =>
 /**
  * The Made it screen (Recipes-Make board): the recipe's plate, "Made it",
  * "Rate it" in place (stars that save on the tap, and Add a note: `RateIt`;
- * L29, never PourSheet), the bottles it came from, and Recipe / Done. The log
+ * L29, never PourSheet), the bottles it came from, and Make another / Done. The log
  * itself and its Undo are Make mode's; this screen only shows what happened.
  *
  * Not built: the board's "Your 3rd <drink>" and "Your log" link. The API has
@@ -55,12 +55,12 @@ export const usedBottles = (ingredients: readonly Ingredient[]): UsedBottle[] =>
 export function MadeIt({
   recipe,
   viewerId,
-  onRecipe,
+  onAnother,
   onDone,
 }: {
   recipe: RecipeDetailsItem;
   viewerId: string | null;
-  onRecipe: () => void;
+  onAnother: () => void;
   onDone: () => void;
 }) {
   const mine =
@@ -94,6 +94,7 @@ export function MadeIt({
         <RateIt
           key={mine?.id ?? "new"}
           recipeId={recipe.id}
+          privacy={recipe.privacy}
           myReview={
             mine === null
               ? null
@@ -120,8 +121,8 @@ export function MadeIt({
         )}
       </div>
       <footer className="sticky bottom-0 grid grid-cols-2 gap-3 border-rule border-t bg-background px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <Button variant="outline" onClick={onRecipe}>
-          Recipe
+        <Button variant="outline" onClick={onAnother}>
+          Make another
         </Button>
         <Button onClick={onDone}>Done</Button>
       </footer>

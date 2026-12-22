@@ -178,8 +178,43 @@ describe("RecipeDetails (Recipes-Page)", () => {
     assert.match(stripTags(signedIn), /Want to try/);
     assert.match(signedIn, /data-makeability="one_away"/);
     assert.match(stripTags(signedIn), /One bottle away/);
-    assert.match(signedIn, /href="\/recipes\/bar"[^>]*>Make now</);
+    // Something is missing: the way out is the pantry (RECIPES-20).
+    assert.match(signedIn, /href="\/recipes\/bar\/pantry"[^>]*>Pantry</);
     assert.match(stripTags(signedIn), /Make it· 1 missing/);
+  });
+
+  test("a full bar leads to everything it makes (RECIPES-20)", () => {
+    const page = render(
+      <RecipeDetails
+        recipe={{
+          ...recipe,
+          makeability: { status: "MAKE_NOW", missing: [], substituteCount: 0 },
+        }}
+      />,
+    );
+    assert.match(page, /href="\/recipes\/bar"[^>]*>What can I make</);
+  });
+
+  test("someone else's recipe names its author, yours does not (RECIPES-14)", () => {
+    const by = { ...recipe, created_by_id: "u9", created_by_name: "Maya" };
+    const theirs = render(<RecipeDetails recipe={by} viewerId="me" />);
+    assert.match(
+      theirs,
+      /By <a[^>]*href="\/users\/u9"[^>]*>Maya<\/a> · Cocktail/,
+    );
+    const yours = render(<RecipeDetails recipe={by} viewerId="u9" />);
+    assert.doesNotMatch(yours, /By </);
+  });
+
+  test("a recipe with no method can be made; food counts servings (RECIPES-18)", () => {
+    const page = render(
+      <RecipeDetails
+        recipe={{ ...recipe, type: "food", serving_size: 4, instructions: [] }}
+      />,
+    );
+    assert.match(page, /href="\/recipes\/r1\/make"/);
+    assert.match(stripTags(page), /4 servings/);
+    assert.match(page, /aria-label="More servings"/);
   });
 
   test("method: numbered steps, type chip, equipment, time", () => {
