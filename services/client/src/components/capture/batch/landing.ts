@@ -55,8 +55,8 @@ const photos = (n: number): string => `${n} ${n === 1 ? "photo" : "photos"}`;
 
 /**
  * What Done does with this run's rows. A run still going sends what waits
- * (it ends in To finish); a stopped run never will (F-17), so its waiting
- * photos are said as "not sent", never counted as kept.
+ * (it ends in To finish); a stopped run never will (F-17), so a waiting
+ * photo the server hasn't kept is said as "not sent", never counted as kept.
  */
 export function landing(
   cellarId: string,
@@ -70,10 +70,13 @@ export function landing(
     cellarId,
     added.map((row) => row.cellarItemId ?? ""),
   );
-  // Waiting on the person, or still reading: both end up in To finish.
-  const unsent = stopped
-    ? rows.filter((row) => row.status === "waiting").length
-    : 0;
+  // Waiting on the person, or still reading: both end up in To finish. A
+  // failed photo with no session never reached the server.
+  const unsent = rows.filter(
+    (row) =>
+      (stopped && row.status === "waiting" && row.kept !== true) ||
+      (row.status === "failed" && row.onboardingId === undefined),
+  ).length;
   const kept =
     rows.filter((row) => row.status !== "added" && row.status !== "undone")
       .length - unsent;

@@ -25,17 +25,12 @@ import {
   MAX_BATCH,
   runCountLine,
 } from "./captures";
+import { photosOnly } from "./photos-only";
 import { CaptureRunToFinishQuery } from "./queries";
 import { useCaptureSnapshot, useFinishRun } from "./useCaptures";
 
 /** Photos a drop or a paste may hold. */
 export const PHOTO_ACCEPT = ["image/*"] as const;
-
-/** Image files out of a paste (⌘ V). */
-export const pastedImages = (data: DataTransfer | null): File[] =>
-  Array.from(data?.files ?? []).filter((file) =>
-    file.type.startsWith("image/"),
-  );
 
 const kindLabel = (row: CaptureRow): string | undefined =>
   row.itemType === undefined ? undefined : itemTypeLabel(row.itemType);
@@ -140,6 +135,8 @@ export type CaptureRunProps = {
   cellarName: string;
   /** After Done has landed: the host closes its dialog. */
   onDone?: () => void;
+  /** CAPTURE-25: offered beside a stopped run, to type the bottle instead. */
+  onType?: () => void;
   className?: string;
 };
 
@@ -155,6 +152,7 @@ export function CaptureRun({
   queue,
   cellarName,
   onDone,
+  onType,
   className,
 }: CaptureRunProps) {
   const snapshot = useCaptureSnapshot(queue);
@@ -202,11 +200,33 @@ export function CaptureRun({
   );
 
   const onPaste = (event: ClipboardEvent) => {
-    const files = pastedImages(event.clipboardData);
-    if (files.length === 0) return;
+    if (event.clipboardData.files.length === 0) return;
     event.preventDefault();
+    const files = photosOnly(event.clipboardData.files);
+    if (files.length === 0) return;
     queue.add(files);
     notify(`${files.length} ${files.length === 1 ? "photo" : "photos"} pasted`);
+  };
+
+  // CAPTURE-11: a stopped run's photos are kept in To finish first; what
+  // can't be is said, and leaving without it takes a second press.
+  const [keeping, setKeeping] = useState(false);
+  const [unsent, setUnsent] = useState(0);
+  const stopped = snapshot?.stopped != null;
+  useEffect(() => {
+    if (!stopped) setUnsent(0);
+  }, [stopped]);
+  const done = async () => {
+    if (keeping) return;
+    if (stopped && unsent === 0) {
+      setKeeping(true);
+      const left = await queue.keep();
+      setKeeping(false);
+      setUnsent(left);
+      if (left > 0) return;
+    }
+    finish(queue);
+    onDone?.();
   };
 
   const undo = async (row: CaptureRow) => {
@@ -277,7 +297,9 @@ export function CaptureRun({
             variant="outline"
             aria-label={`Finish ${name}`}
             onClick={() =>
-              navigate.push(draftHref(queue.cellarId, row.onboardingId ?? ""))
+              navigate.push(
+                draftHref(queue.cellarId, row.onboardingId ?? "", row.itemType),
+              )
             }
           >
             Finish
@@ -329,7 +351,7 @@ export function CaptureRun({
   if (askingRow?.onboardingId !== undefined) {
     const row = askingRow;
     return (
-      <div className={cn("flex min-h-0 flex-col", className)}>
+      <div className={cn("flex min-h-0 flex-col overflow-y-auto", className)}>
         <WhichOneInline
           onboardingId={row.onboardingId ?? ""}
           cellarId={queue.cellarId}
@@ -354,7 +376,9 @@ export function CaptureRun({
           }}
           onNoneOfThese={() => {
             queue.settle(row.id, { status: "what" });
-            navigate.push(draftHref(queue.cellarId, row.onboardingId ?? ""));
+            navigate.push(
+              draftHref(queue.cellarId, row.onboardingId ?? "", row.itemType),
+            );
           }}
           onBack={() => setAsking(null)}
         />
@@ -401,8 +425,9 @@ export function CaptureRun({
           event.target.value = "";
           const [first] = files;
           if (id !== null) {
-            if (first !== undefined) queue.replace(id, first);
-          } else if (files.length > 0) queue.add(files);
+            if (first !== undefined && photosOnly([first]).length > 0)
+              queue.replace(id, first);
+          } else if (files.length > 0) queue.add(photosOnly(files));
         }}
       />
       {snapshot?.stopped != null && (
@@ -412,11 +437,22 @@ export function CaptureRun({
         >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="t-body text-ink">{snapshot.stopped.title}</span>
-            <span className="t-cap text-ink-2">{snapshot.stopped.detail}</span>
+            <span className="t-cap text-ink-2">
+              {unsent > 0
+                ? `${unsent} ${unsent === 1 ? "photo isn't" : "photos aren't"} sent yet. Press Done again to leave without ${unsent === 1 ? "it" : "them"}.`
+                : snapshot.stopped.detail}
+            </span>
           </span>
-          <Button variant="outline" onClick={() => queue.resume()}>
-            Try again
-          </Button>
+          <span className="flex shrink-0 gap-2">
+            <Button variant="outline" onClick={() => queue.resume()}>
+              Try again
+            </Button>
+            {onType !== undefined && (
+              <Button variant="outline" onClick={onType}>
+                Type it
+              </Button>
+            )}
+          </span>
         </div>
       )}
       <p className="t-cap tabular text-ink-2">{count}</p>
@@ -430,7 +466,7 @@ export function CaptureRun({
       )}
       <ul
         aria-label="Photos"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg bg-card"
+        className="flex min-h-32 flex-1 flex-col overflow-y-auto rounded-lg bg-card"
       >
         {runOrder(rows).map((row, index) => {
           const lines = rowLines(row);
@@ -487,13 +523,8 @@ export function CaptureRun({
         ) : (
           <span />
         )}
-        <Button
-          onClick={() => {
-            finish(queue);
-            onDone?.();
-          }}
-        >
-          Done
+        <Button aria-busy={keeping || undefined} onClick={() => void done()}>
+          {keeping ? "Keeping your photos…" : "Done"}
         </Button>
       </div>
     </div>
