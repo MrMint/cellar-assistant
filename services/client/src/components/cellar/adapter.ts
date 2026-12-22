@@ -21,6 +21,7 @@ import {
 import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
 import type { ItemCardItem } from "@/components/item/ItemCard/types";
 import { type FragmentOf, readFragment } from "@/lib/api/graphql";
+import { bottlePhotoOf } from "./bottle-photo";
 import type { BottleFields } from "./bottle-state";
 import type { CellarCardProps } from "./CellarCard";
 import type { DiaryLog } from "./diary";
@@ -165,16 +166,16 @@ export const cellarGridItemFromSource = (
   node: CellarGridSource,
 ): CellarGridItem => {
   const item = itemCardFromCellarItem(node);
-  const photo = node.displayImage?.file?.url;
+  const photo = bottlePhotoOf(node);
   return {
     type: node.item.type,
     item:
-      photo === undefined
+      photo === null
         ? item
         : {
             ...item,
-            displayImageUrl: photo,
-            placeholder: node.displayImage?.placeholder ?? null,
+            displayImageUrl: photo.url,
+            placeholder: photo.placeholder,
           },
     bottle: {
       openAt: node.openAt ?? null,

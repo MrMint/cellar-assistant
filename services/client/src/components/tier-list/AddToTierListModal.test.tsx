@@ -36,6 +36,8 @@ const { AddToTierListModal } = await import("./AddToTierListModal");
 
 const calls: { name: string; variables: Record<string, unknown> }[] = [];
 let entries: { id: string; band: number; tierListId: string }[] = [];
+/** Operations with no connection. */
+const failing = new Set<string>();
 let paneReads = 0;
 let undone = 0;
 
@@ -93,6 +95,7 @@ const answers: Record<string, () => unknown> = {
 const answer = (async (_url: unknown, init?: RequestInit) => {
   const body = JSON.parse(String(init?.body));
   calls.push({ name: body.operationName, variables: body.variables });
+  if (failing.has(body.operationName)) throw new TypeError("Failed to fetch");
   return new Response(
     JSON.stringify({ data: answers[body.operationName]?.() ?? {} }),
     { headers: { "content-type": "application/json" } },
@@ -136,6 +139,7 @@ const open = () => {
 };
 
 beforeEach(() => {
+  failing.clear();
   calls.length = 0;
   toasts = [];
   entries = [];
@@ -192,4 +196,52 @@ test("H-51: Undo reads the pane and the page that opened it again", async () => 
   toasts[0]?.undo?.();
   await waitFor(() => undone === 1, "the undo");
   assert.equal(paneReads, 2, "the undo");
+});
+
+const goes = (online: boolean) => {
+  Object.defineProperty(navigator, "onLine", {
+    configurable: true,
+    get: () => online,
+  });
+  window.dispatchEvent(new Event(online ? "online" : "offline"));
+};
+
+for (const read of ["MyListOptionsPage", "GetTierListsForPlace"]) {
+  test(`VI-3: ${read} failed: it says so, offers no list, and is asked once more on reconnect`, async () => {
+    goes(false);
+    try {
+      failing.add(read);
+      open();
+      await waitFor(
+        () => /Couldn’t load your lists/.test(text()),
+        "the failed read",
+      );
+      assert.doesNotMatch(text(), /New .* list|Patios|Not rated yet/);
+      const asked = () => calls.filter((call) => call.name === read).length;
+      assert.equal(asked(), 1);
+      failing.clear();
+      goes(true);
+      await waitFor(() => /Patios/.test(text()), "the lists");
+      await new Promise((r) => setTimeout(r, 60));
+      assert.equal(asked(), 2);
+    } finally {
+      goes(true);
+    }
+  });
+}
+
+test("VI-3: Try again asks by hand, and a server that keeps failing is not asked in a loop", async () => {
+  failing.add("MyListOptionsPage");
+  open();
+  const asked = () =>
+    calls.filter((call) => call.name === "MyListOptionsPage").length;
+  await waitFor(() => asked() === 2, "the one retry");
+  await waitFor(() => /Couldn’t load your lists/.test(text()), "the words");
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(asked(), 2);
+  failing.clear();
+  [...document.querySelectorAll("button")]
+    .find((b) => b.textContent === "Try again")
+    ?.click();
+  await waitFor(() => /Patios/.test(text()), "the lists");
 });

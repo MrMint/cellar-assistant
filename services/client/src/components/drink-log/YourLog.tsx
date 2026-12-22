@@ -19,6 +19,7 @@ import { ItemFriendsCheckInsQuery } from "@/components/item/fragments";
 import { useItemActions } from "@/components/item/ItemActions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAskAgain } from "@/hooks/useAskAgain";
 import { useReread } from "@/hooks/useReread";
 import { type FragmentOf, readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
@@ -200,6 +201,8 @@ export function YourLog({
     variables,
   });
   const reread = useReread(ItemDrinkLogQuery, variables);
+  const unread = data === undefined && error !== undefined;
+  const { askAgain, asking } = useAskAgain(unread, reread);
   // ITEM-22: this section's own writes, for Friends' check-ins to re-read on.
   const [writes, setWrites] = useState(0);
   const refresh = useCallback(() => {
@@ -303,14 +306,19 @@ export function YourLog({
           )}
         </h2>
         <div className="flex min-w-0 flex-col overflow-hidden rounded-lg bg-surface-1">
-          {data === undefined && fetching ? (
+          {data === undefined && (fetching || asking) ? (
             <div className="flex flex-col gap-2 p-4" aria-busy="true">
               <Skeleton className="h-5 w-2/3" />
               <Skeleton className="h-4 w-1/2" />
             </div>
           ) : !result.ok && (data !== undefined || error !== undefined) ? (
-            <div className="p-4">
+            <div className="flex flex-col items-start gap-3 p-4">
               <ApiError error={result.error} />
+              {unread && (
+                <Button variant="outline" onClick={askAgain}>
+                  Try again
+                </Button>
+              )}
             </div>
           ) : rows.length === 0 ? (
             // KIT empty state: glyph, title, one action.
@@ -534,8 +542,12 @@ function FriendsCheckIns({
 }) {
   const [open, setOpen] = useState(false);
   const variables = { type: subject.itemType, itemId: subject.itemId };
-  const [{ data }] = useQuery({ query: ItemFriendsCheckInsQuery, variables });
+  const [{ data, error }] = useQuery({
+    query: ItemFriendsCheckInsQuery,
+    variables,
+  });
   const reread = useReread(ItemFriendsCheckInsQuery, variables);
+  useAskAgain(data === undefined && error !== undefined, reread);
   const seen = useRef(version);
   useEffect(() => {
     if (version === seen.current) return;

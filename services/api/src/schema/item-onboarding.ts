@@ -32,8 +32,11 @@ import {
   DraftsCollectionActorDescriptor,
   draftImageBatchActorId,
   duplicateCheckedOf,
+  ITEM_ATTRIBUTE_KEY,
   ItemOnboardingActorDescriptor,
   itemActorId,
+  itemAttributeSpec,
+  NON_VINTAGE,
   ONBOARDING_CANDIDATES_MAX,
   ONBOARDING_SOURCES,
   ONBOARDING_STATUSES,
@@ -791,18 +794,56 @@ const ItemOnboardingCandidateResolutionType = builder
     }),
   });
 
-/** The fields "None of these" keeps the draft with: its own, else the read's name. */
-const draftFieldsFor = (onboarding: ItemOnboardingDto): SaveDraftFields => {
-  if (onboarding.draftFields !== null) {
-    return JSON.parse(onboarding.draftFields) as SaveDraftFields;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * What "None of these" keeps the draft with: its own fields, else all the
+ * label read gave (VH-10), as the form saves a read: a year in a date column
+ * is its first day. Nothing is confirmed by it, so a guess stays a guess.
+ */
+const keptByNone = (
+  onboarding: ItemOnboardingDto,
+): Pick<SaveDraftInputType, "fields" | "vintageAnswer"> => {
+  const { draftFields, defaults, itemType, vintageAnswer } = onboarding;
+  if (draftFields !== null) {
+    return {
+      fields: JSON.parse(draftFields) as SaveDraftFields,
+      vintageAnswer,
+    };
   }
-  const read: unknown =
-    onboarding.defaults === null ? null : JSON.parse(onboarding.defaults);
-  const name =
-    typeof read === "object" && read !== null
-      ? (read as Record<string, unknown>).name
-      : undefined;
-  return typeof name === "string" && name.trim().length > 0 ? { name } : {};
+  const read: unknown = defaults === null ? null : JSON.parse(defaults);
+  if (!isRecord(read)) return { fields: {}, vintageAnswer };
+  const fields: Record<string, unknown> = {};
+  for (const key of ["name", "description", "country", "brandName"] as const) {
+    const value = read[key];
+    if (typeof value === "string" && value.trim() !== "") fields[key] = value;
+  }
+  const bag = read[ITEM_ATTRIBUTE_KEY[itemType]];
+  const attributes = Object.fromEntries(
+    Object.entries(isRecord(bag) ? bag : {}).filter(
+      ([, value]) => value !== null && value !== "",
+    ),
+  );
+  let answer = vintageAnswer;
+  const spec = itemAttributeSpec(itemType, "vintage");
+  if (spec?.kind === "date") {
+    const { vintage } = attributes;
+    const said =
+      typeof vintage === "string" || typeof vintage === "number"
+        ? String(vintage)
+        : "";
+    const year = /^\d{4}(?=$|-)/.exec(said)?.[0];
+    if (year === undefined) delete attributes.vintage;
+    else attributes.vintage = `${year}-01-01`;
+    // Only a kind that takes "No vintage" is ever asked.
+    if (spec.nonVintage === true && answer === "UNANSWERED") {
+      if (year !== undefined) answer = "VINTAGE";
+      else if (said === NON_VINTAGE) answer = "NON_VINTAGE";
+    }
+  }
+  if (Object.keys(attributes).length > 0) fields.attributes = attributes;
+  return { fields, vintageAnswer: answer };
 };
 
 /**
@@ -839,9 +880,8 @@ const resolveCandidate = async (
       .actor(ItemOnboardingActorDescriptor, onboardingId)
       .saveDraft({
         cellarId: onboarding.cellarId,
-        fields: draftFieldsFor(onboarding),
+        ...keptByNone(onboarding),
         confirmedFields: onboarding.confirmedFields,
-        vintageAnswer: onboarding.vintageAnswer,
       });
     return { onboarding: saved, item: null };
   }

@@ -7,13 +7,13 @@
  * card. `/rankings`, `/favorites` and `/want-to-try` compose them.
  */
 
-import Image from "next/image";
 import type { ReactNode } from "react";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState } from "@/components/app/EmptyState";
 import { type AppIcon, ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { InsetSection, ListRow } from "@/components/app/Page";
+import { Photo } from "@/components/app/parts/Photo";
 import { formatKitScore, StarGlyph } from "@/components/app/parts/Stars";
 import { GlyphDisc } from "@/components/cellar/list/ListBody";
 import { feedback } from "@/lib/feedback";
@@ -56,18 +56,13 @@ function Thumb({ row }: { row: PinnedRowModel }) {
       data-slot="pinned-thumb"
       className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised"
     >
-      {row.photoUrl === null ? (
-        <row.glyph aria-hidden className="size-5 text-glyph" />
-      ) : (
-        <Image
-          src={row.photoUrl}
-          alt=""
-          fill
-          sizes="40px"
-          placeholder={getNextPlaceholder(row.photoPlaceholder ?? null)}
-          className="object-cover"
-        />
-      )}
+      <Photo
+        url={row.photoUrl}
+        fallback={<row.glyph aria-hidden className="size-5 text-glyph" />}
+        sizes="40px"
+        placeholder={getNextPlaceholder(row.photoPlaceholder ?? null)}
+        className="object-cover"
+      />
     </span>
   );
 }

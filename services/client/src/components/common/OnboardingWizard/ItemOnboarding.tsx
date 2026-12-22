@@ -2351,13 +2351,16 @@ const ItemOnboardingRun = ({
                   cellars={cellars.filter(
                     ({ id }) => id !== context.addRefusedBy,
                   )}
-                  value={context.cellarId}
+                  value={context.noCellar ? null : context.cellarId}
                   onValueChange={(cellarId) => {
                     onPickCellar(cellarId);
-                    send({ type: "SET_CELLAR", cellarId });
+                    send({ type: "SET_CELLAR", cellarId, chosen: true });
                     // VH-12: one other cellar is a button saying it adds
                     // there, so it does.
-                    if (onlyOther(cellars, context.addRefusedBy))
+                    if (
+                      cellarId !== null &&
+                      onlyOther(cellars, context.addRefusedBy)
+                    )
                       send({ type: "RETRY" });
                   }}
                 />

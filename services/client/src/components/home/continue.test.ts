@@ -89,6 +89,21 @@ describe("openBottleFromNode", () => {
     }
   });
 
+  test("VK-2: the drink's photo when the bottle has none", () => {
+    const bottle = openBottleFromNode(
+      node({
+        ...base,
+        __typename: "Beer",
+        type: "BEER",
+        images: {
+          edges: [{ node: { placeholder: "p", file: { url: "drink" } } }],
+        },
+      }),
+    );
+    assert.equal(bottle?.photoUrl, "drink");
+    assert.equal(bottle?.placeholder, "p");
+  });
+
   test("a bottle whose item the server nulled is dropped, not drawn", () => {
     assert.equal(openBottleFromNode(node(null)), null);
     assert.deepEqual(

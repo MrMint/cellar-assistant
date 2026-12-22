@@ -1,6 +1,6 @@
-import Image from "next/image";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
+import { Photo } from "@/components/app/parts/Photo";
 import { MorphTitle } from "@/components/app/RouteTransition";
 import { Score } from "@/components/app/Score";
 import { itemTypeTokens } from "@/components/app/TypeChip";
@@ -94,25 +94,22 @@ export function BottleCard({ cell, href, now, onClick }: BottleCardProps) {
           itemTypeTokens[type].tintClass,
         )}
       >
-        {photo !== undefined ? (
-          <Image
-            src={photo}
-            alt=""
-            fill
-            sizes="(min-width: 1536px) 17vw, (min-width: 1200px) 25vw, (min-width: 900px) 33vw, 50vw"
-            placeholder={getNextPlaceholder(item.placeholder)}
-            className={cn(
-              "object-cover",
-              finished && "opacity-55 grayscale-[35%]",
-            )}
-          />
-        ) : (
-          <LabelPlate
-            type={type}
-            plate={item.plate ?? { name: item.name }}
-            muted={finished}
-          />
-        )}
+        <Photo
+          url={photo}
+          fallback={
+            <LabelPlate
+              type={type}
+              plate={item.plate ?? { name: item.name }}
+              muted={finished}
+            />
+          }
+          sizes="(min-width: 1536px) 17vw, (min-width: 1200px) 25vw, (min-width: 900px) 33vw, 50vw"
+          placeholder={getNextPlaceholder(item.placeholder)}
+          className={cn(
+            "object-cover",
+            finished && "opacity-55 grayscale-[35%]",
+          )}
+        />
         {count > 1 && (
           <span
             data-slot="bottle-card-count"

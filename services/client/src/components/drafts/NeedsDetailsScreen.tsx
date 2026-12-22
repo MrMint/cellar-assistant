@@ -94,9 +94,11 @@ import {
   rowAria,
   rowOf,
   statusLine,
+  type Typed,
   verbAria,
   waitsToRead,
   whenLabel,
+  withTyped,
 } from "./needs";
 import {
   ConfirmNeedsDetailsDraftMutation,
@@ -129,7 +131,7 @@ type Landing<T> =
 
 const SAVE_TOAST = "to-finish-save";
 /** A typed count settles before it is saved ("1", then "12"). */
-const COUNT_SAVE_MS = 600;
+const TYPED_SAVE_MS = 600;
 
 /** When a draft last changed, to tell a newer read from an older one. */
 const since = ({ updatedAt }: Draft): number =>
@@ -295,6 +297,8 @@ export function NeedsDetailsScreen({
         : new Set([...now].filter((id) => named.has(id))),
     );
   }, [cellars]);
+  const refuseCellar = (id: string) =>
+    setRefusedCellars((now) => new Set(now).add(id));
   const addable = cellars.filter(({ id }) => !refusedCellars.has(id));
   /** The draft's own cellar, when it can still go there. */
   const ownCellar = ({ cellarId }: Draft): string | null =>
@@ -443,8 +447,8 @@ export function NeedsDetailsScreen({
     );
     const goneIds = new Set(gone.map(({ draft }) => draft.id));
     for (const { draft, title } of gone) {
-      window.clearTimeout(counts.current.get(draft.id)?.timer);
-      counts.current.delete(draft.id);
+      window.clearTimeout(unsaved.current.get(draft.id)?.timer);
+      unsaved.current.delete(draft.id);
       followFrom(draft.id);
       if ([openId, whichId, kindId, placing?.row.draft.id].includes(draft.id)) {
         setPlacing(null);
@@ -466,23 +470,21 @@ export function NeedsDetailsScreen({
           return row;
         const fresh =
           newer === 0 ? { ...row.draft, cellarId: draft.cellarId } : draft;
-        // A count typed here and not saved yet stands.
-        const { quantity = fresh.quantity } =
-          counts.current.get(draft.id)?.draft ?? {};
-        return rowWith({ ...fresh, quantity }, draft.imageUrl ?? row.imageUrl);
+        // A count or a name typed here and not saved yet stands.
+        const typed = unsaved.current.get(draft.id)?.typed ?? {};
+        return rowWith(withTyped(fresh, typed), draft.imageUrl ?? row.imageUrl);
       };
       return orderRows([
         ...current.map(moved),
         ...added.map((draft) => rowWith(draft, draft.imageUrl)),
       ]);
     });
-    for (const waiting of counts.current.values()) {
+    for (const waiting of unsaved.current.values()) {
       const draft = drafts.find(({ id }) => id === waiting.draft.id);
       if (draft === undefined) continue;
-      const { quantity } = waiting.draft;
       waiting.draft =
         since(draft) > since(waiting.draft)
-          ? { ...draft, quantity }
+          ? withTyped(draft, waiting.typed)
           : { ...waiting.draft, cellarId: draft.cellarId };
     }
     setCount(
@@ -622,18 +624,21 @@ export function NeedsDetailsScreen({
   };
 
   /**
-   * CAPTURE-13: a new count shows at once and is kept a moment later, so it
-   * is still there whichever way the draft is left. `Add` and the draft's
-   * other writes carry the count themselves, so they drop one still waiting.
+   * CAPTURE-13: a new count, or a name typed in the pane, shows at once and is
+   * kept a moment later, so it is still there whichever way the draft is left.
+   * `Add` and the draft's other writes carry both themselves, so they drop one
+   * still waiting.
    */
-  const counts = useRef(new Map<string, { timer: number; draft: Draft }>());
-  const counting = useRef<Promise<unknown>>(Promise.resolve());
-  const keepCount = (id: string) => {
-    const waiting = counts.current.get(id);
+  const unsaved = useRef(
+    new Map<string, { timer: number; draft: Draft; typed: Typed }>(),
+  );
+  const keeping = useRef<Promise<unknown>>(Promise.resolve());
+  const keepTyped = (id: string) => {
+    const waiting = unsaved.current.get(id);
     if (waiting === undefined) return;
     window.clearTimeout(waiting.timer);
-    counts.current.delete(id);
-    counting.current = counting.current
+    unsaved.current.delete(id);
+    keeping.current = keeping.current
       .then(() =>
         runSave(
           {
@@ -648,40 +653,51 @@ export function NeedsDetailsScreen({
       .then((result) => {
         const saved = unwrapResult(result.data?.saveDraft, "ItemOnboarding");
         if (saved.ok) {
-          if (!counts.current.has(id)) take(id, draftOf(saved.data));
+          if (!unsaved.current.has(id)) take(id, draftOf(saved.data));
           return;
         }
-        notify("The count isn’t saved. Change it again.", { tone: "error" });
+        const { name, quantity } = waiting.typed;
+        notify(
+          name === undefined
+            ? "The count isn’t saved. Change it again."
+            : quantity === undefined
+              ? "The name isn’t saved. Change it again."
+              : "The name and the count aren’t saved. Change them again.",
+          { tone: "error" },
+        );
       });
   };
-  const dropCount = (id: string) => {
-    window.clearTimeout(counts.current.get(id)?.timer);
-    counts.current.delete(id);
-    return counting.current;
+  const dropTyped = (id: string) => {
+    window.clearTimeout(unsaved.current.get(id)?.timer);
+    unsaved.current.delete(id);
+    return keeping.current;
   };
-  const latestKeep = useRef(keepCount);
-  latestKeep.current = keepCount;
+  const latestKeep = useRef(keepTyped);
+  latestKeep.current = keepTyped;
   useEffect(() => {
-    const waiting = counts.current;
+    const waiting = unsaved.current;
     return () => {
       for (const id of [...waiting.keys()]) latestKeep.current(id);
     };
   }, []);
-  const changeCount = (row: Row, quantity: number) => {
+  const change = (row: Row, now: Typed) => {
     const id = row.draft.id;
+    const typed = { ...unsaved.current.get(id)?.typed, ...now };
     // Saving a draft's fields drops its look-alikes, so it no longer asks.
     const reason =
       row.draft.reason === "WHICH_ONE" ? "UNFINISHED" : row.draft.reason;
-    const draft: Draft = { ...row.draft, reason, quantity };
+    const draft: Draft = withTyped({ ...row.draft, reason }, typed);
     setRows((current) =>
       current.map((r) => (r.draft.id === id ? rowWith(draft, r.imageUrl) : r)),
     );
-    window.clearTimeout(counts.current.get(id)?.timer);
-    counts.current.set(id, {
+    window.clearTimeout(unsaved.current.get(id)?.timer);
+    unsaved.current.set(id, {
       draft,
-      timer: window.setTimeout(() => keepCount(id), COUNT_SAVE_MS),
+      typed,
+      timer: window.setTimeout(() => keepTyped(id), TYPED_SAVE_MS),
     });
   };
+  const changeCount = (row: Row, quantity: number) => change(row, { quantity });
 
   /**
    * A finished draft comes back with its bottles out ({@link bringDraftBack}).
@@ -772,7 +788,7 @@ export function NeedsDetailsScreen({
       said: addedWords(name, into !== null),
       returns,
       write: async (context) => {
-        await dropCount(id);
+        await dropTyped(id);
         const confirm = async () => {
           const result = await runConfirm(
             { onboardingId: id, input: confirmInput(plan, into) },
@@ -822,7 +838,7 @@ export function NeedsDetailsScreen({
           (await readDraftNow(client, id).catch(() => null)) !== null
         ) {
           const words = addRefusedWords(code);
-          setRefusedCellars((now) => new Set(now).add(into));
+          refuseCellar(into);
           place(id, undefined);
           setError({ id, words });
           return {
@@ -918,7 +934,7 @@ export function NeedsDetailsScreen({
     patch: { itemType?: ApiItemType; cellarId?: string | null; name?: string },
   ) => {
     clearError(row.draft.id);
-    await dropCount(row.draft.id);
+    await dropTyped(row.draft.id);
     const kind = patch.itemType ?? row.draft.itemType;
     // The desktop kind ask carries the name typed beside it (to-finish-kind).
     const plan = finishPlan(
@@ -1023,8 +1039,17 @@ export function NeedsDetailsScreen({
     });
   };
 
+  /** Which one? was answered somewhere else, so its row is done here too. */
+  const whichFinished = (row: Row) => {
+    const { id } = row.draft;
+    followFrom(id);
+    off.current.add(id);
+    drop(id);
+    refresh();
+  };
+
   /**
-   * None of these in the pane: the row stays, as a draft to finish, holding
+   * None of these: the row stays, as a draft to finish, holding
    * what the server kept of the read (R-101).
    */
   const whichNone = async (row: Row) => {
@@ -1387,6 +1412,8 @@ export function NeedsDetailsScreen({
             }}
             onRetake={(row) => retake(row)}
             onAdded={whichAdded}
+            onFinished={whichFinished}
+            onCellarRefused={refuseCellar}
             onNoneOfThese={whichNone}
             cellars={addable}
             into={intoOf(paneRow)}
@@ -1395,6 +1422,7 @@ export function NeedsDetailsScreen({
               if (target !== undefined) void moveTo(target, cellarId);
             }}
             onCount={changeCount}
+            onName={(row, name) => change(row, { name })}
             onDelete={(row) => {
               const target = rows.find((r) => r.draft.id === row.draft.id);
               if (target !== undefined) discard(target);
@@ -1414,9 +1442,11 @@ export function NeedsDetailsScreen({
           {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
           cellars={addable}
           onAdded={(filed, into) => whichAdded(whichRow, filed, into)}
+          onFinished={() => whichFinished(whichRow)}
+          onCellarRefused={refuseCellar}
           onNoneOfThese={() => {
-            // It leaves the list, for the capture page to finish by hand.
-            drop(whichRow.draft.id);
+            // Back from its form finds it here still, as a draft to finish.
+            void whichNone(whichRow);
             navigate.push(`/add?draft=${whichRow.draft.id}`);
           }}
           onDelete={() => {

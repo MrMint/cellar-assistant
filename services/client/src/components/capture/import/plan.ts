@@ -231,6 +231,29 @@ export function pagesOf(rows: readonly WriteRow[]): WriteRow[][] {
   return pages;
 }
 
+/** Each row's last send, by row: rows with one number went in one page. */
+export type SentIn = ReadonlyMap<number, number>;
+
+/**
+ * R-159: the pages of a send under an import that was sent before. The actor
+ * writes a page whole or, when it holds any of it already, not at all, so a
+ * row never shares a page with one it wasn't sent with: a row that joins
+ * later (a kind picked) goes in a page after them, and moves nobody.
+ */
+export function resendPagesOf(
+  rows: readonly WriteRow[],
+  sentIn: SentIn,
+): WriteRow[][] {
+  const together = new Map<number, WriteRow[]>();
+  const unsent: WriteRow[] = [];
+  for (const row of rows) {
+    const sent = sentIn.get(row.rowIndex);
+    if (sent === undefined) unsent.push(row);
+    else together.set(sent, [...(together.get(sent) ?? []), row]);
+  }
+  return [...together.values(), unsent].flatMap(pagesOf);
+}
+
 const count = new Intl.NumberFormat("en-US");
 
 /**
@@ -282,18 +305,34 @@ export async function runImport({
   importId,
   rows,
   send,
+  sentIn = new Map(),
+  onSend,
 }: {
   cellarId: string;
   importId: string;
   rows: readonly WriteRow[];
   send: ImportSend;
+  /** What this import sent before; `onSend` gets it with this send's pages. */
+  sentIn?: SentIn;
+  onSend?: (sentIn: SentIn) => void;
 }): Promise<ImportOutcome> {
   let added = 0;
   let toFinish = 0;
   const firstIds: string[] = [];
   const cellarItemIds: string[] = [];
   const draftIds: string[] = [];
-  for (const page of pagesOf(rows)) {
+  const pages = resendPagesOf(rows, sentIn);
+  // Said before the first goes, so it is kept however the send ends.
+  const next = Math.max(0, ...sentIn.values()) + 1;
+  onSend?.(
+    new Map([
+      ...sentIn,
+      ...pages.flatMap((page, at) =>
+        page.map((row) => [row.rowIndex, next + at] as const),
+      ),
+    ]),
+  );
+  for (const page of pages) {
     const result = await send({ input: { cellarId, importId, rows: page } });
     if (!result.ok) return { ok: false, message: result.message, added };
     added += result.added;
