@@ -1304,7 +1304,8 @@ const ItemOnboardingRun = ({
     /** What this tab kept of the typing goes with it. */
     typedOver = false,
   ) => {
-    if (checking) return;
+    // The form's own Add is on its way: one tap, one add.
+    if (checking || halfTyped.current?.busy) return;
     setChecking(true);
     const found = await look.current(false);
     setChecking(false);

@@ -2490,6 +2490,24 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     }
   });
 
+  test("a look-alike tapped while the form's Add is on its way adds nothing more", async () => {
+    knownLager();
+    try {
+      read = lager();
+      await openDraft(newDraft());
+      await typeLookAlike();
+      const add = button(/^\|Add a (beer|bottle|can)$/);
+      const like = button(/\+1 bottle/);
+      assert.ok(add && like, shownText());
+      await act(async () => add.click());
+      await click(like, "the look-alike's Add");
+      assert.equal(count("ConfirmItemOnboarding"), 1);
+      assert.equal(shelf.size, 1);
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+  });
+
   test("a read that fails goes on as before", async () => {
     const now = answers.DraftNow;
     read = lager({ cellarId: null, noCellar: true });
