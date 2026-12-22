@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useClient, useQuery } from "urql";
+import { useClient } from "urql";
 import { ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { PRESS_CLASS, pressFeedback } from "@/components/app/overlays/press";
+import { useReread } from "@/hooks/useReread";
 import { unwrapResult } from "@/lib/api/result";
 import { createLatestOnly, runLatest } from "@/lib/latest-only";
 import { readRecipeGroupVoteSnapshot } from "@/lib/recipes/group-snapshot";
@@ -61,24 +62,17 @@ export const RecipeVersionsTab = ({
   const client = useClient();
   const [versions, setVersions] = useState(() => sortVersions(recipes));
   // The pick label follows the votes: re-read with the tallies.
-  const [pickRead, reexecutePick] = useQuery({
-    query: RecipeGroupPickQuery,
-    variables: { groupId },
-    pause: true,
-  });
-  const pickGroup =
-    pickRead.data === undefined
-      ? null
-      : unwrapResult(pickRead.data.recipeGroup, "RecipeGroup");
-  const pickId =
-    pickGroup?.ok === true
-      ? (pickGroup.data.communityPickId ?? null)
-      : initialPickId;
+  const rereadPick = useReread(RecipeGroupPickQuery, { groupId });
+  const [pickId, setPickId] = useState(initialPickId);
+  const [pickGate] = useState(createLatestOnly);
   const [error, setError] = useState<string | null>(null);
   const [gate] = useState(createLatestOnly);
 
   const refresh = useCallback(async () => {
-    reexecutePick({ requestPolicy: "network-only" });
+    void runLatest(pickGate, rereadPick, (read) => {
+      const group = unwrapResult(read?.recipeGroup, "RecipeGroup");
+      if (group.ok) setPickId(group.data.communityPickId ?? null);
+    });
     await runLatest(
       gate,
       () => readRecipeGroupVoteSnapshot(client, groupId),
@@ -92,7 +86,7 @@ export const RecipeVersionsTab = ({
         );
       },
     );
-  }, [client, gate, groupId, reexecutePick]);
+  }, [client, gate, groupId, pickGate, rereadPick]);
 
   useEffect(() => {
     const timer = setInterval(() => {

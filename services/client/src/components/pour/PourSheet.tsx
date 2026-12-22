@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import { UpdateCellarItemMutation } from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import {
@@ -266,12 +267,14 @@ export function PourSheet({
   };
 
   // After the last pour: your rating and the lists it is on.
-  const [followUp, refetchFollowUp] = useQuery({
+  const followUpFor = { type: subject.itemType, itemId: subject.itemId };
+  const [followUp] = useQuery({
     query: PourFollowUpQuery,
-    variables: { type: subject.itemType, itemId: subject.itemId },
+    variables: followUpFor,
     requestPolicy: "network-only",
     pause: !open || (step !== "rate" && step !== "band"),
   });
+  const rereadFollowUp = useReread(PourFollowUpQuery, followUpFor);
   const followed = unwrapResult(followUp.data?.item, "QueryItemSuccess");
   const followItem = followed.ok ? followed.data.data : null;
   const kept = followItem?.myReview?.score ?? null;
@@ -442,7 +445,7 @@ export function PourSheet({
             reviewId={followItem?.myReview?.id ?? null}
             kept={kept}
             onRated={() => {
-              refetchFollowUp({ requestPolicy: "network-only" });
+              void rereadFollowUp();
               if (placements.length > 0) setStep("band");
               else onOpenChange(false);
             }}

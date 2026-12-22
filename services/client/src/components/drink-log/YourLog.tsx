@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useClient, useMutation, useQuery } from "urql";
+import { useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import {
   ChevronDown,
@@ -17,9 +17,9 @@ import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import { ItemFriendsCheckInsQuery } from "@/components/item/fragments";
 import { useItemActions } from "@/components/item/ItemActions";
-import { paneQuery } from "@/components/item/parts/pane-refresh";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useReread } from "@/hooks/useReread";
 import { type FragmentOf, readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
@@ -179,25 +179,18 @@ export function YourLog({
   // The ⋯ sheet is titled with the log's date and time (Cellars-Pour 28).
   const menuDate = useLocalDate(actionsFor?.createdAt ?? "", true);
 
+  const variables = {
+    type: subject.itemType,
+    itemId: subject.itemId,
+    first: SHOWN,
+  };
   const [{ data, fetching, error }] = useQuery({
     query: ItemDrinkLogQuery,
-    variables: { type: subject.itemType, itemId: subject.itemId, first: SHOWN },
+    variables,
   });
-  const client = useClient();
-  const { itemType, itemId } = subject;
-  // Not urql's `reexecute`: that starts the request inside a state updater,
-  // which React replays on every render while the page's refresh is pending,
-  // so one write became thousands of requests. This starts one; its answer
-  // reaches `useQuery` through the cache. A failed re-read keeps what is held.
-  const reread = useCallback(() => {
-    paneQuery(client)(ItemDrinkLogQuery, {
-      type: itemType,
-      itemId,
-      first: SHOWN,
-    }).catch(() => undefined);
-  }, [client, itemType, itemId]);
+  const reread = useReread(ItemDrinkLogQuery, variables);
   const refresh = useCallback(() => {
-    reread();
+    void reread();
     router.refresh();
   }, [reread, router]);
   const onSaved = useDrinkLogFeedback({
@@ -221,7 +214,7 @@ export function YourLog({
   useEffect(() => {
     if (logVersion === seenVersion.current) return;
     seenVersion.current = logVersion;
-    reread();
+    void reread();
   }, [logVersion, reread]);
 
   const openNew = () => {
@@ -525,22 +518,15 @@ function FriendsCheckIns({
   version: number;
 }) {
   const [open, setOpen] = useState(false);
-  const client = useClient();
-  const { itemType, itemId } = subject;
-  const [{ data }] = useQuery({
-    query: ItemFriendsCheckInsQuery,
-    variables: { type: itemType, itemId },
-  });
+  const variables = { type: subject.itemType, itemId: subject.itemId };
+  const [{ data }] = useQuery({ query: ItemFriendsCheckInsQuery, variables });
+  const reread = useReread(ItemFriendsCheckInsQuery, variables);
   const seen = useRef(version);
   useEffect(() => {
     if (version === seen.current) return;
     seen.current = version;
-    // As Your log's `reread`: never `reexecute` beside a page refresh.
-    paneQuery(client)(ItemFriendsCheckInsQuery, {
-      type: itemType,
-      itemId,
-    }).catch(() => undefined);
-  }, [version, client, itemType, itemId]);
+    void reread();
+  }, [version, reread]);
   const listId = useId();
 
   const friends = unwrapResult(data?.myFriends, "FriendConnection");

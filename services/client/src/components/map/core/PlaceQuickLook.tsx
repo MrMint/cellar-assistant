@@ -23,6 +23,7 @@ import { counterLabel, stepLabels } from "@/components/app/overlays/QuickLook";
 import { BAND_FILL, bandName } from "@/components/app/parts/Rank";
 import { Button } from "@/components/ui/button";
 import { type Units, useUnits } from "@/components/user/units";
+import { useReread } from "@/hooks/useReread";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -336,19 +337,18 @@ export function PlaceQuickLook({
 }) {
   const shown = Math.min(index, Math.max(0, places.length - 1));
   const currentId = places[shown]?.id ?? null;
-  const [{ data }, refetchCard] = useQuery({
+  const variables = { id: currentId ?? "", fromListId };
+  const [{ data }] = useQuery({
     query: PlaceCardQuery,
-    variables: { id: currentId ?? "", fromListId },
+    variables,
     pause: !open || currentId === null,
     requestPolicy: "cache-and-network",
   });
   const card =
     data?.placeCard.__typename === "PlaceCard" ? data.placeCard : null;
   // The card is keyed by place, not by interaction: read it again after a write.
-  const onChanged = useCallback(
-    () => refetchCard({ requestPolicy: "network-only" }),
-    [refetchCard],
-  );
+  const rereadCard = useReread(PlaceCardQuery, variables);
+  const onChanged = useCallback(() => void rereadCard(), [rereadCard]);
   const placeIds = useMemo(() => places.map((place) => place.id), [places]);
   const ranks = usePlaceRanks({ placeIds, fromListId, active: open });
   const [listOpen, setListOpen] = useState(false);
