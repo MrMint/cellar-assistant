@@ -9288,6 +9288,11 @@ input StartItemOnboardingInput {
   barcodeType: String
 
   """
+  The cellar the bottle is going into, kept with the session so a draft left unfinished still knows it. Needs write access to it.
+  """
+  cellarId: ID
+
+  """
   A `files.id`. Both label images are optional — a barcode-only onboarding has neither.
   """
   frontLabelImageId: ID

@@ -363,7 +363,6 @@ export const OnboardingMachine = createMachine(
         | { type: "DISMISS_IMAGE_MATCHES" }
         | { type: "BACK_LABEL"; image: string }
         | { type: "SNAP_ANOTHER" }
-        | { type: "OPEN_NOW" }
         | { type: "DONE" }
         | { type: "CONFIRM" }
         | { type: "EDIT" }
@@ -622,6 +621,8 @@ export const OnboardingMachine = createMachine(
             backLabelFileId,
             frontLabelFileId,
             resumed,
+            // A resumed draft already has its cellar.
+            ...(resumed || !isNotNil(cellarId) ? {} : { cellarId }),
             ...(routedItemType === undefined ? {} : { routedItemType }),
             draft:
               draft === undefined
@@ -949,6 +950,7 @@ export const OnboardingMachine = createMachine(
                 barcode: context.barcode,
                 frontLabelFileId: context.frontLabelFileId,
                 backLabel: context.backLabel ?? "",
+                cellarId: context.cellarId,
               }),
               onDone: {
                 target: "idle",
@@ -1080,15 +1082,6 @@ export const OnboardingMachine = createMachine(
               else context.navigate.push(addAnotherHref(context.cellarId));
             },
             target: "done",
-          },
-          // "Open it now" (X06's call): the bottle's page, where opening it
-          // is one tap — never an uncork from the sheet, which a tap meant as
-          // "show me" would have written into the bottle's log.
-          OPEN_NOW: {
-            guard: ({ context }) =>
-              isNotNil(context.cellarId) && isNotNil(context.cellarItemId),
-            actions: "goToResult",
-            target: "leaving",
           },
           DONE: {
             actions: "goToResult",

@@ -1,8 +1,7 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
-import { BottomSheet } from "@/components/app/BottomSheet";
 import {
   Add,
   Cellar,
@@ -13,8 +12,12 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { announceDrinkLogChanged } from "@/components/drink-log/log-events";
+import { LogDrinkMutation } from "@/components/drink-log/queries";
+import { useDrinkLogFeedback } from "@/components/drink-log/useDrinkLogFeedback";
 import { type MenuItemView, matchedItemHref } from "@/components/map/adapter";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -33,6 +36,7 @@ import {
 } from "./menu-lines";
 import {
   MenuLineCandidatesQuery,
+  MenuLineRecipesQuery,
   VerifyMenuLineMatchMutation,
 } from "./queries";
 
@@ -229,6 +233,147 @@ function Candidates({
   );
 }
 
+/**
+ * MAP-28: "Which recipe is it?" A check-in names an item or a recipe, never
+ * loose text, and a menu's cocktail matches neither, so the person picks.
+ */
+function CocktailRecipes({
+  line,
+  place,
+  onChanged,
+  onLogged,
+}: {
+  line: MenuItemView;
+  place: MenuLinePlace;
+  onChanged?: () => void;
+  onLogged: () => void;
+}) {
+  const [{ data, fetching, error }, retry] = useQuery({
+    query: MenuLineRecipesQuery,
+    variables: { term: recipeQuery(line) },
+  });
+  const result = data
+    ? unwrapResult(data.recipeSearch, "RecipeSearchConnection")
+    : null;
+  if (fetching && result === null) {
+    return <Skeleton aria-busy className="h-24 w-full" />;
+  }
+  if (error !== undefined || (result !== null && !result.ok)) {
+    return (
+      <div role="alert" className="flex flex-col items-start gap-2">
+        <p className="t-body text-ink-2">
+          Couldn&apos;t look for its recipe just now.
+        </p>
+        <Button
+          variant="outline"
+          onClick={() => retry({ requestPolicy: "network-only" })}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
+  const recipes = result?.ok
+    ? result.data.edges.flatMap(({ node }) =>
+        node.recipe.isDraft || node.type === "food" ? [] : [node],
+      )
+    : [];
+  if (recipes.length === 0) {
+    return (
+      <p className="t-body text-ink-2">
+        No recipe here matches this drink, and checking in a cocktail needs one.
+      </p>
+    );
+  }
+  return (
+    <section
+      aria-labelledby={`recipes-${line.id}`}
+      className="flex flex-col gap-2"
+    >
+      <h3 id={`recipes-${line.id}`} className="t-micro text-ink-2">
+        Which recipe is it?
+      </h3>
+      <ul className="flex flex-col divide-y divide-rule overflow-hidden rounded-lg border border-edge">
+        {recipes.map((node) => (
+          <CocktailRecipe
+            key={node.recipeId}
+            recipe={{
+              id: node.recipeId,
+              name: node.name,
+              wanted: node.recipe.isWantToTry,
+            }}
+            placeId={place.id}
+            onChanged={onChanged}
+            onLogged={onLogged}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function CocktailRecipe({
+  recipe,
+  placeId,
+  onChanged,
+  onLogged,
+}: {
+  recipe: { id: string; name: string; wanted: boolean };
+  placeId: string;
+  onChanged?: () => void;
+  onLogged: () => void;
+}) {
+  const [{ fetching }, logDrink] = useMutation(LogDrinkMutation);
+  const announce = useDrinkLogFeedback({ itemName: recipe.name, onChanged });
+  // Kept until it lands, so a retry after a lost answer is the same check-in.
+  const [logId] = useState(() => crypto.randomUUID());
+  const checkIn = async () => {
+    const result = unwrapResult(
+      (await logDrink({ id: logId, input: { recipeId: recipe.id, placeId } }))
+        .data?.logDrink,
+      "LoggedDrinkPayload",
+    );
+    if (!result.ok) {
+      notify(`Couldn't check in ${recipe.name}`, {
+        tone: "error",
+        description: result.error.message,
+      });
+      return;
+    }
+    announceDrinkLogChanged(null);
+    announce({
+      entryId: result.data.entry.id,
+      drinkerCount: result.data.drinkerCount,
+      kind: "new",
+    });
+    onLogged();
+  };
+  return (
+    <li className="flex flex-col gap-2 px-4 py-3">
+      <Link href={`/recipes/${recipe.id}`} underline="none" className="t-head">
+        {recipe.name}
+      </Link>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          disabled={fetching}
+          aria-busy={fetching || undefined}
+          onClick={() => void checkIn()}
+        >
+          {fetching && <Spinner aria-hidden />}
+          I&apos;m having this
+        </Button>
+        <WantToTryButton
+          variant="button"
+          target={{ kind: "RECIPE", recipeId: recipe.id }}
+          saved={recipe.wanted}
+          name={recipe.name}
+          onChange={() => onChanged?.()}
+        />
+      </div>
+    </li>
+  );
+}
+
 export type MenuLineSheetProps = {
   /** The line to act on; the sheet keeps the last one while it closes. */
   line: MenuItemView | null;
@@ -249,7 +394,8 @@ export type MenuLineSheetProps = {
  * person who scanned the menu, **Not this**, which unlinks a wrong match.
  * An unmatched line: the catalog's nearest rows as a question ("Is it one of
  * these?") and **Add to catalog**, a draft the person confirms. A cocktail
- * matches recipes, not bottles, so it offers a recipe search instead.
+ * matches recipes, not bottles, so it asks which recipe it is and checks that
+ * in (MAP-28), beside a wider recipe search.
  */
 export function MenuLineSheet({
   line,
@@ -284,7 +430,7 @@ export function MenuLineSheet({
     .join(" · ");
 
   return (
-    <BottomSheet
+    <ResponsiveDialog
       open={open}
       onOpenChange={onOpenChange}
       title={name}
@@ -293,7 +439,8 @@ export function MenuLineSheet({
     >
       <div className="flex flex-col gap-4 pb-4">
         <div className="flex flex-col gap-1">
-          <div className="flex items-start justify-between gap-3">
+          {/* The desktop dialog's Close sits in this corner (MAP-30). */}
+          <div className="flex items-start justify-between gap-3 md:pr-10">
             <p aria-hidden className="t-title min-w-0 break-words text-ink">
               {name}
             </p>
@@ -313,7 +460,6 @@ export function MenuLineSheet({
               {current.can_correct_match && (
                 <Button
                   variant="quiet-muted"
-                  className="min-w-11 px-0"
                   disabled={pending}
                   aria-busy={pending || undefined}
                   onClick={() => void change(null, `Unlinked ${matched.name}`)}
@@ -405,9 +551,12 @@ export function MenuLineSheet({
 
         {!matched && type === null && group === "COCKTAIL" && (
           <div className="flex flex-col gap-2">
-            <p className="t-body text-ink-2">
-              A cocktail is made, not bottled — find it among the recipes.
-            </p>
+            <CocktailRecipes
+              line={current}
+              place={place}
+              onChanged={onChanged}
+              onLogged={() => onOpenChange(false)}
+            />
             <Button variant="outline" asChild>
               <Link
                 href={`/recipes?q=${encodeURIComponent(recipeQuery(current))}`}
@@ -435,7 +584,7 @@ export function MenuLineSheet({
           </div>
         )}
       </div>
-    </BottomSheet>
+    </ResponsiveDialog>
   );
 }
 

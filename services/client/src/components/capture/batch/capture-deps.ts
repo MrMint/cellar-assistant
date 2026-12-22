@@ -180,6 +180,7 @@ export function captureDepsFor(
                 itemType,
                 itemOnboardingId: id,
                 frontLabelFileId: fileId,
+                cellarId,
               },
               true,
               // CAPTURE-25: this screen has no form "below".

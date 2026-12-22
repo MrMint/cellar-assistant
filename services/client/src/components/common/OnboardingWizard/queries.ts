@@ -248,3 +248,25 @@ export const DuplicateCheckedQuery = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
+
+/** CAPTURE-42: bottles of an item you still have, across your cellars. */
+export const OwnedBottlesQuery = graphql(
+  `
+  query OnboardingOwnedBottles($itemId: ID!, $type: ItemType!) {
+    item(id: $itemId, type: $type) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          myBottles(first: 1) {
+            totalCount
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);

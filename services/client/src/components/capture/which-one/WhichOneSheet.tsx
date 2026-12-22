@@ -7,6 +7,8 @@ import { useWhichOne, WhichOneBody, type WhichOneOptions } from "./useWhichOne";
 export type WhichOneSheetProps = Omit<WhichOneOptions, "active" | "close"> & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** HOME-21: a saved draft can be thrown out from here (To finish). */
+  onDelete?: () => void;
 };
 
 /**
@@ -23,6 +25,7 @@ export type WhichOneSheetProps = Omit<WhichOneOptions, "active" | "close"> & {
 export function WhichOneSheet({
   open,
   onOpenChange,
+  onDelete,
   ...options
 }: WhichOneSheetProps) {
   const state = useWhichOne({
@@ -48,6 +51,16 @@ export function WhichOneSheet({
           >
             None of these
           </Button>
+          {onDelete !== undefined && (
+            <Button
+              variant="outline"
+              className="col-span-2 border-danger text-danger"
+              disabled={state.busy !== null}
+              onClick={onDelete}
+            >
+              Delete draft
+            </Button>
+          )}
         </div>
       }
     >

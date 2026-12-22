@@ -112,11 +112,12 @@ const REASON_SUMMARY: Partial<Record<ActorErrorReason, string>> = {
 };
 
 /**
- * No class was recorded. Honest about the two things the person can rely on —
- * it is retried, and they can try again — and about nothing else.
+ * No class was recorded. CAPTURE-33: a menu's and a recipe's photo share it,
+ * beside Try again, and a job still retrying shows it too, so it is true of
+ * both and never says what the app itself will do.
  */
 const UNCLASSIFIED =
-  "Processing did not finish. It is retried automatically; start a new one if it does not clear.";
+  "We couldn't read this photo. Try again with a clearer one.";
 
 /**
  * Every string this module can return. A test asserts the output is always a

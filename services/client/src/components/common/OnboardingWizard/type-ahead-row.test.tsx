@@ -12,11 +12,13 @@ GlobalRegistrator.register({ url: "http://localhost/add" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const searched: string[] = [];
+const kindsAsked: unknown[] = [];
 globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as {
-    variables?: { text?: string };
+    variables?: { text?: string; itemTypes?: unknown };
   };
   searched.push(body.variables?.text ?? "");
+  kindsAsked.push(body.variables?.itemTypes);
   const data = {
     itemSearch: {
       __typename: "ItemSearchConnection",
@@ -101,12 +103,13 @@ const renderRow = async (
   name: string,
   onAdd: (id: string) => void,
   excludeItemIds: readonly string[] = [],
+  type: "BEER" | "WINE" = "BEER",
 ) => {
   await act(async () =>
     root.render(
       <Provider value={client}>
         <TypeAheadRow
-          type="BEER"
+          type={type}
           name={name}
           inCellar
           excludeItemIds={excludeItemIds}
@@ -131,6 +134,14 @@ describe("TypeAheadRow (F-60)", () => {
     assert.equal(add?.textContent, "Add");
     await act(async () => add?.click());
     assert.deepEqual(added, ["beer-1"]);
+  });
+
+  test("CAPTURE-40: with Wine chosen, a beer is still offered, and named as one", async () => {
+    kindsAsked.length = 0;
+    await renderRow("Wip", () => {}, [], "WINE");
+    const row = document.querySelector('[data-slot="type-ahead-match"]');
+    assert.match(row?.textContent ?? "", /Beer · Kazematten · You gave it 5/);
+    assert.deepEqual(kindsAsked, [undefined]);
   });
 
   test("two letters ask nothing; a declined item is never offered", async () => {

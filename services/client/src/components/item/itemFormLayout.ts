@@ -15,13 +15,10 @@
  *   `ensureBarcode`, with a symbology the old field never knew (X11), and the
  *   wizard owns that flow; the edit form leaves the item's barcode alone.
  *
- * Required markers come from the database (`ITEM_FORM_RULES`), plus — in
- * the **create** form only — the three the old forms starred over nullable
- * columns: sake's Vintage and Category (`82450ad1:src/components/sake/
- * SakeForm.tsx:192,238`) and tea's Category (`tea/TeaForm.tsx:236`). A new
- * sake or tea needs them as it always did; on the edit form a star there would
- * only stop someone clearing a value the database allows to be empty, so edit
- * keeps the database's rule.
+ * Required markers come from the database (`ITEM_FORM_RULES`) in both forms.
+ * The old create forms also starred sake's Vintage and Category and tea's
+ * Category over nullable columns; a label that doesn't say them stopped the
+ * save, so those stars are gone (H-44).
  */
 
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -49,21 +46,12 @@ export type FormEntry =
       multiline?: boolean;
       /** A unit inside the field's end ("% ABV", Cellars-Pour `edit`). */
       suffix?: string;
-      /** Starred and validated: the database's rule, or the old create form's. */
+      /** Starred and validated: the database's rule. */
       required: boolean;
     };
 
 /** Which form: the onboarding wizard's create, or an item's edit. */
 export type FormMode = "create" | "edit";
-
-/**
- * Starred by the old create forms over columns the database leaves nullable
- * (see the module comment) — create mode only.
- */
-const CREATE_REQUIRED: Partial<Record<ApiItemType, readonly string[]>> = {
-  SAKE: ["vintageYear", "category"],
-  TEA: ["category"],
-};
 
 type Spec =
   | "name"
@@ -160,12 +148,7 @@ export const entryPath = (entry: FormEntry): string =>
   entry.kind === "attribute" ? `attributes.${entry.field.key}` : entry.kind;
 
 /** One spec → its entry (`suffix` only from the edit layouts). */
-const entryOf = (
-  type: ApiItemType,
-  spec: Spec,
-  mode: FormMode,
-  suffix?: string,
-): FormEntry => {
+const entryOf = (type: ApiItemType, spec: Spec, suffix?: string): FormEntry => {
   if (spec === "description") {
     return {
       kind: spec,
@@ -181,10 +164,7 @@ const entryOf = (
   }
   // X19: a non-vintage-capable field is starred in both forms — the column
   // is nullable, but NULL means "NV", so the form asks for a year or NV.
-  const required =
-    field.required === true ||
-    field.nonVintage === true ||
-    (mode === "create" && (CREATE_REQUIRED[type] ?? []).includes(key));
+  const required = field.required === true || field.nonVintage === true;
   return {
     kind: "attribute",
     label,
@@ -198,8 +178,9 @@ const entryOf = (
 /** The form's entries for one type, old order and labels. */
 export const formLayout = (
   type: ApiItemType,
-  mode: FormMode = "edit",
-): FormEntry[] => ORDER[type].map((spec) => entryOf(type, spec, mode));
+  // H-44: both forms ask for what the server needs, and no more.
+  _mode: FormMode = "edit",
+): FormEntry[] => ORDER[type].map((spec) => entryOf(type, spec));
 
 /* -------------------------------------------------------------------- */
 /* The edit surfaces' own layouts (F-103, F-104)                         */
@@ -401,9 +382,9 @@ const isPair = (row: RowSpec): row is readonly [EditSpec, EditSpec] =>
 const slotOf = (type: ApiItemType, spec: EditSpec): EditSlot => {
   if (spec === "maker") return { kind: "maker", label: "Maker" };
   if (typeof spec === "object" && "suffix" in spec) {
-    return entryOf(type, spec.spec, "edit", spec.suffix);
+    return entryOf(type, spec.spec, spec.suffix);
   }
-  return entryOf(type, spec, "edit");
+  return entryOf(type, spec);
 };
 
 /** An edit surface's rows for one type (Cellars-Pour `edit`, Cellar-flow `edit`). */

@@ -310,8 +310,8 @@ export function AddDialog({
         data-slot="add-dialog"
         onPaste={onPaste}
         onKeyDown={onKeyDown}
-        // CAPTURE-26: over a run the photos scroll and Done stays in view.
-        className={cn("flex flex-col", inRun && "max-h-[calc(85dvh-2px)]")}
+        // CAPTURE-26, H-46: the body scrolls, so the title and X stay in view.
+        className="flex max-h-[calc(85dvh-2px)] flex-col"
       >
         <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-3 pl-6">
           {view !== "drop" && (
@@ -365,8 +365,9 @@ export function AddDialog({
         </div>
         <div
           className={cn(
-            "flex flex-col gap-4 px-6 pt-4 pb-6",
-            inRun && "min-h-0 flex-1",
+            "flex min-h-0 flex-1 flex-col gap-4 px-6 pt-4 pb-6",
+            // Over a run its photos scroll instead, and Done stays in view.
+            !inRun && "overflow-y-auto",
           )}
         >
           {/* The label form has its own offline strip. */}

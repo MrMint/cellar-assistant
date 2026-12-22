@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { photosOnly } from "@/components/capture/batch/photos-only";
 import { cn } from "@/lib/utils";
 import { type AppIcon, Upload as DropGlyph, ICON_STROKE } from "./icons";
 
@@ -14,7 +15,8 @@ import { type AppIcon, Upload as DropGlyph, ICON_STROKE } from "./icons";
  * MC-drop (L3): the board's drop target (Add-desktop `add-drag`,
  * `bulk-drop`; Home-desktop `home-drop`). While a drag of an accepted file
  * is over its scope it lights; a drop hands `onFiles` only the accepted
- * files. No upload logic lives here.
+ * files. No upload logic lives here. H-42: a zone that takes only photos also
+ * catches a file that isn't one and says so, so the browser never opens it.
  *
  * - `scope="self"` (the default) draws the zone in place: the dashed
  *   `edge-2` box at rest, holding `children`, then the `act-ink` edge on the
@@ -82,7 +84,7 @@ export function acceptedDragCount(
   data: DragItems | null,
   accept: readonly string[],
 ): number {
-  if (data === null || !Array.from(data.types).includes("Files")) return 0;
+  if (data === null || !carriesFiles(data)) return 0;
   const byName = accept.some((rule) => rule.startsWith("."));
   const items = Array.from(data.items ?? []).filter((i) => i.kind === "file");
   // Some browsers hide the items until the drop: the drag still counts.
@@ -113,6 +115,14 @@ const acceptsByExtensionType = (
     (EXTENSION_TYPES[rule.toLowerCase()] ?? []).includes(type.toLowerCase()),
   );
 
+const carriesFiles = (data: DragItems | null): boolean =>
+  data !== null && Array.from(data.types).includes("Files");
+
+/** Whether the zone handles this drop: files it takes, or (photos) any file. */
+const catches = (data: DragItems | null, accept: readonly string[]): boolean =>
+  acceptedDragCount(data, accept) > 0 ||
+  (accept.every((rule) => rule.startsWith("image/")) && carriesFiles(data));
+
 type DragLike = {
   dataTransfer: DataTransfer | null;
   preventDefault: () => void;
@@ -137,9 +147,7 @@ function useDrop(accept: readonly string[], onFiles: (files: File[]) => void) {
     setCount(n);
   };
   const over = (event: DragLike) => {
-    if (acceptedDragCount(event.dataTransfer, latest.current.accept) === 0) {
-      return;
-    }
+    if (!catches(event.dataTransfer, latest.current.accept)) return;
     // Without this the browser opens the file instead of dropping it here.
     event.preventDefault();
     if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "copy";
@@ -150,13 +158,16 @@ function useDrop(accept: readonly string[], onFiles: (files: File[]) => void) {
     if (depth.current === 0) setCount(0);
   };
   const drop = (event: DragLike) => {
+    const { accept } = latest.current;
     const wasLit = depth.current > 0;
     depth.current = 0;
     setCount(0);
-    if (!wasLit) return;
+    if (!wasLit && !catches(event.dataTransfer, accept)) return;
     event.preventDefault();
-    const files = Array.from(event.dataTransfer?.files ?? []).filter((file) =>
-      acceptsFile(file, latest.current.accept),
+    const dropped = Array.from(event.dataTransfer?.files ?? []);
+    const photos = accept.every((rule) => rule.startsWith("image/"));
+    const files = (photos ? photosOnly(dropped) : dropped).filter((file) =>
+      acceptsFile(file, accept),
     );
     if (files.length > 0) latest.current.onFiles(files);
   };
@@ -242,7 +253,7 @@ export function DropZone({
       }
       // Over a dialog but off its zone: no drop here, and the browser must
       // not open the file in place of the app.
-      if (acceptedDragCount(e.dataTransfer, accept) === 0) return;
+      if (!catches(e.dataTransfer, accept)) return;
       e.preventDefault();
       if (e.dataTransfer !== null) e.dataTransfer.dropEffect = "none";
     };
@@ -256,7 +267,7 @@ export function DropZone({
         return;
       }
       drop.reset();
-      if (!inSelfZone(e) && acceptedDragCount(e.dataTransfer, accept) > 0) {
+      if (!inSelfZone(e) && catches(e.dataTransfer, accept)) {
         e.preventDefault();
       }
     };

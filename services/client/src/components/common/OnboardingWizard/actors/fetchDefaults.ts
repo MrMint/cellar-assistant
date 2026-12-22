@@ -75,6 +75,7 @@ export const readDefaults = async (
     barcode,
     frontLabelFileId,
     backLabelFileId,
+    cellarId,
     resumed,
     routedItemType,
   }: FetchDefaultsInput,
@@ -92,6 +93,7 @@ export const readDefaults = async (
         barcodeType: barcode?.type ?? null,
         frontLabelImageId: frontLabelFileId ?? null,
         backLabelImageId: backLabelFileId ?? null,
+        ...(cellarId === undefined ? {} : { cellarId }),
         // F-6: absent (no router ran) and null (router unsure) differ.
         ...(routedItemType === undefined ? {} : { routedItemType }),
       },
@@ -152,6 +154,7 @@ export const readDefaults = async (
         barcode,
         frontLabelFileId,
         backLabelFileId,
+        ...(cellarId === undefined ? {} : { cellarId }),
         // F-6: the first read already answered the type question for this
         // photo; the read in that kind does not ask (and charge) again.
         routedItemType: detected,

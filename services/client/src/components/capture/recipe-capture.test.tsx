@@ -19,7 +19,7 @@ const USER_CAP =
 const SERVICE_BUDGET =
   "The allowance for AI processing is used up for now. Try again later.";
 const UNCLASSIFIED =
-  "Processing did not finish. It is retried automatically; start a new one if it does not clear.";
+  "We couldn't read this photo. Try again with a clearer one.";
 const RETRYING =
   "That attempt did not complete and is being retried automatically. Check back shortly.";
 
