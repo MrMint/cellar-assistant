@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { withHome } from "./addable-cellars";
 import { defaultCaptureCellarId, homeCellarIdOf } from "./home-cellar";
+import { LAST_CELLAR_KEY, lastCellarNow, rememberLastCellar } from "./where";
 
 const node = (
   id: string,
@@ -45,5 +46,36 @@ describe("the home cellar (FR-27, F-188)", () => {
     expect(defaultCaptureCellarId(cellars)).toBe("home");
     expect(defaultCaptureCellarId([{ id: "only" }])).toBe("only");
     expect(defaultCaptureCellarId([])).toBeNull();
+  });
+});
+
+describe("the last cellar counts for this visit only (CAPTURE-35)", () => {
+  const memory = () => {
+    const kept = new Map<string, string>();
+    return {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    };
+  };
+  const install = (name: "localStorage" | "sessionStorage") => {
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      value: memory(),
+    });
+  };
+
+  test("a cellar visited in another session is not where a bottle goes now", () => {
+    install("localStorage");
+    install("sessionStorage");
+    rememberLastCellar("racks");
+    expect(lastCellarNow()).toBe("racks");
+    // The app is closed and opened again: the session is new.
+    install("sessionStorage");
+    expect(localStorage.getItem(LAST_CELLAR_KEY)).toBe("racks");
+    expect(lastCellarNow()).toBeNull();
+    // Visiting the same cellar again counts.
+    rememberLastCellar("racks");
+    expect(lastCellarNow()).toBe("racks");
   });
 });

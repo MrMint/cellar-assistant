@@ -138,6 +138,7 @@ export const readDefaults = async (
       // F-12 (CC-7): the look-alikes travel with this read too.
       ...candidatesOf(result.data),
       itemType: detected,
+      sessionItemType: onboarding.itemType,
     };
   }
   if (moves && follow) {
@@ -168,10 +169,12 @@ export const readDefaults = async (
             itemType,
             read.defaults,
             result.data.draftFields,
+            result.data.confirmedFields,
           )
         : read.defaults,
     ...(draftCellarId === null ? {} : { draftCellarId }),
     itemOnboardingId: onboarding.id,
+    sessionItemType: onboarding.itemType,
     reopenCount: onboarding.reopenCount,
     confidence: onboarding.confidence ?? 0,
     ...candidatesOf(result.data),

@@ -63,6 +63,7 @@ import {
   embeddingTextFor,
   ItemActor,
   REVIEW_RESTORE_WINDOW_MS,
+  requireItemLimits,
 } from "./item-actor.ts";
 
 const daprClient = (): DaprClient =>
@@ -371,6 +372,9 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         await expect(
           actor.update(userCtx(owner, "r"), { name: "Renamed" }),
         ).resolves.toMatchObject({ name: "Renamed" });
+        await expect(
+          actor.update(userCtx(owner, "r"), { name: "x".repeat(201) }),
+        ).rejects.toThrow(ValidationError);
         await expect(
           actor.update(userCtx(friend, "r"), { name: "Nope" }),
         ).rejects.toThrow(ForbiddenError);
@@ -2345,5 +2349,30 @@ describe.skipIf(skip)("ItemActor (B2)", () => {
         NotFoundError,
       );
     });
+  });
+});
+
+describe("requireItemLimits (RESILIENCE-5, RESILIENCE-28)", () => {
+  it("holds a name and the numbers to what the columns can store", () => {
+    const refused = (
+      type: "SPIRIT" | "SAKE" | "WINE",
+      input: Parameters<typeof requireItemLimits>[1],
+    ) => expect(() => requireItemLimits(type, input)).toThrow(ValidationError);
+    refused("WINE", { name: "x".repeat(201) });
+    refused("SPIRIT", { attributes: { alcoholContentPercentage: 126.4 } });
+    refused("SPIRIT", { attributes: { alcoholContentPercentage: -1 } });
+    refused("SAKE", { attributes: { polishGrade: 100 } });
+    refused("SAKE", { attributes: { vintageYear: 20 } });
+    refused("WINE", { attributes: { vintage: "2019" } });
+    refused("WINE", { attributes: { vintage: "2019-02-31" } });
+    expect(() => {
+      requireItemLimits("WINE", {
+        name: "x".repeat(200),
+        attributes: { vintage: null, alcoholContentPercentage: "13.5" },
+      });
+      requireItemLimits("SAKE", {
+        attributes: { sakeMeterValue: -4, vintageYear: 2021 },
+      });
+    }).not.toThrow();
   });
 });

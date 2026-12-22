@@ -62,6 +62,12 @@ export type OnboardingDefaults = {
    * this" on the field's `AIDraftField`. Empty when the model judged none.
    */
   confidences: Readonly<Record<string, DraftConfidence>>;
+  /**
+   * A resumed draft's fields the person already settled, by form path: typed
+   * (they differ from the read, or nothing was read) or confirmed. Never
+   * guesses to check.
+   */
+  settled?: readonly string[];
 };
 
 export const emptyFormValues = (): ItemFormValues => ({
@@ -187,12 +193,15 @@ const DRAFT_TEXT_FIELDS = [
  * F-59: a saved draft's form, resumed. What the person typed before "Finish
  * later" (`ItemOnboarding.draftFields`, in `draftFieldsFrom`'s shape) wins
  * over the read's guesses field by field, and a field they typed is no
- * guess to check. Fields the draft left empty keep the read's value.
+ * guess to check. A field the draft holds as the read gave it is still a
+ * guess (the camera saves its reads as drafts) unless `confirmedFields` names
+ * it. Fields the draft left empty keep the read's value.
  */
 export const formDefaultsFromDraft = (
   type: ApiItemType,
   read: OnboardingDefaults,
   draftFields: unknown,
+  confirmedFields: readonly string[] = [],
 ): OnboardingDefaults => {
   if (!isRecord(draftFields)) return read;
   const text = (key: (typeof DRAFT_TEXT_FIELDS)[number]): string =>
@@ -207,9 +216,16 @@ export const formDefaultsFromDraft = (
     [ATTRIBUTE_INPUT_KEY[type]]: attributes,
   });
   const typed = new Set<string>();
+  const settled = new Set<string>();
   const pick = (path: string, value: string, fallback: string): string => {
     if (value === "") return fallback;
     typed.add(path);
+    if (
+      value.trim() !== fallback.trim() ||
+      confirmedFields.includes(path.replace(/^attributes\./, ""))
+    ) {
+      settled.add(path);
+    }
     return value;
   };
   const values: ItemFormValues = {
@@ -237,6 +253,7 @@ export const formDefaultsFromDraft = (
     confidences: Object.fromEntries(
       Object.entries(read.confidences).filter(([path]) => !typed.has(path)),
     ),
+    settled: Array.from(settled),
   };
 };
 
