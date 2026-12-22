@@ -5,9 +5,9 @@ import { Gql, openEditOrder } from "../../fixtures/test.ts";
 /**
  * X23 / D4 / DECISIONS 41 at 390x844: a tier list is read-only until **Edit
  * order**, which puts the handles and a thumb-zone dock (Add entry, then
- * Move up one · Move down one · Move to band… · Done; no Undo or Redo, F-91)
+ * Move up one · Move down one · Move to band… · Done; Undo and Redo above them)
  * on screen; a removal (pick a row, Move to band…, Remove from list) lands
- * at once and its toast's Undo puts it back; ⇧⌘Z takes it out again; and a
+ * at once and its toast's Undo puts it back; the bar's Redo takes it out again; and a
  * fresh Edit order after a reload has nothing to undo (FR-8).
  *
  * Every assertion about the list's contents is read back through the API, so
@@ -146,14 +146,14 @@ test("read-only until Edit order; the dock sits in the thumb zone above the tabs
     2,
   );
   // The dock (TierListView "Rearranging"): Add a wine until a row is
-  // picked, then the moves in its place. F-91 / FR-8 (fix-tlist #898): the
-  // bar draws no Undo or Redo; those are the move toast's and ⌘Z / ⇧⌘Z.
+  // picked, then the moves in its place. LISTS-14: Undo and Redo
+  // are drawn, and wait for a move of this session (FR-8).
   for (const name of [/^Add a wine$/, /^Done$/]) {
     await expect(bar.getByRole("button", { name })).toBeVisible();
   }
-  await expect(bar.getByRole("button", { name: /^(Undo|Redo)/ })).toHaveCount(
-    0,
-  );
+  for (const name of [/^Undo/, /^Redo/]) {
+    await expect(bar.getByRole("button", { name })).toBeDisabled();
+  }
   // A row's button reads "<name>, #1 in <band>, …, tap to pick up".
   await page
     .getByRole("button", { name: /, tap to pick up$/ })
@@ -228,11 +228,12 @@ test("remove lands at once; the toast's Undo and the bar's Redo step the history
       timeout: 15_000,
     });
 
-    // Redo is ⇧⌘Z while arranging (F-91: the bar draws no Redo).
-    await expect(
-      page.getByRole("region", { name: "Rearranging" }),
-    ).toBeVisible();
-    await page.keyboard.press("ControlOrMeta+Shift+Z");
+    // LISTS-14: the bar's own Redo takes it out again.
+    const redo = page
+      .getByRole("region", { name: "Rearranging" })
+      .getByRole("button", { name: /^Redo/ });
+    await expect(redo).toBeEnabled({ timeout: 15_000 });
+    await redo.tap();
     await eventually(
       async () => ((await entries(api, id)).length === 1 ? true : null),
       { timeoutMs: 20_000, what: "Redo to take it out again" },

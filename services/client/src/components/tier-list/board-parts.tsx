@@ -1,4 +1,5 @@
 import type {
+  Announcements,
   DragEndEvent,
   DragOverEvent,
   DragStartEvent,
@@ -25,6 +26,10 @@ export type BoardParts = {
     onDragOver: (event: DragOverEvent) => void;
     onDragEnd: (event: DragEndEvent) => void;
     onDragCancel: () => void;
+    /** What a screen reader hears of a drag: names and ranks, never ids. */
+    announcements: Announcements;
+    /** The band index is drawn: rows may drag sideways, onto a band there. */
+    toIndex: boolean;
     children: ReactNode;
   }>;
   BandList: ComponentType<{
@@ -33,7 +38,14 @@ export type BoardParts = {
     children: ReactNode;
   }>;
   RowShell: ComponentType<RowShellProps>;
+  /** LISTS-5: a band in the index beside the rows, where a row may drop. */
+  IndexBand: ComponentType<{ band: number; children: ReactNode }>;
 };
+
+/** The index's drop target for a band; `band-<n>` is the list's own. */
+export const indexBandId = (band: number): string => `index-${band}`;
+export const isIndexBand = (id: string | number): boolean =>
+  String(id).startsWith("index-");
 
 /** A row's outer box; `handle` is null where the row cannot be dragged. */
 export type RowShellProps = {
@@ -47,4 +59,5 @@ export const STATIC_BOARD_PARTS: BoardParts = {
     <div className="flex flex-col gap-2">{children}</div>
   ),
   RowShell: ({ children }) => <div>{children(null)}</div>,
+  IndexBand: ({ children }) => <>{children}</>,
 };

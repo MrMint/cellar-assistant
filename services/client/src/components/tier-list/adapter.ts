@@ -114,6 +114,12 @@ export type TierListCoreNode = {
   name: string;
   description: string | null;
   createdById: string;
+  /** LISTS-4: null for an anonymous viewer. */
+  createdBy?: {
+    id: string;
+    displayName?: string | null;
+    avatarUrl?: string | null;
+  } | null;
   privacy: string;
   listType: string;
   aiInsights: unknown;
@@ -425,6 +431,14 @@ export function tierListDataFrom(
       listType: core.listType,
       isOwner,
       createdById: core.createdById,
+      owner:
+        isOwner || !core.createdBy
+          ? null
+          : {
+              id: core.createdBy.id,
+              name: core.createdBy.displayName ?? "Someone",
+              avatarUrl: core.createdBy.avatarUrl ?? null,
+            },
       itemCount: items.length,
       items,
       history: isOwner ? history : null,

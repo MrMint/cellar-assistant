@@ -9,6 +9,8 @@
  */
 
 import {
+  type Announcements,
+  type CollisionDetection,
   closestCenter,
   DndContext,
   type DragEndEvent,
@@ -18,6 +20,7 @@ import {
   KeyboardSensor,
   MouseSensor,
   TouchSensor,
+  useDndContext,
   useDroppable,
   useSensor,
   useSensors,
@@ -32,9 +35,42 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { CSSProperties, ReactNode } from "react";
 import { gesture } from "@/lib/motion";
-import type { BoardParts, RowShellProps } from "./board-parts";
+import {
+  type BoardParts,
+  indexBandId,
+  isIndexBand,
+  type RowShellProps,
+} from "./board-parts";
 
 const VERTICAL_MODIFIERS = [restrictToVerticalAxis];
+
+/**
+ * LISTS-5: a pointer over a band in the index means that band; anywhere else
+ * the nearest row or band list, as before. The index is sticky, so its
+ * bands are measured now, not where they were when the drag began.
+ */
+export const boardCollisions: CollisionDetection = (args) => {
+  const { droppableContainers, pointerCoordinates: at } = args;
+  const over = droppableContainers.find((container) => {
+    if (at === null || container.disabled || !isIndexBand(container.id))
+      return false;
+    const box = container.node.current?.getBoundingClientRect();
+    return (
+      box !== undefined &&
+      at.x >= box.left &&
+      at.x <= box.right &&
+      at.y >= box.top &&
+      at.y <= box.bottom
+    );
+  });
+  if (over !== undefined) return [{ id: over.id }];
+  return closestCenter({
+    ...args,
+    droppableContainers: droppableContainers.filter(
+      (container) => !isIndexBand(container.id),
+    ),
+  });
+};
 
 function DndBoard({
   id,
@@ -43,6 +79,8 @@ function DndBoard({
   onDragOver,
   onDragEnd,
   onDragCancel,
+  announcements,
+  toIndex,
   children,
 }: {
   id: string;
@@ -51,6 +89,8 @@ function DndBoard({
   onDragOver: (event: DragOverEvent) => void;
   onDragEnd: (event: DragEndEvent) => void;
   onDragCancel: () => void;
+  announcements: Announcements;
+  toIndex: boolean;
   children: ReactNode;
 }) {
   // A mouse drags at once, past the claim distance; a finger arms after a
@@ -74,8 +114,9 @@ function DndBoard({
     <DndContext
       id={id}
       sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={VERTICAL_MODIFIERS}
+      collisionDetection={boardCollisions}
+      modifiers={toIndex ? [] : VERTICAL_MODIFIERS}
+      accessibility={{ announcements }}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDragEnd={onDragEnd}
@@ -138,8 +179,25 @@ function SortableRowShell({ id, children }: RowShellProps) {
   );
 }
 
+function DroppableIndexBand({
+  band,
+  children,
+}: {
+  band: number;
+  children: ReactNode;
+}) {
+  // The arrow keys walk the rows; only a pointer reaches the index.
+  const { activatorEvent } = useDndContext();
+  const { setNodeRef } = useDroppable({
+    id: indexBandId(band),
+    disabled: activatorEvent?.type === "keydown",
+  });
+  return <div ref={setNodeRef}>{children}</div>;
+}
+
 export const DND_BOARD_PARTS: BoardParts = {
   Board: DndBoard,
   BandList: SortableBandList,
   RowShell: SortableRowShell,
+  IndexBand: DroppableIndexBand,
 };

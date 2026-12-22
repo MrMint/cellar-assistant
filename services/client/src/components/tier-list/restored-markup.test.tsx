@@ -123,6 +123,28 @@ describe("TierListView (rows and scrubber)", () => {
     );
   });
 
+  test("LISTS-15: everyone's order says everyone's rating, under the list's own glyph", () => {
+    const html = render(
+      <TierListView
+        tierListId="tl-1"
+        items={items.map((item, i) => ({
+          ...item,
+          publicRating: i === 0 ? null : 3.8,
+        }))}
+        listType="wine"
+        isOwner
+        order="crowd"
+      />,
+    );
+    assert.match(html, />Everyone 3\.8 · /);
+    assert.match(html, />No ratings yet · /);
+    assert.match(html, /data-slot="row-glyph"/);
+    assert.doesNotMatch(html, /lucide-map-pin/);
+    assert.match(html, /<svg[^>]*class="[^"]*lucide-kit-wine/);
+    // LISTS-24: no bare "rated" whose rater nobody can tell.
+    assert.doesNotMatch(html, /, rated 3\.8/);
+  });
+
   test("arranging: every band drawn, Unrated when used, the owner's #1 crowned, handles named", () => {
     const html = render(
       <TierListView tierListId="tl-1" items={items} isOwner arranging />,
@@ -151,7 +173,7 @@ describe("TierListView (rows and scrubber)", () => {
     assert.match(html, /data-slot="rank-badge"[^>]*>#11</);
     assert.match(
       html,
-      /aria-label="Entry 1, #1 in Outstanding, Wine bar · Austin, rated 4\.6, tap to pick up"/,
+      /aria-label="Entry 1, #1 in Outstanding, Wine bar · Austin, tap to pick up"/,
     );
     assert.match(html, /<button[^>]*aria-label="Reorder Entry 1"/);
     // Removal lives in the band sheet, not on the row.
@@ -272,7 +294,10 @@ describe("TierListViewPage (header, tabs and dock — J-26)", () => {
     assert.match(html, /<h1[^>]*t-screen[^>]*>Best Bars</);
     assert.match(html, />Friends · 12 places</);
     // LST-1: map, share and details live behind one ⋯, not in the header.
-    assert.match(html, /aria-label="More for this list: map, share, details"/);
+    assert.match(
+      html,
+      /aria-label="More for this list: edit order, map, share, details"/,
+    );
     assert.doesNotMatch(html, /tierLists=/);
     assert.doesNotMatch(html, /href="\/tier-lists\/tl-1\/edit"/);
     // "Ranked", not "Rankings" (J-29 reads the same word).
@@ -321,7 +346,8 @@ describe("TierListViewPage (header, tabs and dock — J-26)", () => {
     );
     assert.match(html, />Nothing ranked yet</);
     assert.match(html, />Add a place</);
-    assert.match(html, />Add from what you’ve tasted</);
+    // LISTS-10: the tasted way in waits to know there is something in it.
+    assert.doesNotMatch(html, />Add from (what|where) you’ve/);
     // No count at zero, and no dock or Arrange with nothing to arrange.
     assert.match(html, />Friends<\/p>/);
     assert.doesNotMatch(
