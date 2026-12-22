@@ -83,7 +83,12 @@ test("semantic item search returns ranked results", async ({ api }) => {
   ).toBe("ItemSearchConnection");
 
   const edges = data.data.itemSearch.edges;
-  test.skip(edges.length === 0, "no items in the database to rank");
+  // With no answer from the embedding provider the server matches names only,
+  // and no item is named "a bold red wine".
+  test.skip(
+    edges.length === 0,
+    "nothing was ranked: either the embedding provider didn't answer, so the server matched names only, or no item has a vector. To run this, start Ollama (`ollama serve`, `ollama pull nomic-embed-text`) and seed items.",
+  );
 
   // `distance` is a **cosine distance**, 0-2, lower is closer — so ranked means
   // monotonically non-*decreasing*. An unranked list is a defect even when

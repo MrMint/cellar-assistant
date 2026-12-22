@@ -212,7 +212,7 @@ test("another person's search photo is not searchable by you", async ({
   // capability check refuses every `imageFileId` before any file is read.
   test.skip(
     !imageSearch,
-    "image search is not offered on this stack (me.aiCapabilities.imageSearch is false)",
+    "image search is not offered on this stack (me.aiCapabilities.imageSearch is false). To run this, use an AI_PROVIDER whose embedding model takes photos; Ollama's nomic-embed-text takes text only.",
   );
   await primary.goto("/search");
   await primary.getByRole("button", { name: "Photo" }).click();
