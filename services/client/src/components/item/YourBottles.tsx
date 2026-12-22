@@ -220,43 +220,41 @@ function RowSub({ text }: { text: RowText }) {
 }
 
 /**
- * ITEM-7: when to drink the lead bottle ("Drink by Jan 2016, typical for this
- * style"). It turns on the viewer's day, so it is set after mount; until then
- * the line keeps its height.
+ * ITEM-7: when to drink a bottle ("Drink by Jan 2016, typical for this
+ * style"), or null. The words turn on the viewer's day.
  */
-function WindowLine({
-  bottle,
-  item,
-}: {
-  bottle: YourBottle | null;
-  item: FreshnessItem;
-}) {
-  const [today, setToday] = useState<string | null>(null);
-  useEffect(() => setToday(localDay(new Date())), []);
-  if (bottle === null) return null;
-  const line = windowLine(
-    {
-      openAt: bottle.openAt,
-      emptyAt: bottle.emptyAt,
-      packagedOn: bottle.packagedOn ?? null,
-      acquiredOn: bottle.acquiredOn ?? null,
-      drinkFrom: bottle.drinkFrom ?? null,
-      drinkUntil: bottle.drinkUntil ?? null,
-      priceAmount: null,
-      priceCurrency: null,
-      location: null,
-    },
-    item,
-    today ?? "1970-01-01",
-  );
-  if (line === null) return null;
+const windowOf = (
+  bottle: YourBottle | undefined,
+  item: FreshnessItem | null,
+  today: string | null,
+): string | null =>
+  bottle === undefined || item === null
+    ? null
+    : windowLine(
+        {
+          openAt: bottle.openAt,
+          emptyAt: bottle.emptyAt,
+          packagedOn: bottle.packagedOn ?? null,
+          acquiredOn: bottle.acquiredOn ?? null,
+          drinkFrom: bottle.drinkFrom ?? null,
+          drinkUntil: bottle.drinkUntil ?? null,
+          priceAmount: null,
+          priceCurrency: null,
+          location: null,
+        },
+        item,
+        today ?? "1970-01-01",
+      );
+
+/** `ready` is false until the viewer's day is known; the line keeps its height. */
+function WindowLine({ line, ready }: { line: string; ready: boolean }) {
   return (
-    <p
+    <span
       data-slot="bottle-window"
-      className={cn("t-cap tabular text-ink-2", today === null && "invisible")}
+      className={cn("t-cap tabular text-ink-2", !ready && "invisible")}
     >
       {line}
-    </p>
+    </span>
   );
 }
 
@@ -266,7 +264,11 @@ function WindowLine({
  * day, so the name is set after mount; until then the row is named by its
  * text.
  */
-const useRowName = (title: string, text: RowText): string | undefined => {
+const useRowName = (
+  title: string,
+  text: RowText,
+  window: string | null,
+): string | undefined => {
   const [name, setName] = useState<string | undefined>(undefined);
   useEffect(() => {
     let sub = text.note ?? "";
@@ -283,24 +285,30 @@ const useRowName = (title: string, text: RowText): string | undefined => {
     }
     if (text.lead !== null) sub = `${text.lead} · ${sub}`;
     if (text.where !== null) sub = `${sub} · ${text.where}`;
+    if (window !== null) sub = `${sub}. ${window}`;
     const lowered = sub.charAt(0).toLowerCase() + sub.slice(1);
     setName(`${title}, ${lowered}. Dates, price, where it lives`);
-  }, [title, text.lead, text.label, text.at, text.note, text.where]);
+  }, [title, text.lead, text.label, text.at, text.note, text.where, window]);
   return name;
 };
 
 function BottleRowButton({
   title,
   text,
+  window,
+  ready,
   glyph,
   onOpen,
 }: {
   title: string;
   text: RowText;
+  /** VA-2: this row's own drink-by line, when the bottles' differ. */
+  window: string | null;
+  ready: boolean;
   glyph: ReactNode;
   onOpen: () => void;
 }) {
-  const name = useRowName(title, text);
+  const name = useRowName(title, text, ready ? window : null);
   return (
     <button
       type="button"
@@ -315,6 +323,7 @@ function BottleRowButton({
         <span className="t-cap tabular truncate text-ink-2">
           <RowSub text={text} />
         </span>
+        {window !== null && <WindowLine line={window} ready={ready} />}
       </span>
     </button>
   );
@@ -438,6 +447,18 @@ export function YourBottles({
         .filter((bottle) => bottle.emptyAt === null)
         .map((bottle) => bottle.cellarId),
     ).size > 1;
+
+  // The viewer's day, set after mount so the server and browser agree.
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => setToday(localDay(new Date())), []);
+  // VA-2: the block's line speaks for every bottle still here. When they
+  // differ, each row says its own and the block says none.
+  const windowFor = (bottle: BlockBottle) =>
+    windowOf(byId.get(bottle.id), freshness, today);
+  const windows = new Set(
+    bottles.filter((bottle) => bottle.emptyAt === null).map(windowFor),
+  );
+  const sharedWindow = windows.size === 1 ? [...windows][0] : null;
 
   const setLevel = async (
     bottle: BlockBottle,
@@ -730,8 +751,8 @@ export function YourBottles({
       {block.level !== null && !block.asking && (
         <LevelCells level={block.level} />
       )}
-      {freshness !== null && lead !== null && !block.asking && (
-        <WindowLine bottle={byId.get(lead.id) ?? null} item={freshness} />
+      {sharedWindow && !block.asking && (
+        <WindowLine line={sharedWindow} ready={today !== null} />
       )}
       {paired && (checkIn !== null || pairedAct !== null) && (
         <div data-slot="bottle-acts" className="flex flex-wrap gap-3">
@@ -773,6 +794,8 @@ export function YourBottles({
                   text={rowText(row, byId.get(first.id), {
                     severalCellars,
                   })}
+                  window={windows.size > 1 ? windowFor(first) : null}
+                  ready={today !== null}
                   onOpen={() => {
                     if (
                       openingId !== null ||

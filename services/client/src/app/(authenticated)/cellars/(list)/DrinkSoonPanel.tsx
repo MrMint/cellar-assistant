@@ -47,8 +47,8 @@ function Thumb({ row }: { row: SoonRow }) {
  * row fills (`index-pressed`). No row takes an action (RA-17 (8), WALK-6).
  *
  * `panel` is the index's (Cellars-desktop `index`): from `md` the rows sit
- * side by side as three cells of one panel, parted by an inset `edge` rule,
- * so the line is not two thirds empty at 1288 wide.
+ * side by side as the cells of one panel, parted by an inset `edge` rule. As
+ * many cells as rows, so one or two still fill the card (VA-5).
  */
 export function DrinkSoonRows({
   rows,
@@ -62,7 +62,8 @@ export function DrinkSoonRows({
       data-panel={panel ? "" : undefined}
       className={cn(
         "m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0",
-        panel && "md:grid md:grid-cols-3",
+        panel && rows.length === 2 && "md:grid md:grid-cols-2",
+        panel && rows.length > 2 && "md:grid md:grid-cols-3",
       )}
     >
       {rows.map((row) => (

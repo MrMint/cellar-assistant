@@ -10,7 +10,9 @@ import {
 import { Link } from "@/components/app/Link";
 import { StarGlyph } from "@/components/app/parts/Stars";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { AddHereLink } from "./AddHereLink";
+import { CELLARS_SECTION_HEAD } from "./index-card";
 import { ListRow, ListTile, type TileSelect } from "./ListTile";
 import { LIST_GRID_CLASS } from "./list-grid";
 import { formatAverage, type ListSection } from "./model";
@@ -133,7 +135,7 @@ function UpDownGlyph() {
 }
 
 /**
- * A section's head: the title in the board's head style (20/24 at 300), its
+ * A section's head: the title in the page's one section style (VA-6), its
  * count, your average; a maker's is a link to the maker's page with a
  * chevron, then the jump control at the end (F-129).
  */
@@ -146,7 +148,7 @@ function SectionHead({
 }) {
   const words = (
     <>
-      <span className="truncate font-light text-ink text-xl leading-6">
+      <span className={cn(CELLARS_SECTION_HEAD, "truncate")}>
         {section.title}
       </span>
       <span className="t-cap tabular text-ink-3">{section.count}</span>
