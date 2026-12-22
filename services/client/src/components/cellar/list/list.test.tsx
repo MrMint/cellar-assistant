@@ -189,6 +189,58 @@ describe("the cellar list", () => {
     assert.doesNotMatch(html, /data-slot="cellar-list-count"/);
   });
 
+  test("CELLAR-15: everything finished: add one, or see the finished", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          bottles: [],
+          bottleCount: 0,
+          statusCounts: { "in-cellar": 0, finished: 2, all: 2 },
+        })}
+      />,
+    );
+    const text = textOf(html);
+    assert.match(text, /Nothing left in Home/);
+    assert.match(text, /Add an item/);
+    assert.match(text, /Show 2 finished/);
+    assert.doesNotMatch(text, /Show all|No bottle here/);
+  });
+
+  test("CELLAR-21: who can look and where, in the form's words", () => {
+    const own = textOf(
+      render(
+        <CellarList
+          {...props({ privacy: "FRIENDS", place: "Hollow Oak Brewing" })}
+        />,
+      ),
+    );
+    assert.match(own, /Your friends can look · Hollow Oak Brewing/);
+    // A place the server kept back leaves no trace.
+    const friend = render(
+      <CellarList {...props({ canEdit: false, ownerName: "Sam" })} />,
+    );
+    assert.doesNotMatch(friend, /data-slot="cellar-access"/);
+  });
+
+  test("CELLAR-22, FRESH-2: Open and Wine hold together, with the wine's styles", () => {
+    const wines = [
+      bottle({ type: "WINE", name: "Red one", wineStyle: "Red", open: true }),
+      bottle({ type: "WINE", name: "White one", wineStyle: "White" }),
+      bottle({ type: "BEER", name: "Open ale", open: true }),
+    ];
+    const html = render(
+      <CellarList {...props({ bottles: wines })} />,
+      "?types=WINE&open=1",
+    );
+    assert.equal([...html.matchAll(/data-slot="cellar-list-tile"/g)].length, 1);
+    const text = textOf(html);
+    assert.match(text, /Red one/);
+    assert.match(text, /2\s*All wine\s*1\s*Red\s*1\s*White/);
+    assert.match(text, /3 bottles · 2 open · 1 match/);
+    const pressed = [...html.matchAll(/aria-pressed="true"/g)].length;
+    assert.equal(pressed, 3, "Open, Wine and All wine");
+  });
+
   test("Finished: the header counts finished, a pressed chip clears it (CEL-31)", () => {
     const html = render(
       <CellarList
@@ -217,14 +269,14 @@ describe("the cellar list", () => {
     assert.match(text, /Jan 2, 2026/);
   });
 
-  test("by maker: a header per maker, a maker of one joins Others", () => {
+  test("by maker: a header per maker, a maker of one joins Other makers", () => {
     const html = render(<CellarList {...props()} />, "?sort=maker");
     const headers = [
       ...html.matchAll(
         /data-slot="cellar-section-header"[\s\S]*?<span class="[^"]*font-light[^"]*">([^<]+)</g,
       ),
     ].map((m) => m[1]);
-    assert.deepEqual(headers, ["Demo Brewing", "Others"]);
+    assert.deepEqual(headers, ["Demo Brewing", "Other makers"]);
     // CEL-28: the maker's head is a door to its page; F-129 (FI2-5): its
     // control is the board's up-and-down "Jump to a maker", not a fold.
     assert.match(
@@ -261,7 +313,11 @@ describe("the cellar list", () => {
     assert.match(text, /Clear search/);
     // ADD-86: on your own shelf, a solid Add it and the hint.
     assert.match(text, /Check the spelling, or add it\./);
-    assert.match(html, /href="\/cellars\/c1\/items\/add"[^>]*>.*Add it/);
+    // CELLAR-17: Type it, with the name that was searched for.
+    assert.match(
+      html,
+      /href="\/add\/import\?mode=type&amp;cellar=c1&amp;name=smoky"[^>]*>.*Add it/,
+    );
   });
 
   test("a search with nothing here: a match elsewhere leads (CEL-39)", () => {
@@ -275,6 +331,10 @@ describe("the cellar list", () => {
       />,
     );
     assert.ok(html.indexOf("In Lake") < html.indexOf("No item matches"));
+    // FRESH-4: and it is said that this cellar has none.
+    assert.ok(
+      html.indexOf("Nothing in Home matches “pliny”") < html.indexOf("In Lake"),
+    );
     // The no-match block hides while the elsewhere block is in the frame.
     assert.match(
       html,
@@ -339,6 +399,6 @@ describe("Added today (F-130, W2-13)", () => {
       assert.match(cls, /(^| )w-\[calc\(50%-0\.5rem\)\]( |$)/);
       assert.doesNotMatch(cls, /(^| )w-40( |$)/);
     }
-    assert.match(html, /class="-mx-4 flex snap-x gap-4 /);
+    assert.match(html, /class="-mx-4 flex snap-x scroll-px-4 gap-4 /);
   });
 });

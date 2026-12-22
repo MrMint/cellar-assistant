@@ -42,6 +42,18 @@ describe("listBottleFromNode", () => {
   });
 });
 
+describe("HOME-14, FRESH-2", () => {
+  test("a tile carries its open bottles and a wine's own style", () => {
+    const tile = listBottleFromNode("c1", {
+      ...(wine([{ id: "b1", openAt: "2026-12-20" }, { id: "b2" }]) as object),
+      openCount: 2,
+    } as never);
+    assert.equal(tile.openCount, 2);
+    assert.equal(tile.wineStyle, "Red");
+    assert.equal(listBottleFromNode("c1", node("PALE_ALE")).wineStyle, null);
+  });
+});
+
 /** Midday, so no zone's midnight moves the day. */
 const NOW = Date.parse("2026-12-21T12:00:00Z");
 const wine = (rows: Record<string, unknown>[]) =>
