@@ -1,8 +1,12 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { notify } from "@/components/app/notify";
-import { announceWantToTry } from "@/components/want-to-try/changes";
+import { targetKey } from "@/components/want-to-try/adapter";
+import {
+  announceWantToTry,
+  onWantToTryChange,
+} from "@/components/want-to-try/changes";
 import { refreshPages } from "@/hooks/useBackgroundRefresh";
 import {
   type OptimisticToggle,
@@ -58,6 +62,20 @@ export function usePlaceToggles({
   /** Resolves to an error message, or null on success. */
   setInteraction: (patch: PlaceInteractionPatch) => Promise<string | null>;
 }): { love: OptimisticToggle; visit: OptimisticToggle } {
+  // VQ-9: Want to try has its own write, which the reader's copy may not have
+  // caught up with: the last confirmed change counts until that copy changes.
+  const listed = useRef(wantToTry);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another place starts from its own copy.
+  useEffect(() => {
+    listed.current = wantToTry;
+  }, [wantToTry, placeId]);
+  useEffect(() => {
+    if (placeId === undefined) return;
+    const key = targetKey({ kind: "PLACE", placeId });
+    return onWantToTryChange((change) => {
+      if (change.key === key) listed.current = change.saved;
+    });
+  }, [placeId]);
   const commitLove = useCallback(
     async (next: boolean) =>
       toToggleResult(await setInteraction({ isFavorite: next })),
@@ -72,6 +90,7 @@ export function usePlaceToggles({
     async (next: boolean) => {
       const both = undoing.current && !next;
       undoing.current = false;
+      const wasListed = listed.current;
       const result = toToggleResult(
         await setInteraction(
           both ? { isVisited: false, wantToVisit: true } : { isVisited: next },
@@ -80,7 +99,7 @@ export function usePlaceToggles({
       if (result.ok && both && placeId !== undefined) {
         announceWantToTry({ kind: "PLACE", placeId }, true);
       }
-      if (result.ok && next && wantToTry && placeId !== undefined) {
+      if (result.ok && next && wasListed && placeId !== undefined) {
         announceWantToTry({ kind: "PLACE", placeId }, false);
         const toast = visitToastText(true, true);
         notify(toast.message, {
@@ -107,7 +126,7 @@ export function usePlaceToggles({
       }
       return result;
     },
-    [setInteraction, wantToTry, placeId],
+    [setInteraction, placeId],
   );
   const love = useOptimisticToggle({
     value: loved,

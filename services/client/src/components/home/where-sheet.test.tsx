@@ -282,6 +282,20 @@ describe("Not at a place (V3-5)", () => {
       container.querySelector("[data-slot=where-guess]")?.className ?? "",
       /\bh-22\b/,
     );
+    // VQ-12: a long name has two lines on a phone, in that same height.
+    assert.match(
+      container.querySelector("[data-slot=where-guess] a span")?.className ??
+        "",
+      /(^| )t-head .*line-clamp-2/,
+    );
+    // VQ-11: under 360 px the star gives its room to the words.
+    assert.match(
+      Array.from(container.querySelectorAll("a"))
+        .find((link) => link.textContent === "Rate a drink here")
+        ?.querySelector("svg")
+        ?.getAttribute("class") ?? "",
+      /max-\[359px\]:hidden/,
+    );
 
     const notHere = Array.from(container.querySelectorAll("button")).find(
       (button) => button.textContent === "Not here?",
