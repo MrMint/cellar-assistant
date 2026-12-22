@@ -120,6 +120,8 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
     { timeout: 60_000 },
   );
   await dialog.getByRole("button", { name: "Take the photo" }).click();
+  // The fake camera's flat pattern reads as blurred, so the shot is held.
+  await dialog.getByRole("button", { name: "Send anyway" }).click();
   // CAPTURE-23: the shot is shown first; nothing is sent until Use photo.
   await dialog.getByRole("button", { name: "Use photo" }).click();
   const body = await (await saved).json();

@@ -274,6 +274,11 @@ export const AddPhotoCamera = ({
           if (file !== undefined) void onPick(file);
         }}
       />
+      {/* A refused pick is said above the picture: under it, the card would
+          cover the camera's own "Hold steady" choices on the next shot. */}
+      {photo === null && !blocked && stage !== undefined && (
+        <div className="mx-auto w-full max-w-[600px] px-3 pb-3">{stage}</div>
+      )}
       {photo === null ? (
         <CaptureCamera
           onCapture={onShot}
@@ -282,7 +287,7 @@ export const AddPhotoCamera = ({
           shutterLabel="Take the photo"
           dimShutter={busy || blocked}
           overlay={pill}
-          footer={stage}
+          footer={blocked ? stage : undefined}
           className="mx-auto w-full max-w-[600px]"
         />
       ) : (
