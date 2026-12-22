@@ -36,6 +36,10 @@ mock.module("@/lib/camera/library-image", () => ({
   libraryImageToDataUrl: async () => libraryPhoto,
 }));
 
+// happy-dom's Web Animations calls motion's finish handler without `this`, and
+// the offline strip animates in: motion falls back to its own frames.
+delete (Element.prototype as { animate?: unknown }).animate;
+
 window.matchMedia = ((query: string) =>
   ({
     matches: false,
@@ -627,27 +631,91 @@ describe("To finish's Retake (F-178)", () => {
 });
 
 describe("a cellar's own add page (FI1-17)", () => {
-  test("keeps the mode row; the bottle goes to that cellar, no picker", async () => {
-    await render(
-      <CaptureSurface
-        type="WINE"
-        typeExplicit
-        pinned={{
-          cellarId: "c1",
-          cellarName: "Home Cellar",
-          chooseType: false,
-        }}
-        closeHref="/cellars/c1"
-      />,
-    );
+  const surface = (
+    <CaptureSurface
+      type="WINE"
+      typeExplicit
+      pinned={{
+        cellarId: "c1",
+        cellarName: "Home Cellar",
+        chooseType: false,
+      }}
+      closeHref="/cellars/c1"
+    />
+  );
+
+  test("keeps the mode row; the bottle goes to that cellar", async () => {
+    await render(surface);
     await settle();
     assert.ok(
       document.querySelector('[aria-label="What are you capturing?"]'),
       "the mode row",
     );
     assert.equal(checkedMode(), "Label");
-    assert.equal(document.querySelector('[aria-haspopup="listbox"]'), null);
-    assert.match(document.body.textContent ?? "", /Home Cellar/);
+    assert.match(heading(), /Add to Home Cellar/);
+  });
+
+  test("OWNER-3: the title is the same picker as everywhere else, with no x to press", async () => {
+    answers.WhereCellars = () => ({
+      me: { __typename: "Viewer", id: "me" },
+      myCellars: {
+        __typename: "CellarConnection",
+        edges: ["c1", "c2"].map((id) => ({
+          __typename: "CellarEdge",
+          node: {
+            __typename: "Cellar",
+            id,
+            name: id === "c1" ? "Home Cellar" : "Basement Racks",
+            createdAt: "2025-01-01T00:00:00Z",
+            createdById: "me",
+            coOwnerIds: [],
+            itemCount: 1,
+            itemCounts: {
+              __typename: "ItemCounts",
+              wine: 1,
+              beer: 0,
+              spirit: 0,
+              coffee: 0,
+              tea: 0,
+              sake: 0,
+            },
+            createdBy: null,
+            coOwners: { __typename: "UserConnection", edges: [] },
+            place: null,
+          },
+        })),
+      },
+    });
+    try {
+      await render(surface);
+      await settle();
+      const picker = document.querySelector('h1 [data-slot="cellar-picker"]');
+      assert.match(picker?.textContent ?? "", /Add to Home Cellar/);
+      assert.equal(button(/^Don.t add to|^Clear|^Remove/), undefined);
+      await click(picker);
+      await settle();
+      const options = [...document.querySelectorAll('[role="option"]')];
+      assert.match(options.at(-1)?.textContent ?? "", /^Don.t add to a cellar/);
+      await click(options[1]);
+      await settle();
+      assert.match(heading(), /Add to Basement Racks/);
+    } finally {
+      delete answers.WhereCellars;
+    }
+  });
+
+  test("CAPTURE-34: at a place, the place is a line under where it goes", async () => {
+    await render(
+      <CaptureSurface
+        type="WINE"
+        mode="bottle"
+        cellars={[{ id: "c1", name: "Home Cellar" }]}
+        contextPlace={{ id: "p1", name: "Corner Bar" }}
+      />,
+    );
+    await settle();
+    assert.match(heading(), /Add to Home Cellar.*At Corner Bar/);
+    assert.ok(document.querySelector('h1 [data-slot="cellar-picker"]'));
   });
 });
 
@@ -718,6 +786,22 @@ describe("the photo router on (F-13: CC-2, CC-3)", () => {
   });
   afterEach(() => {
     delete answers.OnboardingStart;
+  });
+
+  test("CAPTURE-28: Auto is remembered over the last mode", async () => {
+    window.localStorage.setItem(
+      CAPTURE_PREFS_KEY,
+      JSON.stringify({ mode: "menu" }),
+    );
+    await render(<CaptureSurface type="WINE" />);
+    await settle();
+    await click(
+      [...document.querySelectorAll('[role="radio"]')].find((el) =>
+        /Auto/.test(el.textContent ?? ""),
+      ),
+    );
+    await settle();
+    assert.equal(readCapturePrefs().mode, "bottle");
   });
 
   test("CC-2: a photo moved from Menu to a kind keeps the pinned cellar", async () => {

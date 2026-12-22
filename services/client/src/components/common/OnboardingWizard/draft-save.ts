@@ -104,7 +104,7 @@ export type SaveDraftArgs = {
 /**
  * "Finish later" (MC-drafts, L41): `saveDraft`, and nothing else. It never
  * files a bottle or creates an item. A refusal — someone else's onboarding,
- * a cellar the viewer cannot write — throws with the server's words, so the
+ * a cellar the viewer cannot write — throws with a plain sentence, so the
  * caller never reports a save that did not happen.
  */
 export const saveOnboardingDraft = async ({
@@ -141,8 +141,8 @@ export const saveOnboardingDraft = async ({
       result.error.code === "NOT_FOUND"
         ? "That draft or cellar isn't yours to save to."
         : result.error.code === "TRANSPORT"
-          ? "Offline · changes wait. Try again when you're back."
-          : result.error.message,
+          ? "Couldn't reach the server. Try again when you're online."
+          : "The draft wasn't saved. Try again in a moment.",
     );
   }
   return { status: result.data.status };

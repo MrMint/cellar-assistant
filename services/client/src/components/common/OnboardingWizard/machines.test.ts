@@ -258,13 +258,21 @@ describe("the read sorts before anything is looked up (RA-2, MC-whichone)", () =
     assert.equal(unreadableReason(blank), undefined);
   });
 
-  test("a limit is not unreadable: the form says which", async () => {
-    const capped = aiOutcome(
-      { code: "BUDGET_EXCEEDED", reason: "USER_CAP" },
-      { fallback: "fill in the details yourself below" },
-    );
+  test("CAPTURE-10: a limit or a paused reader goes to the strip, which says which", async () => {
+    const outcomeOf = (reason: "USER_CAP" | "SERVICE_BUDGET") =>
+      aiOutcome({ code: "BUDGET_EXCEEDED", reason }, {});
+    const capped = outcomeOf("USER_CAP");
     const { actor } = run({ extractionError: capped });
-    assert.notEqual(String((await sorted(actor)).value), "unreadable");
+    assert.equal(String((await sorted(actor)).value), "unreadable");
+    assert.match(unreadableReason(capped) ?? "", /^Limit reached\. Try again/);
+    const paused = aiOutcome(
+      { code: "CONFLICT", reason: "AI_UNCONFIGURED" },
+      {},
+    );
+    assert.equal(paused.kind, "unavailable");
+    const off = run({ extractionError: paused });
+    assert.equal(String((await sorted(off.actor)).value), "unreadable");
+    assert.match(unreadableReason(paused) ?? "", /paused/);
   });
 
   test("a resumed draft with no kind is never asked again here", async () => {

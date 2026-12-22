@@ -4,8 +4,10 @@ import {
   Fragment,
   type MouseEvent,
   type ReactNode,
+  type Ref,
   useEffect,
   useId,
+  useImperativeHandle,
   useRef,
   useState,
 } from "react";
@@ -33,6 +35,7 @@ import {
   formLayout,
   toCheckLabel,
 } from "@/components/item/itemFormLayout";
+import { itemProblems } from "@/components/item-api/itemFormRules";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -66,8 +69,24 @@ import { TypeAheadRow } from "./TypeAheadRow";
 
 const NO_IDS: readonly string[] = [];
 
+/** What the page does with a half-filled form before it leaves it. */
+export type HalfTyped = {
+  /** The person changed something that is saved nowhere yet. */
+  typed: boolean;
+  /** Saves it to To finish; false when it wasn't, and the form said why. */
+  keep: () => Promise<boolean>;
+};
+
 type OnboardingItemFormProps = {
   type: ApiItemType;
+  /**
+   * ITEM-1: the kind the server's session holds. When the person has picked
+   * another, the draft is saved in theirs before the confirm, which creates
+   * the item in the session's kind.
+   */
+  sessionItemType?: ApiItemType;
+  /** START-1: what leaving now would lose, and how to keep it. */
+  halfTypedRef?: Ref<HalfTyped>;
   itemOnboardingId: string;
   defaultValues: OnboardingDefaults;
   /**
@@ -135,6 +154,8 @@ export const refillWrites = (
  */
 export const OnboardingItemForm = ({
   type,
+  sessionItemType = type,
+  halfTypedRef,
   itemOnboardingId,
   defaultValues,
   refill,
@@ -164,6 +185,7 @@ export const OnboardingItemForm = ({
     getValues,
     setValue,
     setError,
+    clearErrors,
     formState: { isSubmitting, errors },
   } = useForm<ItemFormValues>({ defaultValues: defaultValues.values });
 
@@ -224,7 +246,11 @@ export const OnboardingItemForm = ({
       )
       .map(([path]) => path),
   );
-  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  // CAPTURE-27: what a resumed draft's person already settled starts so.
+  const settled = defaultValues.settled ?? NO_IDS;
+  const [touched, setTouched] = useState<ReadonlySet<string>>(
+    () => new Set(settled),
+  );
   const touch = (path: string) =>
     setTouched((before) =>
       before.has(path) ? before : new Set([...Array.from(before), path]),
@@ -264,32 +290,81 @@ export const OnboardingItemForm = ({
   );
   const differs = differing !== null && differsFrom(differing, flat);
 
+  // The kind the server's session holds, once a save here has moved it.
+  const sessionType = useRef(sessionItemType);
+  const saveDraft = async () => {
+    const saved = await saveOnboardingDraft({
+      save: (variables) => executeSaveDraft(variables),
+      type,
+      onboardingId: itemOnboardingId,
+      cellarId,
+      values: getValues(),
+      brandName,
+      guessed,
+      touched,
+    });
+    sessionType.current = type;
+    return saved;
+  };
+
+  /** Says each value the item can't hold on its field; false when any. */
+  const holds = (): boolean => {
+    clearErrors();
+    const problems = itemProblems(
+      type,
+      getValues(),
+      Object.fromEntries(
+        layout.map((entry) => [entryPath(entry), entry.label]),
+      ),
+    );
+    problems.forEach(({ path, message }, index) => {
+      setError(path, { type: "custom", message }, { shouldFocus: index === 0 });
+    });
+    if (problems.length > 0) feedback("refuse");
+    return problems.length === 0;
+  };
+
   const [savingLater, setSavingLater] = useState(false);
-  const finishLater = async () => {
+  /** The draft's status once kept, or null when it wasn't (and it says so). */
+  const keepDraft = async (): Promise<string | null> => {
+    if (!holds()) return null;
     setSavingLater(true);
     try {
-      const { status } = await saveOnboardingDraft({
-        save: (variables) => executeSaveDraft(variables),
-        type,
-        onboardingId: itemOnboardingId,
-        cellarId,
-        values: getValues(),
-        brandName,
-        guessed,
-        touched,
-      });
-      feedback("success");
-      onSavedForLater?.(status);
+      return (await saveDraft()).status;
     } catch (cause) {
       feedback("refuse");
       notify(
         cause instanceof Error ? cause.message : "The draft wasn't saved.",
         { tone: "error" },
       );
+      return null;
     } finally {
       setSavingLater(false);
     }
   };
+  const finishLater = async () => {
+    const status = await keepDraft();
+    if (status === null) return;
+    feedback("success");
+    onSavedForLater?.(status);
+  };
+
+  // START-1: what the person changed since the form opened.
+  const opened = useRef({
+    ...flattenFormValues(defaultValues.values),
+    brandName: defaultValues.brandName,
+  } as Readonly<Record<string, string>>);
+  const halfTyped =
+    barcode.trim() !== (sessionBarcode ?? "").trim() ||
+    Object.entries(flat).some(
+      ([path, value]) =>
+        value.trim() !== (opened.current[path] ?? "").trim() &&
+        value.trim() !== (baseline[path] ?? "").trim(),
+    );
+  useImperativeHandle(halfTypedRef, () => ({
+    typed: halfTyped,
+    keep: async () => (await keepDraft()) !== null,
+  }));
 
   const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
     if (openFloor.length > 0) {
@@ -301,7 +376,9 @@ export const OnboardingItemForm = ({
       setError("root", { type: "custom", message: blocker });
       return;
     }
+    if (!holds()) return;
     try {
+      if (sessionType.current !== type) await saveDraft();
       const itemId = await createOnboardedItem({
         urqlClient: client,
         type,
@@ -319,7 +396,7 @@ export const OnboardingItemForm = ({
         message:
           cause instanceof Error
             ? cause.message
-            : "Something went wrong please try again...",
+            : "That didn't go through. Try again in a moment.",
       });
     }
   };
@@ -341,12 +418,16 @@ export const OnboardingItemForm = ({
     });
   };
 
-  const guessedLine = guessedLineOf(layout, guessed, baseline);
+  const guessedLine = guessedLineOf(
+    layout,
+    new Set(Array.from(guessed).filter((path) => !settled.includes(path))),
+    baseline,
+  );
   // W1-10: one noun with the draft sheet and To finish ("Add a bottle").
   const verb = cellarId === null ? "Add to catalog" : "Add a bottle";
-  // F-60: typed in (nothing read), the primary counts the open floor fields
-  // as the board's "3 left to check"; after a read it keeps its verb.
-  const typedLeft = drafted.size === 0 ? openFloor.length : 0;
+  // START-10: with nothing read, an empty floor field is "Needed", not
+  // something to check, and the primary keeps its verb.
+  const typed = Array.from(drafted).every((path) => settled.includes(path));
   const busy = isSubmitting || savingLater;
   const field = (path: string, children: ReactNode) => (
     <div data-path={path} className="relative" {...touchOn(path)}>
@@ -360,13 +441,13 @@ export const OnboardingItemForm = ({
         {children}
       </AIDraftField>
       {/* F-60 (board add-bottle-17): a floor field still open, with no
-          read behind it, is marked plainly; the footer counts them. */}
+          read behind it, is marked plainly. */}
       {openFloor.includes(path) && !drafted.has(path) && (
         <span
           data-slot="floor-mark"
           className="t-micro pointer-events-none absolute top-0 right-0 inline-flex h-5 items-center rounded-sm bg-raised px-1.5 text-ink"
         >
-          Check this
+          {typed ? "Needed" : "Check this"}
         </span>
       )}
     </div>
@@ -485,11 +566,6 @@ export const OnboardingItemForm = ({
               />
             </Field>
           </div>
-          {errors.root !== undefined && (
-            <p role="alert" className="t-body text-danger">
-              {errors.root.message}
-            </p>
-          )}
         </div>
         {/* CROSS-LOT form-sheet footer: quiet "Finish later" left, the
             primary right with its verb and an "n to check" chip. W1-10:
@@ -498,8 +574,14 @@ export const OnboardingItemForm = ({
             padding), so no field shows under it. */}
         <div
           data-slot="draft-footer"
-          className="sticky -bottom-4 z-10 -mx-4 flex items-center gap-2 border-hair border-t bg-background px-4 py-3"
+          className="sticky -bottom-4 z-10 -mx-4 flex flex-wrap items-center gap-2 border-hair border-t bg-background px-4 py-3"
         >
+          {/* CAPTURE-21: beside the button that was tapped, so it is seen. */}
+          {errors.root !== undefined && (
+            <p role="alert" className="t-body w-full text-danger">
+              {errors.root.message}
+            </p>
+          )}
           {duplicate && differing === null ? (
             <>
               <Button
@@ -561,8 +643,8 @@ export const OnboardingItemForm = ({
                 onClick={openFloor.length > 0 ? jumpToOpen : undefined}
               >
                 {isSubmitting && <Spinner aria-hidden />}
-                {typedLeft > 0 ? `${typedLeft} left to check` : verb}
-                {typedLeft === 0 && toCheck.length > 0 && (
+                {verb}
+                {toCheck.length > 0 && (
                   <span className="t-cap rounded-sm bg-background/20 px-1.5 py-0.5">
                     {toCheckLabel(toCheck.length)}
                   </span>
