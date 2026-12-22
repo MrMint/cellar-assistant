@@ -75,6 +75,7 @@ export default async function SharedItemPage({ params }: Props) {
       <SharedItemView
         type={type}
         name={item.name}
+        maker={item.maker}
         description={item.description}
         country={item.country}
         attributes={(item.attributes ?? {}) as Record<string, unknown>}

@@ -66,9 +66,13 @@ describe("the desktop header (DSA-5, DSB-1)", () => {
     }
   });
   test("steps aside for capture and full-screen routes", () => {
-    for (const path of ["/add", "/recap", "/recipes/r1/make"]) {
+    for (const path of ["/add", "/recipes/r1/make"]) {
       assert.equal(hasDesktopHeader(path), false, path);
     }
+  });
+  test("DESK-29: stays over the recap, which fills only a phone's screen", () => {
+    assert.equal(hasDesktopHeader("/recap"), true);
+    assert.equal(contentLayout("/recap").tabBar, false);
   });
   test("is not over the map canvas, whose search is its panel's (H5C-mapa-4)", () => {
     // Map-desktop.design.md: "Map has no 76 header across the content".

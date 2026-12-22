@@ -15,6 +15,8 @@ import { displayItemName } from "@/utilities/smart-title-case";
 export type SharedItemViewProps = {
   type: ApiItemType;
   name: string;
+  /** The winery or brewery, by name (START-20). */
+  maker: string | null;
   description: string | null;
   country: string | null;
   /** `SharedItem.attributes`: the type's columns by their own names. */
@@ -83,6 +85,7 @@ export const sharedItemOverline = (
 export function SharedItemView({
   type,
   name,
+  maker,
   description,
   country,
   attributes,
@@ -91,7 +94,12 @@ export function SharedItemView({
   scoreCount,
 }: SharedItemViewProps) {
   const title = displayItemName(name);
-  const subtitle = sharedItemSubtitle(type, { name, country }, attributes);
+  const subtitle = [
+    maker ?? "",
+    sharedItemSubtitle(type, { name, country }, attributes),
+  ]
+    .filter((part) => part !== "")
+    .join(" · ");
   const characteristics = itemCharacteristics(
     type,
     sharedAttributesSource(attributes),

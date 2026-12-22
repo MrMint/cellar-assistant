@@ -181,6 +181,10 @@ const SharedItemType = builder
       id: t.exposeID("id"),
       type: t.field({ type: ItemTypeEnum, resolve: (item) => item.type }),
       name: t.exposeString("name"),
+      maker: t.exposeString("maker", {
+        nullable: true,
+        description: "Who makes it: the winery, the brewery. A name only.",
+      }),
       description: t.exposeString("description", { nullable: true }),
       country: t.exposeString("country", { nullable: true }),
       attributes: t.field({

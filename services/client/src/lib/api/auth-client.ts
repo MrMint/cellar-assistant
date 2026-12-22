@@ -32,6 +32,43 @@ import { AUTH_BASE_PATH, authEndpoint } from "./endpoints.ts";
 export type AuthResult<T> =
   { data: T; error: null } | { data: null; error: AuthErrorBody };
 
+/** better-auth's codes for an email that already has an account. */
+export const isEmailTaken = (code: string | undefined): boolean =>
+  code === "USER_ALREADY_EXISTS" ||
+  code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL";
+
+/** The refusals a person can act on, by better-auth's code. */
+const REFUSALS: Readonly<Record<string, string>> = {
+  INVALID_EMAIL_OR_PASSWORD: "That email and password don't match",
+  INVALID_EMAIL: "Enter a full email address, like name@example.com",
+  PASSWORD_TOO_SHORT: "Use a longer password",
+  PASSWORD_TOO_LONG: "Use a shorter password",
+};
+
+/**
+ * The words for a refused call (L9): never the server's own message or its
+ * status, always what to do next. `code` stays, for a form that needs to know
+ * which field it is about.
+ */
+const refusal = (status: number, body: unknown): AuthErrorBody => {
+  const code =
+    typeof body === "object" &&
+    body !== null &&
+    "code" in body &&
+    typeof body.code === "string"
+      ? body.code
+      : undefined;
+  const message = isEmailTaken(code)
+    ? "You already have an account"
+    : ((code === undefined ? undefined : REFUSALS[code]) ??
+      (status === 429
+        ? "Too many tries. Wait a minute, then try again."
+        : status >= 500
+          ? "Cellar Assistant isn't answering. Try again in a minute."
+          : "That didn't work. Check what you typed and try again."));
+  return code === undefined ? { message } : { message, code };
+};
+
 const call = async <T>(
   path: string,
   init: RequestInit = {},
@@ -45,11 +82,13 @@ const call = async <T>(
       ...init,
       headers: { accept: "application/json", ...init.headers },
     });
-  } catch (cause) {
+  } catch {
     return {
       data: null,
       error: {
-        message: cause instanceof Error ? cause.message : "Network error",
+        message: navigator.onLine
+          ? "Couldn't reach Cellar Assistant. Check your connection and try again."
+          : "You're offline. Try again when you're connected.",
         code: "NETWORK_ERROR",
       },
     };
@@ -58,11 +97,7 @@ const call = async <T>(
   const body: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const error =
-      typeof body === "object" && body !== null && "message" in body
-        ? (body as AuthErrorBody)
-        : { message: `Request failed with ${response.status}` };
-    return { data: null, error };
+    return { data: null, error: refusal(response.status, body) };
   }
 
   return { data: body as T, error: null };

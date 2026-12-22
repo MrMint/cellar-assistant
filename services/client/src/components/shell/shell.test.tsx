@@ -267,7 +267,7 @@ describe("one offline signal (STATES-1)", () => {
         </>,
       );
       assert.ok(host.querySelector('[data-slot="offline-strip"]'));
-      assert.ok(host.textContent?.includes("Offline · changes wait"));
+      assert.ok(host.textContent?.includes("Offline. You can look, but not save."));
       assert.ok(host.textContent?.includes("You're offline"));
       await unmount();
     } finally {

@@ -168,6 +168,7 @@ describe("sharedItem and sharedRecipe", () => {
         id: WINE,
         type: "WINE",
         name: "Ridge Monte Bello",
+        maker: "Ridge Vineyards",
         description: null,
         country: "US",
         attributes: { vintage: "2016-01-01", style: "RED" },
@@ -179,13 +180,14 @@ describe("sharedItem and sharedRecipe", () => {
     });
     const result = await run(
       `{ sharedItem(id: "${WINE}", type: WINE) { ... on SharedItem {
-           type name attributes imageUrl scoreAverage scoreCount } } }`,
+           type name maker attributes imageUrl scoreAverage scoreCount } } }`,
       testContext(invoke, null),
     );
     expect(result.errors).toBeUndefined();
     expect(result.data?.sharedItem).toEqual({
       type: "WINE",
       name: "Ridge Monte Bello",
+      maker: "Ridge Vineyards",
       attributes: { vintage: "2016-01-01", style: "RED" },
       imageUrl: null,
       scoreAverage: 4.5,

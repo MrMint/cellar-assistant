@@ -9,6 +9,7 @@ import { FeedbackProvider } from "@/components/providers/FeedbackProvider";
 import SerwistClientProvider from "@/components/providers/SerwistClientProvider";
 import { AppleSplashScreens } from "@/components/pwa/AppleSplashScreens";
 import { ThemeFallback } from "@/components/share/ThemeFallback";
+import { APP_PITCH } from "@/components/shell/shell-copy";
 import { THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 // B05 route motion; after globals.css, and its own file (L26).
@@ -49,9 +50,25 @@ export const metadata: Metadata = {
   // holds every page.tsx to that. A page sets its own words only — never the
   // suffix — or `{ absolute }` when the app's name is already in them.
   title: { default: "Cellar Assistant", template: "%s · Cellar Assistant" },
-  description:
-    "Manage your wine, beer, spirit, and coffee collections. Scan menus, track your cellar, and discover new favorites.",
+  description: APP_PITCH,
   applicationName: "Cellar Assistant",
+  // A link to the app itself (START-29). A page with its own `openGraph`
+  // (every share page) replaces all of this.
+  openGraph: {
+    title: "Cellar Assistant",
+    description: APP_PITCH,
+    siteName: "Cellar Assistant",
+    type: "website",
+    images: [
+      {
+        url: "/icons/icon-maskable-512.png",
+        width: 512,
+        height: 512,
+        alt: "Cellar Assistant",
+      },
+    ],
+  },
+  twitter: { card: "summary" },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

@@ -8798,6 +8798,9 @@ type SharedItem {
   id: ID!
   imagePlaceholder: String
   imageUrl: String
+
+  """Who makes it: the winery, the brewery. A name only."""
+  maker: String
   name: String!
   scoreAverage: Float
   scoreCount: Int!

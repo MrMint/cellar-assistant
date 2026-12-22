@@ -47,13 +47,21 @@ import { useNavigate } from "./useNavigate";
 const MAKE_MODE = /^\/recipes\/[^/]+\/make\/?$/;
 
 /**
- * Routes that take the whole screen (no tab bar, no side rail, no padding):
- * Make mode (L08 "full-screen", CR-5) and the recap deck (L04/L43), whose
- * overlay otherwise sits over chrome that Tab still reaches (CR-14). Each
- * draws its own Close, which goes back (`components/make/leave.ts`).
+ * Routes that take the whole screen (no tab bar, no padding, no pull or edge
+ * swipe): Make mode (L08 "full-screen", CR-5) and the recap deck (L04/L43),
+ * whose overlay otherwise sits over chrome that Tab still reaches (CR-14).
+ * Each draws its own Close, which goes back (`components/make/leave.ts`).
  */
 export const isFullScreenRoute = (pathname: string): boolean =>
   MAKE_MODE.test(pathname) || pathname === "/recap";
+
+/**
+ * Whether the rail (and the header) step aside from `md` up as well. Only Make
+ * mode: on a desktop the recap is an ordinary page of columns, so it keeps
+ * the rail and the search like every other (DESK-29).
+ */
+const hidesDesktopChrome = (pathname: string): boolean =>
+  MAKE_MODE.test(pathname);
 
 /**
  * How the content area treats a route (what `ConditionalPaddingWrapper` did):
@@ -92,7 +100,7 @@ export function contentLayout(pathname: string): {
  */
 export const hasDesktopHeader = (pathname: string): boolean =>
   !isCaptureRoute(pathname) &&
-  !isFullScreenRoute(pathname) &&
+  !hidesDesktopChrome(pathname) &&
   pathname !== "/map";
 
 /**
@@ -214,7 +222,7 @@ function HeaderFrame() {
 
 /**
  * The desktop header (DSA-5): from `md` up on every routed page but the
- * full-screen ones and the capture surface, which have the screen.
+ * Make mode and the capture surface, which have the screen.
  */
 function RoutedHeader({
   scrollerRef,
@@ -242,7 +250,7 @@ function TabBarFrame() {
 
 function RoutedRail() {
   const pathname = usePathname() ?? "/";
-  return isFullScreenRoute(pathname) ? null : (
+  return hidesDesktopChrome(pathname) ? null : (
     <SideRail className="hidden md:flex" />
   );
 }

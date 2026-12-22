@@ -94,6 +94,8 @@ export type SharedItemDto = {
   readonly id: string;
   readonly type: ItemType;
   readonly name: string;
+  /** Who makes it (the winery, the brewery): the name and nothing else. */
+  readonly maker: string | null;
   readonly description: string | null;
   readonly country: string | null;
   /**
