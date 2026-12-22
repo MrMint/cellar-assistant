@@ -202,6 +202,7 @@ export const formDefaultsFromDraft = (
   read: OnboardingDefaults,
   draftFields: unknown,
   confirmedFields: readonly string[] = [],
+  vintageAnswer?: string,
 ): OnboardingDefaults => {
   if (!isRecord(draftFields)) return read;
   const text = (key: (typeof DRAFT_TEXT_FIELDS)[number]): string =>
@@ -245,6 +246,15 @@ export const formDefaultsFromDraft = (
       value,
       read.values.attributes[key] ?? "",
     );
+  }
+  // R-97: "No vintage" is kept apart from the fields, where it is only a
+  // missing year.
+  const nonVintage = ITEM_FORM_RULES[type].attributes.find(
+    (field) => field.nonVintage === true,
+  );
+  if (vintageAnswer === "NON_VINTAGE" && nonVintage !== undefined) {
+    pick(`attributes.${nonVintage.key}`, NON_VINTAGE, "");
+    values.attributes[nonVintage.key] = NON_VINTAGE;
   }
   return {
     ...read,

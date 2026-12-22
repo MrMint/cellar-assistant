@@ -154,7 +154,25 @@ export const undoFinish = async (
     return null;
   }
   let draft: ReopenedDraft | undefined;
-  return bringDraftBack({
+  // R-97: the draft comes back in the cellar it was filed in, which the form
+  // files itself (the finish names none). Not a `Which one?`: saving that
+  // answers it.
+  const keep = async (quantity?: number): Promise<boolean> => {
+    if (draft === undefined) return false;
+    const saved = await save({
+      input: {
+        onboardingId: draftId,
+        cellarId:
+          draft.toFinishReason === "WHICH_ONE" ? draft.cellarId : cellarId,
+        fields: fieldsOf(draft.draftFields),
+        confirmedFields: draft.confirmedFields,
+        vintageAnswer: draft.vintageAnswer,
+        ...(quantity === undefined ? {} : { quantity }),
+      },
+    });
+    return unwrapResult(saved.data?.saveDraft, "ItemOnboarding").ok;
+  };
+  const words = await bringDraftBack({
     takeBack: () =>
       takeBack(cellarId, cellarItemIds ?? [cellarItemId], {
         awaitFiling: true,
@@ -172,21 +190,19 @@ export const undoFinish = async (
       }
       draft = reopened.data;
     },
-    keepCount: async (quantity) => {
-      if (draft === undefined) return false;
-      const saved = await save({
-        input: {
-          onboardingId: draftId,
-          cellarId: draft.cellarId,
-          fields: fieldsOf(draft.draftFields),
-          confirmedFields: draft.confirmedFields,
-          vintageAnswer: draft.vintageAnswer,
-          quantity,
-        },
-      });
-      return unwrapResult(saved.data?.saveDraft, "ItemOnboarding").ok;
-    },
+    keepCount: keep,
   });
+  const back = draft as ReopenedDraft | undefined;
+  if (
+    words !== null ||
+    back === undefined ||
+    back.toFinishReason === "WHICH_ONE" ||
+    back.cellarId === cellarId ||
+    (await keep())
+  ) {
+    return words;
+  }
+  return "Taken back out · back on To finish. Pick its cellar again.";
 };
 
 /**

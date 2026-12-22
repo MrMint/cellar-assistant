@@ -109,7 +109,12 @@ import {
   type OnboardingDefaults,
   routedAnswerOf,
 } from "./adapter";
-import { spendAddressBarcode } from "./address-barcode";
+import {
+  addressBarcode,
+  addressTyping,
+  sayTyping,
+  spendAddressBarcode,
+} from "./address-barcode";
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { ClosedDraftState } from "./ClosedDraftState";
 import { catalogMatchSummary } from "./catalog-match";
@@ -1147,7 +1152,13 @@ const ItemOnboardingRun = ({
     if (resumeId !== undefined) {
       if (
         kept.current ||
-        includes(state.value, ["leaving", "done", "unopened"])
+        includes(state.value, [
+          "finalPrompt",
+          "leaving",
+          "done",
+          "unopened",
+          "asked",
+        ])
       ) {
         onReread();
       }
@@ -1159,6 +1170,8 @@ const ItemOnboardingRun = ({
   // another device has no form any more.
   const inForm = state.matches("form");
   const formShown = useRef(false);
+  const readAt = useRef(context.readAt);
+  readAt.current = context.readAt;
   useEffect(() => {
     if (!inForm || resumeId === undefined) return;
     if (!formShown.current) {
@@ -1169,13 +1182,23 @@ const ItemOnboardingRun = ({
     void readDraftNow(urqlClient, resumeId)
       .then((now) => {
         const closed = closedDraft(resumeId, now);
-        if (live && closed !== undefined) send({ type: "CLOSED", closed });
+        if (!live) return;
+        if (closed !== undefined) {
+          send({ type: "CLOSED", closed });
+        } else if (
+          now !== null &&
+          now.updatedAt !== readAt.current &&
+          halfTyped.current?.typed === false
+        ) {
+          // R-95: changed on To finish meanwhile (its count, its cellar).
+          onReread();
+        }
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [inForm, resumeId, urqlClient, send]);
+  }, [inForm, resumeId, urqlClient, send, halfTyped, onReread]);
   // R-47: as To finish has it (R-37), a draft in a cellar the person can't
   // add to has none: it is said, and the picker shows, before Add.
   const noAdding =
@@ -1415,6 +1438,17 @@ const ItemOnboardingRun = ({
     onShotSent?.();
   }, [routedNext, atCamera, onTakeRouted, send, onShotSent]);
 
+  // R-105: back from signing in to a form opened by hand: that form again,
+  // over the text this tab kept.
+  const typedAgain = useRef(false);
+  useEffect(() => {
+    if (typedAgain.current || !atCamera || resumeId !== undefined) return;
+    if (!chooseType || !addressTyping()) return;
+    typedAgain.current = true;
+    const code = addressBarcode();
+    handleOnComplete(code === undefined ? {} : { barcode: { text: code } });
+  }, [atCamera, resumeId, chooseType, handleOnComplete]);
+
   // ADD-53: back online, a run at the camera sends the first waiting shot
   // as it was shot (its kind, its cellar), then the next run the next.
   const sentQueued = useRef(false);
@@ -1494,6 +1528,7 @@ const ItemOnboardingRun = ({
     if (state.value !== "finalPrompt") return;
     captureDrafts.release(context.itemOnboardingId);
     spendAddressBarcode();
+    sayTyping(false);
     // V1-10: filed, its draft is off To finish.
     refresh();
     // From any add path: the last cellar a bottle went into is the default
@@ -1837,11 +1872,13 @@ const ItemOnboardingRun = ({
     void form.keep().then((saved) => {
       if (!saved) {
         if (warnedWhile.current === connection) {
-          form.forget();
+          if (!form.signedOut()) form.forget();
           leaveNow();
           return;
         }
         warnedWhile.current = connection;
+        // R-105: it said so already, and what was typed stays in this tab.
+        if (form.signedOut()) return;
         notify("Not saved. Close again to leave without it.", {
           tone: "error",
         });
@@ -2125,6 +2162,7 @@ const ItemOnboardingRun = ({
           closed={context.closedDraft}
           cellars={cellars}
           cellarId={context.cellarId}
+          onReopened={onReread}
         />
       )}
 

@@ -37,6 +37,7 @@ export type DraftNow = {
   cellarId: string | null;
   quantity: number;
   frontLabelImageId: string | null;
+  updatedAt: string;
 };
 
 /** The draft as the server has it now; null when it isn't there. */

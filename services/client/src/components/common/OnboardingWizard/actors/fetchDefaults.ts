@@ -215,10 +215,13 @@ export const readDefaults = async (
             read.defaults,
             result.data.draftFields,
             result.data.confirmedFields,
+            result.data.vintageAnswer,
           )
         : read.defaults,
     ...(draftCellarId === null ? {} : { draftCellarId }),
-    ...(resumed === true ? { quantity: result.data.quantity } : {}),
+    ...(resumed === true
+      ? { quantity: result.data.quantity, readAt: onboarding.updatedAt }
+      : {}),
     itemOnboardingId: onboarding.id,
     sessionItemType: onboarding.itemType,
     reopenCount: onboarding.reopenCount,
@@ -316,20 +319,30 @@ export const fetchDefaults = fromPromise(
     const { draft, itemOnboardingId: id } = input;
     if (draft === undefined) return readDefaults(input);
     let adopted = true;
-    const result = await captureDrafts.track(id, draft, () => {
-      adopted = false;
-      return readDefaults(input);
-    });
+    const read = () =>
+      captureDrafts.track(id, draft, () => {
+        adopted = false;
+        return readDefaults(input);
+      });
+    let result = await read();
     if (input.resumed !== true) return result;
-    const closed =
-      result.closed ??
-      (adopted
-        ? closedDraft(
-            id,
-            await readDraftNow(input.urqlClient, id).catch(() => null),
-          )
-        : undefined);
-    if (closed === undefined) return result;
+    const now = adopted
+      ? await readDraftNow(input.urqlClient, id).catch(() => null)
+      : null;
+    // R-94: saved since that read, so it is not what the draft holds.
+    if (now?.status === "NEEDS_DETAILS") {
+      captureDrafts.release(id);
+      result = await read();
+    }
+    const closed = result.closed ?? closedDraft(id, now);
+    if (closed === undefined) {
+      // R-94: a saved draft's read costs nothing to ask again, and Undo or To
+      // finish can change the draft, so it isn't held. A failed one is.
+      if (!adopted && result.extractionError === undefined) {
+        captureDrafts.release(id);
+      }
+      return result;
+    }
     captureDrafts.release(id);
     return { ...result, closed };
   },

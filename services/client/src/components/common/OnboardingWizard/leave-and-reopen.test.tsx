@@ -70,6 +70,8 @@ type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
 let read: Record<string, unknown> = {};
 let saveRefused = false;
+/** The session ended: every save is refused as a signed-out one. */
+let signedOut = false;
 /** The bottles in the cellar, by id: the same id twice is one bottle. */
 const shelf = new Set<string>();
 let adds = 0;
@@ -223,6 +225,12 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
       created: true,
     },
   }),
+  ReferenceOptions: () => ({
+    wineStyle: {
+      __typename: "ReferenceRowConnection",
+      edges: [{ node: { value: "RED", comment: null } }],
+    },
+  }),
   ItemSummary: () => ({
     item: { __typename: "QueryItemSuccess", data: { __typename: "Beer" } },
   }),
@@ -264,15 +272,17 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
   }),
   ReopenDraft: (v) => ({ reopenDraft: session(v.onboardingId) }),
   SaveOnboardingDraft: (v) => ({
-    saveDraft: saveRefused
-      ? {
-          __typename: "NotFoundError",
-          code: "NOT_FOUND",
-          reason: null,
-          retryAt: null,
-          message: "no such onboarding",
-        }
-      : session((v.input as { onboardingId?: string }).onboardingId),
+    saveDraft: signedOut
+      ? { ...notFound, reason: "SIGNED_OUT" }
+      : saveRefused
+        ? {
+            __typename: "NotFoundError",
+            code: "NOT_FOUND",
+            reason: null,
+            retryAt: null,
+            message: "no such onboarding",
+          }
+        : session((v.input as { onboardingId?: string }).onboardingId),
   }),
   DiscardNeedsDetailsDraft: (v) => ({ discardDraft: session(v.onboardingId) }),
 };
@@ -313,7 +323,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
   );
 }) as typeof fetch;
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 type ReactNode = import("react").ReactNode;
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
@@ -389,6 +399,7 @@ beforeEach(() => {
   closed = 0;
   read = {};
   saveRefused = false;
+  signedOut = false;
   refusedCellarId = "";
   wantRefused = false;
   shelf.clear();
@@ -1381,6 +1392,145 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     await click(button(/Add a bottle/), "Add");
     assert.equal(shelf.size, 1);
     assert.equal(confirmed().quantity, undefined);
+  });
+});
+
+describe("a draft put away and opened again (R-94, R-95, R-97)", () => {
+  const CELLAR = "5bd2c8ae-0000-4000-8000-000000000094";
+  const page = (id: string, shown = true) => (
+    <Activity mode={shown ? "visible" : "hidden"}>
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        cellars={[
+          { id: CELLAR, name: "Home" },
+          { id: "5bd2c8ae-0000-4000-8000-000000000095", name: "Attic" },
+        ]}
+        resumeId={id}
+        leading={close}
+      />
+    </Activity>
+  );
+  const saved = (over: object = {}) => ({
+    itemType: "WINE",
+    status: "NEEDS_DETAILS",
+    cellarId: CELLAR,
+    quantity: 3,
+    draftFields: {
+      name: "Demo Cava",
+      country: "ES",
+      attributes: { style: "RED", region: "Penedes" },
+    },
+    confirmedFields: ["name", "style", "vintage"],
+    vintageAnswer: "NON_VINTAGE",
+    ...over,
+  });
+  const field = (name: string) =>
+    document.querySelector<HTMLInputElement>(`[name="attributes.${name}"]`)
+      ?.value;
+  const countShown = () =>
+    document.querySelector<HTMLInputElement>('input[type="number"][max="99"]')
+      ?.value;
+
+  test("R-97: No vintage and the region it was kept with are there", async () => {
+    read = saved();
+    await render(page(newDraft()));
+    assert.equal(nameInput()?.value, "Demo Cava");
+    assert.match(document.body.textContent ?? "", /No vintage|NV/);
+    assert.equal(field("region"), "Penedes");
+    assert.ok(button(/Add 3 bottles/), document.body.textContent ?? "");
+  });
+
+  test("R-94: added, taken back and opened again, it is the form, not the sheet", async () => {
+    const id = newDraft();
+    read = saved();
+    await render(page(id));
+    await click(button(/Add 3 bottles/), "Add");
+    await click(button(/Undo/), "Undo");
+    assert.equal(count("ReopenDraft"), 1);
+    await render(page(id, false));
+    read = saved({ quantity: 2, reopenCount: 1 });
+    await render(page(id));
+    assert.doesNotMatch(document.body.textContent ?? "", /\+3 bottles/);
+    assert.equal(nameInput()?.value, "Demo Cava");
+    assert.equal(countShown(), "2");
+  });
+
+  test("R-95: a count changed on To finish meanwhile shows; a typed form stays", async () => {
+    const id = newDraft();
+    read = saved();
+    await render(page(id));
+    await render(page(id, false));
+    read = saved({ quantity: 2, updatedAt: "2030-01-02T00:00:00Z" });
+    await render(page(id));
+    assert.equal(countShown(), "2");
+    await typeName("Mine");
+    await render(page(id, false));
+    read = saved({ quantity: 5, updatedAt: "2030-01-03T00:00:00Z" });
+    await render(page(id));
+    assert.equal(nameInput()?.value, "Mine");
+  });
+});
+
+describe("a draft kept after the session ended (R-105)", () => {
+  const typed = async () => {
+    viewer = "me";
+    await render(<ItemOnboarding type="WINE" chooseType leading={close} />);
+    await click(button(/Type it/), "Type it");
+    await typeName("Half a name");
+    signedOut = true;
+  };
+  afterEach(() => window.history.replaceState(null, "", "/add"));
+
+  for (const how of [/Close/, /Finish later/]) {
+    test(`${how.source}: says so with a way to sign in, and signing in lands on the text`, async () => {
+      await typed();
+      await click(button(how), how.source);
+      assert.equal(closed, 0);
+      assert.deepEqual(
+        toasts.map((t) => [t.title, t.actionLabel]),
+        [["You’re signed out. Sign in again.", "Sign in"]],
+      );
+      assert.equal(window.location.search, "?typing=1");
+      // Signed in, back at that address.
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      signedOut = false;
+      await render(<ItemOnboarding type="WINE" chooseType leading={close} />);
+      assert.equal(nameInput()?.value, "Half a name");
+      await click(button(/Close/), "Close");
+      assert.equal(count("SaveOnboardingDraft"), 2);
+      assert.equal(window.location.search, "");
+    });
+  }
+});
+
+describe("a finished draft undone elsewhere while it is open (R-132)", () => {
+  test("Add adds nothing, says it was reopened, and leads to its form", async () => {
+    const id = newDraft();
+    read = { status: "CONFIRMED", displayName: "Demo Rioja" };
+    await render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        leading={close}
+        cellarId="home"
+        cellars={[{ id: "home", name: "Home" }]}
+        resumeId={id}
+      />,
+    );
+    read = {
+      status: "NEEDS_DETAILS",
+      reopenCount: 1,
+      draftFields: { name: "Demo Rioja" },
+    };
+    await click(button(/Add a bottle/), "Add");
+    assert.equal(shelf.size, 0);
+    const said = document.body.textContent ?? "";
+    assert.match(said, /This draft was reopened/);
+    assert.doesNotMatch(said, /already finished/);
+    await click(button(/Finish it/), "Finish it");
+    assert.equal(nameInput()?.value, "Demo Rioja");
   });
 });
 
