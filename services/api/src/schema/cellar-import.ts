@@ -35,6 +35,7 @@ import {
   CellarActorDescriptor,
   IMPORT_MATCH_STATUSES,
   ItemOnboardingActorDescriptor,
+  NotFoundError,
   offsetPage,
   ValidationError,
 } from "@cellar-assistant/contracts";
@@ -47,14 +48,16 @@ import { connectionFromPage, toPageArgs } from "./pagination.ts";
 const DRAFT_CONCURRENCY = 8;
 
 /** Runs `run` over `items`, at most `width` at a time; the first failure throws. */
-const inBatches = async <T>(
+const inBatches = async <T, R>(
   items: readonly T[],
   width: number,
-  run: (item: T) => Promise<unknown>,
-): Promise<void> => {
+  run: (item: T) => Promise<R>,
+): Promise<R[]> => {
+  const out: R[] = [];
   for (let i = 0; i < items.length; i += width) {
-    await Promise.all(items.slice(i, i + width).map(run));
+    out.push(...(await Promise.all(items.slice(i, i + width).map(run))));
   }
+  return out;
 };
 
 const requireImportRows = (rows: readonly unknown[]): void => {
@@ -122,6 +125,18 @@ const ImportMatchType = builder
           "connection like every list (§1.5), so one page of `first: 3`.",
         resolve: (match, args) =>
           connectionFromPage(offsetPage(match.candidates, toPageArgs(args))),
+      }),
+      inCellar: t.int({
+        description:
+          "VF-5: for a MATCH, that item's unfinished bottles already in this " +
+          "cellar; 0 for any other row.",
+        resolve: (match) => match.inCellar ?? 0,
+      }),
+      draftWaiting: t.boolean({
+        description:
+          "VF-5: for a row that is not a MATCH, whether a draft of yours " +
+          "with this name and year is already in To finish.",
+        resolve: (match) => match.draftWaiting ?? false,
       }),
     }),
   });
@@ -267,8 +282,20 @@ const ImportWriteRowInput = builder.inputType("ImportWriteRow", {
         "it is.",
     }),
     name: t.string({ required: true }),
+    maker: t.string({
+      required: false,
+      description:
+        "VF-2: the maker the file named, kept on the row's draft. No brand " +
+        "is made from it until you finish the draft.",
+    }),
     vintage: t.int({ required: false }),
     quantity: t.int({ required: true, description: "Bottles, 1 to 99." }),
+    askWhichOne: t.boolean({
+      required: false,
+      description:
+        "R-121: the row was a CHECK nobody answered. Its draft keeps the " +
+        "look-alikes and To finish asks Which one?",
+    }),
   }),
 });
 
@@ -309,8 +336,10 @@ builder.mutationField("importCellarItems", (t) =>
             : String(row.itemId),
         itemType: row.itemType ?? null,
         name: row.name,
+        maker: row.maker ?? null,
         vintage: row.vintage ?? null,
         quantity: row.quantity,
+        askWhichOne: row.askWhichOne ?? false,
       }));
       const cellarId = String(args.input.cellarId);
       const result = await context
@@ -332,8 +361,10 @@ builder.mutationField("importCellarItems", (t) =>
           cellarId,
           itemType: input.itemType,
           name: input.name,
+          maker: input.maker ?? null,
           vintage: input.vintage ?? null,
           quantity: input.quantity,
+          askWhichOne: input.askWhichOne ?? false,
         }),
       );
       return result;
@@ -383,5 +414,72 @@ builder.mutationField("takeBackCellarItems", (t) =>
       context
         .actor(CellarActorDescriptor, String(args.cellarId))
         .takeBackItems(args.cellarItemIds.map(String)),
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
+/* takeBackImportDrafts                                                        */
+/* -------------------------------------------------------------------------- */
+
+type TakenBackDrafts = {
+  readonly removed: readonly string[];
+  readonly kept: readonly string[];
+  readonly missing: readonly string[];
+};
+
+const TakenBackImportDraftsType = builder
+  .objectRef<TakenBackDrafts>("TakenBackImportDrafts")
+  .implement({
+    description: "What Undo did with each draft it named.",
+    fields: (t) => ({
+      removedIds: t.idList({
+        resolve: (r) => [...r.removed],
+        description: "Off To finish.",
+      }),
+      keptIds: t.idList({
+        resolve: (r) => [...r.kept],
+        description: "Left as they are: changed or finished since.",
+      }),
+      missingIds: t.idList({
+        resolve: (r) => [...r.missing],
+        description: "Already deleted, or not a draft of yours.",
+      }),
+    }),
+  });
+
+builder.mutationField("takeBackImportDrafts", (t) =>
+  t.field({
+    type: TakenBackImportDraftsType,
+    description:
+      "VF-3: Undo for an import's drafts (`ImportedRow.draftId`). Deletes " +
+      "each one you have not changed or finished since; `reopenDraft` would " +
+      "bring one back. Yours alone: another person's draft is `missingIds`, " +
+      "a co-owner's too. At most 500 a call. Safe to repeat.",
+    errors: {},
+    args: { draftIds: t.arg.idList({ required: true }) },
+    resolve: async (_root, args, context): Promise<TakenBackDrafts> => {
+      const ids = [...new Set(args.draftIds.map(String))];
+      requireImportRows(ids);
+      const taken = await inBatches(ids, DRAFT_CONCURRENCY, async (id) => {
+        try {
+          const { outcome } = await context
+            .actor(ItemOnboardingActorDescriptor, id)
+            .takeBackImportDraft();
+          return { id, outcome };
+        } catch (cause) {
+          if (cause instanceof NotFoundError) {
+            return { id, outcome: "gone" as const };
+          }
+          throw cause;
+        }
+      });
+      const which = (outcome: (typeof taken)[number]["outcome"]) =>
+        taken.filter((one) => one.outcome === outcome).map((one) => one.id);
+      return {
+        removed: which("removed"),
+        kept: which("kept"),
+        missing: which("gone"),
+      };
+    },
   }),
 );

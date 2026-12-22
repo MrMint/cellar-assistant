@@ -65,6 +65,17 @@ mock.module("@/hooks/useMediaQuery", () => ({
   breakpointUp: () => "(min-width: 900px)",
 }));
 
+const auth = await import("@/lib/api/auth-client");
+const viewer = "viewer-1";
+mock.module("@/lib/api/auth-client", () => ({
+  ...auth,
+  useSession: () => ({
+    session: { user: { id: viewer } },
+    status: "ready",
+    refresh: async () => {},
+  }),
+}));
+
 type Vars = Record<string, unknown>;
 const queries: Vars[] = [];
 const mutations: Vars[] = [];
@@ -72,12 +83,21 @@ const mutations: Vars[] = [];
 let refuseImports = 0;
 /** Bottles someone opened after they were added. */
 const opened: string[] = [];
+/** Drafts someone changed after the import made them. */
+const changed: string[] = [];
+let refuseDrafts = false;
 const idsOf = (rowIndex: number, quantity: number) =>
   Array.from({ length: quantity }, (_, n) =>
     n === 0 ? `ci-${rowIndex}` : `ci-${rowIndex}-${n + 1}`,
   );
 type Row = { rowIndex: number; name: string };
-let answer: (row: Row) => { status: string; ids: string[] } = () => ({
+type Answer = {
+  status: string;
+  ids: string[];
+  inCellar?: number;
+  draftWaiting?: boolean;
+};
+let answer: (row: Row) => Answer = () => ({
   status: "NEW",
   ids: [],
 });
@@ -95,11 +115,18 @@ const handlers = {
           totalCount: rows.length,
           matches: {
             edges: rows.map((row) => {
-              const { status, ids } = answer(row);
+              const {
+                status,
+                ids,
+                inCellar = 0,
+                draftWaiting = false,
+              } = answer(row);
               return {
                 node: {
                   rowIndex: row.rowIndex,
                   status,
+                  inCellar,
+                  draftWaiting,
                   candidates: {
                     edges: ids.map((id) => ({
                       node: {
@@ -124,6 +151,20 @@ const handlers = {
     if (refuseImports > 0 && vars.input !== undefined) {
       refuseImports -= 1;
       return { data: null, errors: [{ message: "The cellar is busy" }] };
+    }
+    if (Array.isArray(vars.draftIds)) {
+      const ids = vars.draftIds as string[];
+      if (refuseDrafts) return { data: null, errors: [{ message: "No" }] };
+      return {
+        data: {
+          takeBackImportDrafts: {
+            __typename: "TakenBackImportDrafts",
+            removedIds: ids.filter((id) => !changed.includes(id)),
+            keptIds: ids.filter((id) => changed.includes(id)),
+            missingIds: [],
+          },
+        },
+      };
     }
     if (Array.isArray(vars.cellarItemIds)) {
       const ids = vars.cellarItemIds as string[];
@@ -240,6 +281,9 @@ describe("ImportScreen", () => {
     refuseImports = 0;
     refreshes = 0;
     opened.length = 0;
+    changed.length = 0;
+    refuseDrafts = false;
+    sessionStorage.clear();
     wide = true;
     host = document.createElement("div");
     document.body.appendChild(host);
@@ -635,6 +679,210 @@ describe("ImportScreen", () => {
     assert.match(rows[3] ?? "", /^Wine 01Matches$/);
     // 12 + 99 + 1: what will land, in bottles.
     button(/^Add 112 to Home Cellar$/);
+  });
+
+  const undo = async () => {
+    const [toast] = toasts;
+    mutations.length = 0;
+    await act(async () => (toast?.opts.undo as (() => void) | undefined)?.());
+    await settle(10);
+  };
+
+  test("VF-3: Undo takes the drafts back too, and says which stayed", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"] }
+        : { status: "NEW", ids: [] };
+    render("import", "home");
+    await load(
+      "Name,Qty,Kind\nAlpha,3,\nBeta,1,Red\nGamma,1,Red\nDelta,1,Red\n",
+    );
+    await act(async () => button(/^Add 3 to Home Cellar$/).click());
+    await settle();
+    changed.push("d-2");
+    await undo();
+    assert.deepEqual(mutations, [
+      { cellarId: "home", cellarItemIds: ["ci-0", "ci-0-2", "ci-0-3"] },
+      { draftIds: ["d-1", "d-2", "d-3"] },
+    ]);
+    assert.equal(
+      toasts[1]?.title,
+      "Took back 3 bottles and 2 drafts. 1 draft has been changed or finished, so it stayed.",
+    );
+  });
+
+  test("VF-3: an import of drafts alone has Undo, and View; a refusal says where they are", async () => {
+    render("import", "home");
+    await load("Name,Kind\nBeta,Red\n");
+    await act(async () => button(/^Send 1 to To finish$/).click());
+    await settle();
+    assert.equal(
+      (toasts[0]?.opts.secondAction as { label: string } | undefined)?.label,
+      "View",
+    );
+    refuseDrafts = true;
+    await undo();
+    assert.deepEqual(mutations, [{ draftIds: ["d-0"] }]);
+    assert.equal(toasts[1]?.title, "Couldn’t take the drafts back");
+    assert.match(String(toasts[1]?.opts.description), /To finish/);
+  });
+
+  const choose = async (label: RegExp, value: string) => {
+    const select = [
+      ...document.body.querySelectorAll<HTMLSelectElement>("select"),
+    ].find((one) => label.test(one.getAttribute("aria-label") ?? ""));
+    assert.ok(select, `no select ${label}`);
+    await act(async () => {
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  };
+
+  test("VF-1: rows with no kind are counted, marked and left out with a word, until they get one", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"] }
+        : { status: "NEW", ids: [] };
+    for (const phone of [false, true]) {
+      wide = !phone;
+      render("import", "home");
+      await load(
+        "Name,Kind\nAlpha,\nBeta,Red\nGamma,Kombucha\nDelta,\nEpsilon,\n,Red\n",
+      );
+      const text = document.body.textContent ?? "";
+      assert.match(text, /1 match · 1 new · 0 to check · 3 with no kind/);
+      assert.match(
+        text,
+        /3 rows have no kind this app knows, so they are left out/,
+      );
+      assert.equal(
+        previewed().filter((words) => words.includes("No kind")).length,
+        3,
+      );
+      button(/^Add 1 to Home Cellar, leave out 3 with no kind$/);
+    }
+    const order = previewed().map((words) => words.slice(0, 5));
+    await choose(/^Kind for every row/, "TEA");
+    await choose(/^Kind for Gamma, row 3$/, "BEER");
+    await choose(/^Kind for Epsilon, row 5$/, "");
+    assert.deepEqual(
+      previewed().map((words) => words.slice(0, 5)),
+      order,
+      "no row moves as its kind is picked",
+    );
+    assert.match(
+      document.body.textContent ?? "",
+      /1 match · 3 new · 0 to check · 1 with no kind/,
+    );
+    mutations.length = 0;
+    toasts.length = 0;
+    await act(async () =>
+      button(/^Add 1 to Home Cellar, leave out 1 with no kind$/).click(),
+    );
+    await settle();
+    const sent = mutations[0]?.input as {
+      rows: { rowIndex: number; itemType: string }[];
+    };
+    assert.deepEqual(
+      sent.rows.map((row) => [row.rowIndex, row.itemType]),
+      [
+        [0, "WINE"],
+        [1, "WINE"],
+        [2, "BEER"],
+        [3, "TEA"],
+      ],
+    );
+    assert.equal(
+      toasts[0]?.opts.description,
+      "3 kept in To finish · 1 left out with no kind · 1 left out with no name",
+    );
+  });
+
+  test("VF-1: a file with no kind in it adds nothing, and says what to do", async () => {
+    render("import", "home");
+    await load("Name\nBeta\n");
+    const add = button(/^Add to Home Cellar$/);
+    assert.equal(add.getAttribute("aria-disabled"), "true");
+    assert.match(
+      document.body.querySelector("#import-commit-why")?.textContent ?? "",
+      /Pick a kind/,
+    );
+    await choose(/^Kind for every row/, "WINE");
+    button(/^Send 1 to To finish$/);
+  });
+
+  test("VF-2, R-121: the maker goes with a new row, and an unsure row asks Which one?", async () => {
+    answer = (row) =>
+      row.name === "Unsure"
+        ? { status: "CHECK", ids: ["b1"] }
+        : { status: "NEW", ids: [] };
+    render("import", "home");
+    await load("Name,Maker,Kind\nBeta,Ridge,Red\nUnsure,,\n");
+    await act(async () => button(/^Send 2 to To finish$/).click());
+    await settle();
+    const sent = mutations[0]?.input as { rows: Vars[] };
+    assert.deepEqual(sent.rows, [
+      {
+        rowIndex: 0,
+        itemType: "WINE",
+        name: "Beta",
+        maker: "Ridge",
+        quantity: 1,
+      },
+      { rowIndex: 1, name: "Unsure", quantity: 1, askWhichOne: true },
+    ]);
+  });
+
+  test("VF-5: what is already there is said, on its row and in the summary, and asked again next time", async () => {
+    answer = (row) =>
+      row.name === "Alpha"
+        ? { status: "MATCH", ids: ["a"], inCellar: 7 }
+        : { status: "NEW", ids: [], draftWaiting: true };
+    render("import", "home");
+    await load("Name,Kind\nAlpha,\nBeta,Red\n");
+    assert.match(
+      document.body.textContent ?? "",
+      /1 already in Home Cellar · 1 already in To finish/,
+    );
+    const rows = previewed();
+    assert.match(rows[0] ?? "", /NewIn To finish already$/);
+    assert.match(rows[1] ?? "", /Matches7 in this cellar$/);
+    // Said, not stopped.
+    button(/^Add 1 to Home Cellar$/);
+    const before = queries.length;
+    act(() => root.unmount());
+    root = createRoot(host);
+    render("import", "home");
+    await load("Name,Kind\nAlpha,\nBeta,Red\n");
+    assert.equal(queries.length, before + 1);
+  });
+
+  test("R-84: to check counts the rows marked, a year it can't read among them", async () => {
+    answer = (row) =>
+      row.name === "Unsure"
+        ? { status: "CHECK", ids: ["b"] }
+        : { status: "MATCH", ids: ["a"] };
+    render("import", "home");
+    await load(
+      "Name,Year,Qty\nAlpha,2019,1\nBeta,20199,1\nGamma,2019/2020,1\nCase,NV,5000\nUnsure,20,lots\n",
+    );
+    const marked = previewed().filter((words) => /Check|Which one/.test(words));
+    assert.equal(marked.length, 4);
+    assert.match(
+      document.body.textContent ?? "",
+      /1 match · 0 new · 4 to check/,
+    );
+    assert.match(marked[0] ?? "", /^Beta20199Year left out1Check year$/);
+    assert.match(marked[1] ?? "", /^Gamma2019\/2020Reads as 20191Check year$/);
+  });
+
+  test("VF-7, R-122: neither end is squeezed by the rows, and the cellar button clears the X", async () => {
+    render("type", "home");
+    const [head, foot] = ["header", "footer"].map((tag) =>
+      document.body.querySelector(`[data-slot="import-screen"] ${tag}`),
+    );
+    assert.match(head?.className ?? "", /\bshrink-0\b.*\bpr-18\b/);
+    assert.match(foot?.className ?? "", /\bshrink-0\b/);
   });
 
   test("CAPTURE-20: a phone maps columns in a list and stacks each row", async () => {
