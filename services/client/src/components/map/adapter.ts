@@ -43,6 +43,7 @@ export type MarkerNode = {
   readonly isVerified?: boolean | null;
   /** X27: absent on a node that predates it (a deep link's shape). */
   readonly reviewStatus?: "PENDING" | "APPROVED" | "REJECTED" | null;
+  readonly closedPermanently?: boolean | null;
   readonly location?: LngLat | null;
   readonly streetAddress?: string | null;
   readonly locality?: string | null;
@@ -92,6 +93,7 @@ export function placeResultFromNode(
     confidence: orUndefined(node.confidence),
     is_verified: orUndefined(node.isVerified),
     review_status: orUndefined(node.reviewStatus),
+    closed_permanently: orUndefined(node.closedPermanently),
   };
   if (!searchParams) return base;
   const overallQuality = calculateOverallQuality(base);
@@ -114,6 +116,7 @@ export type MapEntryNode = {
   readonly confidence?: number | null;
   readonly isVerified?: boolean | null;
   readonly reviewStatus?: "PENDING" | "APPROVED" | "REJECTED" | null;
+  readonly closedPermanently?: boolean | null;
   readonly ratingCount?: number | null;
   readonly myBand?: number | null;
   readonly photo?: { readonly url?: string | null } | null;
@@ -149,6 +152,7 @@ export function mapItemsFromBrowse(
             confidence: node.confidence,
             isVerified: node.isVerified,
             reviewStatus: node.reviewStatus,
+            closedPermanently: node.closedPermanently,
             location: node.location,
           },
           searchParams,

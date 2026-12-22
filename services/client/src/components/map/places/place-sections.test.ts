@@ -36,7 +36,7 @@ describe("directionsTarget", () => {
     const target = directionsTarget(
       place({ location: { coordinates: [-122.68, 45.52] } }),
     );
-    assert.equal(target.label, "Directions to the pin");
+    assert.equal(target.label, "To the pin");
     assert.match(target.url, /destination=45\.52,-122\.68$/);
   });
 });

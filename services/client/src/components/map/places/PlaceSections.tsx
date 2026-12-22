@@ -100,6 +100,8 @@ function useEntryRank(entry: PlaceListEntry): {
     query: ListRanksQuery,
     variables: { id: listId },
     pause: listId === "",
+    // MAP-4: a cached list read before the place joined it has no rank for it.
+    requestPolicy: "cache-and-network",
   });
   const list = unwrapResult(data?.tierList, "TierList");
   if (!list.ok) return { rank: null, total: null };
@@ -359,7 +361,7 @@ export const directionsTarget = (
     const [lng, lat] = coordinates;
     return {
       url: `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`,
-      label: place.street_address ? "Directions" : "Directions to the pin",
+      label: place.street_address ? "Directions" : "To the pin",
     };
   }
   return {
@@ -422,9 +424,14 @@ export function PlaceWhereCard({
             variant={directionsShown === "solid" ? "default" : "outline"}
             className="shrink-0"
           >
-            <a href={directions.url} target="_blank" rel="noopener noreferrer">
+            <a
+              href={directions.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-place-key="d"
+            >
               <Directions aria-hidden strokeWidth={ICON_STROKE} />
-              {directions.label === "Directions" ? "Directions" : "To the pin"}
+              {directions.label}
             </a>
           </Button>
         )}
@@ -447,6 +454,7 @@ function ActionTile({
   onPress,
   disabledWhy,
   lockedWhy,
+  placeKey,
 }: {
   label: string;
   glyph: ReactNode;
@@ -456,12 +464,15 @@ function ActionTile({
   disabledWhy?: string;
   /** Held in its state (not dimmed): names the reason's element. */
   lockedWhy?: string;
+  /** The desktop key that presses it (`PlacePageKeys`). */
+  placeKey?: string;
 }) {
   const disabled = disabledWhy !== undefined;
   const locked = lockedWhy !== undefined;
   return (
     <button
       type="button"
+      data-place-key={placeKey}
       aria-pressed={on}
       aria-busy={pending || undefined}
       aria-disabled={disabled || locked || undefined}
@@ -568,6 +579,8 @@ export function PlaceActionsRow({
     visited: visitTile.on,
     canAddPhoto: onAddPhoto !== undefined,
   });
+  // MAP-18: a closed place can't go on the list; one that is on it comes off.
+  const cantWant = closed && !want.saved && slotOne === "want-to-try";
   return (
     <div data-slot="place-actions" className="flex flex-col gap-2">
       {/* biome-ignore lint/a11y/useSemanticElements: a row of toggles, not a form; the boards' outline reads it as the Actions group. */}
@@ -592,7 +605,8 @@ export function PlaceActionsRow({
             on={want.saved}
             pending={want.pending}
             onPress={() => void want.toggle()}
-            disabledWhy={closed ? PLACE_CLOSED_WHY : undefined}
+            disabledWhy={cantWant ? PLACE_CLOSED_WHY : undefined}
+            placeKey="w"
             glyph={
               <WantToTry
                 strokeWidth={ICON_STROKE}
@@ -606,6 +620,7 @@ export function PlaceActionsRow({
           on={visitTile.on}
           pending={visited.pending}
           onPress={visited.toggle}
+          placeKey="v"
           lockedWhy={visitTile.locked ? PLACE_RANKED_VISITED_WHY : undefined}
           glyph={<Check strokeWidth={ICON_STROKE} className="size-5" />}
         />
@@ -614,6 +629,7 @@ export function PlaceActionsRow({
           on={loved.on}
           pending={loved.pending}
           onPress={loved.toggle}
+          placeKey="h"
           glyph={
             <Love
               strokeWidth={ICON_STROKE}
@@ -639,8 +655,8 @@ export function PlaceActionsRow({
           unmark it
         </p>
       )}
-      {closed && (
-        <p id={PLACE_CLOSED_WHY} className="sr-only">
+      {cantWant && (
+        <p id={PLACE_CLOSED_WHY} className="t-cap m-0 text-center text-ink-2">
           It’s closed, so it can’t go on Want to try
         </p>
       )}

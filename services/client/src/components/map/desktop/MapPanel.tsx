@@ -374,7 +374,11 @@ export function MapPanel({
                 else props.onClick();
               }}
               {...pressFeedback()}
-              className="text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2"
+              className={cn(
+                "text-left outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-act-ink focus-visible:after:-outline-offset-2",
+                // DESK-26: the open row's ring is the one ring.
+                isOpen && "focus-visible:after:outline-none",
+              )}
             >
               {place.name}
             </button>

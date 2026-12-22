@@ -1656,7 +1656,7 @@ describe.skipIf(skip)("PlaceActor (B5)", () => {
         await s.scanAt(s.creator, { placeId: s.placeId });
         await s.scanAt(s.creator, { estimatedPlaceId: s.placeId });
         const elsewhere = await seedMenuScan(db, s.creator);
-        await s.actor.deleteUnshared(userCtx(s.creator));
+        await s.actor.deleteUnshared(userCtx(s.creator, "r"));
         const left = await s.left();
         expect(left.places).toBe(0);
         expect(left.scans).toEqual([elsewhere]);
@@ -1668,7 +1668,7 @@ describe.skipIf(skip)("PlaceActor (B5)", () => {
         const s = await setup(db);
         const scan = await s.scanAt(s.creator, { placeId: s.placeId });
         await expect(
-          s.actor.deleteUnshared(userCtx(s.stranger)),
+          s.actor.deleteUnshared(userCtx(s.stranger, "r")),
         ).rejects.toThrow();
         expect(await s.left()).toEqual({ places: 1, scans: [scan] });
       });
@@ -1679,7 +1679,7 @@ describe.skipIf(skip)("PlaceActor (B5)", () => {
         const s = await setup(db);
         const scan = await s.scanAt(s.stranger, { placeId: s.placeId });
         await expect(
-          s.actor.deleteUnshared(userCtx(s.creator)),
+          s.actor.deleteUnshared(userCtx(s.creator, "r")),
         ).rejects.toThrow(/^A menu scan/);
         expect(await s.left()).toEqual({ places: 1, scans: [scan] });
       });
@@ -1695,7 +1695,7 @@ describe.skipIf(skip)("PlaceActor (B5)", () => {
         });
         await seedTierListPlace(db, listId, s.placeId);
         await expect(
-          s.actor.deleteUnshared(userCtx(s.creator)),
+          s.actor.deleteUnshared(userCtx(s.creator, "r")),
         ).rejects.toThrow(/^This place is on one of your tier lists/);
         expect(await s.left()).toEqual({ places: 1, scans: [scan] });
       });

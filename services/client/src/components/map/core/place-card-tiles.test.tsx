@@ -103,13 +103,13 @@ describe("the map's quick card (Map board place, F-180)", () => {
     );
   });
 
-  test("ranked and away: Directions is the one solid", () => {
+  test("ranked and away: the way there is the one solid", () => {
     const html = card(ranked);
-    assert.equal(variantOf(html, "Directions"), "default");
+    assert.equal(variantOf(html, "To the pin"), "default");
     assert.equal(html.match(/data-variant="default"/g)?.length, 1);
   });
 
-  test("not ranked: a solid Add to a list opens the picker, Directions outlined", () => {
+  test("not ranked: a solid Add to a list opens the picker, To the pin outlined", () => {
     const html = card(null);
     assert.match(
       html,
@@ -117,7 +117,7 @@ describe("the map's quick card (Map board place, F-180)", () => {
     );
     // It is a button that opens the list picker, not a link to the page.
     assert.doesNotMatch(html, /<a[^>]*>Add to a list</);
-    assert.equal(variantOf(html, "Directions"), "outline");
+    assert.equal(variantOf(html, "To the pin"), "outline");
   });
 
   test("the tiles' labels are the board's micro size, so Want to try fits", () => {

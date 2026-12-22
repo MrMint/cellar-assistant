@@ -241,7 +241,7 @@ describe("directionsOf (ruling 5)", () => {
 
   it("goes to the coordinates and says so without one", () => {
     const d = directionsOf(place("a", "cafe", [-88.1, 43.2]));
-    expect(d.label).toBe("Directions to the pin");
+    expect(d.label).toBe("To the pin");
     expect(d.href).toContain("destination=43.2%2C-88.1");
   });
 });
@@ -554,5 +554,28 @@ describe("Directions with a street but no town (MAP-5)", () => {
     expect(
       directionsOf({ ...tap, locality: "Minneapolis", region: "MN" }).href,
     ).toContain(encodeURIComponent("150 Washington Ave N, Minneapolis, MN"));
+  });
+});
+
+describe("a place that closed for good (MAP-3)", () => {
+  const place = {
+    id: "p1",
+    name: "Larkspur Wine Room",
+    primary_category: "wine_bar",
+    categories: ["wine_bar"],
+    location: { coordinates: [-89.4, 43] as [number, number] },
+  };
+  it("says so first on its row, and in the row's name", () => {
+    const closed = { ...place, closed_permanently: true };
+    expect(placeMeta(closed, null)).toBe("Permanently closed · Wine bar");
+    expect(placeRowLabel(closed, null)).toBe(
+      "Larkspur Wine Room, Permanently closed, Wine bar",
+    );
+  });
+  it("says nothing when that isn't known", () => {
+    expect(placeMeta(place, null)).toBe("Wine bar");
+    expect(placeMeta({ ...place, closed_permanently: false }, null)).toBe(
+      "Wine bar",
+    );
   });
 });

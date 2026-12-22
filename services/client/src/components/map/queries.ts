@@ -100,6 +100,7 @@ export const MapBrowseQuery = graphql(
               confidence
               isVerified
               reviewStatus
+              closedPermanently
               # F-196: the owner's pins (photo, band, rating). The photo is
               # one actor call per marker that has one mirrored.
               ratingCount
@@ -186,6 +187,7 @@ export const MapInViewQuery = graphql(
             confidence
             isVerified
             reviewStatus
+            closedPermanently
             ratingCount
             myBand
             photo {
@@ -243,6 +245,7 @@ export const PlaceSearchQuery = graphql(
             isVerified
             combinedScore
             reviewStatus
+            closedPermanently
             location {
               lng
               lat
@@ -436,6 +439,16 @@ export const PlaceCardQuery = graphql(
         }
       }
       ...ActorErrorFields
+    }
+    # MAP-3: whether it closed for good, which the card has no field for.
+    place(id: $id) {
+      __typename
+      ... on Place {
+        id
+        enrichment {
+          googleBusinessStatus
+        }
+      }
     }
   }
 `,
