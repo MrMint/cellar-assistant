@@ -230,8 +230,13 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
       },
     },
     ReorderBand: {
-      reorderTierListBand: { __typename: "ReorderBandPayload", band: 5 },
+      reorderTierListBand: {
+        __typename: "ReorderBandPayload",
+        band: 5,
+        seq: 6,
+      },
     },
+    // Another device made the same move just after: its edit is on top (H-30).
     PourTierListHistory: {
       tierList: {
         __typename: "TierList",
@@ -660,8 +665,8 @@ describe("PourSheet", () => {
       movedId: "e1",
     });
 
-    // Its Undo names the move it made (D4's expectedSeq), read back from the
-    // list's history — never "whatever is on top".
+    // Its Undo names the move it made (D4's expectedSeq), never the other
+    // device's identical one on top (H-30).
     const toast = [
       ...document.querySelectorAll<HTMLElement>("[data-sonner-toast]"),
     ].find((t) => /Moved to Outstanding · #3 · /.test(t.textContent ?? ""));
@@ -674,7 +679,7 @@ describe("PourSheet", () => {
     await flush(50);
     assert.deepEqual(ops("UndoTierListEdit")[0]?.variables, {
       tierListId: "t1",
-      expectedSeq: 7,
+      expectedSeq: 6,
     });
   });
 
@@ -694,25 +699,10 @@ describe("PourSheet", () => {
     override = {
       RemoveItemFromTierList: {
         data: {
-          removeTierListItem: { __typename: "RemovedTierListItem", id: "e1" },
-        },
-      },
-      PourTierListHistory: {
-        data: {
-          tierList: {
-            __typename: "TierList",
-            id: "t1",
-            editHistory: {
-              __typename: "TierListEditHistory",
-              undo: {
-                __typename: "TierListEdit",
-                seq: 9,
-                kind: "REMOVE",
-                entryId: "w1",
-                fromBand: 3,
-                toBand: null,
-              },
-            },
+          removeTierListItem: {
+            __typename: "RemovedTierListItem",
+            id: "e1",
+            seq: 9,
           },
         },
       },
@@ -746,7 +736,7 @@ describe("PourSheet", () => {
     });
   });
 
-  test("a removal whose top edit is someone else's offers no Undo", async () => {
+  test("a removal answered without its edit's number offers no Undo (H-30)", async () => {
     override = {
       RemoveItemFromTierList: {
         data: {
@@ -754,7 +744,7 @@ describe("PourSheet", () => {
         },
       },
     };
-    // The default history's top edit is a MOVE, not this removal.
+    // An older API: which edit it was is not guessed from the list's history.
     await toBandStep();
     await click(button("Remove from list"));
     await flush(50);

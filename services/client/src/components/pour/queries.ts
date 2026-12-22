@@ -85,32 +85,3 @@ export const PourTierListBandQuery = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
-
-/**
- * Where a list's history stands just after the sheet's band move or removal:
- * the edit on top, so its Undo can name it (`expectedSeq`, D4) — neither
- * payload carries it.
- */
-export const PourTierListHistoryQuery = graphql(
-  `
-  query PourTierListHistory($tierListId: ID!) {
-    tierList(id: $tierListId) {
-      __typename
-      ... on TierList {
-        id
-        editHistory {
-          undo {
-            seq
-            kind
-            entryId
-            fromBand
-            toBand
-          }
-        }
-      }
-      ...ActorErrorFields
-    }
-  }
-`,
-  [ActorErrorFieldsFragment],
-);

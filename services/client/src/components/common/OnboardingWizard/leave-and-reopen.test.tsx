@@ -63,6 +63,8 @@ const shelf = new Set<string>();
 let adds = 0;
 /** The add with this number is refused, once. */
 let addFailsAt = 0;
+/** How many of the added bottles were opened before Undo. */
+let openedSince = 0;
 /** The network is down: every request throws, as `fetch` does. */
 let down = false;
 /** This cellar is not one the viewer may add to: the server says "absent". */
@@ -112,6 +114,16 @@ const session = (id: unknown) => ({
   candidates: { __typename: "C", edges: [] },
   ...read,
 });
+const lookAlike = (i: number, name: string) => ({
+  __typename: "Wine",
+  id: `w${i}`,
+  type: "WINE",
+  name,
+  vintage: null,
+  brands: { __typename: "B", edges: [] },
+  myBottles: { __typename: "M", edges: [] },
+  images: { __typename: "I", edges: [] },
+});
 const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
   CreateUploadTarget: () => ({
     createUploadTarget: {
@@ -141,6 +153,7 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
         ? notFound
         : session(v.onboardingId),
   }),
+  WhichOne: (v) => ({ itemOnboarding: session(v.onboardingId) }),
   ConfirmItemOnboarding: () => ({
     confirmItemOnboarding: {
       __typename: "ConfirmedItemOnboarding",
@@ -172,13 +185,14 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
     return { addItemToCellar: { __typename: "CellarItem", id: cellarItemId } };
   },
   TakeBackCellarItems: (v) => {
-    const ids = v.cellarItemIds as string[];
+    const asked = v.cellarItemIds as string[];
+    const ids = asked.slice(openedSince);
     for (const id of ids) shelf.delete(id);
     return {
       takeBackCellarItems: {
         __typename: "TakenBackCellarItems",
         removedIds: ids,
-        keptIds: [],
+        keptIds: asked.slice(0, openedSince),
         missingIds: [],
       },
     };
@@ -314,6 +328,7 @@ beforeEach(() => {
   shelf.clear();
   adds = 0;
   addFailsAt = 0;
+  openedSince = 0;
   refreshed = 0;
   window.localStorage.clear();
 });
@@ -380,7 +395,7 @@ describe("a photo on the strip reopens as its draft (CAPTURE-5)", () => {
           node: {
             __typename: "N",
             confidence: 0.5,
-            item: { __typename: "Wine", id: `w${i}`, name, vintage: null },
+            item: lookAlike(i, name),
           },
         })),
       },
@@ -835,5 +850,74 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     await click(button(/Add a bottle/), "Add");
     assert.equal(shelf.size, 1);
     assert.equal(confirmed().quantity, undefined);
+  });
+});
+
+describe("a counted draft reopened to Which one? (H-86)", () => {
+  const CELLAR = "5bd2c8ae-0000-4000-8000-000000000086";
+  const addThree = async () => {
+    read = {
+      itemType: "WINE",
+      cellarId: CELLAR,
+      quantity: 3,
+      draftFields: { name: "Case Red" },
+      confirmedFields: ["name"],
+      vintageAnswer: "UNANSWERED",
+      candidates: {
+        __typename: "C",
+        edges: ["Vigneto Rosso", "Collina Rosso"].map((name, i) => ({
+          __typename: "E",
+          node: {
+            __typename: "N",
+            confidence: 0.5,
+            item: lookAlike(i, name),
+          },
+        })),
+      },
+    };
+    const id = newDraft();
+    await render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        cellarId={CELLAR}
+        resumeId={id}
+        leading={close}
+      />,
+    );
+    await click(button(/Add 3, Vigneto Rosso/), "Add 3");
+    assert.equal(shelf.size, 3);
+    return id;
+  };
+  const undo = async () => {
+    const added = toasts.find((t) => t.title === "Added Vigneto Rosso");
+    assert.ok(added?.undo, JSON.stringify(toasts));
+    await act(async () => added.undo?.());
+    await flush();
+  };
+
+  test("Undo takes all three back and restores the draft", async () => {
+    const id = await addThree();
+    await undo();
+    assert.equal(shelf.size, 0);
+    assert.equal(
+      sent.find((s) => s.operationName === "ReopenDraft")?.variables
+        .onboardingId,
+      id,
+    );
+    assert.equal(count("SaveOnboardingDraft"), 0);
+  });
+
+  test("one opened since stays, and the draft comes back counting two", async () => {
+    await addThree();
+    openedSince = 1;
+    await undo();
+    assert.equal(shelf.size, 1);
+    assert.equal(count("ReopenDraft"), 1);
+    const save = sent.find((s) => s.operationName === "SaveOnboardingDraft");
+    const input = save?.variables.input as Record<string, unknown>;
+    assert.equal(input.quantity, 2);
+    assert.deepEqual(input.fields, { name: "Case Red" });
+    assert.ok(toasts.some((t) => /Took back 2\. 1 has been/.test(t.title)));
   });
 });

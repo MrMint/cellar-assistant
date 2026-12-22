@@ -159,6 +159,7 @@ export function RateIt({
         }
       >
         <RichTextEditor
+          label="Your note"
           placeholder="How was it? Anything you changed?"
           onChange={setDraft}
           initialText={draft}

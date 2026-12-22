@@ -44,6 +44,7 @@ window.matchMedia = ((query: string) =>
 /** The reader the visible camera was last given. */
 let onDetect: ((barcode: Barcode) => void) | null = null;
 mock.module("@/hooks/useBarcodeScanner", () => ({
+  useReaderFailed: () => false,
   useBarcodeScanner: (options: { onDetect: (barcode: Barcode) => void }) => {
     onDetect = options.onDetect;
     return {

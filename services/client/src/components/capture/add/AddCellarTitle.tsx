@@ -51,7 +51,7 @@ export function AddCellarTitle({
           aria-label={`${title}, change cellar`}
           className="-ml-2 flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="t-quote line-clamp-1">{title}</span>
+          <span className="t-quote line-clamp-1 text-left">{title}</span>
           <ChevronDown aria-hidden className="size-5 shrink-0" />
         </button>
       </PopoverTrigger>

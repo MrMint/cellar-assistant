@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { useQuery } from "urql";
+import { useReread } from "@/hooks/useReread";
 import { PlaceListOwnersQuery } from "../places/own-list-entries";
 import { PLACE_TIER_LIST_ENTRIES_PAGE_SIZE, PlaceCardQuery } from "../queries";
 
@@ -15,22 +15,13 @@ export function useRereadPlace(
   placeId: string,
   fromListId: string | null,
 ): () => void {
-  // Paused: each asks only when a change calls for it.
-  const [, rereadCard] = useQuery({
-    query: PlaceCardQuery,
-    variables: { id: placeId, fromListId },
-    pause: true,
-  });
-  const [, rereadOwners] = useQuery({
-    query: PlaceListOwnersQuery,
-    variables: {
-      id: placeId,
-      tierListEntries: PLACE_TIER_LIST_ENTRIES_PAGE_SIZE,
-    },
-    pause: true,
+  const rereadCard = useReread(PlaceCardQuery, { id: placeId, fromListId });
+  const rereadOwners = useReread(PlaceListOwnersQuery, {
+    id: placeId,
+    tierListEntries: PLACE_TIER_LIST_ENTRIES_PAGE_SIZE,
   });
   return useCallback(() => {
-    rereadCard({ requestPolicy: "network-only" });
-    rereadOwners({ requestPolicy: "network-only" });
+    void rereadCard();
+    void rereadOwners();
   }, [rereadCard, rereadOwners]);
 }

@@ -43,6 +43,7 @@ const still: FramePixels = (() => {
 })();
 
 mock.module("@/hooks/useBarcodeScanner", () => ({
+  useReaderFailed: () => false,
   useBarcodeScanner: () => ({
     videoRef: { current: null },
     isSupported: false,

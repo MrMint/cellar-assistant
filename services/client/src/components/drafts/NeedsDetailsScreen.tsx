@@ -33,14 +33,14 @@ import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { captureDrafts } from "@/components/capture/drafts";
-import {
-  takenBackWords,
-  useTakeBack,
-} from "@/components/capture/import/take-back";
+import { useTakeBack } from "@/components/capture/import/take-back";
+import type { FiledCandidate } from "@/components/capture/which-one/file-candidate";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import { failedDraftDoors } from "@/components/capture/which-one/resume-failed";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
+import { bringDraftBack } from "@/components/common/OnboardingWizard/undo-file";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -349,6 +349,8 @@ export function NeedsDetailsScreen({
     row: Row,
     act: {
       said: string;
+      /** Where the toast's View goes, beside Undo. */
+      view?: string;
       /** The write's answer, or null when it was refused. */
       write: (context: Partial<OperationContext>) => Promise<T | null>;
       refused: string;
@@ -387,8 +389,17 @@ export function NeedsDetailsScreen({
         }
         return done;
       });
+    const { view } = act;
     notify(act.said, {
       id: SAVE_TOAST,
+      ...(view === undefined
+        ? {}
+        : {
+            secondAction: {
+              label: "View",
+              onClick: () => navigate.push(view),
+            },
+          }),
       undo: () => {
         if (back) return;
         restore();
@@ -449,7 +460,10 @@ export function NeedsDetailsScreen({
   }, []);
   const changeCount = (row: Row, quantity: number) => {
     const id = row.draft.id;
-    const draft: Draft = { ...row.draft, quantity };
+    // Saving a draft's fields drops its look-alikes, so it no longer asks.
+    const reason =
+      row.draft.reason === "WHICH_ONE" ? "UNFINISHED" : row.draft.reason;
+    const draft: Draft = { ...row.draft, reason, quantity };
     setRows((current) =>
       current.map((r) => (r.draft.id === id ? rowWith(draft, r.imageUrl) : r)),
     );
@@ -458,6 +472,44 @@ export function NeedsDetailsScreen({
       draft,
       timer: window.setTimeout(() => keepCount(id), COUNT_SAVE_MS),
     });
+  };
+
+  /**
+   * A finished draft comes back with its bottles out ({@link bringDraftBack}).
+   * What to say when it couldn't, else null.
+   */
+  const comeBack = async (
+    row: Row,
+    cellarItemIds: readonly string[],
+    awaitFiling: boolean,
+  ): Promise<string | null> => {
+    const { id, cellarId } = row.draft;
+    const reopenRow = async () => {
+      if (!(await reopen(id))) {
+        throw new Error(`${row.title} is out, but isn't back in To finish`);
+      }
+    };
+    try {
+      if (cellarId === null || cellarItemIds.length === 0) {
+        await reopenRow();
+        return null;
+      }
+      const stayed = await bringDraftBack({
+        takeBack: () => takeBack(cellarId, cellarItemIds, { awaitFiling }),
+        reopen: reopenRow,
+        keepCount: (quantity) => {
+          // Shown now; a save that fails says so itself.
+          changeCount(row, quantity);
+          return true;
+        },
+      });
+      if (stayed !== null) notify(stayed);
+      return null;
+    } catch (error) {
+      return error instanceof Error
+        ? error.message
+        : `Couldn't take ${row.title} back out`;
+    }
   };
 
   /**
@@ -491,28 +543,7 @@ export function NeedsDetailsScreen({
         return filed.ok ? filed.data : null;
       },
       refused: `Couldn't add ${row.title}`,
-      reverse: async ({ cellarItemIds }) => {
-        const { cellarId } = row.draft;
-        const out =
-          cellarId === null || cellarItemIds.length === 0
-            ? null
-            : await takeBack(cellarId, cellarItemIds, { awaitFiling: true });
-        if (cellarId !== null && cellarItemIds.length > 0 && out === null) {
-          return `Couldn't take ${row.title} back out`;
-        }
-        // Every bottle has been opened, logged or moved: nothing to finish.
-        if (out !== null && out.removed === 0) return takenBackWords(out);
-        if (!(await reopen(id))) {
-          return `${row.title} is out, but isn't back in To finish`;
-        }
-        // The draft comes back for the bottles that came out, not the ones
-        // still in the cellar, so adding it again doesn't count them twice.
-        if (out !== null && out.kept + out.missing > 0) {
-          changeCount(row, out.removed);
-          notify(takenBackWords(out));
-        }
-        return null;
-      },
+      reverse: ({ cellarItemIds }) => comeBack(row, cellarItemIds, true),
     });
   };
 
@@ -664,12 +695,28 @@ export function NeedsDetailsScreen({
     intoPane(row.draft.id);
   };
 
-  /** Which one? answered with a look-alike in the pane: it leaves. */
-  const whichAdded = (row: Row, name: string) => {
-    followFrom(row.draft.id);
-    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
-    setCount((n) => Math.max(0, n - 1));
-    notify(`Added ${name}`);
+  /** Which one? answered with a look-alike: its bottles are in. */
+  const whichAdded = (row: Row, filed: FiledCandidate) => {
+    const { item, cellarItemId } = filed;
+    const { cellarId } = row.draft;
+    takeOff(row, {
+      said: `Added ${item.name}`,
+      view: finishedHref({
+        type: item.type,
+        itemId: item.id,
+        ...(cellarId === null || cellarItemId === undefined
+          ? {}
+          : { cellarId, cellarItemId }),
+      }),
+      write: async () => filed,
+      refused: `Couldn't add ${item.name}`,
+      reverse: ({ cellarItemIds, cellarItemId }) =>
+        comeBack(
+          row,
+          cellarItemIds ?? (cellarItemId === undefined ? [] : [cellarItemId]),
+          false,
+        ),
+    });
   };
 
   /** None of these in the pane: the row stays, as a draft to finish. */
@@ -1036,7 +1083,7 @@ export function NeedsDetailsScreen({
               if (target !== undefined) void pickKind(target, kind, name);
             }}
             onRetake={(row) => retake(row)}
-            onAdded={(row, name) => whichAdded(row, name)}
+            onAdded={(row, filed) => whichAdded(row, filed)}
             onNoneOfThese={(row) => whichNone(row)}
             cellars={cellars}
             onCellar={(row, cellarId) => void moveTo(row, cellarId)}
@@ -1058,13 +1105,11 @@ export function NeedsDetailsScreen({
           }}
           cellarId={whichRow.draft.cellarId}
           {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
-          onAnswered={() => {
-            // Answered rows leave the list: added, or gone to the capture
-            // page as a draft finished by hand.
-            setRows((current) =>
-              current.filter((r) => r.draft.id !== whichRow.draft.id),
-            );
-            setCount((n) => Math.max(0, n - 1));
+          onAdded={(filed) => whichAdded(whichRow, filed)}
+          onNoneOfThese={() => {
+            // It leaves the list, for the capture page to finish by hand.
+            drop(whichRow.draft.id);
+            navigate.push(`/add?draft=${whichRow.draft.id}`);
           }}
           onDelete={() => {
             setWhichId(null);

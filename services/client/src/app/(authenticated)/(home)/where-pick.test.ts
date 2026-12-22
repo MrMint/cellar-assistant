@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { writableCellars } from "@/components/capture/where";
 import * as wherePick from "./where-pick";
 import {
   cellarCountLine,
@@ -24,7 +25,7 @@ const cellar = (
   id,
   name,
   itemCount,
-  noun: "items" as const,
+  noun: "bottles" as const,
   with: [] as string[],
   home: extra.home ?? false,
 });
@@ -150,16 +151,35 @@ describe("the sheet's words", () => {
   test("counts and distances", () => {
     const line = (
       itemCount: number,
-      noun: "items" | "bottles" | "bags",
+      noun: "bottles" | "bags",
       people: string[] = [],
     ) => cellarCountLine({ itemCount, noun, with: people });
-    assert.equal(line(0, "items"), "Empty");
-    assert.equal(line(1, "items"), "1 item");
-    assert.equal(line(27, "items"), "27 items");
+    assert.equal(line(0, "bottles"), "Empty");
+    assert.equal(line(1, "bottles"), "1 bottle");
+    assert.equal(line(27, "bottles"), "27 bottles");
+    // A cellar with no noun of its own is counted in bottles too (L8, H-89).
+    assert.equal(cellarCountLine({ itemCount: 27 }), "27 bottles");
+    assert.equal(cellarCountLine({ itemCount: 1 }), "1 bottle");
+    // Home Cellar shows its count as the others do.
+    const [home] = writableCellars(
+      [
+        {
+          id: "c-home",
+          name: "Home Cellar",
+          itemCount: 27,
+          itemCounts: { wine: 20, beer: 7 },
+          createdById: "u-1",
+          coOwnerIds: [],
+        } as unknown as Parameters<typeof writableCellars>[0][number],
+      ],
+      "u-1",
+    );
+    assert.equal(home?.home, true);
+    assert.equal(home && cellarCountLine(home), "27 bottles");
     // FI1-13: the cellar's own noun, and who keeps it with you.
     assert.equal(line(6, "bottles"), "6 bottles");
     assert.equal(line(1, "bags"), "1 bag");
-    assert.equal(line(12, "items", ["Sam"]), "12 items · With Sam");
+    assert.equal(line(12, "bottles", ["Sam"]), "12 bottles · With Sam");
     assert.equal(line(0, "bags", ["Sam", "Alex"]), "Empty · With Sam and Alex");
     assert.equal(
       line(3, "bottles", ["Sam", "Alex", "Kim"]),

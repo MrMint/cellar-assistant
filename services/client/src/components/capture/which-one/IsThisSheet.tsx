@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { TypeGlyph } from "@/components/app/TypeChip";
@@ -91,8 +91,9 @@ export function IsThisSheet({
   const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [busy, setBusy] = useState<"primary" | "not" | "edit" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // One bottle id per sheet: a retried add files the same bottle again.
-  const bottleId = useMemo(() => crypto.randomUUID(), []);
+  // The same bottle ids on a retried Add after a refused answer, so it files
+  // the same bottles again, not more.
+  const bottleIds = useRef<string[]>([]);
 
   const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   const onboarding = session.ok ? session.data : null;
@@ -150,7 +151,8 @@ export function IsThisSheet({
           cellarId,
           item: row.item,
           candidates: [row.item],
-          mintId: () => bottleId,
+          quantity: onboarding?.quantity,
+          mintId: (index) => (bottleIds.current[index] ??= crypto.randomUUID()),
         });
         feedback("success");
         onAddedCandidate(filed);
