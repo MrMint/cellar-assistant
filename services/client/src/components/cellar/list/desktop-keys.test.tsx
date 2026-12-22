@@ -858,36 +858,36 @@ describe("the arrangement is kept on the device (V3-13)", () => {
 
   test("a sort chosen in the sheet holds on the next shelf, until A to Z is chosen", async () => {
     const first = await mount();
-    assert.equal(first.sort(), "Arrange: Name, A to Z");
+    assert.equal(first.sort(), "Arrange: A–Z");
     await first.choose("My rating, best first");
-    assert.equal(first.sort(), "Arrange: My rating, best first");
+    assert.equal(first.sort(), "Arrange: Top rated");
     await first.done();
 
     const next = await mount();
-    assert.equal(next.sort(), "Arrange: My rating, best first");
+    assert.equal(next.sort(), "Arrange: Top rated");
     await next.choose("Name, A to Z");
-    assert.equal(next.sort(), "Arrange: Name, A to Z");
+    assert.equal(next.sort(), "Arrange: A–Z");
     await next.done();
 
     const last = await mount();
-    assert.equal(last.sort(), "Arrange: Name, A to Z");
+    assert.equal(last.sort(), "Arrange: A–Z");
     await last.done();
   });
 
   test("the address wins, and what this shelf can't offer is A to Z", async () => {
     window.localStorage.setItem("ca.cellar.sort", "style");
     const named = await mount("?sort=newest");
-    assert.equal(named.sort(), "Arrange: Newest first");
+    assert.equal(named.sort(), "Arrange: Newest");
     await named.done();
     const oneOffs = await mount("", { styles: ["Porter", "Gose", "Helles"] });
-    assert.equal(oneOffs.sort(), "Arrange: Name, A to Z");
+    assert.equal(oneOffs.sort(), "Arrange: A–Z");
     await oneOffs.done();
   });
 
   test("activity is the server's order, so a kept one asks it", async () => {
     window.localStorage.setItem("ca.cellar.sort", "activity");
     const shelf = await mount();
-    assert.equal(shelf.sort(), "Arrange: Latest activity first");
+    assert.equal(shelf.sort(), "Arrange: Activity");
     await act(async () => new Promise((r) => setTimeout(r, 100)));
     // The adapter reports one write twice; the app fetches once.
     assert.deepEqual([...new Set(writes)], ["?sort=activity"]);
