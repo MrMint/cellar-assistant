@@ -606,6 +606,8 @@ export const OnboardingMachine = createMachine(
                 retryCount: ({ context }) => context.retryCount + 1,
               }),
             },
+            // R-4: a blank form here would be saved over the real draft.
+            { guard: ({ context }) => context.resumed, target: "unopened" },
             {
               actions: assign({
                 defaults: () => emptyDefaults(),
@@ -613,6 +615,12 @@ export const OnboardingMachine = createMachine(
               target: "form",
             },
           ],
+        },
+      },
+      /** R-4: a saved draft that couldn't be read: only Try again. */
+      unopened: {
+        on: {
+          RETRY: { target: "analyze", actions: assign({ retryCount: 0 }) },
         },
       },
       analyze: {

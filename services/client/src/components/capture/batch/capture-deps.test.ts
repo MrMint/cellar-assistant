@@ -13,7 +13,7 @@ describe("CAPTURE-24: a file that isn't a photo is never sent", () => {
       throw new Error("reached the server");
     },
   });
-  const { capture } = captureDepsFor(client, "WINE");
+  const { capture } = captureDepsFor(client, "WINE", async () => null);
   const context = { cellarId: "c1", rowId: "r1" };
 
   test("an empty .jpg, and one that doesn't decode", async () => {
@@ -33,6 +33,29 @@ describe("CAPTURE-24: a file that isn't a photo is never sent", () => {
     const file = new File(["x"], "label.heic", { type: "image/heic" });
     expect(capture(file, context)).rejects.toThrow();
   });
+});
+
+test("R-6: Undo right after Add new waits for the bottle, in the run's cellar", async () => {
+  const client = {
+    mutation: () => ({
+      toPromise: async () => ({
+        data: {
+          removeItemFromCellar: {
+            __typename: "NotFoundError",
+            code: "NOT_FOUND",
+            message: "cellar_item b1 is not in cellar c1",
+          },
+        },
+      }),
+    }),
+  } as unknown as Client;
+  const asked: unknown[] = [];
+  const { undo } = captureDepsFor(client, "WINE", async (...ask) => {
+    asked.push(ask);
+    return { removed: 1, kept: 0, missing: 0 };
+  });
+  await undo({ cellarId: "c1", cellarItemId: "b1" });
+  expect(asked).toEqual([["c1", ["b1"], { awaitFiling: true }]]);
 });
 
 describe("draftHref", () => {

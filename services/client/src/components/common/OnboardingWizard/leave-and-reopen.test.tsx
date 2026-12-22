@@ -153,6 +153,23 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
         ? notFound
         : session(v.onboardingId),
   }),
+  // R-6: the server files an Add new just after it answers.
+  ConfirmNeedsDetailsDraft: (v) => ({
+    confirmItemOnboarding: {
+      __typename: "ConfirmedItemOnboarding",
+      onboardingId: v.onboardingId,
+      itemType: "WINE",
+      itemId: "wine-1",
+      cellarItemId: "ci-new",
+      cellarItemIds: ["ci-new"],
+    },
+  }),
+  RemoveItemFromCellar: () => ({
+    removeItemFromCellar: {
+      ...notFound,
+      message: "cellar_item ci-new is not in cellar home",
+    },
+  }),
   WhichOne: (v) => ({ itemOnboarding: session(v.onboardingId) }),
   ConfirmItemOnboarding: () => ({
     confirmItemOnboarding: {
@@ -197,6 +214,9 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
       },
     };
   },
+  AttachItemImage: () => ({
+    attachItemImage: { __typename: "ItemImage", id: "img-1" },
+  }),
   ReopenDraft: (v) => ({ reopenDraft: session(v.onboardingId) }),
   SaveOnboardingDraft: (v) => ({
     saveDraft: saveRefused
@@ -509,6 +529,119 @@ describe("a draft picked while /add is still mounted (V1-2)", () => {
     assert.equal(nameInput()?.value, "Half a name");
     assert.equal(starts().includes(DRAFT_1), false);
     assert.ok(toasts.some((t) => /isn’t saved yet/.test(t.title)));
+  });
+});
+
+describe("Undo on the strip", () => {
+  const snapped = async (confidence: number, itemType: "WINE" | "BEER") => {
+    read = {
+      itemType,
+      detectedItemType: itemType,
+      confidence,
+      duplicateChecked: true,
+      defaults: {
+        name: "Sotol",
+        brandName: "Demo Maker",
+        wine: { style: "RED", vintage: 2019 },
+        beer: { style: "LAGER" },
+      },
+    };
+    await render(
+      <ItemOnboarding
+        type={itemType}
+        chooseType
+        leading={close}
+        cellarId="home"
+        cellarName="Home Cellar"
+        cellars={[{ id: "home", name: "Home Cellar" }]}
+        readNow={{ photo: "data:image/jpeg;base64,/9j/AA==", itemType }}
+      />,
+    );
+    await flush();
+  };
+  const reopened = () =>
+    sent
+      .filter((s) => s.operationName === "ReopenDraft")
+      .map((s) => s.variables.onboardingId);
+  const session1 = () =>
+    sent.find((s) => s.operationName === "OnboardingStart")?.variables
+      .onboardingId;
+
+  test("R-6: right after Add new it waits for the bottle, with no server text", async () => {
+    await snapped(0.95, "WINE");
+    await click(button(/Add new/), "Add new");
+    await click(button(/Undo/), "Undo");
+    const back = sent.find((s) => s.operationName === "TakeBackCellarItems");
+    assert.deepEqual(back?.variables, {
+      cellarId: "home",
+      cellarItemIds: ["ci-new"],
+    });
+    assert.ok(toasts.every((t) => !/cellar_item/.test(t.title)));
+    assert.deepEqual(reopened(), [session1()]);
+  });
+
+  test("R-7: a draft finished from the strip goes back to To finish", async () => {
+    await snapped(0.4, "BEER");
+    read = {
+      ...read,
+      cellarId: "home",
+      draftFields: { name: "Sotol", attributes: { style: "LAGER" } },
+      confirmedFields: ["name", "style"],
+    };
+    await click(button(/Finish/), "Finish");
+    assert.ok(nameInput(), `the form: ${document.body.textContent}`);
+    await click(button(/Add a bottle/), "Add");
+    assert.equal(shelf.size, 1);
+    const [bottle] = shelf;
+    await click(button(/Undo/), "Undo");
+    assert.deepEqual(
+      sent.find((s) => s.operationName === "TakeBackCellarItems")?.variables,
+      { cellarId: "home", cellarItemIds: [bottle] },
+    );
+    assert.deepEqual(reopened(), [session1()]);
+    assert.ok(toasts.some((t) => /back on To finish/.test(t.title)));
+  });
+});
+
+describe("a saved draft that can't be read (R-4)", () => {
+  const open = async (id: string) => {
+    await render(
+      <ItemOnboarding type="WINE" chooseType leading={close} resumeId={id} />,
+    );
+    for (let i = 0; i < 12; i += 1) await flush();
+  };
+  const said = () => document.body.textContent ?? "";
+
+  test("offline: it says so, with no form to save over it, and Try again opens it", async () => {
+    const id = newDraft();
+    try {
+      await online(false);
+      await open(id);
+      assert.match(said(), /Couldn’t open this draft/);
+      assert.equal(nameInput(), null);
+      assert.equal(button(/Save|Finish later|Add (a bottle|to )/), undefined);
+      await click(button(/Close/), "Close");
+      assert.equal(closed, 1);
+      await online(true);
+      assert.equal(count("SaveOnboardingDraft"), 0);
+      read = { draftFields: { name: "My real draft" } };
+      await click(button(/Try again/), "Try again");
+      assert.equal(nameInput()?.value, "My real draft");
+    } finally {
+      await online(true);
+    }
+  });
+
+  test("someone else's draft is refused, never a blank form", async () => {
+    const start = answers.OnboardingStart;
+    answers.OnboardingStart = () => ({ startItemOnboarding: notFound });
+    try {
+      await open(newDraft());
+      assert.match(said(), /Couldn’t open this draft/);
+      assert.equal(nameInput(), null);
+    } finally {
+      if (start !== undefined) answers.OnboardingStart = start;
+    }
   });
 });
 

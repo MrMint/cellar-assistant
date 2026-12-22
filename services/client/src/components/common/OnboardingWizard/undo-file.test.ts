@@ -34,6 +34,10 @@ const stub = (answerId?: string) => {
   return { remove, sent };
 };
 
+const never = async (): Promise<never> => {
+  throw new Error("not this one");
+};
+
 describe("undoFiledBottle", () => {
   test("removes only the bottle +1 just added", async () => {
     const { remove, sent } = stub();
@@ -47,7 +51,7 @@ describe("undoFiledBottle", () => {
       cellarItemId: "bottle-just-added",
     });
     assert.ok(earlier !== undefined && justAdded !== undefined);
-    await undoFiledBottle(remove, justAdded);
+    await undoFiledBottle(remove, never, justAdded);
     assert.deepEqual(sent, [
       { cellarId: "cellar-mine", cellarItemId: "bottle-just-added" },
     ]);
@@ -59,31 +63,54 @@ describe("undoFiledBottle", () => {
       cellarId: "cellar-mine",
       cellarItemId: "bottle-just-added",
     };
-    await assert.rejects(undoFiledBottle(remove, filed));
+    await assert.rejects(undoFiledBottle(remove, never, filed));
   });
 
-  test("a refusal is an error, never taken back", async () => {
-    const remove: RemoveFromCellar = async () => ({
+  const refuses =
+    (code: string): RemoveFromCellar =>
+    async () => ({
       data: {
         removeItemFromCellar: {
           __typename: "NotFoundError",
-          code: "NOT_FOUND",
+          code,
           reason: null,
           retryAt: null,
-          message: "cellar item not found",
+          message: "cellar_item b is not in cellar c",
         },
       } as never,
     });
+  const bottle = { cellarId: "c", cellarItemId: "b" };
+
+  test("R-6: a bottle the server has still to file is waited for, in its own cellar", async () => {
+    const asked: unknown[] = [];
+    const takeBack: TakeBack = async (...ask) => {
+      asked.push(ask);
+      return { removed: 1, kept: 0, missing: 0 };
+    };
+    await undoFiledBottle(refuses("NOT_FOUND"), takeBack, bottle);
+    assert.deepEqual(asked, [["c", ["b"], { awaitFiling: true }]]);
+  });
+
+  test("one that never came, or is not yours, is said in plain words", async () => {
+    const unfiled: TakeBack = async () => ({
+      removed: 0,
+      kept: 0,
+      missing: 1,
+      unfiled: true,
+    });
     await assert.rejects(
-      undoFiledBottle(remove, { cellarId: "c", cellarItemId: "b" }),
-      /not found/,
+      undoFiledBottle(refuses("NOT_FOUND"), unfiled, bottle),
+      /Couldn’t take it back yet/,
     );
+    await assert.rejects(
+      undoFiledBottle(refuses("NOT_FOUND"), async () => null, bottle),
+      { message: "That bottle stayed in. Try again." },
+    );
+    await assert.rejects(undoFiledBottle(refuses("FORBIDDEN"), never, bottle), {
+      message: "That bottle stayed in. Try again.",
+    });
   });
 });
-
-const never = async (): Promise<never> => {
-  throw new Error("not this one");
-};
 const no = { remove: never, takeBack: never, reopen: never, save: never };
 /** Takes back whatever it is asked to, and records it. */
 const taker = () => {

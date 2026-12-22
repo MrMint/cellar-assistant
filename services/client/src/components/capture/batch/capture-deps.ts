@@ -8,7 +8,7 @@
  * - look up: the catalogue search `searchCatalog` runs (N19);
  * - file: `addItemToCellar`, with the label as the bottle's display image;
  * - keep: `saveDraft`, so an ask waits in To finish;
- * - undo: `removeItemFromCellar` for the bottle this run filed.
+ * - undo: the bottle this run filed comes back out (`undoFiledBottle`).
  */
 import type { Client } from "urql";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -26,7 +26,10 @@ import {
   OnboardingCatalogMatchQuery,
   SaveDraftMutation,
 } from "@/components/common/OnboardingWizard/queries";
-import { undoFiledBottle } from "@/components/common/OnboardingWizard/undo-file";
+import {
+  type TakeBack,
+  undoFiledBottle,
+} from "@/components/common/OnboardingWizard/undo-file";
 import {
   itemCardFromFragment,
   primaryBrandName,
@@ -147,6 +150,8 @@ export function settleDepsFor(client: Client): SettleDeps {
 export function captureDepsFor(
   client: Client,
   itemType: ApiItemType,
+  /** `useTakeBack`'s, for a bottle the server has still to file (R-6). */
+  takeBack: TakeBack,
   /** Throw out a session on the server (`discardDraft`, the caller's hook). */
   discard: (onboardingId: string) => void = () => {},
 ): CaptureDeps {
@@ -225,6 +230,7 @@ export function captureDepsFor(
       undoFiledBottle(
         (variables) =>
           client.mutation(RemoveItemFromCellarMutation, variables).toPromise(),
+        takeBack,
         bottle,
       ),
     preview: (file) =>

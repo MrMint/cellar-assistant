@@ -33,6 +33,7 @@ export type SaveDraft = (
 export type TakeBack = (
   cellarId: string,
   cellarItemIds: readonly string[],
+  options?: { awaitFiling?: boolean },
 ) => Promise<TakenBack | null>;
 
 /** The one bottle a +1 (or a camera shot) just put in a cellar. */
@@ -154,7 +155,10 @@ export const undoFinish = async (
   }
   let draft: ReopenedDraft | undefined;
   return bringDraftBack({
-    takeBack: () => takeBack(cellarId, cellarItemIds ?? [cellarItemId]),
+    takeBack: () =>
+      takeBack(cellarId, cellarItemIds ?? [cellarItemId], {
+        awaitFiling: true,
+      }),
     reopen: async () => {
       await closeSettled(draftId).catch(() => undefined);
       const reopened = unwrapResult(
@@ -189,9 +193,13 @@ export const undoFinish = async (
  * Capture-Place's one-tap Undo on +1: `removeItemFromCellar` for exactly the
  * bottle just filed, and nothing else. A refusal, or an answer naming any
  * other bottle, throws, so the caller never says "taken back" falsely.
+ *
+ * R-6: the server files an `Add new` just after it answers, so a bottle not
+ * there yet is waited for (`awaitFiling`) before it is called stuck.
  */
 export const undoFiledBottle = async (
   remove: RemoveFromCellar,
+  takeBack: TakeBack,
   filed: FiledBottle,
 ): Promise<void> => {
   const result = unwrapResult(
@@ -203,7 +211,17 @@ export const undoFiledBottle = async (
     ).data?.removeItemFromCellar,
     "RemovedCellarItem",
   );
-  if (!result.ok) throw new Error(result.error.message);
+  if (!result.ok) {
+    if (result.error.code !== "NOT_FOUND") {
+      throw new Error("That bottle stayed in. Try again.");
+    }
+    const out = await takeBack(filed.cellarId, [filed.cellarItemId], {
+      awaitFiling: true,
+    });
+    if (out === null) throw new Error("That bottle stayed in. Try again.");
+    if (out.removed === 0) throw new Error(takenBackWords(out));
+    return;
+  }
   if (result.data.id !== filed.cellarItemId) {
     throw new Error("A different bottle came back out.");
   }
@@ -220,9 +238,11 @@ export const undoFiled = async (
   filed: FiledBottle,
 ): Promise<void> => {
   if (filed.cellarItemIds === undefined) {
-    return undoFiledBottle(remove, filed);
+    return undoFiledBottle(remove, takeBack, filed);
   }
-  const out = await takeBack(filed.cellarId, filed.cellarItemIds);
+  const out = await takeBack(filed.cellarId, filed.cellarItemIds, {
+    awaitFiling: true,
+  });
   if (out === null) throw new Error("Those bottles stayed in.");
   if (out.kept + out.missing > 0) throw new Error(takenBackWords(out));
 };

@@ -906,6 +906,67 @@ describe("defaults the person can change (X05)", () => {
   });
 });
 
+describe("R-4: a read that never answers", () => {
+  const unanswered = async (resumeId?: string) => {
+    let asks = 0;
+    let answers = false;
+    const actor = createActor(
+      OnboardingMachine.provide({
+        actors: {
+          uploadFiles: fromPromise(async () => ({})),
+          searchCatalog: fromPromise(async () => null),
+          fetchDefaults: fromPromise(async (): Promise<DefaultValuesResult> => {
+            asks += 1;
+            if (!answers) throw new Error("no answer");
+            return {
+              defaults: labelRead,
+              itemOnboardingId: resumeId ?? "onb",
+              confidence: 0,
+            };
+          }),
+        },
+      }),
+      {
+        input: {
+          urqlClient: {} as Client,
+          navigate: { push: () => {} },
+          itemType: "WINE",
+          resumeId,
+        },
+      },
+    );
+    actor.start();
+    if (resumeId === undefined) actor.send({ type: "COMPLETE" });
+    const state = await waitFor(
+      actor,
+      (s) => s.matches("form") || s.matches("unopened"),
+    );
+    return {
+      actor,
+      state,
+      asked: () => asks,
+      answer: () => {
+        answers = true;
+      },
+    };
+  };
+
+  test("a saved draft has no form, and Try again asks afresh", async () => {
+    const { actor, state, asked, answer } = await unanswered("draft-1");
+    assert.equal(state.value, "unopened");
+    assert.equal(asked(), 3);
+    answer();
+    actor.send({ type: "RETRY" });
+    await waitFor(actor, (s) => s.matches("matching") || s.matches("form"));
+    assert.equal(asked(), 4);
+  });
+
+  test("a new bottle still gets its empty form", async () => {
+    const { state } = await unanswered();
+    assert.ok(state.matches("form"));
+  });
+});
+
 describe("background continuation (X05): a resumed draft", () => {
   test("opens on the read under the same session, without a photo upload", async () => {
     const { actor, read, uploaded } = run({

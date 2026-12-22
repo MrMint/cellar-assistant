@@ -4,6 +4,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import { useClient } from "urql";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
+import { useTakeBack } from "@/components/capture/import/take-back";
 import { useDraftWrite } from "@/components/common/OnboardingWizard/useDraftWrite";
 import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
@@ -57,6 +58,7 @@ export function useStartCaptures(): (
   const client = useClient();
   // F-178: a session a resend or Replace photo replaces is thrown out.
   const discardDraft = useDraftWrite(DiscardNeedsDetailsDraftMutation);
+  const takeBack = useTakeBack();
   const refresh = useBackgroundRefresh();
   return useCallback(
     (files, cellarId) => {
@@ -66,6 +68,7 @@ export function useStartCaptures(): (
         captureDepsFor(
           client,
           defaultItemType(null, readCapturePrefs()),
+          takeBack,
           (onboardingId) => {
             void discardDraft({ onboardingId });
           },
@@ -75,7 +78,7 @@ export function useStartCaptures(): (
       void queue.idle().then(refresh);
       return queue;
     },
-    [client, discardDraft, refresh],
+    [client, discardDraft, takeBack, refresh],
   );
 }
 
