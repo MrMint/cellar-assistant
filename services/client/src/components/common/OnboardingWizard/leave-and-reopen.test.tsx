@@ -549,12 +549,42 @@ describe("a menu shot in Label mode (VF-9)", () => {
 describe("Retake on the strip (VF-8)", () => {
   test("the failed photo goes once the new one is sent, and Undo leaves it gone", async () => {
     readFails = "NOTHING_READ";
-    await shoot(SHOT);
+    await shoot(SHOT, { cellarId: "home" });
     const failedId = readId();
     await click(button(/^Photos, /), "Photos");
     await click(button(/Retake/), "Retake");
     assert.deepEqual(discarded(), [], "it waits for the new shot");
     readFails = null;
+    // The new photo is a wine the catalogue knows: it files at once.
+    read = {
+      status: "EXTRACTED",
+      confidence: 0.97,
+      detectedItemType: "WINE",
+      duplicateChecked: true,
+      frontLabelImageId: "file-label",
+      defaults: {
+        name: "Ridge Lytton Springs",
+        vintage: "2019",
+        wine: { vintage: "2019", style: "RED" },
+      },
+    };
+    answers.OnboardingCatalogMatches = () => ({
+      itemSearch: {
+        __typename: "ItemSearchConnection",
+        edges: [
+          {
+            node: {
+              __typename: "ItemSearchResult",
+              distance: null,
+              item: {
+                ...lookAlike(1, "Ridge Lytton Springs"),
+                vintage: "2019",
+              },
+            },
+          },
+        ],
+      },
+    });
     const library =
       document.querySelector<HTMLInputElement>('input[type="file"]');
     assert.ok(library, "the camera's picker");
@@ -569,14 +599,12 @@ describe("Retake on the strip (VF-8)", () => {
     await flush();
     assert.notEqual(readId(), failedId, "the new photo was read");
     assert.deepEqual(discarded(), [failedId]);
-    assert.equal(
-      sent.some(
-        (s) =>
-          s.operationName === "ReopenDraft" &&
-          s.variables.onboardingId === failedId,
-      ),
-      false,
-    );
+    assert.equal(shelf.size, 1, "the new bottle is in");
+    await click(button(/Undo/), "Undo");
+    assert.equal(shelf.size, 0, "Undo takes it out");
+    assert.equal(count("ReopenDraft"), 0, "no draft comes back");
+    assert.doesNotMatch(document.body.textContent ?? "", /Too blurry/);
+    delete answers.OnboardingCatalogMatches;
   });
 });
 
