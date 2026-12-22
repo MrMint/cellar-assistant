@@ -15,10 +15,15 @@ GlobalRegistrator.register({ url: "http://localhost/add" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 delete (Element.prototype as { animate?: unknown }).animate;
 
+/** Each `replace`, and whether it was made on a sheet's own history entry. */
+const replaced: { href: string; onSheet: boolean }[] = [];
 mock.module("next/navigation", () => ({
   useRouter: () => ({
     push: () => {},
-    replace: () => {},
+    replace: (href: string) => {
+      const state = window.history.state as { caOverlay?: unknown } | null;
+      replaced.push({ href, onSheet: state?.caOverlay !== undefined });
+    },
     back: () => {},
     refresh: () => {},
     prefetch: () => {},
@@ -350,6 +355,8 @@ const { Client, Provider, fetchExchange } = await import("urql");
 const { ItemOnboarding } = await import("./ItemOnboarding");
 const { CaptureScope } = await import("@/components/capture/CaptureChrome");
 const { captureDrafts } = await import("@/components/capture/drafts");
+const { readDefaults } = await import("./actors/fetchDefaults");
+const { resetLayers } = await import("@/components/app/overlays/layers");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
@@ -416,6 +423,7 @@ beforeEach(() => {
   root = createRoot(container);
   sent.length = 0;
   toasts.length = 0;
+  replaced.length = 0;
   closed = 0;
   read = {};
   readFails = null;
@@ -438,6 +446,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
+  resetLayers();
 });
 
 describe("Close over a typed bottle (START-1)", () => {
@@ -517,6 +526,8 @@ describe("a photo on the strip reopens as its draft (CAPTURE-5)", () => {
     assert.ok(id, "the photo was read");
     await click(button(/Which one|Choose/), "Which one?");
     await click(button(/None of these/), "None of these");
+    // R-249: on the page's own entry, not the one of the sheet closing.
+    assert.deepEqual(replaced, [{ href: `/add?draft=${id}`, onSheet: false }]);
     const last = sent
       .filter((s) => s.operationName === "OnboardingStart")
       .at(-1);
@@ -1498,6 +1509,14 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     assert.equal(confirmed().quantity, 3);
     assert.equal(confirmed().cellarId, null);
     assert.match(document.body.textContent ?? "", /\+3 bottles/);
+  });
+
+  test("R-249: Snap another leaves the draft's address only once the sheet is off the history", async () => {
+    await open(3);
+    await click(button(/Add 3 bottles/), "Add");
+    assert.deepEqual(replaced, []);
+    await click(button(/Snap another|Add something else/), "another");
+    assert.deepEqual(replaced, [{ href: "/add", onSheet: false }]);
   });
 
   test("changed to 2, it lands 2", async () => {
@@ -2615,6 +2634,128 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     await focusWindow();
     await click(button(/Finish later/), "Finish later");
     assert.equal(lastSave()?.cellarId, "attic");
+  });
+});
+
+describe("a label left reading that turned out another kind (R-248)", () => {
+  const start = answers.OnboardingStart;
+  const now = answers.DraftNow;
+  let second: Record<string, unknown> = {};
+  let secondId: unknown;
+  const byId = (id: unknown) => {
+    const first = {
+      ...session(id),
+      itemType: "WINE",
+      detectedItemType: "BEER",
+      defaults: {},
+      updatedAt: "2030-01-01T00:00:01Z",
+    };
+    return id === secondId ? { ...session(id), ...second } : first;
+  };
+  /** Read as wine, then as the beer it is, and opened from the toast. */
+  const review = async () => {
+    const id = newDraft();
+    second = {
+      itemType: "BEER",
+      detectedItemType: "BEER",
+      defaults: { name: "Spotted Cow", beer: { style: "LAGER" } },
+      updatedAt: "2030-01-01T00:00:02Z",
+    };
+    answers.OnboardingStart = (v) => {
+      if ((v.input as { itemType: string }).itemType === "BEER") {
+        secondId = v.onboardingId;
+      }
+      return { startItemOnboarding: byId(v.onboardingId) };
+    };
+    answers.DraftNow = (v) => ({ itemOnboarding: byId(v.onboardingId) });
+    await captureDrafts.track(id, { label: "wine", resumeHref: "/add" }, () =>
+      readDefaults({
+        urqlClient: new Client({
+          url: "http://localhost/api/graphql",
+          exchanges: [fetchExchange],
+          preferGetMethod: false,
+        }),
+        itemType: "WINE",
+        itemOnboardingId: id,
+        frontLabelFileId: "file-label",
+      }),
+    );
+    assert.notEqual(secondId, id);
+    await openDraft(id);
+    assert.equal(nameInput()?.value, "Spotted Cow");
+  };
+  afterEach(() => {
+    if (start !== undefined) answers.OnboardingStart = start;
+    if (now !== undefined) answers.DraftNow = now;
+    secondId = undefined;
+  });
+
+  test("coming back to the window keeps the read", async () => {
+    await review();
+    await focusWindow();
+    assert.equal(nameInput()?.value, "Spotted Cow");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+  });
+
+  test("the first Add adds it, from the session it was read in", async () => {
+    await review();
+    await click(button(/Looks right/), "Looks right");
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.deepEqual(
+      sent
+        .filter((s) => s.operationName === "ConfirmItemOnboarding")
+        .map((s) => s.variables.onboardingId),
+      [secondId],
+    );
+    assert.equal(shelf.size, 1);
+  });
+
+  test("saved and changed there since, the form still follows it", async () => {
+    await review();
+    second = {
+      ...second,
+      status: "NEEDS_DETAILS",
+      cellarId: HOME,
+      draftFields: { name: "Theirs", attributes: { style: "LAGER" } },
+      confirmedFields: ["name", "style"],
+      updatedAt: "2030-01-03T00:00:00Z",
+    };
+    await focusWindow();
+    assert.equal(nameInput()?.value, "Theirs");
+    assert.match(shownText(), ELSEWHERE);
+  });
+
+  test("deleted since, it says so and adds nothing", async () => {
+    await review();
+    await click(button(/Looks right/), "Looks right");
+    second = { ...second, status: "DISCARDED" };
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.match(shownText(), /This draft was deleted/);
+    assert.equal(count("ConfirmItemOnboarding") + shelf.size, 0);
+  });
+});
+
+describe("a stored draft whose label can't be read (R-248)", () => {
+  test("it opens in its own cellar, and Finish later saves at the first tap", async () => {
+    read = lager({ cellarId: "attic", draftFields: null });
+    readFails = "NOTHING_READ";
+    await openDraft(newDraft());
+    await typeName("Mine");
+    await click(button(/Finish later/), "Finish later");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(savedName(), "Mine");
+    assert.equal(lastSave()?.cellarId, "attic");
+  });
+
+  test("a refused look at a changed draft empties nothing on the screen", async () => {
+    read = lager();
+    await openDraft(newDraft());
+    read = lager({ quantity: 5, updatedAt: "2030-01-02T00:00:00Z" });
+    readFails = "NOTHING_READ";
+    await focusWindow();
+    assert.equal(nameInput()?.value, "Case Lager");
+    assert.ok(button(/Add 5 /), "its count is known, and followed");
   });
 });
 

@@ -391,3 +391,29 @@ test("R-43: what is typed before the session answers goes over the kept recipe, 
     /Mezcal.*Campari/,
   );
 });
+
+test("R-249: deleted from the editor, it leaves once the confirm is off the history", async () => {
+  const left: { href: string; onSheet: boolean }[] = [];
+  const { replace } = router;
+  router.replace = ((href: string) => {
+    const state = window.history.state as { caOverlay?: unknown } | null;
+    left.push({ href, onSheet: state?.caOverlay !== undefined });
+  }) as typeof replace;
+  try {
+    await show(
+      <RecipeEditor mode="edit" recipeId="r9" isDraft={true} initial={saved} />,
+    );
+    field('[aria-label="More actions"]').dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+    );
+    await wait(80);
+    field('[role="menuitem"]').click();
+    await wait(300);
+    await press("Discard");
+    await wait(200);
+    assert.equal(ops().at(-1), "deleteRecipe");
+    assert.deepEqual(left, [{ href: "/recipes", onSheet: false }]);
+  } finally {
+    router.replace = replace;
+  }
+});

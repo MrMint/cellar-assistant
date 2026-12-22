@@ -151,7 +151,15 @@ export const readDefaults = async (
       labelSent: sent,
       ...(own === null
         ? {}
-        : { itemType: own.itemType, sessionItemType: own.itemType }),
+        : {
+            itemType: own.itemType,
+            sessionItemType: own.itemType,
+            // R-248: so are its cellar and count, and when it was read.
+            ...(own.cellarId === null ? {} : { draftCellarId: own.cellarId }),
+            ...(own.noCellar ? { noCellar: true } : {}),
+            quantity: own.quantity,
+            readAt: own.updatedAt,
+          }),
       // N07/D25: no provider is not news to the person adding a bottle.
       ...(result.error.reason === "AI_UNCONFIGURED"
         ? {}
