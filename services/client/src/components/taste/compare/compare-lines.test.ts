@@ -6,7 +6,6 @@ import {
   compareKinds,
   compareRow,
   compareTile,
-  firstName,
 } from "./compare-lines";
 
 const counts: AgreementCounts = {
@@ -106,9 +105,4 @@ describe("compareRow", () => {
   test("a gone item draws nothing", () => {
     assert.equal(compareRow({ myScore: 4, theirScore: 4, item: null }), null);
   });
-});
-
-test("firstName", () => {
-  assert.equal(firstName("Test Two"), "Test");
-  assert.equal(firstName("Sam"), "Sam");
 });
