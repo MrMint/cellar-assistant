@@ -1753,6 +1753,18 @@ describe("ImportScreen", () => {
       );
     });
 
+    test("in a file: Back leaves at once, nothing of it is kept here", async () => {
+      render("import", "home");
+      await load(`Name\nAlpha\n${long}\n`);
+      await act(async () => {
+        document.body
+          .querySelector<HTMLButtonElement>('button[aria-label="Back to Add"]')
+          ?.click();
+      });
+      await settle();
+      assert.equal(backs + replaced.length, 1);
+    });
+
     test("typed: said on its field, the other row goes in, and Close warns first", async () => {
       render("type", "home");
       await typeInto(nameCell(1), "Alpha");

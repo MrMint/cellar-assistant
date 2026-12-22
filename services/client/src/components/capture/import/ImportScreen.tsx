@@ -204,8 +204,7 @@ export function ImportScreen({
   const leave = (toAdd: boolean, keptRest = false) => {
     if (left.current) return;
     left.current = true;
-    if (part !== null && cellar !== undefined)
-      tellPart(part, cellar, keptRest);
+    if (part !== null && cellar !== undefined) tellPart(part, cellar, keptRest);
     onEnd?.();
     if (onLeave !== undefined) {
       onLeave(toAdd);
@@ -545,14 +544,16 @@ export function ImportScreen({
   const footer = (commitState: Commit, lead: ReactNode) => {
     typed.current = commitState.typed ?? [];
     forget.current = commitState.forget;
-    tooLong.current = commitState.tooLong ?? [];
+    // Only Type it keeps its rows on closing; a file is still a file.
+    tooLong.current = mode === "type" ? (commitState.tooLong ?? []) : [];
     const toAdd = restOf(commitState.plan, part);
     rest.current = toAdd;
     // F-39: a sheet over the per-call cap goes in as more than one send.
     const overCap = capWarning(commitState.plan.rows);
     return (
       <footer className="flex min-h-18 shrink-0 items-center gap-3 border-hair border-t px-6 pt-3 pb-5 max-md:flex-wrap max-md:px-4 max-md:pb-0">
-        {lead}
+        {/* A file's lead counts every row; `partWords` has what is left. */}
+        {part !== null && mode === "import" ? null : lead}
         <span className="grow max-md:hidden" />
         {overCap !== null && failed === null && (
           <span role="status" className="t-cap text-ink">
@@ -601,7 +602,7 @@ export function ImportScreen({
                 toAdd,
                 cellar?.name ?? "",
                 mode === "import",
-                tooLong.current.length,
+                commitState.tooLong?.length ?? 0,
               )}
         </Button>
         {commitState.why !== null && (
