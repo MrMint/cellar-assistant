@@ -717,7 +717,7 @@ describe("ImportScreen", () => {
     await act(async () => button(/^Send 1 to To finish$/).click());
     await settle();
     assert.equal(
-      (toasts[0]?.opts.secondAction as { label: string }).label,
+      (toasts[0]?.opts.secondAction as { label: string } | undefined)?.label,
       "View",
     );
     refuseDrafts = true;

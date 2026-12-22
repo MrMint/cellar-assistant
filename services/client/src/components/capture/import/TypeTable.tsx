@@ -391,7 +391,7 @@ export function TypeTable({
   // R-123 (L7): a reload, or another page and back, opens on the rows as they
   // were, each in its place: a row's place is its id within the import.
   const { forget } = useKeptDraft(
-    "type-it",
+    "import-table",
     typed.length === 0 ? null : { rows, cellarId: cellarId ?? "", importId },
     (stored, typedSince) => {
       if (stored === null) {
