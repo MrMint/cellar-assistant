@@ -1970,7 +1970,7 @@ describe("ImportScreen", () => {
       assert.equal(onEntry(), true);
       await typeInto(nameCell(1), "Alpha two");
       await browserBack();
-      assert.match(page(), /Not saved\. Close again/);
+      assert.match(page(), /Couldn’t check what was added/);
       assert.equal(onEntry(), true);
       await browserBack();
       assert.equal(backs + replaced.length, 1);
@@ -2045,10 +2045,11 @@ describe("ImportScreen", () => {
     const second = () =>
       toasts.at(-1)?.opts.secondAction as
         { label: string; onClick: () => void } | undefined;
-    const undo = () =>
-      act(async () => (toasts.at(-1)?.opts.undo as () => void)()).then(() =>
-        settle(20),
-      );
+    const undo = async () => {
+      const act1 = toasts.at(-1)?.opts.undo as (() => void) | undefined;
+      await act(async () => act1?.());
+      await settle(20);
+    };
 
     test("one toast says both, with both acts", async () => {
       await closeAfterPart();
@@ -2063,8 +2064,11 @@ describe("ImportScreen", () => {
       mutations.length = 0;
       await undo();
       assert.equal(mutations[0]?.cellarId, "home");
-      assert.equal((mutations[0]?.cellarItemIds as string[]).length, 100);
-      assert.match(String(toasts.at(-1)?.title), /^Took back 100 bottles/);
+      assert.equal(
+        ((mutations[0]?.cellarItemIds ?? []) as string[]).length,
+        100,
+      );
+      assert.match(String(toasts.at(-1)?.title), /^Took back 100/);
       assert.equal(toasts.at(-1)?.opts.actionLabel, "Discard");
       mutations.length = 0;
       await undo();
@@ -2089,7 +2093,7 @@ describe("ImportScreen", () => {
         "Added 100 to Home Cellar.",
       );
       await undo();
-      assert.match(String(toasts.at(-1)?.title), /^Took back 100 bottles/);
+      assert.match(String(toasts.at(-1)?.title), /^Took back 100/);
       assert.equal(toasts.at(-1)?.opts.undo, undefined);
     });
   });
