@@ -41,6 +41,10 @@ const lists = {
   OUTGOING: [] as { id: string; status: string; user: Person }[],
 };
 let searchTerm = "";
+let searchAnswer: "people" | "none" | "failed" = "people";
+let refreshes = 0;
+const policies: unknown[] = [];
+let viewerName: string | null = null;
 const calls: { name: string; variables: unknown }[] = [];
 const toasts: string[] = [];
 type ToastOptions = {
@@ -67,29 +71,37 @@ mock.module("urql", () => ({
   useQuery: (args: { pause?: boolean }) => [
     {
       fetching: false,
-      data: args.pause
-        ? undefined
-        : {
-            userSearch: {
-              __typename: "UserSearchConnection",
-              edges: [
-                {
-                  node: {
-                    userId: "u-5",
-                    displayName: "Demo Five",
-                    avatarUrl: null,
-                  },
-                },
-                {
-                  node: {
-                    userId: "u-6",
-                    displayName: "Demo Six",
-                    avatarUrl: null,
-                  },
-                },
-              ],
+      error:
+        !args.pause && searchAnswer === "failed"
+          ? new Error("[Network] Failed to fetch")
+          : undefined,
+      data:
+        args.pause || searchAnswer === "failed"
+          ? undefined
+          : {
+              userSearch: {
+                __typename: "UserSearchConnection",
+                edges:
+                  searchAnswer === "none"
+                    ? []
+                    : [
+                        {
+                          node: {
+                            userId: "u-5",
+                            displayName: "Demo Five",
+                            avatarUrl: null,
+                          },
+                        },
+                        {
+                          node: {
+                            userId: "u-6",
+                            displayName: "Demo Six",
+                            avatarUrl: null,
+                          },
+                        },
+                      ],
+              },
             },
-          },
     },
     () => {},
   ],
@@ -110,7 +122,11 @@ mock.module("urql", () => ({
   },
 }));
 mock.module("@/lib/paging/use-whole-connection", () => ({
-  useWholeConnection: (options: { variables: (after: null) => object }) => {
+  useWholeConnection: (options: {
+    variables: (after: null) => object;
+    requestPolicy?: string;
+  }) => {
+    policies.push(options.requestPolicy);
     const { direction } = options.variables(null) as {
       direction?: "INCOMING" | "OUTGOING";
     };
@@ -118,7 +134,9 @@ mock.module("@/lib/paging/use-whole-connection", () => ({
       rows: direction === undefined ? lists.friends : lists[direction],
       loading: false,
       failure: null,
-      refresh: () => {},
+      refresh: () => {
+        refreshes += 1;
+      },
       retry: () => {},
     };
   },
@@ -155,9 +173,12 @@ mock.module("@/components/shell/SearchField", () => ({
 mock.module("@/components/share/InviteFriendsCard", () => ({
   InviteSheet: () => null,
 }));
+mock.module("@/components/app/overlays/ShellViewer", () => ({
+  useShellViewer: () => ({ displayName: viewerName }),
+}));
 mock.module("./FriendPane", () => ({ FriendPane: () => null }));
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { FriendsClient } = await import("./FriendsClient");
 const { handleAppKey } = await import("@/components/app/overlays/app-keys");
@@ -192,6 +213,10 @@ beforeEach(() => {
   lists.INCOMING = [];
   lists.OUTGOING = [];
   searchTerm = "";
+  searchAnswer = "people";
+  refreshes = 0;
+  policies.length = 0;
+  viewerName = null;
   calls.length = 0;
   toasts.length = 0;
   raised.clear();
@@ -243,8 +268,75 @@ describe("/friends", () => {
       [...container.querySelectorAll("button")].filter(
         (b) => b.textContent?.trim() === "Invite",
       ).length,
-      2,
+      1,
     );
+    assert.match(container.textContent ?? "", /see each other's lists/);
+  });
+
+  test("a name in search opens that person (PEOPLE-26)", async () => {
+    searchTerm = "Demo";
+    await render();
+    assert.equal(
+      container.querySelector('a[href="/users/u-5"]')?.textContent,
+      "Demo Five",
+    );
+  });
+
+  test("no match says how to find them, with one Invite (PEOPLE-27)", async () => {
+    searchTerm = "Zed";
+    searchAnswer = "none";
+    await render();
+    assert.match(container.textContent ?? "", /No one matches “Zed”/);
+    assert.match(container.textContent ?? "", /Send them an invite/);
+    assert.equal(
+      [...container.querySelectorAll("button")].filter(
+        (b) => b.textContent?.trim() === "Invite",
+      ).length,
+      1,
+    );
+  });
+
+  test('a search that failed is not "no one matches" (PEOPLE-13)', async () => {
+    searchTerm = "Demo";
+    searchAnswer = "failed";
+    await render();
+    const text = container.textContent ?? "";
+    assert.match(text, /Couldn't search/);
+    assert.match(text, /Try again/);
+    assert.doesNotMatch(text, /No one matches|People\s*0/);
+  });
+
+  test("the lists are read again when the page opens and when it is shown again (PEOPLE-2)", async () => {
+    const draw = (mode: "visible" | "hidden") =>
+      act(async () =>
+        root.render(
+          <Activity mode={mode}>
+            <FriendsClient />
+          </Activity>,
+        ),
+      );
+    await draw("visible");
+    assert.ok(policies.length > 0);
+    assert.ok(policies.every((policy) => policy === "cache-and-network"));
+    assert.equal(refreshes, 0);
+    await draw("hidden");
+    await draw("visible");
+    assert.equal(refreshes, 3, "friends, incoming, outgoing");
+  });
+
+  test("someone with a code for a name is asked for one (START-9)", async () => {
+    viewerName = "member-c38853";
+    await render();
+    assert.match(
+      container.textContent ?? "",
+      /Friends see you as member-c38853/,
+    );
+    assert.ok(container.querySelector('a[href="/users/edit"]'));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    viewerName = "Jo";
+    await render();
+    assert.equal(container.querySelector('a[href="/users/edit"]'), null);
   });
 
   test("sections with counts; friends link to their profiles; no Remove on the list", async () => {

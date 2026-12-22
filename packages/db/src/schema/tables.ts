@@ -953,6 +953,7 @@ export const places = pgTable("places", {
 	index("idx_places_locality_trgm").using("gin", table.locality.asc().nullsLast().op("gin_trgm_ops")),
 	index("idx_places_location").using("gist", table.location.asc().nullsLast()),
 	index("idx_places_name_compact_trgm").using("gin", sql`regexp_replace(lower(name), '[^a-z0-9]'::text, ''::text, 'g'::text) gin_trgm_ops`),
+	index("idx_places_name_folded_trgm").using("gin", sql`public.fold_accents(name) gin_trgm_ops`).where(sql`name <> public.fold_accents(name)`),
 	index("idx_places_name_trgm").using("gin", table.name.asc().nullsLast().op("gin_trgm_ops")),
 	index("idx_places_primary_category").using("btree", table.primaryCategory.asc().nullsLast()),
 	index("idx_places_search_text").using("gin", table.searchText.asc().nullsLast()),

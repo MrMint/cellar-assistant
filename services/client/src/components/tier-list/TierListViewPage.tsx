@@ -618,6 +618,17 @@ export function TierListViewPage({
   const isArranging = canArrange && arranging;
   /** FR-8: the newest seq when Edit order opened; null outside it. */
   const [sessionFloor, setSessionFloor] = useState<number | null>(null);
+  /**
+   * A step was refused because another device had edited the list. Its edit is
+   * not this session's to undo, so the refresh that brings it in raises the
+   * floor past it.
+   */
+  const changedElsewhere = useRef(false);
+  useEffect(() => {
+    if (!changedElsewhere.current) return;
+    changedElsewhere.current = false;
+    setSessionFloor(newestSeq(data.history ?? NO_HISTORY));
+  }, [data.history]);
   const history = useMemo(
     () => sessionHistory(listHistory, isArranging ? sessionFloor : null),
     [listHistory, isArranging, sessionFloor],
@@ -730,6 +741,7 @@ export function TierListViewPage({
       steppingRef.current = false;
       if (!result.success) {
         notify(result.error, { tone: "error", id: TIER_LIST_EDIT_TOAST });
+        changedElsewhere.current = result.moved === true;
         refresh();
         return;
       }
@@ -1487,7 +1499,8 @@ export function TierListViewPage({
     let failed: string | null = null;
     let done = 0;
     const floor = newestSeq(historyRef.current);
-    // Across bands the API reorders one band per call: two calls, two edits.
+    // The API moves one entry per call (RESILIENCE-21), so a swap is two calls
+    // and two edits, unless the two are neighbours.
     // The swap is one unit all the same (F-89): a half-done swap is taken
     // back, and its Undo takes back both.
     for (const call of calls) {
@@ -2292,19 +2305,21 @@ export function TierListViewPage({
       </div>
       {/* W-10: Back, like every other pushed page, named for where it goes
           (H5-32/H5-64), with the title beside it (FI3-20a): the title is the
-          page's h1 (and the morph target) and wraps, never cut. */}
+          page's h1 (and the morph target). */}
       <AppBar
         parent="/tier-lists"
         backLabel="Back to Lists"
+        // RESILIENCE-32: Back and ⋯ stay level with a long title's first line.
+        className="[&>div:first-child]:items-start"
         title={
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1 pt-1.5">
             {/* B05: the target of TierListCard's title morph (H-7). F-49:
                 AppBar's own title style (t-screen), as every pushed page;
-                it wraps rather than truncating. */}
+                it wraps, to two lines at most (RESILIENCE-32). */}
             <MorphTitle>
               <h1
                 ref={titleRef}
-                className="t-screen m-0 min-w-0 break-words text-ink"
+                className="t-screen m-0 line-clamp-2 min-w-0 break-words text-ink"
               >
                 {data.name}
               </h1>
@@ -2488,7 +2503,7 @@ export function TierListViewPage({
         hideTitle
       >
         <div className="flex flex-col pb-2">
-          <h2 className="t-title m-0 pb-2 font-light break-words text-ink">
+          <h2 className="t-title m-0 mb-2 line-clamp-2 font-light break-words text-ink">
             {data.name}
           </h2>
           {/* LISTS-13: Arrange's sheet has it too (LST-26). */}
@@ -2583,7 +2598,7 @@ export function TierListViewPage({
               <span className="flex min-h-14 flex-1 items-center justify-between gap-3 border-line border-t">
                 <span className="t-body">Details</span>
                 <span className="t-cap text-ink-2">
-                  Name, note, who sees it
+                  Name, description, who sees it
                 </span>
               </span>
             </button>

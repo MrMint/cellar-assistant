@@ -25,9 +25,20 @@ window.matchMedia = ((query: string) => ({
   dispatchEvent: () => false,
 })) as unknown as typeof window.matchMedia;
 
+// happy-dom's Back never lands; a browser's does, a moment later.
+window.history.back = () => {
+  setTimeout(() => {
+    window.history.replaceState(null, "");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, 5);
+};
+
 const removed: unknown[] = [];
 const toasts: string[] = [];
 const pushed: string[] = [];
+/** Whether each push left from the closing sheet's own history entry. */
+const fromSheet: boolean[] = [];
+let refreshes = 0;
 
 mock.module("urql", () => ({
   useQuery: () => [{ data: undefined, fetching: false }, () => {}],
@@ -60,9 +71,14 @@ mock.module("urql", () => ({
 }));
 mock.module("next/navigation", () => ({
   useRouter: () => ({
-    push: (href: string) => pushed.push(href),
+    push: (href: string) => {
+      pushed.push(href);
+      fromSheet.push(onOverlayEntry());
+    },
     replace: () => {},
-    refresh: () => {},
+    refresh: () => {
+      refreshes += 1;
+    },
     back: () => {},
     prefetch: () => {},
   }),
@@ -81,6 +97,7 @@ mock.module("@/components/app/notify", () => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { onOverlayEntry } = await import("@/components/app/overlays/layers");
 const { RemoveFriend } = await import("../profile/RemoveFriend");
 
 let container: HTMLElement;
@@ -90,6 +107,8 @@ beforeEach(() => {
   removed.length = 0;
   toasts.length = 0;
   pushed.length = 0;
+  fromSheet.length = 0;
+  refreshes = 0;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -129,7 +148,13 @@ describe("removing a friend (X23, Social-Friends 07)", () => {
     await click(button("Remove"));
     assert.deepEqual(removed, [{ userId: "u-2" }]);
     assert.deepEqual(toasts, ["You and Test Two are no longer friends"]);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
     assert.deepEqual(pushed, ["/friends"]);
+    // PEOPLE-2: a push over the sheet's entry is undone by the sheet's Back.
+    assert.deepEqual(fromSheet, [false]);
+    assert.equal(refreshes, 1, "the profile they had is read again");
   });
 
   test("Keep it leaves the friendship alone", async () => {

@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
+import {
+  ItemOnboarding,
+  type ItemOnboardingProps,
+} from "@/components/common/OnboardingWizard/ItemOnboarding";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAiCapabilities } from "@/lib/ai/capabilities";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
@@ -27,6 +31,7 @@ import {
   modesReducer,
 } from "./route/modes";
 import { RoutedNotice } from "./route/RoutedNotice";
+import { useWhereCellars } from "./where";
 import { KindSheet } from "./which-one/KindSheet";
 
 export type CaptureSurfaceProps = {
@@ -46,7 +51,7 @@ export type CaptureSurfaceProps = {
   photoToken?: string;
   /**
    * `?place=<id>`, read as the viewer (HOM-52): where ＋ was pressed. The
-   * label camera's title shows it as `At <place> ×` until it is cleared.
+   * label camera shows it under the title.
    */
   contextPlace?: { id: string; name: string };
   /** `?retry=<file id>`: read a failed draft's stored label again. */
@@ -60,14 +65,20 @@ export type CaptureSurfaceProps = {
   openBackLabel?: boolean;
   /**
    * FI1-17: a cellar's own add page (`PinnedCellarCapture`). The bottle goes
-   * to this cellar (no picker: the board's pinned camera has none), and the
-   * mode row stays, as the board draws it. `chooseType`: `/items/add`, the
+   * to this cellar unless another is picked in the title (L3), and the mode
+   * row stays, as the board draws it. `chooseType`: `/items/add`, the
    * type picked on the page; else the route's type is fixed.
    */
   pinned?: { cellarId: string; cellarName: string; chooseType: boolean };
   /** Close's way back on a cold open (a pinned cellar's page). */
   closeHref?: string;
 };
+
+/** L3: a cellar's own add page has the picker too, over the viewer's cellars. */
+function PinnedOnboarding(props: ItemOnboardingProps) {
+  const cellars = useWhereCellars() ?? undefined;
+  return <ItemOnboarding {...props} cellars={cellars} />;
+}
 
 type Resolved = {
   modes: ModeState;
@@ -107,7 +118,7 @@ export function CaptureSurface({
   resumeId,
   resumeCellarId,
   photoToken,
-  contextPlace,
+  contextPlace: place,
   retryFileId,
   replaces,
   openBackLabel = false,
@@ -115,8 +126,6 @@ export function CaptureSurface({
   closeHref,
 }: CaptureSurfaceProps) {
   const [resolved, setResolved] = useState<Resolved | null>(null);
-  // HOM-52: the `At <place>` chip's ×, for this visit (every mode).
-  const [place, setPlace] = useState(contextPlace);
   // Each switch, and each carried photo, starts its mode fresh.
   const [run, setRun] = useState(0);
   // Decisions I: the photo router, when this deployment has it. `/add`
@@ -178,7 +187,11 @@ export function CaptureSurface({
     if (event.type !== "routed") touched.current = true;
     const modes = modesReducer(before.modes, event, routing);
     // Only the person's own choice is remembered for next time.
-    if (event.type === "pick") rememberCapturePrefs({ mode: modes.mode });
+    // Auto is Bottle with nothing asked for: stored as that, it reopens in
+    // Auto, and the last Menu or Recipe no longer wins (CAPTURE-28).
+    if (event.type === "pick" || event.type === "auto") {
+      rememberCapturePrefs({ mode: modes.mode });
+    }
     const remount =
       modes.mode !== before.modes.mode ||
       carry.photo !== undefined ||
@@ -210,6 +223,7 @@ export function CaptureSurface({
   }
 
   const { modes } = resolved;
+  const Onboarding = pinned === undefined ? ItemOnboarding : PinnedOnboarding;
   const sorting = routing && modes.sorting;
   const modeRow = (
     <ModeRow
@@ -249,12 +263,20 @@ export function CaptureSurface({
       {/* One camera stream across the modes: a switch remounts the mode's
           screen, and its camera takes the stream the last one parked. */}
       <CameraStreamPool>
-        <div className="mx-auto w-full max-w-[600px]">
+        <div className="relative mx-auto w-full max-w-[600px]">
+          {/* CAPTURE-30: over the picture (under the header row), so the
+              shutter keeps its place. Label places its own. */}
+          {modes.mode !== "bottle" && (
+            <OfflineStrip
+              placed
+              className="pointer-events-none absolute inset-x-0 top-17 z-20"
+            />
+          )}
           {modes.mode === "bottle" ? (
             <BackLabelIntent.Provider
               value={openBackLabel && run === 0 && resumeId !== undefined}
             >
-              <ItemOnboarding
+              <Onboarding
                 key={run}
                 type={type}
                 typeExplicit={typeExplicit}
@@ -290,7 +312,6 @@ export function CaptureSurface({
                   ? {}
                   : {
                       contextPlace: place,
-                      onClearPlace: () => setPlace(undefined),
                     })}
               />
             </BackLabelIntent.Provider>

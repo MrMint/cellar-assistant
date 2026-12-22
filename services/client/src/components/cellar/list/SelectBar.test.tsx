@@ -1,6 +1,6 @@
 /**
  * The shelf's bulk writes (DSA-81, L30): a client loop over the selection,
- * at most 100 bottles, with a partial-failure count and an Undo that sends
+ * one bottle at a time, with a partial-failure count and an Undo that sends
  * back only what moved. Every guard refuses before any call, so a refused
  * write sends nothing.
  */
@@ -11,7 +11,6 @@ import {
   bottleIdsOf,
   finishBottles,
   listPicks,
-  MAX_BULK,
   moveBottles,
 } from "./SelectBar";
 
@@ -118,23 +117,79 @@ describe("moveBottles", () => {
     assert.deepEqual(sent, []);
   });
 
-  test("nothing selected, or more than 100 bottles, sends nothing", async () => {
+  test("nothing selected sends nothing", async () => {
     const sent: Sent[] = [];
-    const many = Array.from({ length: MAX_BULK + 1 }, (_, i) => ({
-      key: `k${i}`,
-      name: `Demo ${i}`,
-    }));
-    for (const bottles of [[], many]) {
-      const result = await moveBottles(okUpdate(sent), {
-        cellarId: "home",
-        canEdit: true,
-        bottles,
-        to: "basement",
-        targets,
-      });
-      assert.equal(result.ok, false);
-    }
+    const result = await moveBottles(okUpdate(sent), {
+      cellarId: "home",
+      canEdit: true,
+      bottles: [],
+      to: "basement",
+      targets,
+    });
+    assert.equal(result.ok, false);
     assert.deepEqual(sent, []);
+  });
+
+  test("CELLAR-5: more than 100 bottles go behind the one action, with one Undo", async () => {
+    const sent: Sent[] = [];
+    const ids = Array.from({ length: 177 }, (_, i) => `k${i}`);
+    const many = [{ key: "k0", name: "Demo", bottleIds: ids }];
+    const moved = await moveBottles(okUpdate(sent), {
+      cellarId: "home",
+      canEdit: true,
+      bottles: many,
+      to: "basement",
+      targets,
+    });
+    assert.ok(moved.ok);
+    assert.equal(moved.moved.length, 177);
+    assert.equal((await moved.undo()).moved.length, 177);
+    assert.equal(sent.length, 354);
+
+    const finished = await finishBottles(
+      { empty: okEmpty(sent), update: okUpdate(sent) },
+      { cellarId: "home", canEdit: true, bottles: many },
+    );
+    assert.ok(finished.ok);
+    assert.equal(finished.moved.length, 177);
+  });
+
+  test("CELLAR-4: Undo puts each bottle back in its place, in the same write", async () => {
+    const sent: Sent[] = [];
+    const result = await moveBottles(okUpdate(sent, new Set(["b1"])), {
+      cellarId: "home",
+      canEdit: true,
+      bottles: [
+        {
+          key: "a1",
+          name: "Demo A",
+          bottleIds: ["a1", "a2"],
+          bottles: [
+            { id: "a1", location: "Attic" },
+            { id: "a2", location: null },
+          ],
+        },
+        {
+          key: "b1",
+          name: "Demo B",
+          bottles: [{ id: "b1", location: "Rack 9" }],
+        },
+      ],
+      to: "basement",
+      targets,
+    });
+    assert.ok(result.ok);
+    // b1 did not move, so its location is still where it was.
+    assert.equal(result.unplaced, 1);
+    sent.length = 0;
+    await result.undo();
+    assert.deepEqual(
+      sent.map((s) => [s.cellarId, s.cellarItemId, s.input]),
+      [
+        ["basement", "a1", { cellarId: "home", location: "Attic" }],
+        ["basement", "a2", { cellarId: "home" }],
+      ],
+    );
   });
 
   test("a partial failure counts it, and Undo moves back only what moved", async () => {

@@ -186,6 +186,28 @@ describe.skipIf(skip)("RecipeGroupsCollectionActor", () => {
       ]);
       expect(page.totalCount).toBe(2);
 
+      // L12: accents never matter, in the name or in the term.
+      const accentedId = await seedGroup(db, viewer, { name: `Piña ${tag}q` });
+      const plainId = await seedGroup(db, viewer, { name: `Creme ${tag}q` });
+      for (const [term, id] of [
+        [`pina ${tag}q`, accentedId],
+        [`Crème ${tag}q`, plainId],
+      ] as const) {
+        const folded = await activate(
+          createActor(
+            RecipeGroupsCollectionActor,
+            recipeGroupsCollectionActorId({ term }),
+            db,
+          ),
+        );
+        const found = await folded.list(
+          userCtx(viewer, "r"),
+          { term },
+          pageArgs({ first: 10 }),
+        );
+        expect(found.entries.map((entry) => entry.node.id)).toEqual([id]);
+      }
+
       const nameFilter = { term: `NEGRONI ${tag}` };
       const nameActor = await activate(
         createActor(

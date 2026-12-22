@@ -24,6 +24,10 @@ export type ArrangeSheetProps = {
   onJump: () => void;
   /** A search orders by match: the sorts step aside, the Show strip stays. */
   searching: boolean;
+  /** Arrangements this shelf has nothing for (no location, no drink-by). */
+  without?: readonly Arrangement[];
+  /** The table column that orders the rows instead (DESK-41). */
+  sortedBy?: string;
   /** Controlled open (the desktop shelf's S key); uncontrolled when absent. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -31,9 +35,8 @@ export type ArrangeSheetProps = {
 
 /**
  * The Arrange sheet (lot-cellars-shelves-12; combined-02): Show (In cellar,
- * Finished, All, with counts), then Group (A–Z, Maker, Style, Shelves) and
- * Sort (Newest, Top rated, Unrated, Least left), and "Jump to a letter".
- * Group headers only, no hint lines (Shelves ruling 5: 25 words). A bottom
+ * Finished, All, with counts), then Arrange by, one choice of every
+ * grouping and sort (FRESH-43), and "Jump to a letter". Headers only, no hint lines (Shelves ruling 5: 25 words). A bottom
  * sheet on a phone, a 280 popover at the button from `md`.
  *
  * Each choice is a radio (CEL-25): the chosen one a filled action disc with
@@ -48,6 +51,8 @@ export function ArrangeSheet({
   statusCounts,
   onJump,
   searching,
+  without = [],
+  sortedBy,
   open: given,
   onOpenChange,
 }: ArrangeSheetProps) {
@@ -66,8 +71,11 @@ export function ArrangeSheet({
     setOpen(false);
     afterHistorySettles(() => onArrangementChange(next));
   };
+  const offered = ARRANGEMENTS.filter(
+    (entry) => entry.value === arrangement || !without.includes(entry.value),
+  );
   const row = (entry: (typeof ARRANGEMENTS)[number]) => {
-    const on = entry.value === arrangement;
+    const on = entry.value === arrangement && sortedBy === undefined;
     return (
       <button
         key={entry.value}
@@ -92,12 +100,16 @@ export function ArrangeSheet({
   const trigger = (
     <Button
       variant="outline"
-      aria-label={`Arrange: ${finished ? "Finished" : current.label}`}
+      aria-label={`Arrange: ${finished ? "Finished" : (sortedBy ?? current.label)}`}
       data-slot="cellar-arrange"
       className="tabular"
     >
       <Arrange aria-hidden />
-      {searching ? "Match" : finished ? "Finished" : current.short}
+      {searching
+        ? "Match"
+        : finished
+          ? "Finished"
+          : (sortedBy ?? current.short)}
     </Button>
   );
   const jumpButton = (
@@ -160,13 +172,10 @@ export function ArrangeSheet({
           }))}
         />
       )}
-      <div role="menu" aria-label="Group" className="flex flex-col">
-        <p className="t-cap px-2 pt-1 text-ink-2">Group</p>
-        {ARRANGEMENTS.filter((entry) => entry.group === "order").map(row)}
-      </div>
-      <div role="menu" aria-label="Sort" className="flex flex-col">
-        <p className="t-cap px-2 pt-1 text-ink-2">Sort</p>
-        {ARRANGEMENTS.filter((entry) => entry.group === "sort").map(row)}
+      {/* FRESH-43: one choice, so one list. */}
+      <div role="menu" aria-label="Arrange by" className="flex flex-col">
+        <p className="t-cap px-2 pt-1 text-ink-2">Arrange by</p>
+        {offered.map(row)}
       </div>
     </>
   );
@@ -193,7 +202,7 @@ export function ArrangeSheet({
           >
             <div
               data-slot="cellar-arrange-title"
-              className="-mr-2 flex items-center justify-between gap-2 pt-3"
+              className="flex items-center justify-between gap-2 pt-3"
             >
               <p aria-hidden className="t-title font-light">
                 Arrange

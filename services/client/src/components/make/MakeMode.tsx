@@ -1,7 +1,8 @@
 "use client";
 
 import { Clock, Sun, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { notify } from "@/components/app/notify";
@@ -51,6 +52,9 @@ export const madeItInput = (recipeId: string) => ({ recipeId });
  * on, shown in the segment bar (ruling 4). Back / Next, or a swipe, move
  * between steps; the last step's Next is "Made it": the log, with Undo in
  * its toast, then the Made it screen.
+ *
+ * Next keeps the page mounted, hidden, after you leave, so an unfinished make
+ * is where you left it; a finished one starts over (RECIPES-3).
  */
 export const MakeMode = ({ recipe, viewerId }: MakeModeProps) => {
   const navigate = useNavigate();
@@ -59,7 +63,18 @@ export const MakeMode = ({ recipe, viewerId }: MakeModeProps) => {
     [recipe.instructions],
   );
   const base = baseServings(recipe.serving_size);
-  const [servings, setServings] = useState(base);
+  const food = recipe.type === "food";
+  // The recipe page's stepper sends its count along (`?servings=3`).
+  const asked = clampServings(
+    Number(useSearchParams().get("servings") ?? base),
+    base,
+  );
+  const [servings, setServings] = useState(asked);
+  const [lastAsked, setLastAsked] = useState(asked);
+  if (asked !== lastAsked) {
+    setLastAsked(asked);
+    setServings(asked);
+  }
   const factor = scaleFactor(servings, base);
   // 0 is the prep page; 1..n are the steps.
   const [stage, setStage] = useState(0);
@@ -69,7 +84,7 @@ export const MakeMode = ({ recipe, viewerId }: MakeModeProps) => {
   const [logState, logDrink] = useMutation(LogDrinkMutation);
   const [, deleteLog] = useMutation(DeleteDrinkLogMutation);
   const keepsAwake = useWakeLock(loggedId === null);
-  const timers = useStepTimers(steps);
+  const timers = useStepTimers(steps, stage - 1);
   const swipeFrom = useRef<number | null>(null);
   // The id of the log Made it is trying to write. Minted once per log and
   // kept until it lands, so Try again after a lost response re-sends the
@@ -80,6 +95,19 @@ export const MakeMode = ({ recipe, viewerId }: MakeModeProps) => {
   const stepIndex = stage - 1;
   const step = stage > 0 ? steps[stepIndex] : undefined;
   const last = stage >= total;
+
+  const startOver = () => {
+    setLoggedId(null);
+    setStage(0);
+    setChecked(new Set());
+    timers.reset();
+  };
+  const onHide = useRef(() => {});
+  useEffect(() => {
+    onHide.current = loggedId === null ? () => {} : startOver;
+  });
+  // The cleanup runs when the page is hidden, not only when it goes.
+  useEffect(() => () => onHide.current(), []);
 
   const leave = () => leaveTo(navigate, `/recipes/${recipe.id}`);
   const go = (next: number) => {
@@ -106,7 +134,8 @@ export const MakeMode = ({ recipe, viewerId }: MakeModeProps) => {
       notify("Couldn't undo that", { tone: "error" });
       return;
     }
-    setLoggedId(null);
+    // Only this log's own Made it page: another may be up by now.
+    setLoggedId((current) => (current === entryId ? null : current));
   };
 
   const madeIt = async () => {
@@ -143,13 +172,13 @@ export const MakeMode = ({ recipe, viewerId }: MakeModeProps) => {
       <MadeIt
         recipe={recipe}
         viewerId={viewerId}
-        onRecipe={() => navigate.replace(`/recipes/${recipe.id}`)}
+        onAnother={startOver}
         onDone={leave}
       />
     );
   }
 
-  const running = timers.elsewhere(stepIndex);
+  const other = timers.elsewhere;
   const checklist = (idPrefix: string) => (
     <MakeChecklist
       ingredients={recipe.ingredients}
@@ -164,7 +193,9 @@ export const MakeMode = ({ recipe, viewerId }: MakeModeProps) => {
       <h2 className="t-title m-0 text-ink">Ingredients</h2>
       <ServingsStepper
         servings={servings}
-        onChange={(next) => setServings(clampServings(next))}
+        base={base}
+        food={food}
+        onChange={(next) => setServings(clampServings(next, base))}
       />
     </div>
   );
@@ -216,9 +247,14 @@ export const MakeMode = ({ recipe, viewerId }: MakeModeProps) => {
             />
           ))}
         </ol>
-        {running !== null && (
-          <TimerChip timer={running} onOpen={() => go(running.stepIndex + 1)} />
+        {other !== null && (
+          <TimerChip timer={other} onOpen={() => go(other.stepIndex + 1)} />
         )}
+        <p role="status" className="sr-only">
+          {other?.status === "done"
+            ? `Step ${other.stepIndex + 1} timer done`
+            : ""}
+        </p>
       </div>
 
       {stage === 0 ? (
@@ -351,7 +387,7 @@ const StepTimer = ({
   );
 };
 
-/** A timer running on another step, in the segment bar: tap to go to it. */
+/** A timer running or ended on another step, in the segment bar: tap to go to it. */
 const TimerChip = ({
   timer,
   onOpen,
@@ -362,12 +398,18 @@ const TimerChip = ({
   <button
     type="button"
     onClick={onOpen}
-    aria-label={`${formatClock(timer.remainingMs)} left on step ${timer.stepIndex + 1}`}
+    aria-label={
+      timer.status === "done"
+        ? `Step ${timer.stepIndex + 1} done, go to it`
+        : `${formatClock(timer.remainingMs)} left on step ${timer.stepIndex + 1}`
+    }
     className="group grid h-11 shrink-0 place-items-center outline-none"
   >
     <span className="t-cap flex h-7 items-center gap-1.5 rounded-full border border-edge-2 bg-card px-3 text-ink tabular-nums group-focus-visible:outline-2 group-focus-visible:outline-act-ink group-active:scale-97">
       <Clock aria-hidden className="size-4 text-glyph" />
-      {formatClock(timer.remainingMs)}
+      {timer.status === "done"
+        ? `Step ${timer.stepIndex + 1} done`
+        : formatClock(timer.remainingMs)}
     </span>
   </button>
 );

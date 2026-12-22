@@ -1794,6 +1794,46 @@ export const graphcacheSchema: MinifiedIntrospection = {
         name: "CellarItemGroup",
         fields: [
           {
+            name: "bottleAcquiredOn",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "Date" },
+              },
+            },
+          },
+          {
+            name: "bottleDrinkFrom",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "Date" },
+              },
+            },
+          },
+          {
+            name: "bottleDrinkUntil",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "Date" },
+              },
+            },
+          },
+          {
+            name: "bottleEmptyAt",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "DateTime" },
+              },
+            },
+          },
+          {
             name: "bottleIds",
             type: {
               kind: "NON_NULL",
@@ -1802,6 +1842,49 @@ export const graphcacheSchema: MinifiedIntrospection = {
                 ofType: {
                   kind: "NON_NULL",
                   ofType: { kind: "SCALAR", name: "ID" },
+                },
+              },
+            },
+          },
+          {
+            name: "bottleLocations",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "String" },
+              },
+            },
+          },
+          {
+            name: "bottleOpenAt",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "DateTime" },
+              },
+            },
+          },
+          {
+            name: "bottlePackagedOn",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: { kind: "SCALAR", name: "Date" },
+              },
+            },
+          },
+          {
+            name: "bottlePercentages",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "Float" },
                 },
               },
             },
@@ -12342,6 +12425,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
             name: "band",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
+          { name: "category", type: { kind: "SCALAR", name: "String" } },
           {
             name: "entryId",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
@@ -12365,6 +12449,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
             name: "position",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
+          { name: "streetAddress", type: { kind: "SCALAR", name: "String" } },
         ],
         interfaces: [],
       },
@@ -14439,6 +14524,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
           },
           { name: "locale", type: { kind: "SCALAR", name: "String" } },
+          {
+            name: "publicTierLists",
+            type: { kind: "OBJECT", name: "TierListConnection" },
+          },
         ],
         interfaces: [],
       },
@@ -14684,6 +14773,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "favoritePlaces",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PlaceInteractionConnection" },
             },
           },
           {

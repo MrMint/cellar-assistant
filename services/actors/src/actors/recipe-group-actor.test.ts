@@ -264,7 +264,7 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
       });
     });
 
-    it("X15: a private version never becomes the group's name, and shared versions win the canonical", async () => {
+    it("X15: shared versions win the canonical, and no version renames the group", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
         const groupId = await seedGroup(db, {
@@ -298,7 +298,7 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
         group = await actor.get(userCtx(owner, "r"));
         // The PUBLIC version outranks the upvoted private one.
         expect(group.canonicalRecipeId).toBe(shared);
-        expect(group.name).toBe("Classic Negroni");
+        expect(group.name).toBe("Negroni");
       });
     });
 
@@ -442,7 +442,7 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
       });
     });
 
-    it("moves canonical_recipe_id and name by net score, oldest wins ties", async () => {
+    it("moves canonical_recipe_id by net score, oldest wins ties, and never the name (RECIPES-12)", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
         const voterA = await seedUser(db);
@@ -466,15 +466,14 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
         const actor = await activate(newGroupActor(groupId, db));
 
         // First vote: both are net 0 until it lands, so the winner is decided
-        // by the vote itself — and the group's name follows the winner, which
-        // is exactly `name = COALESCE(new_canonical_name, name)`.
+        // by the vote itself. One vote never renames the drink for everyone.
         const first = await actor.vote(userCtx(voterA, "r"), {
           recipeId: newer,
           voteType: "upvote",
         });
         expect(first.canonicalChanged).toBe(true);
         expect(first.group.canonicalRecipeId).toBe(newer);
-        expect(first.group.name).toBe("Negroni, house style");
+        expect(first.group.name).toBe("Negroni");
         expect(first.netScore).toBe(1);
 
         // Two downvotes push it below the older one, which is still net 0.
@@ -488,7 +487,7 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
         });
         expect(moved.netScore).toBe(-2);
         expect(moved.group.canonicalRecipeId).toBe(older);
-        expect(moved.group.name).toBe("Classic Negroni");
+        expect(moved.group.name).toBe("Negroni");
 
         // Now an actual tie, with votes on both sides of it: voter A flips
         // back to an upvote, so the newer recipe is +1 -1 = 0, level with the
@@ -503,7 +502,7 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
         expect(tied.netScore).toBe(0);
         expect(tied.canonicalChanged).toBe(false);
         expect(tied.group.canonicalRecipeId).toBe(older);
-        expect(tied.group.name).toBe("Classic Negroni");
+        expect(tied.group.name).toBe("Negroni");
 
         // `recipes` is ordered the same way the canonical is chosen, the tie
         // included.
@@ -749,7 +748,7 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
   /* ---------------------------------------------------------------------- */
 
   describe("vote counting is idempotent", () => {
-    it("re-casting the same vote changes no count and enqueues nothing new", async () => {
+    it("re-casting the same vote changes no count, and a vote enqueues nothing", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
         const voter = await seedUser(db);
@@ -765,21 +764,22 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
 
         const first = await actor.vote(ctx, { recipeId, voteType: "upvote" });
         expect(first.canonicalChanged).toBe(true);
-        const afterFirst = await outboxRows(db, [recipeId]);
-        expect(afterFirst).toHaveLength(1);
+        // The group's name and tags are what a member's embedding text holds,
+        // and a vote changes neither.
+        expect(await outboxRows(db, [recipeId])).toEqual([]);
 
         const second = await actor.vote(ctx, { recipeId, voteType: "upvote" });
         // The canonical is recomputed from the rows, never incremented, so a
         // repeat is a no-op — there is no counter to double.
         expect(second.netScore).toBe(1);
         expect(second.canonicalChanged).toBe(false);
-        expect(await outboxRows(db, [recipeId])).toEqual(afterFirst);
+        expect(await outboxRows(db, [recipeId])).toEqual([]);
         expect((await actor.votes(ctx, page)).totalCount).toBe(1);
       });
     });
 
     /**
-     * The outbox half of the acceptance criterion. `vote`'s only outbox row is
+     * The outbox half of the acceptance criterion. Renaming the group enqueues
      * a `RecipeActor.regenerateVector`; delivery is at least once, so it is
      * delivered twice here. Neither the vote count nor the canonical moves,
      * and one vector row exists at the end rather than two.
@@ -800,6 +800,7 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
           recipeId,
           voteType: "upvote",
         });
+        await groupActor.update(userCtx(owner, "r"), { name: "Negroni" });
 
         const rows = await outboxRows(db, [recipeId]);
         expect(rows).toEqual([
@@ -825,7 +826,7 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
           );
           const result = await recipeActor.regenerateVector(
             testDelivery("row-1"),
-            { reason: "canonical changed", recipeGroupId: groupId },
+            { reason: "group updated", recipeGroupId: groupId },
           );
           return result.skipped;
         };
@@ -1165,7 +1166,7 @@ describe.skipIf(skip)("RecipeGroupActor", () => {
         // A label, not the canonical: the canonical was already this recipe
         // and nothing about the pick moved or renamed it.
         expect(picked.canonicalRecipeId).toBe(theirs);
-        expect(picked.name).toBe("Author's Negroni");
+        expect(picked.name).toBe("Negroni");
       });
     });
 

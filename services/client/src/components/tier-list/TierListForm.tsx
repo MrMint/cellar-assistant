@@ -67,12 +67,16 @@ export type TierListFormProps = {
     name?: string;
     description?: string;
     privacy?: Permission_Type_Enum;
+    /** Absent: the kind you have rated most (START-31). */
     list_type?: string;
   };
   /** From my ratings' first position (a restored draft's); off by default. */
   fromRatings?: boolean;
-  /** Every change to the create form, for New list's draft (LST-77). */
-  onValuesChange?: (values: NewListDraft) => void;
+  /**
+   * Every change, for the draft a dismissed sheet keeps (LST-77, LISTS-9),
+   * with the kind the form opened on.
+   */
+  onValuesChange?: (values: NewListDraft, startKind: string) => void;
 };
 
 /**
@@ -108,6 +112,21 @@ export const ratedSummary = (listType: string, count: number): string => {
     : `${count} ${noun} you've rated`;
 };
 
+/** What a new list starts as before you have rated anything. */
+export const FALLBACK_KIND = "wine";
+
+/** START-31: the kind with the most ratings, or null with none. */
+export const mostRatedKind = (
+  counts: ReadonlyMap<string, number>,
+): string | null => {
+  let best: string | null = null;
+  for (const { value } of listTypeOptions) {
+    const count = counts.get(value) ?? 0;
+    if (count > (best === null ? 0 : (counts.get(best) ?? 0))) best = value;
+  }
+  return best;
+};
+
 const SINGULAR: Record<string, string> = {
   place: "place",
   wine: "wine",
@@ -136,11 +155,13 @@ export function TierListForm({
     name: "",
     description: "",
     privacy: "PRIVATE" as Permission_Type_Enum,
-    list_type: "place",
   },
   fromRatings: initialFromRatings = false,
   onValuesChange,
 }: TierListFormProps) {
+  const askedKind = defaults.list_type;
+  /** The kind the form opened on: what an untouched form still says. */
+  const [startKind, setStartKind] = useState(askedKind ?? FALLBACK_KIND);
   const {
     control,
     handleSubmit,
@@ -151,7 +172,8 @@ export function TierListForm({
   } = useForm<IFormInput>({
     defaultValues: {
       ...defaults,
-      name: defaults.name || defaultListName(defaults.list_type ?? "place"),
+      list_type: startKind,
+      name: defaults.name || defaultListName(startKind),
     },
   });
 
@@ -174,6 +196,19 @@ export function TierListForm({
     }
     return counts;
   }, [templateData]);
+  /** The kind is chosen: by a tap, or once by the first answer. */
+  const kindSettled = useRef(isEditing || askedKind !== undefined);
+  useEffect(() => {
+    if (kindSettled.current || templateData === undefined) return;
+    kindSettled.current = true;
+    const best = mostRatedKind(ratedCounts);
+    if (best === null || best === startKind) return;
+    setStartKind(best);
+    setValue("list_type", best);
+    if (getValues("name").trim() === defaultListName(startKind)) {
+      setValue("name", defaultListName(best));
+    }
+  }, [getValues, ratedCounts, setValue, startKind, templateData]);
   const listType = useWatch({ control, name: "list_type" });
   const ratedCount = ratedCounts.get(listType) ?? 0;
   const [fromRatings, setFromRatings] = useState(initialFromRatings);
@@ -183,15 +218,17 @@ export function TierListForm({
   const report = useRef(onValuesChange);
   report.current = onValuesChange;
   useEffect(() => {
-    if (isEditing) return;
-    report.current?.({
-      name: values.name ?? "",
-      description: values.description ?? "",
-      privacy: asPrivacy(values.privacy),
-      list_type: values.list_type ?? "place",
-      fromRatings,
-    });
-  }, [isEditing, values, fromRatings]);
+    report.current?.(
+      {
+        name: values.name ?? "",
+        description: values.description ?? "",
+        privacy: asPrivacy(values.privacy),
+        list_type: values.list_type ?? startKind,
+        fromRatings,
+      },
+      startKind,
+    );
+  }, [values, fromRatings, startKind]);
   const startsFromRatings = !isEditing && fromRatings && ratedCount > 0;
   const privacy = useWatch({ control, name: "privacy" });
 
@@ -297,6 +334,7 @@ export function TierListForm({
                     selected={value === kind.value}
                     disabled={isSubmitting}
                     onClick={() => {
+                      kindSettled.current = true;
                       if (value === kind.value) return;
                       onChange(kind.value);
                       // An unnamed list takes the kind's name until you type

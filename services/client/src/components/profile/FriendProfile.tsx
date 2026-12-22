@@ -4,7 +4,6 @@ import { Lock } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
 import { CompareColumn } from "@/components/taste/compare/CompareColumn";
-import { firstName } from "@/components/taste/compare/compare-lines";
 import { TasteCompareSection } from "@/components/taste/TasteCompareSection";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type FriendProfileView, sharesNothing } from "./adapter";
@@ -60,7 +59,7 @@ export function FriendProfileBody({
           {view.logs.rows.length > 0 && (
             <FriendLog
               userId={view.userId}
-              name={firstName(view.name)}
+              name={view.name}
               initialPage={view.logs}
             />
           )}

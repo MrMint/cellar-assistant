@@ -221,6 +221,7 @@ export const RecipeVersionsTab = ({
                   {noVotes
                     ? "No votes yet"
                     : `${recipe.upvotes} up · ${recipe.downvotes} down`}
+                  {mine && ". You can't vote on your own version."}
                 </p>
               )}
             </li>

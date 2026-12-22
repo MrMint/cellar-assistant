@@ -159,20 +159,21 @@ test("signed out, its share URL reads exactly like a made-up one", async ({
   }
 });
 
-test("made Public in the editor, it has a share page that names the drink", async ({
+test("made Public from its page, it has a share page that names the drink", async ({
   page,
   browser,
 }) => {
   test.skip(recipeId === "", "no recipe");
   await page.goto(`/recipes/${recipeId}`);
-  await page.getByRole("link", { name: "Change" }).click();
-  await expect(page).toHaveURL(new RegExp(`/recipes/${recipeId}/edit$`));
-  await page.getByRole("radio", { name: "Public" }).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page).toHaveURL(new RegExp(`/recipes/${recipeId}$`), {
+  await page.getByRole("button", { name: "Change who can see it" }).click();
+  await page
+    .getByRole("dialog", { name: "Who can see it" })
+    .getByRole("radio", { name: "Public" })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Everyone can see it")).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.getByText("Everyone can see it")).toBeVisible();
 
   const context = await browser.newContext({
     storageState: { cookies: [], origins: [] },

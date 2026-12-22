@@ -333,7 +333,10 @@ const inCellars = async (
   }>(sql`
     select ${CELLAR.column(type, "ci")}::text as entry_id,
            (count(*) filter (where ci.empty_at is null))::int as bottles,
-           (array_agg(c.name order by ci.updated_at desc))[1] as cellar_name
+           -- DESK-17: a cellar that still holds a bottle names the row; one
+           -- where it is finished does only when no cellar holds any.
+           (array_agg(c.name order by (ci.empty_at is null) desc,
+                                      ci.updated_at desc))[1] as cellar_name
     from public.cellar_items ci
     join public.cellars c on c.id = ci.cellar_id
     where ${CELLAR.isSet(type, "ci")}

@@ -16,6 +16,7 @@ import {
   displayNameUpdateRefusal,
   EMAIL_SHAPED_SQL,
   isEmailShaped,
+  MAX_DISPLAY_NAME,
 } from "./display-name.ts";
 import { adminUrl, makeTestAuth, resetScratchDatabase } from "./testing.ts";
 
@@ -279,5 +280,24 @@ describe("the backfill migration", () => {
     });
     expect(touched).toBe(0);
     expect(await names()).toEqual(before);
+  });
+});
+
+describe("a name has a length limit (RESILIENCE-26)", () => {
+  it("cuts a new user's name to the limit, never through an emoji", () => {
+    expect(displayNameForNewUser("a".repeat(5000))).toBe(
+      "a".repeat(MAX_DISPLAY_NAME),
+    );
+    const cut = displayNameForNewUser(
+      `${"a".repeat(MAX_DISPLAY_NAME - 1)}\u{1F377}`,
+    );
+    expect(cut).toBe("a".repeat(MAX_DISPLAY_NAME - 1));
+  });
+
+  it("refuses an update over the limit and takes one at it", () => {
+    expect(displayNameUpdateRefusal("a".repeat(MAX_DISPLAY_NAME))).toBeNull();
+    expect(
+      displayNameUpdateRefusal("a".repeat(MAX_DISPLAY_NAME + 1)),
+    ).not.toBeNull();
   });
 });

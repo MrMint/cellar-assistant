@@ -150,7 +150,7 @@ function ShowAll({
     <Button
       type="button"
       variant="quiet"
-      className="t-head -ml-2.5 self-start"
+      className="t-head self-start"
       onClick={() => {
         feedback("press");
         onOpen();
@@ -202,7 +202,7 @@ export function TopOfEachKind({
   return (
     <section className="flex flex-col gap-3">
       <h3 className={cn(HEAD, "m-0 text-ink")}>Top of each kind</h3>
-      <ul className="m-0 flex list-none flex-col rounded-md bg-card p-0">
+      <ul className="m-0 flex list-none flex-col rounded-md bg-card p-0 pt-1">
         {shown.map((row) => {
           const band = row.band as Band;
           const meta = [row.kind, row.city, bandName(band)]

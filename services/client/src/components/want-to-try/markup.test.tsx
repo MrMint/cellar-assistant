@@ -149,6 +149,11 @@ describe("WantToTryList (pin-want)", () => {
       <WantToTryList initialPage={page([])} initialFilter={null} />,
     );
     assert.match(textOf(html), /Nothing to try yet/);
+    // LISTS-19: the way to put something here.
+    assert.match(
+      html,
+      /href="\/search"[^>]*>(?:<[^>]+>)*Find something to try</,
+    );
     assert.doesNotMatch(html, /data-slot="count-filters"/);
   });
 });

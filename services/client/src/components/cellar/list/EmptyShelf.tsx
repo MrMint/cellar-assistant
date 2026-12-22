@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Add, Home } from "@/components/app/icons";
-import { Link } from "@/components/app/Link";
 import { RetryButton } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
+import { AddHereLink } from "./AddHereLink";
 import { GlyphDisc } from "./ListBody";
+import { formatCount } from "./model";
 
 /**
  * A cellar with nothing in it (Cellars-Shelves `shelf-empty`, Cellar-flow
@@ -19,24 +20,42 @@ export function EmptyShelf({
   cellarId,
   cellarName,
   canAdd,
+  finished = 0,
+  onShowFinished,
 }: {
   cellarId: string;
   cellarName: string;
   canAdd: boolean;
+  /** Its finished bottles, when everything in it is finished (CELLAR-15). */
+  finished?: number;
+  onShowFinished?: () => void;
 }) {
   return (
     <div data-slot="cellar-empty">
       <EmptyState
         illustration={<GlyphDisc glyph={Home} />}
-        title={`Nothing in ${cellarName} yet`}
+        title={
+          finished > 0
+            ? `Nothing left in ${cellarName}`
+            : `Nothing in ${cellarName} yet`
+        }
         action={
-          canAdd ? (
-            <Button asChild>
-              <Link href={`/cellars/${cellarId}/items/add`} underline="none">
-                <Add aria-hidden className="size-5" />
-                Add an item
-              </Link>
-            </Button>
+          canAdd || finished > 0 ? (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {canAdd && (
+                <Button asChild>
+                  <AddHereLink cellarId={cellarId}>
+                    <Add aria-hidden className="size-5" />
+                    Add an item
+                  </AddHereLink>
+                </Button>
+              )}
+              {finished > 0 && (
+                <Button variant="outline" onClick={onShowFinished}>
+                  Show {formatCount(finished)} finished
+                </Button>
+              )}
+            </div>
           ) : undefined
         }
         className="py-16"

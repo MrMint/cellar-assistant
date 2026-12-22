@@ -1053,6 +1053,25 @@ describe.skipIf(skip)("RecipeActor", () => {
       });
     });
 
+    it("takes a step of 1000 characters and refuses a longer one", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const recipeId = await seedRecipe(db, { createdById: owner });
+        const actor = await activate(newRecipeActor(recipeId, db));
+        const step = (length: number) => ({
+          instructions: [{ instructionText: "x".repeat(length) }],
+        });
+        const written = await actor.setInstructions(
+          userCtx(owner, "r"),
+          step(1000),
+        );
+        expect(written[0]?.instructionText).toHaveLength(1000);
+        await expect(
+          actor.setInstructions(userCtx(owner, "r"), step(1001)),
+        ).rejects.toThrow(ValidationError);
+      });
+    });
+
     it("refuses an instruction type the pgEnum cannot hold", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);

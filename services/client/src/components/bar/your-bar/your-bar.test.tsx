@@ -30,7 +30,7 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Client, Provider, fetchExchange } = await import("urql");
@@ -217,8 +217,8 @@ describe("Have it writes only your own pantry", () => {
         <Provider value={client()}>
           <WorthPickingUp
             bottles={[
-              { name: "Pantry thing", unlocks: 4, kind: pantryKind },
-              { name: "Gin", unlocks: 2, kind: "gin" },
+              { name: "Pantry thing", drinks: [], kind: pantryKind },
+              { name: "Gin", drinks: [], kind: "gin" },
             ]}
           />
         </Provider>,
@@ -236,5 +236,51 @@ describe("Have it writes only your own pantry", () => {
     assert.match(bodies[0]?.query ?? "", /setBarPantryItem/);
     assert.deepEqual(bodies[0]?.variables, { kind: pantryKind, have: true });
     assert.equal(refreshes, 1);
+  });
+
+  test("a row opens the drinks it unlocks, each a link (RECIPES-27)", async () => {
+    const urql = client();
+    const show = (mode: "visible" | "hidden") =>
+      act(async () => {
+        root.render(
+          <Provider value={urql}>
+            <Activity mode={mode}>
+              <WorthPickingUp
+                bottles={[
+                  {
+                    name: "Vodka",
+                    kind: "vodka",
+                    drinks: [
+                      { recipeId: "r1", name: "Moscow Mule" },
+                      { recipeId: "r2", name: "Screwdriver" },
+                    ],
+                  },
+                ]}
+              />
+            </Activity>
+          </Provider>,
+        );
+      });
+    await show("visible");
+    assert.match(container.textContent ?? "", /In 2 drinks/);
+    const row = [...container.querySelectorAll("button")].find(
+      (b) => b.textContent === "Vodka",
+    );
+    await act(async () => {
+      row?.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.equal(
+      document.querySelector('a[href="/recipes/r2"]')?.textContent,
+      "Screwdriver",
+    );
+    const list = () =>
+      document.querySelector('[role="dialog"][data-state="open"]');
+    assert.ok(list());
+    // Opening a drink hides this page; Back shows it without the list.
+    await show("hidden");
+    await show("visible");
+    assert.equal(list(), null);
+    assert.equal(bodies.length, 0);
   });
 });

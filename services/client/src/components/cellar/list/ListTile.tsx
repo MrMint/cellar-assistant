@@ -21,7 +21,13 @@ import { itemTypeTokens } from "@/components/app/TypeChip";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
-import { type ListBottle, noteDateLabel, openBadge } from "./model";
+import {
+  type ListBottle,
+  locationLabel,
+  noteDateLabel,
+  openBadge,
+  tileBadge,
+} from "./model";
 import { ListOverlayContext, useBottleKeyWrites } from "./rate";
 import { useFavorite } from "./useFavorite";
 
@@ -102,6 +108,10 @@ const selectionClass = (selected: TileSelect | undefined) =>
     : selected === "pointer"
       ? "rounded-md outline-2 outline-ring-select outline-offset-2"
       : undefined;
+
+/** DESK-26: the link's own ring goes while the tile or row draws one. */
+const linkRing = (selected: TileSelect | undefined) =>
+  cn("outline-none", selected && "focus-visible:after:outline-0");
 
 /** The no-photo face: the kit's label plate (amendments). */
 export function BottlePlate({ bottle }: { bottle: ListBottle }) {
@@ -213,7 +223,7 @@ export function ListTile({
               picking: picked !== undefined,
               onPick,
             })}
-            className="outline-none"
+            className={linkRing(picked === true ? null : selected)}
           >
             {bottle.name}
           </Link>
@@ -224,7 +234,9 @@ export function ListTile({
         glyph={glyph}
         photoUrl={bottle.photoUrl}
         photoPlaceholder={bottle.photoPlaceholder}
-        badge={badge ?? openBadge(bottle)}
+        badge={
+          badge ?? (visitor === null ? tileBadge(bottle) : openBadge(bottle))
+        }
         verdict={
           visitor !== null ? (
             shown === null ? undefined : (
@@ -423,9 +435,10 @@ function RateChoices({
 
 /**
  * A row of the rows view (Cellar-flow `list`; CEL-34, RA-17): a 64 thumb,
- * the name on one line, and one meta line led by your rating ("4.5 ★"),
- * then the open badge, year, style and maker; a chevron at the end. Unrated
- * says nothing. No heart: rows are for scanning.
+ * the name on up to two lines (CELLAR-37), a meta line led by your rating
+ * ("4.5 ★"), then the badge, year and style, and a line for the maker and
+ * where it lives (CELLAR-10); a chevron at the end. Unrated says nothing. No
+ * heart: rows are for scanning.
  */
 export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
@@ -433,7 +446,14 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
   const visitor = useContext(ShelfVisitorContext);
   // F-126: a friend's shelf leads with the owner's rating, in ink-2.
   const shown = visitor === null ? bottle.rating : (bottle.ownerRating ?? null);
-  const line = [openBadge(bottle), bottle.year, bottle.style, bottle.maker]
+  const line = [
+    visitor === null ? tileBadge(bottle) : openBadge(bottle),
+    bottle.year,
+    bottle.style,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const whose = [bottle.maker, locationLabel(bottle)]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -473,7 +493,7 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
           href={shelfHref(bottle.href)}
           overlay
           onClick={paneClick(onOpen, bottle.key)}
-          className="t-head truncate text-ink outline-none"
+          className={cn("t-head line-clamp-2 text-ink", linkRing(selected))}
         >
           {bottle.name}
         </Link>
@@ -504,6 +524,9 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
           )}
           <span className="truncate">{line}</span>
         </span>
+        {whose !== "" && (
+          <span className="t-cap truncate text-ink-2">{whose}</span>
+        )}
       </div>
       <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
     </div>
