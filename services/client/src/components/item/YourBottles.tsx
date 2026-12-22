@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { AddToCellarSheet } from "./AddToCellarActions";
 import { bottleHref } from "./adapter";
 import { useFinishToast } from "./FinishBottleDialogs";
+import { openedByFinishing } from "./finish-bottle";
 import { type FreshnessItem, localDay, windowLine } from "./freshness";
 import { HeldBackNote } from "./HeldBackNote";
 import { useItemActions } from "./ItemActions";
@@ -330,14 +331,20 @@ function BottleRowButton({
 /**
  * "Finished it?" in the block (ITM-28, FI2-7). Not yet keeps a drop, with
  * Undo; Finished empties it with N13a's Undo toast and then opens the Pour
- * sheet on "How was it?" (Cellars-Pour `rate`).
+ * sheet on "How was it?" (Cellars-Pour `rate`). It stays mounted once the
+ * question is answered: the toast and its Undo are its own (R-277).
  */
 function FinishAsk({
   bottle,
+  asking,
+  gone,
   onNotYet,
   onFinished,
 }: {
   bottle: BlockBottle;
+  asking: boolean;
+  /** The page has it as finished. */
+  gone: boolean;
   onNotYet: () => void;
   onFinished: () => void;
 }) {
@@ -348,13 +355,20 @@ function FinishAsk({
   useFinishToast(finish, bottle.cellarName ?? undefined);
   const phase = finish.state.phase;
   const busy = phase === "finishing";
-  const finishedOnce = useRef(false);
+  const told = useRef(phase);
   useEffect(() => {
-    if (phase === "finished" && !finishedOnce.current) {
-      finishedOnce.current = true;
-      onFinished();
-    }
+    const was = told.current;
+    told.current = phase;
+    if (phase === "finished" && was === "finishing") onFinished();
   }, [phase, onFinished]);
+  // Put back some other way: this Undo would now change it again.
+  const { dismiss } = finish;
+  const wasGone = useRef(gone);
+  useEffect(() => {
+    if (wasGone.current && !gone && phase === "finished") dismiss();
+    wasGone.current = gone;
+  }, [gone, phase, dismiss]);
+  if (!asking) return null;
   return (
     <div data-slot="finish-ask" className="grid grid-cols-2 gap-3">
       <Button variant="outline" disabled={busy} onClick={onNotYet}>
@@ -437,6 +451,18 @@ export function YourBottles({
     visiting,
   });
   const lead = block.lead;
+  const asking = block.asking ? lead : null;
+  const [asked, setAsked] = useState<{
+    itemId: string;
+    bottles: readonly BlockBottle[];
+  }>({ itemId, bottles: [] });
+  if (asked.itemId !== itemId) setAsked({ itemId, bottles: [] });
+  else if (
+    asking !== null &&
+    !asked.bottles.some((bottle) => bottle.id === asking.id)
+  ) {
+    setAsked({ itemId, bottles: [...asked.bottles, asking] });
+  }
   const hasOpen = block.rows.some((row) => row.kind === "open");
   const byId = new Map(bottles.map((bottle) => [bottle.id, bottle]));
   const severalCellars =
@@ -463,7 +489,7 @@ export function YourBottles({
     input: {
       percentageRemaining?: number;
       emptyAt?: string | null;
-      openAt?: null;
+      openAt?: string | null;
     },
   ) =>
     unwrapResult(
@@ -485,10 +511,15 @@ export function YourBottles({
    * level it had (else a drop), with Undo that finishes it again on the day
    * it was finished. The write names no level: the server puts back the one it
    * kept, which may have changed since this page read it (VP-2), or a drop.
+   * One that finishing opened comes back sealed, as Undo gives it (R-278).
    */
   const onPutBack = async (bottle: BlockBottle) => {
     setPuttingBackId(bottle.id);
-    const saved = await setLevel(bottle, { emptyAt: null });
+    const sealed = bottle.openAt === null || openedByFinishing(bottle);
+    const saved = await setLevel(bottle, {
+      emptyAt: null,
+      ...(openedByFinishing(bottle) ? { openAt: null } : {}),
+    });
     setPuttingBackId(null);
     if (!saved.ok) {
       failed(`Couldn’t put this ${noun.one} back`, saved.error.message);
@@ -519,7 +550,7 @@ export function YourBottles({
       const dated = await setLevel(bottle, {
         emptyAt: bottle.emptyAt,
         percentageRemaining: bottle.percentageRemaining,
-        ...(bottle.openAt === null ? { openAt: null } : {}),
+        ...(sealed ? { openAt: bottle.openAt } : {}),
       });
       changed();
       if (!dated.ok) {
@@ -529,7 +560,10 @@ export function YourBottles({
         );
       } else notify("Change undone");
     };
-    notify(putBackMessage(level), { undo: () => void undoPutBack() });
+    notify(
+      sealed && level === 100 ? "Put back · sealed" : putBackMessage(level),
+      { undo: () => void undoPutBack() },
+    );
   };
 
   /** Not yet on "Finished it?": it keeps a drop, with Undo (Cellars-Pour). */
@@ -736,14 +770,16 @@ export function YourBottles({
         {!paired && checkIn}
       </div>
 
-      {block.asking && lead !== null && (
+      {asked.bottles.map((bottle) => (
         <FinishAsk
-          key={lead.id}
-          bottle={lead}
-          onNotYet={() => onNotYet(lead)}
+          key={bottle.id}
+          bottle={asking?.id === bottle.id ? asking : bottle}
+          asking={asking?.id === bottle.id}
+          gone={(byId.get(bottle.id)?.emptyAt ?? null) !== null}
+          onNotYet={() => onNotYet(bottle)}
           onFinished={onFinished}
         />
-      )}
+      ))}
       {block.level !== null && !block.asking && (
         <LevelCells level={block.level} />
       )}

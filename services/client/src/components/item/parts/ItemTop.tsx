@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { ItemAppBar, ItemDesktopBack, ItemMoreButton } from "../ItemAppBar";
@@ -20,7 +20,7 @@ export function ItemTop({
   pane = false,
   bare = false,
   ...menu
-}: Omit<ItemMenuProps, "open" | "onOpenChange" | "trigger"> & {
+}: Omit<ItemMenuProps, "open" | "onOpenChange" | "trigger" | "bar"> & {
   parent: string;
   cellarName?: string;
   pane?: boolean;
@@ -30,8 +30,8 @@ export function ItemTop({
   const [open, setOpen] = useState(false);
   const desktop = useMediaQuery(breakpointUp("md"));
   if (pane) return null;
-  if (desktop) {
-    return (
+  const bar = (more: ReactNode) =>
+    desktop ? (
       <DesktopHeaderContent
         back={
           <ItemDesktopBack
@@ -43,19 +43,9 @@ export function ItemTop({
         // The item's name is the page's h1 (ItemHero); the header's cellar
         // name is context, not a second heading before it (F-34).
         heading={false}
-        actions={
-          <ItemMenu
-            {...menu}
-            open={open}
-            onOpenChange={setOpen}
-            trigger={<ItemMoreButton aria-expanded={open} />}
-          />
-        }
+        actions={more}
       />
-    );
-  }
-  return (
-    <>
+    ) : (
       <ItemAppBar
         parent={parent}
         cellarName={cellarName}
@@ -63,7 +53,15 @@ export function ItemTop({
         bare={bare}
         onMore={() => setOpen(true)}
       />
-      <ItemMenu {...menu} open={open} onOpenChange={setOpen} />
-    </>
+    );
+  // One menu for both bars, so its sheets outlive the swap (R-274).
+  return (
+    <ItemMenu
+      {...menu}
+      open={open}
+      onOpenChange={setOpen}
+      trigger={desktop ? <ItemMoreButton aria-expanded={open} /> : undefined}
+      bar={bar}
+    />
   );
 }

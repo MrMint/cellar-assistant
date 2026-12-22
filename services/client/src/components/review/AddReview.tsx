@@ -18,6 +18,7 @@ import {
   UpdateItemReviewMutation,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { gesture } from "@/lib/motion";
 import { RichTextEditor } from "../common/RichTextEditor";
@@ -63,7 +64,27 @@ export type AddReviewProps = {
  */
 type Review = NonNullable<AddReviewProps["myReview"]>;
 
-export const AddReview = ({
+/** The editor is never in the server's page, so nothing is typed early. */
+const NO_FORM = { current: null };
+
+/** A note not saved yet, and the stars picked with it. */
+type NoteDraft = { score?: number; text: string };
+
+const wordsOf = (text: string | null | undefined): string =>
+  text == null ? "" : plainTextFromRichText(text).trim();
+
+const noteDraftOf = (kept: unknown): NoteDraft | null => {
+  const { score, text } = (kept ?? {}) as { score?: unknown; text?: unknown };
+  if (typeof text !== "string") return null;
+  return { text, ...(typeof score === "number" ? { score } : {}) };
+};
+
+/** Keyed: in the desktop pane another item's page takes this one's place. */
+export const AddReview = (props: AddReviewProps) => (
+  <ReviewEditor key={`${props.type}:${props.itemId}`} {...props} />
+);
+
+const ReviewEditor = ({
   itemId,
   type,
   name,
@@ -112,6 +133,33 @@ export const AddReview = ({
   const [score, setScore] = useState<number | undefined>(undefined);
   const [text, setText] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  // R-279 (L7): a note left by Back is there when the editor opens again.
+  const [held, setHeld] = useState<NoteDraft | null>(null);
+  const [restores, setRestores] = useState(0);
+  const note = wordsOf(myReview?.text);
+  const written = open && wordsOf(text) !== note;
+  const { forget } = useKeptDraft(
+    `rating-note:${itemId}`,
+    open ? (written ? { score, text } : null) : held,
+    (kept, typed) => {
+      if (kept === null) {
+        setHeld(null);
+        setOpen(false);
+        return true;
+      }
+      const draft = noteDraftOf(kept);
+      // Words written before the session answered stand.
+      if (draft === null || typed !== null) return false;
+      setHeld(draft);
+      if (open) {
+        setScore((now) => now ?? draft.score);
+        setText(draft.text);
+        setRestores((count) => count + 1);
+      }
+      return true;
+    },
+    NO_FORM,
+  );
   const [, addReview] = useMutation(AddItemReviewMutation);
   const [, updateReview] = useMutation(UpdateItemReviewMutation);
   const [, deleteReview] = useMutation(DeleteItemReviewMutation);
@@ -126,6 +174,8 @@ export const AddReview = ({
 
   const finish = (review: Review | null) => {
     setSaved({ over: given, review });
+    forget();
+    setHeld(null);
     setOpen(false);
     refreshAfterWrite();
   };
@@ -219,23 +269,26 @@ export const AddReview = ({
     });
   };
 
-  const note =
-    myReview?.text === null || myReview?.text === undefined
-      ? ""
-      : plainTextFromRichText(myReview.text).trim();
   // ITEM-23: `picked` is the star tapped on an unrated item. A rated one
   // opens on its saved score, so a stray tap changes nothing.
   const openEditor = (picked?: number) => {
     feedback("tick");
-    setScore(myReview?.score ?? picked);
-    setText(myReview?.text ?? undefined);
+    setScore(
+      (myReview === null ? picked : null) ?? held?.score ?? myReview?.score,
+    );
+    setText(held?.text ?? myReview?.text ?? undefined);
+    setHeld(null);
     setError(null);
     focusOnOpen.current = true;
     setOpen(true);
   };
-  // Button already sounds the press (KIT § 2); Cancel only closes, and the
-  // draft is re-seeded on the next open.
-  const cancel = () => setOpen(false);
+  // Button already sounds the press (KIT § 2); Cancel closes and throws the
+  // draft away: the next open is seeded again.
+  const cancel = () => {
+    forget();
+    setHeld(null);
+    setOpen(false);
+  };
 
   if (open === false) {
     // Cellars-Bottles 01: the rating and note sit under the photo — the
@@ -314,6 +367,7 @@ export const AddReview = ({
       </div>
       <div className="flex flex-col gap-1.5">
         <RichTextEditor
+          key={restores}
           label="Your note"
           placeholder="What did you think of it?"
           initialText={text}

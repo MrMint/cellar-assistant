@@ -75,12 +75,15 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 const toasts: string[] = [];
+const raised: { id?: string | number; undo?: () => void }[] = [];
+const dismissed: (string | number)[] = [];
 mock.module("@/components/app/notify", () => ({
-  notify: (message: string) => {
+  notify: (message: string, options: (typeof raised)[number] = {}) => {
     toasts.push(message);
+    raised.push(options);
     return message;
   },
-  dismissNotification: () => {},
+  dismissNotification: (id: string | number) => dismissed.push(id),
   UNDO_TOAST_MS: 5000,
 }));
 
@@ -105,6 +108,8 @@ afterEach(async () => {
   updates.length = 0;
   toasts.length = 0;
   await act(async () => root.unmount());
+  raised.length = 0;
+  dismissed.length = 0;
   document.body.innerHTML = "";
 });
 
@@ -410,6 +415,54 @@ describe("Finished it? in the block (ITM-28)", () => {
       },
     ]);
     assert.deepEqual(toasts, ["Kept · a drop left"]);
+  });
+
+  const gone = { ...empty, emptyAt: "2026-12-20T18:00:00.000Z" };
+  const finishThenRefresh = async () => {
+    await render([empty]);
+    await click(buttonNamed("Finished"));
+    await render([gone]);
+    assert.equal(buttonNamed("Not yet"), undefined);
+    assert.equal(toasts[0], "Finished. Moved out of the cellar.");
+  };
+
+  test("R-277: the toast outlives the question, and its Undo still works", async () => {
+    await finishThenRefresh();
+    assert.deepEqual(dismissed, []);
+    updates.length = 0;
+    await act(async () => {
+      raised[0]?.undo?.();
+      await settle();
+    });
+    assert.deepEqual(updates, [
+      {
+        cellarId: "c-1",
+        cellarItemId: "b-1",
+        input: { emptyAt: null },
+      },
+    ]);
+    // Asked again, answered again: it is a new finish.
+    await render([empty]);
+    await click(buttonNamed("Finished"));
+    assert.equal(toasts.at(-1), "Finished. Moved out of the cellar.");
+  });
+
+  test("R-277: it goes once the bottle is back some other way", async () => {
+    await finishThenRefresh();
+    await render([{ ...empty, percentageRemaining: 40 }]);
+    assert.deepEqual(dismissed, [raised[0]?.id]);
+    updates.length = 0;
+    await act(async () => {
+      raised[0]?.undo?.();
+      await settle();
+    });
+    assert.deepEqual(updates, [], "its Undo writes nothing now");
+  });
+
+  test("R-277: it goes with the page", async () => {
+    await finishThenRefresh();
+    await act(async () => root.render(null));
+    assert.deepEqual(dismissed, [raised[0]?.id]);
   });
 
   test("Finished finishes that bottle, then opens How was it? (FI2-7)", async () => {

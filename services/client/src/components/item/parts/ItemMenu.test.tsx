@@ -20,6 +20,10 @@ mock.module("@/components/app/notify", () => ({
   ...notifyReal,
   notify: (words: string) => said.push(words),
 }));
+mock.module("next/navigation", () => ({
+  useRouter: () => ({ push: () => {}, prefetch: () => {} }),
+  usePathname: () => "/item",
+}));
 mock.module("@/components/app/BottomSheet", () => ({
   BottomSheet: ({
     open,
@@ -88,11 +92,51 @@ mock.module("@/components/tier-list/AddToTierListModal", () => ({
     return null;
   },
 }));
-mock.module("../AddToCellarActions", () => ({ AddToCellarSheet: () => null }));
+/** What was put into each sheet's own state: gone if the sheet is made anew. */
+function Sheet({ name, open }: { name: string; open: boolean }) {
+  const [words, setWords] = React.useState("");
+  return open ? (
+    <input
+      aria-label={name}
+      value={words}
+      onChange={(event) => setWords(event.target.value)}
+    />
+  ) : null;
+}
+mock.module("../AddToCellarActions", () => ({
+  AddToCellarSheet: ({ open }: { open: boolean }) => (
+    <Sheet name="add" open={open} />
+  ),
+}));
 mock.module("../ItemForm", () => ({ ItemEditSheet: () => null }));
-mock.module("../ItemShare", () => ({ ItemShareSheet: () => null }));
+mock.module("../ItemShare", () => ({
+  ItemShareSheet: ({ open }: { open: boolean }) => (
+    <Sheet name="share" open={open} />
+  ),
+}));
+let wide = false;
+const widened = new Set<() => void>();
+const media = await import("@/hooks/useMediaQuery");
+mock.module("@/hooks/useMediaQuery", () => ({
+  ...media,
+  useMediaQuery: () =>
+    React.useSyncExternalStore(
+      (tell) => {
+        widened.add(tell);
+        return () => widened.delete(tell);
+      },
+      () => wide,
+      () => false,
+    ),
+}));
+mock.module("@/components/shell/DesktopHeader", () => ({
+  DesktopHeaderContent: ({ actions }: { actions: React.ReactNode }) => (
+    <header>{actions}</header>
+  ),
+}));
 
 const { ItemMenu } = await import("./ItemMenu");
+const { ItemTop } = await import("./ItemTop");
 
 let root: ReturnType<typeof createRoot>;
 let container: HTMLElement;
@@ -174,3 +218,65 @@ test("R-50: and the photo sheet, opened again for a second photo", async () => {
   await ends();
   expect(photo.open).toBe(true);
 });
+
+const turn = (to: boolean) =>
+  act(async () => {
+    wide = to;
+    for (const tell of widened) tell();
+  });
+const press = (name: RegExp) =>
+  act(async () => {
+    const found = [...document.querySelectorAll("button")].find((one) =>
+      name.test(one.getAttribute("aria-label") ?? one.textContent ?? ""),
+    );
+    if (found === undefined) throw new Error(`no ${name}`);
+    found.click();
+  });
+
+for (const from of ["phone", "desktop"] as const) {
+  test(`R-274: a sheet from More stays, with its text, as the bar changes (${from})`, async () => {
+    wide = from === "desktop";
+    await act(async () =>
+      root.render(
+        <ItemTop
+          parent="/cellars/c-1"
+          itemId="item-1"
+          itemType="WINE"
+          itemName="Krug"
+          editHref={null}
+          addableCellars={[{ id: "c-1", name: "Garage" }]}
+          held={1}
+          selected={null}
+          myReview={null}
+        />,
+      ),
+    );
+    for (const [row, name] of [
+      [/^Share$/, "share"],
+      [/^Add another/, "add"],
+    ] as const) {
+      await press(/^More/);
+      await press(row);
+      const field = () =>
+        document.querySelector<HTMLInputElement>(`input[aria-label=${name}]`);
+      await act(async () => {
+        const input = field();
+        if (input === null) throw new Error(`no ${name} sheet`);
+        Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(input),
+          "value",
+        )?.set?.call(input, "Two");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await turn(from === "phone");
+      expect(field()?.value).toBe("Two");
+      await turn(from === "desktop");
+      expect(field()?.value).toBe("Two");
+    }
+    await press(/^More/);
+    await press(/private photo/);
+    await turn(from === "phone");
+    expect(photo.open).toBe(true);
+    wide = false;
+  });
+}

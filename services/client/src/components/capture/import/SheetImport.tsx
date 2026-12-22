@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { SIGNED_OUT_MESSAGE } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import type { AddableCellar } from "../CellarPicker";
@@ -50,6 +51,7 @@ import {
   type RowMatch,
   rowsWords,
 } from "./plan";
+import { SignInAgain } from "./SignInAgain";
 
 /** A column's width in the map, by what it holds (the board's grid). */
 const WIDTH: Readonly<Record<Field, string>> = {
@@ -383,14 +385,18 @@ export function SheetImport({
             {inFinish > 0 && ` · ${inFinish} already in To finish`}
             {skipped > 0 && ` · ${skipped} with no name left out`}
           </span>
-          {unread !== null && (
-            <Button
-              variant="outline"
-              className="shrink-0"
-              onClick={unread.askAgain}
-            >
-              Try again
-            </Button>
+          {unread?.message === SIGNED_OUT_MESSAGE ? (
+            <SignInAgain mode="import" cellarId={cellarId} />
+          ) : (
+            unread !== null && (
+              <Button
+                variant="outline"
+                className="shrink-0"
+                onClick={unread.askAgain}
+              >
+                Try again
+              </Button>
+            )
           )}
           {/* The words wrap; the cellar they go to keeps its name. */}
           <span className="flex max-w-1/2 min-w-0 shrink-0 max-md:max-w-full">
@@ -592,6 +598,7 @@ export function SheetImport({
               : null,
           noName: skipped,
           tooLong: [...tooLong].map(numberOf),
+          signedOut: unread?.message === SIGNED_OUT_MESSAGE,
         },
         plan.drafts === 0 ? null : (
           <span className="t-cap tabular text-ink-2">

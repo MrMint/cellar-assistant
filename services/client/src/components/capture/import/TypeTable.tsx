@@ -23,6 +23,7 @@ import {
   PopoverAnchor,
   PopoverContent,
 } from "@/components/ui/popover";
+import { SIGNED_OUT_MESSAGE } from "@/lib/api/result";
 import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { cn } from "@/lib/utils";
 import { useImportMatches } from "./api";
@@ -40,6 +41,7 @@ import {
   type RowMatch,
   type SentIn,
 } from "./plan";
+import { SignInAgain } from "./SignInAgain";
 
 /** One typed row, as the cells hold it. */
 export type TypedRow = {
@@ -483,13 +485,17 @@ export function TypeTable({
           <span role="alert" className="text-ink sm:ml-3">
             {answer.message}
           </span>
-          <Button
-            variant="outline"
-            className="shrink-0"
-            onClick={answer.askAgain}
-          >
-            Try again
-          </Button>
+          {answer.message === SIGNED_OUT_MESSAGE ? (
+            <SignInAgain mode="type" cellarId={cellarId} />
+          ) : (
+            <Button
+              variant="outline"
+              className="shrink-0"
+              onClick={answer.askAgain}
+            >
+              Try again
+            </Button>
+          )}
         </>
       )}
     </span>
@@ -827,6 +833,8 @@ export function TypeTable({
               : `Pick a kind for row ${needsKind.rowIndex + 1}`,
           typed,
           tooLong: [...tooLong].map((rowIndex) => rowIndex + 1),
+          signedOut:
+            answer.state === "error" && answer.message === SIGNED_OUT_MESSAGE,
           forget,
         },
         lead,

@@ -8,6 +8,7 @@ import { notify } from "@/components/app/notify";
 import {
   afterHistorySettles,
   onOverlayEntry,
+  useOverlayLayer,
 } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { expectPop } from "@/components/app/traverse-transition";
@@ -16,7 +17,7 @@ import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { Button } from "@/components/ui/button";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
-import { unwrapResult } from "@/lib/api/result";
+import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
 import { defaultAddCellar } from "../AddDialog";
 import { reopenAddOnReturn } from "../add/cold-add";
@@ -40,6 +41,7 @@ import {
   type WriteRow,
 } from "./plan";
 import { SheetImport } from "./SheetImport";
+import { SignInAgain } from "./SignInAgain";
 import { TypeTable } from "./TypeTable";
 import {
   importTakenBackWords,
@@ -60,6 +62,8 @@ export type Commit = {
   noName?: number;
   /** The numbers of the rows whose name is too long, left out too (R-244). */
   tooLong?: readonly number[];
+  /** The lead says so already, with the way back in. */
+  signedOut?: boolean;
   /** R-123: drops what Type it keeps in this tab, once it is saved or left. */
   forget?: () => void;
 };
@@ -114,6 +118,46 @@ export const missingRowsLine = (rows: number): string =>
   rows === 1
     ? "1 row wasn’t added: this sheet was already sent. Add it by hand."
     : `${rows} rows weren’t added: this sheet was already sent. Add them by hand.`;
+
+/** What closing kept: the drafts made, and how many were in already. */
+type Kept = { draftIds: readonly string[]; already: number };
+
+const keptWords = ({ draftIds, already }: Kept, into: string) => ({
+  title:
+    draftIds.length > 0
+      ? draftIds.length === 1
+        ? "Kept in To finish"
+        : `Kept ${draftIds.length} in To finish`
+      : already === 1
+        ? `Already in ${into}`
+        : `All ${already} are already in ${into}`,
+  description:
+    draftIds.length > 0 && already > 0
+      ? `${already} ${already === 1 ? "was" : "were"} already in ${into}.`
+      : null,
+});
+
+/** The same as sentences under another toast's title (R-271). */
+const keptLine = (kept: Kept | null, into: string): string | null => {
+  if (kept === null || kept.draftIds.length + kept.already === 0) return null;
+  const { title, description } = keptWords(kept, into);
+  return [`${title}.`, ...(description === null ? [] : [description])].join(
+    " ",
+  );
+};
+
+/** What another toast says of the drafts kept, with their Discard. */
+type Also = { line: string; discard?: () => void };
+
+/**
+ * The browser's Back takes the sheet's history entry off even when the sheet
+ * then stays, so the next Back would leave the page without closing it
+ * (R-268). This holds one for that Back.
+ */
+function BackEntry({ onBack }: { onBack: () => void }) {
+  useOverlayLayer(true, onBack);
+  return null;
+}
 
 /**
  * J-44 · Add-desktop's type table and `import-map`: the 880 dialog Add's
@@ -212,19 +256,25 @@ export function ImportScreen({
   // popped the dialog's entry, it is one. Back to Add asks for Add again
   // where it lands.
   const left = useRef(false);
-  const leave = (toAdd: boolean, keptRest = false) => {
+  const page = useRef(
+    typeof window === "undefined" ? null : window.location.pathname,
+  );
+  const leave = (toAdd: boolean, kept: Kept | null = null) => {
     if (left.current) return;
     left.current = true;
     // A send or an Undo still going says how it ended itself (R-256).
     if (cellar !== undefined && !busy && !undoing) {
-      if (part !== null) tellPart(part, cellar, keptRest);
-      else if (unsure > 0 && !keptRest) tellUnsure(unsure, cellar);
+      if (part !== null) tellPart(part, cellar, kept);
+      else if (kept !== null) tellKept(kept, cellar);
+      else if (unsure > 0) tellUnsure(unsure, cellar);
     }
     onEnd?.();
     if (onLeave !== undefined) {
       onLeave(toAdd);
       return;
     }
+    // Back passed this page by: it is left already.
+    if (window.location.pathname !== page.current) return;
     if (toAdd) reopenAddOnReturn(cellar?.id);
     if (!canGoBack()) {
       navigate.replace(cellar === undefined ? "/" : landedHref(cellar.id, []));
@@ -245,8 +295,14 @@ export function ImportScreen({
   // R-242: rows some of which may be in already stay in this tab's Type it.
   const stay = useRef(false);
   const tooLong = useRef<readonly number[]>([]);
-  const toldLong = useRef<string | null>(null);
+  // The long names closing spoke of, said for as long as they are (R-270).
+  const [toldLong, setToldLong] = useState<string | null>(null);
+  const [entry, setEntry] = useState(0);
   const close = (toAdd: boolean) => {
+    tryClose(toAdd);
+    if (!left.current && !onOverlayEntry()) setEntry((n) => n + 1);
+  };
+  const tryClose = (toAdd: boolean) => {
     // Leaving lands on popstates that close this again (F-206).
     if (left.current) return;
     const rows = typed.current;
@@ -257,11 +313,9 @@ export function ImportScreen({
     }
     if (busy || undoing || keeping.current) return;
     // R-244: a row that can't be kept is never dropped without a word.
-    if (long.length > 0 && toldLong.current !== long.join()) {
-      toldLong.current = long.join();
-      setFailed(
-        `The name in ${rowsWords(long)} is over ${IMPORT_NAME_MAX} characters, so it can’t be kept. Shorten it, or close again to leave without it.`,
-      );
+    if (long.length > 0 && toldLong !== long.join()) {
+      setToldLong(long.join());
+      setFailed(null);
       return;
     }
     const what = JSON.stringify(rows);
@@ -273,17 +327,18 @@ export function ImportScreen({
     keeping.current = true;
     void keep(rows).then((kept) => {
       keeping.current = false;
-      if (kept) {
+      if (kept !== null) {
         forget.current?.();
-        leave(toAdd, true);
+        leave(toAdd, kept);
       } else letGo.current = what;
     });
   };
 
-  const keep = async (rows: readonly WriteRow[]): Promise<boolean> => {
+  /** Null when they weren't, which the footer says. */
+  const keep = async (rows: readonly WriteRow[]): Promise<Kept | null> => {
     if (cellar === undefined) {
       setFailed("Pick a cellar to keep these, or close again to leave them.");
-      return false;
+      return null;
     }
     setFailed(null);
     stay.current = false;
@@ -300,46 +355,45 @@ export function ImportScreen({
       onSend: setSentIn,
     });
     if (!outcome.ok) {
-      stay.current = sentBefore;
+      // L9: signed out, they stay in Type it for after signing in.
+      const signedOut = outcome.message === SIGNED_OUT_MESSAGE;
+      stay.current = sentBefore || signedOut;
       setFailed(
-        sentBefore
-          ? `Couldn’t check what was added. Some may be in ${cellar.name} already. Close again to leave, and these stay in Type it.`
-          : "Not saved. Close again to leave without it.",
+        signedOut
+          ? SIGNED_OUT_MESSAGE
+          : sentBefore
+            ? `Couldn’t check what was added. Some may be in ${cellar.name} already. Close again to leave, and these stay in Type it.`
+            : "Not saved. Close again to leave without it.",
       );
-      return false;
+      return null;
     }
     const { draftIds } = outcome;
     refresh();
-    // What `leave` tells of itself is not said twice.
-    const already =
-      rows.length - draftIds.length - (part?.landed.firstIds.length ?? 0);
-    if (draftIds.length === 0) {
-      if (already > 0)
-        notify(
-          already === 1
-            ? `Already in ${cellar.name}`
-            : `All ${already} are already in ${cellar.name}`,
-        );
-      return true;
-    }
-    notify(
-      draftIds.length === 1
-        ? "Kept in To finish"
-        : `Kept ${draftIds.length} in To finish`,
-      {
-        ...(already > 0
-          ? {
-              description: `${already} ${already === 1 ? "was" : "were"} already in ${cellar.name}.`,
-            }
-          : {}),
-        actionLabel: "Discard",
-        undo: () => void discardKept(draftIds),
-      },
-    );
-    return true;
+    return {
+      draftIds,
+      // What `leave` tells of itself is not said twice.
+      already:
+        rows.length - draftIds.length - (part?.landed.firstIds.length ?? 0),
+    };
   };
 
-  const discardKept = async (draftIds: readonly string[]) => {
+  const tellKept = (kept: Kept, into: AddableCellar) => {
+    const { draftIds, already } = kept;
+    if (draftIds.length + already === 0) return;
+    const { title, description } = keptWords(kept, into.name);
+    notify(title, {
+      ...(description === null ? {} : { description }),
+      ...(draftIds.length === 0
+        ? {}
+        : { actionLabel: "Discard", undo: () => void discardKept(draftIds) }),
+    });
+  };
+
+  /** `also`: what the toast it was pressed on said besides, and its Undo. */
+  const discardKept = async (
+    draftIds: readonly string[],
+    also?: { description: string; undo: () => void },
+  ) => {
     const results = await Promise.all(
       draftIds.map((onboardingId) =>
         discardDraft({ onboardingId }).then(
@@ -355,7 +409,14 @@ export function ImportScreen({
         stuck === 1 && draftIds.length === 1
           ? "It’s still in To finish."
           : `${stuck} of ${draftIds.length} are still in To finish.`,
-        { tone: "error" },
+        { tone: "error", ...also },
+      );
+    } else if (also !== undefined) {
+      notify(
+        draftIds.length === 1
+          ? "Draft discarded"
+          : `${draftIds.length} drafts discarded`,
+        also,
       );
     }
   };
@@ -366,69 +427,119 @@ export function ImportScreen({
     into: AddableCellar,
     ids: readonly string[],
     draftIds: readonly string[],
+    also: Also | null = null,
   ): Promise<"all" | "some" | "none"> => {
+    const tell = (title: string, words: string[], tone?: "error") => {
+      const description = [...words, ...(also === null ? [] : [also.line])];
+      notify(title, {
+        ...(tone === undefined ? {} : { tone }),
+        ...(description.length === 0
+          ? {}
+          : { description: description.join(" ") }),
+        ...(also?.discard === undefined
+          ? {}
+          : { actionLabel: "Discard", undo: also.discard }),
+      });
+    };
     const none = { removed: 0, kept: 0, missing: 0 };
     const back = ids.length === 0 ? none : await takeBack(into.id, ids);
     if (back === null) {
-      notify("Couldn’t take them back", {
-        tone: "error",
-        description:
+      tell(
+        "Couldn’t take them back",
+        [
           draftIds.length === 0
             ? `Remove them from ${into.name}.`
             : `Remove them from ${into.name}, and delete the drafts in To finish.`,
-      });
+        ],
+        "error",
+      );
       return "none";
     }
     const drafts = await takeBackDrafts(draftIds);
     if (drafts === null) {
-      notify("Couldn’t take the drafts back", {
-        tone: "error",
-        description: [
+      tell(
+        "Couldn’t take the drafts back",
+        [
           ...(ids.length === 0 ? [] : [importTakenBackWords(back, none)]),
           "Delete the drafts in To finish.",
-        ].join(" "),
-      });
+        ],
+        "error",
+      );
       return "none";
     }
-    notify(importTakenBackWords(back, drafts));
+    tell(importTakenBackWords(back, drafts), []);
     return back.kept + back.missing + drafts.kept + drafts.missing === 0
       ? "all"
       : "some";
   };
 
   // R-240: a send left part-way still says what it put in, and offers it back.
+  // R-271: what closing kept is on the same toast, as a second would hide it
+  // and go with it; taking either back leaves the other on offer.
   const tellPart = (
     { landed, lost }: Part,
     into: AddableCellar,
-    keptRest = false,
+    kept: Kept | null = null,
     after: Plan | null = rest.current,
   ) => {
-    const others = othersIn(after);
-    const undo = () =>
-      void undoImport(into, landed.cellarItemIds, landed.draftIds).then(
-        (back) => {
-          // R-257: nor does this Undo reach the page nobody answered for.
-          if (back !== "none" && lost && !keptRest && others > 0) {
-            tellUnsure(others, into);
-          }
-        },
-      );
-    notify(
+    const others = kept === null ? othersIn(after) : 0;
+    const line = keptLine(kept, into.name);
+    const draftIds = kept?.draftIds ?? [];
+    const added =
       landed.added > 0
         ? `Added ${landed.added} to ${into.name}`
-        : `${landed.toFinish} in To finish`,
-      {
-        undo,
-        ...(keptRest || others === 0
-          ? {}
-          : {
-              // The last page sent may be in: nobody answered for it.
-              description: lost
-                ? `The other ${others} weren’t confirmed.`
-                : `The other ${others} weren’t added.`,
-            }),
-      },
+        : `${landed.toFinish} in To finish`;
+    // The first send's drafts are among those kept: Undo takes them back too,
+    // so only the others are left, and none of them once Discard has been used.
+    const keptOnly = draftIds.filter((id) => !landed.draftIds.includes(id));
+    const lineAfter = keptLine(
+      kept === null ? null : { ...kept, draftIds: keptOnly },
+      into.name,
     );
+    const undo = (offerDiscard: boolean) =>
+      void undoImport(
+        into,
+        landed.cellarItemIds,
+        offerDiscard
+          ? landed.draftIds
+          : landed.draftIds.filter((id) => !draftIds.includes(id)),
+        lineAfter === null || !offerDiscard
+          ? null
+          : {
+              line: lineAfter,
+              ...(keptOnly.length === 0
+                ? {}
+                : { discard: () => void discardKept(keptOnly) }),
+            },
+      ).then((back) => {
+        // R-257: nor does this Undo reach the page nobody answered for.
+        if (back !== "none" && lost && others > 0) tellUnsure(others, into);
+      });
+    const description =
+      line ??
+      (others === 0
+        ? null
+        : // The last page sent may be in: nobody answered for it.
+          lost
+          ? `The other ${others} weren’t confirmed.`
+          : `The other ${others} weren’t added.`);
+    notify(added, {
+      undo: () => undo(true),
+      ...(description === null ? {} : { description }),
+      ...(draftIds.length === 0
+        ? {}
+        : {
+            secondAction: {
+              label: "Discard",
+              ariaLabel: `Discard the ${draftIds.length} kept in To finish`,
+              onClick: () =>
+                void discardKept(draftIds, {
+                  description: `${added}.`,
+                  undo: () => undo(false),
+                }),
+            },
+          }),
+    });
   };
 
   const tellUnsure = (rows: number, into: AddableCellar) =>
@@ -505,7 +616,7 @@ export function ImportScreen({
       // R-256: left while it was sending, so nothing on screen says it.
       if (left.current) {
         const others = restOf(plan, stopped);
-        if (some) tellPart(stopped, cellar, false, others);
+        if (some) tellPart(stopped, cellar, null, others);
         else if (lost || unsure > 0) tellUnsure(othersIn(others), cellar);
         else notify(`Nothing added to ${cellar.name}`, { tone: "error" });
       }
@@ -602,22 +713,33 @@ export function ImportScreen({
     rest.current = toAdd;
     // F-39: a sheet over the per-call cap goes in as more than one send.
     const overCap = capWarning(commitState.plan.rows);
+    const long = tooLong.current;
+    const said =
+      (commitState.signedOut === true && failed === SIGNED_OUT_MESSAGE
+        ? null
+        : failed) ??
+      (long.length > 0 && toldLong === long.join()
+        ? `The name in ${rowsWords(long)} is over ${IMPORT_NAME_MAX} characters, so it can’t be kept. Shorten it, or close again to leave without it.`
+        : null);
     return (
       <footer className="flex min-h-18 shrink-0 items-center gap-3 border-hair border-t px-6 pt-3 pb-5 max-md:flex-wrap max-md:px-4 max-md:pb-0">
         {/* A file's lead counts every row; `partWords` has what is left. */}
         {part !== null && mode === "import" ? null : lead}
         <span className="grow max-md:hidden" />
-        {overCap !== null && failed === null && (
+        {overCap !== null && said === null && (
           <span role="status" className="t-cap text-ink">
             {overCap}
           </span>
         )}
-        {failed !== null && (
+        {said !== null && (
           <span role="alert" className="t-cap tabular text-ink">
             {part !== null && cellar !== undefined
-              ? `${failed} ${partWords(part, toAdd, cellar.name)}`
-              : failed}
+              ? `${said} ${partWords(part, toAdd, cellar.name)}`
+              : said}
           </span>
+        )}
+        {said === SIGNED_OUT_MESSAGE && (
+          <SignInAgain mode={mode} cellarId={cellarId} />
         )}
         {part !== null && (
           <Button
@@ -682,6 +804,7 @@ export function ImportScreen({
           : "h-dvh rounded-none data-[vaul-drawer-direction=bottom]:max-h-dvh"
       }
     >
+      {entry > 0 && <BackEntry key={entry} onBack={() => close(false)} />}
       <div
         data-slot="import-screen"
         className={cn(

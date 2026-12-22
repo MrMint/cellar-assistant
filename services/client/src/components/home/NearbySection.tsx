@@ -36,6 +36,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits, useUnitsKnown } from "@/components/user/units";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReread } from "@/hooks/useReread";
+import { now } from "@/lib/clock";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
 import { SEE_ALL_CLASS, SectionHead, SeeAllChevron } from "./HomeLayout";
@@ -331,13 +332,21 @@ function NearList({
   const [kind, setKind] = useState<string | null>(null);
   const [shown, setShown] = useState(NEAR_ROWS);
   const inBrowser = useInBrowser();
-  // The hold this section took over from may have run out already (VB-3).
-  const [late, setLate] = useState(
-    () =>
-      typeof document !== "undefined" &&
-      (nearIsOver() ||
-        document.querySelector('[data-near-hold="late"]') !== null),
+  // VB-3: whether this pick's hold ran out. The one this section took over
+  // from, or the page's own, may have already; but a place picked since is a
+  // wait of its own, and Near is drawn after it as tall as it is (R-272).
+  const [overSince] = useState(() =>
+    typeof document === "undefined"
+      ? 0
+      : document.querySelector('[data-near-hold="late"]') !== null
+        ? now()
+        : nearIsOver()
+          ? now() - performance.now()
+          : 0,
   );
+  const pickedAt = pick?.at ?? 0;
+  const [overFor, setOverFor] = useState<number | null>(null);
+  const late = pickedAt <= overSince || pickedAt === overFor;
   // VL-2: what Near took up when it was first drawn, until the person acts.
   const section = useRef<HTMLElement>(null);
   const [first, setFirst] = useState<{
@@ -347,7 +356,7 @@ function NearList({
     height: number;
   } | null>(null);
   const [acted, setActed] = useState(false);
-  const goLate = useCallback(() => setLate(true), []);
+  const goLate = useCallback(() => setOverFor(pickedAt), [pickedAt]);
   // Home-desktop `home`: the right column has no room for the kind chips
   // (they move to Map, through Show more) and its head draws no count.
   const desktop = useMediaQuery(breakpointUp("md"));
@@ -516,7 +525,7 @@ function NearList({
       point !== null &&
       (elsewhere || result.fetching || result.data === undefined));
   if (slot === "at-place" && waiting) {
-    return <NearHold onLate={goLate} over={late} />;
+    return <NearHold key={pickedAt} onLate={goLate} over={late} />;
   }
   if (locating || placement.slot !== slot) return null;
   if (point === null && !pickFailed) return null;

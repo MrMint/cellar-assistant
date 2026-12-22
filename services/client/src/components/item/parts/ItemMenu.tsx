@@ -1,6 +1,12 @@
 "use client";
 
-import { type ReactElement, useRef, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useClient, useMutation } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import {
@@ -125,6 +131,12 @@ export type ItemMenuProps = {
    * L, A, E and "." work on the page.
    */
   trigger?: ReactElement;
+  /**
+   * The bar the menu sits in, given the "More" popover (null without a
+   * `trigger`). It may be another bar at another width: the sheets are drawn
+   * outside it and stay (R-274).
+   */
+  bar?: (more: ReactNode) => ReactNode;
 };
 
 /** The rows' keys on desktop (Cellars-desktop `item-menu`, Keys table). */
@@ -210,10 +222,15 @@ export function ItemMenu({
   myReview,
   cellarId = null,
   trigger,
+  bar,
 }: ItemMenuProps) {
   const refreshAfterWrite = useRefreshAfterWrite();
   const navigate = useNavigate();
   const afterClose = useRef<ItemMenuAction | null>(null);
+  // A row picked in a menu the turn took away is not run by the next one.
+  useEffect(() => {
+    if (open) afterClose.current = null;
+  }, [open]);
   const [sheet, setSheet] = useState<ItemMenuAction | null>(null);
   /** R-50: which opening of a sheet this is, for a save that outlives it. */
   const opening = useRef(0);
@@ -503,7 +520,7 @@ export function ItemMenu({
 
   return (
     <>
-      {desktopMenu}
+      {bar === undefined ? desktopMenu : bar(desktopMenu)}
       {trigger === undefined && (
         <BottomSheet
           open={open}
