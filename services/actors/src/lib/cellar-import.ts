@@ -264,15 +264,16 @@ export const matchImportRows = async (
 
 type ParsedWriteRow = {
   readonly rowIndex: number;
-  readonly itemId: string | null;
-  readonly itemType: ItemType;
   readonly name: string;
   readonly vintage: number | null;
   readonly quantity: number;
-};
+} & (
+  | { readonly itemId: string; readonly itemType: ItemType }
+  // V2-1: a draft's kind may be nobody's yet.
+  | { readonly itemId: null; readonly itemType: ItemType | null }
+);
 
 const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
-  const itemType = itemTypeOf(row.itemType, row.rowIndex);
   const name = nameOf(row.name, row.rowIndex);
   const itemId =
     row.itemId === undefined || row.itemId === null
@@ -295,13 +296,24 @@ const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
       `row ${row.rowIndex}: quantity must be 1 to ${IMPORT_QUANTITY_MAX}`,
     );
   }
-  return {
+  const rest = {
     rowIndex: row.rowIndex,
-    itemId,
-    itemType,
     name,
     vintage: vintageYearOf(row.vintage, row.rowIndex),
     quantity: row.quantity,
+  };
+  if (itemId !== null) {
+    return {
+      ...rest,
+      itemId,
+      itemType: itemTypeOf(row.itemType, row.rowIndex),
+    };
+  }
+  return {
+    ...rest,
+    itemId,
+    itemType:
+      row.itemType === null ? null : itemTypeOf(row.itemType, row.rowIndex),
   };
 };
 
@@ -400,6 +412,7 @@ export const planImportRows = async (
       out.push({
         rowIndex: row.rowIndex,
         cellarItemId: ids[0] ?? null,
+        cellarItemIds: ids,
         draftId: null,
       });
     } else {
@@ -407,6 +420,7 @@ export const planImportRows = async (
       out.push({
         rowIndex: row.rowIndex,
         cellarItemId: null,
+        cellarItemIds: [],
         draftId: importDraftId(
           input.userId,
           input.cellarId,
@@ -541,7 +555,12 @@ export const heldImportResult = async (
     if (asSent === undefined) {
       // Unmatched now: a draft, unless the row was sent matched before.
       if (held.length > 0 || row.draftId === null) {
-        return { ...row, cellarItemId: null, draftId: null };
+        return {
+          ...row,
+          cellarItemId: null,
+          cellarItemIds: [],
+          draftId: null,
+        };
       }
       toFinish += 1;
       return row;
@@ -551,9 +570,15 @@ export const heldImportResult = async (
       last !== undefined &&
       last.n + 1 === asSent.quantity &&
       held.every((bottle) => bottle.item === asSent.item);
-    if (!landed) return { ...row, cellarItemId: null, draftId: null };
+    if (!landed) {
+      return { ...row, cellarItemId: null, cellarItemIds: [], draftId: null };
+    }
     added += held.length;
-    return { ...row, cellarItemId: held[0]?.id ?? null };
+    return {
+      ...row,
+      cellarItemId: held[0]?.id ?? null,
+      cellarItemIds: held.map((bottle) => bottle.id),
+    };
   });
   return { added, toFinish, rows };
 };

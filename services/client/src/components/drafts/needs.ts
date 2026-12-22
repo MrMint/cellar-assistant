@@ -13,6 +13,10 @@
  */
 import type { ApiItemType as ItemType } from "@/components/cellar-api/itemTypes";
 import {
+  containerCountLabel,
+  typeWords,
+} from "@/components/drink-log/type-words";
+import {
   formatBeerStyle,
   formatEnum,
   formatSakeType,
@@ -86,6 +90,8 @@ export type Draft = {
   readonly readFailure?: ReadFailure | null;
   /** When the draft last changed (ISO): the status line's "when". */
   readonly updatedAt?: string | null;
+  /** CAPTURE-13: how many bottles it lands as; one when nobody said. */
+  readonly quantity?: number;
 };
 
 /**
@@ -487,6 +493,9 @@ export const rowOf = (draft: Draft): DraftRow => {
         : [
             typeof style === "string" ? spec.style.words(style) : null,
             maker !== title ? maker : null,
+            (draft.quantity ?? 1) > 1
+              ? containerCountLabel(draft.itemType, draft.quantity ?? 1)
+              : null,
           ]
             .filter(
               (part): part is string => part !== null && part !== undefined,
@@ -526,6 +535,7 @@ export type FinishPlan = {
     readonly fields: DraftFields;
     readonly confirmedFields: string[];
     readonly vintageAnswer: VintageAnswer;
+    readonly quantity?: number;
   };
   /** Nothing blocks it: the draft can land as a bottle. */
   readonly complete: boolean;
@@ -587,6 +597,7 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
       fields,
       confirmedFields: Array.from(confirmed),
       vintageAnswer,
+      ...(draft.quantity === undefined ? {} : { quantity: draft.quantity }),
     },
     complete: needs.length === 0,
     needs,
@@ -600,6 +611,7 @@ export const restoreInput = (draft: Draft) => ({
   fields: fieldsOf(draft.draftFields),
   confirmedFields: [...draft.confirmedFields],
   vintageAnswer: draft.vintageAnswer,
+  ...(draft.quantity === undefined ? {} : { quantity: draft.quantity }),
 });
 
 /**
@@ -607,7 +619,7 @@ export const restoreInput = (draft: Draft) => ({
  * the draft's own cellar (the server's fallback), never one the client names.
  */
 export const confirmInput = (plan: FinishPlan) => {
-  const { fields, confirmedFields, vintageAnswer } = plan.save;
+  const { fields, confirmedFields, vintageAnswer, quantity } = plan.save;
   const attributes: Record<string, unknown> = { ...(fields.attributes ?? {}) };
   if (vintageAnswer === "NON_VINTAGE") attributes.vintage = null;
   return {
@@ -619,5 +631,14 @@ export const confirmInput = (plan: FinishPlan) => {
       : { description: fields.description }),
     attributes,
     confirmedFields,
+    ...(quantity === undefined ? {} : { quantity }),
   };
+};
+
+/** "Add a bottle", "Add 3 bottles": the primary, by the draft's count. */
+export const addWords = (draft: Draft): string => {
+  const count = draft.quantity ?? 1;
+  return count === 1
+    ? `Add a ${typeWords(draft.itemType).container}`
+    : `Add ${containerCountLabel(draft.itemType, count)}`;
 };

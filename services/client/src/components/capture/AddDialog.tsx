@@ -20,6 +20,7 @@ import {
   Recipe,
   Upload,
 } from "@/components/app/icons";
+import { notify } from "@/components/app/notify";
 import type { OpenAddOptions } from "@/components/app/overlays/app-keys";
 import { isTyping, usePageKeys } from "@/components/app/overlays/app-keys";
 import { Kbd } from "@/components/app/overlays/Kbd";
@@ -139,7 +140,9 @@ export function AddDialog({
       : ([choice, carried].find((id) =>
           cellars.some((cellar) => cellar.id === id),
         ) ?? defaultAddCellar(cellars, where.cellarId));
-  const cellarId = targetOf(picked);
+  // V1-8 (L3): "Don't add to a cellar", which only a press picks.
+  const [none, setNone] = useState(false);
+  const cellarId = none ? null : targetOf(picked);
   const [tab, setTab] = useState<AddTab>("label");
   const [view, setView] = useState<View>("drop");
   const [photo, setPhoto] = useState<string | null>(null);
@@ -173,6 +176,11 @@ export function AddDialog({
     }
     const first = images[0];
     if (first === undefined) return;
+    if (none && tab === "label" && images.length > 1) {
+      notify("Only the first photo is used", {
+        description: "Pick a cellar to add several at once.",
+      });
+    }
     const shot = await libraryImageToDataUrl(first);
     setPhoto(shot);
     setView("photo");
@@ -194,6 +202,7 @@ export function AddDialog({
         ? (queue?.cellarId ?? null)
         : null;
     setPicked(resumed);
+    setNone(false);
     if (start?.mode === "type" || start?.mode === "import") {
       goImport(start.mode, targetOf(null));
       return;
@@ -221,6 +230,19 @@ export function AddDialog({
         ? onImport({ mode, ...(into === null ? {} : { cellar: into }) })
         : navigate.push(href),
     );
+  };
+  /** Both fill a cellar, so with none picked they ask for one (L3). */
+  const pressImport = (mode: "type" | "import") => {
+    if (none) {
+      notify("Pick a cellar first", {
+        description:
+          mode === "type"
+            ? "Type it adds bottles to a cellar."
+            : "A spreadsheet adds bottles to a cellar.",
+      });
+      return;
+    }
+    goImport(mode);
   };
   // H-14: `ItemOnboarding` keeps a half-typed bottle in To finish when its
   // Close is pressed, then presses it again; if it can't be kept, it doesn't.
@@ -280,7 +302,7 @@ export function AddDialog({
       tab === "label"
     ) {
       event.preventDefault();
-      goImport("type");
+      pressImport("type");
     }
   };
 
@@ -290,9 +312,11 @@ export function AddDialog({
       ? "Scan a menu"
       : tab === "recipe"
         ? "Add a recipe"
-        : current === undefined
-          ? "Add"
-          : `Add to ${current.name}`;
+        : none
+          ? "Add to the catalog"
+          : current === undefined
+            ? "Add"
+            : `Add to ${current.name}`;
 
   return (
     <ResponsiveDialog
@@ -329,12 +353,16 @@ export function AddDialog({
             <AddCellarTitle
               cellars={cellars ?? []}
               value={cellarId}
-              onValueChange={setPicked}
+              none={none}
+              onValueChange={(next) => {
+                setPicked(next);
+                setNone(next === null);
+              }}
             />
           ) : (
             // Over a photo, the form below says (and picks) where it goes.
             <h2 className="t-title line-clamp-1 text-ink">
-              {labelForm ? "Add a bottle" : title}
+              {labelForm && !none ? "Add a bottle" : title}
             </h2>
           )}
         </header>
@@ -406,7 +434,7 @@ export function AddDialog({
               tab={tab}
               onFiles={(files) => void takeFiles(files)}
               onChoose={choose}
-              onType={() => goImport("type")}
+              onType={() => pressImport("type")}
               onPasteRecipe={() => {
                 // CAPTURE-8: as `goImport`, once the dialog's entry is off.
                 onOpenChange(false);
@@ -415,7 +443,7 @@ export function AddDialog({
                 );
               }}
               onWebcam={() => setView("cam")}
-              onImport={() => goImport("import")}
+              onImport={() => pressImport("import")}
             />
           ) : view === "cam" ? (
             <WebcamCapture
@@ -443,8 +471,9 @@ export function AddDialog({
                     />
                   }
                   // Starts at the title's cellar; the form's title picks from
-                  // here on (one picker).
-                  cellars={cellars ?? []}
+                  // here on (one picker). With none picked it is given no
+                  // cellars, or it would fall back to the home one.
+                  {...(none ? {} : { cellars: cellars ?? [] })}
                   {...(current === undefined
                     ? {}
                     : { cellarId: current.id, cellarName: current.name })}

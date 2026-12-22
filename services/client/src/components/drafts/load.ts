@@ -103,6 +103,7 @@ export async function loadNeedsDetails(
       reason: node.toFinishReason ?? null,
       readFailure: node.readFailure ?? null,
       updatedAt: node.updatedAt,
+      quantity: node.quantity,
     })),
     menuMatches,
     endCursor: page.data.pageInfo.hasNextPage
