@@ -235,7 +235,10 @@ describe("the cellar list", () => {
     assert.equal([...html.matchAll(/data-slot="cellar-list-tile"/g)].length, 1);
     const text = textOf(html);
     assert.match(text, /Red one/);
-    assert.match(text, /2\s*All wine\s*1\s*Red\s*1\s*White/);
+    // V3-11: while Open is on, the counts are of the open ones.
+    assert.match(text, /2\s*All\b/);
+    assert.match(text, /1\s*All wine\s*1\s*Red/);
+    assert.doesNotMatch(text, /White/);
     assert.match(text, /3 bottles · 2 open · 1 match/);
     const pressed = [...html.matchAll(/aria-pressed="true"/g)].length;
     assert.equal(pressed, 3, "Open, Wine and All wine");
@@ -400,5 +403,47 @@ describe("Added today (F-130, W2-13)", () => {
       assert.doesNotMatch(cls, /(^| )w-40( |$)/);
     }
     assert.match(html, /class="-mx-4 flex snap-x scroll-px-4 gap-4 /);
+  });
+});
+
+describe("the third look (qa2 cellar-c)", () => {
+  test("V3-23: in Rows, Added today is rows, without a second copy of an id", () => {
+    const html = render(
+      <AddedToday
+        bottles={bottles.slice(0, 2)}
+        view="rows"
+        onPeek={() => {}}
+      />,
+    );
+    assert.equal([...html.matchAll(/data-slot="cellar-list-row"/g)].length, 2);
+    assert.doesNotMatch(html, /data-slot="cellar-list-tile"/);
+    // The list below carries the same bottles, and their ids.
+    assert.doesNotMatch(
+      html,
+      /data-slot="cellar-list-row"[^>]*id="|id="[^"]*"[^>]*data-slot="cellar-list-row"/,
+    );
+  });
+
+  test("V3-24: somebody else's empty cellar says whose it is", () => {
+    const html = render(
+      <CellarList
+        {...props({
+          canEdit: false,
+          ownerName: "Sam",
+          bottles: [],
+          bottleCount: 0,
+          empty: true,
+          body: <p>frame</p>,
+        })}
+      />,
+    );
+    assert.match(html, /data-slot="cellar-list-count"[^>]*>Sam</);
+  });
+
+  test("H-79: the compact bar's Back is out of the page until the bar shows", () => {
+    const bar = render(<CellarList {...props()} />).match(
+      /<div[^>]*data-slot="cellar-list-compact"[\s\S]*?class="([^"]*)"[\s\S]*?class="([^"]*)"/,
+    );
+    assert.match(`${bar?.[1]} ${bar?.[2]}`, /(^| )invisible( |$)/);
   });
 });

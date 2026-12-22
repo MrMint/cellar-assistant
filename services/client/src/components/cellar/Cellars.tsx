@@ -108,21 +108,21 @@ function NewCellarButton({
 /**
  * Every cellar of yours is empty (Cellars-desktop `index-empty`, Q-32:
  * sign-up makes the starter My Cellar): under the cards, "Nothing in My
- * Cellar yet" and one solid Add an item, which opens Add (the dialog from
+ * Cellar yet" ("Nothing left in" once bottles there are finished, as the
+ * cellar's own page, V3-22) and one solid Add an item, which opens Add (the dialog from
  * `md`, `/add` on a phone). New cellar stays outlined in the header.
  */
 function NothingYet({ cards }: { cards: readonly IndexCard[] }) {
   const navigate = useNavigate();
-  const where = cards.length === 1 ? cards[0]?.name : undefined;
+  const where = cards.length === 1 ? (cards[0]?.name ?? "") : "your cellars";
+  const finished = cards.some((card) => card.finished > 0);
   return (
     <div
       data-slot="cellars-nothing-yet"
       className="flex flex-col items-start gap-3 pt-6 md:pt-12"
     >
       <p className="t-title m-0 text-ink md:font-light">
-        {where !== undefined
-          ? `Nothing in ${where} yet`
-          : "Nothing in your cellars yet"}
+        {finished ? `Nothing left in ${where}` : `Nothing in ${where} yet`}
       </p>
       <Button
         type="button"

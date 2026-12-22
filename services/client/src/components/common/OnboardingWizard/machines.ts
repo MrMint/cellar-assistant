@@ -259,6 +259,13 @@ export const OnboardingMachine = createMachine(
         itemOnboardingId: string;
         /** Whether a label photograph actually reached the read. */
         labelSent: boolean;
+        /**
+         * V1-4: the server holds this session. Opened offline, the form has
+         * none yet, and nothing can be saved to it until one is started.
+         */
+        sessionOpen: boolean;
+        /** H-62: the cellar the server refused; cleared from `cellarId`. */
+        refusedCellarId?: string;
         defaults?: OnboardingDefaults;
         /**
          * Why nothing was read, as words for a person (N07: chosen by
@@ -295,7 +302,12 @@ export const OnboardingMachine = createMachine(
         /** The cellar_items ID after adding item to cellar (used for redirect) */
         cellarItemId?: string;
         /** Minted up front so a retried add files one bottle. */
-        newCellarItemId: string;
+        /** One id per bottle to file, topped up to `quantity` when it files. */
+        newCellarItemIds: readonly string[];
+        /** H-77: how many bottles this lands as; a resumed draft's count. */
+        quantity: number;
+        /** Every bottle filed; `cellarItemId` is the first. */
+        cellarItemIds?: readonly string[];
         cellarId?: string;
         navigate: Navigate;
         retryCount: number;
@@ -355,6 +367,7 @@ export const OnboardingMachine = createMachine(
           }
         | { type: "SET_TYPE"; itemType: ApiItemType }
         | { type: "SET_CELLAR"; cellarId: string | null }
+        | { type: "SET_QUANTITY"; quantity: number }
         | { type: "CREATED"; itemId: string; name?: string }
         | { type: "USE_MATCH" }
         | { type: "DISMISS_MATCH" }
@@ -417,7 +430,8 @@ export const OnboardingMachine = createMachine(
     },
     context: ({ input }) => ({
       itemOnboardingId: input.resumeId ?? crypto.randomUUID(),
-      newCellarItemId: crypto.randomUUID(),
+      newCellarItemIds: [],
+      quantity: 1,
       urqlClient: input.urqlClient,
       cellarId: input.cellarId ?? undefined,
       navigate: input.navigate,
@@ -426,6 +440,7 @@ export const OnboardingMachine = createMachine(
       declinedItemIds: [],
       imageMatches: [],
       labelSent: false,
+      sessionOpen: false,
       itemType: input.itemType,
       draft: input.draft,
       resumed: input.resumeId !== undefined,
@@ -465,6 +480,10 @@ export const OnboardingMachine = createMachine(
         actions: assign({
           cellarId: ({ event }) => event.cellarId ?? undefined,
         }),
+      },
+      SET_QUANTITY: {
+        guard: ({ context }) => isNil(context.cellarItemId),
+        actions: assign({ quantity: ({ event }) => event.quantity }),
       },
     },
     states: {
@@ -646,6 +665,8 @@ export const OnboardingMachine = createMachine(
               assign({
                 candidateCount: ({ event }) => event.output.candidateCount ?? 0,
                 unknownKind: ({ event }) => event.output.unknownKind === true,
+                quantity: ({ event, context }) =>
+                  event.output.quantity ?? context.quantity,
                 // H5C-be-mig-1: only a resumed draft carries a count of its
                 // own; a session started here closes expecting 0.
                 reopenCount: ({ event, context }) =>
@@ -664,16 +685,24 @@ export const OnboardingMachine = createMachine(
                 defaults: ({ event }) => event.output.defaults,
                 confidence: ({ event }) => event.output.confidence,
                 extractionError: ({ event }) => event.output.extractionError,
+                sessionOpen: true,
+                refusedCellarId: ({ event, context }) =>
+                  event.output.cellarRefused === true
+                    ? context.cellarId
+                    : undefined,
                 labelSent: ({ event, context }) =>
                   event.output.labelSent ??
                   (isNotNil(context.frontLabelFileId) ||
                     isNotNil(context.backLabelFileId)),
                 // F-59: a saved draft opens on the cellar it was saved
                 // against, not the last-used default set at mount.
-                cellarId: ({ event, context }) =>
-                  context.cellarPinned || isNil(event.output.draftCellarId)
+                cellarId: ({ event, context }) => {
+                  if (event.output.cellarRefused === true) return undefined;
+                  return context.cellarPinned ||
+                    isNil(event.output.draftCellarId)
                     ? context.cellarId
-                    : event.output.draftCellarId,
+                    : event.output.draftCellarId;
+                },
               }),
               // A resumed draft uploaded nothing here: its label's file is
               // the one the session stored (X06), and so is its display
@@ -768,6 +797,8 @@ export const OnboardingMachine = createMachine(
             {
               guard: ({ context, event }) =>
                 context.quickAddEnabled &&
+                // H-77: the sheet says +1; a counted draft shows its count.
+                context.quantity === 1 &&
                 canQuickAdd({
                   labelSent: context.labelSent,
                   confidence: context.confidence,
@@ -967,6 +998,13 @@ export const OnboardingMachine = createMachine(
                         backLabelFileId: event.output.backLabelFileId,
                         confidence: event.output.confidence,
                         labelSent: true,
+                        sessionOpen: true,
+                        ...(event.output.cellarRefused === true
+                          ? {
+                              refusedCellarId: context.cellarId,
+                              cellarId: undefined,
+                            }
+                          : {}),
                         refill: {
                           id: event.output.itemOnboardingId,
                           defaults: event.output.defaults,
@@ -991,7 +1029,15 @@ export const OnboardingMachine = createMachine(
         },
       },
       addItemToCellar: {
-        entry: assign({ error: undefined }),
+        // The ids already minted stay, so a retry names the same bottles.
+        entry: assign({
+          error: undefined,
+          newCellarItemIds: ({ context }) =>
+            Array.from(
+              { length: context.quantity },
+              (_, n) => context.newCellarItemIds[n] ?? crypto.randomUUID(),
+            ),
+        }),
         invoke: {
           src: "insertCellarItem",
           input: ({
@@ -999,7 +1045,7 @@ export const OnboardingMachine = createMachine(
               existingItemId,
               itemType,
               cellarId,
-              newCellarItemId,
+              newCellarItemIds,
               urqlClient,
               displayImageDataUrl,
               displayImageFileId,
@@ -1008,7 +1054,7 @@ export const OnboardingMachine = createMachine(
             itemId: existingItemId ?? "",
             itemType,
             cellarId: cellarId ?? "",
-            cellarItemId: newCellarItemId,
+            cellarItemIds: newCellarItemIds,
             urqlClient,
             displayImage: displayImageDataUrl,
             displayImageFileId,
@@ -1017,7 +1063,8 @@ export const OnboardingMachine = createMachine(
             target: "finalPrompt",
             actions: [
               assign({
-                cellarItemId: ({ event }) => event.output.itemId,
+                cellarItemId: ({ event }) => event.output.cellarItemIds[0],
+                cellarItemIds: ({ event }) => event.output.cellarItemIds,
               }),
               "closeMatchedOnboarding",
             ],

@@ -20,17 +20,20 @@ export function IntoCellar({
   cellars,
   value,
   onValueChange,
+  verb = "Into",
 }: {
   cellars: readonly AddableCellar[];
   value: string | null;
   onValueChange: (cellarId: string) => void;
+  /** Type it says "Add to Home Cellar" (V1-30). */
+  verb?: "Into" | "Add to";
 }) {
   const [open, setOpen] = useState(false);
   const current = cellars.find((cellar) => cellar.id === value);
   const words =
-    current === undefined ? "Pick a cellar" : `Into ${current.name}`;
+    current === undefined ? "Pick a cellar" : `${verb} ${current.name}`;
   if (cellars.length < 2) {
-    return <span className="t-cap text-ink-2">{words}</span>;
+    return <span className="t-cap line-clamp-2 text-ink-2">{words}</span>;
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>

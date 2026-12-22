@@ -45,12 +45,12 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "filed row.",
   },
   "capture/where.ts": {
-    calls: 3,
+    calls: 4,
     reason:
       "MC-where's `useWhere()` reads through the urql context directly, " +
       "not `useQuery`: the shell draws ＋ (which calls it) in trees with no " +
       "urql provider — the kit gallery, markup tests — where `useQuery` " +
-      "throws. Three gated reads, each inside an effect whose `live` flag " +
+      "throws. Four gated reads, each inside an effect whose `live` flag " +
       "drops a stale answer: the writable-cellars read (F-12, once per " +
       "client), the 150 m `mapBrowse` box (once per cookie position), and " +
       "the is-it-yours place read for its nearest few (F-13).",

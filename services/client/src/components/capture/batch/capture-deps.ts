@@ -197,6 +197,16 @@ export function captureDepsFor(
           onboardingId: id,
         };
       }
+      // H-62: the cellar is not one this person can add to, and every photo
+      // here is for it, so the run stops and says that.
+      if (read.cellarRefused === true) {
+        return {
+          kind: "stop",
+          title: "You can't add to this cellar",
+          detail: "Pick another cellar, then add these photos again.",
+          onboardingId: id,
+        };
+      }
       const outcome = await settleRead(read, { cellarId, itemType }, settle);
       if (outcome.kind === "added") {
         // The label as the bottle's picture, as the phone's run does; a

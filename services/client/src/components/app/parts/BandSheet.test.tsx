@@ -21,6 +21,7 @@ const sheet = (
       rank={3}
       band={4}
       listName="Teas"
+      listType="tea"
       counts={{ 5: 1, 4: 9 }}
       onChoose={() => {}}
       onExactPosition={() => {}}

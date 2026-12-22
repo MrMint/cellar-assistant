@@ -139,7 +139,14 @@ describe("the import's cellar rule", () => {
 
 describe("runImport", () => {
   const ok = (n: number): ReturnType<ImportSend> =>
-    Promise.resolve({ ok: true, added: n, toFinish: 0, cellarItemIds: [] });
+    Promise.resolve({
+      ok: true,
+      added: n,
+      toFinish: 0,
+      firstIds: [],
+      cellarItemIds: [],
+      draftIds: [],
+    });
 
   it("sends nothing when there is nothing to write", async () => {
     let calls = 0;
@@ -212,7 +219,9 @@ describe("runImport", () => {
         ok: true,
         added: 0,
         toFinish: input.rows.length,
+        firstIds: [],
         cellarItemIds: [],
+        draftIds: [],
       });
     const rows = Array.from({ length: 150 }, (_, i) => ({
       rowIndex: i,
@@ -253,7 +262,9 @@ describe("the per-call bottle cap (F-39)", () => {
         ok: true,
         added: pages.at(-1) ?? 0,
         toFinish: 0,
+        firstIds: [],
         cellarItemIds: [],
+        draftIds: [],
       });
     };
     // 100 rows of 24 is 2,400 bottles: one page by rows, three by bottles.

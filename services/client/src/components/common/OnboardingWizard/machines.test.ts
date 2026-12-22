@@ -134,7 +134,7 @@ const run = ({
         async ({ input }: { input: InsertCellarItemInput }) => {
           if (addFails) throw new Error("refused");
           filed.push(input);
-          return { itemId: input.cellarItemId };
+          return { cellarItemIds: input.cellarItemIds };
         },
       ),
       closeOnboarding: fromPromise(
@@ -879,7 +879,7 @@ describe("defaults the person can change (X05)", () => {
           insertCellarItem: fromPromise(
             async ({ input }: { input: InsertCellarItemInput }) => {
               filed.push(input);
-              return { itemId: input.cellarItemId };
+              return { cellarItemIds: input.cellarItemIds };
             },
           ),
         },

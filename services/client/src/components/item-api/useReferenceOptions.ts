@@ -1,6 +1,9 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useQuery } from "urql";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { useReread } from "@/hooks/useReread";
 import { MoreCountriesQuery, ReferenceOptionsQuery } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { type AttributeField, STATIC_OPTIONS } from "./itemFormRules";
@@ -111,6 +114,28 @@ export const useReferenceOptions = () => {
     pause: nextCursor === null,
   });
 
+  // V1-5: a list that failed to load (a form opened offline) is read again
+  // once the browser is back online: once per connection, so a server that
+  // keeps refusing is not asked in a loop.
+  const readAgain = useReread(ReferenceOptionsQuery, {});
+  const readMoreAgain = useReread(MoreCountriesQuery, {
+    after: nextCursor ?? "",
+  });
+  const online = useOnlineStatus();
+  const retried = useRef(false);
+  const failed = error !== undefined;
+  const moreFailed = moreError !== undefined;
+  useEffect(() => {
+    if (!online) {
+      retried.current = false;
+      return;
+    }
+    if (retried.current || !(failed || moreFailed)) return;
+    retried.current = true;
+    if (failed) void readAgain();
+    if (moreFailed) void readMoreAgain();
+  }, [online, failed, moreFailed, readAgain, readMoreAgain]);
+
   const optionsFor = (field: AttributeField): ReferenceOption[] => {
     if (field.kind === "static") {
       const key = field.options;
@@ -137,6 +162,8 @@ export const useReferenceOptions = () => {
       nextCursor,
       moreArrived: more !== undefined || moreError !== undefined,
     }),
-    error,
+    // The countries past the first page count too: a value there would
+    // otherwise look unknown, not unread.
+    error: error ?? moreError,
   };
 };

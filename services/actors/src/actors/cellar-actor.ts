@@ -125,6 +125,7 @@ import type {
   RemovedCellarItem,
   RestoreCellarItemInput,
   StarterCellarInput,
+  TakenBackItemsDto,
   UpdateCellarInput,
   UpdateCellarItemInput,
 } from "@cellar-assistant/contracts";
@@ -143,6 +144,7 @@ import {
   type DrinkSoonDto,
   declaredMethods,
   ForbiddenError,
+  IMPORT_BOTTLES_MAX,
   ITEM_TYPES,
   isCellarItemSource,
   isItemType,
@@ -1481,6 +1483,70 @@ export class CellarActor
     return { id };
   }
 
+  /**
+   * CAPTURE-15: Undo for an add of several bottles. Touched is decided in the
+   * delete itself, against rows locked first, so a bottle opened or logged
+   * while Undo is on its way stays. Only this cellar's rows are named: a
+   * bottle moved away is `missing`, as is an id that names nothing or a
+   * bottle in a cellar the caller cannot see.
+   */
+  async takeBackItems(
+    ctx: Ctx,
+    cellarItemIds: readonly string[],
+  ): Promise<TakenBackItemsDto> {
+    const aggregate = this.requireAggregate();
+    await this.#requireOwner(ctx, aggregate);
+    const ids = [
+      ...new Set(
+        cellarItemIds.map((id) =>
+          requireUuid(id, "cellarItemIds").toLowerCase(),
+        ),
+      ),
+    ];
+    if (ids.length > IMPORT_BOTTLES_MAX) {
+      throw new ValidationError(
+        `at most ${IMPORT_BOTTLES_MAX} bottles a call; this one names ${ids.length}`,
+      );
+    }
+    if (ids.length === 0) return { removed: [], kept: [], missing: [] };
+
+    const here = and(
+      eq(cellarItems.cellarId, this.key),
+      inArray(cellarItems.id, ids),
+    );
+    const { held, gone } = await this.tx(async (tx) => {
+      // The lock makes a check-in on one of these wait, or be seen below.
+      const locked = await tx
+        .select({ id: cellarItems.id })
+        .from(cellarItems)
+        .where(here)
+        .orderBy(cellarItems.id)
+        .for("update");
+      const deleted = await tx
+        .delete(cellarItems)
+        .where(
+          and(
+            here,
+            sql`${cellarItems.openAt} is null`,
+            sql`${cellarItems.emptyAt} is null`,
+            sql`${cellarItems.percentageRemaining} = 100`,
+            sql`not exists (select 1 from ${checkIns} where ${checkIns.cellarItemId} = ${cellarItems.id})`,
+          ),
+        )
+        .returning({ id: cellarItems.id });
+      return {
+        held: new Set(locked.map((row) => row.id.toLowerCase())),
+        gone: new Set(deleted.map((row) => row.id.toLowerCase())),
+      };
+    });
+    if (gone.size > 0) await this.reload();
+    return {
+      removed: ids.filter((id) => gone.has(id)),
+      kept: ids.filter((id) => held.has(id) && !gone.has(id)),
+      missing: ids.filter((id) => !held.has(id)),
+    };
+  }
+
   /* ---------------------------------------------------------------------- */
   /* Internals                                                               */
   /* ---------------------------------------------------------------------- */
@@ -1847,15 +1913,26 @@ export class CellarActor
 
   /**
    * The DTO as `ctx` may read it: a cellar shared with somebody who may not
-   * see its owner's unshared place reads as having none (H5-186).
+   * see its owner's unshared place reads as having none (H5-186), and so does
+   * a public one to anybody but its owners and the creator's friends: the
+   * place can be a home address (qa2 L18).
    */
   async #visibleDto(ctx: Ctx, aggregate: CellarAggregate): Promise<CellarDto> {
     const { placeId } = aggregate.cellar;
     const visible =
-      placeId !== null && (await placeIsVisible(this.db, ctx, placeId))
+      placeId !== null &&
+      (await this.#maySeePlace(ctx, aggregate)) &&
+      (await placeIsVisible(this.db, ctx, placeId))
         ? placeId
         : null;
     return this.#toDto(aggregate, visible);
+  }
+
+  async #maySeePlace(ctx: Ctx, aggregate: CellarAggregate): Promise<boolean> {
+    const target = access(aggregate);
+    if (bypassesPolicy(ctx) || isCellarOwner(target, ctx.viewerId)) return true;
+    return (await cellarVisibility(this.db, ctx, target))
+      .viewerIsFriendOfCreator;
   }
 
   #toDto(

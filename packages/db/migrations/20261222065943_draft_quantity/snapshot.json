@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6118a360-ec66-40eb-8e8a-654a0768e9c2",
+  "prevIds": [
+    "74bc57cb-4001-4b03-ac27-e35c717d61ef"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "item_onboardings",
+        "quantity"
+      ],
+      "writes": [
+        "s|col|public.item_onboardings.quantity",
+        "n|col|public.item_onboardings.quantity",
+        "e|col|public.item_onboardings.quantity"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "item_onboardings"
+      ],
+      "writes": [
+        "s|ck|public.item_onboardings.item_onboardings_quantity_check",
+        "n|ck|public.item_onboardings.item_onboardings_quantity_check",
+        "e|ck|public.item_onboardings.item_onboardings_quantity_check",
+        "n|con|public.item_onboardings.item_onboardings_quantity_check"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public",
+        "n|col|public.item_onboardings.quantity"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "quantity",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "item_onboardings_quantity_check",
+        "value": "((quantity >= 1) AND (quantity <= 99))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

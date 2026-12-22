@@ -57,10 +57,32 @@ export const ImportCellarItemsMutation = graphql(
             node {
               rowIndex
               cellarItemId
+              cellarItemIds
               draftId
             }
           }
         }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * CAPTURE-15: Undo for an add of several bottles. Leaves any opened or
+ * logged since, and says which.
+ */
+export const TakeBackCellarItemsMutation = graphql(
+  `
+  mutation TakeBackCellarItems($cellarId: ID!, $cellarItemIds: [ID!]!) {
+    takeBackCellarItems(cellarId: $cellarId, cellarItemIds: $cellarItemIds) {
+      __typename
+      ... on TakenBackCellarItems {
+        removedIds
+        keptIds
+        missingIds
       }
       ...ActorErrorFields
     }

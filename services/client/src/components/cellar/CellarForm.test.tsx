@@ -224,6 +224,30 @@ describe("New cellar's type (F-76, H5C-cellara-3)", () => {
   });
 });
 
+describe("Who sees where a cellar is (V3-4, L18)", () => {
+  for (const place of [null, { id: "p1", name: "Home" }]) {
+    test(`the form says so ${place === null ? "before" : "after"} a place is picked`, async () => {
+      const { LocationField } = await import("./CellarForm");
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const { Client, Provider } = await import("urql");
+      const client = new Client({ url: "http://test.invalid", exchanges: [] });
+      const html = renderToStaticMarkup(
+        <Provider value={client}>
+          <LocationField
+            place={place}
+            onChange={() => {}}
+            text=""
+            onTextChange={() => {}}
+            inputId="where"
+            disabled={false}
+          />
+        </Provider>,
+      );
+      assert.match(html, /Only you, co-owners and friends see this\./);
+    });
+  }
+});
+
 describe("New cellar's Co-owners (F-286)", () => {
   const markup = async (value: string[]) => {
     const { CoOwnersField } = await import("./CellarForm");

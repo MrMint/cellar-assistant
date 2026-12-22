@@ -647,7 +647,9 @@ export const CellarType = CellarLoadable.implement({
       nullable: true,
       description:
         "H5-186: where the cellar is; its point is the place's. Null when " +
-        "unset, or when it is somebody's unshared place you may not see.",
+        "unset, when it is somebody's unshared place you may not see, or " +
+        "when you are not an owner or a friend of the creator (it can be a " +
+        "home address).",
       resolve: (cellar) =>
         cellar.placeId === null ? null : { id: cellar.placeId },
     }),

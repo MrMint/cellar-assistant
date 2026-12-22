@@ -322,8 +322,8 @@ describe("CellarPicker rows (ADD-58: kit row-pick)", () => {
       o.querySelector('[data-slot="pick-mark"]')?.getAttribute("data-state"),
     );
     assert.deepEqual(marks, ["on", "off", "off", "off"]);
-    assert.match(options[0]?.textContent ?? "", /27 items/);
-    assert.match(options[1]?.textContent ?? "", /1 item$/);
+    assert.match(options[0]?.textContent ?? "", /27 bottles/);
+    assert.match(options[1]?.textContent ?? "", /1 bottle$/);
     assert.match(options[2]?.textContent ?? "", /Empty$/);
     assert.match(options[3]?.textContent ?? "", /^Don.t add to a cellar/);
     assert.doesNotMatch(document.body.textContent ?? "", /No bottle kept/);

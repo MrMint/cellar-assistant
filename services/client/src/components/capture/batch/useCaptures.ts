@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { useClient, useMutation } from "urql";
+import { useClient } from "urql";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
+import { useDraftWrite } from "@/components/common/OnboardingWizard/useDraftWrite";
 import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { defaultItemType, readCapturePrefs } from "@/lib/capture/capture-prefs";
 import { feedback } from "@/lib/feedback";
 import { captureDepsFor } from "./capture-deps";
@@ -54,10 +56,11 @@ export function useStartCaptures(): (
 ) => CaptureQueue {
   const client = useClient();
   // F-178: a session a resend or Replace photo replaces is thrown out.
-  const [, discardDraft] = useMutation(DiscardNeedsDetailsDraftMutation);
+  const discardDraft = useDraftWrite(DiscardNeedsDetailsDraftMutation);
+  const refresh = useBackgroundRefresh();
   return useCallback(
-    (files, cellarId) =>
-      startCaptures(
+    (files, cellarId) => {
+      const queue = startCaptures(
         files,
         cellarId,
         captureDepsFor(
@@ -67,8 +70,12 @@ export function useStartCaptures(): (
             void discardDraft({ onboardingId });
           },
         ),
-      ),
-    [client, discardDraft],
+      );
+      // V1-10: once the photos are read, "N to finish" is read again.
+      void queue.idle().then(refresh);
+      return queue;
+    },
+    [client, discardDraft, refresh],
   );
 }
 
@@ -78,8 +85,11 @@ export function useStartCaptures(): (
  */
 export function useFinishRun(): (queue: CaptureQueue) => void {
   const navigate = useNavigate();
+  const refresh = useBackgroundRefresh();
   return useCallback(
     (queue) => {
+      // V1-10: photos added since the first, too.
+      void queue.idle().then(refresh);
       const { rows, stopped } = queue.snapshot();
       const { href, toast } = landing(queue.cellarId, rows, {
         stopped: stopped !== null,
@@ -101,6 +111,7 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
           undo: () => {
             void Promise.all(toast.rowIds.map((id) => queue.undo(id)))
               .then(() => {
+                refresh();
                 feedback("success");
                 notify("Taken back out");
                 navigate.replace(landing(queue.cellarId, []).href);
@@ -118,6 +129,6 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
         });
       }
     },
-    [navigate],
+    [navigate, refresh],
   );
 }

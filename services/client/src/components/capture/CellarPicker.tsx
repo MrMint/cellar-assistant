@@ -32,13 +32,13 @@ const SINGULAR = { items: "item", bottles: "bottle", bags: "bag" } as const;
 
 /**
  * A picker row's meta line in the boards' `cellarLine` words (ADD-58,
- * H5-69, H5-135): "27 bottles · 5 open", "1 item", or "Empty". No open part
+ * H5-69, H5-135): "27 bottles · 5 open", "1 bottle", or "Empty". No open part
  * when nothing is open.
  */
 export const cellarMeta = (cellar: AddableCellar): string | null => {
   if (cellar.itemCount === undefined) return null;
   if (cellar.itemCount === 0) return "Empty";
-  const noun = cellar.noun ?? "items";
+  const noun = cellar.noun ?? "bottles";
   const count = `${cellar.itemCount} ${cellar.itemCount === 1 ? SINGULAR[noun] : noun}`;
   const open = cellar.openCount ?? 0;
   return open > 0 ? `${count} · ${open} open` : count;
@@ -114,7 +114,7 @@ export function CellarPicker({
           setOpen(true);
         }}
         className={cn(
-          "inline-flex h-11 min-w-0 items-center gap-1 rounded-lg px-2 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
+          "inline-flex h-11 min-w-0 max-w-full items-center gap-1 rounded-lg border border-edge-2 px-3 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
           className,
         )}
       >

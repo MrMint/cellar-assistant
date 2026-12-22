@@ -33,6 +33,11 @@ export type CreateOnboardedItemInput = {
   sessionBarcode?: string;
   /** DECISIONS 34: the guessed fields the person touched (server names). */
   confirmedFields?: readonly string[];
+  /**
+   * H-77: kept on the session, so the draft Undo brings back has the count
+   * it was added with. The bottles themselves are filed by the next step.
+   */
+  quantity?: number;
 };
 
 const BARCODE_NOT_SAVED =
@@ -86,6 +91,7 @@ export const createOnboardedItem = async ({
   barcode,
   sessionBarcode,
   confirmedFields,
+  quantity,
 }: CreateOnboardedItemInput): Promise<string> => {
   const typed = normalizeBarcode(barcode);
   const problem = typed === "" ? null : barcodeProblem(typed);
@@ -103,6 +109,7 @@ export const createOnboardedItem = async ({
             ...(confirmedFields === undefined
               ? {}
               : { confirmedFields: [...confirmedFields] }),
+            ...(quantity === undefined ? {} : { quantity }),
           },
         })
         .toPromise()
