@@ -113,6 +113,40 @@ const onDeadEntry = (): boolean => {
   );
 };
 
+/** The overlay entry a navigation on its way started from (VH-9). */
+let leaving: unknown;
+
+/**
+ * Call just before a router push. Next adds the new page's entry only once
+ * the page has loaded, and drops a navigation still loading when the history
+ * moves. So a sheet that navigates and closes must not step back meanwhile: it
+ * leaves its entry where it is, and the push takes that entry's place. Returns
+ * whether an overlay's entry is being left: then call `overlayLeft` once the
+ * navigation is over.
+ */
+export function leaveFromOverlay(): boolean {
+  if (!onOverlayEntry()) return false;
+  leaving = overlayIdOf(window.history.state);
+  return true;
+}
+
+/** Whether a push on its way is about to take the current entry's place. */
+export const pushTakesEntry = (): boolean =>
+  leaving !== undefined && overlayIdOf(window.history.state) === leaving;
+
+/**
+ * The navigation is over. One that never landed left its closed sheet's entry
+ * on the history, so that comes off now, as the sheet closing would have.
+ */
+export function overlayLeft(): void {
+  const stranded =
+    pushTakesEntry() && !stack.some((layer) => layer.id === leaving);
+  leaving = undefined;
+  if (!stranded) return;
+  ownPops += 1;
+  window.history.back();
+}
+
 /** Our own pushes, which the push wrapper lets through as pushes. */
 let pushingOwn = false;
 let wrappedPush: History["pushState"] | undefined;
@@ -143,11 +177,12 @@ const wrapPush = (): void => {
     unused: string,
     url?: string | URL | null,
   ) {
+    const from = overlayIdOf(history.state);
     const leavesOverlay =
       !pushingOwn &&
-      overlayIdOf(history.state) !== undefined &&
+      from !== undefined &&
       pathnameOf(url) !== null &&
-      pathnameOf(url) !== window.location.pathname;
+      (from === leaving || pathnameOf(url) !== window.location.pathname);
     return (leavesOverlay ? replace : push).call(history, data, unused, url);
   };
   history.pushState = wrappedPush;
@@ -278,6 +313,7 @@ export function useOverlayLayer(
       }
       if (!layer.pushed) return;
       if (currentEntryIs(id)) {
+        if (leaving === id) return;
         ownPops += 1;
         window.history.back();
       } else {
@@ -292,6 +328,7 @@ export function resetLayers(): void {
   stack.length = 0;
   buried.clear();
   ownPops = 0;
+  leaving = undefined;
   waiting = [];
   forPage = [];
   if (settleTimer !== undefined) clearTimeout(settleTimer);

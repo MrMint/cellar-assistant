@@ -8,6 +8,7 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import { typeWords } from "@/components/drink-log/type-words";
 import {
   itemCardFromFragment,
   primaryBrandName,
@@ -130,7 +131,7 @@ export function TypeAheadRow({
         type="button"
         variant="quiet"
         disabled={disabled}
-        aria-label={`${inCellar ? "Add a bottle of" : "Use"} ${match.item.name}`}
+        aria-label={`${inCellar ? `Add a ${typeWords(match.type).container} of` : "Use"} ${match.item.name}`}
         onClick={() => {
           feedback("press");
           onAdd(match);

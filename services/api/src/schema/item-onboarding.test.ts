@@ -948,6 +948,68 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     });
   });
 
+  it("None of these keeps all the label read gave, and still as guesses (VH-10)", async () => {
+    const saved = async (row: Record<string, unknown>) => {
+      const { invoke, calls } = stubSidecar({
+        "ItemOnboardingActor.get": () => ({
+          ...whichOne,
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+          ...row,
+        }),
+        "ItemOnboardingActor.saveDraft": () => draft,
+      });
+      const result = await run(resolve(null), testContext(invoke, viewer));
+      expect(result.errors).toBeUndefined();
+      return calls.find((c) => c.method === "saveDraft")?.args[1];
+    };
+    const label = {
+      name: "Demo Rioja",
+      brandName: "Demo Bodega",
+      country: "SPAIN",
+      description: "Dry red.",
+      fieldConfidence: { name: "check" },
+      catalogCandidates: read.catalogCandidates,
+    };
+    expect(
+      await saved({
+        defaults: JSON.stringify({
+          ...label,
+          wine: { vintage: "2019", style: "RED", region: null },
+        }),
+      }),
+    ).toEqual({
+      cellarId: CELLAR_ID,
+      fields: {
+        name: "Demo Rioja",
+        brandName: "Demo Bodega",
+        country: "SPAIN",
+        description: "Dry red.",
+        attributes: { vintage: "2019-01-01", style: "RED" },
+      },
+      confirmedFields: [],
+      vintageAnswer: "VINTAGE",
+    });
+    expect(
+      await saved({
+        defaults: JSON.stringify({ ...label, wine: { vintage: "NV" } }),
+      }),
+    ).toMatchObject({
+      fields: expect.not.objectContaining({ attributes: expect.anything() }),
+      vintageAnswer: "NON_VINTAGE",
+    });
+    // The draft's own fields stand over the read's.
+    expect(
+      await saved({
+        defaults: JSON.stringify({ ...label, wine: { style: "RED" } }),
+        draftFields: JSON.stringify({ name: "Typed" }),
+      }),
+    ).toMatchObject({
+      fields: { name: "Typed" },
+      vintageAnswer: "UNANSWERED",
+    });
+  });
+
   it("is the owner's alone: a stranger's session is NotFound, and nothing is written", async () => {
     const { invoke, calls } = stubSidecar({
       "ItemOnboardingActor.get": () => {

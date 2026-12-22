@@ -124,6 +124,9 @@ export function ToFinishPane({
   into,
   onCellar,
   onCount,
+  onName,
+  onFinished,
+  onCellarRefused,
 }: {
   row: PaneRow;
   open: boolean;
@@ -154,6 +157,12 @@ export function ToFinishPane({
   onCellar: (row: PaneRow, cellarId: string | null) => void;
   /** How many it lands as (CAPTURE-13). */
   onCount: (row: PaneRow, count: number) => void;
+  /** Its name as typed, kept as the count is. */
+  onName: (row: PaneRow, name: string) => void;
+  /** Which one? was already answered somewhere else. */
+  onFinished: (row: PaneRow) => void;
+  /** A cellar that refused a look-alike. */
+  onCellarRefused: (cellarId: string) => void;
 }) {
   return (
     <DesktopPane
@@ -185,6 +194,8 @@ export function ToFinishPane({
             row={row}
             cellars={cellars}
             onAdded={onAdded}
+            onFinished={onFinished}
+            onCellarRefused={onCellarRefused}
             onNoneOfThese={onNoneOfThese}
           />
         ) : row.kind === "failed" ? (
@@ -195,6 +206,7 @@ export function ToFinishPane({
             row={row}
             saving={saving}
             onKind={onKind}
+            onName={onName}
           />
         ) : (
           <DraftPane
@@ -207,6 +219,7 @@ export function ToFinishPane({
             into={into}
             onCellar={onCellar}
             onCount={onCount}
+            onName={onName}
           />
         )}
       </PaneRemove.Provider>
@@ -360,6 +373,8 @@ function WhichPane({
   row,
   cellars = [],
   onAdded,
+  onFinished,
+  onCellarRefused,
   onNoneOfThese,
 }: {
   row: PaneRow;
@@ -369,6 +384,8 @@ function WhichPane({
     filed: FiledCandidate,
     cellarId: string | null,
   ) => void;
+  onFinished: (row: PaneRow) => void;
+  onCellarRefused: (cellarId: string) => void;
   onNoneOfThese: (row: PaneRow) => void | Promise<void>;
 }) {
   const state = useWhichOne({
@@ -379,6 +396,8 @@ function WhichPane({
     ...(row.imageUrl ? { photo: row.imageUrl } : {}),
     cellars,
     onAdded: (filed, into) => onAdded(row, filed, into),
+    onFinished: () => onFinished(row),
+    onCellarRefused,
     onNoneOfThese: () => onNoneOfThese(row),
     close: () => {},
   });
@@ -410,12 +429,38 @@ function WhichPane({
         onOpenChange={(open) => {
           if (!open) state.stopPlacing();
         }}
-        cellars={cellars}
+        cellars={state.cellars}
         value={undefined}
         onPick={state.place}
       />
     </PaneBody>
   );
+}
+
+/**
+ * The name box: what the draft holds now, and what is typed over it, which
+ * the list keeps as it keeps the count. A name the draft was given somewhere
+ * else shows here, so Add never sends the one it had before.
+ */
+function useNameBox(
+  row: PaneRow,
+  onName: (row: PaneRow, name: string) => void,
+): readonly [string, (name: string) => void] {
+  const held = row.fields.name ?? "";
+  const [box, setBox] = useState({ held, text: held });
+  let { text } = box;
+  if (box.held !== held) {
+    // The spaces around a name being typed stay while it is.
+    if (text.trim() !== held) text = held;
+    setBox({ held, text });
+  }
+  return [
+    text,
+    (next) => {
+      setBox({ held, text: next });
+      if (next.trim() !== held) onName(row, next);
+    },
+  ];
 }
 
 /** `to-finish-draft`: the name to check, Back label, More fields, Add. */
@@ -428,6 +473,7 @@ function DraftPane({
   into,
   onCellar,
   onCount,
+  onName,
 }: {
   row: PaneRow;
   saving: boolean;
@@ -437,8 +483,9 @@ function DraftPane({
   into: string | null | undefined;
   onCellar: (row: PaneRow, cellarId: string | null) => void;
   onCount: (row: PaneRow, count: number) => void;
+  onName: (row: PaneRow, name: string) => void;
 }) {
-  const [name, setName] = useState(row.fields.name ?? "");
+  const [name, setName] = useNameBox(row, onName);
   const named = name.trim() !== "";
   const read = labelRead(row);
   const type = row.draft.itemType;
@@ -727,12 +774,14 @@ function KindPane({
   row,
   saving,
   onKind,
+  onName,
 }: {
   row: PaneRow;
   saving: boolean;
   onKind: (row: PaneRow, kind: ApiItemType, name?: string) => void;
+  onName: (row: PaneRow, name: string) => void;
 }) {
-  const [name, setName] = useState(row.fields.name ?? "");
+  const [name, setName] = useNameBox(row, onName);
   const pick = (kind: ApiItemType) => {
     if (saving) return;
     feedback("detent");
