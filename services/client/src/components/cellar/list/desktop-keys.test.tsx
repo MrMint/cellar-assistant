@@ -489,6 +489,19 @@ describe("desktop cellar keys (MC-sel)", () => {
     again.remove();
   });
 
+  test("DESK-8: Arrange's popover is never taller than its room, and scrolls", async () => {
+    await act(async () =>
+      container
+        .querySelector<HTMLElement>('[data-slot="cellar-arrange"]')
+        ?.click(),
+    );
+    const popover = document.querySelector('[data-slot="anchored-popover"]');
+    assert.match(
+      popover?.className ?? "",
+      /max-h-\(--radix-popover-content-available-height\).*overflow-y-auto/,
+    );
+  });
+
   test("T shows the table, sortable by its heads", async () => {
     await press("t");
     const table = container.querySelector('[data-slot="cellar-table"]');
