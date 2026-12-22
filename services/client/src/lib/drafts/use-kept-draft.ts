@@ -79,28 +79,62 @@ const sweep = (prefixes: readonly string[]): void => {
   }
 };
 
+/** How many deliberate sign-outs this page has seen: each ends a seat. */
+let signOuts = 0;
+
 /** A deliberate sign-out: nothing typed is left on the phone, whoever typed. */
-export const forgetKeptDrafts = (): void => sweep([PREFIX, ...OLD_PREFIXES]);
+export const forgetKeptDrafts = (): void => {
+  signOuts += 1;
+  sweep([PREFIX, ...OLD_PREFIXES]);
+};
 
 export const dropOldDrafts = (): void => sweep(OLD_PREFIXES);
 
 /**
  * Whose drafts these are. A session that ends leaves the form theirs, so
- * what they type before they notice is kept for them too; only somebody
- * else signing in changes it, and `turn` with it: key a form by `turn` to
- * give the next person an untouched one.
+ * what they type before they notice is kept for them too; only a deliberate
+ * sign-out or somebody else signing in changes it, and `turn` with it: key a
+ * form by `turn` to give the next person an untouched one.
  */
 export function useDraftOwner(): { owner: string | null; turn: number } {
   const viewerId = useSession().session?.user?.id ?? null;
-  const [seat, setSeat] = useState({ owner: viewerId, turn: 0 });
+  const [seat, setSeat] = useState({ owner: viewerId, turn: 0, signOuts });
+  if (seat.signOuts !== signOuts) {
+    const left = { owner: viewerId, turn: seat.turn + 1, signOuts };
+    setSeat(left);
+    return left;
+  }
   if (viewerId === null || viewerId === seat.owner) return seat;
   const next = {
     owner: viewerId,
     turn: seat.owner === null ? seat.turn : seat.turn + 1,
+    signOuts,
   };
   setSeat(next);
   return next;
 }
+
+type TextField = HTMLInputElement | HTMLTextAreaElement;
+const TEXT_FIELDS =
+  "input:not([type=file], [type=checkbox], [type=radio]), textarea";
+
+/** Puts `text` in a controlled field as typing does, so React hears it. */
+const say = (field: TextField, text: string): void => {
+  // The prototype's setter is the one React does not watch.
+  Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(field),
+    "value",
+  )?.set?.call(field, text);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
+/**
+ * React puts a controlled field's old value back before it renders an event
+ * sent from inside an effect, so a handler that reads the field late, or one
+ * of two for the same row, loses its text. After the effects it renders each
+ * event at once, as it does a key press.
+ */
+const afterEffects = (run: () => void): void => queueMicrotask(run);
 
 /**
  * What was typed before the page was ready (H-102). A server-rendered field
@@ -108,34 +142,34 @@ export function useDraftOwner(): { owner: string | null; turn: number } {
  * text and the form's state still holds what the server sent. On mount, each
  * text field that no longer holds the server's value (`defaultValue`) says
  * so again, as the `input` event React missed. Call it after the form's own
- * state hooks. The ref it returns says whether anything was typed that early.
+ * state hooks. The ref it returns holds those fields and their text. The
+ * browser fills fields the same way on Back, so it may be only part of what
+ * was typed.
  */
 export function useTypedEarly(
   form: RefObject<HTMLFormElement | null>,
-): RefObject<boolean> {
-  const early = useRef(false);
+): RefObject<Map<TextField, string>> {
+  const early = useRef(new Map<TextField, string>());
   const looked = useRef(false);
   useEffect(() => {
     if (looked.current || form.current === null) return;
     looked.current = true;
-    for (const field of form.current.querySelectorAll<
-      HTMLInputElement | HTMLTextAreaElement
-    >("input:not([type=file], [type=checkbox], [type=radio]), textarea")) {
-      const typed = field.value;
-      if (typed === field.defaultValue) continue;
-      early.current = true;
-      const caret = [field.selectionStart, field.selectionEnd] as const;
-      // React drops an `input` event whose value it has already seen, so it
-      // sees the server's first; the prototype's setter is the one it does
-      // not watch.
-      field.value = field.defaultValue;
-      Object.getOwnPropertyDescriptor(
-        Object.getPrototypeOf(field),
-        "value",
-      )?.set?.call(field, typed);
-      if (caret[0] !== null) field.setSelectionRange(...caret);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
+    for (const field of form.current.querySelectorAll<TextField>(TEXT_FIELDS)) {
+      if (field.value !== field.defaultValue) {
+        early.current.set(field, field.value);
+      }
     }
+    const typed = [...early.current];
+    afterEffects(() => {
+      for (const [field, text] of typed) {
+        const caret = [field.selectionStart, field.selectionEnd] as const;
+        // React drops an `input` event whose value it has already seen, so it
+        // sees the server's first.
+        field.value = field.defaultValue;
+        say(field, text);
+        if (caret[0] !== null) field.setSelectionRange(...caret);
+      }
+    });
   }, [form]);
   return early;
 }
@@ -150,7 +184,9 @@ export function useTypedEarly(
  * over a form still on the page: go back to an untouched form. `restored`
  * says the form opened on a draft; `forget` drops it once it is saved or
  * thrown away. `element` is the form, for what was typed into it before the
- * page was ready ({@link useTypedEarly}): that stands over an older draft.
+ * page was ready ({@link useTypedEarly}): the draft is restored, then those
+ * fields are laid over it. A field the restored form no longer draws (a row
+ * keyed anew) is the draft's.
  */
 export function useKeptDraft(
   form: string,
@@ -163,11 +199,27 @@ export function useKeptDraft(
   const key = owner === null ? null : draftKey(owner, form);
   const text = draft === null ? null : JSON.stringify(draft);
   const [restored, setRestored] = useState(false);
-  const latest = useRef({ text, restore });
-  latest.current = { text, restore };
+  const latest = useRef({ key, text, restore });
+  latest.current = { key, text, restore };
+  /** The early text to lay over the draft once its render is on the page. */
+  const [over, setOver] = useState<ReadonlyMap<TextField, string> | null>(null);
   const opened = useRef<{ owner: string; key: string } | null>(null);
   /** The text not to write: just restored to (`undefined`), or forgotten. */
   const skip = useRef<string | null | undefined>(null);
+
+  // Until the session answers, whatever else is typed joins the early text.
+  useEffect(() => {
+    const target = element.current;
+    if (key !== null || target === null) return;
+    const hear = ({ target: field }: Event) => {
+      if (early.current.size === 0) return;
+      if ((field as Element).matches(TEXT_FIELDS)) {
+        early.current.set(field as TextField, (field as TextField).value);
+      }
+    };
+    target.addEventListener("input", hear);
+    return () => target.removeEventListener("input", hear);
+  }, [early, element, key]);
 
   useEffect(() => {
     if (key === null || owner === null) return;
@@ -178,12 +230,20 @@ export function useKeptDraft(
       skip.current = latest.current.text;
       setRestored(false);
       latest.current.restore(null);
-    } else if (latest.current.text !== null || early.current) {
+    } else if (
+      latest.current.text !== null &&
+      (before !== null || early.current.size === 0)
+    ) {
       // Typed before the session answered, or a page shown again: it stands.
       return;
     }
     const kept = read(key);
-    if (kept === null || !latest.current.restore(kept)) return;
+    if (kept === null) return;
+    const opens = latest.current.restore(kept);
+    if (before === null && early.current.size > 0) {
+      setOver(new Map(early.current));
+    }
+    if (!opens) return;
     setRestored(true);
     skip.current = undefined;
   }, [early, key, owner]);
@@ -202,10 +262,22 @@ export function useKeptDraft(
     if (text === null) setRestored(false);
   }, [key, text]);
 
+  useEffect(() => {
+    if (over === null) return;
+    setOver(null);
+    afterEffects(() => {
+      for (const [field, typed] of over) {
+        if (field.isConnected && field.value !== typed) say(field, typed);
+      }
+    });
+  }, [over]);
+
   const forget = useCallback(() => {
     skip.current = latest.current.text;
     setRestored(false);
-    if (key !== null) write(key, null);
+    // A save sent before the session answered ends after it.
+    const now = key ?? latest.current.key;
+    if (now !== null) write(now, null);
   }, [key]);
 
   return { restored, forget };

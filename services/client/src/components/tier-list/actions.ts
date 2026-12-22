@@ -256,22 +256,30 @@ export function useTierListActions() {
   const editTierListAction = useCallback(
     async (
       id: string,
-      name: string,
-      description: string | undefined,
-      privacy: Permission_Type_Enum,
+      // L6: only what the person changed.
+      changes: {
+        name?: string;
+        description?: string;
+        privacy?: Permission_Type_Enum;
+      },
     ): Promise<TierListResult> => {
-      const validationError = validateTierListInput(name, description, privacy);
+      const { name, description, privacy } = changes;
+      const validationError = validateTierListInput(
+        name ?? "-",
+        description,
+        privacy ?? "PRIVATE",
+      );
       if (validationError) return { success: false, error: validationError };
-      const response = await editTierList({
-        id,
-        input: {
-          name: name.trim(),
-          // The old `_set` dropped an emptied description (`|| undefined`);
-          // an empty string clears it here, which is what the field showed.
-          description: description?.trim() ?? "",
-          privacy,
-        },
-      });
+      const input = {
+        ...(name !== undefined && { name: name.trim() }),
+        // An empty string clears it, which is what the field showed.
+        ...(description !== undefined && { description: description.trim() }),
+        ...(privacy !== undefined && { privacy }),
+      };
+      if (Object.keys(input).length === 0) {
+        return { success: true, tierListId: id };
+      }
+      const response = await editTierList({ id, input });
       const failed = transportError(response.error);
       if (failed !== null) return { success: false, error: failed };
       const result = unwrapResult(

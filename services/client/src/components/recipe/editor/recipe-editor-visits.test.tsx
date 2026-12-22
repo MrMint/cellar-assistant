@@ -28,7 +28,8 @@ mock.module("@/lib/api/auth-client", () => ({
 }));
 
 const { Activity } = await import("react");
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { AppRouterContext } =
   await import("next/dist/shared/lib/app-router-context.shared-runtime");
@@ -326,4 +327,42 @@ test("RESILIENCE-12: a reload keeps a new recipe for the person who typed it", a
   await submit();
   await reload();
   assert.equal(nameField().value, "", "a saved recipe is not a draft");
+});
+
+test("R-21: Back to a half-typed recipe keeps it all when the browser fills only Notes", async () => {
+  await show(typed());
+  await type(nameField(), "Smoky Negroni");
+  await type(ingredient(1), "Mezcal");
+  await press("Add ingredient");
+  await type(ingredient(2), "Campari");
+  root.unmount();
+  await wait(20);
+
+  const page = (
+    <AppRouterContext.Provider value={router as never}>
+      <Provider value={client}>{typed()}</Provider>
+    </AppRouterContext.Provider>
+  );
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(page);
+  document.body.replaceChildren(container);
+  const notes = [...container.querySelectorAll("textarea")].at(-1);
+  assert.ok(notes);
+  notes.value = "From Ana";
+  root = hydrateRoot(container, page);
+  await wait(60);
+  assert.equal(nameField().value, "Smoky Negroni");
+  assert.equal(ingredient(1).value, "Mezcal");
+  assert.equal(ingredient(2).value, "Campari");
+  assert.ok(
+    [...container.querySelectorAll("textarea")].some(
+      (each) => each.value === "From Ana",
+    ),
+    "the filled field stands",
+  );
+  assert.match(document.body.textContent ?? "", /started earlier/);
+  assert.match(
+    window.sessionStorage.getItem("ca.draft:a:recipe:new") ?? "",
+    /Smoky Negroni.*Campari/,
+  );
 });

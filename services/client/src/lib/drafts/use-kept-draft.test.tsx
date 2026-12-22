@@ -144,3 +144,127 @@ test("H-102: what was typed before the page was ready stands, and is kept", asyn
   await open();
   assert.equal(form.name, "Garage");
 });
+
+describe("R-21: Back, and the browser fills some of the fields itself", () => {
+  type Values = { name: string; notes: string };
+  const BLANK: Values = { name: "", notes: "" };
+  let page: { values: Values; restored: boolean };
+  function Recipe() {
+    const [values, setValues] = useState(BLANK);
+    const element = useRef<HTMLFormElement>(null);
+    const { restored } = useKeptDraft(
+      "recipe:new",
+      values.name + values.notes === "" ? null : values,
+      (kept) => {
+        const known = typeof (kept as Values | null)?.name === "string";
+        setValues(known ? (kept as Values) : BLANK);
+        return known;
+      },
+      element,
+    );
+    page = { values, restored };
+    const input = (key: keyof Values) => (
+      <input
+        aria-label={key}
+        value={values[key]}
+        onChange={(event) =>
+          setValues((now) => ({ ...now, [key]: event.target.value }))
+        }
+      />
+    );
+    return (
+      <form ref={element}>
+        {input("name")}
+        {input("notes")}
+      </form>
+    );
+  }
+  const KEY = "ca.draft:a:recipe:new";
+  const stored = () => JSON.parse(window.sessionStorage.getItem(KEY) ?? "null");
+  const keep = (kept: unknown) =>
+    window.sessionStorage.setItem(KEY, JSON.stringify(kept));
+  const back = async (filled: Partial<Values>) => {
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(<Recipe />);
+    document.body.append(host);
+    const field = (key: string) => {
+      const found = host.querySelector<HTMLInputElement>(`[aria-label=${key}]`);
+      assert.ok(found);
+      return found;
+    };
+    for (const [key, text] of Object.entries(filled)) field(key).value = text;
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(host, <Recipe />);
+    });
+    return {
+      field,
+      render: () => act(async () => root?.render(<Recipe />)),
+      close: () => act(async () => root?.unmount()),
+    };
+  };
+
+  test("the draft comes back whole, the filled field over it", async () => {
+    keep({ name: "Smoky Negroni", notes: "From Ana" });
+    const view = await back({ notes: "From Ana, stirred" });
+    const whole = { name: "Smoky Negroni", notes: "From Ana, stirred" };
+    assert.deepEqual(page.values, whole);
+    assert.equal(page.restored, true);
+    assert.equal(view.field("notes").value, "From Ana, stirred");
+    assert.deepEqual(stored(), whole);
+    await view.close();
+  });
+
+  test("the same when the session answers late, with what was typed meanwhile", async () => {
+    keep({ name: "Smoky Negroni", notes: "From Ana" });
+    viewer.id = null;
+    let view = await back({ notes: "From Ana" });
+    viewer.id = "a";
+    await view.render();
+    assert.deepEqual(page.values, { name: "Smoky Negroni", notes: "From Ana" });
+    await view.close();
+
+    viewer.id = null;
+    view = await back({ notes: "From Ana" });
+    const name = view.field("name");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(name),
+        "value",
+      )?.set?.call(name, "Mezcal Negroni");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    viewer.id = "a";
+    await view.render();
+    const whole = { name: "Mezcal Negroni", notes: "From Ana" };
+    assert.deepEqual(page.values, whole);
+    assert.deepEqual(stored(), whole);
+    await view.close();
+  });
+
+  test("a draft this form can't open doesn't take the filled field with it", async () => {
+    keep({ other: 1 });
+    const view = await back({ notes: "From Ana" });
+    assert.deepEqual(page.values, { name: "", notes: "From Ana" });
+    assert.equal(page.restored, false);
+    await view.close();
+  });
+
+  test("H-102: with no draft, every field typed early stands", async () => {
+    const view = await back({ name: "Negroni", notes: "From Ana" });
+    const whole = { name: "Negroni", notes: "From Ana" };
+    assert.deepEqual(page.values, whole);
+    assert.deepEqual(stored(), whole);
+    assert.equal(page.restored, false);
+    await view.close();
+  });
+
+  test("nobody else's draft is restored under it", async () => {
+    keep({ name: "Smoky Negroni", notes: "" });
+    viewer.id = "b";
+    const view = await back({ notes: "Mine" });
+    assert.deepEqual(page.values, { name: "", notes: "Mine" });
+    await view.close();
+    assert.deepEqual(stored(), { name: "Smoky Negroni", notes: "" });
+  });
+});

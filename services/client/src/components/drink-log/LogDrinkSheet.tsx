@@ -32,9 +32,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnits } from "@/components/user/units";
 import { aiOutcome } from "@/lib/ai/outcome";
-import { useSession } from "@/lib/api/auth-client";
 import { uploadFile } from "@/lib/api/files";
 import { type ApiFailure, unwrapResult } from "@/lib/api/result";
+import { useDraftOwner } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { CompanionPicker, type DrinkLogFriend } from "./CompanionPicker";
@@ -181,22 +181,31 @@ export function LogDrinkSheet({
   const initial: LogDraft = mode.kind === "edit" ? mode.initial : fresh;
   const [draft, setDraft] = useState<LogDraft>(initial);
   // Whose draft to keep: nobody's until the session says (F-57).
-  const viewerId = useSession().session?.user?.id ?? null;
+  const { owner, turn } = useDraftOwner();
+  const ownerNow = useRef(owner);
+  ownerNow.current = owner;
   // This page's drafts by item, photo included; the tab's store has the rest.
-  const kept = useRef(new Map<string, LogDraft>());
+  // They are one person's: the next one's turn starts with none.
+  const kept = useRef({ turn, drafts: new Map<string, LogDraft>() });
+  if (kept.current.turn !== turn) kept.current = { turn, drafts: new Map() };
+  const { drafts } = kept.current;
   const keptFor = (itemId: string): LogDraft | null =>
-    kept.current.get(itemId) ?? readKeptDraft(viewerId, itemId);
+    drafts.get(itemId) ?? readKeptDraft(owner, itemId);
+  const forget = () => {
+    drafts.delete(subject.itemId);
+    // A check-in sent before the session answered ends after it.
+    forgetDraft(owner ?? ownerNow.current, subject.itemId);
+  };
   const change = (next: LogDraft) => {
     setDraft(next);
     if (!isNew) return;
-    if (isEmptyDraft(next)) kept.current.delete(subject.itemId);
-    else kept.current.set(subject.itemId, next);
-    keepDraft(viewerId, subject.itemId, next);
+    if (isEmptyDraft(next)) drafts.delete(subject.itemId);
+    else drafts.set(subject.itemId, next);
+    keepDraft(owner, subject.itemId, next);
   };
   const clear = () => {
     feedback("press");
-    kept.current.delete(subject.itemId);
-    forgetDraft(viewerId, subject.itemId);
+    forget();
     setDraft(fresh);
   };
   // The id `logDrink` is addressed by: minted once per opening, so a retry
@@ -207,11 +216,12 @@ export function LogDrinkSheet({
   const [error, setError] = useState<ApiFailure | null>(null);
 
   // Each opening starts from the entry (an edit), or from this item's kept
-  // draft, else a fresh one.
+  // draft, else a fresh one. Somebody else signing in opens it anew.
   const wasOpen = useRef(false);
+  const openedFor = useRef(turn);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once per opening; the kept draft is not a reason to reset.
   useEffect(() => {
-    if (open && !wasOpen.current) {
+    if (open && (!wasOpen.current || openedFor.current !== turn)) {
       setDraft(
         mode.kind === "edit"
           ? mode.initial
@@ -224,7 +234,22 @@ export function LogDrinkSheet({
       setError(null);
     }
     wasOpen.current = open;
-  }, [open, mode, defaultPlace]);
+    openedFor.current = turn;
+  }, [open, mode, defaultPlace, turn]);
+
+  // The session answered after the sheet was in use: what was written is kept
+  // from now on, and a sheet still untouched opens on its kept draft.
+  const answered = useRef(owner !== null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the owner is first known.
+  useEffect(() => {
+    if (owner === null || answered.current) return;
+    answered.current = true;
+    for (const [itemId, written] of drafts) keepDraft(owner, itemId, written);
+    const before = readKeptDraft(owner, subject.itemId);
+    if (open && isNew && !drafts.has(subject.itemId) && before !== null) {
+      setDraft(before);
+    }
+  }, [owner]);
 
   const [logState, logDrink] = useMutation(LogDrinkMutation);
   const [updateState, updateDrinkLog] = useMutation(UpdateDrinkLogMutation);
@@ -323,8 +348,7 @@ export function LogDrinkSheet({
       return;
     }
     // Sent: the draft goes (RSH-18).
-    kept.current.delete(subject.itemId);
-    forgetDraft(viewerId, subject.itemId);
+    forget();
     onOpenChange(false);
     announceDrinkLogChanged(subject.itemId);
     onSaved?.({
@@ -388,6 +412,7 @@ export function LogDrinkSheet({
       )}
       {open && (
         <LogDrinkForm
+          key={turn}
           draft={draft}
           onChange={change}
           subject={subject}
