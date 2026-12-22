@@ -16,6 +16,7 @@ import {
   coldAdd,
   coldAddLeave,
   importStartOf,
+  phoneAddHeld,
   takeAddReturn,
 } from "@/components/capture/add/cold-add";
 import {
@@ -415,6 +416,7 @@ function DesktopAdd() {
   useEffect(() => {
     const index = isAddIndexRoute(pathname);
     if (!desktop || !(index || isImportRoute(pathname))) return;
+    if (index && phoneAddHeld()) return;
     const search = new URLSearchParams(query);
     const read = (name: string) => search.get(name);
     const cold = index ? coldAdd(read) : ({ kind: "import" } as const);
@@ -462,7 +464,8 @@ function DesktopAdd() {
     );
   }, [pathname]);
 
-  if (!desktop) return null;
+  // An Add dialog open as the window narrows stays, with what it holds (VQ-1).
+  if (!desktop && !state.open) return null;
   return (
     <>
       <AddDialog
@@ -472,9 +475,15 @@ function DesktopAdd() {
         onOpenChange={(open) =>
           setState((s) => (open ? { ...s, open } : { open: false, path: null }))
         }
-        onImport={(start) => setImports({ start, path: here.current })}
+        // Below md imports' screen is its own route.
+        {...(desktop
+          ? {
+              onImport: (start: ImportStart) =>
+                setImports({ start, path: here.current }),
+            }
+          : {})}
       />
-      {imports !== null && (
+      {desktop && imports !== null && (
         <ImportDialog
           start={imports.start}
           onLeave={(toAdd) => {

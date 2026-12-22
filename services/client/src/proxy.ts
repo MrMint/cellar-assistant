@@ -165,7 +165,13 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   // A signed-out server action answers its caller; it is not a page load to
   // send to sign-in or to a share page.
-  if (request.headers.has("next-action")) return NextResponse.next();
+  // Its own `getServerUser()` redirects, so it carries the page it was sent
+  // from like a page load does (H-124): the path and query, never the body.
+  if (request.headers.has("next-action")) {
+    const forwarded = new Headers(request.headers);
+    forwarded.set(REQUEST_PATH_HEADER, requestPathOf(request.nextUrl));
+    return NextResponse.next({ request: { headers: forwarded } });
+  }
 
   const shared = shareTargetOf(path);
   if (shared !== null) {

@@ -18,6 +18,11 @@ if (!GlobalRegistrator.isRegistered) {
 
 let search = new URLSearchParams();
 let leaves = 0;
+/** Where each replace went, and whether it was the sheet's entry it took. */
+let landed: [string, boolean][] = [];
+const overlaid = () =>
+  (window.history.state as { caOverlay?: number } | null)?.caOverlay !==
+  undefined;
 mock.module("next/navigation", () => ({
   usePathname: () => "/add/import",
   useRouter: () => ({ push() {}, replace() {}, back() {}, refresh() {} }),
@@ -26,8 +31,9 @@ mock.module("next/navigation", () => ({
 mock.module("@/components/app/useNavigate", () => ({
   useNavigate: () => ({
     push() {},
-    replace: () => {
+    replace: (href: string) => {
       leaves += 1;
+      landed.push([href, overlaid()]);
     },
     back: () => {
       leaves += 1;
@@ -176,6 +182,7 @@ const type = async (label: string, text: string) => {
 beforeEach(() => {
   sends = [];
   leaves = 0;
+  landed = [];
   page = { name: "", cellar: "home", mode: "type" };
   sessionStorage.clear();
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -245,4 +252,25 @@ test("the spreadsheet import's Back works on a second visit too", async () => {
   await visit("");
   await press(/^Back to Add$/);
   assert.equal(leaves, 2);
+});
+
+test("R-241: the shelf takes the page's own entry, so Back is not Type it again", async () => {
+  await visit("Foo");
+  // As the browser: the sheet's entry is over the page's, and Back pops it.
+  window.history.replaceState({ caOverlay: 1 }, "");
+  const real = window.history.back;
+  window.history.back = () => {
+    setTimeout(() => {
+      window.history.replaceState(null, "");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, 0);
+  };
+  try {
+    await press(/^Add 1 to Home Cellar$/);
+    await wait(60);
+    assert.deepEqual(landed, [["/cellars/home/items?landed=c0", false]]);
+    assert.equal(sends.length, 1);
+  } finally {
+    window.history.back = real;
+  }
 });

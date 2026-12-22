@@ -580,7 +580,7 @@ function DropBody({
           <p className="t-cap flex items-center gap-1.5 text-ink-2">
             or paste {w.what} <Kbd keys="⌘ V" />
           </p>
-          <div className="mt-3 grid w-full max-w-[360px] grid-cols-2 gap-3">
+          <div className="mt-3 grid w-full max-w-[360px] grid-cols-1 gap-3 sm:grid-cols-2">
             <Button variant="outline" onClick={onChoose}>
               <Photo aria-hidden />
               {tab === "label" ? "Choose photos" : "Choose a photo"}

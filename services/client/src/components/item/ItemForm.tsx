@@ -1,7 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, type ReactNode, useEffect, useId, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   type FieldPath,
   type SubmitHandler,
@@ -47,6 +54,7 @@ import {
   UpdateItemMutation,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
+import { useTypedEarly } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { isDrafted } from "@/lib/forms/ai-draft";
 import {
@@ -236,6 +244,9 @@ export const ItemForm = ({
     },
   });
   const watched = useWatch({ control });
+  // H-125: what was typed before the page woke up.
+  const formRef = useRef<HTMLFormElement>(null);
+  useTypedEarly(formRef);
 
   /** What a path holds now — the brand lives outside react-hook-form. */
   const valueAt = (path: string): string => {
@@ -616,7 +627,12 @@ export const ItemForm = ({
       {/* noValidate: required fields carry a native `required`, and the
           browser's own check would cancel the submit before react-hook-form
           runs — so none of N03's messages would ever show. */}
-      <form noValidate onSubmit={handleSubmit(onSubmit, onInvalid)}>
+      <form
+        ref={formRef}
+        noValidate
+        autoComplete="off"
+        onSubmit={handleSubmit(onSubmit, onInvalid)}
+      >
         <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-4">
             {rows.map((row) =>

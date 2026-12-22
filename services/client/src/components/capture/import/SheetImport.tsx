@@ -42,7 +42,14 @@ import {
   type Sheet,
   textOf,
 } from "./parse";
-import { goesToFinish, planOf, type RowMatch } from "./plan";
+import {
+  goesToFinish,
+  IMPORT_NAME_MAX,
+  nameTooLong,
+  planOf,
+  type RowMatch,
+  rowsWords,
+} from "./plan";
 
 /** A column's width in the map, by what it holds (the board's grid). */
 const WIDTH: Readonly<Record<Field, string>> = {
@@ -100,9 +107,14 @@ export function SheetImport({
   const [map, setMap] = useState<Field[]>([]);
   const [kinds, setKinds] = useState<Kinds>(NO_KINDS);
 
-  const rows = useMemo(
+  const named = useMemo(
     () => (loaded === null ? [] : rowsOf(loaded.sheet, map)),
     [loaded, map],
+  );
+  // R-244: one name the catalogue can't take would refuse its whole page.
+  const rows = useMemo(
+    () => named.filter((row) => !nameTooLong(row.name)),
+    [named],
   );
   const asked = useImportMatches(cellarId, rows);
   const matches = asked.state === "done" ? asked.matches : null;
@@ -203,10 +215,18 @@ export function SheetImport({
     })),
     answered,
   );
-  const skipped = loaded.sheet.rows.length - rows.length;
+  const skipped = loaded.sheet.rows.length - named.length;
+  /** The row's number in the file, not in what was read of it. */
+  const numberOf = (rowIndex: number) =>
+    loaded.sheet.numbers[rowIndex] ?? rowIndex + 1;
+  const tooLong = new Set(
+    named.flatMap((row) => (nameTooLong(row.name) ? [row.rowIndex] : [])),
+  );
   const byRow = new Map(rows.map((row) => [row.rowIndex, row]));
   const statusOf = (rowIndex: number): Status => {
     const row = byRow.get(rowIndex);
+    if (tooLong.has(rowIndex))
+      return { words: ["Name too long"], ok: false, rank: 0 };
     if (row === undefined) return { words: ["No name"], ok: false, rank: 0 };
     const match = answered.get(rowIndex);
     if (match === undefined) {
@@ -308,7 +328,7 @@ export function SheetImport({
     const name = byRow.get(rowIndex)?.name ?? "";
     return (
       <KindPick
-        label={`Kind for ${name}, row ${rowIndex + 1}`}
+        label={`Kind for ${name}, row ${numberOf(rowIndex)}`}
         value={picked.get(rowIndex) ?? null}
         onPick={(kind) =>
           setKinds((was) => ({
@@ -354,9 +374,11 @@ export function SheetImport({
           <span aria-live="polite">
             {unread !== null
               ? unread.message
-              : matches === null
-                ? `Checking ${rows.length} rows…`
-                : tallyWords(tally)}
+              : map.includes("name") && rows.length === 0
+                ? "No rows to add"
+                : matches === null
+                  ? `Checking ${rows.length} rows…`
+                  : tallyWords(tally)}
             {inCellar > 0 && ` · ${inCellar} already in ${cellarName}`}
             {inFinish > 0 && ` · ${inFinish} already in To finish`}
             {skipped > 0 && ` · ${skipped} with no name left out`}
@@ -379,6 +401,13 @@ export function SheetImport({
             />
           </span>
         </div>
+        {tooLong.size > 0 && (
+          <p className="t-cap tabular text-ink">
+            {tooLong.size === 1
+              ? `The name in ${rowsWords([...tooLong].map(numberOf))} is over ${IMPORT_NAME_MAX} characters, so that row is left out. Shorten it in the file to add it.`
+              : `The names in ${rowsWords([...tooLong].map(numberOf))} are over ${IMPORT_NAME_MAX} characters, so those rows are left out. Shorten them in the file to add them.`}
+          </p>
+        )}
         {kindless.length > 0 && (
           <div className="flex items-center justify-between gap-3">
             <span className="t-cap tabular text-ink">
@@ -529,8 +558,13 @@ export function SheetImport({
                     className="flex min-h-14 items-center gap-3 border-edge border-t py-2"
                   >
                     <span className="flex min-w-0 grow flex-col">
-                      <span className="t-body wrap-break-word text-ink">
-                        {cellOf("name") || `Row ${rowIndex + 1}`}
+                      <span
+                        className={cn(
+                          "t-body wrap-break-word text-ink",
+                          tooLong.has(rowIndex) && "line-clamp-2",
+                        )}
+                      >
+                        {cellOf("name") || `Row ${numberOf(rowIndex)}`}
                       </span>
                       <span className="t-cap tabular wrap-break-word text-ink-2">
                         {facts.join(" · ")}
@@ -557,6 +591,7 @@ export function SheetImport({
               ? "Pick a kind for these rows"
               : null,
           noName: skipped,
+          tooLong: [...tooLong].map(numberOf),
         },
         plan.drafts === 0 ? null : (
           <span className="t-cap tabular text-ink-2">

@@ -97,6 +97,22 @@ export const importStartOf = (
   };
 };
 
+let phoneAdds = 0;
+
+/**
+ * VQ-1: `/add` opened as the phone's camera is on screen, and stays that when
+ * the phone is turned past `md`, with what was typed in it: until the
+ * returned function is called, the shell leaves `/add` alone.
+ */
+export const holdPhoneAdd = (): (() => void) => {
+  phoneAdds += 1;
+  return () => {
+    phoneAdds -= 1;
+  };
+};
+
+export const phoneAddHeld = (): boolean => phoneAdds > 0;
+
 /** An `/add` URL or one of its children (`/add/import`, `/add/wine`). */
 const isAddPath = (location: string): boolean =>
   /^\/add(?:[/?#]|$)/.test(location);
