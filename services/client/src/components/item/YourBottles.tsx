@@ -522,6 +522,12 @@ export function YourBottles({
     });
     setPuttingBackId(null);
     if (!saved.ok) {
+      // XC-1: someone put it back first; the block reads it as it is now.
+      if (saved.error.code === "CONFLICT") {
+        changed();
+        notify("Already put back", { description: saved.error.message });
+        return;
+      }
       failed(`Couldn’t put this ${noun.one} back`, saved.error.message);
       return;
     }

@@ -7,6 +7,7 @@ import { Link } from "@/components/app/Link";
 import { MainContent } from "@/components/app/main-content";
 import { APP_PITCH } from "@/components/shell/shell-copy";
 import { Button } from "@/components/ui/button";
+import { authClient } from "@/lib/api/auth-client";
 import { withReturnTo } from "@/utilities/sanitize-return-to";
 
 export type SharedNoun = "list" | "page";
@@ -28,6 +29,11 @@ const noSubscribe = () => () => {};
  * (START-30: a stranger may never have heard of it). Also the root not-found
  * page when nobody is signed in.
  *
+ * XB-4: with no session it says so, and offers Sign in under the words too:
+ * it may be your own list, opened after your session ended. That is the same
+ * for a list that is gone and one that is private, and never said to someone
+ * who is signed in, or whose session couldn't be read.
+ *
  * `returnTo` is read from the address bar after mount. A not-found page is
  * not handed its route's params, and under the proxy's rewrite the address
  * bar holds the canonical URL (`/tier-lists/<id>`) while the server rendered
@@ -44,6 +50,19 @@ export function SharedNotFound({
   const [here, setHere] = useState<string | null>(null);
   useEffect(() => {
     setHere(`${window.location.pathname}${window.location.search}`);
+  }, []);
+  const [signedOut, setSignedOut] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void authClient.getSession().then(
+      ({ data, error }) => {
+        if (live) setSignedOut(error === null && data === null);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
   }, []);
   // The proxy rewrites a gone link to `/share/unavailable` and keeps the
   // canonical URL in the address bar; a gone link's page is built on the
@@ -88,8 +107,17 @@ export function SharedNotFound({
             Can’t open this {noun}
           </h1>
           <p className="t-body m-0 max-w-[420px] text-ink-2">
-            It’s gone, or it isn’t shared with you.
+            {signedOut
+              ? `You’re signed out. If this ${noun} is yours or shared with you, sign in to see it.`
+              : "It’s gone, or it isn’t shared with you."}
           </p>
+          {signedOut && (
+            <Button asChild>
+              <Link href={withReturnTo("/sign-in", here)} underline="none">
+                Sign in
+              </Link>
+            </Button>
+          )}
           <p className="t-cap m-0 max-w-[420px] text-ink-2">{APP_PITCH}</p>
         </div>
       </MainContent>
