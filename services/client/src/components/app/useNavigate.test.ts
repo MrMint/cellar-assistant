@@ -232,7 +232,7 @@ describe("useNavigate with the View Transition API", () => {
 describe("a push from inside a sheet (VH-9)", () => {
   for (const method of ["push", "replace"] as const)
     test(`a ${method} that lands nowhere gives the closed sheet's entry back`, async () => {
-      const { resetLayers, useOverlayLayer } =
+      const { pushTakesEntry, resetLayers, useOverlayLayer } =
         await import("./overlays/layers");
       // A page of its own: the case before left a Back that never lands.
       resetLayers();
@@ -252,6 +252,12 @@ describe("a push from inside a sheet (VH-9)", () => {
       assert.notEqual(mark(), undefined);
       const back = window.history.back;
       let backs = 0;
+      const asked = router[method];
+      let held = false;
+      router[method] = (...args) => {
+        held = pushTakesEntry();
+        asked(...args);
+      };
       window.history.back = () => {
         backs += 1;
       };
@@ -262,8 +268,10 @@ describe("a push from inside a sheet (VH-9)", () => {
           root.render(React.createElement(Page, { open: false }));
         });
         assert.deepEqual(take(), [[method, "/add?draft=1"]]);
+        assert.equal(held, true, "no Back of ours while it is on its way");
         assert.equal(backs, 1, "once, after the push was over");
       } finally {
+        router[method] = asked;
         window.history.back = back;
         await act(async () => root.unmount());
       }
