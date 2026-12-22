@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Client } from "urql";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { createActor, toPromise } from "xstate";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { fetchDefaults, readDefaults } from "./fetchDefaults";
 
 type Input = Record<string, unknown>;
