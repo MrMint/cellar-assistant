@@ -119,7 +119,10 @@ const takenBack = (ids: string[]) => {
   };
 };
 
-globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+globalThis.fetch = (async (
+  _url: unknown,
+  init?: { body?: unknown; signal?: AbortSignal },
+) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as {
     query?: string;
     operationName?: string;
@@ -131,6 +134,14 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
+  if (lostRead?.name === operationName) {
+    const { how } = lostRead;
+    lostRead = null;
+    if (how === "fails") throw new TypeError("Failed to fetch");
+    await new Promise((_, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("gone")));
+    });
+  }
   if (operationName === "ReopenDraft") await reopenHeld;
   if (operationName === "ConfirmNeedsDetailsDraft") await confirmHeld;
   const input = variables.input as
@@ -174,11 +185,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     noCellar:
                       (input as { noCellar?: boolean } | undefined)
                         ?.noCellar === true,
-                    displayName: input?.fields.name ?? null,
-                    displayMaker: input?.fields.brandName ?? null,
-                    draftFields: input?.fields,
-                    confirmedFields: input?.confirmedFields,
-                    vintageAnswer: input?.vintageAnswer,
+                    ...heldAfter(input),
                     // F-3: a failed read keeps its photo through a save.
                     imageId:
                       input?.onboardingId === FAILED_READ_ID
@@ -375,6 +382,32 @@ const LOOK_ALIKES = [
   candidate("cand-1", "First look-alike"),
   candidate("cand-2", "Second look-alike"),
 ];
+/** What another page gave the draft since this one read it. */
+let elsewhere: Record<string, unknown> = {};
+/** The drafts the page was last given: what the server holds. */
+let listed: typeof DRAFTS = [];
+type SaveInput = {
+  onboardingId?: string;
+  fields?: Record<string, unknown>;
+  confirmedFields?: string[];
+  vintageAnswer?: string;
+};
+/** The details a save leaves: the ones it sent, or the draft's own. */
+const heldAfter = (input: SaveInput | undefined) => {
+  const own = listed.find(({ id }) => id === input?.onboardingId);
+  const fields =
+    input?.fields ??
+    ({ ...own?.draftFields, ...elsewhere } as Record<string, unknown>);
+  return {
+    displayName: fields.name ?? null,
+    displayMaker: fields.brandName ?? null,
+    draftFields: fields,
+    confirmedFields: input?.confirmedFields ?? own?.confirmedFields ?? [],
+    vintageAnswer: input?.vintageAnswer ?? own?.vintageAnswer ?? "UNANSWERED",
+  };
+};
+/** The next read of this name never answers, or finds no network. */
+let lostRead: { name: string; how: "hangs" | "fails" } | null = null;
 /** The look-alikes the server holds now. */
 let lookAlikes = LOOK_ALIKES;
 /** The count on the draft that asks `Which one?`. */
@@ -550,16 +583,19 @@ const screen = (
   cellar: { id: string; name: string } | null = null,
   cellars: readonly { id: string; name: string }[] = [],
   drafts: typeof DRAFTS = DRAFTS,
-) => (
-  <NeedsDetailsScreen
-    cellar={cellar}
-    cellars={cellars}
-    count={drafts.length}
-    drafts={drafts}
-    endCursor={null}
-    failed={false}
-  />
-);
+) => {
+  listed = drafts;
+  return (
+    <NeedsDetailsScreen
+      cellar={cellar}
+      cellars={cellars}
+      count={drafts.length}
+      drafts={drafts}
+      endCursor={null}
+      failed={false}
+    />
+  );
+};
 
 beforeEach(() => {
   confirms = [];
@@ -568,6 +604,8 @@ beforeEach(() => {
   draftStatus = "NEEDS_DETAILS";
   bottleIn = null;
   lostAnswers = 0;
+  elsewhere = {};
+  lostRead = null;
   bottlesFiled = [];
   openedSince = [];
   container = document.createElement("div");
@@ -1000,6 +1038,35 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(input.cellarId, "c-home");
     assert.ok(button("Add a bottle"));
     assert.equal(ops("ConfirmNeedsDetailsDraft").length, 0);
+  });
+
+  test("VM-2: a new count or cellar sends no name, so one given elsewhere stays", async () => {
+    await render(screen(null, CELLARS));
+    await openDraft("Dockside Rosé");
+    elsewhere = { name: "Dockside Pink" };
+    await setCount("4");
+    await flush(700);
+    assert.deepEqual(ops("SaveNeedsDetailsDraft").at(-1)?.variables.input, {
+      onboardingId: ROSE_ID,
+      cellarId: "c-lake",
+      noCellar: false,
+      quantity: 4,
+    });
+    assert.ok(rowTitles().includes("Dockside Pink"), rowTitles().join());
+    await click(document.querySelector('[data-slot="draft-into"]'));
+    await flush(10);
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find(
+        (o) => o.textContent === "Home Cellar",
+      ),
+    );
+    await flush(20);
+    assert.deepEqual(ops("SaveNeedsDetailsDraft").at(-1)?.variables.input, {
+      onboardingId: ROSE_ID,
+      cellarId: "c-home",
+      noCellar: false,
+      quantity: 4,
+    });
   });
 
   test("F-177: Add to moves the draft to the cellar picked, and says so", async () => {
@@ -1687,6 +1754,43 @@ describe("NeedsDetailsScreen", () => {
       );
       assert.equal(offered.length, 2, offered.join());
       assert.ok(!offered.join().includes("Lake House"), offered.join());
+    });
+
+    for (const how of ["hangs", "fails"] as const) {
+      for (const name of ["DraftNow", "WhichOne"]) {
+        test(`VM-4: ${name} ${how} before an Add: it says so, files nothing, and the next tap asks again`, async () => {
+          await askWhich();
+          lostRead = { name, how };
+          const before = ops(name).length;
+          await click(button("Add, First look-alike"));
+          await flush(30);
+          if (how === "hangs") {
+            assert.equal(document.querySelector('[role="alert"]'), null);
+            await flush(4100);
+          }
+          assert.ok(document.querySelector('[role="alert"]')?.textContent);
+          assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+          assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
+          assert.equal(ops(name).length, before + 1);
+          await click(button("Add, First look-alike"));
+          await flush(30);
+          assert.ok(ops(name).length > before + 1, "a read of its own");
+          assert.equal(ops("AddItemToCellarFromItem").length, 1);
+          assert.equal(toasts.at(-1)?.message, "Added First look-alike");
+        });
+      }
+    }
+
+    test("VM-3: a hung read before None of these lets go, and answers nothing", async () => {
+      await askWhich();
+      lostRead = { name: "DraftNow", how: "hangs" };
+      await click(button("None of these"));
+      await flush(4100);
+      assert.ok(document.querySelector('[role="alert"]')?.textContent);
+      assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
+      await click(button("None of these"));
+      await flush(30);
+      assert.equal(ops("ResolveOnboardingCandidate").length, 1);
     });
 
     for (const [how, status, item, href] of [

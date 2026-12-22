@@ -60,6 +60,28 @@ const DRAFT_FIELDS = `
 `;
 
 describe("saveDraft (SV-B)", () => {
+  it("VM-2: a count and a cellar alone reach the actor with no details", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.saveDraft": () => draft,
+    });
+    const result = await run(
+      `mutation {
+         saveDraft(input: { onboardingId: "${ONBOARDING_ID}", quantity: 3 }) {
+           ... on ItemOnboarding { id }
+         }
+       }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({
+      quantity: 3,
+      itemType: null,
+      confirmedFields: null,
+      vintageAnswer: null,
+    });
+    expect(calls[0]?.args[1]).toHaveProperty("fields", undefined);
+  });
+
   it("sends the draft to the onboarding's own actor and answers the row", async () => {
     const { invoke, calls } = stubSidecar({
       "ItemOnboardingActor.saveDraft": () => draft,

@@ -375,9 +375,14 @@ export type SaveDraftInput = {
    * keeps the draft's kind.
    */
   readonly itemType?: ItemType | null;
-  readonly fields: SaveDraftFields;
-  readonly confirmedFields: readonly string[];
-  readonly vintageAnswer: VintageAnswer;
+  /**
+   * These three go together. VM-2: with none of them only the count and the
+   * cellar are saved, and everything else about the draft stays as it is,
+   * whatever this caller last saw of it.
+   */
+  readonly fields?: SaveDraftFields | null;
+  readonly confirmedFields?: readonly string[] | null;
+  readonly vintageAnswer?: VintageAnswer | null;
   /** CAPTURE-13: bottles it lands as; absent keeps the draft's count. */
   readonly quantity?: number | null;
   /**

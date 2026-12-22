@@ -8782,12 +8782,12 @@ SV-B: an unfinished bottle, kept on the account. Every saved draft is `NEEDS_DET
 input SaveDraftInput {
   """The cellar it is aimed at; yours to write."""
   cellarId: ID
-  confirmedFields: [String!]!
+  confirmedFields: [String!]
 
   """
-  `{ name, description, country, brandName, attributes }`, any of them missing — `ConfirmItemOnboardingInput`'s item fields.
+  `{ name, description, country, brandName, attributes }`, any of them missing — `ConfirmItemOnboardingInput`'s item fields. Goes with `confirmedFields` and `vintageAnswer`: with all three left out only the count and the cellar are saved, and with some of them it is a `ValidationError`.
   """
-  fields: JSON!
+  fields: JSON
 
   """
   H5-4: the kind chosen in the draft sheet. An `UNKNOWN_KIND` draft (the read named none) is finished as this kind. Omitted keeps the draft's kind.
@@ -8806,7 +8806,7 @@ input SaveDraftInput {
   CAPTURE-13: bottles it lands as when finished, 1 to 99. Omitted keeps the draft's count.
   """
   quantity: Int
-  vintageAnswer: VintageAnswer!
+  vintageAnswer: VintageAnswer
 }
 
 union SaveDraftResult = BudgetExceededError | ConflictError | ForbiddenError | ItemOnboarding | NotFoundError | ValidationError

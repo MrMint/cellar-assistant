@@ -101,6 +101,8 @@ export type Draft = {
   readonly quantity?: number;
   /** VM-2: its name was typed on this page, not read from the server. */
   readonly nameTyped?: boolean;
+  /** Other details here are this page's own: an add of them didn't land. */
+  readonly detailsTyped?: boolean;
 };
 
 /**
@@ -722,6 +724,25 @@ export const restoreInput = (draft: Draft) => ({
   vintageAnswer: draft.vintageAnswer,
   ...(draft.quantity === undefined ? {} : { quantity: draft.quantity }),
 });
+
+/** VM-2: it holds something typed on this page, so a save sends every field. */
+export const typedHere = (draft: Draft): boolean =>
+  draft.nameTyped === true || draft.detailsTyped === true;
+
+/**
+ * `SaveDraftInput` for a new count or cellar: those two alone, so what the
+ * draft was given somewhere else since this page read it stays.
+ */
+export const countInput = (draft: Draft) => {
+  if (typedHere(draft)) return restoreInput(draft);
+  const { onboardingId, cellarId, noCellar, quantity } = restoreInput(draft);
+  return {
+    onboardingId,
+    cellarId,
+    noCellar,
+    ...(quantity === undefined ? {} : { quantity }),
+  };
+};
 
 /**
  * `ConfirmItemOnboardingInput` from a complete plan. The cellar shown is

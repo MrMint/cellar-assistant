@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useClient, useMutation, useQuery } from "urql";
 import { AI } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
@@ -40,6 +40,7 @@ import {
   fileCandidate,
   type ResolveCandidate,
 } from "./file-candidate";
+import { readSoon, readsSoon } from "./read-soon";
 import { candidateRows, candidateWord } from "./which-one-rows";
 
 export type WhichOneOptions = {
@@ -118,6 +119,8 @@ export function useWhichOne({
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const client = useClient();
+  /** For what is asked before a bottle is filed: a hung read is let go. */
+  const soon = useMemo(() => readsSoon(client), [client]);
   /** The look-alike whose `Add` is asking where. */
   const [placing, setPlacing] = useState<CandidateItem | null>(null);
   // The answer stands for a retry, whose bottles may be in there already.
@@ -174,11 +177,11 @@ export function useWhichOne({
   const finishedElsewhere = async (
     item: CandidateItem | null,
   ): Promise<string | null> => {
-    const now = await readDraftNow(client, onboardingId);
+    const now = await readDraftNow(soon, onboardingId);
     const closed = closedDraft(onboardingId, now);
     if (closed?.how === "deleted") throw new DraftClosedError(closed);
     if (closed?.how !== "finished") return null;
-    const placed = await readFinishedDraft(client, onboardingId).then(
+    const placed = await readFinishedDraft(soon, onboardingId).then(
       (found) => found.placed,
       () => undefined,
     );
@@ -216,9 +219,7 @@ export function useWhichOne({
   const stillAsked = async (
     item: CandidateItem,
   ): Promise<"asked" | "answered" | "gone"> => {
-    const answer = await client
-      .query(WhichOneQuery, { onboardingId }, { requestPolicy: "network-only" })
-      .toPromise();
+    const answer = await readSoon(client, WhichOneQuery, { onboardingId });
     const now = unwrapResult(answer.data?.itemOnboarding, "ItemOnboarding");
     if (!now.ok) throw new Error(addRefusedWords("TRANSPORT"));
     // Finished: by this page's own pick, whose answer got lost.
@@ -288,7 +289,7 @@ export function useWhichOne({
         item,
         candidates,
         quantity: onboarding?.quantity,
-        bottleIds: (count) => draftBottleIds(client, onboardingId, count),
+        bottleIds: (count) => draftBottleIds(soon, onboardingId, count),
       });
       feedback("success");
       // The answer first, then the close: a caller can tell a close that

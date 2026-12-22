@@ -2178,6 +2178,13 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
           vintageAnswer: "UNANSWERED",
         },
         { fields: {}, confirmedFields: "name", vintageAnswer: "UNANSWERED" },
+        // VM-2: the three go together, and a kind needs them.
+        { quantity: 2, fields: { name: "Demo" } },
+        { quantity: 2, confirmedFields: [] },
+        { quantity: 2, fields: {}, confirmedFields: [] },
+        { quantity: 2, confirmedFields: [], vintageAnswer: "UNANSWERED" },
+        { quantity: 2, itemType: "BEER" },
+        { quantity: 0 },
         { fields: {}, confirmedFields: [], vintageAnswer: "MAYBE" },
         {
           fields: { attributes: [] },
@@ -2199,6 +2206,51 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
     });
   });
 
+  it("VM-2: a count and a cellar alone leave everything else as it is", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, cellarId, onboardingId, actor } = await openWineDraft(db);
+      const ctx = userCtx(owner, "r");
+      // Renamed on another page since this one read it.
+      await actor.saveDraft(ctx, {
+        fields: { name: "Renamed", brandName: "Maker", country: "SPAIN" },
+        confirmedFields: ["name"],
+        vintageAnswer: "NON_VINTAGE",
+      });
+      const before = await draftRow(db, onboardingId);
+      const saved = await actor.saveDraft(ctx, { cellarId, quantity: 4 });
+      expect(saved).toMatchObject({ cellarId, quantity: 4, noCellar: false });
+      expect(await draftRow(db, onboardingId)).toEqual({ ...before, cellarId });
+      // Null is left out too, and no cellar can be the answer.
+      expect(
+        await actor.saveDraft(ctx, {
+          cellarId: null,
+          noCellar: true,
+          fields: null,
+          confirmedFields: null,
+          vintageAnswer: null,
+        }),
+      ).toMatchObject({ cellarId: null, quantity: 4, noCellar: true });
+      expect(await draftRow(db, onboardingId)).toEqual(before);
+
+      const stranger = await seedUser(db);
+      const theirs = await seedCellar(db, stranger);
+      await expect(
+        actor.saveDraft(userCtx(stranger, "r"), { quantity: 9 }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        actor.saveDraft(ctx, { cellarId: theirs, quantity: 9 }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(await actor.defaults(ctx)).toMatchObject({
+        cellarId: null,
+        quantity: 4,
+      });
+      await actor.discardDraft(ctx);
+      await expect(
+        actor.saveDraft(ctx, { quantity: 9 }),
+      ).rejects.toBeInstanceOf(ConflictError);
+    });
+  });
+
   it("refuses a closed session: its bottle is filed already", async () => {
     await withOnboardingDb(async (db) => {
       const { owner, actor } = await openWineDraft(db);
@@ -2210,6 +2262,9 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
           confirmedFields: [],
           vintageAnswer: "UNANSWERED",
         }),
+      ).rejects.toBeInstanceOf(ConflictError);
+      await expect(
+        actor.saveDraft(ctx, { quantity: 2 }),
       ).rejects.toBeInstanceOf(ConflictError);
     });
   });
@@ -3499,6 +3554,26 @@ describe.skipIf(skip)(
         expect(await startWith("2018-01-01")).toEqual([reserva18]);
         expect(await startWith("NV")).toEqual([brut]);
         expect(await startWith(undefined)).toEqual([]);
+      });
+    });
+
+    it("VM-2: a count is no answer: the draft still asks, with its look-alikes", async () => {
+      await withOnboardingDb(async (db) => {
+        const owner = await seedUser(db);
+        const ctx = userCtx(owner, "r");
+        const { word } = await seedCatalog(db);
+        const actor = await activate(
+          newOnboardingActor(randomUUID(), db, provider(readOf(word, "BEER"))),
+        );
+        await actor.start(ctx, { itemType: "BEER" });
+        const before = await actor.get(ctx);
+        expect(toFinishReasonOf(before, false)).toBe("WHICH_ONE");
+        const saved = await actor.saveDraft(ctx, { quantity: 3 });
+        expect(saved.quantity).toBe(3);
+        expect(saved.status).toBe(before.status);
+        expect(saved.defaults).toBe(before.defaults);
+        expect(onboardingCandidatesOf(saved.defaults).length).toBe(3);
+        expect(toFinishReasonOf(saved, false)).toBe("WHICH_ONE");
       });
     });
 

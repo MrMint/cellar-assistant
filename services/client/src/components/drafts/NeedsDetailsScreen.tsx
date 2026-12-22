@@ -78,6 +78,7 @@ import type { LoadedDraft } from "./load";
 import {
   addedWords,
   confirmInput,
+  countInput,
   countLine,
   type Draft,
   type DraftRow,
@@ -86,16 +87,17 @@ import {
   draftOf,
   type Edits,
   finishPlan,
+  hasEdits,
   type MenuMatch,
   menuMatchAria,
   menuMatchHref,
   menuMatchTitle,
   orderRows,
-  restoreInput,
   rowAria,
   rowOf,
   statusLine,
   type Typed,
+  typedHere,
   verbAria,
   waitsToRead,
   whenLabel,
@@ -644,7 +646,7 @@ export function NeedsDetailsScreen({
         runSave(
           {
             input: {
-              ...restoreInput(waiting.draft),
+              ...countInput(waiting.draft),
               cellarId: ownCellar(waiting.draft),
             },
           },
@@ -684,10 +686,13 @@ export function NeedsDetailsScreen({
   const change = (row: Row, now: Typed) => {
     const id = row.draft.id;
     const typed = { ...unsaved.current.get(id)?.typed, ...now };
-    // Saving a draft's fields drops its look-alikes, so it no longer asks.
-    const reason =
-      row.draft.reason === "WHICH_ONE" ? "UNFINISHED" : row.draft.reason;
-    const draft: Draft = withTyped({ ...row.draft, reason }, typed);
+    const next: Draft = withTyped(row.draft, typed);
+    // Saving a draft's fields drops its look-alikes, so it no longer asks. A
+    // count alone answers nothing.
+    const draft: Draft =
+      next.reason === "WHICH_ONE" && typedHere(next)
+        ? { ...next, reason: "UNFINISHED" }
+        : next;
     setRows((current) =>
       current.map((r) => (r.draft.id === id ? rowWith(draft, r.imageUrl) : r)),
     );
@@ -782,6 +787,7 @@ export function NeedsDetailsScreen({
         cellarId: into ?? row.draft.cellarId,
         noCellar: into === null,
         nameTyped: plan.nameTyped,
+        detailsTyped: row.draft.detailsTyped === true || hasEdits(edits),
       },
       row.imageUrl,
     );
@@ -953,11 +959,14 @@ export function NeedsDetailsScreen({
       draftAs(row.draft, kind),
       patch.name === undefined ? {} : { name: patch.name },
     );
+    // A kind goes with the details as that kind; a cellar goes alone.
+    const details = patch.itemType !== undefined || plan.nameTyped;
     setSaving(true);
     const result = await runSave({
       input: {
-        onboardingId: row.draft.id,
-        ...plan.save,
+        ...(details
+          ? { onboardingId: row.draft.id, ...plan.save }
+          : countInput(row.draft)),
         cellarId:
           patch.cellarId === undefined ? ownCellar(row.draft) : patch.cellarId,
         ...(patch.cellarId === null ? { noCellar: true } : {}),

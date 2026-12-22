@@ -582,13 +582,16 @@ const SaveDraftInput = builder.inputType("SaveDraftInput", {
     }),
     fields: t.field({
       type: "JSON",
-      required: true,
+      required: false,
       description:
         "`{ name, description, country, brandName, attributes }`, any of " +
-        "them missing — `ConfirmItemOnboardingInput`'s item fields.",
+        "them missing — `ConfirmItemOnboardingInput`'s item fields. Goes " +
+        "with `confirmedFields` and `vintageAnswer`: with all three left " +
+        "out only the count and the cellar are saved, and with some of " +
+        "them it is a `ValidationError`.",
     }),
-    confirmedFields: t.stringList({ required: true }),
-    vintageAnswer: t.field({ type: VintageAnswerEnum, required: true }),
+    confirmedFields: t.stringList({ required: false }),
+    vintageAnswer: t.field({ type: VintageAnswerEnum, required: false }),
     quantity: t.int({
       required: false,
       description:
@@ -973,8 +976,8 @@ builder.mutationField("saveDraft", (t) =>
               : String(args.input.cellarId),
           itemType: args.input.itemType ?? null,
           fields: args.input.fields as SaveDraftInputType["fields"],
-          confirmedFields: args.input.confirmedFields,
-          vintageAnswer: args.input.vintageAnswer,
+          confirmedFields: args.input.confirmedFields ?? null,
+          vintageAnswer: args.input.vintageAnswer ?? null,
           quantity: args.input.quantity ?? null,
           noCellar: args.input.noCellar ?? null,
         } satisfies SaveDraftInputType),

@@ -1627,9 +1627,15 @@ export class ItemOnboardingActor
     if (row.status === "DISCARDED") {
       throw new ConflictError(`draft ${this.key} was deleted`);
     }
-    if (!isVintageAnswer(input.vintageAnswer)) {
+    const details = [
+      input.fields,
+      input.confirmedFields,
+      input.vintageAnswer,
+    ].filter((part) => part != null).length;
+    const countOnly = details === 0 && input.itemType == null;
+    if (!countOnly && details !== 3) {
       throw new ValidationError(
-        "vintageAnswer must be VINTAGE, NON_VINTAGE or UNANSWERED",
+        "fields, confirmedFields and vintageAnswer go together, and an itemType needs them",
       );
     }
     const cellarId =
@@ -1649,9 +1655,32 @@ export class ItemOnboardingActor
       throw new ValidationError(`"${itemType}" is not an item type`);
     }
     const quantity = quantityOf(input.quantity);
+    const aim = {
+      ...(quantity === null ? {} : { quantity }),
+      cellarId,
+      ...noCellarOf(cellarId, input.noCellar),
+      updatedAt: new Date(),
+    };
+    // VM-2: a count or a cellar says nothing of the rest, `Which one?`
+    // included, so a page that is behind can't write it over.
+    if (countOnly) {
+      await this.tx(async (tx) => {
+        await tx
+          .update(itemOnboardings)
+          .set(aim)
+          .where(eq(itemOnboardings.id, this.key));
+      });
+      await this.reload();
+      return onboardingRowToDto(this.requireAggregate().row);
+    }
+    let { vintageAnswer } = input;
+    if (!isVintageAnswer(vintageAnswer)) {
+      throw new ValidationError(
+        "vintageAnswer must be VINTAGE, NON_VINTAGE or UNANSWERED",
+      );
+    }
     let fields = draftFieldsOf(input.fields);
     let confirmedFields = confirmedFieldsOf(input.confirmedFields);
-    let { vintageAnswer } = input;
     const had = fields.attributes;
     if (itemType !== null && itemType !== row.itemType && had != null) {
       const attributes = await attributesAs(this.db, itemType, had);
@@ -1705,16 +1734,13 @@ export class ItemOnboardingActor
           ...defaults,
           readFailure: null,
           ...(itemType === null ? {} : { itemType }),
-          ...(quantity === null ? {} : { quantity }),
-          cellarId,
-          ...noCellarOf(cellarId, input.noCellar),
+          ...aim,
           confirmedFields,
           vintageAnswer,
           draftFields: fields,
           displayName: fields.name ?? null,
           displayMaker: fields.brandName ?? null,
           imageId: row.frontLabelImageId,
-          updatedAt: new Date(),
         })
         .where(eq(itemOnboardings.id, this.key));
     });

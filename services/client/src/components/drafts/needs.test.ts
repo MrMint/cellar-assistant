@@ -16,6 +16,7 @@ import { blockedWords } from "./FinishOneSheet";
 import {
   addWords,
   confirmInput,
+  countInput,
   countLine,
   type Draft,
   draftAs,
@@ -572,6 +573,19 @@ describe("finishPlan", () => {
       input.attributes && (input.attributes as { vintage: string }).vintage,
       "2019-01-01",
     );
+  });
+
+  test("VM-2: a count goes alone, unless something was typed here", () => {
+    assert.deepEqual(countInput({ ...ROSE, quantity: 3 }), {
+      onboardingId: ROSE.id,
+      cellarId: ROSE.cellarId,
+      noCellar: false,
+      quantity: 3,
+    });
+    for (const typed of [{ nameTyped: true }, { detailsTyped: true }]) {
+      const draft = { ...ROSE, ...typed };
+      assert.deepEqual(countInput(draft), restoreInput(draft));
+    }
   });
 
   test("Undo puts back exactly what was saved before", () => {

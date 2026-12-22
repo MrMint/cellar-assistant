@@ -115,11 +115,15 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
         onboardingId: string;
         itemType?: string;
         cellarId: string | null;
-        fields: Record<string, unknown>;
-        confirmedFields: string[];
-        vintageAnswer: string;
+        fields?: Record<string, unknown>;
+        confirmedFields?: string[];
+        vintageAnswer?: string;
       }
     | undefined;
+  // A count or a cellar alone leaves the draft's own details.
+  const own = DRAFTS.find(({ id }) => id === input?.onboardingId);
+  const fields =
+    input?.fields ?? (own?.draftFields as Record<string, unknown> | undefined);
   const data =
     operationName === "SuggestNewItemDetails"
       ? {
@@ -148,11 +152,12 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     toFinishReason: "UNFINISHED",
                     status: "NEEDS_DETAILS",
                     cellarId: input?.cellarId,
-                    displayName: input?.fields.name ?? null,
+                    displayName: fields?.name ?? null,
                     displayMaker: null,
-                    draftFields: input?.fields,
-                    confirmedFields: input?.confirmedFields,
-                    vintageAnswer: input?.vintageAnswer,
+                    draftFields: fields,
+                    confirmedFields:
+                      input?.confirmedFields ?? own?.confirmedFields,
+                    vintageAnswer: input?.vintageAnswer ?? own?.vintageAnswer,
                     imageId: null,
                     imageUrl: null,
                     updatedAt: "2026-12-07T09:00:00Z",
