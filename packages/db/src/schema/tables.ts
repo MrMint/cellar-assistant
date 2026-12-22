@@ -533,12 +533,16 @@ export const itemOnboardings = pgTable("item_onboardings", {
 	// F-84 (FR-12): why the last label read failed, on a FAILED row (`PHOTO`
 	// or `READER`); `defaults` holds only what a read produced.
 	readFailure: text("read_failure"),
+	// CAPTURE-13: how many bottles the draft lands as when it is finished (an
+	// imported or typed row's count); 1 for everything else.
+	quantity: integer().default(1).notNull(),
 }, (table) => [
 	index("idx_item_onboardings_needs_details").using("btree", table.userId.asc().nullsLast(), table.cellarId.asc().nullsLast()).where(sql`(status = 'NEEDS_DETAILS'::text)`),
 	index("idx_item_onboardings_cellar_id").using("btree", table.cellarId.asc().nullsLast()),
 	check("item_onboardings_vintage_answer_check", sql`(vintage_answer = ANY (ARRAY['VINTAGE'::text, 'NON_VINTAGE'::text, 'UNANSWERED'::text]))`),
 	check("item_onboardings_source_check", sql`(source = ANY (ARRAY['capture'::text, 'import'::text]))`),
 	check("item_onboardings_read_failure_check", sql`(read_failure = ANY (ARRAY['PHOTO'::text, 'READER'::text]))`),
+	check("item_onboardings_quantity_check", sql`((quantity >= 1) AND (quantity <= 99))`),
 ]);
 
 export const itemReviews = pgTable("item_reviews", {

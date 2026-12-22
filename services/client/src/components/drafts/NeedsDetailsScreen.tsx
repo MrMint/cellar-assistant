@@ -33,11 +33,14 @@ import { ShowMore } from "@/components/app/ShowMore";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { captureDrafts } from "@/components/capture/drafts";
+import {
+  takenBackWords,
+  useTakeBack,
+} from "@/components/capture/import/take-back";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import { failedDraftDoors } from "@/components/capture/which-one/resume-failed";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { undoFiledBottle } from "@/components/common/OnboardingWizard/undo-file";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -50,7 +53,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
-import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
@@ -77,6 +79,7 @@ import {
   menuMatchTitle,
   orderRows,
   photoOf,
+  restoreInput,
   rowAria,
   rowOf,
   statusLine,
@@ -98,7 +101,8 @@ type Row = DraftRow & { imageUrl?: string | null };
 type Reading = { readonly id: string; readonly photo: string | null };
 
 const SAVE_TOAST = "to-finish-save";
-const UNDO_RETRY_MS = 1000;
+/** A typed count settles before it is saved ("1", then "12"). */
+const COUNT_SAVE_MS = 600;
 
 const rowId = (row: Row): string => row.draft.id;
 
@@ -203,7 +207,7 @@ export function NeedsDetailsScreen({
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
   const [, runReopen] = useMutation(ReopenDraftMutation);
-  const [, runRemove] = useMutation(RemoveItemFromCellarMutation);
+  const takeBack = useTakeBack();
   const router = useRouter();
   const navigate = useNavigate();
   // V1-10: every page's "N to finish", not only this list. A ref: a new
@@ -407,28 +411,59 @@ export function NeedsDetailsScreen({
   };
 
   /**
-   * Take back the bottle an add filed. The server files it just after it
-   * answers the add, so a quick Undo may ask before it is there: ask again.
+   * CAPTURE-13: a new count shows at once and is kept a moment later, so it
+   * is still there whichever way the draft is left. `Add` and the draft's
+   * other writes carry the count themselves, so they drop one still waiting.
    */
-  const takeOut = async (bottle: {
-    cellarId: string;
-    cellarItemId: string;
-  }) => {
-    for (let tries = 0; tries < 4; tries += 1) {
-      if (tries > 0) await new Promise((r) => setTimeout(r, UNDO_RETRY_MS));
-      const out = await undoFiledBottle(runRemove, bottle).then(
-        () => true,
-        () => false,
-      );
-      if (out) return true;
-    }
-    return false;
+  const counts = useRef(new Map<string, { timer: number; draft: Draft }>());
+  const counting = useRef<Promise<unknown>>(Promise.resolve());
+  const keepCount = (id: string) => {
+    const waiting = counts.current.get(id);
+    if (waiting === undefined) return;
+    window.clearTimeout(waiting.timer);
+    counts.current.delete(id);
+    counting.current = counting.current
+      .then(() =>
+        runSave(
+          { input: restoreInput(waiting.draft) },
+          { fetchOptions: { keepalive: true } },
+        ),
+      )
+      .then((result) => {
+        if (unwrapResult(result.data?.saveDraft, "ItemOnboarding").ok) return;
+        notify("The count isn’t saved. Change it again.", { tone: "error" });
+      });
+  };
+  const dropCount = (id: string) => {
+    window.clearTimeout(counts.current.get(id)?.timer);
+    counts.current.delete(id);
+    return counting.current;
+  };
+  const latestKeep = useRef(keepCount);
+  latestKeep.current = keepCount;
+  useEffect(() => {
+    const waiting = counts.current;
+    return () => {
+      for (const id of [...waiting.keys()]) latestKeep.current(id);
+    };
+  }, []);
+  const changeCount = (row: Row, quantity: number) => {
+    const id = row.draft.id;
+    const draft: Draft = { ...row.draft, quantity };
+    setRows((current) =>
+      current.map((r) => (r.draft.id === id ? rowWith(draft, r.imageUrl) : r)),
+    );
+    window.clearTimeout(counts.current.get(id)?.timer);
+    counts.current.set(id, {
+      draft,
+      timer: window.setTimeout(() => keepCount(id), COUNT_SAVE_MS),
+    });
   };
 
   /**
    * Land a draft (the sheet's `Add a bottle`, a row's `Add new`): one confirm
-   * carries the edits, onto the draft's own cellar. Undo takes that bottle
-   * back out and reopens the draft. Something still blocking is refused in
+   * carries the edits and the count, onto the draft's own cellar. Undo takes
+   * those bottles back out and reopens the draft. Something still blocking is refused in
    * words.
    */
   const add = (row: Row, edits: Edits) => {
@@ -444,6 +479,7 @@ export function NeedsDetailsScreen({
     takeOff(row, {
       said: `Added ${plan.save.fields.name ?? row.title}`,
       write: async (context) => {
+        await dropCount(id);
         const result = await runConfirm(
           { onboardingId: id, input: confirmInput(plan) },
           context,
@@ -455,15 +491,27 @@ export function NeedsDetailsScreen({
         return filed.ok ? filed.data : null;
       },
       refused: `Couldn't add ${row.title}`,
-      reverse: async ({ cellarItemId }) => {
+      reverse: async ({ cellarItemIds }) => {
         const { cellarId } = row.draft;
-        if (cellarId !== null && cellarItemId != null) {
-          const out = await takeOut({ cellarId, cellarItemId });
-          if (!out) return `Couldn't take ${row.title} back out`;
+        const out =
+          cellarId === null || cellarItemIds.length === 0
+            ? null
+            : await takeBack(cellarId, cellarItemIds, { awaitFiling: true });
+        if (cellarId !== null && cellarItemIds.length > 0 && out === null) {
+          return `Couldn't take ${row.title} back out`;
         }
-        return (await reopen(id))
-          ? null
-          : `${row.title} is out, but isn't back in To finish`;
+        // Every bottle has been opened, logged or moved: nothing to finish.
+        if (out !== null && out.removed === 0) return takenBackWords(out);
+        if (!(await reopen(id))) {
+          return `${row.title} is out, but isn't back in To finish`;
+        }
+        // The draft comes back for the bottles that came out, not the ones
+        // still in the cellar, so adding it again doesn't count them twice.
+        if (out !== null && out.kept + out.missing > 0) {
+          changeCount(row, out.removed);
+          notify(takenBackWords(out));
+        }
+        return null;
       },
     });
   };
@@ -521,6 +569,7 @@ export function NeedsDetailsScreen({
     patch: { itemType?: ApiItemType; cellarId?: string; name?: string },
   ) => {
     setError(null);
+    await dropCount(row.draft.id);
     const kind = patch.itemType ?? row.draft.itemType;
     // The desktop kind ask carries the name typed beside it (to-finish-kind).
     const plan = finishPlan(
@@ -563,6 +612,7 @@ export function NeedsDetailsScreen({
         imageId: node.imageId ?? null,
         reason: node.toFinishReason ?? "UNFINISHED",
         updatedAt: row.draft.updatedAt ?? null,
+        quantity: node.quantity,
       },
       row.imageUrl,
     );
@@ -664,6 +714,7 @@ export function NeedsDetailsScreen({
           reason: node.toFinishReason ?? null,
           readFailure: node.readFailure ?? null,
           updatedAt: node.updatedAt,
+          quantity: node.quantity,
         },
         node.imageUrl ?? null,
       ),
@@ -987,6 +1038,9 @@ export function NeedsDetailsScreen({
             onRetake={(row) => retake(row)}
             onAdded={(row, name) => whichAdded(row, name)}
             onNoneOfThese={(row) => whichNone(row)}
+            cellars={cellars}
+            onCellar={(row, cellarId) => void moveTo(row, cellarId)}
+            onCount={changeCount}
             onDelete={(row) => {
               const target = rows.find((r) => r.draft.id === row.draft.id);
               if (target !== undefined) discard(target);
@@ -1053,6 +1107,7 @@ export function NeedsDetailsScreen({
           const target = rows.find((r) => r.draft.id === row.draft.id);
           if (target !== undefined) void pickKind(target, kind);
         }}
+        onCount={changeCount}
         onCellar={(row, cellarId) => {
           const target = rows.find((r) => r.draft.id === row.draft.id);
           if (target !== undefined) void moveTo(target, cellarId);

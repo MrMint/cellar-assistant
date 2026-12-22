@@ -28,6 +28,8 @@ import { bottlesOf, type ImportRow, yearOf } from "./columns";
 import type { Commit } from "./ImportScreen";
 import {
   type Candidate,
+  draftsOf,
+  goesToFinish,
   outcomeOf,
   planOf,
   type RowChoice,
@@ -77,7 +79,8 @@ export const importRowsOf = (rows: readonly TypedRow[]): ImportRow[] =>
             maker: "",
             itemType: row.kind,
             vintage: yearOf(row.year),
-            quantity: bottlesOf(row.qty),
+            quantity: bottlesOf(row.qty).quantity,
+            checkBottles: !bottlesOf(row.qty).sure,
           },
         ],
   );
@@ -92,6 +95,10 @@ const candidateMeta = (candidate: Candidate) =>
     .join(" · ");
 
 const DEBOUNCE_MS = 250;
+
+/** The option Return takes: the arrows' own, else the first match listed. */
+const activeOf = (options: readonly Option[], hi: number): number =>
+  hi >= 0 ? hi : options[0]?.kind === "item" ? 0 : -1;
 
 /** What a row asked the catalogue: an answer is only its row's while this holds. */
 const askKey = (row: ImportRow) => `${row.name}|${row.itemType}|${row.vintage}`;
@@ -132,14 +139,11 @@ export function TypeTable({
   const [asked, setAsked] = useState<Map<number, string>>(new Map());
   const [sent, setSent] = useState<ImportRow[]>([]);
   const [open, setOpen] = useState<number | null>(null);
-  // The highlighted option; -1 is none, so Return takes only a match the
-  // person moved to (F-23).
+  // The option the arrows moved to; -1 is none yet, and Return then takes
+  // the first match listed (V1-16, `activeOf`).
   const [hi, setHi] = useState(-1);
-  // One Escape with typed rows only warns; the next one leaves (F-24).
-  const [armed, setArmed] = useState(false);
   const names = useRef<(HTMLInputElement | null)[]>([]);
   const focusRow = useRef<number | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
 
   const importRows = useMemo(() => importRowsOf(rows), [rows]);
 
@@ -230,6 +234,8 @@ export function TypeTable({
           itemId: option.candidate.itemId,
           itemType: option.candidate.itemType,
         },
+        // V1-16: the row then reads as the match, not as what was half typed.
+        name: option.candidate.name,
         kind: option.candidate.itemType,
         picked: option.candidate,
       });
@@ -252,14 +258,20 @@ export function TypeTable({
         return;
       }
       const count = Math.max(1, options.length);
-      setHi((at) =>
-        at < 0 ? (step === 1 ? 0 : count - 1) : (at + step + count) % count,
-      );
+      setHi(() => {
+        const at = activeOf(options, hi);
+        return at < 0
+          ? step === 1
+            ? 0
+            : count - 1
+          : (at + step + count) % count;
+      });
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const option = hi < 0 ? undefined : options[hi];
-      // Return takes the match the person highlighted, if any, then goes on
-      // to the next row. An unhighlighted row keeps what the catalogue said.
+      const option = options[activeOf(options, hi)];
+      // V1-16: Return takes the highlighted option, which is the first match
+      // until the arrows move it, then goes on to the next row. With only
+      // "Add as new" listed the row keeps what the catalogue said.
       if (open === index && option !== undefined) pick(index, option);
       nextRow(index);
     } else if (event.key === "Escape" && open === index) {
@@ -284,58 +296,39 @@ export function TypeTable({
         .kind === "hold",
   ).length;
 
-  // F-24: the dialog leaves on Escape, and leaving drops every typed row.
-  // With rows typed, the first Escape only says so; the next one leaves.
-  // The dialog listens on the document's capture phase and stands down for
-  // an Escape already prevented, so this listens on the window's, ahead of it.
-  const listOpen =
-    open !== null && rows[open] !== undefined && optionsFor(open).length > 0;
-  const escapeState = useRef({ typed: 0, listOpen: false, armed: false });
-  escapeState.current = { typed: importRows.length, listOpen, armed };
-  useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      const state = escapeState.current;
-      if (event.key !== "Escape") {
-        if (state.armed) setArmed(false);
-        return;
-      }
-      const scope =
-        rootRef.current?.closest('[role="dialog"]') ?? rootRef.current;
-      if (!(event.target instanceof Node) || !scope?.contains(event.target))
-        return;
-      if (state.listOpen || state.typed === 0 || state.armed) return;
-      event.preventDefault();
-      setArmed(true);
-    };
-    window.addEventListener("keydown", onKey, { capture: true });
-    return () =>
-      window.removeEventListener("keydown", onKey, { capture: true });
-  }, []);
+  // V2-1: what closing keeps. A name carried in from search and left alone
+  // was never typed here.
+  const untouched = (row: TypedRow | undefined) =>
+    row !== undefined &&
+    row.key === 0 &&
+    carriedName !== "" &&
+    row.name.trim() === carriedName &&
+    row.kind === null &&
+    row.year === "" &&
+    row.qty === "1" &&
+    row.choice === undefined;
+  const typed = draftsOf(
+    importRows.filter((row) => !untouched(rows[row.rowIndex])),
+    current,
+    choices,
+  );
 
-  const typedCount = importRows.length;
   const lead = (
     <span className="t-cap flex items-center gap-2 text-ink-2">
-      <span role="status" className={cn(!armed && "sr-only")}>
-        {armed
-          ? `Escape again discards ${typedCount} ${typedCount === 1 ? "row" : "rows"}`
-          : ""}
-      </span>
       {/* F-237: a phone has no Tab or Return keys to hint at, and the hints
           crushed the footer at 390. */}
-      {!armed && (
-        <span
-          data-slot="type-keys"
-          className="flex items-center gap-2 max-sm:hidden"
-        >
-          <Kbd keys="Tab" />
-          next cell
-          <Kbd keys="↵" className="ml-2" />
-          next row
-        </span>
-      )}
+      <span
+        data-slot="type-keys"
+        className="flex items-center gap-2 max-sm:hidden"
+      >
+        <Kbd keys="Tab" />
+        next cell
+        <Kbd keys="↵" className="ml-2" />
+        next row
+      </span>
       {plan.drafts > 0 && (
         <span className="tabular whitespace-nowrap sm:ml-3">
-          {plan.drafts} go to To finish
+          {goesToFinish(plan.drafts)}
         </span>
       )}
       {kindless > 0 && (
@@ -348,10 +341,7 @@ export function TypeTable({
 
   return (
     <>
-      <div
-        ref={rootRef}
-        className="flex min-h-0 flex-col overflow-y-auto px-6 pt-4 pb-5 max-sm:px-4"
-      >
+      <div className="flex min-h-0 flex-col overflow-y-auto px-6 pt-4 pb-5 max-sm:px-4">
         {/* F-237: from sm a fixed table; on a phone each entry stacks, its
             Name (and the line under it) across the row, then Kind, Year
             and Bottles side by side, so nothing crushes at 390. */}
@@ -392,9 +382,11 @@ export function TypeTable({
                   itemType: null,
                   vintage: null,
                   quantity: 1,
+                  checkBottles: false,
                 },
               );
               const options = open === index ? optionsFor(index) : [];
+              const active = activeOf(options, hi);
               const chosen =
                 row.choice?.kind === "item" ? (row.picked ?? null) : null;
               const auto =
@@ -402,6 +394,8 @@ export function TypeTable({
                   ? (match.candidates[0] ?? null)
                   : null;
               const line = chosen ?? auto;
+              const kind = row.kind ?? auto?.itemType ?? null;
+              const bottles = bottlesOf(row.qty);
               const listId = `typed-matches-${row.key}`;
               const lineId = `${listId}-line`;
               // F-26: a row the catalogue answered but nobody chose for
@@ -461,9 +455,7 @@ export function TypeTable({
                           aria-autocomplete="list"
                           aria-describedby={described ? lineId : undefined}
                           aria-activedescendant={
-                            open === index && options.length > 0 && hi >= 0
-                              ? `${listId}-${hi}`
-                              : undefined
+                            active >= 0 ? `${listId}-${active}` : undefined
                           }
                           placeholder={
                             index === rows.length - 1 ? "Name" : undefined
@@ -537,14 +529,14 @@ export function TypeTable({
                               }
                               id={`${listId}-${at}`}
                               role="option"
-                              aria-selected={at === hi}
+                              aria-selected={at === active}
                               tabIndex={-1}
                               onMouseDown={(event) => event.preventDefault()}
                               onClick={() => pick(index, option)}
                               onKeyDown={() => {}}
                               className={cn(
                                 "flex min-h-13 cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5",
-                                at === hi && "bg-raised",
+                                at === active && "bg-raised",
                               )}
                             >
                               <span className="flex size-10 shrink-0 items-center justify-center">
@@ -582,7 +574,8 @@ export function TypeTable({
                     <select
                       aria-label={`Kind, row ${n}`}
                       aria-invalid={rowNeedsKind || undefined}
-                      value={row.kind ?? ""}
+                      // V1-16: a matched name brings its own kind.
+                      value={kind ?? ""}
                       onChange={(event) =>
                         edit(index, {
                           kind:
@@ -595,7 +588,7 @@ export function TypeTable({
                       className={cn(
                         cellClass,
                         "appearance-none pr-8",
-                        row.kind === null && "text-ink-3",
+                        kind === null && "text-ink-3",
                       )}
                     >
                       <option value="">Kind</option>
@@ -641,8 +634,20 @@ export function TypeTable({
                         edit(index, { qty: event.target.value })
                       }
                       onKeyDown={(event) => onCellKey(index, event)}
+                      aria-invalid={!bottles.sure || undefined}
+                      aria-describedby={
+                        bottles.sure ? undefined : `${listId}-bottles-${index}`
+                      }
                       className={cn(cellClass, "tabular")}
                     />
+                    {!bottles.sure && (
+                      <span
+                        id={`${listId}-bottles-${index}`}
+                        className="t-cap block text-ink"
+                      >
+                        Check bottles: adds {bottles.quantity}
+                      </span>
+                    )}
                   </td>
                 </tr>
               );
@@ -658,6 +663,7 @@ export function TypeTable({
             needsKind === undefined
               ? null
               : `Pick a kind for row ${needsKind.rowIndex + 1}`,
+          typed,
         },
         lead,
       )}

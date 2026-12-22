@@ -14,6 +14,7 @@ import {
 import { Link } from "@/components/app/Link";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { TypeGlyph } from "@/components/app/TypeChip";
+import { CountField } from "@/components/capture/import/CountField";
 import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
   type ApiItemType,
@@ -25,7 +26,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
-import { type DraftRow, type Edits, type Need, newTitle } from "./needs";
+import {
+  addWords,
+  type DraftRow,
+  type Edits,
+  type Need,
+  newTitle,
+} from "./needs";
 
 /**
  * Where the capture sheet resumes this draft (`/add?draft=`): `Edit details`
@@ -96,6 +103,7 @@ export function FinishOneSheet({
   onDelete,
   onKind,
   onCellar,
+  onCount,
 }: {
   row: (DraftRow & { imageUrl?: string | null }) | null;
   /** The cellars it can go into; the draft's own is named in the head. */
@@ -112,6 +120,8 @@ export function FinishOneSheet({
   onKind: (row: DraftRow, kind: ApiItemType) => void;
   /** `Adding to`: the draft moves to that cellar. */
   onCellar: (row: DraftRow, cellarId: string) => void;
+  /** How many it lands as (CAPTURE-13). */
+  onCount: (row: DraftRow, count: number) => void;
 }) {
   // W1-11 (F-9): the last draft shown stays drawn while the sheet slides
   // away, so closing never swaps its content for a stand-in title.
@@ -169,7 +179,7 @@ export function FinishOneSheet({
               }}
             >
               {saving ? <Spinner aria-hidden className="size-4" /> : null}
-              {saving ? "Adding" : `Add a ${typeWords(type).container}`}
+              {saving ? "Adding" : addWords(shown.draft)}
             </Button>
           </div>
         }
@@ -243,6 +253,13 @@ export function FinishOneSheet({
               ))}
             </div>
           </div>
+          <CountField
+            key={shown.draft.id}
+            label={typeWords(type).containers}
+            count={shown.draft.quantity ?? 1}
+            disabled={saving}
+            onCount={(count) => onCount(shown, count)}
+          />
           {why !== null && (
             <p
               id={whyId}

@@ -65,9 +65,19 @@ const plan: ImportPlan = {
     added: 3,
     toFinish: 1,
     rows: [
-      { rowIndex: 0, cellarItemId: id(0, 0), draftId: null },
-      { rowIndex: 1, cellarItemId: id(1, 0), draftId: null },
-      { rowIndex: 2, cellarItemId: null, draftId: "d-2" },
+      {
+        rowIndex: 0,
+        cellarItemId: id(0, 0),
+        cellarItemIds: [id(0, 0), id(0, 1)],
+        draftId: null,
+      },
+      {
+        rowIndex: 1,
+        cellarItemId: id(1, 0),
+        cellarItemIds: [id(1, 0)],
+        draftId: null,
+      },
+      { rowIndex: 2, cellarItemId: null, cellarItemIds: [], draftId: "d-2" },
     ],
   },
 };
@@ -75,6 +85,7 @@ const plan: ImportPlan = {
 const notAdded = (rowIndex: number) => ({
   rowIndex,
   cellarItemId: null,
+  cellarItemIds: [],
   draftId: null,
 });
 
@@ -88,9 +99,14 @@ describe("heldImportResult (F-62, F-75)", () => {
       added: 2,
       toFinish: 1,
       rows: [
-        { rowIndex: 0, cellarItemId: id(0, 0), draftId: null },
+        {
+          rowIndex: 0,
+          cellarItemId: id(0, 0),
+          cellarItemIds: [id(0, 0), id(0, 1)],
+          draftId: null,
+        },
         notAdded(1),
-        { rowIndex: 2, cellarItemId: null, draftId: "d-2" },
+        { rowIndex: 2, cellarItemId: null, cellarItemIds: [], draftId: "d-2" },
       ],
     });
   });

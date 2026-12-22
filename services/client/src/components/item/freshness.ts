@@ -505,6 +505,10 @@ export const dayOf = (iso: string | null): string => {
   return Number.isNaN(at.getTime()) ? "" : localDay(at);
 };
 
+/** A saved price in its field: "48", "1250.50", never "1250.5" (V2-7). */
+const priceText = (amount: number): string =>
+  Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+
 /**
  * The sheet's first draft. A bottle with no price yet starts in the currency
  * the person last used, as a real value (ITEM-9).
@@ -518,7 +522,7 @@ export const draftOf = (
   acquiredOn: bottle.acquiredOn ?? "",
   drinkFrom: bottle.drinkFrom ?? "",
   drinkUntil: bottle.drinkUntil ?? "",
-  price: bottle.priceAmount === null ? "" : String(bottle.priceAmount),
+  price: bottle.priceAmount === null ? "" : priceText(bottle.priceAmount),
   currency: bottle.priceCurrency ?? usualCurrency,
   location: bottle.location ?? "",
   level: bottle.percentageRemaining ?? null,
@@ -568,6 +572,31 @@ export const parsePrice = (raw: string): number | null => {
     /^([1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{0,2}))?$/.exec(text);
   if (match === null) return null;
   return Number(`${match[1]?.replace(/[.,]/g, "")}.${match[2] || "0"}`);
+};
+
+/** "$48" and "48 €" as the sign and the rest; no sign is null (V2-7). */
+const splitSign = (raw: string): { sign: string | null; rest: string } => {
+  const match = /^(\p{Sc})\s*([^\p{Sc}]*)$|^([^\p{Sc}]*?)\s*(\p{Sc})$/u.exec(
+    raw,
+  );
+  return match === null
+    ? { sign: null, rest: raw }
+    : { sign: match[1] ?? match[4] ?? null, rest: match[2] ?? match[3] ?? "" };
+};
+
+/** "$" for USD and CAD, "€" for EUR. */
+const signOf = (currency: string): string | undefined => {
+  try {
+    return new Intl.NumberFormat("en", {
+      style: "currency",
+      currency,
+      currencyDisplay: "narrowSymbol",
+    })
+      .formatToParts(0)
+      .find((part) => part.type === "currency")?.value;
+  } catch {
+    return undefined;
+  }
 };
 
 /** Whether the sheet asks how much is left: an open bottle's level. */
@@ -649,11 +678,12 @@ export const freshnessPatch = (
     return { ok: false, error: "Drink from comes before drink until." };
   }
 
-  const priceText = draft.price.trim();
-  const amount = priceText === "" ? null : parsePrice(priceText);
+  const typed = draft.price.trim();
+  const { sign, rest } = splitSign(typed);
+  const amount = typed === "" ? null : parsePrice(rest);
   const currency =
     amount === null ? null : draft.currency.trim().toUpperCase() || null;
-  if (priceText !== "" && amount === null) {
+  if (typed !== "" && amount === null) {
     return { ok: false, error: "Price is a number, 0 or more." };
   }
   if (amount !== null && amount > PRICE_MAX) {
@@ -665,6 +695,13 @@ export const freshnessPatch = (
       (currency !== bottle.priceCurrency && !CURRENCIES.has(currency)))
   ) {
     return { ok: false, error: "Choose a currency for the price." };
+  }
+  // "€48" beside USD is one or the other: never saved as a guess.
+  if (sign !== null && currency !== null && sign !== signOf(currency)) {
+    return {
+      ok: false,
+      error: `The price says ${sign} but the currency is ${currency}. Change one of them.`,
+    };
   }
   if (amount !== bottle.priceAmount || currency !== bottle.priceCurrency) {
     patch.priceAmount = amount;

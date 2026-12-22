@@ -38,6 +38,7 @@ import {
   QuickLook,
   type QuickLookItem,
 } from "@/components/app/overlays/QuickLook";
+import { usePhoto } from "@/components/app/parts/CellarTile";
 import { CountFilters } from "@/components/app/parts/CountStrip";
 import { Stars } from "@/components/app/parts/Stars";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
@@ -284,6 +285,32 @@ const splitByMatch = (sections: ListSection[]): ListSection[] =>
   });
 
 /**
+ * A bottle's photo in the pane's head and the quick look: all of it, never
+ * cropped (V1-25), or its plate when there is none or it does not load.
+ */
+export function BottlePhoto({
+  bottle,
+  sizes,
+}: {
+  bottle: ListBottle;
+  sizes: string;
+}) {
+  const photo = usePhoto(bottle.photoUrl);
+  if (photo.url === null) return <BottlePlate bottle={bottle} />;
+  return (
+    <Image
+      src={photo.url}
+      alt=""
+      fill
+      sizes={sizes}
+      placeholder={getNextPlaceholder(bottle.photoPlaceholder)}
+      className="object-contain"
+      onError={photo.onError}
+    />
+  );
+}
+
+/**
  * The desktop pane for one bottle (MC-panes). It reads the item itself and
  * hands the read to both the pane's body and its glass `⋯` (H-115).
  */
@@ -316,20 +343,7 @@ export function BottlePane({
       open={open}
       onClose={onClose}
       title={bottle.name}
-      photo={
-        bottle.photoUrl ? (
-          <Image
-            src={bottle.photoUrl}
-            alt=""
-            fill
-            sizes="440px"
-            placeholder={getNextPlaceholder(bottle.photoPlaceholder)}
-            className="object-cover"
-          />
-        ) : (
-          <BottlePlate bottle={bottle} />
-        )
-      }
+      photo={<BottlePhoto bottle={bottle} sizes="440px" />}
       onPrevious={onPrevious}
       onNext={onNext}
       onExpand={onExpand}
@@ -571,13 +585,18 @@ export function CellarList({
   const selected = sel.selectedId;
   const paneBottle = sel.selected;
   const keyWrites = useBottleKeyWrites(paneBottle, overlay);
-  // The keys move the selection: keep its tile or row in view.
+  // The pane opening narrows the grid: keep its bottle's tile or row in view.
+  // The hook keeps the keys' own moves in view. Never on selection alone: a
+  // press selects a tile as it takes focus, and a tile that moved before the
+  // release lost the click, so its pane did not open (H-67).
+  const selectedNow = useRef(selected);
+  selectedNow.current = selected;
   useEffect(() => {
-    if (selected === null) return;
+    if (!sel.paneOpen || selectedNow.current === null) return;
     document
-      .getElementById(tileId(selected))
+      .getElementById(tileId(selectedNow.current))
       ?.scrollIntoView?.({ block: "nearest" });
-  }, [selected]);
+  }, [sel.paneOpen]);
 
   // DSA-81: Select. Ticked tiles, null while not selecting; Shift ticks a run.
   const canPick = desktop && canEdit && !cellarEmpty;
@@ -724,18 +743,7 @@ export function CellarList({
           [bottle.maker, bottle.style].filter(Boolean).join(" · ") || undefined,
         photo: (
           <div className="relative aspect-square w-full overflow-hidden bg-raised">
-            {bottle.photoUrl ? (
-              <Image
-                src={bottle.photoUrl}
-                alt=""
-                fill
-                sizes="100vw"
-                placeholder={getNextPlaceholder(bottle.photoPlaceholder)}
-                className="object-cover"
-              />
-            ) : (
-              <BottlePlate bottle={bottle} />
-            )}
+            <BottlePhoto bottle={bottle} sizes="100vw" />
           </div>
         ),
         extra: <Stars value={bottle.rating} size="lg" />,
@@ -916,7 +924,12 @@ export function CellarList({
               )}
               <header
                 data-slot="cellar-list-top"
-                className="-mx-4 flex flex-col gap-3 bg-background px-4 pt-3 pb-1 md:pt-1"
+                className={cn(
+                  "-mx-4 flex flex-col gap-3 bg-background px-4 pt-3 pb-1 md:pt-1",
+                  // V1-23: the bulk bar stays in reach down a long shelf. The
+                  // scroller pads 16, and sticky counts from inside it.
+                  picking !== null && "sticky -top-4 z-20 md:py-3",
+                )}
               >
                 <div
                   ref={titleRef}
@@ -929,7 +942,7 @@ export function CellarList({
                       backLabel="Back to Cellars"
                       // CELLAR-38: a long name takes two lines.
                       title={
-                        <h1 className="t-screen m-0 line-clamp-2 text-ink">
+                        <h1 className="t-screen m-0 ml-1 line-clamp-2 text-ink">
                           {cellarName}
                         </h1>
                       }
@@ -1401,7 +1414,7 @@ export function AddedToday({
         <span className="font-light text-ink text-xl leading-6">
           Added today
         </span>
-        <span className="t-cap tabular text-ink-3">{bottles.length}</span>
+        <span className="t-cap tabular text-ink-3">{bottleTotal(bottles)}</span>
       </h2>
       <div className="-mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-1">
         {bottles.map((bottle) => (

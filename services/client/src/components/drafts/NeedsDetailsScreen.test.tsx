@@ -85,6 +85,17 @@ let saveAnswer: "ok" | "not-found" | "conflict" = "ok";
 let confirmRefused = false;
 /** Whether the bottle is there yet, for each ask to take it out. */
 let bottlesFiled: boolean[] = [];
+/** Bottles opened since they were added: Undo leaves them. */
+let openedSince: string[] = [];
+const takenBack = (ids: string[]) => {
+  const filed = bottlesFiled.shift() !== false;
+  return {
+    __typename: "TakenBackCellarItems",
+    removedIds: filed ? ids.filter((id) => !openedSince.includes(id)) : [],
+    keptIds: filed ? ids.filter((id) => openedSince.includes(id)) : [],
+    missingIds: filed ? [] : ids,
+  };
+};
 
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as {
@@ -148,6 +159,9 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                         : null,
                     imageUrl: null,
                     updatedAt: "2026-11-27T00:00:00Z",
+                    quantity:
+                      (input as { quantity?: number } | undefined)?.quantity ??
+                      1,
                   },
         }
       : operationName === "DiscardNeedsDetailsDraft"
@@ -168,21 +182,11 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                 reopenCount: 1,
               },
             }
-          : operationName === "RemoveItemFromCellar"
+          : operationName === "TakeBackCellarItems"
             ? {
-                removeItemFromCellar:
-                  bottlesFiled.shift() === false
-                    ? {
-                        __typename: "NotFoundError",
-                        code: "NOT_FOUND",
-                        message: "no such bottle",
-                        reason: null,
-                        retryAt: null,
-                      }
-                    : {
-                        __typename: "RemovedCellarItem",
-                        id: variables.cellarItemId,
-                      },
+                takeBackCellarItems: takenBack(
+                  variables.cellarItemIds as string[],
+                ),
               }
             : operationName === "ConfirmNeedsDetailsDraft" && confirmRefused
               ? { confirmItemOnboarding: null }
@@ -194,6 +198,14 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                       itemId: "i-1",
                       itemType: "COFFEE",
                       cellarItemId: "ci-1",
+                      cellarItemIds: Array.from(
+                        {
+                          length:
+                            (input as { quantity?: number } | undefined)
+                              ?.quantity ?? 1,
+                        },
+                        (_, n) => `ci-${n + 1}`,
+                      ),
                     },
                   }
                 : operationName === "WhichOne"
@@ -441,6 +453,7 @@ const screen = (
 beforeEach(() => {
   confirmRefused = false;
   bottlesFiled = [];
+  openedSince = [];
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -738,8 +751,9 @@ describe("NeedsDetailsScreen", () => {
     await render(screen(null, CELLARS));
     await openDraft("Morning Field");
     const sheet = document.querySelector('[data-slot="finish-one"]');
-    // RA-2: no form. Name, Style and Vintage live behind Edit details.
-    assert.equal(sheet?.querySelectorAll("input, select").length, 0);
+    // RA-2: no form. Name, Style and Vintage live behind Edit details. The
+    // count is the one field (CAPTURE-13).
+    assert.equal(sheet?.querySelectorAll("input, select").length, 1);
     assert.equal(button("No vintage"), undefined);
     assert.equal(button("Back label"), undefined, "A-28: in the details form");
     assert.equal(button("More fields"), undefined);
@@ -861,8 +875,8 @@ describe("NeedsDetailsScreen", () => {
     await act(async () => toasts.at(-1)?.undo?.());
     await flush(1100);
     assert.deepEqual(
-      ops("RemoveItemFromCellar").map((s) => s.variables),
-      Array(2).fill({ cellarId: "c-lake", cellarItemId: "ci-1" }),
+      ops("TakeBackCellarItems").map((s) => s.variables),
+      Array(2).fill({ cellarId: "c-lake", cellarItemIds: ["ci-1"] }),
     );
     assert.equal(ops("ReopenDraft")[0]?.variables.onboardingId, ROSE_ID);
     assert.deepEqual(rowTitles(), [
@@ -870,6 +884,98 @@ describe("NeedsDetailsScreen", () => {
       "Dockside Rosé",
       "Morning Field",
     ]);
+  });
+
+  const ROSE_X3 = NV_DRAFTS.map((d) =>
+    d.id === ROSE_ID ? { ...d, quantity: 3 } : d,
+  );
+  const setCount = async (text: string) => {
+    const field = document.querySelector<HTMLInputElement>(
+      '[data-slot="finish-one"] input[type="number"]',
+    );
+    assert.ok(field, "the sheet has its count");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(field, text);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    return field;
+  };
+
+  test("CAPTURE-13: a draft of 3 says so, and lands 3; Undo takes all 3 out", async () => {
+    await render(screen(null, [], ROSE_X3));
+    assert.match(document.body.textContent ?? "", /3 bottles/);
+    await openDraft("Dockside Rosé");
+    await click(button("Add 3 bottles"));
+    await flush(10);
+    const input = ops("ConfirmNeedsDetailsDraft")[0]?.variables.input as {
+      quantity: number;
+    };
+    assert.equal(input.quantity, 3);
+    await act(async () => toasts.at(-1)?.undo?.());
+    await flush(10);
+    assert.deepEqual(ops("TakeBackCellarItems")[0]?.variables, {
+      cellarId: "c-lake",
+      cellarItemIds: ["ci-1", "ci-2", "ci-3"],
+    });
+    assert.equal(ops("ReopenDraft").length, 1);
+    assert.equal(rowTitles().length, 3);
+  });
+
+  test("CAPTURE-13: a bottle opened before Undo stays, and the draft comes back for the rest", async () => {
+    openedSince = ["ci-2"];
+    await render(screen(null, [], ROSE_X3));
+    await openDraft("Dockside Rosé");
+    await click(button("Add 3 bottles"));
+    await flush(10);
+    await act(async () => toasts.at(-1)?.undo?.());
+    await flush(20);
+    assert.equal(
+      toasts.at(-1)?.message,
+      "Took back 2. 1 has been opened or logged, so it stayed.",
+    );
+    await flush(700);
+    const saved = ops("SaveNeedsDetailsDraft")[0]?.variables.input as {
+      quantity: number;
+    };
+    assert.equal(saved.quantity, 2);
+  });
+
+  test("CAPTURE-13: a changed count is kept when the draft is left, and Add sends it", async () => {
+    await render(screen(null, [], ROSE_X3));
+    await openDraft("Dockside Rosé");
+    await setCount("500");
+    assert.ok(button("Add 3 bottles"), "a count it can't hold changes nothing");
+    await setCount("1");
+    await setCount("12");
+    await click(button("Finish later"));
+    await flush(700);
+    const saves = ops("SaveNeedsDetailsDraft");
+    assert.equal(saves.length, 1, "one write, once it settled");
+    const saved = saves[0]?.variables.input as {
+      onboardingId: string;
+      cellarId: string;
+      quantity: number;
+    };
+    assert.deepEqual(
+      [saved.onboardingId, saved.cellarId, saved.quantity],
+      [ROSE_ID, "c-lake", 12],
+    );
+    await openDraft("Dockside Rosé");
+    await setCount("2");
+    await click(button("Add 2 bottles"));
+    await flush(700);
+    assert.equal(
+      ops("SaveNeedsDetailsDraft").length,
+      1,
+      "Add carries the count; nothing is saved behind it",
+    );
+    const input = ops("ConfirmNeedsDetailsDraft")[0]?.variables.input as {
+      quantity: number;
+    };
+    assert.equal(input.quantity, 2);
   });
 
   test("an add the server refuses puts the row back and says so", async () => {

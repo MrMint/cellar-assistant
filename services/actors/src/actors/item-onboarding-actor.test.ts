@@ -37,7 +37,7 @@ import { files, friends, outbox } from "@cellar-assistant/db";
 import { asc, eq, sql } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import { ActorId, DaprClient } from "@dapr/dapr";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { aiDecisionTimeoutMs } from "../lib/ai/config.ts";
 import type {
   DecisionRequest,
@@ -82,6 +82,22 @@ import {
   rerankCandidates,
   sameVintage,
 } from "./item-onboarding-actor.ts";
+
+/** How many more bottles the outbox takes before it refuses one. */
+let bottlesQueueable = Number.POSITIVE_INFINITY;
+vi.mock("../lib/outbox.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../lib/outbox.ts")>();
+  return {
+    ...real,
+    enqueueOutbox: (...args: Parameters<typeof real.enqueueOutbox>) => {
+      if (args[1].method === "addItem") {
+        if (bottlesQueueable <= 0) return Promise.reject(new Error("refused"));
+        bottlesQueueable -= 1;
+      }
+      return real.enqueueOutbox(...args);
+    },
+  };
+});
 
 const daprClient = (): DaprClient =>
   new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
@@ -2208,6 +2224,98 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
           vintageAnswer: "UNANSWERED",
         }),
       ).rejects.toBeInstanceOf(ConflictError);
+    });
+  });
+
+  /** CAPTURE-13: a wine draft of three, and how many bottles its cellar holds. */
+  const openCountedDraft = async (db: DbOrTx) => {
+    const draft = await openWineDraft(db);
+    const ctx = userCtx(draft.owner, "r");
+    await draft.actor.saveDraft(ctx, {
+      cellarId: draft.cellarId,
+      fields: { name: "Demo Rioja" },
+      confirmedFields: [],
+      vintageAnswer: "UNANSWERED",
+      quantity: 3,
+    });
+    const bottles = async () =>
+      (
+        await db.execute<{ id: string }>(sql`
+          select id from public.cellar_items
+          where cellar_id = ${draft.cellarId}::uuid order by id
+        `)
+      ).rows.map((row) => row.id);
+    return { ...draft, ctx, bottles };
+  };
+  const RIOJA = {
+    name: "Demo Rioja",
+    attributes: { vintage: null, style: "RED" },
+  };
+
+  it("CAPTURE-13: a draft of three lands three bottles, and a second confirm adds none", async () => {
+    await withOnboardingDb(async (db) => {
+      const { ctx, actor, bottles } = await openCountedDraft(db);
+      const first = await actor.confirm(ctx, RIOJA);
+      // A double tap, or a retry after a lost answer, whatever it now asks for.
+      const second = await actor.confirm(ctx, { ...RIOJA, quantity: 5 });
+      expect(second.cellarItemIds).toEqual(first.cellarItemIds);
+      expect(first.cellarItemIds).toHaveLength(3);
+      expect(first.cellarItemIds[0]).toBe(first.cellarItemId);
+      await drain(db);
+      expect(await bottles()).toEqual([...first.cellarItemIds].sort());
+    });
+  });
+
+  it("CAPTURE-13: all of the bottles are queued or none: a confirm that fails leaves the draft and no bottle", async () => {
+    await withOnboardingDb(async (db) => {
+      const { ctx, actor, bottles, onboardingId } = await openCountedDraft(db);
+      bottlesQueueable = 1;
+      try {
+        await expect(actor.confirm(ctx, RIOJA)).rejects.toThrow("refused");
+      } finally {
+        bottlesQueueable = Number.POSITIVE_INFINITY;
+      }
+      await drain(db);
+      expect(await bottles()).toEqual([]);
+      expect((await draftRow(db, onboardingId))?.status).toBe("NEEDS_DETAILS");
+    });
+  });
+
+  it("CAPTURE-13: the count asked for at confirm wins; one saved without a count keeps the draft's", async () => {
+    await withOnboardingDb(async (db) => {
+      const { ctx, actor, bottles, cellarId } = await openCountedDraft(db);
+      const saved = await actor.saveDraft(ctx, {
+        cellarId,
+        fields: { name: "Demo Rioja" },
+        confirmedFields: [],
+        vintageAnswer: "UNANSWERED",
+      });
+      expect(saved.quantity).toBe(3);
+      await actor.confirm(ctx, { ...RIOJA, quantity: 2 });
+      await drain(db);
+      expect(await bottles()).toHaveLength(2);
+    });
+  });
+
+  it("CAPTURE-13: a count that is not 1 to 99 is refused, and a draft nobody counted is one", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, actor, cellarId } = await openWineDraft(db);
+      const ctx = userCtx(owner, "r");
+      for (const quantity of [0, -3, 1.5, 100]) {
+        await expect(
+          actor.confirm(ctx, { ...RIOJA, cellarId, quantity }),
+        ).rejects.toBeInstanceOf(ValidationError);
+        await expect(
+          actor.saveDraft(ctx, {
+            fields: {},
+            confirmedFields: [],
+            vintageAnswer: "UNANSWERED",
+            quantity,
+          }),
+        ).rejects.toBeInstanceOf(ValidationError);
+      }
+      const filed = await actor.confirm(ctx, { ...RIOJA, cellarId });
+      expect(filed.cellarItemIds).toEqual([filed.cellarItemId]);
     });
   });
 
