@@ -4,20 +4,29 @@
  * against a page that is or is not tall enough yet.
  */
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { afterEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import {
   RESTORE_GIVE_UP_MS,
+  readHere,
   readScroll,
-  restoreStep,
+  restoreWhenTall,
+  SCROLL_HERE_KEY,
   SCROLL_STORE_KEY,
   saveScroll,
   scrollActionFor,
   scrollKey,
 } from "./scroll-restore";
+import type * as ScrollRestore from "./scroll-restore";
 import {
   onRouterTransitionStart,
   takeNavigationType,
 } from "./traverse-transition";
+
+GlobalRegistrator.register({ url: "http://localhost/" });
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+const { act, createElement, useRef } = await import("react");
+const { createRoot } = await import("react-dom/client");
 
 /** A `Storage` over a Map, optionally refusing writes (a full quota). */
 function memoryStorage(refuse = false): Storage {
@@ -122,29 +131,119 @@ describe("what a navigation does to the scroller", () => {
   });
 });
 
-describe("one restore attempt", () => {
-  const scroller = (scrollHeight: number, clientHeight = 700) => ({
-    scrollHeight,
-    clientHeight,
-    scrollTop: 0,
+describe("a restore that may have to wait", () => {
+  let height = 0;
+  let el: HTMLElement;
+  let cancel: () => void = () => {};
+  let ended = 0;
+  const frame = () => new Promise((resolve) => setTimeout(resolve, 40));
+  const start = (contentHeight: number, top = 1300) => {
+    ended = 0;
+    height = contentHeight;
+    el = document.createElement("main");
+    let at = 95; // What the last page left, cut to the skeleton's height.
+    Object.defineProperties(el, {
+      clientHeight: { get: () => 700 },
+      scrollHeight: { get: () => height },
+      scrollTop: {
+        get: () => at,
+        set: (value: number) => {
+          at = Math.min(Math.max(0, value), height - 700);
+        },
+      },
+    });
+    document.body.append(el);
+    cancel = restoreWhenTall(el, top, () => {
+      ended += 1;
+    });
+  };
+  afterEach(() => {
+    cancel();
+    document.body.innerHTML = "";
   });
 
-  test("applies the offset when the page can hold it", () => {
-    const el = scroller(2000);
-    assert.equal(restoreStep(el, 1300, 0), "done");
+  test("applies the offset at once when the page can hold it", () => {
+    start(2000);
     assert.equal(el.scrollTop, 1300);
+    assert.equal(ended, 1);
   });
 
-  test("waits while the page is still too short", () => {
-    const el = scroller(1000);
-    assert.equal(restoreStep(el, 1300, 16), "retry");
+  test("V3-3: waits at the top through a skeleton that outlasts a second", async () => {
+    start(795);
     assert.equal(el.scrollTop, 0, "no partial jump while it waits");
+    const real = performance.now.bind(performance);
+    performance.now = () => real() + 1500;
+    try {
+      await frame();
+      assert.equal(ended, 0);
+      height = 4000;
+      await frame();
+    } finally {
+      performance.now = real;
+    }
+    assert.equal(el.scrollTop, 1300);
+    assert.equal(ended, 1);
   });
 
-  test("gives up after a second, as far down as the page goes", () => {
-    const el = scroller(1000);
-    assert.equal(restoreStep(el, 1300, RESTORE_GIVE_UP_MS), "done");
-    assert.equal(el.scrollTop, 300);
+  test("past the cap a page still too short stays at the top, and stays put", async () => {
+    start(1000);
+    const real = performance.now.bind(performance);
+    performance.now = () => real() + RESTORE_GIVE_UP_MS;
+    try {
+      await frame();
+    } finally {
+      performance.now = real;
+    }
+    assert.equal(ended, 1);
+    height = 4000;
+    await frame();
+    assert.equal(el.scrollTop, 0);
+  });
+
+  for (const type of ["touchstart", "wheel", "pointerdown", "keydown"]) {
+    test(`the person's ${type} ends the wait for good`, async () => {
+      start(1000);
+      document.body.dispatchEvent(new Event(type, { bubbles: true }));
+      height = 4000;
+      await frame();
+      assert.equal(el.scrollTop, 0);
+      assert.equal(ended, 1);
+    });
+  }
+
+  test("a scroll ends the wait where the person is", async () => {
+    start(1000);
+    el.scrollTop = 200;
+    el.dispatchEvent(new Event("scroll"));
+    height = 4000;
+    await frame();
+    assert.equal(el.scrollTop, 200);
+  });
+
+  test("an open sheet wins", async () => {
+    start(1000);
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div role="dialog" data-state="open"></div>',
+    );
+    height = 4000;
+    await frame();
+    assert.equal(el.scrollTop, 0);
+    assert.equal(ended, 1);
+  });
+});
+
+describe("the offset a reload puts back", () => {
+  test("is this entry's own, never an older visit's to the same page", () => {
+    const s = memoryStorage();
+    saveScroll(s, "/cellars", 400);
+    assert.equal(readHere(s, "/cellars"), null);
+    s.setItem(SCROLL_HERE_KEY, JSON.stringify(["/cellars", 0]));
+    assert.equal(readHere(s, "/cellars"), 0);
+    assert.equal(readHere(s, "/map"), null);
+    s.setItem(SCROLL_HERE_KEY, "{not json");
+    assert.equal(readHere(s, "/cellars"), null);
+    assert.equal(readHere(null, "/cellars"), null);
   });
 });
 
@@ -155,5 +254,98 @@ describe("the navigation kind the restore reads", () => {
     assert.equal(takeNavigationType(), null);
     onRouterTransitionStart("/cellars?x=1", "replace");
     assert.equal(takeNavigationType(), "replace");
+  });
+});
+
+describe("a load of the page", () => {
+  // The reload flag is read once per document: each case takes a fresh module.
+  const realEntries = performance.getEntriesByType.bind(performance);
+  let copy = 0;
+  let unmount = () => {};
+  afterEach(async () => {
+    await act(async () => unmount());
+    performance.getEntriesByType = realEntries;
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
+    document.body.innerHTML = "";
+  });
+
+  /** Load `/cellars<hash>` after `here` was the offset on screen. */
+  const load = async (
+    type: "reload" | "navigate",
+    { here, hash = "" }: { here: unknown; hash?: string },
+  ) => {
+    copy += 1;
+    const { useShellScrollRestore } = (await import(
+      `./scroll-restore?load=${copy}`
+    )) as typeof ScrollRestore;
+    performance.getEntriesByType = (() => [
+      { type },
+    ]) as unknown as typeof performance.getEntriesByType;
+    // An older visit to the same page, which only Back may use.
+    sessionStorage.setItem(
+      "ca-scroll-positions",
+      JSON.stringify([["/cellars", 400]]),
+    );
+    sessionStorage.setItem("ca-scroll-here", JSON.stringify(here));
+    window.history.replaceState(null, "", `/cellars${hash}`);
+    function Shell({ pathname }: { pathname: string }) {
+      const ref = useRef<HTMLElement | null>(null);
+      useShellScrollRestore(ref, pathname, "");
+      return createElement("main", {
+        ref: (el: HTMLElement | null) => {
+          ref.current = el;
+          if (el === null) return;
+          Object.defineProperties(el, {
+            clientHeight: { configurable: true, get: () => 700 },
+            scrollHeight: { configurable: true, get: () => 5000 },
+          });
+        },
+      });
+    }
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    unmount = () => root.unmount();
+    const go = async (pathname: string) =>
+      act(async () => root.render(createElement(Shell, { pathname })));
+    await go("/cellars");
+    return {
+      go,
+      top: () => container.querySelector("main")?.scrollTop,
+    };
+  };
+
+  test("a reload puts this entry's own offset back", async () => {
+    const page = await load("reload", { here: ["/cellars", 900] });
+    assert.equal(page.top(), 900);
+  });
+  test("a reload of an entry left at the top stays there", async () => {
+    const page = await load("reload", { here: ["/cellars", 0] });
+    assert.equal(page.top(), 0);
+  });
+  test("a new visit starts at the top", async () => {
+    const page = await load("navigate", { here: ["/cellars", 900] });
+    assert.equal(page.top(), 0);
+  });
+  test("a #hash wins over the reload's offset", async () => {
+    const page = await load("reload", {
+      here: ["/cellars", 900],
+      hash: "#wines",
+    });
+    assert.equal(page.top(), 0);
+  });
+  test("a link after a reload starts at the top, even back onto the page", async () => {
+    const page = await load("reload", { here: ["/cellars", 900] });
+    onRouterTransitionStart("/map", "push");
+    await page.go("/map");
+    assert.equal(page.top(), 0);
+    onRouterTransitionStart("/cellars", "push");
+    await page.go("/cellars");
+    assert.equal(page.top(), 0);
+    assert.deepEqual(
+      JSON.parse(sessionStorage.getItem("ca-scroll-here") ?? "null"),
+      ["/cellars", 0],
+    );
   });
 });
