@@ -65,13 +65,18 @@ const bottle: Bottle = {
   ],
 };
 
-const table = (visitor: { ownerName: string } | null) =>
+const table = (visitor: { ownerName: string } | null, count = 1) =>
   renderToStaticMarkup(
     <Provider value={client}>
       <ShelfVisitorContext.Provider value={visitor}>
         <ShelfTable
           sections={[
-            { key: "all", count: 1, average: null, bottles: [bottle] },
+            {
+              key: "all",
+              count,
+              average: null,
+              bottles: [{ ...bottle, count }],
+            },
           ]}
           sort={null}
           onSort={() => {}}
@@ -120,6 +125,12 @@ describe("ShelfTable", () => {
     const cells = table(null).match(/<td[^>]*>/g) ?? [];
     assert.equal(cells.length, 11);
     for (const cell of cells) assert.doesNotMatch(cell, /[" ]flex[" ]/);
+  });
+
+  test("V1-19: a row of several says how many; one says nothing", () => {
+    const row = (count: number) => textOf(table(null, count));
+    assert.match(row(4), /×4/);
+    assert.doesNotMatch(row(1), /×/);
   });
 
   test("CELLAR-9, CELLAR-10: the owner reads drink-by and location; a friend neither", () => {

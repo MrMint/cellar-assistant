@@ -128,9 +128,7 @@ export function SelectBar({
             ? `${formatCount(result.failed.length)} couldn't move`
             : null,
           // CELLAR-4: a place in the old cellar means nothing in the new one.
-          result.unplaced > 0
-            ? "Their location is cleared, Undo restores it"
-            : null,
+          clearedNote(moved, result.unplaced),
         ]
           .filter((part) => part !== null)
           .join(" · ") || undefined,
@@ -361,6 +359,16 @@ export function SelectBar({
     </div>
   );
 }
+
+/** What a move says about the locations it cleared; null when it had none. */
+export const clearedNote = (moved: number, cleared: number): string | null =>
+  cleared === 0
+    ? null
+    : moved === 1
+      ? "Its location is cleared, Undo restores it"
+      : cleared === 1
+        ? "One location is cleared, Undo restores it"
+        : `${formatCount(cleared)} locations are cleared, Undo restores them`;
 
 type Exec<TDoc> = (
   variables: VariablesOf<TDoc>,

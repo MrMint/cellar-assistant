@@ -111,3 +111,26 @@ describe("CELLAR-9: when to drink it", () => {
     assert.deepEqual([done.drinkBy, done.due], [null, null]);
   });
 });
+
+describe("H-48: a spirit with no style of its own", () => {
+  const spirit = (spiritStyle: string | null, spiritType: string | null) =>
+    listBottleFromNode("c1", {
+      ...(wine([{ id: "b1" }]) as object),
+      lead: {
+        id: "b1",
+        item: {
+          id: "i1",
+          type: "SPIRIT",
+          name: "Blanco",
+          spiritStyle,
+          spiritType,
+          myReview: null,
+        },
+      },
+    } as never).style;
+  test("says its kind; its style wins when it has one; nothing stays nothing", () => {
+    assert.equal(spirit(null, "TEQUILA"), "Tequila");
+    assert.equal(spirit("BLANCO", "TEQUILA"), "Blanco");
+    assert.equal(spirit(null, null), null);
+  });
+});

@@ -19,6 +19,7 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import { usePhoto } from "@/components/app/parts/CellarTile";
 import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { removeMyRating } from "@/components/item/parts/item-writes";
@@ -449,6 +450,7 @@ function TableRow({
   const visitor = useContext(ShelfVisitorContext);
   const Glyph = itemTypeTokens[bottle.type].glyph;
   const shown = visitor === null ? bottle.rating : (bottle.ownerRating ?? null);
+  const photo = usePhoto(bottle.photoUrl);
   const click = (event: MouseEvent<HTMLElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
     if (onPick !== undefined && (picked !== undefined || event.shiftKey)) {
@@ -487,9 +489,10 @@ function TableRow({
       <td className="pr-3">
         <span className="flex min-w-0 items-center gap-3">
           <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-sm bg-raised text-ink-2">
-            {bottle.photoUrl ? (
+            {photo.url !== null ? (
               <Image
-                src={bottle.photoUrl}
+                src={photo.url}
+                onError={photo.onError}
                 alt=""
                 fill
                 sizes="40px"
@@ -501,18 +504,28 @@ function TableRow({
             )}
           </span>
           <span className="flex min-w-0 flex-col">
-            <Link
-              href={shelfHref(bottle.href)}
-              overlay
-              underline="none"
-              onClick={click}
-              className={cn(
-                "t-body truncate text-ink outline-none",
-                selected && "focus-visible:after:outline-0",
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <Link
+                href={shelfHref(bottle.href)}
+                overlay
+                underline="none"
+                onClick={click}
+                className={cn(
+                  "t-body truncate text-ink outline-none",
+                  selected && "focus-visible:after:outline-0",
+                )}
+              >
+                {bottle.name}
+              </Link>
+              {bottle.count > 1 && (
+                <span
+                  data-slot="cellar-table-count"
+                  className="t-cap tabular shrink-0 text-ink-2"
+                >
+                  ×{bottle.count}
+                </span>
               )}
-            >
-              {bottle.name}
-            </Link>
+            </span>
             {bottle.style !== null && (
               <span className="t-cap truncate text-ink-2">{bottle.style}</span>
             )}

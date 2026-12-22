@@ -1,5 +1,7 @@
+"use client";
+
 import Image from "next/image";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { type AppIcon, ICON_STROKE } from "../icons";
@@ -43,6 +45,20 @@ export type CellarTileProps = {
 };
 
 /**
+ * A photo's URL until it fails to load, then null, so the tile draws its
+ * no-photo face and not the browser's broken-image icon.
+ */
+export const usePhoto = (
+  url: string | null | undefined,
+): { url: string | null; onError: () => void } => {
+  const [failed, setFailed] = useState<string | null>(null);
+  return {
+    url: url && url !== failed ? url : null,
+    onError: () => setFailed(url ?? null),
+  };
+};
+
+/**
  * KIT § 2 "Cellar tile", as Cellars-Shelves draws it (N-05, N-06, CEL-23): no
  * outline; the photo fills the tile, 173 by 300, with the caption on its
  * fade. A tile without a photo is the raised face with the kind's glyph at
@@ -64,7 +80,7 @@ export function CellarTile({
   year,
   style,
   glyph: Glyph,
-  photoUrl,
+  photoUrl: givenUrl,
   photoPlaceholder,
   plate,
   rating,
@@ -76,7 +92,8 @@ export function CellarTile({
   className,
 }: CellarTileProps) {
   const rated = rating !== null && rating !== undefined;
-  const photo = Boolean(photoUrl);
+  const { url: photoUrl, onError } = usePhoto(givenUrl);
+  const photo = photoUrl !== null;
   const meta = [year, style].filter(Boolean).join(" · ");
   const quiet = photo ? "text-on-glass/80" : "text-ink-2";
   const face = (
@@ -99,6 +116,7 @@ export function CellarTile({
               fill
               sizes={wide ? "180px" : "(min-width: 600px) 240px, 50vw"}
               placeholder={getNextPlaceholder(photoPlaceholder)}
+              onError={onError}
               className="object-cover"
             />
             <span
@@ -151,7 +169,9 @@ export function CellarTile({
               </>
             ))}
           {heart !== undefined && (
-            <span className="relative z-10 -mr-1.5 ml-auto shrink-0">
+            // Only the heart itself sits over the tile's link: its box is
+            // square and the heart is round, so the corners tap through.
+            <span className="pointer-events-none relative z-10 -mr-1.5 ml-auto flex shrink-0 *:pointer-events-auto">
               {heart}
             </span>
           )}

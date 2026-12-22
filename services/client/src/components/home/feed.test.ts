@@ -337,7 +337,7 @@ describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
     );
   });
 
-  test("a day the next page may add to reads as at least its count (HOME-6)", () => {
+  test("a day the next page may add to says no count until it is read (HOME-6, V3-15)", () => {
     const entries = feedEntriesFromNodes(
       [
         drank(SAM, 1, "A"),
@@ -351,7 +351,7 @@ describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
       groupRows(entries, utcDay, more).map((row) => row.eyebrow);
     assert.deepEqual(eyebrows(true), [
       "Sam Lee checked in 2",
-      "Sam Lee checked in 2+",
+      "Sam Lee checked in",
     ]);
     assert.deepEqual(eyebrows(false), [
       "Sam Lee checked in 2",
@@ -359,12 +359,11 @@ describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
     ]);
   });
 
-  test("one add of quantity 2 is one row: the same item into the same cellar that day (F-65, W-a-14)", () => {
-    const [pair, other, elsewhere, ana, yesterday, ...rest] = rows([
+  test("one add of quantity 2 is one row: the same item that day (F-65, W-a-14)", () => {
+    const [pair, other, ana, yesterday, ...rest] = rows([
       added(SAM, 1, "Barolo"),
       added(SAM, 2, "Barolo"),
       added(SAM, 3, "Pliny"),
-      added(SAM, 4, "Barolo", { id: "c2", name: "Cabin" }),
       added(ANA, 5, "Barolo"),
       added(SAM, DAY, "Barolo"),
     ]);
@@ -377,9 +376,34 @@ describe("a day's check-ins are one row (lead rulings 2026-12-06)", () => {
     assert.equal(pair?.sources.length, 2);
     assert.notEqual(pair?.save, null, "a friend's add keeps the bookmark");
     assert.deepEqual(
-      [other?.title, elsewhere?.where, ana?.eyebrow, yesterday?.eyebrow],
-      ["Pliny", "Cabin", "Ana added", "Sam Lee added"],
+      [other?.title, ana?.eyebrow, yesterday?.eyebrow],
+      ["Pliny", "Ana added", "Sam Lee added"],
     );
+  });
+
+  test("V1-24: a bottle moved since is no second row, and no one cellar is named", () => {
+    const cabin = { id: "c2", name: "Cabin" };
+    const [split, ...rest] = rows([
+      added(SAM, 1, "Barolo", cabin),
+      added(SAM, 2, "Barolo"),
+    ]);
+    assert.equal(rest.length, 0);
+    assert.equal(split?.eyebrow, "Sam Lee added 2");
+    assert.equal(split?.where, null);
+    const [moved] = rows([
+      added(SAM, 1, "Barolo", cabin),
+      added(SAM, 2, "Barolo", cabin),
+    ]);
+    assert.equal(moved?.where, "Cabin");
+  });
+
+  test("V3-15: adds a page boundary may have cut say no number either", () => {
+    const entries = feedEntriesFromNodes(
+      [added(SAM, 1, "Barolo"), added(SAM, 2, "Barolo")],
+      VIEWER,
+    );
+    assert.equal(groupRows(entries, utcDay, true)[0]?.eyebrow, "Sam Lee added");
+    assert.equal(groupRows(entries)[0]?.eyebrow, "Sam Lee added 2");
   });
 
   test("a day a page boundary cut in two joins up when the next page lands", () => {

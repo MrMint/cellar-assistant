@@ -5,8 +5,9 @@
  * - **Add to a list**, the **add** ("Add another to Home Cellar") and
  *   **Share** for everyone; the add is left out when you have no cellar to
  *   add to.
- * - **Add photo** when you hold a bottle of it (Cellars-Bottles `menu`,
- *   ITM-96: the photo of your bottle is asked for here, not after an add).
+ * - **Add a private photo** when you hold a bottle of it (Cellars-Bottles
+ *   `menu`, ITM-96: the photo of your bottle is asked for here, not after an
+ *   add). Not the page's own photo, which Update photo changes (V1-34).
  * - **Move to another cellar** for your own bottle on its URL, when you have
  *   another cellar (MC-move, L13).
  * - **Edit details** for the item's creator (D7): `updateItem` refuses anyone
@@ -86,7 +87,8 @@ export function itemMenu({
   const entries: ItemMenuEntry[] = [{ action: "list", label: "Add to a list" }];
   if (add !== null) entries.push({ action: "add", label: add });
   entries.push({ action: "share", label: "Share" });
-  if (canAddPhoto) entries.push({ action: "photo", label: "Add photo" });
+  if (canAddPhoto)
+    entries.push({ action: "photo", label: "Add a private photo" });
   if (ownedBottle && canMove) {
     entries.push({ action: "move", label: "Move to another cellar" });
   }

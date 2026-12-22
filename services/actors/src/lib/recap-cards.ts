@@ -198,6 +198,11 @@ export const selectRecapCards = (
     cards.push(
       card("NEW_TO_YOU", newItems.length, {
         chips: chipsOf(during.items, newItems),
+        // One per chip, in the same order: what a tile draws (H-59).
+        itemTypes: newItems
+          .filter((key) => during.items.label(key) !== null)
+          .slice(0, RECAP_CARD_CHIP_LIMIT)
+          .map((key) => key.slice(0, key.indexOf(":")) as ItemType),
       }),
     );
   }

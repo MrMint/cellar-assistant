@@ -310,6 +310,40 @@ describe("desktop cellar keys (MC-sel)", () => {
     assert.deepEqual(pushed, []);
   });
 
+  test("H-67: a press that selects a tile never scrolls it; the pane opening does", async () => {
+    const scrolled: string[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+      scrolled.push(this.id);
+    };
+    try {
+      const link = container.querySelector<HTMLAnchorElement>(
+        '[data-key="b2"] a[data-slot="link"]',
+      );
+      assert.ok(link);
+      // The press focuses the link before the release makes a click of it.
+      await act(async () => link.focus());
+      assert.equal(selected(), "b2");
+      assert.deepEqual(scrolled, [], "the tile stays under the pointer");
+      await act(async () => link.click());
+      assert.ok(pane());
+      assert.equal(scrolled.length, 1, "kept in view beside the pane");
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
+
+  test("V1-23: the bulk bar sticks while ticking, and only then", async () => {
+    const top = () =>
+      container.querySelector('[data-slot="cellar-list-top"]')?.className ?? "";
+    assert.doesNotMatch(top(), /\bsticky\b/);
+    await press("j");
+    await press("x");
+    assert.match(top(), /\bsticky -top-4 z-20\b/);
+    await press("Escape");
+    assert.doesNotMatch(top(), /\bsticky\b/);
+  });
+
   test("X ticks the selection into the bulk bar, Shift-click a run, Esc clears", async () => {
     const bar = () =>
       container.querySelector('[data-slot="cellar-select-bar"]');

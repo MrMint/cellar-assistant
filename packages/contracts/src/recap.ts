@@ -199,7 +199,10 @@ export type RecapCardDto = {
   readonly newCount: number | null;
   /** Up to {@link RECAP_CARD_CHIP_LIMIT} of the things counted. */
   readonly chips: readonly string[];
-  /** The item types the chips/count cover, for `TYPES`. */
+  /**
+   * `TYPES`: the item types the count covers. `NEW_TO_YOU`: each chip's item
+   * type, in chip order. Empty otherwise.
+   */
   readonly itemTypes: readonly ItemType[];
   /** For a `STAMP` card: the stamp earned in this period. */
   readonly stamp: BreadthStampDto | null;
