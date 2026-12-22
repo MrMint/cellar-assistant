@@ -35,4 +35,6 @@ test("the link's tap area is 44 px tall whatever its line height", () => {
   assert.ok(link !== undefined);
   assert.match(link, /after:absolute/);
   assert.match(link, /after:h-11/);
+  // More below than this and the first recipe row covers it (seen: 40 px).
+  assert.match(link, /after:-bottom-2(?![.\d])/);
 });
