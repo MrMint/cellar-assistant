@@ -131,6 +131,101 @@ test("CELLAR-13: a refresh after Undo shows the cellar on the page already open"
   host.remove();
 });
 
+test("R-9: a refresh keeps the cellars Show more brought, and drops the one deleted", async () => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { Client, Provider, fetchExchange } = await import("urql");
+  const zero = { beer: 0, wine: 0, spirit: 0, coffee: 0, sake: 0, tea: 0 };
+  const edge = (id: string) => ({
+    __typename: "CellarEdge",
+    cursor: id,
+    node: {
+      __typename: "Cellar",
+      id,
+      name: id,
+      createdById: "me",
+      coOwnerIds: [],
+      createdBy: null,
+      coOwners: { __typename: "UserProfileConnection", edges: [] },
+      itemCounts: { __typename: "ItemTypeCounts", ...zero, total: 0 },
+    },
+  });
+  const seed = (ids: string[], hasNextPage: boolean, failed = false) => ({
+    page: {
+      rows: ids.map(edge) as never[],
+      endCursor: ids.at(-1) ?? null,
+      hasNextPage,
+      totalCount: ids.length,
+    },
+    failure: failed
+      ? ({ __typename: "TransportError", message: "down" } as never)
+      : null,
+  });
+  // The page after Garage's, however often it is read.
+  const answers: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({
+        data: {
+          myCellars: {
+            __typename: "CellarConnection",
+            totalCount: 3,
+            edges: [edge("Loft")],
+            pageInfo: {
+              __typename: "PageInfo",
+              endCursor: "Loft",
+              hasNextPage: false,
+            },
+          },
+        },
+      }),
+      { headers: { "content-type": "application/json" } },
+    );
+  const client = new Client({
+    url: "http://test.invalid/graphql",
+    exchanges: [fetchExchange],
+    fetch: answers,
+  });
+  const none = seed([], false);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  const show = (mine: ReturnType<typeof seed>) =>
+    act(async () => {
+      root.render(
+        <Provider value={client}>
+          <Cellars
+            userId="me"
+            sections={{ MINE: mine, FRIENDS: none, DISCOVER: none }}
+          />
+        </Provider>,
+      );
+      await settle();
+    });
+  const cards = () =>
+    ["Attic", "Garage", "Loft"].filter((name) =>
+      [...host.querySelectorAll('[data-slot="cellar-card"]')].some((card) =>
+        card.textContent?.includes(name),
+      ),
+    );
+  await show(seed(["Attic", "Garage"], true));
+  const more = [...host.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("Show more"),
+  );
+  await act(async () => {
+    more?.click();
+    await settle();
+  });
+  assert.deepEqual(cards(), ["Attic", "Garage", "Loft"]);
+  await show(seed(["Garage"], true));
+  assert.deepEqual(cards(), ["Garage", "Loft"]);
+  // A refresh whose read failed has no rows to take.
+  await show(seed([], false, true));
+  assert.deepEqual(cards(), ["Garage", "Loft"]);
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 test("V3-22: with everything finished, nothing is left; a new cellar has nothing yet", async () => {
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { Client, Provider } = await import("urql");

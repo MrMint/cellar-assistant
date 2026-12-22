@@ -341,6 +341,32 @@ describe("createPagedConnection", () => {
     assert.deepEqual(connection.getState().rows, ["r1"]);
   });
 
+  test("after a failed adopt, load more finishes it, even with every page held", async () => {
+    const { connection, calls } = start();
+    const more = connection.loadMore();
+    calls[0]?.resolve(page(["a3"], "a3", false));
+    await more;
+    assert.equal(connection.getState().canLoadMore, false);
+
+    const failed = connection.adopt({
+      rows: ["a2"],
+      endCursor: "a2",
+      hasNextPage: true,
+    });
+    calls[1]?.resolve({ ok: false, error: FAILURE });
+    await failed;
+    assert.equal(connection.getState().canLoadMore, true);
+
+    const retried = connection.loadMore();
+    assert.equal(calls[2]?.after, "a2");
+    assert.equal(calls[2]?.fresh, true);
+    calls[2]?.resolve(page(["a3"], "a3", false));
+    assert.equal(await retried, true);
+    assert.deepEqual(connection.getState().rows, ["a2", "a3"]);
+    assert.equal(connection.getState().failure, null);
+    assert.equal(connection.getState().canLoadMore, false);
+  });
+
   test("updateRows edits in place and notifies", () => {
     const { connection } = start();
     let notified = 0;

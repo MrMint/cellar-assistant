@@ -93,3 +93,24 @@ test("the rows follow a refresh, with the count", async () => {
   assert.deepEqual(keys(), ["b", "recipe:r2", "recipe:r1", "place:p1"]);
   assert.match(host.textContent ?? "", /4 items/);
 });
+
+test("no heart is on this page, so a refresh never takes a row for a tap here", async () => {
+  const own = createRoot(host);
+  await act(async () =>
+    own.render(
+      <Provider value={client}>
+        <FavoritesClient
+          initialPage={page([drink("a")])}
+          initialTypes={[]}
+          initialRecipes={page([recipe("r1")])}
+          initialPlaces={page([place("p1")])}
+        />
+      </Provider>,
+    ),
+  );
+  assert.equal(keys().length, 3);
+  // A row only opens its page. If a heart is ever added here, its row must
+  // stay, unhearted, until the next visit.
+  assert.equal(host.querySelector("[data-key] button"), null);
+  await act(async () => own.unmount());
+});
