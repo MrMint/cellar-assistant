@@ -299,6 +299,22 @@ describe("shelves", () => {
       filter: { ...NO_FILTER, open: true },
     });
   });
+
+  test("under Open every shelf counts the open ones, as the strip does (R-11)", () => {
+    const list = [
+      bottle({ name: "A", open: true, openCount: 1, count: 6, rating: 4.5 }),
+    ];
+    assert.equal(stripCounts(list, true).all.count, 1);
+    assert.deepEqual(
+      shelvesOf(list, true).map((s) => [s.title, s.count]),
+      [
+        ["Open now", 1],
+        ["Your best", 1],
+        ["Newest", 1],
+      ],
+    );
+    assert.equal(shelvesOf(list)[1]?.count, 6);
+  });
 });
 
 describe("words", () => {

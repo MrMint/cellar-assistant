@@ -191,6 +191,7 @@ export function WantToTryList({
         : { ok: true, data: wantToTryPage(connection) };
     },
     initial: initialPage,
+    followInitial: true,
     initialArgs: "all",
   });
 
@@ -202,6 +203,13 @@ export function WantToTryList({
 
   // F-8: rows removed here (until an Undo saves them back).
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  // A newer page is the server's word on what is saved: a row removed here and
+  // saved again elsewhere shows.
+  const [seed, setSeed] = useState(initialPage);
+  if (seed !== initialPage) {
+    setSeed(initialPage);
+    setRemoved(new Set());
+  }
   const onRowChange = useCallback((key: string, saved: boolean) => {
     setRemoved((current) => {
       const next = new Set(current);

@@ -54,6 +54,14 @@ export type UsePagedConnectionOptions<
   initialArgs: TArgs;
   initialFailure?: ApiFailure | null;
   /**
+   * Take each later `initial` too, keeping the pages already loaded: the page
+   * stays mounted behind the next one, so a refresh after a write brings new
+   * props to a list that has read its seed. Only for an `initial` whose
+   * identity is the server's, never one built in render. A null one (a read
+   * that failed, or was not made) changes nothing.
+   */
+  followInitial?: boolean;
+  /**
    * For every request this list makes. Leave it unset (graphcache's default);
    * a reset that must see a write the cache has not passes `{ fresh: true }`
    * to `reset`, which is `"network-only"` for that one request.
@@ -117,6 +125,16 @@ export function usePagedConnection<
   useEffect(() => {
     if (fetchesOwnFirstPage) void connection.reset();
   }, [connection, fetchesOwnFirstPage]);
+
+  const { followInitial = false, initial, initialArgs } = options;
+  const adopted = useRef(initial);
+  useEffect(() => {
+    if (!followInitial || initial === null || adopted.current === initial) {
+      return;
+    }
+    adopted.current = initial;
+    void connection.adopt(initial, initialArgs);
+  }, [connection, followInitial, initial, initialArgs]);
 
   const state = useSyncExternalStore(
     connection.subscribe,

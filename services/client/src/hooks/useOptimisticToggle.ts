@@ -8,6 +8,7 @@ import {
   useState,
   useTransition,
 } from "react";
+import { refreshPages } from "./useBackgroundRefresh";
 
 /** What a toggle's write reports: the state the server now holds, or why not. */
 export type ToggleCommitResult =
@@ -56,6 +57,9 @@ const MAX_MISSES = 2;
  * knowing the state it flips from. Every toggle wired to it today sets
  * (`setFavorite`, `recordPlaceInteraction`), so a retry cannot flip either.
  *
+ * **A landed write refreshes the pages** (L15), so one visited before the tap
+ * (Favorites, behind the item page) does not come back without it.
+ *
  * A new `value` from the page (a refetch, a re-render with fresh props)
  * replaces the confirmed state. The hook's state belongs to one subject:
  * a caller that reuses one instance for another item or place must key it.
@@ -101,6 +105,7 @@ export function useOptimisticToggle({
     const work = (async () => {
       let refusal: string | null = null;
       let misses = 0;
+      let landed = false;
       while (wanted.current !== null && wanted.current !== held.current) {
         const want = wanted.current;
         let result: ToggleCommitResult;
@@ -116,6 +121,7 @@ export function useOptimisticToggle({
           refusal = result.message;
           break;
         }
+        landed = true;
         held.current = result.value ?? want;
         if (held.current !== want) {
           misses += 1;
@@ -126,6 +132,7 @@ export function useOptimisticToggle({
       running.current = null;
       const settled = held.current;
       startTransition(() => setConfirmed(settled));
+      if (landed) refreshPages();
       if (refusal !== null) onError?.(refusal);
     })();
     running.current = work;

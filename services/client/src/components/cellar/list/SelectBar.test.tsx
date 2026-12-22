@@ -322,6 +322,49 @@ describe("finishBottles", () => {
     );
   });
 
+  test("R-8: an already finished bottle is not sent, counted or un-finished", async () => {
+    const mixed = [
+      {
+        key: "a1",
+        name: "Demo A",
+        bottleIds: ["a1", "a2"],
+        bottles: [
+          { id: "a1", location: null, finished: false },
+          { id: "a2", location: null, finished: true },
+        ],
+      },
+    ];
+    const sent: Sent[] = [];
+    const deps = { empty: okEmpty(sent), update: okUpdate(sent) };
+    const result = await finishBottles(deps, {
+      cellarId: "home",
+      canEdit: true,
+      bottles: mixed,
+    });
+    if (!result.ok) return assert.fail("refused");
+    assert.deepEqual(result.moved, ["a1"]);
+    await result.undo();
+    assert.deepEqual(
+      sent.map((s) => s.cellarItemId),
+      ["a1", "a1"],
+    );
+
+    sent.length = 0;
+    const none = await finishBottles(deps, {
+      cellarId: "home",
+      canEdit: true,
+      bottles: [
+        {
+          key: "a2",
+          name: "Demo A",
+          bottles: [{ id: "a2", location: null, finished: true }],
+        },
+      ],
+    });
+    assert.equal(none.ok, false);
+    assert.equal(sent.length, 0);
+  });
+
   test("Undo after a response without dates leaves openAt alone", async () => {
     const sent: Sent[] = [];
     const result = await finishBottles(

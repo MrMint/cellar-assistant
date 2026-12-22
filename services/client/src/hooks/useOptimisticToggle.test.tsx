@@ -6,6 +6,7 @@
  * new value from the page replaces the confirmed state. Driven through
  * happy-dom with a write whose answer each test releases by hand.
  */
+import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -14,6 +15,13 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+let refreshes = 0;
+mock.module("@/lib/cache/invalidate-pages", () => ({
+  invalidatePages: async () => {
+    refreshes += 1;
+  },
+}));
 
 const React = await import("react");
 const { act } = React;
@@ -115,6 +123,19 @@ describe("useOptimisticToggle", () => {
     assert.equal(pressed(), "true");
     assert.equal(busy(), false);
     assert.deepEqual(errors, []);
+  });
+
+  test("a landed write refreshes the pages; a refused one does not (R-14)", async () => {
+    refreshes = 0;
+    await mount(false);
+    await tap();
+    await answer(0, { ok: false, message: "Forbidden" });
+    await answer(0, { ok: true });
+    assert.equal(refreshes, 0);
+    await tap();
+    await answer(1, { ok: true });
+    await answer(1, { ok: true });
+    assert.equal(refreshes, 1);
   });
 
   test("the server's reported value wins over the guess", async () => {

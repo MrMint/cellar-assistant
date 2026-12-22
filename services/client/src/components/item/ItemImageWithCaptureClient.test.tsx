@@ -79,25 +79,68 @@ mock.module("next/image", () => ({
     <img src={src} alt={alt} onError={onError} data-testid="photo" />
   ),
 }));
-// The camera sheet as a button that "takes" a photo, drawn only while open.
+const { resetLayers, useOverlayLayer } =
+  await import("@/components/app/overlays/layers");
+// The camera sheet as a button that "takes" a photo, drawn only while open,
+// with the real sheet's history entry.
 mock.module("./AddPhoto", () => ({
   AddPhotoModal: ({
     open,
+    onClose,
     onCapture,
   }: {
     open: boolean;
+    onClose: () => void;
     onCapture: (file: File) => Promise<void>;
-  }) =>
-    open ? (
+  }) => {
+    useOverlayLayer(open, onClose);
+    return open ? (
       <button
         type="button"
         data-testid="camera"
         onClick={() => void onCapture(new File(["x"], "label.jpg"))}
       />
-    ) : null,
+    ) : null;
+  },
 }));
 
-const { act } = await import("react");
+/** A history whose Back lands later and brings its own address back. */
+const entries: { state: unknown; url: string }[] = [];
+const at = (url: string) => {
+  entries.length = 0;
+  entries.push({ state: null, url: "/lists" }, { state: null, url });
+  realReplace(null, "", url);
+};
+const realReplace = window.history.replaceState.bind(window.history);
+const fakeHistory = {
+  get state() {
+    return entries.at(-1)?.state ?? null;
+  },
+  pushState(state: unknown, _: string, url?: string) {
+    entries.push({ state, url: url ?? entries.at(-1)?.url ?? "/" });
+  },
+  replaceState(state: unknown, _: string, url?: string) {
+    entries[entries.length - 1] = {
+      state,
+      url: url ?? entries.at(-1)?.url ?? "/",
+    };
+    if (url !== undefined) realReplace(null, "", url);
+  },
+  back() {
+    setTimeout(() => {
+      entries.pop();
+      realReplace(null, "", entries.at(-1)?.url ?? "/");
+      window.dispatchEvent(new Event("popstate"));
+    }, 5);
+  },
+};
+Object.defineProperty(window, "history", {
+  value: fakeHistory,
+  configurable: true,
+});
+at("/");
+
+const { act, cloneElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ItemImageWithCaptureClient } =
   await import("./ItemImageWithCaptureClient");
@@ -113,6 +156,9 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
+  // Let the camera's own Back land before the next test's history.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  resetLayers();
 });
 
 const hero = (
@@ -148,6 +194,23 @@ describe("a failed hero photo (W2-4)", () => {
     assert.ok(plate.querySelector("svg") !== null, "the type's glyph");
     // The tap the words promise: the plate is the Add a photo button.
     assert.ok(plate.closest('button[aria-label="Add photo"]') !== null);
+  });
+
+  test("a newly saved photo shows after the last one failed (R-16)", async () => {
+    await act(async () => root.render(hero));
+    await act(async () => {
+      host
+        .querySelector('[data-testid="photo"]')
+        ?.dispatchEvent(new Event("error"));
+    });
+    assert.equal(host.querySelector('[data-testid="photo"]'), null);
+    await act(async () =>
+      root.render(cloneElement(hero, { url: "https://files.test/new.jpg" })),
+    );
+    assert.equal(
+      host.querySelector('[data-testid="photo"]')?.getAttribute("src"),
+      "https://files.test/new.jpg",
+    );
   });
 
   test("a caller's own fallback still wins", async () => {
@@ -219,7 +282,7 @@ describe("Undo on a display photo (CAPTURE-23)", () => {
   test("puts the photo before it back, then takes the new one off the item", async () => {
     sent.length = 0;
     toasts.length = 0;
-    window.history.replaceState(null, "", "/wines/i1?photo=1");
+    at("/wines/i1?photo=1");
     await act(async () =>
       root.render(
         <ItemImageWithCaptureClient
@@ -232,7 +295,8 @@ describe("Undo on a display photo (CAPTURE-23)", () => {
         />,
       ),
     );
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const settle = () =>
+      new Promise<void>((resolve) => setTimeout(resolve, 40));
     const urls: unknown[] = [];
     const replace = window.history.replaceState.bind(window.history);
     window.history.replaceState = (data, unused, url) => {
@@ -246,6 +310,8 @@ describe("Undo on a display photo (CAPTURE-23)", () => {
           ?.click();
         await settle();
       });
+      // The camera closes as that act ends; its entry comes off after it.
+      await act(settle);
     } finally {
       window.history.replaceState = replace;
     }
@@ -255,6 +321,13 @@ describe("Undo on a display photo (CAPTURE-23)", () => {
       toasts.map((toast) => toast.title),
       ["Photo saved"],
     );
+    // R-10: the camera's entry is off and the page's own is clean, so one Back
+    // leaves the page.
+    assert.deepEqual(
+      entries.map((entry) => entry.url),
+      ["/lists", "http://localhost/wines/i1"],
+    );
+    assert.equal(entries.at(-1)?.state, null);
     // Undo leaves no photo; `?photo=1` must not open the camera again.
     assert.equal(window.location.search, "");
     sent.length = 0;

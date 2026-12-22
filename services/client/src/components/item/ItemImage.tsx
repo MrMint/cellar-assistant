@@ -5,6 +5,8 @@ import {
   type CSSProperties,
   type ReactNode,
   useCallback,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 import { thumbHashToApproximateAspectRatio } from "thumbhash";
@@ -46,6 +48,8 @@ export type ItemImageProps = {
    * photo" link lands here asking for it. Only when editable.
    */
   startOpen?: boolean;
+  /** The camera has closed, its history entry on the way off. */
+  onCameraClosed?: () => void;
   /**
    * The item page's big photo (OWNER-2): the whole picture, never cropped; a
    * tap opens it full screen, and "Update photo" sits under it.
@@ -72,12 +76,14 @@ export const ItemImage = ({
   onCaptureImage,
   className,
   startOpen = false,
+  onCameraClosed,
   hero = false,
 }: ItemImageProps) => {
   const [open, setOpen] = useState(
     () => startOpen && onCaptureImage !== undefined,
   );
-  const [failed, setFailed] = useState(false);
+  // The URL that failed, not a flag: the next photo gets its own try.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [viewing, setViewing] = useState(false);
 
   const handleEdit = useCallback(
@@ -90,7 +96,14 @@ export const ItemImage = ({
     [onCaptureImage],
   );
 
-  const imageUrl = failed ? undefined : (url ?? undefined);
+  // After the commit that closed it, so the camera's layer has let go first.
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) onCameraClosed?.();
+    wasOpen.current = open;
+  }, [open, onCameraClosed]);
+
+  const imageUrl = url == null || url === failedUrl ? undefined : url;
   const hasImage = imageUrl !== undefined;
   const canEdit = onCaptureImage !== undefined;
 
@@ -105,7 +118,7 @@ export const ItemImage = ({
           height={500}
           width={500}
           placeholder={getNextPlaceholder(placeholder)}
-          onError={() => setFailed(true)}
+          onError={() => setFailedUrl(imageUrl)}
           className={cn(
             "absolute inset-0 size-full",
             hero ? "object-contain" : "object-cover",

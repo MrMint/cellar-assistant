@@ -601,9 +601,9 @@ export function CellarList({
   const shelves = useMemo(
     () =>
       arrangement === "shelves" && !searching && !tableOn
-        ? shelvesOf(shown)
+        ? shelvesOf(shown, filter.open)
         : null,
-    [shown, arrangement, searching, tableOn],
+    [shown, filter.open, arrangement, searching, tableOn],
   );
 
   /** Tiles in screen order: what peek swipes through and the keys walk. */

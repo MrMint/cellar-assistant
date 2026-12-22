@@ -95,6 +95,7 @@ const heldBottle = (
     id: row.id,
     location: row.location?.trim() || null,
     open,
+    finished: row.emptyAt !== null,
     percent: row.percentageRemaining ?? 100,
   };
   if (row.emptyAt !== null) return { ...held, drinkBy: null, due: null };
