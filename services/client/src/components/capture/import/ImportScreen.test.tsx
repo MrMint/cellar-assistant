@@ -1628,9 +1628,12 @@ describe("ImportScreen", () => {
       assert.equal(said?.title, "Added 100 to Home Cellar");
       assert.equal(said?.opts.description, "The other 150 weren’t confirmed.");
       mutations.length = 0;
-      await act(async () => (said?.opts.undo as () => void)());
+      await act(async () => (said?.opts.undo as (() => void) | undefined)?.());
       await settle(10);
-      assert.equal((mutations[0]?.cellarItemIds as string[]).length, 100);
+      assert.equal(
+        ((mutations[0]?.cellarItemIds ?? []) as string[]).length,
+        100,
+      );
       assert.equal(mutations[0]?.cellarId, "home");
     });
 
@@ -1738,7 +1741,7 @@ describe("ImportScreen", () => {
       assert.match(page(), /The name in row 4 is over 500 characters/);
       assert.match(page(), /Name too long/);
       assert.deepEqual(
-        (queries.at(-1)?.rows as Row[]).map((r) => r.name),
+        ((queries.at(-1)?.rows ?? []) as Row[]).map((r) => r.name),
         ["Alpha", "Beta"],
       );
       await click(/^Add 2 to Home Cellar, leave out 1 with a long name$/);
