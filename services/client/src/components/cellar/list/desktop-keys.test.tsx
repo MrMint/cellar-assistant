@@ -553,6 +553,36 @@ describe("desktop cellar keys (MC-sel)", () => {
     );
   });
 
+  test("VQ-13: over the table the pane counts rows, not bottles", async () => {
+    await act(async () =>
+      root.render(
+        <TooltipProvider>
+          <NuqsTestingAdapter hasMemory>
+            <CellarList
+              cellarId="c1"
+              cellarName="Home"
+              bottles={[1, 2, 3].map((i) => ({ ...bottle(i), count: 2 }))}
+              bottleCount={6}
+              capped={false}
+              search=""
+              status="in-cellar"
+              statusCounts={{ "in-cellar": 6, finished: 0, all: 6 }}
+              needsDetails={0}
+              canEdit
+            />
+          </NuqsTestingAdapter>
+        </TooltipProvider>,
+      ),
+    );
+    await press("t");
+    await press("j");
+    await press("j");
+    await press(" ");
+    assert.match(pane()?.textContent ?? "", /2 of 3/);
+    await press("t");
+    assert.match(pane()?.textContent ?? "", /3 of 6/);
+  });
+
   test("T shows the table, sortable by its heads", async () => {
     await press("t");
     const table = container.querySelector('[data-slot="cellar-table"]');

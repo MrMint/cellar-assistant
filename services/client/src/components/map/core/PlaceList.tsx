@@ -284,6 +284,7 @@ export function PlaceList({
   places,
   origin,
   title,
+  headed = false,
   loading,
   failed = false,
   query,
@@ -312,6 +313,8 @@ export function PlaceList({
   origin: UserLocation | null;
   /** "In view", or "Places" while searching. */
   title: string;
+  /** What holds the list already says the title and count (VQ-14). */
+  headed?: boolean;
   loading: boolean;
   /** The places' last load failed: no empty claim (STATES-2). */
   failed?: boolean;
@@ -522,18 +525,20 @@ export function PlaceList({
       aria-label={title}
       className={cn("flex flex-col gap-2", className)}
     >
-      <Heading
-        title={title}
-        count={places.length + clustered}
-        action={
-          searching && onShowOnMap ? (
-            <Button variant="outline" onClick={onShowOnMap}>
-              <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
-              Show on map
-            </Button>
-          ) : undefined
-        }
-      />
+      {!headed && (
+        <Heading
+          title={title}
+          count={places.length + clustered}
+          action={
+            searching && onShowOnMap ? (
+              <Button variant="outline" onClick={onShowOnMap}>
+                <PlaceGlyph aria-hidden strokeWidth={ICON_STROKE} />
+                Show on map
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
       {searching && (
         <SearchFilterNote filters={filters} onClear={onClearFilters} />
       )}

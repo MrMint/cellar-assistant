@@ -49,6 +49,8 @@ const UNDER_NEAR =
 
 /** Each slot's own rules, past its place. */
 const SLOT_RULES: Partial<Record<keyof typeof HOME_ORDER, string>> = {
+  // R-232: nothing to finish leaves its box (a link's target) and no gap.
+  toFinish: "has-[>#waiting:empty]:hidden",
   // A hold the page's script has not called for takes no gap either (nor
   // does the `template` a streaming boundary leaves). "Not at a place" has no
   // Near here, whatever the server answered from where you stand.
