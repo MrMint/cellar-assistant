@@ -28,12 +28,42 @@ import { execFileSync } from "node:child_process";
  *
  * Defaults match the shared `cellar-stack` lane, which is what this suite
  * targets by default (`fixtures/accounts.ts`'s `BASE_URL`). The per-worktree
- * lane names its Postgres container after the worktree directory and uses a
- * derived port instead — override these if you point `E2E_BASE_URL` at that
- * lane.
+ * lane names its Postgres container after the worktree directory, so a run
+ * whose `E2E_BASE_URL` is any other address must name its container: see
+ * {@link postgresContainer}.
  */
-const CONTAINER =
-  process.env.E2E_POSTGRES_CONTAINER ?? "cellar-stack-postgres-1";
+const SHARED_CONTAINER = "cellar-stack-postgres-1";
+const SHARED_WEB_PORT = "3003";
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+const isSharedLane = (baseUrl: string): boolean => {
+  const url = new URL(baseUrl);
+  return LOOPBACK.has(url.hostname) && url.port === SHARED_WEB_PORT;
+};
+
+/**
+ * The Postgres container this run's cleanup writes to. The shared lane's is
+ * assumed only for the shared lane's own address. Anywhere else the name must
+ * be given: assuming it sent another stack's deletes to the shared database
+ * (H-70). Thrown while the specs load, so nothing has run yet.
+ */
+export function postgresContainer(env: {
+  readonly E2E_BASE_URL?: string | undefined;
+  readonly E2E_POSTGRES_CONTAINER?: string | undefined;
+}): string {
+  if (env.E2E_POSTGRES_CONTAINER) return env.E2E_POSTGRES_CONTAINER;
+  const baseUrl = env.E2E_BASE_URL;
+  if (baseUrl === undefined || isSharedLane(baseUrl)) return SHARED_CONTAINER;
+  throw new Error(
+    `E2E_BASE_URL is ${baseUrl}, not the shared stack's client, so these ` +
+      "specs can't tell which Postgres their cleanup belongs to. Set " +
+      "E2E_POSTGRES_CONTAINER to the container behind that address (`docker ps` " +
+      "lists them: a worktree's is cellar-<slug>-postgres-1), or to " +
+      `${SHARED_CONTAINER} if it runs on the shared stack.`,
+  );
+}
+
+const CONTAINER = postgresContainer(process.env);
 const DB_USER = process.env.E2E_POSTGRES_USER ?? "cellar";
 const DB_NAME = process.env.E2E_POSTGRES_DATABASE ?? "cellar";
 

@@ -56,7 +56,7 @@ import {
   withTestDb,
 } from "./testing.ts";
 
-const { skip } = await resolveTestDatabase();
+const { skip } = await resolveTestDatabase({ own: "map_tiles" });
 
 /* -------------------------------------------------------------------------- */
 /* A minimal MVT reader                                                        */

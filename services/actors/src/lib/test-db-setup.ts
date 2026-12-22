@@ -15,7 +15,11 @@
  */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { testDatabaseName, testDatabaseUrl } from "./testing.ts";
+import {
+  createOwnDatabases,
+  testDatabaseName,
+  testDatabaseUrl,
+} from "./testing.ts";
 
 const SCRIPT = fileURLToPath(
   new URL("../../../../packages/db/baseline/test-db.sh", import.meta.url),
@@ -75,7 +79,7 @@ const dropRunDatabase = (runDb: string): void => {
   );
 };
 
-export const setup = (): (() => void) | undefined => {
+export const setup = async (): Promise<(() => void) | undefined> => {
   const url = testDatabaseUrl();
   const name = testDatabaseName(url);
 
@@ -113,6 +117,9 @@ export const setup = (): (() => void) | undefined => {
   const suffix = runSuffix();
   const runDb = runDatabaseName(name, suffix);
   process.env.ACTORS_TEST_DATABASE_URL = withDatabase(url, runDb);
+  // Never changed again, where a test file with its own database changes the
+  // one above (`resolveTestDatabase`).
+  process.env.ACTORS_TEST_RUN_DATABASE_URL = withDatabase(url, runDb);
   // Published so the OTHER thing this suite creates by a fixed name — the
   // `auth_test_*` scratch databases in `src/auth/testing.ts` — can share this
   // run's suffix. Set before vitest forks its workers, so they all agree; one
@@ -127,6 +134,13 @@ export const setup = (): (() => void) | undefined => {
 
   if (result.status === 0) {
     console.log(`[harness] ${result.stdout.trim().split("\n").at(-1) ?? ""}`);
+    try {
+      await createOwnDatabases();
+    } catch (error) {
+      // vitest runs no teardown for a setup that threw.
+      dropRunDatabase(runDb);
+      throw error;
+    }
     return () => {
       dropRunDatabase(runDb);
     };
