@@ -399,6 +399,20 @@ describe("picking and sorting are where you can see them (MAP-20, MAP-21)", () =
     assert.match(container.textContent ?? "", /1 picked/);
   });
 
+  test("with touch the box shows at rest, on a 44 px target (VD-10)", async () => {
+    await mount(listOf({ places: rows }));
+    const box = container.querySelector('[aria-label="Pick Alpha"]');
+    const classes = box?.className.split(" ") ?? [];
+    for (const name of [
+      "opacity-100",
+      "pointer-events-auto",
+      "size-5",
+      // 20 px less its 1 px border, and 13 px past it each way.
+      "before:-inset-3.25",
+    ])
+      assert.ok(classes.includes(`any-pointer-coarse:${name}`), name);
+  });
+
   test("the table is sorted by its headings alone", async () => {
     await mount(listOf({ places: rows }), { view: "table" });
     assert.ok(container.querySelector('[data-slot="map-table"]'));

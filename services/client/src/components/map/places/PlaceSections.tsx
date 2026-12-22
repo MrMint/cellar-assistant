@@ -407,7 +407,7 @@ export function PlaceWhereCard({
           strokeWidth={ICON_STROKE}
           className="size-5 shrink-0 text-glyph"
         />
-        <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-11 min-w-0 flex-1 flex-col justify-center">
           <Link
             href={`/map?placeId=${place.id}`}
             overlay
