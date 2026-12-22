@@ -141,9 +141,14 @@ const actions = new Proxy(
           : noop,
   },
 );
+let selected: object | null = null;
 mock.module("../hooks/useMapMachine", () => ({
   useMapCore: () => ({ isDarkMode: false }),
-  useMapUI: () => ({ selectedPlace: null, isDrawerOpen: false, error: null }),
+  useMapUI: () => ({
+    selectedPlace: selected,
+    isDrawerOpen: selected !== null,
+    error: null,
+  }),
   useMapActions: () => actions,
   useMapFilters: () => ({ selectedItemTypes: [], visitStatuses: [] }),
   useMapPinPlacement: () => ({ isPlacing: placing }),
@@ -204,11 +209,21 @@ mock.module("../core/MapPlaces", () => ({
   MapPlacesColumn: nothing,
   MapPlacesDock: ({ above }: { above: React.ReactNode }) => above,
 }));
+let cardList: (open: boolean) => void = noop;
+let paneOpen = false;
 mock.module("../core/PlaceQuickLook", () => ({
-  PlaceQuickLook: nothing,
+  PlaceQuickLook: (props: { onListOpenChange: typeof cardList }) => {
+    cardList = props.onListOpenChange;
+    return null;
+  },
   quickLookFor: () => null,
 }));
-mock.module("../desktop/MapPlacePane", () => ({ MapPlacePane: nothing }));
+mock.module("../desktop/MapPlacePane", () => ({
+  MapPlacePane: ({ open }: { open: boolean }) => {
+    paneOpen = open;
+    return null;
+  },
+}));
 mock.module("../places/AddPlaceSheet", () => ({ AddPlaceSheet: nothing }));
 mock.module("../places/PlanPanel", () => ({ PlanPanel: nothing }));
 mock.module("./PlacesTileLayers", () => ({ PlacesTileLayers: nothing }));
@@ -216,8 +231,9 @@ mock.module("./SearchHitsLayer", () => ({ SearchHitsLayer: nothing }));
 mock.module("./SelectedPlaceLayer", () => ({ SelectedPlaceLayer: nothing }));
 mock.module("./UserLocationLayer", () => ({ UserLocationLayer: nothing }));
 
+let wide = false;
 window.matchMedia = ((query: string) => ({
-  matches: false,
+  matches: wide && query.includes("min-width"),
   media: query,
   addEventListener: noop,
   removeEventListener: noop,
@@ -262,6 +278,8 @@ beforeEach(() => {
   requests = 0;
   opened = [];
   placeId = null;
+  selected = null;
+  wide = false;
   gone = false;
   paddings = [];
   listId = null;
@@ -598,4 +616,17 @@ test("VB-8: a list you can't open is the list page's own refusal", async () => {
   assert.match(words, /It's gone, or it isn't shared with you\./);
   assert.match(words, /Go home/);
   assert.doesNotMatch(words, /l-private/);
+});
+
+test("XC-3: the pane waits for the sheet the phone's card opened", async () => {
+  // Turned wide with Add to a list open: a pane opened over the sheet would
+  // take the Back that is the sheet's.
+  selected = { id: "p1", name: "Spot", location: { coordinates: [-93, 45] } };
+  wide = true;
+  await open(HOME);
+  assert.equal(paneOpen, true);
+  await act(async () => cardList(true));
+  assert.equal(paneOpen, false);
+  await act(async () => cardList(false));
+  assert.equal(paneOpen, true);
 });
