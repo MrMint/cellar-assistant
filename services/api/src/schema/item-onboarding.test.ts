@@ -1009,6 +1009,20 @@ describe("startItemOnboarding: the router's answer (F-6, FR-3)", () => {
     });
   });
 
+  it("H-43: forwards the cellar, and only when there is one", async () => {
+    const { invoke, calls } = stubSidecar({
+      "ItemOnboardingActor.start": () => draft,
+    });
+    const sent = await run(
+      start(`, cellarId: "${FILE_ID}"`),
+      testContext(invoke, viewer),
+    );
+    await run(start(""), testContext(invoke, viewer));
+    expect(sent.errors).toBeUndefined();
+    expect(calls[0]?.args[1]).toMatchObject({ cellarId: FILE_ID });
+    expect(calls[1]?.args[1]).not.toHaveProperty("cellarId");
+  });
+
   it("an explicit null says the router asked and was unsure; absent says no router ran", async () => {
     const { invoke, calls } = stubSidecar({
       "ItemOnboardingActor.start": () => draft,

@@ -15,6 +15,8 @@ export type SuccessSheetProps = {
   itemName?: string;
   /** The cellar the bottle went into; absent when only the item was made. */
   cellarName?: string;
+  /** Bottles of it you now have, this one included; said from two up. */
+  owned?: number;
   /** The front-label photo, as the thumbnail (a data URL or a file URL). */
   photo?: string;
   /** The item was saved but its photo was not. */
@@ -25,24 +27,17 @@ export type SuccessSheetProps = {
    * takes back that bottle alone (`removeItemFromCellar`).
    */
   onUndo?: () => void;
-  /**
-   * "Open it now", only for a bottle in a cellar: its page, where opening it
-   * is one tap (X06's call — the sheet itself uncorks nothing).
-   */
-  onOpenNow?: () => void;
-  /** Dismissing the sheet, and "View item" when there is no bottle. */
+  /** Dismissing the sheet, "View bottle", and "View item" with no bottle. */
   onDone: () => void;
 };
 
 /**
  * N21's real ending (design §5 moment 3, "Into the cellar", before its
  * choreography lands): **+1 bottle**, then what people do next — snap
- * another (a haul is several bottles) or open it now (it is being opened
- * tonight), which shows the bottle's page with its own "Open it!" rather than
- * uncorking it from here: a tap meant as "show me" must not write an opening
- * into the bottle's log (X06). Dismissing the sheet also lands on the bottle,
- * the old "No" on "Would you like to add another item?"; with no cellar the
- * second action is "View item".
+ * another (a haul is several bottles) or view the bottle, whose page opens it
+ * in one tap. The sheet itself uncorks nothing (X06), so it says "View
+ * bottle", not "Open it" (START-13). Dismissing it also lands on the bottle;
+ * with no cellar the second action is "View item".
  *
  * The check pops in (≤ 400 ms, under the celebrate budget); under reduced
  * motion it simply is there (design §4.9).
@@ -52,16 +47,17 @@ export function SuccessSheet({
   itemType,
   itemName,
   cellarName,
+  owned = 0,
   photo,
   imageError,
   onSnapAnother,
   onUndo,
-  onOpenNow,
   onDone,
 }: SuccessSheetProps) {
   const inCellar = cellarName !== undefined;
   // W-21: "Snap another" only after a photo; a typed-in add goes again the
-  // same way it came, so the button says "Add another".
+  // same way it came. "Add something else" (CAPTURE-44): "Add another" is one
+  // more of this bottle everywhere else.
   const photographed = photo !== undefined;
   return (
     <BottomSheet
@@ -75,24 +71,18 @@ export function SuccessSheet({
       title={inCellar ? "+1 bottle" : "Added to the catalog"}
       description={
         inCellar
-          ? `${itemName ?? "Your bottle"} is in ${cellarName}.`
+          ? `${itemName ?? "Your bottle"} is in ${cellarName}.${owned > 1 ? ` You now have ${owned}.` : ""}`
           : `${itemName ?? "Your item"} is ready to rate, rank and share.`
       }
       footer={
         <div className="flex flex-col gap-2">
           <Button onClick={onSnapAnother}>
             {photographed ? <Camera aria-hidden /> : <Add aria-hidden />}
-            {photographed ? "Snap another" : "Add another"}
+            {photographed ? "Snap another" : "Add something else"}
           </Button>
-          {onOpenNow !== undefined ? (
-            <Button variant="secondary" onClick={onOpenNow}>
-              Open it now
-            </Button>
-          ) : (
-            <Button variant="secondary" onClick={onDone}>
-              {inCellar ? "View bottle" : "View item"}
-            </Button>
-          )}
+          <Button variant="secondary" onClick={onDone}>
+            {inCellar ? "View bottle" : "View item"}
+          </Button>
           {onUndo !== undefined && (
             <Button variant="quiet-muted" onClick={onUndo}>
               Undo

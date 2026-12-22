@@ -19,7 +19,7 @@ import { Gql } from "../../fixtures/test.ts";
  *    the app knows and asks "At …?"; one tap settles it, and the photo is
  *    sent filed there (`placeHint`: that place and where the person stood).
  * 3. A cellar's per-type add route names the cellar on the success sheet
- *    (it used to say "your cellar"), and "Open it now" shows the bottle's
+ *    (it used to say "your cellar"), and "View bottle" shows the bottle's
  *    page without opening it.
  *
  * Data: one place inserted directly (no `createPlace` quota) at a point far
@@ -206,7 +206,7 @@ test("a menu from anywhere: 'At …?' and one tap files the scan there", async (
   }
 });
 
-test("a per-type cellar add names the cellar; Open it now shows the bottle, unopened", async ({
+test("a per-type cellar add names the cellar; View bottle shows the bottle, unopened", async ({
   page,
   context,
   noise,
@@ -235,10 +235,7 @@ test("a per-type cellar add names the cellar; Open it now shows the bottle, unop
   const sheet = page.getByRole("dialog", { name: "+1 bottle" });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
   await expect(sheet).toContainText(`${name} is in ${cellarName}.`);
-  await expect(sheet.getByRole("button", { name: "View bottle" })).toHaveCount(
-    0,
-  );
-  await sheet.getByRole("button", { name: "Open it now" }).tap();
+  await sheet.getByRole("button", { name: "View bottle" }).tap();
   await page.waitForURL(
     new RegExp(`/cellars/${cellarId}/teas/[0-9a-f-]{36}$`),
     {
@@ -260,7 +257,7 @@ test("a per-type cellar add names the cellar; Open it now shows the bottle, unop
       (edge: { node: { id: string } }) => edge.node.id === bottleId,
     );
     expect(bottle, "the bottle the page shows is in the cellar").toBeTruthy();
-    expect(bottle.node.openAt, "Open it now uncorked the bottle").toBeNull();
+    expect(bottle.node.openAt, "View bottle uncorked the bottle").toBeNull();
   } finally {
     await api.dispose();
   }

@@ -438,6 +438,12 @@ const StartItemOnboardingInput = builder.inputType("StartItemOnboardingInput", {
     backLabelImageId: t.id({ required: false }),
     barcode: t.string({ required: false }),
     barcodeType: t.string({ required: false }),
+    cellarId: t.id({
+      required: false,
+      description:
+        "The cellar the bottle is going into, kept with the session so a " +
+        "draft left unfinished still knows it. Needs write access to it.",
+    }),
     routedItemType: t.field({
       type: ItemTypeEnum,
       required: false,
@@ -598,6 +604,9 @@ builder.mutationField("startItemOnboarding", (t) =>
               : String(args.input.backLabelImageId),
           barcode: args.input.barcode ?? null,
           barcodeType: args.input.barcodeType ?? null,
+          ...(args.input.cellarId === undefined || args.input.cellarId === null
+            ? {}
+            : { cellarId: String(args.input.cellarId) }),
           // Absent and null differ: absent means no router ran (F-6).
           ...(args.input.routedItemType === undefined
             ? {}

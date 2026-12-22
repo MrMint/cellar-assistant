@@ -122,3 +122,30 @@ export const OpenItemDraftMutation = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
+
+/** MAP-28: the recipes a menu's cocktail may be, names first, then meaning. */
+export const MenuLineRecipesQuery = graphql(
+  `
+  query MenuLineRecipes($term: String!) {
+    recipeSearch(term: $term, hybrid: true, limit: 3, first: 3) {
+      __typename
+      ... on RecipeSearchConnection {
+        edges {
+          node {
+            recipeId
+            name
+            type
+            recipe {
+              id
+              isDraft
+              isWantToTry
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);

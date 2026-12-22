@@ -3,6 +3,7 @@
  * hands `onFiles` only the accepted ones (a stray file never reaches the
  * caller's upload).
  */
+import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -11,6 +12,11 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+const said: string[] = [];
+mock.module("./notify", () => ({
+  notify: (message: string) => said.push(message),
+}));
 
 const React = await import("react");
 const { act } = React;
@@ -76,6 +82,7 @@ describe("DropZone", () => {
 
   beforeEach(() => {
     got.length = 0;
+    said.length = 0;
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -135,6 +142,40 @@ describe("DropZone", () => {
       fire(zone, "drop", transfer(files));
     });
     assert.deepEqual(got, []);
+  });
+
+  for (const scope of ["self", "window"] as const) {
+    test(`${scope}: a photo zone catches a file that isn't one, so the browser never opens it (H-42)`, async () => {
+      await render(scope);
+      const zone =
+        scope === "self"
+          ? (host.querySelector('[data-slot="drop-zone"]') as HTMLElement)
+          : document.body;
+      const pdf = [file("list.pdf", "application/pdf")];
+      let over: Event | undefined;
+      let dropped: Event | undefined;
+      await act(async () => {
+        fire(zone, "dragenter", transfer(pdf));
+        over = fire(zone, "dragover", transfer(pdf));
+        dropped = fire(zone, "drop", transfer(pdf));
+      });
+      assert.equal(over?.defaultPrevented, true);
+      assert.equal(dropped?.defaultPrevented, true);
+      assert.deepEqual(got, []);
+      assert.deepEqual(said, [
+        "This file isn't a photo. Choose a JPEG, PNG or HEIC.",
+      ]);
+    });
+  }
+
+  test("a drag of text is left to the browser", async () => {
+    await render("self");
+    const zone = host.querySelector('[data-slot="drop-zone"]') as HTMLElement;
+    let dropped: Event | undefined;
+    await act(async () => {
+      dropped = fire(zone, "drop", transfer([], ["text/plain"]));
+    });
+    assert.equal(dropped?.defaultPrevented, false);
   });
 
   test("self: leaving the zone puts it back at rest", async () => {
