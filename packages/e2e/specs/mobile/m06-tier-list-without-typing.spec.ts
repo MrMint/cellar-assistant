@@ -5,7 +5,7 @@ import { Gql, openEditOrder } from "../../fixtures/test.ts";
 /**
  * X16 at 390x844 — tier lists without typing:
  *
- *  1. An empty list's "Add from what you’ve tasted" opens Add entry on its
+ *  1. An empty list's "Add a wine" opens Add entry on its
  *     sections (In your cellars first, for an account whose cellars hold
  *     wines); two rows ticked are **one** "Add 2 wines", and the toast's
  *     single Undo takes both back.
@@ -115,7 +115,7 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
 
     await page.goto(`/tier-lists/${id}`);
     await page
-      .getByRole("button", { name: "Add from what you’ve tasted", exact: true })
+      .getByRole("button", { name: "Add a wine", exact: true })
       .tap();
     const sheet = page.getByRole("dialog", { name: "Add a wine" });
     await expect(sheet).toBeVisible();
@@ -129,7 +129,7 @@ test("Add entry opens on what you have; two ticks are one add, and one Undo", as
     // Each row says why it is there.
     await expect(rows.first()).toContainText(/In |Finished · /);
 
-    const add = sheet.getByRole("button", { name: /^Add \d+ entr/ });
+    const add = sheet.getByRole("button", { name: /^Add \d+ wines?$/ });
     await expect(
       sheet.getByRole("button", { name: "Pick what to add" }),
     ).toBeDisabled();

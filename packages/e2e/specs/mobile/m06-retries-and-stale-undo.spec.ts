@@ -250,8 +250,8 @@ test("a stale tab's Undo cannot take back an edit made on another device", async
     "the stale Undo was not refused",
   ).toBeVisible({ timeout: 15_000 });
   // Nothing undone: the other device's removal stands. (Another device's
-  // edit is not this session's to undo, FR-8, so the bar offers no Undo of
-  // the removal either.)
+  // edit is not this session's to undo, FR-8, so the bar's Undo stays
+  // there, disabled.)
   expect(await entries(tierListId)).toHaveLength(1);
-  await expect(bar.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: /^Undo/ })).toBeDisabled();
 });

@@ -37,7 +37,14 @@
  */
 
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AI,
   ChevronRight,
@@ -160,27 +167,40 @@ export function TierListInsightsPanel({
   const [refusal, setRefusal] = useState<AiOutcome | null>(null);
   const tierListId = grounded?.tierListId ?? null;
   const rewriteInsights = useRewriteInsights();
-  /** F-182: the write a Rewrite started from (its `generatedAt`), or null. */
+  /**
+   * F-182: the write a Rewrite started from (its `generatedAt`, "" when
+   * there is none yet: LISTS-18's Try again), or null.
+   */
   const [rewritingFrom, setRewritingFrom] = useState<string | null>(null);
-  const rewritable = status === "READY" || (status === "FAILED" && ai !== null);
+  const rewritable = status === "READY" || status === "FAILED";
+  const generatedAt = ai?.generatedAt ?? "";
   const rewriting =
-    rewritingFrom !== null && rewritable && ai?.generatedAt === rewritingFrom;
+    rewritingFrom !== null && rewritable && generatedAt === rewritingFrom;
+  // Once the server says it is on its way, a FAILED after it is a new answer,
+  // not this request still waiting.
+  useEffect(() => {
+    if (status === "PENDING") setRewritingFrom(null);
+  }, [status]);
 
   // L12: the owner's first open of an IDLE list of 3+ writes it — once.
-  useEffect(() => {
-    if (tierListId === null) return;
-    if (!shouldRequestInsights({ status, itemCount, isOwner })) return;
-    if (asked.current === tierListId) return;
-    asked.current = tierListId;
-    void (async () => {
-      const result = await requestInsightsAction(tierListId);
+  const request = useCallback(
+    async (id: string) => {
+      const result = await requestInsightsAction(id);
       if (result.success) {
         router.refresh();
         return;
       }
       setRefusal(insightsLimitNotice(result.failure));
-    })();
-  }, [isOwner, itemCount, requestInsightsAction, router, status, tierListId]);
+    },
+    [requestInsightsAction, router],
+  );
+  useEffect(() => {
+    if (tierListId === null) return;
+    if (!shouldRequestInsights({ status, itemCount, isOwner })) return;
+    if (asked.current === tierListId) return;
+    asked.current = tierListId;
+    void request(tierListId);
+  }, [isOwner, itemCount, request, status, tierListId]);
 
   const aiOffered = isOffered(useAiCapabilities(), "tierListInsights");
   const computed = insightsView({
@@ -234,10 +254,10 @@ export function TierListInsightsPanel({
     !view.generating &&
     !view.off;
   const rewrite = async () => {
-    if (!canRewrite || tierListId === null || ai === null) return;
+    if (tierListId === null) return;
     feedback("press");
     setRefusal(null);
-    setRewritingFrom(ai.generatedAt);
+    setRewritingFrom(generatedAt);
     const result = await rewriteInsights(tierListId);
     if (result.success) {
       router.refresh();
@@ -246,6 +266,17 @@ export function TierListInsightsPanel({
     setRewritingFrom(null);
     feedback("refuse");
     setRefusal(insightsLimitNotice(result.failure));
+  };
+  /** LISTS-18: Try again on a failed write, or on a refused request. */
+  const retry = () => {
+    if (tierListId === null) return;
+    if (rewritable) {
+      void rewrite();
+      return;
+    }
+    feedback("press");
+    setRefusal(null);
+    void request(tierListId);
   };
   const shouldPoll = view.poll;
 
@@ -390,7 +421,9 @@ export function TierListInsightsPanel({
       {/* Why there are no (new) insights, when that is the news */}
       {(view.notice !== null || view.hint !== null) && (
         <div className="-mt-4 flex flex-col gap-2">
-          {view.notice !== null && <AiStatus outcome={view.notice} />}
+          {view.notice !== null && (
+            <AiStatus outcome={view.notice} onRetry={retry} />
+          )}
           {view.hint !== null && (
             <p className="t-body m-0 text-ink-3">{view.hint}</p>
           )}

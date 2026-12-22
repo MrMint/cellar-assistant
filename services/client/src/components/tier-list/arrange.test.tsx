@@ -791,7 +791,7 @@ describe("Insights writes itself on first open (L12, MC-quota)", () => {
     );
   });
 
-  test("a quota refusal shows Limit reached with the reset", async () => {
+  test("a quota refusal names the limit, with the reset", async () => {
     insightsAnswer = {
       success: false,
       failure: {
@@ -802,7 +802,7 @@ describe("Insights writes itself on first open (L12, MC-quota)", () => {
     };
     await renderPanel();
     const text = document.body.textContent ?? "";
-    assert.match(text, /Limit reached/);
+    assert.match(text, /You've used your AI insights for now/);
     assert.match(text, /try again/i);
     assert.equal(
       document.querySelector('[aria-label="Writing insights"]'),

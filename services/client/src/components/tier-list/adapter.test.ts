@@ -238,10 +238,29 @@ describe("itemDisplayFromNode (the old page's per-row resolution)", () => {
       itemEntrySubtitle({
         type: "WINE",
         country: "UNITED_STATES",
+        brands: {
+          edges: [
+            {
+              node: {
+                id: "1",
+                isPrimary: false,
+                brand: { id: "b1", name: "Importer" },
+              },
+            },
+            {
+              node: {
+                id: "2",
+                isPrimary: true,
+                brand: { id: "b2", name: "Ridge" },
+              },
+            },
+          ],
+        },
         wineVariety: "PINOT_GRIGIO_PINOT_GRIS",
         wineVintage: "2019-01-01",
       }),
-      "Pinot Grigio · 2019 · United States",
+      // LISTS-23: the maker leads, so two wines of one grape can be told apart.
+      "Ridge · Pinot Grigio · 2019 · United States",
     );
     assert.equal(
       placeEntrySubtitle({

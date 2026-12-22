@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ICON_STROKE, Place } from "@/components/app/icons";
+import { ChevronRight, ICON_STROKE, Place } from "@/components/app/icons";
 import {
   type Band,
   BandMarker,
@@ -12,6 +12,10 @@ import {
   type ApiItemType,
   ITEM_TYPES,
 } from "@/components/cellar-api/itemTypes";
+import {
+  categoryWords,
+  googleMapsSearchHref,
+} from "@/components/map/core/map-places";
 import { kindNoun, rankedKind } from "@/components/tier-list/lists/model";
 import { groupByBand, type RankedEntry } from "@/lib/share/tier-bands";
 import { formatCountry } from "@/utilities/formatters";
@@ -24,6 +28,9 @@ export type SharedTierListEntryView = {
   entryType: string;
   name: string | null;
   location: string | null;
+  /** A place's kind and street; null where not everyone can see it. */
+  category?: string | null;
+  streetAddress?: string | null;
   imageUrl: string | null;
 };
 
@@ -88,20 +95,73 @@ function Thumb({ entry }: { entry: SharedTierListEntryView }) {
   );
 }
 
+/**
+ * START-21: "Cocktail bar · 123 State St, Madison, WI, US" and a door to
+ * Google Maps. A place with neither kind nor street (one its creator alone
+ * can see) keeps its plain row.
+ */
+export const placeWhereabouts = (
+  entry: SharedTierListEntryView,
+): { line: string | null; href: string | null } => {
+  const { category, name, streetAddress } = entry;
+  const location =
+    entry.location === null ? null : displayLocation(entry.location);
+  const address = [streetAddress, location]
+    .filter((part) => part !== null && part !== undefined && part !== "")
+    .join(", ");
+  const kind =
+    category === null || category === undefined || category === "unknown"
+      ? null
+      : categoryWords(category);
+  const known =
+    entry.entryType === "PLACE" &&
+    name !== null &&
+    (kind !== null || (streetAddress ?? "") !== "");
+  return {
+    line: [kind, address].filter(Boolean).join(" · ") || null,
+    // The query is the place's own name and address, nothing of the list's.
+    href: known
+      ? googleMapsSearchHref([name, address].filter(Boolean).join(", "))
+      : null,
+  };
+};
+
 function EntryRow({ entry }: { entry: RankedEntry<SharedTierListEntryView> }) {
+  const { line, href } = placeWhereabouts(entry);
   return (
-    <li className="flex items-center gap-3 rounded-lg border border-edge bg-card p-3">
+    <li className="relative flex items-center gap-3 rounded-lg border border-edge bg-card p-3 has-[a:active]:bg-raised">
       <Thumb entry={entry} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
           <p className="t-head m-0 min-w-0 flex-1 break-words text-ink">
-            {entry.name ?? "Unavailable"}
+            {href === null ? (
+              (entry.name ?? "Unavailable")
+            ) : (
+              // The link covers the row; the page it opens is not told where
+              // it was opened from.
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-ink no-underline outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-solid focus-visible:after:outline-act-ink"
+              >
+                {entry.name}
+                <span className="sr-only">, open in Google Maps</span>
+              </a>
+            )}
           </p>
           {entry.rank !== null && isBand(entry.band) && (
             <RankChip rank={entry.rank} band={entry.band} />
           )}
+          {href !== null && (
+            <ChevronRight
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-4 shrink-0 text-ink-3"
+            />
+          )}
         </div>
-        {entry.location !== null && (
+        {line !== null && (
           <p className="t-cap m-0 flex min-w-0 items-center gap-1 text-ink-2">
             {isItemType(entry.entryType) ? (
               <TypeGlyph
@@ -115,7 +175,7 @@ function EntryRow({ entry }: { entry: RankedEntry<SharedTierListEntryView> }) {
                 className="size-3.5 shrink-0 text-ink-3"
               />
             )}
-            <span className="truncate">{displayLocation(entry.location)}</span>
+            <span className="truncate">{line}</span>
           </p>
         )}
         {entry.notes !== null && entry.notes.trim() !== "" && (
