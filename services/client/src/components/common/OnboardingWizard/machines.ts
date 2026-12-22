@@ -351,7 +351,12 @@ export const OnboardingMachine = createMachine(
         reopenCount: number;
         /** R-95: `DefaultValuesResult.readAt`. */
         readAt?: string;
-        /** VN-1: the draft's own cellar, and "none" chosen, as last read. */
+        /**
+         * VN-1: the stored draft's own kind, cellar, and "none" chosen, as last
+         * read. Like `readAt`, they are `filedAs`'s: a back-label re-read moves
+         * the session and leaves them (R-280).
+         */
+        savedKind?: ApiItemType;
         savedIn: string | null;
         savedNone: boolean;
         /** The page fixed the cellar (`/cellars/<id>/…/add`): a draft's own
@@ -400,10 +405,12 @@ export const OnboardingMachine = createMachine(
         | {
             type: "FOLLOWED";
             readAt: string;
-            reopenCount: number;
+            savedKind: ApiItemType;
             savedIn: string | null;
             savedNone: boolean;
-            sessionItemType: ApiItemType;
+            /** The session's own, when that draft is still the session. */
+            reopenCount?: number;
+            sessionItemType?: ApiItemType;
             /** Its kind, when that was changed somewhere else. */
             itemType?: ApiItemType;
           }
@@ -743,6 +750,10 @@ export const OnboardingMachine = createMachine(
                   reopenCount: ({ event, context }) =>
                     context.resumed ? (event.output.reopenCount ?? 0) : 0,
                   readAt: ({ event }) => event.output.readAt,
+                  savedKind: ({ event, context }) =>
+                    event.output.sessionItemType ??
+                    event.output.itemType ??
+                    context.itemType,
                   savedIn: ({ event }) => event.output.draftCellarId ?? null,
                   savedNone: ({ event }) => event.output.noCellar === true,
                   topCandidate: ({ event }) => event.output.topCandidate,
@@ -1105,6 +1116,8 @@ export const OnboardingMachine = createMachine(
                         itemOnboardingId: event.output.itemOnboardingId,
                         // A re-read is a new session, started here (N21).
                         reopenCount: 0,
+                        sessionItemType:
+                          event.output.sessionItemType ?? context.itemType,
                         backLabelFileId: event.output.backLabelFileId,
                         confidence: event.output.confidence,
                         labelSent: true,

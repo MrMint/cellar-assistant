@@ -115,6 +115,8 @@ export type HalfTyped = {
     quantity?: number;
     /** The defaults are another kind's, and the form keeps its own. */
     otherKind: boolean;
+    /** The kind the form takes with it, when that changed there. */
+    newKind?: ApiItemType;
     /** Its kind or its cellar changed. */
     moved: boolean;
   }) => boolean;
@@ -259,6 +261,11 @@ export const refillWrites = (
   return writes;
 };
 
+/** WM-3: a detail of `was` that `now` has no such thing as. */
+const lostTo = (was: ApiItemType, now: ApiItemType, path: string): boolean =>
+  path.startsWith("attributes.") &&
+  !goesAlong(was, now, path.slice("attributes.".length));
+
 /**
  * The six `82450ad1:src/components/{type}/{T}Form.tsx` in **create** mode —
  * what the onboarding wizard's `form` step rendered. Same column capped at the
@@ -336,6 +343,12 @@ export const OnboardingItemForm = ({
   >(defaultValues.confidences);
   const [notFilledFrom, setNotFilledFrom] = useState(defaultValues.skipped);
 
+  // CAPTURE-27: what a resumed draft's person already settled starts so.
+  const settled = defaultValues.settled ?? NO_IDS;
+  const [touched, setTouched] = useState<ReadonlySet<string>>(
+    () => new Set(settled),
+  );
+
   const appliedRefill = useRef<string | null>(null);
   useEffect(() => {
     if (refill === undefined || appliedRefill.current === refill.id) return;
@@ -348,7 +361,11 @@ export const OnboardingItemForm = ({
       ...flattenFormValues(getValues()),
       brandName,
     };
-    const writes = refillWrites(baseline, now, next);
+    // R-280: what the person settled is theirs, though a label named it first.
+    const unsettled = Object.fromEntries(
+      Object.entries(baseline).filter(([path]) => !touched.has(path)),
+    );
+    const writes = refillWrites(unsettled, now, next);
     for (const [path, value] of Object.entries(writes)) {
       if (path === "brandName") setBrandName(value);
       else setValue(path as FieldPath<ItemFormValues>, value);
@@ -364,7 +381,7 @@ export const OnboardingItemForm = ({
       return merged;
     });
     setNotFilledFrom(refill.defaults.skipped);
-  }, [refill, baseline, brandName, getValues, setValue]);
+  }, [refill, baseline, touched, brandName, getValues, setValue]);
 
   // N19: a field is marked "From label" while it still holds what was read.
   const current = useWatch({ control });
@@ -381,11 +398,6 @@ export const OnboardingItemForm = ({
         ([path, value]) => value.trim() !== "" && confidences[path] !== "sure",
       )
       .map(([path]) => path),
-  );
-  // CAPTURE-27: what a resumed draft's person already settled starts so.
-  const settled = defaultValues.settled ?? NO_IDS;
-  const [touched, setTouched] = useState<ReadonlySet<string>>(
-    () => new Set(settled),
   );
   const touch = (path: string) =>
     setTouched((before) =>
@@ -522,7 +534,11 @@ export const OnboardingItemForm = ({
     }
     if (found === "same") return "go";
     if (found === "changed") return "changed";
-    return found.how === "deleted" && leaveClosed(new DraftClosedError(found))
+    // R-280: with a back label read, the add goes to another session, which
+    // would not find out.
+    return (found.how === "deleted" ||
+      found.onboardingId !== itemOnboardingId) &&
+      leaveClosed(new DraftClosedError(found))
       ? "closed"
       : "go";
   };
@@ -562,13 +578,16 @@ export const OnboardingItemForm = ({
     );
   // WM-3: another kind keeps only the details it has too, as on To finish.
   const detailsOf = useRef(type);
+  /** R-281: the new kind's own details, when it was changed elsewhere. */
+  const arrived = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
     const was = detailsOf.current;
     detailsOf.current = type;
     if (was === type) return;
+    const theirs = arrived.current;
+    arrived.current = new Set();
     const dropped = (path: string) =>
-      path.startsWith("attributes.") &&
-      !goesAlong(was, type, path.slice("attributes.".length));
+      !theirs.has(path) && lostTo(was, type, path);
     for (const path of Object.keys(flattenFormValues(getValues()))) {
       if (dropped(path)) setValue(path as FieldPath<ItemFormValues>, "");
     }
@@ -646,6 +665,7 @@ export const OnboardingItemForm = ({
     defaults,
     quantity: count,
     otherKind,
+    newKind,
     moved,
   }) => {
     const next: Record<string, string> = {
@@ -661,9 +681,18 @@ export const OnboardingItemForm = ({
     );
     const said = (from: Readonly<Record<string, string>>, path: string) =>
       (from[path] ?? "").trim();
+    // R-281: what was typed for the old kind doesn't stand over these.
+    const theirs = new Set(
+      newKind === undefined
+        ? []
+        : paths.filter(
+            (path) => said(next, path) !== "" && lostTo(type, newKind, path),
+          ),
+    );
+    arrived.current = theirs;
     const followed = paths.filter(
       (path) =>
-        said(flat, path) === said(opened.current, path) &&
+        (theirs.has(path) || said(flat, path) === said(opened.current, path)) &&
         said(flat, path) !== said(next, path),
     );
     const changed =
@@ -698,10 +727,16 @@ export const OnboardingItemForm = ({
       }
       return merged;
     });
-    const nowSettled = (defaults.settled ?? NO_IDS).filter((path) =>
-      followed.includes(path),
+    const nowSettled = (defaults.settled ?? NO_IDS).filter(
+      (path) => theirs.has(path) || followed.includes(path),
     );
-    setTouched((before) => new Set([...Array.from(before), ...nowSettled]));
+    setTouched(
+      (before) =>
+        new Set([
+          ...Array.from(before).filter((path) => !theirs.has(path)),
+          ...nowSettled,
+        ]),
+    );
     if (count === undefined) return changed;
     if (quantity === openedQuantity.current) onQuantity?.(count);
     openedQuantity.current = count;
